@@ -30,7 +30,7 @@ for (const [filter, limit, bytes, hash, measurements] of [
       args: ["-hide_banner", "-nostats", "-v", "info", "-f", "s16le", "-ar", "8000", "-ac", "1", "-i", "/in.raw",
         "-af", `asetnsamples=n=128:p=0,${filter}`, ...(limit === undefined ? [] : ["-frames:a", String(limit)]),
         "-f", "s16le", "pipe:1"],
-      command: "ffmpeg", cwd: "/", env: {}, fs, signal: new AbortController().signal,
+      command: "ffmpeg", cwd: "/", env: {}, fs: fs.fuse!, signal: new AbortController().signal,
       stdin: (async function* () {})(),
       stdout: { async write(chunk) { chunks.push(chunk.slice()); } },
       stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }

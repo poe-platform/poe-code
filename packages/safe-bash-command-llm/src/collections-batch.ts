@@ -1,5 +1,6 @@
+import { type FuseFileSystem } from "@poe-code/safe-fs/runtime-core";
 import {hasUnpairedSurrogate,pythonSurrogateId} from "./python-unicode.js";
-import {FsError,type FileSystem} from 'safe-bash-contracts';
+import {FsError} from 'safe-bash-contracts';
 import {md5} from 'safe-bash-checksum-engine/md5';
 import {withSqliteStatement,type SqliteFinalizer,type SqliteRecordValue} from 'safe-bash-sqlite-engine/storage';
 import type {LlmCollection} from './collections.js';
@@ -20,7 +21,7 @@ type Spool=Awaited<ReturnType<typeof createLlmSpool>>;
 type Staged={readonly [pythonSurrogateId]?:true|undefined;binary:boolean;id:string;hash:Uint8Array;input:Spool;size:number;metadata:SqliteRecordValue};
 const hashKey=(bytes:Uint8Array)=>Array.from(bytes,value=>value.toString(16).padStart(2,'0')).join('');
 
-export async function embedCollectionBatch(editor:SqliteFinalizer,options:LlmCollectionBatchOptions & {fs:FileSystem;signal:AbortSignal;collection:LlmCollection;now:()=>Date}):Promise<void>{
+export async function embedCollectionBatch(editor:SqliteFinalizer,options:LlmCollectionBatchOptions & {fs:FuseFileSystem;signal:AbortSignal;collection:LlmCollection;now:()=>Date}):Promise<void>{
  const {signal,service,collection}=options;
  if(options.binary!==undefined&&typeof options.binary!=='boolean')throw new TypeError('Invalid embedding binary flag');
  if(!service.embedSources)throw new Error('LLM service does not support streamed embeddings');

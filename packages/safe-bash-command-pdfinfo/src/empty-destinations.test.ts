@@ -24,7 +24,7 @@ for (const emptyTree of [false, true]) {
       let stdout = "", stderr = "";
       const result = await createPdfinfoCommand().execute({
         command: "pdfinfo", args: ["-dests", "-"], cwd: "/", env: {},
-        fs: createMemoryFileSystem(), signal: new AbortController().signal,
+        fs:createMemoryFileSystem().fuse!, signal: new AbortController().signal,
         stdin: { async *[Symbol.asyncIterator]() { yield bytes; } },
         stdout: { async write(chunk) { stdout += new TextDecoder().decode(chunk); } },
         stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }

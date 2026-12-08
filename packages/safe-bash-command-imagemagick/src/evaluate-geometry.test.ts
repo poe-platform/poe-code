@@ -23,11 +23,11 @@ async function convert(mode: string, bytes: Uint8Array, operations: string[]) {
   const args = ["/in.png", ...operations, "/out.png"];
   let stderr = "";
   const result = mode === "command" ? await createMagickCommand().execute({
-    command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+    command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
     stdin: (async function* () {})(), signal: new AbortController().signal,
     stdout: { write: async () => {} }, stderr: { write: async bytes => { stderr += new TextDecoder().decode(bytes); } },
   }) : mode === "sync" ? runConvertCliSync(args, files)
-    : await runConvertCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+    : await runConvertCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
   expect(result.exitCode, "stderr" in result && typeof result.stderr === "string" ? result.stderr : stderr).toBe(0);
   return decodeImage(mode === "retained" || mode === "command" ? await fs.readFile("/out.png") : files.get("/out.png")!);
 }

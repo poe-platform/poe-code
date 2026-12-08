@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFileSystem, type FuseInode } from "@poe-code/safe-fs";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createRgCommand } from "./index.js";
 import { Glob } from "./glob.js";
@@ -15,7 +15,7 @@ test('file discovery validates ignore patterns once but skips impossible matches
   const values = createCommandArguments(['--files', 'src']);
   let stdout = '', stderr = '';
   const result = await createRgCommand().execute({
-    command: 'rg', args: values.args, argumentValues: values, cwd: '/repo', env: {}, fs,
+    command: 'rg', args: values.args, argumentValues: values, cwd: '/repo', env: {}, fs: fs.fuse!,
     stdin: toByteSource(''), signal: new AbortController().signal,
     stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
@@ -41,7 +41,7 @@ for (const sorted of [false, true]) {
       const values = createCommandArguments(['--max-depth', String(depth), 'needle', '/b_sub']);
       let stdout = '', stderr = '';
       const context = {
-        command: 'rg', args: values.args, argumentValues: values, cwd: '/', env: {}, fs,
+        command: 'rg', args: values.args, argumentValues: values, cwd: '/', env: {}, fs: fs.fuse!,
         _fastMemoryBackingFs: fs, _hasInfiniteFsOpsLimit: true,
         stdin: toByteSource(''), signal: new AbortController().signal,
         stdout: { async write(bytes: Uint8Array) { stdout += new TextDecoder().decode(bytes); } },
@@ -64,7 +64,7 @@ test('rg reads ignore rules and emits JSON paths without Buffer', async () => {
   const values = createCommandArguments(['--json', 'needle', '/d']);
   let stdout = '', stderr = '';
   const context = {
-    command: 'rg', args: values.args, argumentValues: values, cwd: '/', env: {}, fs,
+    command: 'rg', args: values.args, argumentValues: values, cwd: '/', env: {}, fs: fs.fuse!,
     _fastMemoryBackingFs: fs, _hasInfiniteFsOpsLimit: true,
     stdin: toByteSource(''), signal: new AbortController().signal,
     stdout: { async write(bytes: Uint8Array) { stdout += new TextDecoder().decode(bytes); } },
@@ -97,26 +97,17 @@ test('recursive source scans use directory entries to avoid probing absent ignor
   await memory.writeFile('/repo/packages/target/generated.rs', new TextEncoder().encode('throw_syntax_error\n'));
   const reads: string[] = [];
   const listings: string[] = [];
-  const capabilityQueries: string[] = [];
-  // Exercise the generic filesystem path, as a disk or remote adapter does.
-  const fs = new Proxy(memory, {
-    get(target, key) {
-      if (key === 'capabilitiesFor') return async (path: string) => {
-        capabilityQueries.push(path);
-        return target.capabilities;
-      };
-      if (key === 'readFile') return async (...args: Parameters<typeof memory.readFile>) => {
-        reads.push(args[0]);
-        return target.readFile(...args);
-      };
-      if (key === 'readdir') return async (...args: Parameters<typeof memory.readdir>) => {
-        listings.push(args[0]);
-        return target.readdir(...args);
-      };
-      const value = Reflect.get(target, key, target);
-      return typeof value === 'function' ? value.bind(target) : value;
+  const core = memory.fuse!;
+  const paths = new Map<FuseInode, string>([[core.root, ""]]);
+  const fs = { ...core,
+    async lookup(...args: Parameters<typeof core.lookup>) {
+      const entry = await core.lookup(...args);
+      paths.set(entry.ino, `${paths.get(args[0])}/${new TextDecoder().decode(args[1])}`);
+      return entry;
     },
-  });
+    async open(...args: Parameters<typeof core.open>) { reads.push(paths.get(args[0])!); return core.open(...args); },
+    async opendir(...args: Parameters<typeof core.opendir>) { listings.push(paths.get(args[0])!); return core.opendir(...args); },
+  };
   const values = createCommandArguments(['-n', 'throw_syntax_error', 'packages', '-g', '*.rs', '-g', '!unicode_categories.rs']);
   let stdout = '', stderr = '';
   const result = await createRgCommand().execute({
@@ -129,11 +120,7 @@ test('recursive source scans use directory entries to avoid probing absent ignor
   assert.equal(stdout, '');
   assert.equal(stderr, '');
   assert.deepEqual(listings, ['/repo/packages', '/repo/packages/src']);
-  assert.ok(!capabilityQueries.includes('/repo/packages/.gitignore'),
-    'known-absent ignore files must not trigger path capability resolution');
-  assert.ok(capabilityQueries.includes('/repo/packages/src/.ignore'),
-    'existing ignore files still require path capability admission');
-  assert.deepEqual(reads.filter(path => path.startsWith('/repo/packages/')), ['/repo/packages/src/.ignore'],
+  assert.deepEqual(reads.filter(path => path.startsWith('/repo/packages/')), ['/repo/packages/src/.ignore', '/repo/packages/src/lib.rs'],
     'absent ignore files must not trigger backend reads for each visited directory');
 });
 
@@ -149,7 +136,7 @@ test('directory discovery drops ignore rules that cannot match its subtree', asy
   const values = createCommandArguments(['--files', 'src']);
   let stdout = '', stderr = '';
   const result = await createRgCommand().execute({
-    command: 'rg', args: values.args, argumentValues: values, cwd: '/repo', env: {}, fs,
+    command: 'rg', args: values.args, argumentValues: values, cwd: '/repo', env: {}, fs: fs.fuse!,
     stdin: toByteSource(''), signal: new AbortController().signal,
     stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },

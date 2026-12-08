@@ -9,7 +9,7 @@ test("od flushes rows before requesting more input", async () => {
   const observed: string[] = [];
   const result = await createOdCommand().execute({
     command: "od", args: createCommandArguments(["-An", "-tx1", "-v"]).args,
-    cwd: "/", env: {}, fs: createMemoryFileSystem(), signal: new AbortController().signal,
+    cwd: "/", env: {}, fs: createMemoryFileSystem().fuse!, signal: new AbortController().signal,
     stdin: (async function* () {
       for (const chunk of ["abcdefghijklmnop", "qrstuvwxyz012345"]) {
         yield new TextEncoder().encode(chunk);

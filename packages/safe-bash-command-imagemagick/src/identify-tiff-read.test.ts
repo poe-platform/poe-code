@@ -19,12 +19,12 @@ for (const mode of ["command", "sync", "buffered", "retained"] as const) {
       const args = [...options, "/input.tiff[0]"], argumentValues = createCommandArguments(args);
       let stdout = "", stderr = "";
       const result = mode === "command" ? { ...await createIdentifyCommand().execute({
-        command: "identify", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem,
+        command: "identify", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem.fuse!,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
       }), stdout, stderr } : mode === "sync" ? runIdentifyCliSync(args, files)
-        : await runIdentifyCli(args, mode === "buffered" ? files : { filesystem, cwd: "/" });
+        : await runIdentifyCli(args, mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
       const metadataOnly = !malformedDirectory && (options.length === 0 || options.lastIndexOf("-ping") > options.lastIndexOf("+ping"));
       expect(result.exitCode, result.stderr).toBe(metadataOnly ? 0 : 1);
       if (metadataOnly) {
@@ -46,12 +46,12 @@ for (const mode of ["command", "sync", "buffered", "retained"] as const) {
     const argumentValues = createCommandArguments(args);
     let stdout = "", stderr = "";
     const result = mode === "command" ? { ...await createIdentifyCommand().execute({
-      command: "identify", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem,
+      command: "identify", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem.fuse!,
       signal: new AbortController().signal, stdin: (async function* () {})(),
       stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
       stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
     }), stdout, stderr } : mode === "sync" ? runIdentifyCliSync(args, files)
-      : await runIdentifyCli(args, mode === "buffered" ? files : { filesystem, cwd: "/" });
+      : await runIdentifyCli(args, mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
     expect(result.exitCode, result.stderr).toBe(0);
     expect(result.stdout.trim().split("\n")).toHaveLength(selected ? 1 : 3);
     expect(result.stdout).toContain("3307x4677");

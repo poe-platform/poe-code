@@ -12,7 +12,7 @@ for(const algorithm of ['md5','sha1','sha224','sha256','sha384','sha512'])for(co
   const fs=new MemoryFileSystem(),signal=new AbortController().signal;
   const input=Uint8Array.from({length},(_,i)=>(i*197+11)&255);
   await fs.writeFile('/source',input);
-  const context={fs,signal,cwd:'/',env:{},command:'python',args:[],stdin:toByteSource(''),stdout:{async write(){}},stderr:{async write(){}}};
+  const context={fs:fs.fuse!,signal,cwd:'/',env:{},command:'python',args:[],stdin:toByteSource(''),stdout:{async write(){}},stderr:{async write(){}}};
   const digest=createHash(algorithm).update(input).digest('hex');
   await snapshotPythonSourceArchive('/source','/snapshot',`https://packages.example/source#${algorithm}=${digest}`,Infinity,context);
   assert.deepEqual(await fs.readFile('/snapshot'),input);
@@ -28,15 +28,11 @@ for(const abort of [false,true])test(`package hashing releases its Rust state af
  const allocated:ReturnType<typeof sha256.create>[]=[],create=sha256.create;
  t.mock.method(sha256,'create',()=>{const hash=create();allocated.push(hash);return hash;});
  let closed=false;
- const fs=new Proxy(backing,{get(target,key){
-  if(key==='openReadFile')return async(...args:Parameters<typeof target.openReadFile>)=>{
-   const file=await target.openReadFile(...args);
-   return {...file,async read(...args:Parameters<typeof file.read>){
-    const bytes=await file.read(...args);
-    if(!abort)throw reason;
-    controller.abort(reason);return bytes;
-   },async close(){closed=true;await file.close();}};
+ const fs=new Proxy(backing.fuse!,{get(target,key){
+  if(key==='read')return async(...args:Parameters<typeof target.read>)=>{
+   const bytes=await target.read(...args);if(!abort)throw reason;controller.abort(reason);return bytes;
   };
+  if(key==='release')return async(...args:Parameters<typeof target.release>)=>{closed=true;await target.release(...args);};
   const value=Reflect.get(target,key);return typeof value==='function'?value.bind(target):value;
  }});
  await assert.rejects(openPythonPackageFile({fs,cwd:'/',signal:controller.signal},'/wheel',Infinity),error=>error===reason);

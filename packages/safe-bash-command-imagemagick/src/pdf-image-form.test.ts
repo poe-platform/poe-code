@@ -15,7 +15,7 @@ for (const mode of ["sync", "buffered", "stored"] as const) {
         if (kind === "truncated-jpeg") input = input.slice(0, -2);
         files.set("/in", input); await filesystem.writeFile("/in", input);
         const args = ["/in", ...(kind === "edited-jpeg" ? ["-negate"] : kind === "stripped-jpeg" ? ["-strip"] : []), "/out.pdf"];
-        const result = mode === "sync" ? runMagickCliSync(args, files) : await runMagickCli(args, mode === "stored" ? { filesystem, cwd: "/" } : files);
+        const result = mode === "sync" ? runMagickCliSync(args, files) : await runMagickCli(args, mode === "stored" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result).toMatchObject({ exitCode: 0, stderr: "" });
         const bytes = mode === "stored" ? await filesystem.readFile("/out.pdf") : files.get("/out.pdf")!;
         const images = extractDocumentImages(PdfDocument.load(bytes).cos);

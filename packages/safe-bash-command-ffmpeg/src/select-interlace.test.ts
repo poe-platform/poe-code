@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { it } from "node:test";
@@ -18,19 +19,15 @@ for (const [field, classification] of [["p", "PROGRESSIVE"], ["t", "TOPFIRST"], 
         Buffer.from(`YUV4MPEG2 W2 H2 F5:1 I${field} A1:1 C444\n`), ...frames
       ]));
       let stderr = "";
-      const result = await createFfmpegCommand().execute({
+      const result = await executeWithVolume(createFfmpegCommand(), {
         args: ["-v", "error", "-y", "-i", "/in.y4m", "-vf",
           selected === "null" ? "null" : `select=eq(interlace_type\\,${selected})`,
           "-fps_mode", "passthrough", "-pix_fmt", "yuv444p", "-f", "rawvideo", "/out.raw"],
         cwd: "/", env: {}, signal: new AbortController().signal,
-        fs: {
-          async readFile(path: string) { return volume.readFileSync(path); },
-          async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-          async stat(path: string) { return volume.statSync(path); }
-        },
+
         stdin: (async function* () {})(), stdout: { async write() {} },
         stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-      } as never);
+      } as never, volume);
       assert.equal(result.exitCode, 0, stderr);
       const matches = selected === "null" || selected === classification ||
         selected === String(["PROGRESSIVE", "TOPFIRST", "BOTTOMFIRST"].indexOf(classification));
@@ -56,19 +53,15 @@ for (const [filter, counts] of [
         ...Array.from({ length: 7 }, () => Buffer.concat([Buffer.from("FRAME\n"), Buffer.alloc(12, 128)]))
       ]));
       let stderr = "";
-      const result = await createFfmpegCommand().execute({
+      const result = await executeWithVolume(createFfmpegCommand(), {
         args: ["-v", "error", "-y", "-i", "/in.y4m", "-vf",
           `${filter},select=eq(interlace_type\\,${classification})`,
           "-fps_mode", "passthrough", "-pix_fmt", "yuv444p", "-f", "rawvideo", "/out.raw"],
         cwd: "/", env: {}, signal: new AbortController().signal,
-        fs: {
-          async readFile(path: string) { return volume.readFileSync(path); },
-          async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-          async stat(path: string) { return volume.statSync(path); }
-        },
+
         stdin: (async function* () {})(), stdout: { async write() {} },
         stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-      } as never);
+      } as never, volume);
       assert.equal(result.exitCode, 0, stderr);
       assert.equal((volume.readFileSync("/out.raw") as Buffer).length, counts[index]! * 12);
     });

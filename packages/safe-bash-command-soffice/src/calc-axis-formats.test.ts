@@ -38,7 +38,7 @@ for (const kind of ["bar", "line"]) it(`formats ODS ${kind} value axes without c
       const args = ["--headless", "--convert-to", "pdf", "--outdir", "/out", "/input.ods"];
       let stderr = "";
       const result = route === "bytes" ? await runSofficeCli(args, files) : await createSofficeCommand().execute({
-        command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args), signal: new AbortController().signal,
+        command: "soffice", cwd: "/", env: {}, fs:fs.fuse!, ...createCommandArguments(args), signal: new AbortController().signal,
         stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write(bytes) { stderr += decode.decode(bytes); } }
       });
       assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : stderr);

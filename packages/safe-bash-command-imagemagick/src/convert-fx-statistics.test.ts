@@ -26,7 +26,7 @@ it.each([false, true].flatMap(retained => cases.map(test => ({ ...test, retained
         const bytes = await sharp(Uint8Array.from(pixels), { raw: { width: pixels.length / 4, height: 1, channels: 4 } }).png().toBuffer();
         const files = new Map([["/input", bytes]]), fs = new MemoryFileSystem();
         await fs.writeFile("/input", bytes);
-        const filesystem = new Proxy(fs, { get(target, key) {
+        const filesystem = new Proxy(fs.fuse!, { get(target, key) {
             if (key === "readFile" || key === "writeFile") return () => { throw new Error("whole-file statistics I/O forbidden"); };
             const value = Reflect.get(target, key, target);
             return typeof value === "function" ? value.bind(target) : value;

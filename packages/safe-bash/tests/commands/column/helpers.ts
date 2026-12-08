@@ -17,7 +17,7 @@ export async function run(args: readonly string[] = [], input: string | Uint8Arr
 }
 
 export function shell(options: ColumnCommandsOptions = {}): Shell {
-  return new Shell({ fs: createMemoryFileSystem() }).use(standardCommands()).use(columnCommands(options));
+  return new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(standardCommands()).use(columnCommands(options));
 }
 
 export function deferred<Value = void>() {

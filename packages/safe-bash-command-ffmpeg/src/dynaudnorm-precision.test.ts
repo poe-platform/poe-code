@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { createHash } from "node:crypto";
@@ -21,12 +22,12 @@ for (const [options, expectedSample, expectedPcmHash] of [
     fs.writeFileSync("/in.wav", encodeWav({ sampleRate: 8000, channels: [samples] }));
     const filter = `dynaudnorm=${options}`;
     let stderr = "";
-    const result = await createFfmpegCommand().execute({
+    const result = await executeWithVolume(createFfmpegCommand(), {
       args: ["-i", "/in.wav", ...(graph ? ["-filter_complex", `[0:a]${filter}[out]`, "-map", "[out]"] : ["-af", filter]), "-f", format, "/out.pcm"],
       cwd: "/", env: {}, signal: new AbortController().signal,
-      fs: { async readFile(p: string) { return fs.readFileSync(p); }, async writeFile(p: string, b: Uint8Array) { fs.writeFileSync(p, b); }, async stat(p: string) { return fs.statSync(p); } },
+
       stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write(b: Uint8Array) { stderr += new TextDecoder().decode(b); } }
-    } as never);
+    } as never, fs);
     assert.equal(result.exitCode, 0, stderr);
     const output = fs.readFileSync("/out.pcm") as Buffer;
     assert.equal(output.length, samples.length * (format === "f64le" ? 8 : 2));

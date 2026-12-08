@@ -10,7 +10,9 @@ export type ZmoreCommandsOptions = GzipHelperOptions;
 export function createZmoreCommand(options: ZmoreCommandsOptions = {}): CommandDefinition {
   const utility = createMoreCommand();
   const command = define("zmore", async context => {
-    return utility.execute(decodedContext(context, options));
+    const decoded = decodedContext(context, options);
+    try { return await utility.execute(decoded); }
+    finally { await decoded.fs.destroy(); }
   }, 2);
   return { ...command, runtimeIdentity: commandRuntimeIdentity, execute: withInputByteBudget(async context => command.execute(context)) };
 }

@@ -10,7 +10,7 @@ import {RetainedYamlSyntaxError} from "./retained-yaml-scalar.js";
 import {resolveRetainedYamlProps, resolveRetainedYamlEnd, retainedYamlCommentChunks} from "./retained-yaml-props.js";
 
 async function fixture(text: string, run: (source: RetainedSourceText, tree: RetainedYamlCst, document: number) => Promise<void>) {
-  const fs = new MemoryFileSystem(), owner = {fs, cwd: "/", env: {}, signal: new AbortController().signal};
+  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, owner = {fs: nativeFs, cwd: "/", env: {}, signal: new AbortController().signal};
   const input = new PagedStorage(owner, 1), storage = new PagedStorage(owner, 1), source = new RetainedSourceText(input, async () => {}), tree = new RetainedYamlCst(storage, async () => {});
   await source.append([text]);
   try {

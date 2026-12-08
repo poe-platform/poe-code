@@ -28,7 +28,7 @@ for (const path of ["buffered", "sync", "retained"]) {
           for (const [name, bytes] of files) await fs.writeFile(`/${name}`, bytes);
           const carrier = createCommandArguments(args), errors: Uint8Array[] = [];
           const result = await createQpdfCommand().execute({
-            command: "qpdf", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs,
+            command: "qpdf", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs.fuse!,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write() { assert.fail("unexpected stdout"); } },
             stderr: { async write(bytes: Uint8Array) { errors.push(bytes.slice()); } }

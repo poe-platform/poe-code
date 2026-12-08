@@ -1,3 +1,5 @@
+import { publishFileOutput as publishPdfOutput } from "safe-bash-contracts/filesystem-output";
+import { mkdirFusePath, statFusePath } from "@poe-code/safe-fs/runtime-core";
 import { formatDestination, sortedDestinations } from "./destinations.js";
 import { sortMetadataIndices } from "./metadata-order.js";
 import { FsError } from "safe-bash-contracts/errors";
@@ -2081,7 +2083,7 @@ async function executeRetainedPdf<Plan extends { inputPath: string; password: st
     if ("exitCode" in plan) { if (plan.stdout) await emit(plan.stdout); return await error(plan.stderr, plan.exitCode); }
     const storage = { fs: context.fs, directory: resolvePath(context.cwd, context.env.TMPDIR || "/tmp") };
     const maxInputBytes = Math.min(InputByteBudget.limit(options.limits?.maxInputBytes), context.inputBudget?.maxBytes ?? Infinity);
-    await context.fs.mkdir(storage.directory, { recursive: true, signal });
+    await mkdirFusePath(context.fs, storage.directory, { recursive: true, signal });
     try {
       if (plan.inputPath === "-") {
         async function* input() {
@@ -2091,7 +2093,6 @@ async function executeRetainedPdf<Plan extends { inputPath: string; password: st
         source = await PdfFileSource.fromStream(context.fs, storage.directory, input(), { maxInputBytes, signal });
       } else {
         const path = resolvePath(context.cwd, plan.inputPath);
-        context.inputBudget?.check((await context.fs.stat(path, { signal })).size);
         source = await PdfFileSource.open(context.fs, path, { maxInputBytes, signal });
         context.inputBudget?.check(source.size);
       }
@@ -2163,7 +2164,7 @@ export async function executePdfdetach(context: CommandContext, options: Pdfinfo
       }
       let destination = plan.outputPath;
       if (destination && !destination.endsWith("/")) {
-        try { if ((await context.fs.stat(resolvePath(context.cwd, destination), { signal })).type === "directory") destination += "/"; }
+        try { if ((await statFusePath(context.fs, resolvePath(context.cwd, destination), { signal })).type === "directory") destination += "/"; }
         catch (failure) { if (!(failure instanceof Error) || !("code" in failure) || (failure.code !== "ENOENT" && failure.code !== "ENOTDIR")) throw failure; }
       }
       let selected = false;
@@ -2214,30 +2215,6 @@ export async function executePdffonts(context: CommandContext, options: PdfinfoC
     }
     return { exitCode: 0 };
   });
-}
-
-async function publishPdfOutput(context: CommandContext, path: string, chunks: AsyncIterable<Uint8Array>, signal: AbortSignal): Promise<void> {
-  const fs = context.fs;
-  const capabilities = await fs.capabilitiesFor?.(path, { signal, create: true, stagingAncestry: true }) ?? fs.capabilities;
-  if (!capabilities.atomicFileStaging || !capabilities.retainedStagingWrite || !capabilities.retainedStagingCleanup || !capabilities.atomicStagingAncestry ||
-      !fs.prepareStagingResolution || !fs.createStagedFile || !fs.publishStagedFile) {
-    throw new FsError("ENOTSUP", { path, message: "PDF output requires retained atomic staging" });
-  }
-  const resolution = await fs.prepareStagingResolution(path, { signal });
-  const directory = resolvePath(resolution.path, "..");
-  const staging = await fs.createStagedFile(`${directory}/.pdf-${crypto.randomUUID()}`, "output", { type: "file", data: new Uint8Array() },
-    { parent: resolution.parent, retainCleanup: true, signal });
-  let failed = false;
-  try {
-    if (!staging.writer || !staging.cleanup) throw new FsError("ENOTSUP", { path, message: "PDF backend omitted retained staging handles" });
-    for await (const bytes of chunks) await writeFileOutput({ ...context, signal }, bytes, data => staging.writer!.write(data, { signal }));
-    const stat = await staging.writer.finish({ signal });
-    await fs.publishStagedFile({ ...staging, file: { ...staging.file, stat } }, resolution.path,
-      { parent: resolution.parent, destination: resolution.destination, ancestors: resolution.ancestors, commitGuard: resolution.validate, signal });
-  } catch (failure) { failed = true; throw failure; } finally {
-    const cleanup = async () => { try { await staging.cleanup?.remove(); } finally { await staging.cleanup?.close(); } };
-    await cleanup().catch(failure => { if (!failed) throw failure; });
-  }
 }
 
 export function createPdfdetachCommand(options: PdfinfoCommandOptions = {}): CommandDefinition {

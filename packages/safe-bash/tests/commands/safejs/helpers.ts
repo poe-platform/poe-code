@@ -22,7 +22,7 @@ export async function execute<Budget>(args: readonly string[], options: SafeJsCo
   const stdout: Uint8Array[] = [];
   const stderr: Uint8Array[] = [];
   const context: CommandContext = {
-    command: "safejs", args, fs, cwd: "/work", env: { KEY: "virtual", LC_ALL: "C" },
+    command: "safejs", args, fs: fs.fuse!, cwd: "/work", env: { KEY: "virtual", LC_ALL: "C" },
     signal: new AbortController().signal,
     stdin: typeof input === "string" || input instanceof Uint8Array ? toByteSource(input) : input,
     stdout: { async write(bytes) { stdout.push(bytes.slice()); } },

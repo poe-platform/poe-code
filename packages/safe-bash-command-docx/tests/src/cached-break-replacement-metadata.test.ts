@@ -23,7 +23,7 @@ it(`${route} overrides a literal across ${layout} cached metadata preserving ${m
   else if (route === "sdk-batch") await api.executeDocumentBatch(input, batch, { output: "-" }, context);
   else {
     const fs = new MemoryFileSystem(); await fs.writeFile("/input", input);
-    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     try {
       const command = route === "cli" ? `docx text replace /input --paragraph 1 --find '${find}' --with '${replacement}' --all --bold true` : `docx batch /input --ops-json '${JSON.stringify(batch)}'`;
       const result = await shell.exec(command + " --output /out --json");

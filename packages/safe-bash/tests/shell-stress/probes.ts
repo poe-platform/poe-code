@@ -36,7 +36,7 @@ export const probeNames = [
 export function runtime() {
   const fs = new MemoryFileSystem();
   const commands = new CommandRegistry(createStandardCommands());
-  const shell = new Shell({ fs, commands });
+  const shell = new Shell({ fs: fs.fuse!, commands });
   return { fs, commands, shell };
 }
 

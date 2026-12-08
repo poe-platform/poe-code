@@ -18,12 +18,12 @@ for (const mode of ["sync", "buffered", "retained", "command"] as const) {
         await fs.writeFile("/out", original);
         let stderr = "";
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args, cwd: "/", env: {}, fs,
+            command: "magick", args, cwd: "/", env: {}, fs:fs.fuse!,
             stdin: (async function* () {})(), stdout: { async write() {} },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
             signal: new AbortController().signal,
         }) : mode === "sync" ? runMagickCliSync(args, files)
-            : await runMagickCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+            : await runMagickCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
         const diagnostic = "stderr" in result ? result.stderr : stderr;
         if ("invalid" in test && test.invalid) {
             expect(result.exitCode).not.toBe(0);

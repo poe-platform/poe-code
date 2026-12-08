@@ -22,13 +22,13 @@ it.each([
     for (const [path, bytes] of files) await fs.writeFile(`/${path}`, bytes);
     let result;
     if (mode === "sync") result = runIdentifyCliSync(options, files);
-    else if (mode === "buffered" || mode === "retained") result = await runIdentifyCli(options, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+    else if (mode === "buffered" || mode === "retained") result = await runIdentifyCli(options, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
     else {
         const command = mode === "magick" ? createMagickCommand() : createIdentifyCommand();
         const argumentValues = createCommandArguments([...(mode === "magick" ? ["identify"] : []), ...options]);
         let stdout = "", stderr = "";
         const status = await command.execute({
-            command: command.name, args: argumentValues.args, argumentValues, fs, cwd: "/", env: {},
+            command: command.name, args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
@@ -49,7 +49,7 @@ it("preserves the input format when identify expands multiple frames", async () 
     expect(runConvertCliSync(["-size", "3x2", "xc:red", "xc:blue", "movie.tiff"], files)).toMatchObject({ exitCode: 0 });
     const fs = new MemoryFileSystem();
     await fs.writeFile("/movie.tiff", files.get("movie.tiff")!);
-    for (const input of [files, { filesystem: fs, cwd: "/" }]) {
+    for (const input of [files, { filesystem: fs.fuse!, cwd: "/" }]) {
         const result = await runIdentifyCli(["-format", "one;", "movie.tiff", "+format", "movie.tiff"], input);
         expect(result).toMatchObject({ exitCode: 0, stderr: "" });
         expect(result.stdout.split("\n")).toHaveLength(3);

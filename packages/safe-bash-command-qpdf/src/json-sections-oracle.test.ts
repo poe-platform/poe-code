@@ -12,7 +12,7 @@ for (const { version, keys, mode = "none", expected } of cases) it(`matches nati
   const args = ["in.pdf", `--json=${version}`, `--json-stream-data=${mode}`, ...keys.map(key => `--json-key=${key}`)];
   const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/in.pdf", input);
   let stdout = "", stderr = "";
-  const result = await createQpdfCommand().execute({ command: "qpdf", args, cwd: "/", env: { TMPDIR: "/scratch" }, fs,
+  const result = await createQpdfCommand().execute({ command: "qpdf", args, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs.fuse!,
     signal: new AbortController().signal, stdin: { async *[Symbol.asyncIterator]() {} },
     stdout: { async write(chunk) { stdout += new TextDecoder().decode(chunk); } },
     stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } } });

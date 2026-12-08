@@ -22,13 +22,13 @@ it.each([
     const args = ["-format", "%s:%[scene]:%p:%n:%[fx:p{0,0}.r];", `/clip.gif[${selector}]`, `/clip.gif[${selector}]`];
     let result;
     if (mode === "sync") result = runIdentifyCliSync(args, files);
-    else if (mode === "buffered" || mode === "retained") result = await runIdentifyCli(args, mode === "buffered" ? files : { filesystem, cwd: "/" });
+    else if (mode === "buffered" || mode === "retained") result = await runIdentifyCli(args, mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
     else {
         const command = mode === "magick" ? createMagickCommand() : createIdentifyCommand();
         const argumentValues = createCommandArguments(mode === "magick" ? ["identify", ...args] : args);
         let stdout = "", stderr = "";
         const status = await command.execute({
-            command: command.name, args: argumentValues.args, argumentValues, fs: filesystem, cwd: "/", env: {},
+            command: command.name, args: argumentValues.args, argumentValues, fs: filesystem.fuse!, cwd: "/", env: {},
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }

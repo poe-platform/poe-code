@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { it } from "node:test";
@@ -19,18 +20,14 @@ function rotatedInput(degrees: number): Buffer {
 async function run(input: Buffer, options: string[] = [], output = "/out.rgb", beforeInput: string[] = []): Promise<Buffer> {
   const volume = Volume.fromJSON({ "/in.mp4": input });
   let stderr = "";
-  const result = await createFfmpegCommand().execute({
+  const result = await executeWithVolume(createFfmpegCommand(), {
     args: ["-v", "error", "-y", ...beforeInput, "-i", "/in.mp4", ...options,
       ...(output.endsWith(".rgb") ? ["-pix_fmt", "rgb24", "-f", "rawvideo"] : []), output],
     cwd: "/", env: {}, signal: new AbortController().signal,
-    fs: {
-      async readFile(path: string) { return volume.readFileSync(path); },
-      async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-      async stat(path: string) { return volume.statSync(path); }
-    },
+
     stdin: (async function* () {})(), stdout: { async write() {} },
     stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-  } as never);
+  } as never, volume);
   assert.equal(result.exitCode, 0, stderr);
   assert.deepEqual(volume.readFileSync("/in.mp4"), input);
   return volume.readFileSync(output) as Buffer;

@@ -27,11 +27,11 @@ for (const execution of ["command", "retained", "buffered", "sync"] as const) {
                     ...(after ? ["-evaluate", "Add", "0"] : []), "-depth", "16", "/out.png"];
                 const args = createCommandArguments(argv);
                 const result = execution === "command" ? await createMagickCommand().execute({
-                    command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs,
+                    command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
                     signal: new AbortController().signal, stdin: (async function* () {})(),
                     stdout: { async write() {} }, stderr: { async write() {} }
                 }) : execution === "sync" ? runConvertCliSync(argv, files)
-                    : await runConvertCli(argv, execution === "retained" ? { filesystem: fs, cwd: "/" } : files);
+                    : await runConvertCli(argv, execution === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
                 expect(result.exitCode).toBe(0);
                 const output = decodeImage(execution === "command" || execution === "retained"
                     ? await fs.readFile("/out.png") : files.get("/out.png")!);

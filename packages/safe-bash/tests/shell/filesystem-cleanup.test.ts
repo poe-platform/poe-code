@@ -31,23 +31,18 @@ test("retained filesystem cleanup cannot create extra ordinary operation capacit
 
 for (const reason of [false, 0, null, ""]) {
   test(`actual Shell retains owned cleanup while ordinary filesystem access rejects ${String(reason)}`, async () => {
-    assert.equal(typeof filesystem.retainFileSystemCleanup, "function", "public SafeFS cleanup build prerequisite");
     const fs = filesystem.createMemoryFileSystem();
     const controller = new AbortController();
-    const shell = new Shell({ fs });
+    const shell = new Shell({ fs: fs.fuse! });
     let calls = 0;
-    await fs.writeFile("/owned", new Uint8Array([1]));
     await fs.writeFile("/outside", new Uint8Array([2]));
     shell.commands.register({ name: "cleanup-owned", async execute(context) {
-      const close = filesystem.retainFileSystemCleanup(context.fs, async cleanup => {
-        calls++;
-        assert.equal((await cleanup.lstat("/owned")).type, "file");
-        await cleanup.rm("/owned");
-      }, { maxOperations: 2 });
-      context.registerCleanup!(close);
+      const owned = await context.fs.mkdir!(context.fs.root, new TextEncoder().encode("owned"), 0o700, { ownCleanup: true, signal: context.signal });
+      assert.ok(owned.cleanup);
+      await context.fs.forget(owned.ino, 1);
+      context.registerCleanup!(async () => { calls++; await owned.cleanup!.remove(); });
       controller.abort(reason);
-      await assert.rejects(context.fs.lstat("/outside"), error => Object.is(error, reason));
-      await close();
+      await assert.rejects(context.fs.getattr(context.fs.root), error => Object.is(error, reason));
       return { exitCode: 0 };
     } });
     try {

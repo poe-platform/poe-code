@@ -23,7 +23,7 @@ it.each([
   const options = ["-tile", "1x1", "-geometry", geometry, "-pointsize", String(pointsize), "-fill", "blue", "-title", title];
   const args = [...options, "input.png", "png:-"];
   const result = mode === "sync" ? runMontageCliSync(args, files)
-    : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+    : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
   expect(result).toMatchObject({ exitCode: 0, stderr: "" });
   const image = decodeImage(result.stdoutBytes!);
   expect([image.width, image.height]).toEqual([width, height]);

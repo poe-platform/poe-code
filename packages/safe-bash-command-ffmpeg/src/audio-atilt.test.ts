@@ -19,7 +19,7 @@ async function run(filter: string, channels = [tones], complex = false, sampleRa
     args: ["-y", "-v", "error", "-i", "/in.wav",
       ...(complex ? ["-filter_complex", `[0:a]${filter}[out]`, "-map", "[out]"] : ["-af", filter]),
       "-f", "s16le", pipe ? "pipe:1" : "/out.raw"],
-    command: "ffmpeg", cwd: "/", env: {}, fs, signal: new AbortController().signal,
+    command: "ffmpeg", cwd: "/", env: {}, fs: fs.fuse!, signal: new AbortController().signal,
     stdin: (async function* () {})(), stdout: { async write(chunk) { stdout.push(Buffer.from(chunk)); } },
     stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }
   });

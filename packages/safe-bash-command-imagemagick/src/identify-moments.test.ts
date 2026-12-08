@@ -21,7 +21,7 @@ it("reports the off-center rectangle's channel Hu moments through every identify
         expect(stdout).toContain("  Image moments:\n    Overall:\n");
     };
     verify(runIdentifyCliSync(args, new Map([["/shape.png", bytes]])).stdout);
-    for (const input of [new Map([["/shape.png", bytes]]), { filesystem: fs, cwd: "/" }]) {
+    for (const input of [new Map([["/shape.png", bytes]]), { filesystem: fs.fuse!, cwd: "/" }]) {
         const result = await runIdentifyCli(args, input);
         expect(result.exitCode).toBe(0);
         expect(result.stderr).toBe("");
@@ -34,7 +34,7 @@ it("reports the off-center rectangle's channel Hu moments through every identify
     const argumentValues = createCommandArguments(["identify", ...args]);
     let stdout = "";
     const result = await createMagickCommand().execute({
-        command: "magick", args: argumentValues.args, argumentValues, fs, cwd: "/", env: {},
+        command: "magick", args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
         stderr: { async write() {} }
@@ -49,7 +49,7 @@ import fixtures from "./identify-moments-fixtures.json" with { type: "json" };
 it.each(fixtures)("matches native channel and overall measurements at $depth bits", async ({ png, moments }) => {
     const bytes = Buffer.from(png, "base64"), fs = new MemoryFileSystem();
     await fs.writeFile("/colors.png", bytes);
-    for (const input of [new Map([["/colors.png", bytes]]), { filesystem: fs, cwd: "/" }]) {
+    for (const input of [new Map([["/colors.png", bytes]]), { filesystem: fs.fuse!, cwd: "/" }]) {
         const result = await runIdentifyCli(["-moments", "-verbose", "/colors.png"], input);
         expect(result.exitCode).toBe(0);
         expect(result.stdout.split("  Channel Hu moments:\n")[1]?.trim()).toBe(moments.trim());

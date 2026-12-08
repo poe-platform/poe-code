@@ -10,7 +10,7 @@ describe("compiled extension replacement and raw input", { skip: selected === un
       const published = await import("poe-code/safe-bash");
       const { createMemoryFileSystem } = await import("poe-code/safe-fs");
       const calls: string[][] = [];
-      const shell = new published.Shell({ fs: createMemoryFileSystem(), extensions: [{
+      const shell = new published.Shell({ fs: (createMemoryFileSystem()).fuse!, extensions: [{
         name: "replacement", runtimeIdentity: published.commandRuntimeIdentity,
         create: () => ({ builtins: [{ name, replace: true, execute(context) {
           calls.push([context.command, ...context.args]);
@@ -34,7 +34,7 @@ describe("compiled extension replacement and raw input", { skip: selected === un
     const { createMemoryFileSystem } = await import("poe-code/safe-fs");
     const fs = createMemoryFileSystem();
     await fs.writeFile("/input", Buffer.from("ff00610a62007461696c0a", "hex"));
-    const shell = new published.Shell({ fs, extensions: [{
+    const shell = new published.Shell({ fs: fs.fuse!, extensions: [{
       name: "raw-record", runtimeIdentity: published.commandRuntimeIdentity,
       create: () => ({ builtins: [{ name: "consume", async execute(context) {
         for (const [descriptor, name, delimiter] of [[3, "first", 10], [4, "second", 0]] as const) {
@@ -70,7 +70,7 @@ describe("compiled extension replacement and raw input", { skip: selected === un
     const published = await import("poe-code/safe-bash");
     const { createMemoryFileSystem } = await import("poe-code/safe-fs");
     let pulls = 0;
-    const shell = new published.Shell({ fs: createMemoryFileSystem(), extensions: [{
+    const shell = new published.Shell({ fs: (createMemoryFileSystem()).fuse!, extensions: [{
       name: "readiness", runtimeIdentity: published.commandRuntimeIdentity,
       create: () => ({ builtins: [{ name: "inspect", async execute(context) {
         const lease = context.input.borrow(0);

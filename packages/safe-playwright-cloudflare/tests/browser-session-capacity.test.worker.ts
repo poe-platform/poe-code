@@ -34,7 +34,7 @@ export class CapacitySessions extends DurableObject<Env> {
 
   async run(command: string) {
     const before = this.#requests.length;
-    const shell = new Shell({ fs: this.#fs })
+    const shell = new Shell({ fs: this.#fs.fuse! })
       .use(standardCommands())
       .use(seqCommands())
       .use({ name: this.#cli.plugin.name, setup: this.#cli.plugin.setup });

@@ -15,7 +15,7 @@ for (const [original, options] of [
   ["head\nnew\ntail\n", { merge: "diff3" }],
 ] as const) test(`stored hunk matching avoids copied line lists: ${JSON.stringify({ original, options })}`, async () => {
   const fs = await filesystem();
-  const context: CommandContext = { fs, cwd: "/work", env: {}, command: "patch", args: [], signal: new AbortController().signal,
+  const context: CommandContext = { fs: fs.fuse!, cwd: "/work", env: {}, command: "patch", args: [], signal: new AbortController().signal,
     stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write() {} } };
   const budget = new Budget(context, {}), documents = new TargetDocuments(budget);
   try {
@@ -39,7 +39,7 @@ for (const [original, options] of [
 for (const failure of ["none", "storage", "cancel"]) test(`generated hunk indexes spill through caller storage: ${failure}`, async t => {
   const fs = await filesystem();
   const controller = new AbortController(), reason = new Error("hunk spill stopped");
-  const context: CommandContext = { fs, cwd: "/work", env: {}, command: "patch", args: [], signal: controller.signal,
+  const context: CommandContext = { fs: fs.fuse!, cwd: "/work", env: {}, command: "patch", args: [], signal: controller.signal,
     stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write() {} } };
   const budget = new Budget(context, {}), documents = new TargetDocuments(budget);
   const count = 8192, block = new TextEncoder().encode("same\n".repeat(32));
@@ -54,20 +54,23 @@ for (const failure of ["none", "storage", "cancel"]) test(`generated hunk indexe
     assert.fail(`unexpected hunk collection access: ${String(key)}`);
   } });
   let opened = 0, closed = 0, writes = 0;
-  const open = fs.open.bind(fs);
-  t.mock.method(fs, "open", async (...args: Parameters<typeof fs.open>) => {
-    const handle = await open(...args); opened++;
-    return new Proxy(handle, { get(target, key) {
-      if (key === "write") return async (...args: Parameters<typeof handle.write>) => {
-        assert.ok(args[0].length <= 16384); writes++;
+  const core = fs.fuse!, anonymous = core.createAnonymous!.bind(core), write = core.write!.bind(core), release = core.release.bind(core);
+  const scratch = new Set<Awaited<ReturnType<typeof anonymous>>["fh"]>();
+  t.mock.method(core as Required<typeof core>, "createAnonymous", async (...args: Parameters<typeof anonymous>) => {
+    const entry = await anonymous(...args); opened++; scratch.add(entry.fh);
+    return entry;
+  });
+  t.mock.method(core as Required<typeof core>, "write", async (...args: Parameters<typeof write>) => {
+    if (scratch.has(args[1])) {
+        assert.ok(args[3].length <= 16384); writes++;
         if (failure === "storage") throw reason;
         if (failure === "cancel") controller.abort(reason);
-        return target.write(...args);
-      };
-      if (key === "close") return async (...args: Parameters<typeof handle.close>) => { closed++; return target.close(...args); };
-      const value = Reflect.get(target, key, target);
-      return typeof value === "function" ? value.bind(target) : value;
-    } });
+    }
+    return write(...args);
+  });
+  t.mock.method(core, "release", async (...args: Parameters<typeof release>) => {
+    if (scratch.delete(args[1])) closed++;
+    return release(...args);
   });
   try {
     const result = applyStoredHunks(original, { oldPath: "target", newPath: "target", oldEpoch: false, newEpoch: false,

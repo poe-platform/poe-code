@@ -18,10 +18,10 @@ for (const mode of ["buffered", "retained", "command"]) {
     for (const [path, bytes] of files) await fs.writeFile(path, bytes);
     const args = ["/input.png", "-orient", name, "PNG64:/output.png"];
     const result = mode === "command" ? await createMagickCommand().execute({
-      command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+      command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
       stdin: (async function* () {})(), signal: new AbortController().signal,
       stdout: { write: async () => {} }, stderr: { write: async () => {} }
-    }) : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+    }) : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
     const output = mode === "buffered" ? files.get("/output.png")! : await fs.readFile("/output.png");
     if (name === "6" || name === "bad") {
       expect(result).toMatchObject({ exitCode: 1 });

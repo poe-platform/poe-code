@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { MemoryFileSystem } from "@poe-code/safe-fs";
-import type { FileSystem } from "safe-bash-contracts/filesystem";
+import type { FuseFileSystem } from "safe-bash-contracts/filesystem";
 import type { CsvkitContext } from "./contracts.js";
 import { createReplayFile } from "./table/storage.js";
 import { defaultLimits, run } from "./engine.js";
@@ -9,40 +9,36 @@ import { utf8Codec } from "./codecs/utf8.js";
 function instrumentedStorage() {
   const backing = new MemoryFileSystem();
   const metrics = { bytesWritten: 0, largestWrite: 0, largestRead: 0, outstanding: 0, peakOutstanding: 0, live: 0, peakLive: 0 };
-  const fs = new Proxy(backing, { get(target, key) {
-    if (key === "readFile") return () => { throw new Error("payload-wide readFile"); };
-    if (key === "createStagedFile") return async (...args: Parameters<typeof backing.createStagedFile>) => {
-      const file = await backing.createStagedFile(...args);
+  const core = backing.fuse!;
+  const live = new Set<unknown>();
+  const fs: FuseFileSystem = { ...core,
+    async createAnonymous(...args) {
+      const file = await core.createAnonymous!(...args);
+      live.add(file.fh);
       metrics.live++; metrics.peakLive = Math.max(metrics.peakLive, metrics.live);
-      let removed = false;
-      return { ...file, writer: {
-        async write(bytes: Uint8Array, options: Parameters<NonNullable<typeof file.writer>["write"]>[1]) {
-          metrics.bytesWritten += bytes.length;
-          metrics.largestWrite = Math.max(metrics.largestWrite, bytes.length);
-          metrics.outstanding += bytes.length;
-          metrics.peakOutstanding = Math.max(metrics.peakOutstanding, metrics.outstanding);
-          try { await Promise.resolve(); await file.writer!.write(bytes, options); }
-          finally { metrics.outstanding -= bytes.length; }
-        }, finish: file.writer!.finish.bind(file.writer)
-      }, cleanup: {
-        async remove() { await file.cleanup!.remove(); if (!removed) { removed = true; metrics.live--; } },
-        close: file.cleanup!.close.bind(file.cleanup)
-      } };
-    };
-    if (key === "openReadFile") return async (...args: Parameters<typeof backing.openReadFile>) => {
-      const reader = await backing.openReadFile(...args);
-      return { ...reader, async read(position: number, count: number, options: Parameters<typeof reader.read>[2]) {
-        metrics.largestRead = Math.max(metrics.largestRead, count);
-        return reader.read(position, count, options);
-      } };
-    };
-    const value = Reflect.get(target, key);
-    return typeof value === "function" ? value.bind(target) : value;
-  } }) as FileSystem;
+      return file;
+    },
+    async write(ino, fh, offset, bytes, options) {
+      metrics.bytesWritten += bytes.length;
+      metrics.largestWrite = Math.max(metrics.largestWrite, bytes.length);
+      metrics.outstanding += bytes.length;
+      metrics.peakOutstanding = Math.max(metrics.peakOutstanding, metrics.outstanding);
+      try { await Promise.resolve(); return await core.write!(ino, fh, offset, bytes, options); }
+      finally { metrics.outstanding -= bytes.length; }
+    },
+    async read(ino, fh, position, count, options) {
+      metrics.largestRead = Math.max(metrics.largestRead, count);
+      return core.read(ino, fh, position, count, options);
+    },
+    async release(ino, fh) {
+      await core.release(ino, fh);
+      if (live.delete(fh)) metrics.live--;
+    }
+  };
   return { fs, backing, metrics };
 }
 
-function context(stdin: CsvkitContext["stdin"], stdout: CsvkitContext["stdout"], fs: FileSystem, signal: AbortSignal): CsvkitContext {
+function context(stdin: CsvkitContext["stdin"], stdout: CsvkitContext["stdout"], fs: FuseFileSystem, signal: AbortSignal): CsvkitContext {
   return {
     argv: { length: 0, byteLength: 0, bytes: () => undefined! }, cwd: "/",
     fs: { readFile: async () => { throw new Error("payload read"); }, writeFile: async () => { throw new Error("payload write"); }, createReplayFile: options => createReplayFile(fs, "/", options.signal) },

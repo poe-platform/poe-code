@@ -42,7 +42,7 @@ test("which admits operands beyond former defaults while enforcing an explicit q
     const result = await createWhichCommand(limits === undefined ? {} : { limits }).execute({
       command: "which", args: values.args, argumentValues: values,
       cwd: `/${"d".repeat(16_384)}`, env: { PATH: path },
-      fs: createMemoryFileSystem(), stdin: toByteSource(""),
+      fs: createMemoryFileSystem().fuse!, stdin: toByteSource(""),
       stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
       stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
       signal: new AbortController().signal,

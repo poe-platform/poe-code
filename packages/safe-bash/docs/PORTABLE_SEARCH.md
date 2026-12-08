@@ -52,7 +52,7 @@ provider rejection. No command-level binary policy is overridden by this profile
 | --- | --- |
 | `grep -E` | Restricted ASCII ERE patterns over UTF-8 scalars, leftmost-longest matching; optional ASCII `-i` |
 | `grep -F` | Valid UTF-8 literal matching; optional ASCII `-i` |
-| plain `grep` | Conservative BRE subset: literals, `.`, bracket classes, repetition `*`, leading `^`, trailing `$`, and escaped basic metacharacters; unescaped `+?(){}|` are literal |
+| plain `grep` | BRE literals, `.`, bracket classes, repetition `*`, leading `^`, trailing `$`, escaped groups, intervals, `\\+`, `\\?`, `\\|`, and escaped basic metacharacters; unescaped `+?(){}|` are literal |
 | `rg -F` | Case-sensitive valid UTF-8 fixed-string matching |
 | plain regex `rg` | Rejected; POSIX ERE spans are not advertised as rg regex semantics |
 | `grep -o` | Bounded non-overlapping extraction for the supported fixed/BRE/ERE profiles |

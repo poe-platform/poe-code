@@ -17,7 +17,7 @@ for (const fixture of fixtures) for (const version of ["BMP", "BMP2", "BMP3"]) f
     const files=new Map([["/in.png",input as Uint8Array]]), filesystem=new MemoryFileSystem();
     await filesystem.writeFile("/in.png",input);
     const args=["/in.png","-write",`${version}:/copy.bmp`,`${version}:/out.bmp`];
-    const result=mode==="sync"?runConvertCliSync(args,files):await runConvertCli(args,mode==="retained"?{filesystem,cwd:"/"}:files);
+    const result=mode==="sync"?runConvertCliSync(args,files):await runConvertCli(args,mode==="retained"?{filesystem:filesystem.fuse!,cwd:"/"}:files);
     expect(result).toMatchObject({exitCode:0,stderr:""});
     for(const path of ["/copy.bmp","/out.bmp"]) {
       const output=mode==="retained"?await filesystem.readFile(path):files.get(path)!;

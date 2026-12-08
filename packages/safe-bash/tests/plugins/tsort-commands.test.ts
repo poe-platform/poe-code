@@ -17,7 +17,7 @@ for (const [operand, error] of [
         const fs = entry.createMemoryFileSystem();
         await fs.mkdir("/work/dir", { recursive: true });
         await fs.writeFile("/work/f", new TextEncoder().encode("a b\n"));
-        const shell = new entry.Shell({ fs, cwd: "/work" }).use(entry.agentCommands());
+        const shell = new entry.Shell({ fs: fs.fuse!, cwd: "/work" }).use(entry.agentCommands());
         const path = absolute ? `/work/${operand}` : operand;
         const command = `tsort ${path}`;
         const capture = `value=$(${command}); status=$?; printf '%s' "$value"; exit "$status"`;
@@ -45,7 +45,7 @@ test("a saved tsort script preserves native initial ordering and FIFO successors
   const graph = new TextEncoder().encode("a b z z\n");
   await fs.writeFile("/work/graph", graph);
   await fs.writeFile("/work/workflow.sh", new TextEncoder().encode("tsort graph > ordered && cat ordered\n"));
-  const shell = new entry.Shell({ fs, cwd: "/work", env: { LC_ALL: "C" } }).use(entry.agentCommands());
+  const shell = new entry.Shell({ fs: fs.fuse!, cwd: "/work", env: { LC_ALL: "C" } }).use(entry.agentCommands());
   try {
     const result = await shell.exec("sh workflow.sh");
     assert.equal(result.exitCode, 0, result.stderr);
@@ -57,7 +57,7 @@ test("a saved tsort script preserves native initial ordering and FIFO successors
 });
 
 test("tsort reports a cycle and retains native output and nonzero status", async () => {
-  const shell = new entry.Shell({ fs: entry.createMemoryFileSystem(), env: { LC_ALL: "C" } }).use(entry.agentCommands());
+  const shell = new entry.Shell({ fs: (entry.createMemoryFileSystem()).fuse!, env: { LC_ALL: "C" } }).use(entry.agentCommands());
   try {
     const result = await shell.exec("tsort", { stdin: "a b b a\n" });
     assert.equal(result.exitCode, 1, result.stderr);
@@ -67,7 +67,7 @@ test("tsort reports a cycle and retains native output and nonzero status", async
 });
 
 test("tsort rejects an odd token count before emitting an ordering", async () => {
-  const shell = new entry.Shell({ fs: entry.createMemoryFileSystem(), env: { LC_ALL: "C" } }).use(entry.agentCommands());
+  const shell = new entry.Shell({ fs: (entry.createMemoryFileSystem()).fuse!, env: { LC_ALL: "C" } }).use(entry.agentCommands());
   try {
     const result = await shell.exec("tsort", { stdin: "a b c\n" });
     assert.equal(result.exitCode, 1, result.stderr);
@@ -79,7 +79,7 @@ test("tsort rejects an odd token count before emitting an ordering", async () =>
 test("the aggregate forwards tsort limits without reading nested replacement", async () => {
   const options = { limits: { maxNodes: 2 } };
   Object.defineProperty(options, "replace", { enumerable: true, get() { throw new Error("Unexpected nested replace"); } });
-  const shell = new entry.Shell({ fs: entry.createMemoryFileSystem(), env: { LC_ALL: "C" } })
+  const shell = new entry.Shell({ fs: (entry.createMemoryFileSystem()).fuse!, env: { LC_ALL: "C" } })
     .use(entry.agentCommands({ tsort: options }));
   try {
     const result = await shell.exec("tsort", { stdin: "a b c c\n" });

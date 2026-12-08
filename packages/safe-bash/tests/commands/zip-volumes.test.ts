@@ -354,7 +354,7 @@ test("Shell args and SDK use the same volume resolver, prompts and virtual -T di
   const fs = createMemoryFileSystem(); const payload = new Uint8Array(70000).fill(99);
   await fs.writeFile("/file", payload);
   const requests: number[] = [];
-  const shell = new Shell({ fs, cwd: "/" }).use(archiveCommands({ zipHost: { ...resolver.zipHost, volumePrompt: ({ disk }) => { requests.push(disk); return true; } } }));
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/" }).use(archiveCommands({ zipHost: { ...resolver.zipHost, volumePrompt: ({ disk }) => { requests.push(disk); return true; } } }));
   try {
     const created = await shell.exec("zip -q -0 -s64k -sp -T archive.zip file");
     assert.equal(created.exitCode, 0, created.stderr);
@@ -464,7 +464,7 @@ test("Shell output budget counts every volume including the four-byte split sign
   assert.equal((await run(fs, "zip", ["-q", "-0", "-s64k", "archive.zip", "file"])).exitCode, 0);
   const total = (await fs.readFile("/archive.z01")).length + (await fs.readFile("/archive.zip")).length;
   await fs.rm("/archive.z01"); await fs.rm("/archive.zip");
-  const shell = new Shell({ fs, cwd: "/", limits: { maxOutputBytes: total - 1 } }).use(archiveCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/", limits: { maxOutputBytes: total - 1 } }).use(archiveCommands());
   try {
     await assert.rejects(shell.exec("zip -q -0 -s64k archive.zip file"), error => error instanceof ShellLimitError && error.limit === "maxOutputBytes");
     await assert.rejects(fs.lstat("/archive.zip"), { code: "ENOENT" });

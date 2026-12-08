@@ -26,7 +26,7 @@ for (const sync of [false, true]) for (const [depth, maxval, hex] of [
         const args = createCommandArguments(argv);
         let stderr = "";
         const result = await createMagickCommand().execute({
-            command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs,
+            command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
         });
@@ -42,7 +42,7 @@ for (const sync of [false, true]) it(`resets output to quantum depth and capture
     const files = new Map<string, Uint8Array>([["in.ppm", input]]);
     const fs = new MemoryFileSystem();
     await fs.writeFile("/in.ppm", input);
-    const result = sync ? runMagickCliSync(argv, files) : await runMagickCli(argv, { filesystem: fs, cwd: "/" });
+    const result = sync ? runMagickCliSync(argv, files) : await runMagickCli(argv, { filesystem: fs.fuse!, cwd: "/" });
     expect(result.stderr).toBe("");
     expect(result.exitCode).toBe(0);
     expect(Buffer.from(sync ? files.get("out.ppm")! : await fs.readFile("/out.ppm"))).toEqual(Buffer.concat([Buffer.from("P6\n1 1\n65535\n"), Buffer.from([17, 17, 68, 68, 136, 136])]));

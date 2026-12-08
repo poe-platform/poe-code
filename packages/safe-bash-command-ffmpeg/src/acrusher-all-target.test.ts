@@ -20,7 +20,7 @@ async function run(filter: string, complex: boolean) {
     args: ["-v", "error", "-f", "s16le", "-ar", "1000", "-ac", "2", "-i", "/in.pcm",
       ...(complex ? ["-filter_complex", `[0:a]${chain}[out]`, "-map", "[out]"] : ["-af", chain]),
       "-f", "s16le", "pipe:1"],
-    command: "ffmpeg", cwd: "/", env: {}, fs, signal: new AbortController().signal,
+    command: "ffmpeg", cwd: "/", env: {}, fs: fs.fuse!, signal: new AbortController().signal,
     stdin: (async function* () {})(),
     stdout: { async write(chunk) { chunks.push(Buffer.from(chunk)); } },
     stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }

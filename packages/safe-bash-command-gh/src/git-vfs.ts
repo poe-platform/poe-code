@@ -1,6 +1,7 @@
+import { statFusePath, readFuseFile, writeFuseFile, readFuseDirectory, mkdirFusePath, removeFusePath } from "safe-bash-contracts/filesystem";
 import { resolvePath } from "@poe-code/safe-fs/core";
 import { type CommandContext, type CommandDefinition, type CommandHandler } from "safe-bash-contracts";
-import type { FileSystem } from "@poe-code/safe-fs/core";
+import type { FuseFileSystem } from "safe-bash-contracts";
 import { createGitCommand } from "safe-bash-command-git";
 import { bytesToHex, decodeUtf8, encodeUtf8, sha1Sync } from "./crypto-ssh.js";
 import type { GhCommitRecord, GhFileChange } from "./types.js";
@@ -60,9 +61,9 @@ export function parseRepoSpec(spec: string, defaultHost = "github.com", defaultO
   throw new Error(`expected the "[HOST/]OWNER/REPO" format, got "${spec}"`);
 }
 
-export async function pathExists(fs: FileSystem, path: string, signal: AbortSignal): Promise<boolean> {
+export async function pathExists(fs: FuseFileSystem, path: string, signal: AbortSignal): Promise<boolean> {
   try {
-    await fs.lstat(path, { signal });
+    await statFusePath(fs, path, {...({ signal }), followFinal: false});
     return true;
   } catch {
     return false;
@@ -70,7 +71,7 @@ export async function pathExists(fs: FileSystem, path: string, signal: AbortSign
 }
 
 export async function findGitRoot(
-  fs: FileSystem,
+  fs: FuseFileSystem,
   startCwd: string,
   signal: AbortSignal
 ): Promise<string | undefined> {
@@ -100,14 +101,14 @@ export interface ParsedGitConfig {
 }
 
 export async function readGitConfig(
-  fs: FileSystem,
+  fs: FuseFileSystem,
   repoRoot: string,
   signal: AbortSignal
 ): Promise<ParsedGitConfig> {
   const configPath = `${repoRoot === "/" ? "" : repoRoot}/.git/config`;
   let raw = "";
   try {
-    raw = decodeUtf8(await fs.readFile(configPath, { signal }));
+    raw = decodeUtf8(await readFuseFile(fs, configPath, { signal }));
   } catch {
     raw = "";
   }
@@ -144,7 +145,7 @@ export async function readGitConfig(
 }
 
 export async function updateGitRemote(
-  fs: FileSystem,
+  fs: FuseFileSystem,
   repoRoot: string,
   remoteName: string,
   url: string,
@@ -174,11 +175,11 @@ export async function updateGitRemote(
     newLines.push(`\tgh-resolved = ${ghResolved}`);
   }
   newLines.push("");
-  await fs.writeFile(configPath, encodeUtf8(newLines.join("\n")), { signal });
+  await writeFuseFile(fs, configPath, encodeUtf8(newLines.join("\n")), { signal });
 }
 
 export async function setDefaultRepoInGitConfig(
-  fs: FileSystem,
+  fs: FuseFileSystem,
   repoRoot: string,
   targetRepoNameWithOwner: string | undefined,
   signal: AbortSignal
@@ -190,7 +191,7 @@ export async function setDefaultRepoInGitConfig(
       .split(/\r?\n/u)
       .filter((line) => !line.trim().toLowerCase().startsWith("gh-resolved"))
       .join("\n");
-    await fs.writeFile(configPath, encodeUtf8(updated), { signal });
+    await writeFuseFile(fs, configPath, encodeUtf8(updated), { signal });
     return undefined;
   }
   for (const [name, remote] of parsed.remotes.entries()) {
@@ -323,7 +324,7 @@ export async function readCurrentBranch(
 ): Promise<string> {
   const headPath = `${repoRoot === "/" ? "" : repoRoot}/.git/HEAD`;
   try {
-    const content = decodeUtf8(await context.fs.readFile(headPath, { signal: context.signal })).trim();
+    const content = decodeUtf8(await readFuseFile(context.fs, headPath, { signal: context.signal })).trim();
     if (content.startsWith("ref: refs/heads/")) {
       return content.slice("ref: refs/heads/".length);
     }
@@ -349,29 +350,30 @@ export async function readHeadOid(
   const branch = await readCurrentBranch(context, repoRoot, git);
   const refPath = `${repoRoot === "/" ? "" : repoRoot}/.git/refs/heads/${branch}`;
   try {
-    return decodeUtf8(await context.fs.readFile(refPath, { signal: context.signal })).trim();
+    return decodeUtf8(await readFuseFile(context.fs, refPath, { signal: context.signal })).trim();
   } catch {
     return bytesToHex(sha1Sync(`head:${repoRoot}:${branch}`));
   }
 }
 
 export async function readWorktreeFiles(
-  fs: FileSystem,
+  fs: FuseFileSystem,
   rootDir: string,
   signal: AbortSignal
 ): Promise<Record<string, string>> {
   const files: Record<string, string> = {};
   const walk = async (dir: string, relPrefix: string) => {
-    const entries = await fs.readdir(dir, { signal });
-    for (const entry of entries) {
+    const entries = await readFuseDirectory(fs, dir, { signal });
+    for (const item of entries) {
+      const entry = { ...item, name: new TextDecoder("utf-8", { fatal: true }).decode(item.name) };
       if (entry.name === ".git") continue;
       const fullPath = dir === "/" ? `/${entry.name}` : `${dir}/${entry.name}`;
       const relPath = relPrefix ? `${relPrefix}/${entry.name}` : entry.name;
-      const stat = await fs.lstat(fullPath, { signal });
+      const stat = await statFusePath(fs, fullPath, {...({ signal }), followFinal: false});
       if (stat.type === "directory") {
         await walk(fullPath, relPath);
       } else if (stat.type === "file") {
-        const bytes = await fs.readFile(fullPath, { signal });
+        const bytes = await readFuseFile(fs, fullPath, { signal });
         files[relPath] = decodeUtf8(bytes);
       }
     }
@@ -383,47 +385,29 @@ export async function readWorktreeFiles(
 }
 
 export async function writeWorktreeFiles(
-  fs: FileSystem,
+  fs: FuseFileSystem,
   rootDir: string,
   files: Readonly<Record<string, string>>,
   signal: AbortSignal,
   cleanExisting = true
 ): Promise<void> {
-  await fs.mkdir(rootDir, { recursive: true, signal });
+  await mkdirFusePath(fs, rootDir, { recursive: true, signal });
   if (cleanExisting) {
-    const existing = await fs.readdir(rootDir, { signal });
-    const removeDirRecursive = async (dirPath: string) => {
-      const children = await fs.readdir(dirPath, { signal });
-      for (const child of children) {
-        const childFull = `${dirPath}/${child.name}`;
-        const st = await fs.lstat(childFull, { signal });
-        if (st.type === "directory") {
-          await removeDirRecursive(childFull);
-        } else if (fs.unlink) {
-          await fs.unlink(childFull, { signal });
-        }
-      }
-      if (fs.rmdir) await fs.rmdir(dirPath, { signal });
-    };
-    for (const entry of existing) {
-      if (entry.name === ".git") continue;
-      const fullPath = rootDir === "/" ? `/${entry.name}` : `${rootDir}/${entry.name}`;
-      const st = await fs.lstat(fullPath, { signal });
-      if (st.type === "directory") {
-        await removeDirRecursive(fullPath);
-      } else if (fs.unlink) {
-        await fs.unlink(fullPath, { signal });
-      }
+    for (const entry of await readFuseDirectory(fs, rootDir, { signal })) {
+      const name = new TextDecoder("utf-8", { fatal: true }).decode(entry.name);
+      if (name === ".git") continue;
+      await removeFusePath(fs, resolvePath(rootDir, name), { recursive: true, signal });
     }
   }
+
   for (const [relPath, content] of Object.entries(files)) {
     const normalized = relPath.replace(/^\/+/u, "");
     const fullPath = rootDir === "/" ? `/${normalized}` : `${rootDir}/${normalized}`;
     const lastSlash = fullPath.lastIndexOf("/");
     if (lastSlash > 0) {
-      await fs.mkdir(fullPath.slice(0, lastSlash), { recursive: true, signal });
+      await mkdirFusePath(fs, fullPath.slice(0, lastSlash), { recursive: true, signal });
     }
-    await fs.writeFile(fullPath, encodeUtf8(content), { signal });
+    await writeFuseFile(fs, fullPath, encodeUtf8(content), { signal });
   }
 }
 

@@ -6,9 +6,9 @@ import {runIdentifyCli,runSipsCli} from "./index.js";
 for(const query of ["identify","sips","sdk"] as const)it(`reads only retained SVG header ranges for ${query}`,async()=>{
  const bytes=new TextEncoder().encode('<svg width="13" height="7">'+" ".repeat(1024*1024)+'</svg>'),fs=new MemoryFileSystem();await fs.writeFile("/input.svg",bytes);
  let furthest=0,closed=0;
- const filesystem=new Proxy(fs,{get(target,key){
-  if(key==="readFile"||key==="writeFile")return()=>{throw new Error("whole-file SVG I/O forbidden");};
-  if(key==="openReadFile")return async(...args:Parameters<typeof fs.openReadFile>)=>{const handle=await fs.openReadFile(...args);return {...handle,stat:handle.stat.bind(handle),async read(position:number,length:number,options?:Parameters<typeof handle.read>[2]){furthest=Math.max(furthest,position+length);if(length>4096)throw new Error("unbounded SVG metadata read");return handle.read(position,length,options);},async close(){closed++;await handle.close();}};};
+ const native=fs.fuse!,filesystem=new Proxy(native,{get(target,key){
+  if(key==="read")return async(...args:Parameters<typeof native.read>)=>{furthest=Math.max(furthest,Number(args[2])+args[3]);if(args[3]>4096)throw new Error("unbounded SVG metadata read");return native.read(...args);};
+  if(key==="release")return async(...args:Parameters<typeof native.release>)=>{closed++;return native.release(...args);};
   const value=Reflect.get(target,key,target);return typeof value==="function"?value.bind(target):value;
  }});
  if(query==="sdk")expect(await sharp("/input.svg",{filesystem}).metadata()).toEqual(await sharp(bytes).metadata());
@@ -19,10 +19,10 @@ for(const query of ["identify","sips","sdk"] as const)it(`reads only retained SV
 for(const operation of ['sdk','sips','verbose'] as const)it(`renders SVG through retained input for ${operation}`,async()=>{
  const bytes=new TextEncoder().encode('<svg width="13" height="7">'+" ".repeat(32768)+'<rect width="13" height="7" fill="red"/></svg>'),fs=new MemoryFileSystem();await fs.writeFile('/input.svg',bytes);
  let closed=0;
- const filesystem=new Proxy(fs,{get(target,key){
-  if(key==='readFile'||key==='writeFile')return()=>{throw new Error('whole-file SVG I/O forbidden');};
-  if(key==='openReadFile')return async(...args:Parameters<typeof fs.openReadFile>)=>{const handle=await fs.openReadFile(...args);return {...handle,stat:handle.stat.bind(handle),async read(position:number,length:number,options?:Parameters<typeof handle.read>[2]){if(length>16384)throw new Error('unbounded SVG read');return handle.read(position,length,options);},async close(){closed++;await handle.close();}};};
-  const value=Reflect.get(target,key,target);return typeof value==='function'?value.bind(target):value;
+ const native=fs.fuse!,filesystem=new Proxy(native,{get(target,key){
+  if(key==="read")return async(...args:Parameters<typeof native.read>)=>{if(args[3]>16384)throw new Error("unbounded SVG read");return native.read(...args);};
+  if(key==="release")return async(...args:Parameters<typeof native.release>)=>{closed++;return native.release(...args);};
+  const value=Reflect.get(target,key,target);return typeof value==="function"?value.bind(target):value;
  }});
  if(operation==='sdk'){
   const info=await sharp('/input.svg',{filesystem}).resize(9,5).toFile('/out.png');expect(info).toMatchObject({format:'png',width:9,height:5});

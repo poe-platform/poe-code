@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -18,24 +19,20 @@ for (const mixed of [false, true]) {
         let stderr = "";
         // A typed control branch identifies mixed-input graphs as audio graphs.
         const wav = wavAst();
-        const result = await createFfmpegCommand({ asts: mixed ? [{ ...wav, parse(bytes, options) {
+        const result = await executeWithVolume(createFfmpegCommand({ asts: mixed ? [{ ...wav, parse(bytes, options) {
           const doc = wav.parse(bytes, options);
           const video = parseMp4(createSyntheticMp4({ width: 16, height: 16, frameCount: 1 })).tracks[0]!;
           return { ...doc, tracks: [video, ...doc.tracks] };
-        } }, ...allMediaAsts().filter(ast => ast.id !== wav.id)] : undefined }).execute({
+        } }, ...allMediaAsts().filter(ast => ast.id !== wav.id)] : undefined }), {
           args: ["-v", "error", "-y", "-i", "/a.wav", "-i", "/b.wav", "-filter_complex",
             `[${label}]${split ? "channelsplit=stereo:FR," : ""}areverse[out]${mixed ? ";[0:a]anullsink" : ""}`,
             "-map", "[out]",
             "-c:a", "pcm_s16le", "-f", "s16le", "/out.raw"],
           cwd: "/", env: {}, signal: new AbortController().signal,
-          fs: {
-            async readFile(path: string) { return volume.readFileSync(path); },
-            async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-            async stat(path: string) { return volume.statSync(path); }
-          },
+
           stdin: (async function* () {})(), stdout: { async write() {} },
           stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-        } as never);
+        } as never, volume);
         const output = volume.readFileSync("/out.raw") as Buffer;
         if (["1", mixed ? "1:1" : "1:0", "1:a", "1:a:0"].includes(label)) {
           assert.equal(result.exitCode, 0, stderr);

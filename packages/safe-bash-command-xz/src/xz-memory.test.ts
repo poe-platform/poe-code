@@ -1,3 +1,4 @@
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { chunks, run } from '../tests/helpers.js';
@@ -49,12 +50,12 @@ test('single-thread decoding ignores the multithread memory budget but validates
 test('memory failures retain named inputs and existing destinations', async () => {
   const encoded = await run('xz', ['-c'], chunks(Buffer.from('file payload')));
   const fs = encoded.fs;
-  await fs.writeFile('/data.xz', encoded.stdout);
-  await fs.writeFile('/data', Buffer.from('existing'));
-  const result = await run('unxz', ['-f', '--memlimit-decompress=1MiB', '/data.xz'], chunks(), { fs });
+  await writeFuseFile(fs, '/data.xz', encoded.stdout);
+  await writeFuseFile(fs, '/data', Buffer.from('existing'));
+  const result = await run('unxz', ['-f', '--memlimit-decompress=1MiB', '/data.xz'], chunks(), { fs: fs });
   assert.equal(result.exitCode, 1);
-  assert.deepEqual(Buffer.from(await fs.readFile('/data.xz')), encoded.stdout);
-  assert.deepEqual(Buffer.from(await fs.readFile('/data')), Buffer.from('existing'));
+  assert.deepEqual(Buffer.from(await readFuseFile(fs, '/data.xz')), encoded.stdout);
+  assert.deepEqual(Buffer.from(await readFuseFile(fs, '/data')), Buffer.from('existing'));
 });
 
 test('memory budget applies to later members and legacy LZMA, without changing compression', async () => {

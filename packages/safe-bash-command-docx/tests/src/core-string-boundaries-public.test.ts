@@ -42,7 +42,7 @@ it(`core string public boundary; strict=${strict}; kind=${kind}; member=${member
     if (accepted) await pending; else await expect(pending).rejects.toMatchObject({ code: "usage" });
   } else {
     const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); const retained = enc("Retained forced destination"); await fs.writeFile("/destination", retained);
-    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     try {
       const command = route === "cli" ? `docx properties set /input --name core:${key} --value '${sample.value === null ? "null" : sample.value}'` : `docx batch /input --ops-json '${JSON.stringify({ version: 1, operations: route === "model-cli" ? modelOps : utilityOps })}'`;
       const result = await shell.exec(command + " --output /destination --force --json");

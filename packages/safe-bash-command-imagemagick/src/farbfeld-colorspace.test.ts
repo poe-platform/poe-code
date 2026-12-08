@@ -38,7 +38,7 @@ for (const mode of ["sync", "buffered", "command"] as const) {
                     const stdout: Uint8Array[] = [];
                     let stderr = "";
                     const result = mode === "command" ? await createMagickCommand().execute({
-                        command: "magick", args, cwd: "/", env: {}, fs,
+                        command: "magick", args, cwd: "/", env: {}, fs:fs.fuse!,
                         signal: new AbortController().signal, stdin: (async function* () {})(),
                         stdout: { async write(bytes) { stdout.push(bytes.slice()); } },
                         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
@@ -61,7 +61,7 @@ for (const space of ["CMYK", "HSL"] as const) {
         const source = Buffer.concat([input.subarray(0, 16), ...Array.from({ length: 513 }, () => input.subarray(16))]);
         source.writeUInt32BE(1026, 8);
         await fs.writeFile("/in.ff", source);
-        const result = await runConvertCli(["/in.ff", "-colorspace", space, "/out.ff"], { filesystem: fs, cwd: "/" });
+        const result = await runConvertCli(["/in.ff", "-colorspace", space, "/out.ff"], { filesystem: fs.fuse!, cwd: "/" });
         expect(result).toEqual({ exitCode: 0, stdout: "", stderr: "" });
         const expected = Buffer.concat([source.subarray(0, 16), ...Array.from({ length: 513 }, () => Buffer.from(payloads[space], "hex"))]);
         expect(await fs.readFile("/out.ff")).toEqual(new Uint8Array(expected));

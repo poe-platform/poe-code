@@ -23,7 +23,7 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
         ? ["identify", "-format", "%r|%[channels]|%k", name]
         : [name, "-format", "%r|%[channels]|%k", "info:"];
       const result = mode === "sync" ? runMagickCliSync(args, files)
-        : await runMagickCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+        : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
       expect(result).toMatchObject({ exitCode: 0, stderr: "", stdout: expected });
     }
   });
@@ -34,7 +34,7 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
     if (mode === "retained") await filesystem.writeFile("/colors.png", input);
     const args = ["colors.png", "-colors", "3", "-format", "%r|%[channels]|%k", "info:"];
     const result = mode === "sync" ? runMagickCliSync(args, files)
-      : await runMagickCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+      : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
     expect(result).toMatchObject({ exitCode: 0, stderr: "", stdout: "PseudoClass sRGB Alpha|srgba 5.0|3" });
   });
 }

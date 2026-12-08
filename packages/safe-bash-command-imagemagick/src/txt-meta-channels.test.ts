@@ -22,7 +22,7 @@ for (const mode of ["command", "buffered", "sync"] as const) {
     const args = createCommandArguments(argv);
     let stdout = "", stderr = "";
     const result = await createMagickCommand().execute({
-      command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs: new MemoryFileSystem(),
+      command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs: (new MemoryFileSystem()).fuse!,
       signal: new AbortController().signal,
       stdin: (async function* () {})(),
       stdout: { async write(chunk) { stdout += new TextDecoder().decode(chunk); } },
@@ -37,7 +37,7 @@ it("streams meta samples across chunk boundaries to TXT files and stdout", async
   const result = await runConvertCli([
     "-size", "4097x1", "gradient:#234567-#abcdef", "-channel-fx", "red=>meta0,green=>meta1",
     "-depth", "8", "-write", "txt:/copy.txt", "txt:-"
-  ], { filesystem, cwd: "/" });
+  ], { filesystem:filesystem.fuse!, cwd: "/" });
   expect(result).toMatchObject({ exitCode: 0, stderr: "" });
   expect(new TextDecoder().decode(await filesystem.readFile("/copy.txt"))).toBe(result.stdout);
   const lines = result.stdout.trimEnd().split("\n");

@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -17,20 +18,16 @@ for (const copy of [false, true]) {
       volume.writeFileSync("/in.wav", input);
       const outputs = values.length ? values : [undefined];
       let stderr = "";
-      const result = await createFfmpegCommand().execute({
+      const result = await executeWithVolume(createFfmpegCommand(), {
         args: ["-v", "error", "-i", "/in.wav", ...outputs.flatMap((value, i) => [
           ...(copy ? ["-c", "copy"] : []),
           ...(value === undefined ? [] : ["-write_channel_mask", value]), `/out${i}.wav`
         ])],
         cwd: "/", env: {}, signal: new AbortController().signal,
-        fs: {
-          async readFile(path: string) { return volume.readFileSync(path); },
-          async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-          async stat(path: string) { return volume.statSync(path); }
-        },
+
         stdin: (async function* () {})(), stdout: { async write() {} },
         stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-      } as never);
+      } as never, volume);
       if (values.includes("2") || values.includes("bad")) {
         assert.equal(result.exitCode, 1, stderr);
         assert.ok(stderr.includes("invalid write_channel_mask value"), stderr);

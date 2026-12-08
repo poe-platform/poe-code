@@ -165,7 +165,7 @@ for (const reason of [false, 0, "", null]) {
 test("actual Shell CPU deadline interrupts skipped bytes before the next input pull", async context => {
   let now = 0, pulls = 0, closed = false;
   context.mock.method(performance, "now", () => now);
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(hexdumpCommands());
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(hexdumpCommands());
   const stdin = { async *[Symbol.asyncIterator]() {
     try {
       now = 10;

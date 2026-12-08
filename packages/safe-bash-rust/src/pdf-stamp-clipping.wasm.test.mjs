@@ -7,7 +7,7 @@ for (const runtime of ["TypeScript", "Rust"]) {
   test(`${runtime} rotated words retain line order and shifted page clipping`, {skip: !WebAssembly.Suspending}, async () => {
     const {Shell, createMemoryFileSystem, agentCommands} = await import("@poe-platform/safe-bash");
     const memory = runtime === "TypeScript" ? createMemoryFileSystem() : undefined;
-    const shell = memory ? new Shell({fs: memory}).use(agentCommands()) : new RustWasmBash({cwd: "/", forceNative: true});
+    const shell = memory ? new Shell({fs: memory.fuse}).use(agentCommands()) : new RustWasmBash({cwd: "/", forceNative: true});
     const fs = memory ?? shell.fs;
     try {
       for (const matrix of ["1 0 0 1", "0 1 -1 0", "-1 0 0 -1", "0 -1 1 0"]) {
@@ -33,7 +33,7 @@ for (const runtime of ["TypeScript", "Rust"]) {
     test(`${runtime} rotated ${rotation} stamp preserves fitting text and clips overflow`, {skip: !WebAssembly.Suspending}, async () => {
       const {Shell, createMemoryFileSystem, agentCommands} = await import("@poe-platform/safe-bash");
       const memory = runtime === "TypeScript" ? createMemoryFileSystem() : undefined;
-      const shell = memory ? new Shell({fs: memory}).use(agentCommands()) : new RustWasmBash({cwd: "/", forceNative: true});
+      const shell = memory ? new Shell({fs: memory.fuse}).use(agentCommands()) : new RustWasmBash({cwd: "/", forceNative: true});
       const fs = memory ?? shell.fs;
       try {
         const target = PdfDocument.create();

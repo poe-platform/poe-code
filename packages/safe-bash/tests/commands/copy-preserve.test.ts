@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { FsError, type FileSystem } from "../../src/contracts/index.js";
+import { FsError } from "../../src/contracts/index.js";
+import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
 import { Shell } from "../../src/shell/index.js";
 import { agentCommands } from "../../src/plugins/index.js";
 import { fixture, run } from "./helpers.js";
@@ -34,7 +35,7 @@ for (const [name, script, stdout] of [
 ]) {
   test(`cp respects umask for ${name}`, async () => {
     const fs = await fixture();
-    const shell = new Shell({ fs, cwd: "/work" }).use(agentCommands());
+    const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
     try {
       const result = await shell.exec(script!);
       assert.equal(result.exitCode, 0, result.stderr);
@@ -46,7 +47,7 @@ for (const [name, script, stdout] of [
 
 test("cp --preserve=mode copies bytes and permissions through the agent shell", async () => {
   const fs = await fixture({ input: "abc\n", output: "old\n" });
-  const shell = new Shell({ fs, cwd: "/work" }).use(agentCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
   try {
     const result = await shell.exec("chmod 600 input; cp --preserve=mode input output; stat -c %a output");
     assert.equal(result.exitCode, 0, result.stderr);

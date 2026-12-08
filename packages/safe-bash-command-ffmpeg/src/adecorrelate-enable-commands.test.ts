@@ -21,7 +21,7 @@ async function run(filter: string, graph: boolean) {
     args: ["-v", "error", "-i", "/in.wav", ...(graph
       ? ["-filter_complex", `[0:a]${chain}[out]`, "-map", "[out]"] : ["-af", chain]),
     "-f", "s16le", "pipe:1"],
-    command: "ffmpeg", cwd: "/", env: {}, fs, signal: new AbortController().signal,
+    command: "ffmpeg", cwd: "/", env: {}, fs: fs.fuse!, signal: new AbortController().signal,
     stdin: (async function* () {})(), stdout: { async write(chunk) { chunks.push(chunk); } },
     stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }
   });

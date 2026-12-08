@@ -16,11 +16,11 @@ for (const mode of ["buffered", "sync", "retained", "command"] as const) {
         const argumentValues = createCommandArguments(argv);
         let stderr = "";
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem,
+            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem.fuse!,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
         }) : mode === "sync" ? runMagickCliSync(argv, files)
-            : await runMagickCli(argv, mode === "retained" ? { filesystem, cwd: "/" } : files);
+            : await runMagickCli(argv, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result.exitCode).toBe(0);
         expect("stderr" in result && typeof result.stderr === "string" ? result.stderr : stderr).toBe("");
         const output = decodeImage(mode === "command" || mode === "retained" ? await filesystem.readFile("/out.png") : files.get("/out.png")!);
@@ -39,11 +39,11 @@ for (const mode of ["buffered", "sync", "retained", "command"] as const) {
             "-frame", "%[fx:w-5]x%[fx:h-3]", "-frame", "%[fx:w-5]x%[fx:h-3]", "/out-%d.png"];
         const argumentValues = createCommandArguments(argv);
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem,
+            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem.fuse!,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write() {} }, stderr: { async write() {} },
         }) : mode === "sync" ? runMagickCliSync(argv, files)
-            : await runMagickCli(argv, mode === "retained" ? { filesystem, cwd: "/" } : files);
+            : await runMagickCli(argv, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result.exitCode).toBe(0);
         for (const [index, dimensions] of [[23, 30], [32, 39]].entries()) {
             const path = `/out-${index}.png`;

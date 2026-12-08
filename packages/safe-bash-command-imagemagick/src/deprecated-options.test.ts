@@ -54,11 +54,11 @@ for (const mode of ["buffered", "sync", "retained", "command"] as const) {
         let stdout = "", stderr = "";
         const argumentValues = createCommandArguments(args);
         const result = mode === "command" ? { ...await createMagickCommand().execute({
-            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem,
+            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem.fuse!,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
-        }), stdout, stderr } : mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "buffered" ? files : { filesystem, cwd: "/" });
+        }), stdout, stderr } : mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
         expect(result.exitCode).toBe(exitCode);
         expect(result.stdout).toBe("");
         expect(result.stderr).toBe(error ? `magick: ${error}\n` : "");
@@ -71,7 +71,7 @@ it.each(["+reverse", "-reverse"])("matches the native info output for %s", async
     const argumentValues = createCommandArguments(["xc:red", option, "-format", "%w", "info:-"]);
     let stdout = "", stderr = "";
     const result = await createMagickCommand().execute({
-        command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: new MemoryFileSystem(),
+        command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: (new MemoryFileSystem()).fuse!,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
@@ -89,7 +89,7 @@ it.each([
     const argumentValues = createCommandArguments(["xc:red", ...options, "null:"]);
     let actualStdout = "", stderr = "";
     const result = await createMagickCommand().execute({
-        command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: new MemoryFileSystem(),
+        command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: (new MemoryFileSystem()).fuse!,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write(bytes) { actualStdout += new TextDecoder().decode(bytes); } },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
@@ -106,7 +106,7 @@ it.each([{ operands: [] }, { operands: ["1x1+1+1"] }])("rejects +shave before fo
     const argumentValues = createCommandArguments(["grid.ppm", "+shave", ...operands, "-format", "%wx%h", "info:"]);
     let stdout = "", stderr = "";
     const result = await createMagickCommand().execute({
-        command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem,
+        command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem.fuse!,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }

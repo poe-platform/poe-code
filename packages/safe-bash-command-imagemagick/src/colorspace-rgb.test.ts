@@ -13,7 +13,7 @@ for (const retained of [false, true]) {
         const bytes = await sharp(new Uint8Array(pixel), { raw: { width: 1, height: 1, channels: 4 } }).png().toBuffer();
         const files = new Map<string, Uint8Array>([["/in.png", bytes]]), fs = new MemoryFileSystem();
         await fs.writeFile("/in.png", bytes);
-        const input = retained ? { filesystem: fs, cwd: "/" } : files;
+        const input = retained ? { filesystem: fs.fuse!, cwd: "/" } : files;
         for (const extra of [[], ["-colorspace", "RGB"], ["-colorspace", "sRGB"]]) {
             const result = await runMagickCli(["/in.png", "-colorspace", "RGB", ...extra, "/out.png"], input);
             expect(result.exitCode).toBe(0);

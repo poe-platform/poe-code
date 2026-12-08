@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -30,20 +31,16 @@ for (const mode of ["select", "print"]) {
       const volume = Volume.fromJSON({ "/in.raw": pcm });
       const stdout: Buffer[] = [];
       let stderr = "";
-      const result = await createFfmpegCommand().execute({
+      const result = await executeWithVolume(createFfmpegCommand(), {
         args: ["-hide_banner", "-nostats", "-v", "info", "-f", "s16le", "-ar", "1000", "-ac", "1", "-i", "/in.raw",
           "-af", `asetnsamples=n=4:p=0,ametadata=mode=add:key=k:value=${tag},ametadata=mode=${mode}:key=k:value=${value}:function=${comparison}`,
           "-f", "s16le", "pipe:1"],
         cwd: "/", env: {}, signal: new AbortController().signal,
-        fs: {
-          async readFile(path: string) { return volume.readFileSync(path); },
-          async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-          async stat(path: string) { return volume.statSync(path); }
-        },
+
         stdin: (async function* () {})(),
         stdout: { async write(bytes: Uint8Array) { stdout.push(Buffer.from(bytes)); } },
         stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-      } as never);
+      } as never, volume);
       assert.equal(result.exitCode, 0, stderr);
       assert.deepEqual(Buffer.concat(stdout), mode === "print" || matches ? pcm : Buffer.alloc(0));
       assert.equal(stderr.split(`k=${tag}\n`).length - 1, mode === "print" && matches ? 4 : 0);

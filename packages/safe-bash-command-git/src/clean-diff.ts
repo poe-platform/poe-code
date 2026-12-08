@@ -1,4 +1,5 @@
-import type { FileSystem } from '@poe-code/safe-fs/core';
+import { readFuseFile, statFusePath, readlinkFusePath } from "safe-bash-contracts/filesystem";
+import type { FuseFileSystem } from 'safe-bash-contracts';
 
 const cleanDiffOptions = new Set([
   '--stat', '--shortstat', '--numstat', '--name-only', '--name-status',
@@ -9,12 +10,12 @@ const decoder = new TextDecoder('utf-8', { fatal: true });
 
 /** Prove an index/worktree diff is empty without loading repository history. */
 export async function isCleanDiff(
-  fs: FileSystem, root: string, args: readonly string[], signal: AbortSignal,
+  fs: FuseFileSystem, root: string, args: readonly string[], signal: AbortSignal,
 ): Promise<boolean> {
   if (args[0] !== 'diff' || !args.slice(1).every(arg => cleanDiffOptions.has(arg))) return false;
   if (!globalThis.crypto?.subtle) return false;
   try {
-    const index = await fs.readFile(`${root}/.git/index`, { signal });
+    const index = await readFuseFile(fs, `${root}/.git/index`, { signal });
     if (index.length < 32) return false;
     const view = new DataView(index.buffer, index.byteOffset, index.byteLength);
     if (view.getUint32(0) !== 0x44495243 || view.getUint32(4) !== 2) return false;
@@ -49,14 +50,14 @@ export async function isCleanDiff(
       signal.throwIfAborted();
       const matches = await Promise.all(tracked.slice(i, i + 32).map(async entry => {
         const path = `${root}/${entry.path}`;
-        const stat = await fs.lstat(path, { signal });
+        const stat = await statFusePath(fs, path, {...({ signal }), followFinal: false});
         let bytes: Uint8Array;
         if (entry.mode === 0o120000) {
           if (stat.type !== 'symlink' || !fs.readlink) return false;
-          bytes = encoder.encode(await fs.readlink(path, { signal }));
+          bytes = encoder.encode(await readlinkFusePath(fs, path, { signal }));
         } else {
-          if (stat.type !== 'file' || (stat.mode & 0o100) !== (entry.mode & 0o100)) return false;
-          bytes = await fs.readFile(path, { signal });
+          if (stat.type !== 'file' || ((stat.mode ?? 0o644) & 0o100) !== (entry.mode & 0o100)) return false;
+          bytes = await readFuseFile(fs, path, { signal });
         }
         const header = encoder.encode(`blob ${bytes.length}\0`);
         const blob = new Uint8Array(header.length + bytes.length);

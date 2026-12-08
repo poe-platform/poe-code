@@ -22,7 +22,7 @@ for (const mode of ["sync", "buffered", "retained"] as const) {
         const files = new Map([["/in.png", input]]), filesystem = new MemoryFileSystem();
         await filesystem.writeFile("/in.png", input);
         const args = ["/in.png", "-define", `tiff:rows-per-strip=${rows}`, "-write", "/copy.tif", "/out.tif"];
-        const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+        const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result).toMatchObject({ exitCode: 0, stderr: "" });
         for (const path of ["/copy.tif", "/out.tif"]) {
             const bytes = mode === "retained" ? await filesystem.readFile(path) : files.get(path)!;
@@ -48,7 +48,7 @@ it.each(["sync", "retained"])("preserves strip offsets and pixels on later TIFF 
     const files = new Map([["/in.png", input]]), filesystem = new MemoryFileSystem();
     await filesystem.writeFile("/in.png", input);
     const args = ["/in.png", "/in.png", "-define", "tiff:rows-per-strip=7", "/out.tif"];
-    const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, { filesystem, cwd: "/" });
+    const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, { filesystem:filesystem.fuse!, cwd: "/" });
     expect(result.exitCode).toBe(0);
     const bytes = mode === "sync" ? files.get("/out.tif")! : await filesystem.readFile("/out.tif");
     const first = decodeImage(bytes), second = decodeImage(bytes, { page: 1 });

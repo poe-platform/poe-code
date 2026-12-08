@@ -17,7 +17,7 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
                 const files = new Map([["/art.png", input]]), filesystem = new MemoryFileSystem();
                 await filesystem.writeFile("/art.png", input);
                 const args = ["/art.png", ...(explicit ? ["-define", `magnify:method=${method}`] : []), "-magnify", "/out.png"];
-                const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+                const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
                 expect(result.exitCode, result.stderr).toBe(0);
                 const output = decodeImage(mode === "retained" ? await filesystem.readFile("/out.png") : files.get("/out.png")!);
                 expect([output.width, output.height]).toEqual([reference[0]!.length, reference.length]);
@@ -36,7 +36,7 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
         const files = new Map([["/in.pam", pam]]), filesystem = new MemoryFileSystem();
         await filesystem.writeFile("/in.pam", pam);
         const args = ["/in.pam", "-define", "png:bit-depth=16", "-define", "png:color-type=6", "-define", "magnify:method=scale3x", "+define", "magnify:method", "-magnify", "/out.png"];
-        const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+        const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result.exitCode, result.stderr).toBe(0);
         const output = mode === "retained" ? await filesystem.readFile("/out.png") : files.get("/out.png")!;
         const decoded = decodeImage(output);
@@ -57,11 +57,11 @@ for (const mode of ["buffered", "retained", "sync", "command"] as const) {
         const args = ["im.ppm", ...(method === undefined ? [] : ["-define", `magnify:method=${method}`]), "-magnify", "-depth", "8", "rgb:out"];
         let stdout = "", stderr = "";
         const result = mode === "command" ? { ...await createMagickCommand().execute({
-            command: "magick", args, cwd: "/", env: {}, fs: filesystem, signal: new AbortController().signal,
+            command: "magick", args, cwd: "/", env: {}, fs: filesystem.fuse!, signal: new AbortController().signal,
             stdin: (async function* () {})(),
             stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
-        }), stdout, stderr } : mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "buffered" ? files : { filesystem, cwd: "/" });
+        }), stdout, stderr } : mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
         expect(result.exitCode, result.stderr).toBe(0);
         expect(result.stdout).toBe("");
         expect(result.stderr).toBe("");
@@ -82,11 +82,11 @@ for (const mode of ["buffered", "retained", "sync", "command"] as const) {
         const chunks: Uint8Array[] = [];
         let stderr = "";
         const result = mode === "command" ? { ...await createMagickCommand().execute({
-            command: "magick", args, cwd: "/", env: {}, fs: filesystem, signal: new AbortController().signal,
+            command: "magick", args, cwd: "/", env: {}, fs: filesystem.fuse!, signal: new AbortController().signal,
             stdin: (async function* () {})(),
             stdout: { async write(bytes) { chunks.push(bytes.slice()); } },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
-        }), stderr } : mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "buffered" ? files : { filesystem, cwd: "/" });
+        }), stderr } : mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
         expect(result.exitCode).toBe(0);
         expect("stderr" in result ? result.stderr : stderr).toBe("");
         const output = mode === "command" ? Buffer.concat(chunks) : mode === "retained" ? await filesystem.readFile("/out") : files.get("/out")!;

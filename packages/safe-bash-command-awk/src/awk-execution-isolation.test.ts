@@ -15,7 +15,7 @@ async function fixture(input = "a:10:1\nb:20:2\nc:30:3\n".repeat(16)) {
     let stdout = "", stderr = "", budgetReads = 0;
     const args = ["-F:", program, file];
     const context: CommandContext = {
-      command: "awk", args, argumentValues: createCommandArguments(args), cwd: "/", env, fs,
+      command: "awk", args, argumentValues: createCommandArguments(args), cwd: "/", env, fs: fs.fuse,
       stdin: toByteSource(""), signal: new AbortController().signal,
       stdout: {
         async write(bytes) { stdout += decoder.decode(bytes); },
@@ -32,7 +32,6 @@ async function fixture(input = "a:10:1\nb:20:2\nc:30:3\n".repeat(16)) {
         if (bytes > maxBytes) throw new Error("input byte limit exceeded");
       } };
     } });
-    Object.assign(context, { _fastMemoryBackingFs: fs });
     const result = await command.execute(context);
     return { ...result, stdout, stderr, budgetReads };
   }

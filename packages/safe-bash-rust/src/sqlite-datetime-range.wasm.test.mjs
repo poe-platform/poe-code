@@ -9,7 +9,7 @@ for (const runtime of ["TypeScript", "Rust"]) test(`${runtime} sqlite date range
   if (runtime === "Rust") shell = new RustWasmBash({cwd: "/", forceNative: true, limits: {maxCpuMs: 1000}});
   else {
     const {Shell, agentCommands, createMemoryFileSystem} = await import("@poe-platform/safe-bash");
-    shell = new Shell({fs: createMemoryFileSystem(), limits: {maxCpuMs: 1000}}).use(agentCommands());
+    shell = new Shell({fs: createMemoryFileSystem().fuse, limits: {maxCpuMs: 1000}}).use(agentCommands());
   }
   try {
     for (const item of cases) {

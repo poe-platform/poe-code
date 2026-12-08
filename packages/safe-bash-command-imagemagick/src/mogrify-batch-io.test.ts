@@ -33,14 +33,14 @@ for (const scenario of cases) {
             const command = mode === "magick" ? createMagickCommand() : createMogrifyCommand();
             const arguments_ = createCommandArguments(mode === "magick" ? ["mogrify", ...args] : args);
             result = await command.execute({
-                command: command.name, args: arguments_.args, argumentValues: arguments_, cwd: "/", env: {}, fs,
+                command: command.name, args: arguments_.args, argumentValues: arguments_, cwd: "/", env: {}, fs:fs.fuse!,
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write(bytes: Uint8Array) { stdout += new TextDecoder().decode(bytes); } },
                 stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
             } as CommandContext);
         } else {
             const returned = mode === "sync" ? runMagickCliSync(["mogrify", ...args], files)
-                : await runMagickCli(["mogrify", ...args], mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+                : await runMagickCli(["mogrify", ...args], mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
             result = returned; stdout = returned.stdout; stderr = returned.stderr;
         }
         expect(result.exitCode).toBe(scenario.errors.length ? 1 : 0);
@@ -66,12 +66,12 @@ it(`continues after a mogrify ${failure} permission error and preserves failed i
     await fs.writeFile("/a.ppm", bytes);
     await fs.writeFile("/b.ppm", bytes);
     await fs.symlink("a.ppm", "/link.ppm");
-    const filesystem = new Proxy(fs, { get(target, key) {
-        if (key === "openReadFile" && failure === "read") return (path: string) => {
-            if (path === "/link.ppm") throw new FsError("EACCES", { syscall: "open", path });
-            return target.openReadFile(path);
+    const filesystem = new Proxy(fs.fuse!, { get(target, key) {
+        if (key === "readlink" && failure === "read") return () => { throw new FsError("EACCES", { syscall: "open", path: "/link.ppm" }); };
+        if (key === "publish" && failure === "rename") return (...args: Parameters<NonNullable<typeof target.publish>>) => {
+            if (new TextDecoder().decode(args[1]) === "link.ppm" && args[0] === target.root) throw new FsError("EACCES", { syscall: "publish", path: "/link.ppm" });
+            return target.publish!(...args);
         };
-        if (key === "rename" && failure === "rename") return () => { throw new FsError("EACCES", { syscall: "rename", path: "/link.ppm" }); };
         const value = Reflect.get(target, key, target);
         return typeof value === "function" ? value.bind(target) : value;
     } });
@@ -92,7 +92,7 @@ it("charges failed mogrify writes against the cumulative input budget", async ()
     await filesystem.mkdir("/dest");
     const failure = new Error("batch input budget");
     await expect(runMogrifyCli(["-path", "absent", "a.ppm", "-path", "dest", "b.ppm"], {
-        filesystem, cwd: "/", inputBudget: { check(total) { if (total > bytes.length) throw failure; } }
+        filesystem:filesystem.fuse!, cwd: "/", inputBudget: { check(total) { if (total > bytes.length) throw failure; } }
     })).rejects.toBe(failure);
     expect(await filesystem.readdir("/dest")).toEqual([]);
 });
@@ -102,8 +102,8 @@ it("does not continue a mogrify batch after cancellation during a file failure",
     const bytes = new TextEncoder().encode("P3\n1 1\n255\n255 0 0\n");
     await fs.writeFile("/a.ppm", bytes);
     const failure = new Error("cancel batch");
-    const filesystem = new Proxy(fs, { get(target, key) {
-        if (key === "stat") return () => { controller.abort(failure); throw new FsError("EIO"); };
+    const filesystem = new Proxy(fs.fuse!, { get(target, key) {
+        if (key === "getattr") return () => { controller.abort(failure); throw new FsError("EIO"); };
         const value = Reflect.get(target, key, target);
         return typeof value === "function" ? value.bind(target) : value;
     } });

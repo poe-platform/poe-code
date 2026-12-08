@@ -21,11 +21,11 @@ for (const [space, sharpen, blur] of [
                 const argv = ["xc:#406070", "xc:#809080", "+append", "-colorspace", space!, ...(option ? [option, "1x1"] : []), "-colorspace", "sRGB", "-depth", "8", "rgb:/out"];
                 const argumentValues = createCommandArguments(argv);
                 const result = mode === "command" ? await createMagickCommand().execute({
-                    command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem,
+                    command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem.fuse!,
                     signal: new AbortController().signal, stdin: (async function* () {})(),
                     stdout: { async write() {} }, stderr: { async write() {} }
                 }) : mode === "sync" ? runMagickCliSync(argv, files)
-                    : await runMagickCli(argv, mode === "buffered" ? files : { filesystem, cwd: "/" });
+                    : await runMagickCli(argv, mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
                 expect(result.exitCode).toBe(0);
                 const output = mode === "command" || mode === "retained" ? await filesystem.readFile("/out") : files.get("/out")!;
                 expect(Buffer.from(output).toString("hex")).toBe(expected);

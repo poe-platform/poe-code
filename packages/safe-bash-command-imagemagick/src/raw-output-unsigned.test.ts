@@ -35,7 +35,7 @@ for (const mode of ["sync", "buffered", "command"] as const) {
                 const args = ["/in.pam", ...(frames === 2 ? ["/next.pam"] : []), "-define", "quantum:format=unsigned", "-depth", String(depth), ...(endian === "default" ? [] : ["-endian", endian]), "-write", `${coder}:/copy${suffix}`, `${coder}:/out${suffix}`];
                 let stderr = "";
                 const result = mode === "sync" ? runConvertCliSync(args, files) : mode === "buffered" ? await runConvertCli(args, files) : await createMagickCommand().execute({
-                    command: "magick", args, fs, cwd: "/", env: {},
+                    command: "magick", args, fs:fs.fuse!, cwd: "/", env: {},
                     stdin: (async function* () {})(), signal: new AbortController().signal,
                     stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
                 });
@@ -62,7 +62,7 @@ for (const mode of ["sync", "command"] as const) {
             const files = new Map<string, Uint8Array>([["/in.pam", pam]]), fs = new MemoryFileSystem();
             await fs.writeFile("/in.pam", pam);
             const args = ["/in.pam", "-define", "quantum:format=unsigned", "-depth", String(depth), "-interlace", interlace, "rgb:/out"];
-            const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, { filesystem: fs, cwd: "/" });
+            const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, { filesystem: fs.fuse!, cwd: "/" });
             expect(result).toMatchObject({ exitCode: 0, stderr: "" });
             const runs: Uint8Array[] = [];
             if (interlace === "None") runs.push(expected);

@@ -25,7 +25,7 @@ for (const [filter, expected] of [
       args: ["-v", "error", "-f", "f64le", "-ac", "1", "-ar", "8000", "-i", "/in.raw",
         ...(complex ? ["-filter_complex", `[0:a]${graph}[out]`, "-map", "[out]"] : ["-af", graph]),
         "-f", "s16le", "pipe:1"],
-      command: "ffmpeg", cwd: "/", env: {}, fs, signal: new AbortController().signal,
+      command: "ffmpeg", cwd: "/", env: {}, fs: fs.fuse!, signal: new AbortController().signal,
       stdin: (async function* () {})(),
       stdout: { async write(chunk) { chunks.push(Buffer.from(chunk)); } },
       stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }

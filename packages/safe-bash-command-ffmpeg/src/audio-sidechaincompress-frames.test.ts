@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -13,18 +14,14 @@ for (const expression of ["eq(n\\,1)", "'eq(n,1)'"]) {
       fs.writeFileSync("/key.wav", encodeWav({ sampleRate: 8000,
         channels: [new Float64Array(keyLength)] }));
       let stderr = "";
-      const result = await createFfmpegCommand().execute({
+      const result = await executeWithVolume(createFfmpegCommand(), {
         args: ["-i", "/a.wav", "-i", "/key.wav", "-filter_complex",
           `[0:a][1:a]sidechaincompress,aselect=${expression}[o]`, "-map", "[o]", "-f", "s16le", "/out.pcm"],
         cwd: "/", env: {}, signal: new AbortController().signal,
-        fs: {
-          async readFile(path: string) { return fs.readFileSync(path); },
-          async writeFile(path: string, bytes: Uint8Array) { fs.writeFileSync(path, bytes); },
-          async stat(path: string) { return fs.statSync(path); }
-        },
+
         stdin: (async function* () {})(), stdout: { async write() {} },
         stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-      } as never);
+      } as never, fs);
       assert.equal(result.exitCode, 0, stderr);
       const output = fs.readFileSync("/out.pcm") as Buffer;
       const expectedLength = Math.min(1024, keyLength) - 512;

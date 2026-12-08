@@ -15,11 +15,11 @@ for (const mode of ["buffered", "retained", "sync", "command"] as const) {
             const args = ["/in.png", "-shear", geometry, "PNG32:/out.png"];
             let stderr = "";
             const result = mode === "command" ? await createMagickCommand().execute({
-                command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+                command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
                 stdin: (async function* () {})(), signal: new AbortController().signal,
                 stdout: { write: async () => {} }, stderr: { write: async chunk => { stderr += new TextDecoder().decode(chunk); } },
             }) : mode === "sync" ? runConvertCliSync(args, files)
-                : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+                : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
             expect(result.exitCode).toBe(1);
             expect("stderr" in result ? result.stderr : stderr).toContain("invalid argument for option '-shear'");
             expect(mode === "buffered" || mode === "sync" ? files.get("/out.png") : await fs.readFile("/out.png")).toEqual(keep);

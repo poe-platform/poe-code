@@ -1,3 +1,4 @@
+import type { FuseFileHandle } from "@poe-code/safe-fs";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Budget } from "safe-bash-diff-engine/shared";
@@ -32,24 +33,24 @@ for (const failure of ["none", "cancel", "storage"] as const) test(`blank filter
   t.mock.method(Budget.prototype, "read", async () => assert.fail("whole-file collector"));
   t.mock.method(Budget.prototype, "readDiff", async () => assert.fail("whole-file collector"));
   let opened = 0, closed = 0;
-  const open = fs.open.bind(fs);
-  t.mock.method(fs, "open", async (...args: Parameters<typeof fs.open>) => {
-    opened++;
-    const handle = await open(...args);
-    return new Proxy(handle, { get(target, key) {
-      if (key === "write") return async (...params: Parameters<typeof handle.write>) => {
-        assert.ok(params[0].length <= 16384);
-        if (failure === "storage") throw reason;
-        if (failure === "cancel") controller.abort(reason);
-        return target.write(...params);
-      };
-      if (key === "close") return async (...params: Parameters<typeof handle.close>) => { closed++; return target.close(...params); };
-      const value = Reflect.get(target, key, target);
-      return typeof value === "function" ? value.bind(target) : value;
-    } });
+  const core = fs.fuse!;
+  const anonymous = new Set<FuseFileHandle>();
+  const create = core.createAnonymous!, write = core.write!, release = core.release;
+  core.createAnonymous = async (...args: Parameters<typeof create>) => {
+    const entry = await create(...args); opened++; anonymous.add(entry.fh); return entry;
+  };
+  core.write = async (...args: Parameters<typeof write>) => {
+    assert.ok(args[3].length <= 16384);
+    if (failure === "storage") throw reason;
+    if (failure === "cancel") controller.abort(reason);
+    return write(...args);
+  };
+  t.mock.method(core, "release", async (...args: Parameters<typeof release>) => {
+    if (anonymous.delete(args[1])) closed++;
+    return release(...args);
   });
   let stdout = "";
-  const result = run("diff", ["-B", "-b", "-u", "left", "right"], { fs, signal: controller.signal,
+  const result = run("diff", ["-B", "-b", "-u", "left", "right"], { fs: fs.fuse!, signal: controller.signal,
     stdout: { async write(bytes) { assert.ok(bytes.length <= 16384); await Promise.resolve(); stdout += new TextDecoder().decode(bytes); } },
   });
   if (failure === "cancel") { await assert.rejects(result, error => error === reason); assert.equal(stdout, ""); }

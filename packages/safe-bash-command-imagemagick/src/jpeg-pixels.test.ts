@@ -20,7 +20,7 @@ for (const size of [1, 8, 19]) for (const retained of [false, true]) {
         if (size === 1) expect([...expected]).toEqual([39, 100, 180, 255]);
         const fs = new MemoryFileSystem(), files = new Map<string, Uint8Array>([["in.png", png]]);
         await fs.writeFile("/in.png", png);
-        const result = await runConvertCli(["in.png", "-sampling-factor", "1x1", "-quality", "90", "-write", "copy.jpg", "out.jpg"], retained ? { filesystem: fs, cwd: "/" } : files);
+        const result = await runConvertCli(["in.png", "-sampling-factor", "1x1", "-quality", "90", "-write", "copy.jpg", "out.jpg"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files);
         expect(result.exitCode, result.stderr).toBe(0);
         for (const path of ["copy.jpg", "out.jpg"]) {
             const output = retained ? await fs.readFile(`/${path}`) : files.get(path)!;
@@ -48,7 +48,7 @@ for (const fixture of nativeFixtures) for (const retained of [false, true]) {
         const png = Buffer.from(fixture.png, "base64");
         const files = new Map<string, Uint8Array>([["in.png", png]]), fs = new MemoryFileSystem();
         await fs.writeFile("/in.png", png);
-        const result = await runConvertCli(["in.png", "-sampling-factor", "1x1", "-quality", "90", "out.jpg"], retained ? { filesystem: fs, cwd: "/" } : files);
+        const result = await runConvertCli(["in.png", "-sampling-factor", "1x1", "-quality", "90", "out.jpg"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files);
         expect(result.exitCode, result.stderr).toBe(0);
         const output = retained ? await fs.readFile("/out.jpg") : files.get("out.jpg")!;
         expect(decodeImage(output).data).toEqual(decodeImage(Buffer.from(fixture.jpeg, "base64")).data);

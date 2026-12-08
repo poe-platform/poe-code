@@ -6,7 +6,7 @@ Run `html-to-markdown` against your Safe Bash virtual filesystem, with streaming
 import { Shell, createMemoryFileSystem } from "@poe-platform/safe-bash";
 import { htmlToMarkdownCommands } from "@poe-platform/safe-bash/commands/html-to-markdown";
 
-const shell = new Shell({ fs: createMemoryFileSystem() });
+const shell = new Shell({ fs: createMemoryFileSystem().fuse! });
 shell.use(htmlToMarkdownCommands());
 const result = await shell.exec("html-to-markdown --help");
 await shell.dispose();

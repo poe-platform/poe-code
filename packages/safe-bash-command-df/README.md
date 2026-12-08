@@ -18,7 +18,7 @@ Inspect filesystem capacity, used space, available blocks, and inode counts acro
 ```ts
 import { createMemoryFileSystem, Shell, agentCommands } from "@poe-platform/safe-bash";
 
-const shell = new Shell({ fs: createMemoryFileSystem() }).use(agentCommands());
+const shell = new Shell({ fs: createMemoryFileSystem().fuse! }).use(agentCommands());
 const res = await shell.exec("df -h -T --total /");
 ```
 

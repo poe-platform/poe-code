@@ -1,5 +1,6 @@
+import { observeAnonymousFiles } from "../tests/fixtures/native-storage.js";
 import { expect, it } from 'vitest';
-import { createMemoryFileSystem, type FileSystem } from '@poe-code/safe-fs';
+import { createMemoryFileSystem } from '@poe-code/safe-fs';
 import { stageRetainedSlideSettings } from './retained-slide-publication.js';
 import { fixture, xml, tree } from '../tests/fixtures/validation.js';
 import { storedArchive } from '../tests/fixtures/archive.js';
@@ -10,30 +11,27 @@ for (const mode of ['success', 'no-op', 'limit', 'source', 'storage', 'sink', 'c
   const original = storedArchive(Object.entries(volume.toJSON()).map(([path, text]) => ({ name: path.slice(6), bytes: encode(text!) })));
   const owner = createMemoryFileSystem(), controller = new AbortController(), signal = controller.signal;
   let written = 0, outstanding = 0, peak = 0, handles = 0;
-  const fs = new Proxy(owner, { get(target, key) {
-    if (key === 'readFile') return async () => { throw new Error('whole payload read forbidden'); };
-    if (key === 'open') return async (...args: Parameters<NonNullable<FileSystem['open']>>) => {
-      const handle = await owner.open!(...args); handles++;
+  const fs = owner;
+  observeAnonymousFiles(fs.fuse!, handle => {
+       handles++;
       return new Proxy(handle, { get(target, key) {
         if (key === 'write') return async (...args: Parameters<typeof handle.write>) => {
           if (mode === 'storage') throw new Error('storage failed');
-          outstanding += args[0].length; peak = Math.max(peak, outstanding);
-          try { await Promise.resolve(); written += args[0].length; return await handle.write(...args); }
-          finally { outstanding -= args[0].length; }
+          outstanding += args[3].length; peak = Math.max(peak, outstanding);
+          try { await Promise.resolve(); written += args[3].length; return await handle.write(...args); }
+          finally { outstanding -= args[3].length; }
         };
-        if (key === 'close') return async () => { handles--; await handle.close(); };
+        if (key === "release") return async (...parameters: Parameters<typeof handle.release>) => { handles--; await handle.release(...parameters); };
         const value = Reflect.get(target, key, target); return typeof value === 'function' ? value.bind(target) : value;
       } });
-    };
-    const value = Reflect.get(target, key, target); return typeof value === 'function' ? value.bind(target) : value;
-  } });
+    });
   const reused = new Uint8Array(16384);
   const input = { size: original.length,
     async read(p: number, n: number) { const size = Math.min(n, reused.length, original.length - p); reused.set(original.subarray(p, p + size)); return reused.subarray(0, size); },
     async *stream() { for (let p = 0; p < original.length; p += reused.length) { if (mode === 'source') throw new Error('source failed'); const size = Math.min(reused.length, original.length - p); reused.set(original.subarray(p, p + size)); yield reused.subarray(0, size); reused.fill(255); } }
   };
   const run = stageRetainedSlideSettings(input, { selection: { kind: 'slide', all: true }, ...(mode === 'no-op' ? { hidden: false } : { name: '港'.repeat(14000), hidden: true }) },
-    { signal, workingStorage: { fs, directory: '/', cacheBytes: 16384 } }, { json: true, dryRun: false, destination: '-', maxOutputBytes: mode === 'limit' ? 10 : Infinity });
+    { signal, workingStorage: { fs: fs.fuse!, directory: '/', cacheBytes: 16384 } }, { json: true, dryRun: false, destination: '-', maxOutputBytes: mode === 'limit' ? 10 : Infinity });
   if (mode === 'source' || mode === 'storage') await expect(run).rejects.toThrow(`${mode} failed`);
   else if (mode === 'limit') await expect(run).rejects.toMatchObject({ code: 'resource-limit', phase: 'publish' });
   else {

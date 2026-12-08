@@ -14,7 +14,7 @@ it.each([
     const bytes = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAMAAAABEAYAAABLcMj3AAAAIklEQVQI12NUUHBwSEhoaAjab64lPTXh/++sP+7/lQ8wAgByuAqOOvnl1gAAAABJRU5ErkJggg==", "base64");
     const files = new Map([["input.png", bytes]]), fs = new MemoryFileSystem();
     await fs.writeFile("/input.png", bytes);
-    expect(await runConvertCli(["input.png", ...operators, "out.png"], retained ? { filesystem: fs, cwd: "/" } : files))
+    expect(await runConvertCli(["input.png", ...operators, "out.png"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files))
         .toEqual({ exitCode: 0, stdout: "", stderr: "" });
     expect(Array.from(decodeImage(retained ? await fs.readFile("/out.png") : files.get("out.png")!).data)).toEqual(expected);
 });

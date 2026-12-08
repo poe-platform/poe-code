@@ -1,4 +1,4 @@
-import { readFileStream } from "safe-bash-contracts/filesystem";
+import { readFuseFileStream } from "safe-bash-contracts/filesystem";
 import {
   readBytes,
   type ByteSource,
@@ -33,7 +33,7 @@ export async function* readXmlChunks(
   let source: ByteSource = context.stdin;
   if (file !== undefined && file !== "-") {
     const path = runtime.pathOf(context, file);
-    source = readFileStream(context.fs, path, { signal: context.signal,
+    source = readFuseFileStream(context.fs, path, { signal: context.signal,
       chunkSize: Math.max(1, Math.min(65536, remainingBytes)),
     });
   }

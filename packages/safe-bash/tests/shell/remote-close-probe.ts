@@ -1,12 +1,11 @@
 import assert from "node:assert/strict";
 import { createOutputOperation, pipeBytes, writeText } from "../../src/contracts/index.js";
-import type { ByteSource } from "../../src/contracts/index.js";
+import { readFuseFileStream, writeFuseFile } from "@poe-code/safe-fs";
 import { ShellLimitError } from "../../src/shell/index.js";
 import { setup } from "./helpers.js";
 
 const scenario = process.argv[2]!;
 const { shell, fs, commands } = setup({ limits: { pipeHighWaterMark: 1 } });
-Object.defineProperty(fs, "capabilities", { value: { ...fs.capabilities, open: false } });
 const keepAlive = setInterval(() => {}, 1000);
 const controller = new AbortController();
 const callerReason = new Error("external caller reason");
@@ -56,19 +55,20 @@ function pendingRead(signal: AbortSignal): Promise<never> {
   });
 }
 
-fs.readStream = (_path, options = {}): ByteSource => {
-  const signal = options.signal!;
+fs.fuse!.read = async (_ino, _fh, offset, maximum, options) => {
+  const signal = options!.signal!;
   observed = signal;
-  return (async function* () {
-    try {
-      yield new TextEncoder().encode("first\n");
-      if (scenario.startsWith("completed-")) {
-        if (scenario === "completed-rejection") throw unexpected;
-        return;
-      }
-      await pendingRead(signal);
-    } finally { returned++; }
-  })();
+  if (offset < 6n) return new TextEncoder().encode("first\n").subarray(Number(offset), Number(offset) + maximum);
+  if (scenario.startsWith("completed-")) {
+    if (scenario === "completed-rejection") throw unexpected;
+    return new Uint8Array();
+  }
+  return await pendingRead(signal);
+};
+const release = fs.fuse!.release;
+fs.fuse!.release = async (...args) => {
+  await release(...args);
+  returned++;
 };
 
 commands.register({ name: "stream", async execute(context) {
@@ -80,16 +80,16 @@ commands.register({ name: "stream", async execute(context) {
       await consumed;
       await turn();
       assert.equal(signal.aborted, false);
-      await fs.writeFile("/after", new Uint8Array([65]), { signal });
+      await writeFuseFile(fs, "/after", new Uint8Array([65]), { signal });
       return { exitCode: 7 };
     }
     operation = createOutputOperation(context, stdout);
+    observed = operation.signal;
     if (scenario === "transport" || scenario === "caller-abort" || scenario === "budget-abort") {
-      observed = operation.signal;
       await writeText(operation.output, "first\n");
       await pendingRead(operation.signal);
     } else {
-      const source = await operation.acquire(signal => fs.readStream!("/input", { signal })[Symbol.asyncIterator](), async source => { await source.return?.(); });
+      const source = await operation.acquire(signal => readFuseFileStream(fs, "/input", { signal })[Symbol.asyncIterator](), async source => { await source.return?.(); });
       await pipeBytes({ [Symbol.asyncIterator]: () => source }, operation.output, operation.signal);
     }
     return { exitCode: scenario === "completed-failure" ? 7 : 0 };
@@ -126,7 +126,7 @@ commands.register({ name: "first", async execute({ stdin, stdout, signal }) {
 commands.register({ name: "no-read", execute() { consumerFinished(); return { exitCode: 0 }; } });
 
 try {
-  await fs.writeFile("/input", new Uint8Array([65]));
+  await fs.writeFile("/input", new TextEncoder().encode("first\n"));
   let source = "stream | first";
   if (scenario === "middle") source = "stream | pass | first";
   if (scenario === "middle-status") source = "stream | first | pass";
@@ -146,7 +146,7 @@ try {
     const expected = scenario === "completed-rejection" || scenario === "consumer-rejection" ? 1
       : ["completed-failure", "delayed-no-write", "zero-byte-no-write", "middle-status", "consumer-status"].includes(scenario) ? 7
       : scenario === "transport" || scenario === "completed-success" ? 0 : 141;
-    assert.equal(result.exitCode, expected);
+    assert.equal(result.exitCode, expected, internalErrors.map(error => error instanceof Error ? error.stack : String(error)).join("\n"));
     assert.equal(result.stdout, ["delayed-no-write", "zero-byte-no-write", "closed-before-write"].includes(scenario) ? "" : "first\n");
     assert.equal(result.stderr, scenario === "completed-rejection" || scenario === "consumer-rejection" ? "shell: line 1: internal error\n" : "");
     if (scenario === "completed-rejection" || scenario === "consumer-rejection") {

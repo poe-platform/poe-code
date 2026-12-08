@@ -50,7 +50,7 @@ it(`${route} reuses ${site} style carrier ${carrier}; ${kind} strict=${strict}`,
     await editDocumentParagraphs(intermediate, {operation: "paragraphs.add", options: {text: "Heading coast", level: 2, output: "-"}}, context);
   } else {
     const fs = new MemoryFileSystem(); await fs.writeFile("/input", input);
-    const shell = new Shell({fs}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: textContext.limits})}));
+    const shell = new Shell({fs: fs.fuse!}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: textContext.limits})}));
     const commands = route === "shell" ? ["docx create --template /input --content-json " + quote(JSON.stringify(options.content)) + " --output - > /output"]
       : ["docx paragraphs add /input --text 'Named coast' --style 'Coastal Style' --output - > /middle", "docx paragraphs add /middle --text 'Heading coast' --level 2 --output - > /output"];
     for (const command of commands) { const result = await shell.exec(command); expect(result.exitCode, result.stderr).toBe(0); expect(result.stdout).toBe(""); }

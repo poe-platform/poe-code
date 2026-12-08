@@ -44,14 +44,14 @@ it.each([false, true])("rejects truncated storage and honors cancellation (abort
   await expect(output.next()).rejects.toThrow(aborted ? "cancelled" : "Truncated UIL pixel storage");
 });
 
-it.each([true, false])("selects UIL through the sharp API and filename (retained=%s)", async retained => {
+it("selects UIL through the sharp API and filename", async () => {
   const { default: sharp } = await import("../index.js");
   const { MemoryFileSystem } = await import("@poe-code/safe-fs/core");
   const filesystem = new MemoryFileSystem();
   const input = encodeImage({ width: 2, height: 1, data: Uint8Array.of(255, 0, 0, 255, 255, 0, 0, 255),
     format: "raw", space: "srgb", channels: 3, depth: "uchar", hasAlpha: false, density: 72 }, { format: "png" }).data;
   const output = sharp(input, {
-    filesystem: retained ? filesystem : { readFile: filesystem.readFile.bind(filesystem), writeFile: filesystem.writeFile.bind(filesystem) }
+    filesystem: filesystem.fuse!
   });
   await output.toFile("/app-icon.uil");
   expect(new TextDecoder().decode(await filesystem.readFile("/app-icon.uil"))).toContain("app_icon_ct : color_table(");

@@ -55,7 +55,7 @@ test("awk retires entries belonging only to completed function frames", async ()
 });
 
 test("public Shell enforces an explicit aggregate independently of per-value admission", async context => {
-  const shell = new Shell({ fs: createMemoryFileSystem(), commands: new CommandRegistry(createTextProgramCommands({ maxRetainedBytes: 1024 })) });
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, commands: new CommandRegistry(createTextProgramCommands({ maxRetainedBytes: 1024 })) });
   context.after(() => shell.dispose());
   const result = await shell.exec('awk \'BEGIN { x=sprintf("%100s", ""); for(i=0;i<34;i++) a[i]=x; print "unbounded" }\'');
   assert.equal(result.exitCode, 2);
@@ -344,7 +344,7 @@ test("awk shares one aggregate across main input, named readers, fields and arra
 });
 
 test("awk current aggregate preserves small maxBufferBytes and isolates repeated Shell invocations", async context => {
-  const shell = new Shell({ fs: createMemoryFileSystem(), commands: new CommandRegistry(createTextProgramCommands({ maxBufferBytes: 6 })) });
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, commands: new CommandRegistry(createTextProgramCommands({ maxBufferBytes: 6 })) });
   context.after(() => shell.dispose());
   for (let invocation = 0; invocation < 2; invocation++) {
     const result = await shell.exec('awk \'BEGIN { a[1]="123456"; a[2]="654321"; print length(a) }\'');
@@ -405,8 +405,8 @@ for (const [name, program, expected] of [
   ["FS/OFS", 'BEGIN { FS=":"; OFS="|"; print FS,OFMT,CONVFMT }', ":|%.6g|%.6g\n"],
 ] as const) {
   for (const independent of [false, true]) test(`repeated awk accounts for retained defaults before ${name}: independent shells=${independent}`, async context => {
-    const firstShell = new Shell({ fs: createMemoryFileSystem(), env: { X: independent ? "first" : "second" }, commands: new CommandRegistry(createTextProgramCommands()) });
-    const shell = independent ? new Shell({ fs: createMemoryFileSystem(), env: { X: "second" }, commands: new CommandRegistry(createTextProgramCommands()) }) : firstShell;
+    const firstShell = new Shell({ fs: (createMemoryFileSystem()).fuse!, env: { X: independent ? "first" : "second" }, commands: new CommandRegistry(createTextProgramCommands()) });
+    const shell = independent ? new Shell({ fs: (createMemoryFileSystem()).fuse!, env: { X: "second" }, commands: new CommandRegistry(createTextProgramCommands()) }) : firstShell;
     context.after(async () => { await firstShell.dispose(); if (independent) await shell.dispose(); });
     for (let round = 0; round < 3; round++) {
       const first = await firstShell.exec('awk \'BEGIN { FS=":"; OFS="|"; OFMT="%.1f"; CONVFMT="%.1f"; print "first" }\'');
@@ -450,8 +450,8 @@ test("awk cleanup balances textual ARGC before an independent run", async () => 
 });
 
 test("overlapping shells keep awk input and environment accounting independent", async context => {
-  const firstShell = new Shell({ fs: createMemoryFileSystem(), env: { X: "first" }, commands: new CommandRegistry(createTextProgramCommands()) });
-  const secondShell = new Shell({ fs: createMemoryFileSystem(), env: { X: "second" }, commands: new CommandRegistry(createTextProgramCommands()) });
+  const firstShell = new Shell({ fs: (createMemoryFileSystem()).fuse!, env: { X: "first" }, commands: new CommandRegistry(createTextProgramCommands()) });
+  const secondShell = new Shell({ fs: (createMemoryFileSystem()).fuse!, env: { X: "second" }, commands: new CommandRegistry(createTextProgramCommands()) });
   context.after(async () => { await firstShell.dispose(); await secondShell.dispose(); });
   let entered!: () => void, release!: () => void;
   const started = new Promise<void>(resolve => { entered = resolve; });
@@ -472,8 +472,8 @@ test("overlapping shells keep awk input and environment accounting independent",
 });
 
 test("a record-reading awk run cannot corrupt another shell's aggregation", async context => {
-  const firstShell = new Shell({ fs: createMemoryFileSystem(), env: { X: "first" }, commands: new CommandRegistry(createTextProgramCommands()) });
-  const secondShell = new Shell({ fs: createMemoryFileSystem(), env: { X: "second" }, commands: new CommandRegistry(createTextProgramCommands()) });
+  const firstShell = new Shell({ fs: (createMemoryFileSystem()).fuse!, env: { X: "first" }, commands: new CommandRegistry(createTextProgramCommands()) });
+  const secondShell = new Shell({ fs: (createMemoryFileSystem()).fuse!, env: { X: "second" }, commands: new CommandRegistry(createTextProgramCommands()) });
   context.after(async () => { await firstShell.dispose(); await secondShell.dispose(); });
   const first = await firstShell.exec("awk '{print $1}'", { stdin: "1 2\n3 4\n" });
   assert.deepEqual([first.exitCode, first.stdout, first.stderr], [0, "1\n3\n", ""]);

@@ -15,11 +15,11 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
             const argv = ["in.png", ...args, `PNG${depth * 4}:out.png`];
             const arguments_ = createCommandArguments(argv);
             const result = mode === "command" ? await createMagickCommand().execute({
-                command: "magick", args: arguments_.args, argumentValues: arguments_, cwd: "/", env: {}, fs,
+                command: "magick", args: arguments_.args, argumentValues: arguments_, cwd: "/", env: {}, fs:fs.fuse!,
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write() {} }, stderr: { async write() {} }
             }) : mode === "sync" ? runConvertCliSync(argv, files)
-                : await runConvertCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+                : await runConvertCli(argv, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
             expect(result.exitCode).toBe(0);
             const output = mode === "command" || mode === "retained" ? await fs.readFile("/out.png") : files.get("out.png")!;
             expect(output[24]).toBe(depth);
@@ -41,7 +41,7 @@ it.each([undefined, "R", "RGBA"])("retained chunks preserve 16-bit sepia with ch
     const fs = new MemoryFileSystem();
     await fs.writeFile("/in.png", input);
     const reference = fixture.cases.find(({ args }) => channel ? args[1] === channel : args[1] === "80%")!;
-    const result = await runConvertCli(["in.png", ...reference.args, "PNG64:out.png"], { filesystem: fs, cwd: "/" });
+    const result = await runConvertCli(["in.png", ...reference.args, "PNG64:out.png"], { filesystem: fs.fuse!, cwd: "/" });
     expect(result.exitCode, result.stderr).toBe(0);
     const output = decodeImage(await fs.readFile("/out.png")).data16!;
     expect(output.length).toBe(data16.length);

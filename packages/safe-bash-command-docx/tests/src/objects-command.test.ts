@@ -85,7 +85,7 @@ it("admits exact stdout limits and rejects one fewer byte before extraction stag
     operation: "objects.list" | "objects.extract",
     ceilings: ConstructorParameters<typeof DocumentBudget>[0] = {}
   ) => {
-    const { fs, volume } = publication(input),
+    const { fs, volume } = (await publication(input)),
       budget = new DocumentBudget(ceilings, chartContext.signal);
     const invocation = validateDocxInvocation(
       {
@@ -145,7 +145,7 @@ it("admits exact stdout limits and rejects one fewer byte before extraction stag
   ).resolves.toBeInstanceOf(Uint8Array);
   const rejected = await run("objects.extract", { serializedOutput: ceiling - 1 });
   await expect(rejected.task).rejects.toMatchObject({ code: "limit-exceeded" });
-  expect(rejected.volume.readdirSync("/out")).toEqual([]);
+  expect((await rejected.volume.readdir("/out")).map(entry => entry.name)).toEqual([]);
 });
 
 it("escapes declared resource types in human inventory output", async () => {

@@ -59,9 +59,9 @@ it.each(["UniGB", "UniJIS"].flatMap(family => [false, true].map(vertical => [fam
   ))));
   // Encoding, rather than ToUnicode's shorter codespace, frames retained text.
   const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/input", doc.save());
-  const source = await PdfFileSource.open(fs, "/input"), index = { fs, directory: "/scratch" };
+  const source = await PdfFileSource.open(fs.fuse!, "/input"), index = { fs: fs.fuse!, directory: "/scratch" };
   const retained = await PdfRetainedDocument.open(source, index);
-  const storage = new PagedStorage({ fs, cwd: "/scratch", env: {}, signal: new AbortController().signal }, 2);
+  const storage = new PagedStorage({ fs: fs.fuse!, cwd: "/scratch", env: {}, signal: new AbortController().signal }, 2);
   try {
     const page = (await retained.pages().next()).value!, actual = [];
     for await (const event of page.evaluateSteps(index, { pathStorage: storage })) {

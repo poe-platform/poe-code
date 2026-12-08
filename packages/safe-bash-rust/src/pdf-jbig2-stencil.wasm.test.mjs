@@ -35,7 +35,7 @@ function document(data, globals, raw, inverted, chained, width = 64, height = 32
 for (const runtime of ["TypeScript", "Rust"]) for (const entry of cases) {
   test(`${runtime} JBIG2 raster and decoded extraction: ${entry.name}`, {skip: !WebAssembly.Suspending}, async () => {
     const memory = runtime === "TypeScript" ? createMemoryFileSystem() : undefined;
-    const shell = memory ? new Shell({fs: memory}).use(agentCommands()) : new RustWasmBash({cwd: "/", forceNative: true});
+    const shell = memory ? new Shell({fs: memory.fuse}).use(agentCommands()) : new RustWasmBash({cwd: "/", forceNative: true});
     const fs = memory ?? shell.fs;
     try {
       await fs.mkdir("/scratch", {recursive: true});

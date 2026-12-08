@@ -126,7 +126,7 @@ async function main() {
   }
 
   const shell = new Shell({
-    fs,
+    fs: fs.fuse,
     cwd: req.cwd || "/",
     env: req.env || {},
   }).use(agentCommands()).use(rsvgConvertCommands());

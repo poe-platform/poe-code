@@ -1,0 +1,86 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { MemoryFileSystem } from "../../safe-fs/src/fs/memory/index.js";
+import { collectBytes, FsError, toByteSource, type CommandContext } from "safe-bash-contracts";
+import { input } from "./internal.js";
+import { readDirectory } from "./commands/directory-admission.js";
+
+test("file input reads the direct inode core and releases a retained file on early return", async () => {
+  const backing = new MemoryFileSystem();
+  await backing.writeFile("/file", new Uint8Array(65537).fill(7));
+  const core = backing.fuse!;
+  let releases = 0;
+  const cleanups: (() => void | Promise<void>)[] = [];
+  const fs = { ...core, async release(...args: Parameters<typeof core.release>) {
+    releases++; await core.release(...args);
+  } };
+  const context: CommandContext = {
+    fs, command: "test", args: [], cwd: "/", env: {},
+    signal: new AbortController().signal, stdin: toByteSource(""),
+    stdout: { async write() {} }, stderr: { async write() {} },
+    registerCleanup(cleanup) { cleanups.push(cleanup); },
+  };
+  try {
+    for await (const chunk of input(context, "file")) {
+      assert.equal(chunk.length, 65536);
+      break;
+    }
+    for (const cleanup of cleanups) await cleanup();
+    assert.equal(releases, 1);
+    assert.equal((await collectBytes(input(context, "file"), { signal: context.signal })).length, 65537);
+    assert.deepEqual(await readDirectory(fs, "/"), [{ name: "file", type: "file" }]);
+  } finally { await core.destroy(); }
+});
+
+for (const cancellation of [false, true]) test(`input closes retained acquisitions on ${cancellation ? "cancellation" : "budget rejection"}`, async () => {
+  const backing = new MemoryFileSystem();
+  await backing.writeFile("/file", Uint8Array.of(1, 2, 3));
+  const core = backing.fuse!;
+  const controller = new AbortController();
+  let releases = 0;
+  let cleanup: (() => void | Promise<void>) | undefined;
+  const fs = { ...core,
+    async open(...args: Parameters<typeof core.open>) {
+      assert.ok(cleanup, "cleanup must precede retained acquisition");
+      const fh = await core.open(...args);
+      if (cancellation) controller.abort("cancelled");
+      return fh;
+    },
+    async release(...args: Parameters<typeof core.release>) { releases++; await core.release(...args); },
+  };
+  const context: CommandContext = {
+    fs, command: "test", args: [], cwd: "/", env: {}, signal: controller.signal,
+    stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write() {} },
+    inputBudget: { maxBytes: 2, check(total) { if (total > 2) throw new FsError("EFBIG"); } },
+    registerCleanup(callback) { cleanup = callback; },
+  };
+  try {
+    await assert.rejects(collectBytes(input(context, "file"), { signal: context.signal }),
+      reason => cancellation ? reason === "cancelled" : reason instanceof FsError && reason.code === "EFBIG");
+    await cleanup?.();
+    assert.equal(releases, 1);
+  } finally { await core.destroy(); }
+});
+
+for (const oversized of [false, true]) test(`native input validates intrinsic byte extent: oversized=${oversized}`, async () => {
+  const backing = new MemoryFileSystem();
+  await backing.writeFile("/file", Uint8Array.of(1));
+  const core = backing.fuse!;
+  let reads = 0, releases = 0;
+  const chunk = new Uint8Array(oversized ? 65537 : 3).fill(7);
+  Object.defineProperties(chunk, { length: { value: 0 }, byteLength: { value: 0 } });
+  const context: CommandContext = {
+    fs: { ...core,
+      async read() { return reads++ === 0 ? chunk : new Uint8Array(); },
+      async release(...args: Parameters<typeof core.release>) { releases++; await core.release(...args); },
+    },
+    command: "test", args: [], cwd: "/", env: {}, signal: new AbortController().signal,
+    stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write() {} },
+  };
+  try {
+    const reading = collectBytes(input(context, "file"), { signal: context.signal });
+    if (oversized) await assert.rejects(reading, { code: "EIO" });
+    else assert.deepEqual(await reading, Uint8Array.of(7, 7, 7));
+    assert.equal(releases, 1);
+  } finally { await core.destroy(); }
+});

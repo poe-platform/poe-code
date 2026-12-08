@@ -13,8 +13,8 @@ for (const ending of ["\n", "\r\n"]) test(`patch input retains long payload line
     return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
   });
   let opens = 0;
-  const open = fs.open.bind(fs);
-  t.mock.method(fs, "open", async (...args: Parameters<typeof fs.open>) => { opens++; return open(...args); });
+  const core = fs.fuse!, open = core.createAnonymous!.bind(core);
+  t.mock.method(core as Required<typeof core>, "createAnonymous", async (...args: Parameters<NonNullable<typeof core.createAnonymous>>) => { opens++; return open(...args); });
   const decode = TextDecoder.prototype.decode;
   t.mock.method(TextDecoder.prototype, "decode", function(this: TextDecoder, ...args: Parameters<typeof decode>) {
     assert.ok((args[0]?.byteLength ?? 0) <= 16384, "decoding must use bounded chunks");
@@ -22,7 +22,7 @@ for (const ending of ["\n", "\r\n"]) test(`patch input retains long payload line
   });
   let error = "";
   const run = async (update: boolean) => createApplyPatchCommand().execute({
-    command: "apply_patch", args: [], cwd: "/", env: {}, fs, signal: new AbortController().signal,
+    command: "apply_patch", args: [], cwd: "/", env: {}, fs: fs.fuse!, signal: new AbortController().signal,
     stdin: { async *[Symbol.asyncIterator]() {
       yield encoder.encode(`*** Begin Patch${ending}*** ${update ? "Update" : "Add"} File: /file${ending}${update ? `@@${ending}-` : "+"}`);
       for (let index = 0; index < 32; index++) { block.fill(120); yield block; }
@@ -48,7 +48,7 @@ for (const failure of ["source", "cancel"] as const) test(`patch staging cleans 
   await fs.writeFile("/file", new TextEncoder().encode("unchanged\n"));
   const block = new Uint8Array(16384).fill(120);
   const result = Promise.resolve(createApplyPatchCommand().execute({
-    command: "apply_patch", args: [], cwd: "/", env: {}, fs, signal: controller.signal,
+    command: "apply_patch", args: [], cwd: "/", env: {}, fs: fs.fuse!, signal: controller.signal,
     stdin: { async *[Symbol.asyncIterator]() {
       yield new TextEncoder().encode("*** Begin Patch\n*** Update File: /file\n@@\n+");
       for (let index = 0; index < 32; index++) yield block;
@@ -69,7 +69,7 @@ test("literal patch arguments preserve surrogate pairs at encoding boundaries", 
   const value = "x".repeat(4095 - prefix.length) + "😀";
   let error = "";
   const result = await createApplyPatchCommand().execute({
-    command: "apply_patch", args: [prefix + value + "\n*** End Patch"], cwd: "/", env: {}, fs,
+    command: "apply_patch", args: [prefix + value + "\n*** End Patch"], cwd: "/", env: {}, fs: fs.fuse!,
     signal: new AbortController().signal, stdin: { [Symbol.asyncIterator]() { assert.fail("literal input must not read stdin"); } },
     stdout: { async write() {} }, stderr: { async write(bytes) { error += new TextDecoder().decode(bytes); } },
   });
@@ -82,7 +82,7 @@ for (const [bytes, message] of [[new Uint8Array([255]), "invalid UTF-8"], [new U
     const fs = createMemoryFileSystem();
     let error = "";
     const result = await createApplyPatchCommand().execute({
-      command: "apply_patch", args: [], cwd: "/", env: {}, fs, signal: new AbortController().signal,
+      command: "apply_patch", args: [], cwd: "/", env: {}, fs: fs.fuse!, signal: new AbortController().signal,
       stdin: { async *[Symbol.asyncIterator]() { yield bytes; } }, stdout: { async write() { assert.fail("invalid patch cannot publish"); } },
       stderr: { async write(bytes) { error += new TextDecoder().decode(bytes); } },
     });

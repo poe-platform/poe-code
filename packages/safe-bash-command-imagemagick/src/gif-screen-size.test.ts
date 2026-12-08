@@ -6,7 +6,7 @@ import { runMagickCli } from "./index.js";
 for (const retained of [false, true]) {
   it.each([false, true])(`uses the first TIFF frame for the GIF screen (roll=%s, retained=${retained})`, async roll => {
     const files = new Map<string, Uint8Array>(), filesystem = new MemoryFileSystem();
-    const backend = retained ? { filesystem, cwd: "/" } : files;
+    const backend = retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files;
     expect(await runMagickCli([
       "-size", "3x2", "xc:red", "-size", "4x3", "xc:blue", "-size", "2x1", "xc:lime", "/in.tiff"
     ], backend)).toMatchObject({ exitCode: 0 });
@@ -26,7 +26,7 @@ for (const retained of [false, true]) {
     ["3x2", "4x3", "1x1", 3, 2]
   ] as const)(`sizes animated GIFs from the first frame (%s, %s, page=%s, retained=${retained})`, async (first, second, page, width, height) => {
     const files = new Map<string, Uint8Array>(), filesystem = new MemoryFileSystem();
-    const backend = retained ? { filesystem, cwd: "/" } : files;
+    const backend = retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files;
     expect(await runMagickCli([
       "-size", first, "xc:red", "-size", second, "xc:blue",
       ...(page ? ["-repage", page] : []), "/out.gif"
@@ -53,7 +53,7 @@ for (const retained of [false, true]) {
     const input = await sharp(data, { raw: { width: 3, height: 2, channels: 4 } }).gif().toBuffer();
     const files = new Map([["/in.gif", input]]), filesystem = new MemoryFileSystem();
     await filesystem.writeFile("/in.gif", input);
-    const backend = retained ? { filesystem, cwd: "/" } : files;
+    const backend = retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files;
     expect(await runMagickCli(["/in.gif", "-repage", "12x9+4+3", "/page.gif"], backend)).toMatchObject({ exitCode: 0 });
     for (const format of ["gif", "png"]) {
       const output = `/out.${format}`;

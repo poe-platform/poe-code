@@ -26,7 +26,7 @@ for (const synchronous of [false, true]) test(`csvlook ${synchronous ? "synchron
     readStream() { assert.fail("failed probe must not open a content stream"); },
     async readFile() { assert.fail("failed probe must not read contents"); }
   });
-  const shell = new Shell({ fs }).use(csvkitCommands(bindings));
+  const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands(bindings));
   try {
     const result = await shell.exec("csvlook -I -y 0 -H --max-rows 0 /private.csv", {
       stdin: { async *[Symbol.asyncIterator]() { assert.fail("named probe must not advance stdin"); yield new Uint8Array(); } }
@@ -48,7 +48,7 @@ test("csvlook explicit input-open capability takes precedence over every VFS rea
     readStream() { assert.fail("zero-row probe must not acquire a content stream"); },
     async readFile() { assert.fail("zero-row probe must not read contents"); }
   });
-  const shell = new Shell({ fs, cwd: "/virtual" }).use(csvkitCommands({
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/virtual" }).use(csvkitCommands({
     ...bindings,
     async probeInputOpen(path, settings) {
       settings.signal.throwIfAborted();
@@ -65,7 +65,7 @@ test("csvlook explicit input-open capability takes precedence over every VFS rea
 });
 
 test("sql2csv explicit empty database capabilities report a blocker without consuming supplied query stdin", async () => {
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(csvkitCommands({ ...bindings, databases: [] }));
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands({ ...bindings, databases: [] }));
   try {
     const result = await shell.exec("sql2csv --db sqlite:///:memory: --query 'SELECT 1'", {
       stdin: { async *[Symbol.asyncIterator]() { assert.fail("explicit query must not advance stdin"); yield new Uint8Array(); } }
@@ -78,7 +78,7 @@ test("sql2csv explicit empty database capabilities report a blocker without cons
 
 for (const synchronous of [false, true]) test(`sql2csv ${synchronous ? "synchronous" : "asynchronous"} failed driver acquisition is not retried by cleanup`, async () => {
   let connects = 0;
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(csvkitCommands({
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands({
     ...bindings,
     databases: [{ profile: "failed-admission-user-review", schemes: ["review"], connect() {
       connects++;
@@ -99,7 +99,7 @@ for (const synchronous of [false, true]) test(`sql2csv ${synchronous ? "synchron
 });
 
 test("sql2csv default SQLite capability executes without consuming supplied query stdin", async () => {
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(csvkitCommands(bindings));
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands(bindings));
   try {
     const result = await shell.exec("sql2csv --db sqlite:///:memory: --query 'SELECT 1'", {
       stdin: { async *[Symbol.asyncIterator]() { assert.fail("explicit query must not advance stdin"); yield new Uint8Array(); } }

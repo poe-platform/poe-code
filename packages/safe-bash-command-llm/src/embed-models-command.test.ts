@@ -12,7 +12,7 @@ const command=createLlmCommand({providers:[{name:'Fixture',models:[
 ],complete(){throw new Error('must not invoke completion');},async embed(){throw new Error('must not invoke embedding');}}]});
 async function run(fs:MemoryFileSystem,args:string[],selected=command){
  const stdout:Uint8Array[]=[],stderr:Uint8Array[]=[];
- const result=await selected.execute({command:'llm',args:['embed-models',...args],fs,cwd:'/',env:{LLM_USER_PATH:'/config'},signal,
+ const result=await selected.execute({command:'llm',args:['embed-models',...args],fs: fs.fuse!,cwd:'/',env:{LLM_USER_PATH:'/config'},signal,
   stdin:{[Symbol.asyncIterator](){throw new Error('must not acquire stdin');}},
   stdout:{async write(bytes){stdout.push(bytes.slice());}},stderr:{async write(bytes){stderr.push(bytes.slice());}},
  });
@@ -29,7 +29,7 @@ test('embedding model management matches pinned llm 0.27.1',async()=>{
 });
 test('embedding defaults use canonical configuration and do not change the text default',async()=>{
  const fs=new MemoryFileSystem();
- const configuration=createLlmConfiguration({fs,cwd:'/',env:{LLM_USER_PATH:'/config'},signal});
+ const configuration=createLlmConfiguration({fs: fs.fuse!,cwd:'/',env:{LLM_USER_PATH:'/config'},signal});
  await configuration.setDefaultModel('text-model');await configuration.setAlias('vectors','embed-large');
  assert.equal((await run(fs,['default','vectors'])).code,0);
  assert.equal(await configuration.defaultModel('default_embedding_model.txt'),'embed-large');

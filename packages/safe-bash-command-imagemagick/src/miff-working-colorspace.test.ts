@@ -24,7 +24,7 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
         await filesystem.writeFile(path, input);
         const operations = ["-colorspace", space, ...(format === "png" ? ["-unique-colors"] : []), "-depth", "8"];
         const args = [path, ...operations, "/out.miff"];
-        const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+        const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result).toEqual({ exitCode: 0, stdout: "", stderr: "" });
         const output = mode === "retained" ? await filesystem.readFile("/out.miff") : files.get("/out.miff")!;
         const end = output.indexOf(26) + 1;

@@ -15,7 +15,7 @@ for (const exhausted of [false, true]) {
     const sourceBytes = Buffer.byteLength(entry) + Buffer.byteLength(script) + Buffer.byteLength("later(){ capture ''; }") + 2;
     await fs.writeFile("/review.sh", Buffer.from(script));
     const captured: string[] = [];
-    const shell = new Shell({ fs, env: { LC_ALL: "C" } });
+    const shell = new Shell({ fs: fs.fuse!, env: { LC_ALL: "C" } });
     shell.commands.register({ name: "capture", async execute(context) {
       await setImmediate();
       captured.push(Buffer.from(shellValueBytes(getCommandArguments(context).values[0]!)).toString("hex"));

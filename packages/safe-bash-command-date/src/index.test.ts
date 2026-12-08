@@ -9,7 +9,7 @@ test("date help works through the standalone portable factory", async () => {
  let output = "";
  const result = await createDateCommand().execute({
   command: "date", args: values.args, argumentValues: values, cwd: "/", env: {},
-  fs: createMemoryFileSystem(), stdin: toByteSource(""),
+  fs: createMemoryFileSystem().fuse!, stdin: toByteSource(""),
   stdout: { async write(bytes) { output += new TextDecoder().decode(bytes); } },
   stderr: { async write(bytes) { output += new TextDecoder().decode(bytes); } },
   signal: new AbortController().signal,
@@ -18,11 +18,11 @@ test("date help works through the standalone portable factory", async () => {
  assert.ok(output.length > 0);
 });
 
-async function run(args: string[], fs = createMemoryFileSystem(), env: Record<string, string> = {}) {
+async function run(args: string[], fs: Pick<ReturnType<typeof createMemoryFileSystem>, "fuse"> = createMemoryFileSystem(), env: Record<string, string> = {}) {
   const values = createCommandArguments(args);
   let stdout = "", stderr = "";
   const result = await createDateCommand().execute({
-    command: "date", args: values.args, argumentValues: values, cwd: "/", env, fs,
+    command: "date", args: values.args, argumentValues: values, cwd: "/", env, fs: fs.fuse!,
     stdin: toByteSource(""), signal: new AbortController().signal,
     stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
@@ -90,11 +90,7 @@ test("date reference files take priority and only ENOENT permits epoch fallback"
   const expected = `${Math.floor((await fs.stat("/1700000000")).mtimeMs / 1000)}\n`;
   assert.equal((await run(["-r", "1700000000", "+%s"], fs)).stdout, expected);
   assert.equal((await run(["--reference", "1700000001", "+%s"], fs)).exitCode, 1);
-  const denied = new Proxy(fs, { get(target, key) {
-    if (key === "stat") return async () => { throw new FsError("EACCES"); };
-    const value: unknown = Reflect.get(target, key, target);
-    return typeof value === "function" ? value.bind(target) : value;
-  } });
+  const denied = { fuse: { ...fs.fuse!, async getattr() { throw new FsError("EACCES"); } } };
   assert.equal((await run(["-r", "1700000001"], denied)).exitCode, 1);
   for (const value of ["1e3", "1.", "NaN", " 100", "missing"]) assert.equal((await run(["-r", value])).exitCode, 1);
   for (const value of ["+1q", "1.5d", "32d", "13m", "24H", "60M", "60S", "7w", "99999999999999999y", ""]) {
@@ -162,3 +158,15 @@ for (const [input, format, expected] of [
     assert.equal(evalSyncDate(args, undefined, undefined, undefined, () => undefined), expected);
   });
 }
+
+
+test("reference dates retain exact nanoseconds from native metadata", async () => {
+  const memory = createMemoryFileSystem();
+  await memory.writeFile("/stamp", new Uint8Array());
+  const core = memory.fuse!;
+  const fs = { fuse: { ...core, async lookup(...args: Parameters<typeof core.lookup>) {
+    const entry = await core.lookup(...args);
+    return { ...entry, attr: { ...entry.attr, mtimeNs: 1700000000123456789n } };
+  } } };
+  assert.equal((await run(["-u", "-r", "/stamp", "+%s.%N"], fs)).stdout, "1700000000.123456789\n");
+});

@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { it } from "node:test";
@@ -15,17 +16,14 @@ for (const [rle, fixture] of fixtures.entries()) {
   it(`decodes native packed RGB555 Targa to exact RGBA, rle=${rle}`, async () => {
     const volume = Volume.fromJSON({ "/in.tga": Buffer.from(fixture, "base64") });
     const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
-    const result = await createFfmpegCommand().execute({
+    const result = await executeWithVolume(createFfmpegCommand(), {
       args: ["-v", "error", "-i", "/in.tga", "-pix_fmt", "rgba", "-f", "rawvideo", "pipe:1"],
       cwd: "/", env: {}, signal: new AbortController().signal,
-      fs: {
-        async readFile(path: string) { return volume.readFileSync(path); },
-        async stat(path: string) { return volume.statSync(path); }
-      },
+
       stdin: (async function* () {})(),
       stdout: { async write(bytes: Uint8Array) { stdout.push(bytes); } },
       stderr: { async write(bytes: Uint8Array) { stderr.push(bytes); } }
-    } as never);
+    } as never, volume);
     assert.equal(result.exitCode, 0, Buffer.concat(stderr).toString());
     const rgba = Buffer.concat(stdout);
     assert.equal(rgba.length, 288);

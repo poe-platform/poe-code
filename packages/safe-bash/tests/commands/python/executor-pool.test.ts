@@ -19,8 +19,8 @@ test('shared executor admission bounds independent shells and both Python aliase
     created++;
     return { async run() { entered.resolve(); return finish.promise; }, terminate() { finish.resolve(0); } };
   } });
-  const first = new Shell({ fs: new MemoryFileSystem() }).use(pythonCommands({ createExecutor: pool.createExecutor }));
-  const second = new Shell({ fs: new MemoryFileSystem() }).use(pythonCommands({ createExecutor: pool.createExecutor }));
+  const first = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(pythonCommands({ createExecutor: pool.createExecutor }));
+  const second = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(pythonCommands({ createExecutor: pool.createExecutor }));
   try {
     const pending = first.exec('python -c pass');
     await entered.promise;

@@ -18,12 +18,12 @@ for (const mode of ["magick", "convert", "buffered", "retained", "sync"] as cons
             const args = createCommandArguments(argv);
             let stderr = "";
             const result = mode === "magick" || mode === "convert" ? { ...await (mode === "magick" ? createMagickCommand() : createConvertCommand()).execute({
-                command: mode, args: args.args, argumentValues: args, cwd: "/", env: {}, fs,
+                command: mode, args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write() {} },
                 stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
             }), stderr } : mode === "sync" ? runMagickCliSync(argv, files)
-                : await runMagickCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+                : await runMagickCli(argv, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
             expect(result.exitCode, result.stderr).toBe(1);
             expect(result.stderr).toContain("Invalid convolution kernel");
             const output = mode === "buffered" || mode === "sync" ? files.get("/out.raw")! : await fs.readFile("/out.raw");

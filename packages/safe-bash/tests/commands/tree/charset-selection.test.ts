@@ -211,7 +211,7 @@ test("filename locale is independent of branch charset and preserves terminal sa
     [{ LC_ALL: "", LC_CTYPE: "C.UTF-8", LANG: "C" }, utf8],
   ] as const) {
     assert.equal((await run(["-i", "--noreport", "--charset=ASCII", "data"], {}, { fs, env })).stdout, expected);
-    const shell = new Shell({ fs, env }).use(agentCommands());
+    const shell = new Shell({ fs: fs.fuse!, env }).use(agentCommands());
     try { assert.equal((await shell.exec("tree -i --noreport data")).stdout, expected); }
     finally { await shell.dispose(); }
   }
@@ -271,7 +271,7 @@ test("caller abort preserves reason before lookup and during an awaited write", 
 
 test("default registry forwards charset through a real pipeline without leaking env", async () => {
   const fs = await fixture();
-  const shell = new Shell({ fs, env: { LANG: "C", LC_ALL: "C" } }).use(agentCommands());
+  const shell = new Shell({ fs: fs.fuse!, env: { LANG: "C", LC_ALL: "C" } }).use(agentCommands());
   try {
     const deviceUnicode = ".\n├── dev\n│   ├── null\n│   ├── random\n│   ├── urandom\n│   └── zero\n└── file\n";
     const deviceAscii = ".\n|-- dev\n|   |-- null\n|   |-- random\n|   |-- urandom\n|   `-- zero\n`-- file\n";

@@ -1,12 +1,13 @@
+import { type FuseFileSystem } from "@poe-code/safe-fs/runtime-core";
 import { pythonSurrogateId, textChunkEnd } from './python-unicode.js';
-import type {FileSystem} from 'safe-bash-contracts';
+
 import {FsError} from 'safe-bash-contracts';
 import {withEmbeddingJsonDocument,type EmbeddingJsonNode,type EmbeddingJsonDocument} from './import-json-document.js';
 import type {LlmCollectionBatchEntry} from './collections-batch.js';
 import {floatText} from './embed-output.js';
 import {isPythonPrintable} from './python-printable.js';
 
-export async function withJsonEmbeddingEntries<T>(options:{fs:FileSystem;directory:string;signal:AbortSignal;maxFileBytes:number;maxOpenFiles:number;prefix?:string;prepend?:string},input:AsyncIterable<Uint8Array>,operation:(entries:AsyncIterable<LlmCollectionBatchEntry>)=>Promise<T>):Promise<T>{
+export async function withJsonEmbeddingEntries<T>(options:{fs:FuseFileSystem;directory:string;signal:AbortSignal;maxFileBytes:number;maxOpenFiles:number;prefix?:string;prepend?:string},input:AsyncIterable<Uint8Array>,operation:(entries:AsyncIterable<LlmCollectionBatchEntry>)=>Promise<T>):Promise<T>{
  return withEmbeddingJsonDocument(options,input,async document=>{
   if(document.root.type!=='object'&&document.root.type!=='array')throw new TypeError('JSON must be a list or a dictionary');
   return withEmbeddingJsonRows(options,document,operation);

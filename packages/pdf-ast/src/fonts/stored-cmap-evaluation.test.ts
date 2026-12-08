@@ -15,10 +15,10 @@ it.each(['Type1','TrueType','Type3','Type0','mixed'])('preserves retained %s gly
  page.setRawContentStream(mode==='Type0'?'BT /F 10 Tf 5 Tw 10 30 Td <00410020004200> Tj ET':mode==='mixed'?'BT /F 10 Tf 5 Tw 10 30 Td <412042800180> Tj ET':'BT /F 10 Tf 5 Tw 10 30 Td [(A) ( B)] TJ ET');
  const bytes=original.save(),expected=PdfDocument.load(bytes).getPage(0).evaluateDisplayList().glyphs;
  const fs=createMemoryFileSystem();await fs.mkdir('/scratch');await fs.writeFile('/input',bytes);
- const source=await PdfFileSource.open(fs,'/input'),document=await PdfRetainedDocument.open(source,{fs,directory:'/scratch'});
- const storage=new PagedStorage({fs,cwd:'/scratch',env:{},signal:new AbortController().signal},2);
+ const source=await PdfFileSource.open(fs.fuse!,'/input'),document=await PdfRetainedDocument.open(source,{fs:fs.fuse!,directory:'/scratch'});
+ const storage=new PagedStorage({fs:fs.fuse!,cwd:'/scratch',env:{},signal:new AbortController().signal},2);
  try{const retained=(await document.pages().next()).value!,actual=[];
- for await(const event of retained.evaluateSteps({fs,directory:"/scratch"},{pathStorage:storage})){if(event.operation.kind==='glyph')actual.push(event.operation.value);}
+ for await(const event of retained.evaluateSteps({fs:fs.fuse!,directory:"/scratch"},{pathStorage:storage})){if(event.operation.kind==='glyph')actual.push(event.operation.value);}
  expect(actual.map(({unicode,matrix})=>({unicode,matrix}))).toEqual(expected.map(({unicode,matrix})=>({unicode,matrix})));
  }finally{await storage.close();await document.close();await source.close();expect(await fs.readdir('/scratch')).toEqual([]);}
 });
@@ -32,11 +32,11 @@ it.each([false,true])('omits unmapped Type0 Unicode but retains glyphs with embe
  page.setRawContentStream('BT /F 10 Tf 10 30 Td <01dc005c0060> Tj ET');
  const bytes=original.save(),direct=PdfDocument.load(bytes).getPage(0).evaluateDisplayList().glyphs;
  const fs=createMemoryFileSystem();await fs.mkdir('/scratch');await fs.writeFile('/input',bytes);
- const source=await PdfFileSource.open(fs,'/input'),document=await PdfRetainedDocument.open(source,{fs,directory:'/scratch'});
- const storage=new PagedStorage({fs,cwd:'/scratch',env:{},signal:new AbortController().signal},2);
+ const source=await PdfFileSource.open(fs.fuse!,'/input'),document=await PdfRetainedDocument.open(source,{fs:fs.fuse!,directory:'/scratch'});
+ const storage=new PagedStorage({fs:fs.fuse!,cwd:'/scratch',env:{},signal:new AbortController().signal},2);
  try{
  const retained=(await document.pages().next()).value!,actual=[];
- for await(const event of retained.evaluateSteps({fs,directory:'/scratch'},{pathStorage:storage}))if(event.operation.kind==='glyph')actual.push(event.operation.value);
+ for await(const event of retained.evaluateSteps({fs:fs.fuse!,directory:'/scratch'},{pathStorage:storage}))if(event.operation.kind==='glyph')actual.push(event.operation.value);
  for(const glyphs of [direct,actual]){
  expect(glyphs.map(g=>g.unicode)).toEqual(['','য','fi']);
  expect(glyphs.map(g=>g.matrix[4])).toEqual([10,16,22]);

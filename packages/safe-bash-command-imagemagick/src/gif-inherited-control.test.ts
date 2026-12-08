@@ -20,10 +20,10 @@ for (const mode of ["buffered", "retained", "command"]) {
     const files = new Map([["/in.gif", input], ["/out.gif", seed]]);
     const args = ["/in.gif", "/out.gif"];
     const result = mode === "command" ? await createMagickCommand().execute({
-      command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+      command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
       stdin: (async function* () {})(), signal: new AbortController().signal,
       stdout: { write: async () => {} }, stderr: { write: async () => {} }
-    }) : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+    }) : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
     expect(result.exitCode).toBe(0);
     const output = mode === "buffered" ? files.get("/out.gif")! : await fs.readFile("/out.gif");
     const decoded = decodeImage(output, { animated: true });
@@ -42,7 +42,7 @@ for (const retained of [false, true]) {
     const fs = new MemoryFileSystem();
     await fs.writeFile("/in.gif", input);
     const files = new Map([["/in.gif", input]]);
-    expect(await runConvertCli(["/in.gif", "/out.gif"], retained ? { filesystem: fs, cwd: "/" } : files)).toMatchObject({ exitCode: 0 });
+    expect(await runConvertCli(["/in.gif", "/out.gif"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files)).toMatchObject({ exitCode: 0 });
     const output = retained ? await fs.readFile("/out.gif") : files.get("/out.gif")!;
     expect(decodeImage(output, { page: 0, coalesce: false }).hasAlpha).toBe(true);
     expect(decodeImage(output, { page: 1, coalesce: false })).toMatchObject({ hasAlpha: false, disposal: 2 });
@@ -52,7 +52,7 @@ for (const retained of [false, true]) {
     explicit[65] = 0;
     await fs.writeFile("/in.gif", explicit);
     files.set("/in.gif", explicit);
-    expect(await runConvertCli(["/in.gif", "/out.gif"], retained ? { filesystem: fs, cwd: "/" } : files)).toMatchObject({ exitCode: 0 });
+    expect(await runConvertCli(["/in.gif", "/out.gif"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files)).toMatchObject({ exitCode: 0 });
     const reset = retained ? await fs.readFile("/out.gif") : files.get("/out.gif")!;
     expect(decodeImage(reset, { animated: true }).delay).toEqual([70, 0]);
     expect(decodeImage(reset, { page: 1, coalesce: false }).disposal).toBe(0);

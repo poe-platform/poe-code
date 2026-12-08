@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
-import type {
-  DirectoryEntry, FileStat, FileSystem, FileSystemCapabilities, FsOptions,
-} from "../../../src/contracts/index.js";
+import type { DirectoryEntry, FsOptions } from "../../../src/contracts/index.js";
+import type { FileStat, FileSystem, FileSystemCapabilities } from "@poe-code/safe-fs/runtime-core";
 
 export interface RecordedCall {
   method: string;

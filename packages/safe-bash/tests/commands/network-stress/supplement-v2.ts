@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { setTimeout as delay } from "node:timers/promises";
-import type { FileSystem, ByteSource } from "../../../src/contracts/index.js";
+import type { ByteSource } from "../../../src/contracts/index.js";
+import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
 import type { HttpTransport, NetworkCommandsOptions } from "../../../src/commands/network/types.js";
 import { createNodeHttpTransport } from "../../../src/commands/network/node.js";
 import { canonicalTrace, supplementaryLab } from "./supplement-lab.js";
@@ -98,7 +99,7 @@ async function product(api: Api, row: SupplementRow, lab: Lab, expected: RecordV
     ...(transport ? { transport } : {}),
     limits: { maxTimeMs: 3000, maxUploadBytes: 1024 * 1024, maxDownloadBytes: 1024 * 1024 },
   };
-  const shell = new api.Shell({ fs, cwd: "/work", limits: { maxOutputBytes: 1024 * 1024, pipeHighWaterMark: 1024 } }).use(api.agentCommands()).use(api.networkCommands(options));
+  const shell = new api.Shell({ fs: fs.fuse!, cwd: "/work", limits: { maxOutputBytes: 1024 * 1024, pipeHighWaterMark: 1024 } }).use(api.agentCommands()).use(api.networkCommands(options));
   let execution: ReturnType<typeof shell.exec> | undefined;
   try {
     const source = `curl --silent --show-error ${row.args.map(lab.expand).map(quote).join(" ")}`;

@@ -1,3 +1,4 @@
+import { readFuseFileStream } from "safe-bash-contracts/filesystem";
 import { mathValue } from "./math.js";
 import {
   commandRuntimeIdentity,
@@ -805,10 +806,7 @@ export function createBcCommand(options: BcCommandsOptions = {}): CommandDefinit
         if (file === "-") {
           sources.push(decoder.decode(await collectSourceBytes(context.stdin, context.signal, maxInputBytes, admit)));
         } else {
-          const raw = await context.fs.readFile(pathPosix.resolve(context.cwd, file), { signal: context.signal });
-          context.signal.throwIfAborted();
-          admit(raw.byteLength);
-          if (raw.byteLength > maxInputBytes) throw new Error(`bc program exceeds maximum input size (${maxInputBytes} bytes)`);
+          const raw = await collectSourceBytes(readFuseFileStream(context.fs, pathPosix.resolve(context.cwd, file), { signal: context.signal }), context.signal, maxInputBytes, admit);
           sources.push(decoder.decode(raw));
         }
       }

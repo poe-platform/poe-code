@@ -20,7 +20,7 @@ it.each(["json", "rtf", "csv", "tsv"].flatMap(from => ["images", "binaryBytes", 
       await stdout.write(new TextEncoder().encode(wire));
     }
   };
-  const input = {bytes: new TextEncoder().encode(source)}, fs = new MemoryFileSystem();
+  const input = {bytes: new TextEncoder().encode(source)}, fs = new MemoryFileSystem(), nativeFs = fs.fuse!;
   for (const limit of key === "parts" ? [0, 1, 2, 3, 4, 5, 6, 7, 100000] : key === "expandedBytes" ? [0, 1, 7, 8, 38, 39, 40, 108, 109, 110, 1000, 100000] : [0, 1, 7, 8, 100000]) {
     const limits = {[key]: limit}, options = {from, to, ...(delimited ? {filters: [{kind: "json" as const, path: "replace-table"}]} : {})};
     const expected = await convert([input], options, {limits, filters, resourceFiles: fs}).catch(error => error);
@@ -28,7 +28,7 @@ it.each(["json", "rtf", "csv", "tsv"].flatMap(from => ["images", "binaryBytes", 
     const acquire = vi.spyOn(ExecutionContext.prototype, "acquire").mockRejectedValue(new Error("Whole input forbidden"));
     const parts: Uint8Array[] = [];
     try {
-      const result = await convertToOutput([input], options, {limits, filters, resourceFiles: fs, workingFiles: {fs, directory: "/", cacheBytes: 16384}, output: {async write(bytes) {parts.push(bytes.slice());}, async close() {}, async abort() {}}}).catch(error => error);
+      const result = await convertToOutput([input], options, {limits, filters, resourceFiles: fs, workingFiles: {fs: nativeFs, directory: "/", cacheBytes: 16384}, output: {async write(bytes) {parts.push(bytes.slice());}, async close() {}, async abort() {}}}).catch(error => error);
       if (expected instanceof Error) expect(result).toMatchObject({code: (expected as Error & {code: string}).code, message: expected.message});
       else {expect(result).not.toBeInstanceOf(Error); expect(Uint8Array.from(parts.flatMap(part => [...part]))).toEqual(expected.kind === "text" ? new TextEncoder().encode(expected.text) : expected.bytes);}
       expect(acquire).not.toHaveBeenCalled();
@@ -49,10 +49,10 @@ it.each(["json", "rtf", "csv", "tsv"].flatMap(from => ["plain", "html", "commonm
     const delimited = from === "csv" || from === "tsv";
     const input = {bytes: new TextEncoder().encode(delimited ? "head\nvalue" : text)}, options = {from, to, ...(delimited ? {metadata: JSON.parse(text).meta} : {})}, limits = {fonts};
     const expected = await convert([input], options, {limits}).catch(error => error);
-    const fs = new MemoryFileSystem(), parts: Uint8Array[] = [];
+    const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, parts: Uint8Array[] = [];
     const acquire = vi.spyOn(ExecutionContext.prototype, "acquire").mockRejectedValue(new Error("Whole input forbidden"));
     try {
-      const result = await convertToOutput([input], options, {limits, workingFiles: {fs, directory: "/", cacheBytes: 16384}, output: {async write(bytes) {parts.push(bytes.slice());}, async close() {}, async abort() {}}}).catch(error => error);
+      const result = await convertToOutput([input], options, {limits, workingFiles: {fs: nativeFs, directory: "/", cacheBytes: 16384}, output: {async write(bytes) {parts.push(bytes.slice());}, async close() {}, async abort() {}}}).catch(error => error);
       if (expected instanceof Error) expect(result).toMatchObject({code: (expected as Error & {code: string}).code, message: expected.message});
       else {expect(result).not.toBeInstanceOf(Error); expect(Uint8Array.from(parts.flatMap(part => [...part]))).toEqual(expected.kind === "text" ? new TextEncoder().encode(expected.text) : expected.bytes);}
       expect(acquire).not.toHaveBeenCalled();
@@ -66,10 +66,10 @@ it.each([{parts: 0}, {expandedBytes: 0}, {parts: 0, expandedBytes: 0, binaryByte
   const input = {bytes: new TextEncoder().encode(JSON.stringify({"pandoc-api-version": [1,23,1,2], meta: {}, blocks: [{t: "RawBlock", c: ["html", "<aside/>"]}]}))};
   const options = {from: "json", to: "odt"}, expected = await convert([input], options, {limits}).catch(error => error);
   expect(expected).toBeInstanceOf(Error);
-  const fs = new MemoryFileSystem(), write = vi.fn(async () => {}), close = vi.fn(async () => {});
+  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, write = vi.fn(async () => {}), close = vi.fn(async () => {});
   const acquire = vi.spyOn(ExecutionContext.prototype, "acquire").mockRejectedValue(new Error("Whole input forbidden"));
   try {
-    await expect(convertToOutput([input], options, {limits, workingFiles: {fs, directory: "/", cacheBytes: 16384}, output: {write, close, async abort() {}}})).rejects.toMatchObject({code: expected.code, message: expected.message});
+    await expect(convertToOutput([input], options, {limits, workingFiles: {fs: nativeFs, directory: "/", cacheBytes: 16384}, output: {write, close, async abort() {}}})).rejects.toMatchObject({code: expected.code, message: expected.message});
     expect(acquire).not.toHaveBeenCalled(); expect(write).not.toHaveBeenCalled(); expect(close).not.toHaveBeenCalled();
   } finally {acquire.mockRestore();}
   expect(await fs.readdir("/")).toEqual([]);

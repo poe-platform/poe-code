@@ -30,7 +30,7 @@ for (const [name, input, rate, codec, samples] of [
         ? ["-v", "error", ...(mode === "packets" ? ["-show_packets"] : []), "-show_entries", "stream=codec_name,sample_rate", "-of", "json", pipe ? "pipe:0" : "/in.wav"]
         : ["-y", "-v", "error", "-i", pipe ? "pipe:0" : "/in.wav", "-c:a", "pcm_s16le", "-f", mode === "wav" ? "wav" : "s16le", "/out"];
       const result = await (probe ? createFfprobeCommand() : createFfmpegCommand()).execute({
-        command: probe ? "ffprobe" : "ffmpeg", ...createCommandArguments(args), cwd: "/", env: {}, fs,
+        command: probe ? "ffprobe" : "ffmpeg", ...createCommandArguments(args), cwd: "/", env: {}, fs:fs.fuse!,
         signal: new AbortController().signal,
         stdin: (async function* () { if (pipe) for (let offset = 0; offset < input.length; offset += 3) yield input.subarray(offset, offset + 3); })(),
         stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },

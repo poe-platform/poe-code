@@ -17,7 +17,7 @@ for (const existing of [false, true]) {
       const fs = new MemoryFileSystem();
       const original = Uint8Array.of(0, 254, 10);
       if (existing) await fs.writeFile("/output", original);
-      const shell = new Shell({ fs }).use(networkCommands({
+      const shell = new Shell({ fs: fs.fuse! }).use(networkCommands({
         authorize: () => true,
         async transport() {
           return { status: profile.status, statusText: "Fixture", headers: [],
@@ -55,7 +55,7 @@ for (const profile of [
       const requests: HttpRequest[] = [];
       const disposed: number[] = [];
       let reads = 0;
-      const shell = new Shell({ fs: new MemoryFileSystem() }).use(networkCommands({
+      const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(networkCommands({
         authorize: () => true,
         async transport(request) {
           requests.push(request);
@@ -100,7 +100,7 @@ for (const profile of [
     fs.writeFile = async (...args) => { writes++; await writeFile(...args); };
     fs.writeStream = async (...args) => { writes++; await writeStream(...args); };
     const requests: HttpRequest[] = [];
-    const shell = new Shell({ fs }).use(networkCommands({
+    const shell = new Shell({ fs: fs.fuse! }).use(networkCommands({
       authorize: () => true,
       async transport(request) {
         requests.push(request);
@@ -135,7 +135,7 @@ for (const flags of ["-f --fail-with-body", "--fail-with-body -f", "-I -f --fail
     const writeStream = fs.writeStream.bind(fs);
     fs.writeFile = async (...args) => { writes++; await writeFile(...args); };
     fs.writeStream = async (...args) => { writes++; await writeStream(...args); };
-    const shell = new Shell({ fs }).use(networkCommands({
+    const shell = new Shell({ fs: fs.fuse! }).use(networkCommands({
       authorize: () => { authorizations++; return true; },
       async transport() { requests++; throw new Error("unexpected transport"); },
     }));

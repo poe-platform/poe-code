@@ -92,10 +92,10 @@ it.each([
   const bytes = new TextEncoder().encode(body.startsWith("<html ") ? body : `<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" xml:lang="en"><head><title>Book</title></head><body>${body}</body></html>`);
   const expectedContext = new ExecutionContext("read", {yield: async () => {}});
   const context = new ExecutionContext("read", {yield: async () => {}});
-  const fs = new MemoryFileSystem(), owner = {fs, cwd: "/", env: {}, signal: new AbortController().signal};
+  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, owner = {fs: nativeFs, cwd: "/", env: {}, signal: new AbortController().signal};
   vi.spyOn(fs, "readFile").mockRejectedValue(new Error("Whole reads forbidden"));
   const storage = new PagedStorage(owner, 1), output = new PagedStorage(owner, 1);
-  const xml = await openRetainedXmlDocument(byteSource(bytes), {workingStorage: {fs, directory: "/", cacheBytes: 16384}});
+  const xml = await openRetainedXmlDocument(byteSource(bytes), {workingStorage: {fs: nativeFs, directory: "/", cacheBytes: 16384}});
   try {
     const expected = await htmlTreeDocument(xhtmlTree(await parseEpubXml(bytes, "chapter.xhtml", expectedContext), expectedContext, "chapter.xhtml"), expectedContext);
     const ast = new RetainedRtfAst(storage, units => context.cooperate(units));
@@ -114,10 +114,10 @@ it.each([
 });
 
 it("spools a long text run in chunks rather than allocating one backing record per character", async () => {
-  const fs = new MemoryFileSystem(), owner = {fs, cwd: "/", env: {}, signal: new AbortController().signal};
+  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, owner = {fs: nativeFs, cwd: "/", env: {}, signal: new AbortController().signal};
   const storage = new PagedStorage(owner, 1), context = new ExecutionContext("read", {yield: async () => {}});
   const body = "x".repeat(16384);
-  const xml = await openRetainedXmlDocument(byteSource(new TextEncoder().encode(`<html xmlns="http://www.w3.org/1999/xhtml"><body><p>${body}</p></body></html>`)), {workingStorage: {fs, directory: "/", cacheBytes: 16384}});
+  const xml = await openRetainedXmlDocument(byteSource(new TextEncoder().encode(`<html xmlns="http://www.w3.org/1999/xhtml"><body><p>${body}</p></body></html>`)), {workingStorage: {fs: nativeFs, directory: "/", cacheBytes: 16384}});
   try {
     const start = storage.allocate(0), ast = new RetainedRtfAst(storage, units => context.cooperate(units));
     const result = await readRetainedXhtml(xml, ast, storage, context, "chapter.xhtml");
@@ -128,18 +128,18 @@ it("spools a long text run in chunks rather than allocating one backing record p
 });
 
 it.each(["<wrong/>", '<html xmlns="http://www.w3.org/1999/xhtml"/>', '<html xmlns="http://www.w3.org/1999/xhtml"><body/><body/></html>'])("preserves EPUB parse errors for %s", async source => {
-  const fs = new MemoryFileSystem(), owner = {fs, cwd: "/", env: {}, signal: new AbortController().signal};
+  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, owner = {fs: nativeFs, cwd: "/", env: {}, signal: new AbortController().signal};
   const storage = new PagedStorage(owner, 1), context = new ExecutionContext("read", {yield: async () => {}});
-  const xml = await openRetainedXmlDocument(byteSource(new TextEncoder().encode(source)), {workingStorage: {fs, directory: "/", cacheBytes: 16384}});
+  const xml = await openRetainedXmlDocument(byteSource(new TextEncoder().encode(source)), {workingStorage: {fs: nativeFs, directory: "/", cacheBytes: 16384}});
   try {await expect(readRetainedXhtml(xml, new RetainedRtfAst(storage, units => context.cooperate(units)), storage, context, "bad.xhtml")).rejects.toMatchObject({code: "E_PARSE", format: "epub", location: "bad.xhtml"});}
   finally {await xml.close(); await storage.close(); await context.close();}
   expect(await fs.readdir("/")).toEqual([]);
 });
 
 it.each(["cancel", "storage", "references", "tableCells"] as const)("preserves %s failures and leaves backing ownership with the caller", async failure => {
-  const controller = new AbortController(), fs = new MemoryFileSystem(), owner = {fs, cwd: "/", env: {}, signal: controller.signal};
+  const controller = new AbortController(), fs = new MemoryFileSystem(), nativeFs = fs.fuse!, owner = {fs: nativeFs, cwd: "/", env: {}, signal: controller.signal};
   const storage = new PagedStorage(owner, 1), context = new ExecutionContext("read", {signal: controller.signal, yield: async () => {}, ...(failure === "references" || failure === "tableCells" ? {limits: {[failure]: 0}} : {})});
-  const xml = await openRetainedXmlDocument(byteSource(new TextEncoder().encode('<html xmlns="http://www.w3.org/1999/xhtml"><body><table><tbody><tr><td>cell</td></tr></tbody></table></body></html>')), {workingStorage: {fs, directory: "/", cacheBytes: 16384}});
+  const xml = await openRetainedXmlDocument(byteSource(new TextEncoder().encode('<html xmlns="http://www.w3.org/1999/xhtml"><body><table><tbody><tr><td>cell</td></tr></tbody></table></body></html>')), {workingStorage: {fs: nativeFs, directory: "/", cacheBytes: 16384}});
   const stop = new Error("backing write failed");
   try {
     if (failure === "storage") vi.spyOn(storage, "write").mockRejectedValueOnce(stop);

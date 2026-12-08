@@ -21,4 +21,3 @@ export function findCommands(options: FindCommandsOptions = {}): VirtualShellPlu
  for (const command of commands) host.commands.register(command, { replace: options.replace ?? false });
  } };
 }
-export { evalSyncFind } from "./find.js";

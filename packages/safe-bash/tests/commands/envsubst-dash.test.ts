@@ -19,7 +19,7 @@ for (const args of ["-", "-- -", "-v -", "--variables -", "-v -- -", "-x", "--in
       });
       assert.equal(expected.error, undefined);
       assert.equal(expected.status, args === "-x" || args === "--invalid" ? 1 : 0);
-      const shell = new Shell({ fs: new MemoryFileSystem() }).use({
+      const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use({
         name: "basic",
         setup(host) {
           for (const command of basicCommands()) host.commands.register(command);

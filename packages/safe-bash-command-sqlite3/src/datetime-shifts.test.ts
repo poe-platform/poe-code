@@ -10,7 +10,7 @@ test("sqlite3 applies signed clock and calendar date modifiers", async () => {
   const result = await createSqlite3Command().execute({
     command: "sqlite3",
     ...createCommandArguments([":memory:", "select datetime('2024-01-05 10:00', '+01:30'), datetime('2024-01-05 10:00', '-00:30:15'), date('2024-01-05', '+0001-02-03');"]),
-    fs: createMemoryFileSystem(), cwd: "/work", env: {}, signal: new AbortController().signal,
+    fs: createMemoryFileSystem().fuse!, cwd: "/work", env: {}, signal: new AbortController().signal,
     stdin: { async *[Symbol.asyncIterator]() {} },
     stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }

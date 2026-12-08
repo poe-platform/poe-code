@@ -1,4 +1,5 @@
-import { FsError, createOutputOperation, type CommandContext, type CommandDefinition, type DirectoryEntry, type FileStat, type OutputOperation } from "safe-bash-contracts";
+import { readFuseDirectory, readFuseFile, statFusePath, scopeFuseFileSystem, type FuseStat } from "@poe-code/safe-fs/core";
+import { FsError, createOutputOperation, type CommandContext, type CommandDefinition, type DirectoryEntry, type OutputOperation } from "safe-bash-contracts";
 import { pathOf } from "safe-bash-io-engine/internal";
 import { PublicDiagnostic } from "safe-bash-contracts/diagnostics";
 import { parse, helpText, type Arguments } from "./arguments.js";
@@ -8,24 +9,24 @@ import { settings, type DuCommandsOptions } from "./options.js";
 import { excluded } from "./exclude.js";
 import { gnuInformation } from "safe-bash-io-engine/gnu-information";
 
-interface Amount { readonly bytes: number; readonly complete: boolean; readonly directory?: boolean }
+interface Amount { readonly bytes: bigint; readonly complete: boolean; readonly directory?: boolean }
 
 class Walker {
-  private readonly seen = new Map<object | symbol, Map<number, Set<number>>>();
-  private readonly ancestors: FileStat[] = [];
+  private readonly seen = new Map<object, Map<bigint, Set<bigint>>>();
+  private readonly ancestors: FuseStat[] = [];
   private readonly exclusions: string[];
-  private root: FileStat | undefined;
+  private root: FuseStat | undefined;
   failed = false;
 
   constructor(private readonly budget: Budget, private readonly args: Arguments) {
     this.exclusions = [...args.exclusions];
   }
 
-  private duplicate(stat: FileStat): boolean {
+  private duplicate(stat: FuseStat): boolean {
     if (this.args.countLinks) return false;
-    const { identityScope: scope, dev, ino } = stat;
-    if ((typeof scope !== "object" || scope === null) && typeof scope !== "symbol") return false;
-    if (dev === undefined || ino === undefined || !Number.isSafeInteger(dev) || dev < 0 || !Number.isSafeInteger(ino) || ino < 0) return false;
+    const { identityDomain: scope, dev, ino } = stat;
+    if (scope === undefined) return false;
+    if (dev === undefined || ino === undefined || dev < 0n || ino < 0n) return false;
     let devices = this.seen.get(scope);
     if (!devices) { devices = new Map(); this.seen.set(scope, devices); }
     let inodes = devices.get(dev);
@@ -42,12 +43,8 @@ class Walker {
     await this.budget.diagnostic(error, display);
   }
 
-  private async add(left: Amount, right: Amount, display: string): Promise<Amount> {
+  private async add(left: Amount, right: Amount): Promise<Amount> {
     this.budget.step();
-    if (right.bytes > Number.MAX_SAFE_INTEGER - left.bytes) {
-      await this.failure(new PublicDiagnostic("aggregate exceeds safe integer range; total suppressed"), display);
-      return { bytes: left.bytes, complete: false };
-    }
     return { bytes: left.bytes + right.bytes, complete: left.complete && right.complete };
   }
 
@@ -62,8 +59,8 @@ class Walker {
     const { context, limits } = this.budget;
     let entries: DirectoryEntry[];
     const maxEntries = Math.min(limits.maxDirectoryEntries, this.budget.remainingEntries);
-    try { entries = await this.budget.fs(() => context.fs.readdir(path, { signal: context.signal,
-      ...(Number.isFinite(maxEntries) ? { maxEntries } : {}) })); }
+    try { entries = (await this.budget.fs(() => readFuseDirectory(context.fs, path, { signal: context.signal,
+      ...(Number.isFinite(maxEntries) ? { maxEntries } : {}) }))).map(entry => ({ ...entry, name: new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(entry.name) })); }
     catch (error) {
       if (error instanceof FsError && error.code === "EFBIG") {
         await this.failure(new DuLimitError(maxEntries === limits.maxDirectoryEntries ? "directory entry" : "entry"), display);
@@ -97,38 +94,38 @@ class Walker {
     this.budget.text(display);
     if (display === "") {
       await this.failure(new PublicDiagnostic("invalid zero-length file name"));
-      return { bytes: 0, complete: false };
+      return { bytes: 0n, complete: false };
     }
     for (const pattern of this.exclusions) {
-      if (excluded(pattern, display, this.budget)) return { bytes: 0, complete: true };
+      if (excluded(pattern, display, this.budget)) return { bytes: 0n, complete: true };
     }
-    let stat: FileStat;
+    let stat: FuseStat;
     try {
-      stat = await this.budget.fs(() => context.fs.lstat(path, { signal: context.signal }));
+      stat = await this.budget.fs(() => statFusePath(context.fs, path, { signal: context.signal, followFinal: false }));
       const following = stat.type === "symlink" && (this.args.dereference === "all" || this.args.dereference === "args" && depth === 0);
       if (following) {
-        stat = await this.budget.fs(() => context.fs.stat(path, { signal: context.signal }));
+        stat = await this.budget.fs(() => statFusePath(context.fs, path, { signal: context.signal }));
       }
       if (!stat || !["file", "directory", "symlink", "character"].includes(stat.type)) throw new PublicDiagnostic("invalid entry type");
       if (depth === 0) this.root = stat;
       if (this.args.oneFileSystem && stat.type === "directory") {
         const root = this.root!;
-        const validScope = (scope: FileStat["identityScope"]) => typeof scope === "symbol" || typeof scope === "object" && scope !== null;
-        if (stat.dev === undefined || root.dev === undefined || !Number.isSafeInteger(stat.dev) || stat.dev < 0 || !Number.isSafeInteger(root.dev) || root.dev < 0 || !validScope(stat.identityScope) || !validScope(root.identityScope)) throw new PublicDiagnostic("device identity unknown; cannot restrict traversal to one filesystem");
-        if (depth > 0 && (stat.identityScope !== root.identityScope || stat.dev !== root.dev)) return { bytes: 0, complete: true };
+        const validScope = (scope: FuseStat["identityDomain"]) => typeof scope === "object" && scope !== null;
+        if (stat.dev === undefined || root.dev === undefined || stat.dev < 0n || root.dev < 0n || !validScope(stat.identityDomain) || !validScope(root.identityDomain)) throw new PublicDiagnostic("device identity unknown; cannot restrict traversal to one filesystem");
+        if (depth > 0 && (stat.identityDomain !== root.identityDomain || stat.dev !== root.dev)) return { bytes: 0n, complete: true };
       }
       if (following && stat.type === "directory" && this.ancestors.some(parent => {
         this.budget.step();
-        return (typeof stat.identityScope === "symbol" || typeof stat.identityScope === "object" && stat.identityScope !== null) && stat.identityScope === parent.identityScope && stat.dev !== undefined && Number.isSafeInteger(stat.dev) && stat.dev >= 0 && stat.dev === parent.dev && stat.ino !== undefined && Number.isSafeInteger(stat.ino) && stat.ino >= 0 && stat.ino === parent.ino;
+        return (typeof stat.identityDomain === "object" && stat.identityDomain !== null) && stat.identityDomain === parent.identityDomain && stat.dev !== undefined && stat.dev >= 0n && stat.dev === parent.dev && stat.ino !== undefined && stat.ino >= 0n && stat.ino === parent.ino;
       })) throw new PublicDiagnostic("directory cycle detected");
-    } catch (error) { await this.failure(error, display); return { bytes: 0, complete: false }; }
-    const bytes = this.args.inodes ? 1 : this.args.apparent ? stat.type === "directory" ? 0 : stat.size : stat.allocatedBytes;
+    } catch (error) { await this.failure(error, display); return { bytes: 0n, complete: false }; }
+    const bytes = this.args.inodes ? 1n : this.args.apparent ? stat.type === "directory" ? 0n : stat.size : stat.allocatedBytes;
     let amount: Amount;
-    if (bytes === undefined || !Number.isSafeInteger(bytes) || bytes < 0) {
+    if (bytes === undefined || typeof bytes !== "bigint" || bytes < 0n) {
       await this.failure(new PublicDiagnostic(`${this.args.apparent ? "apparent size" : "allocated bytes"} ${bytes === undefined ? "unknown" : "invalid"}; total suppressed`), display);
-      amount = { bytes: 0, complete: false };
+      amount = { bytes: 0n, complete: false };
     } else amount = { bytes, complete: true };
-    if (this.duplicate(stat)) return { bytes: 0, complete: amount.complete };
+    if (this.duplicate(stat)) return { bytes: 0n, complete: amount.complete };
     let own = amount;
     if (stat.type === "directory") {
       this.ancestors.push(stat);
@@ -144,8 +141,8 @@ class Walker {
         this.budget.check(display.length + suffix.length + entry.name.length, limits.maxPathBytes, "path/name");
         const childPath = `${path.endsWith("/") ? path : path + "/"}${entry.name}`;
         const child = await this.walk(childPath, display + suffix + entry.name, depth + 1);
-        amount = await this.add(amount, child, display);
-        if (this.args.separate && !child.directory) own = await this.add(own, child, display);
+        amount = await this.add(amount, child);
+        if (this.args.separate && !child.directory) own = await this.add(own, child);
       }
       this.ancestors.pop();
     }
@@ -154,12 +151,12 @@ class Walker {
   }
 
   async run(): Promise<void> {
-    let total: Amount = { bytes: 0, complete: true };
+    let total: Amount = { bytes: 0n, complete: true };
     const { context } = this.budget;
     for (const file of this.args.excludeFiles) {
       const path = pathOf(context, file);
       this.budget.text(path);
-      const bytes = await this.budget.fs(() => context.fs.readFile(path, { signal: context.signal, ...(Number.isFinite(this.budget.limits.maxArgumentBytes) ? { maxBytes: this.budget.limits.maxArgumentBytes } : {}) }));
+      const bytes = await this.budget.fs(() => readFuseFile(context.fs, path, { signal: context.signal, ...(Number.isFinite(this.budget.limits.maxArgumentBytes) ? { maxBytes: this.budget.limits.maxArgumentBytes } : {}) }));
       this.budget.check(bytes.length, this.budget.limits.maxArgumentBytes, "exclusion file bytes");
       const text = new TextDecoder().decode(bytes);
       this.budget.step(text.length + 1);
@@ -175,7 +172,7 @@ class Walker {
     });
     for (let index = 0; index < paths.length; index++) {
       const amount = await this.walk(paths[index]!, this.args.operands[index]!, 0);
-      if (this.args.total) total = await this.add(total, amount, "total");
+      if (this.args.total) total = await this.add(total, amount);
     }
     if (this.args.total) await this.report(total, "total");
   }
@@ -185,9 +182,12 @@ export function createDuCommand(options: DuCommandsOptions = {}): CommandDefinit
   const limits = settings(options);
   return { name: "du", description: "Bounded provider allocation or explicit apparent-size usage", async execute(context) {
     let operation: OutputOperation | undefined;
-    const work: CommandContext = Object.create(context, Object.getOwnPropertyDescriptors({ get signal() { return operation?.signal ?? context.signal; }, get stdout() { return operation?.output ?? context.stdout; } }));
+    const fs = scopeFuseFileSystem(context.fs, () => {}, context.signal);
+    const work: CommandContext = Object.create(context, Object.getOwnPropertyDescriptors({ fs, get signal() { return operation?.signal ?? context.signal; }, get stdout() { return operation?.output ?? context.stdout; } }));
     const budget = new Budget(work, limits, context);
-    context.registerCleanup?.(budget.close);
+    let closing: Promise<void> | undefined;
+    const close = (): Promise<void> => closing ??= budget.close().then(() => fs.destroy());
+    context.registerCleanup?.(close);
     try {
       const infoPromise = gnuInformation("du", context);
       if (infoPromise) {
@@ -211,7 +211,7 @@ export function createDuCommand(options: DuCommandsOptions = {}): CommandDefinit
       }
       return { exitCode: 1 };
     } finally {
-      try { await budget.close(); }
+      try { await close(); }
       finally { await operation?.close(); }
       context.signal.throwIfAborted();
     }

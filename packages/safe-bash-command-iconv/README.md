@@ -6,7 +6,7 @@ Run `iconv` against your Safe Bash virtual filesystem, with streaming I/O and co
 import { Shell, createMemoryFileSystem } from "@poe-platform/safe-bash";
 import { iconvCommands } from "@poe-platform/safe-bash/commands/iconv";
 
-const shell = new Shell({ fs: createMemoryFileSystem() });
+const shell = new Shell({ fs: createMemoryFileSystem().fuse! });
 shell.use(iconvCommands());
 const result = await shell.exec("iconv --help");
 ```

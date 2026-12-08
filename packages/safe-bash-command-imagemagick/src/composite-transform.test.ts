@@ -21,7 +21,7 @@ it(`${route}: composite consumes ${option} ${value} as an option`, async () => {
         for (const [path, bytes] of files) await fs.writeFile(path, bytes);
         let stderr = "";
         const result = await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(["composite", ...args]).args, cwd: "/", env: {}, fs,
+            command: "magick", args: createCommandArguments(["composite", ...args]).args, cwd: "/", env: {}, fs:fs.fuse!,
             signal: new AbortController().signal,
             stdin: (async function* () {})(),
             stdout: { async write() {} },

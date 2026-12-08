@@ -21,7 +21,7 @@ for (const command of ["test", "["]) {
     }
   });
   test(`${command} queries actual shell variables, references, options and pipe descriptors`, async () => {
-    const shell = new Shell({ fs: await fixture(), cwd: "/work", commands: new CommandRegistry([...basicCommands(), ...predicateCommands()]) });
+    const shell = new Shell({ fs: (await fixture()).fuse!, cwd: "/work", commands: new CommandRegistry([...basicCommands(), ...predicateCommands()]) });
     const expression = (flag: string, value: string) => `${command} ${flag} ${value}${command === "[" ? " ]" : ""}; echo $?`;
     const source = `value=''; ${expression("-v", "value")}; ${expression("-v", "missing")}; ${expression("-R", "value")}; declare -n ref=value; ${expression("-R", "ref")}; ${expression("-v", "ref")}; ${expression("-o", "nounset")}; set -u; ${expression("-o", "nounset")}; ${expression("-o", "unknown")}; ${expression("-t", "1")}`;
     const result = await shell.exec(source);

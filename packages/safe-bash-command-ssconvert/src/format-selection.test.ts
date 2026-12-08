@@ -87,7 +87,7 @@ it("the shell command captures selected formats when bound, before execution", a
   services.length = 0;
   const output: Uint8Array[] = [];
   const result = await command.execute({ command: "ssconvert", ...createCommandArguments(["--list-importers"]),
-    cwd: "/", env: {}, fs: new MemoryFileSystem(), ...operation(), stdin: toByteSource(""),
+    cwd: "/", env: {}, fs: new MemoryFileSystem().fuse!, ...operation(), stdin: toByteSource(""),
     stdout: { async write() {} }, stderr: { async write(bytes) { output.push(bytes.slice()); } }
   });
   expect(result.exitCode).toBe(0);

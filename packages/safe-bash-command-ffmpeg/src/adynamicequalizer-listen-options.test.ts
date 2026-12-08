@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { it } from "node:test";
@@ -54,17 +55,13 @@ async function run(options: string, graph: boolean) {
   const fs = Volume.fromJSON({ "/in.wav": input, "/out.wav": "KEEP" });
   const filter = `adynamicequalizer=mode=listen:${options}`;
   let stderr = "";
-  const result = await createFfmpegCommand().execute({
+  const result = await executeWithVolume(createFfmpegCommand(), {
     args: ["-y", "-v", "error", "-i", "/in.wav", ...(graph
       ? ["-filter_complex", `[0:a]${filter}[out]`, "-map", "[out]"] : ["-af", filter]), "-c:a", "pcm_s16le", "/out.wav"],
     cwd: "/", env: {}, signal: new AbortController().signal,
-    fs: {
-      async readFile(path: string) { return fs.readFileSync(path); },
-      async writeFile(path: string, data: Uint8Array) { fs.writeFileSync(path, data); },
-      async stat(path: string) { return fs.statSync(path); }
-    },
+
     stdin: (async function* () {})(), stdout: { async write() {} },
     stderr: { async write(data: Uint8Array) { stderr += new TextDecoder().decode(data); } }
-  } as never);
+  } as never, fs);
   return { fs, result, stderr };
 }

@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -13,19 +14,16 @@ for (const complex of [false, true]) {
     async function run(filter: string) {
       let stdout = "", stderr = "";
       const chain = `asetnsamples=4:p=0,${filter}`;
-      const result = await command.execute({
+      const result = await executeWithVolume(command, {
         args: ["-v", "error", "-i", "/in.wav",
           ...(complex ? ["-filter_complex", `[0:a]${chain}[s]`, "-map", "[s]"] : ["-af", chain]),
           "-f", "framecrc", "pipe:1"],
         cwd: "/", env: {}, signal: new AbortController().signal,
-        fs: {
-          async readFile(path: string) { return volume.readFileSync(path); },
-          async stat(path: string) { return volume.statSync(path); }
-        },
+
         stdin: (async function* () {})(),
         stdout: { async write(bytes: Uint8Array) { stdout += new TextDecoder().decode(bytes); } },
         stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-      } as never);
+      } as never, volume);
       assert.equal(result.exitCode, 0, stderr);
       return stdout.split("\n").filter(line => line && !line.startsWith("#"))
         .map(line => line.split(",").map(field => field.trim()));

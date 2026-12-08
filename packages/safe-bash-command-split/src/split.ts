@@ -1,8 +1,9 @@
+import { scopeFuseFileSystem } from "@poe-code/safe-fs/runtime-core";
 import { bytesFrom } from "safe-bash-byte-engine";
 import { PublicDiagnostic, publicDiagnosticMessage } from "safe-bash-contracts/diagnostics";
 import { quoteShellOperand, writeDiagnostic } from "safe-bash-contracts/escaping";
 import { FsError, isFsError, collectBytes, getCommandArguments, writeBytes, type CommandContext, type CommandDefinition } from "safe-bash-contracts";
-import { Budget, Cursor, interruptible } from "./io.js";
+import { Budget, Cursor } from "./io.js";
 import { Names } from "./names.js";
 import { Outputs } from "./outputs.js";
 import { parseArguments, settings, type SplitArguments, type SplitLimits } from "./options.js";
@@ -70,12 +71,15 @@ async function run(context: CommandContext, limits: SplitLimits): Promise<void> 
   if (args.filter !== undefined && !context.invoke) throw new PublicDiagnostic("virtual command invocation unavailable");
   const controller = new AbortController();
   const signal = AbortSignal.any([context.signal, controller.signal]);
+  const fs = scopeFuseFileSystem(context.fs, () => signal.throwIfAborted(), signal);
+  context.registerCleanup?.(() => fs.destroy());
+  context = { ...context, fs, signal };
   const budget = new Budget(limits, signal);
   const outputs = new Outputs(context, budget);
   const names = new Names(args, limits);
   let cursor: Cursor | undefined;
   try {
-    await outputs.prepareInput(args.input);
+    const input = await outputs.prepareInput(args.input);
     let name = args.selectedChunk ? "" : names.next();
     let initial: Awaited<ReturnType<Outputs["prepare"]>> | undefined;
     let initialDirectoryError: FsError | undefined;
@@ -87,7 +91,7 @@ async function run(context: CommandContext, limits: SplitLimits): Promise<void> 
         initialDirectoryError = error;
       }
     }
-    cursor = new Cursor(context, args.input, budget);
+    cursor = new Cursor(context, args.input, budget, input);
     const window = args.mode === "line-bytes" ? new LineBytes(cursor, Number(args.size), args.separator) : undefined;
     let chunkInput: Uint8Array | undefined;
     if (args.mode === "chunks") {
@@ -189,20 +193,13 @@ async function run(context: CommandContext, limits: SplitLimits): Promise<void> 
         continue;
       }
       const destination = files === 1 && initial ? initial : await outputs.prepare(name);
-      const capabilities = await interruptible(() => Promise.resolve(context.fs.capabilitiesFor?.(destination.path, { signal }) ?? context.fs.capabilities), signal);
-      if (context.fs.writeStream && capabilities.streamingWrite !== false) {
-        await interruptible(() => context.fs.writeStream!(destination.path, source, { signal, flag: destination.flag }), signal);
-      } else {
-        const bytes = await collectBytes(source, { signal, ...(Number.isFinite(limits.maxBufferBytes) ? { maxBytes: limits.maxBufferBytes } : {})});
-        await interruptible(() => context.fs.writeFile(destination.path, bytes, { signal, flag: destination.flag }), signal);
-      }
-      await outputs.remember(destination.path);
+      await outputs.write(destination, source);
     }
   } catch (error) {
     controller.abort(error);
     throw error;
   } finally {
-    cursor?.close();
+    try { await cursor?.close(); } finally { await fs.destroy(); }
   }
 }
 

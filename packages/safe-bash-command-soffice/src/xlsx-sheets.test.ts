@@ -20,7 +20,7 @@ it(`exports every worksheet in workbook order (${mode}, ${format})`, async () =>
   const files = new Map([["/book.xlsx", input]]), fs = new MemoryFileSystem();
   await fs.writeFile("/book.xlsx", input);
   const args = ["--convert-to", format, "/book.xlsx"];
-  const result = mode === "sync" ? runSofficeCliSync(args, files) : mode === "async" ? await runSofficeCli(args, files) : await runSofficeFileCli(args, { filesystem: fs, stdout: { async write() {} }, stderr: { async write() {} } });
+  const result = mode === "sync" ? runSofficeCliSync(args, files) : mode === "async" ? await runSofficeCli(args, files) : await runSofficeFileCli(args, { filesystem:fs.fuse!, stdout: { async write() {} }, stderr: { async write() {} } });
   assert.equal(result.exitCode, 0);
   const bytes = mode === "file" ? await fs.readFile(`/book.${format}`) : files.get(`/book.${format}`)!;
   if (format === "html") {
@@ -47,7 +47,7 @@ for (const mode of ["sync", "async", "file"] as const) it(`rejects a missing wor
   const files = new Map([["/book.xlsx", broken], ["/book.pdf", encode("existing")]]), fs = new MemoryFileSystem();
   for (const [path, bytes] of files) await fs.writeFile(path, bytes);
   const args = ["--convert-to", "pdf", "/book.xlsx"];
-  const result = mode === "sync" ? runSofficeCliSync(args, files) : mode === "async" ? await runSofficeCli(args, files) : await runSofficeFileCli(args, { filesystem: fs, stdout: { async write() {} }, stderr: { async write() {} } });
+  const result = mode === "sync" ? runSofficeCliSync(args, files) : mode === "async" ? await runSofficeCli(args, files) : await runSofficeFileCli(args, { filesystem:fs.fuse!, stdout: { async write() {} }, stderr: { async write() {} } });
   assert.equal(result.exitCode, 1);
   assert.equal(new TextDecoder().decode(mode === "file" ? await fs.readFile("/book.pdf") : files.get("/book.pdf")), "existing");
 });

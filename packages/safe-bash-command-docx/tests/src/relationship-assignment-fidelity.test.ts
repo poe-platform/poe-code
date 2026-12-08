@@ -38,7 +38,7 @@ it(`${route} ${method} retains ${form} target fidelity in ${owner}, cross-owner=
   } else if (route === "sdk") await (await applyStyleModelBatch(input, batch, textContext)).save(sink);
   else {
     const fs = new MemoryFileSystem(); await fs.writeFile("/input", input);
-    const shell = new Shell({fs}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: textContext.limits})}));
+    const shell = new Shell({fs: fs.fuse!}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: textContext.limits})}));
     const result = await shell.exec("docx batch /input --ops-json " + quote(JSON.stringify(batch)) + " --output - > /output");
     expect(result.exitCode, result.stderr).toBe(0); memory.writeFileSync("/output", await fs.readFile("/output")); expect(await fs.readFile("/input")).toEqual(input);
   }

@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { Shell, agentCommands, createMemoryFileSystem } from "../../src/index.js";
 
 test("time honors TIMEFORMAT in redirected benchmark output", async context => {
-  const shell = new Shell({ fs: createMemoryFileSystem(), cwd: "/work" }).use(agentCommands());
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, cwd: "/work" }).use(agentCommands());
   context.after(() => shell.dispose());
   const result = await shell.exec(`TIMEFORMAT='%R real'; { time true; } 2>&1 | sed 's/[0-9]/N/g'; TIMEFORMAT='elapsed=%3lR'; { time true; } 2>&1 | sed 's/[0-9]/N/g'; TIMEFORMAT=; { time true; } 2>&1 | wc -c`);
   assert.equal(result.stdout, "N.NNN real\nelapsed=NmN.NNNs\n0\n");
@@ -12,7 +12,7 @@ test("time honors TIMEFORMAT in redirected benchmark output", async context => {
 });
 
 test("time formats precision, long CPU times, percent and utilization", async context => {
-  const shell = new Shell({ fs: createMemoryFileSystem() }).use(agentCommands());
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(agentCommands());
   context.after(() => shell.dispose());
   const result = await shell.exec(`TIMEFORMAT='%% %0U %1S %9U %lS %0lU %P'; time false`);
   assert.equal(result.stderr, "% 0 0.0 0.000 0m0.000s 0m0s 0.00\n");
@@ -20,7 +20,7 @@ test("time formats precision, long CPU times, percent and utilization", async co
 });
 
 test("portable time overrides an empty TIMEFORMAT", async context => {
-  const shell = new Shell({ fs: createMemoryFileSystem() }).use(agentCommands());
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(agentCommands());
   context.after(() => shell.dispose());
   const result = await shell.exec("TIMEFORMAT=; time -p true");
   assert.match(result.stderr, /^real \d+\.\d{2}\nuser 0\.00\nsys 0\.00\n$/);
@@ -29,7 +29,7 @@ test("portable time overrides an empty TIMEFORMAT", async context => {
 
 for (const format of ["%Q", "%1P", "%lP"]) {
   test(`time diagnoses invalid TIMEFORMAT ${format} without changing status`, async context => {
-    const shell = new Shell({ fs: createMemoryFileSystem() }).use(agentCommands());
+    const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(agentCommands());
     context.after(() => shell.dispose());
     const result = await shell.exec(`TIMEFORMAT='${format}'; time false`);
     assert.equal(result.stderr, `shell: TIMEFORMAT: \`${format.at(-1)}': invalid format character\n`);
@@ -38,7 +38,7 @@ for (const format of ["%Q", "%1P", "%lP"]) {
 }
 
 test("time reads the final TIMEFORMAT and preserves a trailing percent", async context => {
-  const shell = new Shell({ fs: createMemoryFileSystem() }).use(agentCommands());
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(agentCommands());
   context.after(() => shell.dispose());
   const result = await shell.exec("TIMEFORMAT=before; time TIMEFORMAT='after%'");
   assert.equal(result.stderr, "after%\n");
@@ -46,7 +46,7 @@ test("time reads the final TIMEFORMAT and preserves a trailing percent", async c
 });
 
 test("function display retains time when evaluated again", async context => {
-  const shell = new Shell({ fs: createMemoryFileSystem() }).use(agentCommands());
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(agentCommands());
   context.after(() => shell.dispose());
   const result = await shell.exec(`f() { time -p echo hi; }; eval "$(declare -f f)"; f`);
   assert.equal(result.stdout, "hi\n");
@@ -55,7 +55,7 @@ test("function display retains time when evaluated again", async context => {
 });
 
 test("time executes commands and sends portable timing through group redirection", async context => {
-  const shell = new Shell({ fs: createMemoryFileSystem(), cwd: "/work" }).use(agentCommands());
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, cwd: "/work" }).use(agentCommands());
   context.after(() => shell.dispose());
   const result = await shell.exec(`time echo hi; echo "st=$?"; { time -p true; } 2>&1 | cut -d' ' -f1`);
   assert.equal(result.stdout, "hi\nst=0\nreal\nuser\nsys\n");
@@ -70,7 +70,7 @@ for (const source of [
   "time -p ! true",
   "! time -p true",
 ]) test(`time preserves pipeline status: ${source}`, async context => {
-  const shell = new Shell({ fs: createMemoryFileSystem() }).use(agentCommands());
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(agentCommands());
   context.after(() => shell.dispose());
   const result = await shell.exec(source);
   assert.equal(result.exitCode, 1);
@@ -79,7 +79,7 @@ for (const source of [
 });
 
 test("time works in functions and loops and keeps command redirects separate", async context => {
-  const shell = new Shell({ fs: createMemoryFileSystem() }).use(agentCommands());
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(agentCommands());
   context.after(() => shell.dispose());
   const result = await shell.exec(`f() { time -p echo hi 2>/err; }; for i in 1 2; do f; done; cat /err`);
   assert.equal(result.exitCode, 0);
@@ -95,7 +95,7 @@ for (const source of [
   `time -p { echo hi; }`,
   `set -e; time -p false; echo unreachable`,
 ]) test(`time survives compound execution: ${source}`, async context => {
-  const shell = new Shell({ fs: createMemoryFileSystem() }).use(agentCommands());
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(agentCommands());
   context.after(() => shell.dispose());
   const result = await shell.exec(source);
   const failed = source.startsWith("set -e");

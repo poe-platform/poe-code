@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -16,17 +17,13 @@ for (const filter of ["format=pal8", "format=pix_fmts=pal8", "format=pal8,format
         depth: "uchar", density: 72, hasAlpha: true
       }, { format: "png" }).data);
       const errors: Uint8Array[] = [];
-      const result = await createFfmpegCommand().execute({
+      const result = await executeWithVolume(createFfmpegCommand(), {
         args: ["-i", "/in.png", "-vf", filter, "-frames:v", "1", target],
         cwd: "/", env: {}, signal: new AbortController().signal,
-        fs: {
-          async readFile(path: string) { return volume.readFileSync(path); },
-          async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-          async stat(path: string) { return volume.statSync(path); }
-        },
+
         stdin: (async function* () {})(), stdout: { async write() {} },
         stderr: { async write(bytes: Uint8Array) { errors.push(bytes); } }
-      } as never);
+      } as never, volume);
       assert.equal(result.exitCode, 0, Buffer.concat(errors).toString());
       const output = volume.readFileSync(target.includes("%") ? "/out01.png" : target) as Buffer;
       assert.deepEqual([...output.subarray(24, 26)], [8, filter.endsWith("rgba") ? 6 : 3]);

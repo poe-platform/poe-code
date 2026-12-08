@@ -42,7 +42,7 @@ for (const mode of ["sync", "buffered", "command"] as const) {
             const args = ["/in.pam", ...(frames === 2 ? ["/next.pam"] : []), "-interlace", interlace, "-depth", "8", "-write", `${coder}:/copy${suffix}`, `${coder}:/out${suffix}`];
             let stderr = "";
             const result = mode === "sync" ? runConvertCliSync(args, files) : mode === "buffered" ? await runConvertCli(args, files) : await createMagickCommand().execute({
-                command: "magick", args, fs, cwd: "/", env: {},
+                command: "magick", args, fs:fs.fuse!, cwd: "/", env: {},
                 stdin: (async function* () {})(), signal: new AbortController().signal,
                 stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
             });
@@ -67,7 +67,7 @@ for (const mode of ["sync", "buffered", "command"] as const) {
         const args = ["/in.png", "-depth", "8", ...options, "-write", "RGB:/copy.bin", "/out.rgb"];
         let stderr = "";
         const result = mode === "sync" ? runConvertCliSync(args, files) : mode === "buffered" ? await runConvertCli(args, files) : await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, fs, cwd: "/", env: {},
+            command: "magick", args: createCommandArguments(args).args, fs:fs.fuse!, cwd: "/", env: {},
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
         });
@@ -85,7 +85,7 @@ for (const mode of ["sync", "retained"] as const) {
         const files = new Map([["/in.png", input]]), fs = new MemoryFileSystem();
         await fs.writeFile("/in.png", input);
         const args = ["/in.png", "-depth", "8", "-interlace", "pLaNe", "-write", "/plane-%d.rgb", "-interlace", "lInE", "-write", "/line-%d.rgb", "-interlace", "None", "-write", "/none.rgb", "-interlace", "Line", "+interlace", "rgb:-"];
-        const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, { filesystem: fs, cwd: "/" });
+        const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, { filesystem: fs.fuse!, cwd: "/" });
         expect(result).toMatchObject({ exitCode: 0, stderr: "" });
         for (const [path, layout] of [["/plane-0.rgb", "Plane"], ["/line-0.rgb", "Line"], ["/none.rgb", "None"]] as const) {
             const bytes = mode === "sync" ? files.get(path)! : await fs.readFile(path);
@@ -102,7 +102,7 @@ for (const mode of ["sync", "retained"] as const) {
             const files = new Map([["/in.ppm", ppm as Uint8Array]]), fs = new MemoryFileSystem();
             await fs.writeFile("/in.ppm", ppm);
             const args = ["/in.ppm", "-depth", String(depth), "-interlace", interlace, "-endian", "MSB", "-write", "/msb.rgb", "-endian", "LSB", "/lsb.rgb"];
-            const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, { filesystem: fs, cwd: "/" });
+            const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, { filesystem: fs.fuse!, cwd: "/" });
             expect(result).toMatchObject({ exitCode: 0, stderr: "" });
             const expected: number[] = [];
             const rows = interlace === "Line" ? height : 1, rowPixels = width * height / rows;
@@ -132,7 +132,7 @@ for (const mode of ["sync", "retained"] as const) {
         const files = new Map([["/in.png", png]]), fs = new MemoryFileSystem();
         await fs.writeFile("/in.png", png);
         const args = ["/in.png", `${coder}:-`];
-        const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, { filesystem: fs, cwd: "/" });
+        const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, { filesystem: fs.fuse!, cwd: "/" });
         expect(result).toMatchObject({ exitCode: 0, stderr: "" });
         expect(Buffer.from(result.stdoutBytes!).toString("hex")).toBe(hex);
     });

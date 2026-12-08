@@ -39,7 +39,7 @@ it(`${route} rejects duplicate ${duplicate}; ${kind} strict=${strict} ${compress
   else if (route === "sdk") {expect((await inspectDocument(valid, textContext)).kind).toBe(kind); await expect(inspectDocument(input, textContext)).rejects.toMatchObject({code: "invalid-container"});}
   else {
     const fs = new MemoryFileSystem(); await fs.writeFile("/valid", valid); await fs.writeFile("/input", input);
-    const shell = new Shell({fs}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: textContext.limits})}));
+    const shell = new Shell({fs: fs.fuse!}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: textContext.limits})}));
     const control = await shell.exec("docx inspect /valid --json"); expect(control.exitCode, control.stderr).toBe(0);
     const result = await shell.exec("docx inspect /input --json"); expect(result.exitCode).toBe(1); expect(JSON.parse(result.stdout)).toMatchObject({ok: false, data: null, affected: 0, locations: [], errors: [expect.objectContaining({code: "invalid-container"})]});
     expect(await fs.readFile("/input")).toEqual(retained); expect(await fs.readFile("/valid")).toEqual(valid);

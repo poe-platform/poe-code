@@ -26,7 +26,7 @@ it(`${route} retains ${explicit ? "64-character" : "generated"} ${resource} fail
   })).rejects.toMatchObject(expected);
   else {
     const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/output", enc("Retained destination")); await fs.writeFile("/ops", enc(JSON.stringify({ version: 1, operations })));
-    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     try {
       const result = await shell.exec("docx batch /input --ops-file /ops --output /output --force --json"); expect(result.exitCode, result.stdout + result.stderr).toBe(1);
       expect(JSON.parse(result.stdout)).toMatchObject({ ok: false, affected: 0, data: null, errors: [expected] });

@@ -13,7 +13,7 @@ for (const fixture of fixtures) for (const flop of [false, true]) for (const mod
         const args = ["in.miff", ...(flop ? ["-flop"] : []), ...(fixture.depth === 8 ? ["-depth", "8", "rgba:out"] : ["PNG64:out"])];
         let stderr = "";
         const result = mode === "sync" ? runMagickCliSync(args, files) : await createMagickCommand().execute({
-            command: "magick", args, cwd: "/", env: {}, fs, signal: new AbortController().signal,
+            command: "magick", args, cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal,
             stdin: (async function* () {})(), stdout: { async write() {} },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
         });
@@ -42,7 +42,7 @@ it.each(["truncated", "checksum", "packet", "excess"])("rejects %s BZip input wi
     const fs = new MemoryFileSystem(), keep = new TextEncoder().encode("KEEP");
     await fs.writeFile("/in.miff", bytes); await fs.writeFile("/out.png", keep);
     const result = await createMagickCommand().execute({
-        command: "magick", args: ["in.miff", "PNG64:out.png"], cwd: "/", env: {}, fs,
+        command: "magick", args: ["in.miff", "PNG64:out.png"], cwd: "/", env: {}, fs:fs.fuse!,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write() {} }, stderr: { async write() {} }
     });

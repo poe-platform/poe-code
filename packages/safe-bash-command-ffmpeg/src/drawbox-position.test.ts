@@ -1,3 +1,5 @@
+import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -18,20 +20,17 @@ for (const graph of [false, true]) {
       const output: Uint8Array[] = [];
       const errors: Uint8Array[] = [];
       const filter = `${prefix}drawbox=x=1:y=1:w=1:h=1:t=fill:c=white:enable=${expression}`;
-      const result = await createFfmpegCommand().execute({
+      const result = await executeWithVolume(createFfmpegCommand(), {
         args: ["-v", "error", "-f", "rawvideo", "-pixel_format", "gray", "-video_size", "4x4",
           "-framerate", "2", "-i", "/in.raw",
           ...(graph ? ["-filter_complex", `[0:v]${filter}[out]`, "-map", "[out]"] : ["-vf", filter]),
           "-fps_mode", "passthrough", "-pix_fmt", "gray", "-bitexact", "-f", "rawvideo", "pipe:1"],
         cwd: "/", env: {}, signal: new AbortController().signal,
-        fs: {
-          async readFile(path: string) { return volume.readFileSync(path); },
-          async stat(path: string) { return volume.statSync(path); }
-        },
+
         stdin: (async function* () {})(),
         stdout: { async write(bytes: Uint8Array) { output.push(bytes); } },
         stderr: { async write(bytes: Uint8Array) { errors.push(bytes); } }
-      } as never);
+      } as never, volume);
       assert.equal(result.exitCode, 0, Buffer.concat(errors).toString());
       assert.deepEqual(Buffer.concat(output), Buffer.concat(expected));
     });
@@ -46,7 +45,7 @@ for (const graph of [false, true]) {
         args: ["-v", "error", "-f", "lavfi", "-i", "color=black:s=4x4:d=1:r=1",
           ...(graph ? ["-filter_complex", `[0:v]${filter}[out]`, "-map", "[out]"] : ["-vf", filter]),
           "-pix_fmt", "rgba", "-f", "rawvideo", "pipe:1"],
-        cwd: "/", env: {}, signal: new AbortController().signal, fs: {},
+        cwd: "/", env: {}, signal: new AbortController().signal, fs: createMemoryFileSystem().fuse!,
         stdin: (async function* () {})(),
         stdout: { async write(bytes: Uint8Array) { output.push(bytes); } },
         stderr: { async write(bytes: Uint8Array) { errors.push(bytes); } }

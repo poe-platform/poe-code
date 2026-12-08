@@ -30,7 +30,7 @@ const cases: readonly [string, string, string, number][] = [
 ];
 
 for (const [source, input, output, status] of cases) test(`bounded BRE literals: ${source}`, async () => {
-  const shell = new Shell({ fs: createMemoryFileSystem() }).use(agentCommands());
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(agentCommands());
   try {
     const result = await shell.exec(source, { stdin: input });
     assert.equal(result.exitCode, status, result.stderr);
@@ -41,7 +41,7 @@ for (const [source, input, output, status] of cases) test(`bounded BRE literals:
 
 for (const pattern of ["\\1"]) {
   test(`bounded BRE retains unsupported ${pattern}`, async () => {
-    const shell = new Shell({ fs: createMemoryFileSystem() }).use(agentCommands());
+    const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(agentCommands());
     try {
       const result = await shell.exec(`grep '${pattern}'`, { stdin: "aa\n" });
       assert.equal(result.exitCode, 2);
@@ -52,7 +52,7 @@ for (const pattern of ["\\1"]) {
 }
 
 test("bounded BRE literal operators retain match-count admission", async () => {
-  const shell = new Shell({ fs: createMemoryFileSystem() }).use(agentCommands({ regexExecutor: createBoundedRegexProvider({ maxMatchesPerLine: 1 }) }));
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(agentCommands({ regexExecutor: createBoundedRegexProvider({ maxMatchesPerLine: 1 }) }));
   try {
     const selected = await shell.exec("grep 'a+b'", { stdin: "a+b a+b\n" });
     assert.equal(selected.exitCode, 0, selected.stderr);
@@ -66,7 +66,7 @@ test("bounded BRE literal operators retain match-count admission", async () => {
 
 for (const reason of [false, Object.freeze({ abort: "BRE literal output" })]) test(`bounded BRE preserves ${typeof reason} cancellation`, async () => {
   const fs = createMemoryFileSystem();
-  const shell = new Shell({ fs }).use(agentCommands());
+  const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
   const controller = new AbortController();
   let writes = 0;
   const context: CommandContext = {

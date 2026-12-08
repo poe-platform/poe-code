@@ -21,7 +21,7 @@ for (const [expression, stdout] of [
 ] as const) test(`derived output document origins: ${expression}`, async context => {
   const fs = createMemoryFileSystem();
   await fs.writeFile("/input.yaml", Buffer.from("a: 1\n---\na: 2\n"));
-  const shell = new Shell({ fs }).use(mikeYqCommands());
+  const shell = new Shell({ fs: fs.fuse! }).use(mikeYqCommands());
   context.after(() => shell.dispose());
   for (const flag of ["", "-N "]) {
     const result = await shell.exec(`yq ${flag}'${expression}' input.yaml`);
@@ -103,7 +103,7 @@ for (const enough of [false, true]) test(`ordered JSON in-place writes share the
   const fs = createMemoryFileSystem();
   const input = '{"a":1,"a":2}';
   await fs.writeFile("/input", Buffer.from(input));
-  const shell = new Shell({ fs, limits: { maxOutputBytes: Buffer.byteLength(input) + (enough ? 2 : 1) } });
+  const shell = new Shell({ fs: fs.fuse!, limits: { maxOutputBytes: Buffer.byteLength(input) + (enough ? 2 : 1) } });
   context.after(() => shell.dispose());
   for (const command of basicCommands()) shell.register(command);
   shell.use(mikeYqCommands({ replace: true }));

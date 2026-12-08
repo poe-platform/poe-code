@@ -17,7 +17,7 @@ for (const text of ["reader\nignored", "reader\r\nignored", "reader", "wrong\nre
       const fs = createMemoryFileSystem(); await fs.mkdir("/work"); await fs.mkdir("/scratch");
       for (const [name, bytes] of files) await fs.writeFile(`/work/${name}`, bytes);
       const carrier = createCommandArguments(args), stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
-      const status = await createQpdfCommand().execute({ command: "qpdf", args: carrier.args, argumentValues: carrier, cwd: "/work", env: { TMPDIR: "/scratch" }, fs, signal: new AbortController().signal,
+      const status = await createQpdfCommand().execute({ command: "qpdf", args: carrier.args, argumentValues: carrier, cwd: "/work", env: { TMPDIR: "/scratch" }, fs: fs.fuse!, signal: new AbortController().signal,
         stdin: (async function* () { if (path === "stdin") yield new TextEncoder().encode(text); })(), stdout: { async write(bytes) { stdout.push(bytes.slice()); } }, stderr: { async write(bytes) { stderr.push(bytes.slice()); } } });
       result = { ...status, stdout: Buffer.concat(stdout).toString(), stderr: Buffer.concat(stderr).toString() };
       assert.deepEqual(await fs.readdir("/scratch"), []);
@@ -36,7 +36,7 @@ for (const mode of ["limit", "cancel", "precedence"]) it(`preserves password fil
   const carrier = createCommandArguments(["--password-file=pw", ...(mode === "precedence" ? ["--password=reader"] : []), "--show-npages", "in.pdf"]);
   if (mode === "precedence") await fs.rm("/pw");
   if (mode === "cancel") controller.abort(new Error("cancel password read"));
-  const run = async () => createQpdfCommand({ limits: mode === "limit" ? { maxInputBytes: 6 } : {} }).execute({ command: "qpdf", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs, signal: controller.signal,
+  const run = async () => createQpdfCommand({ limits: mode === "limit" ? { maxInputBytes: 6 } : {} }).execute({ command: "qpdf", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs.fuse!, signal: controller.signal,
     stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write() {} } });
   if (mode === "precedence") assert.equal((await run()).exitCode, 0);
   else await assert.rejects(run, mode === "limit" ? /Input byte limit exceeded/ : /cancel password read/);

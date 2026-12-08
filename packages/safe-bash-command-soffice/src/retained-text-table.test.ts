@@ -20,12 +20,9 @@ for (const extension of ["txt", "md"]) for (const format of ["csv", "xlsx"]) for
   const fs = new MemoryFileSystem(), input = `/input.${extension}`, output = `/input.${format}`, bytes = new TextEncoder().encode(text);
   await fs.writeFile(input, bytes);
   const files = new Map([[input, bytes]]), args = ["--convert-to", format, input], expected = await runSofficeCli(args, files);
-  const filesystem = new Proxy(fs, { get(target, key) {
-    if (key === "readFile" || key === "writeFile") return () => { throw new Error("Whole-file I/O forbidden"); };
-    const value = Reflect.get(target, key, target); return typeof value === "function" ? value.bind(target) : value;
-  } });
+  const filesystem = fs;
   let stdout = "", stderr = "";
-  const result = await runSofficeFileCli(args, { filesystem,
+  const result = await runSofficeFileCli(args, { filesystem:filesystem.fuse!,
     stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
   assert.deepEqual({ ...result, stdout, stderr }, expected);
   if (!result.exitCode) {

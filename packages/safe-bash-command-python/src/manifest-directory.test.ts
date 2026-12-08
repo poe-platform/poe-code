@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {MemoryFileSystem,MountFileSystem} from '@poe-code/safe-fs/core';
+import {MemoryFileSystem,createMountFuseFileSystem} from '@poe-code/safe-fs/core';
 import {createPythonPackageEnvironment} from './provisioning.js';
 import {MockS3Client,S3FileSystem} from '@poe-code/safe-fs/fs/s3';
 import {pythonPackageRuntimeKey} from './cache.js';
@@ -10,10 +10,7 @@ test('configured manifests preserve the legacy file and restore without whole-fi
  const backing=new MemoryFileSystem(),directory='/cache/'+pythonPackageRuntimeKey;
  await backing.mkdir(directory,{recursive:true});
  await backing.writeFile(directory+'/'+filename,new TextEncoder().encode(JSON.stringify(['old==1'])));
- const fs=new Proxy(backing,{get(target,key){
-  if(key==='readFile'||key==='writeFile'||key==='appendFile')return ()=>assert.fail('buffered manifest IO');
-  const value=Reflect.get(target,key);return typeof value==='function'?value.bind(target):value;
- }});
+ const fs=backing.fuse!;
  const context={fs,cwd:'/',signal:new AbortController().signal,recordTransport:'host' as const};
  const env=createPythonPackageEnvironment({cacheDirectory:'/cache'}),first=await env.prepare(context);
  const row=['fixture','x'.repeat(20000),'',[],[],null];
@@ -34,7 +31,7 @@ test('configured manifests preserve the legacy file and restore without whole-fi
 test('configured manifest sessions retain their filesystem and detect competing publication',async()=>{
  const firstFs=new MemoryFileSystem(),secondFs=new MemoryFileSystem(),signal=new AbortController().signal;
  const env=createPythonPackageEnvironment({cacheDirectory:'cache'}),other=createPythonPackageEnvironment({cacheDirectory:'cache'});
- const one={fs:firstFs,cwd:'/one',signal},two={fs:secondFs,cwd:'/two',signal};
+ const one={fs:firstFs.fuse!,cwd:'/one',signal},two={fs:secondFs.fuse!,cwd:'/two',signal};
  const a=await env.prepare(one),b=await env.prepare(two),stale=await other.prepare(one);
  try{
   await env.dispatch('package-commit',[a.session,['one==1']],one);
@@ -48,7 +45,7 @@ test('configured manifest sessions retain their filesystem and detect competing 
 
 for(const legacy of [false,true])test(`weak S3 caches publish manifests in durable caller storage; legacy=${legacy}`,async()=>{
  const backing=new MemoryFileSystem(),remote=new S3FileSystem({bucket:'cache',transport:new MockS3Client({buckets:['cache']})});
- const fs=new MountFileSystem({root:backing,mounts:{'/cache':remote}}),context={fs,cwd:'/',signal:new AbortController().signal,recordTransport:'host' as const};
+ const fs=createMountFuseFileSystem([{path:'/',core:backing.fuse!,readOnly:false},{path:'/cache',core:remote.fuse!,readOnly:false}]),context={fs,cwd:'/',signal:new AbortController().signal,recordTransport:'host' as const};
  if(legacy)await remote.mkdir('/'+pythonPackageRuntimeKey,{recursive:true});
  if(legacy)await remote.writeFile('/'+pythonPackageRuntimeKey+'/'+filename,new TextEncoder().encode('["legacy==1"]'));
  const env=createPythonPackageEnvironment({cacheDirectory:'/cache'}),first=await env.prepare(context);

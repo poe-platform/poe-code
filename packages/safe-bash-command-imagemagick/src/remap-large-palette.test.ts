@@ -21,10 +21,10 @@ for (const execution of ["buffered", "retained", "sync", "command"] as const) {
                 ? await createMagickCommand().execute({
                     command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {},
                     signal: new AbortController().signal, stdin: (async function* () {})(),
-                    stdout: { async write() {} }, stderr: { async write() {} }, fs: filesystem,
+                    stdout: { async write() {} }, stderr: { async write() {} }, fs: filesystem.fuse!,
                 })
                 : execution === "sync" ? runConvertCliSync(argv, files)
-                : await runConvertCli(argv, execution === "retained" ? { filesystem, cwd: "/" } : files);
+                : await runConvertCli(argv, execution === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
             expect(result.exitCode).toBe(0);
             const output = execution === "command" || execution === "retained" ? await filesystem.readFile("/out.png") : files.get("out.png")!;
             expect(Array.from(decodeImage(output).data)).toEqual([0, 255, 0, 255, 0, 255, 0, 255]);

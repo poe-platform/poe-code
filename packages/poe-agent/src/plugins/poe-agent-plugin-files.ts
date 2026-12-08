@@ -85,7 +85,11 @@ const filesPlugin = (options: FilesPluginOptions = {}): AgentPlugin => {
     return {
       cwd, fs, path, allowedPaths: normalizeAllowedPaths(cwd, options.allowedPaths, path),
       searchContent: options.searchContent ?? (searchFs
-        ? (searchOptions: SearchContentOptions) => searchFileSystem(searchOptions, searchFs)
+        ? (searchOptions: SearchContentOptions) => {
+          const core = searchFs.fuse;
+          if (!core) throw new Error("Configured filesystem has no native FUSE core for search.");
+          return searchFileSystem(searchOptions, core);
+        }
         : (searchOptions: SearchContentOptions) => defaultSearchContent(searchOptions, fs)),
       globFiles: options.globFiles ?? (options.fs || runtime?.customFs
         ? (globOptions: GlobFilesOptions) => globFileSystem(globOptions, fs)

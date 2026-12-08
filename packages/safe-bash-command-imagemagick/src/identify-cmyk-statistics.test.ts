@@ -19,7 +19,7 @@ for (const mode of ["sync", "buffered", "retained"] as const) {
         for (const [path, bytes] of files) await filesystem.writeFile(path, bytes);
         return {
             run: (args: string[]) => mode === "sync" ? runMagickCliSync(args, files)
-                : runMagickCli(args, mode === "buffered" ? files : { filesystem, cwd: "/" }),
+                : runMagickCli(args, mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" }),
             read: async (path: string) => mode === "retained" ? filesystem.readFile(path) : files.get(path)!
         };
     }

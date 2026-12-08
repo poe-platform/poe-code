@@ -36,9 +36,9 @@ for (const mode of ["sync", "buffered", "retained", "command"] as const) {
     const fs = new MemoryFileSystem(), files = new Map([["/input.jpg", new Uint8Array(input)]]);
     await fs.writeFile("/input.jpg", input);
     const run = async (args: string[]) => {
-      if (mode !== "command") return mode === "sync" ? runMagickCliSync(args, files) : runMagickCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+      if (mode !== "command") return mode === "sync" ? runMagickCliSync(args, files) : runMagickCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
       let stderr = "";
-      const result = await createMagickCommand().execute({ command: "magick", args, cwd: "/", env: {}, fs,
+      const result = await createMagickCommand().execute({ command: "magick", args, cwd: "/", env: {}, fs:fs.fuse!,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
       return { ...result, stderr };
@@ -92,11 +92,11 @@ for (const mode of ["sync", "buffered", "retained", "command"] as const) {
         let result;
         if (mode === "command") {
           let stderr = "";
-          result = await createMagickCommand().execute({ command: "magick", args, cwd: "/", env: {}, fs,
+          result = await createMagickCommand().execute({ command: "magick", args, cwd: "/", env: {}, fs:fs.fuse!,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
           expect(stderr).toBe("");
-        } else result = mode === "sync" ? runMagickCliSync(args, files) : await runMagickCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+        } else result = mode === "sync" ? runMagickCliSync(args, files) : await runMagickCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
         expect(result.exitCode).toBe(0);
         const output = mode === "command" || mode === "retained" ? await fs.readFile("/out") : files.get("/out")!;
         const native = spawnSync(process.env.IMAGEMAGICK_TEST_BINARY ?? "magick", ["-", ...options, "-resample", target, `${format}:-`], { input: source });

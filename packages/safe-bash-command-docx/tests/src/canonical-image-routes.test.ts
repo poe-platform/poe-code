@@ -62,7 +62,7 @@ for (const strict of [false, true]) for (const kind of ["docx", "dotx"] as const
   } else {
     const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/new.png", replacement);
     const command = operation === "add" ? "images add --paragraph 1 --file /new.png --width 1in --height 0.5in" : operation === "layout" ? "images set --image 1 --width 1in" : "images replace --image 1 --file /new.png " + (operation === "replace-size" ? "--width 1in --height 0.5in --fit stretch" : "");
-    const result = await new Shell({ fs }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) })).exec("docx " + command + " /input --scope " + scope + (scope === "headers" && operation === "add" ? " --section 1" : "") + " --output - > /output");
+    const result = await new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) })).exec("docx " + command + " /input --scope " + scope + (scope === "headers" && operation === "add" ? " --section 1" : "") + " --output - > /output");
     expect(result.exitCode, result.stderr).toBe(0); expect(result.stdout).toBe("");
     memory.writeFileSync("/output", await fs.readFile("/output")); expect(await fs.readFile("/input")).toEqual(input);
   }
@@ -111,7 +111,7 @@ for (const strict of [false, true]) for (const kind of ["docx", "dotx"] as const
     }
   } else {
     const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/new.png", replacement);
-    const shell = new Shell({ fs }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     const command = mode === "shared" ? "images replace --shared --file /new.png" : "images set --width 2in";
     const result = await shell.exec(`docx ${command} /input --image 1 --scope ${scope} --output - > /output`);
     expect(result.exitCode, result.stderr).toBe(0); expect(result.stdout).toBe("");

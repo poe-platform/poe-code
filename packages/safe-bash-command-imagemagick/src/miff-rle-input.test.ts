@@ -40,7 +40,7 @@ for (const fixture of fixtures) for (const mode of ["command", "sync"] as const)
         const args = ["in.miff", ...(flop ? ["-flop"] : []), ...(fixture.depth === 16 ? ["PNG64:out"] : ["-depth", "8", "rgba:out"])];
         let stderr = "";
         const result = mode === "sync" ? runMagickCliSync(args, files) : await createMagickCommand().execute({
-            command: "magick", args, cwd: "/", env: {}, fs, signal: new AbortController().signal,
+            command: "magick", args, cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal,
             stdin: (async function* () {})(), stdout: { async write() {} },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
         });
@@ -68,7 +68,7 @@ it("leaves the destination intact when RLE input is truncated", async () => {
     await fs.writeFile("/out.png", new TextEncoder().encode("KEEP"));
     let stderr = "";
     const result = await createMagickCommand().execute({
-        command: "magick", args: ["in.miff", "PNG64:out.png"], cwd: "/", env: {}, fs,
+        command: "magick", args: ["in.miff", "PNG64:out.png"], cwd: "/", env: {}, fs:fs.fuse!,
         signal: new AbortController().signal, stdin: (async function* () {})(), stdout: { async write() {} },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
     });

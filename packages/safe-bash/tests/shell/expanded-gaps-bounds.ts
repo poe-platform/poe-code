@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { Shell, ShellLimitError, FsError, agentCommands, createMemoryFileSystem } from "../../src/index.js";
 const fs = createMemoryFileSystem();
-const shell = new Shell({ fs }).use(agentCommands());
+const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
 let checks = 0;
 async function limit(source: string, name: "maxCommands" | "maxSourceBytes" | "maxSubstitutionDepth" | "maxOutputBytes" | "maxExpansionBytes", value: number, env = {}) {
   await assert.rejects(shell.exec(source, { env, limits: { [name]: value } }), error => error instanceof ShellLimitError && error.limit === name); checks++;
@@ -22,8 +22,8 @@ await fs.writeFile("/script", Buffer.from("#!/usr/bin/env bash\ncat"));
 const bytes = Uint8Array.from([0, 255, 195, 169]);
 assert.deepEqual((await shell.exec("/script", { stdin: bytes })).stdoutBytes, bytes); checks++;
 const controller = new AbortController(); const fileReason = new FsError("EACCES", { path: "late-file" });
-const wrapped = new Proxy(fs, { get(target, key) {
-  if (key === "readFile") return () => new Promise((_, reject) => { setTimeout(() => controller.abort(fileReason), 0); setTimeout(() => reject(new Error("late observed rejection")), 20); });
+const wrapped = new Proxy(fs.fuse!, { get(target, key) {
+  if (key === "read") return () => new Promise((_, reject) => { setTimeout(() => controller.abort(fileReason), 0); setTimeout(() => reject(new Error("late observed rejection")), 20); });
   const value: unknown = Reflect.get(target, key); return typeof value === "function" ? value.bind(target) : value;
 } });
 const other = new Shell({ fs: wrapped });

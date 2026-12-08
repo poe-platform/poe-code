@@ -14,10 +14,10 @@ for(const mode of ['allowed','named','extensionless','named-extensionless','uppe
   fetched++;return {status:200,statusText:'OK',headers:[['content-disposition','attachment; filename="../download.tar.gz"'],['content-type','application/x-gzip']],body:(async function*(){yield bytes;})(),async dispose(){disposed++;}};
  }},{directory:'/builds',async extractArchive(source,directory,_max,context,metadata){
   extracted++;assert.ok(source.endsWith('/archive'));assert.deepEqual(metadata,{filename:'download.tar.gz',contentType:'application/x-gzip'});assert.ok(source.startsWith('/builds/.python-build-'));assert.ok(directory.startsWith('/builds/.python-build-'));
-  assert.deepEqual(await fs.readFile(source),bytes);assert.equal(context.fs.capabilities.atomicTreeRemoval,true);throw reached;
+  assert.deepEqual(await fs.readFile(source),bytes);assert.equal(typeof context.fs.removeTree,'function');throw reached;
  },python:{createExecutor:()=>({terminate(){},async run(start){const send=(value:any)=>start.host!.request({version:1,operation:'call',capability:'python_build',value});const request=await send({op:'request'}) as any;if(request.hook==='read_download_filename'){assert.equal(request.responseUrl,url);assert.equal(request.source,url+'#sha256='+hash);assert.deepEqual(request.headers,[['content-disposition','attachment; filename="../download.tar.gz"'],['content-type','application/x-gzip']]);await send({op:'text',text:JSON.stringify('download.tar.gz')});await send({op:'done'});return 0;}assert.equal(request.hook,'read_source_requirement');await send({op:'text',text:JSON.stringify({name:'Fixture',extras:[],url:url+'#sha256='+hash,marker:null,active:true})});await send({op:'done'});return 0;}})}});
  const proxy=new Proxy(fs,{get(target,key){if(key==='readFile')return (...args:Parameters<typeof target.readFile>)=>{if(args[0].includes('-sha256-')||args[0].endsWith('/archive'))throw new Error('Buffered remote source read');return target.readFile(...args);};const value=Reflect.get(target,key);return typeof value==='function'?value.bind(target):value;}});
- const context={fs:proxy,cwd:'/',signal:new AbortController().signal,requirements:[(mode.startsWith('named')?'Fixture @ ':'')+url+'#sha256='+(mode==='integrity'?'0'.repeat(64):hash)],env:{},stdout:{async write(){}},stderr:{async write(){}}};
+ const context={fs:proxy.fuse!,cwd:'/',signal:new AbortController().signal,requirements:[(mode.startsWith('named')?'Fixture @ ':'')+url+'#sha256='+(mode==='integrity'?'0'.repeat(64):hash)],env:{},stdout:{async write(){}},stderr:{async write(){}}};
  try{
   await assert.rejects(environment.prepare(context),error=>accepted?error===reached:error instanceof Error&&error.message.includes(mode==='denied'?'authorization denied':mode==='integrity'?'integrity mismatch':mode==='limit'?'maxDownloadBytes':'Offline'));
   assert.equal(extracted,accepted?1:0);assert.equal(fetched,mode==='denied'||mode==='offline'?0:1);assert.equal(disposed,fetched);
@@ -36,7 +36,7 @@ for(const hashed of [false,true])test('cancelling a stalled remote source downlo
  const started=new Promise<void>(resolve=>{enter=resolve;}),controller=new AbortController();let disposed=0;
  const environment=createPythonSourcePackageEnvironment({authorize:()=>true,transport:async()=>({status:200,statusText:'OK',headers:[],body:{[Symbol.asyncIterator](){return {next(){enter();return new Promise<IteratorResult<Uint8Array>>(()=>{});},async return(){return {done:true,value:undefined};}};}},async dispose(){disposed++;}})}, {directory:'/builds',async extractArchive(){throw new Error('must not extract');},python:{createExecutor:()=>{throw new Error('must not build');}}});
  try{
-  const error=new Error('cancel source'),running=environment.prepare({fs,cwd:'/',signal:controller.signal,requirements:['https://example.test/project.zip'+(hashed?'#sha256='+'0'.repeat(64):'')],env:{},stdout:{async write(){}},stderr:{async write(){}}});
+  const error=new Error('cancel source'),running=environment.prepare({fs:fs.fuse!,cwd:'/',signal:controller.signal,requirements:['https://example.test/project.zip'+(hashed?'#sha256='+'0'.repeat(64):'')],env:{},stdout:{async write(){}},stderr:{async write(){}}});
   const rejected=assert.rejects(running,caught=>caught===error);await started;controller.abort(error);await rejected;
   assert.equal(disposed,1);assert.deepEqual(await fs.readdir('/builds'),[]);
  }finally{await environment.dispose();}
@@ -54,7 +54,7 @@ for(const algorithm of ['sha1','sha224','sha384','sha256','sha512','md5'])test('
   const request=await send({op:'request'}) as {hook:string};assert.equal(request.hook,'read_download_filename');
   await send({op:'text',text:JSON.stringify('source.zip')});await send({op:'done'});return 0;
  }})}});
- const context={fs,cwd:'/',signal:new AbortController().signal,env:{},stdout:{async write(){}},stderr:{async write(){}}};
+ const context={fs:fs.fuse!,cwd:'/',signal:new AbortController().signal,env:{},stdout:{async write(){}},stderr:{async write(){}}};
  try{
   await assert.rejects(environment.prepare({...context,requirements:['https://example.test/rejected.zip#'+algorithm+'='+'0'.repeat(hash.length)]}),/integrity mismatch/);
   const cacheEntries=await fs.readdir('/cache');
@@ -87,7 +87,7 @@ test('source integrity preserves transport capability and response disposal owne
   await send({op:'request'});await send({op:'text',text:JSON.stringify('source.zip')});await send({op:'done'});return 0;
  }})}});
  try{
-  await assert.rejects(environment.prepare({fs,cwd:'/',signal:new AbortController().signal,env:{},stdout:{async write(){}},stderr:{async write(){}},requirements:['https://example.test/source.zip#sha512='+hash]}),error=>error===reached);
+  await assert.rejects(environment.prepare({fs:fs.fuse!,cwd:'/',signal:new AbortController().signal,env:{},stdout:{async write(){}},stderr:{async write(){}},requirements:['https://example.test/source.zip#sha512='+hash]}),error=>error===reached);
   assert.equal(disposed,1);assert.deepEqual(await fs.readdir('/builds'),[]);
  }finally{await environment.dispose();}
 });

@@ -65,7 +65,7 @@ for (const variant of [
           })()
         ),
         options,
-        { ...context, workingStorage: { fs, directory: "/", cacheBytes: 16384 } }
+        { ...context, workingStorage: { fs: fs.fuse!, directory: "/", cacheBytes: 16384 } }
       );
       if (error)
         await expect(promise).rejects.toMatchObject({
@@ -116,7 +116,7 @@ it("keeps retained selection diagnostics readable until explicitly closed", asyn
       })()
     ),
     { slide: 1, shape: "absent" },
-    { ...context, workingStorage: { fs, directory: "/", cacheBytes: 16384 } }
+    { ...context, workingStorage: { fs: fs.fuse!, directory: "/", cacheBytes: 16384 } }
   );
   const error = await attempt.catch((error) => error);
   expect(error).toBeInstanceOf(RetainedMediaSelectionError);

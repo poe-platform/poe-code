@@ -1,4 +1,4 @@
-import { resolvePath, type FileSystem } from "@poe-code/safe-fs/core";
+import { resolvePath } from "@poe-code/safe-fs/core";
 import { archiveSettings, type ArchiveContext } from "safe-bash-docx-engine/archive";
 import { DocxUsageError } from "safe-bash-docx-engine/argument-json";
 import type { DocxInvocation } from "./command.js";
@@ -17,7 +17,7 @@ export async function executeImageLayoutCommand(invocation: DocxInvocation, byte
   const envelope = (data: ImageLayoutData) => ({ version: 1, operation: "images.set", ok: true, data, affected: data.changes.length, locations: data.changes.map(change => change.after), warnings: [], errors: [] });
   const human = (data: ImageLayoutData) => `docx images set: ${data.dryRun ? "dry-run; " : ""}${data.changes.length} ${data.changes.length === 1 ? "occurrence" : "occurrences"} changed\n`;
   const data = await setDocumentImageLayout(bytes, { operation: "images.set", options: { ...options, ...(output === undefined ? {} : { output }) }, ...(input ? { input } : {}) }, {
-    ...settings, budget, encoding: { order: "input", compression: "store" }, filesystem: request.filesystem as FileSystem, stdout: request.stdout,
+    ...settings, budget, encoding: { order: "input", compression: "store" }, filesystem: request.filesystem, stdout: request.stdout,
     ...(request.registerCleanup ? { registerCleanup: request.registerCleanup } : {}),
     admitPublication(planned): undefined {
       const size = output === "-" && !planned.dryRun ? 0 : options.json ? measurePackageResourceSerialization(envelope(planned), budget) + 1 : new TextEncoder().encode(human(planned)).length;

@@ -48,7 +48,7 @@ it(`${route} validates OPC ${owner} XML declaration ${codec}; ${kind} strict=${s
     else { expect((await result).counts.paragraphs).toBe(1); expect(await getDocumentXml(input, textContext, { part: "/" + name, raw: true })).toEqual(bytes); }
   } else {
     const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/sentinel", enc("retain"));
-    const shell = new Shell({ fs }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     const result = await shell.exec("docx inspect /input --json"); expect(result.exitCode, result.stdout + result.stderr).toBe(admitted ? 0 : 1);
     if (!admitted) expect(JSON.parse(result.stdout)).toMatchObject({ ok: false, data: null, affected: 0, errors: [{ code: "invalid-package" }] });
     else { const raw = await shell.exec(`docx xml get /input --part '/${name}' --raw > /raw`); expect(raw.exitCode, raw.stderr).toBe(0); expect(await fs.readFile("/raw")).toEqual(bytes); }

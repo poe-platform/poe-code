@@ -24,11 +24,11 @@ it.each([undefined, "0", "20%"])(`preserves ${depth}-bit working samples after $
         ...after, "-depth", "8", "rgb:/output.rgb"];
     let stderr = "";
     const result = mode === "command" ? { ...await createMagickCommand().execute({
-        command: "magick", args, cwd: "/", env: {}, fs, signal: new AbortController().signal,
+        command: "magick", args, cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal,
         stdin: (async function* () {})(), stdout: { async write() {} },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
     }), stderr } : mode === "sync" ? runConvertCliSync(args, files)
-        : await runConvertCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+        : await runConvertCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
     expect(result.exitCode, result.stderr).toBe(0);
     expect(result.stderr).toBe("");
     const output = mode === "command" || mode === "retained" ? await fs.readFile("/output.rgb") : files.get("/output.rgb")!;

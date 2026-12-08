@@ -24,7 +24,7 @@ for (const [index, script] of scripts.entries()) test(`sqlite script completion 
     const bytes = new TextEncoder().encode(script);
     const result = await createSqlite3Command().execute({
       command: "sqlite3", ...createCommandArguments([":memory:"]), cwd: "/", env: {},
-      fs: createMemoryFileSystem(), signal: new AbortController().signal,
+      fs: createMemoryFileSystem().fuse!, signal: new AbortController().signal,
       stdin: (async function* () {
         for (let offset = 0; offset < bytes.length; offset += chunkSize) yield bytes.slice(offset, offset + chunkSize);
       })(),

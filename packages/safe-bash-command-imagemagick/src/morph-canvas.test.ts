@@ -11,7 +11,7 @@ it(`resizes intermediate morph canvas metadata: ${mode}, reverse=${reverse}`, as
     const files = new Map([["/small.png", small], ["/big.png", big]]), fs = new MemoryFileSystem();
     for (const [path, bytes] of files) await fs.writeFile(path, bytes);
     const args = [...(reverse ? ["/big.png", "/small.png"] : ["/small.png", "/big.png"]), "-morph", "1", "/out-%d.png"];
-    const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "map" ? files : { filesystem: fs, cwd: "/" });
+    const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "map" ? files : { filesystem: fs.fuse!, cwd: "/" });
     expect(result.exitCode).toBe(0);
     const outputs = await Promise.all([0, 1, 2].map(async frame => decodeImage(mode === "filesystem" ? await fs.readFile(`/out-${frame}.png`) : files.get(`/out-${frame}.png`)!)));
     // Native ImageMagick 7.1.2: canvas scales from the first frame, including signed offsets.

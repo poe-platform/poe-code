@@ -15,7 +15,7 @@ for (const retained of [false, true]) {
     const bytes = Buffer.from(input, "base64");
     const files = new Map([["in.gif", new Uint8Array(bytes)]]), filesystem = new MemoryFileSystem();
     await filesystem.writeFile("/in.gif", bytes);
-    expect(await runConvertCli(["in.gif", ...(coalesce ? ["-coalesce"] : []), "-layers", "Optimize", "out.gif"], retained ? { filesystem, cwd: "/" } : files)).toMatchObject({ exitCode: 0 });
+    expect(await runConvertCli(["in.gif", ...(coalesce ? ["-coalesce"] : []), "-layers", "Optimize", "out.gif"], retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files)).toMatchObject({ exitCode: 0 });
     const output = retained ? await filesystem.readFile("/out.gif") : files.get("out.gif")!;
     for (let page = 0; page < 2; page++) {
       const frame = decodeImage(output, { page, coalesce: false });

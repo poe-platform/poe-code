@@ -22,7 +22,7 @@ it.each(["xlsx", "txt"])("preserves LibreOffice ODS negative sections in %s outp
     environment: { env: {}, locale: "C", timezone: "UTC" }, limits: defaultSsconvertLimits };
   try {
     const result = await createSsconvertCommand({ formats: [odsFormat, xlsxFormat, csvFormat] }).execute({
-      command: "ssconvert", cwd: "/", env: {}, fs, signal,
+      command: "ssconvert", cwd: "/", env: {}, fs: fs.fuse!, signal,
       ...createCommandArguments([
         ...(extension === "txt" ? ["-T", "Gnumeric_stf:stf_assistant", "-O", "format=preserve"] : []),
         "in.ods", `out.${extension}`

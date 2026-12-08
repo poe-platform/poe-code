@@ -16,6 +16,9 @@ import type { FileDescriptor, OpenFileOptions } from "../../contracts/descriptor
 import type { XmlElement, XmlLimits } from "./xml.js";
 import { assertCallbackAuthorityAllowed, compareEntries, registerEntryAuthority } from "../mount/comparison.js";
 import { compareWebDavResources, ownedResponseIdentifier, recordOwnedResourceStat, registerResourceQuery, resourceIdentifier } from "./resource-id.js";
+import type { FuseFileSystem, FuseInode, FuseFileHandle, FuseDirectoryHandle, FuseRevision, FuseStat, FuseMutationOptions } from "../../contracts/fuse.js";
+import { BytePath, fileOffset } from "../../contracts/object.js";
+import { scopeFuseFileSystem } from "../fuse-scoped.js";
 
 export type WebDavFetch = (url: string, init: RequestInit) => Promise<Response>;
 
@@ -260,6 +263,350 @@ export class WebDavFileSystem implements FileSystem {
   private readonly configuredComparison: boolean;
   private readonly atomicEmptyDirectory: WebDavAtomicEmptyDirectoryBinding | undefined;
   private readonly etags = new WeakMap<FileStat, string>();
+  private nativeFuse?: FuseFileSystem;
+
+  get fuse(): FuseFileSystem | undefined {
+    if (Object.getPrototypeOf(this) !== WebDavFileSystem.prototype
+      || !Object.entries(webDavImplementation).every(([name, expected]) => {
+        const actual = Object.getOwnPropertyDescriptor(this, name) ?? Object.getOwnPropertyDescriptor(WebDavFileSystem.prototype, name);
+        return actual?.value === expected.value && actual?.get === expected.get && actual?.set === expected.set;
+      })) return undefined;
+    return this.nativeFuse ??= this.createFuseFileSystem();
+  }
+
+  /** DAV resource URLs and HTTP validators belong to this transport. Acquired
+   * read handles retain one response body; reads never reopen a pathname. */
+  private createFuseFileSystem(): FuseFileSystem {
+    interface Node {
+      ino: FuseInode; path: string; stat: FileStat | undefined; etag: string | undefined;
+      revision: FuseRevision | undefined; references: number; handles: number; linked: boolean;
+    }
+    interface Handle {
+      node: Node; access: "read" | "write" | "readwrite"; stat: FuseStat;
+      etag: string | undefined; data?: Uint8Array; stream?: AsyncGenerator<Uint8Array | FuseStat>;
+      controller?: AbortController; remainder?: Uint8Array; position: bigint; eof: boolean; queue: Promise<void>;
+    }
+    // Native core methods have their own receiver; retain the owning transport.
+    // eslint-disable-next-line @typescript-eslint/no-this-alias
+    const host = this;
+    const encoder = new TextEncoder(), decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
+    const nodes = new Map<FuseInode, Node>(), paths = new Map<string, Node>(), files = new Map<FuseFileHandle, Handle>();
+    const directories = new Map<FuseDirectoryHandle, { node: Node; entries: Array<{ name: Uint8Array; type: FileStat["type"]; nextOffset: bigint }> }>();
+    const revisions = new WeakMap<FuseRevision, { node: Node; etag: string }>();
+    const root: Node = { ino: {} as FuseInode, path: "/", stat: undefined, etag: undefined, revision: undefined, references: 0, handles: 0, linked: true };
+    nodes.set(root.ino, root); paths.set("/", root);
+    const error = (code: ErrnoCode): never => { throw new FsError(code); };
+    const inode = (ino: FuseInode): Node => nodes.get(ino) ?? error("EBADF");
+    const handle = (ino: FuseInode, fh: FuseFileHandle): Handle => {
+      const held = files.get(fh); if (!held || held.node.ino !== ino) return error("EBADF"); return held;
+    };
+    const component = (input: Uint8Array): string => {
+      if (!(input instanceof Uint8Array) || !input.length || input.includes(0) || input.includes(47)) return error("EINVAL");
+      if (input.length > 255) return error("ENAMETOOLONG");
+      let name: string; try { name = decoder.decode(new Uint8Array(input)); } catch { return error("ENOTSUP"); }
+      if (name === "." || name === "..") return error("EINVAL"); return name;
+    };
+    const child = (parent: Node, name: string): string => {
+      if (!parent.linked) return error("ENOENT");
+      if (parent.stat && parent.stat.type !== "directory") return error("ENOTDIR");
+      return `${parent.path === "/" ? "" : parent.path}/${name}`;
+    };
+    const inspect = async (path: string, options: FsOptions): Promise<FileStat> => (await host.entries(path, "0", options, path === "/")).get(path)!;
+    const maybe = async (path: string, options: FsOptions): Promise<FileStat | undefined> => {
+      try { return await inspect(path, options); } catch (cause) { if (isFsError(cause, "ENOENT")) return undefined; throw cause; }
+    };
+    const validator = (value: string | null | undefined): string | undefined => {
+      try { return strongEtag(value, ""); } catch (cause) { if (isFsError(cause, "ENOTSUP")) return undefined; throw cause; }
+    };
+    const update = (node: Node, stat: FileStat, etag = validator(host.etags.get(stat))): void => {
+      if (node.etag !== etag || !node.stat) {
+        node.revision = etag && stat.type === "file" ? {} as FuseRevision : undefined;
+        if (node.revision) revisions.set(node.revision, { node, etag: etag! });
+      }
+      node.stat = stat; node.etag = etag;
+    };
+    const describe = (node: Node, metadata = node.stat!, revision = node.revision): FuseStat => {
+      const ns = (ms: number): bigint => BigInt(Math.trunc(ms)) * 1000000n + BigInt(Math.round(ms % 1 * 1000000));
+      return { type: metadata.type, size: BigInt(metadata.size), mode: metadata.mode, permissions: false,
+        treeRemoval: false, treeCleanup: false, anonymousFiles: false,
+        atomicPublication: metadata.type === "directory" && host.requestStreamSupport !== false,
+        preserveIdentityPublication: false,
+        atimeNs: ns(metadata.atimeMs), mtimeNs: ns(metadata.mtimeMs), ctimeNs: ns(metadata.ctimeMs),
+        ...(metadata.birthtimeMs === undefined ? {} : { birthtimeNs: ns(metadata.birthtimeMs) }),
+        ...(revision ? { revision } : {}) };
+    };
+    const retain = (path: string, stat: FileStat, replace = false): Node => {
+      const etag = validator(host.etags.get(stat));
+      let node = paths.get(path);
+      if (node && (replace || node.stat?.type !== stat.type || node.etag !== etag)) { node.linked = false; node = undefined; }
+      if (!node) {
+        node = { ino: {} as FuseInode, path, stat: undefined, etag: undefined, revision: undefined, references: 0, handles: 0, linked: true };
+        nodes.set(node.ino, node); paths.set(path, node);
+      }
+      update(node, stat, etag); node.references++; return node;
+    };
+    const retire = (node: Node): void => {
+      if (node === root || node.references || node.handles) return;
+      nodes.delete(node.ino); if (paths.get(node.path) === node) paths.delete(node.path);
+    };
+    const mutation = (options: FuseMutationOptions): void => {
+      if ("entries" in options && options.entries !== undefined) error("ENOTSUP");
+      if (options.ancestors?.length) error("ENOTSUP");
+      options.signal?.throwIfAborted();
+    };
+    const checkExpected = (node: Node, expected: FuseRevision | undefined): void => {
+      if (expected !== undefined && (revisions.get(expected)?.node !== node || revisions.get(expected)?.etag !== node.etag)) error("EAGAIN");
+    };
+    const responseStat = (size: number, headers: Headers, previous?: FileStat): FileStat => {
+      const modified = headers.get("Last-Modified"), mtimeMs = modified ? Date.parse(modified) : Date.now();
+      if (!Number.isFinite(mtimeMs)) return error("EIO");
+      const stat: FileStat = { type: "file", size, mode: previous?.mode ?? 0o100666, atimeMs: previous?.atimeMs ?? 0, mtimeMs, ctimeMs: 0 };
+      const etag = validator(headers.get("ETag")); if (etag) host.etags.set(stat, etag); return stat;
+    };
+    const put = async (path: string, data: Uint8Array, options: FsOptions, expected?: string | null): Promise<FileStat> => {
+      if (data.length > host.maxResponseBytes) return error("EFBIG");
+      let headers = new Headers();
+      await host.mutation("PUT", path, options, { body: new Uint8Array(data), headers: {
+        "Content-Type": "application/octet-stream", ...(expected === null ? { "If-None-Match": "*" } : expected ? { "If-Match": expected } : {}),
+      } }, false, value => { headers = value; });
+      return responseStat(data.length, headers);
+    };
+    const queued = <T>(held: Handle, operation: () => Promise<T>): Promise<T> => {
+      const result = held.queue.then(operation); held.queue = result.then(() => {}, () => {}); return result;
+    };
+    const acquire = async (node: Node, access: Handle["access"], options: FsOptions, initial?: Uint8Array): Promise<FuseFileHandle> => {
+      if (!node.linked) return error("ENOENT");
+      if (node.stat!.type !== "file") return error("EISDIR");
+      if (!["read", "write", "readwrite"].includes(access)) return error("EINVAL");
+      const held: Handle = { node, access, stat: describe(node), etag: node.etag, position: 0n, eof: false, queue: Promise.resolve() };
+      if (initial) held.data = initial;
+      else {
+        const headers = { "Accept-Encoding": "identity", ...(node.etag ? { "If-Match": node.etag } : {}) };
+        if (access === "read") {
+          const controller = new AbortController(), abort = (): void => controller.abort(options.signal?.reason);
+          options.signal?.throwIfAborted(); options.signal?.addEventListener("abort", abort, { once: true });
+          const stream = host.requestStream<Uint8Array | FuseStat>("GET", node.path, { signal: controller.signal }, { headers }, async function* (response, signal) {
+            if (response.status !== 200) host.httpError(response.status, "GET", node.path);
+            if (node.etag && validator(response.headers.get("ETag")) !== node.etag) error("EAGAIN");
+            const length = host.responseLength(response, host.maxResponseBytes);
+            yield { ...held.stat, ...(length === undefined ? {} : { size: BigInt(length) }) };
+            yield* host.bodyChunks(response, host.maxResponseBytes, signal);
+          });
+          try {
+            const first = await stream.next(); if (first.done || first.value instanceof Uint8Array) return error("EIO");
+            held.stat = first.value; held.stream = stream; held.controller = controller;
+          } catch (cause) { controller.abort(); await stream.return(undefined); throw cause; }
+          finally { options.signal?.removeEventListener("abort", abort); }
+        } else {
+          held.data = await host.request("GET", node.path, options, { headers }, async (response, signal) => {
+            if (response.status !== 200) host.httpError(response.status, "GET", node.path);
+            const etag = validator(response.headers.get("ETag"));
+            if (node.etag && etag !== node.etag) return error("EAGAIN");
+            held.etag = etag; return host.bytes(response, host.maxResponseBytes, signal);
+          });
+        }
+      }
+      const fh = {} as FuseFileHandle; files.set(fh, held); node.handles++; return fh;
+    };
+    const write = (held: Handle, requested: bigint | "append", input: Uint8Array, options: FsOptions): Promise<{ count: number; position: bigint }> => queued(held, async () => {
+      if (held.access === "read") return error("EBADF");
+      const position = requested === "append" ? BigInt(held.data!.length) : requested;
+      if (typeof position !== "bigint" || !(input instanceof Uint8Array)) return error("EINVAL"); fileOffset(position);
+      if (!held.node.linked) return error("ENOENT");
+      const size = position + BigInt(input.length);
+      if (size > BigInt(Number.MAX_SAFE_INTEGER) || host.maxResponseBytes !== Infinity && size > BigInt(host.maxResponseBytes)) return error("EFBIG");
+      const data = new Uint8Array(Math.max(held.data!.length, Number(size))); data.set(held.data!); data.set(input, Number(position));
+      const stat = await put(held.node.path, data, options, held.etag);
+      held.data = data; update(held.node, stat); held.etag = held.node.etag; held.stat = describe(held.node);
+      return { count: input.length, position: BigInt(data.length) };
+    });
+    const core: FuseFileSystem = {
+      root: root.ino,
+      async destroy() {},
+      async lookup(parent, input, options = {}) {
+        const path = child(inode(parent), component(input)); validatePath(path, options.pathLimits);
+        const node = retain(path, await inspect(path, options)); return { ino: node.ino, attr: describe(node) };
+      },
+      async forget(ino, count) {
+        const node = inode(ino); if (!Number.isSafeInteger(count) || count < 0 || count > node.references) error("EINVAL");
+        node.references -= count; retire(node);
+      },
+      async getattr(ino, fh, options = {}) {
+        if (fh !== undefined) return handle(ino, fh).stat;
+        const node = inode(ino); if (!node.stat) update(node, await inspect(node.path, options)); return describe(node);
+      },
+      async access(ino, mask, options = {}) {
+        if (!Number.isInteger(mask) || mask < 0 || mask > 7) error("EINVAL");
+        const node = inode(ino); if (!node.stat) update(node, await inspect(node.path, options));
+        if (mask & 1 && node.stat!.type !== "directory") error("EACCES");
+      },
+      async getpath(ino) { const node = inode(ino); if (node !== root && node.stat?.type !== "directory") error("ENOTDIR"); if (!node.linked) error("ENOENT"); return new BytePath(encoder.encode(node.path)); },
+      open(ino, options = {}) { return acquire(inode(ino), options.access ?? "read", options); },
+      async fileInfo(ino, fh) { return { seekable: handle(ino, fh).data !== undefined, appendPosition: true }; },
+      async probeRead(ino, fh) { const held = handle(ino, fh); return held.data || held.remainder?.length || held.eof ? "ready" : "unknown"; },
+      async read(ino, fh, offset, size, options = {}) {
+        const held = handle(ino, fh);
+        return queued(held, async () => {
+          if (held.access === "write") return error("EBADF"); if (typeof offset !== "bigint") return error("EINVAL"); fileOffset(offset);
+          if (!Number.isSafeInteger(size) || size < 0) return error("EINVAL");
+          if (held.data) return offset > BigInt(held.data.length) ? new Uint8Array() : held.data.slice(Number(offset), Number(offset) + size);
+          if (offset !== held.position) return error("ESPIPE");
+          if (!size) return new Uint8Array();
+          const abort = (): void => held.controller!.abort(options.signal?.reason);
+          options.signal?.throwIfAborted(); options.signal?.addEventListener("abort", abort, { once: true });
+          try {
+            while (!held.remainder?.length && !held.eof) {
+              const next = await held.stream!.next(); options.signal?.throwIfAborted();
+              if (next.done) held.eof = true;
+              else if (next.value instanceof Uint8Array) held.remainder = next.value;
+              else return error("EIO");
+            }
+            const result = held.remainder?.slice(0, size) ?? new Uint8Array();
+            if (held.remainder) held.remainder = held.remainder.subarray(result.length);
+            held.position += BigInt(result.length); return result;
+          } finally { options.signal?.removeEventListener("abort", abort); }
+        });
+      },
+      async write(ino, fh, offset, bytes, options = {}) { return (await write(handle(ino, fh), offset, new Uint8Array(bytes), options)).count; },
+      async append(ino, fh, bytes, options = {}) {
+        const held = handle(ino, fh); if (held.access === "read") return error("EBADF");
+        if (!held.etag) return error("ENOTSUP");
+        return write(held, "append", new Uint8Array(bytes), options);
+      },
+      async setattr(ino, changes, fh, options = {}) {
+        mutation(options); const node = inode(ino); checkExpected(node, options.expected);
+        if (changes.mode !== undefined || changes.uid !== undefined || changes.gid !== undefined) return error("ENOTSUP");
+        if (changes.size !== undefined) {
+          fileOffset(changes.size);
+          if (changes.size > BigInt(Number.MAX_SAFE_INTEGER) || host.maxResponseBytes !== Infinity && changes.size > BigInt(host.maxResponseBytes)) return error("EFBIG");
+          const owned = fh === undefined, token = fh ?? await acquire(node, "readwrite", options), held = handle(ino, token);
+          try {
+            await queued(held, async () => {
+              if (held.access === "read") return error("EBADF");
+              const data = new Uint8Array(Number(changes.size)); data.set(held.data!.subarray(0, data.length));
+              const stat = await put(node.path, data, options, held.etag);
+              held.data = data; update(node, stat); held.etag = node.etag; held.stat = describe(node);
+            });
+          } finally { if (owned) await core.release(ino, token); }
+        }
+        if (changes.atimeNs !== undefined || changes.mtimeNs !== undefined) {
+          const milliseconds = (value: bigint): number => {
+            if (typeof value !== "bigint") return error("EINVAL");
+            const result = Number(value / 1000000n) + Number(value % 1000000n) / 1000000;
+            if (!Number.isFinite(result) || Math.abs(result) > 8.64e15
+              || BigInt(Math.trunc(result)) * 1000000n + BigInt(Math.round(result % 1 * 1000000)) !== value) return error("ENOTSUP");
+            return result;
+          };
+          const stat = node.stat!;
+          await host.setTimestamps(node.path, stat, changes.atimeNs === undefined ? stat.atimeMs : milliseconds(changes.atimeNs),
+            changes.mtimeNs === undefined ? stat.mtimeMs : milliseconds(changes.mtimeNs), options);
+          update(node, await inspect(node.path, options));
+        }
+        return describe(node);
+      },
+      async flush(ino, fh) { handle(ino, fh); },
+      async release(ino, fh) {
+        const held = handle(ino, fh); files.delete(fh);
+        try { held.controller?.abort(); await held.stream?.return(undefined); }
+        finally { held.node.handles--; retire(held.node); }
+      },
+      async readlink(ino) { inode(ino); return error("ENOTSUP"); },
+      async opendir(ino, options = {}) {
+        const node = inode(ino); if (!node.linked) return error("ENOENT");
+        const listing = await host.entries(node.path, "1", options, true, host.maxEntries);
+        if (listing.get(node.path)!.type !== "directory") return error("ENOTDIR");
+        const entries = [...listing].filter(([path]) => path !== node.path).map(([path, stat]) => ({ name: encoder.encode(path.slice(path.lastIndexOf("/") + 1)), type: stat.type, nextOffset: 0n }));
+        entries.sort((left, right) => decoder.decode(left.name) < decoder.decode(right.name) ? -1 : 1);
+        entries.forEach((entry, index) => { entry.nextOffset = BigInt(index + 1); });
+        const dh = {} as FuseDirectoryHandle; directories.set(dh, { node, entries }); node.handles++; return dh;
+      },
+      async readdir(ino, dh, offset, maximum) {
+        const held = directories.get(dh); if (!held || held.node.ino !== ino) return error("EBADF");
+        if (typeof offset !== "bigint" || offset < 0n || offset > BigInt(held.entries.length) || !Number.isSafeInteger(maximum) || maximum < 0) return error("EINVAL");
+        const entries = held.entries.slice(Number(offset), Number(offset) + maximum).map(entry => ({ ...entry, name: new Uint8Array(entry.name) }));
+        return { entries, eof: maximum !== 0 && offset + BigInt(entries.length) >= BigInt(held.entries.length) };
+      },
+      async releasedir(ino, dh) {
+        const held = directories.get(dh); if (!held || held.node.ino !== ino) return error("EBADF");
+        directories.delete(dh); held.node.handles--; retire(held.node);
+      },
+      async create(parent, input, options) {
+        if (options.ownCleanup || options.expected !== undefined) return error("ENOTSUP");
+        mutation(options); const path = child(inode(parent), component(input));
+        if (!["w", "wx", "a", "ax"].includes(options.flag) || options.access !== undefined && !["read", "write", "readwrite"].includes(options.access)) return error("EINVAL");
+        if (options.mode !== undefined) return error("ENOTSUP");
+        const existing = await maybe(path, options), exclusive = options.flag === "wx" || options.flag === "ax";
+        if (existing && exclusive) return error("EEXIST");
+        if (existing?.type === "directory") return error("EISDIR");
+        if (existing && options.flag === "a") {
+          const node = retain(path, existing);
+          try { return { ino: node.ino, attr: describe(node), fh: await acquire(node, options.access ?? "write", options), creation: "opened" }; }
+          catch (cause) { node.references--; retire(node); throw cause; }
+        }
+        const stat = await put(path, new Uint8Array(), options, exclusive || !existing ? null : validator(host.etags.get(existing)));
+        const node = retain(path, stat, true), fh = await acquire(node, options.access ?? "write", options, new Uint8Array());
+        return { ino: node.ino, attr: describe(node), fh, creation: existing ? "truncated" : "created" };
+      },
+      async publish(parent, input, source, options) {
+        mutation(options); const path = child(inode(parent), component(input));
+        if ("remove" in options && options.remove !== undefined) return error("ENOTSUP");
+        if (options.ownCleanup || options.mode !== undefined || options.atimeNs !== undefined || options.mtimeNs !== undefined || options.preserveIdentity || options.backup) return error("ENOTSUP");
+        if (options.maxBytes !== undefined) positive(options.maxBytes, "maxBytes", true, true);
+        const expected = options.expected === null ? null : revisions.get(options.expected);
+        if (options.expected !== null && (!expected || expected.node.path !== path || !expected.node.linked)) return error("EAGAIN");
+        const response = await host.upload(path, source, options, { "Content-Type": "application/octet-stream",
+          ...(expected === null ? { "If-None-Match": "*" } : { "If-Match": expected!.etag }),
+        }, new Uint8Array(), options.maxBytes);
+        const node = retain(path, responseStat(response.size, response.headers), true); return { ino: node.ino, attr: describe(node) };
+      },
+      async mkdir(parent, input, mode, options = {}) {
+        mutation(options); if (options.ownCleanup || options.expected !== undefined || mode !== 0o777 && mode !== 0o755) return error("ENOTSUP");
+        const path = child(inode(parent), component(input)); await host.mutation("MKCOL", path, options, {}, true);
+        const node = retain(path, await inspect(path, options)); return { ino: node.ino, attr: describe(node) };
+      },
+      async unlink(parent, input, options = {}) {
+        mutation(options); if (options.returnReceipt) return error("ENOTSUP");
+        const path = child(inode(parent), component(input)), metadata = await inspect(path, options);
+        if (metadata.type === "directory") return error("EISDIR");
+        const node = retain(path, metadata);
+        try {
+          checkExpected(node, options.expected);
+          await host.mutation("DELETE", path, options, { headers: node.etag ? { "If-Match": node.etag } : {} });
+          node.linked = false; paths.delete(path);
+        } finally { node.references--; retire(node); }
+      },
+      async rmdir(parent, input, options = {}) {
+        mutation(options); if (!host.atomicEmptyDirectory || options.expected !== undefined || options.returnReceipt) return error("ENOTSUP");
+        const path = child(inode(parent), component(input)); await host.atomicRmdir(path, path, options);
+        const node = paths.get(path); if (node) node.linked = false; paths.delete(path);
+      },
+      async rename(parent, input, destination, newInput, options = {}) {
+        mutation(options); if (options.noReplace || host.configuredComparison) return error("ENOTSUP");
+        const from = child(inode(parent), component(input)), to = child(inode(destination), component(newInput));
+        const stat = await inspect(from, options); if (from === to) return;
+        if (stat.type === "directory" && (to.startsWith(`${from}/`) || from.startsWith(`${to}/`))) return error("EINVAL");
+        const existing = await maybe(to, options), collection = stat.type === "directory", url = host.url(to, collection);
+        if (existing && (existing.type === "directory") !== collection) return error(collection ? "ENOTDIR" : "EISDIR");
+        const headers: Record<string, string> = { Destination: url, Overwrite: existing ? "T" : "F", Depth: "infinity" };
+        const etag = validator(host.etags.get(stat)); if (etag) headers["If-Match"] = etag;
+        const move = () => host.mutation("MOVE", from, options, { headers }, collection);
+        if (!existing) await move();
+        else if (host.overwritePolicy === "etag" && existing.type === "file") {
+          headers.If = `<${url}> ([${strongEtag(host.etags.get(existing), to)}])`; await move();
+        } else await host.withDestinationLock(to, existing, options, async token => {
+          const current = await inspect(to, options);
+          if ((current.type === "directory") !== collection) return error(collection ? "ENOTDIR" : "EISDIR");
+          if (collection && (await host.entries(to, "1", options, true, host.maxEntries)).size > 1) return error("ENOTEMPTY");
+          headers.If = `<${url}> (${token})`; await move();
+        });
+        for (const node of nodes.values()) if (node.path === to || node.path.startsWith(`${to}/`)) { node.linked = false; paths.delete(node.path); }
+        for (const node of nodes.values()) if (node.path === from || node.path.startsWith(`${from}/`)) {
+          paths.delete(node.path); node.path = to + node.path.slice(from.length); paths.set(node.path, node);
+        }
+      },
+    };
+    return scopeFuseFileSystem(core, () => {}, new AbortController().signal);
+  }
 
   constructor(options: WebDavFileSystemOptions) {
     if (typeof options.fetch !== "function") throw new FsError("EINVAL", { message: "an explicit fetch transport is required" });
@@ -729,7 +1076,8 @@ export class WebDavFileSystem implements FileSystem {
     }, collection);
   }
 
-  private async mutation(method: string, path: string, options: FsOptions, init: RequestInit = {}, collection = false): Promise<void> {
+  private async mutation(method: string, path: string, options: FsOptions, init: RequestInit = {}, collection = false,
+    received?: (headers: Headers) => void): Promise<void> {
     await this.request(method, path, options, init, async (response, signal) => {
       if (response.status === 207) {
         for (const element of await this.multistatus(response, signal)) {
@@ -750,6 +1098,7 @@ export class WebDavFileSystem implements FileSystem {
         const headers = new Headers(init.headers);
         this.httpError(response.status, method, path, headers.get("If-None-Match") === "*" || headers.get("Overwrite") === "F");
       }
+      received?.(new Headers(response.headers));
     }, collection);
   }
 
@@ -913,15 +1262,25 @@ export class WebDavFileSystem implements FileSystem {
       fail("ENOTSUP", "writeStream", path, "transport does not declare supported request streams");
     }
     const { normalized, headers, prefix } = await this.prepareWrite(path, options);
+    await this.upload(normalized, source, options, headers, prefix);
+  }
+
+  private async upload(path: string, source: ByteSource, options: FsOptions, headers: Record<string, string>,
+    prefix: Uint8Array = new Uint8Array(), maxBytes = this.maxResponseBytes): Promise<{ size: number; headers: Headers }> {
+    if (this.requestStreamSupport === false
+      || (this.requestStreamSupport === "native" && !nativeRequestStreamsSupported(this.base.href))) {
+      fail("ENOTSUP", "writeStream", path, "transport does not declare supported request streams");
+    }
     const deadline = createRequestTimeout(this.timeoutMs);
     const timeout = deadline.signal;
     try {
       const controller = new AbortController();
       const signalScope = composeAbortSignals([timeout, controller.signal, ...(options.signal ? [options.signal] : [])]);
       const signal = signalScope.signal;
-      const limit = this.maxResponseBytes;
+      const limit = Math.min(this.maxResponseBytes, maxBytes);
+      let size = prefix.byteLength;
+      let responseHeaders = new Headers();
       const chunks = (async function* () {
-        let size = prefix.byteLength;
         if (prefix.byteLength) yield prefix;
         for await (const chunk of readBytes(source, signal)) {
           size += chunk.byteLength;
@@ -945,9 +1304,10 @@ export class WebDavFileSystem implements FileSystem {
         }, { highWaterMark: 0 });
         try {
           const request: RequestInit & { duplex: "half" } = { headers, body, duplex: "half" };
-          await this.mutation("PUT", normalized, options, request);
+          await this.mutation("PUT", path, options, request, false, headers => { responseHeaders = headers; });
           if (uploadError !== undefined) throw uploadError;
           if (!finished) fail("EIO", "writeStream", path, "server responded before consuming the upload");
+          return { size, headers: responseHeaders };
         } catch (cause) {
           if (options.signal?.aborted) throw new FsError("ECANCELED", { syscall: "writeStream", path, cause });
           if (timeout.aborted) throw new FsError("ETIMEDOUT", { syscall: "writeStream", path, cause });
@@ -1223,9 +1583,13 @@ export class WebDavFileSystem implements FileSystem {
   async link(_source: string, path: string, _options: FsOptions = {}): Promise<void> { this.unsupported("link", path); }
   async chmod(path: string, _mode: number, _options: FsOptions = {}): Promise<void> { this.unsupported("chmod", path); }
   async utimes(path: string, atimeMs: number, mtimeMs: number, options: FsOptions = {}): Promise<void> {
-    const normalized = normalize(path);
     if (![atimeMs, mtimeMs].every(value => Number.isFinite(value) && Math.abs(value) <= 8.64e15)) fail("EINVAL", "utimes", path);
     const stat = await this.stat(path, options);
+    await this.setTimestamps(normalize(path), stat, atimeMs, mtimeMs, options);
+  }
+
+  private async setTimestamps(path: string, stat: FileStat, atimeMs: number, mtimeMs: number, options: FsOptions): Promise<void> {
+    const normalized = path;
     const etag = strongEtag(this.etags.get(stat), path);
     const metadata = JSON.stringify({ version: 1, etag, type: stat.type, atimeMs, mtimeMs })
       .replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
@@ -1252,7 +1616,7 @@ export class WebDavFileSystem implements FileSystem {
       const code = statusCode(result);
       if (code !== 200) this.httpError(code, "PROPPATCH", path);
     }, stat.type === "directory");
-    const updated = await this.stat(path, options);
+    const updated = (await this.entries(path, "0", options, stat.type === "directory")).get(path)!;
     if (updated.atimeMs !== atimeMs || updated.mtimeMs !== mtimeMs) {
       fail("EAGAIN", "utimes", path, "server did not retain requested timestamps for the current representation");
     }
@@ -1261,3 +1625,4 @@ export class WebDavFileSystem implements FileSystem {
 }
 
 const originalWebDavComparison = /* @__PURE__ */ (() => WebDavFileSystem.prototype.compareEntry)();
+const webDavImplementation = /* @__PURE__ */ Object.getOwnPropertyDescriptors(WebDavFileSystem.prototype);

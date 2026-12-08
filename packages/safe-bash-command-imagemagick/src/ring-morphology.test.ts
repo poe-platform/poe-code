@@ -23,10 +23,10 @@ it.each(cases.flatMap(([kernel, grid]) => ["buffered", "retained", "command"].fl
             "-morphology", method, kernel, "out.png"
         ];
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { write: async () => {} }, stderr: { write: async () => {} },
-        }) : await runConvertCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+        }) : await runConvertCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
         expect(result).toMatchObject({ exitCode: 0 });
         const output = decodeImage(mode !== "buffered" ? await fs.readFile("/out.png") : files.get("out.png")!);
         expect([output.width, output.height]).toEqual([size, size]);

@@ -45,7 +45,7 @@ describe("page exclusions", () => {
     let stderr = "";
     const result = await createPdftkCommand().execute({
       command: "pdftk", args: carrier.args, argumentValues: carrier, cwd: "/", env: {},
-      fs, signal: new AbortController().signal, stdin: (async function* () {})(),
+      fs: fs.fuse!, signal: new AbortController().signal, stdin: (async function* () {})(),
       stdout: { async write() {} },
       stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
     });

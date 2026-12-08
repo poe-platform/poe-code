@@ -24,7 +24,7 @@ for (const mode of ["buffered", "sync", "command"] as const) {
         const argv = ["/a.ppm", operator, geometry, "-endian", "MSB", "-depth", "16", "rgb:/out"];
         const args = createCommandArguments(argv);
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs,
+            command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write() {} }, stderr: { async write() {} }
         }) : mode === "sync" ? runConvertCliSync(argv, files) : await runConvertCli(argv, files);

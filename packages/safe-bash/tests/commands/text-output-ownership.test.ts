@@ -31,7 +31,7 @@ for (const fallback of [false, true]) {
       const retained: Uint8Array[] = [];
       const context: CommandContext = {
         command: scenario.command, args: scenario.args, cwd: "/work", env: {},
-        fs: await fixture(), signal: new AbortController().signal,
+        fs: (await fixture()).fuse!, signal: new AbortController().signal,
         stdin: chunks(scenario.input, 8192),
         stdout: {
           async write(bytes) { retained.push(bytes); },
@@ -57,7 +57,7 @@ for (const args of ["", "-k1,1n"]) {
       const tenants = await Promise.all(["SEC_A", "PUB_B"].map(async tenant => {
         const rows = Array.from({ length: 3600 }, (_, index) => `${3600 - index} ${tenant}_${index}`);
         const fs = await fixture({ "in.txt": rows.join("\n") + "\n" });
-        const shell = new Shell({ fs, cwd: "/work", env: { LC_ALL: "C" } }).use(agentCommands());
+        const shell = new Shell({ fs: fs.fuse!, cwd: "/work", env: { LC_ALL: "C" } }).use(agentCommands());
         context.after(() => shell.dispose());
         const expected = (args ? rows.reverse() : rows.sort()).join("\n") + "\n";
         return { fs, shell, expected };

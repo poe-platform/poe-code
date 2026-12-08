@@ -45,7 +45,7 @@ async function execute(req) {
             const fs = new MemoryFileSystem();
             await fs.writeFile('/input', input);
             await fs.writeFile('/out', new TextEncoder().encode('Retained destination'));
-            const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: req.route === 'model-cli-quota' ? { ...req.limits, maxRetainedBytes: 33554432 } : req.limits, documentLimits }) }));
+            const shell = new Shell({ fs: fs.fuse }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: req.route === 'model-cli-quota' ? { ...req.limits, maxRetainedBytes: 33554432 } : req.limits, documentLimits }) }));
             try {
                 if (req.route.startsWith('model-cli')) {
                     const response = await shell.exec('docx batch /input --ops-json ' + JSON.stringify(JSON.stringify({ version: 1, operations: modelOps })) + ' --output /out --force --json');

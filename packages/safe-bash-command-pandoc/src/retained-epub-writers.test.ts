@@ -35,12 +35,12 @@ it.each(["html5", "latex", "rtf", "odt", "rst", "commonmark", "gfm", "json"].fla
   const options: import("./types.js").ConversionOptions = {from: "epub", to, lossy: true, standalone: mode !== "fragment", ...(mode === "media" && to === "html5" ? {embedResources: true} : {}), ...(["lua", "json-filter"].includes(mode) ? {filters: [{kind: mode === "lua" ? "lua" as const : "json" as const, path: "/identity"}]} : {}), ...(mode === "override" ? {metadata: {lang: {t: "MetaString", c: "de"}, dir: {t: "MetaString", c: "ltr"}}} : {})};
   const expected = await convert([{bytes: archive}], options, {filters, yield: async () => {}}).then(value => ({value}), error => ({error}));
   if (mode === "media" && ["html5", "rtf", "odt"].includes(to)) expect(expected).not.toHaveProperty("error");
-  const fs = new MemoryFileSystem();
+  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!;
   vi.spyOn(fs, "readFile").mockRejectedValue(new Error("Whole-file reads forbidden"));
   const buffered = vi.spyOn(epubXml, "parseEpubXml").mockRejectedValue(new Error("Buffered XML forbidden"));
   const output: number[] = [];
   try {
-    const result = await convertToOutput([{bytes: archive}], options, {filters, limits: {references: 1000000, retainedBytes: 16777216}, workingFiles: {fs, directory: "/", cacheBytes: 16384}, yield: async () => {}, output: {async write(bytes) {await Promise.resolve(); output.push(...bytes);}, async close() {}, async abort() {}}}).then(() => ({}), error => ({error}));
+    const result = await convertToOutput([{bytes: archive}], options, {filters, limits: {references: 1000000, retainedBytes: 16777216}, workingFiles: {fs: nativeFs, directory: "/", cacheBytes: 16384}, yield: async () => {}, output: {async write(bytes) {await Promise.resolve(); output.push(...bytes);}, async close() {}, async abort() {}}}).then(() => ({}), error => ({error}));
     if ("error" in expected) expect(result).toMatchObject({error: {code: expected.error.code, message: expected.error.message}});
     else {expect(result).toEqual({}); expect(new Uint8Array(output)).toEqual(expected.value.kind === "text" ? new TextEncoder().encode(expected.value.text) : expected.value.bytes);}
     expect(buffered).not.toHaveBeenCalled();

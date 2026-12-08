@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createSession } from "./session.js";
-import { createMemoryFileSystem } from "./engine/index.js";
+import { createMemoryFileSystem, createFilesystemClient, decodeWorkerFailure } from "./engine/index.js";
 import { executeInWorker } from "./execution.js";
 import { browserWorkerRuntime } from "./engine/workers.mjs";
 import type { ExecutionMessage } from "./execution-protocol.js";
@@ -29,7 +29,25 @@ afterEach(() => {
 function controlledWorkers() {
   const workers: ControlledWorker[] = [];
   class ControlledWorker extends EventTarget {
-    postMessage = vi.fn();
+    readonly pending = new Map<number, { resolve(value: unknown): void; reject(error: unknown): void }>();
+    postMessage = vi.fn(message => {
+      if (message.kind !== "fs-result") return;
+      const request = this.pending.get(message.identity);
+      this.pending.delete(message.identity);
+      if (message.failed) request?.reject(decodeWorkerFailure(message.error)); else request?.resolve(message.value);
+    });
+    filesystem() {
+      const start = this.postMessage.mock.calls.find(([message]) => message.kind === "start")![0];
+      return createFilesystemClient(start.filesystem, async (method, args, signal, receive) => {
+        signal?.throwIfAborted();
+        const identity = this.pending.size + 1;
+        const value = await new Promise((resolve, reject) => {
+          this.pending.set(identity, { resolve, reject });
+          this.emit({ kind: "fs", identity, method, args });
+        });
+        receive?.(value); return value;
+      });
+    }
     terminate = vi.fn();
     constructor() {
       super();
@@ -52,16 +70,15 @@ describe("dedicated playground execution", () => {
     const held = new Promise<void>(resolve => { release = resolve; });
     const failedClose = vi.fn(async () => { throw new Error("retained cleanup failure"); });
     const heldClose = vi.fn(() => held);
-    vi.spyOn(filesystem, "openResizeFile")
-      .mockResolvedValueOnce({ stat: async () => filesystem.stat("/"), truncate: async () => {}, close: failedClose })
-      .mockResolvedValueOnce({ stat: async () => filesystem.stat("/"), truncate: async () => {}, close: heldClose });
-    const running = executeInWorker(filesystem, "controlled", "/", "help", vi.fn());
+    vi.spyOn(filesystem.fuse!, "release").mockImplementationOnce(failedClose).mockImplementationOnce(heldClose);
+    const running = executeInWorker(filesystem.fuse!, "controlled", "/", "help", vi.fn());
     let settled: Awaited<typeof running> | undefined;
     void running.then(result => { settled = result; });
     const worker = workers[0]!;
     worker.emit({ kind: "ready" });
-    worker.emit({ kind: "fs", identity: 1, method: "handle-open-resize", args: ["/one"] });
-    worker.emit({ kind: "fs", identity: 2, method: "handle-open-resize", args: ["/two"] });
+    const remote = worker.filesystem();
+    await remote.createAnonymous!(remote.root, 0o600);
+    await remote.createAnonymous!(remote.root, 0o600);
     await vi.advanceTimersByTimeAsync(0);
     worker.emit({ kind: "result", result: { stdout: "kept\n", stderr: exitCode ? "primary failure\n" : "", exitCode } });
     await vi.advanceTimersByTimeAsync(0);
@@ -82,11 +99,12 @@ describe("dedicated playground execution", () => {
     vi.useFakeTimers();
     const filesystem = createMemoryFileSystem();
     const close = vi.fn(async () => { throw reason; });
-    vi.spyOn(filesystem, "openResizeFile").mockResolvedValue({ stat: async () => filesystem.stat("/"), truncate: async () => {}, close });
-    const running = executeInWorker(filesystem, "controlled", "/", "help", vi.fn());
+    vi.spyOn(filesystem.fuse!, "release").mockImplementation(close);
+    const running = executeInWorker(filesystem.fuse!, "controlled", "/", "help", vi.fn());
     const worker = workers[0]!;
     worker.emit({ kind: "ready" });
-    worker.emit({ kind: "fs", identity: 1, method: "handle-open-resize", args: ["/one"] });
+    const remote = worker.filesystem();
+    await remote.createAnonymous!(remote.root, 0o600);
     await vi.advanceTimersByTimeAsync(0);
     worker.emit({ kind: "result", result: { stdout: "completed", stderr: "warning", exitCode: 0 } });
     await vi.advanceTimersByTimeAsync(0);
@@ -102,13 +120,14 @@ describe("dedicated playground execution", () => {
     let release!: () => void;
     const held = new Promise<void>(resolve => { release = resolve; });
     const close = vi.fn(async () => { await held; throw false; });
-    vi.spyOn(filesystem, "openResizeFile").mockResolvedValue({ stat: async () => filesystem.stat("/"), truncate: async () => {}, close });
-    const running = executeInWorker(filesystem, "controlled", "/", "help", vi.fn());
+    vi.spyOn(filesystem.fuse!, "release").mockImplementation(close);
+    const running = executeInWorker(filesystem.fuse!, "controlled", "/", "help", vi.fn());
     let settled = false;
     void running.then(() => { settled = true; });
     const worker = workers[0]!;
     worker.emit({ kind: "ready" });
-    worker.emit({ kind: "fs", identity: 1, method: "handle-open-resize", args: ["/one"] });
+    const remote = worker.filesystem();
+    await remote.createAnonymous!(remote.root, 0o600);
     await vi.advanceTimersByTimeAsync(0);
     if (termination === "timeout") await vi.advanceTimersByTimeAsync(5000);
     else {
@@ -132,10 +151,11 @@ describe("dedicated playground execution", () => {
     vi.useFakeTimers();
     const filesystem = createMemoryFileSystem();
     const reason = { toString() { throw new Error("diagnostic conversion"); } };
-    vi.spyOn(filesystem, "openResizeFile").mockResolvedValue({ stat: async () => filesystem.stat("/"), truncate: async () => {}, close: async () => { throw reason; } });
-    const running = executeInWorker(filesystem, "controlled", "/", "help", vi.fn());
+    vi.spyOn(filesystem.fuse!, "release").mockImplementation(async () => { throw reason; });
+    const running = executeInWorker(filesystem.fuse!, "controlled", "/", "help", vi.fn());
     workers[0]!.emit({ kind: "ready" });
-    workers[0]!.emit({ kind: "fs", identity: 1, method: "handle-open-resize", args: ["/one"] });
+    const remote = workers[0]!.filesystem();
+    await remote.createAnonymous!(remote.root, 0o600);
     await vi.advanceTimersByTimeAsync(0);
     workers[0]!.emit({ kind: "result", result: { stdout: "", stderr: "", exitCode: 0 } });
     await vi.advanceTimersByTimeAsync(0);
@@ -147,15 +167,16 @@ describe("dedicated playground execution", () => {
     vi.useFakeTimers();
     const filesystem = createMemoryFileSystem();
     const close = vi.fn(async () => {});
-    vi.spyOn(filesystem, "openResizeFile").mockResolvedValue({ stat: async () => filesystem.stat("/"), truncate: async () => {}, close });
+    vi.spyOn(filesystem.fuse!, "release").mockImplementation(close);
     const auxiliaryClose = vi.fn(() => { throw new Error("auxiliary close failed"); });
     vi.spyOn(browserWorkerRuntime, "create").mockReturnValue({ worker: Object.assign(new EventTarget(), { postMessage: vi.fn() }), close: auxiliaryClose });
-    const running = executeInWorker(filesystem, "controlled", "/", "help", vi.fn());
+    const running = executeInWorker(filesystem.fuse!, "controlled", "/", "help", vi.fn());
     const worker = workers[0]!;
     worker.terminate.mockImplementation(() => { throw new Error("termination failed"); });
     worker.emit({ kind: "ready" });
     worker.emit({ kind: "aux-create", identity: 1, worker: "regex", data: {} });
-    worker.emit({ kind: "fs", identity: 1, method: "handle-open-resize", args: ["/one"] });
+    const remote = worker.filesystem();
+    await remote.createAnonymous!(remote.root, 0o600);
     await vi.advanceTimersByTimeAsync(0);
     worker.emit({ kind: "result", result: { stdout: "", stderr: "", exitCode: 0 } });
     await vi.advanceTimersByTimeAsync(0);
@@ -180,7 +201,7 @@ describe("dedicated playground execution", () => {
   it("terminates a worker that never acknowledges startup", async () => {
     const workers = controlledWorkers();
     vi.useFakeTimers();
-    const result = executeInWorker(createMemoryFileSystem(), "echo blocked", "/", "help", vi.fn());
+    const result = executeInWorker(createMemoryFileSystem().fuse!, "echo blocked", "/", "help", vi.fn());
     await vi.advanceTimersByTimeAsync(5000);
     expect(await result).toMatchObject({ exitCode: 124 });
     expect(workers[0]!.terminate).toHaveBeenCalledTimes(1);
@@ -191,22 +212,23 @@ describe("dedicated playground execution", () => {
     const filesystem = createMemoryFileSystem();
     const state = vi.fn();
     vi.useFakeTimers();
-    const running = executeInWorker(filesystem, "blocked work", "/", "help", state);
+    const running = executeInWorker(filesystem.fuse!, "blocked work", "/", "help", state);
     const worker = workers[0]!;
     worker.emit({ kind: "ready" });
     worker.emit({ kind: "state", cwd: "/saved" });
-    worker.emit({ kind: "fs", identity: 1, method: "writeFile", args: ["/kept", new Uint8Array([7])] });
+    const remote = worker.filesystem();
+    const file = await remote.create!(remote.root, new TextEncoder().encode("kept"), { access: "readwrite" });
+    expect(await remote.write!(file.ino, file.fh, 0n, Uint8Array.of(7))).toBe(1);
     await vi.advanceTimersByTimeAsync(0);
-    expect(worker.postMessage).toHaveBeenCalledWith({ kind: "fs-result", identity: 1, value: undefined });
     await vi.advanceTimersByTimeAsync(5000);
     expect(await running).toMatchObject({ exitCode: 124 });
     expect(state).toHaveBeenLastCalledWith("/saved");
     expect(await filesystem.readFile("/kept")).toEqual(new Uint8Array([7]));
-    worker.emit({ kind: "fs", identity: 2, method: "writeFile", args: ["/late", new Uint8Array([9])] });
+    worker.emit({ kind: "fs", identity: 2, method: "create", args: [remote.root, new TextEncoder().encode("late"), { access: "readwrite" }] });
     worker.emit({ kind: "state", cwd: "/late" });
     await expect(filesystem.stat("/late")).rejects.toMatchObject({ code: "ENOENT" });
     expect(state).toHaveBeenCalledTimes(1);
-    const next = executeInWorker(filesystem, "echo next", "/", "help", state);
+    const next = executeInWorker(filesystem.fuse!, "echo next", "/", "help", state);
     expect(workers).toHaveLength(2);
     workers[1]!.emit({ kind: "ready" });
     workers[1]!.emit({ kind: "result", result: { stdout: "next\n", stderr: "", exitCode: 0 } });
@@ -217,7 +239,7 @@ describe("dedicated playground execution", () => {
 
   it.each(["error", "messageerror"])("fails closed on worker %s", async (event) => {
     const workers = controlledWorkers();
-    const running = executeInWorker(createMemoryFileSystem(), "echo never", "/", "help", vi.fn());
+    const running = executeInWorker(createMemoryFileSystem().fuse!, "echo never", "/", "help", vi.fn());
     workers[0]!.dispatchEvent(Object.assign(new Event(event, { cancelable: true }), { message: "worker crashed" }));
     expect(await running).toMatchObject({ exitCode: 1, stdout: "" });
     expect(workers[0]!.terminate).toHaveBeenCalledTimes(1);
@@ -225,7 +247,7 @@ describe("dedicated playground execution", () => {
 
   it("rejects malformed completion messages instead of returning an invalid result", async () => {
     const workers = controlledWorkers();
-    const running = executeInWorker(createMemoryFileSystem(), "echo never", "/", "help", vi.fn());
+    const running = executeInWorker(createMemoryFileSystem().fuse!, "echo never", "/", "help", vi.fn());
     workers[0]!.emit({ kind: "ready" });
     workers[0]!.dispatchEvent(new MessageEvent("message", { data: { kind: "result" } }));
     expect(await running).toMatchObject({ exitCode: 1, stderr: expect.stringContaining("Invalid worker result") });
@@ -238,7 +260,7 @@ describe("dedicated playground execution", () => {
     const auxiliary = Object.assign(new EventTarget(), { postMessage: vi.fn() });
     vi.spyOn(browserWorkerRuntime, "create").mockReturnValue({ worker: auxiliary, close });
     vi.useFakeTimers();
-    const running = executeInWorker(createMemoryFileSystem(), "grep pattern", "/", "help", vi.fn());
+    const running = executeInWorker(createMemoryFileSystem().fuse!, "grep pattern", "/", "help", vi.fn());
     workers[0]!.emit({ kind: "ready" });
     workers[0]!.emit({ kind: "aux-create", identity: 1, worker: "regex", data: {} });
     workers[0]!.emit({ kind: "aux-message", identity: 1, value: { search: "pattern" } });
@@ -269,14 +291,14 @@ describe("dedicated playground execution", () => {
     const busy = new Promise<void>((resolve) => { started = resolve; });
     const filesystem = createMemoryFileSystem();
     try {
-      const running = executeInWorker(filesystem, "block", "/", "help", started);
+      const running = executeInWorker(filesystem.fuse!, "block", "/", "help", started);
       await Promise.race([busy, running.then(result => { throw new Error(`Worker exited before blocking: ${result.stderr}`); })]);
       await delay(1);
       await vi.advanceTimersByTimeAsync(5000);
       expect(await running).toMatchObject({ exitCode: 124 });
       await fixture.close();
       expect(fixture.workers.size).toBe(0);
-      expect(await executeInWorker(filesystem, "next", "/", "help", vi.fn())).toMatchObject({ stdout: "recovered", exitCode: 0 });
+      expect(await executeInWorker(filesystem.fuse!, "next", "/", "help", vi.fn())).toMatchObject({ stdout: "recovered", exitCode: 0 });
     } finally {
       await fixture.close();
     }

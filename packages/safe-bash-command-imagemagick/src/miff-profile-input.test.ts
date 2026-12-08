@@ -12,11 +12,11 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
         await fs.writeFile("/input.miff", native);
         const identify = ["identify", "-format", "%m|%wx%h|%[profiles]|%[pixel:p{0,0}]", "/input.miff"];
         const result = mode === "sync" ? runMagickCliSync(identify, files)
-            : await runMagickCli(identify, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+            : await runMagickCli(identify, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
         expect(result).toMatchObject({ exitCode: 0, stdout: "MIFF|1x1|exif,xmp|srgba(0,0,0,0)" });
         const convert = ["/input.miff", "/out.png"];
         const converted = mode === "sync" ? runMagickCliSync(convert, files)
-            : await runMagickCli(convert, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+            : await runMagickCli(convert, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
         expect(converted.exitCode).toBe(0);
         const output = mode === "retained" ? await fs.readFile("/out.png") : files.get("/out.png")!;
         expect(decodeImage(output).data).toEqual(new Uint8Array(4));
@@ -33,7 +33,7 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
         await fs.writeFile("/out.png", sentinel);
         const args = ["/input.miff", "/out.png"];
         const result = mode === "sync" ? runMagickCliSync(args, files)
-            : await runMagickCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+            : await runMagickCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
         expect(result.exitCode).toBe(1);
         expect(result.stderr).toContain("Truncated MIFF profile");
         expect(mode === "retained" ? await fs.readFile("/out.png") : files.get("/out.png")).toEqual(sentinel);

@@ -36,9 +36,9 @@ for (const mode of ["command", "buffered", "retained", "sync"] as const) {
                 stdin: (async function* () {})(),
                 stdout: { async write(bytes: Uint8Array) { stdout += new TextDecoder().decode(bytes); } },
                 stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } },
-                registerCleanup() {}, fs: filesystem,
+                registerCleanup() {}, fs: filesystem.fuse!,
             } as unknown as CommandContext) : mode === "sync" ? runConvertCliSync(argv, files)
-                : await runConvertCli(argv, mode === "retained" ? { filesystem, cwd: "/" } : files);
+                : await runConvertCli(argv, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
             expect(result.exitCode).toBe(0);
             expect("stdout" in result ? result.stdout : stdout).toBe("");
             expect("stderr" in result ? result.stderr : stderr).toBe("");

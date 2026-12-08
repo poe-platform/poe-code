@@ -1,4 +1,4 @@
-import { readFileStream } from "safe-bash-contracts/filesystem";
+import { readFuseFileStream, statFusePath } from "safe-bash-contracts/filesystem";
 import { isAbsolutePath, validatePath } from "@poe-code/safe-fs/core";
 import {
   CommandArgumentIdentityError,
@@ -214,7 +214,7 @@ async function* sources(context: CommandContext, operands: readonly string[], ma
         source = context.stdin;
       } else {
         const path = pathOf(context, operand);
-        source = readFileStream(context.fs, path, { signal: context.signal, chunkSize: blockSize });
+        source = readFuseFileStream(context.fs, path, { signal: context.signal, chunkSize: blockSize });
       }
       let slicesSinceYield = 0;
       for await (const chunk of budget.read(source, context.signal)) {
@@ -729,7 +729,7 @@ export function createOdCommand(optionsOrMaxBytes?: number | OdCommandOptions): 
     }
     const count = validatedOption(parsed, "N", text => numeric(text, true), Infinity);
     if (count === 0 && skip === 0 && parsed.operands[0] && parsed.operands[0] !== "-") {
-      await context.fs.stat(pathOf(context, parsed.operands[0]), { signal: context.signal });
+      await statFusePath(context.fs, pathOf(context, parsed.operands[0]), { signal: context.signal });
     }
     const charsPerByte = selected.reduce((width, format) => Math.max(width, (fieldWidth(format) + 1) / format.size), 0);
     const minimumStringLength = validatedOption(

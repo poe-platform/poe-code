@@ -27,7 +27,7 @@ it.each(cases)(`expands gravity: $name (${mode})`, async ({ options, output, hex
         const chunks: Uint8Array[] = [];
         const result = await createMagickCommand().execute({
             command: "magick", args: argumentValues.args, argumentValues,
-            fs: filesystem, cwd: "/", env: {}, signal: new AbortController().signal,
+            fs: filesystem.fuse!, cwd: "/", env: {}, signal: new AbortController().signal,
             stdin: (async function* () {})(),
             stdout: { async write(bytes) { chunks.push(bytes); } },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
@@ -36,7 +36,7 @@ it.each(cases)(`expands gravity: $name (${mode})`, async ({ options, output, hex
         stdout = Buffer.concat(chunks);
     } else {
         const result = mode === "sync" ? runMagickCliSync(argv, new Map())
-            : await runMagickCli(argv, mode === "retained" ? { filesystem, cwd: "/" } : new Map());
+            : await runMagickCli(argv, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : new Map());
         exitCode = result.exitCode;
         stderr = result.stderr;
         stdout = result.stdoutBytes ?? new TextEncoder().encode(result.stdout);

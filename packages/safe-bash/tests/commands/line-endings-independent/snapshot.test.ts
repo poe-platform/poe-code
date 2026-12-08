@@ -10,13 +10,14 @@ function fixture() {
   const caller = new AbortController(), cleanups: InvocationCleanup[] = [];
   const chunks: Uint8Array[] = [];
   let pulls = 0;
+  const memory = new MemoryFileSystem();
   const context: CommandContext = {
-    command: 'dos2unix', args: [], cwd: '/', env: { LC_ALL: 'C' }, fs: new MemoryFileSystem(), signal: caller.signal,
+    command: 'dos2unix', args: [], cwd: '/', env: { LC_ALL: 'C' }, fs: memory.fuse!, signal: caller.signal,
     stdin: { async *[Symbol.asyncIterator]() { pulls++; yield Uint8Array.of(65, 13, 10); } },
     stdout: { async write(bytes) { chunks.push(Uint8Array.from(bytes)); } }, stderr: { async write() {} },
     registerCleanup(cleanup) { assert.equal(this, context); cleanups.push(cleanup); },
   };
-  return { context, caller, chunks, get pulls() { return pulls; }, close() {
+  return { context, memory, caller, chunks, get pulls() { return pulls; }, close() {
     assert.equal(cleanups.length, 1); return Promise.resolve(cleanups[0]!());
   }, async run(options: LineEndingCommandsOptions = {}) {
     try { return await createDos2unixCommand(options).execute(context); }
@@ -27,12 +28,12 @@ function fixture() {
 test('one argument snapshot prevents a later operand bypassing the count cap', async () => {
   const setup = fixture();
   let reads = 0;
-  await setup.context.fs.writeFile('/extra', Uint8Array.of(66, 13, 10));
+  await setup.memory.writeFile('/extra', Uint8Array.of(66, 13, 10));
   Object.defineProperty(setup.context, 'args', { get() { return ++reads === 1 ? ['-q'] : ['-q', '/extra']; } });
   assert.equal((await setup.run({ limits: { maxArguments: 1, maxArgumentBytes: 64 } })).exitCode, 0);
   assert.equal(reads, 1);
   assert.deepEqual(Buffer.concat(setup.chunks), Buffer.from('A\n'));
-  assert.deepEqual(await setup.context.fs.readFile('/extra'), Uint8Array.of(66, 13, 10));
+  assert.deepEqual(await setup.memory.readFile('/extra'), Uint8Array.of(66, 13, 10));
 });
 
 test('an owned argument carrier remains bound to the captured array identity', async () => {
@@ -101,6 +102,8 @@ for (const reason of [false, 0, '', null]) {
   }
 }
 
+
+
 for (const reason of [false, 0, '', null, 'registered-close']) {
   for (const done of [false, true]) {
     test(`done getter ${done} ${JSON.stringify(reason)} blocks value admission and retains iterator cleanup`, async () => {
@@ -124,43 +127,11 @@ for (const reason of [false, 0, '', null, 'registered-close']) {
   }
 }
 
-for (const reason of [false, 0, '', null, 'registered-close']) {
-  test(`fallback size getter ${JSON.stringify(reason)} blocks readFile getter`, async () => {
-    const setup = fixture();
-    const memory = setup.context.fs;
-    await memory.writeFile('/input', Uint8Array.of(65, 13, 10));
-    let reads = 0, closure: Promise<void> | undefined;
-    const view = new Proxy(memory, { get(target, key) {
-      if (key === 'capabilitiesFor' || key === 'readStream') return undefined;
-      if (key === 'capabilities') return { ...target.capabilities, streamingRead: false };
-      if (key === 'readFile') { reads++; return target.readFile.bind(target); }
-      if (key === 'lstat') return async (...args: Parameters<typeof memory.lstat>) => {
-        const stat = await memory.lstat(...args);
-        if (args[0] !== '/input') return stat;
-        return { ...stat, get size() {
-          if (reason === 'registered-close') closure = setup.close();
-          else setup.caller.abort(reason);
-          return stat.size;
-        } };
-      };
-      const value: unknown = Reflect.get(target, key, target);
-      return typeof value === 'function' ? value.bind(target) : value;
-    } });
-    Object.assign(setup.context, { args: ['-q', '-n', '/input', '/output'], fs: view });
-    try {
-      await assert.rejects(setup.run(), error => reason === 'registered-close' ? error instanceof Error : Object.is(error, reason));
-      assert.equal(reads, 0);
-      assert.deepEqual(await memory.readFile('/input'), Uint8Array.of(65, 13, 10));
-      assert.deepEqual((await memory.readdir('/')).map(entry => entry.name), ['input']);
-    } finally { await closure; }
-  });
-}
-
 for (const command of [createDos2unixCommand, createUnix2dosCommand]) {
   test(`actual Shell CPU checkpoint during ${command().name} stops before next input pull`, async context => {
     let now = 0, pulls = 0, closed = false;
     context.mock.method(performance, 'now', () => now);
-    const shell = new Shell({ fs: new MemoryFileSystem() }).use(lineEndingCommands());
+    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(lineEndingCommands());
     const stdin = { async *[Symbol.asyncIterator]() {
       try { now = 10; yield new Uint8Array(10000).fill(65); pulls++; yield Uint8Array.of(66); }
       finally { closed = true; }

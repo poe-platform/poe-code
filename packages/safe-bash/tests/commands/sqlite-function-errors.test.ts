@@ -7,7 +7,7 @@ import { agentCommands } from "../../src/plugins/index.js";
 test("sqlite3 invalid functions report errors and set the shell status", async () => {
   const fs = createMemoryFileSystem();
   await fs.mkdir("/work");
-  const shell = new Shell({ fs, cwd: "/work" }).use(agentCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
   try {
     const result = await shell.exec(`sqlite3 :memory: "select nofunc(1);"; echo "rc=$?";
       sqlite3 :memory: "select max();"; echo "rc=$?";

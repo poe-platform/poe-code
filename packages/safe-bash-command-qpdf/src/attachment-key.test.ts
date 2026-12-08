@@ -28,7 +28,7 @@ for (const route of ["sync", "async", "command"]) for (const encrypted of [false
       let result;
       if (route === "command") {
         const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
-        const execution = await createQpdfCommand().execute({ command: "qpdf", args, cwd: "/", env: { TMPDIR: "/scratch" }, fs,
+        const execution = await createQpdfCommand().execute({ command: "qpdf", args, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs.fuse!,
           signal: new AbortController().signal, stdin: (async function* () {})(),
           stdout: { async write(bytes) { stdout.push(bytes.slice()); } }, stderr: { async write(bytes) { stderr.push(bytes.slice()); } } });
         result = { exitCode: execution.exitCode, stdout: "", stdoutBytes: Buffer.concat(stdout), stderr: Buffer.concat(stderr).toString() };

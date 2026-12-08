@@ -53,7 +53,7 @@ test("ZIP decoding obeys the decoded byte budget, including test mode", async ()
     let error = "";
     const result = await createGzipCommand({ maxDecodedBytes: payload.length - 1 }).execute({
       command: "gzip", args, stdin: chunks(zip()), cwd: "/", env: {},
-      fs: createMemoryFileSystem(), signal: new AbortController().signal,
+      fs: createMemoryFileSystem().fuse!, signal: new AbortController().signal,
       stdout: { async write(bytes) { written += bytes.length; } },
       stderr: { async write(bytes) { error += new TextDecoder().decode(bytes); } },
     });

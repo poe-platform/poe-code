@@ -11,7 +11,7 @@ import { createXzCommands } from '@poe-platform/safe-bash/commands/xz';
 
 const commands = new CommandRegistry();
 for (const command of createXzCommands()) commands.register(command);
-const shell = new Shell({ fs: createMemoryFileSystem(), commands });
+const shell = new Shell({ fs: createMemoryFileSystem().fuse!, commands });
 try {
   const result = await shell.exec('xz -c | xzcat', { stdin: 'hello' });
   console.log(result.stdout);

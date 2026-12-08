@@ -25,10 +25,10 @@ it.each([
     for (const [name, bytes] of files) await fs.writeFile(`/${name}`, bytes);
     const args = createCommandArguments([input, ...operations, "PNG64:out"]);
     const result = mode === "command" ? await createMagickCommand().execute({ command: "magick", args: args.args,
-        argumentValues: args, cwd: "/", env: {}, fs, signal: new AbortController().signal,
+        argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal,
         stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write() {} } })
         : mode === "sync" ? runConvertCliSync(args.args, files)
-        : await runConvertCli(args.args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+        : await runConvertCli(args.args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
     expect(result.exitCode, JSON.stringify(result)).toBe(0);
     const output = decodeImage(mode === "retained" || mode === "command" ? await fs.readFile("/out") : files.get("out")!);
     expect(Array.from(output.data16 ?? [])).toEqual(expected);

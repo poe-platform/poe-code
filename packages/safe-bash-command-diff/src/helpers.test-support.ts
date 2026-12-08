@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { mock } from "node:test";
 import { Pattern } from "safe-bash-regex-engine/text/regex";
 import { dirname } from "node:path";
-import { toByteSource, type ByteSink, type ByteSource, type FileSystem } from "safe-bash-contracts";
+import { toByteSource, type ByteSink, type ByteSource, type FuseFileSystem } from "safe-bash-contracts";
 import { MemoryFileSystem } from "@poe-code/safe-fs";
 import { createDiffCommand, type DiffPatchOptions } from "./index.js";
 
@@ -31,7 +31,7 @@ export async function filesystem(files: Files = {}): Promise<MemoryFileSystem> {
 
 interface RunOptions {
   readonly buffered?: boolean;
-  readonly fs?: FileSystem;
+  readonly fs?: FuseFileSystem;
   readonly files?: Files;
   readonly input?: string | Uint8Array | ByteSource;
   readonly options?: DiffPatchOptions;
@@ -40,7 +40,7 @@ interface RunOptions {
 }
 
 export async function run(tool: "diff", args: readonly string[], options: RunOptions = {}) {
-  const fs = options.fs ?? await filesystem(options.files);
+  const fs = options.fs ?? (await filesystem(options.files)).fuse!;
   const stdout: Uint8Array[] = [];
   const stderr: Uint8Array[] = [];
   const command = (options.buffered ? createBufferedDiffCommand : createDiffCommand)(options.options);

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { Shell } from "../../src/shell/index.js";
 import { collectBytes } from "../../src/contracts/index.js";
-import type { FileStat } from "../../src/contracts/index.js";
+import type { FileStat } from "@poe-code/safe-fs/runtime-core";
 import { readZipArchive, decodeZipEntry } from "../../src/commands/archive/zip-format.js";
 import { settings } from "../../src/commands/archive/internal.js";
 import { createZipCommand } from "../../src/commands/archive/zip.js";

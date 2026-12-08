@@ -30,9 +30,9 @@ it("keeps page and successive appearance font and graphics-state names independe
   ]);
   expect(display.paths.map(path => path.fillAlpha)).toEqual([1, 0.25, 0.5, 1]);
   const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/input", doc.save());
-  const source = await PdfFileSource.open(fs, "/input");
-  const storage = { fs, directory: "/scratch" };
-  const backing = new PagedStorage({ fs, cwd: "/scratch", env: {}, signal: new AbortController().signal }, 2);
+  const source = await PdfFileSource.open(fs.fuse!, "/input");
+  const storage = { fs: fs.fuse!, directory: "/scratch" };
+  const backing = new PagedStorage({ fs: fs.fuse!, cwd: "/scratch", env: {}, signal: new AbortController().signal }, 2);
   const retained = await PdfRetainedDocument.open(source, storage, {
     valueArrays: { dictionaryStorage: backing, storedDictionaryKeys: ["Font", "ExtGState"], arrayStorage: backing, storedArrayKeys: ["Annots"] },
   });

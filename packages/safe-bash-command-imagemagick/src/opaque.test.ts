@@ -25,7 +25,7 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
             const args = ["-size", "1x1", "xc:#80402080", ...(fuzz === undefined ? [] : ["-fuzz", fuzz]), "-fill", "blue", operator, target, "out.png"];
             const result = mode === "sync"
                 ? runConvertCliSync(args, files)
-                : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+                : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
             expect(result).toMatchObject({ exitCode: 0 });
             const output = mode === "retained" ? await filesystem.readFile("/out.png") : files.get("out.png")!;
             expect([...decodeImage(output).data]).toEqual((operator === "-opaque" ? matched : !matched) ? [0, 0, 255, 255] : [128, 64, 32, 128]);
@@ -49,7 +49,7 @@ it.each([
     await fs.writeFile("/in.png", source);
     const args = ["/in.png", "-fill", fill, operator, operator === "-opaque" ? "white" : "black", "/out.png"];
     const result = mode === "sync" ? runConvertCliSync(args, files) : mode === "buffered" ? await runConvertCli(args, files) : await createConvertCommand().execute({
-        command: "convert", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+        command: "convert", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { write: async () => {} }, stderr: { write: async () => {} },
     });

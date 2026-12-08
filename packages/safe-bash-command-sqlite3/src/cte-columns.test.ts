@@ -25,7 +25,7 @@ for (const [sql, message] of cases) {
     let stdout = "", stderr = "";
     const result = await createSqlite3Command({ limits: { maxRows: 200 } }).execute({
       command: "sqlite3", ...createCommandArguments([":memory:", sql!]),
-      fs: createMemoryFileSystem(), cwd: "/", env: {}, signal: new AbortController().signal,
+      fs: createMemoryFileSystem().fuse!, cwd: "/", env: {}, signal: new AbortController().signal,
       stdin: { async *[Symbol.asyncIterator]() {} },
       stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
       stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }

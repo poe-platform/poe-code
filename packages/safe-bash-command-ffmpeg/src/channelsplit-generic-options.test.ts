@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -13,19 +14,15 @@ for (const graph of [false, true]) {
       const volume = Volume.fromJSON({ "/in.raw": input });
       const filter = `channelsplit=stereo:FL${option ? `:${option}` : ""}`;
       let stderr = "";
-      const result = await createFfmpegCommand().execute({
+      const result = await executeWithVolume(createFfmpegCommand(), {
         args: ["-v", "error", "-f", "s16le", "-ar", "8000", "-ac", "2", "-channel_layout", "stereo", "-i", "/in.raw",
           ...(graph ? ["-filter_complex", `[0:a]${filter}[out]`, "-map", "[out]"] : ["-af", filter]),
           "-c:a", "pcm_s16le", "-f", "s16le", "/out.raw"],
         cwd: "/", env: {}, signal: new AbortController().signal,
-        fs: {
-          async readFile(path: string) { return volume.readFileSync(path); },
-          async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-          async stat(path: string) { return volume.statSync(path); }
-        },
+
         stdin: (async function* () {})(), stdout: { async write() {} },
         stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-      } as never);
+      } as never, volume);
       if (["threads=-1", "extra_hw_frames=-2", "threads=2147483648", "thread_type=4294967296",
         "thread_type=0.5", "thread_type=bogus"].includes(option)) {
         assert.notEqual(result.exitCode, 0);

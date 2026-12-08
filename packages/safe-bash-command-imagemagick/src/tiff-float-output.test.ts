@@ -12,7 +12,7 @@ for (const mode of ["sync", "buffered", "retained"] as const) {
             const files = new Map([["/in.png", input]]), filesystem = new MemoryFileSystem();
             await filesystem.writeFile("/in.png", input);
             const args = ["/in.png", "-define", "quantum:format=floating-point", "-depth", String(depth), "-define", `tiff:endian=${endian}`, "-write", "/copy.tif", "/out.tif"];
-            const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+            const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
             expect(result).toMatchObject({ exitCode: 0, stderr: "" });
             for (const path of ["/copy.tif", "/out.tif"]) {
                 const bytes = mode === "retained" ? await filesystem.readFile(path) : files.get(path)!;
@@ -48,7 +48,7 @@ for (const depth of [16, 32]) {
             await filesystem.writeFile("/in.png", input);
             const args = ["/in.png", "/in.png", "-define", "quantum:format=floating-point", "-depth", String(depth), "-define", "tiff:tile-geometry=16x16", "-interlace", planar ? "plane" : "none", "-compress", compression, "/out.tif"];
             expect(runConvertCliSync(args, files)).toMatchObject({ exitCode: 0, stderr: "" });
-            expect(await runConvertCli(args, { filesystem, cwd: "/" })).toMatchObject({ exitCode: 0, stderr: "" });
+            expect(await runConvertCli(args, { filesystem:filesystem.fuse!, cwd: "/" })).toMatchObject({ exitCode: 0, stderr: "" });
             const bytes = await filesystem.readFile("/out.tif");
             expect(bytes).toEqual(files.get("/out.tif"));
             for (const page of [0, 1]) expect(decodeImage(bytes, { page }).data).toEqual(pixels);
@@ -60,7 +60,7 @@ it.each(["sync", "buffered", "retained"] as const)("resets float output after a 
     const files = new Map([["/in.png", input]]), filesystem = new MemoryFileSystem();
     await filesystem.writeFile("/in.png", input);
     const args = ["/in.png", "-define", "quantum:format=floating-point", "-depth", "32", "-write", "/float.tif", "+define", "quantum:format", "-depth", "8", "/out.tif"];
-    expect(mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files)).toMatchObject({ exitCode: 0, stderr: "" });
+    expect(mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files)).toMatchObject({ exitCode: 0, stderr: "" });
     const reference = new Map([["/in.png", input]]);
     expect(runConvertCliSync(["/in.png", "-depth", "8", "/out.tif"], reference).exitCode).toBe(0);
     const bytes = mode === "retained" ? await filesystem.readFile("/out.tif") : files.get("/out.tif")!;

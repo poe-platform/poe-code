@@ -19,7 +19,7 @@ it.each([
     const args = ["/pic.ppm", ...before, "-unsharp", "0x1", ...after, "-depth", "8", "rgb:/out.rgb"];
     const argumentValues = createCommandArguments(args);
     const result = mode === "sync" ? runConvertCliSync(args, files) : await createMagickCommand().execute({
-        command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs,
+        command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write() {} }, stderr: { async write() {} }, registerCleanup() {}
     } as unknown as CommandContext);

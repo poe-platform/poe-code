@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { it } from "node:test";
@@ -21,18 +22,16 @@ for (const complex of [false, true]) {
       const stdout: Uint8Array[] = [];
       let stderr = "";
       const chain = `asetnsamples=n=16:p=0,volumedetect,aresample=${rate}`;
-      const result = await createFfmpegCommand().execute({
+      const result = await executeWithVolume(createFfmpegCommand(), {
         args: ["-hide_banner", "-nostats", "-v", "info", "-f", "s16le", "-ar", "8000", "-ac", "2", "-i", "/in.raw",
           ...(complex ? ["-filter_complex", `[0:a]${chain}[out]`, "-map", "[out]"] : ["-af", chain]),
           ...(frames === null ? [] : ["-frames:a", String(frames)]), "-f", "s16le", "pipe:1"],
         cwd: "/", env: {}, signal: new AbortController().signal,
-        fs: { async readFile(path: string) { return fs.readFileSync(path); },
-          async writeFile(path: string, data: Uint8Array) { fs.writeFileSync(path, data); },
-          async stat(path: string) { return fs.statSync(path); } },
+
         stdin: (async function* () {})(),
         stdout: { async write(data: Uint8Array) { stdout.push(data.slice()); } },
         stderr: { async write(data: Uint8Array) { stderr += new TextDecoder().decode(data); } }
-      } as never);
+      } as never, fs);
       assert.equal(result.exitCode, 0, stderr);
       const pcm = Buffer.concat(stdout);
       assert.equal(pcm.length, bytes);

@@ -14,11 +14,11 @@ for (const fixture of fixtures) for (const mode of ["buffered", "retained", "syn
         await filesystem.writeFile("/input.png", input);
         const run = async (args: string[]) => {
             if (mode !== "public") return mode === "sync" ? runMagickCliSync(args, files)
-                : runMagickCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+                : runMagickCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
             const argumentValues = createCommandArguments(args);
             let stdout = "", stderr = "";
             const result = await createMagickCommand().execute({
-                command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem,
+                command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem.fuse!,
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write(chunk) { stdout += new TextDecoder().decode(chunk); } },
                 stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }
@@ -50,12 +50,12 @@ for (const fixture of [
         let stderr = "";
         const argumentValues = createCommandArguments(args);
         const result = mode === "public" ? await createMagickCommand().execute({
-            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem,
+            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem.fuse!,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write() {} },
             stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }
         }) : mode === "sync" ? runMagickCliSync(args, files)
-            : await runMagickCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+            : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result.exitCode, stderr).toBe(0);
         const output = mode === "retained" || mode === "public" ? await filesystem.readFile("/output") : files.get("/output")!;
         expect(output.length).toBe(fixture.size);
@@ -80,12 +80,12 @@ for (const mode of ["buffered", "retained", "sync", "public"] as const) {
         const argumentValues = createCommandArguments(args);
         let stdout = "", stderr = "";
         const result = mode === "public" ? { ...await createMagickCommand().execute({
-            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem,
+            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem.fuse!,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write(chunk) { stdout += new TextDecoder().decode(chunk); } },
             stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }
         }), stdout, stderr } : mode === "sync" ? runMagickCliSync(args, files)
-            : await runMagickCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+            : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result.exitCode, result.stderr).toBe(0);
         expect(result.stdout).toBe("");
         expect(result.stderr).toBe("");

@@ -50,7 +50,7 @@ async function fixture(strict: boolean, kind: "docx" | "dotx", owner: "root" | "
   let shell: Shell | undefined;
   return {parts, input, memory, sink, fs, get shell() {
     if (!shell) {
-      shell = new Shell({fs}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: textContext.limits})}));
+      shell = new Shell({fs: fs.fuse!}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: textContext.limits})}));
       shells.add(shell);
     }
     return shell;

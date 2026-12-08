@@ -16,7 +16,7 @@ for (const retained of [false, true]) {
   async function decode(bytes: Uint8Array, limitInputPixels?: number) {
     if (!retained) return decodeImage(bytes, { limitInputPixels });
     const signal = new AbortController().signal;
-    const storage = new PagedStorage({ fs: new MemoryFileSystem(), cwd: "/", env: {}, signal });
+    const storage = new PagedStorage({ fs: new MemoryFileSystem().fuse!, cwd: "/", env: {}, signal });
     const source = { size: bytes.length, async read(position: number, length: number) { return bytes.slice(position, position + length); } };
     try {
       expect(await readImageMetadataFromSource(source, signal)).toEqual(readImageMetadata(bytes));

@@ -19,12 +19,12 @@ for (const [extension, fixture] of Object.entries(fixtures)) {
         const args = ["/input", ...operation, ...(write ? ["-write", outputPath, "null:"] : [outputPath])];
         if (mode === "command") {
           expect(await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { write: async () => {} }, stderr: { write: async () => {} }
           })).toMatchObject({ exitCode: 0 });
         } else {
-          expect(await (mode === "sync" ? runConvertCliSync(args, files) : runConvertCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files)))
+          expect(await (mode === "sync" ? runConvertCliSync(args, files) : runConvertCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files)))
             .toEqual({ exitCode: 0, stdout: "", stderr: "" });
         }
         const output = mode === "buffered" || mode === "sync" ? files.get(outputPath)! : await fs.readFile(outputPath);

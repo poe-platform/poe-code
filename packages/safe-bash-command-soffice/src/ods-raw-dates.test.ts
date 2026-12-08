@@ -21,7 +21,7 @@ for (const target of ["pdf", "standard", "shown"]) {
     const result = await runSofficeCli(args, files);
     assert.equal(result.exitCode, 0, result.stderr);
     const command = await createSofficeCommand().execute({
-      command: "soffice", cwd: "/", env: {}, fs: filesystem, ...createCommandArguments(args),
+      command: "soffice", cwd: "/", env: {}, fs:filesystem.fuse!, ...createCommandArguments(args),
       signal: new AbortController().signal, stdin: toByteSource(""),
       stdout: { async write() {} }, stderr: { async write() {} }
     });

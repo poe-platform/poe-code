@@ -24,12 +24,12 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
                     "-write", "PNG64:/out.png", "-format", "%r|%k", "info:"];
                 let stdout = "", stderr = "";
                 const result = mode === "command" ? await createMagickCommand().execute({
-                    command: "magick", args: createCommandArguments(argv).args, cwd: "/", env: {}, fs,
+                    command: "magick", args: createCommandArguments(argv).args, cwd: "/", env: {}, fs:fs.fuse!,
                     signal: new AbortController().signal, stdin: (async function* () {})(),
                     stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
                     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
                 }) : mode === "sync" ? runConvertCliSync(argv, files)
-                    : await runConvertCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+                    : await runConvertCli(argv, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
                 expect(result.exitCode, "stderr" in result && typeof result.stderr === "string" ? result.stderr : stderr).toBe(0);
                 const output = decodeImage(mode === "command" || mode === "retained" ? await fs.readFile("/out.png") : files.get("/out.png")!);
                 const shift = shifts.reduce((sum, value) => sum + value, 0);

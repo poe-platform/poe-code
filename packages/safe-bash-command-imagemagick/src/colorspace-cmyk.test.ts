@@ -11,7 +11,7 @@ for (const retained of [false, true]) {
         const original = new Uint8Array([1, 2, 3]);
         const files = new Map<string, Uint8Array>([["out.tiff", original]]);
         await fs.writeFile("/out.tiff", original);
-        const result = await runConvertCli(["-size", "2x1", "xc:red", "-colorspace", space, "-compress", "JPEG", "out.tiff"], retained ? { filesystem: fs, cwd: "/" } : files);
+        const result = await runConvertCli(["-size", "2x1", "xc:red", "-colorspace", space, "-compress", "JPEG", "out.tiff"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files);
         expect(result.exitCode).toBe(1);
         expect(result.stderr).toContain("CMYK TIFF does not support JPEG compression");
         expect(result.stdout).toBe("");
@@ -31,7 +31,7 @@ it.skipIf(!nativeAvailable)("writes the native CMYK TIFF workflow with separated
     for (const retained of [false, true]) {
         const fs = new MemoryFileSystem();
         const files = new Map<string, Uint8Array>();
-        const result = await runConvertCli(["png:-", "-colorspace", "CMYK", "tiff:-"], retained ? { filesystem: fs, cwd: "/" } : files, input.stdout);
+        const result = await runConvertCli(["png:-", "-colorspace", "CMYK", "tiff:-"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files, input.stdout);
         expect(result.exitCode, result.stderr).toBe(0);
         const decoded = spawnSync("magick", ["tiff:-", "-depth", "8", "cmyk:-"], { input: result.stdoutBytes! });
         expect(decoded.status, decoded.stderr.toString()).toBe(0);
@@ -43,7 +43,7 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
     it(`inspects working CMYK pixels and connected components, ${mode}`, async () => {
         const files = new Map<string, Uint8Array>();
         const fs = new MemoryFileSystem();
-        const run = (args: string[]) => mode === "sync" ? runConvertCliSync(args, files) : runConvertCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+        const run = (args: string[]) => mode === "sync" ? runConvertCliSync(args, files) : runConvertCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
         // Drawing activates alpha; explicitly disable it for these four-channel CMYK checks.
         const input = ["-size", "3x2", "xc:red", "-fill", "blue", "-draw", "point 0,0", "-alpha", "off", "-colorspace", "CMYK"];
         const pixels = await run([...input, "-format", "%[colorspace] %[pixel:p{0,0}] %[pixel:p{1,0}]", "info:"]);
@@ -68,7 +68,7 @@ for (const retained of [false, true]) {
         const { data } = encodeImage({ width: 2, height: 1, data: pixels, format: "png", space: "srgb", channels: 4, depth: "uchar", density: 72, hasAlpha: true }, { format: "png" });
         const files = new Map([["/in.png", data]]), fs = new MemoryFileSystem();
         await fs.writeFile("/in.png", data);
-        const input = retained ? { filesystem: fs, cwd: "/" } : files;
+        const input = retained ? { filesystem: fs.fuse!, cwd: "/" } : files;
         const result = await runConvertCli(["/in.png", "-colorspace", "CMYK", "-write", "/out.png", "-format", "%[channels] %[pixel:p{0,0}] %[pixel:p{1,0}] %[fx:k] %[fx:p{1,0}.k]", "info:"], input);
         expect(result.exitCode, result.stderr).toBe(0);
         expect(result.stdout.trim()).toBe("cmyka 5.0 cmyka(170,85,0,159,0.501961) cmyka(0,0,0,255,1) 0.623529 1");
@@ -86,7 +86,7 @@ it("converts PNG pixels through the public magick command on a fresh filesystem"
     const args = ["b.png", "-colorspace", "CMYK", "-format", "%[colorspace] %[pixel:p{0,0}] %[pixel:p{1,0}]", "info:"];
     let stdout = "", stderr = "";
     const result = await createMagickCommand().execute({
-        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { write: async chunk => { stdout += typeof chunk === "string" ? chunk : new TextDecoder().decode(chunk); } },
         stderr: { write: async chunk => { stderr += typeof chunk === "string" ? chunk : new TextDecoder().decode(chunk); } },

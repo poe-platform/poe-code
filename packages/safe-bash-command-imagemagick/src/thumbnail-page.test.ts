@@ -17,7 +17,7 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
             const files = new Map([["/input.png", input]]), filesystem = new MemoryFileSystem();
             await filesystem.writeFile("/input.png", input);
             const run = (args: string[]) => mode === "sync" ? runMagickCliSync(args, files)
-                : runMagickCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+                : runMagickCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
             const setup = await run(["/input.png", ...(page === "plain" ? [] : ["-repage", page === "reset" ? "12x9+3+2" : page]), "/part.png"]);
             expect(setup.exitCode, setup.stderr).toBe(0);
             const result = await run(["/part.png", ...(page === "reset" ? ["+repage"] : []), "-thumbnail", geometry, "PNG24:/output.png"]);

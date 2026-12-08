@@ -39,7 +39,7 @@ for (const route of ["command", "async"] as const) for (const format of ["html",
     const args = ["--headless", "--convert-to", format, "--outdir", "/out", "/input.xls"];
     let stderr = "", stdout = "";
     const result = route === "async" ? await runSofficeCli(args, files) : await createSofficeCommand().execute({
-      command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args), signal: context.signal,
+      command: "soffice", cwd: "/", env: {}, fs:fs.fuse!, ...createCommandArguments(args), signal: context.signal,
       stdin: toByteSource(""), stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
       stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
     });
@@ -84,7 +84,7 @@ for (const route of ["command", "async"] as const) test(`XLS pictures retain all
     const args = ["--convert-to", "csv:Text - txt - csv (StarCalc):44,34,76,1,,,,,false,,,-1", "/input.xls"];
     let stderr = "";
     const result = route === "async" ? await runSofficeCli(args, files) : await createSofficeCommand().execute({
-      command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args), signal: context.signal,
+      command: "soffice", cwd: "/", env: {}, fs:fs.fuse!, ...createCommandArguments(args), signal: context.signal,
       stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
     });
     assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : stderr);

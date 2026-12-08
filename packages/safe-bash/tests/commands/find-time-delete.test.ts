@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { CommandRegistry, FsError, type FileSystem, type FsOptions, type RemoveOptions } from "../../src/contracts/index.js";
+import { CommandRegistry, FsError, type FsOptions, type RemoveOptions } from "../../src/contracts/index.js";
+import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
 import { createStandardCommands, standardCommands } from "../../src/commands/index.js";
 import { exprCommands } from "../../src/commands/expr/index.js";
 import { agentCommands } from "../../src/plugins/index.js";
@@ -12,7 +13,7 @@ const now = 1_700_000_000_000;
 
 test("find access and change time predicates work through agentCommands", async context => {
   const fs = await fixture();
-  const shell = new Shell({ fs, cwd: "/work" }).use(agentCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
   context.after(() => shell.dispose());
   const result = await shell.exec("touch a; find . -atime 0 -name a; find . -ctime 0 -name a; find . -ctime -1 -type f; touch -d 2001-01-01 old; find . -type f -anewer old | sort; find . -type f -cnewer old | sort");
   assert.equal(result.exitCode, 0);
@@ -27,7 +28,7 @@ test("find access and change time predicates work through agentCommands", async 
 
 test("find access predicates work after chmod in an agent shell", async context => {
   const fs = await fixture();
-  const shell = new Shell({ fs, cwd: "/work" }).use(agentCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
   context.after(() => shell.dispose());
   const result = await shell.exec("touch a b; chmod +x a; find . -type f -executable; find . -type f -readable | sort");
   assert.equal(result.exitCode, 0);
@@ -41,7 +42,7 @@ test("find access predicates work after chmod in an agent shell", async context 
 
 test("find -newermt selects files touched after a date through agentCommands", async context => {
   const fs = await fixture();
-  const shell = new Shell({ fs, cwd: "/work" }).use(agentCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
   context.after(() => shell.dispose());
   const result = await shell.exec("touch -d 2020-01-01 old; touch new; find . -type f -newermt '2020-06-01'");
   assert.equal(result.exitCode, 0, result.stderr);
@@ -75,7 +76,7 @@ for (const [command, expected] of [
 ] as const) {
   test(`find -exec keeps literal plus arguments: ${command.join(" ")}`, async () => {
     const fs = await fixture({ "a.txt": "" });
-    const shell = new Shell({ fs, cwd: "/work" }).use(standardCommands()).use(exprCommands());
+    const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(standardCommands()).use(exprCommands());
     const result = await shell.exec(`find . -name a.txt -exec ${command.join(" ")} \\;`);
     assert.equal(result.exitCode, 0);
     assert.equal(result.stderr, "");
@@ -430,7 +431,7 @@ for (const reason of [false, 0, "", null]) {
 test("find -delete preserves the existing directory-entry cap", async context => {
   const fs = await fixture({ "tree/first": "keep", "tree/second": "keep" });
   const commands = new CommandRegistry(createStandardCommands({ maxDirectoryEntries: 1 }));
-  const shell = new Shell({ fs, commands, cwd: "/work" });
+  const shell = new Shell({ fs: fs.fuse!, commands, cwd: "/work" });
   context.after(() => shell.dispose());
   const result = await shell.exec("find tree -delete");
   assert.equal(result.exitCode, 1);
@@ -516,7 +517,7 @@ test("find -L -newer falls back for dangling reference links but preserves permi
 
 test("find output limits stop later deletions without rolling back completed ones", async context => {
   const fs = await fixture({ first: "remove", second: "keep" });
-  const shell = new Shell({ fs, commands: new CommandRegistry(createStandardCommands()), cwd: "/work", limits: { maxOutputBytes: 1 } });
+  const shell = new Shell({ fs: fs.fuse!, commands: new CommandRegistry(createStandardCommands()), cwd: "/work", limits: { maxOutputBytes: 1 } });
   context.after(() => shell.dispose());
   await assert.rejects(shell.exec("find . -mindepth 1 -delete -print"), { limit: "maxOutputBytes" });
   await assert.rejects(fs.lstat("/work/first"), { code: "ENOENT" });

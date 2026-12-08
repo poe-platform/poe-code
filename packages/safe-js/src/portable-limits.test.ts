@@ -47,15 +47,15 @@ describe("unlimited host grants", () => {
   it("enforces explicitly configured adapter read limits", async () => {
     const fs = new MemoryFileSystem();
     await fs.writeFile("/value", new TextEncoder().encode("abcdef"));
-    await expect(makeFsModule({ adapter: fs, readFileMaxBytes: 5 }).readFile("/value", "utf8")).rejects.toMatchObject({ code: "EFBIG" });
-    await expect(makeFsModule({ adapter: fs, hostReadMemoryLimit: 40 }).readFile("/value", "utf8")).rejects.toMatchObject({ code: "EFBIG" });
-    expect(() => makeFsModule({ adapter: fs, readFileMaxBytes: -1 })).toThrow("Filesystem read limits");
+    await expect(makeFsModule({ adapter: fs.fuse!, readFileMaxBytes: 5 }).readFile("/value", "utf8")).rejects.toMatchObject({ code: "EFBIG" });
+    await expect(makeFsModule({ adapter: fs.fuse!, hostReadMemoryLimit: 40 }).readFile("/value", "utf8")).rejects.toMatchObject({ code: "EFBIG" });
+    expect(() => makeFsModule({ adapter: fs.fuse!, readFileMaxBytes: -1 })).toThrow("Filesystem read limits");
   });
   it.each([{}, { hostReadMemoryLimit: Infinity, readFileMaxBytes: Infinity }])("reads beyond the former implicit adapter read cap with %j", async limits => {
     const fs = new MemoryFileSystem();
     const contents = "a".repeat(500_000);
     await fs.writeFile("/large", new TextEncoder().encode(contents));
-    const module = makeFsModule({ adapter: fs, ...limits });
+    const module = makeFsModule({ adapter: fs.fuse!, ...limits });
     expect(await module.readFile("/large", "utf8")).toBe(contents);
   });
 });

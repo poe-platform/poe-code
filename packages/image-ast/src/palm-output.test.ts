@@ -18,7 +18,7 @@ for (const [shades, raster] of [
   expect(Buffer.from(bytes.subarray(16)).toString("hex")).toBe(raster);
   const filesystem = new MemoryFileSystem();
   await filesystem.writeFile("/in.png", encodeImage(source, { format: "png" }).data);
-  const info = await sharp("/in.png", { filesystem }).toFile("/out.palm");
+  const info = await sharp("/in.png", { filesystem: filesystem.fuse! }).toFile("/out.palm");
   expect(info).toMatchObject({ format: "palm", width: shades.length, height: 1, size: bytes.length });
   expect(await filesystem.readFile("/out.palm")).toEqual(bytes);
   expect(sharp(encodeImage(source, { format: "png" }).data).toFormat("palm").toBufferSync()).toEqual(bytes);

@@ -19,7 +19,7 @@ for (const mode of ["sync", "buffered", "retained", "command"]) {
         const chunks: Uint8Array[] = [];
         if (mode === "command") {
           const result = await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem,
+            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem.fuse!,
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { write: async chunk => { chunks.push(chunk.slice()); stdout += new TextDecoder().decode(chunk); } },
             stderr: { write: async chunk => { stderr += new TextDecoder().decode(chunk); } },
@@ -27,7 +27,7 @@ for (const mode of ["sync", "buffered", "retained", "command"]) {
           return { ...result, stdout, stderr, stdoutBytes: Buffer.concat(chunks) };
         }
         return mode === "sync" ? runConvertCliSync(args, files)
-          : runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+          : runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
       };
       const pixels = disposal === "Background"
         ? "ff0000ffffffffffffff000000ff00ffffffff0000ffffff0000ff"

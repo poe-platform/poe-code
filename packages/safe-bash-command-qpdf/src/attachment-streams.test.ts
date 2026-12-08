@@ -24,7 +24,7 @@ for (const route of ["sync", "async", "command"]) for (const key of ["alpha", "m
     const argumentValues = createCommandArguments(args);
     let stdout = "", stderr = "";
     const result = await createQpdfCommand().execute({command: "qpdf", args: argumentValues.args, argumentValues,
-      cwd: "/", env: {TMPDIR: "/scratch"}, fs, stdin: toByteSource(""), signal: new AbortController().signal,
+      cwd: "/", env: {TMPDIR: "/scratch"}, fs:fs.fuse!, stdin: toByteSource(""), signal: new AbortController().signal,
       stdout: {async write(bytes) {stdout += new TextDecoder().decode(bytes);}},
       stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}}});
     assert.deepEqual([result.exitCode, stdout, stderr], expected);
@@ -39,7 +39,7 @@ test("qpdf bounds the attachment listing before writing stderr", async () => {
   const argumentValues = createCommandArguments(["in.pdf", "--list-attachments", "--show-attachment=alpha"]);
   let stdout = "", stderr = "";
   await assert.rejects(async () => createQpdfCommand({limits: {maxOutputBytes: listing.length - 1}}).execute({command: "qpdf", args: argumentValues.args, argumentValues,
-    cwd: "/", env: {TMPDIR: "/scratch"}, fs, stdin: toByteSource(""), signal: new AbortController().signal,
+    cwd: "/", env: {TMPDIR: "/scratch"}, fs:fs.fuse!, stdin: toByteSource(""), signal: new AbortController().signal,
     stdout: {async write(bytes) {stdout += new TextDecoder().decode(bytes);}},
     stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}}}), /Output byte limit exceeded/);
   assert.deepEqual([stdout, stderr], ["", ""]);

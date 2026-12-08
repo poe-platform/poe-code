@@ -21,7 +21,7 @@ for (const variant of ["xls", "filter", "no-filter"]) for (const route of ["asyn
     const args = ["--headless", "--convert-to", "xlsx", "--outdir", "/out", path];
     let stderr = "";
     const result = route === "async" ? await runSofficeCli(args, files) : await createSofficeCommand().execute({
-      command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args), signal: new AbortController().signal,
+      command: "soffice", cwd: "/", env: {}, fs:fs.fuse!, ...createCommandArguments(args), signal: new AbortController().signal,
       stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
     });
     assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : stderr);

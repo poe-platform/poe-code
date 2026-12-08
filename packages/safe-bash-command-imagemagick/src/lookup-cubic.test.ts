@@ -25,7 +25,7 @@ it.each([
     const args = ["/a.ppm", operation === "-clut" ? "/lut.ppm" : "/h.ppm", "-interpolate", method, operation, "-endian", "MSB", "-depth", "8", "rgb:/out"];
     let stderr = "";
     const result = mode === "map" ? await runMagickCli(args, files) : await createMagickCommand().execute({
-        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { write: async () => {} }, stderr: { write: async bytes => { stderr += new TextDecoder().decode(bytes); } },
     });
@@ -46,7 +46,7 @@ it.each(["catrom", "spline"])(`preserves premultiplied lookup colors and channel
     const files = new Map([["/lut.png", lut]]), fs = new MemoryFileSystem();
     await fs.writeFile("/lut.png", lut);
     const result = await runMagickCli(["xc:#20406080", "/lut.png", "-interpolate", method, "-channel", "RGB", operation,
-        "-endian", "MSB", "-depth", highDepth ? "16" : "8", "rgba:/out"], retained ? { filesystem: fs, cwd: "/" } : files);
+        "-endian", "MSB", "-depth", highDepth ? "16" : "8", "rgba:/out"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files);
     expect(result).toEqual({ exitCode: 0, stdout: "", stderr: "" });
     // A constant table keeps its RGB multiplied by opacity; selecting RGB preserves source alpha.
     expect(Buffer.from(retained ? await fs.readFile("/out") : files.get("/out")!).toString("hex"))
@@ -60,7 +60,7 @@ it.each([false, true])(`clips Catmull–Rom overshoot at output, retained=${reta
     const entries = [0, 0, maximum].flatMap(value => Array(3).fill(inverted ? maximum - value : value));
     const files = new Map([["/lut.ppm", Buffer.from(`P3\n3 1\n${maximum}\n${entries.join(" ")}\n`)]]), fs = new MemoryFileSystem();
     await fs.writeFile("/lut.ppm", files.get("/lut.ppm")!);
-    expect(await runMagickCli(["xc:#2a2a2a", "/lut.ppm", "-interpolate", "catrom", "-clut", "-endian", "MSB", "-depth", highDepth ? "16" : "8", "rgb:/out"], retained ? { filesystem: fs, cwd: "/" } : files))
+    expect(await runMagickCli(["xc:#2a2a2a", "/lut.ppm", "-interpolate", "catrom", "-clut", "-endian", "MSB", "-depth", highDepth ? "16" : "8", "rgb:/out"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files))
         .toEqual({ exitCode: 0, stdout: "", stderr: "" });
     expect(retained ? await fs.readFile("/out") : files.get("/out"))
         .toEqual(new Uint8Array(highDepth ? 6 : 3).fill(inverted ? 255 : 0));

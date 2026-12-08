@@ -27,7 +27,7 @@ async function gzip(text: string): Promise<Uint8Array> {
 test("csvkit absent optional zstandard opens .zst as ordinary text", async () => {
   const fs = new MemoryFileSystem();
   await fs.writeFile("/input.zst", bytes("a,b\nx,y\n"));
-  const shell = new Shell({ fs }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands(options));
   try {
     const result = await shell.exec("csvcut -c b input.zst");
     assert.deepEqual({ status: result.exitCode, stdout: result.stdout, stderr: result.stderr }, { status: 0, stdout: "b\ny\n", stderr: "" });
@@ -49,7 +49,7 @@ test("csvkit common opener selects exact case-sensitive suffix and never selects
       yield bytes("a\ndecoded\n");
     }
   }));
-  const shell = new Shell({ fs }).use(csvkitCommands({ ...options, compression }));
+  const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands({ ...options, compression }));
   try {
     for (const extension of ["gz", "bz2", "xz", "zst"]) {
       for (const suffix of [extension, extension.toUpperCase()]) {
@@ -70,7 +70,7 @@ test("csvkit common opener selects exact case-sensitive suffix and never selects
 test("in2csv guesses outer compressed suffix before admitting file or decoder", async () => {
   const fs = new MemoryFileSystem();
   Object.assign(fs, { readStream() { assert.fail("unrecognized outer extension must not acquire input"); } });
-  const shell = new Shell({ fs }).use(csvkitCommands({ ...options, compression: [{
+  const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands({ ...options, compression: [{
     extensions: [".gz"], decode() { assert.fail("format guessing must precede decompression"); }
   }] }));
   try {
@@ -85,7 +85,7 @@ test("in2csv guesses outer compressed suffix before admitting file or decoder", 
 test("csvkit custom decoder metadata cannot widen native common compression suffixes", async () => {
   const fs = new MemoryFileSystem();
   await fs.writeFile("/input.csv", bytes("a\nraw\n"));
-  const shell = new Shell({ fs }).use(csvkitCommands({ ...options, compression: [{
+  const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands({ ...options, compression: [{
     extensions: [".csv"], decode() { assert.fail("ordinary CSV suffix must not invoke compression provider"); }
   }] }));
   try {
@@ -98,7 +98,7 @@ test("csvkit injected decoder inflation exceeds budget before output and coopera
   const fs = new MemoryFileSystem();
   await fs.writeFile("/input.gz", Uint8Array.of(1));
   let closed = 0;
-  const shell = new Shell({ fs }).use(csvkitCommands({ ...options, limits: { maxInflatedBytes: 4 }, compression: [{
+  const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands({ ...options, limits: { maxInflatedBytes: 4 }, compression: [{
     extensions: [".gz"], async *decode(source) {
       try { for await (const chunk of source) assert.deepEqual(chunk, Uint8Array.of(1)); yield bytes("a\nxxxx\n"); }
       finally { closed++; }
@@ -126,7 +126,7 @@ test("csvkit exported office gzip provider preserves concatenated members and sp
         else yield input;
       } finally { closed++; }
     } });
-    const shell = new Shell({ fs }).use(csvkitCommands({ ...options,
+    const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands({ ...options,
       compression: [createGzipCompressionProvider(createCompressionCodec())] }));
     try {
       const result = await shell.exec("csvcut input.csv.gz");
@@ -142,7 +142,7 @@ test("csvkit exported office gzip provider enforces aggregate inflation across m
   const first = await gzip("a\nx\n"), second = await gzip("y\n");
   const fs = new MemoryFileSystem();
   await fs.writeFile("/input.gz", Uint8Array.from([...first, ...second]));
-  const shell = new Shell({ fs }).use(csvkitCommands({ ...options, limits: { maxInflatedBytes: 4 },
+  const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands({ ...options, limits: { maxInflatedBytes: 4 },
     compression: [createGzipCompressionProvider(createCompressionCodec())] }));
   try {
     const result = await shell.exec("csvcut input.gz");
@@ -156,7 +156,7 @@ test("in2csv explicit CSV format reads gzip through the exported office provider
   const input = await gzip("a,b\nx,y\n");
   const fs = new MemoryFileSystem();
   await fs.writeFile("/input.csv.gz", input);
-  const shell = new Shell({ fs }).use(csvkitCommands({ ...options,
+  const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands({ ...options,
     compression: [createGzipCompressionProvider(createCompressionCodec())] }));
   try {
     const writes: Uint8Array[] = [];
@@ -174,7 +174,7 @@ test("csvkit exported gzip provider admits members against the Shell archive mem
   for (const maxArchiveMembers of [0, 1]) {
     const fs = new MemoryFileSystem();
     await fs.writeFile("/input.gz", Uint8Array.from([...first, 0, 0, ...second, 0]));
-    const shell = new Shell({ fs }).use(csvkitCommands({ ...options, limits: { maxArchiveMembers },
+    const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands({ ...options, limits: { maxArchiveMembers },
       compression: [createGzipCompressionProvider(createCompressionCodec())] }));
     try {
       const result = await shell.exec("csvcut input.gz");
@@ -192,7 +192,7 @@ test("csvkit common opener treats all-dot compression basenames as dotfiles whil
     await fs.writeFile(`/${name}`, bytes("a\nraw\n"));
   const compressed = await gzip("a\ndecoded\n");
   await fs.writeFile("/.real.gz", compressed);
-  const shell = new Shell({ fs }).use(csvkitCommands({ ...options, compression: [
+  const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands({ ...options, compression: [
     createGzipCompressionProvider(createCompressionCodec()),
     { extensions: [".bz2", ".xz", ".zst"], decode() { assert.fail("all-dot basename has no compression extension"); } }
   ] }));

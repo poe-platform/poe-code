@@ -2,9 +2,9 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { Volume } from "memfs";
 import * as sdk from "safe-bash-command-docx/sdk";
-import { Shell, agentCommands, FsError } from "@poe-platform/safe-bash";
+import { Shell, agentCommands, MemoryFileSystem } from "@poe-platform/safe-bash";
 import { docxCommands, type DocxCommandEngine } from "@poe-platform/safe-bash/commands/docx";
-import type { FileSystem, FileStat } from "@poe-platform/safe-bash/contracts";
+import { readFuseFileStream } from "@poe-code/safe-fs/core";
 
 const limits: sdk.ArchiveLimits = {
   maxArchiveBytes: 131072, maxEntryBytes: 65536, maxTotalBytes: 131072,
@@ -16,30 +16,11 @@ const content: sdk.DocxContent = { version: 1, blocks: [
   { kind: "paragraph", runs: [{ text: 'Coast café 日本語 "quoted"', bold: true }] }
 ] };
 
-function fixture() {
-  const volume = Volume.fromJSON({ "/work/content.json": JSON.stringify(content) });
-  const stat = (path: string): FileStat => {
-    if (!volume.existsSync(path)) throw new FsError("ENOENT", { path });
-    const value = volume.lstatSync(path);
-    return { type: value.isDirectory() ? "directory" : value.isSymbolicLink() ? "symlink" : "file",
-      size: value.size, mode: value.mode, mtimeMs: value.mtimeMs, atimeMs: value.atimeMs,
-      ctimeMs: value.ctimeMs, ino: value.ino, dev: value.dev, identityScope: volume };
-  };
-  const fs: FileSystem = {
-    capabilities: { read: true, write: true, append: true, open: false, explicitDirectories: true },
-    async readFile(path, options) { options?.signal?.throwIfAborted(); return new Uint8Array(volume.readFileSync(path) as Uint8Array); },
-    async writeFile(path, bytes, options) { options?.signal?.throwIfAborted(); volume.writeFileSync(path, bytes); },
-    async appendFile(path, bytes, options) { options?.signal?.throwIfAborted(); volume.appendFileSync(path, bytes); },
-    async stat(path, options) { options?.signal?.throwIfAborted(); return stat(path); },
-    async lstat(path, options) { options?.signal?.throwIfAborted(); return stat(path); },
-    async readdir(path, options) { options?.signal?.throwIfAborted(); return volume.readdirSync(path).map(name => ({ name: String(name), type: stat(`${path}/${String(name)}`).type })); },
-    async mkdir(path, options) { options?.signal?.throwIfAborted(); volume.mkdirSync(path, { recursive: options?.recursive ?? false }); },
-    async rm(path, options) { options?.signal?.throwIfAborted(); volume.rmSync(path, { recursive: options?.recursive ?? false, force: options?.force ?? false }); },
-    async rename(from, to, options) { options?.signal?.throwIfAborted(); volume.renameSync(from, to); },
-    async copyFile(from, to, options) { options?.signal?.throwIfAborted(); volume.copyFileSync(from, to); },
-    async realpath(path, options) { options?.signal?.throwIfAborted(); if (!volume.existsSync(path)) throw new FsError("ENOENT", { path }); return String(volume.realpathSync(path)); },
-    async access(path, mode, options) { options?.signal?.throwIfAborted(); if (!volume.existsSync(path)) throw new FsError("ENOENT", { path }); volume.accessSync(path, mode); }
-  };
+async function fixture() {
+  const volume = new MemoryFileSystem();
+  await volume.mkdir("/work");
+  await volume.writeFile("/work/content.json", new TextEncoder().encode(JSON.stringify(content)));
+  const fs = volume.fuse!;
   const engine: DocxCommandEngine = sdk.createDocxInspectionCommandEngine({ limits });
   const shell = new Shell({ fs, cwd: "/work", deviceView: "provided" }).use(agentCommands()).use(docxCommands({ engine }));
   return { volume, fs, shell };
@@ -54,33 +35,15 @@ test("built workspace SDK and plugin use their declared subpaths", () => {
 });
 
 test("built public output types save and reopen staged bytes and scoped VFS paths", async () => {
-  const { fs, volume, shell } = fixture();
-  const filesystem: FileSystem = { ...fs,
-    capabilities: { ...fs.capabilities, atomicFileStaging: true },
-    async lstat(path, options) { return { ...await fs.lstat!(path, options), revision: 0 }; },
-    async createStagedFile(directory, name, content, options) {
-      assert.equal(options.parent.identityScope, volume);
-      assert.equal(content.type, "file");
-      if (content.type !== "file") throw new Error("Expected file");
-      volume.mkdirSync(directory);
-      volume.writeFileSync(`${directory}/${name}`, content.data);
-      return { parent: { path: "/work", stat: options.parent }, directory: { path: directory, stat: await filesystem.lstat!(directory) }, file: { path: `${directory}/${name}`, stat: await filesystem.lstat!(`${directory}/${name}`) } };
-    },
-    async publishStagedFile(stage, path, options) {
-      assert.equal(options.destination, null);
-      assert.equal(volume.existsSync(path), false);
-      volume.renameSync(stage.file.path, path);
-    },
-    async removeStagedFile(stage) { volume.rmSync(stage.directory.path, { recursive: true }); }
-  };
-  const capability: sdk.DocumentVfsCapability = { filesystem, open(path) { return { async *[Symbol.asyncIterator]() { yield new Uint8Array(volume.readFileSync(path) as Uint8Array); } }; } };
+  const { fs, volume, shell } = (await fixture());
+  const capability: sdk.DocumentVfsCapability = { filesystem: fs, open: path => readFuseFileStream(fs, path) };
   const stage: sdk.StagedByteSink = {
-    async write(chunk) { volume.appendFileSync("/work/staged", chunk); },
-    async close() { assert.ok(volume.statSync("/work/staged").size > 0); },
-    async commit() { volume.renameSync("/work/staged", "/work/bytes.docx"); },
-    async abort() { volume.rmSync("/work/staged", { force: true }); }
+    async write(chunk) { await volume.appendFile("/work/staged", chunk); },
+    async close() { assert.ok((await volume.stat("/work/staged")).size > 0); },
+    async commit() { await volume.rename("/work/staged", "/work/bytes.docx"); },
+    async abort() { await volume.rm("/work/staged", { force: true }); }
   };
-  const sink: sdk.ByteSink = { async stage(signal) { signal?.throwIfAborted(); volume.writeFileSync("/work/staged", ""); return stage; } };
+  const sink: sdk.ByteSink = { async stage(signal) { signal?.throwIfAborted(); await volume.writeFile("/work/staged", new TextEncoder().encode("")); return stage; } };
   const path: sdk.VfsPath = { path: "/work/path.docx", capability };
   const options: sdk.DocumentSaveOptions = { force: false };
   const outputs: readonly sdk.DocumentOutput[] = [sink, path];
@@ -90,9 +53,9 @@ test("built public output types save and reopen staged bytes and scoped VFS path
     for (const output of outputs) await document.save(output, options);
     const reopened = await sdk.Document(path, { ...context(), vfs: capability });
     assert.equal(reopened.paragraphs[0]!.text, "Public output consumer");
-    assert.deepEqual(volume.readFileSync("/work/path.docx"), volume.readFileSync("/work/bytes.docx"));
-    assert.equal(sdk.validateDocumentArchive(await sdk.readDocumentArchive(new Uint8Array(volume.readFileSync("/work/bytes.docx") as Uint8Array), context())).valid, true);
-    const applied = await sdk.applyStyleModelBatch(new Uint8Array(volume.readFileSync("/work/bytes.docx") as Uint8Array), {
+    assert.deepEqual((await volume.readFile("/work/path.docx")), (await volume.readFile("/work/bytes.docx")));
+    assert.equal(sdk.validateDocumentArchive(await sdk.readDocumentArchive(new Uint8Array((await volume.readFile("/work/bytes.docx")) as Uint8Array), context())).valid, true);
+    const applied = await sdk.applyStyleModelBatch(new Uint8Array((await volume.readFile("/work/bytes.docx")) as Uint8Array), {
       version: 1, operations: [{ operation: "model.document.Document.add_paragraph.call", receiver: { resultHandle: "document" }, arguments: { text: "Typed batch save" } }]
     }, { ...context(), vfs: capability });
     await applied.save({ path: "/work/batch.docx", capability });
@@ -101,13 +64,13 @@ test("built public output types save and reopen staged bytes and scoped VFS path
 });
 
 test("built shell creates from JSON stdin and retains binary bytes through pipes and redirection", async () => {
-  const { shell, volume } = fixture();
+  const { shell, volume } = (await fixture());
   try {
     const result = await shell.exec("cat content.json | docx create --content-file - --output - | cat > 'coast café.docx'");
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(result.stdoutBytes.length, 0);
     assert.equal(result.stderr, "");
-    const bytes = new Uint8Array(volume.readFileSync("/work/coast café.docx") as Uint8Array);
+    const bytes = new Uint8Array((await volume.readFile("/work/coast café.docx")) as Uint8Array);
     assert.deepEqual(bytes.slice(0, 4), Uint8Array.of(80, 75, 3, 4));
     const archive = await sdk.readDocumentArchive(bytes, context());
     assert.equal(sdk.validateDocumentArchive(archive).valid, true);
@@ -126,35 +89,35 @@ test("built shell creates from JSON stdin and retains binary bytes through pipes
         async write(chunk) { expected.appendFileSync("/bytes", chunk); }
       } });
     assert.deepEqual(bytes, new Uint8Array(expected.readFileSync("/bytes") as Uint8Array));
-    volume.writeFileSync("/work/deflated.docx", "");
+    await volume.writeFile("/work/deflated.docx", new TextEncoder().encode(""));
     await sdk.writeDocumentArchive(archive, {
-      async write(chunk) { volume.appendFileSync("/work/deflated.docx", chunk); }
+      async write(chunk) { await volume.appendFile("/work/deflated.docx", chunk); }
     }, { order: "name", compression: "deflate" }, context());
     const inflated = await shell.exec("cat deflated.docx | docx text - --json");
     assert.equal(inflated.exitCode, 0, inflated.stderr);
-    const compressedBytes = new Uint8Array(volume.readFileSync("/work/deflated.docx") as Uint8Array);
+    const compressedBytes = new Uint8Array((await volume.readFile("/work/deflated.docx")) as Uint8Array);
     assert.deepEqual(JSON.parse(inflated.stdout).data, await sdk.extractDocumentText(compressedBytes, context()));
     assert.equal(JSON.parse(inflated.stdout).data.text, sdkText.text);
   } finally { await shell.dispose(); }
 });
 
 test("built stored sh workflow preserves quoted replacements and CLI SDK mutation parity", async () => {
-  const { shell, volume } = fixture();
-  volume.writeFileSync("/work/edit.sh", `set -e\nset -o pipefail\ncat content.json | docx create --content-file - -o - > 'source doc.docx'\ndocx text replace 'source doc.docx' --find 'Coast café' --with 'Harbor 🌊' --all -o - | cat > 'edited doc.docx'\ndocx text 'edited doc.docx' --json\n`);
+  const { shell, volume } = (await fixture());
+  await volume.writeFile("/work/edit.sh", new TextEncoder().encode(`set -e\nset -o pipefail\ncat content.json | docx create --content-file - -o - > 'source doc.docx'\ndocx text replace 'source doc.docx' --find 'Coast café' --with 'Harbor 🌊' --all -o - | cat > 'edited doc.docx'\ndocx text 'edited doc.docx' --json\n`));
   try {
     const result = await shell.exec("sh edit.sh");
     assert.equal(result.exitCode, 0, result.stderr);
-    const bytes = new Uint8Array(volume.readFileSync("/work/source doc.docx") as Uint8Array);
+    const bytes = new Uint8Array((await volume.readFile("/work/source doc.docx")) as Uint8Array);
     const expected = Volume.fromJSON({ "/bytes": "" });
     await sdk.replaceDocumentText(bytes, { find: "Coast café", with: "Harbor 🌊", all: true, output: "-" }, {
       ...context(), encoding: { order: "input", compression: "store" }, stdout: {
         async write(chunk) { expected.appendFileSync("/bytes", chunk); }
       }
     });
-    assert.deepEqual(new Uint8Array(volume.readFileSync("/work/edited doc.docx") as Uint8Array), new Uint8Array(expected.readFileSync("/bytes") as Uint8Array));
+    assert.deepEqual(new Uint8Array((await volume.readFile("/work/edited doc.docx")) as Uint8Array), new Uint8Array(expected.readFileSync("/bytes") as Uint8Array));
     assert.equal(JSON.parse(result.stdout).data.text, 'Harbor 🌊 日本語 "quoted"');
     assert.equal(JSON.parse(result.stdout).data.segments.find((segment: sdk.TextSegment) => segment.kind === "text")?.formatting.bold, true);
-    const edited = new Uint8Array(volume.readFileSync("/work/edited doc.docx") as Uint8Array);
+    const edited = new Uint8Array((await volume.readFile("/work/edited doc.docx")) as Uint8Array);
     const different = await shell.exec("docx diff 'source doc.docx' 'edited doc.docx' --mode text --scope body --json");
     assert.equal(different.exitCode, 1, different.stderr);
     assert.equal(JSON.parse(different.stdout).ok, true);
@@ -164,7 +127,7 @@ test("built stored sh workflow preserves quoted replacements and CLI SDK mutatio
     const equal = await shell.exec("docx diff 'source doc.docx' 'source doc.docx' --mode parts --scope package --json");
     assert.equal(equal.exitCode, 0, equal.stderr);
     assert.equal(JSON.parse(equal.stdout).data.equal, true);
-    volume.writeFileSync("/work/invalid comparison.docx", "Invalid archive");
+    await volume.writeFile("/work/invalid comparison.docx", new TextEncoder().encode("Invalid archive"));
     const trouble = await shell.exec("docx diff 'source doc.docx' 'invalid comparison.docx' --mode parts --scope package --json");
     assert.equal(trouble.exitCode, 2, trouble.stderr);
     assert.equal(JSON.parse(trouble.stdout).ok, false);
@@ -172,14 +135,14 @@ test("built stored sh workflow preserves quoted replacements and CLI SDK mutatio
 });
 
 test("built shell validates JSON stdin through the same batch schema as SDK", async () => {
-  const { shell, volume } = fixture();
+  const { shell, volume } = (await fixture());
   const batch: sdk.DocumentBatchInput = { version: 1, operations: [
     { operation: "text.replace", arguments: { find: "Coast", with: "Harbor", all: true } }
   ] };
-  volume.writeFileSync("/work/ops.json", JSON.stringify(batch));
+  await volume.writeFile("/work/ops.json", new TextEncoder().encode(JSON.stringify(batch)));
   try {
     assert.equal((await shell.exec("docx create --content-file content.json -o - > source.docx")).exitCode, 0);
-    const input = new Uint8Array(volume.readFileSync("/work/source.docx") as Uint8Array);
+    const input = new Uint8Array((await volume.readFile("/work/source.docx")) as Uint8Array);
     const result = await shell.exec("cat ops.json | docx batch source.docx --ops-file - --dry-run --json");
     assert.equal(result.exitCode, 0, result.stderr);
     const data = await sdk.executeDocumentBatch(input, batch, { dryRun: true, json: true }, { ...context(), encoding: { order: "input", compression: "store" } });
@@ -189,17 +152,17 @@ test("built shell validates JSON stdin through the same batch schema as SDK", as
     const refused = await shell.exec("docx batch source.docx --ops-file - --dry-run --json", { stdin: new TextEncoder().encode(JSON.stringify(invalid)) });
     assert.equal(refused.exitCode, 2);
     assert.equal(JSON.parse(refused.stdout).ok, false);
-    assert.deepEqual(new Uint8Array(volume.readFileSync("/work/source.docx") as Uint8Array), input);
+    assert.deepEqual(new Uint8Array((await volume.readFile("/work/source.docx")) as Uint8Array), input);
   } finally { await shell.dispose(); }
 });
 
 test("built explicit plugin collisions preserve registry and deliberate replacement", async () => {
-  const { shell } = fixture();
+  const { shell } = (await fixture());
   const replacement: DocxCommandEngine = { async execute() { return { exitCode: 4 }; } };
   try {
     assert.equal((await shell.exec("docx version --json")).exitCode, 0);
     const original = shell.commands.get("docx");
-    const collision = new Shell({ fs: fixture().fs, commands: shell.commands }).use(docxCommands({ engine: replacement }));
+    const collision = new Shell({ fs: (await fixture()).fs, commands: shell.commands }).use(docxCommands({ engine: replacement }));
     await assert.rejects(collision.exec("docx version"), /already registered/);
     assert.equal(shell.commands.get("docx"), original);
     await collision.dispose();
@@ -209,7 +172,7 @@ test("built explicit plugin collisions preserve registry and deliberate replacem
 });
 
 test("built owned numbering creation agrees across the public SDK and explicit shell plugin", async () => {
-  const { shell, volume } = fixture();
+  const { shell, volume } = (await fixture());
   const operations: readonly sdk.DocxBatchItem[] = [
     { operation: "model.document.Document.part.get", receiver: { resultHandle: "document" }, arguments: {}, resultHandle: "main" },
     { operation: "model.parts.document.DocumentPart.package.get", receiver: { resultHandle: "main" }, arguments: {}, resultHandle: "package" },
@@ -217,11 +180,11 @@ test("built owned numbering creation agrees across the public SDK and explicit s
     { operation: "model.parts.numbering.NumberingPart.numbering_definitions.get", receiver: { resultHandle: "numbering" }, arguments: {}, resultHandle: "definitions" },
     { operation: "model.NumberingDefinitionsView.length.get", receiver: { resultHandle: "definitions" }, arguments: {} }
   ];
-  volume.writeFileSync("/work/numbering.json", JSON.stringify({ version: 1, operations }));
+  await volume.writeFile("/work/numbering.json", new TextEncoder().encode(JSON.stringify({ version: 1, operations })));
   try {
     const created = await shell.exec("docx create --content-file content.json -o - > source.docx");
     assert.equal(created.exitCode, 0, created.stderr);
-    const input = new Uint8Array(volume.readFileSync("/work/source.docx") as Uint8Array);
+    const input = new Uint8Array((await volume.readFile("/work/source.docx")) as Uint8Array);
     const model = await sdk.Document(input, context());
     const part: sdk.NumberingPart = sdk.NumberingPart.new(model.part.package);
     assert.equal(part.package, model.part.package);
@@ -233,23 +196,23 @@ test("built owned numbering creation agrees across the public SDK and explicit s
     assert.deepEqual(JSON.parse(dry.stdout).data.results, batch.operationResults);
     const edited = await shell.exec("docx batch source.docx --ops-file numbering.json -o - > numbered.docx");
     assert.equal(edited.exitCode, 0, edited.stderr);
-    const output = new Uint8Array(volume.readFileSync("/work/numbered.docx") as Uint8Array);
+    const output = new Uint8Array((await volume.readFile("/work/numbered.docx")) as Uint8Array);
     const loaded = await sdk.Document(output, context());
     assert.equal(loaded.part.numbering_part.numbering_definitions.length, 0);
     assert.deepEqual(loaded.part.numbering_part.blob, part.blob);
     const reused = await shell.exec("docx batch numbered.docx --ops-file numbering.json -o - > reused.docx");
     assert.equal(reused.exitCode, 0, reused.stderr);
-    const reusedBytes = new Uint8Array(volume.readFileSync("/work/reused.docx") as Uint8Array);
+    const reusedBytes = new Uint8Array((await volume.readFile("/work/reused.docx")) as Uint8Array);
     const reopened = await sdk.Document(reusedBytes, context());
     assert.deepEqual(reopened.part.numbering_part.blob, part.blob);
     assert.deepEqual(reusedBytes, output);
-    assert.deepEqual(new Uint8Array(volume.readFileSync("/work/source.docx") as Uint8Array), input);
+    assert.deepEqual(new Uint8Array((await volume.readFile("/work/source.docx")) as Uint8Array), input);
   } finally { await shell.dispose(); }
 });
 
 test("built shell publishes pipeline statuses and applies pipefail to document failures", async () => {
-  const { shell, volume } = fixture();
-  volume.writeFileSync("/work/bad.docx", "Invalid archive");
+  const { shell, volume } = (await fixture());
+  await volume.writeFile("/work/bad.docx", new TextEncoder().encode("Invalid archive"));
   try {
     assert.equal((await shell.exec("docx text bad.docx | cat")).exitCode, 0);
     const failed = await shell.exec("set -o pipefail; docx text bad.docx --json | cat");
@@ -263,26 +226,26 @@ test("built shell publishes pipeline statuses and applies pipefail to document f
 });
 
 test("built shell caller cancellation stops document admission before binary publication", async () => {
-  const { shell, fs, volume } = fixture();
+  const { shell, fs, volume } = (await fixture());
   const controller = new AbortController();
   const reason = new Error("Stopped document input");
-  const originalRead = fs.readFile;
+  const originalRead = fs.read;
   let reads = 0;
-  fs.readFile = async (path, options) => {
-    if (path.endsWith("content.json")) { reads++; controller.abort(reason); }
-    return originalRead(path, options);
+  fs.read = async (...args) => {
+    reads++; controller.abort(reason);
+    return originalRead(...args);
   };
   try {
     await assert.rejects(shell.exec("docx create --content-file content.json -o -", { signal: controller.signal }), error => error === reason);
     assert.equal(reads, 1);
-    assert.equal(volume.existsSync("/work/output.docx"), false);
-    fs.readFile = originalRead;
+    assert.equal((await volume.stat("/work/output.docx").then(() => true, () => false)), false);
+    fs.read = originalRead;
     assert.equal((await shell.exec("docx version --json")).exitCode, 0);
   } finally { await shell.dispose(); }
 });
 
 test("built discovery and end-of-options retain common names and real failure categories", async () => {
-  const { shell, volume } = fixture();
+  const { shell, volume } = (await fixture());
   try {
     const created = await shell.exec("docx create --content-file content.json -o - > ./--survey.docx");
     assert.equal(created.exitCode, 0, created.stderr);
@@ -303,7 +266,7 @@ test("built discovery and end-of-options retain common names and real failure ca
     const limited = await shell.exec("docx text ./--survey.docx --limit compressedInput=1 --json");
     assert.equal(limited.exitCode, 4, limited.stderr);
     assert.equal(JSON.parse(limited.stdout).errors[0].code, "limit-exceeded");
-    const bytes = new Uint8Array(volume.readFileSync("/work/--survey.docx") as Uint8Array);
+    const bytes = new Uint8Array((await volume.readFile("/work/--survey.docx")) as Uint8Array);
     await assert.rejects(sdk.extractDocumentText(bytes, context(), { limit: [{ name: "compressedInput", value: 1 }] }), sdk.ResourceLimitError);
   } finally { await shell.dispose(); }
 });

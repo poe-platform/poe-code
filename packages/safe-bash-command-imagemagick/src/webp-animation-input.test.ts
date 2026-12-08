@@ -11,7 +11,7 @@ for (const mode of ["buffered", "retained"] as const) {
     const files = new Map([["/two.webp", input]]);
     const filesystem = new MemoryFileSystem();
     await filesystem.writeFile("/two.webp", input);
-    const backend = mode === "buffered" ? files : { filesystem, cwd: "/" };
+    const backend = mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" };
     const info = await runConvertCli(["/two.webp", "-format", "%s:%wx%h:%T;", "info:"], backend);
     expect(info).toMatchObject({ exitCode: 0, stdout: "0:8x8:7;1:8x8:19;" });
     expect(await runConvertCli(["/two.webp", "/out.png"], backend)).toMatchObject({ exitCode: 0 });
@@ -48,7 +48,7 @@ it(`numbers reversed WebP frames from zero: ${mode}, scene=${scene}, write=${wri
   const files = new Map([["/two.webp", input]]);
   const filesystem = new MemoryFileSystem();
   await filesystem.writeFile("/two.webp", input);
-  const backend = mode === "retained" ? { filesystem, cwd: "/" } : files;
+  const backend = mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files;
   const args = ["/two.webp", "-reverse", ...(scene === undefined ? [] : ["-scene", String(scene)])];
   const run = (args: string[]) => mode === "sync" ? runConvertCliSync(args, files) : runConvertCli(args, backend);
   const start = scene ?? 0;

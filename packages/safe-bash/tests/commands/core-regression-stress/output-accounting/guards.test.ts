@@ -3,7 +3,7 @@ import test from "node:test";
 import { Shell, ShellLimitError, agentCommands, createMemoryFileSystem, type ByteSink } from "../../../../src/index.js";
 
 const limitError = (error: unknown) => error instanceof ShellLimitError && error.limit === "maxOutputBytes";
-const makeShell = () => new Shell({ fs: createMemoryFileSystem() }).use(agentCommands());
+const makeShell = () => new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(agentCommands());
 
 test("independent accounting: unknown external sink cannot bypass the quota", async () => {
   const shell = makeShell();

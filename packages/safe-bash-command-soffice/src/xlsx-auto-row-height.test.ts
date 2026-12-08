@@ -28,7 +28,7 @@ async function convert(input: Uint8Array, retained: boolean) {
     const filesystem = new MemoryFileSystem();
     await filesystem.writeFile("/input.xlsx", input);
     let stderr = "";
-    const result = await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs: filesystem,
+    const result = await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs:filesystem.fuse!,
       ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""), stdout: {async write() {}},
       stderr: {async write(bytes) { stderr += new TextDecoder().decode(bytes); }}});
     assert.equal(result.exitCode, 0, stderr);

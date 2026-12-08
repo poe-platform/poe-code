@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -12,18 +13,15 @@ for (const filter of [undefined, "anull", "aformat=sample_fmts=flt"]) {
       fs.writeFileSync("/in.raw", input);
       const output: Uint8Array[] = [];
       let stderr = "";
-      const result = await createFfmpegCommand().execute({
+      const result = await executeWithVolume(createFfmpegCommand(), {
         args: ["-v", "error", "-f", "s16le", "-ar", "8000", "-ac", "1", "-i", "/in.raw",
           "-bitexact", ...(filter ? ["-af", filter] : []), "-ac", "2", "-f", format, "-"],
         cwd: "/", env: {}, signal: new AbortController().signal,
-        fs: {
-          async readFile(path: string) { return fs.readFileSync(path); },
-          async stat(path: string) { return fs.statSync(path); }
-        },
+
         stdin: (async function* () {})(),
         stdout: { async write(bytes: Uint8Array) { output.push(bytes); } },
         stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-      } as never);
+      } as never, fs);
       assert.equal(result.exitCode, 0, stderr);
       assert.equal(stderr, "");
       // Native FFmpeg: s16 uses a Q15 gain, while float keeps sqrt(1/2).

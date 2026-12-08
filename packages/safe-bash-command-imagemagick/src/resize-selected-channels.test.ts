@@ -32,12 +32,12 @@ it.each(cases)(`${mode}: ${append} $operation respects channel $channel`, async 
     let stderr = "";
     const args = createCommandArguments(argv);
     const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs,
+        command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { async write(bytes) { stdout.push(...bytes); } },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
     }) : mode === "sync" ? runMagickCliSync(argv, files)
-        : await runMagickCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+        : await runMagickCli(argv, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
     expect(result.exitCode, stderr).toBe(0);
     expect("stderr" in result ? result.stderr : stderr).toBe("");
     const output = "stdoutBytes" in result && result.stdoutBytes instanceof Uint8Array ? result.stdoutBytes : Uint8Array.from(stdout);

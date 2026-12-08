@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -15,18 +16,14 @@ for (const [tags, chroma, size] of [["XYSCSS=444", "444", 27], ["C420jpeg XYSCSS
       volume.writeFileSync("/in.y4m", input);
       const output: Uint8Array[] = [];
       const errors: Uint8Array[] = [];
-      const result = await createFfmpegCommand().execute({
+      const result = await executeWithVolume(createFfmpegCommand(), {
         args: ["-v", "error", "-y", "-i", "/in.y4m", "-c:v", "copy", "-f", "yuv4mpegpipe", target],
         cwd: "/", env: {}, signal: new AbortController().signal,
-        fs: {
-          async readFile(path: string) { return volume.readFileSync(path); },
-          async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-          async stat(path: string) { return volume.statSync(path); }
-        },
+
         stdin: (async function* () {})(),
         stdout: { async write(bytes: Uint8Array) { output.push(bytes); } },
         stderr: { async write(bytes: Uint8Array) { errors.push(bytes); } }
-      } as never);
+      } as never, volume);
       assert.equal(result.exitCode, 0, Buffer.concat(errors).toString());
       const bytes = target === "-" ? Buffer.concat(output) : volume.readFileSync(target) as Buffer;
       let cursor = bytes.indexOf(10) + 1;

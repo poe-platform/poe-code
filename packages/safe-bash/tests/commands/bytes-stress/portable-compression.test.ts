@@ -24,7 +24,7 @@ for (const format of formats) {
   for (const command of [format.name, format.decode, format.cat]) {
     test(`${command} force stdout preserves unrecognized file bytes through Shell`, async () => {
       const fs = createMemoryFileSystem();
-      const shell = new Shell({ fs }).use(agentCommands());
+      const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
       for (const input of [Buffer.from("x\n"), binary]) {
         await fs.writeFile("/input", input);
         for (const flags of ["-dcf", "--decompress --stdout --force"]) {

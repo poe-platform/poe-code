@@ -7,7 +7,8 @@ import { Shell, ShellLimitError } from "../../src/shell/index.js";
 import { archiveCommands } from "../../src/commands/archive/index.js";
 import { standardCommands } from "../../src/commands/index.js";
 import { bindFileOutputBudget } from "../../src/contracts/filesystem-output.js";
-import type { FileSystem, InvocationCleanup } from "../../src/contracts/index.js";
+import type { InvocationCleanup } from "../../src/contracts/index.js";
+import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
 import { archiveBytes, binary, compressed, execute, fixture, members, readOnlyArchive } from "./zip-standard-flags.helpers.js";
 import { decodeZipEntry, readZipArchive } from "../../src/commands/archive/zip-format.js";
 import { settings } from "../../src/commands/archive/internal.js";
@@ -163,13 +164,13 @@ for (const action of ["-u", "-f", "-d"]) {
 
 test("zip stdout archive works through Shell binary pipelines and output limits", async () => {
   const fs = await fixture();
-  const shell = new Shell({ fs, cwd: "/work" }).use(archiveCommands()).use(standardCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(archiveCommands()).use(standardCommands());
   try {
     const result = await shell.exec("zip -q - binary | cat > piped.zip");
     assert.equal(result.exitCode, 0, result.stderr);
     assert.deepEqual((await execute("unzip", fs, ["-p", "piped.zip"])).stdout, binary);
   } finally { await shell.dispose(); }
-  const limited = new Shell({ fs, cwd: "/work", limits: { maxOutputBytes: 1 } }).use(archiveCommands());
+  const limited = new Shell({ fs: fs.fuse!, cwd: "/work", limits: { maxOutputBytes: 1 } }).use(archiveCommands());
   try { await assert.rejects(limited.exec("zip -q - binary"), ShellLimitError); }
   finally { await limited.dispose(); }
 });
@@ -823,7 +824,7 @@ test("zip -j supports the reported image command through Shell", async () => {
   await fs.mkdir("/tmp");
   await fs.writeFile("/tmp/basketball-tiger.png", binary);
   await fs.writeFile("/tmp/basketball-tiger-back.png", compressed);
-  const shell = new Shell({ fs }).use(archiveCommands()).use(standardCommands());
+  const shell = new Shell({ fs: fs.fuse! }).use(archiveCommands()).use(standardCommands());
   try {
     const result = await shell.exec("cd /tmp && zip -j basketball-tiger-images.zip basketball-tiger.png basketball-tiger-back.png && unzip -p basketball-tiger-images.zip > images");
     assert.equal(result.exitCode, 0, result.stderr);
@@ -941,7 +942,7 @@ test("unzip -p uses stdout accounting, never filesystem output accounting", asyn
 
 test("unzip -p respects Shell stdout limits and binary pipelines", async () => {
   const fs = await fixture();
-  const shell = new Shell({ fs, cwd: "/work", limits: { maxOutputBytes: binary.length * 3 } }).use(archiveCommands()).use(standardCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work", limits: { maxOutputBytes: binary.length * 3 } }).use(archiveCommands()).use(standardCommands());
   try {
     const exact = await shell.exec("unzip -p sample.zip binary | cat > copied");
     assert.equal(exact.exitCode, 0, exact.stderr);
@@ -1099,7 +1100,7 @@ test("unzip -p drains an enrolled stdout write before cancellation settles", asy
 test("zip -q still charges file output and preserves an existing archive when the budget rejects publication", async () => {
   const fs = await fixture();
   const before = await fs.readFile("/work/sample.zip");
-  const shell = new Shell({ fs, cwd: "/work", limits: { maxOutputBytes: 1 } }).use(archiveCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work", limits: { maxOutputBytes: 1 } }).use(archiveCommands());
   try {
     await assert.rejects(shell.exec("zip -q sample.zip binary"), ShellLimitError);
     assert.deepEqual(await fs.readFile("/work/sample.zip"), before);

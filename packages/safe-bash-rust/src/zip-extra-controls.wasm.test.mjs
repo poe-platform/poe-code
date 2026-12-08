@@ -47,7 +47,7 @@ for (const runtime of ["TypeScript", "Rust"]) for (const [filters, names] of [
   await fs.mkdir("/folder");
   await fs.writeFile("/folder/data", Buffer.from("payload"));
   await fs.writeFile("/binary", Buffer.from("binary"));
-  const shell = runtime === "TypeScript" ? new Shell({fs}).use(agentCommands())
+  const shell = runtime === "TypeScript" ? new Shell({fs: fs.fuse}).use(agentCommands())
     : new RustWasmBash({fs, cwd: "/", forceNative: true});
   try {
     const result = await shell.exec(`zip -qrj output.zip folder binary ${filters}`);
@@ -70,7 +70,16 @@ for (const runtime of ["TypeScript", "Rust"]) for (const owner of [{uid: 0, gid:
       delete value.uid; delete value.gid;
       return {...value, ...owner};
     };
-    const fs = new Proxy(memory, {get(target, property) {
+    const source = await memory.fuse.lookup(memory.fuse.root, new TextEncoder().encode("source"));
+    const fs = new Proxy(runtime === "TypeScript" ? memory.fuse : memory, {get(target, property) {
+      if (property === "lookup") return async (...args) => {
+        const entry = await target.lookup(...args);
+        return entry.ino === source.ino ? {...entry, attr: withOwner(entry.attr)} : entry;
+      };
+      if (property === "getattr") return async (...args) => {
+        const stat = await target.getattr(...args);
+        return args[0] === source.ino ? withOwner(stat) : stat;
+      };
       if (property === "stat" || property === "lstat") return async (...args) => {
         const stat = await target[property](...args);
         return args[0] === "/source" ? withOwner(stat) : stat;
@@ -110,7 +119,7 @@ for (const runtime of ["TypeScript", "Rust"]) for (const owner of [{uid: 0, gid:
         assert.equal(restored.stdout, payload);
       }
       if (runtime === "Rust") assert.equal(shell._companion, null);
-    } finally {await shell.dispose();}
+    } finally {await shell.dispose(); await memory.fuse.forget(source.ino, 1);}
   });
 }
 
@@ -119,7 +128,7 @@ for (const runtime of ["TypeScript", "Rust"]) for (const [options, stripped] of 
 ]) test(`${runtime} zip extra controls ${options}`, {skip: !WebAssembly.Suspending}, async () => {
   const {Shell, createMemoryFileSystem, agentCommands} = await import("@poe-platform/safe-bash");
   const fs = createMemoryFileSystem();
-  const shell = runtime === "TypeScript" ? new Shell({fs}).use(agentCommands())
+  const shell = runtime === "TypeScript" ? new Shell({fs: fs.fuse}).use(agentCommands())
     : new RustWasmBash({fs, cwd: "/", forceNative: true});
   try {
     for (const name of ["keep", "fold"]) {

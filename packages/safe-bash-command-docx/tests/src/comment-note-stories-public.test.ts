@@ -27,7 +27,7 @@ it(`classic comment lifecycle in admitted note story; strict=${strict}; kind=${k
   expect(locations.text({ select: paragraph.token }).text).toBe("Coastal 🌊 survey");
   const select = locations.range(paragraph.token, 0, [..."Coastal 🌊 survey"].length).token;
   const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/destination", enc("Retained destination"));
-  const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: context.limits }) }));
+  const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: context.limits }) }));
   const sink = { async write(bytes: Uint8Array) { memory.appendFileSync("/output", bytes); } };
   const execute = async (bytes: Uint8Array, operation: "comments.add" | "comments.set" | "comments.remove", arguments_: Record<string, unknown>) => {
     memory.writeFileSync("/output", "");
@@ -92,7 +92,7 @@ it(`shared note comment anchor refuses atomically; strict=${strict}; kind=${kind
     expect(memory.statSync("/output").size).toBe(0);
   } else {
     const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); const retained = enc("Retained destination"); await fs.writeFile("/destination", retained); await fs.writeFile("/operations", enc(JSON.stringify(batch)));
-    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     try {
       const command = route === "cli" ? `docx comments add /input --select '${select}' --author '' --timestamp ${timestamp} --text 'Unsafe shared annotation'` : "docx batch /input --ops-file /operations";
       const result = await shell.exec(command + " --output /destination --force --json");

@@ -14,7 +14,7 @@ for (const retained of [false, true]) {
       const bytes = encodeImage({ width: test.samples.length / 4, height: 1, data: Uint8Array.from(test.samples, v => test.depth === 16 ? Math.round(v / 257) : v), ...(test.depth === 16 ? { data16: Uint16Array.from(test.samples) } : {}), format: "png", density: 72, space: "srgb", channels: test.alpha ? 4 : 3, hasAlpha: test.alpha, depth: test.depth === 16 ? "ushort" : "uchar" }, { format: "png" }).data;
       const fs = new MemoryFileSystem();
       await fs.writeFile("/input.png", bytes);
-      const input = retained ? { filesystem: fs, cwd: "/" } : new Map([["/input.png", bytes]]);
+      const input = retained ? { filesystem: fs.fuse!, cwd: "/" } : new Map([["/input.png", bytes]]);
       for (const selection of [[], ["-channel", test.channel], ["-channel", test.channel, "+channel"]]) {
         for (const extrema of ["%[min]|%[max]", "%[minima]|%[maxima]"]) {
           expect(await runMagickCli(["/input.png", ...selection, "-format", `%[mean]|%[standard-deviation]|${extrema}`, "info:"], input)).toEqual({ exitCode: 0, stdout: (selection.length === 2 ? test.expected : test.baseline), stderr: "" });

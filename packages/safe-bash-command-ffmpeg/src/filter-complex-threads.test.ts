@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { it } from "node:test";
@@ -15,21 +16,17 @@ for (const threads of [undefined, "1", "2"]) {
       const stdout: Buffer[] = [];
       let stderr = "";
       const option = threads === undefined ? [] : ["-filter_complex_threads", threads];
-      const result = await createFfmpegCommand().execute({
+      const result = await executeWithVolume(createFfmpegCommand(), {
         args: ["-nostats", "-v", "info",
           ...(position === "before input" ? option : []), "-i", "in.wav",
           ...(position === "before graph" ? option : []),
           "-filter_complex", "[0:a]anull[out]", "-map", "[out]", "-f", "s16le", "pipe:1"],
         cwd: "/", env: {}, signal: new AbortController().signal,
-        fs: {
-          async readFile(path: string) { return volume.readFileSync(path); },
-          async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-          async stat(path: string) { return volume.statSync(path); }
-        },
+
         stdin: (async function* () {})(),
         stdout: { async write(bytes: Uint8Array) { stdout.push(Buffer.from(bytes)); } },
         stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-      } as never);
+      } as never, volume);
       assert.equal(result.exitCode, 0, stderr);
       const pcm = Buffer.concat(stdout);
       assert.equal(pcm.length, 1024);

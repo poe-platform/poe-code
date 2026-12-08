@@ -10,7 +10,7 @@ export async function portableRuntime(contents: string, options: { removeBuffer?
   const buildOptions = resolveBrowserShellBuild(root);
   const filesystem = path.join(root, "packages/safe-fs/src/core.ts");
   const result = await build({
-    ...buildOptions, loader: { ...buildOptions.loader, ".wasm": "binary" }, external: [], entryPoints: undefined, splitting: false, format: "cjs", sourcemap: false,
+    ...buildOptions, conditions: ["worker", "browser"], loader: { ...buildOptions.loader, ".wasm": "binary" }, external: [], entryPoints: undefined, splitting: false, format: "cjs", sourcemap: false,
     alias: { ...buildOptions.alias,
       "@poe-code/xml-ast": path.join(root, "packages/xml-ast/src/index.ts"),
       "@poe-code/safe-fs": filesystem,

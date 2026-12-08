@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { it } from "node:test";
@@ -15,14 +16,12 @@ async function encode(crf: string, filter = "hflip", copy = false, extra: string
   const volume = Volume.fromJSON({ "/in.mp4": input });
   let stderr = "";
   const args = ["-y", "-i", "/in.mp4", ...(filter ? ["-vf", filter] : []), "-c:v", copy ? "copy" : "libx264", "-crf", crf, ...extra, "/out.mp4"];
-  const result = await createFfmpegCommand(options).execute({
+  const result = await executeWithVolume(createFfmpegCommand(options), {
     args, cwd: "/", env: {}, signal: new AbortController().signal,
-    fs: { async readFile(path: string) { return volume.readFileSync(path); },
-      async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-      async stat(path: string) { return volume.statSync(path); } },
+
     stdin: (async function* () {})(), stdout: { async write() {} },
     stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-  } as never);
+  } as never, volume);
   return { result, stderr, output: volume.existsSync("/out.mp4") ? volume.readFileSync("/out.mp4") as Buffer : undefined };
 }
 for (const filter of ["hflip", "vflip", ""]) {

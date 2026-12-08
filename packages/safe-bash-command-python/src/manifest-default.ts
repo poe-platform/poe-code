@@ -10,11 +10,11 @@ export function createDefaultPythonManifestStore(maxCacheBytes:number|undefined)
   forContext(context:PythonPackageContext):PythonPackageManifestStore{
    let store:Promise<ReturnType<typeof createPythonPackageFileManifestStore>>|undefined;
    const writable=()=>store??=(async()=>{
+    const initializing=!root;
     const owned=root??=new PythonInstallationRoot(context);
     let directory:string;
-    try{directory=await owned.path();}
-    catch(error){await owned.close();if(root===owned)root=undefined;throw error;}
-    await owned.path(context);
+    try{directory=await owned.path(context);}
+    catch(error){if(initializing){await owned.close();if(root===owned)root=undefined;}throw error;}
     return createPythonPackageFileManifestStore({fs:context.fs,directory,...maxCacheBytes===undefined?{}:{maxCacheBytes}});
    })();
    return {

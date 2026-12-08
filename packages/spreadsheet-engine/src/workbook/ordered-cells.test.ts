@@ -10,19 +10,14 @@ const cells = (count: number): Cell[] => Array.from({ length: count }, (_, i) =>
 }));
 
 it("orders cells through bounded caller-backed runs without a full sorting copy", async () => {
-  const fs = createMemoryFileSystem(), open = fs.open.bind(fs);
+  const fs = createMemoryFileSystem(), core = fs.fuse!;
   let written = 0, maximum = 0, handlesClosed = 0;
   vi.spyOn(fs, "readFile").mockRejectedValue(new Error("whole-file read"));
   vi.spyOn(fs, "writeFile").mockRejectedValue(new Error("whole-file write"));
-  vi.spyOn(fs, "open").mockImplementation(async (...args) => {
-    const handle = await open(...args), write = handle.write.bind(handle), close = handle.close.bind(handle);
-    vi.spyOn(handle, "write").mockImplementation(async (bytes, ...args) => {
-      written += bytes.length; maximum = Math.max(maximum, bytes.length); return write(bytes, ...args);
-    });
-    vi.spyOn(handle, "close").mockImplementation(async (...args) => { handlesClosed++; return close(...args); });
-    return handle;
-  });
-  const engine = createEngine({ workingFiles: { fs, directory: "/", cacheBytes: 16384 }, codecs: [{
+  const write=core.write!.bind(core),release=core.release.bind(core);
+  vi.spyOn(core,'write').mockImplementation(async(...args)=>{written+=args[3].length;maximum=Math.max(maximum,args[3].length);return write(...args);});
+  vi.spyOn(core,'release').mockImplementation(async(...args)=>{handlesClosed++;await release(...args);});
+  const engine = createEngine({ workingFiles: { fs:core, directory: "/", cacheBytes: 16384 }, codecs: [{
     id: "order", description: "fixture", extensions: [], async *writeStream(book, _options, context) {
       const original = [...book.sheets[0]!.cells, { ...book.sheets[0]!.cells[0]!, value: { kind: "number" as const, value: -1 } }];
       const expected = [...original].sort((a, b) => a.row - b.row || a.column - b.column);
@@ -51,16 +46,12 @@ it("orders cells through bounded caller-backed runs without a full sorting copy"
 });
 
 it.each(["write", "read", "cancel"])("retires caller storage and preserves %s failures", async mode => {
-  const fs = createMemoryFileSystem(), open = fs.open.bind(fs), controller = new AbortController();
+  const fs = createMemoryFileSystem(), core = fs.fuse!, controller = new AbortController();
   const reason = new Error("sort backing failed"); let closed = 0;
-  vi.spyOn(fs, "open").mockImplementation(async (...args) => {
-    const handle = await open(...args), close = handle.close.bind(handle);
-    if (mode === "read") vi.spyOn(handle, "read").mockRejectedValue(reason);
-    else vi.spyOn(handle, "write").mockImplementation(async () => { if (mode === "cancel") controller.abort(reason); throw reason; });
-    vi.spyOn(handle, "close").mockImplementation(async (...args) => { closed++; return close(...args); });
-    return handle;
-  });
-  const engine = createEngine({ workingFiles: { fs, directory: "/", cacheBytes: 16384 }, codecs: [{
+  const release=core.release.bind(core);
+  if(mode==='read')vi.spyOn(core,'read').mockRejectedValue(reason);else vi.spyOn(core,'write').mockImplementation(async()=>{if(mode==='cancel')controller.abort(reason);throw reason;});
+  vi.spyOn(core,'release').mockImplementation(async(...args)=>{closed++;await release(...args);});
+  const engine = createEngine({ workingFiles: { fs:core, directory: "/", cacheBytes: 16384 }, codecs: [{
     id: "order", description: "fixture", extensions: [], async *writeStream(book, _options, context) {
       for await (const cell of orderedCells(book.sheets[0]!.cells, context)) yield Uint8Array.of(cell.row % 256);
     }

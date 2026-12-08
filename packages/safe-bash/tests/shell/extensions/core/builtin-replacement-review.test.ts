@@ -7,7 +7,7 @@ import { extensionState, type ShellExtension, type ShellExtensionBuiltin } from 
 import { Shell } from "../../../../src/shell/shell.js";
 
 function setup(extensions: readonly ShellExtension[]) {
-  const shell = new Shell({ fs: createMemoryFileSystem(), extensions });
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, extensions });
   for (const command of basicCommands()) shell.register(command);
   return shell;
 }

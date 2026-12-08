@@ -25,7 +25,7 @@ for (const source of [false, true]) for (const fixture of fixtures) test(`native
   const command = createLlmCommand({defaultModel: 'fixture', providers: [provider], fragmentLoaders: new Map([['image', async function* () {yield {type: 'attachment' as const, mimeType: 'image/png', source: {bytes: toByteSource('abc'), async dispose() {}}};}]]), loadTools: async () => ({tools: [{name: 'lookup', inputSchema: {type: 'object', properties: {}}, implementation() {
     return {output: 'tool value', ...(fixture.name === 'tool-attachment' ? {attachments: [{mimeType: 'image/png', source: {bytes: toByteSource('abc'), async dispose() {}}}]} : {})};
   }}], async close() {}})});
-  const result = await command.execute({command: 'llm', args: ['chat', '--no-stream', ...fixture.args], fs, cwd: '/', env: {LLM_USER_PATH: '/config'}, signal: new AbortController().signal,
+  const result = await command.execute({command: 'llm', args: ['chat', '--no-stream', ...fixture.args], fs: fs.fuse!, cwd: '/', env: {LLM_USER_PATH: '/config'}, signal: new AbortController().signal,
     stdin: toByteSource(fixture.input), stdout: {async write(bytes) {stdout += new TextDecoder().decode(bytes);}}, stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}}});
   assert.equal(result.exitCode, fixture.exitCode, stderr); assert.equal(stdout, fixture.stdout); assert.equal(stderr, fixture.stderr);
   assert.deepEqual(requests, fixture.requests);
@@ -38,18 +38,19 @@ for (const cancel of [false, true]) test(`system comparison handles partial reta
   await backing.mkdir('/config/templates', {recursive: true});
   await backing.writeFile('/config/templates/input.yaml', encoder.encode('prompt: "$input"\nsystem: "' + prefix + '$input"\n'));
   let opened = 0, closed = 0, calls = 0, interrupt = false, intercepted = false, stderr = '';
-  const fs = new Proxy(backing, {get(target, key) {
-    if (key === 'openReadFile') return async (...args: Parameters<typeof target.openReadFile>) => {
-      const handle = await target.openReadFile(...args), stat = await handle.stat();
-      const width = ++opened % 2 ? 7 : 11; let retired = false;
-      return {stat: handle.stat.bind(handle), async close() {if (!retired) {retired = true; closed++;} await handle.close();}, async read(offset: number, length: number, options: Parameters<typeof handle.read>[2]) {
-        assert.ok(length <= 16384);
-        if (cancel && interrupt && stat.size === 100) {intercepted = true; queueMicrotask(() => controller.abort(reason)); return new Promise<Uint8Array>(() => {});}
-        return handle.read(offset, Math.min(length, width), options);
-      }};
-    };
-    const value = Reflect.get(target, key); return typeof value === 'function' ? value.bind(target) : value;
-  }});
+  const core=backing.fuse!;
+  const widths=new Map<import('@poe-code/safe-fs').FuseFileHandle,number>();
+  const fs={...core,
+    async open(...args:Parameters<typeof core.open>){const fh=await core.open(...args);widths.set(fh,++opened%2?7:11);return fh;},
+    async createAnonymous(...args:Parameters<NonNullable<typeof core.createAnonymous>>){const entry=await core.createAnonymous!(...args);widths.set(entry.fh,++opened%2?7:11);return entry;},
+    async release(...args:Parameters<typeof core.release>){closed++;widths.delete(args[1]);await core.release(...args);},
+    async read(...args:Parameters<typeof core.read>){
+      const stat=await core.getattr(args[0],args[1]);
+      if(stat.size===100n)assert.ok(args[3]<=16384);
+      if(cancel&&interrupt&&stat.size===100n){intercepted=true;queueMicrotask(()=>controller.abort(reason));return new Promise<Uint8Array>(()=>{});}
+      return core.read(args[0],args[1],args[2],Math.min(args[3],widths.get(args[1])!),args[4]);
+    },
+  };
   const systems: string[][] = [];
   const command = createLlmCommand({defaultModel: 'fixture', providers: [{name: 'fixture', models: [{id: 'fixture', capabilities: ['messages']}], complete() {throw new Error('buffered fallback');}, async *completeSources(request) {
     const current: string[] = [];

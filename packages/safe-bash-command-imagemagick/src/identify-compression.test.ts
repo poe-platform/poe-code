@@ -30,7 +30,7 @@ it.each([
   const result = await createIdentifyCommand().execute({
     command: "identify",
     args: createCommandArguments(["-format", "%C|%[compression]", `tile.${format}`]).args,
-    cwd: "/", env: {}, fs,
+    cwd: "/", env: {}, fs:fs.fuse!,
     stdin: (async function* () {})(), signal: new AbortController().signal,
     stdout: { async write(chunk) { stdout += new TextDecoder().decode(chunk); } },
     stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }

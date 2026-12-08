@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { it } from "node:test";
@@ -18,19 +19,15 @@ async function run(firstRate: number, secondRate: number, secondLength: number, 
   const graph = explicit
     ? `[1:a]aresample=${firstRate}[b];[0:a][b]concat=n=2:v=0:a=1[out]`
     : "[0:a][1:a]concat=n=2:v=0:a=1[out]";
-  const result = await createFfmpegCommand().execute({
+  const result = await executeWithVolume(createFfmpegCommand(), {
     args: ["-v", "error", "-i", "/a.wav", "-i", "/b.wav", "-filter_complex", graph,
       "-map", "[out]", "-f", "s16le", "pipe:1"],
     cwd: "/", env: {}, signal: new AbortController().signal,
-    fs: {
-      async readFile(path: string) { return volume.readFileSync(path); },
-      async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-      async stat(path: string) { return volume.statSync(path); }
-    },
+
     stdin: (async function* () {})(),
     stdout: { async write(bytes: Uint8Array) { stdout.push(Buffer.from(bytes)); } },
     stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-  } as never);
+  } as never, volume);
   assert.equal(result.exitCode, 0, stderr);
   return Buffer.concat(stdout);
 }

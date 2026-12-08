@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { TestContext } from "node:test";
-import type { FileSystem } from "../../../src/contracts/filesystem.js";
+import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
 import { collectBytes } from "../../../src/contracts/io.js";
 import { adapters, binary, cancellation, errno, sourceState } from "./fixtures.js";
 

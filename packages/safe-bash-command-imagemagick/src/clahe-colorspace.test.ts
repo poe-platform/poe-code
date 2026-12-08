@@ -15,11 +15,11 @@ for (const mode of ["public", "retained", "buffered", "sync"] as const) {
             const argumentValues = createCommandArguments(args);
             let stderr = "";
             const result = mode === "public" ? await createMagickCommand().execute({
-                command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs,
+                command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write() {} }, stderr: { async write(chunk) { stderr += Buffer.from(chunk); } }
             }) : mode === "sync" ? runConvertCliSync(args, files)
-                : await runConvertCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+                : await runConvertCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
             expect(result.exitCode).toBe(0);
             expect("stderr" in result ? result.stderr : stderr).toBe("");
             const bytes = mode === "public" || mode === "retained" ? await fs.readFile("/out") : files.get("out")!;
@@ -37,7 +37,7 @@ for (const retained of [false, true]) {
         const files = new Map<string, Uint8Array>(), fs = new MemoryFileSystem();
         const result = await runConvertCli(["-size", "1040x2", "gradient:#80562360-#40a0a0a0", "-colorspace", space,
             "-clahe", "16x2!+32+3", "-colorspace", "sRGB", "-depth", "16", "-endian", "MSB", "rgba:out"],
-        retained ? { filesystem: fs, cwd: "/" } : files);
+        retained ? { filesystem: fs.fuse!, cwd: "/" } : files);
         expect(result.exitCode, result.stderr).toBe(0);
         const bytes = retained ? await fs.readFile("/out") : files.get("out")!;
         expect(bytes.length).toBe(1040 * 2 * 8);

@@ -18,11 +18,11 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
             const argv = ["-limit", "thread", "1", "-seed", "42", "/in.ppm", "-virtual-pixel", virtualPixel!, operation!, value!, "-depth", "8", "rgb:/out.raw"];
             const args = createCommandArguments(argv);
             const result = mode === "command" ? await createMagickCommand().execute({
-                command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs,
+                command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write() {} }, stderr: { async write() {} }
             }) : mode === "sync" ? runConvertCliSync(argv, files)
-                : await runConvertCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+                : await runConvertCli(argv, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
             expect(result.exitCode).toBe(0);
             const output = Buffer.from(mode === "command" || mode === "retained" ? await fs.readFile("/out.raw") : files.get("/out.raw")!);
             outputs.push(output.toString("hex"));

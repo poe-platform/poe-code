@@ -8,7 +8,7 @@ import { streamCommands } from "../../src/commands/streams.js";
 import { createEncodingCommands } from "../../src/commands/bytes/encoding/index.js";
 
 async function execute(source: string) {
-  const shell = new Shell({ fs: new MemoryFileSystem(), commands: new CommandRegistry([...basicCommands(), ...streamCommands(), ...createEncodingCommands()]) });
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands: new CommandRegistry([...basicCommands(), ...streamCommands(), ...createEncodingCommands()]) });
   try { return await shell.exec(source); } finally { await shell.dispose(); }
 }
 

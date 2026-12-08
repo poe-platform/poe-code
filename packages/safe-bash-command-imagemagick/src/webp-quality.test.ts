@@ -16,7 +16,7 @@ for (const retained of [false, true]) {
       await filesystem.writeFile("/in.png", input);
       const outputs: Uint8Array[] = [];
       for (const [quality, define, lossless] of [[20, undefined, false], [90, undefined, false], [100, undefined, true], [100, "false", false], [20, "true", true]] as const) {
-        const result = await runConvertCli(["/in.png", "-quality", String(quality), ...(define ? ["-define", `webp:lossless=${define}`] : []), ...(write ? ["-write", "/out.webp", "null:"] : ["/out.webp"])], retained ? { filesystem, cwd: "/" } : files);
+        const result = await runConvertCli(["/in.png", "-quality", String(quality), ...(define ? ["-define", `webp:lossless=${define}`] : []), ...(write ? ["-write", "/out.webp", "null:"] : ["/out.webp"])], retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result).toMatchObject({ exitCode: 0 });
         const output = retained ? await filesystem.readFile("/out.webp") : files.get("/out.webp")!;
         const chunks: string[] = [];
@@ -47,7 +47,7 @@ for (const retained of [false, true]) {
     const result = await runConvertCli([
       "-size", "16x16", "-delay", "7", "xc:red", "-delay", "19", "xc:blue", "-loop", "3",
       "-define", "webp:lossless=true", "+define", "webp:lossless", "-quality", "90", "-density", "144", "/out.webp"
-    ], retained ? { filesystem, cwd: "/" } : files);
+    ], retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
     expect(result).toMatchObject({ exitCode: 0 });
     const bytes = retained ? await filesystem.readFile("/out.webp") : files.get("/out.webp")!;
     for (const page of [0, 1]) {

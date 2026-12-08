@@ -29,12 +29,12 @@ for (const [format, operands, expected] of [
             const argumentValues = createCommandArguments(route === "command" ? ["identify", ...args] : args);
             let stdout = "", stderr = "";
             const status = await command.execute({ command: command.name, args: argumentValues.args, argumentValues,
-                fs: filesystem, cwd: "/", env: {}, signal: new AbortController().signal, stdin: (async function* () {})(),
+                fs: filesystem.fuse!, cwd: "/", env: {}, signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
                 stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
             result = { ...status, stdout, stderr };
         } else result = route === "sync" ? runIdentifyCliSync(args, files)
-            : await runIdentifyCli(args, route === "buffered" ? files : { filesystem, cwd: "/" });
+            : await runIdentifyCli(args, route === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
         expect(result).toMatchObject({ exitCode: 0, stdout: expected, stderr: "" });
     });
 }

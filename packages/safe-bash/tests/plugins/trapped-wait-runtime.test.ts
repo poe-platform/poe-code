@@ -108,7 +108,7 @@ async function runWait(context: TestContext, route: "inline" | "bash" | "sh", si
       else Reflect.deleteProperty(signal, "addEventListener");
     }
   });
-  owner.shell = new published.Shell({ fs: filesystem, extensions: [optional.jobsExtension(), optional.trapExtension({ signalNames, signalHost: {
+  owner.shell = new published.Shell({ fs: filesystem.fuse!, extensions: [optional.jobsExtension(), optional.trapExtension({ signalNames, signalHost: {
     subscribe(deliver) {
       const entry = { deliver, closed: 0 };
       subscriptions.push(entry);
@@ -192,7 +192,7 @@ describe("compiled trapped ordinary-wait opt-in", { skip: enabled !== "1" }, () 
     context.after(async () => { await owner.shell?.dispose(); });
     const published = await import("poe-code/safe-bash");
     const { createMemoryFileSystem } = await import("poe-code/safe-fs");
-    owner.shell = new published.Shell({ fs: createMemoryFileSystem() }).use(published.agentCommands());
+    owner.shell = new published.Shell({ fs: (createMemoryFileSystem()).fuse! }).use(published.agentCommands());
     for (const source of ["trap '' USR1", "wait"]) {
       const result = await owner.shell.exec(source);
       assert.equal(result.exitCode, 127);

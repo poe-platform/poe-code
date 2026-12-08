@@ -15,7 +15,7 @@ for (const mode of ["sync", "buffered", "retained"] as const) {
       const run = (format: string) => {
         const args = identify ? ["identify", "-format", format, "/photo.jpg"] : ["/photo.jpg", "-format", format, "info:"];
         const files = new Map([["/photo.jpg", bytes]]);
-        return mode === "sync" ? runMagickCliSync(args, files) : runMagickCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+        return mode === "sync" ? runMagickCliSync(args, files) : runMagickCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
       };
       expect(await run(tags.map(tag => `%[exif:${tag}]`).join("|"))).toEqual({ exitCode: 0, stderr: "", stdout: "Canon|EOS 5D|6|2024:01:02 03:04:05|14/5|1/125|200|50/1|50/1,30/1,0/1|300/1" });
       const result = await run("%[exif:*]");

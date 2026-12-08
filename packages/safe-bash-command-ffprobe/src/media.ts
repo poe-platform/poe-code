@@ -1,3 +1,4 @@
+import { readFuseFileStream, openFuseFile, statFusePath } from "@poe-code/safe-fs/runtime-core";
 import { StringValidation, stringValidationOption } from "./string-validation.js";
 import { parseStreamOrdinal } from "./stream-ordinal.js";
 import { parseWriterBoolean } from "./writer-boolean.js";
@@ -75,13 +76,10 @@ export function createInputReader(context: CommandContext, budget: MediaBudgetTr
   };
   const readFile = async (path: string): Promise<Uint8Array> => {
     const input = resolveInputPath(context.cwd, path);
-    const stream = input.start === undefined ? undefined : await openProbeStream(context, path);
-    const bytes = stream ? await readStdinAll(context, account, stream) : (await context.fs.readFile(input.path, {
-      signal: context.signal,
+    return readStdinAll(context, account, readFuseFileStream(context.fs, input.path, {
+      ...input, signal: context.signal, chunkSize: 16384,
       ...(budget.limits.maxInputBytes === undefined ? {} : { maxBytes: Math.max(0, budget.limits.maxInputBytes - total) })
-    })).subarray(input.start ?? 0, input.endExclusive);
-    if (!stream) account(bytes);
-    return bytes;
+    }));
   };
   return async (path: string, source?: AsyncIterable<Uint8Array>, admitted = false): Promise<Uint8Array> => {
     if (source || isStdin(path)) return readStdinAll(context, bytes => account(bytes, !admitted), source);
@@ -1239,29 +1237,42 @@ async function probeSourceMetadata(context: CommandContext, plugins: readonly Me
   return { ...result, ...(["wav", "mp3", "flac"].includes(plugin.formatName) ? { packetSource: source } : {}) };
 }
 
-async function probeRetainedMetadata(context: CommandContext, plugins: readonly MediaAstPlugin[], path: string, filename: string, budget: MediaBudgetTracker, records: { showPackets: boolean; showFrames: boolean; ignoreLength: boolean; maxSize?: number | undefined; mp4Records?: { packets: boolean; frames: boolean; metadata: boolean } }, onAudio: AudioProbeReady | undefined, retain: (close: () => Promise<void>) => void, detect = false): Promise<SourceProbe | undefined> {
-  if (!plugins.length || !context.fs.openReadFile) return undefined;
+async function probeRetainedMetadata(context: CommandContext, plugins: readonly MediaAstPlugin[], path: string, filename: string, budget: MediaBudgetTracker, records: { showPackets: boolean; showFrames: boolean; ignoreLength: boolean; maxSize?: number | undefined; mp4Records?: { packets: boolean; frames: boolean; metadata: boolean } }, onAudio: AudioProbeReady | undefined, retain: (close: () => Promise<void>) => void, detect = false): Promise<{ result: SourceProbe | undefined; source: MediaProbeSource } | undefined> {
+  if (!plugins.length) return undefined;
   const input = resolveInputPath(context.cwd, path);
   path = input.path;
   context.signal.throwIfAborted();
-  const capabilities = await context.fs.capabilitiesFor?.(path, { signal: context.signal }) ?? context.fs.capabilities;
+  const handle = await openFuseFile(context.fs,path,{flag:"r",signal:context.signal});
+  retain(handle.release);
   context.signal.throwIfAborted();
-  if (capabilities.retainedRead !== true) return undefined;
-  const handle = await context.fs.openReadFile(path, { signal: context.signal });
-  retain(handle.close.bind(handle));
+  const stat = await context.fs.getattr(handle.ino,handle.fh,{signal:context.signal});
   context.signal.throwIfAborted();
-  const stat = await handle.stat({ signal: context.signal });
+  const info = await context.fs.fileInfo?.(handle.ino, handle.fh, { signal: context.signal });
   context.signal.throwIfAborted();
-  if (!Number.isSafeInteger(stat.size) || stat.size < 0) throw new Error("Invalid media source size");
+  if (info?.seekable === false) { await handle.release(); return undefined; }
+  if (stat.size<0n || stat.size>BigInt(Number.MAX_SAFE_INTEGER)) throw new Error("Invalid media source size");
   const start = input.start ?? 0;
-  const size = Math.max(0, Math.min(stat.size, input.endExclusive ?? stat.size) - start);
+  const size = Math.max(0, Math.min(Number(stat.size), input.endExclusive ?? Number(stat.size)) - start);
   context.inputBudget?.check(size);
   budget.checkInputBytes(size);
-  const result = await probeSourceMetadata(context, plugins, { size,
-    read: (offset, length) => handle.read(start + offset, Math.max(0, Math.min(length, size - offset)), { signal: context.signal })
-  }, filename, budget, records, onAudio, retain, detect);
+  const source: MediaProbeSource = { size,
+    async read(offset, length) {
+      const bytes = new Uint8Array(Math.max(0, Math.min(length, size - offset)));
+      let filled = 0;
+      while (filled < bytes.length) {
+        context.signal.throwIfAborted();
+        const chunk = await context.fs.read(handle.ino, handle.fh, BigInt(start + offset + filled), bytes.length - filled, { signal: context.signal });
+        context.signal.throwIfAborted();
+        if (!(chunk instanceof Uint8Array) || chunk.length > bytes.length - filled) throw new Error("Invalid media source read");
+        if (!chunk.length) break;
+        bytes.set(chunk, filled); filled += chunk.length;
+      }
+      return bytes.subarray(0, filled);
+    }
+  };
+  const result = await probeSourceMetadata(context, plugins, source, filename, budget, records, onAudio, retain, detect);
   context.signal.throwIfAborted();
-  return result;
+  return { result, source };
 }
 
 async function probeStreamMetadata(context: CommandContext, plugin: MediaAstPlugin, filename: string, budget: MediaBudgetTracker, records: { showPackets: boolean; showFrames: boolean; ignoreLength: boolean; maxSize?: number | undefined; mp4Records?: { packets: boolean; frames: boolean; metadata: boolean } }): Promise<MediaProbeRecords | undefined> {
@@ -1371,17 +1382,27 @@ export function createFfprobeCommand(options: MediaCommandsOptions = {}): Comman
         const imageSequence = !inlineInput && imagePlugin?.id === "image2" && !isStdin(inputTarget) && (tsFromFile !== 0 || imageSequenceFilename(inputTarget, 0) !== undefined);
         let probeResult: SourceProbe | undefined = imageSequence
           ? await probeImageSequence(inputTarget, imagePlugin, readInput, budget, context.signal, frameRate, showPackets, showFrames, exportPathMetadata, tsFromFile,
-            async filename => (await context.fs.stat(resolvePath(context.cwd, filename), { signal: context.signal })).mtimeMs)
+            async filename => Number((await statFusePath(context.fs,resolvePath(context.cwd, filename), { signal: context.signal })).mtimeNs ?? 0n) / 1_000_000)
           : undefined;
         const concatProtocol = inputTarget.startsWith("concat:") || inputTarget.startsWith("concatf:");
-        if (!probeResult) probeResult = !inlineInput && !concatProtocol && retainedPlugins.length && !isStdin(inputTarget)
+        let replay: AsyncIterable<Uint8Array> | undefined;
+        const retainedProbe = !probeResult && !inlineInput && !concatProtocol && retainedPlugins.length && !isStdin(inputTarget)
           ? await probeRetainedMetadata(context, retainedPlugins, inputTarget, inputTarget, budget, { showPackets, showFrames, ignoreLength, maxSize, ...(mp4Records ? { mp4Records } : {}) }, automaticAudio ? (audio, size, tags) => { audioInput = { audio, size, args }; storedTags = tags; } : undefined, retain, !explicitPlugin)
           : undefined;
-        if (!probeResult && !inlineInput && !concatProtocol && explicitPlugin && explicitPlugin.formatName !== "mp3" && !(validation.requested && ["wav", "flac"].includes(explicitPlugin.formatName)) && !showData && !showDataHash)
+        if (retainedProbe) {
+          probeResult = retainedProbe.result;
+          if (!probeResult) replay = (async function* () {
+            const source = retainedProbe.source;
+            for (let offset = 0; offset < source.size; offset += 16384) {
+              context.signal.throwIfAborted();
+              yield await source.read(offset, Math.min(16384, source.size - offset));
+            }
+          })();
+        }
+        if (!probeResult && !replay && !inlineInput && !concatProtocol && explicitPlugin && explicitPlugin.formatName !== "mp3" && !(validation.requested && ["wav", "flac"].includes(explicitPlugin.formatName)) && !showData && !showDataHash)
           probeResult = await probeStreamMetadata(context, explicitPlugin, inputTarget, budget, { showPackets, showFrames, ignoreLength, maxSize });
-        let replay: AsyncIterable<Uint8Array> | undefined;
         const streamPlugins = explicitPlugin ? retainedPlugins : automaticPlugins;
-        if (!probeResult && !inlineInput && !concatProtocol && streamPlugins.length) {
+        if (!probeResult && !replay && !inlineInput && !concatProtocol && streamPlugins.length) {
           const source = await openProbeStream(context, isStdin(inputTarget) ? undefined : inputTarget);
           if (source) {
             const sniffed = await sniffMediaStream(source, context.signal, total => {

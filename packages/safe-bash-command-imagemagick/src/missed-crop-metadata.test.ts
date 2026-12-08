@@ -33,11 +33,11 @@ for (const mode of ["command", "buffered", "retained", "sync"] as const) {
         const args = [test.input, ...test.options, ...(test.geometry ? ["-crop", test.geometry] : []), ...test.after, "-format", test.format, "info:/out"];
         let stderr = "";
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem,
+            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem.fuse!,
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
         }) : mode === "sync" ? runMagickCliSync(args, files)
-            : await runMagickCli(args, mode === "buffered" ? files : { filesystem, cwd: "/" });
+            : await runMagickCli(args, mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
         expect(result.exitCode).toBe(0);
         expect("stderr" in result ? result.stderr : stderr).toBe(test.geometry === "1x1+8+8"
             ? "magick: geometry does not contain image '1x1+8+8'\n"
@@ -55,7 +55,7 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
             "-set", "profiletag", "abc", "-crop", "1x1+8+8", "-auto-orient",
             "-format", "%wx%h %g %[orientation];%l;%[comment];%[profiletag];", "null:"];
         const result = mode === "sync" ? runCompareCliSync(args, files)
-            : await runCompareCli(args, mode === "buffered" ? files : { filesystem, cwd: "/" });
+            : await runCompareCli(args, mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
         expect(result.exitCode).toBe(0);
         expect(result.stdout).toBe("1x1 2x3+2-1 TopLeft;first;note;abc;");
     });

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { FsError } from "../../../src/contracts/errors.js";
-import type { EntryComparison, FileSystem } from "../../../src/contracts/filesystem.js";
+import type { EntryComparison, FileSystem } from "@poe-code/safe-fs/runtime-core";
 import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
 import { MountFileSystem } from "../../../src/fs/mount/index.js";
 import { ReadOnlyFileSystem } from "../../../src/fs/readonly/index.js";

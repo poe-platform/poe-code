@@ -117,20 +117,20 @@ test("followup namespace preview observes cancellation during a pending target r
   const controller = new AbortController();
   const reason = new Error("cancel namespace preview");
   let reads = 0;
-  const fs = new Proxy(backing, {
+  const core = backing.fuse!;
+  const fuse = new Proxy(core, {
     get(target, key) {
-      if (key === "openReadFile") return (path: string, options: { signal?: AbortSignal }) => {
-        assert.equal(path, "/work/a");
-        assert.equal(options.signal, controller.signal);
+      if (key === "open") return (_ino: unknown, options: { signal?: AbortSignal }) => {
+        assert.ok(options.signal);
         reads++;
         controller.abort(reason);
-        return new Promise<Uint8Array>(() => {});
+        return new Promise<never>((_resolve, reject) => setImmediate(() => reject(reason)));
       };
-      const value: unknown = Reflect.get(target, key);
+      const value: unknown = Reflect.get(target, key, target);
       return typeof value === "function" ? value.bind(target) : value;
     },
   });
-  await assert.rejects(run("patch", ["-p0"], { fs, input: replace("a") + replace("a", "unused-long-name"), signal: controller.signal }), error => error === reason);
+  await assert.rejects(run("patch", ["-p0"], { fs: backing, fuse, input: replace("a") + replace("a", "unused-long-name"), signal: controller.signal }), error => error === reason);
   assert.equal(reads, 1);
   assert.deepEqual(await snapshot(backing), before);
 });

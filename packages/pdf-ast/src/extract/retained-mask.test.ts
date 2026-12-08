@@ -1,10 +1,11 @@
+import {rangeFileSystem} from '../../testing/fuse.js';
 import { expect, it, vi } from "vitest";
 import { createMemoryFileSystem } from "@poe-code/safe-fs";
 import { PdfFileSource } from "../source.js";
 import { applyRetainedImageMask } from "./retained-mask.js";
 async function mask(values: number[]) {
   const fs = createMemoryFileSystem(); await fs.writeFile("/mask", new Uint8Array(values));
-  return PdfFileSource.open(fs, "/mask", { chunkBytes: 4, cacheBytes: 4 });
+  return PdfFileSource.open(fs.fuse!, "/mask", { chunkBytes: 4, cacheBytes: 4 });
 }
 async function collect(input: AsyncIterable<Uint8Array>) { const result = []; for await (const row of input) result.push([...row]); return result; }
 async function* rows(count: number, bytes: number[]) { const row = new Uint8Array(bytes); for (let y = 0; y < count; y++) yield row; }
@@ -55,18 +56,11 @@ it("rejects truncated masks and too few or too many rows", async () => {
 });
 it.each([1024, 8192])("applies %i generated mask rows with fixed memory and no read-ahead", async height => {
   let reads = 0; let closed = false; const scratch = new Uint8Array(8);
-  const fs = {
-    capabilities: { retainedRead: true },
-    async openReadFile() { return {
-      stat: async () => ({ type: "file", size: height / 2 * 8 }), close: async () => { closed = true; },
-      async read(at: number, count: number) {
+  const fs = rangeFileSystem(()=>(height / 2 * 8),async (at: number,count: number)=>{
         reads++; expect(count).toBeLessThanOrEqual(8);
         for (let i = 0; i < count; i++) scratch[i] = Math.floor((at + i) / 4) % 251;
         return scratch.subarray(0, count);
-      },
-    }; },
-    readFile() { throw new Error("whole read forbidden"); },
-  } as unknown as import("@poe-code/safe-fs/contracts").FileSystem;
+      },async () => { closed = true; });
   const source = await PdfFileSource.open(fs, "/generated", { chunkBytes: 8, cacheBytes: 8 });
   async function* input() { const row = new Uint8Array(12).fill(255); for (let y = 0; y < height; y++) { row[0] = y % 256; yield row; } }
   let count = 0; let first: Uint8Array | undefined;

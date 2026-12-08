@@ -49,7 +49,7 @@ for (const mode of ["sync", "buffered", "retained", "magick", "montage"] as cons
       const chunks: Uint8Array[] = [];
       const stderr: unknown[] = [];
       const context: CommandContext = {
-        command: mode, args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs,
+        command: mode, args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write(chunk) { chunks.push(typeof chunk === "string" ? new TextEncoder().encode(chunk) : chunk); } },
         stderr: { async write(chunk) { stderr.push(chunk); } }, registerCleanup() {}
@@ -60,7 +60,7 @@ for (const mode of ["sync", "buffered", "retained", "magick", "montage"] as cons
       output = Buffer.concat(chunks);
     } else {
       const result = mode === "sync" ? runMontageCliSync(args, files)
-        : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+        : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
       expect(result).toMatchObject({ exitCode: 0, stderr: "" });
       output = result.stdoutBytes!;
     }

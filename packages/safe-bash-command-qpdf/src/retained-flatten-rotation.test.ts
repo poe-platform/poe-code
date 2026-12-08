@@ -1,3 +1,4 @@
+import type {FuseFileSystem} from "@poe-code/safe-fs/contracts";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { createMemoryFileSystem } from "@poe-code/safe-fs";
@@ -34,18 +35,12 @@ for (const mode of ["90", "180", "270", "shared", "array", "annotations", "split
   const files = new Map([["in.pdf", input]]), expected = await runQpdfCli(args, files).catch((error: Error) => { expectedError = error; return { exitCode: 2, stdout: "", stderr: "" }; });
   const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/in.pdf", input);
   let outstanding = 0, peak = 0;
-  const guarded = new Proxy(fs, { get(owner, key) {
-    if (key === "open") return async (...args: Parameters<NonNullable<typeof fs.open>>) => {
-      const handle = await fs.open!(...args);
-      return new Proxy(handle, { get(target, property) {
-        if (property === "write") return async (...args: Parameters<typeof handle.write>) => {
-          const size = args[0].byteLength; outstanding += size; peak = Math.max(peak, outstanding);
-          try { if (mode === "slow") await new Promise(resolve => setTimeout(resolve, 1)); return await handle.write(...args); }
+  const guarded = new Proxy(fs.fuse!, { get(owner, key) {
+    if (key === "write") return async (...nativeArgs: Parameters<NonNullable<FuseFileSystem["write"]>>) => {
+          const size = nativeArgs[3].byteLength; outstanding += size; peak = Math.max(peak, outstanding);
+          try { if (mode === "slow") await new Promise(resolve => setTimeout(resolve, 1)); return await fs.fuse!.write!(...nativeArgs); }
           finally { outstanding -= size; }
-        };
-        const value = Reflect.get(target, property); return typeof value === "function" ? value.bind(target) : value;
-      } });
-    }; if (key === "readFile" || key === "writeFile") return () => { throw new Error("Whole-file flattening I/O"); }; const value = Reflect.get(owner, key); return typeof value === "function" ? value.bind(owner) : value; } });
+        }; if (key === "readFile" || key === "writeFile") return () => { throw new Error("Whole-file flattening I/O"); }; const value = Reflect.get(owner, key); return typeof value === "function" ? value.bind(owner) : value; } });
   const carrier = createCommandArguments(args), errors: Uint8Array[] = [];
   const actual = await Promise.resolve(createQpdfCommand().execute({ command: "qpdf", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs: guarded, signal: new AbortController().signal, stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write(bytes: Uint8Array) { errors.push(bytes.slice()); } } })).catch((error: Error) => { actualError = error; return { exitCode: 2 }; });
   assert.equal(actualError?.message, expectedError?.message);

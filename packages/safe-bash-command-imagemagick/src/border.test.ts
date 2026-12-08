@@ -22,7 +22,7 @@ for (const mode of ["magick", "convert", "sync"] as const) {
             const chunks: number[] = [];
             let stderr = "";
             const result = await command.execute({
-                command: command.name, args: args.args, argumentValues: args, cwd: "/", env: {}, fs: new MemoryFileSystem(),
+                command: command.name, args: args.args, argumentValues: args, cwd: "/", env: {}, fs: (new MemoryFileSystem()).fuse!,
                 signal: new AbortController().signal, stdin: (async function* () { yield bytes; })(),
                 stdout: { async write(chunk) { chunks.push(...chunk); } },
                 stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } },

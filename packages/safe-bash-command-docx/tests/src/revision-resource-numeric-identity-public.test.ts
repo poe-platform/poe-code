@@ -21,7 +21,7 @@ it(`projects only exact numeric native revision identities; strict=${strict}; ki
     else { const result = await run(); data = "results" in result ? result.results[0]!.data : result; }
   } else {
     const fs = new MemoryFileSystem(); await fs.writeFile("/input", input);
-    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     try { const result = await shell.exec((route === "cli" ? "docx revisions list /input" : `docx batch /input --ops-json '${JSON.stringify(batch)}' --dry-run`) + " --json");
       expect(result.exitCode, result.stdout + result.stderr).toBe(exact ? 0 : 2);
       const envelope = JSON.parse(result.stdout);

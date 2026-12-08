@@ -37,7 +37,7 @@ it(`${route} preserves ${boundary} boundary during raw MCE XML replacement; ${en
     await expect(replaceDocumentXmlPart(input, encodeXml(replacementText), {part: "/word/document.xml", output: "-"}, {...textContext, encoding: {order: "input", compression: "store"}, stdout: {async write(bytes) {volume.writeFileSync("/output", bytes);}}})).rejects.toMatchObject({code: "unsupported-edit"});
   } else {
     const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/replacement", encodeXml(original)); await fs.writeFile("/output", enc("sentinel"));
-    const shell = new Shell({fs}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: textContext.limits})}));
+    const shell = new Shell({fs: fs.fuse!}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: textContext.limits})}));
     const noop = await shell.exec("docx xml set /input --part /word/document.xml --file /replacement --dry-run --json");
     expect(noop.exitCode, noop.stdout + noop.stderr).toBe(0); expect(JSON.parse(noop.stdout)).toMatchObject({ok: true, affected: 0, data: {changed: false}});
     await fs.writeFile("/replacement", encodeXml(replacementText));

@@ -1,3 +1,5 @@
+import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -20,18 +22,14 @@ for (const [phaseShift, center, tail] of [
     const volume = Volume.fromJSON({});
     volume.writeFileSync("/in.pcm", pcm);
     let stderr = "";
-    const result = await createFfmpegCommand().execute({
+    const result = await executeWithVolume(createFfmpegCommand(), {
       args: ["-f", "s16le", "-ar", String(inputRate), "-ac", "1", "-i", "/in.pcm",
         "-ar", String(rate), "-phase_shift", String(phaseShift), "-f", "s16le", "/out.pcm"],
       cwd: "/", env: {}, signal: new AbortController().signal,
-      fs: {
-        async readFile(path: string) { return volume.readFileSync(path); },
-        async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-        async stat(path: string) { return volume.statSync(path); }
-      },
+
       stdin: (async function* () {})(), stdout: { async write() {} },
       stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-    } as never);
+    } as never, volume);
     assert.equal(result.exitCode, 0, stderr);
     const output = volume.readFileSync("/out.pcm") as Buffer;
     assert.equal(output.length / 2, length * rate / inputRate);
@@ -51,7 +49,7 @@ for (const value of ["-1", "1.5", "25", "NaN", "", undefined]) {
     const result = await createFfmpegCommand().execute({
       args: ["-phase_shift", ...(value === undefined ? [] : [value])],
       cwd: "/", env: {}, signal: new AbortController().signal,
-      fs: { async writeFile() { assert.fail("must not write output"); } },
+      fs: { ...createMemoryFileSystem().fuse!, async write() { assert.fail("must not write output"); } },
       stdin: (async function* () {})(), stdout: { async write() {} },
       stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
     } as never);

@@ -21,7 +21,7 @@ for (const [source, stdout, exitCode] of [
 ] as const) test(`default expr matches UTF-8: ${source}`, async () => {
   const fs = createMemoryFileSystem();
   await fs.mkdir("/work");
-  const shell = new Shell({ fs, cwd: "/work" }).use(agentCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
   try {
     const result = await shell.exec(source);
     assert.equal(result.stderr, "");
@@ -58,7 +58,7 @@ async function exchange(worker: RegexWorker, request: RegexWorkerRequest): Promi
 }
 
 test("bounded expr supports portable command length, captures and anchored nonmatches", async () => {
-  const shell = new Shell({ fs: createMemoryFileSystem() }).use(agentCommands({ regexExecutor: createBoundedRegexProvider() }));
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(agentCommands({ regexExecutor: createBoundedRegexProvider() }));
   try {
     for (const [source, stdout, exitCode] of [
       ["expr 2 + 3", "5\n", 0],

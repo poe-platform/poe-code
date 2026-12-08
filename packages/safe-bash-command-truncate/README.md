@@ -6,7 +6,7 @@ Run `truncate` against your Safe Bash virtual filesystem, with streaming I/O and
 import { Shell, createMemoryFileSystem } from "@poe-platform/safe-bash";
 import { truncateCommands } from "@poe-platform/safe-bash/commands/truncate";
 
-const shell = new Shell({ fs: createMemoryFileSystem() });
+const shell = new Shell({ fs: createMemoryFileSystem().fuse! });
 shell.use(truncateCommands());
 const result = await shell.exec("truncate --help");
 ```

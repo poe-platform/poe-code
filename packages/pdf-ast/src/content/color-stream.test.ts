@@ -41,8 +41,8 @@ it.each(["indexed", "icc", "lab", "tint", "stream-resources"])("suspends %s vect
     if (property === "readFile") return wholeRead;
     const value = Reflect.get(target, property); return typeof value === "function" ? value.bind(target) : value;
   } });
-  const source = await PdfFileSource.open(guarded, "/input", { chunkBytes: 32, cacheBytes: 64 });
-  const storage = { fs, directory: "/scratch" };
+  const source = await PdfFileSource.open(guarded.fuse!, "/input", { chunkBytes: 32, cacheBytes: 64 });
+  const storage = { fs: fs.fuse!, directory: "/scratch" };
   const retained = await PdfRetainedDocument.open(source, storage);
   const decode = vi.spyOn(retained.objects, "decodeStream");
   try {

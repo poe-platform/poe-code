@@ -29,12 +29,12 @@ for (const route of ["command", "buffered", "retained", "sync"])
               let stdout = "", stderr = "";
               const argumentValues = createCommandArguments(args);
               const result = route === "command" ? { ...await createIdentifyCommand().execute({
-                command: "identify", args: argumentValues.args, argumentValues, fs, cwd: "/", env: {},
+                command: "identify", args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
                 stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
               }), stdout, stderr } : route === "sync" ? runIdentifyCliSync(args, files)
-                : await runIdentifyCli(args, route === "retained" ? { filesystem: fs, cwd: "/" } : files);
+                : await runIdentifyCli(args, route === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
               const present = property === "Orientation" && typeof orientation === "number";
               expect(result).toEqual({
                 exitCode: !present && regard ? 1 : 0,

@@ -1,12 +1,11 @@
-import type { FileSystem } from "./engine/index.js";
+import { createFilesystemHost, encodeWorkerFailure, decodeWorkerFailure, type FuseFileSystem } from "./engine/index.js";
 import { browserWorkerRuntime } from "./engine/workers.mjs";
 import type { BrowserWorkerResource } from "./engine/workers.mjs";
-import { encodeError, hostFileSystem } from "./execution-filesystem.js";
 import type { ExecutionMessage, PageMessage } from "./execution-protocol.js";
 import type { RunResult } from "./session.js";
 
 export function executeInWorker(
-  fs: FileSystem,
+  fs: FuseFileSystem,
   command: string,
   cwd: string,
   help: string,
@@ -17,7 +16,15 @@ export function executeInWorker(
   }
   return new Promise((resolve) => {
     const controller = new AbortController();
-    const filesystem = hostFileSystem(fs, controller.signal);
+    const filesystem = createFilesystemHost(fs, controller.signal, { handles: 64, readBytes: 64 * 1024 });
+    const scopes = new Map<number, AbortController>();
+    const pulls = new Map<number, { resolve(value: IteratorResult<Uint8Array>): void; reject(error: unknown): void }>();
+    let nextPull = 0, requests = 0;
+    const scopeFor = (identity: number) => {
+      let scope = scopes.get(identity);
+      if (!scope) { scope = new AbortController(); scopes.set(identity, scope); }
+      return scope;
+    };
     const auxiliary = new Map<number, BrowserWorkerResource>();
     let worker: Worker | undefined;
     let finished = false;
@@ -28,6 +35,8 @@ export function executeInWorker(
       finished = true;
       clearTimeout(timeout);
       controller.abort();
+      for (const request of pulls.values()) request.reject(controller.signal.reason);
+      pulls.clear(); scopes.clear();
       let cleanupFailure: { error: unknown } | undefined;
       try { worker?.terminate(); }
       catch (error) { cleanupFailure ??= { error }; }
@@ -63,7 +72,7 @@ export function executeInWorker(
         if (message.kind === "ready") {
           if (started) throw new Error("Duplicate worker startup");
           started = true;
-          send({ kind: "start", command, cwd, help, filesystem: filesystem.description });
+          send({ kind: "start", command, cwd, help, filesystem: filesystem.data });
         } else if (!started) {
           throw new Error("Worker message before startup");
         } else if (message.kind === "result") {
@@ -74,13 +83,43 @@ export function executeInWorker(
           await finish(message.result);
         } else if (message.kind === "state") {
           onState(message.cwd);
+        } else if (message.kind === "fs-cancel") {
+          scopeFor(message.scope).abort();
+        } else if (message.kind === "fs-release") {
+          scopes.delete(message.scope);
+        } else if (message.kind === "source-reply") {
+          const request = pulls.get(message.identity);
+          pulls.delete(message.identity);
+          if (message.failed) request?.reject(decodeWorkerFailure(message.error));
+          else request?.resolve(message.value!);
         } else if (message.kind === "fs") {
+          const cleanup = ["forget", "release", "releasedir", "destroy", "cleanup.close"].includes(message.method);
+          if (!cleanup && requests >= 64) throw new Error("Filesystem request limit exceeded");
+          requests++;
           try {
-            const value = await filesystem.dispatch(message.method, message.args);
+            const signal = message.scope === undefined ? controller.signal : AbortSignal.any([controller.signal, scopeFor(message.scope).signal]);
+            const value = await filesystem.invoke(message.method, message.args, signal, source => ({
+              [Symbol.asyncIterator]() {
+                const pull = (operation: "next" | "return"): Promise<IteratorResult<Uint8Array>> => {
+                  signal.throwIfAborted();
+                  const identity = ++nextPull;
+                  return new Promise((resolve, reject) => {
+                    const aborted = () => { pulls.delete(identity); reject(signal.reason); };
+                    signal.addEventListener("abort", aborted, { once: true });
+                    pulls.set(identity, {
+                      resolve(value) { signal.removeEventListener("abort", aborted); resolve(value); },
+                      reject(error) { signal.removeEventListener("abort", aborted); reject(error); },
+                    });
+                    send({ kind: "source-call", identity, source, operation });
+                  });
+                };
+                return { next: () => pull("next"), return: () => pull("return") };
+              },
+            }));
             send({ kind: "fs-result", identity: message.identity, value });
           } catch (error) {
-            send({ kind: "fs-result", identity: message.identity, error: encodeError(error) });
-          }
+            send({ kind: "fs-result", identity: message.identity, failed: true, error: encodeWorkerFailure(error) });
+          } finally { requests--; }
         } else if (message.kind === "aux-create") {
           if (auxiliary.size >= 4 || auxiliary.has(message.identity)) throw new Error("Auxiliary worker limit exceeded");
           const resource = browserWorkerRuntime.create(message.worker, message.data);

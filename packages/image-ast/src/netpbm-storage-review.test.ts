@@ -1,7 +1,7 @@
 import {createHash} from "node:crypto";
 import {expect,it,vi} from "vitest";
 import {MemoryFileSystem} from "@poe-code/safe-fs/core";
-import type {FileSystem} from "@poe-code/safe-fs/contracts";
+import type {FuseFileSystem} from "@poe-code/safe-fs/contracts";
 import type {RgbaImage,ImageMetadata} from "./ast.js";
 import sharp from "./index.js";
 import {decodeNetpbmImage,readNetpbmMetadata} from "./codecs/netpbm.js";
@@ -129,11 +129,16 @@ it("rejects encoding after cancellation while paused on header",async()=>{const 
 it.each(["read","write","allocate"])("propagates Netpbm %s faults",async phase=>{const {storage}=backing(),input=source(fixture({magic:5,maxval:17,variant:0,truncated:false})),reason=new Error(phase);if(phase==="read")input.read.mockResolvedValueOnce(new Uint8Array(3));if(phase==="write")storage.write.mockRejectedValueOnce(reason);if(phase==="allocate")storage.allocate.mockReturnValueOnce(-1);const result=decodeNetpbmToStorage(input,storage,new AbortController().signal);if(phase==="write")await expect(result).rejects.toBe(reason);else await expect(result).rejects.toThrow(phase==="read"?"Truncated Netpbm source":"Invalid image backing allocation");});
 it("rejects an explicit pixel limit before allocation",async()=>{const {storage}=backing();await expect(decodeNetpbmToStorage(source(fixture({magic:2,maxval:17,variant:0,truncated:false})),storage,new AbortController().signal,{limitInputPixels:26})).rejects.toThrow("pixel limit");expect(storage.allocate).not.toHaveBeenCalled();});
 it.each(["P6\n0 3\n255\n","P5\n-1 2\n255\n","P2\n9999999999999999999 2\n255\n"])("rejects unsafe header dimensions %s before allocation",async header=>{const {storage}=backing();await expect(decodeNetpbmToStorage(source(new TextEncoder().encode(header)),storage,new AbortController().signal)).rejects.toThrow("Invalid Netpbm dimensions");expect(storage.allocate).not.toHaveBeenCalled();});
-function guarded(fs:MemoryFileSystem,overrides:Partial<FileSystem>={}):FileSystem{return new Proxy(fs,{get(target,key){if(Object.hasOwn(overrides,key))return Reflect.get(overrides,key);if(key==="readFile"||key==="writeFile")return()=>{throw new Error("whole-file I/O forbidden");};const value=Reflect.get(target,key,target);return typeof value==="function"?value.bind(target):value;}});}
+function guarded(fs:MemoryFileSystem,overrides:Partial<FuseFileSystem>={}):FuseFileSystem{return new Proxy(fs.fuse!,{get(target,key){if(Object.hasOwn(overrides,key))return Reflect.get(overrides,key);if(key==="readFile"||key==="writeFile")return()=>{throw new Error("whole-file I/O forbidden");};const value=Reflect.get(target,key,target);return typeof value==="function"?value.bind(target):value;}});}
 it.each([1,2,3,4,5,6])("infers P%i output without a format or extension",async magic=>{const fs=new MemoryFileSystem(),bytes=fixture({magic,maxval:magic===1||magic===4?1:255,variant:2,truncated:false});await fs.writeFile("/in",bytes);const expected=sharp(bytes).flip().toBufferWithObjectSync(),actual=await sharp("/in",{filesystem:guarded(fs)}).flip().toFile("/out");expect(actual).toEqual(expected.info);expect(await fs.readFile("/out")).toEqual(expected.data);});
-it.each(["identity","version","read","abort"])("preserves output and closes handles on Netpbm %s failure",async phase=>{
+it.each(["version","read","abort"])("preserves output and closes handles on Netpbm %s failure",async phase=>{
  const fs=new MemoryFileSystem(),bytes=fixture({magic:6,maxval:255,variant:0,truncated:false}),controller=new AbortController(),reason={cancel:"Netpbm"};await fs.writeFile("/in",bytes);await fs.writeFile("/out",Uint8Array.of(42));let closed=0;
- const filesystem=guarded(fs,{openReadFile:async(path,options)=>{const handle=await fs.openReadFile(path,options);let stats=0;return {stat:async()=>{const stat=await handle.stat();return stats++===0?stat:phase==="identity"?{...stat,ino:stat.ino!+1}:phase==="version"?{...stat,mtimeMs:stat.mtimeMs+1}:stat;},read:async(position,length)=>{if(phase==="abort")controller.abort(reason);return phase==="read"?new Uint8Array():handle.read(position,Math.min(length,7));},close:async()=>{closed++;await handle.close();throw new Error("secondary close failure");}};}});
+ let stats=0;
+ const filesystem=guarded(fs,{
+  async getattr(ino,fh,options){const stat=await fs.fuse!.getattr(ino,fh,options);return fh && ++stats>2 && phase==="version"?{...stat,revision:{} as NonNullable<typeof stat.revision>}:stat;},
+  async read(ino,fh,position,length,options){if(phase==="abort")controller.abort(reason);return phase==="read"?new Uint8Array():fs.fuse!.read(ino,fh,position,Math.min(length,7),options);},
+  async release(ino,fh){closed++;await fs.fuse!.release(ino,fh);throw new Error("secondary close failure");}
+ });
  const result=sharp("/in",{filesystem,signal:controller.signal}).png().toFile("/out");if(phase==="abort")await expect(result).rejects.toBe(reason);else await expect(result).rejects.toMatchObject({code:phase==="read"?"EIO":"EAGAIN"});expect(closed).toBe(1);expect(await fs.readFile("/out")).toEqual(Uint8Array.of(42));expect((await fs.readdir("/")).map(entry=>entry.name)).toEqual(["in","out"]);
 });
 

@@ -61,7 +61,6 @@ export {
   createWhichCommands,
   csplitCommands,
   duCommands,
-  evalSyncApplyPatch,
   evalSyncCsplit,
   evalSyncDu,
   evalSyncFile,

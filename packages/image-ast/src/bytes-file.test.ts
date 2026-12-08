@@ -7,13 +7,13 @@ for(const kind of ["encoded","raw-bytes","raw-file","text","create","cached"] as
  const data=Uint8Array.from({length:53*37*4},(_,i)=>(i*17+(i>>>5)*31)%256);
  const png=await sharp(data,{raw}).png().toBuffer();
  await fs.writeFile("/input",kind==="raw-file"?data:png);
- const guarded=new Proxy(fs,{get(target,key){
+ const guarded=new Proxy(fs.fuse!,{get(target,key){
   if(key==="readFile" || key==="writeFile")return ()=>{throw new Error("whole-file I/O forbidden");};
   const value=Reflect.get(target,key,target);return typeof value==="function"?value.bind(target):value;
  }});
  const text={text:'<span color="red">file bytes</span>',width:53,height:37,rgba:true};
  const create={width:53,height:37,channels:4 as const,background:"blue"};
- const actual=kind==="encoded"?sharp(png,{filesystem:guarded}):kind==="raw-bytes"?sharp(data,{raw,filesystem:guarded}):kind==="raw-file"?sharp("/input",{raw,filesystem:guarded}):kind==="text"?sharp(png,{text,filesystem:guarded}):kind==="create"?sharp(png,{create,filesystem:guarded}):sharp("/input",{filesystem:fs});
+ const actual=kind==="encoded"?sharp(png,{filesystem:guarded}):kind==="raw-bytes"?sharp(data,{raw,filesystem:guarded}):kind==="raw-file"?sharp("/input",{raw,filesystem:guarded}):kind==="text"?sharp(png,{text,filesystem:guarded}):kind==="create"?sharp(png,{create,filesystem:guarded}):sharp("/input",{filesystem:fs.fuse!});
  if(kind==="cached") {await actual.toBuffer();await fs.writeFile("/input",new Uint8Array());}
  const expected=await (kind==="text"?sharp(png,{text}):kind==="create"?sharp(png,{create}):kind.startsWith("raw")?sharp(data,{raw}):sharp(png)).resize(31,23).gamma(1.8,2.4).png().toBuffer({resolveWithObject:true});
  const originalWrite=fs.writeFile.bind(fs);
@@ -34,7 +34,7 @@ for(const depth of ["uchar","char","ushort","short","uint","int","float","double
   const data=Uint8Array.from({length:17*9*channels*sampleBytes},(_,i)=>(i*37)%256);
   const expected=await sharp(data,{raw}).png().toBuffer({resolveWithObject:true});
   await fs.writeFile("/raw",data);
-  const guarded=new Proxy(fs,{get(target,key){
+  const guarded=new Proxy(fs.fuse!,{get(target,key){
    if(key==="readFile" || key==="writeFile")return ()=>{throw new Error("whole-file I/O forbidden");};
    const value=Reflect.get(target,key,target);return typeof value==="function"?value.bind(target):value;
   }});
@@ -49,7 +49,7 @@ it("publishes with cached resource snapshots even when their paths change",async
  const fs=new MemoryFileSystem();
  const bytes=await sharp({create:{width:13,height:11,channels:4,background:"red"}}).png().toBuffer();
  await fs.writeFile("/input",bytes);await fs.writeFile("/overlay",bytes);await fs.writeFile("/operand",bytes);
- const image=sharp("/input",{filesystem:fs}).composite([{input:"/overlay"}]).boolean("/operand","or").png();
+ const image=sharp("/input",{filesystem:fs.fuse!}).composite([{input:"/overlay"}]).boolean("/operand","or").png();
  const expected=await image.toBuffer();
  await fs.writeFile("/input",new Uint8Array());await fs.writeFile("/overlay",new Uint8Array());await fs.writeFile("/operand",new Uint8Array());
  const original=fs.readFile.bind(fs);fs.readFile=async()=>{throw new Error("cached resources must not reopen");};
@@ -60,8 +60,8 @@ it("publishes with cached resource snapshots even when their paths change",async
 for(const generated of ["text","create"] as const) it(`does not acquire a source for ${generated} overrides`,async()=>{
  const fs=new MemoryFileSystem();
  const options:SharpInputOptions=generated==="text"?{text:{text:"source-free",width:31,height:19,rgba:true}}:{create:{width:31,height:19,channels:4,background:"blue"}};
- const guarded=new Proxy(fs,{get(target,key){
-  if(key==="readFile" || key==="writeFile" || key==="openReadFile")return ()=>{throw new Error("source acquisition forbidden");};
+ const guarded=new Proxy(fs.fuse!,{get(target,key){
+  if(key==="readFile" || key==="writeFile" || key==="open")return ()=>{throw new Error("source acquisition forbidden");};
   const value=Reflect.get(target,key,target);return typeof value==="function"?value.bind(target):value;
  }});
  const expected=await sharp(new Uint8Array([1]),options).png().toBuffer();
@@ -73,16 +73,11 @@ for(const cancel of [false,true]) it(`preserves output and closes byte-input scr
  const fs=new MemoryFileSystem(),controller=new AbortController(),reason=new Error("publisher failed"),before=Uint8Array.of(7,8,9);
  const raw={width:2053,height:129,channels:4 as const},data=new Uint8Array(raw.width*raw.height*4).fill(91);
  await fs.writeFile("/output.png",before);let opened=0,closed=0;
- const guarded=new Proxy(fs,{get(target,key){
+ const guarded=new Proxy(fs.fuse!,{get(target,key){
   if(key==="readFile" || key==="writeFile")return ()=>{throw new Error("whole-file I/O forbidden");};
-  if(key==="publishFileConditional" || key==="publishStagedFile")return async()=>{if(cancel)controller.abort(reason);throw reason;};
-  if(key==="open")return async(...args:Parameters<typeof fs.open>)=>{
-   const handle=await fs.open(...args);opened++;
-   return new Proxy(handle,{get(retained,method){
-    if(method==="close")return async()=>{closed++;await handle.close();};
-    const value=Reflect.get(retained,method,retained);return typeof value==="function"?value.bind(retained):value;
-   }});
-  };
+  if(key==="publish")return async()=>{if(cancel)controller.abort(reason);throw reason;};
+  if(key==="createAnonymous")return async(...args:Parameters<NonNullable<typeof target.createAnonymous>>)=>{opened++;return target.createAnonymous!(...args);};
+  if(key==="release")return async(...args:Parameters<typeof target.release>)=>{closed++;await target.release(...args);};
   const value=Reflect.get(target,key,target);return typeof value==="function"?value.bind(target):value;
  }});
  await expect(sharp(data,{raw,filesystem:guarded,signal:controller.signal}).png().toFile("/output.png")).rejects.toBe(reason);

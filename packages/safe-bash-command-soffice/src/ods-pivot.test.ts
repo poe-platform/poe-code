@@ -25,7 +25,7 @@ for (const route of ["map", "command"]) {
     const args = ["--headless", "--convert-to", "xlsx", "--outdir", "/out", "/input.ods"];
     let stderr = "", stdout = "";
     const result = route === "map" ? await runSofficeCli(args, files) : await createSofficeCommand().execute({
-      command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args),
+      command: "soffice", cwd: "/", env: {}, fs:fs.fuse!, ...createCommandArguments(args),
       signal: new AbortController().signal, stdin: toByteSource(""),
       stdout: { async write(bytes) { stdout += decoder.decode(bytes); } },
       stderr: { async write(bytes) { stderr += decoder.decode(bytes); } }

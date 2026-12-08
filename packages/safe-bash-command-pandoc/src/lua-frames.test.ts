@@ -6,8 +6,8 @@ import {LuaStorage} from "./lua-storage.js";
 import {LuaFrames} from "./lua-frames.js";
 
 async function usingFrames(run: (frames: LuaFrames, heap: LuaStorage, fs: MemoryFileSystem) => Promise<void>, signal?: AbortSignal) {
-  const fs = new MemoryFileSystem(), context = new ExecutionContext("convert", signal ? {signal} : {});
-  const storage = new PagedStorage({fs, cwd: "/", env: {}, signal: signal ?? new AbortController().signal}, 1);
+  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, context = new ExecutionContext("convert", signal ? {signal} : {});
+  const storage = new PagedStorage({fs: nativeFs, cwd: "/", env: {}, signal: signal ?? new AbortController().signal}, 1);
   const heap = new LuaStorage(storage, units => context.cooperate(units));
   const frames = new LuaFrames(storage, heap, units => context.cooperate(units));
   try {await run(frames, heap, fs);}
@@ -17,8 +17,9 @@ async function usingFrames(run: (frames: LuaFrames, heap: LuaStorage, fs: Memory
 
 it("retains calls, program counters and return continuations without a resident frame stack", async () => {
   await usingFrames(async (frames, heap, fs) => {
+    const nativeFs = fs.fuse!;
     vi.spyOn(fs, "readFile").mockRejectedValue(new Error("Whole payload forbidden"));
-    const open = vi.spyOn(fs, "open"), closure = await heap.closure(1, []);
+    const open = vi.spyOn(nativeFs, "createAnonymous"), closure = await heap.closure(1, []);
     let frame = 0;
     for (let i = 0; i < 400; i++) {
       frame = await frames.push(frame, closure, i, i % 3);

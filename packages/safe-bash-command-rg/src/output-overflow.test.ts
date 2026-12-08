@@ -25,7 +25,7 @@ for (const mode of ["--files", "-l", "--files-without-match", "-L", "-c"]) {
       const append = (bytes: Uint8Array) => { stdout += new TextDecoder().decode(bytes); };
       const result = await command.execute({
         command: "rg", args: mode === "--files" ? [mode, "/"] : [mode, ...(mode === "-L" ? ["-l"] : []), mode === "--files-without-match" ? "absent" : "needle", "/"],
-        cwd: "/", env: {}, fs, stdin: toByteSource(""), signal: new AbortController().signal,
+        cwd: "/", env: {}, fs: fs.fuse!, stdin: toByteSource(""), signal: new AbortController().signal,
         ...{ _fastMemoryBackingFs: fs, _hasInfiniteFsOpsLimit: true, _chargeFastFsOp() {} },
         stdout: {
           ...{ _scratch4k: new Uint8Array(4096),

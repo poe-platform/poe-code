@@ -27,11 +27,11 @@ it.each(cases)(`honors $name during morph blending (${mode})`, async ({ first, s
     const args = createCommandArguments(argv);
     let stderr = "";
     const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs,
+        command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
     }) : mode === "sync" ? runConvertCliSync(argv, files)
-        : await runConvertCli(argv, mode === "filesystem" ? { filesystem: fs, cwd: "/" } : files);
+        : await runConvertCli(argv, mode === "filesystem" ? { filesystem: fs.fuse!, cwd: "/" } : files);
     expect(result.exitCode).toBe(0);
     expect(mode === "command" ? stderr : "stderr" in result ? result.stderr : "").toBe("");
     const bytes = mode === "command" || mode === "filesystem" ? await fs.readFile("/out") : files.get("out")!;

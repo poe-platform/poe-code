@@ -1,3 +1,4 @@
+import type {FuseFileSystem} from "@poe-code/safe-fs/contracts";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { createMemoryFileSystem } from "@poe-code/safe-fs";
@@ -66,26 +67,22 @@ for (const mode of ["new", "existing", "nested", "indirect-array", "duplicate", 
   const previousOutput = new TextEncoder().encode("Existing output must survive a failed copy");
   if (expected.exitCode !== 0) await fs.writeFile("/out.pdf", previousOutput);
   let outstanding = 0, peak = 0, largestWrite = 0, opened = 0, closed = 0, injected = false;
-  const guarded = new Proxy(fs, { get(target, key) {
-    if (key === "open") return async (...args: Parameters<NonNullable<typeof fs.open>>) => {
-      const handle = await fs.open!(...args); opened++;
-      return new Proxy(handle, { get(owner, key) {
-        if (key === "write") return async (...args: Parameters<typeof handle.write>) => {
-          const size = args[0].byteLength; outstanding += size; peak = Math.max(peak, outstanding); largestWrite = Math.max(largestWrite, size);
+  const guarded = new Proxy(fs.fuse!, { get(target, key) {
+    if (key === "write") return async (...nativeArgs: Parameters<NonNullable<FuseFileSystem["write"]>>) => {
+          const size = nativeArgs[3].byteLength; outstanding += size; peak = Math.max(peak, outstanding); largestWrite = Math.max(largestWrite, size);
           try {
-            if (mode.startsWith("failure-") && size > 100 && args[0].every(byte => byte === 199)) {
+            if (mode.startsWith("failure-") && size > 100 && nativeArgs[3].every(byte => byte === 199)) {
               injected = true;
               if (mode === "failure-cancel") controller.abort(failure);
               throw failure;
             }
-            await Promise.resolve(); return await handle.write(...args);
+            await Promise.resolve(); return await fs.fuse!.write!(...nativeArgs);
           }
           finally { outstanding -= size; }
         };
-        if (key === "close") return async () => { closed++; await handle.close(); };
-        const value = Reflect.get(owner, key); return typeof value === "function" ? value.bind(owner) : value;
-      } });
-    };
+    if (key === "open") return async (...args: Parameters<FuseFileSystem["open"]>) => { const handle = await fs.fuse!.open(...args); opened++; return handle; };
+    if (key === "createAnonymous") return async (...args: Parameters<NonNullable<FuseFileSystem["createAnonymous"]>>) => { const entry = await fs.fuse!.createAnonymous!(...args); opened++; return entry; };
+    if (key === "release") return async (...args: Parameters<FuseFileSystem["release"]>) => { closed++; await fs.fuse!.release(...args); };
     if (key === "readFile" || key === "writeFile") return () => { throw new Error("Whole attachment-edit I/O"); }; const value = Reflect.get(target, key); return typeof value === "function" ? value.bind(target) : value; } });
   const carrier = createCommandArguments(args), stderr: Uint8Array[] = [];
   const actual = await Promise.resolve(createQpdfCommand().execute({ command: "qpdf", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs: guarded, signal: controller.signal,

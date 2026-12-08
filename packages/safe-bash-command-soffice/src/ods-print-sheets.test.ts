@@ -30,7 +30,7 @@ async function convert(input: Uint8Array, format: string, command: boolean) {
   const fs = new MemoryFileSystem();
   await fs.writeFile("/input.ods", input);
   let stderr = "";
-  const result = await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs,
+  const result = await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs:fs.fuse!,
     ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""),
     stdout: { async write() {} }, stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } } });
   assert.equal(result.exitCode, 0, stderr);

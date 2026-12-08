@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -26,7 +27,7 @@ for (const codec of ["png", "ppm", "pgm", "bmp", "qoi", "mjpeg"] as const) {
         const input = mode === "truncated" ? stream.subarray(0, stream.length - 1) : stream;
         volume.writeFileSync("/stream.bin", input);
         let stderr = "";
-        const result = await createFfmpegCommand({ limits: mode === "limited" ? { maxFrames: 1 } : undefined }).execute({
+        const result = await executeWithVolume(createFfmpegCommand({ limits: mode === "limited" ? { maxFrames: 1 } : undefined }), {
           args: ["-y", "-v", "error", "-f", "image2pipe",
             ...(mode === "auto" ? [] : ["-c:v", mode === "wrong" ? codec === "png" ? "ppm" : "png" : codec]),
             "-framerate", "2", "-i", source,
@@ -34,17 +35,13 @@ for (const codec of ["png", "ppm", "pgm", "bmp", "qoi", "mjpeg"] as const) {
             ...(mode === "default" ? [] : ["-c:v", mode === "copy" ? "copy" : "rawvideo"]), "-pix_fmt", "rgb24",
             "-f", mode === "copy" ? "image2pipe" : "rawvideo", "/out.bin"],
           cwd: "/", env: {}, signal: new AbortController().signal,
-          fs: {
-            async readFile(path: string) { return volume.readFileSync(path); },
-            async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-            async stat(path: string) { return volume.statSync(path); }
-          },
+
           stdin: (async function* () {
             for (let offset = 0; offset < input.length; offset += 7) yield input.subarray(offset, offset + 7);
           })(),
           stdout: { async write() {} },
           stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-        } as never);
+        } as never, volume);
         if (mode === "truncated" || mode === "limited" || mode === "wrong") {
           assert.notEqual(result.exitCode, 0);
           assert.ok(stderr.includes(mode === "limited" ? "maxFrames" : "image2pipe"), stderr);

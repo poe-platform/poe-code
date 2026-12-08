@@ -22,7 +22,7 @@ for (const execution of ["buffered", "retained", "sync"] as const) {
         const args = ["-size", "1x1", `xc:${color}`, "-alpha", mode, "-write", "out.png", "-format", "%[channels]", "info:"];
         const result = execution === "sync"
             ? runConvertCliSync(args, files)
-            : await runConvertCli(args, execution === "retained" ? { filesystem, cwd: "/" } : files);
+            : await runConvertCli(args, execution === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result).toMatchObject({ exitCode: 0 });
         const output = execution === "retained" ? await filesystem.readFile("/out.png") : files.get("out.png")!;
         const image = decodeImage(output);
@@ -44,7 +44,7 @@ it.each([
         stdin: (async function* () { yield png; })(),
         stdout: { async write(bytes: Uint8Array) { output.push(bytes); } },
         stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } },
-        registerCleanup() {}, fs: new MemoryFileSystem(),
+        registerCleanup() {}, fs: (new MemoryFileSystem()).fuse!,
     } as unknown as CommandContext;
     expect((await createMagickCommand().execute(context)).exitCode).toBe(0);
     expect(stderr).toBe("");

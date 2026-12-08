@@ -25,11 +25,11 @@ for (const mode of ["sync", "map", "filesystem", "command"] as const) {
         const argumentValues = createCommandArguments(args);
         let stderr = "";
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs,
+            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
         }) : mode === "sync" ? runConvertCliSync(args, files)
-            : await runConvertCli(args, mode === "filesystem" ? { filesystem: fs, cwd: "/" } : files);
+            : await runConvertCli(args, mode === "filesystem" ? { filesystem: fs.fuse!, cwd: "/" } : files);
         expect(result.exitCode, stderr).toBe(0);
         expect(new TextDecoder().decode(mode === "filesystem" || mode === "command" ? await fs.readFile("/out") : files.get("/out"))).toBe(scenes);
     });

@@ -1,0 +1,220 @@
+import { finishCleanup } from "../contracts/cleanup.js";
+import { FsError, isFsError } from "../contracts/errors.js";
+import type { FuseAttributes, FuseFileSystem, FusePath, FuseRemoveOptions, FuseStat, ResolveFusePathOptions, ResolvedFusePath } from "../contracts/fuse.js";
+import { BytePath } from "../contracts/object.js";
+import { resolveFusePath } from "./fuse-runtime.js";
+
+function splitPath(fs: FuseFileSystem, path: FusePath, allowSpecial = false): { parent: BytePath; name: Uint8Array; trailingSlash: boolean } {
+  let bytes: Uint8Array;
+  if (typeof path === "string") {
+    bytes = new TextEncoder().encode(path);
+    if (new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes) !== path) throw new FsError("EINVAL");
+  } else bytes = BytePath.prototype.bytes.call(path);
+  if (!bytes.length) throw new FsError("ENOENT");
+  if (bytes.includes(0)) throw new FsError("EINVAL");
+  let components = 0, inComponent = false;
+  for (const byte of bytes) {
+    if (byte === 47) inComponent = false;
+    else if (!inComponent) { components++; inComponent = true; }
+  }
+  if (bytes.length > (fs.pathLimits?.maxPathBytes ?? Infinity)
+    || components > (fs.pathLimits?.maxPathComponents ?? Infinity)) throw new FsError("ENAMETOOLONG");
+  const trailingSlash = bytes[bytes.length - 1] === 47;
+  let end = bytes.length;
+  while (end && bytes[end - 1] === 47) end--;
+  if (!end) throw new FsError("EBUSY");
+  let start = end;
+  while (start && bytes[start - 1] !== 47) start--;
+  const name = bytes.slice(start, end);
+  if (!allowSpecial && name[0] === 46 && (name.length === 1 || name.length === 2 && name[1] === 46)) throw new FsError("EINVAL");
+  return { parent: new BytePath(start ? bytes.slice(0, start) : new Uint8Array([46])), name, trailingSlash };
+}
+
+/** Own the traversal to a mutation's parent; never derive authority from an
+ * observed canonical pathname. The caller releases the parent with forget(). */
+export async function resolveFuseParent(fs: FuseFileSystem, path: FusePath, options: ResolveFusePathOptions = {}): Promise<ResolvedFusePath & { readonly name: Uint8Array; readonly trailingSlash: boolean }> {
+  options.signal?.throwIfAborted();
+  const { parent, name, trailingSlash } = splitPath(fs, path);
+  const entry = await resolveFusePath(fs, parent, { ...options, followFinal: true });
+  if (entry.attr.type !== "directory") {
+    await finishCleanup(entry.forget, true);
+    throw new FsError("ENOTDIR");
+  }
+  return { ...entry, name, trailingSlash };
+}
+
+export async function mkdirFusePath(fs: FuseFileSystem, path: FusePath, options: ResolveFusePathOptions & { readonly recursive?: boolean; readonly mode?: number } = {}): Promise<BytePath | undefined> {
+  options.signal?.throwIfAborted();
+  if (!fs.mkdir) throw new FsError("ENOTSUP");
+  let firstCreated: BytePath | undefined;
+  if (options.recursive) {
+    try {
+      const existing = await resolveFusePath(fs, path, options);
+      let failed = false;
+      try { if (existing.attr.type !== "directory") throw new FsError("EEXIST"); }
+      catch (error) { failed = true; throw error; }
+      finally { await finishCleanup(existing.forget, failed); }
+      return;
+    } catch (error) { options.signal?.throwIfAborted(); if (!isFsError(error, "ENOENT")) throw error; }
+    const { parent, name } = splitPath(fs, path, true);
+    firstCreated = await mkdirFusePath(fs, parent, options);
+    if (name[0] === 46 && (name.length === 1 || name.length === 2 && name[1] === 46)) {
+      const entry = await resolveFusePath(fs, path, options);
+      let failed = false;
+      try { if (entry.attr.type !== "directory") throw new FsError("ENOTDIR"); }
+      catch (error) { failed = true; throw error; }
+      finally { await finishCleanup(entry.forget, failed); }
+      return firstCreated;
+    }
+  }
+  const parent = await resolveFuseParent(fs, path, options);
+  let failed = false;
+  try {
+    let entry;
+    try {
+      entry = await fs.mkdir(parent.ino, parent.name, options.mode ?? 0o777, options);
+      if (options.recursive && firstCreated === undefined) {
+        const prefix = parent.canonicalPath.bytes();
+        const separator = prefix[prefix.length - 1] === 47 ? 0 : 1;
+        const created = new Uint8Array(prefix.length + separator + parent.name.length);
+        created.set(prefix); if (separator) created[prefix.length] = 47;
+        created.set(parent.name, prefix.length + separator);
+        firstCreated = new BytePath(created);
+      }
+    }
+    catch (error) {
+      options.signal?.throwIfAborted();
+      if (!options.recursive || !isFsError(error, "EEXIST")) throw error;
+      entry = await fs.lookup(parent.ino, parent.name, options);
+      if (entry.attr.type !== "directory") {
+        await finishCleanup(() => fs.forget(entry!.ino, 1), true);
+        throw error;
+      }
+    }
+    await fs.forget(entry.ino, 1);
+    return firstCreated;
+  } catch (error) { failed = true; throw error; }
+  finally { await finishCleanup(parent.forget, failed); }
+}
+
+export async function rmdirFusePath(fs: FuseFileSystem, path: FusePath, options: ResolveFusePathOptions & FuseRemoveOptions = {}): Promise<void> {
+  if (!fs.rmdir) throw new FsError("ENOTSUP");
+  const parent = await resolveFuseParent(fs, path, options);
+  let failed = false;
+  try { await fs.rmdir(parent.ino, parent.name, options); }
+  catch (error) { failed = true; throw error; }
+  finally { await finishCleanup(parent.forget, failed); }
+}
+
+/** POSIX removal only. Trash is an explicit, separate operation. */
+export async function removeFusePath(fs: FuseFileSystem, path: FusePath, options: ResolveFusePathOptions & FuseRemoveOptions & { readonly recursive?: boolean; readonly force?: boolean } = {}): Promise<void> {
+  options.signal?.throwIfAborted();
+  let parent: Awaited<ReturnType<typeof resolveFuseParent>> | undefined;
+  let failed = false;
+  try {
+    parent = await resolveFuseParent(fs, path, options);
+    if (options.recursive && options.expected !== undefined) {
+      if (!fs.removeTree) throw new FsError("ENOTSUP");
+      await fs.removeTree(parent.ino, parent.name, { ...options, expected: options.expected });
+      return;
+    }
+    await remove(parent.ino, parent.name, parent.trailingSlash, options.expected);
+  } catch (error) {
+    failed = true;
+    options.signal?.throwIfAborted();
+    if (!options.force || !isFsError(error, "ENOENT")) throw error;
+    failed = false;
+  } finally { if (parent) await finishCleanup(parent.forget, failed); }
+
+  async function remove(directory: Parameters<FuseFileSystem["lookup"]>[0], name: Uint8Array, trailingSlash: boolean, expected?: FuseRemoveOptions["expected"]): Promise<void> {
+    const entry = await fs.lookup(directory, name, options);
+    let failed = false;
+    try {
+      if (trailingSlash && entry.attr.type !== "directory") throw new FsError("ENOTDIR");
+      if (entry.attr.type !== "directory") {
+        if (!fs.unlink) throw new FsError("ENOTSUP");
+        await fs.unlink(directory, name, { ...options, ...(expected ?? entry.attr.revision ? { expected: expected ?? entry.attr.revision! } : {}) });
+        return;
+      }
+      if (!options.recursive) throw new FsError("EISDIR");
+      if (!fs.rmdir) throw new FsError("ENOTSUP");
+      for (;;) {
+        options.signal?.throwIfAborted();
+        const dh = await fs.opendir(entry.ino, options);
+        let page;
+        let readFailed = false;
+        try { page = await fs.readdir(entry.ino, dh, 0n, 64, options); }
+        catch (error) { readFailed = true; throw error; }
+        finally { await finishCleanup(() => fs.releasedir(entry.ino, dh), readFailed); }
+        if (!page.entries.length) break;
+        for (const child of page.entries) {
+          try { await remove(entry.ino, child.name, false); }
+          catch (error) { options.signal?.throwIfAborted(); if (!isFsError(error, "ENOENT")) throw error; }
+        }
+      }
+      const current = await fs.getattr(entry.ino, undefined, options);
+      await fs.rmdir(directory, name, { ...options, ...(expected ?? current.revision ? { expected: expected ?? current.revision! } : {}) });
+    } catch (error) { failed = true; throw error; }
+    finally { await finishCleanup(() => fs.forget(entry.ino, 1), failed); }
+  }
+}
+
+export async function renameFusePath(fs: FuseFileSystem, source: FusePath, destination: FusePath, options: ResolveFusePathOptions & { readonly noReplace?: boolean } = {}): Promise<void> {
+  if (!fs.rename) throw new FsError("ENOTSUP");
+  const from = await resolveFuseParent(fs, source, options);
+  let failed = false;
+  try {
+    const to = await resolveFuseParent(fs, destination, options);
+    try {
+      if (from.trailingSlash || to.trailingSlash) {
+        const entry = await fs.lookup(from.ino, from.name, options);
+        let failed = false;
+        try { if (entry.attr.type !== "directory") throw new FsError("ENOTDIR"); }
+        catch (error) { failed = true; throw error; }
+        finally { await finishCleanup(() => fs.forget(entry.ino, 1), failed); }
+      }
+      await fs.rename(from.ino, from.name, to.ino, to.name, options);
+    } catch (error) { failed = true; throw error; }
+    finally { await finishCleanup(to.forget, failed); }
+  } catch (error) { failed = true; throw error; }
+  finally { await finishCleanup(from.forget, failed); }
+}
+
+export async function linkFusePath(fs: FuseFileSystem, source: FusePath, destination: FusePath, options: ResolveFusePathOptions = {}): Promise<void> {
+  if (!fs.link) throw new FsError("ENOTSUP");
+  const from = await resolveFusePath(fs, source, { ...options, followFinal: options.followFinal ?? false });
+  let failed = false;
+  try {
+    const to = await resolveFuseParent(fs, destination, options);
+    try {
+      if (to.trailingSlash) throw new FsError("ENOTDIR");
+      const entry = await fs.link(from.ino, to.ino, to.name, options);
+      await fs.forget(entry.ino, 1);
+    } catch (error) { failed = true; throw error; }
+    finally { await finishCleanup(to.forget, failed); }
+  } catch (error) { failed = true; throw error; }
+  finally { await finishCleanup(from.forget, failed); }
+}
+
+export async function symlinkFusePath(fs: FuseFileSystem, target: Uint8Array | string, path: FusePath, options: ResolveFusePathOptions = {}): Promise<void> {
+  if (!fs.symlink) throw new FsError("ENOTSUP");
+  const bytes = typeof target === "string" ? new TextEncoder().encode(target) : target;
+  if (typeof target === "string" && new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes) !== target) throw new FsError("EINVAL");
+  const parent = await resolveFuseParent(fs, path, options);
+  let failed = false;
+  try {
+    if (parent.trailingSlash) throw new FsError("ENOTDIR");
+    const entry = await fs.symlink(parent.ino, parent.name, bytes, options);
+    await fs.forget(entry.ino, 1);
+  } catch (error) { failed = true; throw error; }
+  finally { await finishCleanup(parent.forget, failed); }
+}
+
+export async function setattrFusePath(fs: FuseFileSystem, path: FusePath, changes: FuseAttributes, options: ResolveFusePathOptions = {}): Promise<FuseStat> {
+  if (!fs.setattr) throw new FsError("ENOTSUP");
+  const entry = await resolveFusePath(fs, path, options);
+  let failed = false;
+  try { return await fs.setattr(entry.ino, changes, undefined, options); }
+  catch (error) { failed = true; throw error; }
+  finally { await finishCleanup(entry.forget, failed); }
+}

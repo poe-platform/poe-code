@@ -19,7 +19,7 @@ for (const route of ["map", "command"]) {
     const args = ["--headless", "--convert-to", "csv", "--outdir", "/out", "/input.xls"];
     let stderr = "";
     const result = route === "map" ? await runSofficeCli(args, files) : await createSofficeCommand().execute({
-      command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args),
+      command: "soffice", cwd: "/", env: {}, fs:fs.fuse!, ...createCommandArguments(args),
       signal: new AbortController().signal, stdin: toByteSource(""),
       stdout: { async write() {} }, stderr: { async write(bytes) { stderr += decoder.decode(bytes); } }
     });
@@ -42,7 +42,7 @@ for (const format of ["xlsx", "html", "pdf", "docx", "txt", "cat"]) {
     let stdout = "", stderr = "";
     const args = format === "cat" ? ["--cat", "/input.xls"] : ["--convert-to", format, "--outdir", "/out", "/input.xls"];
     const result = await createSofficeCommand().execute({
-      command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args),
+      command: "soffice", cwd: "/", env: {}, fs:fs.fuse!, ...createCommandArguments(args),
       signal: new AbortController().signal, stdin: toByteSource(""),
       stdout: { async write(bytes) { stdout += decoder.decode(bytes); } },
       stderr: { async write(bytes) { stderr += decoder.decode(bytes); } }
@@ -82,7 +82,7 @@ for (const bytes of [workbook.subarray(0, 512), new TextEncoder().encode("not a 
       await fs.writeFile(`/out/input.${format}`, saved);
       let stdout = "", stderr = "";
       const result = await createSofficeCommand().execute({
-        command: "soffice", cwd: "/", env: {}, fs,
+        command: "soffice", cwd: "/", env: {}, fs:fs.fuse!,
         ...createCommandArguments(format === "cat" ? ["--cat", "/input.xls"] : ["--convert-to", format, "--outdir", "/out", "/input.xls"]),
         signal: new AbortController().signal, stdin: toByteSource(""),
         stdout: { async write(chunk) { stdout += decoder.decode(chunk); } },

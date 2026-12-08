@@ -74,7 +74,7 @@ export function captureContext(args: readonly string[], additions: Partial<Comma
     stderr: sink(stderr),
     cwd: "/",
     env: {},
-    fs: createMemoryFileSystem(),
+    fs: createMemoryFileSystem().fuse!,
     signal,
     registerCleanup(cleanup) { cleanups.push(cleanup); },
     ...additions,

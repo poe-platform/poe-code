@@ -155,7 +155,7 @@ test("public worker literal replies retain owned wire rows across reuse", async 
 
 test("unsupported dialects and flags are rejected even without subject rows", async () => {
   const unsupported: Descriptor[] = [
-    grep(["a\\+"], { extended: false }), grep(["é"]),
+    grep(["\\1"], { extended: false }), grep(["é"]),
     ...["a^", "$a", "a^b", "a$b", "*a", "^*a", "^^*"].map(pattern => grep([pattern], { extended: false })),
     { kind: "rg", patterns: ["(?=a)"], fixed: false, case: "sensitive", whole: false, word: false, nullData: false },
   ];
@@ -730,11 +730,29 @@ test("BRE bracket boundaries and escaped atoms do not leak ERE operator semantic
   assert.deepEqual(spans(await run(request(grep(["a+"], { extended: true }), ["aa"]))), [[0, 2]]);
   assert.deepEqual(spans(await run(request(grep(["a+"], { extended: false }), ["aa"]))), [[]]);
   assert.deepEqual(spans(await run(request(grep(["a+b"], { extended: false, insensitive: true, whole: true }), ["A+B"]))), [[0, 3]]);
-  for (const pattern of ["a\\+", "a\\?", "\\(a\\)", "a\\{2\\}", "a\\|b", "\\1", "\\w", "a\\"]) {
+  for (const pattern of ["\\1", "\\w", "a\\"]) {
     const result = await run(request(grep([pattern], { extended: false }), []));
     assert.ok("error" in result);
     assert.match(result.error, /unsupported/);
   }
+});
+
+test("BRE regular operators retain bounded leftmost-longest matching", async () => {
+  for (const [pattern, subject, expected] of [
+    [String.raw`a\+`, "zaaa!", [1, 4]],
+    [String.raw`a\?b`, "ab", [0, 2]],
+    [String.raw`\(ab\)\{2\}`, "zabab!", [1, 5]],
+    [String.raw`a\{2,3\}`, "zaaaa", [1, 4]],
+    [String.raw`a\{2,\}`, "zaaaa", [1, 5]],
+    [String.raw`a\|ab`, "zab!", [1, 3]],
+    [String.raw`^rel-[0-9]\+\.[0-9]\{2\}$`, "rel-2026.01", [0, 11]],
+  ] as const) {
+    const descriptor = grep([pattern], { extended: false });
+    assert.deepEqual(spans(await run(request(descriptor, [subject]))), [expected]);
+    assert.deepEqual(spans(await run({ id: 1, descriptor, rows: [row(subject, true)] })), [expected]);
+  }
+  const limited = await run(request(grep([String.raw`a\{1000\}`], { extended: false }), ["a".repeat(1000)]), { maxWork: 32 });
+  assert.ok("error" in limited); assert.match(limited.error, /limit/);
 });
 
 test("BRE translation charges original source, work, and retained fragments", async () => {

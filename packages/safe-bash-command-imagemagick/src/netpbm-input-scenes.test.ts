@@ -47,11 +47,11 @@ for (const mode of ["buffered", "retained", "command", "sync"] as const) {
         if (mode === "buffered") return runConvertCli(args, files);
         const filesystem = new MemoryFileSystem();
         await filesystem.writeFile("/in.pnm", bytes);
-        if (mode === "retained") return runConvertCli(args, { filesystem, cwd: "/" });
+        if (mode === "retained") return runConvertCli(args, { filesystem:filesystem.fuse!, cwd: "/" });
         const argumentValues = createCommandArguments(args);
         let stdout = "", stderr = "";
         const result = await createMagickCommand().execute({
-            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem,
+            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem.fuse!,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }

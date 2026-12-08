@@ -40,7 +40,7 @@ it(`${route} ${action}s native tabs in ${encoding} ${owner}; declaration=${decla
   } else if (route === "sdk") { const batch = await api.applyStyleModelBatch(input, { version: 1, operations }, context); await batch.save(sink); }
   else {
     const fs = new MemoryFileSystem(); await fs.writeFile("/input", input);
-    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     try { const result = await shell.exec(`docx batch /input --ops-json '${JSON.stringify({ version: 1, operations })}' --output /out --json`); expect(result.exitCode, result.stdout + result.stderr).toBe(0); expect(await fs.readFile("/input")).toEqual(input); memory.writeFileSync("/out", await fs.readFile("/out")); } finally { await shell.dispose(); }
   }
   const output = new Uint8Array(memory.readFileSync("/out") as Buffer), after = readPackage(output); expect((await api.validateDocument(output, context)).valid).toBe(true);

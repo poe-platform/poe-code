@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -22,18 +23,14 @@ async function run(filter: string, prefix = "[0:a]asplit[a][b];[a]anull[x];[b]ad
   volume.writeFileSync("/in.wav", encodeWav({ sampleRate: 8000,
     channels: [0, 1].map(c => Float64Array.from(input, frame => frame[c]! / 32768)) }));
   let error = "";
-  const result = await createFfmpegCommand({ limits }).execute({
+  const result = await executeWithVolume(createFfmpegCommand({ limits }), {
     args: ["-y", "-v", "error", "-i", "/in.wav", "-filter_complex", `${prefix}${filter}[out]`,
       "-map", "[out]", "-f", "s16le", "/out.pcm"],
     cwd: "/", env: {}, signal: new AbortController().signal,
-    fs: {
-      async readFile(path: string) { return volume.readFileSync(path); },
-      async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-      async stat(path: string) { return volume.statSync(path); }
-    },
+
     stdin: (async function* () {})(), stdout: { async write() {} },
     stderr: { async write(bytes: Uint8Array) { error += new TextDecoder().decode(bytes); } }
-  } as never);
+  } as never, volume);
   const bytes = volume.readFileSync("/out.pcm") as Buffer;
   return { result, error, bytes, frames: Array.from({ length: bytes.length / 4 }, (_, i) =>
     [bytes.readInt16LE(i * 4), bytes.readInt16LE(i * 4 + 2)]) };

@@ -1,5 +1,6 @@
 import { createHtmlToMarkdownCommand, type HtmlToMarkdownCommandsOptions } from "../../../src/commands/html-to-markdown/index.js";
-import { toByteSource, type ByteSource, type CommandContext, type FileSystem, type InvocationCleanup } from "../../../src/contracts/index.js";
+import { toByteSource, type ByteSource, type CommandContext, type InvocationCleanup } from "../../../src/contracts/index.js";
+import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
 import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
 
 export async function convert(input: string | Uint8Array | ByteSource, options: HtmlToMarkdownCommandsOptions = {}, overrides: Partial<CommandContext> = {}) {

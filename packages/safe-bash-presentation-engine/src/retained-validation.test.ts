@@ -1,3 +1,4 @@
+import { observeAnonymousFiles } from "../tests/fixtures/native-storage.js";
 import { expect, it } from 'vitest';
 import { createMemoryFileSystem } from '@poe-code/safe-fs';
 import { validatePresentation, type ValidationLimits } from './validation.js';
@@ -31,7 +32,7 @@ cases.push(Object.fromEntries(Object.entries(strict).map(([name, text]) => [name
 for (const [n, changes] of cases.entries()) it(`matches all validation results and their order for fixture ${n}`, async () => {
   const reader = read(fixture(changes)), fs = createMemoryFileSystem();
   const archive = { async *parts() { yield* reader.names; }, async byteLength(name: string) { return reader.get(name).length; }, read: (name: string) => (async function* () { yield reader.get(name); })() };
-  const result = await openRetainedPresentationValidation(archive, { workingStorage: { fs, directory: '/', cacheBytes: 16384 } }, limits);
+  const result = await openRetainedPresentationValidation(archive, { workingStorage: { fs: fs.fuse!, directory: '/', cacheBytes: 16384 } }, limits);
   expect({ valid: result.valid, schema: result.schema, rules: result.rules, issues: await all(result.issues()) }).toEqual(validatePresentation(reader, limits));
   await result.close(); expect(await fs.readdir('/')).toEqual([]);
   await expect(result.issues().next()).rejects.toMatchObject({ code: 'invalid-handle' });
@@ -40,20 +41,20 @@ for (const settings of [{ maxBytes: 100 }, { maxNodes: 20 }, { maxDepth: 2 }, { 
   const reader = read(fixture()), fs = createMemoryFileSystem();
   expect(() => validatePresentation(reader, { ...limits, ...settings })).toThrow();
   const archive = { async *parts() { yield* reader.names; }, async byteLength(name: string) { return reader.get(name).length; }, read: (name: string) => (async function* () { yield reader.get(name); })() };
-  await expect(openRetainedPresentationValidation(archive, { workingStorage: { fs, directory: '/' } }, { ...limits, ...settings })).rejects.toMatchObject({ code: 'resource-limit' });
+  await expect(openRetainedPresentationValidation(archive, { workingStorage: { fs: fs.fuse!, directory: '/' } }, { ...limits, ...settings })).rejects.toMatchObject({ code: 'resource-limit' });
   expect(await fs.readdir('/')).toEqual([]);
 });
 
 it('spills generated identifiers and traversal frames using bounded caller writes and reused source chunks', async () => {
-  const fs = createMemoryFileSystem(), open = fs.open!.bind(fs); let written = 0, pending = 0, peak = 0;
-  fs.readFile = async () => { throw new Error('whole-file reads forbidden'); };
-  fs.open = async (...args) => { const handle = await open(...args); return new Proxy(handle, { get(target, key) {
+  const fs = createMemoryFileSystem(); let written = 0, pending = 0, peak = 0;
+
+  observeAnonymousFiles(fs.fuse!, handle => {  return new Proxy(handle, { get(target, key) {
     if (key === 'write') return async (...parameters: Parameters<typeof handle.write>) => {
-      const size = parameters[0].length; written += size; pending += size; peak = Math.max(peak, pending);
+      const size = parameters[3].length; written += size; pending += size; peak = Math.max(peak, pending);
       try { await Promise.resolve(); return await handle.write(...parameters); } finally { pending -= size; }
     };
     const value = Reflect.get(target, key, target); return typeof value === 'function' ? value.bind(target) : value;
-  } }); };
+  } }); });
   const longId = 'r'.repeat(32768), zeroes = '0'.repeat(32768);
   const changes = {
     'main.xml': xml('presentation', `<p:notesSz/><p:sldIdLst><p:sldId id="+${zeroes}256" r:id="${longId}"/></p:sldIdLst>`),
@@ -69,7 +70,7 @@ it('spills generated identifiers and traversal frames using bounded caller write
       }
     }
   };
-  const result = await openRetainedPresentationValidation(archive, { workingStorage: { fs, directory: '/', cacheBytes: 16384 } });
+  const result = await openRetainedPresentationValidation(archive, { workingStorage: { fs: fs.fuse!, directory: '/', cacheBytes: 16384 } });
   expect(result.valid).toBe(true); expect(await all(result.issues())).toEqual([]);
   expect(written).toBeGreaterThan(32768); expect(peak).toBeLessThanOrEqual(16384);
   await result.close(); expect(await fs.readdir('/')).toEqual([]);
@@ -87,6 +88,6 @@ it.each(['cancel', 'read', 'profile'] as const)('retires all spilled indexes on 
       }
     }
   };
-  await expect(openRetainedPresentationValidation(archive, { signal: controller.signal, workingStorage: { fs, directory: '/', cacheBytes: 16384 } })).rejects.toMatchObject({ code: failure === 'cancel' ? 'cancelled' : failure === 'profile' ? 'unsupported-profile' : 'io-failure' });
+  await expect(openRetainedPresentationValidation(archive, { signal: controller.signal, workingStorage: { fs: fs.fuse!, directory: '/', cacheBytes: 16384 } })).rejects.toMatchObject({ code: failure === 'cancel' ? 'cancelled' : failure === 'profile' ? 'unsupported-profile' : 'io-failure' });
   expect(await fs.readdir('/')).toEqual([]);
 });

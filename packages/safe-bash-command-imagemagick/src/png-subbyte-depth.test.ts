@@ -18,11 +18,11 @@ for (const mode of ["command", "buffered", "retained", "sync"] as const) {
         const errors: Uint8Array[] = [];
         const argumentValues = createCommandArguments(argv);
         const result = mode === "command" ? await createMagickCommand().execute({
-          command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem,
+          command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem.fuse!,
           signal: new AbortController().signal, stdin: (async function* () {})(),
           stdout: { async write() {} }, stderr: { async write(bytes) { errors.push(bytes.slice()); } }
         }) : mode === "sync" ? runMagickCliSync(argv, files)
-          : await runMagickCli(argv, mode === "buffered" ? files : { filesystem, cwd: "/" });
+          : await runMagickCli(argv, mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
         const fallback = depth > requested;
         expect(result.exitCode).toBe(fallback && regard ? 1 : 0);
         expect("stderr" in result ? result.stderr : Buffer.concat(errors).toString()).toBe(fallback ? "magick: Cannot write image with defined png:bit-depth or png:color-type\n" : "");
@@ -56,7 +56,7 @@ for (const mode of ["command", "buffered", "retained", "sync"] as const) {
 for (const retained of [false, true]) {
   it(`captures sub-byte depth separately for each write, retained=${retained}`, async () => {
     const files = new Map<string, Uint8Array>(), filesystem = new MemoryFileSystem();
-    const result = await runMagickCli(["xc:red", "xc:blue", "+append", "-define", "png:color-type=3", "-define", "png:bit-depth=2", "-write", "/two.png", "-define", "png:bit-depth=4", "-write", "/four.png", "-define", "png:bit-depth=8", "/eight.png"], retained ? { filesystem, cwd: "/" } : files);
+    const result = await runMagickCli(["xc:red", "xc:blue", "+append", "-define", "png:color-type=3", "-define", "png:bit-depth=2", "-write", "/two.png", "-define", "png:bit-depth=4", "-write", "/four.png", "-define", "png:bit-depth=8", "/eight.png"], retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
     expect(result.exitCode).toBe(0);
     expect(result.stderr).toBe("");
     for (const [path, depth] of [["/two.png", 2], ["/four.png", 4], ["/eight.png", 8]] as const) {

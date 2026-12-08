@@ -23,7 +23,7 @@ it.each([
   const args = ['-v', 'error', '-select_streams', selector, '-show_streams', '-show_entries', 'stream=index,id', '-of', 'json', '/input.mp4'];
   let output = '', diagnostic = '';
   const result = await createFfprobeCommand().execute({
-    command: 'ffprobe', ...createCommandArguments(args), cwd: '/', env: {}, fs,
+    command: 'ffprobe', ...createCommandArguments(args), cwd: '/', env: {}, fs:fs.fuse!,
     signal: new AbortController().signal, stdin: { async *[Symbol.asyncIterator]() {} },
     stdout: { async write(chunk) { output += new TextDecoder().decode(chunk); } },
     stderr: { async write(chunk) { diagnostic += new TextDecoder().decode(chunk); } }
@@ -53,7 +53,7 @@ for (const prefix of ['#', 'i:', 'a:#', 'a:i:']) {
           const fs = new MemoryFileSystem();
           await fs.writeFile('/input.ts', transport);
           const result = await createFfprobeCommand().execute({
-            command: 'ffprobe', ...createCommandArguments(args), cwd: '/', env: {}, fs,
+            command: 'ffprobe', ...createCommandArguments(args), cwd: '/', env: {}, fs:fs.fuse!,
             signal: new AbortController().signal,
             stdin: { async *[Symbol.asyncIterator]() { yield transport; } },
             stdout: { async write(chunk) { output += new TextDecoder().decode(chunk); } },

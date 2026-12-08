@@ -33,7 +33,7 @@ for (const [valid, options] of [
           args: ["-v", "error", "-y", "-f", "s16le", "-ar", "8000", "-ac", "2", "-i", "/in.raw",
             "-filter_complex", `showwavespic=s=2x4${option}`, "-frames:v", "1",
             "-pix_fmt", "rgba", "-bitexact", "-f", "rawvideo", target],
-          command: "ffmpeg", cwd: "/", env: {}, fs, signal: new AbortController().signal,
+          command: "ffmpeg", cwd: "/", env: {}, fs: fs.fuse!, signal: new AbortController().signal,
           stdin: (async function* () {})(),
           stdout: { async write(bytes) { stdout.push(bytes); } },
           stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }

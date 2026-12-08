@@ -16,10 +16,10 @@ for (const mode of ["command", "buffered", "retained", "sync"] as const) {
       const copy = split ? "/copy-%d.gif" : "/copy.gif", out = split ? "/out-%d.gif" : "/out.gif";
       const args = ["/in.gif", "-repage", "12x9+4+3", ...(background ? ["-background", background] : []), "-write", copy, out];
       const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem,
+        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem.fuse!,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { async write() {} }, stderr: { async write() {} },
-      }) : mode === "sync" ? runMagickCliSync(args, files) : await runMagickCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+      }) : mode === "sync" ? runMagickCliSync(args, files) : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
       expect(result.exitCode).toBe(0);
       for (const path of [split ? "/copy-0.gif" : copy, split ? "/out-0.gif" : out]) {
         const output = (mode === "retained" || mode === "command") ? await filesystem.readFile(path) : files.get(path)!;

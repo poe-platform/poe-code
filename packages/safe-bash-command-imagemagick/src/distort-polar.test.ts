@@ -34,7 +34,7 @@ for (const mode of ["buffered", "retained", "sync", "command"] as const) {
             const chunks: Uint8Array[] = [];
             let stderr = "";
             const result = await createMagickCommand().execute({
-                command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem,
+                command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem.fuse!,
                 stdin: (async function* () {})(), signal: new AbortController().signal,
                 stdout: { async write(chunk) { chunks.push(chunk.slice()); } },
                 stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } },
@@ -44,7 +44,7 @@ for (const mode of ["buffered", "retained", "sync", "command"] as const) {
             expect(Buffer.concat(chunks)).toEqual(Buffer.concat([Buffer.from(geometry + ";"), Buffer.from(pixels, "hex")]));
         } else {
             const result = mode === "sync" ? runMagickCliSync(args, files)
-                : await runMagickCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+                : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
             expect(result.exitCode, result.stderr).toBe(0);
             expect(result.stderr).toBe("");
             expect(result.stdout).toBe(geometry + ";");
@@ -62,7 +62,7 @@ it.each([
         const original = new TextEncoder().encode("KEEP"), files = new Map([["/in.ppm", input], ["/out.png", original]]);
         const filesystem = new MemoryFileSystem();
         for (const [path, data] of files) await filesystem.writeFile(path, data);
-        const result = await runMagickCli(["/in.ppm", operator, "Polar", coefficients, "/out.png"], retained ? { filesystem, cwd: "/" } : files);
+        const result = await runMagickCli(["/in.ppm", operator, "Polar", coefficients, "/out.png"], retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result.exitCode).toBe(1);
         expect(result.stderr).toContain(diagnostic);
         expect(retained ? await filesystem.readFile("/out.png") : files.get("/out.png")).toEqual(original);

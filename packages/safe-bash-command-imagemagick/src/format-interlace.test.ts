@@ -57,7 +57,7 @@ async function run(mode: "command" | "sync", argv: string[], progressive: boolea
     const argumentValues = createCommandArguments(argv);
     let stdout = "", stderr = "";
     const commandResult = await createMagickCommand().execute({
-      command: "magick", args: argumentValues.args, argumentValues, fs, cwd: "/", env: {},
+      command: "magick", args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
       signal: new AbortController().signal, stdin: (async function* () {})(),
       stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
       stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }

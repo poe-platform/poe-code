@@ -13,13 +13,13 @@ for (const args of [['-t'], ['-df'], ['-t', 'good.zst']]) {
     await fs.writeFile('/good.zst', encoded.stdout);
     await fs.writeFile('/broken.zst', damaged);
     await fs.writeFile('/broken', Buffer.from('existing output'));
-    const result = await run('zstd', [...args, 'broken.zst'], chunks(), { fs });
+    const result = await run('zstd', [...args, 'broken.zst'], chunks(), { fs: fs.fuse! });
     assert.equal(result.exitCode, 1);
     assert.ok(result.stderr.includes('broken.zst: Restored data doesn\'t match checksum'), result.stderr);
     assert.ok(!result.stderr.includes('memory limit'), result.stderr);
     assert.deepEqual(Buffer.from(await fs.readFile('/broken.zst')), damaged);
     assert.equal(Buffer.from(await fs.readFile('/broken')).toString(), 'existing output');
-    const valid = await run('zstd', ['-t', 'good.zst'], chunks(), { fs });
+    const valid = await run('zstd', ['-t', 'good.zst'], chunks(), { fs: fs.fuse! });
     assert.equal(valid.exitCode, 0, valid.stderr);
   });
 }
@@ -51,7 +51,7 @@ test('integrity checks report decoded sizes without writing or removing files', 
     [['-qt', 'good.zst', 'also.zst'], ''],
     [['-t'], `/*stdin*\\           : ${input.length} bytes \n`],
   ] as const) {
-    const result = await run('zstd', args, chunks(encoded.stdout), { fs });
+    const result = await run('zstd', args, chunks(encoded.stdout), { fs: fs.fuse! });
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(result.stdout.length, 0);
     assert.equal(result.stderr, expected);
@@ -74,7 +74,7 @@ test('multi-file integrity totals count successful files and all concatenated me
   const fs = createMemoryFileSystem();
   await fs.writeFile('/good.zst', Buffer.concat([encoded.stdout, encoded.stdout]));
   await fs.writeFile('/bad.zst', Buffer.concat([encoded.stdout, Buffer.from('invalid')]));
-  const result = await run('zstd', ['-t', 'bad.zst', 'good.zst'], chunks(), { fs });
+  const result = await run('zstd', ['-t', 'bad.zst', 'good.zst'], chunks(), { fs: fs.fuse! });
   assert.equal(result.exitCode, 1);
   assert.equal(result.stdout.length, 0);
   assert.ok(result.stderr.endsWith('1 files decompressed :   6 bytes total \n'), result.stderr);

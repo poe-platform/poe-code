@@ -1,5 +1,5 @@
-import { readFileStream } from "@poe-code/safe-fs/core";
-import { resolvePath, type FileSystem } from "@poe-code/safe-fs/core";
+import { readFuseFileStream } from "@poe-code/safe-fs/core";
+import { resolvePath } from "@poe-code/safe-fs/core";
 import { SourceError, type DocxInvocation } from "./command.js";
 import { archiveSettings, ResourceLimitError, CancellationError, type ArchiveContext } from "safe-bash-docx-engine/archive";
 import type { DocxInspectionCommandRequest } from "./inspection-command.js";
@@ -25,7 +25,7 @@ export async function executeXmlCommand(invocation: DocxInvocation, bytes: Uint8
   let replacement: Uint8Array;
   try {
     replacement = await io.readBytes({ open(signal) {
-      const source = file === "-" ? request.stdin : readFileStream(request.filesystem as FileSystem, resolvePath(request.cwd, file), { signal });
+      const source = file === "-" ? request.stdin : readFuseFileStream(request.filesystem, resolvePath(request.cwd, file), { signal });
       return { async *[Symbol.asyncIterator]() {
         let size = 0;
         for await (const chunk of source) {
@@ -47,7 +47,7 @@ export async function executeXmlCommand(invocation: DocxInvocation, bytes: Uint8
     ...(options.force === undefined ? {} : { force: options.force as boolean }),
     ...(options.dryRun === undefined ? {} : { dryRun: options.dryRun as boolean }),
     ...(options.json === undefined ? {} : { json: options.json as boolean })
-  }, { ...context, encoding: { order: "input", compression: "store" }, filesystem: request.filesystem as FileSystem, stdout: request.stdout });
+  }, { ...context, encoding: { order: "input", compression: "store" }, filesystem: request.filesystem, stdout: request.stdout });
   if (output === "-" && !data.dryRun) return new Uint8Array();
   return new TextEncoder().encode(options.json ? JSON.stringify({ version: 1, operation: "xml.set", ok: true, data,
     warnings: [], errors: [], affected: data.changed ? 1 : 0, locations: data.changes.map(change => change.after) }) + "\n"

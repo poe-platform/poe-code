@@ -16,9 +16,9 @@ it(`preserves sequence frames: ${mode}, ${format}, write=${write}, numbered=${nu
     if (mode === "command") {
         const command = createMagickCommand(), arguments_ = createCommandArguments(args);
         const sink = { async write() {} };
-        expect(await command.execute({ command: command.name, args: arguments_.args, argumentValues: arguments_, cwd: "/", env: {}, fs: filesystem, signal: new AbortController().signal, stdin: (async function* () {})(), stdout: sink, stderr: sink } as CommandContext)).toEqual({ exitCode: 0 });
+        expect(await command.execute({ command: command.name, args: arguments_.args, argumentValues: arguments_, cwd: "/", env: {}, fs: filesystem.fuse!, signal: new AbortController().signal, stdin: (async function* () {})(), stdout: sink, stderr: sink } as CommandContext)).toEqual({ exitCode: 0 });
     } else {
-        expect(await runMagickCli(args, mode === "buffered" ? files : { filesystem, cwd: "/" })).toMatchObject({ exitCode: 0 });
+        expect(await runMagickCli(args, mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" })).toMatchObject({ exitCode: 0 });
     }
     const names = Array.from({ length: count }, (_, index) => `out${numbered ? String(index).padStart(2, "0") : count > 1 ? `-${index}` : ""}.${format}`);
     expect(mode === "buffered" ? [...files.keys()].sort() : (await filesystem.readdir("/")).map(entry => entry.name).sort()).toEqual(names);

@@ -47,14 +47,14 @@ for (const mode of ["buffered", "retained", "sync", "public"] as const) {
         if (mode === "public") {
             const argumentValues = createCommandArguments(args);
             const result = await createMagickCommand().execute({
-                command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem,
+                command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem.fuse!,
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write() {} }, stderr: { async write() {} }
             });
             exitCode = result.exitCode;
         } else {
             const result = mode === "sync" ? runConvertCliSync(args, files)
-                : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+                : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
             expect(result.stderr).toBe("");
             exitCode = result.exitCode;
         }

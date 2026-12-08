@@ -15,7 +15,7 @@ for (const flag of ["--json", "--json=2"]) it(`emits default version 2 document 
   const buffered = await runQpdfCli(args, new Map([["in.pdf", input]]));
   const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/in.pdf", input);
   const stdout: Uint8Array[] = [];
-  const retained = await createQpdfCommand().execute({ command: "qpdf", args, cwd: "/", env: { TMPDIR: "/scratch" }, fs, signal: new AbortController().signal,
+  const retained = await createQpdfCommand().execute({ command: "qpdf", args, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs.fuse!, signal: new AbortController().signal,
     stdin: (async function* (): AsyncGenerator<Uint8Array> {})(), stdout: { async write(bytes) { stdout.push(bytes.slice()); } }, stderr: { async write() {} } });
   assert.equal(buffered.exitCode, 0); assert.equal(retained.exitCode, 0);
   for (const output of [buffered.stdout, Buffer.concat(stdout).toString()]) {
@@ -38,7 +38,7 @@ for (const version of [1, 2]) for (const keys of [["pages"], ["attachments"], ["
     const files = new Map([["in.pdf", input]]), buffered = await runQpdfCli(args, files);
     const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/in.pdf", input);
     const stdout: Uint8Array[] = [];
-    const retained = await createQpdfCommand().execute({ command: "qpdf", args, cwd: "/", env: { TMPDIR: "/scratch" }, fs, signal: new AbortController().signal,
+    const retained = await createQpdfCommand().execute({ command: "qpdf", args, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs.fuse!, signal: new AbortController().signal,
       stdin: (async function* (): AsyncGenerator<Uint8Array> {})(), stdout: { async write(bytes) { stdout.push(bytes.slice()); } }, stderr: { async write() {} } });
     assert.equal(buffered.exitCode, 0); assert.equal(retained.exitCode, 0);
     for (const output of [buffered.stdout, Buffer.concat(stdout).toString()]) {
@@ -67,7 +67,7 @@ for (const version of [1, 2]) it(`does not decode omitted JSON ${version} object
   assert.equal(buffered.exitCode, 0);
   const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/in.pdf", input);
   const stdout: Uint8Array[] = [];
-  const result = await createQpdfCommand().execute({ command: "qpdf", args, cwd: "/", env: { TMPDIR: "/scratch" }, fs, signal: new AbortController().signal,
+  const result = await createQpdfCommand().execute({ command: "qpdf", args, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs.fuse!, signal: new AbortController().signal,
     stdin: (async function* (): AsyncGenerator<Uint8Array> {})(), stdout: { async write(bytes) { stdout.push(bytes.slice()); } }, stderr: { async write() {} } });
   assert.equal(result.exitCode, 0); assert.equal(Buffer.concat(stdout).toString(), buffered.stdout);
   assert.deepEqual(await fs.readdir("/scratch"), []);
@@ -81,7 +81,7 @@ for (const [key, calledgetallpages] of [["", false], ["pages", true], ["pagelabe
     const buffered = await runQpdfCli(args, new Map([["in.pdf", input]]));
     const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/in.pdf", input);
     const stdout: Uint8Array[] = [];
-    const retained = await createQpdfCommand().execute({ command: "qpdf", args, cwd: "/", env: { TMPDIR: "/scratch" }, fs, signal: new AbortController().signal,
+    const retained = await createQpdfCommand().execute({ command: "qpdf", args, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs.fuse!, signal: new AbortController().signal,
       stdin: (async function* (): AsyncGenerator<Uint8Array> {})(), stdout: { async write(bytes) { stdout.push(bytes.slice()); } }, stderr: { async write() {} } });
     assert.equal(buffered.exitCode, 0); assert.equal(retained.exitCode, 0);
     for (const output of [buffered.stdout, Buffer.concat(stdout).toString()]) {

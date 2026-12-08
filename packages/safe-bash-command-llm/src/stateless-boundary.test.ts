@@ -21,7 +21,7 @@ test('history commands and stored schema IDs never access a history database or 
   const command = createLlmCommand({ defaultModel: 'fixture', providers: [{ name: 'fixture', models: [{ id: 'fixture', capabilities: ['schema'] }], async *complete() { calls++; yield 'ok'; } }] });
   for (const args of [['schemas'], ['schemas', 'list'], ['schemas', 'show', 'saved'], ['--schema', 'saved', 'hello']]) {
     let stderr = '';
-    const result = await command.execute({ command: 'llm', args, fs, cwd: '/', env: { LLM_USER_PATH: '/settings' }, signal: new AbortController().signal,
+    const result = await command.execute({ command: 'llm', args, fs: fs.fuse!, cwd: '/', env: { LLM_USER_PATH: '/settings' }, signal: new AbortController().signal,
       stdin: toByteSource(''), stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
     assert.notEqual(result.exitCode, 0, JSON.stringify(args));
     assert.match(stderr, /history|Invalid schema/);

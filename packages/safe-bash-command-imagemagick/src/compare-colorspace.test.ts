@@ -28,13 +28,13 @@ for (const mode of ["sync", "memory", "retained", "compare", "magick"] as const)
                 const args = createCommandArguments([...(mode === "magick" ? ["compare"] : []), ...argv]);
                 let stdout = "", stderr = "";
                 result = { ...await command.execute({ command: command.name, args: args.args, argumentValues: args,
-                    cwd: "/", env: {}, fs: filesystem, signal: new AbortController().signal,
+                    cwd: "/", env: {}, fs: filesystem.fuse!, signal: new AbortController().signal,
                     stdin: (async function* () {})(),
                     stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
                     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
                 }), stdout, stderr };
             } else result = mode === "sync" ? runCompareCliSync(argv, files)
-                : await runCompareCli(argv, mode === "memory" ? files : { filesystem, cwd: "/" });
+                : await runCompareCli(argv, mode === "memory" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
             expect(result).toEqual({ exitCode: 1, stdout: "", stderr: metric });
             const read = (name: string) => mode === "sync" || mode === "memory" ? files.get(name)! : filesystem.readFile(`/${name}`);
             const diff = decodeImage(await read("diff.ppm"));
@@ -48,7 +48,7 @@ for (const retained of [false, true]) {
     for (const [channel, metric, pixels] of [["C", "65535 (1)", [62,255,255]], ["M", "65535 (1)", [255,204,255]], ["Y", "0 (0)", [255,255,0]], ["K", "0 (0)", [255,255,255]], ["Black", "0 (0)", [255,255,255]], ["CMYK", "46340.2 (0.707107)", [62,204,180]]] as const) {
         it(`selects ${channel} after CMYK conversion (retained=${retained})`, async () => {
             const files = new Map<string, Uint8Array>(), filesystem = new MemoryFileSystem();
-            expect(await runCompareCli(["-colorspace", "CMYK", "-channel", channel, "xc:red", "xc:lime", "diff.ppm"], retained ? { filesystem, cwd: "/" } : files))
+            expect(await runCompareCli(["-colorspace", "CMYK", "-channel", channel, "xc:red", "xc:lime", "diff.ppm"], retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files))
                 .toMatchObject({ exitCode: metric === "0 (0)" ? 0 : 1, stderr: metric });
             expect([...decodeImage(retained ? await filesystem.readFile("/diff.ppm") : files.get("diff.ppm")!).data]).toEqual([...pixels, 255]);
         });
@@ -57,7 +57,7 @@ for (const retained of [false, true]) {
         const files = new Map([["a.ppm", input(false)], ["out.ppm", new TextEncoder().encode("KEEP")]]);
         const filesystem = new MemoryFileSystem();
         for (const [name, bytes] of files) await filesystem.writeFile(`/${name}`, bytes);
-        const context = retained ? { filesystem, cwd: "/" } : files;
+        const context = retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files;
         for (const [space] of cases) expect(await runCompareCli(["-colorspace", space, "a.ppm", "a.ppm", "null:"], context)).toMatchObject({ exitCode: 0, stderr: "0 (0)" });
         for (const args of [["-colorspace"], ["-colorspace", "bogus", "a.ppm", "a.ppm", "out.ppm"]])
             expect(await runCompareCli(args, context)).toMatchObject({ exitCode: 2 });
@@ -74,7 +74,7 @@ for (const retained of [false, true]) {
         ["All", "#80808080", "#808080ff", "16306.7 (0.248825)"],
     ]) it(`keeps black and alpha independent: ${channel}, ${a}, ${b} (retained=${retained})`, async () => {
         expect(await runCompareCli(["-colorspace", "CMYK", "-channel", channel!, `xc:${a}`, `xc:${b}`, "null:"],
-            retained ? { filesystem: new MemoryFileSystem(), cwd: "/" } : new Map()))
+            retained ? { filesystem: (new MemoryFileSystem()).fuse!, cwd: "/" } : new Map()))
             .toMatchObject({ exitCode: metric === "0 (0)" ? 0 : 1, stderr: metric });
     });
     for (const [metric, expected] of [
@@ -86,7 +86,7 @@ for (const retained of [false, true]) {
     ]) it(`measures ${metric} with CMYK channels (retained=${retained})`, async () => {
         const files = new Map([["a.ppm", input(false)], ["b.ppm", input(true)]]), filesystem = new MemoryFileSystem();
         for (const [name, bytes] of files) await filesystem.writeFile(`/${name}`, bytes);
-        expect(await runCompareCli(["-colorspace", "CMYK", "-metric", metric!, "a.ppm", "b.ppm", "null:"], retained ? { filesystem, cwd: "/" } : files))
+        expect(await runCompareCli(["-colorspace", "CMYK", "-metric", metric!, "a.ppm", "b.ppm", "null:"], retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files))
             .toMatchObject({ exitCode: 1, stderr: expected });
     });
 }
@@ -100,7 +100,7 @@ for (const retained of [false, true]) it(`preserves 16-bit CMYK samples across r
     const files = new Map([["a.ppm", a], ["b.ppm", b]]), filesystem = new MemoryFileSystem();
     for (const [name, bytes] of files) await filesystem.writeFile(`/${name}`, bytes);
     expect(await runCompareCli(["-colorspace", "CMYK", "-channel", "K", "-depth", "16", "a.ppm", "b.ppm", "diff.ppm"],
-        retained ? { filesystem, cwd: "/" } : files)).toMatchObject({ exitCode: 1, stderr: "1023.47 (0.0156171)" });
+        retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files)).toMatchObject({ exitCode: 1, stderr: "1023.47 (0.0156171)" });
     const diff = decodeImage(retained ? await filesystem.readFile("/diff.ppm") : files.get("diff.ppm")!);
     expect(diff.width).toBe(1025);
     expect([...diff.data16!.slice(-4)]).toEqual([58982, 58982, 58982, 65535]);

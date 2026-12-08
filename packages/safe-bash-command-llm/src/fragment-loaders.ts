@@ -1,4 +1,5 @@
-import type {CommandContext,FileSystem} from 'safe-bash-contracts';
+import { type FuseFileSystem } from "@poe-code/safe-fs/runtime-core";
+import type {CommandContext} from 'safe-bash-contracts';
 import {yieldTurn} from 'safe-bash-contracts/yield';
 import {waitForSource} from './request-source.js';
 import type {LlmInputSource} from './types.js';
@@ -9,7 +10,7 @@ export type LlmLoadedFragment =
  | {readonly type:'text';readonly source:LlmFragmentInputSource}
  | {readonly type:'attachment';readonly source:LlmInputSource;readonly mimeType:string;readonly id?:string};
 export interface LlmFragmentLoaderContext extends Partial<Omit<CommandContext, 'fs' | 'cwd' | 'signal'>> {
- readonly fs:FileSystem;
+ readonly fs:FuseFileSystem;
  readonly cwd:string;
  readonly signal:AbortSignal;
  /** Remaining command admission. The host must bound acquisition before yielding. */

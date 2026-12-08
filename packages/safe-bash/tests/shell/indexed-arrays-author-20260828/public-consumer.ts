@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { Shell, MemoryFileSystem, readBytes, writeBytes, writeText } from "virtual-bash";
 
 const fs = new MemoryFileSystem();
-const shell = new Shell({ fs });
+const shell = new Shell({ fs: fs.fuse! });
 shell.register({ name: "record", async execute(context) {
   await writeText(context.stdout, JSON.stringify(context.args) + "\n");
   return { exitCode: 0 };

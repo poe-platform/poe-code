@@ -61,7 +61,7 @@ it(`${route} reads ${owner} native styles with actual owner and protected=${prot
     expect(result.results.at(-1)!.value).toBe(expected);
   } else {
     const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/ops", enc(JSON.stringify({ version: 1, operations })));
-    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     try {
       // The typed getter may create style definitions: its declared batch route
       // requires publication validation even when invoked as a dry-run.
@@ -116,7 +116,7 @@ it(`${route} resolves additional-owner ${mode} style definitions without changin
     const result = await api.applyStyleModelBatch(input, { version: 1, operations }, context); expect(result.results.at(-1)!.value).toBe(expected); await result.save(sink);
   } else {
     const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/ops", enc(JSON.stringify({ version: 1, operations })));
-    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     try { const result = await shell.exec(`docx batch /input --ops-file /ops --json${mode === "table-read" ? "" : " --output /output"}${mode === "comment" ? " --timestamp 2026-03-04T05:06:07Z" : ""}`); expect(result.exitCode, result.stdout + result.stderr).toBe(0); expect(JSON.parse(result.stdout).data.results.at(-1).data).toBe(expected); memory.writeFileSync("/output", mode === "table-read" ? await fs.readFile("/input") : await fs.readFile("/output")); expect(await fs.readFile("/input")).toEqual(input); }
     finally { await shell.dispose(); }
   }

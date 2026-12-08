@@ -69,7 +69,7 @@ it(`${route} independently executes exact native part witness R${c.row}; ${kind}
   } else {
     const fs = new MemoryFileSystem(); await fs.writeFile("/input", input);
     await fs.writeFile("/out", new TextEncoder().encode("Original destination"));
-    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: context.limits }) }));
+    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: context.limits }) }));
     try {
       const r = await shell.exec(`docx batch /input --ops-json '${JSON.stringify({ version: 1, operations })}' --output /out --force --json`);
       expect(r.exitCode, r.stdout + r.stderr).toBe(0);

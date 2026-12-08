@@ -22,11 +22,11 @@ it.each([...validAngles, "bad", "0b10", "0o10", "60bad", "60e", "60+1", "x1", ""
     if (mode === "command") {
         const command = createMagickCommand(), argumentValues = createCommandArguments(args);
         const result = await command.execute({ command: command.name, args: argumentValues.args, argumentValues,
-            cwd: "/", env: {}, fs: filesystem, signal: new AbortController().signal,
+            cwd: "/", env: {}, fs: filesystem.fuse!, signal: new AbortController().signal,
             stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write() {} } });
         exitCode = result.exitCode;
     } else {
-        const result = await (mode === "mogrify" ? runMogrifyCli : runMagickCli)(args, mode === "buffered" ? files : { filesystem, cwd: "/" });
+        const result = await (mode === "mogrify" ? runMogrifyCli : runMagickCli)(args, mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
         exitCode = result.exitCode;
     }
     const output = mode === "buffered" ? files.get("out.png")! : await filesystem.readFile(mode === "mogrify" ? "/in.png" : "/out.png");

@@ -26,11 +26,11 @@ it.each([
     let stderr = "";
     const commandArgs = createCommandArguments(args);
     const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: commandArgs.args, argumentValues: commandArgs, fs: filesystem, cwd: "/", env: {},
+        command: "magick", args: commandArgs.args, argumentValues: commandArgs, fs: filesystem.fuse!, cwd: "/", env: {},
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
     }) : mode === "sync" ? runMagickCliSync(args, files)
-        : await runMagickCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+        : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
     expect(result.exitCode).toBe(0);
     expect("stderr" in result ? result.stderr : stderr).toBe("");
     const output = decodeImage(mode === "command" || mode === "retained" ? await filesystem.readFile("/out.png") : files.get("/out.png")!);
@@ -54,7 +54,7 @@ it(`${mode}: preserves 16-bit samples and channel selection around ${operation} 
     const files = new Map([["/in.png", base], ["/lut.png", lut]]), filesystem = new MemoryFileSystem();
     for (const [path, bytes] of files) await filesystem.writeFile(path, bytes);
     const args = ["/in.png", "-region", "1x1+1+0", "/lut.png", "-channel", "R", operation, "+region", "/out.png"];
-    const result = mode === "sync" ? runMagickCliSync(args, files) : await runMagickCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+    const result = mode === "sync" ? runMagickCliSync(args, files) : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
     expect(result).toEqual({ exitCode: 0, stdout: "", stderr: "" });
     // Native cache compositing blends the selected red channel outside the region.
     const expected = Uint16Array.of(2127, 9029, 13398, 17767, 4369, 26505, 30874, 35243, 32553, 43981, 48350, 52719);
@@ -66,7 +66,7 @@ for (const operation of ["-clut", "-hald-clut"])
 it(`keeps ${operation} region across rows and chunk boundaries, retained=${retained}`, async () => {
     const files = new Map<string, Uint8Array>(), filesystem = new MemoryFileSystem();
     const args = ["-size", "4098x2", "xc:red", "-region", "1x1+4096+1", "-size", "1x1", "xc:blue", operation, "+region", "-depth", "8", "rgba:/out.rgba"];
-    expect(await runMagickCli(args, retained ? { filesystem, cwd: "/" } : files)).toEqual({ exitCode: 0, stdout: "", stderr: "" });
+    expect(await runMagickCli(args, retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files)).toEqual({ exitCode: 0, stdout: "", stderr: "" });
     const expected = Uint8Array.from({ length: 4098 * 2 * 4 }, (_, offset) => offset % 4 === 0 || offset % 4 === 3 ? 255 : 0);
     expected.set([0, 0, 255, 255], (4098 + 4096) * 4);
     expect(retained ? await filesystem.readFile("/out.rgba") : files.get("/out.rgba")).toEqual(expected);

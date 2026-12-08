@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -59,11 +60,11 @@ async function run(filter: string, complex = false, sampleRate = 8000) {
   fs.writeFileSync("/tone.wav", encodeWav({ sampleRate, channels: [new Float64Array(32).fill(1000 / 32768)] }));
   const errors: Uint8Array[] = [];
   const graph = `asetnsamples=n=8:p=0,${filter}`;
-  const result = await createFfmpegCommand().execute({
+  const result = await executeWithVolume(createFfmpegCommand(), {
     args: ["-v", "error", "-y", "-i", "/tone.wav", ...(complex ? ["-filter_complex", `[0:a]${graph}[out]`, "-map", "[out]"] : ["-af", graph]), "-f", "s16le", "/out.raw"],
     cwd: "/", env: {}, signal: new AbortController().signal,
-    fs: { async readFile(p: string) { return fs.readFileSync(p); }, async writeFile(p: string, b: Uint8Array) { fs.writeFileSync(p, b); }, async stat(p: string) { return fs.statSync(p); } },
+
     stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write(b: Uint8Array) { errors.push(b); } }
-  } as never);
+  } as never, fs);
   return { result, output: fs.readFileSync("/out.raw") as Buffer, stderr: Buffer.concat(errors).toString() };
 }

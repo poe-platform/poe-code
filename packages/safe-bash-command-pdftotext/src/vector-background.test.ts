@@ -15,7 +15,7 @@ for (const route of ["retained", "async", "sync"]) test(`complex HTML retains Ac
     if (route === "retained") {
       const fs = createMemoryFileSystem(); await fs.writeFile("/input.pdf", input);
       const carrier = createCommandArguments(args);
-      const result = await createPdftohtmlCommand().execute({ command: "pdftohtml", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs,
+      const result = await createPdftohtmlCommand().execute({ command: "pdftohtml", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs.fuse!,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { async write() {} }, stderr: { async write(bytes: Uint8Array) { assert.fail(new TextDecoder().decode(bytes)); } } });
       assert.equal(result.exitCode, 0); assert.deepEqual(await fs.readdir("/scratch"), []);
@@ -42,7 +42,7 @@ async function runRetained(args: string[], files: Map<string, Uint8Array>) {
   const fs = createMemoryFileSystem(); await fs.mkdir("/sub");
   for (const [name, bytes] of files) await fs.writeFile("/" + name, bytes);
   const carrier = createCommandArguments(args); let stdout = "", stderr = "";
-  const result = await createPdftohtmlCommand().execute({ command: "pdftohtml", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs,
+  const result = await createPdftohtmlCommand().execute({ command: "pdftohtml", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs.fuse!,
     stdin: (async function* () {})(), signal: new AbortController().signal,
     stdout: { async write(bytes: Uint8Array) { stdout += new TextDecoder().decode(bytes); } },
     stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } } });

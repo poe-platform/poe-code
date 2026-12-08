@@ -18,12 +18,12 @@ it.each([
     const argumentValues = createCommandArguments(argv);
     let stderr = "";
     const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs,
+        command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write(bytes) { chunks.push(bytes.slice()); } },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
     }) : mode === "sync" ? runMagickCliSync(argv, files)
-        : await runMagickCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+        : await runMagickCli(argv, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
     expect("stderr" in result ? result.stderr : stderr).toBe("");
     expect(result.exitCode).toBe(0);
     const stdout = "stdoutBytes" in result && result.stdoutBytes instanceof Uint8Array ? result.stdoutBytes : Buffer.concat(chunks);
@@ -56,7 +56,7 @@ it.each([
     const files = new Map([["/in.png", input]]), fs = new MemoryFileSystem();
     await fs.writeFile("/in.png", input);
     const argv = ["/in.png", ...options, "/out.tif"];
-    const result = mode === "sync" ? runMagickCliSync(argv, files) : await runMagickCli(argv, { filesystem: fs, cwd: "/" });
+    const result = mode === "sync" ? runMagickCliSync(argv, files) : await runMagickCli(argv, { filesystem: fs.fuse!, cwd: "/" });
     expect(result).toMatchObject({ exitCode: 0, stderr: "" });
     const bytes = mode === "sync" ? files.get("/out.tif")! : await fs.readFile("/out.tif");
     expect(decodeImage(bytes).data16).toEqual(data16);

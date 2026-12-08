@@ -45,7 +45,7 @@ it.each(values)(`${route} validates literal part IRI code point %i; ${kind} stri
     else expect((await result).parts.map(part => part.name)).toContain("/" + name);
   } else {
     const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/sentinel", enc("retain"));
-    const result = await new Shell({ fs }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) })).exec("docx inspect /input --json");
+    const result = await new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) })).exec("docx inspect /input --json");
     expect(result.exitCode, result.stdout + result.stderr).toBe(valid ? 0 : 1);
     if (!valid) expect(JSON.parse(result.stdout)).toMatchObject({ ok: false, data: null, affected: 0, errors: [{ code: "invalid-package" }] });
     else expect(JSON.parse(result.stdout).data.parts.map((part: { name: string }) => part.name)).toContain("/" + name);

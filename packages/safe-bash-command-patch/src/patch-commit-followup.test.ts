@@ -1,27 +1,32 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { FsError, type FileSystem } from "safe-bash-contracts";
+import { FsError } from "safe-bash-contracts";
 import { contents, filesystem, replacement, run } from "./helpers.test.js";
 
-for (const method of ["stat", "lstat", "openReadFile"] as const) {
+for (const method of ["lookup", "getattr", "open"] as const) {
   test(`followup ${method} failure between publications reports the committed prefix`, async () => {
     const backing = await filesystem({ first: "old\n", second: "old\n", third: "old\n" });
     const writes: string[] = [];
-    const fs = new Proxy(backing, {
+    const core = backing.fuse!;
+    const work = await core.lookup(core.root, new TextEncoder().encode("work"));
+    const second = await core.lookup(work.ino, new TextEncoder().encode("second"));
+    const fuse = new Proxy(core, {
       get(target, key) {
-        if (key === method) return async (path: string, ...args: unknown[]) => {
-          if (writes.length && path === "/work/second") throw new FsError("EIO", { path });
-          return Reflect.apply(target[method], target, [path, ...args]);
+        if (key === method) return async (...args: unknown[]) => {
+          if (writes.length && (method === "lookup" ? new TextDecoder().decode(args[1] as Uint8Array) === "second" : args[0] === second.ino))
+            throw new FsError("EIO");
+          return Reflect.apply(target[method], target, args);
         };
-        if (key === "publishStagedFile") return async (staging: unknown, path: string, ...args: unknown[]) => {
-          writes.push(path);
-          return Reflect.apply(target.publishStagedFile, target, [staging, path, ...args]);
+        if (key === "publish") return async (...args: Parameters<NonNullable<typeof core.publish>>) => {
+          writes.push(`/work/${new TextDecoder().decode(args[1])}`);
+          return target.publish!(...args);
         };
-        const value: unknown = Reflect.get(target, key);
+        const value: unknown = Reflect.get(target, key, target);
         return typeof value === "function" ? value.bind(target) : value;
       },
-    }) as FileSystem;
-    const result = await run("patch", [], { fs, input: ["first", "second", "third"].map(name => replacement.replaceAll("target", name)).join("") });
+    });
+    const result = await run("patch", [], { fs: backing, fuse, input: ["first", "second", "third"].map(name => replacement.replaceAll("target", name)).join("") });
+    await core.forget(second.ino, 1); await core.forget(work.ino, 1);
     assert.equal(result.exitCode, 2);
     assert.match(result.stderr, /1\/3 files committed; failing operation may have side effects; path \/work\/second:.*EIO/u);
     assert.deepEqual(writes, ["/work/first"]);

@@ -18,7 +18,7 @@ for (const record of receipt.records) test(`independent native ${record.command}
   for (const [name, target] of Object.entries(fixture.hardlinks ?? {})) await fs.link!(`/work/${target}`, `/work/${name}`);
   for (const [name, target] of Object.entries(fixture.symlinks ?? {})) await fs.symlink!(target as string, `/work/${name}`);
   for (const name of fixture.directories ?? []) await fs.mkdir(`/work/${name}`);
-  const shell = new Shell({ fs, cwd: '/work', env: { LC_ALL: fixture.locale ?? 'C.UTF-8' } }).use(lineEndingCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd: '/work', env: { LC_ALL: fixture.locale ?? 'C.UTF-8' } }).use(lineEndingCommands());
   try {
     const args = fixture.args.map((value: string) => `'${value.replaceAll("'", "'\\''")}'`).join(' ');
     const result = await shell.exec(`${record.command} ${args}`, { stdin: Buffer.from(fixture.input ?? '', 'hex') });

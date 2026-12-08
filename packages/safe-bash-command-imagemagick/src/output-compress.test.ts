@@ -13,7 +13,7 @@ for (const sync of [false, true]) for (const [format, magic, samples] of [
   const fs = new MemoryFileSystem();
   await fs.writeFile("/in.ppm", input);
   const args = ["in.ppm", "-compress", "None", "-write", `ascii.${format}`, "-compress", "Zip", `binary.${format}`];
-  const result = sync ? runMagickCliSync(args, files) : await runMagickCli(args, {filesystem: fs, cwd: "/"});
+  const result = sync ? runMagickCliSync(args, files) : await runMagickCli(args, {filesystem: fs.fuse!, cwd: "/"});
   expect(result.stderr).toBe("");
   expect(result.exitCode).toBe(0);
   const ascii = Buffer.from(sync ? files.get(`ascii.${format}`)! : await fs.readFile(`/ascii.${format}`)).toString().trim().split(/\s+/);
@@ -29,7 +29,7 @@ for (const sync of [false, true]) for (const format of ["ppm", "pgm", "pbm"]) it
   const fs = new MemoryFileSystem();
   await fs.writeFile("/in.ppm", input);
   const args = ["in.ppm", "-compress", "None", `${format}:-`];
-  const result = sync ? runMagickCliSync(args, files) : await runMagickCli(args, {filesystem: fs, cwd: "/"});
+  const result = sync ? runMagickCliSync(args, files) : await runMagickCli(args, {filesystem: fs.fuse!, cwd: "/"});
   expect(result.stderr).toBe("");
   expect(result.exitCode).toBe(0);
   const tokens = Buffer.from(result.stdoutBytes!).toString().trim().split(/\s+/);

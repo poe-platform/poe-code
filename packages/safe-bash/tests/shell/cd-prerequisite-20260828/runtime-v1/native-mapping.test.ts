@@ -21,7 +21,7 @@ for (const item of history.native) test(`preserved native mapping ${item.id}`, a
     if (path === "/fixture/p1/denied") throw new FsError("EACCES", { path });
     return access(path, mode, options);
   };
-  const shell = new Shell({ fs, cwd: "/fixture/work", env: { ROOT: "/fixture", HOME: "/fixture/work/home", OLDPWD: "/fixture", PATH: "" } }).use(standardCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/fixture/work", env: { ROOT: "/fixture", HOME: "/fixture/work/home", OLDPWD: "/fixture", PATH: "" } }).use(standardCommands());
   try {
     const result = await shell.exec(item.script + '\nstatus=$?; printf "status=%s\\nPWD=%s\\nOLDPWD=%s\\n" "$status" "$PWD" "$OLDPWD"');
     assert.equal(result.exitCode, 0, "the final snapshot command, not the cd status");

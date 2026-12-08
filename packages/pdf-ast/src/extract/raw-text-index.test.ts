@@ -1,3 +1,5 @@
+import {anonymousFileSystem} from "../../testing/fuse.js";
+import type {FuseFileSystem} from "@poe-code/safe-fs/contracts";
 import { expect, it } from "vitest";
 import { createMemoryFileSystem } from "@poe-code/safe-fs";
 import type { PdfDisplayList, PdfPlacedGlyph } from "../ast.js";
@@ -16,7 +18,7 @@ for (const mode of ["raw", "bbox", "logical", "layout"] as const) for (const [in
   const fs = createMemoryFileSystem(); await fs.mkdir("/scratch");
   const display: PdfDisplayList = { pageIndex: 0, width: 200, height: 200, rotation: 0, glyphs, paths: [], images: [], operations: [], annotations: [] };
   const expected = extractPageFromDisplayList(display, { mode });
-  const table = await PdfRawTextIndex.create(glyphs, { fs, directory: "/scratch" }, { mode, pageWidth: 200 });
+  const table = await PdfRawTextIndex.create(glyphs, { fs: fs.fuse!, directory: "/scratch" }, { mode, pageWidth: 200 });
   try {
     const blocks = [];
     for await (const block of table.blocks()) {
@@ -38,20 +40,16 @@ it.each([32768, 131072].flatMap(length => [false, true].map(stored => ({ length,
   let size = 0, opens = 0, closes = 0, pending = 0, peak = 0;
   const meta = (position: number) => position >= 8 && position < 72 ? position - 8 : position >= textEnd && position < textEnd + 128 ? 64 + position - textEnd : -1;
   const value = (position: number) => { const index = meta(position); return index >= 0 ? header[index]! : position >= textStart && position < textEnd ? (position % 2 ? 97 : 0) : 0; };
-  const fs = {
-    stat: async () => ({ type: "directory", size: 0 }), removeFileConditional: async () => {},
-    async open() {
-      opens++; return { capabilities: { positionedRead: true, positionedWrite: true }, stat: async () => ({ type: "file", size }), close: async () => { closes++; },
-        async write(bytes: Uint8Array, position: number) {
-          expect(pending).toBe(0); pending += bytes.length; peak = Math.max(peak, pending); expect(bytes.buffer.byteLength).toBeLessThanOrEqual(16384);
-          for (let i = 0; i < bytes.length; i++) { const offset = position + i, index = meta(offset); if (index >= 0) header[index] = bytes[i]!; else if (bytes[i] !== value(offset)) throw new Error("unexpected payload byte"); }
-          await Promise.resolve(); size = Math.max(size, position + bytes.length); pending -= bytes.length; return bytes.length;
-        },
-        async read(bytes: Uint8Array, position: number) { expect(bytes.length).toBeLessThanOrEqual(16384); for (let i = 0; i < bytes.length; i++) bytes[i] = value(position + i); return bytes.length; },
-      };
+  const fs = anonymousFileSystem({
+    create() { opens++; return null; }, size: () => size,
+    async write(_state,position,bytes) {
+      expect(pending).toBe(0); pending += bytes.length; peak = Math.max(peak,pending); expect(bytes.buffer.byteLength).toBeLessThanOrEqual(16384);
+      for (let i=0;i<bytes.length;i++) { const offset=position+i,index=meta(offset); if(index>=0)header[index]=bytes[i]!;else if(bytes[i]!==value(offset))throw new Error("unexpected payload byte"); }
+      await Promise.resolve(); size=Math.max(size,position+bytes.length); pending-=bytes.length;
     },
-    readFile() { throw new Error("whole read forbidden"); }, writeFile() { throw new Error("whole write forbidden"); },
-  } as unknown as import("@poe-code/safe-fs/contracts").FileSystem;
+    async read(_state,position,length) { expect(length).toBeLessThanOrEqual(16384); return Uint8Array.from({length},(_,i)=>value(position+i)); },
+    async release() { closes++; }
+  });
   async function* glyphs() {
     if (stored) yield { ...glyph("x", 0, 80), storedActualText: { position: 0, byteLength: length, storage: {
       allocate() { throw new Error("read-only"); }, async write() { throw new Error("read-only"); },
@@ -73,9 +71,9 @@ it.each([32768, 131072].flatMap(length => [false, true].map(stored => ({ length,
 it("admits storage and counters before allocation, and closes a failing producer", async () => {
   const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); let pulled = false, closed = false;
   async function* input() { try { pulled = true; yield glyph("first", 0, 80); yield glyph("second", 30, 80); } finally { closed = true; } }
-  await expect(PdfRawTextIndex.create(input(), { fs, directory: "/scratch" }, { maxWorkingBytes: 1 })).rejects.toThrow("limit"); expect(pulled).toBe(false);
+  await expect(PdfRawTextIndex.create(input(), { fs: fs.fuse!, directory: "/scratch" }, { maxWorkingBytes: 1 })).rejects.toThrow("limit"); expect(pulled).toBe(false);
   for (const limits of [{ maxStorageBytes: 1 }, { maxWords: 1 }, { maxLines: 0 }, { maxBlocks: 0 }]) {
-    closed = false; await expect(PdfRawTextIndex.create(input(), { fs, directory: "/scratch" }, limits)).rejects.toThrow("limit"); expect(closed).toBe(true);
+    closed = false; await expect(PdfRawTextIndex.create(input(), { fs: fs.fuse!, directory: "/scratch" }, limits)).rejects.toThrow("limit"); expect(closed).toBe(true);
   }
   expect(await fs.readdir("/scratch")).toEqual([]);
 });
@@ -83,7 +81,7 @@ it.each([false, true])("yields to cancellation and retires its producer (ActualT
   const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); const controller = new AbortController(), reason = new Error("cancel text index"); let closed = false, produced = 0;
   async function* input() { try { for (let i = 0; i < 10000; i++) { produced++; yield glyph("a", i * 5, 80, actualText ? { actualText: "merged", mcid: 1 } : {}); } } finally { closed = true; } }
   const timer = setTimeout(() => controller.abort(reason), 0);
-  try { await expect(PdfRawTextIndex.create(input(), { fs, directory: "/scratch" }, { signal: controller.signal })).rejects.toBe(reason); }
+  try { await expect(PdfRawTextIndex.create(input(), { fs: fs.fuse!, directory: "/scratch" }, { signal: controller.signal })).rejects.toBe(reason); }
   finally { clearTimeout(timer); }
   expect(produced).toBeLessThan(10000); expect(closed).toBe(true); expect(await fs.readdir("/scratch")).toEqual([]);
 });
@@ -92,7 +90,7 @@ it("owns reused glyph geometry and preserves string boundaries", async () => {
   const box: [number, number, number, number] = [0, 80, 5, 90];
   const reused = glyph("a".repeat(2047) + "\ud83d", 0, 80, { bbox: box });
   async function* input() { yield reused; box[0] = 500; yield glyph("\ude00\ud800", 5, 80); }
-  const table = await PdfRawTextIndex.create(input(), { fs, directory: "/scratch" });
+  const table = await PdfRawTextIndex.create(input(), { fs: fs.fuse!, directory: "/scratch" });
   let saved: import("./raw-text-index.js").PdfStoredTextWord | undefined;
   for await (const block of table.blocks()) for await (const line of block.lines()) for await (const word of line.words()) saved = word;
   let text = ""; for await (const part of saved!.text()) text += part;
@@ -103,7 +101,7 @@ it("owns reused glyph geometry and preserves string boundaries", async () => {
 it("replays many linked records after spilling and cancels an active traversal", async () => {
   const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); const controller = new AbortController(), reason = new Error("cancel traversal");
   async function* input() { for (let i = 0; i < 1500; i++) yield glyph(String(i), 0, 30000 - i * 20, { fontSize: 18 }); }
-  const table = await PdfRawTextIndex.create(input(), { fs, directory: "/scratch" }, { signal: controller.signal });
+  const table = await PdfRawTextIndex.create(input(), { fs: fs.fuse!, directory: "/scratch" }, { signal: controller.signal });
   try {
     let index = 0;
     for await (const block of table.blocks()) for await (const line of block.lines()) for await (const word of line.words()) {
@@ -119,19 +117,10 @@ it("replays many linked records after spilling and cancels an active traversal",
 });
 it("preserves backing failures and closes a suspended glyph producer", async () => {
   const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); const reason = new Error("backing write failed"); let closed = false, closes = 0;
-  const guarded = new Proxy(fs, { get(target, key) {
-    if (key === "open") return async (...args: Parameters<NonNullable<typeof fs.open>>) => {
-      const descriptor = await fs.open!(...args);
-      return new Proxy(descriptor, { get(owner, property) {
-        if (property === "write") return async () => { throw reason; };
-        if (property === "close") return async (...args: Parameters<typeof descriptor.close>) => { closes++; return descriptor.close(...args); };
-        const value = Reflect.get(owner, property); return typeof value === "function" ? value.bind(owner) : value;
-      } });
-    };
-    const value = Reflect.get(target, key); return typeof value === "function" ? value.bind(target) : value;
-  } });
+  const native=fs.fuse!;
+  const guarded={...native,async write(){throw reason;},async release(...args:Parameters<FuseFileSystem["release"]>){closes++;await native.release(...args);}};
   async function* input() { try { for (let i = 0; i < 10000; i++) yield glyph("a".repeat(32), i * 160, 80, { advanceWidth: 160 }); } finally { closed = true; } }
-  await expect(PdfRawTextIndex.create(input(), { fs: guarded, directory: "/scratch" })).rejects.toBe(reason);
+  await expect(PdfRawTextIndex.create(input(), { fs:guarded, directory: "/scratch" })).rejects.toBe(reason);
   expect(closed).toBe(true); expect(closes).toBe(1); expect(await fs.readdir("/scratch")).toEqual([]);
 });
 
@@ -140,11 +129,11 @@ it.each(["build", "read"])("cancels a large single word during %s", async phase 
   const controller = new AbortController(), reason = new Error("cancel large word");
   const input = [glyph("a".repeat(1024 * 1024), 0, 80)];
   let table: PdfRawTextIndex | undefined;
-  if (phase === "read") table = await PdfRawTextIndex.create(input, { fs, directory: "/scratch" }, { signal: controller.signal });
+  if (phase === "read") table = await PdfRawTextIndex.create(input, { fs: fs.fuse!, directory: "/scratch" }, { signal: controller.signal });
   const timer = setTimeout(() => controller.abort(reason), 0);
   try {
     await expect((async () => {
-      if (phase === "build") table = await PdfRawTextIndex.create(input, { fs, directory: "/scratch" }, { signal: controller.signal });
+      if (phase === "build") table = await PdfRawTextIndex.create(input, { fs: fs.fuse!, directory: "/scratch" }, { signal: controller.signal });
       else for await (const block of table!.blocks()) for await (const line of block.lines()) for await (const word of line.words()) for await (const chunk of word.text()) void chunk;
     })()).rejects.toBe(reason);
   } finally { clearTimeout(timer); await table?.close(); }
@@ -165,8 +154,8 @@ it.each(["replacement", " ", "\t", "", "• item", "a".repeat(8192)])("streams c
     glyph("y", 5, 80, { actualText: replacement, mcid: 1 }),
     glyph("z", 10, 80)
   ];
-  const expected = await PdfRawTextIndex.create(input.map(g => ({ ...g, actualText: "storedActualText" in g ? replacement : g.actualText })), { fs, directory: "/scratch" });
-  const actual = await PdfRawTextIndex.create(input, { fs, directory: "/scratch" });
+  const expected = await PdfRawTextIndex.create(input.map(g => ({ ...g, actualText: "storedActualText" in g ? replacement : g.actualText })), { fs: fs.fuse!, directory: "/scratch" });
+  const actual = await PdfRawTextIndex.create(input, { fs: fs.fuse!, directory: "/scratch" });
   async function collect(table: PdfRawTextIndex) {
     const result = [];
     for await (const block of table.blocks()) for await (const line of block.lines()) for await (const word of line.words()) {
@@ -188,7 +177,7 @@ it.each(["failure", "cancel", "budget"])("cleans up stored ActualText on %s", as
     reads++; if (mode === "cancel") controller.abort(reason); throw reason;
   } };
   async function* input() { try { yield { ...glyph("x", 0, 80), storedActualText: { storage, position: 0, byteLength: 100000 } }; yield glyph("z", 5, 80); } finally { closed = true; } }
-  const work = PdfRawTextIndex.create(input(), { fs, directory: "/scratch" }, { signal: controller.signal, ...(mode === "budget" ? { maxWorkingBytes: 81920 } : {}) });
+  const work = PdfRawTextIndex.create(input(), { fs: fs.fuse!, directory: "/scratch" }, { signal: controller.signal, ...(mode === "budget" ? { maxWorkingBytes: 81920 } : {}) });
   if (mode === "budget") { await expect(work).rejects.toThrow("working byte limit"); expect(reads).toBe(0); }
   else { await expect(work).rejects.toBe(reason); expect(reads).toBe(1); }
   expect(closed).toBe(true); expect(await fs.readdir("/scratch")).toEqual([]);
@@ -208,7 +197,7 @@ it("compares different stored encodings by decoded content with borrowed byte bu
   const table = await PdfRawTextIndex.create([
     { ...glyph("x", 0, 80), storedActualText: { storage, position: 0, byteLength: utf8.length } },
     { ...glyph("y", 5, 80), storedActualText: { storage, position: 100000, byteLength: utf16.length } }
-  ], { fs, directory: "/scratch" });
+  ], { fs: fs.fuse!, directory: "/scratch" });
   try {
     let text = "", words = 0;
     for await (const block of table.blocks()) for await (const line of block.lines()) for await (const word of line.words()) {
@@ -231,7 +220,7 @@ it.each([["a", "ab", 1, "aab"], ["ab", "a", 1, "aba"], ["same", "same", 2, "same
   const table = await PdfRawTextIndex.create([
     { ...glyph("x", 0, 80, { mcid: 1 }), storedActualText: stored(left) },
     { ...glyph("y", 5, 80, { mcid }), storedActualText: stored(right) }
-  ], { fs, directory: "/scratch" });
+  ], { fs: fs.fuse!, directory: "/scratch" });
   try {
     let text = "";
     for await (const block of table.blocks()) for await (const line of block.lines()) for await (const word of line.words()) for await (const part of word.text()) text += part;
@@ -246,7 +235,7 @@ it("reads a shared stored replacement once for a long glyph run", async () => {
     allocate() { throw new Error("read-only"); }, async write() { throw new Error("read-only"); },
     async read(_at: number, length: number) { reads++; return new Uint8Array(length).fill(65); }
   } };
-  const table = await PdfRawTextIndex.create(Array.from({ length: 100 }, (_, x) => ({ ...glyph("x", x * 5, 80), storedActualText: { ...storedActualText } })), { fs, directory: "/scratch" });
+  const table = await PdfRawTextIndex.create(Array.from({ length: 100 }, (_, x) => ({ ...glyph("x", x * 5, 80), storedActualText: { ...storedActualText } })), { fs: fs.fuse!, directory: "/scratch" });
   try {
     let length = 0;
     for await (const block of table.blocks()) for await (const line of block.lines()) for await (const word of line.words()) for await (const part of word.text()) length += part.length;
@@ -257,17 +246,17 @@ it("reads a shared stored replacement once for a long glyph run", async () => {
 it("charges coexisting text order caches before consuming the producer", async () => {
   const fs=createMemoryFileSystem();await fs.mkdir('/scratch');let consumed=false;
   function* source(){consumed=true;yield glyph('a',0,80);}
-  await expect(PdfRawTextIndex.create(source(),{fs,directory:'/scratch'},{mode:'bbox',maxWorkingBytes:81920})).rejects.toMatchObject({code:'E_LIMIT'});
+  await expect(PdfRawTextIndex.create(source(),{fs:fs.fuse!,directory:'/scratch'},{mode:'bbox',maxWorkingBytes:81920})).rejects.toMatchObject({code:'E_LIMIT'});
   expect(consumed).toBe(false);
 });
 it("charges all coexisting text storage owners to the same limit", async () => {
   const fs=createMemoryFileSystem();await fs.mkdir('/scratch');
-  await expect(PdfRawTextIndex.create([glyph('a',0,80)],{fs,directory:'/scratch'},{mode:'bbox',maxStorageBytes:16384})).rejects.toMatchObject({code:'E_LIMIT'});
+  await expect(PdfRawTextIndex.create([glyph('a',0,80)],{fs:fs.fuse!,directory:'/scratch'},{mode:'bbox',maxStorageBytes:16384})).rejects.toMatchObject({code:'E_LIMIT'});
   expect(await fs.readdir('/scratch')).toEqual([]);
 });
 for(const mode of ['raw','layout','logical'] as const)it(`retains first-word font names in bounded caller storage (${mode})`,async()=>{
  const fs=createMemoryFileSystem();await fs.mkdir('/scratch');const fontName='BoldItalic😀'.repeat(8192);
- const index=await PdfRawTextIndex.create([glyph('first',0,80,{fontName}),glyph('second',100,80,{fontName:'Other'})],{fs,directory:'/scratch'},{mode,retainFontNames:true,pageWidth:200});
+ const index=await PdfRawTextIndex.create([glyph('first',0,80,{fontName}),glyph('second',100,80,{fontName:'Other'})],{fs:fs.fuse!,directory:'/scratch'},{mode,retainFontNames:true,pageWidth:200});
  try{const names:string[]=[];for await(const block of index.blocks())for await(const line of block.lines())for await(const word of line.words()){let name='';expect(word.fontName).toBeTypeOf('function');for await(const part of word.fontName!()){expect(part.length).toBeLessThanOrEqual(2049);name+=part;await Promise.resolve();}names.push(name);}expect(names).toEqual([fontName,'Other']);}finally{await index.close();}expect(await fs.readdir('/scratch')).toEqual([]);
 });
 
@@ -283,7 +272,7 @@ for (const mode of ["raw", "layout", "logical"] as const) it(`streams backed fon
       return bytes;
     }
   } };
-  const index = await PdfRawTextIndex.create([{ ...glyph("word", 0, 80), storedFontName }], { fs, directory: "/scratch" }, { mode, retainFontNames: true });
+  const index = await PdfRawTextIndex.create([{ ...glyph("word", 0, 80), storedFontName }], { fs: fs.fuse!, directory: "/scratch" }, { mode, retainFontNames: true });
   let saved: import("./raw-text-index.js").PdfStoredTextWord | undefined;
   try {
     for await (const block of index.blocks()) for await (const line of block.lines()) for await (const word of line.words()) {
@@ -300,7 +289,7 @@ for (const mode of ["raw", "layout", "logical"] as const) it(`streams backed fon
 it("charges retained font bytes before storage writes and closes the source on failure", async () => {
   const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); let retired = false;
   async function* source() { try { yield glyph("word", 0, 80, { fontName: "A".repeat(65536) }); } finally { retired = true; } }
-  await expect(PdfRawTextIndex.create(source(), { fs, directory: "/scratch" }, { retainFontNames: true, maxStorageBytes: 16384 })).rejects.toMatchObject({ code: "E_LIMIT" });
+  await expect(PdfRawTextIndex.create(source(), { fs: fs.fuse!, directory: "/scratch" }, { retainFontNames: true, maxStorageBytes: 16384 })).rejects.toMatchObject({ code: "E_LIMIT" });
   expect(retired).toBe(true); expect(await fs.readdir("/scratch")).toEqual([]);
 });
 
@@ -310,6 +299,6 @@ it.each([-1, 0.5, Number.MAX_SAFE_INTEGER])("rejects an invalid retained font ra
     allocate() { throw new Error("read-only"); }, async write() { throw new Error("read-only"); },
     async read() { read = true; return new Uint8Array([0, 65]); }
   } };
-  await expect(PdfRawTextIndex.create([{ ...glyph("word", 0, 80), storedFontName }], { fs, directory: "/scratch" }, { retainFontNames: true })).rejects.toThrow("Invalid stored glyph text range");
+  await expect(PdfRawTextIndex.create([{ ...glyph("word", 0, 80), storedFontName }], { fs: fs.fuse!, directory: "/scratch" }, { retainFontNames: true })).rejects.toThrow("Invalid stored glyph text range");
   expect(read).toBe(false); expect(await fs.readdir("/scratch")).toEqual([]);
 });

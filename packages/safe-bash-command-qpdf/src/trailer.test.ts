@@ -23,7 +23,7 @@ for (const fixture of ["compressed-pages", "linearized", "linearized-malformed",
       const args = ["--show-object=trailer", ...(flag ? [flag] : []), "in.pdf"];
       const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/in.pdf", input);
       const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
-      const result = await createQpdfCommand().execute({ command: "qpdf", args, cwd: "/", env: { TMPDIR: "/scratch" }, fs, signal: new AbortController().signal,
+      const result = await createQpdfCommand().execute({ command: "qpdf", args, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs.fuse!, signal: new AbortController().signal,
         stdin: (async function* (): AsyncGenerator<Uint8Array> {})(), stdout: { async write(bytes: Uint8Array) { stdout.push(bytes.slice()); } }, stderr: { async write(bytes: Uint8Array) { stderr.push(bytes.slice()); } } });
       assert.equal(result.exitCode, 0); assert.equal(Buffer.concat(stderr).toString(), ""); assert.equal(Buffer.concat(stdout).toString(), expected);
       assert.deepEqual(await fs.readdir("/scratch"), []);
@@ -45,7 +45,7 @@ for (const flags of [["--json"], ["--json=2", "--json-key=qpdf"], ["--json=2", "
       if (route === "command") {
         const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/in.pdf", input);
         const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
-        const status = await createQpdfCommand().execute({ command: "qpdf", args, cwd: "/", env: { TMPDIR: "/scratch" }, fs, signal: new AbortController().signal,
+        const status = await createQpdfCommand().execute({ command: "qpdf", args, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs.fuse!, signal: new AbortController().signal,
           stdin: (async function* (): AsyncGenerator<Uint8Array> {})(), stdout: { async write(bytes: Uint8Array) { stdout.push(bytes.slice()); } }, stderr: { async write(bytes: Uint8Array) { stderr.push(bytes.slice()); } } });
         result = { ...status, stdout: Buffer.concat(stdout).toString(), stderr: Buffer.concat(stderr).toString() };
         assert.deepEqual(await fs.readdir("/scratch"), []);

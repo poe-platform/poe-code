@@ -26,11 +26,11 @@ it.each([
     const result = { exitCode: 0, stdout: expected, stderr: "" };
     expect(await runMagickCli(args, new Map([["input.png", bytes]]))).toEqual(result);
     expect(runMagickCliSync(args, new Map([["input.png", bytes]]))).toEqual(result);
-    expect(await runMagickCli(args, { filesystem: fs, cwd: "/" })).toEqual(result);
+    expect(await runMagickCli(args, { filesystem: fs.fuse!, cwd: "/" })).toEqual(result);
     const argumentValues = createCommandArguments(args);
     let stdout = "", stderr = "";
     const execution = await createMagickCommand().execute({
-      command: "magick", args: argumentValues.args, argumentValues, fs, cwd: "/", env: {},
+      command: "magick", args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
       signal: new AbortController().signal, stdin: (async function* () {})(),
       stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
       stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }

@@ -26,7 +26,8 @@
   "devDependencies": {
     "safe-bash-io-engine": "*",
     "safe-bash-contracts": "*",
-    "safe-bash-text-stream-engine": "*"
+    "safe-bash-text-stream-engine": "*",
+    "@poe-code/safe-fs": "*"
   },
   "version": "0.0.1",
   "type": "module",

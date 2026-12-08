@@ -5,7 +5,7 @@ import { createLlmSpool } from "./retained-spool.js";
 
 test("retained spool supports repeated reads and early-return ownership release", async () => {
  const fs = new MemoryFileSystem();
- const spool = await createLlmSpool(fs, "/", new AbortController().signal);
+ const spool = await createLlmSpool(fs.fuse!, "/", new AbortController().signal);
  const input = new Uint8Array(40000).fill(42);
  try {
   await spool.write(input);
@@ -28,16 +28,8 @@ test("sealing excludes writes and caches finish failures", async () => {
  let entered!: () => void, release!: () => void, finishes = 0;
  const started = new Promise<void>(resolve => { entered = resolve; });
  const barrier = new Promise<void>(resolve => { release = resolve; });
- const fs = new Proxy(backing, { get(target, key) {
-  if (key === "createStagedFile") return async (...args: Parameters<typeof backing.createStagedFile>) => {
-   const staged = await target.createStagedFile(...args);
-   return { ...staged, writer: { write: staged.writer!.write.bind(staged.writer),
-    async finish() { finishes++; entered(); await barrier; throw new Error("finish failed"); },
-   } };
-  };
-  const value: unknown = Reflect.get(target, key);
-  return typeof value === "function" ? value.bind(target) : value;
- } });
+ const core=backing.fuse!;
+ const fs={...core, async flush() {finishes++;entered();await barrier;throw new Error("finish failed");}};
  const spool = await createLlmSpool(fs, "/", new AbortController().signal);
  try {
   await spool.write(Uint8Array.of(42));
@@ -53,24 +45,13 @@ test("sealing excludes writes and caches finish failures", async () => {
  assert.deepEqual(await backing.readdir("/"), []);
 });
 
-test("replay retains one reader and validates identity on every pass", async () => {
+test("replay retains its anonymous handle and validates identity on every pass", async () => {
  const backing = new MemoryFileSystem();
  let opens = 0, closes = 0, changed = false;
- const fs = new Proxy(backing, { get(target, key) {
-  if (key === "openReadFile") return async (...args: Parameters<typeof backing.openReadFile>) => {
-   opens++;
-   const reader = await target.openReadFile(...args);
-   return { read: reader.read.bind(reader),
-    async stat(options: Parameters<typeof reader.stat>[0]) {
-     const stat = await reader.stat(options);
-     return changed ? { ...stat, mtimeMs: stat.mtimeMs + 1 } : stat;
-    },
-    async close() { closes++; await reader.close(); },
-   };
-  };
-  const value: unknown = Reflect.get(target, key);
-  return typeof value === "function" ? value.bind(target) : value;
- } });
+ const core=backing.fuse!;
+ const fs={...core, async createAnonymous(...args:Parameters<NonNullable<typeof core.createAnonymous>>) {opens++;return core.createAnonymous!(...args);},
+  async getattr(...args:Parameters<typeof core.getattr>) {const stat=await core.getattr(...args);return changed?{...stat,mtimeNs:(stat.mtimeNs??0n)+1n}:stat;},
+  async release(...args:Parameters<typeof core.release>) {closes++;return core.release(...args);}};
  const spool = await createLlmSpool(fs, "/", new AbortController().signal);
  try {
   await spool.write(Uint8Array.of(42));
@@ -91,17 +72,8 @@ test("an active write excludes sealing and concurrent writes", async () => {
  let entered!: () => void, release!: () => void;
  const started = new Promise<void>(resolve => { entered = resolve; });
  const barrier = new Promise<void>(resolve => { release = resolve; });
- const fs = new Proxy(backing, { get(target, key) {
-  if (key === "createStagedFile") return async (...args: Parameters<typeof backing.createStagedFile>) => {
-   const staged = await target.createStagedFile(...args);
-   const writer = staged.writer!;
-   return { ...staged, writer: { finish: writer.finish.bind(writer),
-    async write(...writeArgs: Parameters<typeof writer.write>) { entered(); await barrier; await writer.write(...writeArgs); },
-   } };
-  };
-  const value: unknown = Reflect.get(target, key);
-  return typeof value === "function" ? value.bind(target) : value;
- } });
+ const core=backing.fuse!;
+ const fs={...core, async write(...args:Parameters<NonNullable<typeof core.write>>) {entered();await barrier;return core.write!(...args);}};
  const spool = await createLlmSpool(fs, "/", new AbortController().signal);
  try {
   const pending = spool.write(Uint8Array.of(42));
@@ -115,7 +87,7 @@ test("an active write excludes sealing and concurrent writes", async () => {
 
 test("independent spool leases retire partial reads without consuming the owner", async () => {
  const fs = new MemoryFileSystem(), signal = new AbortController().signal;
- const spool = await createLlmSpool(fs, "/", signal);
+ const spool = await createLlmSpool(fs.fuse!, "/", signal);
  await spool.write(new Uint8Array(40000).fill(42));
  const first = await spool.lease(signal), second = await spool.lease(signal);
  const partial = first.bytes[Symbol.asyncIterator]();
@@ -137,16 +109,11 @@ test("cancelling a pending lease read leaves the spool available for another req
  let opens = 0, retired = false, entered!: () => void, release!: () => void;
  const started = new Promise<void>(resolve => {entered = resolve;});
  const barrier = new Promise<void>(resolve => {release = resolve;});
- const fs = new Proxy(backing, {get(target, key) {
-  if (key === "openReadFile") return async (...args: Parameters<typeof backing.openReadFile>) => {
-   const reader = await target.openReadFile(...args), index = ++opens;
-   return {...reader, stat: reader.stat.bind(reader),
-    async read(...readArgs: Parameters<typeof reader.read>) {if (index === 1) {entered(); await barrier; return Uint8Array.of(42);} return reader.read(...readArgs);},
-    async close() {if (index === 1) retired = true; await reader.close();}
-   };
-  };
-  const value: unknown = Reflect.get(target, key); return typeof value === "function" ? value.bind(target) : value;
- }});
+ const core=backing.fuse!;
+ let firstHandle: Awaited<ReturnType<typeof core.open>> | undefined;
+ const fs={...core, async open(...args:Parameters<typeof core.open>) {const handle=await core.open(...args);if(++opens===1)firstHandle=handle;return handle;},
+  async read(...args:Parameters<typeof core.read>) {if(args[1]===firstHandle){entered();await barrier;return Uint8Array.of(42);}return core.read(...args);},
+  async release(...args:Parameters<typeof core.release>) {if(args[1]===firstHandle)retired=true;return core.release(...args);}};
  const spool = await createLlmSpool(fs, "/", parent.signal);
  try {
   await spool.write(Uint8Array.of(42));

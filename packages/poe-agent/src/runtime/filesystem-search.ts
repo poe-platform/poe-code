@@ -1,7 +1,6 @@
-import { posixPath as path } from "@poe-code/safe-fs/runtime-core";
+import { posixPath as path, statFusePath, type FuseFileSystem } from "@poe-code/safe-fs/runtime-core";
 import { Minimatch } from "minimatch";
 import { quote } from "shell-quote";
-import type { FileSystem } from "@poe-code/safe-fs/contracts";
 import { hasOwnErrorCode } from "../error-codes.js";
 
 export async function globFileSystem(
@@ -74,13 +73,13 @@ export async function searchFileSystem(
     ignoreCase: boolean;
     signal: AbortSignal;
   },
-  fs: FileSystem
+  fs: FuseFileSystem
 ): Promise<string> {
   options.signal.throwIfAborted();
   const { Shell, createSearchCommands, createBoundedRegexProvider } =
     await import("@poe-platform/safe-bash/search");
   const provider = createBoundedRegexProvider();
-  const stat = await fs.stat(options.path, { signal: options.signal });
+  const stat = await statFusePath(fs, options.path, { signal: options.signal });
   const cwd = stat.type === "directory" ? options.path : path.dirname(options.path);
   const target = stat.type === "directory" ? "." : path.basename(options.path);
   const args = ["--color", "never"];

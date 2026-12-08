@@ -15,10 +15,10 @@ for (const mode of ["map", "retained", "command"] as const) {
             let stderr = "";
             const args = createCommandArguments(argv);
             const result = mode === "command" ? await createMagickCommand().execute({
-                command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs,
+                command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write() {} }, stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }
-            }) : await runMagickCli(argv, mode === "map" ? files : { filesystem: fs, cwd: "/" }).then(result => { stderr = result.stderr; return result; });
+            }) : await runMagickCli(argv, mode === "map" ? files : { filesystem: fs.fuse!, cwd: "/" }).then(result => { stderr = result.stderr; return result; });
             expect(result.exitCode).toBe(0);
             const output = decodeImage(mode === "map" ? files.get("/output.png")! : await fs.readFile("/output.png"));
             const valid = geometry === "1x1" || geometry === "0x0" || geometry === "0";

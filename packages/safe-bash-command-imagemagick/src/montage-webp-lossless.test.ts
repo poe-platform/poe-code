@@ -23,7 +23,7 @@ for (const mode of ["sync", "buffered", "retained", "magick", "montage"] as cons
         const stdout: Uint8Array[] = [];
         const stderr: unknown[] = [];
         const context: CommandContext = {
-          command: mode, args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs,
+          command: mode, args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
           signal: new AbortController().signal, stdin: (async function* () {})(),
           stdout: { async write(chunk) { stdout.push(typeof chunk === "string" ? Buffer.from(chunk) : chunk); } },
           stderr: { async write(chunk) { stderr.push(chunk); } }, registerCleanup() {}
@@ -34,7 +34,7 @@ for (const mode of ["sync", "buffered", "retained", "magick", "montage"] as cons
         output = destination === "webp:-" ? Buffer.concat(stdout) : await fs.readFile(destination);
       } else {
         const result = mode === "sync" ? runMontageCliSync(args, files)
-          : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+          : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
         expect(result).toMatchObject({ exitCode: 0, stderr: "" });
         output = destination === "webp:-" ? result.stdoutBytes!
           : mode === "retained" ? await fs.readFile(destination) : files.get(destination)!;

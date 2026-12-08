@@ -27,7 +27,7 @@ it(`${route} rejects native ${owner} foreign style handles atomically; ${kind} s
     await expect(api.executeDocumentBatch(fixture.input, batch, { output: "-" }, { ...textContext, encoding: { order: "input", compression: "store" }, stdout: { async write(bytes) { memory.appendFileSync("/output", bytes); } }, binaryResolver: { capability: "command", async *open(path) { yield new Uint8Array(memory.readFileSync(path) as Buffer); } } })).rejects.toMatchObject({ name: "OwnershipError", code: "conflict", operationIndex });
   } else {
     const fs = new MemoryFileSystem(); for (const path of ["/input", "/foreign", "/output"]) await fs.writeFile(path, new Uint8Array(memory.readFileSync(path) as Buffer)); await fs.writeFile("/ops", enc(JSON.stringify(batch)));
-    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     try {
       const result = await shell.exec("docx batch /input --ops-file /ops --output /output --force --json"); expect(result.exitCode, result.stdout + result.stderr).toBe(1);
       expect(JSON.parse(result.stdout)).toMatchObject({ ok: false, affected: 0, data: null, errors: [{ code: "conflict", operationIndex }] });

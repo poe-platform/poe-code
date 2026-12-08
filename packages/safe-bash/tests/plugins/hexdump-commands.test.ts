@@ -7,7 +7,7 @@ for (const command of ["hexdump -C", "hd"]) {
     const fs = entry.createMemoryFileSystem();
     await fs.writeFile("/one", new TextEncoder().encode("abcdefghijklmnop"));
     await fs.writeFile("/two", new TextEncoder().encode("abc"));
-    const shell = new entry.Shell({ fs }).use(entry.agentCommands({ hexdump: { dialect: "util-linux" } }));
+    const shell = new entry.Shell({ fs: fs.fuse! }).use(entry.agentCommands({ hexdump: { dialect: "util-linux" } }));
     try {
       const full = "00000000  61 62 63 64 65 66 67 68  69 6a 6b 6c 6d 6e 6f 70  |abcdefghijklmnop|\n";
       const partial = "00000010  61 62 63                                          |abc|\n00000013\n";
@@ -30,7 +30,7 @@ for (const command of ["hexdump -C", "hd"]) {
 
 test("hexdump dialect selection retains explicit BSD count parsing", async () => {
   for (const options of [{}, { dialect: "bsd" as const }]) {
-    const shell = new entry.Shell({ fs: entry.createMemoryFileSystem() }).use(entry.hexdumpCommands(options));
+    const shell = new entry.Shell({ fs: (entry.createMemoryFileSystem()).fuse! }).use(entry.hexdumpCommands(options));
     try {
       assert.equal((await shell.exec("hexdump -C -n0x1", { stdin: "abc" })).stdout,
         options.dialect === "bsd" ? "" : "00000000  61                                                |a|\n00000001\n");
@@ -43,7 +43,7 @@ test("hexdump dialect selection retains explicit BSD count parsing", async () =>
 test("the standalone util-linux plugin distinguishes decimal and binary size suffixes", async () => {
   const fs = entry.createMemoryFileSystem();
   await fs.writeFile("/input", new Uint8Array(1100));
-  const shell = new entry.Shell({ fs }).use(entry.hexdumpCommands({ dialect: "util-linux" }));
+  const shell = new entry.Shell({ fs: fs.fuse! }).use(entry.hexdumpCommands({ dialect: "util-linux" }));
   try {
     for (const [suffix, address] of [["KB", "000003e8"], ["KiB", "00000400"], ["K", "00000400"], ["k", "00000400"], ["b", "00000200"]]) {
       const result = await shell.exec(`hd -s1${suffix} -n1 /input`);
@@ -76,7 +76,7 @@ for (const command of ["hexdump -C", "hd"]) {
     await fs.mkdir("/work");
     await fs.writeFile("/work/saved.sh", encoder.encode(source));
     await fs.writeFile("/work/input.bin", input);
-    const shell = new entry.Shell({ fs, cwd: "/work", env: { LC_ALL: "C" } }).use(entry.agentCommands());
+    const shell = new entry.Shell({ fs: fs.fuse!, cwd: "/work", env: { LC_ALL: "C" } }).use(entry.agentCommands());
     try {
       const result = await shell.exec("sh saved.sh input.bin output.txt");
       assert.deepEqual({ status: result.exitCode, stdout: result.stdout, stderr: result.stderr }, { status: 0, stdout: "", stderr: "" });
@@ -91,7 +91,7 @@ for (const command of ["hexdump", "hd"]) {
   test(`the aggregate forwards ${command} limits without consulting nested replacement`, async () => {
     const options = { limits: { maxArguments: 1 } };
     Object.defineProperty(options, "replace", { enumerable: true, get() { throw new Error("Unexpected nested replace"); } });
-    const shell = new entry.Shell({ fs: entry.createMemoryFileSystem(), env: { LC_ALL: "C" } })
+    const shell = new entry.Shell({ fs: (entry.createMemoryFileSystem()).fuse!, env: { LC_ALL: "C" } })
       .use(entry.agentCommands({ hexdump: options }));
     try {
       const result = await shell.exec(`${command} -v absent`);
@@ -104,7 +104,7 @@ for (const command of ["hexdump", "hd"]) {
 
 for (const [flag, fields] of [["b", "101 102"], ["c", "  A   B"], ["d", "  16961"], ["o", " 041101"], ["x", "   4241"]]) {
   test(`agent commands stream stdin through hexdump -${flag}`, async () => {
-    const shell = new entry.Shell({ fs: entry.createMemoryFileSystem(), env: { LC_ALL: "C" } }).use(entry.agentCommands());
+    const shell = new entry.Shell({ fs: (entry.createMemoryFileSystem()).fuse!, env: { LC_ALL: "C" } }).use(entry.agentCommands());
     try {
       const result = await shell.exec(`printf AB | hexdump -${flag}`);
       assert.deepEqual({ exitCode: result.exitCode, stdout: result.stdout, stderr: result.stderr }, {
@@ -117,7 +117,7 @@ for (const [flag, fields] of [["b", "101 102"], ["c", "  A   B"], ["d", "  16961
 for (const dialect of ["bsd", "util-linux"] as const) {
   for (const command of ["hexdump", "hd"]) {
     test(`${command} -o formats two-byte octal words in the ${dialect} dialect`, async () => {
-      const shell = new entry.Shell({ fs: entry.createMemoryFileSystem() }).use(entry.agentCommands({ hexdump: { dialect } }));
+      const shell = new entry.Shell({ fs: (entry.createMemoryFileSystem()).fuse! }).use(entry.agentCommands({ hexdump: { dialect } }));
       try {
         for (const [stdin, fields, canonical] of [
           [Uint8Array.of(65, 66, 67, 68), " 041101  042103", "00000000  41 42 43 44                                       |ABCD|\n"],

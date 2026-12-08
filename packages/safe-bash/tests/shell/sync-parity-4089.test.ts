@@ -24,7 +24,7 @@ const cases: ReadonlyArray<readonly [string, string, string]> = [
 for (const [name, source, expected] of cases) {
   test(`issue 4089: ${name}`, async context => {
     const fs = new MemoryFileSystem();
-    const shell = new Shell({ fs });
+    const shell = new Shell({ fs: fs.fuse! });
     for (const command of [...createNumfmtCommands(), ...createNlCommands(), ...basicCommands()]) shell.commands.register(command);
     context.after(() => shell.dispose());
     await fs.writeFile("/f", new TextEncoder().encode("file_line\n"));
@@ -45,7 +45,7 @@ for (const [option, delimiter] of [["-b", ""], ["-h", "\\:\\:\\:\n"], ["-f", "\\
   for (const byte of [128, 255]) {
     for (const pipeline of [false, true]) {
       test(`nl preserves raw ${option} patterns through substitution (byte=${byte}, pipeline=${pipeline})`, async context => {
-        const shell = new Shell({ fs: new MemoryFileSystem() });
+        const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! });
         for (const command of [...createNlCommands(), ...basicCommands()]) shell.commands.register(command);
         context.after(() => shell.dispose());
         const escaped = `\\x${byte.toString(16)}`;

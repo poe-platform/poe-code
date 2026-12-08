@@ -27,7 +27,7 @@ it(`${route} creates all theme slots, all style types, every heading and explici
   const volume = Volume.fromJSON({ "/out": "" });
   if (route === "sdk") await api.createDocument({ kind, dialect, content }, { output: "-" }, { ...textContext, encoding: { order: "name", compression: "store" }, stdout: { async write(bytes) { volume.appendFileSync("/out", bytes); } } });
   else {
-    const fs = new MemoryFileSystem(), shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const fs = new MemoryFileSystem(), shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     try { const result = await shell.exec(`docx create --kind ${kind} --dialect ${dialect} --content-json '${JSON.stringify(content)}' --output - > /out`); expect(result.exitCode, result.stdout + result.stderr).toBe(0); expect(result.stdout).toBe(""); volume.writeFileSync("/out", await fs.readFile("/out")); } finally { await shell.dispose(); }
   }
   const output = new Uint8Array(volume.readFileSync("/out") as Buffer), parts = readPackage(output); assertPackageLinks(parts); assertWordReferences(parts);

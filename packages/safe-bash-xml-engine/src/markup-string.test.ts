@@ -29,7 +29,7 @@ for (const stored of [false, true]) for (const [xml, expression, expected] of ca
     const signal = new AbortController().signal;
     const budget = new XmlBudget(resolveXmlQueryLimits(), signal, async () => {});
     const document = stored ? await StoredXmlDocument.parse([xml], {
-      fs: createMemoryFileSystem(), cwd: "/", env: {}, signal
+      fs: createMemoryFileSystem().fuse!, cwd: "/", env: {}, signal
     }, budget, 1) : undefined;
     try {
       const query = await parseQuery(expression, budget);

@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createMemoryFileSystem } from "@poe-code/safe-fs";
-import { createCommandArguments, toByteSource, type FileSystem } from "safe-bash-contracts";
+import { createCommandArguments, toByteSource, type FuseFileSystem } from "safe-bash-contracts";
 import { createTarCommand } from "./index.js";
 
-async function run(fs: FileSystem, args: string[], env: Record<string, string>) {
+async function run(fs: FuseFileSystem, args: string[], env: Record<string, string>) {
   const values = createCommandArguments(args);
   let stdout = "", stderr = "";
   const result = await createTarCommand().execute({
@@ -33,17 +33,17 @@ for (const hostZone of ["America/Chicago", "Asia/Tokyo"]) {
       t.after(() => { if (prior === undefined) delete process.env.TZ; else process.env.TZ = prior; });
       const fs = createMemoryFileSystem();
       await fs.writeFile("/a", new TextEncoder().encode("hi\n"));
-      assert.deepEqual(await run(fs, ["cf", "t.tar", `--mtime=${input}`, "a"], env),
+      assert.deepEqual(await run(fs.fuse!, ["cf", "t.tar", `--mtime=${input}`, "a"], env),
         { exitCode: 0, stdout: "", stderr: "" });
-      const listed = await run(fs, ["tvf", "t.tar"], env);
+      const listed = await run(fs.fuse!, ["tvf", "t.tar"], env);
       assert.equal(listed.exitCode, 0, listed.stderr);
       assert.equal(listed.stderr, "");
       assert.equal(listed.stdout.trimEnd().split(" ").filter(Boolean).slice(3, 5).join(" "), expected.slice(0, 16));
-      const full = await run(fs, ["tvf", "t.tar", "--full-time"], env);
+      const full = await run(fs.fuse!, ["tvf", "t.tar", "--full-time"], env);
       assert.equal(full.exitCode, 0, full.stderr);
       assert.ok(full.stdout.includes(expected), full.stdout);
       await fs.mkdir("/extracted");
-      assert.equal((await run(fs, ["xf", "t.tar", "-C", "/extracted"], env)).exitCode, 0);
+      assert.equal((await run(fs.fuse!, ["xf", "t.tar", "-C", "/extracted"], env)).exitCode, 0);
       assert.equal((await fs.stat("/extracted/a")).mtimeMs, Date.parse(expected.replace(" ", "T") + "Z"));
     });
   }
@@ -54,7 +54,7 @@ for (const input of ["", " ", "@", "not-a-date", "@Infinity"]) {
     const fs = createMemoryFileSystem();
     const original = new TextEncoder().encode("keep this archive");
     await fs.writeFile("/t.tar", original);
-    const result = await run(fs, ["cf", "t.tar", `--mtime=${input}`, "a"], {});
+    const result = await run(fs.fuse!, ["cf", "t.tar", `--mtime=${input}`, "a"], {});
     assert.deepEqual(result, { exitCode: 2, stdout: "", stderr: `tar: invalid mtime: ${input}\n` });
     assert.deepEqual(await fs.readFile("/t.tar"), original);
   });

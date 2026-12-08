@@ -11,7 +11,7 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
             await filesystem.writeFile("/input.png", input);
             const args = ["input.png", "-fx", expression, "out.png"];
             const result = mode === "sync" ? runConvertCliSync(args, files)
-                : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+                : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
             expect(result.exitCode).not.toBe(0);
             expect(result.stderr).toContain("bad for ImgListLen 1");
             expect(files.has("out.png")).toBe(false);
@@ -27,7 +27,7 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
         }
         const args = ["first.png", "second.png", "-channel", "RGB", "-fx", expression, "out.png"];
         const result = mode === "sync" ? runConvertCliSync(args, files)
-            : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+            : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result.exitCode).toBe(0);
         const output = mode === "retained" ? await filesystem.readFile("/out.png") : files.get("out.png")!;
         expect(Array.from(decodeImage(output).data)).toEqual([224, 224, 224, 255]);

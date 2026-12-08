@@ -13,11 +13,11 @@ it.each(fixture.cases)(`tones working CMYK channels and alpha (${mode}): $args`,
     await fs.writeFile("/in.png", input);
     const argv = ["in.png", ...args, "PNG32:out.png"];
     const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: createCommandArguments(argv).args, cwd: "/", env: {}, fs,
+        command: "magick", args: createCommandArguments(argv).args, cwd: "/", env: {}, fs:fs.fuse!,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write() {} }, stderr: { async write() {} }
     }) : mode === "sync" ? runMagickCliSync(argv, files)
-        : await runMagickCli(argv, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+        : await runMagickCli(argv, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
     expect(result.exitCode).toBe(0);
     const output = decodeImage(mode === "buffered" || mode === "sync" ? files.get("out.png")! : await fs.readFile("/out.png"));
     expect([output.width, output.height]).toEqual([11, 9]);
@@ -31,7 +31,7 @@ it("uses the global CMYK histogram across retained storage chunks", async () => 
     const fs = new MemoryFileSystem();
     await fs.writeFile("/in.png", input);
     const reference = fixture.cases[0]!;
-    const result = await runMagickCli(["in.png", ...reference.args, "PNG32:out.png"], { filesystem: fs, cwd: "/" });
+    const result = await runMagickCli(["in.png", ...reference.args, "PNG32:out.png"], { filesystem: fs.fuse!, cwd: "/" });
     expect(result.exitCode, result.stderr).toBe(0);
     const output = decodeImage(await fs.readFile("/out.png"));
     expect(Buffer.from(output.data).toString("hex")).toBe(reference.rgba.repeat(80));

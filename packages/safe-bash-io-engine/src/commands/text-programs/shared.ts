@@ -1,3 +1,4 @@
+import { readFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { latin1Bytes as bytes, latin1Text } from "../../byte-encoding.js";
 export { bytes };
 const textEncoder = new TextEncoder();
@@ -58,7 +59,7 @@ export function input(context: CommandContext, file = "-"): ByteSource {
 }
 
 export async function readProgram(context: CommandContext, file: string): Promise<string> {
-  const contents = await context.fs.readFile(virtualPath(context, file), { signal: context.signal });
+  const contents = await readFuseFile(context.fs, virtualPath(context, file), { signal: context.signal });
   return latin1Text(contents);
 }
 

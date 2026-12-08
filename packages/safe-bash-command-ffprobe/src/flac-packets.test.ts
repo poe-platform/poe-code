@@ -18,7 +18,7 @@ for (const route of ["file", "stdin"]) for (const countsOnly of [false, true]) {
       `stream=nb_frames,nb_read_packets,nb_read_frames${countsOnly ? "" : ":packet=pts,duration,size"}`,
       "-of", "json", route === "stdin" ? "-" : "/input.flac"];
     const result = await createFfprobeCommand().execute({ command: "ffprobe", ...createCommandArguments(args),
-      cwd: "/", env: {}, fs, signal: new AbortController().signal,
+      cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal,
       stdin: { async *[Symbol.asyncIterator]() { for (let offset = 0; offset < bytes.length; offset += 71) yield bytes.subarray(offset, offset + 71); } },
       stdout: { async write(chunk) { output += new TextDecoder().decode(chunk); } },
       stderr: { async write(chunk) { diagnostic += new TextDecoder().decode(chunk); } }

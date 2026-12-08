@@ -40,7 +40,7 @@ for (const append of [false, true]) {
         const values = createCommandArguments([...(append ? ["-a"] : []), target]);
         let diagnostic = "";
         const result = await createSpongeCommand().execute({
-          command: "sponge", args: values.args, argumentValues: values, cwd: "/work", env: {}, fs,
+          command: "sponge", args: values.args, argumentValues: values, cwd: "/work", env: {}, fs: fs.fuse!,
           stdin: toByteSource("abc"),
           stdout: { async write() { assert.fail("sponge should not produce output"); } },
           stderr: { async write(bytes) { diagnostic += new TextDecoder().decode(bytes); } },

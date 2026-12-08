@@ -54,7 +54,7 @@ for (const retained of [false, true]) it.each(cases)(`matches seeded sketch $geo
     const png = await sharp(input, { raw: { width: 8, height: 8, channels: 4 } }).removeAlpha().png().toBuffer();
     const files = new Map([["input.png", png]]), fs = new MemoryFileSystem();
     await fs.writeFile("/input.png", png);
-    const result = await runConvertCli(["input.png", "-seed", "123", "-sketch", geometry, "out.png"], retained ? { filesystem: fs, cwd: "/" } : files);
+    const result = await runConvertCli(["input.png", "-seed", "123", "-sketch", geometry, "out.png"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files);
     expect(result.exitCode, result.stderr).toBe(0);
     const output = decodeImage(retained ? await fs.readFile("/out.png") : files.get("out.png")!);
     const rgb = [...output.data].filter((_, i) => i % 4 !== 3);
@@ -74,7 +74,7 @@ for (const retained of [false, true]) it.each([
     ["-seed", "NaN"], ["-seed", "1.5bad"], ["-sketch", "5001x1"], ["-sketch", "0x1000000"]
 ])(`rejects invalid seeds and excessive kernels (retained=${retained}): %s %s`, async (option, value) => {
     const files = new Map<string, Uint8Array>(), fs = new MemoryFileSystem();
-    const result = await runConvertCli(["-size", "1x1", "xc:white", option, value, "out.png"], retained ? { filesystem: fs, cwd: "/" } : files);
+    const result = await runConvertCli(["-size", "1x1", "xc:white", option, value, "out.png"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files);
     expect(result.exitCode).not.toBe(0);
     expect(files.has("out.png")).toBe(false);
     await expect(fs.stat("/out.png")).rejects.toThrow();
@@ -132,7 +132,7 @@ for (const retained of [false, true]) it.each([
     const png = await (mode === "opaque" ? image.removeAlpha() : image).png().toBuffer();
     const files = new Map([["input.png", png]]), fs = new MemoryFileSystem();
     await fs.writeFile("/input.png", png);
-    const result = await runConvertCli(["input.png", "-seed", "123", "-sketch", geometry, "out.png"], retained ? { filesystem: fs, cwd: "/" } : files);
+    const result = await runConvertCli(["input.png", "-seed", "123", "-sketch", geometry, "out.png"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files);
     expect(result.exitCode, result.stderr).toBe(0);
     const output = decodeImage(retained ? await fs.readFile("/out.png") : files.get("out.png")!);
     expect([...output.data]).toEqual(pixels);

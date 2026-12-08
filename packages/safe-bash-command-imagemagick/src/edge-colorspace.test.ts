@@ -24,12 +24,12 @@ it.each(cases)(`${mode}: preserves $space edge=$edge channel=$channel through sR
         "+channel", "-colorspace", "sRGB", "-depth", "8", "rgba:/out.raw"];
     let stderr = "";
     const result = mode === "magick" || mode === "convert" ? { ...await (mode === "magick" ? createMagickCommand() : createConvertCommand()).execute({
-        command: mode, args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+        command: mode, args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { async write() {} },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
     }), stderr } : mode === "sync" ? runMagickCliSync(args, files)
-        : await runMagickCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+        : await runMagickCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
     expect(result.exitCode).toBe(0);
     expect(result.stderr).toBe("");
     const output = mode === "buffered" || mode === "sync" ? files.get("/out.raw")! : await fs.readFile("/out.raw");

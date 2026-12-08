@@ -28,10 +28,10 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
         const args = ["/input.ppm", ...ops, "PNG32:/out.png"];
         let stderr = "";
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem,
+            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem.fuse!,
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
-        }) : mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+        }) : mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result.exitCode, "stderr" in result ? String(result.stderr) : stderr).toBe(0);
         const output = decodeImage(mode === "command" || mode === "retained" ? await filesystem.readFile("/out.png") : files.get("/out.png")!);
         expect([output.width, output.height]).toEqual([width, height]);
@@ -45,7 +45,7 @@ for (const retained of [false, true]) {
         const bytes = encodeImage({ width: 4, height: 3, format: "png", space: "srgb", channels: 3, depth: "ushort", density: 72, hasAlpha: false, data: Uint8Array.from(data16, value => value / 257), data16 }, { format: "png" }).data;
         const files = new Map([["/input.png", bytes], ["/mask.pgm", mask]]), filesystem = new MemoryFileSystem();
         for (const [path, data] of files) await filesystem.writeFile(path, data);
-        const result = await runConvertCli(["/input.png", ...attach, "-scale", "2051x2!", "+write-mask", "-depth", "16", "PNG64:/out.png"], retained ? { filesystem, cwd: "/" } : files);
+        const result = await runConvertCli(["/input.png", ...attach, "-scale", "2051x2!", "+write-mask", "-depth", "16", "PNG64:/out.png"], retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result).toMatchObject({ exitCode: 0, stderr: "" });
         const output = decodeImage(retained ? await filesystem.readFile("/out.png") : files.get("/out.png")!);
         expect([output.width, output.height]).toEqual([2051, 2]);

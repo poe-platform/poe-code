@@ -18,7 +18,7 @@ for (const mode of ["public", "buffered", "sync"] as const) {
                 "-channel", "R", "-solarize", "40%", "-write", "PNG32:/after.png", "-format", "%r", "info:"];
             let stdout = "", stderr = "";
             const result = mode === "public" ? await createMagickCommand().execute({
-                command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+                command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
                 stdin: (async function* () {})(), signal: new AbortController().signal,
                 stdout: { async write(chunk) { stdout += new TextDecoder().decode(chunk); } },
                 stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }

@@ -22,7 +22,7 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
     await fs.writeFile("/in.png", input);
     const args = ["/in.png", ...operation, "/out.png"];
     const result = mode === "sync" ? runConvertCliSync(args, files)
-      : await runConvertCli(args, mode === "retained" ? {filesystem: fs, cwd: "/"} : files);
+      : await runConvertCli(args, mode === "retained" ? {filesystem: fs.fuse!, cwd: "/"} : files);
     expect(result).toEqual({exitCode: 0, stdout: "", stderr: ""});
     const output = mode === "retained" ? await fs.readFile("/out.png") : files.get("/out.png")!;
     expect([output[24], output[25]]).toEqual([depth, color]);

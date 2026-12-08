@@ -26,12 +26,12 @@ for (const mode of ["buffered", "retained", "sync", "mogrify", "command"] as con
             const args = ["/in.png", ...options, "PNG32:/out.png"];
             let stderr = "";
             const result = mode === "command" ? await createMagickCommand().execute({
-                command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+                command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
                 stdin: (async function* () {})(), signal: new AbortController().signal,
                 stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
             }) : mode === "mogrify" ? await runMogrifyCli([...options, "/in.png"], files)
                 : mode === "sync" ? runConvertCliSync(args, files)
-                    : await runConvertCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+                    : await runConvertCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
             const output = mode === "command" || mode === "retained" ? await fs.readFile("/out.png")
                 : files.get(mode === "mogrify" ? "/in.png" : "/out.png")!;
             if (value === "invalid") {
@@ -54,7 +54,7 @@ it.each(["buffered", "retained", "sync"])("expands deskew against each current i
     for (const [path, bytes] of files) await filesystem.writeFile(path, bytes);
     const args = ["/full.png", "/ragged.png", "-deskew", "%[fx:max(w-60,0)*10]%", "/out-%d.png"];
     const result = mode === "sync" ? runConvertCliSync(args, files)
-        : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+        : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
     expect(result.exitCode, result.stderr).toBe(0);
     for (const [index, fixture] of fixtures.entries()) {
         const path = `/out-${index}.png`;

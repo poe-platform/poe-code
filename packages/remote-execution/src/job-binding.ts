@@ -1,14 +1,14 @@
 import { EndpointCapabilityGap, type EndpointLease, type NativeEndpointRequest } from './endpoint.js';
 import { BytePath, decodeFileOffset, decodeObjectMetadata } from '@poe-code/safe-fs/contracts/object';
 import { FsError } from '@poe-code/safe-fs/contracts/errors';
-import type { CreatedFileObject, FileSystem, RetainedFileObject, WireObjectMetadata } from '@poe-code/safe-fs/core';
+import type { FuseFileSystem, FuseInode, WireObjectMetadata } from '@poe-code/safe-fs/contracts';
+import { openFuseFile, resolveFusePath, resolveFuseParent, iterateFuseDirectory, mkdirFusePath, rmdirFusePath, removeFusePath, renameFusePath } from '@poe-code/safe-fs/runtime-core';
 import type { EffectStore, CanonicalEffectManifest, FileEffect } from './effects.js';
-import { encodeFileMetadata, type RetainedReadFile } from './files.js';
+import type { RetainedReadFile } from './files.js';
+import { admitCanonicalMetadata } from './canonical-metadata.js';
 import type { NativeInvocation } from './materializations.js';
 import { assertLogicalCwd } from './invocation-admission.js';
 import { createDescriptorMaterialization, type MaterializedDescriptorHandles, type MaterializedDescriptorRight } from './descriptors.js';
-import { admitCanonicalMetadata } from './canonical-metadata.js';
-import { admitCanonicalCapabilities } from './canonical-capabilities.js';
 
 export class JobEffectsError extends Error {
   constructor(cause: unknown, readonly effects: CanonicalEffectManifest) {
@@ -176,12 +176,12 @@ export interface BoundJobRun {
 }
 export interface JobBindingOptions extends NativeProcessLimits {
   sessionId: string; epoch: string; buildId: string; sourceAuthorityId: string; bindingId: string;
-  fs: Pick<FileSystem, 'objects'> & Partial<Pick<FileSystem, 'capabilities' | 'capabilitiesFor' | 'access' | 'realpath' | 'readlink' | 'symlink' | 'mkdir' | 'rmdir' | 'stat' | 'lstat'>>;
+  fs: FuseFileSystem;
   credential: object;
   handles?: MaterializedDescriptorHandles;
   effects?: EffectStore;
   /** Fork an independently owned read retain at the actual output open. */
-  retainOutput?(object: RetainedFileObject): Promise<RetainedReadFile>;
+  retainOutput?(object: Pick<Awaited<ReturnType<typeof openFuseFile>>, "ino" | "fh" | "attr">): Promise<RetainedReadFile>;
   /** Admission for the verified executing build. Missing access is a gap. */
   endpoints?: { buildDigest: string; access: { open(request: NativeEndpointRequest): Promise<EndpointLease> } };
   maxCallbacks: number; maxHandles: number; maxIoBytes?: number;
@@ -202,18 +202,12 @@ export interface JobBindingOptions extends NativeProcessLimits {
  * never dependency bytes, before asynchronous session/materialization binding.
  * Mutable filesystem containers cannot authorize a replacement scratch facet. */
 export function captureJobSource(fs: JobBindingOptions['fs']) {
-  const objects = fs.objects;
-  return Object.freeze({ fs, objects, capabilities: fs.capabilities,
-    objectMethods: Object.freeze({
-      open: objects?.open, create: objects?.create, rename: objects?.rename,
-      unlink: objects?.unlink, readdir: objects?.readdir,
-    }),
-    pathMethods: Object.freeze({
-      access: fs.access, realpath: fs.realpath, stat: fs.stat, lstat: fs.lstat,
-      mkdir: fs.mkdir, rmdir: fs.rmdir, readlink: fs.readlink,
-      symlink: fs.symlink, capabilitiesFor: fs.capabilitiesFor,
-    }),
-  });
+  const methods = Object.freeze(Object.fromEntries([
+    'lookup', 'forget', 'access', 'getattr', 'getpath', 'open', 'read', 'write', 'append',
+    'setattr', 'create', 'mkdir', 'unlink', 'rmdir', 'rename', 'link', 'symlink',
+    'release', 'readlink', 'opendir', 'readdir', 'releasedir',
+  ].map(key => [key, Reflect.get(fs, key)])));
+  return Object.freeze({ fs, root: fs.root, pathLimits: fs.pathLimits, methods });
 }
 export type JobSourceAdmission = ReturnType<typeof captureJobSource>;
 
@@ -312,33 +306,14 @@ export function createJobBinding(options: JobBindingOptions) {
   const maxIo = options.maxIoBytes ?? 1048576;
   const maxEntries = options.maxDirectoryEntries ?? 4096;
   for (const n of [options.maxCallbacks, options.maxHandles, maxIo, maxEntries]) if (!Number.isSafeInteger(n) || n < 1) throw new TypeError('Invalid job bound');
-  // Retain the canonical object facet when the host issues this capability,
-  // before asynchronous engine binding can replace facets with scratch storage.
-  // This retains authority, not bytes: each operation still observes live data.
   const sourceAdmission = captureJobSource(options.fs);
-  const objects = sourceAdmission.objects;
-  // Pin the mandatory acquisition capability as well as its receiver. A host
-  // can mutate the facet during asynchronous engine binding; looking up open
-  // again at execute would silently authorize its replacement scratch store.
-  const open = sourceAdmission.objectMethods.open?.bind(objects);
-  const source = {
-    open,
-    create: sourceAdmission.objectMethods.create?.bind(objects),
-    rename: sourceAdmission.objectMethods.rename?.bind(objects),
-    unlink: sourceAdmission.objectMethods.unlink?.bind(objects),
-    readdir: sourceAdmission.objectMethods.readdir?.bind(objects),
-  };
-  const canonical = {
-    access: sourceAdmission.pathMethods.access?.bind(options.fs),
-    realpath: sourceAdmission.pathMethods.realpath?.bind(options.fs),
-    stat: sourceAdmission.pathMethods.stat?.bind(options.fs),
-    lstat: sourceAdmission.pathMethods.lstat?.bind(options.fs),
-    mkdir: sourceAdmission.pathMethods.mkdir?.bind(options.fs),
-    rmdir: sourceAdmission.pathMethods.rmdir?.bind(options.fs),
-    readlink: sourceAdmission.pathMethods.readlink?.bind(options.fs),
-    symlink: sourceAdmission.pathMethods.symlink?.bind(options.fs),
-    capabilitiesFor: sourceAdmission.pathMethods.capabilitiesFor?.bind(options.fs),
-  };
+  // Pin the issued native operations and receivers before asynchronous binding.
+  const source = new Proxy(Object.create(options.fs) as FuseFileSystem, { get(_target, key) {
+    if (key === 'root') return sourceAdmission.root;
+    if (key === 'pathLimits') return sourceAdmission.pathLimits;
+    const value = Reflect.get(sourceAdmission.methods, key);
+    return typeof value === 'function' ? value.bind(options.fs) : value;
+  } });
   const descriptorHandles = options.handles ? { acquire: options.handles.acquire.bind(options.handles) } : undefined;
   return {
     effects: options.effects,
@@ -349,14 +324,10 @@ export function createJobBinding(options: JobBindingOptions) {
       // authority IDs alone cannot detect a job borrowed from another invocation.
       if (sourceCapability !== undefined && sourceCapability !== options.fs) throw new Error('Job source capability mismatch');
       if (admittedSource && (admittedSource.fs !== sourceAdmission.fs
-        || admittedSource.objects !== sourceAdmission.objects
-        // Policy participates in canonical authority just like method facets.
-        // Compare the issued facet, without freezing its live access guarantees.
-        || admittedSource.capabilities !== sourceAdmission.capabilities
-        || Object.keys(sourceAdmission.objectMethods).some(key =>
-          Reflect.get(admittedSource.objectMethods, key) !== Reflect.get(sourceAdmission.objectMethods, key))
-        || Object.keys(sourceAdmission.pathMethods).some(key =>
-          Reflect.get(admittedSource.pathMethods, key) !== Reflect.get(sourceAdmission.pathMethods, key))))
+        || admittedSource.root !== sourceAdmission.root
+        || admittedSource.pathLimits !== sourceAdmission.pathLimits
+        || Object.keys(sourceAdmission.methods).some(key =>
+          Reflect.get(admittedSource.methods, key) !== Reflect.get(sourceAdmission.methods, key))))
         throw new Error('Job source capability mismatch');
       // Capture top-level observations once, then admit octets before retaining
       // their copy. Validate again after copying any caller-owned nested arrays.
@@ -374,7 +345,7 @@ export function createJobBinding(options: JobBindingOptions) {
       for (const field of ['sessionId', 'epoch', 'buildId', 'sourceAuthorityId', 'bindingId'] as const) if (invocation[field] !== options[field]) throw new Error('Job authority mismatch');
       signal.throwIfAborted();
       const jobId = crypto.randomUUID();
-      const handles = new Map<string, { fileId: string; object: RetainedFileObject; identity: string; access: 'read' | 'write' | 'readwrite'; path?: number[]; reads: AbortController }>();
+      const handles = new Map<string, { fileId: string; object: Awaited<ReturnType<typeof openFuseFile>>; identity: string; access: 'read' | 'write' | 'readwrite'; path?: number[]; reads: AbortController }>();
       const reads = new AbortController();
       const descriptors = descriptorHandles ? createDescriptorMaterialization({ handles: descriptorHandles, maxHandles: options.maxHandles, maxIoBytes: maxIo }) : undefined;
       const descriptorOwners = new Map<string, string>();
@@ -384,7 +355,7 @@ export function createJobBinding(options: JobBindingOptions) {
       const namespaceChanges: { callbackId: string; path?: number[] }[] = [];
       options.effects?.settle({ state: 'running' });
       const outputIdentities = new Set<string>();
-      const identities = new Map<object | symbol, { id: string; references: number; retainedOutput: boolean }>();
+      const identities = new Map<FuseInode, { id: string; references: number; retainedOutput: boolean }>();
       const callbacks = new Map<string, { body: string; result: Promise<unknown> }>();
       const queues = new Map<string, Promise<unknown>>();
       const pending = new Set<Promise<unknown>>();
@@ -434,7 +405,7 @@ export function createJobBinding(options: JobBindingOptions) {
         octets(value);
         return new BytePath(Uint8Array.from(value[0] === 47 ? value : [...invocation.cwd, ...(invocation.cwd.at(-1) === 47 ? [] : [47]), ...value]));
       }
-      async function retainOutput(object: RetainedFileObject, identity: string) {
+      async function retainOutput(object: Awaited<ReturnType<typeof openFuseFile>>, identity: string) {
         if (!options.effects || !options.retainOutput || outputIdentities.has(identity)) return;
         // Reserve identity admission before yielding: links and independent
         // handles may settle concurrently against the same canonical object.
@@ -448,12 +419,12 @@ export function createJobBinding(options: JobBindingOptions) {
           // Unqualified live retrieval cannot establish cache/resume authority.
           // An explicit identity must designate this exact canonical object;
           // accepting another retain would expose unrelated storage as output.
-          if (outputIdentity !== undefined && outputIdentity !== object.identity)
+          if (outputIdentity !== undefined && outputIdentity !== object.ino)
             throw new Error('Output retain identity does not match canonical object');
           output = Object.freeze({ identity: outputIdentity, freshness: output.freshness?.bind(output),
             stat: output.stat.bind(output), read: output.read.bind(output), close: closeOutput });
           options.effects.retain(identity, output);
-          identities.get(object.identity)!.retainedOutput = true;
+          identities.get(object.ino)!.retainedOutput = true;
         } catch (error) {
           const cleanup = await Promise.allSettled([Promise.resolve().then(() => closeOutput?.())]);
           options.effects.failRetrieval(identity, cleanup[0].status === 'rejected' ? new AggregateError([error, cleanup[0].reason], 'Output retain failed') : error);
@@ -593,117 +564,106 @@ export function createJobBinding(options: JobBindingOptions) {
             releaseEffect = options.effects?.reserve(request.operation === 'write' || request.operation === 'append' ? request.bytes.length : 0);
           }
           if (request.operation === 'rmdir') {
-            if (!canonical.rmdir) throw new FsError('ENOTSUP', { syscall: 'rmdir' });
             const removedPath = Array.from(path(request.path).bytes());
-            let logical: string;
-            try { logical = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(Uint8Array.from(removedPath)); }
-            catch { throw new FsError('EILSEQ', { syscall: 'rmdir' }); }
-            const capabilities = canonical.capabilitiesFor
-              ? await canonical.capabilitiesFor(logical, { signal, allowDirectory: true })
-              : sourceAdmission.capabilities;
-            let observed: FileSystem['capabilities'] | undefined;
-            // Retain the issued policy facet, but observe its live values at
-            // access time. Invalid selected-mount responses must never fall
-            // through to a weaker global profile or authorize removal.
-            if (capabilities !== undefined || canonical.capabilitiesFor) {
-              observed = admitCanonicalCapabilities(capabilities, 'rmdir', logical);
-            }
-            // Snapshot-marker removal cannot reproduce native empty-only rmdir.
-            // A mount query selects the actual path's profile, not the summary.
-            if (observed?.snapshotRmdir === true) throw new FsError('ENOTSUP', { syscall: 'rmdir', path: logical });
-            signal.throwIfAborted();
-            await canonical.rmdir(logical, { signal });
+            await rmdirFusePath(fs, path(request.path), { signal });
             namespaceChanges.push({ callbackId: request.callbackId, path: removedPath });
             effect({ operation: 'rmdir', path: removedPath });
             for (const value of handles.values()) if (JSON.stringify(value.path) === JSON.stringify(removedPath)) value.path = undefined;
             return;
           }
           if (request.operation === 'symlink') {
-            if (!canonical.symlink) throw new FsError('ENOTSUP', { syscall: 'symlink' });
-            const destination = path(request.path).bytes();
-            let logical: string; let target: string;
+            if (!fs.symlink) throw new FsError('ENOTSUP', { syscall: 'symlink' });
+            const destination = path(request.path);
+            const parent = await resolveFuseParent(fs, destination, { signal });
             try {
-              const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
-              logical = decoder.decode(destination);
-              target = decoder.decode(Uint8Array.from(request.target));
-            } catch { throw new FsError('EILSEQ', { syscall: 'symlink' }); }
-            await canonical.symlink(target, logical, { signal });
-            const linkedPath = Array.from(destination);
+              const entry = await fs.symlink(parent.ino, parent.name, Uint8Array.from(request.target), { signal, ancestors: parent.ancestors });
+              await fs.forget(entry.ino, 1);
+            } finally { await parent.forget(); }
+            const linkedPath = Array.from(destination.bytes());
             namespaceChanges.push({ callbackId: request.callbackId, path: linkedPath });
             for (const value of handles.values()) if (JSON.stringify(value.path) === JSON.stringify(linkedPath)) value.path = undefined;
             effect({ operation: 'symlink', path: linkedPath, target: request.target });
             return;
           }
           if (request.operation === 'mkdir') {
-            if (!canonical.mkdir) throw new FsError('ENOTSUP', { syscall: 'mkdir' });
-            let logical: string;
-            try { logical = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(path(request.path).bytes()); }
-            catch { throw new FsError('EILSEQ', { syscall: 'mkdir' }); }
-            await canonical.mkdir(logical, { signal, ...(request.mode === undefined ? {} : { mode: request.mode }) });
+            await mkdirFusePath(fs, path(request.path), { signal, ...(request.mode === undefined ? {} : { mode: request.mode }) });
             namespaceChanges.push({ callbackId: request.callbackId, path: Array.from(path(request.path).bytes()) });
             effect({ operation: 'mkdir', path: Array.from(path(request.path).bytes()), ...(request.mode === undefined ? {} : { mode: request.mode }) }); return;
           }
           if (request.operation === 'open' || request.operation === 'create') {
             if (request.access !== undefined && !['read', 'write', 'readwrite'].includes(request.access)) throw new TypeError('Invalid file access');
-            let object: RetainedFileObject;
-            let creation: 'created' | 'opened' | 'truncated' | undefined;
-            if (request.operation === 'open') {
-              if (!open) throw new FsError('ENOTSUP', { syscall: 'open' });
-              object = await open(path(request.path), { access: request.access ?? 'read', signal });
-            } else if (fs.create) {
-              const acquired = await fs.create(path(request.path), { flag: request.flag ?? 'w', access: request.access ?? 'read', ...(request.mode === undefined ? {} : { mode: request.mode }), signal });
-              object = acquired;
-            } else {
-              // Native acquisition always requires the canonical flag/disposition
-              // primitive, including the default truncating flag. A legacy hook
-              // cannot prove creation, preserve exclusivity or acknowledge truncate.
-              throw new FsError('ENOTSUP', { syscall: 'create' });
+            let created: Awaited<ReturnType<NonNullable<FuseFileSystem['create']>>> | undefined;
+            let truncated = false;
+            let failedCleanup: { reason: unknown } | undefined;
+            let object: Awaited<ReturnType<typeof openFuseFile>>;
+            try {
+              const acquisition = new Proxy(Object.create(fs) as FuseFileSystem, {
+                get(_target, key) {
+                  const value = Reflect.get(fs, key, fs);
+                  if (key === 'release') return async (...args: Parameters<FuseFileSystem['release']>) => {
+                    try { await value.apply(fs, args); }
+                    catch (reason) { failedCleanup = { reason }; throw reason; }
+                  };
+                  if (key === 'create' && value) return async (...args: Parameters<NonNullable<FuseFileSystem['create']>>) => {
+                    created = await fs.create!(...args);
+                    return created;
+                  };
+                  if (key === 'setattr' && value) return async (...args: Parameters<NonNullable<FuseFileSystem['setattr']>>) => {
+                    const attr = await fs.setattr!(...args);
+                    truncated = true;
+                    return attr;
+                  };
+                  return typeof value === 'function' ? value.bind(fs) : value;
+                },
+              });
+              object = await openFuseFile(acquisition, path(request.path), {
+                flag: request.operation === 'open' ? 'r' : request.flag ?? 'w',
+                access: request.access ?? (request.operation === 'create' ? 'readwrite' : 'read'),
+                ...(request.operation === 'create' && request.mode !== undefined ? { mode: request.mode } : {}), signal,
+              });
+            } catch (error) {
+              // The primitive can settle before cancellation or receipt admission
+              // fails. The helper owns cleanup; this binding owns the effects.
+              let creation: 'created' | 'opened' | 'truncated' | undefined;
+              try { creation = created?.creation; } catch { /* No readable receipt. */ }
+              if (creation === 'created') {
+                namespaceChanges.push({ callbackId: request.callbackId, path: Array.from(path(request.path).bytes()) });
+                effect({ operation: 'created', path: Array.from(path(request.path).bytes()) });
+              } else if (creation === 'truncated' || truncated) {
+                effect({ operation: 'truncate', path: Array.from(path(request.path).bytes()), length: '0' });
+              }
+              if (failedCleanup) throw new AggregateError([error, failedCleanup.reason], 'Rejected object cleanup failed', { cause: error });
+              throw error;
             }
-            // Own cleanup before inspecting any backend admission properties.
-            // A receipt/identity getter can fail after canonical truncation or
-            // creation; neither that failure nor a changed method table may
-            // abandon the acquired retain or redirect its cleanup.
-            const close = object.close.bind(object);
+            let creation: typeof object.creation | undefined;
             try {
               if (request.operation === 'create') {
-                creation = (object as CreatedFileObject).creation;
+                creation = truncated ? 'truncated' : object.creation;
                 if (creation === 'created') namespaceChanges.push({ callbackId: request.callbackId, path: Array.from(path(request.path).bytes()) });
-                // A disposition receipt must qualify this exact native flag.
-                // Do not infer exclusivity or truncation from a later stat.
-                // Rejected receipts still report completed canonical effects
-                // through the acquisition cleanup below; nothing rolls back.
+              }
+              if (object.attr.type !== 'file' && object.attr.type !== 'directory') throw new FsError('ENOTSUP', { syscall: request.operation });
+              if (request.operation === 'create') {
                 const flag = request.flag ?? 'w';
                 if (creation !== 'created' && !(flag === 'w' && creation === 'truncated')
                   && !(flag === 'a' && creation === 'opened')) throw new FsError('EIO', { syscall: 'create' });
               }
-              // Retain the acquired capability, not its mutable public method table.
-              // Bound receivers keep live backend state; no content is snapshotted.
-              const admittedAccess = request.access ?? 'read';
-              object = Object.freeze({
-                identity: object.identity, type: object.type,
-                stat: object.stat?.bind(object) as RetainedFileObject['stat'], close,
-                read: admittedAccess !== 'write' ? object.read?.bind(object) : undefined,
-                write: admittedAccess !== 'read' ? object.write?.bind(object) : undefined,
-                append: admittedAccess !== 'read' ? object.append?.bind(object) : undefined,
-                truncate: admittedAccess !== 'read' ? object.truncate?.bind(object) : undefined,
-                metadata: object.metadata?.bind(object), link: object.link?.bind(object),
-              });
-              if (object.identity === null || !['object', 'symbol'].includes(typeof object.identity)
-                || !['file', 'directory', 'symlink'].includes(object.type)) throw new FsError('ENOTSUP');
             } catch (error) {
-              // Canonical acquisition can already have created or truncated the
-              // entry. Refusing its returned retain does not undo that effect.
-              // No admitted identity exists here; report only the native receipt.
-              if (creation === 'truncated') effect({ operation: 'truncate', path: Array.from(path(request.path).bytes()), length: '0' });
-              else if (creation === 'created') effect({ operation: 'created', path: Array.from(path(request.path).bytes()) });
-              try { await close(); } catch (cleanup) { throw new AggregateError([error, cleanup], 'Rejected object cleanup failed', { cause: error }); }
-              throw error;
+              // Refusing the receipt cannot undo an already settled mutation.
+              // Cleanup still owns the native acquisition after admission fails.
+              let failure = error;
+              try {
+                if (creation === 'truncated') effect({ operation: 'truncate', path: Array.from(path(request.path).bytes()), length: '0' });
+                else if (creation === 'created') effect({ operation: 'created', path: Array.from(path(request.path).bytes()) });
+              } catch (error) { failure = error; }
+              try { await object.release(); }
+              catch (cleanup) { throw new AggregateError([failure, cleanup], 'Rejected object cleanup failed', { cause: failure }); }
+              throw failure;
             }
             const handle = crypto.randomUUID();
-            let correlation = identities.get(object.identity);
+            let correlation = identities.get(object.ino);
             if (!correlation) {
               correlation = { id: crypto.randomUUID(), references: 0, retainedOutput: false };
-              identities.set(object.identity, correlation);
+              identities.set(object.ino, correlation);
             }
             correlation.references++;
             const identity = correlation.id;
@@ -717,7 +677,7 @@ export function createJobBinding(options: JobBindingOptions) {
             // A fresh canonical open can prove that a prior retained object no
             // longer occupies this spelling. Its IO remains on the old identity.
             if (!changedDuringOpen) for (const value of handles.values()) if (value.identity !== identity && JSON.stringify(value.path) === JSON.stringify(openedPath)) value.path = undefined;
-            handles.set(handle, { fileId: request.fileId, object, identity, access: request.access ?? 'read', path: changedDuringOpen ? undefined : openedPath, reads: new AbortController() });
+            handles.set(handle, { fileId: request.fileId, object, identity, access: request.access ?? (request.operation === 'create' ? 'readwrite' : 'read'), path: changedDuringOpen ? undefined : openedPath, reads: new AbortController() });
             acquiringHandles--; acquisitionReserved = false;
             // Overlapping namespace callbacks retire the acquisition spelling;
             // the retain still proves the created/truncated/opened identity.
@@ -735,26 +695,22 @@ export function createJobBinding(options: JobBindingOptions) {
           }
           if (request.operation === 'rename') {
             if (!fs.rename) throw new FsError('ENOTSUP', { syscall: 'rename' });
-            const receipt = await fs.rename(path(request.path), path(request.destination), { signal });
-            // One canonical observation governs namespace retirement, effect
-            // publication and the replayed acknowledgment. Backend accessors
-            // cannot substitute another outcome between these stages.
-            const moved = receipt?.moved;
+            await renameFusePath(fs, path(request.path), path(request.destination), { signal });
             const source = Array.from(path(request.path).bytes()); const destination = Array.from(path(request.destination).bytes());
             const samePath = JSON.stringify(source) === JSON.stringify(destination);
-            if (!samePath && moved !== false) namespaceChanges.push({ callbackId: request.callbackId });
+            if (!samePath) namespaceChanges.push({ callbackId: request.callbackId });
             // Namespace settlement does not identify the former pathname's
             // occupant. An external writer may have replaced it since our open.
-            effect({ operation: 'rename', path: source, destination, ...(samePath ? { moved: false } : typeof moved === 'boolean' ? { moved } : {}) });
+            effect({ operation: 'rename', path: source, destination, ...(samePath ? { moved: false } : {}) });
             // Literal paths cannot prove which aliases traverse a moved parent
             // or displaced entry. Keep every retain and its live methods, but
             // retire unverified path hints, including delayed acquisitions.
-            if (!samePath && moved !== false) for (const value of handles.values()) value.path = undefined;
-            return typeof moved === 'boolean' ? { moved } : undefined;
+            if (!samePath) for (const value of handles.values()) value.path = undefined;
+            return samePath ? { moved: false } : undefined;
           }
           if (request.operation === 'unlink') {
             if (!fs.unlink) throw new FsError('ENOTSUP', { syscall: 'unlink' });
-            await fs.unlink(path(request.path), { signal });
+            await removeFusePath(fs, path(request.path), { signal });
             const source = Array.from(path(request.path).bytes());
             namespaceChanges.push({ callbackId: request.callbackId });
             effect({ operation: 'unlink', path: source });
@@ -763,154 +719,46 @@ export function createJobBinding(options: JobBindingOptions) {
           }
           if (request.operation === 'readdir') {
             if (!fs.readdir) throw new FsError('ENOTSUP', { syscall: 'readdir' });
-            const entries = await fs.readdir(path(request.path), { signal, maxEntries });
-            if (!Array.isArray(entries)) throw new FsError('EIO', { syscall: 'readdir' });
-            const length = entries.length;
-            if (length > maxEntries) throw new FsError('EFBIG', { syscall: 'readdir' });
+            const listing: { name: number[]; type: string }[] = [];
             let bytes = 0;
-            const listing = Array.from({ length }, (_, index) => {
-              if (!Object.hasOwn(entries, index)) throw new FsError('EIO', { syscall: 'readdir' });
-              const entry = entries[index];
-              if (!entry) throw new FsError('EIO', { syscall: 'readdir' });
-              const { name: component, type } = entry;
-              if (!['file', 'directory', 'symlink', 'character', 'fifo', 'socket'].includes(type)) throw new FsError('EIO', { syscall: 'readdir' });
-              // Read the genuine owned carrier, not a public override that can
-              // replace an authoritative byte name with another spelling.
-              let carrier: Uint8Array;
-              try { carrier = BytePath.prototype.bytes.call(component); }
-              catch { throw new FsError('EIO', { syscall: 'readdir' }); }
-              if (!(carrier instanceof Uint8Array)) throw new FsError('EIO', { syscall: 'readdir' });
-              // Admit against the remaining aggregate transfer budget before
-              // retaining a backend-owned fragment in execution memory.
-              const span = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(Uint8Array.prototype), 'byteLength')!.get!.call(carrier) as number;
-              if (span > maxIo - bytes) throw new FsError('EFBIG', { syscall: 'readdir' });
-              const name = new Uint8Array(carrier);
-              bytes += name.length;
-              if (!name.length || name.includes(0) || name.includes(47)
-                || (name.length <= 2 && name.every(byte => byte === 46))) throw new FsError('EIO', { syscall: 'readdir' });
-              if (bytes > maxIo) throw new FsError('EFBIG', { syscall: 'readdir' });
-              return { name: Array.from(name), type };
-            });
-            // Never acknowledge a prefix after backend metadata access changed
-            // the admitted listing. This is carrier validation, not a promise
-            // of an atomic directory snapshot against external writers.
-            if (entries.length !== length) throw new FsError('EIO', { syscall: 'readdir' });
+            for await (const entry of iterateFuseDirectory(fs, path(request.path), { signal, maxEntries, maxBytes: maxIo })) {
+              if (entry.name.length > maxIo - bytes) throw new FsError('EFBIG', { syscall: 'readdir' });
+              bytes += entry.name.length;
+              listing.push({ name: Array.from(entry.name), type: entry.type });
+            }
             return listing;
           }
-          if (request.operation === 'capabilities' || request.operation === 'readlink'
-            || request.operation === 'path-access' || request.operation === 'realpath'
-            || request.operation === 'path-stat' || request.operation === 'path-lstat') {
-            const bytes = path(request.path).bytes();
-            let logical: string;
-            try { logical = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes); }
-            catch { throw new FsError('EILSEQ', { syscall: request.operation === 'path-access' ? 'access' : request.operation }); }
-            if (request.operation === 'path-access') {
-              if (!canonical.access) throw new FsError('ENOTSUP', { syscall: 'access' });
-              return canonical.access(logical, request.mode ?? 0, { signal });
-            }
-            if (request.operation === 'realpath') {
-              if (!canonical.realpath) throw new FsError('ENOTSUP', { syscall: 'realpath' });
-              const resolved = await canonical.realpath(logical, { signal });
-              if (typeof resolved !== 'string' || !resolved.startsWith('/') || resolved.includes('\0'))
-                throw new FsError('EIO', { syscall: 'realpath' });
-              if (resolved.length > maxIo) throw new FsError('EFBIG', { syscall: 'realpath' });
-              const encoded = new TextEncoder().encode(resolved);
-              if (encoded.length > maxIo) throw new FsError('EFBIG', { syscall: 'realpath' });
-              if (new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(encoded) !== resolved)
-                throw new FsError('EILSEQ', { syscall: 'realpath' });
-              return Array.from(encoded);
-            }
-            if (request.operation === 'path-stat' || request.operation === 'path-lstat') {
-              const method = request.operation === 'path-stat' ? 'stat' : 'lstat';
-              if (!canonical[method]) throw new FsError('ENOTSUP', { syscall: method });
-              // Path metadata is an observation, never retained wire identity.
-              return admitCanonicalMetadata(await canonical[method]!(logical, { signal }), method);
-            }
-            if (request.operation === 'capabilities') {
-              if (!canonical.capabilitiesFor && sourceAdmission.capabilities === undefined) throw new FsError('ENOTSUP', { syscall: 'capabilities' });
-              const capabilities = canonical.capabilitiesFor ? await canonical.capabilitiesFor(logical, { signal,
-                ...(request.create === undefined ? {} : { create: request.create }),
-                ...(request.allowDirectory === undefined ? {} : { allowDirectory: request.allowDirectory }) }) : sourceAdmission.capabilities;
-              const observed = admitCanonicalCapabilities(capabilities, 'capabilities', logical, maxIo) as Record<string, boolean | undefined>;
-              // A legacy backend guarantee alone cannot admit an operation on
-              // this retained-object route. Method presence is necessary, never
-              // sufficient: keep unknown/false guarantees and only narrow true.
-              // Do not acquire a file merely to probe its optional handle methods.
-              const namespaceSupport = {
-                // Descriptor-only jobs need no pathname acquisition. Legacy
-                // read/resize guarantees cannot qualify a missing object route;
-                // refuse at the actual access without consulting scratch files.
-                read: !!fs.open,
-                streamingRead: !!fs.open,
-                retainedRead: !!fs.open,
-                truncate: !!fs.open,
-                retainedResize: !!fs.open,
-                readdir: !!fs.readdir,
-                // Ordinary writes and append streams may create a missing
-                // file. Writable existing retains alone cannot supply those
-                // routes, even if legacy pathname methods advertise them.
-                write: !!fs.create,
-                append: !!fs.create,
-                streamingWrite: !!fs.create,
-                streamingAppend: !!fs.create,
-                descriptorWriteStream: !!fs.create,
-                // safe-fs defines this legacy flag as eligibility for the
-                // shell's bounded whole-file offset replacement strategy.
-                // It cannot qualify retained positional writes, large offsets
-                // or sparse allocation. Actual writes use the admitted object
-                // operation and preserve its ENOTSUP/EFBIG/partial receipts.
-                randomAccessWrite: false,
-                exclusiveCreate: !!fs.create,
-                rename: !!fs.rename,
-                atomicRename: !!fs.rename,
-                mkdir: !!canonical.mkdir,
-                remove: !!fs.unlink,
-                removeDirectory: !!canonical.rmdir && observed.snapshotRmdir !== true,
-                readlink: !!canonical.readlink,
-                symlinks: !!canonical.symlink,
-                stat: !!canonical.stat && !!canonical.lstat,
-                access: !!canonical.access,
-                realpath: !!canonical.realpath,
-                // The byte rename contract has no no-replace precondition.
-                atomicRenameNoReplace: false,
-                // These require canonical primitives absent from this route.
-                // A sequence of retained writes or namespace callbacks cannot
-                // inherit a legacy backend's compound/atomic guarantee.
-                copy: false,
-                exclusiveCopy: false,
-                recursiveMkdir: false,
-                recursiveRemove: false,
-                atomicFileStaging: false,
-                atomicFileMutation: false,
-                atomicDirectoryMetadata: false,
-                atomicResize: false,
-              };
-              for (const [capability, supported] of Object.entries(namespaceSupport)) {
-                if (observed[capability] === true && !supported) observed[capability] = false;
+          if (request.operation === 'capabilities') {
+            // Native operation presence grants only its own primitive. Compound
+            // publication and provider guarantees are admitted by each operation.
+            const observed = {
+              read: true, streamingRead: true, retainedRead: true, readdir: true,
+              stat: true, access: true, realpath: true, readlink: true,
+              write: !!fs.create && !!fs.write, append: !!fs.create && !!fs.append,
+              streamingWrite: !!fs.create && !!fs.write, streamingAppend: !!fs.create && !!fs.append,
+              descriptorWriteStream: !!fs.create && !!fs.write, exclusiveCreate: !!fs.create,
+              truncate: !!fs.setattr, retainedResize: !!fs.setattr,
+              mkdir: !!fs.mkdir, remove: !!fs.unlink, removeDirectory: !!fs.rmdir,
+              rename: !!fs.rename, symlinks: !!fs.symlink, hardlinks: !!fs.link,
+              randomAccessWrite: !!fs.write,
+            };
+            if (new TextEncoder().encode(JSON.stringify(observed)).length > maxIo) throw new FsError('EFBIG');
+            return observed;
+          }
+          if (request.operation === 'readlink' || request.operation === 'path-access'
+            || request.operation === 'realpath' || request.operation === 'path-stat' || request.operation === 'path-lstat') {
+            const entry = await resolveFusePath(fs, path(request.path), {
+              signal, followFinal: request.operation !== 'readlink' && request.operation !== 'path-lstat',
+            });
+            try {
+              if (request.operation === 'path-access') return await fs.access(entry.ino, request.mode ?? 0, { signal });
+              if (request.operation === 'realpath' || request.operation === 'readlink') {
+                const bytes = request.operation === 'realpath' ? entry.canonicalPath.bytes() : await fs.readlink(entry.ino, { signal });
+                if (bytes.length > maxIo) throw new FsError('EFBIG', { syscall: request.operation });
+                return Array.from(bytes);
               }
-              if (observed.readOnly === true) {
-                for (const capability of ['write', 'append', 'truncate', 'streamingWrite', 'streamingAppend', 'descriptorWriteStream', 'randomAccessWrite', 'exclusiveCreate', 'mkdir', 'recursiveMkdir', 'remove', 'removeDirectory', 'recursiveRemove', 'rename', 'copy', 'exclusiveCopy', 'symlinks', 'hardlinks', 'permissions', 'timestamps', 'atomicRename', 'atomicRenameNoReplace', 'atomicFileStaging', 'atomicFileMutation', 'atomicDirectoryMetadata', 'atomicResize', 'retainedResize']) {
-                  if (observed[capability] === true) observed[capability] = false;
-                }
-              }
-              // Narrowing true guarantees to false adds one JSON octet per
-              // member. Bound the final reply as well as backend admission.
-              if (new TextEncoder().encode(JSON.stringify(observed)).length > maxIo) throw new FsError('EFBIG', { syscall: 'capabilities', path: logical });
-              return observed;
-            }
-            if (!canonical.readlink) throw new FsError('ENOTSUP', { syscall: 'readlink' });
-            const spelling = await canonical.readlink(logical, { signal });
-            if (typeof spelling !== 'string' || !spelling.length || spelling.includes('\0'))
-              throw new FsError('EIO', { syscall: 'readlink' });
-            // UTF-8 encoding replaces unpaired UTF-16 surrogates. A legacy
-            // string backend cannot authorize those manufactured target bytes.
-            // Bound the string before allocating its binary representation.
-            if (spelling.length > maxIo) throw new FsError('EFBIG', { syscall: 'readlink' });
-            const target = new TextEncoder().encode(spelling);
-            if (target.length > maxIo) throw new FsError('EFBIG', { syscall: 'readlink' });
-            if (new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(target) !== spelling)
-              throw new FsError('EILSEQ', { syscall: 'readlink' });
-            return Array.from(target);
+              return admitCanonicalMetadata(await fs.getattr(entry.ino, undefined, { signal }), request.operation === 'path-lstat' ? 'lstat' : 'stat');
+            } finally { await entry.forget(); }
           }
           const retained = handles.get(request.handle);
           if (!retained || retained.fileId !== request.fileId) throw new FsError('EBADF');
@@ -918,23 +766,16 @@ export function createJobBinding(options: JobBindingOptions) {
           if (request.operation === 'close') {
             handles.delete(request.handle);
             closingHandles++;
-            try { return await object.close(); }
+            try { return await object.release(); }
             finally {
               closingHandles--;
-              const correlation = identities.get(object.identity)!;
-              if (--correlation.references === 0 && !correlation.retainedOutput) identities.delete(object.identity);
+              const correlation = identities.get(object.ino)!;
+              if (--correlation.references === 0 && !correlation.retainedOutput) identities.delete(object.ino);
             }
           }
           if (request.operation === 'stat') {
-            if (!object.stat) throw new FsError('ENOTSUP', { syscall: 'stat' });
-            // ExactFileStat is structural: native backends may return prototype
-            // accessors. Observe only contract fields, once, at this fstat stage;
-            // enumerable private state is neither metadata nor wire authority.
-            const { type, size, allocatedBytes, nlink, mode, uid, gid, atimeNs, mtimeNs, ctimeNs } = await object.stat({ signal });
-            const observed = { type, size, allocatedBytes, nlink, mode, uid, gid, atimeNs, mtimeNs, ctimeNs };
-            if (observed.type !== object.type) throw new FsError('EIO', { syscall: 'stat' });
-            try { encodeFileMetadata(observed); }
-            catch { throw new FsError('EIO', { syscall: 'stat' }); }
+            const observed = admitCanonicalMetadata(await fs.getattr(object.ino, object.fh, { signal }), 'stat');
+            if (observed.type !== object.attr.type) throw new FsError('EIO', { syscall: 'stat' });
             // Object correlation comes from the admitted retain. Backend identity
             // scopes and device/inode pairs cannot grant wire authority.
             return observed;
@@ -942,10 +783,9 @@ export function createJobBinding(options: JobBindingOptions) {
           if (request.operation === 'read') {
             if (retained.access === 'write') throw new FsError('EBADF');
             if (!Number.isSafeInteger(request.maxBytes) || request.maxBytes < 0 || request.maxBytes > maxIo) throw new FsError('EINVAL');
-            if (!object.read) throw new FsError('ENOTSUP', { syscall: 'read' });
             const readSignal = AbortSignal.any([signal, reads.signal, retained.reads.signal]);
             readSignal.throwIfAborted();
-            const bytes = await object.read(decodeFileOffset(request.position), request.maxBytes, { signal: readSignal });
+            const bytes = await fs.read(object.ino, object.fh, decodeFileOffset(request.position), request.maxBytes, { signal: readSignal });
             if (!(bytes instanceof Uint8Array)) throw new FsError('EIO', { syscall: 'read' });
             const span = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(Uint8Array.prototype), 'byteLength')!.get!.call(bytes) as number;
             if (span > request.maxBytes) throw new FsError('EIO', { syscall: 'read' });
@@ -959,11 +799,11 @@ export function createJobBinding(options: JobBindingOptions) {
             const owned = Uint8Array.from(request.bytes);
             let count: number;
             if (request.operation === 'append') {
-              if (!object.append) throw new FsError('ENOTSUP', { syscall: 'append' });
-              count = await object.append(owned, { signal });
+              if (!fs.append) throw new FsError('ENOTSUP', { syscall: 'append' });
+              count = (await fs.append(object.ino, object.fh, owned, { signal })).count;
             } else {
-              if (!object.write) throw new FsError('ENOTSUP', { syscall: 'write' });
-              count = await object.write(decodeFileOffset(request.position), owned, { signal });
+              if (!fs.write) throw new FsError('ENOTSUP', { syscall: 'write' });
+              count = await fs.write(object.ino, object.fh, decodeFileOffset(request.position), owned, { signal });
             }
             if (!Number.isSafeInteger(count) || count < 0 || count > request.bytes.length) throw new FsError('EIO', { syscall: request.operation });
             effect({ operation: request.operation, object: retained.identity, path: retained.path, ...(request.operation === 'write' ? { position: request.position } : {}), bytes: Array.from(request.bytes).slice(0, count), count });
@@ -971,22 +811,26 @@ export function createJobBinding(options: JobBindingOptions) {
           }
           if (request.operation === 'truncate') {
             if (retained.access === 'read') throw new FsError('EBADF');
-            if (!object.truncate) throw new FsError('ENOTSUP', { syscall: 'truncate' });
-            await object.truncate(decodeFileOffset(request.length), { signal });
+            if (!fs.setattr) throw new FsError('ENOTSUP', { syscall: 'truncate' });
+            await fs.setattr(object.ino, { size: decodeFileOffset(request.length) }, object.fh, { signal });
             effect({ operation: 'truncate', object: retained.identity, path: retained.path, length: request.length });
             return;
           }
           if (request.operation === 'metadata') {
-            if (!object.metadata) throw new FsError('ENOTSUP');
-            await object.metadata(decodeObjectMetadata(request.changes), { signal });
+            if (!fs.setattr) throw new FsError('ENOTSUP');
+            await fs.setattr(object.ino, decodeObjectMetadata(request.changes), object.fh, { signal });
             effect({ operation: 'metadata', object: retained.identity, path: retained.path, changes: request.changes });
             await retainOutput(object, retained.identity);
             return;
           }
           if (request.operation === 'link') {
-            if (!object.link) throw new FsError('ENOTSUP', { syscall: 'link' });
+            if (!fs.link) throw new FsError('ENOTSUP', { syscall: 'link' });
             const destination = path(request.destination);
-            await object.link(destination, { signal });
+            const parent = await resolveFuseParent(fs, destination, { signal });
+            try {
+              const linked = await fs.link(object.ino, parent.ino, parent.name, { signal, ancestors: parent.ancestors });
+              await fs.forget(linked.ino, 1);
+            } finally { await parent.forget(); }
             const linkedPath = Array.from(destination.bytes());
             namespaceChanges.push({ callbackId: request.callbackId, path: linkedPath });
             // A settled link proves which object occupies this new spelling.
@@ -1028,7 +872,7 @@ export function createJobBinding(options: JobBindingOptions) {
         reads.abort(new FsError('EBADF'));
         descriptors?.retireReads();
         await Promise.all([...pending]);
-        const cleanup = await Promise.allSettled([...handles.values()].map(({ object }) => Promise.resolve().then(() => object.close())));
+        const cleanup = await Promise.allSettled([...handles.values()].map(({ object }) => Promise.resolve().then(() => object.release())));
         cleanup.push(...await Promise.allSettled([...endpointLeases].map(lease => lease.close())));
         cleanup.push(...await Promise.allSettled([descriptors?.dispose()]));
         descriptorOwners.clear();

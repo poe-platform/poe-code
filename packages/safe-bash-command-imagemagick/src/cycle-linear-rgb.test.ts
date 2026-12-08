@@ -20,9 +20,9 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
         const stdout: Uint8Array[] = [];
         const result = mode === "sync" ? runMagickCliSync(argv, files)
             : mode === "buffered" ? await runMagickCli(argv, files)
-            : mode === "retained" ? await runMagickCli(argv, { filesystem: fs, cwd: "/" })
+            : mode === "retained" ? await runMagickCli(argv, { filesystem: fs.fuse!, cwd: "/" })
             : await createMagickCommand().execute({
-                command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs,
+                command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write(bytes) { stdout.push(bytes.slice()); } }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
             });

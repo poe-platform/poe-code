@@ -24,7 +24,7 @@ for (const mode of ["command", "buffered", "sync"] as const) {
             const result = mode === "sync" ? runConvertCliSync(argv, files)
                 : mode === "buffered" ? await runConvertCli(argv, files)
                 : await createMagickCommand().execute({ command: "magick", args: args.args, argumentValues: args,
-                    cwd: "/", env: {}, fs, signal: new AbortController().signal, stdin: (async function* () {})(),
+                    cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal, stdin: (async function* () {})(),
                     stdout: { async write() {} }, stderr: { async write() {} } });
             expect(result.exitCode).toBe(0);
             const output = mode === "command" ? await fs.readFile("/out.png") : files.get("/out.png")!;

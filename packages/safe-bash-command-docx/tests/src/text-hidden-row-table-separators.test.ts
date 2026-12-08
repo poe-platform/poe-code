@@ -30,7 +30,7 @@ it(`${route} omits hidden native ${revision} table rows from logical text; ${car
   if (route === "sdk") expect((await api.extractDocumentText(input, textContext, { view })).text).toBe("Outside retained");
   else {
     const fs = new MemoryFileSystem(); await fs.writeFile("/input", input);
-    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     try {
       const result = await shell.exec(`docx text /input --view ${view} --json`);
       expect(result.exitCode, result.stdout + result.stderr).toBe(0);

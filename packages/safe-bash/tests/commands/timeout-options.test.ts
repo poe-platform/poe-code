@@ -9,7 +9,7 @@ import { captureContext, ManualScheduler } from "./timeout-author-20260828/fixtu
 test("timeout foreground options preserve file bytes and child status through Shell", async () => {
   const fs = createMemoryFileSystem();
   await fs.writeFile("/Changed input.txt", new TextEncoder().encode("Changed12\r\n"));
-  const shell = new Shell({ fs });
+  const shell = new Shell({ fs: fs.fuse! });
   await shell.use(agentCommands());
   try {
     for (const option of ["-f", "--foreground", "-f --preserve-status -sTERM", "-p", "-f -p -sTERM"]) {
@@ -72,7 +72,7 @@ test("timeout foreground selection reaches the explicit kill-after host policy",
 });
 
 test("timeout accepts preserve-status and named, numeric, attached signal options through Shell", async () => {
-  const shell = new Shell({ fs: createMemoryFileSystem() });
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! });
   await shell.use(agentCommands());
   try {
     for (const option of ["--preserve-status", "-s TERM", "--signal=SIGTERM", "--signal 15", "-sINT", "--preserve-status -sTERM"]) {
@@ -89,7 +89,7 @@ test("timeout accepts zero and SIG-prefixed numeric aliases through Shell", asyn
   const fs = createMemoryFileSystem();
   const bytes = Uint8Array.of(83, 252, 0, 13, 10);
   await fs.writeFile("/Changed signal.bin", bytes);
-  const shell = new Shell({ fs });
+  const shell = new Shell({ fs: fs.fuse! });
   await shell.use(agentCommands());
   try {
     for (const signal of ["SIG0", "sig0", "EXIT", "exit", "SIGEXIT", "sigexit", "SIG15", "sig15", "SIG9", "SIG34", "SIG64", "0", "15", "9", "34", "64", "TERM"]) {
@@ -177,7 +177,7 @@ test("portable timeout options preserve byte streams and cancellation status thr
         return { exitCode: 0 };
       },
     }]);
-    const shell = new PortableShell({ fs: createMemoryFileSystem(), commands });
+    const shell = new PortableShell({ fs: (createMemoryFileSystem()).fuse!, commands });
     try {
       const result = await shell.exec(`timeout ${option} 1 child --signal 'literal argument'`, {
         stdout: { async write(chunk) { chunks.push(Uint8Array.from(chunk)); } },

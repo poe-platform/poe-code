@@ -32,7 +32,7 @@ it.each([
   const options = [...geometry, ...tile];
   const args = [...options, ...Array<string>(count).fill("input.png"), "png:-"];
   const result = mode === "sync" ? runMontageCliSync(args, files)
-    : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+    : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
   expect(result).toMatchObject({ exitCode: 0, stderr: "" });
   const actual = decodeImage(result.stdoutBytes!);
   const cellWidth = geometry.length ? 2 : 128, cellHeight = geometry.length ? 2 : 126;

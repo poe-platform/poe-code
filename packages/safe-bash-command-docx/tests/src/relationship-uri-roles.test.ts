@@ -1,3 +1,4 @@
+import { streamingFixture } from "../fixtures/streaming-filesystem.js";
 import { Volume } from "memfs";
 import { expect, it } from "vitest";
 import { Document, StylePartView, DocumentXmlEditor, applyStyleModelBatch, createDocxInspectionCommandEngine, inspectDocument, readArchive, replaceDocumentXmlPart, writeArchive } from "../../src/sdk.js";
@@ -21,7 +22,7 @@ async function fixture(strict: boolean, kind: string, variant: "none" | "native"
 }
 async function command(input: Uint8Array, args: string[], replacement?: Uint8Array) {
   const volume = Volume.fromJSON({ "/input": Buffer.from(input), "/replacement": Buffer.from(replacement ?? []), "/out": "", "/err": "" });
-  const result = await createDocxInspectionCommandEngine({ limits: textContext.limits }).execute({ args: args.map(encode), cwd: "/", signal: textContext.signal, filesystem: { async readFile(path) { return new Uint8Array(volume.readFileSync(path) as Buffer); }, readStream(path) { return { async *[Symbol.asyncIterator]() { yield new Uint8Array(volume.readFileSync(path) as Buffer); } }; } }, stdin: { async *[Symbol.asyncIterator]() {} }, stdout: { async write(bytes) { volume.appendFileSync("/out", bytes); } }, stderr: { async write(bytes) { volume.appendFileSync("/err", bytes); } } });
+  const result = await createDocxInspectionCommandEngine({ limits: textContext.limits }).execute({ args: args.map(encode), cwd: "/", signal: textContext.signal, filesystem: streamingFixture({ async readFile(path) { return new Uint8Array(volume.readFileSync(path) as Buffer); }, readStream(path) { return { async *[Symbol.asyncIterator]() { yield new Uint8Array(volume.readFileSync(path) as Buffer); } }; } }), stdin: { async *[Symbol.asyncIterator]() {} }, stdout: { async write(bytes) { volume.appendFileSync("/out", bytes); } }, stderr: { async write(bytes) { volume.appendFileSync("/err", bytes); } } });
   expect(result.exitCode, volume.readFileSync("/out", "utf8") + "\n" + volume.readFileSync("/err", "utf8")).toBe(0);
   expect(volume.readFileSync("/input")).toEqual(Buffer.from(input));
   return new Uint8Array(volume.readFileSync("/out") as Buffer);

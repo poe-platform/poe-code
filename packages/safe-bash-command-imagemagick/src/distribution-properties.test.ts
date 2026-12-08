@@ -15,7 +15,7 @@ for (const retained of [false, true]) for (const depth of [8, 16]) {
       const bytes = encodeImage({ width: samples.length / 4, height: 1, data: Uint8Array.from(samples), ...(depth === 16 ? { data16: Uint16Array.from(samples, value => 30000 + value * 2) } : {}), format: "png", density: 72, space: "srgb", channels: 3, hasAlpha: false, depth: depth === 16 ? "ushort" : "uchar" }, { format: "png" }).data;
       const fs = new MemoryFileSystem();
       await fs.writeFile("/input.png", bytes);
-      const input = retained ? { filesystem: fs, cwd: "/" } : new Map([["/input.png", bytes]]);
+      const input = retained ? { filesystem: fs.fuse!, cwd: "/" } : new Map([["/input.png", bytes]]);
       expect(await runMagickCli(["identify", "-format", "%[skewness]|%[kurtosis]|%[fx:skewness]|%[fx:kurtosis]|%[fx:skewness.r]|%[fx:kurtosis.r]", "/input.png"], input))
         .toEqual({ exitCode: 0, stdout: `${test.expected}|${test.expected}|${test.red}`, stderr: "" });
       for (const selection of [[], ["-channel", "R"], ["-channel", "R", "+channel"]]) {
@@ -30,7 +30,7 @@ it("averages alpha moments with RGB and honors alpha selection", async () => {
   const bytes = encodeImage({ width: 2, height: 1, data: Uint8Array.from([255, 0, 0, 0, 255, 0, 0, 255]), format: "png", density: 72, space: "srgb", channels: 4, hasAlpha: true, depth: "uchar" }, { format: "png" }).data;
   const fs = new MemoryFileSystem();
   await fs.writeFile("/input.png", bytes);
-  for (const input of [new Map([["/input.png", bytes]]), { filesystem: fs, cwd: "/" }]) {
+  for (const input of [new Map([["/input.png", bytes]]), { filesystem: fs.fuse!, cwd: "/" }]) {
     expect(await runMagickCli(["identify", "-format", "%[fx:kurtosis]|%[fx:kurtosis.a]|%[fx:kurtosis.g]|%[fx:skewness.a]", "/input.png"], input))
       .toEqual({ exitCode: 0, stdout: "-0.6875|-2.75|0|0", stderr: "" });
     for (const selection of [[], ["-channel", "A"]]) {

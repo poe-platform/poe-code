@@ -1,3 +1,4 @@
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { chunks, run } from '../tests/helpers.js';
@@ -56,11 +57,11 @@ test('nonraw decoders validate filter syntax without requiring an encoding chain
 });
 test('raw named output needs a suffix and supports a retained-file round trip', async () => {
   const fs = (await run('xz', ['--help'])).fs;
-  await fs.writeFile('/data', plain);
-  assert.equal((await run('xz', ['--format=raw', '/data'], chunks(), { fs })).exitCode, 1);
-  const encoded = await run('xz', ['--format=raw', '-S.raw', '/data'], chunks(), { fs });
+  await writeFuseFile(fs, '/data', plain);
+  assert.equal((await run('xz', ['--format=raw', '/data'], chunks(), { fs: fs })).exitCode, 1);
+  const encoded = await run('xz', ['--format=raw', '-S.raw', '/data'], chunks(), { fs: fs });
   assert.equal(encoded.exitCode, 0, encoded.stderr);
-  const decoded = await run('unxz', ['--format=raw', '--suffix=.raw', '/data.raw'], chunks(), { fs });
+  const decoded = await run('unxz', ['--format=raw', '--suffix=.raw', '/data.raw'], chunks(), { fs: fs });
   assert.equal(decoded.exitCode, 0, decoded.stderr);
-  assert.deepEqual(Buffer.from(await fs.readFile('/data')), plain);
+  assert.deepEqual(Buffer.from(await readFuseFile(fs, '/data')), plain);
 });

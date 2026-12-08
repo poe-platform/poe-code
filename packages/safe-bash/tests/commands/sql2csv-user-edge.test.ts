@@ -22,7 +22,7 @@ function fixture(result: (effects: string[]) => DatabaseResult) {
       };
     }
   };
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(csvkitCommands({
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands({
     codecs: [utf8Codec], databases: [provider],
     locale: { profile: "C", timezone: "UTC", formatNumber: () => { assert.fail("unexpected locale formatting"); } },
     clock: { now: () => 0 },

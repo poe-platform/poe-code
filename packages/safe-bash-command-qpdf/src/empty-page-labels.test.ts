@@ -19,7 +19,7 @@ for (const spec of ["1:", "1:/1/Prefix"]) {
         const carrier = createCommandArguments(args);
         const result = await createQpdfCommand().execute({
           command: "qpdf", args: carrier.args, argumentValues: carrier, cwd: "/",
-          env: { TMPDIR: "/scratch" }, fs, signal: new AbortController().signal,
+          env: { TMPDIR: "/scratch" }, fs: fs.fuse!, signal: new AbortController().signal,
           stdin: (async function* () {})(),
           stdout: { async write() {} }, stderr: { async write() {} },
         });

@@ -10,7 +10,7 @@ for (const runtime of ["TypeScript", "Rust"]) {
   test(`${runtime} rejects a missing worksheet relationship before export`, {skip: !WebAssembly.Suspending}, async () => {
     const {Shell, createMemoryFileSystem, agentCommands} = await import("@poe-platform/safe-bash");
     const memory = runtime === "TypeScript" ? createMemoryFileSystem() : undefined;
-    const shell = memory ? new Shell({fs: memory}).use(agentCommands()) : new RustWasmBash({cwd: "/", forceNative: true});
+    const shell = memory ? new Shell({fs: memory.fuse}).use(agentCommands()) : new RustWasmBash({cwd: "/", forceNative: true});
     const fs = memory ?? shell.fs;
     try {
       await fs.writeFile("/input.xlsx", readFileSync(new URL("../tests/fixtures/missing-sheet-relationship.xlsx", import.meta.url)));
@@ -27,7 +27,7 @@ for (const runtime of ["TypeScript", "Rust"]) {
     test(`${runtime} XLSX ${fixture} preserves XML text in ssconvert and Pandoc`, {skip: !WebAssembly.Suspending}, async () => {
       const {Shell, createMemoryFileSystem, agentCommands} = await import("@poe-platform/safe-bash");
       const memory = runtime === "TypeScript" ? createMemoryFileSystem() : undefined;
-      const shell = memory ? new Shell({fs: memory}).use(agentCommands()) : new RustWasmBash({cwd: "/", forceNative: true});
+      const shell = memory ? new Shell({fs: memory.fuse}).use(agentCommands()) : new RustWasmBash({cwd: "/", forceNative: true});
       const fs = memory ?? shell.fs;
       try {
         await fs.writeFile("/input.xlsx", readFileSync(new URL(`../tests/fixtures/${fixture}.xlsx`, import.meta.url)));

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { gzipSync } from "node:zlib";
 import { createMemoryFileSystem } from "@poe-code/safe-fs";
-import { scopeFileSystem } from "@poe-code/safe-fs/core";
+import { scopeFuseFileSystem } from "@poe-code/safe-fs/core";
 import { FsError } from "safe-bash-contracts";
 import { run } from "./test-helpers.js";
 
@@ -17,7 +17,7 @@ for (const [command, args, source, destination, mode] of [
       const content = Buffer.from("x\n");
       await memory.writeFile(source, command === "gunzip" ? gzipSync(content) : content, { mode });
       const signal = new AbortController().signal;
-      const fs = scopeFileSystem(memory, () => {}, signal, () => {}, { creationMask });
+      const fs = scopeFuseFileSystem(memory.fuse!, () => {}, signal, { creationMask });
       const result = await run(command, args, undefined, { fs, signal });
       assert.equal(result.exitCode, 0, result.stderr);
       assert.equal(result.stderr, "");
@@ -39,7 +39,7 @@ test("gzip retains the source and existing destination when restoring permission
     assert.equal((await fs.stat(path)).mode & 0o7777, 0o600);
     throw new FsError("EPERM", { path });
   };
-  const result = await run("gzip", ["-f", "a"], undefined, { fs });
+  const result = await run("gzip", ["-f", "a"], undefined, { fs: fs.fuse! });
   assert.equal(result.exitCode, 1);
   assert.equal(Buffer.from(await fs.readFile("/a")).toString(), "x\n");
   assert.equal((await fs.stat("/a")).mode & 0o7777, 0o644);

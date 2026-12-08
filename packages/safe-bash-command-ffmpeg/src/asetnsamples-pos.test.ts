@@ -30,7 +30,7 @@ for (const graph of [false, true]) {
         args: ["-v", "error", "-i", "/in.wav",
           ...(graph ? ["-filter_complex", `[0:a]${filter}[out]`, "-map", "[out]"] : ["-af", filter]),
           "-f", "framecrc", "pipe:1"],
-        command: "ffmpeg", cwd: "/", env: {}, fs, signal: new AbortController().signal,
+        command: "ffmpeg", cwd: "/", env: {}, fs: fs.fuse!, signal: new AbortController().signal,
         stdin: (async function* () {})(),
         stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }

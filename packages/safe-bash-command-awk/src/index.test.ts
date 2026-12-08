@@ -17,7 +17,7 @@ async function run(command: CommandDefinition, args: string[], input: string | B
   let stdout = "", stderr = "";
   const result = await command.execute({
     command: command.name, args: values.args, argumentValues: values, cwd: "/", env,
-    fs: createMemoryFileSystem(), stdin: typeof input === "string" ? toByteSource(input) : input,
+    fs: createMemoryFileSystem().fuse, stdin: typeof input === "string" ? toByteSource(input) : input,
     stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
     signal: new AbortController().signal,
@@ -172,24 +172,23 @@ test("awk byte options and C locale override UTF-8 matching with cached programs
   }
 });
 
-// Exercise the memory-view reader and synchronous output used by Shell.
+// Exercise file input through the same native core supplied to commands.
 async function runMemoryAwk(args: string[], files: Record<string, string>, env: Record<string, string> = {}, fs = createMemoryFileSystem()) {
   for (const [path, contents] of Object.entries(files)) await fs.writeFile(path, new TextEncoder().encode(contents));
   const values = createCommandArguments(args);
   let stdout = "", stderr = "", reads = 0;
   const capture = (bytes: Uint8Array) => { stdout += new TextDecoder().decode(bytes); return true; };
   const result = await createAwkCommand().execute({
-    command: "awk", args: values.args, argumentValues: values, cwd: "/", env, fs,
+    command: "awk", args: values.args, argumentValues: values, cwd: "/", env, fs: { ...fs.fuse, async read(...args) { reads++; return fs.fuse.read(...args); } },
     stdin: toByteSource(""), signal: new AbortController().signal,
     stdout: {
       async write(bytes) { capture(bytes); },
       ...{ writeSync: capture, writeRangeSync(bytes: Uint8Array, length: number) { return capture(bytes.subarray(0, length)); } },
     },
     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
-    ...{ _fastMemoryBackingFs: fs, _chargeFastFsOp: () => { reads++; } },
   });
   assert.equal(result.exitCode, 0, stderr);
-  assert.ok(reads > 0, "memory-view reader exercised");
+  assert.ok(reads > 0, "native file reader exercised");
   return stdout;
 }
 

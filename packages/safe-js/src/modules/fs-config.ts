@@ -58,5 +58,7 @@ export async function resolveFsConfig(
     resolution.registry as FileSystemAdapterRegistry | undefined
   );
   const adapter = await createFileSystem(adapterConfig, { registry });
-  return { adapter, ...paths };
+  const core = adapter.fuse;
+  if (!core) throw new TypeError("Configured filesystem has no native FUSE core");
+  return { adapter: core, ...paths };
 }

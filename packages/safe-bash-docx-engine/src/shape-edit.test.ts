@@ -80,7 +80,7 @@ it.each(['-','/out'])('mixed supported and grouped all selection refuses before 
  const {groupedNativeBox}=await import('../tests/fixtures/shapes.js');
  const input=await textFixture(box()+groupedNativeBox()),volume=Volume.fromJSON({'/out':'original','/stdout':''});
  let io=0;
- const filesystem={capabilitiesFor:async()=>{io++;throw new Error('Unexpected publication I/O');}} as unknown as import('@poe-code/safe-fs/core').FileSystem;
+ const filesystem={lookup:async()=>{io++;throw new Error('Unexpected publication I/O');}} as unknown as import('@poe-code/safe-fs/core').FuseFileSystem;
  await expect(editDocumentShapes(input,{operation:'shapes.set',options:{all:true,text:'shore',output,...(output==='-'?{}:{force:true})}},{...textContext,filesystem,encoding:{order:'input',compression:'store'},stdout:{async write(bytes){volume.appendFileSync('/stdout',bytes);}}})).rejects.toMatchObject({code:'unsupported-edit'});
  expect(io).toBe(0);expect(volume.readFileSync('/out','utf8')).toBe('original');expect(volume.readFileSync('/stdout').length).toBe(0);
 });

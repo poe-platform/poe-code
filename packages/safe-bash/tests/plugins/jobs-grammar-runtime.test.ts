@@ -53,7 +53,7 @@ describe("compiled optional wait grammar", { skip: selected === undefined ? "Req
           } })) };
         } } : definition;
         const fs = createMemoryFileSystem();
-        const shell = new published.Shell({ fs, extensions: [extension], env: { LC_ALL: "C" },
+        const shell = new published.Shell({ fs: fs.fuse!, extensions: [extension], env: { LC_ALL: "C" },
           limits: { maxWallClockMs: 2000, maxOutputBytes: 65536 },
         }).use(published.agentCommands());
         context.after(() => shell.dispose());

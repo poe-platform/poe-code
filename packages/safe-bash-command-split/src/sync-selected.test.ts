@@ -29,7 +29,7 @@ test("shell capture preserves the BOM bytes in selected split chunks", async () 
   const { Shell } = await import(shellSource);
   const { standardCommands } = await import(commandsSource);
   const fs = createMemoryFileSystem();
-  const shell = new Shell({ fs, cwd: "/" }).use(standardCommands()).use(splitCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/" }).use(standardCommands()).use(splitCommands());
   try {
     for (const prefix of ["\uFEFF", ""]) {
       await fs.writeFile("/input", new TextEncoder().encode(`${prefix}ABC\nD`));

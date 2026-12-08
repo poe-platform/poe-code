@@ -13,7 +13,7 @@ for (const args of [[], ["-t"], ["-t", "-N", "first,second"], ["-J", "-N", "firs
       let writes = 0;
       const result = await createColumnCommand().execute({
         command: "column", args: values.args, argumentValues: values, cwd: "/", env: {},
-        fs: createMemoryFileSystem(), stdin: toByteSource("one two\n"),
+        fs: createMemoryFileSystem().fuse!, stdin: toByteSource("one two\n"),
         stdout: { async write() {
           writes++;
           if (fail && writes === finalWrite) throw new Error("final sink failure");

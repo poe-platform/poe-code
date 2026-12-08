@@ -8,7 +8,7 @@ This private implementation is included in Safe Bash; use its public exports.
 import { Shell, createMemoryFileSystem } from "@poe-platform/safe-bash";
 import { lineEndingCommands } from "@poe-platform/safe-bash/commands/line-endings";
 
-const shell = new Shell({ fs: createMemoryFileSystem() }).use(lineEndingCommands());
+const shell = new Shell({ fs: createMemoryFileSystem().fuse! }).use(lineEndingCommands());
 try {
   const result = await shell.exec("dos2unix | unix2dos", { stdin: "first\r\nsecond\n" });
   console.log(result.stdout); // Both lines now end in CRLF.
@@ -36,15 +36,13 @@ commands are already included by `agentCommands()`; explicit registration uses
 the same collision policy and requires `replace: true` to replace existing names.
 
 Pass `limits` to the factories or plugin to bound arguments, input, output,
-buffers, diagnostics, files, work, empty chunks, path bytes, depth and temporary
-file attempts. Explicit limits must be positive safe integers. Limits remain
+buffers, diagnostics, files, work, empty chunks, path bytes, depth. Explicit limits must be positive safe integers. Limits remain
 unbounded by default; `chunkSize` defaults to 16,384 bytes. Shell budgets continue
 to apply to file writes as well as stdout.
 
 The existing virtual byte/UTF-16 profile preserves high input bytes, BOM handling,
 metadata checks, cancellation and staged publication. File mutation requires the
-filesystem's atomic rename, exclusive creation, permissions and stable identity
-capabilities. It accesses only the supplied VFS. Unsupported flags produce a
+FUSE filesystem's anonymous staging and guarded atomic publication. It accesses only the supplied VFS. Unsupported flags produce a
 diagnostic; this profile does not claim every native dos2unix option.
 
 For unix2dos-only registration, use `unix2dosCommands` from

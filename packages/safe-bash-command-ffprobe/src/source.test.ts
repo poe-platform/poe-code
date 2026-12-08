@@ -18,20 +18,27 @@ async function run(options: { failRead?: Error; failClose?: Error; maxInputBytes
   const { bytes, size } = fixture(), base = new MemoryFileSystem(), controller = new AbortController();
   await base.writeFile("/input.wav", bytes);
   let closes = 0, reads = 0, output = "", diagnostic = "", admitted = 0;
-  const fs = new Proxy(base, { get(target, key) {
-    if (key === "readFile") return async () => { throw new Error("whole-file reads forbidden"); };
-    if (key === "openReadFile") return async () => {
+  const core = base.fuse!;
+  const fs = new Proxy(core, { get(target, key) {
+    if (key === "open") return async (...args: Parameters<typeof core.open>) => {
+      const handle = await target.open(...args);
       if (options.abortOpen) controller.abort(new Error("cancelled acquisition"));
-      return ({
-      stat: async () => { if (options.failStat) throw options.failStat; return { ...await base.stat("/input.wav"), size }; },
-      async read(offset: number, length: number) {
-        reads++; expect(length).toBeLessThanOrEqual(16); expect(offset + length).toBeLessThanOrEqual(44);
-        if (options.abortRead) controller.abort(new Error("cancelled"));
-        if (options.failRead) throw options.failRead;
-        return bytes.slice(offset, offset + length);
-      },
-      async close() { closes++; if (options.failClose) throw options.failClose; }
-    }); };
+      return handle;
+    };
+    if (key === "getattr") return async (...args: Parameters<typeof core.getattr>) => {
+      if (args[1] !== undefined && options.failStat) throw options.failStat;
+      return { ...await target.getattr(...args), size: BigInt(size) };
+    };
+    if (key === "read") return async (...args: Parameters<typeof core.read>) => {
+      const offset = Number(args[2]), length = args[3];
+      reads++; expect(length).toBeLessThanOrEqual(16); expect(offset + length).toBeLessThanOrEqual(44);
+      if (options.abortRead) controller.abort(new Error("cancelled"));
+      if (options.failRead) throw options.failRead;
+      return bytes.slice(offset, offset + length);
+    };
+    if (key === "release") return async (...args: Parameters<typeof core.release>) => {
+      closes++; await target.release(...args); if (options.failClose) throw options.failClose;
+    };
     const value = Reflect.get(target, key, target); return typeof value === "function" ? value.bind(target) : value;
   }});
   const context = {
@@ -88,7 +95,7 @@ it.each(["json", "compact", "csv", "default", "flat"])("preserves the %s schema 
   const args = ["-f", "wav", "-of", writer, "-show_streams", "-show_format", "-count_packets", "/input.wav"];
   let output = "";
   const expected = evalSyncFfprobe(bytes, args, () => bytes);
-  const result = await createFfprobeCommand().execute({ command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs,
+  const result = await createFfprobeCommand().execute({ command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs:fs.fuse!,
     signal: new AbortController().signal, stdin: { async *[Symbol.asyncIterator]() {} },
     stdout: { async write(chunk) { output += new TextDecoder().decode(chunk); } }, stderr: { async write() { throw new Error("unexpected diagnostic"); } }
   });

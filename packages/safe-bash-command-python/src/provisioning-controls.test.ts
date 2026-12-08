@@ -9,7 +9,7 @@ test('cache bypass neither reads nor replaces artifacts and still publishes envi
  const environment=createPythonPackageEnvironment({cache:{async get(key){events.push('get');return cached.get(key);},async set(key,bytes){events.push('set');cached.set(key,bytes);}},authorize:()=>true,transport:async()=>{
   requests++;return {status:200,statusText:'OK',headers:[],body:(async function*(){yield new Uint8Array([requests]);})(),async dispose(){}};
  }});
- const context={fs:new MemoryFileSystem(),cwd:'/',signal:new AbortController().signal};
+ const context={fs:new MemoryFileSystem().fuse!,cwd:'/',signal:new AbortController().signal};
  const url='https://packages.example/fixture.whl';
  try {
   const first=await environment.prepare(context);
@@ -35,7 +35,7 @@ test('cache bypass preserves authorization and integrity checks and allows expli
  const environment=createPythonPackageEnvironment({pre:true,noCache:true,authorize:()=>allowed,transport:async()=>{
   requests++;return {status:200,statusText:'OK',headers:[],body:(async function*(){yield new Uint8Array([1]);})(),async dispose(){}};
  }});
- const context={fs:new MemoryFileSystem(),cwd:'/',signal:new AbortController().signal};
+ const context={fs:new MemoryFileSystem().fuse!,cwd:'/',signal:new AbortController().signal};
  try {
   const first=await environment.prepare(context);assert.equal(first.pre,true);
   await assert.rejects(environment.dispatch('package-open',[first.session,'https://packages.example/wheel'],context),/authorization denied/);
@@ -56,7 +56,7 @@ test('online index metadata refreshes while wheels remain cached and offline met
  const environment=createPythonPackageEnvironment({authorize:()=>true,transport:async({url})=>{
   requests.push(url);return {status:200,statusText:'OK',headers:[],body:(async function*(){yield new Uint8Array([revision]);})(),async dispose(){}};
  }});
- const context={fs:new MemoryFileSystem(),cwd:'/',signal:new AbortController().signal};
+ const context={fs:new MemoryFileSystem().fuse!,cwd:'/',signal:new AbortController().signal};
  const index='https://packages.example/simple/fixture/',wheel='https://packages.example/fixture.whl';
  async function read(session:string,url:string,metadata=false){
   const artifact=await environment.dispatch('package-open',[session,url,undefined,...metadata?['metadata']:[]],context) as {key:string};
@@ -78,7 +78,7 @@ test('online index metadata refreshes while wheels remain cached and offline met
 
 test('replacement controls preserve SDK defaults and explicit per-invocation overrides',async()=>{
  const environment=createPythonPackageEnvironment({upgrade:true,forceReinstall:true,noDeps:true});
- const context={fs:new MemoryFileSystem(),cwd:'/',signal:new AbortController().signal};
+ const context={fs:new MemoryFileSystem().fuse!,cwd:'/',signal:new AbortController().signal};
  try {
   const defaults=await environment.prepare(context);
   assert.equal(defaults.noDeps,true);assert.equal(defaults.upgrade,true);assert.equal(defaults.forceReinstall,true);environment.finish(defaults);
@@ -89,7 +89,7 @@ test('replacement controls preserve SDK defaults and explicit per-invocation ove
 
 test('package indexes preserve SDK defaults and explicit invocation overrides',async()=>{
  const environment=createPythonPackageEnvironment({indexUrl:'https://default/simple',extraIndexUrls:['https://extra/simple'],noIndex:true});
- const context={fs:new MemoryFileSystem(),cwd:'/',signal:new AbortController().signal};
+ const context={fs:new MemoryFileSystem().fuse!,cwd:'/',signal:new AbortController().signal};
  try{
   const defaults=await environment.prepare(context);
   assert.deepEqual(defaults.indexUrls,[]);await environment.finish(defaults);

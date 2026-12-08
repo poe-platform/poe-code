@@ -44,7 +44,7 @@ for (const [env, utf8] of [
       let stdout = "", stderr = "";
       const result = await createTsortCommand().execute({
         command: "tsort", args: values.args, argumentValues: values, cwd: "/", env,
-        fs: createMemoryFileSystem(), stdin: toByteSource(""),
+        fs: createMemoryFileSystem().fuse!, stdin: toByteSource(""),
         stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
         signal: new AbortController().signal,

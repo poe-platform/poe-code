@@ -8,12 +8,12 @@ for (const mode of ["sync", "buffered", "retained", "command"] as const) {
         const files = new Map<string, Uint8Array>(), fs = new MemoryFileSystem();
         let stdout = "", stderr = "";
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
         }) : mode === "sync" ? runConvertCliSync(args, files)
-            : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+            : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
         expect(result.exitCode, "stderr" in result ? String(result.stderr) : stderr).toBe(0);
         expect("stderr" in result ? result.stderr : stderr).toBe("");
         return args.at(-1) === "info:" ? "stdout" in result ? result.stdout : stdout

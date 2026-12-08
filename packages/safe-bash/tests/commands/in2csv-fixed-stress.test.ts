@@ -17,7 +17,7 @@ test("in2csv fixed stress preserves borrowed CRLF when negative slices reach ter
   const fs = new MemoryFileSystem();
   const schema = new TextEncoder().encode("column,start,length\ntail,-2,1\n");
   await fs.writeFile("/schema.csv", schema);
-  const shell = new Shell({ fs }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands(options));
   try {
     const result = await shell.exec("in2csv -f fixed -s /schema.csv", { stdin: "ab\r\ncd\r\n" });
     assert.deepEqual({ stdout: result.stdout, stderr: result.stderr, status: result.exitCode },
@@ -31,7 +31,7 @@ test("in2csv fixed stress keeps codepoint slices overlapping fields and first-ro
   const fs = new MemoryFileSystem();
   const schema = new TextEncoder().encode("length,extra,column,start\n2,ignored,head,0\n1,ignored,astral,1\n2,ignored,overlap,1\n0,ignored,zero,0\n-1,ignored,negative,3\n900719925474099300,ignored,all,-900719925474099300\n");
   await fs.writeFile("/schema.csv", schema);
-  const shell = new Shell({ fs }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands(options));
   try {
     for (const zero of ["", " --zero"]) {
       const result = await shell.exec("in2csv -f fixed -s /schema.csv" + zero, { stdin: "é😀xy\nq\n" });
@@ -49,7 +49,7 @@ test("in2csv fixed stress borrowed bare CR remains data and named iteration remo
   const data = new TextEncoder().encode("x\0y\r\nz\n");
   await fs.writeFile("/schema.csv", schema);
   await fs.writeFile("/data.fixed", data);
-  const shell = new Shell({ fs }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands(options));
   try {
     for (const [command, stdin, stdout] of [
       ["in2csv -f fixed -s /schema.csv", "x\ry\r\nz\n", 'a\n"x\ny"\nz\n'],
@@ -69,7 +69,7 @@ test("in2csv fixed stress first start one offsets later zero and negative starts
   const fs = new MemoryFileSystem();
   const schema = new TextEncoder().encode("column,start,length\nhead,1,2\nlaterZero,0,1\nlaterNegative,-2,1\n");
   await fs.writeFile("/schema.csv", schema);
-  const shell = new Shell({ fs }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands(options));
   try {
     for (const zero of ["", " --zero"]) {
       const result = await shell.exec("in2csv -s /schema.csv" + zero, { stdin: "abcd\n" });

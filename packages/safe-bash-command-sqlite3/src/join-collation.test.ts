@@ -50,7 +50,7 @@ for (const join of ["JOIN b ON a.v=b.v", "JOIN b USING(v)", "NATURAL JOIN b"]) {
         SELECT a.v AS a,b.v AS b FROM a ${join};
       `]).args,
       stdin: stdin.readable, stdout: stdout.writable, stderr: stderr.writable,
-      fs: createMemoryFileSystem(), cwd: "/", env: {}, signal: new AbortController().signal
+      fs: createMemoryFileSystem().fuse!, cwd: "/", env: {}, signal: new AbortController().signal
     });
     await stdout.close();
     await stderr.close();

@@ -43,13 +43,13 @@ for (const mode of ["sync", "buffered", "retained", "compare", "magick"] as cons
       const argumentValues = createCommandArguments([...(mode === "magick" ? ["compare"] : []), ...args]);
       let stdout = "", stderr = "";
       result = { ...await command.execute({ command: command.name, args: argumentValues.args, argumentValues,
-        cwd: "/", env: {}, fs: filesystem, signal: new AbortController().signal,
+        cwd: "/", env: {}, fs: filesystem.fuse!, signal: new AbortController().signal,
         stdin: (async function* () {})(),
         stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
       }), stdout, stderr };
     } else result = mode === "sync" ? runCompareCliSync(args, files)
-      : await runCompareCli(args, mode === "buffered" ? files : { filesystem, cwd: "/" });
+      : await runCompareCli(args, mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
     const output = mode === "sync" || mode === "buffered" ? files.get(`diff.${format}`)! : await filesystem.readFile(`/diff.${format}`);
     return { result: { ...result, stderr: result.stderr.trim() }, output };
   }
@@ -112,5 +112,5 @@ it("rejects a missing interlace argument before reading or writing images", asyn
   const args = ["a.ppm", "b.ppm", "-interlace"];
   const expected = { exitCode: 2, stdout: "", stderr: "compare: missing an argument for option '-interlace'\n" };
   expect(runCompareCliSync(args, new Map())).toEqual(expected);
-  expect(await runCompareCli(args, { filesystem: new MemoryFileSystem(), cwd: "/" })).toEqual(expected);
+  expect(await runCompareCli(args, { filesystem: (new MemoryFileSystem()).fuse!, cwd: "/" })).toEqual(expected);
 });

@@ -34,7 +34,7 @@ for (const retained of [false, true]) {
       if (retained) {
         const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/in.pdf", input); await fs.writeFile("/data.fdf", data);
         const carrier = createCommandArguments(args); let stderr = "";
-        const result = await createPdftkCommand().execute({ command: "pdftk", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs,
+        const result = await createPdftkCommand().execute({ command: "pdftk", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs.fuse!,
           signal: new AbortController().signal, stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
         expect(result.exitCode, stderr).toBe(0);
         output = await fs.readFile("/out.pdf"); expect(await fs.readdir("/scratch")).toEqual([]);

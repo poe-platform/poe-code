@@ -14,7 +14,7 @@ test('named source requirements retain pinned pip names, extras, URLs and marker
    pythonBuildBackendProgram=start.invocation.args[1]!;
    const send=(value:any)=>start.host!.request({version:1,operation:'call',capability:'python_build',value});
    await send({op:'text',text:'null'});await send({op:'done'});return 0;
-  }})})({hook:'read_source_requirement',source:'fixture'}, {fs:new MemoryFileSystem(),cwd:'/',env:{},signal:new AbortController().signal,maxBytes:4096,stdout:{async write(){}},stderr:{async write(){}}});
+  }})})({hook:'read_source_requirement',source:'fixture'}, {fs:new MemoryFileSystem().fuse!,cwd:'/',env:{},signal:new AbortController().signal,maxBytes:4096,stdout:{async write(){}},stderr:{async write(){}}});
  }finally{await environment.dispose();}
  const result=spawnSync(python,['-B','-c',String.raw`
 import json,sys,types

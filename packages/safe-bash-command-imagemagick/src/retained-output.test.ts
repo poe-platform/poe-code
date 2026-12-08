@@ -22,7 +22,7 @@ it.each(pipelines.map(args => ({ args })))("retains output $args", async ({ args
     }
     expect((await runConvertCli(["-size", "7x5", "xc:red", "xc:blue", "animated.gif"], files)).exitCode).toBe(0);
     for (const [path, bytes] of files) await fs.writeFile("/" + path, bytes);
-    const filesystem = new Proxy(fs, { get(target, key) {
+    const filesystem = new Proxy(fs.fuse!, { get(target, key) {
         if (key === "readFile" || key === "writeFile") return () => { throw new Error("whole-file output I/O forbidden"); };
         const value = Reflect.get(target, key, target);
         return typeof value === "function" ? value.bind(target) : value;
@@ -43,7 +43,7 @@ it.each([false, true])("streams animated output with backpressure and cancellati
     const pixels = Uint8Array.from({ length: 1003 * 97 * 4 }, (_, index) => index * 37 % 256);
     const bytes = await sharp(pixels, { raw: { width: 1003, height: 97, channels: 4 } }).png().toBuffer();
     await fs.writeFile("/input", bytes);
-    const filesystem = new Proxy(fs, { get(target, key) {
+    const filesystem = new Proxy(fs.fuse!, { get(target, key) {
         if (key === "readFile" || key === "writeFile") return () => { throw new Error("whole-file animated I/O forbidden"); };
         const value = Reflect.get(target, key, target);
         return typeof value === "function" ? value.bind(target) : value;

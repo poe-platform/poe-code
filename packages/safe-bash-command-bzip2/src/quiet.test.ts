@@ -25,12 +25,12 @@ for (const flags of [['-q'], ['--quiet'], ['-qq'], ['--quiet', '--quiet']]) {
     corrupt[10] = corrupt[10]! ^ 1;
     const fs = createMemoryFileSystem();
     await fs.writeFile('/bad.bz2', corrupt);
-    const checked = await run('bzip2', ['-t', ...flags, 'bad.bz2'], chunks(), { fs });
+    const checked = await run('bzip2', ['-t', ...flags, 'bad.bz2'], chunks(), { fs: fs.fuse! });
     assert.equal(checked.exitCode, 2);
     assert.equal(checked.stderr, 'bzip2: bad.bz2: data integrity (CRC) error\n');
     assert.equal(checked.stdout.length, 0);
     assert.deepEqual(Buffer.from(await fs.readFile('/bad.bz2')), corrupt);
-    const missing = await run('bzip2', ['-dc', ...flags, 'absent'], chunks(), { fs });
+    const missing = await run('bzip2', ['-dc', ...flags, 'absent'], chunks(), { fs: fs.fuse! });
     assert.equal(missing.exitCode, 1);
     assert.equal(missing.stderr, 'bzip2: absent: ENOENT: no such file or directory\n');
     assert.equal(missing.stdout.length, 0);

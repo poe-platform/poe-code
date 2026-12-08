@@ -17,7 +17,7 @@ for (const input of [
   '<r>' + '<x>'.repeat(150) + 'text' + '</x>'.repeat(150) + '</r>',
 ]) test(`stored XML JSON conversion preserves ${input.slice(0, 70)}`, async () => {
   const signal = new AbortController().signal, budget = new XmlBudget(resolveXmlQueryLimits(), signal, async () => {});
-  const document = await StoredXmlDocument.parse([input], { fs: createMemoryFileSystem(), cwd: "/", env: {}, signal }, budget, 1);
+  const document = await StoredXmlDocument.parse([input], { fs: createMemoryFileSystem().fuse!, cwd: "/", env: {}, signal }, budget, 1);
   try {
     let actual = "";
     for await (const bytes of storedXmlToJson(document, budget)) { assert.ok(bytes.length <= 16384); await Promise.resolve(); actual += new TextDecoder().decode(bytes); }
@@ -27,23 +27,31 @@ for (const input of [
 
 for (const cancel of [false, true]) test(`XML JSON grouping spills beyond its bounded index cache (cancel=${cancel})`, async () => {
   const fs = createMemoryFileSystem(), controller = new AbortController(), failure = new Error("consumer stopped");
+  const core = fs.fuse!;
   let writes = 0, active = 0, closed = 0, opened = 0;
-  const injected = new Proxy(fs, { get(target, key) {
-    if (key === "open") return async (...args: Parameters<typeof fs.open>) => {
-      const handle = await fs.open(...args); opened++;
-      return new Proxy(handle, { get(descriptor, member) {
-        if (member === "write") return async (...args: Parameters<typeof handle.write>) => {
-          assert.ok(args[0].length <= 16384); assert.equal(++active, 1);
-          try { await Promise.resolve(); writes++; return await handle.write(...args); } finally { active--; }
-        };
-        if (member === "close") return async () => { closed++; await handle.close(); };
-        const value = Reflect.get(descriptor, member, descriptor);
-        return typeof value === "function" ? value.bind(descriptor) : value;
-      } });
-    };
-    const value = Reflect.get(target, key, target);
-    return typeof value === "function" ? value.bind(target) : value;
-  } });
+  const injected = {
+    ...core,
+    async createAnonymous(...args: Parameters<NonNullable<typeof core.createAnonymous>>) {
+      const created = await core.createAnonymous!(...args);
+      opened++;
+      return created;
+    },
+    async write(...args: Parameters<NonNullable<typeof core.write>>) {
+      assert.ok(args[3].length <= 16384);
+      assert.equal(++active, 1);
+      try {
+        await Promise.resolve();
+        writes++;
+        return await core.write!(...args);
+      } finally {
+        active--;
+      }
+    },
+    async release(...args: Parameters<typeof core.release>) {
+      closed++;
+      await core.release(...args);
+    }
+  };
   const budget = new XmlBudget(resolveXmlQueryLimits(), controller.signal, async () => {});
   const document = await StoredXmlDocument.parse((function* () {
     yield '<r>';

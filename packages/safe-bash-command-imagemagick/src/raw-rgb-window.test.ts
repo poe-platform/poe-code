@@ -33,7 +33,7 @@ for (const mode of ["file", "stream", "sync"] as const) {
             await fs.writeFile("/raw.bin", bytes);
             const args = createCommandArguments(argv);
             const result = await createMagickCommand().execute({
-                command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs,
+                command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
                 signal: new AbortController().signal,
                 stdin: (async function* () { for (const byte of bytes) yield Uint8Array.of(byte); })(),
                 stdout: { async write(bytes) { stdout += Buffer.from(bytes).toString("hex"); } },

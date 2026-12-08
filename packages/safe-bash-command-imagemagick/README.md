@@ -57,7 +57,7 @@ import { Shell, createMemoryFileSystem } from "@poe-platform/safe-bash";
 import { imagemagickCommands } from "@poe-platform/safe-bash/commands/imagemagick";
 
 const fs = createMemoryFileSystem();
-const shell = new Shell({ fs }).use(imagemagickCommands());
+const shell = new Shell({ fs: fs.fuse! }).use(imagemagickCommands());
 
 await shell.exec("magick -size 120x80 xc:#3b82f6 -resize 50% /banner.png");
 const info = await shell.exec("magick identify -format '%m %wx%h' /banner.png");

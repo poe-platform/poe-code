@@ -16,7 +16,7 @@ const options: CsvkitCommandsOptions = {
 };
 
 test("csvkit user edge: explicit quote overrides inferred apostrophe with delimiter and tabs", async () => {
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands(options));
   try {
     for (const [argv, stdin] of [
       ["-d ';'", "a;b\n'x';'y'\n"],
@@ -36,7 +36,7 @@ test("csvkit user edge: explicit quote overrides inferred apostrophe with delimi
 });
 
 test("csvkit user edge: ambiguous delimiter and quoted physical multiline keep exact cells", async () => {
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands(options));
   try {
     for (const [stdin, stdout] of [
       ["a,b;c;d\nx,y;z;w\n", '{"a": "x", "b;c;d": "y;z;w"}\n'],
@@ -51,7 +51,7 @@ test("csvkit user edge: ambiguous delimiter and quoted physical multiline keep e
 });
 
 test("csvkit user edge: raw executables reject sniff argv before acquiring input", async () => {
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands(options));
   try {
     for (const command of ["csvclean", "csvcut", "csvformat", "csvgrep", "csvstack"]) {
       const frozen = parserReference.find(item => item.command === command && item.status === 2);
@@ -70,7 +70,7 @@ test("csvkit user edge: character sampling differs from frozen byte peek without
   const fs = new MemoryFileSystem();
   const bytes = new TextEncoder().encode("é;é\nx;y\n");
   await fs.writeFile("/input.csv", bytes);
-  const shell = new Shell({ fs }).use(csvkitCommands({ ...options, sniffing: {
+  const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands({ ...options, sniffing: {
     suppressWarnings: true, stream: { ...defaultSniffStreamProfile, name: "user-edge-six-byte-peek", peekBytes: 6 }
   }, columnWarnings: { utilsPath: expectationReference.warningPath } }));
   try {
@@ -96,7 +96,7 @@ test("csvkit user edge: character sampling differs from frozen byte peek without
 });
 
 test("csvkit user edge: producer buffer reuse cannot corrupt retained sniff prefix", async () => {
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands(options));
   try {
     const bytes = new TextEncoder().encode("a;b\n😀;é\nx;y\n");
     for (const limit of [1024, -1]) {
@@ -119,7 +119,7 @@ test("csvkit user edge: producer buffer reuse cannot corrupt retained sniff pref
 test("csvkit user edge: failed sniff warnings reset per invocation and suppression wins", async () => {
   const warning = { path: "/reference/agate/csv_py3.py", line: 84, source: "warnings.warn(message, RuntimeWarning)" };
   for (const suppressWarnings of [false, true]) {
-    const shell = new Shell({ fs: new MemoryFileSystem() }).use(csvkitCommands({
+    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands({
       ...options, sniffing: { warning, suppressWarnings }
     }));
     try {
@@ -139,7 +139,7 @@ test("csvkit user edge: failed sniff warnings reset per invocation and suppressi
 });
 
 test("csvkit user edge: bounded full sniff closes producer and reports refusal", async () => {
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(csvkitCommands({
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands({
     ...options, sniffing: { suppressWarnings: true, maxSampleCharacters: 4 }
   }));
   try {

@@ -28,7 +28,7 @@ for (const { label, item } of observations) {
     const fs = new MemoryFileSystem();
     const bytes = new TextEncoder().encode(item.stdin);
     await fs.writeFile('/input.json', bytes);
-    const shell = new Shell({ fs }).use(csvkitCommands(options));
+    const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands(options));
     const expected = { stdout: item.stdout, stderr: item.stderr, status: item.status };
     try {
       const command = ['in2csv', ...item.argv.map(quote)].join(' ');
@@ -56,7 +56,7 @@ test('in2csv JSON original empty-object rows retain the injected Agate Table war
   const fs = new MemoryFileSystem();
   const bytes = new TextEncoder().encode(item.stdin);
   await fs.writeFile('/empty.json', bytes);
-  const shell = new Shell({ fs }).use(csvkitCommands({ ...options, columnWarnings: { utilsPath } }));
+  const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands({ ...options, columnWarnings: { utilsPath } }));
   try {
     const command = ['in2csv', ...item.argv.map(quote)].join(' ');
     for (const named of [false, true]) {
@@ -78,7 +78,7 @@ for (const [separator, diagnostic] of [
   const fs = new MemoryFileSystem();
   const input = '{"a":"first"}' + separator + separator + '{"a":"last"}';
   await fs.writeFile('/input.ndjson', new TextEncoder().encode(input));
-  const shell = new Shell({ fs }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands(options));
   try {
     const result = await shell.exec('in2csv -f ndjson', { stdin: input });
     assert.deepEqual({ stdout: result.stdout, stderr: result.stderr, status: result.exitCode }, {
@@ -93,7 +93,7 @@ for (const [separator, diagnostic] of [
 });
 
 test('in2csv JSON BOM rejection retains the CPython JSON decoder diagnostic', async () => {
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands(options));
   try {
     for (const format of ['json', 'ndjson']) {
       const result = await shell.exec(`in2csv -f ${format} -e utf-8`, { stdin: '\uFEFF[{"a":"value"}]' });

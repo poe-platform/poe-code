@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { MemoryFileSystem } from "../../src/fs/memory/index.js";
-import { CommandRegistry, FsError, type FileSystem, type InvocationCleanup } from "../../src/contracts/index.js";
+import { CommandRegistry, FsError, type InvocationCleanup } from "../../src/contracts/index.js";
+import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
 import { openFileOutput } from "../../src/contracts/filesystem-output.js";
 import { Shell } from "../../src/shell/index.js";
 
@@ -294,7 +295,7 @@ for (const flag of [">", ">>"]) test(`actual Shell ${flag} descriptor pins its r
     assert.deepEqual(await fs.readFile("/old"), flag === ">" ? Uint8Array.of(97, 0, 0, 100, 101) : encode("sde"));
     return { exitCode: 0 };
   } }]);
-  const shell = new Shell({ fs, commands });
+  const shell = new Shell({ fs: fs.fuse!, commands });
   try {
     const result = await shell.exec(`interleave ${flag} /out`);
     assert.equal(result.exitCode, 0, result.stderr);
@@ -306,7 +307,7 @@ test("actual Shell descriptor duplicates share offsets while nested opens retain
   const fs = new MemoryFileSystem();
   await fs.writeFile("/out", new Uint8Array());
   const commands = new CommandRegistry([{ name: "put", async execute(context) { await context.stdout.write(new TextEncoder().encode(context.args[0])); return { exitCode: 0 }; } }]);
-  const shell = new Shell({ fs, commands });
+  const shell = new Shell({ fs: fs.fuse!, commands });
   try {
     const result = await shell.exec("{ put abc >&3; put XY > /out; put Z >&4; } 3> /out 4>&3");
     assert.equal(result.exitCode, 0, result.stderr);

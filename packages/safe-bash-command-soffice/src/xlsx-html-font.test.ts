@@ -16,7 +16,7 @@ for (const route of ["command", "async", "sync"]) it(`preserves XLSX HTML font c
     const args = ["--headless", "--convert-to", "html", "/input.xlsx"];
     let stderr = "";
     const result = route === "sync" ? runSofficeCliSync(args, files) : route === "async" ? await runSofficeCli(args, files) : await createSofficeCommand().execute({
-      command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args),
+      command: "soffice", cwd: "/", env: {}, fs:fs.fuse!, ...createCommandArguments(args),
       signal: new AbortController().signal, stdin: toByteSource(""), stdout: { async write() {} },
       stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
     });
@@ -52,11 +52,8 @@ it("resolves inherited font and fill IDs, explicit bold resets and implicit cell
   assert.ok(html.includes("<td>ordinary</td>"));
   const fs = new MemoryFileSystem();
   await fs.writeFile("/input.xlsx", source);
-  const filesystem = new Proxy(fs, { get(target, key) {
-    if (key === "readFile" || key === "writeFile") return () => { throw new Error("Whole-file I/O forbidden"); };
-    const value = Reflect.get(target, key, target); return typeof value === "function" ? value.bind(target) : value;
-  } });
-  const result = await runSofficeFileCli(args, { filesystem, stdout: { async write() {} }, stderr: { async write() {} } });
+  const filesystem = fs;
+  const result = await runSofficeFileCli(args, { filesystem:filesystem.fuse!, stdout: { async write() {} }, stderr: { async write() {} } });
   assert.equal(result.exitCode, 0);
   assert.deepEqual(await fs.readFile("/input.html"), expected);
 });
@@ -82,7 +79,7 @@ for (const route of ["command", "async", "sync"]) it(`preserves XLSX HTML italic
     await fs.writeFile("/input.xlsx", source);
     const args = ["--headless", "--convert-to", "html", "/input.xlsx"];
     const result = route === "sync" ? runSofficeCliSync(args, files) : route === "async" ? await runSofficeCli(args, files) : await createSofficeCommand().execute({
-      command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args),
+      command: "soffice", cwd: "/", env: {}, fs:fs.fuse!, ...createCommandArguments(args),
       signal: new AbortController().signal, stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write() {} }
     });
     assert.equal(result.exitCode, 0);
@@ -104,7 +101,7 @@ for (const route of ["command", "async", "sync"]) it(`keeps white and black head
   await fs.writeFile("/input.xlsx", source);
   const args = ["--convert-to", "html", "/input.xlsx"];
   const result = route === "sync" ? runSofficeCliSync(args, files) : route === "async" ? await runSofficeCli(args, files) : await createSofficeCommand().execute({
-    command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args),
+    command: "soffice", cwd: "/", env: {}, fs:fs.fuse!, ...createCommandArguments(args),
     signal: new AbortController().signal, stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write() {} }
   });
   assert.equal(result.exitCode, 0);

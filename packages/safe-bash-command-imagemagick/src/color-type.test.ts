@@ -18,7 +18,7 @@ for (const mode of ["sync", "buffered", "command"] as const) {
         const result = mode === "sync" ? runMagickCliSync(args, files)
             : mode === "buffered" ? await runMagickCli(args, files)
                 : await createMagickCommand().execute({
-                    command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem,
+                    command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem.fuse!,
                     stdin: (async function* () {})(), signal: new AbortController().signal,
                     stdout: { write: async () => {} }, stderr: { write: async () => {} },
                 });
@@ -86,7 +86,7 @@ it.each([
     const fs = new MemoryFileSystem();
     const result = await createMagickCommand().execute({
         command: "magick", args: createCommandArguments(["-size", "1x1", "xc:#11223344", ...type, "tile-%02d.png"]).args,
-        cwd: "/", env: {}, fs, stdin: (async function* () {})(), signal: new AbortController().signal,
+        cwd: "/", env: {}, fs:fs.fuse!, stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { write: async () => {} }, stderr: { write: async () => {} },
     });
     expect(result.exitCode).toBe(0);

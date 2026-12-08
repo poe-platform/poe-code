@@ -39,7 +39,7 @@ test("sqlite3 stops before SELECT and reports the INSERT count error", async () 
     command: "sqlite3",
     args: createCommandArguments([":memory:", "create table t(a); insert into t values(1,2); select count(*) from t;"]).args,
     stdin: stdin.readable, stdout: stdout.writable, stderr: stderr.writable,
-    fs: createMemoryFileSystem(), cwd: "/work", env: {}, signal: new AbortController().signal
+    fs: createMemoryFileSystem().fuse!, cwd: "/work", env: {}, signal: new AbortController().signal
   });
   await stdout.close();
   await stderr.close();

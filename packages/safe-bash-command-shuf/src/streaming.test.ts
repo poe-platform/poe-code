@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemoryFileSystem, type FileSystem } from "@poe-code/safe-fs";
+import { createMemoryFileSystem, type FuseFileSystem, type FuseFileHandle } from "@poe-code/safe-fs";
 import { createShufCommand } from "./index.js";
 
 for (const args of [["/input"], ["--random-source=/entropy", "/input"], ["-r", "-n2", "/input"], ["/input", "-o", "/input"], ["-n1"]]) {
@@ -11,21 +11,19 @@ for (const args of [["/input"], ["--random-source=/entropy", "/input"], ["-r", "
     await backing.writeFile("/input", input);
     await backing.writeFile("/entropy", new Uint8Array(64));
     let opens = 0, writes = 0, reads = 0, output = 0;
-    const fs: FileSystem = new Proxy(backing, { get(target, property) {
-      if (property === "readFile") return () => { throw new Error("whole-file reads are forbidden"); };
-      if (property === "open") return async (path: string, options: Parameters<NonNullable<FileSystem["open"]>>[1]) => {
-        assert.ok(path.startsWith("/spill/.storage-"), path); opens++;
-        const descriptor = await target.open!(path, options);
-        return new Proxy(descriptor, { get(handle, key) {
-          if (key === "write") return async (bytes: Uint8Array, position: number | null, controls?: Parameters<typeof descriptor.write>[2]) => {
-            assert.ok(bytes.length <= 16384); writes++; return descriptor.write(bytes, position, controls);
-          };
-          if (key === "read") return async (bytes: Uint8Array, position: number | null, controls?: Parameters<typeof descriptor.read>[2]) => {
-            assert.ok(bytes.length <= 16384); reads++; return descriptor.read(bytes, position, controls);
-          };
-          const method = Reflect.get(handle, key, handle);
-          return typeof method === "function" ? method.bind(handle) : method;
-        } });
+    const scratch = new Set<FuseFileHandle>();
+    const core = backing.fuse!;
+    const fs: FuseFileSystem = new Proxy(core, { get(target, property) {
+      if (property === "createAnonymous") return async (...args: Parameters<NonNullable<FuseFileSystem["createAnonymous"]>>) => {
+        const file = await target.createAnonymous!(...args); opens++; scratch.add(file.fh); return file;
+      };
+      if (property === "write") return async (...args: Parameters<NonNullable<FuseFileSystem["write"]>>) => {
+        if (scratch.has(args[1])) { assert.ok(args[3].length <= 16384); writes++; }
+        return target.write!(...args);
+      };
+      if (property === "read") return async (...args: Parameters<FuseFileSystem["read"]>) => {
+        if (scratch.has(args[1])) { assert.ok(args[3] <= 16384); reads++; }
+        return target.read(...args);
       };
       const value = Reflect.get(target, property, target);
       return typeof value === "function" ? value.bind(target) : value;
@@ -49,7 +47,7 @@ test("scratch paths never fall back to the host filesystem", async () => {
   const fs = createMemoryFileSystem();
   let stderr = "";
   const result = await createShufCommand().execute({
-    command: "shuf", args: [], fs, cwd: "/", env: { TMPDIR: "/private/tmp" },
+    command: "shuf", args: [], fs: fs.fuse!, cwd: "/", env: { TMPDIR: "/private/tmp" },
     signal: new AbortController().signal,
     stdin: { async *[Symbol.asyncIterator]() { for (let i = 0; i < 70; i++) yield new Uint8Array(16384).fill(120); } },
     stdout: { async write() { assert.fail("inaccessible backing storage must not produce output"); } },
@@ -64,17 +62,15 @@ test("spilling cannot make a previously missing random-source alias readable", a
   const backing = createMemoryFileSystem();
   const bytes = new Uint8Array(1_100_001).fill(120); bytes[bytes.length - 1] = 10;
   await backing.writeFile("/input", bytes);
-  let scratch = "", stderr = "";
-  const fs = new Proxy(backing, { get(target, key) {
-    if (key === "open") return (...args: Parameters<NonNullable<typeof target.open>>) => {
-      scratch = args[0]; return target.open!(...args);
+  let opened = false, stderr = "";
+  const core = backing.fuse!;
+  const fs = new Proxy(core, { get(target, key) {
+    if (key === "createAnonymous") return async (...args: Parameters<NonNullable<FuseFileSystem["createAnonymous"]>>) => {
+      const file = await target.createAnonymous!(...args); opened = true; return file;
     };
-    if (key === "openReadFile") return (path: string, options?: Parameters<NonNullable<typeof target.openReadFile>>[1]) => {
-      if (path === "/random-alias") {
-        assert.ok(scratch, "input must precede random-source admission");
-        return target.openReadFile!(scratch, options);
-      }
-      return target.openReadFile!(path, options);
+    if (key === "lookup") return (...args: Parameters<FuseFileSystem["lookup"]>) => {
+      if (new TextDecoder().decode(args[1]) === "random-alias") assert.ok(opened, "input must precede random-source admission");
+      return target.lookup(...args);
     };
     const value = Reflect.get(target, key, target);
     return typeof value === "function" ? value.bind(target) : value;
@@ -88,4 +84,21 @@ test("spilling cannot make a previously missing random-source alias readable", a
   assert.equal(result.exitCode, 1);
   assert.equal(stderr, "shuf: /random-alias: No such file or directory\n");
   assert.deepEqual((await backing.readdir("/")).map(entry => entry.name), ["input"]);
+});
+
+test("closing an owned random source does not fail registered command cleanup", async () => {
+  const fs = createMemoryFileSystem();
+  await fs.writeFile("/entropy", new Uint8Array(64));
+  const cleanups: (() => void | Promise<void>)[] = [];
+  let stdout = "";
+  const result = await createShufCommand().execute({
+    command: "shuf", args: ["--random-source=/entropy", "-i", "1-3"], fs: fs.fuse!, cwd: "/", env: {},
+    signal: new AbortController().signal, stdin: (async function* () {})(),
+    registerCleanup(cleanup) { cleanups.push(cleanup); },
+    stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
+    stderr: { async write(bytes) { assert.fail(new TextDecoder().decode(bytes)); } },
+  });
+  assert.equal(result.exitCode, 0);
+  assert.equal(stdout.trim().split("\n").length, 3);
+  for (const cleanup of cleanups) await cleanup();
 });

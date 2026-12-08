@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { FsError, type FileSystem } from "../../../src/contracts/index.js";
+import { FsError } from "../../../src/contracts/index.js";
+import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
 import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
 import { MountFileSystem } from "../../../src/fs/mount/index.js";
 import { OverlayFileSystem } from "../../../src/fs/overlay/index.js";
@@ -53,7 +54,7 @@ for (const backend of ["memory", "mount", "overlay", "s3", "webdav", "readonly"]
     const created = `/work/${temporary.stdout.toString().trimEnd()}`;
     assert.equal((await fs.stat(created)).mode & 0o777, 0o600);
     assert.deepEqual(await fs.readFile(created), new Uint8Array());
-    const shell = new Shell({ fs, cwd: "/work" }).use(standardCommands()).use(metadataCommands());
+    const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(standardCommands()).use(metadataCommands());
     try {
       const result = await shell.exec('file=$(mktemp job.XXXXXX); printf "binary-ready" > "$file"; chmod u=rw,go= "$file"; stat -c "%a:%s" "$file" | cat');
       assert.equal(result.exitCode, 0, result.stderr);

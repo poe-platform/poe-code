@@ -22,10 +22,10 @@ it(`computes ${statistic}: ${fixture.name} (${mode})`, async () => {
     const args = ["/in.png", "-statistic", statistic, fixture.geometry, "/out.png"];
     const stderr: string[] = [];
     const result = mode === "command" ? await createConvertCommand().execute({
-        command: "convert", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+        command: "convert", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { write: async () => {} }, stderr: { write: async chunk => { stderr.push(String(chunk)); } },
-    }) : await runConvertCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+    }) : await runConvertCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
     expect(result).toMatchObject({ exitCode: 0 });
     expect(stderr).toEqual([]);
     const output = decodeImage(mode === "buffered" ? files.get("/out.png")! : await fs.readFile("/out.png"));

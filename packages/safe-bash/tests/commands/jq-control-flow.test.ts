@@ -7,7 +7,7 @@ import { Shell } from "../../src/shell/index.js";
 import { agentCommands } from "../../src/plugins/index.js";
 
 test("jq label/break terminates foreach through the public Shell API", async () => {
-  const shell = new Shell({ fs: createMemoryFileSystem() }).use(agentCommands());
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(agentCommands());
   try {
     const result = await shell.exec("jq -c '[label $out | foreach range(5) as $i (0; if $i==3 then break $out else .+$i end)]'", { stdin: "null\n" });
     assert.equal(result.exitCode, 0);

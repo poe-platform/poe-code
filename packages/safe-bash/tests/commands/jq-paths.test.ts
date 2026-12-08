@@ -26,7 +26,7 @@ for (const [filter, stdin] of cases) test(`jq paths matches native: ${filter} ${
   assert.ifError(native.error);
   assert.equal(native.signal, null);
   assert.notEqual(native.status, null);
-  const shell = new Shell({ fs: createMemoryFileSystem() }).use(agentCommands());
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(agentCommands());
   try {
     const actual = await shell.exec(`jq -c '${filter}'`, { stdin });
     assert.deepEqual({ exitCode: actual.exitCode, stdout: actual.stdout, stderr: actual.stderr },
@@ -38,7 +38,7 @@ test("jq -n with --slurpfile or --rawfile preserves <unknown> inputLocation for 
   const vfs = createMemoryFileSystem();
   await vfs.writeFile("/foo.json", new TextEncoder().encode("1\n2\n3\n"));
   await vfs.writeFile("/foo.txt", new TextEncoder().encode("a\nb\n"));
-  const shell = new Shell({ fs: vfs, cwd: "/" }).use(agentCommands());
+  const shell = new Shell({ fs: vfs.fuse!, cwd: "/" }).use(agentCommands());
   try {
     for (const flag of ["--slurpfile x foo.json", "--rawfile x foo.txt"]) {
       const res = await shell.exec(`jq -n ${flag} 'error("boom")'`);

@@ -6,7 +6,7 @@ import {BackedText} from "./backed-text.js";
 import {decodeRetainedYamlBinary, resolveRetainedYamlTimestamp} from "./retained-yaml-special.js";
 
 async function fixture(value: string, run: (text: BackedText, range: Awaited<ReturnType<BackedText["from"]>>) => Promise<void>) {
-  const fs = new MemoryFileSystem(), storage = new PagedStorage({fs, cwd: "/", env: {}, signal: new AbortController().signal}, 1);
+  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, storage = new PagedStorage({fs: nativeFs, cwd: "/", env: {}, signal: new AbortController().signal}, 1);
   const text = new BackedText(storage, async () => {});
   try {await run(text, await text.from([value]));}
   finally {await storage.close(); expect(await fs.readdir("/")).toEqual([]);}

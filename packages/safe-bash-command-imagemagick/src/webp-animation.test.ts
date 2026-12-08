@@ -8,7 +8,7 @@ for (const mode of ["buffered", "retained"] as const) {
     it(`writes every WebP frame with timing and loop (${mode}, write=${write})`, async () => {
       const files = new Map<string, Uint8Array>();
       const filesystem = new MemoryFileSystem();
-      const backend = mode === "buffered" ? files : { filesystem, cwd: "/" };
+      const backend = mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" };
       const result = await runConvertCli([
         "-quality", "100", "-size", "8x8", "-delay", "7", "xc:red", "-delay", "19", "xc:blue", "-loop", "3",
         ...(write ? ["-write", "/out.webp", "null:"] : ["/out.webp"])

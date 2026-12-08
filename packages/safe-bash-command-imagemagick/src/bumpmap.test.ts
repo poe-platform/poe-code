@@ -26,7 +26,7 @@ for (const mode of ["sync", "buffered", "retained"] as const) {
       const args = composite
         ? ["-compose", "Bumpmap", "/overlay.png", "/base.png", "/out.png"]
         : ["/base.png", "/overlay.png", "-compose", "Bumpmap", "-composite", "/out.png"];
-      const input = mode === "retained" ? { filesystem, cwd: "/" } : files;
+      const input = mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files;
       const result = mode === "sync"
         ? (composite ? runCompositeCliSync : runConvertCliSync)(args, files)
         : await (composite ? runCompositeCli : runConvertCli)(args, input);

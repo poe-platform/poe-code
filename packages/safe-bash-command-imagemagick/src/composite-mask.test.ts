@@ -23,7 +23,7 @@ for (const route of ["command", "buffered", "sync"] as const) {
       for (const [path, bytes] of files) await fs.writeFile(path, bytes);
       const args = ["composite", "/a.png", "/b.png", ...(scenario === "unmasked" ? [] : [scenario === "missing" ? "/absent.png" : "/mask.png"]), "/out.png"];
       const result = route === "command" ? await createMagickCommand().execute({
-        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { write: async () => {} }, stderr: { write: async () => {} },
       }) : route === "sync" ? runMagickCliSync(args, files) : await runMagickCli(args, files);

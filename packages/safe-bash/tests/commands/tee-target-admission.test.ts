@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { Shell, ShellLimitError } from "../../src/shell/index.js";
 import { createMemoryFileSystem } from "../../src/fs/memory/index.js";
-import { FsError, type ByteSource, type CommandDefinition, type FileSystem, type VirtualShellPlugin } from "../../src/contracts/index.js";
+import { FsError, type ByteSource, type CommandDefinition, type VirtualShellPlugin } from "../../src/contracts/index.js";
+import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
 import { createStandardCommands, standardCommands } from "../../src/commands/index.js";
 import { createAgentCommands, agentCommands } from "../../src/plugins/index.js";
 import { createAgentCommands as createDefaultCommands, agentCommands as defaultCommands } from "../../src/index.js";
@@ -22,7 +23,7 @@ for (const option of ["-i", "--ignore-interrupts", "-p", "--output-error", "--ou
   test(`tee compatibility: ${option} preserves stdout and file bytes`, async () => {
     const fs = createMemoryFileSystem();
     await fs.writeFile("/result", new TextEncoder().encode("before\n"));
-    const shell = new Shell({ fs });
+    const shell = new Shell({ fs: fs.fuse! });
     shell.use(standardCommands());
     try {
       const result = await shell.exec(`tee ${option} /result`, { stdin: new Uint8Array([65, 0, 255, 10]) });
@@ -75,7 +76,7 @@ for (const [options, expected] of [["--output-error=exit -p", "AB"], ["-p --outp
 
 test("tee compatibility: end of options preserves option-shaped filenames", async () => {
   const fs = createMemoryFileSystem();
-  const shell = new Shell({ fs });
+  const shell = new Shell({ fs: fs.fuse! });
   shell.use(standardCommands());
   try {
     const result = await shell.exec("tee -- -p --output-error", { stdin: "A" });
@@ -156,7 +157,7 @@ async function fixture(paths: readonly string[], options: {
       if (options.secondChunk) { state.pulls++; yield Uint8Array.of(66); }
     } finally { state.inputClosed = true; }
   })();
-  const shell = new Shell({ fs, ...(options.maxOutputBytes === undefined ? {} : { limits: { maxOutputBytes: options.maxOutputBytes } }) });
+  const shell = new Shell({ fs: fs.fuse!, ...(options.maxOutputBytes === undefined ? {} : { limits: { maxOutputBytes: options.maxOutputBytes } }) });
   return { backing, fs, state, controller, stdin, shell, script: `tee ${options.append ? "-a " : ""}${paths.join(" ")}` };
 }
 

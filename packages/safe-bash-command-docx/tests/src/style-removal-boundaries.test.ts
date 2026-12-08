@@ -16,7 +16,7 @@ it(`${route} enforces named removal cardinality with ${part} styles allowEmpty=$
     if (accepted) { const data = await result; if ("changed" in data) { expect(data.changed).toBe(false); expect(data.changes).toHaveLength(0); } else { expect(data.results[0]!.affected).toBe(0); expect(data.publication?.changed).toBe(false); } }
     else await expect(result).rejects.toMatchObject({ code });
   } else {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/dest", new TextEncoder().encode("Existing destination")); const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/dest", new TextEncoder().encode("Existing destination")); const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     try {
       const command = route === "shell" ? `docx styles remove /input --name 'Original Selected' ${allowEmpty ? "--allow-empty " : ""}--output /dest --force --json` : `docx batch /input --ops-json '${JSON.stringify(batch)}' --output /dest --force --json`;
       const result = await shell.exec(command), envelope = JSON.parse(result.stdout); expect(result.exitCode, result.stdout + result.stderr).toBe(accepted ? 0 : code === "usage" ? 2 : 1); expect(await fs.readFile("/input")).toEqual(input);

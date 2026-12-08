@@ -27,10 +27,10 @@ for (const mode of ["command", "map", "filesystem"] as const) {
         const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
         const result = mode === "command" ? await createMagickCommand().execute({
             command: "magick", args: createCommandArguments(args).args,
-            cwd: "/drawing", env: {}, fs, stdin: (async function* () {})(), signal: new AbortController().signal,
+            cwd: "/drawing", env: {}, fs:fs.fuse!, stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { write: async bytes => { stdout.push(bytes); } },
             stderr: { write: async bytes => { stderr.push(bytes); } },
-        }) : await runConvertCli(args, mode === "map" ? new Map([["in.ppm", ppm]]) : { filesystem: fs, cwd: "/drawing" });
+        }) : await runConvertCli(args, mode === "map" ? new Map([["in.ppm", ppm]]) : { filesystem: fs.fuse!, cwd: "/drawing" });
         expect("stderr" in result ? result.stderr : Buffer.concat(stderr).toString()).toBe("");
         expect(result.exitCode).toBe(0);
         const bytes = "stdoutBytes" in result && result.stdoutBytes instanceof Uint8Array ? result.stdoutBytes : Buffer.concat(stdout);
@@ -48,7 +48,7 @@ for (const mode of ["map", "filesystem"] as const) {
         const filesystem = new MemoryFileSystem();
         await filesystem.mkdir("/drawing", { recursive: true });
         for (const [name, bytes] of files) await filesystem.writeFile(`/drawing/${name}`, bytes);
-        const result = await runConvertCli(["-background", "lime", "mvg:drawing.mvg", "-depth", "8", "rgba:-"], mode === "map" ? files : { filesystem, cwd: "/drawing" });
+        const result = await runConvertCli(["-background", "lime", "mvg:drawing.mvg", "-depth", "8", "rgba:-"], mode === "map" ? files : { filesystem:filesystem.fuse!, cwd: "/drawing" });
         expect(result.stderr).toBe("");
         expect(result.exitCode).toBe(0);
         expect(createHash("sha256").update(result.stdoutBytes!).digest("hex")).toBe("d92070110e9ef91f1fd88ddd59189287723caef37453819e677734c86a3fd2b7");
@@ -67,7 +67,7 @@ for (const mode of ["map", "filesystem"] as const) {
         const files = new Map([["out.png", original], ["broken.ppm", original]]);
         const filesystem = new MemoryFileSystem();
         for (const [name, bytes] of files) await filesystem.writeFile(`/${name}`, bytes);
-        const result = await runConvertCli(["-size", "5x3", "xc:lime", "-draw", draw, "out.png"], mode === "map" ? files : { filesystem, cwd: "/" });
+        const result = await runConvertCli(["-size", "5x3", "xc:lime", "-draw", draw, "out.png"], mode === "map" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
         expect(result.exitCode).toBe(1);
         expect(result.stdoutBytes?.length ?? 0).toBe(0);
         expect(mode === "map" ? files.get("out.png") : await filesystem.readFile("/out.png")).toEqual(original);

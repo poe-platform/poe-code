@@ -1,6 +1,6 @@
 import { vol } from "memfs";
 import { beforeEach, expect, it, vi } from "vitest";
-import { createWorkspaceFileSystem, runSafeBashCli } from "../../../src/cli/safe-bash-main.js";
+import { runSafeBashCli } from "../../../src/cli/safe-bash-main.js";
 import { MemoryFileSystem } from "../src/fs/memory/index.js";
 import { MountFileSystem } from "../src/fs/mount/index.js";
 import { RealFileSystem } from "../src/fs/real/index.js";
@@ -49,15 +49,18 @@ it("rejects a replaced extraction root before creating directories or publishing
   expect(vol.readdirSync("/host/out")).toEqual([]);
 });
 
-it("extracts npm-shaped archives through the CLI workspace mount", async () => {
-  vol.fromJSON({ "/host/source/package/package.json": '{"name":"fixture"}', "/host/source/package/index.js": "export default 42;" });
-  const options = { workspaceRoot: "/host", cwd: "/host", homeDir: "/home", stdout: () => {}, stderr: (bytes: Uint8Array) => { errors += new TextDecoder().decode(bytes); } };
+it("extracts npm-shaped archives through the native CLI workspace mount", async () => {
+  const backing = new MemoryFileSystem();
+  await backing.mkdir("/source/package", { recursive: true });
+  await backing.mkdir("/out");
+  await backing.writeFile("/source/package/package.json", new TextEncoder().encode('{"name":"fixture"}'));
+  await backing.writeFile("/source/package/index.js", new TextEncoder().encode("export default 42;"));
   let errors = "";
+  const options = { workspaceRoot: "/host", cwd: "/host", homeDir: "/home", workspaceBackend: backing.fuse,
+    stdout: () => {}, stderr: (bytes: Uint8Array) => { errors += new TextDecoder().decode(bytes); } };
   expect(await runSafeBashCli(["-c", "tar -czf archive.tgz -C source package"], options), errors).toBe(0);
   expect(await runSafeBashCli(["-c", "tar -xzf archive.tgz -C out"], options), errors).toBe(0);
-  expect(vol.readFileSync("/host/out/package/index.js", "utf8")).toBe("export default 42;");
-  const { fs } = await createWorkspaceFileSystem(options);
-  expect((await fs.capabilitiesFor!("/host/out/new", { create: true, stagingAncestry: true })).atomicFileStaging).not.toBe(true);
+  expect(new TextDecoder().decode(await backing.readFile("/out/package/index.js"))).toBe("export default 42;");
 });
 
 it("cleans an owned stage after publication refuses a changed destination", async () => {

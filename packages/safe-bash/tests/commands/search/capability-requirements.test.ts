@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { MemoryFileSystem } from "@poe-code/safe-fs";
 import { createNodeRegexProvider } from "../../../src/node.js";
-import { CommandRegistry, evaluateCommandSupport, toByteSource, type CommandContext, type FileSystem, type FileSystemCapabilities } from "../../../src/contracts/index.js";
+import { CommandRegistry, evaluateCommandSupport, toByteSource, type CommandContext } from "../../../src/contracts/index.js";
+import type { FileSystem, FileSystemCapabilities } from "@poe-code/safe-fs/runtime-core";
 import { agentCommands } from "../../../src/index.js";
 import { fixture } from "../helpers.js";
 
@@ -46,7 +48,7 @@ test("portable search definitions expose stdin, file, and special filesystem mod
   try {
     for (const name of ["grep", "rg", "sed"]) {
       const command = commands.get(name)!;
-      const help = evaluateCommandSupport(command, { readOnly: true, read: false, streamingRead: false, retainedRead: false });
+      const help = evaluateCommandSupport(command, new Proxy(new MemoryFileSystem().fuse!, { get(target, key) { return key === "read" ? undefined : Reflect.get(target, key); } }));
       assert.equal(help.declared, true, command.name);
       assert.equal(help.status, "partial", command.name);
       assert.equal(help.modes.find(mode => mode.id === "stdin")?.status, "supported", command.name);

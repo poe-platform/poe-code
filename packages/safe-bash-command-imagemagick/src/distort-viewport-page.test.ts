@@ -19,7 +19,7 @@ for (const mode of ["public", "sync"] as const) {
         const args = [...input, "-filter", "point", "-distort", "SRT", "0", "-format", "%wx%h|%g", "info:-"];
         let stdout = "", stderr = "";
         const result = mode === "sync" ? runConvertCliSync(args, new Map()) : await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: new MemoryFileSystem(),
+            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: (new MemoryFileSystem()).fuse!,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }

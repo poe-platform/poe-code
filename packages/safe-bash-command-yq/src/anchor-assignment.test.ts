@@ -10,7 +10,7 @@ for (const item of cases) {
   test(`yq anchor assignment: ${item.args.join(" ")} on ${JSON.stringify(item.input)}`, async () => {
     let stdout = "", stderr = "";
     const result = await createYqCommand().execute({
-      command: "yq", cwd: "/", env: {}, fs: createMemoryFileSystem(),
+      command: "yq", cwd: "/", env: {}, fs: createMemoryFileSystem().fuse,
       stdin: toByteSource(item.input), signal: new AbortController().signal,
       stdout: {async write(bytes: Uint8Array) {stdout += new TextDecoder().decode(bytes);}},
       stderr: {async write(bytes: Uint8Array) {stderr += new TextDecoder().decode(bytes);}},

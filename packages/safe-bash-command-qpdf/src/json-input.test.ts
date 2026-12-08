@@ -15,7 +15,7 @@ for (const input of [...invalid, ...[0, 9, 10, 11, 19, 20, 21, 100, 70000].flatM
   let expected = ""; try { JSON.parse(input); assert.fail("invalid fixture"); } catch (error) { expected = (error as Error).message; }
   const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/input", new TextEncoder().encode(input));
   const guarded = new Proxy(fs, { get(owner, key) { if (key === "readFile" || key === "writeFile") return () => { throw new Error("Whole-file diagnostic I/O forbidden"); }; const value = Reflect.get(owner, key); return typeof value === "function" ? value.bind(owner) : value; } });
-  const source = await PdfFileSource.open(guarded, "/input"), owner = new QpdfJsonDocument({ fs: guarded, directory: "/scratch" });
+  const source = await PdfFileSource.open(guarded.fuse!, "/input"), owner = new QpdfJsonDocument({ fs: guarded.fuse!, directory: "/scratch" });
   try { await assert.rejects(applyJsonInput(owner, source, {}, new AbortController().signal), error => { assert.equal((error as Error).message, expected); return true; }); }
   finally { await owner.close(); await source.close(); }
   assert.deepEqual(await fs.readdir("/scratch"), []);

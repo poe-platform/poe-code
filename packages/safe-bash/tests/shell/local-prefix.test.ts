@@ -44,7 +44,7 @@ for (const extensions of [[], [arraysExtension()]]) {
 
 for (const middleware of [false, true]) for (const allexport of [false, true]) {
   test(`bare local preserves function prefix in child shells (middleware=${middleware}, allexport=${allexport})`, async t => {
-    const shell = new Shell({ fs: new MemoryFileSystem() }).use(standardCommands());
+    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(standardCommands());
     t.after(() => shell.dispose());
     if (middleware) shell.use((_invocation, next) => next());
     const result = await shell.exec(`x=outer; set ${allexport ? "-a" : "+a"};

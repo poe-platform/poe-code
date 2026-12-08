@@ -18,12 +18,12 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
             const chunks: Uint8Array[] = [];
             let stderr = "";
             const result = mode === "command" ? await createMagickCommand().execute({
-                command: "magick", args, cwd: "/", env: {}, fs,
+                command: "magick", args, cwd: "/", env: {}, fs:fs.fuse!,
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write(bytes) { chunks.push(bytes.slice()); } },
                 stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
             }) : mode === "sync" ? runMagickCliSync(args, files)
-                : await runMagickCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+                : await runMagickCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
             expect("stderr" in result ? result.stderr : stderr).toBe("");
             expect(result.exitCode).toBe(0);
             const output = mode === "command" ? Buffer.concat(chunks) : Buffer.from("stdoutBytes" in result && result.stdoutBytes instanceof Uint8Array ? result.stdoutBytes : []);

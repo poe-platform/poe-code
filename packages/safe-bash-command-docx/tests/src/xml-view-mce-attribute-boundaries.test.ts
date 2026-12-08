@@ -42,7 +42,7 @@ it(`${route} retains the ${carrier}/${attribute} XML attribute authority boundar
     else { await expect(pending).rejects.toMatchObject({code: "unsupported-edit"}); expect(memory.readFileSync("/output")).toEqual(Buffer.alloc(0)); }
   } else {
     const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/output", enc("sentinel")); await fs.writeFile("/ops", enc(JSON.stringify({version: 1, operations})));
-    const result = await new Shell({fs}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: textContext.limits})})).exec("docx batch /input --ops-file /ops --output /output --force --json");
+    const result = await new Shell({fs: fs.fuse!}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: textContext.limits})})).exec("docx batch /input --ops-file /ops --output /output --force --json");
     expect(result.exitCode, result.stdout + result.stderr).toBe(allowedNoop ? 0 : 1);
     const envelope = JSON.parse(result.stdout); expect(envelope.affected).toBe(0);
     if (allowedNoop) { expect(envelope.data.publication).toMatchObject({changed: false, changes: []}); expect(readPackage(await fs.readFile("/output"))).toEqual(readPackage(input)); }

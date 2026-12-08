@@ -40,7 +40,7 @@ it(`${route} replaces active ${carrier} XML ${action}; ${encoding} ${kind} stric
     expect(result).toMatchObject({changed: true, dryRun: false, changes: [{kind: "replace"}]});
   } else {
     const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/replacement", replacement);
-    const result = await new Shell({fs}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: textContext.limits})})).exec("docx xml set /input --part /word/document.xml --file /replacement --output /output --json");
+    const result = await new Shell({fs: fs.fuse!}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: textContext.limits})})).exec("docx xml set /input --part /word/document.xml --file /replacement --output /output --json");
     expect(result.exitCode, result.stdout + result.stderr).toBe(0); expect(JSON.parse(result.stdout)).toMatchObject({ok: true, affected: 1, data: {changed: true}});
     volume.writeFileSync("/output", await fs.readFile("/output")); expect(await fs.readFile("/input")).toEqual(input); expect(await fs.readFile("/replacement")).toEqual(replacement);
   }

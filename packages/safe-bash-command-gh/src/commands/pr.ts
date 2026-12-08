@@ -1,3 +1,4 @@
+import { readFuseFile } from "safe-bash-contracts/filesystem";
 import { resolvePath } from "@poe-code/safe-fs/core";
 import { type CommandContext, type CommandDefinition, type CommandHandler } from "safe-bash-contracts";
 import {
@@ -118,7 +119,7 @@ async function readBodyFromFlagOrFile(
       return readStdinText();
     }
     const resolved = resolvePath(context.cwd, bodyFileFlag);
-    const bytes = await context.fs.readFile(resolved, { signal: context.signal });
+    const bytes = await readFuseFile(context.fs, resolved, { signal: context.signal });
     return decodeUtf8(bytes);
   }
   return bodyFlag;
@@ -287,7 +288,7 @@ export async function handlePrCommand(
     if (parsed.flags.has("recover")) {
       const recoverFile = getStringFlag(parsed, "recover")!;
       const recoverContent = decodeUtf8(
-        await context.fs.readFile(resolvePath(context.cwd, recoverFile), { signal: context.signal })
+        await readFuseFile(context.fs, resolvePath(context.cwd, recoverFile), { signal: context.signal })
       );
       const lines = recoverContent.split(/\r?\n/u);
       if (!title && lines[0]) title = lines[0];
@@ -316,7 +317,7 @@ export async function handlePrCommand(
         ];
         for (const p of candidatePaths) {
           if (await pathExists(context.fs, p, context.signal)) {
-            body = decodeUtf8(await context.fs.readFile(p, { signal: context.signal }));
+            body = decodeUtf8(await readFuseFile(context.fs, p, { signal: context.signal }));
             break;
           }
         }
@@ -332,7 +333,7 @@ export async function handlePrCommand(
         } else if (gitRoot) {
           const defaultTmpl = `${gitRoot === "/" ? "" : gitRoot}/.github/pull_request_template.md`;
           if (await pathExists(context.fs, defaultTmpl, context.signal)) {
-            body = decodeUtf8(await context.fs.readFile(defaultTmpl, { signal: context.signal }));
+            body = decodeUtf8(await readFuseFile(context.fs, defaultTmpl, { signal: context.signal }));
           }
         }
       }

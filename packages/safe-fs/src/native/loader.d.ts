@@ -13,6 +13,11 @@ export interface NativeRealStat {
   readonly size: bigint;
   readonly nlink: bigint;
   readonly blocks: bigint;
+  readonly ioBlockSize?: bigint;
+  readonly rdevMajor?: bigint;
+  readonly rdevMinor?: bigint;
+  readonly birthtimeSec?: bigint;
+  readonly birthtimeNsec?: number;
   readonly atimeSec: bigint;
   readonly atimeNsec: number;
   readonly mtimeSec: bigint;
@@ -24,6 +29,7 @@ export interface NativeRealResult {
   readonly errno: number;
   readonly fd?: number;
   readonly count?: number;
+  readonly position?: bigint;
   readonly stat?: NativeRealStat;
   readonly bytes?: Uint8Array;
   readonly entries?: readonly { readonly name: Uint8Array; readonly mode: number; readonly nextOffset: bigint }[];
@@ -37,7 +43,9 @@ export interface NativeRealBinding {
   realOpen(fd: number, access: number): Promise<NativeRealResult>;
   realRead(fd: number, offset: bigint, size: number): Promise<NativeRealResult>;
   realReadlink(fd: number): Promise<NativeRealResult>;
+  realGetpath(fd: number): Promise<NativeRealResult>;
   realCreate(parent: number, name: Uint8Array, mode: number, access: number): Promise<NativeRealResult>;
+  realCreateAnonymous(parent: number, mode: number): Promise<NativeRealResult>;
   realMkdir(parent: number, name: Uint8Array, mode: number): Promise<NativeRealResult>;
   realUnlink(parent: number, name: Uint8Array, directory: number): Promise<NativeRealResult>;
   realRename(parent: number, name: Uint8Array, destination: number, newName: Uint8Array, noReplace: number): Promise<NativeRealResult>;

@@ -25,7 +25,7 @@ for (const mode of ["sync", "buffered", "retained"] as const) {
     await filesystem.writeFile("/input.png", input);
     const argv = ["/input.png", ...args, "-write", "/copy.bmp", "/output.bmp"];
     const result = mode === "sync" ? runConvertCliSync(argv, files)
-      : await runConvertCli(argv, mode === "buffered" ? files : { filesystem, cwd: "/" });
+      : await runConvertCli(argv, mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
     expect(result).toEqual({ exitCode: 0, stdout: "", stderr: "" });
     for (const path of ["/copy.bmp", "/output.bmp"]) {
       const bytes = mode === "retained" ? await filesystem.readFile(path) : files.get(path)!;

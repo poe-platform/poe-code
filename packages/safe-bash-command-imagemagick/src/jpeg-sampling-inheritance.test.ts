@@ -25,14 +25,14 @@ for (const route of ["map", "filesystem", "command"] as const) {
       const argumentValues = createCommandArguments(args);
       let stderr = "";
       result = await createMagickCommand().execute({
-        command: "magick", args: argumentValues.args, argumentValues, fs, cwd: "/", env: {},
+        command: "magick", args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write() {} },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
       });
       expect(stderr).toBe("");
     } else {
-      result = await runConvertCli(args, route === "map" ? inputs : { filesystem: fs, cwd: "/" });
+      result = await runConvertCli(args, route === "map" ? inputs : { filesystem: fs.fuse!, cwd: "/" });
       expect(result.stderr).toBe("");
     }
     expect(result.exitCode).toBe(0);

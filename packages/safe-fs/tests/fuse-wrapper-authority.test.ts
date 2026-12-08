@@ -7,7 +7,7 @@ import { withObjectFileDescriptors } from "../src/fs/object-publication/index.js
 import { MountFileSystem } from "../src/fs/mount/index.js";
 import { OverlayFileSystem } from "../src/fs/overlay/index.js";
 import { descriptorFileSystem } from "../../safe-bash/src/shell/descriptor-filesystem.js";
-import { creationFileSystem } from "../../safe-bash/src/shell/umask.js";
+import { scopeFuseFileSystem } from "../src/fs/fuse-scoped.js";
 import { FsError } from "../src/contracts/errors.js";
 import { InputByteBudget } from "../../safe-bash-contracts/src/io.js";
 import { createCommandArguments } from "../../safe-bash-contracts/src/command.js";
@@ -31,11 +31,15 @@ it("does not expose unmetered native operations through a quota view", async () 
   expect(core).toBeDefined();
   expect(core).not.toBe(fuse);
   for (const operation of ["write", "append", "setattr", "create", "mkdir", "unlink", "rmdir", "rename", "link", "symlink", "publish"] as const) {
-    expect(core[operation]).toBeUndefined();
+    expect(core[operation]).toBeTypeOf("function");
   }
   try {
     const entry = await core.lookup(core.root, new TextEncoder().encode("file"));
-    await expect(core.open(entry.ino, { access: "write" })).rejects.toMatchObject({ code: "ENOTSUP" });
+    const writable = await core.open(entry.ino, { access: "write" });
+    await expect(core.write!(entry.ino, writable, 0n, Uint8Array.of(1, 2))).rejects.toMatchObject({ code: "ENOSPC" });
+    await expect(core.append!(entry.ino, writable, Uint8Array.of(3))).rejects.toMatchObject({ code: "ENOSPC" });
+    await expect(core.setattr!(entry.ino, { size: 1n }, writable)).resolves.toMatchObject({ size: 1n });
+    await core.release(entry.ino, writable);
     const fh = await core.open(entry.ino);
     expect(await core.read(entry.ino, fh, 0n, 2)).toEqual(Uint8Array.of(65, 66));
     await core.flush!(entry.ino, fh);
@@ -58,12 +62,13 @@ it("routes the shell descriptor namespace around a frozen backing core", async (
     stdin: (async function* () { yield Uint8Array.of(73); })(),
     stdout: { async write() {} }, stderr: { async write() {} },
   };
-  const view = descriptorFileSystem(fs, io, 10, () => { throw new FsError("EFBIG"); });
-  expect(await readFuseFile(view.fuse!, "/dev/stdin", { maxBytes: 10 })).toEqual(Uint8Array.of(73));
-  expect(view.fuse).not.toBe(fs.fuse);
+  const view = descriptorFileSystem(fs.fuse!, io, 10, () => { throw new FsError("EFBIG"); });
+  onTestFinished(() => view.destroy());
+  expect(await readFuseFile(view, "/dev/stdin", { maxBytes: 10 })).toEqual(Uint8Array.of(73));
+  expect(view).not.toBe(fs.fuse);
 });
 
-it("qualifies the Mount core while an unmigrated Overlay keeps native authority hidden", async () => {
+it("qualifies mounted and overlay inode authority independently of their backing core", async () => {
   const { fs, fuse } = await fixture();
   const mount = new MountFileSystem({ root: fs });
   const core = mount.fuse!;
@@ -78,12 +83,24 @@ it("qualifies the Mount core while an unmigrated Overlay keeps native authority 
     } finally { await core.forget(entry.ino, 1); }
   } finally { await core.destroy(); }
   const overlay = new OverlayFileSystem({ upper: new MemoryFileSystem(), lower: fs });
-  expect(Reflect.get(overlay, "fuse")).toBeUndefined();
+  const overlayCore = overlay.fuse!;
+  expect(overlayCore).not.toBe(fuse);
+  onTestFinished(() => overlayCore.destroy());
+  const entry = await overlayCore.lookup(overlayCore.root, new TextEncoder().encode("file"));
+  try {
+    await expect(fuse.getattr(entry.ino)).rejects.toMatchObject({ code: "EBADF" });
+    await expect(overlayCore.getattr(entry.ino)).resolves.toMatchObject({ type: "file", size: 2n });
+  } finally { await overlayCore.forget(entry.ino, 1); }
 });
 
-it("keeps the current read-only inode surface through a creation-mode view", async () => {
-  const { fs, fuse } = await fixture();
-  expect(Reflect.get(creationFileSystem(fs, 0o077), "fuse")).toBe(fuse);
+it("retains the supplied inode authority through a creation-mode scope", async () => {
+  const { fuse, read } = await fixture();
+  const view = scopeFuseFileSystem(fuse, () => {}, new AbortController().signal, { creationMask: 0o077 });
+  onTestFinished(() => view.destroy());
+  const entry = await view.lookup(view.root, new TextEncoder().encode("file"));
+  const fh = await view.open(entry.ino);
+  expect(await view.read(entry.ino, fh, 0n, 2)).toEqual(Uint8Array.of(65, 66));
+  expect(read).toHaveBeenCalledOnce();
 });
 
 it("charges native reads cumulatively with other command input and preserves the original core", async () => {
@@ -92,17 +109,17 @@ it("charges native reads cumulatively with other command input and preserves the
   const observed: number[] = [];
   const budget = new InputByteBudget(3, { maxBytes: 3, check(total) { observed.push(total); } });
   await expect(budget.run({
-    command: "probe", args: createCommandArguments([]).args, cwd: "/", env: {}, fs,
-    stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write() {} },
+    command: "probe", args: createCommandArguments([]).args, cwd: "/", env: {}, fs: fuse,
+    stdin: (async function* () { yield Uint8Array.of(67); })(), stdout: { async write() {} }, stderr: { async write() {} },
     signal: new AbortController().signal,
   }, async context => {
-    const core = Reflect.get(context.fs, "fuse") as FuseFileSystem;
+    const core = context.fs;
     expect(core).toBeDefined();
     expect(core).not.toBe(fuse);
     const { ino } = await core.lookup(core.root, new TextEncoder().encode("file"));
     const fh = await core.open(ino);
     expect(await core.read(ino, fh, 0n, 2)).toEqual(Uint8Array.of(65, 66));
-    expect(await context.fs.readFile("/file")).toEqual(Uint8Array.of(67));
+    for await (const bytes of context.stdin) expect(bytes).toEqual(Uint8Array.of(67));
     await expect(core.read(ino, fh, 2n, 2)).rejects.toMatchObject({ code: "EFBIG" });
     await expect(core.read(ino, fh, 4n, 2)).rejects.toMatchObject({ code: "EFBIG" });
     expect(read).toHaveBeenCalledTimes(2);

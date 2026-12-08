@@ -26,7 +26,7 @@ for (const mode of ["command", "buffered", "sync"] as const) {
             const stdout: Uint8Array[] = [];
             let stderr = "";
             const result = mode === "command" ? await createMagickCommand().execute({
-                command: "magick", args, cwd: "/", env: {}, fs,
+                command: "magick", args, cwd: "/", env: {}, fs:fs.fuse!,
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write(bytes) { stdout.push(bytes.slice()); } },
                 stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
@@ -54,7 +54,7 @@ for (const mode of ["sync", "retained"] as const) {
             const files = new Map<string, Uint8Array>([["/in.pam", pam]]), fs = new MemoryFileSystem();
             await fs.writeFile("/in.pam", pam);
             const args = ["/in.pam", "-depth", String(depth), "-interlace", interlace, "-endian", "MSB", "-write", "CmYk:/inks", "-endian", "LSB", "/out.CMYKA"];
-            const result = mode === "sync" ? runMagickCliSync(args, files) : await runMagickCli(args, { filesystem: fs, cwd: "/" });
+            const result = mode === "sync" ? runMagickCliSync(args, files) : await runMagickCli(args, { filesystem: fs.fuse!, cwd: "/" });
             expect(result).toMatchObject({ exitCode: 0, stderr: "", stdout: "" });
             for (const channels of [4, 5]) {
                 const expected: number[] = [];
@@ -80,7 +80,7 @@ for (const mode of ["sync", "retained"] as const) {
         const files = new Map<string, Uint8Array>([["/in.pam", pam]]), fs = new MemoryFileSystem();
         await fs.writeFile("/in.pam", pam);
         const args = ["/in.pam", ...(inactive ? ["-alpha", "off"] : []), "-depth", "8", "cmyka:-"];
-        const result = mode === "sync" ? runMagickCliSync(args, files) : await runMagickCli(args, { filesystem: fs, cwd: "/" });
+        const result = mode === "sync" ? runMagickCliSync(args, files) : await runMagickCli(args, { filesystem: fs.fuse!, cwd: "/" });
         expect(result).toMatchObject({ exitCode: 0, stderr: "" });
         expect(Buffer.from(result.stdoutBytes!).toString("hex")).toBe(inactive ? "aa55009fff000000ffff" : "aa55009f80000000ff00");
     });

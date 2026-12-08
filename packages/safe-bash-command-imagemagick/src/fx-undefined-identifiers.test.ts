@@ -19,12 +19,12 @@ for (const mode of ["command", "buffered", "retained", "sync"] as const) {
         const argumentValues = createCommandArguments(args);
         let stdout = "", stderr = "";
         const result = mode === "command" ? await createMagickCommand().execute({
-          command: "magick", args: argumentValues.args, argumentValues, fs, cwd: "/", env: {},
+          command: "magick", args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
           signal: new AbortController().signal, stdin: (async function* () {})(),
           stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
           stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
         }) : mode === "sync" ? runMagickCliSync(args, files)
-          : await runMagickCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+          : await runMagickCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
         const output = "stdout" in result && "stderr" in result ? result : { ...result, stdout, stderr };
         expect(output.exitCode, expression).toBe(1);
         expect(output.stdout, expression).toBe("AZ");
@@ -38,7 +38,7 @@ it.each([false, true])("rejects invalid conversion FX without replacing output, 
   const fs = new MemoryFileSystem(), files = new Map([["/tile.ppm", tile], ["/out.png", tile]]);
   await fs.writeFile("/tile.ppm", tile);
   await fs.writeFile("/out.png", tile);
-  const input = retained ? { filesystem: fs, cwd: "/" } : files;
+  const input = retained ? { filesystem: fs.fuse!, cwd: "/" } : files;
   for (const expression of ["no_such_variable", "entropy"]) {
     const result = await runMagickCli(["/tile.ppm", "-fx", expression, "/out.png"], input);
     expect(result.exitCode).toBe(1);

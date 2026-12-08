@@ -6,7 +6,7 @@ import { agentCommands } from "../../src/plugins/index.js";
 
 test("remove-destination replaces an inode while preserving other hard links", async () => {
   const fs = await fixture({ input: "old\n", second: "new\n" });
-  const shell = new Shell({ fs, cwd: "/work" }).use(agentCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
   const result = await shell.exec("ln input link; cp --remove-destination second input; cat link");
   assert.equal(result.exitCode, 0);
   assert.equal(result.stderr, "");
@@ -18,7 +18,7 @@ for (const dangling of [false, true]) {
   test(`remove-destination replaces a ${dangling ? "dangling" : "live"} destination symlink`, async () => {
     const fs = await fixture({ input: "new", ...(dangling ? {} : { referent: "old" }) });
     await fs.symlink("referent", "/work/output");
-    const shell = new Shell({ fs, cwd: "/work" }).use(agentCommands());
+    const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
     const result = await shell.exec("cp --remove-destination input output");
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(result.stderr, "");
@@ -31,7 +31,7 @@ for (const dangling of [false, true]) {
 
 test("remove-destination handles recursive leaves, backups, no-clobber and missing targets", async () => {
   const fs = await fixture({ "source/file": "new", "target/source/file": "old", input: "new", output: "old" });
-  const shell = new Shell({ fs, cwd: "/work" }).use(agentCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
   const result = await shell.exec("ln target/source/file link; cp -R --remove-destination source target; cp -n --remove-destination input output; cat output; cp -b --remove-destination input output; cp --remove-destination input missing; cat link");
   assert.equal(result.exitCode, 0, result.stderr);
   assert.equal(result.stderr, "");
@@ -44,7 +44,7 @@ test("remove-destination handles recursive leaves, backups, no-clobber and missi
 
 test("remove-destination rejects same-file and directory replacements without deleting data", async () => {
   const fs = await fixture({ input: "old", "directory/file": "retained" });
-  const shell = new Shell({ fs, cwd: "/work" }).use(agentCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
   for (const command of ["cp --remove-destination input input", "cp -T --remove-destination input directory"]) {
     assert.equal((await shell.exec(command)).exitCode, 1, command);
   }

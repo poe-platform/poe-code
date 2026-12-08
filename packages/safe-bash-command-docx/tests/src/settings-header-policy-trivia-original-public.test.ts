@@ -57,7 +57,7 @@ it(`preserves unselected native Settings flag XML; strict=${strict}; kind=${kind
   } else {
     const fs = new MemoryFileSystem(), destination = encode("Retained destination");
     await fs.writeFile("/input", input); await fs.writeFile("/output", destination); await fs.writeFile("/operations", encode(JSON.stringify({ version: 1, operations })));
-    const shell = new Shell({ fs }).use(docxCommands({ engine: product.createDocxInspectionCommandEngine({ limits: context.limits }) }));
+    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: product.createDocxInspectionCommandEngine({ limits: context.limits }) }));
     try {
       const response = await shell.exec("docx batch /input --ops-file /operations --output /output --force --json");
       if (response.exitCode !== 0) expect(await fs.readFile("/output")).toEqual(destination);

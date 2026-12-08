@@ -14,7 +14,7 @@ for (const [bytes, bom, tail, error] of [
 ] as const) {
   test(`detects ${bom} across individual byte chunks: ${bytes}`, async () => {
     const context: CommandContext = {
-      command: "dos2unix", args: [], fs: new MemoryFileSystem(), cwd: "/", env: {},
+      command: "dos2unix", args: [], fs: new MemoryFileSystem().fuse!, cwd: "/", env: {},
       signal: new AbortController().signal,
       stdin: { async *[Symbol.asyncIterator]() { for (const value of bytes) yield Uint8Array.of(value); } },
       stdout: { async write() {} }, stderr: { async write() {} },

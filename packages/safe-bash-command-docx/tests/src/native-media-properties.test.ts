@@ -31,7 +31,7 @@ it(`${route} handles ${group} properties with ${JSON.stringify(parameter)}; ${ki
     }
   } else {
     const fs = new MemoryFileSystem(); await fs.writeFile("/input", input);
-    const shell = new Shell({fs}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: textContext.limits})}));
+    const shell = new Shell({fs: fs.fuse!}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: textContext.limits})}));
     const result = await shell.exec(`docx properties set /input --name ${key} --value 'Changed coast' --output - > /output`);
     expect(result.exitCode, result.stderr).toBe(rejected ? 1 : 0);
     if (rejected) {expect(result.stderr).toContain("invalid-package"); expect((await fs.readFile("/output")).length).toBe(0);}

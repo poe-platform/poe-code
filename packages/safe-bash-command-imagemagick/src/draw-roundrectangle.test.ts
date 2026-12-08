@@ -26,9 +26,9 @@ for (const mode of ["map", "filesystem", "command"] as const) {
         const chunks: Uint8Array[] = [];
         let stderr = "";
         const filesystem = new MemoryFileSystem();
-        const cli = mode === "command" ? undefined : await runConvertCli(args, mode === "filesystem" ? { filesystem, cwd: "/" } : new Map());
+        const cli = mode === "command" ? undefined : await runConvertCli(args, mode === "filesystem" ? { filesystem:filesystem.fuse!, cwd: "/" } : new Map());
         const result = cli ?? await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem,
+            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem.fuse!,
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { write: async bytes => { chunks.push(bytes.slice()); } },
             stderr: { write: async bytes => { stderr += new TextDecoder().decode(bytes); } },

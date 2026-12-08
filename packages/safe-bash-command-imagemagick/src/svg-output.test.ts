@@ -16,9 +16,9 @@ for (const mode of ["sync", "buffered", "retained", "command"]) {
         let stderr = "";
         const result: { exitCode: number; stdout?: string; stdoutBytes?: Uint8Array; stderr?: string } = mode === "sync" ? runMagickCliSync(args, files)
             : mode === "buffered" ? await runMagickCli(args, files)
-            : mode === "retained" ? await runMagickCli(args, { filesystem: fs, cwd: "/" })
+            : mode === "retained" ? await runMagickCli(args, { filesystem: fs.fuse!, cwd: "/" })
             : await createMagickCommand().execute({
-                command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+                command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
                 stdin: (async function* () {})(), signal: new AbortController().signal,
                 stdout: { async write(chunk) { chunks.push(chunk.slice()); } },
                 stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }
@@ -50,7 +50,7 @@ for (const mode of ["sync", "buffered", "retained", "command"]) {
 it.each([false, true])("preserves alpha and rows across pixel chunks, retained=%s", async retained => {
     const args = ["-size", "1025x2", "xc:rgba(20,40,60,0.5)", "-depth", "8", "-write", "msvg:out.svg", "rgba:-"];
     const files = new Map<string, Uint8Array>(), fs = new MemoryFileSystem();
-    const result = retained ? await runMagickCli(args, { filesystem: fs, cwd: "/" }) : runMagickCliSync(args, files);
+    const result = retained ? await runMagickCli(args, { filesystem: fs.fuse!, cwd: "/" }) : runMagickCliSync(args, files);
     expect(result.exitCode, result.stderr).toBe(0);
     const output = retained ? await fs.readFile("/out.svg") : files.get("out.svg")!;
     const rendered = decodeImage(output);

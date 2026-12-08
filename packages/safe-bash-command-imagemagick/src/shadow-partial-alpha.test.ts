@@ -21,7 +21,7 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
             await filesystem.writeFile("/input.png", input);
             const args = ["/input.png", "-background", "#204060", "-shadow", geometry, "PNG32:/out.png"];
             const result = mode === "sync" ? runMagickCliSync(args, files)
-                : await runMagickCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+                : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
             expect(result.exitCode, result.stderr).toBe(0);
             const output = decodeImage(mode === "retained" ? await filesystem.readFile("/out.png") : files.get("/out.png")!);
             expect([output.width, output.height]).toEqual([width, height]);
@@ -39,7 +39,7 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
         await filesystem.writeFile("/input.png", input);
         const args = ["/input.png", "-background", "#c02314015291", "-shadow", "80x1+2+1", "PNG64:/out.png"];
         const result = mode === "sync" ? runMagickCliSync(args, files)
-            : await runMagickCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+            : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result.exitCode, result.stderr).toBe(0);
         const output = decodeImage(mode === "retained" ? await filesystem.readFile("/out.png") : files.get("/out.png")!);
         expect([output.width, output.height]).toEqual([7, 6]);

@@ -28,7 +28,7 @@ function fixture() {
 test('standard help works through the shell with and without a configured adapter and never acquires a browser', async () => {
   const configured = fixture();
   for (const options of [{ adapter: configured.adapter }, {}]) {
-    const shell = new Shell({ fs: new MemoryFileSystem() });
+    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! });
     const cli = createPlaywrightCli(options);
     shell.use(cli.plugin);
     try {
@@ -64,7 +64,7 @@ test('standard help works through the shell with and without a configured adapte
 for (const dashboard of [false, true]) test(`plain and JSON help disclose dashboard support (${dashboard}) without host I/O`, async () => {
   const configured = fixture();
   let shows = 0;
-  const shell = new Shell({ fs: new MemoryFileSystem() });
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! });
   shell.use(createPlaywrightCli({ adapter: configured.adapter, ...(dashboard ? {
     abilities: { show: { async execute() { shows++; } } },
   } : {}) }).plugin);
@@ -91,7 +91,7 @@ for (const dashboard of [false, true]) test(`plain and JSON help disclose dashbo
 });
 
 test('CLI errors preserve original execution and cleanup causes in plain and JSON output', async () => {
-  const shell = new Shell({ fs: new MemoryFileSystem() });
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! });
   shell.use(createPlaywrightCli({ abilities: { requests: { async execute() {
     throw new AggregateError([new Error('native trace resource name'), new Error('tracing cleanup closed')], 'Playwright command and cleanup failed');
   } } } }).plugin);
@@ -127,7 +127,7 @@ for (const discardFails of [false, true]) test(`a failed trace export receives f
       return Uint8Array.of(80, 75);
     } };
   } } });
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(cli.plugin);
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(cli.plugin);
   let completed = false;
   try {
     assert.equal((await shell.exec('playwright-cli open')).exitCode, 0);
@@ -159,7 +159,7 @@ for (const discardFails of [false, true]) test(`a failed trace export receives f
 });
 
 test('command help accepts standard prefix and suffix forms without arguments or browser capabilities', async () => {
-  const shell = new Shell({ fs: new MemoryFileSystem() });
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! });
   shell.use(createPlaywrightCli().plugin);
   try {
     for (const args of ['--help screenshot', 'screenshot --help', 'help screenshot']) {
@@ -185,7 +185,7 @@ test('opt-in plugin uses exported session values, shell pipelines and canonical 
   const f = fixture();
   const fs = new MemoryFileSystem();
   await fs.mkdir('/work');
-  const shell = new Shell({ fs, cwd: '/work' });
+  const shell = new Shell({ fs: fs.fuse!, cwd: '/work' });
   shell.use(agentCommands());
   await shell.exec('true');
   assert.equal(shell.commands.has('playwright-cli'), false);
@@ -209,7 +209,7 @@ test('opt-in plugin uses exported session values, shell pipelines and canonical 
 
 test('registration collision fails without replacement; unsupported flags are diagnostics before acquisition', async () => {
   const f = fixture();
-  const shell = new Shell({ fs: new MemoryFileSystem() });
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! });
   const first = createPlaywrightCli({ adapter: f.adapter });
   shell.use(first.plugin);
   await shell.exec('playwright-cli list');
@@ -277,7 +277,7 @@ function interactiveFixture(limits = {}) {
     onClosed: () => () => {}, async release() { events.push('release'); },
   }; } };
   const controller = createPlaywrightCli({ adapter, limits });
-  const shell = new Shell({ fs, cwd: '/work' }).use(agentCommands()).use(controller.plugin);
+  const shell = new Shell({ fs: fs.fuse!, cwd: '/work' }).use(agentCommands()).use(controller.plugin);
   return { volume, fs, shell, controller, events, pages, dom, bytes, newPage, get screenshotOptions() { return screenshotOptions; }, get screenshots() { return screenshots; } };
 }
 

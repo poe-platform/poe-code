@@ -1,22 +1,15 @@
 import { createMemoryFileSystem } from "@poe-code/safe-fs";
-import type { CommandContext, FileSystem } from "safe-bash-contracts";
+import type { CommandContext } from "safe-bash-contracts";
+import type { FuseFileSystem } from "@poe-code/safe-fs/runtime-core";
 import { createInstallCommand, type InstallCommandsOptions } from "./index.js";
 
-export async function run(args: readonly string[], fs: FileSystem = createMemoryFileSystem(), options: InstallCommandsOptions = {}, overrides: Partial<CommandContext> = {}, defaultProfile = true) {
+export async function run(args: readonly string[], fs: FuseFileSystem = createMemoryFileSystem().fuse!, options: InstallCommandsOptions = {}, overrides: Partial<CommandContext> = {}, defaultProfile = true) {
   const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
   const context: CommandContext = { command: "install", args, fs, cwd: "/", env: {}, signal: new AbortController().signal,
     stdin: (async function* () { yield await Promise.reject(new Error("install must not consume stdin")); })(),
     stdout: { async write(bytes) { stdout.push(bytes.slice()); } }, stderr: { async write(bytes) { stderr.push(bytes.slice()); } }, ...overrides };
   const result = await createInstallCommand({ ...(defaultProfile ? { identity: { uid: 0, gid: 0 }, securityContext: { enabled: false } } : {}), ...options }).execute(context);
   return { ...result, stdout: Buffer.concat(stdout).toString(), stderr: Buffer.concat(stderr).toString() };
-}
-
-export function wrapped(fs: FileSystem, overrides: { [Key in keyof FileSystem]?: FileSystem[Key] | undefined }): FileSystem {
-  return new Proxy(fs, { get(target, key) {
-    if (Object.hasOwn(overrides, key)) return Reflect.get(overrides, key);
-    const value = Reflect.get(target, key);
-    return typeof value === "function" ? value.bind(target) : value;
-  } });
 }
 
 export async function seed() {

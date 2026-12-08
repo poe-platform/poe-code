@@ -19,11 +19,11 @@ for (const mode of ["buffered", "retained", "sync", "command"] as const) {
             const args = ["im.ppm", "-define", `magnify:method=${method}`, "-magnify", ...(format === "info" ? ["-format", "%wx%h"] : ["-depth", "8"]), `${format}:out`];
             let stdout = "", stderr = "";
             const result = mode === "command" ? { ...await createMagickCommand().execute({
-                command: "magick", args, cwd: "/", env: {}, fs: filesystem, signal: new AbortController().signal,
+                command: "magick", args, cwd: "/", env: {}, fs: filesystem.fuse!, signal: new AbortController().signal,
                 stdin: (async function* () {})(),
                 stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
                 stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
-            }), stdout, stderr } : mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "buffered" ? files : { filesystem, cwd: "/" });
+            }), stdout, stderr } : mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
             expect(result.exitCode, result.stderr).toBe(0);
             expect(result.stdout).toBe("");
             expect(result.stderr).toBe("");
@@ -64,10 +64,10 @@ for (const mode of ["buffered", "retained", "sync", "command"] as const) {
         const args = ["in.pam", "-intensity", intensity!, "-background", "#3579bd80", "-virtual-pixel", virtualPixel!, "-define", "magnify:method=fish2x", "-magnify", "-depth", "16", "rgba:out"];
         let stderr = "";
         const result = mode === "command" ? { ...await createMagickCommand().execute({
-            command: "magick", args, cwd: "/", env: {}, fs: filesystem, signal: new AbortController().signal,
+            command: "magick", args, cwd: "/", env: {}, fs: filesystem.fuse!, signal: new AbortController().signal,
             stdin: (async function* () {})(), stdout: { async write() {} },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
-        }), stderr } : mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "buffered" ? files : { filesystem, cwd: "/" });
+        }), stderr } : mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
         expect(result.exitCode, result.stderr).toBe(0);
         expect(result.stderr).toBe("");
         const output = mode === "buffered" || mode === "sync" ? files.get("out")! : await filesystem.readFile("/out");

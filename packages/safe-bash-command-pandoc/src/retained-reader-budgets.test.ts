@@ -27,11 +27,11 @@ it.each(["csv", "tsv", "json", "rtf"].flatMap(from => ["tableRows", "tableColumn
     const options: ConversionOptions = {from, to, lossy: true, metadata: {title: {t: "MetaString", c: "A title longer than the field limit"}}, filters: [{kind: "json", path: "identity"}]};
     const limits = {[key]: limit};
     const expected = await convert(inputs, options, {limits, filters}).catch(error => error);
-    const fs = new MemoryFileSystem(), parts: Uint8Array[] = [];
+    const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, parts: Uint8Array[] = [];
     const close = vi.fn(async () => {expect(await fs.readdir("/")).toEqual([]);});
     const acquire = vi.spyOn(ExecutionContext.prototype, "acquire").mockRejectedValue(new Error("Whole input forbidden"));
     try {
-      const actual = await convertToOutput(inputs, options, {limits, filters, workingFiles: {fs, directory: "/", cacheBytes: 16384},
+      const actual = await convertToOutput(inputs, options, {limits, filters, workingFiles: {fs: nativeFs, directory: "/", cacheBytes: 16384},
         output: {async write(bytes) {parts.push(bytes.slice());}, close, async abort() {}}}).catch(error => error);
       expect(acquire).not.toHaveBeenCalled();
       if (expected instanceof Error) {

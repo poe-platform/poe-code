@@ -38,7 +38,7 @@ it(`${route} negative result-handle selection refuses without publication; stric
   } else {
     const fs = new MemoryFileSystem(); await fs.writeFile("/input", input);
     const destination = new TextEncoder().encode("Keep destination"); await fs.writeFile("/out", destination);
-    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     try {
       const result = await shell.exec(`docx batch /input --ops-json '${JSON.stringify({ version: 1, operations })}' --json`);
       expect(result.exitCode, result.stdout + result.stderr).toBe(2);

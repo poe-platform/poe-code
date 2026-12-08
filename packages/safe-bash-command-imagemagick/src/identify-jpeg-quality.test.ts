@@ -13,14 +13,14 @@ it.each(["png", "ppm", "gif", "jpeg"] as const)("distinguishes stored %s quality
   const argumentValues = createCommandArguments(["-format", "%Q|%[quality]", `/input.${format}`]);
   let stdout = "", stderr = "";
   const result = await createIdentifyCommand().execute({
-    command: "identify", args: argumentValues.args, argumentValues, fs, cwd: "/", env: {},
+    command: "identify", args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
     signal: new AbortController().signal, stdin: (async function* () {})(),
     stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
   });
   const expected = { exitCode: 0, stdout: format === "jpeg" ? "81|81" : "92|0", stderr: "" };
   expect({ ...result, stdout, stderr }).toEqual(expected);
-  expect(await runIdentifyCli(argumentValues.args, { filesystem: fs, cwd: "/" })).toEqual(expected);
+  expect(await runIdentifyCli(argumentValues.args, { filesystem: fs.fuse!, cwd: "/" })).toEqual(expected);
 });
 
 describe.each([false, true])("JPEG tables moved after frame: %s", moveTables => {
@@ -46,13 +46,13 @@ it.each([
   const argumentValues = createCommandArguments(["-ping", "-format", "%Q|%[quality]", "/input.jpg"]);
   let stdout = "", stderr = "";
   const result = await createIdentifyCommand().execute({
-    command: "identify", args: argumentValues.args, argumentValues, fs, cwd: "/", env: {},
+    command: "identify", args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
     signal: new AbortController().signal, stdin: (async function* () {})(),
     stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
   });
   const expected = { exitCode: 0, stdout: `${quality}|${quality}`, stderr: "" };
   expect({ ...result, stdout, stderr }).toEqual(expected);
-  expect(await runIdentifyCli(argumentValues.args, { filesystem: fs, cwd: "/" })).toEqual(expected);
+  expect(await runIdentifyCli(argumentValues.args, { filesystem: fs.fuse!, cwd: "/" })).toEqual(expected);
 });
 });

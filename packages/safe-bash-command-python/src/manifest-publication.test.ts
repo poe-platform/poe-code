@@ -8,7 +8,7 @@ for(const outcome of ['success','invalid','limit','conflict','cancel','incomplet
  const backing=new MemoryFileSystem(),fs=new Proxy(backing,{get(target,key){
   if(key==='readFile')return (path:string)=>{assert.ok(!path.endsWith('/publication.json'),'whole source file read');return target.readFile(path);};
   const value=Reflect.get(target,key);return typeof value==='function'?value.bind(target):value;
- }}),controller=new AbortController(),context={fs,cwd:'/work',signal:controller.signal};
+ }}),controller=new AbortController(),context={fs:fs.fuse!,cwd:'/work',signal:controller.signal};
  const snapshot={version:3,records:[['fixture','x'.repeat(100000),'',[],[],null]],installed:['fixture==1']};
  const raw=JSON.stringify(outcome==='invalid'?{...snapshot,installed:[1]}:snapshot);
  let calls=0,installed=0,maximum=0,stored='';

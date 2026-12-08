@@ -24,7 +24,7 @@ for (const horizontal of [false, true]) for (const vertical of [false, true]) fo
     let stderr = "";
     const args = ["--headless", "--convert-to", "xlsx", "--outdir", "/out", "/input.ods"];
     const result = route === "bytes" ? await runSofficeCli(args, files) : await createSofficeCommand().execute({
-      command: "soffice", cwd: "/", env: {}, fs: filesystem, ...createCommandArguments(args),
+      command: "soffice", cwd: "/", env: {}, fs:filesystem.fuse!, ...createCommandArguments(args),
       signal: new AbortController().signal, stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
     });
     assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : stderr);

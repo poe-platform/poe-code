@@ -13,9 +13,9 @@ test("retained raster stages image pixels and reduction levels in caller storage
  page.drawImage(image,{x:1,y:2,width:25,height:31});
  const list=page.evaluateDisplayList(),expected=renderDisplayListToBitmap(list,{scale:1});
  const fs=createMemoryFileSystem();await fs.mkdir("/scratch");await fs.writeFile("/input",original.save());
- const source=await PdfFileSource.open(fs,"/input"),storage={fs,directory:"/scratch"};
+ const source=await PdfFileSource.open(fs.fuse!,"/input"),storage={fs:fs.fuse!,directory:"/scratch"};
  const document=await PdfRetainedDocument.open(source,storage),retained=(await document.pages().next()).value!;
- const signal=new AbortController().signal,pixels=new PagedStorage({fs,cwd:"/scratch",env:{},signal});let staged=0;
+ const signal=new AbortController().signal,pixels=new PagedStorage({fs:fs.fuse!,cwd:"/scratch",env:{},signal});let staged=0;
  const backing={allocate(length:number){staged+=length;return pixels.allocate(length);},read:pixels.read.bind(pixels),write:pixels.write.bind(pixels)};
  try {
   const operations=async function*(){for await(const event of retained.evaluateSteps(storage,{imageStorage:backing,onAllocation(bytes){if(bytes===data.length)throw Error("whole image allocation");}}))if(!event.captured)yield event.operation;};
@@ -27,7 +27,7 @@ test("retained raster stages image pixels and reduction levels in caller storage
 
 test("stored images preserve nested groups, luminosity masks and image clips",async()=>{
  const data=Uint8Array.from({length:24},(_,i)=>i*11),fs=createMemoryFileSystem();await fs.mkdir("/scratch");
- const signal=new AbortController().signal,storage=new PagedStorage({fs,cwd:"/scratch",env:{},signal});
+ const signal=new AbortController().signal,storage=new PagedStorage({fs:fs.fuse!,cwd:"/scratch",env:{},signal});
  const position=storage.allocate(data.length);await storage.write(position,data);
  const image={name:"test",width:3,height:2,bitsPerComponent:8,colorSpace:"DeviceRGB",matrix:[13,2,1,15,1,1] as const,decodedRgba:data};
  const base={pageIndex:0,width:19,height:21,rotation:0 as const,glyphs:[],paths:[],images:[],annotations:[]};

@@ -64,7 +64,7 @@ it(`comment range creation retains unrelated admitted native depth; strict=${str
     } else expect((await pending).results.at(-1)!.data).toBe(0);
   } else {
     const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/destination", new TextEncoder().encode("Retained destination"));
-    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits, documentLimits: { xmlDepth, retainedBytes: 1073741824, work: 1073741824 } }) }));
+    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits, documentLimits: { xmlDepth, retainedBytes: 1073741824, work: 1073741824 } }) }));
     try {
       const result = await shell.exec(`docx batch /input --ops-json '${JSON.stringify({ version: 1, operations })}' --timestamp 2026-03-04T05:06:07Z --output /destination --force --json`);
       if (placement === "selected-inert-properties") {

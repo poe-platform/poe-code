@@ -16,7 +16,7 @@ test("mixed OpenAI providers preserve CLI image generation alongside streamed ch
     assert.ok(request.url.endsWith("/images/generations"));
     return { status: 200, statusText: "OK", headers: [], async dispose() {}, body: toByteSource('{"data":[{"b64_json":"AQI="}]}') };
   } });
-  const result = await createLlmCommand({ defaultModel: "image", providers: [provider] }).execute({ command: "llm", args: ["draw"], fs: new MemoryFileSystem(), cwd: "/", env: {}, signal: new AbortController().signal, stdin: toByteSource(""),
+  const result = await createLlmCommand({ defaultModel: "image", providers: [provider] }).execute({ command: "llm", args: ["draw"], fs: new MemoryFileSystem().fuse!, cwd: "/", env: {}, signal: new AbortController().signal, stdin: toByteSource(""),
     stdout: { async write(bytes) { output.push(bytes.slice()); } }, stderr: { async write(bytes) { errors.push(bytes.slice()); } } });
   assert.equal(result.exitCode, 0, Buffer.concat(errors).toString());
   assert.equal(calls, 1);

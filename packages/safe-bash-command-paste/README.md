@@ -6,7 +6,7 @@ Run `paste` against your Safe Bash virtual filesystem, with streaming I/O and co
 import { Shell, createMemoryFileSystem } from "@poe-platform/safe-bash";
 import { pasteCommands } from "@poe-platform/safe-bash/commands/paste";
 
-const shell = new Shell({ fs: createMemoryFileSystem() });
+const shell = new Shell({ fs: createMemoryFileSystem().fuse! });
 shell.use(pasteCommands());
 const result = await shell.exec("paste --help");
 ```

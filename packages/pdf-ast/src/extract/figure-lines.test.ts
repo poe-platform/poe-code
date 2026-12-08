@@ -27,7 +27,7 @@ for (const size of [99.08, 9.908]) for (const mode of ["logical", "layout", "bbo
     const extracted = extractPageFromDisplayList(display, { mode });
     const buffered = extracted.blocks.flatMap(b => b.lines.map(l => l.text));
     const fs = createMemoryFileSystem(); await fs.mkdir("/scratch");
-    const index = await PdfRawTextIndex.create(display.glyphs, { fs, directory: "/scratch" }, { mode });
+    const index = await PdfRawTextIndex.create(display.glyphs, { fs: fs.fuse!, directory: "/scratch" }, { mode });
     try {
       const retained: string[] = [];
       for await (const block of index.blocks()) for await (const line of block.lines()) {
@@ -70,7 +70,7 @@ for (const [size, lowerY] of [[32, 308], [16, 308], [0, 308], [32, 300]] as cons
       const display = page.getDisplayList();
       const extracted = extractPageFromDisplayList(display, { mode });
       const fs = createMemoryFileSystem(); await fs.mkdir("/scratch");
-      const index = await PdfRawTextIndex.create(display.glyphs, { fs, directory: "/scratch" }, { mode });
+      const index = await PdfRawTextIndex.create(display.glyphs, { fs: fs.fuse!, directory: "/scratch" }, { mode });
       try {
         const retained: string[] = [];
         for await (const block of index.blocks()) for await (const line of block.lines()) {
@@ -90,7 +90,7 @@ for (const [size, lowerY] of [[32, 308], [16, 308], [0, 308], [32, 300]] as cons
         if (mode === "raw") {
           for (const crop of [undefined, [0, 0, 792, 792] as const]) {
             let text = "";
-            for await (const chunk of streamRawTextChunks(display.glyphs, { fs, directory: "/scratch" }, crop ? { crop } : {})) {
+            for await (const chunk of streamRawTextChunks(display.glyphs, { fs: fs.fuse!, directory: "/scratch" }, crop ? { crop } : {})) {
               text += new TextDecoder().decode(chunk);
             }
             const rows = text.split("\n").map(row => row.trim());

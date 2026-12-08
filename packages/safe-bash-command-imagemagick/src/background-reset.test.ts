@@ -28,11 +28,11 @@ for (const mode of ["buffered", "retained", "command"]) {
         if (mode === "command") {
             const command = createMagickCommand(), argumentValues = createCommandArguments(argv);
             const result = await command.execute({ command: command.name, args: argumentValues.args, argumentValues,
-                cwd: "/", env: {}, fs, signal: new AbortController().signal,
+                cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal,
                 stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write() {} } });
             expect(result.exitCode).toBe(0);
         } else {
-            const result = await runMagickCli(argv, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+            const result = await runMagickCli(argv, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
             expect(result.stderr).toBe("");
             expect(result.exitCode).toBe(0);
         }

@@ -13,7 +13,7 @@ for (const mode of ["command", "buffered", "async"]) test(`CSV dates become styl
     const fs = new MemoryFileSystem();
     await fs.writeFile("/input.csv", encode(source));
     const result = await createSofficeCommand().execute({
-      command: "soffice", cwd: "/", env: {}, fs,
+      command: "soffice", cwd: "/", env: {}, fs:fs.fuse!,
       ...createCommandArguments(["--headless", "--convert-to", "xlsx", "/input.csv"]),
       signal: new AbortController().signal, stdin: toByteSource(""),
       stdout: { async write() {} }, stderr: { async write() {} }

@@ -1,3 +1,4 @@
+import { readFuseFileStream, statFusePath, mkdirFusePath } from "safe-bash-contracts/filesystem";
 import { createOutputOperation,FsError,readBytes,toByteSource,writeBytes,type ByteSource,type CommandContext,type CommandDefinition } from "safe-bash-contracts";
 import { normalizePath,posixPath as posix } from "safe-bash-contracts/path";
 import { inheritYieldCheckpoint,yieldTurn } from "safe-bash-contracts/yield";
@@ -85,7 +86,7 @@ async function readCookies(context: CommandContext, args: CurlArguments, limits:
     let bytes: Uint8Array;
     try {
       bytes = input === "-" ? await collectBytes(context.stdin, { signal, maxBytes: limits.maxBufferBytes })
-        : await withSignal(() => context.fs.readFile(pathOf(context, input), { signal, ...(Number.isFinite(limits.maxBufferBytes) ? { maxBytes: limits.maxBufferBytes } : {}) }), signal);
+        : await collectBytes(readFuseFileStream(context.fs, pathOf(context, input), { signal }), { signal, maxBytes: limits.maxBufferBytes });
     } catch (error) {
       signal.throwIfAborted();
       if (error instanceof FsError && error.code === "ENOENT") continue;
@@ -127,7 +128,11 @@ function remoteFilename(url: URL): string {
 }
 
 async function existingSize(context: CommandContext, output: string, signal: AbortSignal): Promise<number | undefined> {
-  try { return (await context.fs.stat(pathOf(context, output), { signal })).size; }
+  try {
+    const size = (await statFusePath(context.fs, pathOf(context, output), { signal })).size;
+    if (size > BigInt(Number.MAX_SAFE_INTEGER)) throw new CurlError(23, "Virtual output size exceeds supported range");
+    return Number(size);
+  }
   catch (error) {
     signal.throwIfAborted();
     if (error instanceof FsError && error.code === "ENOENT") return undefined;
@@ -276,7 +281,7 @@ async function transfer(context: CommandContext, args: CurlArguments, input: str
     if (args.etagCompare !== undefined) {
       let bytes: Uint8Array;
       try {
-        bytes = await withSignal(() => context.fs.readFile(pathOf(context, args.etagCompare!), { signal, ...(Number.isFinite(limits.maxBufferBytes) ? { maxBytes: limits.maxBufferBytes } : {}) }), signal);
+        bytes = await collectBytes(readFuseFileStream(context.fs, pathOf(context, args.etagCompare!), { signal }), { signal, maxBytes: limits.maxBufferBytes });
       } catch (error) {
         signal.throwIfAborted();
         if (!(error instanceof FsError && error.code === "ENOENT")) throw new CurlError(26, "Failed reading virtual ETag file");
@@ -290,7 +295,7 @@ async function transfer(context: CommandContext, args: CurlArguments, input: str
     let ca: Uint8Array | undefined;
     if (args.caFile !== undefined) {
       try {
-        const bytes = await withSignal(() => context.fs.readFile(pathOf(context, args.caFile!), { signal, ...(Number.isFinite(limits.maxBufferBytes) ? { maxBytes: limits.maxBufferBytes } : {}) }), signal);
+        const bytes = await collectBytes(readFuseFileStream(context.fs, pathOf(context, args.caFile!), { signal }), { signal, maxBytes: limits.maxBufferBytes });
         signal.throwIfAborted();
         if (bytes.length > limits.maxBufferBytes) throw new CurlError(77, "CA certificate exceeds host buffer limit");
         ca = new Uint8Array(bytes);
@@ -303,7 +308,7 @@ async function transfer(context: CommandContext, args: CurlArguments, input: str
       try {
         const bytes = format === "@-"
           ? await collectBytes(borrowed, { signal, maxBytes: limits.maxBufferBytes })
-          : await withSignal(() => context.fs.readFile(pathOf(context, format!.slice(1)), { signal, ...(Number.isFinite(limits.maxBufferBytes) ? { maxBytes: limits.maxBufferBytes } : {}) }), signal);
+          : await collectBytes(readFuseFileStream(context.fs, pathOf(context, format!.slice(1)), { signal }), { signal, maxBytes: limits.maxBufferBytes });
         format = decodeBytes(encodeBytes(bytes), "utf8");
       } catch { signal.throwIfAborted(); throw new CurlError(26, "Failed reading write-out format"); }
     }
@@ -507,7 +512,7 @@ async function transfer(context: CommandContext, args: CurlArguments, input: str
       const readBody = !(args.download && method === "HEAD") && !args.head && !suppressBody;
       let published = 0;
       if (!args.download?.spider && (!suppressBody || included.length)) {
-        if ((args.download || args.createDirs) && output && output !== "-") await context.fs.mkdir(posix.dirname(pathOf(context, output)), { recursive: true, signal });
+        if ((args.download || args.createDirs) && output && output !== "-") await mkdirFusePath(context.fs, posix.dirname(pathOf(context, output)), { recursive: true, signal });
         const length = args.ignoreContentLength ? undefined : header(response.headers, "content-length");
         if (readBody && length && /^\d+$/.test(length) && Number(length) > args.maxFileSize) throw new CurlError(63, "Response exceeds download byte limit");
         const final = response;

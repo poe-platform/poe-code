@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { Shell, agentCommands } from "../../../src/core.js";
-import { type ByteSource, type FileSystem } from "../../../src/contracts/index.js";
+import { type ByteSource } from "../../../src/contracts/index.js";
+import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
 import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
 import { chunks, run } from "./helpers.js";
 
@@ -32,7 +33,7 @@ test("jq file bindings work through Shell with virtual paths, filters, stdin and
   for (const [name, text] of [["raw", "a\r\nb"], ["input", '"é"'], ["-", "dash"], ["filter", "[$x,$y,.]"]] as const) {
     await fs.writeFile(`/work/${name}`, Buffer.from(text));
   }
-  const shell = new Shell({ fs, cwd: "/work" }).use(agentCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
   try {
     for (const [command, expected] of [
       ["jq --rawfile x raw -n '$x'", '"a\\r\\nb"\n'],

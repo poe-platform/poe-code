@@ -24,7 +24,7 @@ for (const route of ["retained", "async", "sync"]) for (const mode of ["xml", "p
     if (route === "retained") {
       const fs = createMemoryFileSystem(); await fs.writeFile("/input.pdf", input);
       const carrier = createCommandArguments(args);
-      const result = await createPdftohtmlCommand().execute({ command: "pdftohtml", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs,
+      const result = await createPdftohtmlCommand().execute({ command: "pdftohtml", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs.fuse!,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { async write(bytes: Uint8Array) { output += new TextDecoder().decode(bytes); } }, stderr: { async write(bytes: Uint8Array) { assert.fail(new TextDecoder().decode(bytes)); } } });
       assert.equal(result.exitCode, 0); assert.deepEqual(await fs.readdir("/scratch"), []);

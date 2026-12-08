@@ -12,7 +12,7 @@ it.each([false, true])("preserves unselected statistic channels (retained=%s)", 
         const files = new Map([["in.png", input]]), fs = new MemoryFileSystem();
         await fs.writeFile("/in.png", input);
         const args = ["in.png", ...(channel ? ["-channel", channel] : []), "-statistic", filter, "3x1", "+channel", "out.png"];
-        expect(await runConvertCli(args, retained ? { filesystem: fs, cwd: "/" } : files)).toMatchObject({ exitCode: 0 });
+        expect(await runConvertCli(args, retained ? { filesystem: fs.fuse!, cwd: "/" } : files)).toMatchObject({ exitCode: 0 });
         return [...decodeImage(retained ? await fs.readFile("/out.png") : files.get("out.png")!).data];
     }
     for (const filter of filters) {

@@ -13,7 +13,7 @@ for (const input of ["one\ntwo\nthree\n", "one\n"]) {
         const fs = new MemoryFileSystem();
         await fs.writeFile("/records", new TextEncoder().encode(input));
         await fs.mkdir("/directory");
-        const shell = new Shell({ fs }).use(standardCommands()).use(commCommands());
+        const shell = new Shell({ fs: fs.fuse! }).use(standardCommands()).use(commCommands());
         context.after(() => shell.dispose());
         const result = await shell.exec(`exec 3<records
 comm ${reverse ? `${operand} -` : `- ${operand}`} <&3 2>/dev/null; rc=$?
@@ -34,7 +34,7 @@ for (const [operands, output, status] of [
     const fs = new MemoryFileSystem();
     await fs.writeFile("/records", new TextEncoder().encode("one\ntwo\n"));
     await fs.writeFile("/empty", new Uint8Array());
-    const shell = new Shell({ fs }).use(standardCommands()).use(commCommands());
+    const shell = new Shell({ fs: fs.fuse! }).use(standardCommands()).use(commCommands());
     context.after(() => shell.dispose());
     const result = await shell.exec(`exec 3<records
 comm ${operands} <&3 2>/dev/null; rc=$?
@@ -65,7 +65,7 @@ for (const [environment, posix] of [
   ] as const) {
     test(`comm operand ordering: ${environment}; ${source}`, async context => {
       const fs = new MemoryFileSystem();
-      const shell = new Shell({ fs }).use(standardCommands()).use(commCommands());
+      const shell = new Shell({ fs: fs.fuse! }).use(standardCommands()).use(commCommands());
       context.after(() => shell.dispose());
       for (const [path, content] of [["/one", "a\n"], ["/two", "x\n"], ["/-1", "x\n"]] as const) {
         await fs.writeFile(path, new TextEncoder().encode(content));

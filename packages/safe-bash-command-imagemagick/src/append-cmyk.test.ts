@@ -22,11 +22,11 @@ it(`appends CMYK pixels in operation order: ${mode}, ${direction}, ${scenario}`,
     const args = [...sources, ...(scenario === "convert-first" ? ["-colorspace", "sRGB"] : []), direction, "-colorspace", "sRGB", "/out.png"];
     let stderr = "";
     const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: createCommandArguments(args).args, fs, cwd: "/", env: {},
+        command: "magick", args: createCommandArguments(args).args, fs:fs.fuse!, cwd: "/", env: {},
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
     }) : mode === "sync" ? runMagickCliSync(args, files)
-        : await runMagickCli(args, mode === "map" ? files : { filesystem: fs, cwd: "/" });
+        : await runMagickCli(args, mode === "map" ? files : { filesystem: fs.fuse!, cwd: "/" });
     expect(result).toMatchObject({ exitCode: 0 });
     expect(stderr).toBe("");
     const output = decodeImage(mode === "map" || mode === "sync" ? files.get("/out.png")! : await fs.readFile("/out.png"));

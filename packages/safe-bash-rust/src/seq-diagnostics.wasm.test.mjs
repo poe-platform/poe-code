@@ -9,7 +9,7 @@ for (const runtime of ["TypeScript", "Rust"]) {
   test(`${runtime} seq rejects malformed formats and numeric suffixes`, {skip: !WebAssembly.Suspending}, async () => {
     const {Shell, createMemoryFileSystem} = await import("@poe-platform/safe-bash");
     const {seqCommands} = await import("safe-bash-command-seq");
-    const shell = runtime === "TypeScript" ? new Shell({fs: createMemoryFileSystem(), cwd: "/"}).use(seqCommands())
+    const shell = runtime === "TypeScript" ? new Shell({fs: createMemoryFileSystem().fuse, cwd: "/"}).use(seqCommands())
       : new RustWasmBash({cwd: "/", forceNative: true});
     try {
       for (const {args, native} of captured.cases) {

@@ -12,10 +12,10 @@ it.each(["command", "retained", "buffered"])("%s: rotates Affine at pixel center
     await filesystem.writeFile("/input.png", input);
     const args = ["/input.png", "-filter", "point", "-distort", "Affine", "0,0 14,0 10,0 14,10 0,10 4,0", "/out.png"];
     const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem,
+        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem.fuse!,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { async write() {} }, stderr: { async write() {} },
-    }) : await runMagickCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+    }) : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
     expect(result.exitCode).toBe(0);
     const actual = decodeImage(mode === "buffered" ? files.get("/out.png")! : await filesystem.readFile("/out.png"));
     const expected = decodeImage(Buffer.from(fixture.output, "base64"));

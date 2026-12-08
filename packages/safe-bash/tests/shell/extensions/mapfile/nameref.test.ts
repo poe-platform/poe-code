@@ -11,7 +11,7 @@ for (const extension of [false, true]) {
     for (const readonly of [false, true]) {
       test(`${command} ${extension ? "extension" : "builtin"} follows chained ${readonly ? "readonly" : "writable"} namerefs`, async context => {
         const shell = new Shell({
-          fs: createMemoryFileSystem(),
+          fs: (createMemoryFileSystem()).fuse!,
           extensions: [arraysExtension(), ...(extension ? [mapfileExtension()] : [])],
         });
         context.after(() => shell.dispose());

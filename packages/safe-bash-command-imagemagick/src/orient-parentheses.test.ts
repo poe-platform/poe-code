@@ -21,12 +21,12 @@ it.each([
   const argv = [...args, ...(output === "info" ? ["-format", "%[orientation]|", "info:/out"] : ["/out-%d.tiff"])];
   let stdout = "", stderr = "";
   const result = mode === "command" ? await createMagickCommand().execute({
-    command: "magick", args: createCommandArguments(argv).args, fs, cwd: "/", env: {},
+    command: "magick", args: createCommandArguments(argv).args, fs:fs.fuse!, cwd: "/", env: {},
     signal: new AbortController().signal, stdin: (async function* () {})(),
     stdout: { async write(chunk) { stdout += new TextDecoder().decode(chunk); } },
     stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } },
   }) : mode === "sync" ? runMagickCliSync(argv, files)
-    : await runMagickCli(argv, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+    : await runMagickCli(argv, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
   expect(result.exitCode).toBe(0);
   expect("stdout" in result ? result.stdout : stdout).toBe("");
   expect("stderr" in result ? result.stderr : stderr).toBe("");

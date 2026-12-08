@@ -3,6 +3,7 @@ import test from "node:test";
 import { toByteSource, type CommandContext } from "safe-bash-contracts";
 import { readXmlChunks, readXmlInput, type XmlCommandRuntime } from "./io.js";
 import { XmlBudget, resolveXmlQueryLimits } from "./limits.js";
+import { createMemoryFileSystem } from "@poe-code/safe-fs";
 
 const runtime: XmlCommandRuntime = {
   yieldTurn: async () => {},
@@ -42,18 +43,13 @@ for (const input of ["stdin", "stream", "file"] as const) {
     test(`XML ${input} honors host byte ceiling ${maximum}`, async () => {
       const failure = new Error("host input limit");
       const totals: number[] = [];
+      const fs = createMemoryFileSystem();
+  const core = fs.fuse!;
+      await fs.writeFile("/input.xml", new TextEncoder().encode("<root/>"));
       const context = {
         signal: new AbortController().signal,
         stdin: toByteSource("<root/>"),
-        fs: {
-          capabilities: { streamingRead: input === "stream", retainedRead: true },
-          readStream: () => toByteSource("<root/>"),
-          readFile: async () => { throw new Error("whole-file read"); },
-          openReadFile: async () => ({
-            read: async (position: number, maximum: number) => new TextEncoder().encode("<root/>").subarray(position, position + maximum),
-            close: async () => {}
-          })
-        },
+        fs: { ...core, async fileInfo() { return { seekable: input !== "stream" }; } },
         inputBudget: {
           maxBytes: maximum,
           check(total: number) {
@@ -66,7 +62,7 @@ for (const input of ["stdin", "stream", "file"] as const) {
       const result = readXmlInput(context, input === "stdin" ? undefined : "/input.xml", budget, runtime);
       if (maximum === 6) await assert.rejects(result, error => error === failure);
       else assert.equal(await result, "<root/>");
-      assert.deepEqual(totals, input === "file" && maximum === 6 ? [6, 7] : [7]);
+      assert.deepEqual(totals, input !== "stdin" && maximum === 6 ? [6, 7] : [7]);
     });
   }
 }
@@ -99,19 +95,14 @@ for (const [commandMaximum, hostMaximum, used, expected] of [
   [10, 20, 3, 7], [20, 10, 3, 7], [10, 3, 3, 0]
 ] as const) {
   test(`retained XML read caps remaining window at ${expected} (${commandMaximum}, ${hostMaximum}, ${used})`, async () => {
+    const fs = createMemoryFileSystem();
+  const core = fs.fuse!;
+    await fs.writeFile("/input.xml", new Uint8Array());
     const context = {
       signal: new AbortController().signal,
-      fs: {
-        capabilities: { streamingRead: false, retainedRead: true },
-        readFile: async () => { throw new Error("whole-file read"); },
-        openReadFile: async () => ({
-          read: async (_position: number, maximum: number) => {
-            assert.equal(maximum, Math.max(1, expected));
-            return new Uint8Array();
-          },
-          close: async () => {}
-        })
-      },
+      fs: { ...core, async read(...args: Parameters<typeof core.read>) {
+        assert.equal(args[3], Math.max(1, expected)); return new Uint8Array();
+      } },
       inputBudget: { maxBytes: hostMaximum, check() {} }
     } as unknown as CommandContext;
     const budget = new XmlBudget(resolveXmlQueryLimits({ maxInputBytes: commandMaximum }), context.signal, runtime.yieldTurn);

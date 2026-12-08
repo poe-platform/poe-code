@@ -23,13 +23,13 @@ for (const mode of ["buffered", "retained", "command"]) {
     let stdout = "";
     if (mode === "command") {
       const result = await createMagickCommand().execute({ command: "magick",
-        args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem,
+        args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem.fuse!,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { write: async data => { stdout += typeof data === "string" ? data : new TextDecoder().decode(data); } },
         stderr: { write: async () => {} } });
       expect(result.exitCode).toBe(0);
     } else {
-      const result = await runConvertCli(args, retained ? { filesystem, cwd: "/" } : new Map<string, Uint8Array>());
+      const result = await runConvertCli(args, retained ? { filesystem:filesystem.fuse!, cwd: "/" } : new Map<string, Uint8Array>());
       expect(result.exitCode).toBe(0);
       stdout = result.stdout;
     }
@@ -42,7 +42,7 @@ for (const retained of [false, true]) {
     const input = new Uint8Array(Buffer.from("R0lGODlhCQAIAPAAAP8AAAAAACH/C05FVFNDQVBFMi4wAwEDAAAh+QQABwAAACwCAAMAAwACAAACAoRfACH5BAAXAAAALAUABAACAAIAgAAA/wAAAAIChFEAOw==", "base64"));
     const filesystem = new MemoryFileSystem(), files = new Map([["in.gif", input]]);
     await filesystem.writeFile("/in.gif", input);
-    const result = await runConvertCli(["-size", "9x8", "xc:white", "null:", "in.gif", "-layers", "Composite", "out.gif"], retained ? { filesystem, cwd: "/" } : files);
+    const result = await runConvertCli(["-size", "9x8", "xc:white", "null:", "in.gif", "-layers", "Composite", "out.gif"], retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
     expect(result.exitCode).toBe(0);
     const output = retained ? await filesystem.readFile("/out.gif") : files.get("out.gif")!;
     expect(decodeImage(output, { animated: true }).delay).toEqual([70, 230]);

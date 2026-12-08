@@ -10,7 +10,7 @@ import { CommandRegistry } from "../../src/contracts/index.js";
 import { Runtime } from "../../src/shell/runtime.js";
 
 async function execute(source: string) {
-  const shell = new Shell({ fs: new MemoryFileSystem(), commands: new CommandRegistry([
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands: new CommandRegistry([
     ...createStandardCommands(), ...createStructuredCommands(), ...createJoinCommands(), ...createColumnCommands(),
   ]) });
   try { return await shell.exec(source); } finally { await shell.dispose(); }

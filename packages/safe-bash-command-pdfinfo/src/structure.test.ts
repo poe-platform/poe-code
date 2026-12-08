@@ -45,7 +45,7 @@ for (const flag of ["-struct", "-struct-text"]) {
         const fs = createMemoryFileSystem(); await fs.writeFile("/in.pdf", bytes);
         let output = "", stderr = "";
         const result = await createPdfinfoCommand().execute({
-          command: "pdfinfo", args: [flag, "in.pdf"], cwd: "/", env: {}, fs,
+          command: "pdfinfo", args: [flag, "in.pdf"], cwd: "/", env: {}, fs: fs.fuse!,
           signal: new AbortController().signal,
           stdin: { async *[Symbol.asyncIterator]() {} },
           stdout: { async write(chunk) { output += new TextDecoder().decode(chunk); } },

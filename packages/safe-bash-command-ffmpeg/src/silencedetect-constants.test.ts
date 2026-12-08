@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -7,19 +8,15 @@ async function run(noise: string, duration: string, input: Buffer, graph = false
   const fs = Volume.fromJSON({ "/in.raw": input, "/out.raw": "KEEP" });
   let stderr = "";
   const filter = `silencedetect=${noise}:d=${duration}`;
-  const result = await createFfmpegCommand().execute({
+  const result = await executeWithVolume(createFfmpegCommand(), {
     args: ["-y", "-v", "info", "-f", "s16le", "-ar", "8000", "-ac", "1", "-i", "/in.raw",
       ...(graph ? ["-filter_complex", `[0:a]${filter}[out]`, "-map", "[out]"] : ["-af", filter]),
       "-f", "s16le", "/out.raw"],
     cwd: "/", env: {}, signal: new AbortController().signal,
-    fs: {
-      async readFile(path: string) { return fs.readFileSync(path); },
-      async writeFile(path: string, bytes: Uint8Array) { fs.writeFileSync(path, bytes); },
-      async stat(path: string) { return fs.statSync(path); }
-    },
+
     stdin: (async function* () {})(), stdout: { async write() {} },
     stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-  } as never);
+  } as never, fs);
   assert.equal(result.exitCode, 0, stderr);
   assert.deepEqual(fs.readFileSync("/out.raw"), input);
   return stderr.trim().split("\n").map(line => line.startsWith("[silencedetect") ? line.slice(line.indexOf("] ") + 2) : line).filter(line => line.includes("silence_"));

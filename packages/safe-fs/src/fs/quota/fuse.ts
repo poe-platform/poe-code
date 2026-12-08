@@ -1,0 +1,178 @@
+import type { FsOptions } from '../../contracts/filesystem.js';
+import type { FuseEntry, FuseFileHandle, FuseFileSystem, FuseInode } from '../../contracts/fuse.js';
+import { FsError } from '../../contracts/errors.js';
+import type { ByteSource } from '../../contracts/io.js';
+import { readBytes } from '../../contracts/io.js';
+import { scopeFuseFileSystem } from '../fuse-scoped.js';
+import type { FileSystemQuotaOptions } from './index.js';
+
+/** Namespace scans and mutations share the facade's queue. All comparisons use
+ * retained inode tokens; anonymous and unlinked acquisitions remain charged. */
+export function createQuotaFuseFileSystem(backing: FuseFileSystem, limits: FileSystemQuotaOptions,
+  mutate: <Value>(operation: () => Promise<Value>) => Promise<Value>, reserved: () => number,
+  exceeded: () => Error): FuseFileSystem {
+  const owned = scopeFuseFileSystem(backing, () => {}, new AbortController().signal);
+  const references = new Map<FuseInode, number>();
+  const handles = new Map<FuseFileHandle, FuseInode>();
+  let closed = false;
+  let destruction: Promise<void> | undefined;
+  const check = (controls: FsOptions = {}) => { if (closed) throw new FsError('EBADF'); controls.signal?.throwIfAborted(); };
+  const retain = <Entry extends FuseEntry>(entry: Entry): Entry => { references.set(entry.ino, (references.get(entry.ino) ?? 0) + 1); return entry; };
+  const live = (ino: FuseInode) => references.has(ino) || [...handles.values()].includes(ino);
+  const scan = async (controls: FsOptions) => {
+    const sizes = new Map<FuseInode, bigint>(), counts = new Map<FuseInode, bigint>();
+    const acquired: FuseInode[] = [];
+    const release = async () => {
+      const results = await Promise.allSettled(acquired.splice(0).map(ino => owned.forget(ino, 1)));
+      const failed = results.find(result => result.status === 'rejected'); if (failed?.status === 'rejected') throw failed.reason;
+    };
+    let remaining = limits.maxScanEntries ?? Infinity;
+    const visit = async (ino: FuseInode, depth: number, ancestors: ReadonlySet<FuseInode>): Promise<void> => {
+      controls.signal?.throwIfAborted();
+      if (ancestors.has(ino)) throw new FsError('ELOOP');
+      if (depth > (limits.maxScanDepth ?? Infinity)) throw new FsError('EFBIG');
+      counts.set(ino, (counts.get(ino) ?? 0n) + 1n);
+      const dh = await owned.opendir(ino, controls), seen = new Set<bigint>();
+      let offset = 0n;
+      try {
+        let eof = false;
+        while (!eof) {
+          const page = await owned.readdir(ino, dh, offset, Math.min(256, remaining + 1), controls);
+          for (const entry of page.entries) {
+            if (--remaining < 0) throw new FsError('EFBIG');
+            const child = await owned.lookup(ino, entry.name, controls);
+            acquired.push(child.ino);
+              if (child.attr.type === 'directory') await visit(child.ino, depth + 1, new Set([...ancestors, ino]));
+              else {
+                if (child.attr.size < 0n) throw new FsError('EIO');
+                sizes.set(child.ino, child.attr.size);
+                counts.set(child.ino, (counts.get(child.ino) ?? 0n) + 1n);
+              }
+          }
+          eof = page.eof || !page.entries.length;
+          if (!eof) {
+            offset = page.entries.at(-1)!.nextOffset;
+            if (offset === 0n || seen.has(offset)) throw new FsError('EIO');
+            seen.add(offset);
+          }
+        }
+      } finally { await owned.releasedir(ino, dh); }
+    };
+    try {
+    await visit(owned.root, 0, new Set());
+    for (const ino of new Set([...references.keys(), ...handles.values()])) {
+      const opened = [...handles].filter(([, node]) => node === ino);
+      const metadata = opened.length ? await Promise.all(opened.map(([fh]) => owned.getattr(ino, fh, controls))) : [await owned.getattr(ino, undefined, controls)];
+      for (const attr of metadata) if (attr.type !== 'directory') {
+        if (attr.size < 0n) throw new FsError('EIO');
+        sizes.set(ino, attr.size > (sizes.get(ino) ?? 0n) ? attr.size : sizes.get(ino) ?? 0n);
+      }
+    }
+    let total = BigInt(reserved());
+    for (const [ino, size] of sizes) total += size * (counts.get(ino) ?? 1n);
+    return { total, sizes, counts, release };
+    } catch (error) { await release().catch(() => {}); throw error; }
+  };
+  const assertTotal = (total: bigint) => { if (limits.maxBytes !== Infinity && total > BigInt(limits.maxBytes)) throw exceeded(); };
+  const resize = async (ino: FuseInode, next: bigint, controls: FsOptions) => {
+    const state = await scan(controls), previous = state.sizes.get(ino) ?? 0n;
+    try { assertTotal(state.total + (next - previous) * (state.counts.get(ino) ?? 1n)); } finally { await state.release(); }
+  };
+  const creation = async (parent: FuseInode, size: bigint, controls: FsOptions) => {
+    const state = await scan(controls);
+    try { assertTotal(state.total + size * (state.counts.get(parent) ?? 1n)); } finally { await state.release(); }
+  };
+  const publication = async (parent: FuseInode, name: Uint8Array, controls: FsOptions & { preserveIdentity?: boolean; backup?: unknown }) => {
+    const state = await scan(controls);
+    try {
+    let prior: FuseEntry | undefined;
+    try { prior = await owned.lookup(parent, name, controls); }
+    catch (error) { if (!(error instanceof FsError) || error.code !== 'ENOENT') throw error; }
+    const priorSize = prior && prior.attr.type !== 'directory' ? state.sizes.get(prior.ino) ?? prior.attr.size : 0n;
+    const count = controls.preserveIdentity && prior ? state.counts.get(prior.ino) ?? 1n : state.counts.get(parent) ?? 1n;
+    const credit = prior && (controls.preserveIdentity || !controls.backup && !live(prior.ino)) ? priorSize * count : 0n;
+    if (prior) await owned.forget(prior.ino, 1);
+    return (size: bigint) => assertTotal(state.total - credit + size * count);
+    } finally { await state.release(); }
+  };
+  const wrap = <Value>(controls: FsOptions, operation: () => Promise<Value>) => { check(controls); return mutate(async () => { controls.signal?.throwIfAborted(); return operation(); }); };
+  const core: FuseFileSystem = {
+    ...owned,
+    get root() { return owned.root; },
+    get pathLimits() { return owned.pathLimits; },
+    destroy() {
+      if (destruction) return destruction;
+      closed = true;
+      return destruction = mutate(async () => { try { await owned.destroy(); } finally { references.clear(); handles.clear(); } });
+    },
+    async lookup(parent, name, controls = {}) { check(controls); return retain(await owned.lookup(parent, name, controls)); },
+    async forget(ino, count) {
+      check();
+      const current = references.get(ino) ?? 0;
+      if (!Number.isSafeInteger(count) || count < 0 || count > current) throw new FsError('EINVAL');
+      if (count === current) references.delete(ino); else references.set(ino, current - count);
+      await owned.forget(ino, count);
+    },
+    async open(ino, controls = {}) { check(controls); const fh = await owned.open(ino, controls); handles.set(fh, ino); return fh; },
+    async release(ino, fh) { return wrap({}, async () => { try { await owned.release(ino, fh); } finally { handles.delete(fh); } }); },
+  };
+  if (owned.create) core.create = (parent, name, controls) => {
+    name = name.slice(); controls = { ...controls };
+    return wrap(controls, async () => { await creation(parent, 0n, controls); const entry = retain(await owned.create!(parent, name, controls)); handles.set(entry.fh, entry.ino); return entry; });
+  };
+  if (owned.createAnonymous) core.createAnonymous = (parent, mode, controls = {}) => wrap(controls, async () => {
+    await creation(parent, 0n, controls); const entry = retain(await owned.createAnonymous!(parent, mode, controls)); handles.set(entry.fh, entry.ino); return entry;
+  });
+  if (owned.write) core.write = (ino, fh, offset, input, controls = {}) => {
+    const bytes = input.slice();
+    return wrap(controls, async () => {
+      if (typeof offset !== 'bigint' || offset < 0n) throw new FsError('EINVAL');
+      const current = await owned.getattr(ino, fh, controls);
+      if (bytes.length) await resize(ino, current.size > offset + BigInt(bytes.length) ? current.size : offset + BigInt(bytes.length), controls);
+      return owned.write!(ino, fh, offset, bytes, controls);
+    });
+  };
+  if (owned.append) core.append = (ino, fh, input, controls = {}) => {
+    const bytes = input.slice();
+    return wrap(controls, async () => { const current = await owned.getattr(ino, fh, controls); if (bytes.length) await resize(ino, current.size + BigInt(bytes.length), controls); return owned.append!(ino, fh, bytes, controls); });
+  };
+  if (owned.setattr) core.setattr = (ino, attributes, fh, controls = {}) => {
+    attributes = { ...attributes };
+    return wrap(controls, async () => { if (attributes.size !== undefined) { if (typeof attributes.size !== 'bigint' || attributes.size < 0n) throw new FsError('EINVAL'); await resize(ino, attributes.size, controls); } return owned.setattr!(ino, attributes, fh, controls); });
+  };
+  if (owned.mkdir) core.mkdir = (parent, name, mode, controls = {}) => { name = name.slice(); return wrap(controls, async () => retain(await owned.mkdir!(parent, name, mode, controls))); };
+  if (owned.link) core.link = (ino, parent, name, controls = {}) => { name = name.slice(); return wrap(controls, async () => {
+    await creation(parent, (await owned.getattr(ino, undefined, controls)).size, controls); return retain(await owned.link!(ino, parent, name, controls));
+  }); };
+  if (owned.symlink) core.symlink = (parent, name, input, controls = {}) => {
+    name = name.slice(); const target = input.slice();
+    return wrap(controls, async () => { await creation(parent, BigInt(target.length), controls); return retain(await owned.symlink!(parent, name, target, controls)); });
+  };
+  if (owned.publish) core.publish = (parent, name, source, controls) => {
+    name = name.slice(); controls = { ...controls };
+    return wrap(controls, async () => {
+      const assertSize = await publication(parent, name, controls);
+      const bounded: ByteSource = { async *[Symbol.asyncIterator]() { let size = 0n; for await (const bytes of readBytes(source, controls.signal)) { size += BigInt(bytes.length); assertSize(size); yield bytes; } } };
+      return retain(await owned.publish!(parent, name, bounded, controls));
+    });
+  };
+  if (owned.publishSymlink) core.publishSymlink = (parent, name, input, controls) => {
+    name = name.slice(); const target = input.slice(); controls = { ...controls };
+    return wrap(controls, async () => { const assertSize = await publication(parent, name, controls); assertSize(BigInt(target.length)); return retain(await owned.publishSymlink!(parent, name, target, controls)); });
+  };
+  for (const method of ['unlink', 'rmdir', 'removeTree', 'rename', 'trashPut', 'flush', 'fsync'] as const) {
+    const operation = owned[method]; if (!operation) continue;
+    Reflect.set(core, method, (...args: unknown[]) => {
+      const forwarded = args.map(arg => arg instanceof Uint8Array ? arg.slice() : arg);
+      return wrap({}, () => Reflect.apply(operation, owned, forwarded) as Promise<unknown>);
+    });
+  }
+  // Trash restoration can materialize storage outside the retained namespace;
+  // this protocol exposes no receipt with which to reserve its byte count.
+  if (owned.trashRestore) core.trashRestore = async () => { check(); throw new FsError('ENOTSUP'); };
+  for (const method of ['access', 'getattr', 'fileInfo', 'probeRead', 'seekEnd', 'getpath', 'read', 'readlink', 'opendir', 'readdir', 'releasedir'] as const) {
+    const operation = core[method]; if (!operation) continue;
+    Reflect.set(core, method, async (...args: unknown[]) => { check(); return Reflect.apply(operation, core, args); });
+  }
+  return core;
+}

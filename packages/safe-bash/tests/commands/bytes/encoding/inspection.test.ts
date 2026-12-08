@@ -13,7 +13,7 @@ for (const [flag, type, input, value, width, end] of [
 ] as const) test(`od: issue 310 -${flag} alias and explicit type through Shell`, async () => {
   const fs = new MemoryFileSystem();
   await fs.writeFile("/input", input);
-  const shell = new Shell({ fs }).use(agentCommands());
+  const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
   try {
     for (const option of [`-${flag}`, `-t${type}`]) {
       const actual = await shell.exec(`od ${option} input`);
@@ -55,7 +55,7 @@ test("od: issue 228 NUL-terminated strings from a file", async () => {
   assert.equal(result.exitCode, 0, result.stderr);
   assert.equal(result.stderr, "");
   assert.equal(result.stdout, "0000000 abc\n0000004 def\n");
-  const shell = new Shell({ fs }).use(agentCommands());
+  const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
   try {
     const actual = await shell.exec("od --strings=3 input");
     assert.equal(actual.exitCode, 0, actual.stderr);
@@ -135,7 +135,7 @@ test("xxd: issue 420 native reverse lexical inputs across chunk boundaries", asy
     assert.equal(actual.stderr, "");
     const fs = new MemoryFileSystem();
     await fs.writeFile("/input", Buffer.from(input));
-    const shell = new Shell({ fs }).use(agentCommands());
+    const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
     try {
       const result = await shell.exec(`xxd ${args.join(" ")} input`);
       assert.equal(result.exitCode, 0, result.stderr);
@@ -173,7 +173,7 @@ test("xxd: unsupported flags preserve every VFS file", async () => {
 test("xxd: output operands roundtrip sparse addresses and reverse seeks through Shell", async () => {
   const fs = new MemoryFileSystem();
   await fs.writeFile("/input", Buffer.from("AB"));
-  const shell = new Shell({ fs }).use(agentCommands());
+  const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
   try {
     for (const command of ["xxd input encoded", "xxd -r -s4 encoded output"]) {
       const result = await shell.exec(command);
@@ -519,7 +519,7 @@ test("xxd: new mode aliases, byte range and invalid grouping", async () => {
 for (const args of [["-S5"], ["--strings=5"], ["-vS5"]]) test(`od: issue 928 string length ${args.join(" ")}`, async () => {
   const fs = new MemoryFileSystem();
   await fs.writeFile("/input", Buffer.from("abc\0defgh\0"));
-  const shell = new Shell({ fs }).use(agentCommands());
+  const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
   try {
     const result = await shell.exec(`od ${args.join(" ")} /input`);
     assert.equal(result.exitCode, 0, result.stderr);
@@ -531,7 +531,7 @@ for (const args of [["-S5"], ["--strings=5"], ["-vS5"]]) test(`od: issue 928 str
 for (const option of ["-S3", "-vS3", "--strings"]) test(`od: ${option} keeps a following number as a filename`, async () => {
   const fs = new MemoryFileSystem();
   await fs.writeFile("/5", Buffer.from("abc\0defgh\0"));
-  const shell = new Shell({ fs }).use(agentCommands());
+  const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
   try {
     const result = await shell.exec(`od ${option} 5`);
     assert.equal(result.exitCode, 0, result.stderr);

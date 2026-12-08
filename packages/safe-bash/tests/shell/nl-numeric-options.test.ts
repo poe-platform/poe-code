@@ -9,7 +9,7 @@ import { nlCommands } from "../../src/commands/nl/index.js";
 for (const option of ["-w", "-l", "-v", "-i"]) {
   for (const value of ["1", "+1", "-1", " 1", "\t+1", "1 ", "1\t"]) {
     test(`nl quoted numeric variable ${option} ${JSON.stringify(value)} in substitution`, async () => {
-      const shell = new Shell({ fs: new MemoryFileSystem() }).use({ name: "basic", setup(host) {
+      const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use({ name: "basic", setup(host) {
         for (const command of [...basicCommands(), ...streamCommands()]) host.commands.register(command);
       } }).use(nlCommands());
       try {

@@ -8,7 +8,7 @@ import cases from "./schema-cases.json" with {type: "json"};
 async function run(fs: ReturnType<typeof createMemoryFileSystem>, input: string, path = ":memory:", maxRows = Infinity) {
   let stdout = "", stderr = "";
   const result = await createSqlite3Command({limits: {maxRows}}).execute({
-    command: "sqlite3", ...createCommandArguments([path]), cwd: "/", env: {}, fs,
+    command: "sqlite3", ...createCommandArguments([path]), cwd: "/", env: {}, fs: fs.fuse!,
     stdin: toByteSource(input), signal: new AbortController().signal,
     stdout: {async write(bytes) {stdout += new TextDecoder().decode(bytes);}},
     stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}},

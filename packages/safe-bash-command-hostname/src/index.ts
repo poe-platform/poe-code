@@ -1,3 +1,4 @@
+import { readFuseFile, mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { FsError, isFsError } from "safe-bash-contracts/errors";
 import { writeFileOutput } from "safe-bash-contracts/filesystem-output-budget";
 import {
@@ -61,7 +62,7 @@ Packaged by Safe-Bash (Sandbox VFS-ish/GNU runtime)
 async function readHostnameFile(context: CommandContext, filePath: string, maxBytes: number): Promise<string> {
   if (!filePath) throw new FsError("ENOENT");
   const resolved = filePath.startsWith("/") ? filePath : (context.cwd.endsWith("/") ? context.cwd + filePath : context.cwd + "/" + filePath);
-  const bytes = await context.fs.readFile(resolved, { signal: context.signal });
+  const bytes = await readFuseFile(context.fs, resolved, { signal: context.signal });
   context.signal.throwIfAborted();
   if (bytes.byteLength > maxBytes) {
     throw new RangeError("hostname file exceeds size limit");
@@ -238,8 +239,8 @@ export function createHostnameCommand(options: HostnameCommandsOptions = {}): Co
           return { exitCode: 1 };
         }
         try {
-          await context.fs.mkdir("/etc", { recursive: true, signal: context.signal });
-          await writeFileOutput(context, new TextEncoder().encode(`${newHost}\n`), data => context.fs.writeFile("/etc/hostname", data, { signal: context.signal }));
+          await mkdirFusePath(context.fs, "/etc", { recursive: true, signal: context.signal });
+          await writeFileOutput(context, new TextEncoder().encode(`${newHost}\n`), data => writeFuseFile(context.fs, "/etc/hostname", data, { signal: context.signal }));
         } catch (error) {
           context.signal.throwIfAborted();
           if (!isFsError(error, "EROFS") && !isFsError(error, "EACCES") && !isFsError(error, "EPERM")) throw error;

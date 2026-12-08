@@ -10,7 +10,7 @@ const runtime = { run, makeFsModule, declareHostOperation, createBudget: (option
 test("node require fs readFileSync returns text before the next guest statement", async () => {
   const fs = new MemoryFileSystem();
   await fs.writeFile("/input", Buffer.from("abc\n"));
-  const shell = new Shell({ fs }).use(nodeCommands({ runtime }));
+  const shell = new Shell({ fs: fs.fuse! }).use(nodeCommands({ runtime }));
   try {
     const result = await shell.exec(`node -e 'console.log(require("fs").readFileSync("input","utf8"))' a b`);
     assert.equal(result.exitCode, 0, result.stderr);
@@ -29,7 +29,7 @@ for (const name of ["fs", "node:fs"]) {
         : loading === "named" ? `import {readFileSync} from "${name}"; const fs = {readFileSync};`
         : loading === "default" ? `import fs from "${name}";`
         : `import * as fs from "${name}";`;
-      const shell = new Shell({ fs, cwd: "/work" }).use(nodeCommands({ runtime }));
+      const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(nodeCommands({ runtime }));
       try {
         const result = await shell.exec(`node -e '${source} const text = fs.readFileSync("input", {encoding:"utf8"}); console.log(typeof text, text);'`);
         assert.equal(result.exitCode, 0, result.stderr);
@@ -41,7 +41,7 @@ for (const name of ["fs", "node:fs"]) {
 }
 
 test("node readFileSync throws VFS errors at the call site and retains async fs helpers", async () => {
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(nodeCommands({ runtime }));
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(nodeCommands({ runtime }));
   try {
     const result = await shell.exec(`node -e 'const fs = require("node:fs"); try { fs.readFileSync("missing", "utf8"); console.log("missed"); } catch (error) { console.log(error.code); } await fs.promises.writeFile("input", "saved", "utf8"); console.log(fs.readFileSync("input", "utf8")); console.log(await fs.readFile("input", "utf8"));'`);
     assert.equal(result.exitCode, 0, result.stderr);
@@ -58,7 +58,7 @@ test("node readFileSync retains interpreter and output limits", async () => {
   ] as const) {
     const fs = new MemoryFileSystem();
     await fs.writeFile("/input", Buffer.from("a".repeat(2048)));
-    const shell = new Shell({ fs }).use(nodeCommands({ runtime, limits }));
+    const shell = new Shell({ fs: fs.fuse! }).use(nodeCommands({ runtime, limits }));
     try {
       const result = await shell.exec(`node -e '${source}'`);
       assert.equal(result.exitCode, 124, result.stderr);
@@ -73,7 +73,7 @@ for (const name of ["fs/promises", "node:fs/promises"]) {
       await fs.writeFile("/input", Buffer.from("abc\n"));
       const source = `import {readFile, writeFile} from "${name}"; console.log(await readFile("input", "utf8")); await writeFile("output", "saved", "utf8");`;
       await fs.writeFile("/script.mjs", Buffer.from(source));
-      const shell = new Shell({ fs }).use(nodeCommands({ runtime }));
+      const shell = new Shell({ fs: fs.fuse! }).use(nodeCommands({ runtime }));
       try {
         const result = await shell.exec(input === "inline" ? `node --input-type=module -e '${source}'`
           : input === "file" ? "node script.mjs" : "node --input-type=module", input === "stdin" ? { stdin: source } : {});
@@ -88,7 +88,7 @@ for (const name of ["fs/promises", "node:fs/promises"]) {
   test(`node supports default and namespace imports of ${name}`, async () => {
     const fs = new MemoryFileSystem();
     await fs.writeFile("/input", Buffer.from("abc\n"));
-    const shell = new Shell({ fs }).use(nodeCommands({ runtime }));
+    const shell = new Shell({ fs: fs.fuse! }).use(nodeCommands({ runtime }));
     try {
       const result = await shell.exec(`node -e 'import fs from "${name}"; import * as promises from "${name}"; console.log(await fs.readFile("input", "utf8")); console.log(await promises.readFile("input", "utf8"));'`);
       assert.equal(result.exitCode, 0, result.stderr);
@@ -105,7 +105,7 @@ test("node filesystem promise imports retain interpreter and output limits", asy
   ] as const) {
     const fs = new MemoryFileSystem();
     await fs.writeFile("/input", Buffer.from("abc\n"));
-    const shell = new Shell({ fs }).use(nodeCommands({ runtime, limits }));
+    const shell = new Shell({ fs: fs.fuse! }).use(nodeCommands({ runtime, limits }));
     try {
       const result = await shell.exec(`node -e '${source}'`);
       assert.equal(result.exitCode, 124, result.stderr);
@@ -144,7 +144,7 @@ for (const name of ["node:child_process", "./local.mjs", "https://example.com/mo
   test(`node does not load unregistered module ${name}`, async () => {
     const fs = new MemoryFileSystem();
     await fs.writeFile("/local.mjs", Buffer.from('console.log("loaded"); export const readFile = () => "host";'));
-    const shell = new Shell({ fs }).use(nodeCommands({ runtime }));
+    const shell = new Shell({ fs: fs.fuse! }).use(nodeCommands({ runtime }));
     try {
       const result = await shell.exec(`node -e 'import {readFile} from "${name}"; console.log("loaded");'`);
       assert.notEqual(result.exitCode, 0);

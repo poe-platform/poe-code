@@ -21,7 +21,7 @@ it(`preserves grayscale append channels (${mode}, ${direction}, single=${single}
     const args = createCommandArguments(argv);
     let stderr = "";
     const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: args.args, argumentValues: args, fs, cwd: "/", env: {},
+        command: "magick", args: args.args, argumentValues: args, fs:fs.fuse!, cwd: "/", env: {},
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
     }) : mode === "sync" ? runMagickCliSync(argv, files) : await runMagickCli(argv, files);
@@ -42,6 +42,6 @@ it.each([
         "-append", "-format", "%[colorspace] %[channels]", "info:/out"];
     const fs = new MemoryFileSystem();
     const files = new Map<string, Uint8Array>();
-    expect(await runMagickCli(argv, retained ? { filesystem: fs, cwd: "/" } : files)).toMatchObject({ exitCode: 0 });
+    expect(await runMagickCli(argv, retained ? { filesystem: fs.fuse!, cwd: "/" } : files)).toMatchObject({ exitCode: 0 });
     expect(new TextDecoder().decode(retained ? await fs.readFile("/out") : files.get("/out"))).toBe(expected);
 });

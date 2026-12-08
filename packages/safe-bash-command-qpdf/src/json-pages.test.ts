@@ -40,7 +40,7 @@ for (const version of [1, 2]) for (const mode of ["basic", "metadata", "compress
   assert.equal(buffered.exitCode, 0); assert.deepEqual(JSON.parse(buffered.stdout), expected);
   const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/in.pdf", input);
   const stdout: Uint8Array[] = [], carrier = createCommandArguments(args);
-  const result = await createQpdfCommand().execute({ command: "qpdf", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs, signal: new AbortController().signal,
+  const result = await createQpdfCommand().execute({ command: "qpdf", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs.fuse!, signal: new AbortController().signal,
     stdin: (async function* (): AsyncGenerator<Uint8Array> {})(), stdout: { async write(bytes: Uint8Array) { stdout.push(bytes.slice()); } }, stderr: { async write() {} } });
   assert.equal(result.exitCode, 0); assert.deepEqual(JSON.parse(Buffer.concat(stdout).toString()), expected);
   assert.deepEqual(await fs.readdir("/scratch"), []);
@@ -57,7 +57,7 @@ for (const palette of ["input", "ascii-palette"]) for (const flag of ["--json", 
     if (path === "command") {
       const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/in.pdf", input);
       const chunks: Uint8Array[] = [];
-      const result = await createQpdfCommand().execute({ command: "qpdf", args, cwd: "/", env: { TMPDIR: "/scratch" }, fs, signal: new AbortController().signal,
+      const result = await createQpdfCommand().execute({ command: "qpdf", args, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs.fuse!, signal: new AbortController().signal,
         stdin: (async function* (): AsyncGenerator<Uint8Array> {})(), stdout: { async write(bytes) { chunks.push(bytes.slice()); } }, stderr: { async write() {} } });
       assert.equal(result.exitCode, 0); stdout = Buffer.concat(chunks).toString();
       assert.deepEqual(await fs.readdir("/scratch"), []);

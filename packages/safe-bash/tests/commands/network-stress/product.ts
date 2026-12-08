@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import type { FileSystem, VirtualShellPlugin } from "../../../src/contracts/index.js";
+import type { VirtualShellPlugin } from "../../../src/contracts/index.js";
+import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
 import type { ShellExecOptions, ShellOptions, ShellResult } from "../../../src/shell/types.js";
 import type { NetworkCommandsOptions } from "../../../src/commands/network/types.js";
 import { loadEvidence, oracleSha256 } from "./evidence.js";
@@ -88,7 +89,7 @@ async function verify(api: PublicApi, install: (options: NetworkCommandsOptions)
   try {
     await fs.mkdir("/work");
     for (const [path, data] of Object.entries(seeds)) await fs.writeFile(`/work/${path}`, data);
-    shell = new api.Shell({ fs, cwd: "/work", limits: { maxOutputBytes: 2 * 1024 * 1024, pipeHighWaterMark: 1024 } }).use(api.agentCommands());
+    shell = new api.Shell({ fs: fs.fuse!, cwd: "/work", limits: { maxOutputBytes: 2 * 1024 * 1024, pipeHighWaterMark: 1024 } }).use(api.agentCommands());
     if (row.id !== "network-not-ambient") {
       shell.use(install({
         authorize(input) {

@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { readFile } from "node:fs/promises";
 import ts from "typescript";
-import { FsError, type FileSystem, type MkdirOptions, type WriteFileOptions } from "../../../src/contracts/index.js";
+import { FsError, type MkdirOptions, type WriteFileOptions } from "../../../src/contracts/index.js";
+import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
 import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
 import { run, snapshot } from "./helpers.js";
 

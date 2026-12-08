@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -16,18 +17,14 @@ for (const channels of [1, 2]) for (const filter of ["axcorrelate=128:slow", "ax
         fs.writeFileSync(`/${length}.wav`, encodeWav({ sampleRate: 8000, channels: Array.from({ length: channels }, () => samples) }));
       }
       const errors: Uint8Array[] = [];
-      const result = await createFfmpegCommand().execute({
+      const result = await executeWithVolume(createFfmpegCommand(), {
         args: ["-i", `/${swap ? 4096 : shortLength}.wav`, "-i", `/${swap ? shortLength : 4096}.wav`,
           "-filter_complex", `[0:a][1:a]${filter}[out]`, "-map", "[out]", "-f", "s16le", "/out.pcm"],
         cwd: "/", env: {}, signal: new AbortController().signal,
-        fs: {
-          async readFile(path: string) { return fs.readFileSync(path); },
-          async writeFile(path: string, bytes: Uint8Array) { fs.writeFileSync(path, bytes); },
-          async stat(path: string) { return fs.statSync(path); }
-        },
+
         stdin: (async function* () {})(), stdout: { async write() {} },
         stderr: { async write(bytes: Uint8Array) { errors.push(bytes); } }
-      } as never);
+      } as never, fs);
       assert.equal(result.exitCode, 0, Buffer.concat(errors).toString());
       const expectedLength = !swap && shortLength <= size ? 0 : shortLength;
       assert.equal(fs.readFileSync("/out.pcm").length, expectedLength * channels * 2);

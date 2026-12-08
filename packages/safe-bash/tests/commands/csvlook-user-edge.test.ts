@@ -17,7 +17,7 @@ const options: CsvkitCommandsOptions = {
 for (const index of [16, 48, 50, 53, 57, 177, 178, 179, 180, 183, 190, 191]) {
   const capture = reference.cases[index]!;
   test(`csvlook user edge: reused byte fragments preserve frozen case ${index}`, async () => {
-    const shell = new Shell({ fs: new MemoryFileSystem() }).use(csvkitCommands(options));
+    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands(options));
     let finalized = 0;
     const stdin = { async *[Symbol.asyncIterator]() {
       const fragment = new Uint8Array(1);
@@ -45,7 +45,7 @@ for (const index of [50, 57, 177, 178, 179, 180, 183, 190]) {
     await fs.mkdir("/work");
     const source = new TextEncoder().encode(capture.stdin);
     await fs.writeFile("/work/space ' source.csv", source);
-    const shell = new Shell({ fs, cwd: "/work" }).use(csvkitCommands(options));
+    const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(csvkitCommands(options));
     try {
       const argv = [...capture.argv, "space ' source.csv"];
       const command = "csvlook " + argv.map(argument => "'" + argument.replaceAll("'", "'\\''") + "'").join(" ");
@@ -67,7 +67,7 @@ for (const index of [50, 57, 177, 178, 179, 180, 183, 190]) {
 }
 
 test("csvlook user edge: overlapping precision configurations remain invocation-local", async () => {
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands(options));
   const limited = reference.cases[28]!;
   let entered!: () => void;
   const started = new Promise<void>(resolve => { entered = resolve; });
@@ -104,7 +104,7 @@ for (const capture of [
     const fs = new MemoryFileSystem();
     const input = `n\n${capture.value}\n`;
     await fs.writeFile("/source.csv", new TextEncoder().encode(input));
-    const shell = new Shell({ fs }).use(csvkitCommands(options));
+    const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands(options));
     try {
       for (const command of ["csvlook -y0", "csvlook -y0 /source.csv"]) {
         const result = await shell.exec(command, { stdin: input });

@@ -26,7 +26,7 @@ for (const [name, rate, channels, length, declared, frames] of [
     const result = await createFfprobeCommand().execute({
       command: "ffprobe", ...createCommandArguments(["-v", "error", "-show_packets", "-show_entries",
         "packet=pts,duration,size", "-of", "json", "/in.au"]),
-      cwd: "/", env: {}, fs, signal: new AbortController().signal,
+      cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal,
       stdin: (async function* () {})(),
       stdout: { async write(bytes) { output += new TextDecoder().decode(bytes); } },
       stderr: { async write(bytes) { diagnostic += new TextDecoder().decode(bytes); } }

@@ -2,7 +2,7 @@ import { PagedStorage, type PagedStorageContext } from "@poe-code/safe-fs/storag
 import type { MediaProbeSource } from "@poe-code/mp4-ast";
 import type { CommandContext } from "safe-bash-contracts/command";
 import { readBytes } from "safe-bash-contracts/io";
-import { readFileStream } from "safe-bash-contracts/filesystem";
+import { readFuseFileStream } from "@poe-code/safe-fs/runtime-core";
 import { yieldTurn } from "safe-bash-contracts/yield";
 import { resolveInputPath } from "./input-path.js";
 
@@ -11,11 +11,7 @@ export async function openProbeStream(context: CommandContext, path?: string): P
   if (path === undefined) return readBytes(context.stdin, context.signal);
   const input = resolveInputPath(context.cwd, path);
   path = input.path;
-  const capabilities = await context.fs.capabilitiesFor?.(path, { signal: context.signal }) ?? context.fs.capabilities;
-  context.signal.throwIfAborted();
-  const streaming = context.fs.readStream && capabilities.streamingRead !== false && context.fs.capabilities.streamingRead !== false;
-  if (!streaming && (!context.fs.openReadFile || capabilities.retainedRead !== true)) return undefined;
-  return readFileStream(context.fs, path, { ...input, signal: context.signal, chunkSize: 16384 });
+  return readFuseFileStream(context.fs, path, { ...input, signal: context.signal, chunkSize: 16384 });
 }
 
 /** Retain only the signature and the current borrowed chunk; replay every byte once. */

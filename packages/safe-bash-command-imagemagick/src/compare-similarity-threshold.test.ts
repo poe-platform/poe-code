@@ -13,7 +13,7 @@ for (const entry of ["sync", "async", "filesystem", "magick"] as const) {
         const args = ["-subimage-search", "-similarity-threshold", "1", "a.png", "p.png", "o.png"];
         const result = entry === "sync" ? runCompareCliSync(args, files)
             : entry === "magick" ? await runMagickCli(["compare", ...args], files)
-            : await runCompareCli(args, entry === "filesystem" ? { filesystem, cwd: "/" } : files);
+            : await runCompareCli(args, entry === "filesystem" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result).toEqual({ exitCode: 0, stdout: "", stderr: "0 (0) @ 1,0 [0]compare: images too dissimilar 'a.png'\n" });
         for (const [name, pixels] of [["o-0.png", "cfd2d6ffe6e9ecff"], ["o-1.png", "9e9e9effffffffff"]] as const) {
             const bytes = entry === "filesystem" ? await filesystem.readFile(`/${name}`) : files.get(name)!;

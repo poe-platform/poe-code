@@ -13,7 +13,7 @@ for (const command of ["grep", "egrep", "fgrep"]) {
       test(`${command} ${flag} status follows selected lines: ${label}`, async () => {
         const fs = createMemoryFileSystem();
         await fs.writeFile("/input", Buffer.from(input));
-        const shell = new Shell({ fs }).use(agentCommands());
+        const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
         try {
           const hasSelected = flag === "-Lv" ? input.includes("y") : selected;
           const result = await shell.exec(`${command} ${flag} x input`);
@@ -28,7 +28,7 @@ for (const command of ["grep", "egrep", "fgrep"]) {
     const fs = createMemoryFileSystem();
     await fs.writeFile("/matching", Buffer.from("x\n"));
     await fs.writeFile("/nonmatching", Buffer.from("y\n"));
-    const shell = new Shell({ fs }).use(agentCommands());
+    const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
     try {
       for (const files of ["matching nonmatching", "nonmatching matching"]) {
         const result = await shell.exec(`${command} -L x ${files}`);

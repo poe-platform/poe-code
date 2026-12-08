@@ -9,7 +9,7 @@ for (const separator of [Buffer.from([58, 0x81, 58]), Buffer.from([0xc1]), Buffe
     for (const format of ["rn", "ln", "rz"]) {
       test(`nl preserves separator ${separator.toString("hex")} with ${option} and ${format}`, async () => {
         const fs = createMemoryFileSystem();
-        const instance = new Shell({ fs }).use(agentCommands());
+        const instance = new Shell({ fs: fs.fuse! }).use(agentCommands());
         try {
           await fs.writeFile("/separator", separator);
           await fs.writeFile("/records", Buffer.from("One\n\nTwo\n"));
@@ -30,7 +30,7 @@ for (const separator of [Buffer.from([58, 0x81, 58]), Buffer.from([0xc1]), Buffe
 test("nl admits raw argument and number-field bytes at their exact limits", async () => {
   for (const [maxArgumentBytes, maxRecordBytes, succeeds] of [[6, 2, true], [5, 2, false], [6, 1, false]] as const) {
     const fs = createMemoryFileSystem();
-    const instance = new Shell({ fs }).use(agentCommands({ streamFormat: { limits: { maxArgumentBytes, maxRecordBytes } } }));
+    const instance = new Shell({ fs: fs.fuse! }).use(agentCommands({ streamFormat: { limits: { maxArgumentBytes, maxRecordBytes } } }));
     try {
       await fs.writeFile("/s", Uint8Array.of(255));
       const result = await instance.exec('nl -w1 -s "$(cat /s)"', { stdin: "a\n" });
@@ -43,7 +43,7 @@ test("nl admits raw argument and number-field bytes at their exact limits", asyn
 
 test("nl uses the last separator's byte identity while numbering blank lines", async () => {
   const fs = createMemoryFileSystem();
-  const instance = new Shell({ fs }).use(agentCommands());
+  const instance = new Shell({ fs: fs.fuse! }).use(agentCommands());
   try {
     await fs.writeFile("/first", Uint8Array.of(254));
     await fs.writeFile("/last", Uint8Array.of(255));

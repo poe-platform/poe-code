@@ -24,7 +24,7 @@ for (const alpha of [false, true]) {
         const filesystem = new MemoryFileSystem();
         await filesystem.writeFile("/in.tif", source);
         const args = ["/in.tif", "/out.png"];
-        const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+        const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result).toMatchObject({ exitCode: 0, stderr: "" });
         const output = mode === "retained" ? await filesystem.readFile("/out.png") : files.get("/out.png")!;
         expect(Array.from(decodeImage(output).data)).toEqual(alpha ? [255, 0, 0, 128, 0, 255, 0, 255, 127, 127, 127, 64] : expected);
@@ -38,7 +38,7 @@ for (const mode of ["sync", "retained"] as const) {
         const filesystem = new MemoryFileSystem();
         await filesystem.writeFile("/in.tif", source);
         const args = ["/in.tif", "-depth", "8", "cmyka:/out"];
-        const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, { filesystem, cwd: "/" });
+        const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, { filesystem:filesystem.fuse!, cwd: "/" });
         expect(result).toMatchObject({ exitCode: 0, stderr: "" });
         const output = mode === "sync" ? files.get("/out")! : await filesystem.readFile("/out");
         expect(Array.from(output)).toEqual([0, 255, 255, 0, alpha ? 128 : 255, 255, 0, 255, 0, 255, 0, 0, 0, 128, alpha ? 64 : 255]);

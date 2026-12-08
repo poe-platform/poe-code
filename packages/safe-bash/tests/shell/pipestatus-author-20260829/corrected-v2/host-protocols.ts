@@ -10,7 +10,7 @@ async function rejection(promise: Promise<unknown>): Promise<unknown> {
 }
 
 export async function runHost(id: HostId, api: API): Promise<void> {
-  const shell = new api.Shell({ fs: new api.MemoryFileSystem() });
+  const shell = new api.Shell({ fs: (new api.MemoryFileSystem()).fuse! });
   shell.use(api.agentCommands());
   try {
     if (id === "H01") {
@@ -94,7 +94,7 @@ export async function runVisibleCases(
   api: API,
   cases: readonly { readonly id: string; readonly script: string; readonly stdout: string; readonly exitCode: number }[],
 ): Promise<readonly string[]> {
-  const shell = new api.Shell({ fs: new api.MemoryFileSystem() });
+  const shell = new api.Shell({ fs: (new api.MemoryFileSystem()).fuse! });
   shell.use(api.agentCommands());
   const completed: string[] = [];
   try {

@@ -13,7 +13,7 @@ for (const command of ["mapfile", "readarray"]) {
     for (const options of ["", "-C callback -c1", "-O2 -s1 -C callback -c1"]) {
       test(`${command} ${options} preserves associative destination and input (${extension ? "extension" : "core"})`, async context => {
         const shell = new Shell({
-          fs: createMemoryFileSystem(),
+          fs: (createMemoryFileSystem()).fuse!,
           extensions: [arraysExtension(), ...(extension ? [mapfileExtension()] : [])],
         });
         for (const builtin of basicCommands()) shell.register(builtin);

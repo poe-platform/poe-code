@@ -47,7 +47,7 @@ async function run(chain: string, graph: boolean, channels = 1): Promise<number[
     args: ["-v", "error", "-i", "/in.wav", ...(graph
       ? ["-filter_complex", `[0:a]${chain}[out]`, "-map", "[out]"] : ["-af", chain]),
     "-c:a", "pcm_s16le", "-f", "s16le", "/out.pcm"],
-    command: "ffmpeg", cwd: "/", env: {}, fs, signal: new AbortController().signal,
+    command: "ffmpeg", cwd: "/", env: {}, fs: fs.fuse!, signal: new AbortController().signal,
     stdin: (async function* () {})(), stdout: { async write() {} },
     stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }
   });

@@ -17,7 +17,7 @@ exports without installing the workspace separately.
 import { Shell, createMemoryFileSystem } from "@poe-platform/safe-bash";
 import { bzip2Commands } from "@poe-platform/safe-bash/commands/bzip2";
 
-const shell = new Shell({ fs: createMemoryFileSystem() })
+const shell = new Shell({ fs: createMemoryFileSystem().fuse! })
   .use(bzip2Commands({ limits: { maxDecodedBytes: 1024 * 1024 } }));
 const result = await shell.exec("bzip2 -c | bunzip2 -c", { stdin: "payload" });
 await shell.dispose();

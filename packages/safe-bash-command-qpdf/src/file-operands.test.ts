@@ -22,6 +22,7 @@ async function execute(command: ReturnType<typeof createQpdfCommand>, args: stri
   await fs.writeFile("/work/in.pdf", fixture(attachment));
   await fs.writeFile("/work/-in.pdf", fixture(attachment));
   for (const name of ["out.pdf", "out.html", "out", "out-%d.pdf", "cat", "1", "output"]) await fs.writeFile(`/work/${name}`, new Uint8Array(10000));
+  const paths=new Map<unknown,string>();
   const reads: string[] = [], errors: Uint8Array[] = [];
   const carrier = createCommandArguments(args);
   const context = {
@@ -29,13 +30,11 @@ async function execute(command: ReturnType<typeof createQpdfCommand>, args: stri
     signal: new AbortController().signal, registerCleanup() {},
     stdin: { async *[Symbol.asyncIterator]() {} }, stdout: { async write() {} },
     stderr: { async write(bytes: Uint8Array) { errors.push(bytes); } },
-    fs: new Proxy(fs, { get(target, key) {
-      if (key === "readFile" || key === "openReadFile") return async (...args: unknown[]) => {
-        if (String(args[0]).startsWith("/work/")) reads.push(String(args[0]));
-        return Reflect.apply(Reflect.get(target, key), target, args);
-      };
-      const value = Reflect.get(target, key); return typeof value === "function" ? value.bind(target) : value;
-    } })
+    fs:new Proxy(fs.fuse!,{get(target,key){
+      if(key==='lookup')return async(...args:Parameters<typeof target.lookup>)=>{const entry=await target.lookup(...args),parent=new TextDecoder().decode((await target.getpath!(args[0])).bytes());paths.set(entry.ino,(parent==='/'?'':parent)+'/'+new TextDecoder().decode(args[1]));return entry;};
+      if(key==='open')return async(...args:Parameters<typeof target.open>)=>{const path=paths.get(args[0]);if(path?.startsWith('/work/'))reads.push(path);return target.open(...args);};
+      const value=Reflect.get(target,key);return typeof value==='function'?value.bind(target):value;
+    }})
   } as unknown as CommandContext;
   const result = await command.execute(context);
   return { result, reads, fs, stderr: Buffer.concat(errors).toString() };

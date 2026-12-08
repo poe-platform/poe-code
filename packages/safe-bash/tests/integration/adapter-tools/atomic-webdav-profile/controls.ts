@@ -1,9 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import {
-  agentCommands, FsError, MemoryFileSystem, MountFileSystem, OverlayFileSystem,
-  ReadOnlyFileSystem, Shell, WebDavFileSystem, type FileSystem,
-} from "@poe-platform/safe-bash";
+import { agentCommands, FsError, MemoryFileSystem, MountFileSystem, OverlayFileSystem, ReadOnlyFileSystem, Shell, WebDavFileSystem } from "@poe-platform/safe-bash";
+import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
 import type { WebDavAtomicEmptyDirectoryBinding, WebDavAtomicEmptyDirectoryRequest } from "@poe-platform/safe-bash/fs/webdav";
 import { MockDav } from "../../../fs/webdav/mock.js";
 import { atomicMockBinding } from "./atomic-mock.js";
@@ -40,7 +38,7 @@ function noDelete(mock: MockDav) {
 }
 
 async function command(fs: FileSystem, source: string) {
-  const shell = new Shell({ fs }).use(agentCommands());
+  const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
   try { return await shell.exec(source); }
   finally { await shell.dispose(); }
 }

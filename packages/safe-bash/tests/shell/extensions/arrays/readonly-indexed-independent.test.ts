@@ -10,7 +10,7 @@ import { ShellLimitError } from "../../../../src/shell/types.js";
 
 function fixture(context: TestContext, extensions: readonly ShellExtension[] = [arraysExtension()]) {
   const filesystem = createMemoryFileSystem();
-  const shell = new Shell({ fs: filesystem, extensions, limits: { maxWallClockMs: 2000, maxCommands: 128, maxOutputBytes: 65536 } });
+  const shell = new Shell({ fs: filesystem.fuse!, extensions, limits: { maxWallClockMs: 2000, maxCommands: 128, maxOutputBytes: 65536 } });
   context.after(() => shell.dispose());
   for (const command of basicCommands()) shell.register(command);
   return { shell, filesystem };

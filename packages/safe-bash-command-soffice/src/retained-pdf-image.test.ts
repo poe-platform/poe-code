@@ -6,7 +6,7 @@ import { encodePng } from "@poe-code/pdf-ast";
 import { retainPdfImage } from "./retained-pdf-image.js";
 
 for (const mode of ['read', 'write', 'allocate', 'cancel'] as const) it(`preserves image backing ${mode} failures`, async () => {
-  const fs = new MemoryFileSystem(), controller = new AbortController(), storage = new PagedStorage({fs,cwd:'/',env:{},signal:controller.signal});
+  const fs = new MemoryFileSystem(), controller = new AbortController(), storage = new PagedStorage({fs:fs.fuse!,cwd:'/',env:{},signal:controller.signal});
   const png = encodePng({width:1,height:1,data:Uint8Array.of(255,0,0,255)}), position = storage.allocate(png.length);
   await storage.write(position,png);
   const failure = new Error('backing failure'); let reads = 0;

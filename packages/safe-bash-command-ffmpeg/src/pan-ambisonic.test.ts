@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -29,19 +30,15 @@ for (const [layout, count] of [
           channels: [left, right].map(samples => Float64Array.from(samples, sample => sample / 32768)) }));
         const filter = `pan=${layout}|${equations}`;
         let stderr = "";
-        const result = await createFfmpegCommand().execute({
+        const result = await executeWithVolume(createFfmpegCommand(), {
           args: ["-v", "error", "-y", "-i", "/in.wav",
             ...(complex ? ["-filter_complex", `[0:a]${filter}[s]`, "-map", "[s]"] : ["-af", filter]),
             "-f", "s16le", "/out.pcm"],
           cwd: "/", env: {}, signal: new AbortController().signal,
-          fs: {
-            async readFile(path: string) { return volume.readFileSync(path); },
-            async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-            async stat(path: string) { return volume.statSync(path); }
-          },
+
           stdin: (async function* () {})(), stdout: { async write() {} },
           stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-        } as never);
+        } as never, volume);
         assert.equal(result.exitCode, exitCode, stderr);
         if (!expected) {
           assert.equal(volume.readFileSync("/out.pcm", "utf8"), "KEEP");
@@ -62,16 +59,12 @@ for (const layout of ["ambisonic 7+mono", "ambisonic 8", "ambisonic -1", "ambiso
     const volume = Volume.fromJSON({ "/out.pcm": "KEEP" });
     volume.writeFileSync("/in.wav", encodeWav({ sampleRate: 8000,
       channels: [left, right].map(samples => Float64Array.from(samples, sample => sample / 32768)) }));
-    const result = await createFfmpegCommand().execute({
+    const result = await executeWithVolume(createFfmpegCommand(), {
       args: ["-v", "error", "-y", "-i", "/in.wav", "-af", `pan=${layout}|c0=c1`, "-f", "s16le", "/out.pcm"],
       cwd: "/", env: {}, signal: new AbortController().signal,
-      fs: {
-        async readFile(path: string) { return volume.readFileSync(path); },
-        async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-        async stat(path: string) { return volume.statSync(path); }
-      },
+
       stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write() {} }
-    } as never);
+    } as never, volume);
     assert.equal(result.exitCode, 234);
     assert.equal(volume.readFileSync("/out.pcm", "utf8"), "KEEP");
   });

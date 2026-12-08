@@ -1,3 +1,4 @@
+import {statFusePath, openFuseFile} from '@poe-code/safe-fs/core';
 import {FsError} from 'safe-bash-contracts';
 import {withSqliteInputSnapshots,type SqliteInputSnapshotsOptions} from './sqlite-input-snapshots.js';
 import {withPrivateSqliteSession} from './sqlite-session.js';
@@ -13,9 +14,9 @@ export async function prepareSqliteAttachments(options:SqliteInputSnapshotsOptio
  if(!attachments.length)return;
  if(!fs.open)throw new FsError('ENOSYS',{message:'SQLite attachments require descriptor storage'});
  const ensure=async(path:string)=>{
-  try{await fs.stat(path,{signal});return;}catch(error){if(!(error instanceof FsError)||error.code!=='ENOENT')throw error;}
-  const file=await fs.open!(path,{access:'readwrite',creation:'ifMissing',signal});
-  await file.close();
+  try{await statFusePath(fs,path,{signal});return;}catch(error){if(!(error instanceof FsError)||error.code!=='ENOENT')throw error;}
+  const file=await openFuseFile(fs,path,{access:'readwrite',flag:'a',signal});
+  await file.release();
  };
  await ensure(options.path);
  await withSqliteInputSnapshots({...options,attachments:[]},async storage=>{

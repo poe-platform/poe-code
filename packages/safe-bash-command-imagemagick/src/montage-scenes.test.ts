@@ -27,7 +27,7 @@ for (const mode of ["sync", "buffered", "retained", "magick", "montage"] as cons
       const argumentValues = createCommandArguments(mode === "magick" ? ["montage", ...args] : args);
       const chunks: Uint8Array[] = [], errors: Uint8Array[] = [];
       const result = await command.execute({
-        command: command.name, args: argumentValues.args, argumentValues, fs, cwd: "/", env: {},
+        command: command.name, args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write(chunk) { chunks.push(chunk); } },
         stderr: { async write(chunk) { errors.push(chunk); } }
@@ -37,7 +37,7 @@ for (const mode of ["sync", "buffered", "retained", "magick", "montage"] as cons
       output = Buffer.concat(chunks);
     } else {
       const result = mode === "sync" ? runMontageCliSync(args, files)
-        : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+        : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
       expect(result).toMatchObject({ exitCode: 0, stderr: "" });
       output = result.stdoutBytes!;
     }
@@ -53,7 +53,7 @@ for (const mode of ["sync", "buffered", "retained", "magick", "montage"] as cons
         const argumentValues = createCommandArguments(mode === "magick" ? ["montage", ...args] : args);
         const errors: Uint8Array[] = [];
         const result = await command.execute({
-          command: command.name, args: argumentValues.args, argumentValues, fs, cwd: "/", env: {},
+          command: command.name, args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
           signal: new AbortController().signal, stdin: (async function* () {})(),
           stdout: { async write() {} }, stderr: { async write(chunk) { errors.push(chunk); } }
         });
@@ -61,7 +61,7 @@ for (const mode of ["sync", "buffered", "retained", "magick", "montage"] as cons
         expect(result.exitCode).toBe(0);
       } else {
         const result = mode === "sync" ? runMontageCliSync(args, files)
-          : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+          : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
         expect(result).toMatchObject({ exitCode: 0, stderr: "" });
       }
       const retained = mode === "retained" || mode === "magick" || mode === "montage";
@@ -92,14 +92,14 @@ for (const mode of ["sync", "buffered", "retained", "magick", "montage"] as cons
       const argumentValues = createCommandArguments(mode === "magick" ? ["montage", ...args] : args);
       const chunks: Uint8Array[] = [], errors: Uint8Array[] = [];
       const status = await command.execute({
-        command: command.name, args: argumentValues.args, argumentValues, fs, cwd: "/", env: {},
+        command: command.name, args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write(chunk) { chunks.push(chunk); } },
         stderr: { async write(chunk) { errors.push(chunk); } }
       });
       result = { ...status, stdout: Buffer.concat(chunks).toString(), stderr: Buffer.concat(errors).toString() };
     } else result = mode === "sync" ? runMontageCliSync(args, files)
-      : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+      : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
     expect(result).toMatchObject({ exitCode: 1, stdout: "", stderr: `montage: ${error}\n` });
     expect(files.get("/sheet.rgb")).toEqual(original);
     expect(await fs.readFile("/sheet.rgb")).toEqual(original);

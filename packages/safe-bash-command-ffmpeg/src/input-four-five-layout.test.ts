@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -17,21 +18,17 @@ for (const [layouts, speakers] of [
         const volume = new Volume();
         const output: Buffer[] = [];
         let stderr = "";
-        const result = await createFfmpegCommand().execute({
+        const result = await executeWithVolume(createFfmpegCommand(), {
           args: ["-hide_banner", "-loglevel", "error", "-f", "s16le", "-ar", "8000",
             "-ac", String(speakers.length), option, layout, "-i", "pipe:0",
             "-filter_complex", `[0:a]${speaker ? `pan=mono|c0=${speaker}` : "anull"}[out]`,
             "-map", "[out]", "-f", "s16le", "pipe:1"],
           cwd: "/", env: {}, signal: new AbortController().signal,
-          fs: {
-            async readFile(path: string) { return volume.readFileSync(path); },
-            async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-            async stat(path: string) { return volume.statSync(path); }
-          },
+
           stdin: (async function* () { yield input; })(),
           stdout: { async write(bytes: Uint8Array) { output.push(Buffer.from(bytes)); } },
           stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-        } as never);
+        } as never, volume);
         assert.equal(result.exitCode, 0, stderr);
         const expected = speaker ? Buffer.alloc(6) : input;
         const channel = speakers.findIndex(name => name === speaker);

@@ -11,7 +11,7 @@ for (const [declaration, name, value] of [
       test(`readonly element assignment stops the input line: ${name}[0]${operator}x, file=${scriptFile}`, async context => {
         const fs = createMemoryFileSystem();
         await fs.mkdir("/work");
-        const shell = new Shell({ fs, cwd: "/work" }).use(agentCommands());
+        const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
         context.after(() => shell.dispose());
         const script = `${declaration}; ${name}[0]${operator}x; echo "continued $?"`;
         if (scriptFile) await fs.writeFile("/work/script.sh", new TextEncoder().encode(script));
@@ -24,7 +24,7 @@ for (const [declaration, name, value] of [
   }
 
   test(`readonly element assignment preserves the value on the next input line: ${name}`, async context => {
-    const shell = new Shell({ fs: createMemoryFileSystem() }).use(agentCommands());
+    const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(agentCommands());
     context.after(() => shell.dispose());
     const result = await shell.exec(`${declaration}; ${name}[0]=x; echo WRONG\necho "continued $?"; echo "\${${name}[*]}"`);
     assert.equal(result.stdout, `continued 1\n${value}\n`);

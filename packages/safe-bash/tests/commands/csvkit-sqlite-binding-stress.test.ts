@@ -33,7 +33,7 @@ const cases = [
 ];
 for (const item of cases) test(`bound SQLite actual Shell ${item.name}`, async () => {
   const database = provider();
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(csvkitCommands({ ...options, databases: [database] }));
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands({ ...options, databases: [database] }));
   try {
     const result = await shell.exec(`sql2csv --query ${quote(item.sql)}`);
     assert.deepEqual({ stdout: result.stdout, stderr: result.stderr, status: result.exitCode }, { stdout: item.stdout, stderr: "", status: 0 });
@@ -42,7 +42,7 @@ for (const item of cases) test(`bound SQLite actual Shell ${item.name}`, async (
 
 test("bound SQLite csvsql imports and executes the same actual engine", async () => {
   const database = provider();
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(csvkitCommands({ ...options, databases: [database] }));
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands({ ...options, databases: [database] }));
   try {
     const sql = "WITH selected AS (SELECT a FROM stdin WHERE a IN (SELECT a FROM stdin WHERE a <> 'z')) SELECT count(*) AS n FROM selected";
     const result = await shell.exec(`csvsql -I -y 0 --query ${quote(sql)}`, { stdin: "a\nx\ny\n" });
@@ -60,7 +60,7 @@ for (const item of [
   const fs = new MemoryFileSystem();
   const before = await fs.readdir("/");
   const database = provider();
-  const shell = new Shell({ fs }).use(csvkitCommands({ ...options, databases: [database] }));
+  const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands({ ...options, databases: [database] }));
   try {
     const result = await shell.exec(`sql2csv ${item.argv}`);
     assert.equal(result.exitCode, 78, result.stderr);
@@ -88,7 +88,7 @@ test("bound SQLite actual Shell cancellation drains an acquired real session onc
       async close() { effects.push("close"); await session.close(); }
     };
   } };
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(csvkitCommands({ ...options, databases: [binding] }));
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands({ ...options, databases: [binding] }));
   let settled = false;
   const reason = new Error("cancel acquired SQLite session");
   try {
@@ -154,7 +154,7 @@ test("bound SQLite actual Shell relative URL follows invocation cwd and persists
   await fs.mkdir("/authorized"); await fs.mkdir("/authorized/sub");
   const vfs = createMemorySqliteFileSystem(volume, { authorize: path => path.startsWith("/authorized/sub/"), maxBytes: 1_000_000 });
   const database = createSqliteDatabaseProvider({ sqlite, vfs, cwd: "/", clock: { now: () => 0 }, random: bytes => { bytes.fill(7); } });
-  const shell = new Shell({ fs, cwd: "/authorized/sub" }).use(csvkitCommands({ ...options, databases: [database] }));
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/authorized/sub" }).use(csvkitCommands({ ...options, databases: [database] }));
   try {
     const inserted = await shell.exec("csvsql --db sqlite:///rows.db --insert --tables owned -I -y 0", { stdin: "a\nx\ny\n" });
     assert.deepEqual({ stdout: inserted.stdout, stderr: inserted.stderr, status: inserted.exitCode }, { stdout: "", stderr: "", status: 0 });

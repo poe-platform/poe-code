@@ -24,7 +24,7 @@ it.each([
   let stdout = "", stderr = "";
   const result = await createIdentifyCommand().execute({
     command: "identify", args: createCommandArguments(["-format", format, "/input"]).args,
-    cwd: "/", env: {}, fs, stdin: (async function* () {})(), signal: new AbortController().signal,
+    cwd: "/", env: {}, fs:fs.fuse!, stdin: (async function* () {})(), signal: new AbortController().signal,
     stdout: { write: async bytes => { stdout += new TextDecoder().decode(bytes); } },
     stderr: { write: async bytes => { stderr += new TextDecoder().decode(bytes); } }
   });

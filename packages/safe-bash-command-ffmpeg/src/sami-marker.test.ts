@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -13,17 +14,14 @@ for (const [paragraph, following, exitCode, errors] of [
     const volume = Volume.fromJSON({ "/in.smi": `<SAMI>\n<BODY>\n<SYNC Start=1000>${paragraph}\n<SYNC Start=3000><P>${following}\n</BODY>\n</SAMI>\n` });
     let stdout = "";
     let stderr = "";
-    const result = await createFfmpegCommand().execute({
+    const result = await executeWithVolume(createFfmpegCommand(), {
       args: ["-v", "error", "-f", "sami", "-i", "in.smi", "-f", "srt", "pipe:1"],
       cwd: "/", env: {}, signal: new AbortController().signal,
-      fs: {
-        async readFile(path: string) { return volume.readFileSync(path); },
-        async stat(path: string) { return volume.statSync(path); }
-      },
+
       stdin: (async function* () {})(),
       stdout: { async write(bytes: Uint8Array) { stdout += new TextDecoder().decode(bytes); } },
       stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-    } as never);
+    } as never, volume);
     assert.equal(result.exitCode, exitCode);
     assert.equal(stdout, errors === 2 ? "" : errors === 1
       ? "1\n00:00:03,000 --> 1193:02:50,295\ndone\n\n"

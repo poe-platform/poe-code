@@ -1,3 +1,4 @@
+import type {FuseFileSystem} from "@poe-code/safe-fs/contracts";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { createMemoryFileSystem } from "@poe-code/safe-fs";
@@ -17,19 +18,15 @@ for (const mode of ["ordinary", "objects", "linearize", "permissions", "empty", 
     const files = new Map([["in.pdf", input]]), expected = await runQpdfCli(args, files);
     const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/in.pdf", input);
     let outstanding = 0, peak = 0, opened = 0, closed = 0;
-    const guarded = new Proxy(fs, { get(owner, key) {
-      if (key === "open") return async (...args: Parameters<NonNullable<typeof fs.open>>) => {
-        const handle = await fs.open!(...args); opened++;
-        return new Proxy(handle, { get(target, property) {
-          if (property === "write") return async (...args: Parameters<typeof handle.write>) => {
-            const size = args[0].byteLength; outstanding += size; peak = Math.max(peak, outstanding);
-            try { if (mode === "slow") await new Promise(resolve => setTimeout(resolve, 1)); return await handle.write(...args); }
+    const guarded = new Proxy(fs.fuse!, { get(owner, key) {
+      if (key === "write") return async (...nativeArgs: Parameters<NonNullable<FuseFileSystem["write"]>>) => {
+            const size = nativeArgs[3].byteLength; outstanding += size; peak = Math.max(peak, outstanding);
+            try { if (mode === "slow") await new Promise(resolve => setTimeout(resolve, 1)); return await fs.fuse!.write!(...nativeArgs); }
             finally { outstanding -= size; }
           };
-          if (property === "close") return async () => { closed++; await handle.close(); };
-          const value = Reflect.get(target, property); return typeof value === "function" ? value.bind(target) : value;
-        } });
-      }; if (key === "readFile" || key === "writeFile") return () => { throw new Error("Whole-file encryption I/O"); }; const value = Reflect.get(owner, key); return typeof value === "function" ? value.bind(owner) : value; } });
+    if (key === "open") return async (...args: Parameters<FuseFileSystem["open"]>) => { const handle = await fs.fuse!.open(...args); opened++; return handle; };
+    if (key === "createAnonymous") return async (...args: Parameters<NonNullable<FuseFileSystem["createAnonymous"]>>) => { const entry = await fs.fuse!.createAnonymous!(...args); opened++; return entry; };
+    if (key === "release") return async (...args: Parameters<FuseFileSystem["release"]>) => { closed++; await fs.fuse!.release(...args); }; if (key === "readFile" || key === "writeFile") return () => { throw new Error("Whole-file encryption I/O"); }; const value = Reflect.get(owner, key); return typeof value === "function" ? value.bind(owner) : value; } });
     const carrier = createCommandArguments(args), errors: Uint8Array[] = []; counter = 0;
     const actual = await createQpdfCommand().execute({ command: "qpdf", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs: guarded, signal: new AbortController().signal, stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write(bytes: Uint8Array) { errors.push(bytes.slice()); } } });
     assert.equal(actual.exitCode, expected.exitCode); assert.equal(Buffer.concat(errors).toString(), expected.stderr);

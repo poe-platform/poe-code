@@ -10,7 +10,7 @@ test("readlink help works through the standalone portable factory", async () => 
  let output = "";
  const result = await createReadlinkCommand().execute({
   command: "readlink", args: values.args, argumentValues: values, cwd: "/", env: {},
-  fs: createMemoryFileSystem(), stdin: toByteSource(""),
+  fs: createMemoryFileSystem().fuse!, stdin: toByteSource(""),
   stdout: { async write(bytes) { output += new TextDecoder().decode(bytes); } },
   stderr: { async write(bytes) { output += new TextDecoder().decode(bytes); } },
   signal: new AbortController().signal,
@@ -33,7 +33,7 @@ for (const mode of [[], ["-f"], ["-e"], ["-m"]]) {
     let stdout = "", stderr = "";
     const result = await createReadlinkCommand().execute({
      command: "readlink", args: values.args, argumentValues: values, cwd: "/", env: {},
-     fs, stdin: toByteSource(""),
+     fs: fs.fuse!, stdin: toByteSource(""),
      stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
      stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
      signal: new AbortController().signal,
@@ -54,7 +54,7 @@ test("readlink accepts valid UTF-8 replacement characters and preserves a leadin
  let stdout = "", stderr = "";
  const result = await createReadlinkCommand().execute({
   command: "readlink", args: values.args, argumentValues: values, cwd: "/", env: {},
-  fs, stdin: toByteSource(""),
+  fs: fs.fuse!, stdin: toByteSource(""),
   stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
   stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
   signal: new AbortController().signal,

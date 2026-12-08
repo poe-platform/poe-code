@@ -13,7 +13,7 @@ it(`${route} rejects control U+${control.codePointAt(0)!.toString(16)} in ${fiel
   if (route === "sdk") await expect(api.createDocument({ dialect, kind, content: content as api.DocxContent }, { output: "-" }, { ...textContext, encoding: { order: "name", compression: "store" }, stdout: sink })).rejects.toMatchObject({ code: "usage" });
   else {
     const fs = new MemoryFileSystem(); await fs.writeFile("/existing", new TextEncoder().encode("Retain existing output"));
-    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     try { const result = await shell.exec(`docx create --kind ${kind} --dialect ${dialect} --content-json '${JSON.stringify(content)}' --output - > /stdout`); expect(result.exitCode, result.stdout + result.stderr).toBe(2); expect(result.stderr).toContain("Invalid content"); expect(result.stdout).toBe(""); memory.writeFileSync("/stdout", await fs.readFile("/stdout")); expect(new TextDecoder().decode(await fs.readFile("/existing"))).toBe("Retain existing output"); } finally { await shell.dispose(); }
   }
   expect(memory.readFileSync("/stdout").length).toBe(0); expect(memory.readFileSync("/existing", "utf8")).toBe("Retain existing output");
@@ -37,7 +37,7 @@ it(`${route} ${font ? "retains logical Unicode" : "rejects empty"} ${field} crea
     const run = () => api.createDocument({ dialect, kind, content }, { output: "-" }, { ...textContext, encoding: { order: "name", compression: "store" }, stdout: sink });
     if (font) await run(); else await expect(run()).rejects.toMatchObject({ code: "usage" });
   } else {
-    const fs = new MemoryFileSystem(), shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const fs = new MemoryFileSystem(), shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     try { const result = await shell.exec(`docx create --kind ${kind} --dialect ${dialect} --content-json '${JSON.stringify(content)}' --output - > /out`); expect(result.exitCode, result.stdout + result.stderr).toBe(font ? 0 : 2); volume.writeFileSync("/out", await fs.readFile("/out")); } finally { await shell.dispose(); }
   }
   const output = new Uint8Array(volume.readFileSync("/out") as Buffer);

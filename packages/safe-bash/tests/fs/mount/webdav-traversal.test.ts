@@ -6,7 +6,7 @@ import test from "node:test";
 import { standardCommands } from "../../../src/commands/index.js";
 import { FsError } from "../../../src/contracts/errors.js";
 import type { ErrnoCode } from "../../../src/contracts/errors.js";
-import type { FileSystem } from "../../../src/contracts/filesystem.js";
+import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
 import { createMemoryFileSystem } from "../../../src/fs/memory/index.js";
 import { createMountFileSystem } from "../../../src/fs/mount/index.js";
 import { createRealFileSystem } from "../../../src/fs/real/index.js";
@@ -53,7 +53,7 @@ test("WebDAV loopback preserves Shell copy admission, direct copy and same-mount
   await withLoopbackDav(mock.fetch, async baseUrl => {
     const remote = new WebDavFileSystem({ baseUrl, fetch: globalThis.fetch });
     const fs = mounted(remote);
-    const shell = new Shell({ fs }).use(standardCommands());
+    const shell = new Shell({ fs: fs.fuse! }).use(standardCommands());
     context.after(() => shell.dispose());
     assert.equal((await fs.stat("/dav/dir/source")).size, bytes.length);
     assert.deepEqual(await fs.readFile("/dav/dir/source"), bytes);
@@ -145,7 +145,7 @@ test("WebDAV mounted cp refuses before COPY while direct copy propagates server 
     return mock.fetch(url, init);
   }, async baseUrl => {
     const fs = mounted(new WebDavFileSystem({ baseUrl, fetch: globalThis.fetch }));
-    const shell = new Shell({ fs }).use(standardCommands());
+    const shell = new Shell({ fs: fs.fuse! }).use(standardCommands());
     context.after(() => shell.dispose());
     const result = await shell.exec("cp /dav/dir/source /dav/dir/new");
     assert.equal(result.exitCode, 1);

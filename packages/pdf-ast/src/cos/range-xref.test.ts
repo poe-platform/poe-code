@@ -1,7 +1,7 @@
+import {rangeFileSystem} from '../../testing/fuse.js';
 import { PagedStorage } from "@poe-code/safe-fs/storage";
 import { describe, expect, it, vi } from "vitest";
 import { createMemoryFileSystem } from "@poe-code/safe-fs";
-import type { FileReadHandle, FileSystem } from "@poe-code/safe-fs/contracts";
 import { createByteCodec } from "@poe-code/compression";
 import { PdfDocument } from "../document.js";
 import { PdfFileSource } from "../source.js";
@@ -17,9 +17,7 @@ function input(bytes: Uint8Array, chunkBytes = 16) {
     return scratch.subarray(0, count);
   });
   const close = vi.fn(async () => {});
-  const handle = { read, close, stat: async () => ({ type: "file", size: bytes.length }) } as unknown as FileReadHandle;
-  const fs = { capabilities: { retainedRead: true }, openReadFile: async () => handle,
-    readFile: () => { throw new Error("full read forbidden"); } } as unknown as FileSystem;
+  const fs = rangeFileSystem(()=>(bytes.length),read,close);
   return { read, close, open: () => PdfFileSource.open(fs, "/input.pdf", { chunkBytes, cacheBytes: chunkBytes * 2 }) };
 }
 const text = (value: string) => new TextEncoder().encode(value);
@@ -61,7 +59,7 @@ describe("range cross-reference revisions", () => {
     const bytes = stream("[0 1 0]", `[${Array.from({length: count}, (_, i) => `${i * 2} 1`).join(" ")}]`, Array(count).fill(45), String(count * 2));
     const source = await input(bytes).open();
     const fs = createMemoryFileSystem(); await fs.mkdir("/scratch");
-    const backing = new PagedStorage({fs, cwd:"/scratch", env:{}, signal:new AbortController().signal}, 2);
+    const backing = new PagedStorage({fs:fs.fuse!, cwd:"/scratch", env:{}, signal:new AbortController().signal}, 2);
     try {
       const result = await collect(source, 0, {arrayStorage:backing, storedArrayKeys:["Index"]});
       expect(result.entries).toEqual([...Array.from({length:count}, (_, i) => ({type:"uncompressed", objectNumber:i * 2, offset:45, generationNumber:0})), {type:"uncompressed", objectNumber:1, offset:0, generationNumber:0}]);
@@ -73,7 +71,7 @@ describe("range cross-reference revisions", () => {
   it.each(["[0]", "[0 1 3 -1]", "[0 1 /Bad 2]", "[0 1 9007199254740991 2]"])("validates backed ranges %s before decoding", async index => {
     const source = await input(stream("[0 1 0]", index, [45])).open();
     const fs = createMemoryFileSystem(); await fs.mkdir("/scratch");
-    const backing = new PagedStorage({fs, cwd:"/scratch", env:{}, signal:new AbortController().signal}, 2);
+    const backing = new PagedStorage({fs:fs.fuse!, cwd:"/scratch", env:{}, signal:new AbortController().signal}, 2);
     const decodeStream = vi.fn(async function* () { yield new Uint8Array([45]); });
     try {
       await expect(collect(source,0,{arrayStorage:backing,storedArrayKeys:["Index"],decodeStream})).rejects.toMatchObject({code:"E_PARSE"});
@@ -86,7 +84,7 @@ describe("range cross-reference revisions", () => {
     const source = await input(stream("[0 1 0]", "[0 1 2 1]", [45,46])).open();
     const fs = createMemoryFileSystem(); await fs.mkdir("/scratch");
     const controller = new AbortController(), failure = new Error("backing read failed");
-    const backing = new PagedStorage({fs,cwd:"/scratch",env:{},signal:controller.signal},2);
+    const backing = new PagedStorage({fs:fs.fuse!,cwd:"/scratch",env:{},signal:controller.signal},2);
     const storage = {allocate:backing.allocate.bind(backing),write:backing.write.bind(backing),async read(at:number,n:number){
       if(mode === "read")throw failure;
       if(mode === "cancel")controller.abort(failure);
@@ -111,7 +109,7 @@ describe("range cross-reference revisions", () => {
     const source = await file.open();
     const fs = createMemoryFileSystem();
     await fs.mkdir("/scratch");
-    const index = await PdfObjectIndex.build(readCosXrefRevision(source, expected.xrefOffset), { fs, directory: "/scratch" }, { runEntries: 2, chunkBytes: 32, cacheBytes: 64 });
+    const index = await PdfObjectIndex.build(readCosXrefRevision(source, expected.xrefOffset), { fs: fs.fuse!, directory: "/scratch" }, { runEntries: 2, chunkBytes: 32, cacheBytes: 64 });
     for (const [key, entry] of expected.entries) expect(await index.get(key)).toEqual(entry);
     await index.close();
     expect(await fs.readdir("/scratch")).toEqual([]);

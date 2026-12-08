@@ -13,7 +13,7 @@ for (const flag of ["-a", "-v"]) {
     const fs = createMemoryFileSystem();
     await fs.writeFile("/left", Buffer.from("k AA\nz ZZ\n"));
     await fs.writeFile("/right", Buffer.from("k BB\ny YY\n"));
-    const shell = new Shell({ fs }).use(standardCommands()).use(joinCommands());
+    const shell = new Shell({ fs: fs.fuse! }).use(standardCommands()).use(joinCommands());
     context.after(() => shell.dispose());
     for (const [selector, unpaired] of [["+1", "z ZZ\n"], ["01", "z ZZ\n"], ["+2", "y YY\n"], ["02", "y YY\n"]]) {
       for (const args of [`${flag} ${selector}`, `${flag}${selector}`]) {
@@ -39,7 +39,7 @@ for (const capture of [false, true]) {
     const fs = createMemoryFileSystem();
     await fs.writeFile("/1.2", Buffer.from("k A\n"));
     await fs.writeFile("/2.2", Buffer.from("k B\n"));
-    const shell = new Shell({ fs, cwd: "/", env: { LC_ALL: "C" } }).use(agentCommands());
+    const shell = new Shell({ fs: fs.fuse!, cwd: "/", env: { LC_ALL: "C" } }).use(agentCommands());
     try {
       for (const [command, expected] of [
         ["join -o 0 1.2 2.2 1.2 2.2", "k A B\n"],
@@ -68,7 +68,7 @@ for (const capture of [false, true]) {
    const fs = createMemoryFileSystem();
    await fs.writeFile("/left", new TextEncoder().encode("k A\n"));
    await fs.writeFile("/right", new TextEncoder().encode("k B\n"));
-   const shell = new Shell({ fs, env: { LC_ALL: "C" } }).use(standardCommands()).use(joinCommands());
+   const shell = new Shell({ fs: fs.fuse!, env: { LC_ALL: "C" } }).use(standardCommands()).use(joinCommands());
    const command = `join -o 1.3 ${options} /left /right`;
    try {
     const actual = await shell.exec(capture ? `value=$(${command}); status=$?; if [ "$status" = 0 ]; then printf '%s\\n' "$value"; fi; exit "$status"` : command);
@@ -84,7 +84,7 @@ for (const option of ["-t $'\\xff'", "-t$'\\xff'", "-it$'\\xff'"]) {
  for (const capture of [false, true]) {
   test(`join preserves a raw delimiter through Shell: ${option}, capture=${capture}`, async context => {
    const fs = createMemoryFileSystem();
-   const shell = new Shell({ fs, env: { LC_ALL: "C" } }).use(standardCommands()).use(joinCommands());
+   const shell = new Shell({ fs: fs.fuse!, env: { LC_ALL: "C" } }).use(standardCommands()).use(joinCommands());
    context.after(() => shell.dispose());
    const command = `join ${option} left right`;
    const result = await shell.exec(String.raw`printf 'k\xffA\n' > left; printf 'k\xffB\n' > right; ` +
@@ -141,7 +141,7 @@ test("join -z still counts explicit trailing empty fields against the field limi
 test("join --zero-terminated preserves spacing through Shell and agentCommands", async () => {
   const fs = createMemoryFileSystem();
   await fs.writeFile("/second", Buffer.from("a x\n"));
-  const shell = new Shell({ fs, env: { LC_ALL: "C" } }).use(agentCommands());
+  const shell = new Shell({ fs: fs.fuse!, env: { LC_ALL: "C" } }).use(agentCommands());
   const fragment = Buffer.from([97, 32, 255, 10]);
   let closed = false;
   const stdin = (async function* () {

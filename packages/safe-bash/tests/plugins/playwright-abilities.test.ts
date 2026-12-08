@@ -142,7 +142,7 @@ test('the actual CLI wires uploads, state files and binary response artifacts th
   const fs = new MemoryFileSystem();
   await fs.mkdir('/work');
   await fs.writeFile('/work/input.bin', new Uint8Array([0, 255, 128]));
-  const shell = new Shell({ fs, cwd: '/work' });
+  const shell = new Shell({ fs: fs.fuse!, cwd: '/work' });
   shell.use(createPlaywrightCli({ abilities: {
     upload: { async execute(request) { const bytes = await request.readFile(request.args[0]!); assert.deepEqual([...bytes], [0, 255, 128]); await request.write('uploaded\n'); } },
     'response-body': { options: ['filename'], async execute(request) { await request.writeArtifact(new Uint8Array([0, 254, 129]), request.options.filename as string); } },

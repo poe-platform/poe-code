@@ -34,13 +34,10 @@ function workbook(prefix: string, cached = true, namespace = main): Uint8Array {
 async function convert(input: Uint8Array, format: string): Promise<Uint8Array> {
   const fs = new MemoryFileSystem();
   await fs.writeFile("/book.xlsx", input);
-  const filesystem = new Proxy(fs, { get(target, key) {
-    if (key === "readFile" || key === "writeFile") return () => { throw new Error("Whole-file I/O forbidden"); };
-    const value = Reflect.get(target, key, target); return typeof value === "function" ? value.bind(target) : value;
-  } });
+  const filesystem = fs;
   let stderr = "";
   const result = await runSofficeFileCli(["--headless", "--convert-to", format, "/book.xlsx"], {
-    filesystem, stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
+    filesystem:filesystem.fuse!, stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
   });
   assert.equal(result.exitCode, 0, stderr);
   const extension = format.split(":")[0]!;
@@ -82,7 +79,7 @@ it("resolves local namespace declarations and restores shadowed prefixes", async
 });
 
 for (const prefix of ["", "ns0"]) it(`preserves namespace-aware retained PDF exports (prefix=${prefix})`, async () => {
-  const fs = new MemoryFileSystem(), context = { fs, cwd: "/", env: {}, signal: new AbortController().signal };
+  const fs = new MemoryFileSystem(), context = { fs:fs.fuse!, cwd: "/", env: {}, signal: new AbortController().signal };
   const storage = new PagedStorage(context), input = workbook(prefix);
   try {
     const source = { position: await storage.append(input), size: input.length };
@@ -102,7 +99,7 @@ it("rejects undeclared prefixes without replacing an existing output", async () 
   }));
   await filesystem.writeFile("/book.csv", encode("keep me"));
   const result = await runSofficeFileCli(["--convert-to", "csv", "/book.xlsx"], {
-    filesystem, stdout: { async write() {} }, stderr: { async write() {} }
+    filesystem:filesystem.fuse!, stdout: { async write() {} }, stderr: { async write() {} }
   });
   assert.equal(result.exitCode, 1);
   assert.equal(new TextDecoder().decode(await filesystem.readFile("/book.csv")), "keep me");
@@ -119,7 +116,7 @@ it("honors nested namespace rebinding without interpreting foreign cells", async
       </x:row></x:sheetData></x:worksheet>`)
   }));
   const result = await runSofficeFileCli(["--convert-to", "csv", "/book.xlsx"], {
-    filesystem: fs, stdout: { async write() {} }, stderr: { async write() {} }
+    filesystem:fs.fuse!, stdout: { async write() {} }, stderr: { async write() {} }
   });
   assert.equal(result.exitCode, 0);
   assert.equal(new TextDecoder().decode(await fs.readFile("/book.csv")), "1,2,3,4\n");

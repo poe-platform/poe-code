@@ -22,12 +22,12 @@ for (const fixture of [
     const args = createCommandArguments(argv);
     let stdout = "", stderr = "";
     const result = execution === "command" ? await createMagickCommand().execute({
-        command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs,
+        command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { async write(bytes) { stdout += Buffer.from(bytes).toString("hex"); } },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
     }) : execution === "sync" ? runMagickCliSync(argv, files)
-        : await runMagickCli(argv, execution === "retained" ? { filesystem: fs, cwd: "/" } : files);
+        : await runMagickCli(argv, execution === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
     expect(result.exitCode).toBe(0);
     expect("stderr" in result ? result.stderr : stderr).toBe("");
     const actual = execution === "command" ? stdout

@@ -13,7 +13,7 @@ for (const retained of [false, true]) {
           const result = await runConvertCli([`xc:#123456${alpha}`, "-depth", String(depth),
             "-compress", rle ? "RLE" : "None",
             ...(write ? ["-write", "/out.tga", "/final.png"] : ["/out.tga"])],
-          retained ? { filesystem, cwd: "/" } : files);
+          retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
           expect(result).toMatchObject({ exitCode: 0 });
           const bytes = retained ? await filesystem.readFile("/out.tga") : files.get("/out.tga")!;
           const rgb = depth === 4 ? [0x55, 0x33, 0x11] : depth === 6 ? [0x55, 0x35, 0x10] : [0x56, 0x34, 0x12];

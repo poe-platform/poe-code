@@ -17,8 +17,8 @@ for (const row of profile.observations) test(`${profile.name}/${row.mode}/${row.
     await fs.writeFile(path, Buffer.from(discoveryFixFileText), { mode: 0o755 });
   }
   await fs.symlink("closuretool", `${row.cwd}/tools/linktool`);
-  const forbidden = new Set(["readFile", "readFileStream", "writeFile", "writeFileStream", "appendFile", "mkdir", "rm", "rmdir", "rename", "copyFile", "symlink", "link", "chmod", "utimes"]);
-  const guarded = new Proxy(fs, { get(target, key) {
+  const forbidden = new Set(["read", "write", "append", "create", "createAnonymous", "publish", "mkdir", "unlink", "rmdir", "rename", "symlink", "link", "setattr"]);
+  const guarded = new Proxy(fs.fuse!, { get(target, key) {
     if (forbidden.has(String(key))) return () => { assert.fail(`discovery must not perform ${String(key)}`); };
     const value: unknown = Reflect.get(target, key);
     return typeof value === "function" ? value.bind(target) : value;
@@ -30,14 +30,14 @@ for (const row of profile.observations) test(`${profile.name}/${row.mode}/${row.
 
 test("verbose discovery retains dispatch labels while type -t uses Bash kinds", async () => {
   const commands = new CommandRegistry([{ name: "custom", execute: () => ({ exitCode: 31 }) }]);
-  const result = await new Shell({ fs: new MemoryFileSystem(), commands }).exec("PATH=; command -V true custom bash sh; type -t true custom bash sh");
+  const result = await new Shell({ fs: (new MemoryFileSystem()).fuse!, commands }).exec("PATH=; command -V true custom bash sh; type -t true custom bash sh");
   assert.equal(result.stdout, "true is a shell builtin\ncustom is a registered command\nbash is a virtual shell interpreter\nsh is a virtual shell interpreter\nbuiltin\nfile\nfile\nfile\n");
   assert.equal(result.stderr, "");
   assert.equal(result.exitCode, 0);
 });
 
 test("portable command lookup never supplies host tools", async () => {
-  const shell = new Shell({ fs: new MemoryFileSystem() });
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! });
   for (const source of ["command -p true", "command -Vp true", "command -pV true"]) {
     const result = await shell.exec(source);
     assert.equal(result.exitCode, 0);
@@ -53,7 +53,7 @@ test("portable command lookup never supplies host tools", async () => {
 test("invalid options reject before registry dispatch or input consumption", async () => {
   let pulled = false;
   const commands = new CommandRegistry([{ name: "custom", execute: () => { assert.fail("must not dispatch"); } }]);
-  const shell = new Shell({ fs: new MemoryFileSystem(), commands });
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands });
   const result = await shell.exec("command -z custom", { stdin: { async *[Symbol.asyncIterator]() { pulled = true; yield Buffer.from("input"); } } });
   assert.equal(pulled, false);
   assert.equal(result.exitCode, 2);
@@ -68,7 +68,7 @@ test("command dispatch still bypasses functions through middleware and origin", 
     await pipeBytes(context.stdin, context.stdout, context.signal);
     return { exitCode: 31 };
   } }]);
-  const shell = new Shell({ fs: new MemoryFileSystem(), commands });
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands });
   shell.use(async (context, next) => { calls.push(context.command); return next(); });
   const result = await shell.exec('custom() { false; }; command custom "" "a b"', { stdin: Uint8Array.from([0, 255, 239, 187, 191]) });
   assert.equal(result.exitCode, 31);
@@ -80,8 +80,8 @@ test("verbose lookup remains cancellable with typed reason identity", async () =
   const controller = new AbortController();
   const reason = new FsError("ENOENT", { path: "cancelled" });
   const fs = new MemoryFileSystem();
-  const wrapped = new Proxy(fs, { get(target, key) {
-    if (key === "stat") return async () => { controller.abort(reason); throw reason; };
+  const wrapped = new Proxy(fs.fuse!, { get(target, key) {
+    if (key === "lookup") return async () => { controller.abort(reason); throw reason; };
     const value: unknown = Reflect.get(target, key);
     return typeof value === "function" ? value.bind(target) : value;
   } });
@@ -90,18 +90,18 @@ test("verbose lookup remains cancellable with typed reason identity", async () =
 
 test("verbose output and invalid diagnostics retain output budget", async () => {
   for (const source of ["command -V true", "command -z true"]) {
-    await assert.rejects(new Shell({ fs: new MemoryFileSystem() }).exec(source, { limits: { maxOutputBytes: 5 } }), error => error instanceof ShellLimitError && error.limit === "maxOutputBytes");
+    await assert.rejects(new Shell({ fs: (new MemoryFileSystem()).fuse! }).exec(source, { limits: { maxOutputBytes: 5 } }), error => error instanceof ShellLimitError && error.limit === "maxOutputBytes");
   }
 });
 
 test("discovery retains command budget through nested command", async () => {
-  const shell = new Shell({ fs: new MemoryFileSystem() });
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! });
   assert.equal((await shell.exec("command command -V true", { limits: { maxCommands: 2 } })).exitCode, 0);
   await assert.rejects(shell.exec("command command -V true", { limits: { maxCommands: 1 } }), error => error instanceof ShellLimitError && error.limit === "maxCommands");
 });
 
 test("middleware diagnostic sink retains the command invocation name", async () => {
-  const shell = new Shell({ fs: new MemoryFileSystem() });
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! });
   let text = "";
   shell.use(async (context, next) => {
     if (context.command === "command") Object.defineProperty(context, "stderr", { value: { async write(chunk: Uint8Array) { text += Buffer.from(chunk).toString(); } } });

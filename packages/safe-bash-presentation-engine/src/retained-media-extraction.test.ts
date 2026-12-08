@@ -57,7 +57,7 @@ for (const external of [false, true])
             })()
           ),
           options,
-          { ...context, workingStorage: { fs, directory: "/", cacheBytes: 16384 } }
+          { ...context, workingStorage: { fs: fs.fuse!, directory: "/", cacheBytes: 16384 } }
         );
         if (error)
           await expect(attempt).rejects.toMatchObject({

@@ -1,7 +1,8 @@
+import { accessFusePath } from "@poe-code/safe-fs/runtime-core";
 import { compareUtf8 } from "../byte-encoding.js";
 import { shellValueByteLength } from "../contracts/value.js";
 import { yieldTurn } from "../contracts/yield.js";
-import type { CommandContext, FileSystem } from "../contracts/index.js";
+import type { CommandContext, FuseFileSystem } from "../contracts/index.js";
 import { isFsError } from "../contracts/index.js";
 import { pathOf } from "../commands/internal.js";
 import type { Word } from "./parser.js";
@@ -24,8 +25,8 @@ export const conditionalBinary = new Set(["=", "==", "!=", "<", ">", "=~", "-eq"
 export class ConditionalUnsupported extends Error {}
 
 interface ConditionalContext {
-  readonly fs: FileSystem;
-  readonly shellPredicates?: Pick<NonNullable<CommandContext["shellPredicates"]>, "descriptorStat">;
+  readonly fs: FuseFileSystem;
+  readonly shellPredicates?: Pick<NonNullable<CommandContext["shellPredicates"]>, "descriptorStat" | "sameFile">;
   readonly cwd: string;
   readonly signal: AbortSignal;
   readonly locale: string;
@@ -111,9 +112,7 @@ async function unary(operator: string, value: string, context: ConditionalContex
   const access = ["-r", "-w", "-x"].includes(operator);
   try {
     if (access) {
-      const capabilities = await context.fs.capabilitiesFor?.(pathOf(context, value), { signal: context.signal }) ?? context.fs.capabilities;
-      if (capabilities.permissions !== true) unsupported("unobservable access permission");
-      await context.fs.access(pathOf(context, value), operator === "-r" ? 4 : operator === "-w" ? 2 : 1, { signal: context.signal });
+      await accessFusePath(context.fs, pathOf(context, value), operator === "-r" ? 4 : operator === "-w" ? 2 : 1, { signal: context.signal });
       context.signal.throwIfAborted(); return true;
     }
     const metadata = await filePredicateMetadata(context, value, operator === "-L" || operator === "-h");

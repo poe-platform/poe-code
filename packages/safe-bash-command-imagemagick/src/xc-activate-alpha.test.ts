@@ -26,11 +26,11 @@ for (const execution of ["command", "retained", "buffered", "sync"] as const) {
     let stderr = "";
     const args = createCommandArguments(argv);
     const result = execution === "command" ? await createMagickCommand().execute({
-      command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs,
+      command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
       stdin: (async function* () {})(), signal: new AbortController().signal,
       stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
     }) : execution === "sync" ? runMagickCliSync(argv, files)
-      : await runMagickCli(argv, execution === "buffered" ? files : { filesystem: fs, cwd: "/" });
+      : await runMagickCli(argv, execution === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
     expect(result.exitCode, stderr).toBe(0);
     const bytes = execution === "buffered" || execution === "sync" ? files.get("/out")! : await fs.readFile("/out");
     expect(Buffer.from(bytes).toString("hex")).toBe(expected);

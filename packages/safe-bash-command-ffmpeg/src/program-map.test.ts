@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { it } from "node:test";
@@ -18,17 +19,13 @@ for (const [maps, ordinal] of [
     const volume = Volume.fromJSON({ "/in.ts": input });
     for (const [selectors, output] of [[maps, "/program.mp4"], [[`0:${ordinal}`], "/ordinal.mp4"]] as const) {
       let stderr = "";
-      const result = await createFfmpegCommand().execute({
+      const result = await executeWithVolume(createFfmpegCommand(), {
         args: ["-v", "error", "-i", "/in.ts", ...selectors.flatMap(map => ["-map", map]), "-c", "copy", output],
         cwd: "/", env: {}, signal: new AbortController().signal,
-        fs: {
-          async readFile(path: string) { return volume.readFileSync(path); },
-          async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-          async stat(path: string) { return volume.statSync(path); }
-        },
+
         stdin: (async function* () {})(), stdout: { async write() {} },
         stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-      } as never);
+      } as never, volume);
       if (ordinal === -1) {
         assert.equal(result.exitCode, 234);
         assert.match(stderr, /matches no streams/);

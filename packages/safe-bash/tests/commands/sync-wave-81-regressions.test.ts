@@ -27,7 +27,7 @@ for (const [name, source, expected] of cases) test(name, async () => {
   }
   const fs = new MemoryFileSystem();
   await fs.mkdir("/dir");
-  const shell = new Shell({ fs });
+  const shell = new Shell({ fs: fs.fuse! });
   for (const command of basicCommands()) shell.commands.register(command);
   try {
     const result = await shell.exec(source);
@@ -57,7 +57,7 @@ const wave86Cases = [
 for (const [name, source] of wave86Cases) test(`wave 86: ${name}: ${source}`, async () => {
   const native = spawnSync("bash", ["--noprofile", "--norc", "-c", source], { encoding: "utf8" });
   assert.equal(native.status, 0, native.stderr);
-  const shell = new Shell({ fs: new MemoryFileSystem() });
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! });
   for (const command of basicCommands()) shell.commands.register(command);
   try {
     const result = await shell.exec(source);

@@ -1,4 +1,5 @@
-import { resolvePath, type FileSystem } from "@poe-code/safe-fs/core";
+import {readFuseFileStream} from "@poe-code/safe-fs/core";
+import { resolvePath } from "@poe-code/safe-fs/core";
 import { archiveSettings, type ArchiveContext } from "safe-bash-docx-engine/archive";
 import { DocxUsageError } from "safe-bash-docx-engine/argument-json";
 import type { DocxInvocation } from "./command.js";
@@ -7,7 +8,6 @@ import { insertDocumentImage, type ImageInsertionData } from "safe-bash-docx-eng
 import type { DocxInspectionCommandRequest } from "./inspection-command.js";
 import { DocumentIo } from "safe-bash-docx-engine/io";
 import type { DocxBinaryInput, DocxOperationArguments } from "safe-bash-docx-engine/operation-types";
-import { UnsupportedProfileError } from "safe-bash-docx-engine/package-xml";
 import { PublicationError, type PublicationInput } from "safe-bash-docx-engine/publication";
 
 /** Adapts an explicit virtual command image source to the original insertion utility. */
@@ -26,7 +26,7 @@ export async function executeImageInsertionCommand(invocation: DocxInvocation, b
   const envelope = (data: ImageInsertionData) => ({ version: 1, operation: invocation.operation, ok: true, data, affected: data.changes.length, locations: data.changes.map(c => c.after), warnings: [], errors: [] });
   const human = (data: ImageInsertionData) => `docx images add: ${data.dryRun ? "dry-run; " : ""}${data.changes.length} ${data.changes.length === 1 ? "selection" : "selections"} changed\n`;
   const data = await insertDocumentImage(bytes, { operation: "images.add", options: { ...options, file, ...(fallback === undefined ? {} : { fallback }), ...(output === undefined ? {} : { output }) }, ...(input ? { input } : {}) }, {
-    ...settings, budget, encoding: { order: "input", compression: "store" }, filesystem: request.filesystem as FileSystem, stdout: request.stdout,
+    ...settings, budget, encoding: { order: "input", compression: "store" }, filesystem: request.filesystem, stdout: request.stdout,
     admitPublication(planned): undefined {
       const size = output === "-" && !planned.dryRun ? 0 : options.json ? measurePackageResourceSerialization(envelope(planned), budget) + 1 : new TextEncoder().encode(human(planned)).length;
       const diagnosticSize = new TextEncoder().encode("docx: unsupported-publication: Document operation failed: unsupported-publication\n").length;
@@ -34,9 +34,7 @@ export async function executeImageInsertionCommand(invocation: DocxInvocation, b
       return undefined;
     },
     binaryResolver: { capability: "command", async *open(path, { signal, maxBytes }) {
-      const readStream = request.filesystem.readStream;
-      if (path !== "-" && !readStream) throw new UnsupportedProfileError("Image paths require an explicit streaming read capability.");
-      const source = { open: (inner: AbortSignal) => path === "-" ? request.stdin : readStream!.call(request.filesystem, resolvePath(request.cwd, path), { signal: inner }) };
+      const source = { open: (inner: AbortSignal) => path === "-" ? request.stdin : readFuseFileStream(request.filesystem, resolvePath(request.cwd, path), { signal: inner }) };
       const io = new DocumentIo({ ...settings, budget, signal, limits: { ...settings.limits, maxArchiveBytes: maxBytes }, ...(request.registerCleanup ? { registerCleanup: request.registerCleanup } : {}) });
       try { signal.throwIfAborted(); yield await io.readBytes(source); } finally { await io.cleanup(); }
     } }

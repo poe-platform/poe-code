@@ -20,14 +20,14 @@ for (const mode of ["buffered", "retained", "command"]) {
         const files = new Map([["in.gif", bytes]]);
         const args = ["in.gif", ...(strip ? ["-strip"] : []), "out.gif"];
         const result = mode === "command" ? await createMagickCommand().execute({
-          command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+          command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
           stdin: (async function* () {})(), signal: new AbortController().signal,
           stdout: { write: async () => {} }, stderr: { write: async () => {} }
-        }) : await runConvertCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+        }) : await runConvertCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
         expect(result).toMatchObject({ exitCode: 0 });
         const output = mode === "buffered" ? files.get("out.gif")! : await fs.readFile("/out.gif");
         expect(readImageMetadata(output, { page: 1 }).gifApplications).toBeUndefined();
-        const identified = await runIdentifyCli(["-format", "%[profiles]|", "out.gif[0]"], mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+        const identified = await runIdentifyCli(["-format", "%[profiles]|", "out.gif[0]"], mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
         expect(identified.stdout).toBe((strip ? "" : `gif:${name.toLowerCase()}`) + "|");
         expect(Buffer.from(output).includes(Buffer.from(extension))).toBe(!strip);
         expect(readImageMetadata(output)).toMatchObject({ pages: repeats * 2, delay: Array.from({ length: repeats }, () => [70, 130]).flat(), loop: 4 });

@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { it } from "node:test";
@@ -12,18 +13,14 @@ async function run(filter: string, logLevel = "error") {
   const fs = Volume.fromJSON({ "/out.raw": "KEEP" });
   fs.writeFileSync("/in.y4m", input);
   let stderr = "";
-  const result = await createFfmpegCommand().execute({
+  const result = await executeWithVolume(createFfmpegCommand(), {
     args: ["-v", logLevel, "-y", "-i", "/in.y4m", "-vf", filter,
       "-fps_mode", "passthrough", "-pix_fmt", "yuv444p", "-f", "rawvideo", "/out.raw"],
     cwd: "/", env: {}, signal: new AbortController().signal,
-    fs: {
-      async readFile(path: string) { return fs.readFileSync(path); },
-      async writeFile(path: string, bytes: Uint8Array) { fs.writeFileSync(path, bytes); },
-      async stat(path: string) { return fs.statSync(path); }
-    },
+
     stdin: (async function* () {})(), stdout: { async write() {} },
     stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-  } as never);
+  } as never, fs);
   return { ...result, stderr, output: fs.readFileSync("/out.raw") as Buffer };
 }
 
@@ -87,19 +84,15 @@ for (const filter of ["null", "thumbnail=5", "thumbnail=5,select=eq(t\\,0.25)"])
     }
     const volume = Volume.fromJSON({ "/in.raw": raw });
     let stderr = "";
-    const result = await createFfmpegCommand().execute({
+    const result = await executeWithVolume(createFfmpegCommand(), {
       args: ["-hide_banner", "-nostats", "-v", "info", "-f", "rawvideo", "-pixel_format", "yuv420p10le",
         "-video_size", "2x2", "-framerate", "4", "-i", "/in.raw", "-vf", `${filter},showinfo`,
         "-fps_mode", "passthrough", "-pix_fmt", "yuv420p10le", "-f", "rawvideo", "/out.raw"],
       cwd: "/", env: {}, signal: new AbortController().signal,
-      fs: {
-        async readFile(path: string) { return volume.readFileSync(path); },
-        async writeFile(path: string, data: Uint8Array) { volume.writeFileSync(path, data); },
-        async stat(path: string) { return volume.statSync(path); }
-      },
+
       stdin: (async function* () {})(), stdout: { async write() {} },
       stderr: { async write(data: Uint8Array) { stderr += new TextDecoder().decode(data); } }
-    } as never);
+    } as never, volume);
     assert.equal(result.exitCode, 0, stderr);
     assert.deepEqual(volume.readFileSync("/out.raw"), filter === "null" ? raw : Buffer.from("58025802580258025802c800", "hex"));
     if (filter !== "null") {
@@ -151,20 +144,16 @@ it("matches the native rawvideo thumbnail selection records and timestamps", asy
   const fs = Volume.fromJSON({ "/in.raw": Buffer.from([40, 40, 100, 160, 200, 200, 240]) });
   let stderr = "";
   const output: Buffer[] = [];
-  const result = await createFfmpegCommand().execute({
+  const result = await executeWithVolume(createFfmpegCommand(), {
     args: ["-hide_banner", "-nostats", "-v", "info", "-f", "rawvideo",
       "-pixel_format", "gray", "-video_size", "1x1", "-framerate", "4", "-i", "/in.raw",
       "-vf", "thumbnail=n=3,showinfo", "-fps_mode", "passthrough", "-pix_fmt", "gray", "-f", "rawvideo", "pipe:1"],
     cwd: "/", env: {}, signal: new AbortController().signal,
-    fs: {
-      async readFile(path: string) { return fs.readFileSync(path); },
-      async writeFile(path: string, bytes: Uint8Array) { fs.writeFileSync(path, bytes); },
-      async stat(path: string) { return fs.statSync(path); }
-    },
+
     stdin: (async function* () {})(),
     stdout: { async write(bytes: Uint8Array) { output.push(Buffer.from(bytes)); } },
     stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-  } as never);
+  } as never, fs);
   assert.equal(result.exitCode, 0, stderr);
   assert.equal(Buffer.concat(output).toString("hex"), "28c8f0");
   assert.deepEqual(stderr.split("\n").filter(line => line.includes("selected from a set")), [

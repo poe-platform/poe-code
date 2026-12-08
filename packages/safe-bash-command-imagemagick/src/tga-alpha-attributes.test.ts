@@ -14,7 +14,7 @@ for (const retained of [false, true]) {
         const filesystem = new MemoryFileSystem();
         await filesystem.writeFile("/sample.tga", input);
         expect(await runConvertCli(["/sample.tga", "-depth", "8", "rgba:/out.raw"],
-          retained ? { filesystem, cwd: "/" } : files)).toEqual({ exitCode: 0, stdout: "", stderr: "" });
+          retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files)).toEqual({ exitCode: 0, stdout: "", stderr: "" });
         const output = retained ? await filesystem.readFile("/out.raw") : files.get("/out.raw")!;
         expect(Buffer.from(output).toString("hex")).toBe("ff00000000ff00800000ffff");
       });

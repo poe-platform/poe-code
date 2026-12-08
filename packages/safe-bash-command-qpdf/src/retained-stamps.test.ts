@@ -1,3 +1,4 @@
+import type {FuseFileSystem} from "@poe-code/safe-fs/contracts";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { createMemoryFileSystem } from "@poe-code/safe-fs";
@@ -53,15 +54,13 @@ for (const mode of ["overlay", "underlay", "repeat", "empty-from", "empty-repeat
   const files = new Map([["in.pdf", input], [mode === "stdin" ? "-" : "stamp.pdf", stampBytes]]), expected = await runQpdfCli(args, files);
   const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/in.pdf", input); await fs.writeFile("/stamp.pdf", stampBytes);
   let pending = 0, peak = 0;
-  const guarded = new Proxy(fs, { get(owner, key) {
+
+  const guarded = new Proxy(fs.fuse!, { get(owner, key) {
     if (key === "readFile" || key === "writeFile") return () => { throw new Error("Whole-file stamp I/O forbidden"); };
-    if (key === "createStagedFile") return async (...args: Parameters<NonNullable<typeof fs.createStagedFile>>) => {
-      const staged = await fs.createStagedFile!(...args), writer = staged.writer; if (!writer) return staged;
-      return { ...staged, writer: { ...writer, async write(bytes: Uint8Array, options: Parameters<typeof writer.write>[1]) {
+    if(key === "write")return async(...nativeArgs:Parameters<NonNullable<FuseFileSystem["write"]>>)=>{const bytes=nativeArgs[3];
         pending += bytes.length; peak = Math.max(peak, pending); assert.ok(bytes.buffer.byteLength <= 65536);
-        try { await Promise.resolve(); return await writer.write(bytes, options); } finally { pending -= bytes.length; }
-      } } };
-    };
+        try { await Promise.resolve(); return await fs.fuse!.write!(...nativeArgs); } finally { pending -= bytes.length; }
+      };
     const value = Reflect.get(owner, key); return typeof value === "function" ? value.bind(owner) : value;
   } });
   const carrier = createCommandArguments(args), errors: Uint8Array[] = [];
@@ -78,18 +77,15 @@ for (const mode of ["write", "cancel"]) it(`cleans stamp staging and preserves t
   const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/in.pdf", base.save()); await fs.writeFile("/stamp.pdf", stamp.save());
   const original = Uint8Array.of(1, 2, 3); await fs.writeFile("/out.pdf", original);
   const controller = new AbortController(), reason = new Error("stamp staging failed"); let injected = false, opens = 0, closes = 0;
-  const guarded = new Proxy(fs, { get(owner, key) {
-    if (key === "createStagedFile") return async (...args: Parameters<NonNullable<typeof fs.createStagedFile>>) => {
-      const staged = await fs.createStagedFile!(...args), writer = staged.writer; if (!writer) return staged;
-      return { ...staged, writer: { ...writer, async write(bytes: Uint8Array, options: Parameters<typeof writer.write>[1]) {
+
+  const guarded = new Proxy(fs.fuse!, { get(owner, key) {
+    if(key === "write")return async(...nativeArgs:Parameters<NonNullable<FuseFileSystem["write"]>>)=>{const bytes=nativeArgs[3];
         if (!injected && bytes.length > 32 && bytes.every(byte => byte === 65)) { injected = true; if (mode === "cancel") controller.abort(reason); else throw reason; }
-        return writer.write(bytes, options);
-      } } };
-    };
-    if (key === "openReadFile") return async (...args: Parameters<NonNullable<typeof fs.openReadFile>>) => {
-      const handle = await fs.openReadFile!(...args); opens++;
-      return { ...handle, async close() { closes++; await handle.close(); } };
-    };
+        return fs.fuse!.write!(...nativeArgs);
+      };
+    if (key === "open") return async (...args: Parameters<FuseFileSystem["open"]>) => { const handle = await fs.fuse!.open(...args); opens++; return handle; };
+    if (key === "createAnonymous") return async (...args: Parameters<NonNullable<FuseFileSystem["createAnonymous"]>>) => { const entry = await fs.fuse!.createAnonymous!(...args); opens++; return entry; };
+    if (key === "release") return async (...args: Parameters<FuseFileSystem["release"]>) => { closes++; await fs.fuse!.release(...args); };
     if (key === "readFile" || key === "writeFile") return () => { throw new Error("Whole-file stamp I/O forbidden"); };
     const value = Reflect.get(owner, key); return typeof value === "function" ? value.bind(owner) : value;
   } });
@@ -111,7 +107,7 @@ for (const flags of [["--from=1,x1", "--to=99"], ["--repeat=99"], ["--from=99"],
   const original = Uint8Array.of(1); await fs.writeFile("/out.pdf", original);
   const carrier = createCommandArguments(args);
   const errors: Uint8Array[] = [];
-  const execute = async () => createQpdfCommand().execute({ command: "qpdf", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs,
+  const execute = async () => createQpdfCommand().execute({ command: "qpdf", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs.fuse!,
     signal: new AbortController().signal, stdin: (async function* () {})(), stdout: { async write() { assert.fail("Unexpected stdout"); } }, stderr: { async write(bytes: Uint8Array) { errors.push(bytes); } } });
   assert.equal((await execute()).exitCode, 2);
   assert.equal(Buffer.concat(errors).toString(), diagnostic);
@@ -123,11 +119,12 @@ it("evicts inactive stamp input ranges before reusing the retained identity", as
   async function readsFor(repetitions: number) {
     const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/in.pdf", base.save()); await fs.writeFile("/stamp.pdf", stamp.save());
     let reads = 0, acquisitions = 0;
-    const guarded = new Proxy(fs, { get(owner, key) {
-      if (key === "openReadFile") return async (...args: Parameters<NonNullable<typeof fs.openReadFile>>) => {
-        const handle = await fs.openReadFile!(...args); if (args[0] !== "/stamp.pdf") return handle; acquisitions++;
-        return { ...handle, async read(...readArgs: Parameters<typeof handle.read>) { reads++; return handle.read(...readArgs); } };
-      };
+    const paths = new Map<unknown,string>(), observed = new Set<unknown>();
+  const guarded = new Proxy(fs.fuse!, { get(owner, key) {
+      if (key === "lookup") return async (...args: Parameters<FuseFileSystem["lookup"]>) => { const entry=await fs.fuse!.lookup(...args); paths.set(entry.ino,"/"+new TextDecoder().decode(args[1])); return entry; };
+if (key === "open") return async (...args: Parameters<FuseFileSystem["open"]>) => { const handle=await fs.fuse!.open(...args); const path=paths.get(args[0]); if (path === "/stamp.pdf") { observed.add(handle); acquisitions++; } return handle; };
+if (key === "read") return async (...args: Parameters<FuseFileSystem["read"]>) => { if(observed.has(args[1])) { const path=paths.get(args[0]); void path; reads++; } return fs.fuse!.read(...args); };
+if (key === "release") return async (...args: Parameters<FuseFileSystem["release"]>) => { observed.delete(args[1]); await fs.fuse!.release(...args); };
       const value = Reflect.get(owner, key); return typeof value === "function" ? value.bind(owner) : value;
     } });
     const args = ["in.pdf", "out.pdf", ...Array.from({ length: repetitions }, () => ["--overlay", "stamp.pdf", "--"]).flat()], carrier = createCommandArguments(args);
@@ -164,7 +161,7 @@ for (const mode of ["overlay", "underlay"]) for (const [width, height, rotation,
   await fs.writeFile("/stamp.pdf", source);
   const carrier = createCommandArguments(args);
   const result = await createQpdfCommand().execute({ command: "qpdf", args: carrier.args, argumentValues: carrier,
-    cwd: "/", env: { TMPDIR: "/scratch" }, fs, signal: new AbortController().signal,
+    cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs.fuse!, signal: new AbortController().signal,
     stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write() {} } });
   assert.equal(result.exitCode, 0);
   for (const bytes of [files.get("out.pdf")!, await fs.readFile("/out.pdf")]) {

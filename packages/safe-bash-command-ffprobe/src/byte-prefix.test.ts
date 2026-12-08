@@ -19,7 +19,7 @@ for (const explicit of [false, true]) for (const prefix of [false, true]) for (c
       "-of", "default=nw=1", "-show_entries", "stream=sample_rate,duration:format=size", "/large.wav"];
     let output = "", error = "";
     const result = await createFfprobeCommand().execute({
-      command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs,
+      command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs:fs.fuse!,
       signal: new AbortController().signal,
       stdin: { async *[Symbol.asyncIterator]() {} },
       stdout: { async write(chunk) { output += new TextDecoder().decode(chunk); } },
@@ -42,7 +42,7 @@ for (const input of ["/large.wav", "-"]) for (const unit of [false, true]) {
         "-max_size", "4096", "-of", writer, "-show_entries", "packet=pts,duration,duration_time,size,pos", input];
       let output = "", error = "";
       const result = await createFfprobeCommand().execute({
-        command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs,
+        command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs:fs.fuse!,
         signal: new AbortController().signal,
         stdin: { async *[Symbol.asyncIterator]() { yield bytes; } },
         stdout: { async write(chunk) { output += new TextDecoder().decode(chunk); } },

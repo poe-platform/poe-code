@@ -145,7 +145,7 @@ test("sink failure preserves its reason without a diagnostic and diagnostic fail
 
 test("actual Shell registry, piping and VFS redirection preserve byte output", async () => {
   const fs = createMemoryFileSystem();
-  const shell = new Shell({ fs, env: { LC_ALL: "C" } }).use(standardCommands()).use(exprCommands());
+  const shell = new Shell({ fs: fs.fuse!, env: { LC_ALL: "C" } }).use(standardCommands()).use(exprCommands());
   try {
     assert.equal((await shell.exec("expr 9007199254740993 + 2 | cat")).stdout, "9007199254740995\n");
     assert.equal((await shell.exec("expr substr é 1 1 > /partial")).exitCode, 0);
@@ -156,7 +156,7 @@ test("actual Shell registry, piping and VFS redirection preserve byte output", a
 });
 
 test("Shell input ownership is compared to its baseline, not direct-command ownership", async () => {
-  const shell = new Shell({ fs: createMemoryFileSystem() }).use(standardCommands()).use(exprCommands());
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(standardCommands()).use(exprCommands());
   async function observed(source: string) {
     const calls = { iterator: 0, next: 0, returned: 0 };
     const stdin = { [Symbol.asyncIterator]() {
@@ -172,7 +172,7 @@ test("Shell input ownership is compared to its baseline, not direct-command owne
 });
 
 test("literal argv dispatch uses the actual Shell invoker and middleware", async () => {
-  const shell = new Shell({ fs: createMemoryFileSystem() }).use(exprCommands());
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(exprCommands());
   let nested = 0;
   shell.use(async (context, next) => {
     if (context.command === "expr" && context.args[0] === "dispatch") {

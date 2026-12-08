@@ -1,5 +1,6 @@
 import { createDuCommand, duCommands, type DuCommandsOptions } from "../../../src/commands/du/index.js";
-import type { CommandContext, FileStat, FileSystem } from "../../../src/contracts/index.js";
+import type { CommandContext } from "../../../src/contracts/index.js";
+import type { FileStat, FileSystem } from "@poe-code/safe-fs/runtime-core";
 import { createMemoryFileSystem } from "../../../src/fs/memory/index.js";
 import { Shell } from "../../../src/shell/index.js";
 
@@ -51,7 +52,7 @@ export async function run(args: readonly string[], options: DuCommandsOptions = 
 export function quote(value: string): string { return `'${value.replaceAll("'", "'\\''")}'`; }
 
 export async function shellRun(fs: FileSystem, args: readonly string[], env: Record<string, string> = {}, options: DuCommandsOptions = {}) {
-  const shell = new Shell({ fs, env }).use(duCommands(options));
+  const shell = new Shell({ fs: fs.fuse!, env }).use(duCommands(options));
   try { return await shell.exec(`du ${args.map(quote).join(" ")}`); }
   finally { await shell.dispose(); }
 }

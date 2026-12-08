@@ -17,7 +17,7 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
         const args = ["input.png", "-background", "black", "-virtual-pixel", method === "reset" ? "black" : method,
             ...(method === "reset" ? ["+virtual-pixel"] : []), "-canny", "0x1+10%+30%", "out.png"];
         const result = mode === "sync" ? runConvertCliSync(args, files)
-            : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+            : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result).toMatchObject({ exitCode: 0 });
         const output = decodeImage(mode === "retained" ? await filesystem.readFile("/out.png") : files.get("out.png")!).data;
         const bits = method === "black" || method === "background" ? blackRows.join("") : "1".repeat(width * height);

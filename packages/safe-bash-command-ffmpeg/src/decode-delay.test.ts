@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { it } from "node:test";
@@ -13,18 +14,14 @@ for (const name of ["bframes", "ordered"]) {
       const input = readFileSync(new URL(`./fixtures/decode-delay-${name}.mp4`, import.meta.url));
       const volume = Volume.fromJSON({ "/in.mp4": input });
       let stderr = "";
-      const result = await createFfmpegCommand().execute({
+      const result = await executeWithVolume(createFfmpegCommand(), {
         args: ["-y", "-v", "error", "-i", "/in.mp4",
           ...(copy ? ["-c:v", "copy"] : ["-vf", "hflip", "-c:v", "libx264", "-bf", "0"]), "/out.mp4"],
         cwd: "/", env: {}, signal: new AbortController().signal,
-        fs: {
-          async readFile(path: string) { return volume.readFileSync(path); },
-          async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-          async stat(path: string) { return volume.statSync(path); }
-        },
+
         stdin: (async function* () {})(), stdout: { async write() {} },
         stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-      } as never);
+      } as never, volume);
       assert.equal(result.exitCode, 0, stderr);
       const output = parseMp4(volume.readFileSync("/out.mp4") as Buffer);
       const track = output.tracks[0]!;

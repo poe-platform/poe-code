@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { FsError, toByteSource, type EntryComparison, type FileStat, type FileSystem } from "../../../src/contracts/index.js";
+import { FsError, toByteSource } from "../../../src/contracts/index.js";
+import type { EntryComparison, FileStat, FileSystem } from "@poe-code/safe-fs/runtime-core";
 import { filesystemCommands } from "../../../src/commands/filesystem.js";
 import { createMemoryFileSystem } from "../../../src/fs/memory/index.js";
 

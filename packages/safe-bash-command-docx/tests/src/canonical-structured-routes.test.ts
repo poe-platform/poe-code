@@ -71,7 +71,7 @@ for (const strict of [false, true]) for (const kind of ["docx", "dotx"] as const
     const fs = new MemoryFileSystem(); await fs.writeFile("/input", input);
     const path = operation === "table-add" ? "tables add --paragraph 1 --rows 1 --cols 2" : operation === "table-set" ? "tables set --table 1 --cell A1 --text Revised"
       : operation === "field-list" ? "fields list" : operation === "field-add" ? "fields add --paragraph 1 --kind PAGE --result 9" : "fields set --field 1 --kind NUMPAGES --result '  Revised  ' --update true";
-    const shell = new Shell({ fs }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     onTestFinished(() => shell.dispose());
     const result = await shell.exec(`docx ${path} /input --scope ${scope} ${operation === "field-list" ? "--json" : "--output - > /output"}`);
     expect(result.exitCode, result.stderr).toBe(0);
@@ -126,7 +126,7 @@ for (const strict of [false, true]) for (const kind of ["docx", "dotx"] as const
   const target = scope === "body" ? main : header;
   const memory = Volume.fromJSON({ "/input": Buffer.from(input), "/output": "" });
   const fs = new MemoryFileSystem(); await fs.writeFile("/input", input);
-  const shell = new Shell({ fs }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+  const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
   onTestFinished(() => shell.dispose());
   const read = route === "sdk" ? await inspectDocumentFields(input, { scope }, textContext) : JSON.parse((await shell.exec(`docx fields list /input --scope ${scope} --json`)).stdout).data;
   expect(read.items).toHaveLength(1);
@@ -203,7 +203,7 @@ for (const strict of [false, true]) for (const kind of ["docx", "dotx"] as const
     }
   } else {
     const fs = new MemoryFileSystem(); await fs.writeFile("/input", input);
-    const shell = new Shell({ fs }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     onTestFinished(() => shell.dispose());
     const add = category === "toc" ? "toc add --title Contents --result Cached --levels 1-3" : "captions add --label Plate --text Coast " + (category === "static" ? "--static true" : "--result Cached");
     const result = await shell.exec(`docx ${add} /input --scope ${scope} --paragraph 1 --output - > /added`);

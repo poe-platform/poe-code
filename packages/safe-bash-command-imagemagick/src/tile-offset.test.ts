@@ -17,9 +17,9 @@ it(`tiles with offset ${x},${y}, reset=${reset}, mode=${mode}`, async () => {
     const argumentValues = createCommandArguments(args);
     const context = {
         command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, signal: new AbortController().signal,
-        stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write() {} }, registerCleanup() {}, fs: filesystem,
+        stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write() {} }, registerCleanup() {}, fs: filesystem.fuse!,
     } as unknown as CommandContext;
-    const result = mode === "command" ? await createMagickCommand().execute(context) : await runConvertCli(args, mode === "filesystem" ? { filesystem, cwd: "/" } : files);
+    const result = mode === "command" ? await createMagickCommand().execute(context) : await runConvertCli(args, mode === "filesystem" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
     expect(result.exitCode).toBe(0);
     const image = decodeImage(mode !== "map" ? await filesystem.readFile("/out.png") : files.get("out.png")!);
     expect([image.width, image.height]).toEqual([5, 3]);

@@ -8,7 +8,7 @@ test("fresh output limits cannot replay another invocation's buffered bytes", as
   let output = "";
   const append = (bytes: Uint8Array) => { output += new TextDecoder().decode(bytes); };
   const context: CommandContext = {
-    command: "rg", args: [], cwd: "/", env: {}, fs: createMemoryFileSystem(),
+    command: "rg", args: [], cwd: "/", env: {}, fs: createMemoryFileSystem().fuse!,
     stdin: toByteSource(""), signal: new AbortController().signal,
     stdout: {
       ...{

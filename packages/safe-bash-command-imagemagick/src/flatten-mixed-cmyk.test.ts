@@ -25,11 +25,11 @@ it.each([
                 : ["-colorspace", "sRGB", "-depth", "8", "rgba:/out"])
         ]);
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs,
+            command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write() {} }, stderr: { async write() {} }
         }) : mode === "sync" ? runConvertCliSync(args.args, files)
-            : await runConvertCli(args.args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+            : await runConvertCli(args.args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
         expect(result.exitCode, JSON.stringify(result)).toBe(0);
         const bytes = mode === "command" || mode === "retained" ? await fs.readFile("/out") : files.get("/out")!;
         expect(Buffer.from(bytes).toString(output === "info" ? "utf8" : "hex")).toBe(output === "info" ? pixel : operation[1] === "merge" ? hex.slice(0, 8) : hex);

@@ -32,7 +32,7 @@ for (const delimiter of ["\n", "\0"]) {
       const input = ["w|Q9", "x|A9", "y|M9"].join(delimiter) + delimiter;
       const expected = (mode.includes("r") ? ["w|Q9", "y|M9", "x|A9"] : ["x|A9", "y|M9", "w|Q9"]).join(delimiter) + delimiter;
       const fs = await fixture({ records: input });
-      const shell = new Shell({ fs, cwd: "/work", env: { LC_ALL: "C" } }).use(agentCommands());
+      const shell = new Shell({ fs: fs.fuse!, cwd: "/work", env: { LC_ALL: "C" } }).use(agentCommands());
       context.after(() => shell.dispose());
       const result = await shell.exec(`sort ${mode} ${delimiter === "\0" ? "-z" : ""} -t '|' -k 1.3,1.4 records > actual.bin; result=$?; cat actual.bin; exit "$result"`);
       assert.equal(result.exitCode, 0);

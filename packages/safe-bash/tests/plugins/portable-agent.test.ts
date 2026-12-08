@@ -55,7 +55,7 @@ const portableFamilyCases = [
 
 for (const [family, source, stdout] of portableFamilyCases) {
   test(`portable family ${family} executes its VFS workflow`, async () => {
-    const shell = new browser.Shell({ fs: new browser.MemoryFileSystem() }).use(agentCommands({ regexExecutor: browser.createBoundedRegexProvider() }));
+    const shell = new browser.Shell({ fs: (new browser.MemoryFileSystem()).fuse! }).use(agentCommands({ regexExecutor: browser.createBoundedRegexProvider() }));
     try {
       const result = await shell.exec(source);
       assert.equal(result.exitCode, 0, `${family}: ${result.stderr}`);
@@ -191,7 +191,7 @@ test("all regex consumers use the injected provider and retire their workers", a
     worker.terminate = async () => { await terminate(); retired++; };
     return worker;
   } };
-  const shell = new browser.Shell({ fs: new browser.MemoryFileSystem() }).use(agentCommands({ regexExecutor: provider }));
+  const shell = new browser.Shell({ fs: (new browser.MemoryFileSystem()).fuse! }).use(agentCommands({ regexExecutor: provider }));
   try {
     for (const command of ["grep -E 'a+'", "egrep 'a+'", "fgrep aa", "rg -F aa"]) {
       requests.length = 0;
@@ -234,7 +234,7 @@ test("all regex consumers use the injected provider and retire their workers", a
 
 test("portable compression and archives preserve binary streams", async () => {
   const fs = new browser.MemoryFileSystem();
-  const shell = new browser.Shell({ fs }).use(agentCommands({ regexExecutor: browser.createBoundedRegexProvider() }));
+  const shell = new browser.Shell({ fs: fs.fuse! }).use(agentCommands({ regexExecutor: browser.createBoundedRegexProvider() }));
   try {
     const binary = await shell.exec("printf '\\000\\377A' | base64 | base64 -d | gzip -c | gunzip -c");
     assert.equal(binary.exitCode, 0, binary.stderr);

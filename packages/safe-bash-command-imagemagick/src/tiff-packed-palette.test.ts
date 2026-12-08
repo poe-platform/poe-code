@@ -11,7 +11,7 @@ for (const mode of ["sync", "buffered", "retained"] as const) {
     const files = new Map([["/in.tiff", input]]);
     const filesystem = new MemoryFileSystem();
     await filesystem.writeFile("/in.tiff", input);
-    const run = (args: string[]) => mode === "sync" ? runMagickCliSync(args, files) : runMagickCli(args, mode === "retained" ? {filesystem, cwd: "/"} : files);
+    const run = (args: string[]) => mode === "sync" ? runMagickCliSync(args, files) : runMagickCli(args, mode === "retained" ? {filesystem:filesystem.fuse!, cwd: "/"} : files);
     expect(await run(["identify", "-format", "%s:%wx%h\\n", "/in.tiff"])).toMatchObject({exitCode: 0, stdout: "0:10x10\n1:20x20\n2:10x10\n", stderr: ""});
     expect(await run(["/in.tiff", "/out-%d.png"])).toMatchObject({exitCode: 0, stderr: ""});
     expect(await run(["/in.tiff[0]", "/first.png"])).toMatchObject({exitCode: 0, stderr: ""});

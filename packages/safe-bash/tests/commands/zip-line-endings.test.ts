@@ -159,7 +159,7 @@ test("zip -ll actual Shell cancellation closes source and preserves archive and 
   const names = (await fs.readdir("/work")).map(entry => entry.name).sort();
   const controller = new AbortController();
   let closed = false;
-  const shell = new Shell({ fs, cwd: "/work" }).use(archiveCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(archiveCommands());
   const input = nativePattern("mixed", 140000);
   const stdin = (async function* () {
     try { yield input; }

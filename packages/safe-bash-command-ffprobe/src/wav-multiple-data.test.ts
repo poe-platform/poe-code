@@ -15,7 +15,7 @@ for (const fixture of ["wav-multiple-data.wav", "wav-multiple-data-gap.wav"]) {
         const fs = new MemoryFileSystem(); await fs.writeFile("/input.wav", bytes);
         let output = "", diagnostic = "";
         const result = await createFfprobeCommand().execute({
-          command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs,
+          command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs:fs.fuse!,
           signal: new AbortController().signal,
           stdin: { async *[Symbol.asyncIterator]() { for (let i = 0; i < bytes.length; i += 3) yield bytes.subarray(i, i + 3); } },
           stdout: { async write(chunk) { output += new TextDecoder().decode(chunk); } },

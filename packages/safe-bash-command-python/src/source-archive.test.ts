@@ -25,12 +25,7 @@ async function fixture(entries:Partial<Entry>[],format?:'gzip'|'bzip2'|'xz'){
  const sourceBytes=(async function*(){yield* chunks;})();
  const bytes=await collectBytes(format?compressed(sourceBytes,false,signal,DEFAULT_ARCHIVE_LIMITS,format):sourceBytes,{signal});
  const source='/input.tar'+(format==='gzip'?'.gz':format==='bzip2'?'.bz2':format==='xz'?'.xz':'');await fs.writeFile(source,bytes);
- const confined=await fs.confineExtraction(['/build']);
- const proxy=new Proxy(confined,{get(target,key){
-  if(key==='readFile')return ()=>{throw new Error('Buffered source read');};
-  const owner=['openReadFile','confineExtraction'].includes(String(key))?fs:target,value=Reflect.get(owner,key);return typeof value==='function'?value.bind(owner):value;
- }});
- const context={fs:proxy,cwd:'/',env:{},signal,command:'python',args:[],stdin:toByteSource(''),stdout:{async write(){}},stderr:{async write(){}}};
+ const context={fs:fs.fuse!,cwd:'/',env:{},signal,command:'python',args:[],stdin:toByteSource(''),stdout:{async write(){}},stderr:{async write(){}}};
  return {fs,source,bytes,context};
 }
 for(const format of [undefined,'gzip','bzip2','xz'] as const)test('source tar layout, links, modes and timestamps match pinned pip; '+format,{skip:!available&&!process.env.LLM_TEST_PYTHON?'Requires pinned pip==21.2.4':false},async()=>{

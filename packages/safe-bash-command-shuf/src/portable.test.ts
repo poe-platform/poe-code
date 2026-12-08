@@ -7,7 +7,7 @@ import { Diagnostic, parse } from "./args.js";
 test("shuf parses integer options and preserves diagnostic bytes without Buffer", () => {
   const descriptor = Object.getOwnPropertyDescriptor(globalThis, "Buffer")!;
   const context = (args: string[]): CommandContext => ({
-    command: "shuf", cwd: "/", fs: createMemoryFileSystem(),
+    command: "shuf", cwd: "/", fs: createMemoryFileSystem().fuse!,
     stdin: createBytePipe().readable,
     stdout: createBytePipe().writable, stderr: createBytePipe().writable,
     signal: new AbortController().signal,

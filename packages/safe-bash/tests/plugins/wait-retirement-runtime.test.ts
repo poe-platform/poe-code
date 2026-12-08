@@ -25,7 +25,7 @@ describe("compiled wait status retirement at loop boundaries", { skip: selected 
       const resources: { shell?: import("poe-code/safe-bash").Shell } = {};
       context.after(() => resources.shell?.dispose());
       const shell = new published.Shell({
-        fs,
+        fs: fs.fuse!,
         extensions: [optional.jobsExtension()],
         limits: { maxWallClockMs: 2000, maxOutputBytes: 65536, maxCommands: 128 },
       });

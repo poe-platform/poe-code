@@ -18,7 +18,7 @@ for (const [space, average] of [
             "-convolve", kernel, "-colorspace", "sRGB", "-depth", "8", "rgb:-"];
         const result = await createMagickCommand().execute({
             command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {},
-            fs: new MemoryFileSystem(), signal: new AbortController().signal,
+            fs: (new MemoryFileSystem()).fuse!, signal: new AbortController().signal,
             stdin: (async function* () {})(),
             stdout: { async write(bytes) { stdout.push(...bytes); } },
             stderr: { async write(bytes) { stderr.push(...bytes); } }

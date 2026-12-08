@@ -23,11 +23,11 @@ for (const mode of ["magick", "convert", "retained", "buffered", "sync"] as cons
         const argv = ["/in.png", "-seed", "17", "-random-threshold", range, "PNG32:/out.png"];
         const argumentValues = createCommandArguments(argv);
         const result = mode === "magick" || mode === "convert" ? await (mode === "magick" ? createMagickCommand() : createConvertCommand()).execute({
-            command: mode, args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs,
+            command: mode, args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write() {} }, stderr: { async write() {} },
         }) : mode === "sync" ? runConvertCliSync(argv, files)
-            : await runConvertCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+            : await runConvertCli(argv, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
         expect(result.exitCode).toBe(0);
         const bytes = mode === "buffered" || mode === "sync" ? files.get("/out.png")! : await fs.readFile("/out.png");
         const output = decodeImage(bytes);

@@ -18,7 +18,7 @@ test("cached echo redirects checkpoint CPU and retain completed command state on
   t.mock.method(globalThis.performance, "now", () => now);
   const fs = createMemoryFileSystem();
   await fs.mkdir("/d");
-  const shell = new Shell({ fs, limits: { maxCpuMs: 40 } }).use(agentCommands());
+  const shell = new Shell({ fs: fs.fuse!, limits: { maxCpuMs: 40 } }).use(agentCommands());
   const source = "echo alpha > /d/a\necho beta > /d/b\necho gamma > /d/c\necho delta > /d/d";
   try {
     await shell.exec(source);
@@ -52,7 +52,7 @@ for (const limit of ["maxCpuMs", "maxWallClockMs"] as const) {
     let now = 0;
     t.mock.method(globalThis.performance, "now", () => now);
     t.mock.timers.enable({ apis: ["Date", "setTimeout"], now: 0 });
-    const shell = new Shell({ fs: createMemoryFileSystem(), limits: { [limit]: 40 } }).use(agentCommands());
+    const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, limits: { [limit]: 40 } }).use(agentCommands());
     try {
       await shell.exec("");
       now = 60;
@@ -71,13 +71,13 @@ test("empty execution leaves the full parse budget for cached redirects and writ
   do { offset = parseShellUnit(source, offset, false, parsing).next; } while (offset < source.length);
   const seedFs = createMemoryFileSystem();
   await seedFs.mkdir("/d");
-  const seed = new Shell({ fs: seedFs }).use(agentCommands());
+  const seed = new Shell({ fs: seedFs.fuse! }).use(agentCommands());
   try { await seed.exec(source); } finally { await seed.dispose(); }
   for (const directoryTarget of [false, true]) {
     const fs = createMemoryFileSystem();
     await fs.mkdir("/d");
     if (directoryTarget) await fs.mkdir("/d/f2");
-    const shell = new Shell({ fs, limits: { maxParseUnits: parsing.admittedUnits } }).use(agentCommands());
+    const shell = new Shell({ fs: fs.fuse!, limits: { maxParseUnits: parsing.admittedUnits } }).use(agentCommands());
     try {
       await shell.exec("");
       const result = await shell.exec(source);
@@ -91,7 +91,7 @@ test("empty execution leaves the full parse budget for cached redirects and writ
 
 test("empty execution does not run hidden scripts or reinstall host plugins", async t => {
   let setups = 0;
-  const shell = new Shell({ fs: createMemoryFileSystem() })
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! })
     .use(agentCommands())
     .use({ name: "setup-counter", setup() { setups++; } });
   try {
@@ -129,7 +129,7 @@ test("prewarmed mkdir preserves existing descendants and directory identity", as
   await fs.writeFile("/existing/nested/input", contents);
   await fs.chmod("/existing", 0o750);
   const before = await fs.stat("/existing");
-  const shell = new Shell({ fs }).use(agentCommands());
+  const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
   try {
     await shell.exec(":");
     await shell.exec("");
@@ -152,7 +152,7 @@ for (const [title, source] of [
     const fs = createMemoryFileSystem();
     await fs.mkdir("/warm-json");
     await fs.writeFile("/warm-json/input", new TextEncoder().encode("warm-once\n"));
-    const shell = new Shell({ fs }).use(agentCommands());
+    const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
     try {
       await shell.exec(":");
       await shell.exec("");
@@ -171,7 +171,7 @@ test("prewarmed shell preserves earlier output and executes a final search once"
   const fs = createMemoryFileSystem();
   await fs.mkdir("/warm-list");
   await fs.writeFile("/warm-list/input", new TextEncoder().encode("match\n"));
-  const shell = new Shell({ fs }).use(agentCommands());
+  const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
   try {
     await shell.exec(":");
     await shell.exec("");
@@ -186,7 +186,7 @@ test("prewarmed shell executes a mutating find once", async () => {
   const fs = createMemoryFileSystem();
   await fs.mkdir("/warm-delete");
   await fs.writeFile("/warm-delete/input", new TextEncoder().encode("remove once\n"));
-  const shell = new Shell({ fs }).use(agentCommands());
+  const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
   try {
     await shell.exec(":");
     await shell.exec("");

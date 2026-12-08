@@ -9,7 +9,7 @@ import { agentCommands } from "../../../../src/index.js";
 test("gzip and gunzip preserve source permissions, including with -k", async () => {
   const fs = createMemoryFileSystem();
   await fs.mkdir("/work");
-  const shell = new Shell({ fs, cwd: "/work" }).use(agentCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
   try {
     const result = await shell.exec("echo x > a; chmod 644 a; gzip a; stat -c %a a.gz; gunzip a.gz; stat -c %a a; chmod 755 a; gzip -k a; stat -c %a a.gz");
     assert.equal(result.exitCode, 0, result.stderr);

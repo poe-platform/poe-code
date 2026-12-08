@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -18,20 +19,16 @@ for (const [name, samples, depth] of [
       const volume = Volume.fromJSON({ "/in.wav": Buffer.from(input) });
       const stdout: Buffer[] = [];
       let stderr = "";
-      const result = await createFfmpegCommand().execute({
+      const result = await executeWithVolume(createFfmpegCommand(), {
         args: ["-hide_banner", "-nostats", "-v", loglevel, "-i", "/in.wav", "-af",
           "astats=metadata=1:measure_perchannel=Bit_depth:measure_overall=Bit_depth,ametadata=print:file=/tags.txt",
           "-f", loglevel === "info" ? "null" : "f32le", "-"],
         cwd: "/", env: {}, signal: new AbortController().signal,
-        fs: {
-          async readFile(path: string) { return volume.readFileSync(path); },
-          async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-          async stat(path: string) { return volume.statSync(path); }
-        },
+
         stdin: (async function* () {})(),
         stdout: { async write(bytes: Uint8Array) { stdout.push(Buffer.from(bytes)); } },
         stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-      } as never);
+      } as never, volume);
       const pcm = Buffer.alloc(samples.length * 4);
       samples.forEach((sample, i) => pcm.writeFloatLE(sample, i * 4));
       assert.deepEqual([result.exitCode, Buffer.concat(stdout).toString("hex"),

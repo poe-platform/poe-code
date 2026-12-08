@@ -13,7 +13,7 @@ it(`reports mogrify information for ${JSON.stringify(args)} (${mode})`, async ()
     let stdout = "", stderr = "";
     const argv = ["mogrify", ...args];
     const result = mode === "sync" ? runMagickCliSync(argv, files) : await runMagickCli(argv, mode === "buffered" ? files : {
-        filesystem, cwd: "/", ...(mode === "streamed" ? {
+        filesystem:filesystem.fuse!, cwd: "/", ...(mode === "streamed" ? {
             stdout: { async write(chunk: Uint8Array) { stdout += new TextDecoder().decode(chunk); } },
             stderr: { async write(chunk: Uint8Array) { stderr += new TextDecoder().decode(chunk); } }
         } : {})

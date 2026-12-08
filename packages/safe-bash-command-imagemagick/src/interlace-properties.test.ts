@@ -19,10 +19,10 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
         let stderr = "";
         const result = mode === "sync" ? runMagickCliSync(args, files)
             : mode === "command" ? await createMagickCommand().execute({
-                command: "magick", args, cwd: "/", env: {}, fs,
+                command: "magick", args, cwd: "/", env: {}, fs:fs.fuse!,
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
-            }) : await runMagickCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+            }) : await runMagickCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
         if ("stderr" in result && typeof result.stderr === "string") stderr = result.stderr;
         const raw = mode === "command" || mode === "retained" ? await fs.readFile("/out.rgb") : files.get("/out.rgb")!;
         const png = mode === "command" || mode === "retained" ? await fs.readFile("/out.png") : files.get("/out.png")!;

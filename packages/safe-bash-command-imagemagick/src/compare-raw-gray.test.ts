@@ -20,10 +20,10 @@ for (const mode of ["sync", "async", "retained", "command"] as const) {
         const args = createCommandArguments(["compare", ...argv]);
         const result = mode === "sync" ? runCompareCliSync(argv, files)
             : mode === "command" ? await createMagickCommand().execute({ command: "magick", args: args.args, argumentValues: args,
-                cwd: "/", env: {}, fs, signal: new AbortController().signal, stdin: (async function* () {})(),
+                cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
                 stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } })
-            : await runCompareCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+            : await runCompareCli(argv, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
         expect(mode === "command" ? { ...result, stdout, stderr } : result).toMatchObject({ exitCode, stdout: "", stderr: stderrExpected });
         const output = mode === "command" || mode === "retained" ? await fs.readFile("/diff.pgm") : files.get("/diff.pgm");
         expect(output?.length).toBeGreaterThan(10);
@@ -177,7 +177,7 @@ for (const mode of ["sync", "async", "retained"] as const) {
         const files = new Map(Object.entries(fixtures).map(([name, hex]) => [name, new Uint8Array(Buffer.from(hex, "hex"))]));
         const fs = new MemoryFileSystem();
         for (const [name, bytes] of files) await fs.writeFile(`/${name}`, bytes);
-        const result = mode === "sync" ? runCompareCliSync(args, files) : await runCompareCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+        const result = mode === "sync" ? runCompareCliSync(args, files) : await runCompareCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
         expect(result).toMatchObject({ exitCode, stderr });
         expect(Buffer.from(mode === "retained" ? await fs.readFile("/diff.pgm") : files.get("diff.pgm")!).toString("hex")).toBe(output);
         const control = new Map(files);
@@ -194,14 +194,14 @@ for (const retained of [false, true]) {
         const files = new Map([["/byte.gray", new Uint8Array([18])], ["/word.gray", new Uint8Array([18, 18])]]);
         const filesystem = new MemoryFileSystem();
         for (const [name, bytes] of files) await filesystem.writeFile(name, bytes);
-        expect(await runCompareCli(["-size", "1x1", "-depth", "8", "/byte.gray", "-depth", "16", "/word.gray", "null:"], retained ? { filesystem, cwd: "/" } : files))
+        expect(await runCompareCli(["-size", "1x1", "-depth", "8", "/byte.gray", "-depth", "16", "/word.gray", "null:"], retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files))
             .toMatchObject({ exitCode: 0, stderr: "0 (0)" });
     });
     it.each([[], ["-size", "2x1"], ["-size", "1x1", "-depth", "32"], ["-size", "1x1+9"]])(`preserves the destination when raw input cannot be decoded (${retained}): %j`, async (...options) => {
         const files = new Map([["/input.gray", new Uint8Array([1, 2])], ["/diff.pgm", new TextEncoder().encode("KEEP")]]);
         const filesystem = new MemoryFileSystem();
         for (const [name, bytes] of files) await filesystem.writeFile(name, bytes);
-        expect(await runCompareCli([...options, "/input.gray", "/input.gray", "/diff.pgm"], retained ? { filesystem, cwd: "/" } : files)).toMatchObject({ exitCode: 2 });
+        expect(await runCompareCli([...options, "/input.gray", "/input.gray", "/diff.pgm"], retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files)).toMatchObject({ exitCode: 2 });
         expect(retained ? await filesystem.readFile("/diff.pgm") : files.get("/diff.pgm")).toEqual(new TextEncoder().encode("KEEP"));
     });
 }

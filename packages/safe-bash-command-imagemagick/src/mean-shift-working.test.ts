@@ -22,13 +22,13 @@ it.each([
     if (execution === "command") {
         const args = createCommandArguments(argv);
         const result = await createMagickCommand().execute({
-            command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs,
+            command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write() {} }, stderr: { async write() {} },
         });
         expect(result.exitCode).toBe(0);
     } else {
-        const result = await runMagickCli(argv, execution === "retained" ? { filesystem: fs, cwd: "/" } : files);
+        const result = await runMagickCli(argv, execution === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
         expect(result.exitCode, result.stderr).toBe(0);
     }
     const output = execution === "memory" ? files.get("out")! : await fs.readFile("/out");
@@ -40,7 +40,7 @@ it(`preserves 16-bit working samples through a one-pixel mean shift (retained=${
     const input = Buffer.from(fixtures.depth16.input, "base64");
     const files = new Map([["input.png", input]]), fs = new MemoryFileSystem();
     await fs.writeFile("/input.png", input);
-    const result = await runMagickCli(["input.png", "-evaluate", "multiply", "4", "-mean-shift", "1x1+0", "-evaluate", "divide", "4", "out.png"], retained ? { filesystem: fs, cwd: "/" } : files);
+    const result = await runMagickCli(["input.png", "-evaluate", "multiply", "4", "-mean-shift", "1x1+0", "-evaluate", "divide", "4", "out.png"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files);
     expect(result.exitCode, result.stderr).toBe(0);
     const output = decodeImage(retained ? await fs.readFile("/out.png") : files.get("out.png")!);
     expect(output.data16).toEqual(decodeImage(input).data16);

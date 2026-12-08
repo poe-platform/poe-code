@@ -9,7 +9,7 @@ it("exposes caller-backed XML indexing without a presentation-engine dependency"
     for (let index = 0; index < 50; index++) yield encoder.encode("&lt;&amp;".repeat(1000));
     yield encoder.encode("</item></root>");
   })();
-  const document = await office.openRetainedXmlDocument(source, { workingStorage: { fs, directory: "/", cacheBytes: 16384 } });
+  const document = await office.openRetainedXmlDocument(source, { workingStorage: { fs: fs.fuse!, directory: "/", cacheBytes: 16384 } });
   let actual = "";
   for await (const bytes of document.text(document.root)) { expect(bytes.length).toBeLessThanOrEqual(16384); actual += new TextDecoder().decode(bytes); }
   expect(actual).toBe(payload);

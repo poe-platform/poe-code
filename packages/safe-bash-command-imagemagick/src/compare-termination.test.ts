@@ -24,7 +24,7 @@ for (const [input, stderr, exitCode] of [
                 const stderrChunks: Uint8Array[] = [];
                 const result = await command.execute({
                     command: command.name, args: args.args, argumentValues: args,
-                    cwd: "/", env: {}, fs: filesystem, signal: new AbortController().signal,
+                    cwd: "/", env: {}, fs: filesystem.fuse!, signal: new AbortController().signal,
                     stdin: (async function* () {})(),
                     stdout: { async write(bytes) { stdoutChunks.push(bytes.slice()); } },
                     stderr: { async write(bytes) { stderrChunks.push(bytes.slice()); } }
@@ -34,7 +34,7 @@ for (const [input, stderr, exitCode] of [
                 expect(Buffer.concat(stderrChunks)).toEqual(Buffer.from(stderr));
             } else {
                 const result = mode === "sync" ? runCompareCliSync(argv, files)
-                    : await runCompareCli(argv, mode === "retained" ? { filesystem, cwd: "/" } : files);
+                    : await runCompareCli(argv, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
                 expect(result).toEqual({ exitCode, stdout: "", stderr });
             }
         });

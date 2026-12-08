@@ -28,7 +28,7 @@ it.each([
   const options = ["-tile", "2x1", "-geometry", "4x4+1+1", ...gravity];
   const args = [...options, ...files.keys(), "png:-"];
   const result = mode === "sync" ? runMontageCliSync(args, files)
-    : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+    : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
   expect(result).toMatchObject({ exitCode: 0, stderr: "" });
   const actual = decodeImage(result.stdoutBytes!);
   expect([actual.width, actual.height]).toEqual([12, 6]);

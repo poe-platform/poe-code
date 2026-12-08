@@ -23,7 +23,7 @@ it.each([
         const argumentValues = createCommandArguments(args);
         const stdoutChunks: Uint8Array[] = [], stderrChunks: Uint8Array[] = [];
         const result = await createMagickCommand().execute({
-            command: "magick", args: argumentValues.args, argumentValues, fs, cwd: "/", env: {},
+            command: "magick", args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write(chunk) { stdoutChunks.push(chunk); } },
             stderr: { async write(chunk) { stderrChunks.push(chunk); } }
@@ -33,7 +33,7 @@ it.each([
         stderr = Buffer.concat(stderrChunks).toString();
     } else {
         const result = mode === "sync" ? runMagickCliSync(args, files)
-            : await runMagickCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+            : await runMagickCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
         exitCode = result.exitCode;
         output = result.stdoutBytes!;
         stderr = result.stderr;

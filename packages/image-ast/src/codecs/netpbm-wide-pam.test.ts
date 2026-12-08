@@ -19,7 +19,7 @@ for (const space of ["srgb", "b-w", "cmyk"] as const) for (const highDepth of [f
     const expected = Buffer.concat([Buffer.from(`P7\nWIDTH ${width}\nHEIGHT 1\nDEPTH ${values.length}\nMAXVAL ${maximum}\nTUPLTYPE ${space === "cmyk" ? "CMYK" : space === "b-w" ? "GRAYSCALE" : "RGB"}_ALPHA\nENDHDR\n`), raster]);
     expect(Buffer.from(encodePpm(image, depth, false, true))).toEqual(expected);
     const signal = new AbortController().signal;
-    const storage = new PagedStorage({fs: new MemoryFileSystem(), cwd: "/", env: {}, signal}, 1);
+    const storage = new PagedStorage({fs: new MemoryFileSystem().fuse!, cwd: "/", env: {}, signal}, 1);
     try {
       const position = storage.allocate(data.length);
       await storage.write(position, data);

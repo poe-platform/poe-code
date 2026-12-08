@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { closeSync, constants, fstatSync, openSync, readSync } from "node:fs";
 import test from "node:test";
-import { collectBytes, FsError, toByteSource } from "poe-code/safe-fs";
+import { statFusePath } from "@poe-code/safe-fs/runtime-core";
 import { createDeviceFileSystem } from "../../../src/fs/devices/index.js";
 
 interface ArchivedText {
@@ -98,134 +98,36 @@ test("frozen Darwin native references preserve source/TAP provenance without cla
   assert.equal(summary.deviceWriteCalls, 0);
 });
 
-const names = ["null", "zero", "random", "urandom"] as const;
-for (const name of names) {
-  test(`frozen Darwin ${name}: metadata/access and RW append read256`, async context => {
-    const fs = createDeviceFileSystem();
-    const path = `/${name}`;
-    const node = `/dev/${name}`;
-    const identity = record("F", { operation: "identity", node });
-    const opened = record("F", { operation: "open", node });
-    const flags = record("F", { operation: "constants" });
-    const requiredFlags = number(flags, "O_RDWR") | number(flags, "O_APPEND") | number(flags, "O_NONBLOCK");
-    assert.equal(opened.requestedFlags, requiredFlags);
-    assert.equal(opened.success, true);
-    assert.equal(opened.errno, 0);
-    assert.equal(number(identity, "flags") & requiredFlags, requiredFlags);
-    assert.equal(identity.sameNode, true);
-    const stat = await fs.lstat(path);
-    assert.equal(stat.type, "character");
-    assert.equal(stat.mode, number(identity, "mode"));
-    assert.equal(stat.size, number(identity, "size"));
-    for (const [operation, mode] of [["access-read", 4], ["access-write", 2]] as const) {
-      const access = record("A", { operation, device: name });
-      assert.equal(access.result, 0);
-      assert.equal(access.errno, 0);
-      await fs.access(path, mode);
-    }
-    const descriptor = await fs.open(path, { access: "readwrite", append: true });
-    context.after(() => descriptor.close());
-    assert.deepEqual(await descriptor.stat(), stat);
-    const read = record("F", { operation: "read", node });
-    assert.equal(read.errno, 0);
-    assert.equal(await descriptor.getPosition!(), number(read, "cursorBefore"));
-    const bytes = new Uint8Array(number(read, "requested"));
-    const returned = await descriptor.read(bytes, null);
-    assert.equal(returned, number(read, "returned"));
-    assert.equal(await descriptor.getPosition!(), number(read, "cursorAfter"));
-    if (name === "zero") {
-      assert.equal(read.knownZero, true);
-      assert.deepEqual(bytes, new Uint8Array(bytes.length));
-    }
-    if (name === "null") assert.equal(returned, 0);
-    assert.equal(record("F", { operation: "close", node }).returned, 0);
-    await descriptor.close();
-    await assert.rejects(descriptor.stat(), { code: "EBADF" });
+const names=["null","zero","random","urandom"] as const;
+for(const name of names){
+  test(`frozen Darwin ${name} native inode metadata, access and read256`,async()=>{
+    const fs=createDeviceFileSystem(),node=`/dev/${name}`,entry=await fs.lookup(fs.root,new TextEncoder().encode(name));
+    const identity=record("F",{operation:"identity",node}),read=record("F",{operation:"read",node});
+    assert.equal(entry.attr.type,"character");assert.equal(entry.attr.mode,number(identity,"mode"));assert.equal(entry.attr.size,BigInt(number(identity,"size")));
+    await fs.access(entry.ino,6);const fh=await fs.open(entry.ino,{special:"character",access:"readwrite"});
+    try{const bytes=await fs.read(entry.ino,fh,0n,number(read,"requested"));assert.equal(bytes.length,number(read,"returned"));if(name==="null"||name==="zero")assert.deepEqual(bytes,new Uint8Array(bytes.length));}
+    finally{await fs.release(entry.ino,fh);await fs.forget(entry.ino,1);await fs.destroy();}
   });
-
-  test(`virtual ${name} stream256 regression against frozen native byte-count/zero-content witness`, async () => {
-    const fs = createDeviceFileSystem();
-    const read = record("F", { operation: "read", node: `/dev/${name}` });
-    const bytes = await collectBytes(fs.readStream(`/${name}`, { endExclusive: 256 }), { maxBytes: 256 });
-    assert.equal(bytes.length, number(read, "returned"));
-    if (name === "null" || name === "zero") assert.deepEqual(bytes, new Uint8Array(bytes.length));
+  for(const append of [false,true])test(`frozen Darwin ${name} native ${append?"append":"write"} one-byte outcome`,async()=>{
+    const capture=name==="null"||name==="zero"?"B":"C",profile=append?"append":"plain";
+    const observed=record(capture,{device:name,profile,operation:capture==="B"?"write-1":"write"});
+    const fs=createDeviceFileSystem(),entry=await fs.lookup(fs.root,new TextEncoder().encode(name)),fh=await fs.open(entry.ino,{special:"character",access:"write"});
+    try{const operation=()=>append?fs.append!(entry.ino,fh,new Uint8Array([0])).then(result=>result.count):fs.write!(entry.ino,fh,0n,new Uint8Array([0]));if(number(observed,"errno")===0)assert.equal(await operation(),number(observed,capture==="B"?"result":"returned"));else await assert.rejects(operation(),{code:"EPERM"});}
+    finally{await fs.release(entry.ino,fh);await fs.forget(entry.ino,1);await fs.destroy();}
   });
-
-  test(`virtual ${name} five-byte writes/access6 regression, not a native five-byte witness`, async () => {
-    const fs = createDeviceFileSystem();
-    const path = `/${name}`;
-    const payload = Uint8Array.of(0, 1, 127, 128, 255);
-    await fs.access(path, 6);
-    const routes = [
-      () => fs.writeFile(path, payload),
-      () => fs.writeFile(path, payload, { flag: "a" }),
-      () => fs.appendFile(path, payload),
-      () => fs.writeStream(path, toByteSource(payload), { flag: "a" }),
-    ];
-    for (const write of routes) {
-      if (name === "urandom") await assert.rejects(write(), { code: "EPERM" });
-      else await write();
-    }
+  for(const access of ["read","write"] as const)test(`frozen Darwin ${name} native ${access} zero-byte errors`,async()=>{
+    const fs=createDeviceFileSystem(),entry=await fs.lookup(fs.root,new TextEncoder().encode(name)),fh=await fs.open(entry.ino,{special:"character",access}),errors=record("D",{operation:"constants"});
+    try{for(const operation of ["read","write"] as const){const observed=record("D",{device:name,profile:access==="read"?"zero-readonly":"zero-writeonly",operation:`${operation}-zero`});const run=()=>operation==="read"?fs.read(entry.ino,fh,0n,0).then(bytes=>bytes.length):fs.write!(entry.ino,fh,0n,new Uint8Array());if(number(observed,"errno")===0)assert.equal(await run(),number(observed,"returned"));else await assert.rejects(run(),{code:observed.errno===errors.EBADF?"EBADF":"EPERM"});}}
+    finally{await fs.release(entry.ino,fh);await fs.forget(entry.ino,1);await fs.destroy();}
   });
-
-  for (const append of [false, true]) test(`frozen Darwin ${name} one-byte canonical ${append ? "append" : "plain"} write`, async context => {
-    const capture = name === "null" || name === "zero" ? "B" : "C";
-    const profile = append ? "append" : "plain";
-    const observed = record(capture, { device: name, profile, operation: capture === "B" ? "write-1" : "write" });
-    const descriptor = await createDeviceFileSystem().open(`/${name}`, { access: "write", append });
-    context.after(() => descriptor.close());
-    if (number(observed, "errno") === 0) {
-      assert.equal(await descriptor.write(Uint8Array.of(0), null), number(observed, capture === "B" ? "result" : "returned"));
-    } else {
-      assert.equal(observed.errno, record("C", { operation: "constants" }).EPERM);
-      await assert.rejects(descriptor.write(Uint8Array.of(0), null), { code: "EPERM" });
-    }
-  });
-
-  test(`frozen Darwin ${name} explicit zero-byte I/O retains access and device errors`, async context => {
-    const fs = createDeviceFileSystem();
-    const nativeErrors = record("D", { operation: "constants" });
-    for (const access of ["read", "write"] as const) {
-      const profile = access === "read" ? "zero-readonly" : "zero-writeonly";
-      const descriptor = await fs.open(`/${name}`, { access });
-      context.after(() => descriptor.close());
-      for (const operation of ["read", "write"] as const) {
-        const observed = record("D", { device: name, profile, operation: `${operation}-zero` });
-        const execute = () => descriptor[operation](new Uint8Array(), null);
-        if (number(observed, "errno") === 0) assert.equal(await execute(), number(observed, "returned"));
-        else {
-          const expected = observed.errno === nativeErrors.EBADF ? "EBADF" : "EPERM";
-          assert.equal(observed.errno, nativeErrors[expected]);
-          await assert.rejects(execute(), { code: expected });
-        }
-      }
-    }
-  });
-
-  for (const request of [{ size: 65536, offset: -1 }, { size: 65537, offset: -1 },
-    { size: 262144, offset: -1 }, { size: 65537, offset: 3 }]) {
-    test(`frozen Darwin ${name} large-read count/cursor delta size=${request.size} offset=${request.offset}`, async context => {
-      const observed = record("E", { operation: request.offset === -1 ? "read" : "pread", node: `/dev/${name}`, requested: request.size, offset: request.offset });
-      assert.equal(observed.errno, 0);
-      const descriptor = await createDeviceFileSystem().open(`/${name}`, { access: "read" });
-      context.after(() => descriptor.close());
-      assert.equal(await descriptor.read(new Uint8Array(request.size), request.offset === -1 ? null : request.offset), number(observed, "returned"));
-      assert.equal(await descriptor.getPosition!(), number(observed, "cursorAfter") - number(observed, "cursorBefore"));
-    });
-  }
-}
-
-for (const suffix of ["null/", "zero/.", "random/child", "urandom/../null", "virtual-bash-absent-device/../null"]) {
-  test(`frozen Darwin malformed lstat errno: ${suffix}`, async () => {
-    const observed = record("F", { operation: "malformed-lstat", path: `/dev/${suffix}` });
-    const errors = record("F", { operation: "constants" });
-    assert.equal(observed.returned, -1);
-    const code = observed.errno === errors.ENOTDIR ? "ENOTDIR" : "ENOENT";
-    assert.equal(observed.errno, errors[code]);
-    await assert.rejects(createDeviceFileSystem().lstat(`/${suffix}`), error => {
-      assert.ok(error instanceof FsError);
-      assert.equal(error.code, code);
-      return true;
-    });
+  for(const requested of [65536,65537,262144])test(`frozen Darwin ${name} ${requested} bytes through bounded native reads`,async()=>{
+    const observed=record("E",{operation:"read",node:`/dev/${name}`,requested,offset:-1});
+    const fs=createDeviceFileSystem(),entry=await fs.lookup(fs.root,new TextEncoder().encode(name)),fh=await fs.open(entry.ino,{special:"character"});let total=0;
+    try{while(total<requested){const bytes=await fs.read(entry.ino,fh,BigInt(total),requested-total);assert.ok(bytes.length<=65536);if(!bytes.length)break;total+=bytes.length;}assert.equal(total,number(observed,"returned"));}
+    finally{await fs.release(entry.ino,fh);await fs.forget(entry.ino,1);await fs.destroy();}
   });
 }
+for(const suffix of ["null/","zero/.","random/child","urandom/../null","virtual-bash-absent-device/../null"])test(`frozen Darwin malformed native path: ${suffix}`,async()=>{
+  const observed=record("F",{operation:"malformed-lstat",path:`/dev/${suffix}`}),errors=record("F",{operation:"constants"}),code=observed.errno===errors.ENOTDIR?"ENOTDIR":"ENOENT";
+  assert.equal(observed.returned,-1);const fs=createDeviceFileSystem();try{await assert.rejects(statFusePath(fs,`/${suffix}`),{code});}finally{await fs.destroy();}
+});

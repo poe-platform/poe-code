@@ -34,10 +34,10 @@ it(`${mode}: ${options.join(" ")}`, async () => {
   const errors: Uint8Array[] = [];
   const argumentValues = createCommandArguments(args);
   const result = mode === "command" ? await createMagickCommand().execute({
-    command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem,
+    command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem.fuse!,
     stdin: (async function* () {})(), signal: new AbortController().signal,
     stdout: { async write() {} }, stderr: { async write(bytes) { errors.push(bytes); } },
-  }) : mode === "sync" ? runMagickCliSync(args, files) : await runMagickCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+  }) : mode === "sync" ? runMagickCliSync(args, files) : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
   expect(result.exitCode).toBe(0);
   expect("stderr" in result ? result.stderr : Buffer.concat(errors).toString()).toBe("");
   const bytes = mode === "retained" || mode === "command" ? await filesystem.readFile("/out.png") : files.get("/out.png")!;

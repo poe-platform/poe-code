@@ -15,7 +15,7 @@ const types = {plain: "PLAIN", single: "QUOTE_SINGLE", double: "QUOTE_DOUBLE", b
 async function compare(value: string, options: YamlFlowStringOptions) {
   const ctx = Object.assign(createStringifyContext(new Document(), {}), {inFlow: true, actualString: true, indent: " ".repeat(options.indent), implicitKey: !!options.implicitKey, indentAtStart: options.indentAtStart});
   const expected = stringifyString({value, type: types[options.style]}, ctx);
-  const fs = new MemoryFileSystem(), owner = {fs, cwd: "/", env: {}, signal: new AbortController().signal};
+  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, owner = {fs: nativeFs, cwd: "/", env: {}, signal: new AbortController().signal};
   const input = new PagedStorage(owner, 1), scratch = new PagedStorage(owner, 1), source = new RetainedSourceText(input, async () => {}), output = new BackedText(scratch, async () => {});
   await source.append(["ignored\n", value, "outside"]);
   let maximum = 0;
@@ -60,7 +60,7 @@ it("matches generated quoting and control-character combinations", async () => {
 
 it("preserves cancellation and backing-error identity during formatting", async () => {
   for (const phase of ["read", "append", "output", "cooperate"] as const) {
-    const fs = new MemoryFileSystem(), owner = {fs, cwd: "/", env: {}, signal: new AbortController().signal};
+    const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, owner = {fs: nativeFs, cwd: "/", env: {}, signal: new AbortController().signal};
     const input = new PagedStorage(owner, 1), scratch = new PagedStorage(owner, 1), source = new RetainedSourceText(input, async () => {}), output = new BackedText(scratch, async () => {});
     await source.append(["word ".repeat(100)]);
     const failure = new Error(phase), selected = {start: 0, end: source.length};

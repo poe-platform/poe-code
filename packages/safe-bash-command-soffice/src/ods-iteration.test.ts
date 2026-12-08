@@ -29,7 +29,7 @@ for (const [fixture, enabled, maximum, tolerance, circular] of [
     await fs.writeFile("/out/input.xlsx", sentinel);
     let stderr = "";
     const result = await (route === "command" ? createSofficeCommand().execute({
-      command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args),
+      command: "soffice", cwd: "/", env: {}, fs:fs.fuse!, ...createCommandArguments(args),
       signal: new AbortController().signal, stdin: toByteSource(""), stdout: { async write() {} },
       stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
     }) : (route === "sync" ? runSofficeCliSync : runSofficeCli)(args, files));

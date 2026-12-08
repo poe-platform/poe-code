@@ -6,7 +6,7 @@ import { MemoryFileSystem } from "../../src/fs/memory/index.js";
 import { Shell } from "../../src/shell/index.js";
 
 test("node exposes TextEncoder through the injected SafeJS runtime", async () => {
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(nodeCommands({ runtime: {
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(nodeCommands({ runtime: {
     run, makeFsModule, declareHostOperation, createBudget: options => new Budget(options),
   } }));
   try {

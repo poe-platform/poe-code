@@ -27,8 +27,8 @@ it(`${route} ${extension} rejects an empty PDF page selection (existing output: 
   let stderr = "", stdout = "";
   const sinks = { stdout: { async write(bytes: Uint8Array) { stdout += new TextDecoder().decode(bytes); } }, stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } } };
   const result = route === "map" ? await runSofficeCli(args, files)
-    : route === "retained" ? await runSofficeFileCli(args, { filesystem: fs, ...sinks })
-    : await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""), ...sinks });
+    : route === "retained" ? await runSofficeFileCli(args, { filesystem:fs.fuse!, ...sinks })
+    : await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs:fs.fuse!, ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""), ...sinks });
   assert.equal(result.exitCode, 1);
   assert.ok(String("stderr" in result ? result.stderr : stderr).includes("PageRange"), String("stderr" in result ? result.stderr : stderr));
   assert.equal("stdout" in result ? result.stdout : stdout, "");
@@ -48,8 +48,8 @@ for (const page of [1, 2]) it(`${route} exports the requested spreadsheet PDF pa
   const args = ["--convert-to", `pdf:calc_pdf_Export:{"PageRange":"${page}"}`, "/input.xlsx"];
   const sinks = { stdout: { async write() {} }, stderr: { async write() {} } };
   const result = route === "map" ? await runSofficeCli(args, files)
-    : route === "retained" ? await runSofficeFileCli(args, { filesystem: fs, ...sinks })
-    : await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""), ...sinks });
+    : route === "retained" ? await runSofficeFileCli(args, { filesystem:fs.fuse!, ...sinks })
+    : await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs:fs.fuse!, ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""), ...sinks });
   assert.equal(result.exitCode, 0);
   const pdf = PdfDocument.load(route === "map" ? files.get("/input.pdf")! : await fs.readFile("/input.pdf"));
   assert.equal(pdf.pageCount, 1);

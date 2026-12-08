@@ -26,12 +26,12 @@ for (const mode of ["buffered", "sync", "retained", "magick", "convert"] as cons
                 : [...(placement === "after delete" ? ["in.png", "+delete"] : []), ...operation, "in.png", "out.png"];
             let stdout = "", stderr = "";
             const result = mode === "magick" || mode === "convert" ? { ...await (mode === "magick" ? createMagickCommand() : createConvertCommand()).execute({
-                command: mode, args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+                command: mode, args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
                 stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
             }), stdout, stderr } : mode === "sync" ? runMagickCliSync(args, files)
-                : await runMagickCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+                : await runMagickCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
             const output = mode === "buffered" || mode === "sync" ? files.get("out.png")! : await fs.readFile("/out.png");
             expect.soft(result.stdout).toBe("");
             if (placement === "after input") {

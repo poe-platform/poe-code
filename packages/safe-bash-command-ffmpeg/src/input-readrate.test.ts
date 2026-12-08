@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { it } from "node:test";
@@ -39,14 +40,14 @@ async function execute(options: string[], outputOptions: string[] = []) {
   ] }));
   const stdout: Uint8Array[] = [];
   const stderr: Uint8Array[] = [];
-  const result = await createFfmpegCommand().execute({
+  const result = await executeWithVolume(createFfmpegCommand(), {
     args: ["-hide_banner", "-nostats", "-loglevel", "info", ...options,
       "-i", "in.wav", ...outputOptions, "-af", "anull", "-f", "s16le", "pipe:1"],
     cwd: "/", env: {}, signal: new AbortController().signal,
-    fs: { async readFile(path: string) { return volume.readFileSync(path); } },
+
     stdin: (async function* () {})(),
     stdout: { async write(bytes: Uint8Array) { stdout.push(bytes); } },
     stderr: { async write(bytes: Uint8Array) { stderr.push(bytes); } }
-  } as never);
+  } as never, volume);
   return { ...result, stdout: Buffer.concat(stdout), stderr: Buffer.concat(stderr).toString() };
 }

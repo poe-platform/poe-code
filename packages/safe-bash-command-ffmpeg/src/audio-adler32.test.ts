@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -14,19 +15,16 @@ for (const format of ["hash", "streamhash"]) {
             channels: [Float64Array.from({ length: 1200 }, (_, i) => (i + 2000 * stream) / 32768)] }));
         }
         let stdout = "", stderr = "";
-        const result = await createFfmpegCommand().execute({
+        const result = await executeWithVolume(createFfmpegCommand(), {
           args: ["-v", "error", ...Array.from({ length: streams }, (_, i) => ["-i", `/${i}.wav`]).flat(),
             ...Array.from({ length: streams }, (_, i) => ["-map", `${i}:a`]).flat(),
             "-f", format, "-hash", algorithm, "-"],
           cwd: "/", env: {}, signal: new AbortController().signal,
-          fs: {
-            async readFile(path: string) { return fs.readFileSync(path); },
-            async stat(path: string) { return fs.statSync(path); }
-          },
+
           stdin: (async function* () {})(),
           stdout: { async write(bytes: Uint8Array) { stdout += new TextDecoder().decode(bytes); } },
           stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-        } as never);
+        } as never, fs);
         assert.equal(result.exitCode, 0, stderr);
         // Native FFmpeg digests; each input spans multiple packets.
         assert.equal(stdout, format === "hash"

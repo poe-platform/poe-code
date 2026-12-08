@@ -21,7 +21,7 @@ const cases = [
 for (const [name, body, expected] of cases) {
   for (const loop of ['for w in 1 2', 'for ((w=1;w<=2;w++))', 'w=0; while ((w++<2))']) {
     test(`${name}: ${loop}`, async () => {
-      const shell = new Shell({ fs: new MemoryFileSystem(), commands: new CommandRegistry([...createStandardCommands(), ...createStreamFormatCommands(), ...createTacCommands()]) });
+      const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands: new CommandRegistry([...createStandardCommands(), ...createStreamFormatCommands(), ...createTacCommands()]) });
       try {
         const result = await shell.exec(`v=é; wide=中文; ${loop}; do ${body}; done; printf '%s' "$out"`);
         assert.equal(result.stdout, expected);
@@ -33,7 +33,7 @@ for (const [name, body, expected] of cases) {
 }
 for (const name of ['basename', 'dirname']) for (const append of [true, false]) {
   for (const loop of ['for p in /a/b.txt -x', 'for ((i=0;i<2;i++))', 'i=0; while ((i++<2))']) test(`${name} dynamic option ${loop} ${append}`, async () => {
-    const shell = new Shell({ fs: new MemoryFileSystem(), commands: new CommandRegistry(createStandardCommands()) });
+    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands: new CommandRegistry(createStandardCommands()) });
     try {
       const update = loop.startsWith('for p') ? '' : `if ((i==${loop.startsWith('for ((') ? 0 : 1})); then p=/a/b.txt; else p=-x; fi;`;
       const result = await shell.exec(`${loop}; do ${update} out${append ? '+' : ''}=$(${name} "$p"); status=$?; done; printf '%s:%s' "$out" "$status"`);
@@ -49,7 +49,7 @@ for (const [input, flag, locale, expected] of [
   ['é\\n', '-L', '', '1'], [String.raw`a\ab\n`, '-L', '', '2'],
   ['é\\n', '-m', 'export LC_ALL=C;', '3'], ['中文\\n', '-L', 'export LC_CTYPE=C;', '0'],
 ] as const) for (const source of ['pipeline', 'redirect']) test(`wc ${flag} ${source} ${input} ${locale}`, async () => {
-  const shell = new Shell({ fs: new MemoryFileSystem(), commands: new CommandRegistry(createStandardCommands()) });
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands: new CommandRegistry(createStandardCommands()) });
   try {
     const body = source === 'pipeline' ? `printf '${input}' | wc ${flag}` : `wc ${flag} < /input`;
     const result = await shell.exec(`${locale} printf '${input}' > /input; for i in 1 2; do out=$(${body}); done; printf '%s' "$out"`);

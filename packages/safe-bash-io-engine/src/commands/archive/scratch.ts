@@ -1,7 +1,6 @@
-import { compareFileVersion, compareIdentity } from "@poe-code/safe-fs/contracts";
-import { retainFileSystemCleanup } from "@poe-code/safe-fs/core";
-import type { CommandContext, FileReadHandle, FileStaging } from "safe-bash-contracts";
-import { archiveStorageContext, checkPath, fail, type ArchiveLimits } from "./internal.js";
+import { resolveFusePath, type FuseCreatedEntry, type ResolvedFusePath } from "@poe-code/safe-fs/runtime-core";
+import type { CommandContext } from "safe-bash-contracts";
+import { archiveStorageContext, fail, type ArchiveLimits } from "./internal.js";
 import type { ArchiveMetadataFactory, ArchiveMetadataSpool, ArchiveReadSource } from "./metadata-types.js";
 
 export interface ArchiveScratchScope {
@@ -10,49 +9,23 @@ export interface ArchiveScratchScope {
   operation<Value>(action: () => Value | PromiseLike<Value>): Promise<Value>;
 }
 
-let serial = 0;
-
-/** One invocation owner retains only currently active immutable scratch runs. */
-export function createArchiveScratchFactory(scope: ArchiveScratchScope, parentPath: string): ArchiveMetadataFactory & { close(): Promise<void>; initialize(): Promise<void>; ownsPath(path: string): boolean } {
+/** Anonymous retained files cannot enter archive directory snapshots or alias
+ * caller paths. Each run owns one inode lookup and one read/write handle. */
+export function createArchiveScratchFactory(scope: ArchiveScratchScope, parentPath: string): ArchiveMetadataFactory & { close(): Promise<void>; initialize(): Promise<void> } {
   const context = archiveStorageContext(scope.context);
+  const { fs } = context;
   const controller = new AbortController();
   const factorySignal = AbortSignal.any([context.signal, controller.signal]);
   const active = new Set<() => Promise<void>>();
-  const ownedPaths = new Set<string>();
-  let namespace: FileStaging | undefined;
+  let parent: ResolvedFusePath | undefined;
   let initializing: Promise<void> | undefined;
-  const removeNamespace = retainFileSystemCleanup(context.fs, async view => {
-    if (namespace?.cleanup) await namespace.cleanup.remove();
-    else if (namespace) await view.removeStagedFile!(namespace);
-    if (namespace) ownedPaths.delete(namespace.directory.path);
-    namespace = undefined;
-  }, { maxOperations: 16 });
-  const initialize = (): Promise<void> => {
-    if (!initializing) initializing = (async () => {
-      factorySignal.throwIfAborted();
-      const { fs } = context;
-      const parent = await fs.stat(parentPath, { signal: factorySignal });
-      const capabilities = await fs.capabilitiesFor?.(parentPath, { signal: factorySignal }) ?? fs.capabilities;
-      if (!fs.createStagedFile || !fs.openReadFile || capabilities.retainedRead !== true
-        || capabilities.retainedStagingWrite !== true || capabilities.retainedStagingCleanup !== true) fail("ZIP metadata requires retained streaming scratch storage");
-      for (let attempt = 0; attempt < scope.limits.maxMembers; attempt++) {
-        factorySignal.throwIfAborted();
-        const path = `${parentPath === "/" ? "" : parentPath}/.zip-metadata-${++serial}`;
-        checkPath(`${path}/owner`, scope.limits);
-        try {
-          namespace = await fs.createStagedFile(path, "owner", { type: "file", data: new Uint8Array() }, { signal: factorySignal, parent, retainCleanup: true, mode: 0o600 });
-          ownedPaths.add(namespace.directory.path);
-          factorySignal.throwIfAborted();
-          return;
-        } catch (error) {
-          factorySignal.throwIfAborted();
-          if (typeof error !== "object" || error === null || !("code" in error) || error.code !== "EEXIST") throw error;
-        }
-      }
-      fail("ZIP scratch namespace acquisition failed");
-    })();
-    return initializing;
-  };
+  const initialize = (): Promise<void> => initializing ??= (async () => {
+    factorySignal.throwIfAborted();
+    if (!fs.createAnonymous || !fs.write) fail("ZIP metadata requires anonymous retained scratch storage");
+    parent = await resolveFusePath(fs, parentPath, { signal: factorySignal });
+    factorySignal.throwIfAborted();
+    if (parent.attr.type !== "directory") fail("ZIP scratch parent is not a directory");
+  })();
   let closing: Promise<void> | undefined;
   const close = (): Promise<void> => {
     if (!closing) {
@@ -60,7 +33,8 @@ export function createArchiveScratchFactory(scope: ArchiveScratchScope, parentPa
       closing = Promise.resolve().then(async () => {
         await initializing?.catch(() => {});
         const results = await Promise.allSettled([...active].map(close => close()));
-        try { await removeNamespace(); } catch (reason) { results.push({ status: "rejected", reason }); }
+        try { await parent?.forget(); } catch (reason) { results.push({ status: "rejected", reason }); }
+        parent = undefined;
         const errors = results.filter(result => result.status === "rejected").map(result => result.reason);
         if (errors.length === 1) throw errors[0];
         if (errors.length) throw new AggregateError(errors, "ZIP scratch cleanup failed");
@@ -72,31 +46,24 @@ export function createArchiveScratchFactory(scope: ArchiveScratchScope, parentPa
   const create = async (): Promise<ArchiveMetadataSpool> => {
     await initialize();
     factorySignal.throwIfAborted();
-    const { fs } = context;
     const runController = new AbortController();
     const signal = AbortSignal.any([factorySignal, runController.signal]);
-    let staging: FileStaging | undefined;
-    let handle: FileReadHandle | undefined;
+    let file: FuseCreatedEntry | undefined;
     let tail = Promise.resolve();
     let ending: Promise<void> | undefined;
     let sealed = false;
     let size = 0;
-    const remove = retainFileSystemCleanup(fs, async view => {
-      try { await handle?.close(); }
-      finally {
-        handle = undefined;
-        if (staging?.cleanup) await staging.cleanup.remove();
-        else if (staging) await view.removeStagedFile!(staging);
-        if (staging) ownedPaths.delete(staging.directory.path);
-        staging = undefined;
-      }
-    }, { maxOperations: 16 });
     const retire = (): Promise<void> => {
       if (!ending) {
         runController.abort(new Error("ZIP scratch is closed"));
         ending = Promise.resolve().then(async () => {
           await tail;
-          try { await remove(); } finally { active.delete(retire); }
+          try {
+            if (file) {
+              try { await fs.release(file.ino, file.fh); }
+              finally { await fs.forget(file.ino, 1); file = undefined; }
+            }
+          } finally { active.delete(retire); }
         });
       }
       return ending;
@@ -113,34 +80,20 @@ export function createArchiveScratchFactory(scope: ArchiveScratchScope, parentPa
     };
     try {
       await operation(async () => {
-        const capabilities = await fs.capabilitiesFor?.(namespace!.directory.path, { signal }) ?? fs.capabilities;
-        if (!fs.createStagedFile || !fs.openReadFile || capabilities.retainedRead !== true
-          || capabilities.retainedStagingWrite !== true || capabilities.retainedStagingCleanup !== true) fail("ZIP metadata requires retained streaming scratch storage");
-        const parent = await fs.stat(namespace!.directory.path, { signal });
-        for (let attempt = 0; attempt < scope.limits.maxMembers; attempt++) {
-          signal.throwIfAborted();
-          const path = `${namespace!.directory.path}/run-${++serial}`;
-          checkPath(`${path}/run`, scope.limits);
-          try {
-            staging = await fs.createStagedFile(path, "run", { type: "file", data: new Uint8Array() }, { signal, parent, retainCleanup: true, mode: 0o600 });
-            ownedPaths.add(staging.directory.path);
-            break;
-          } catch (error) {
-            signal.throwIfAborted();
-            if (typeof error !== "object" || error === null || !("code" in error) || error.code !== "EEXIST") throw error;
-          }
-        }
-        if (!staging?.writer) fail("ZIP metadata requires a retained staged writer");
+        file = await fs.createAnonymous!(parent!.ino, 0o600, { signal });
         signal.throwIfAborted();
       });
       return {
         async append(bytes: Uint8Array) {
           if (sealed) fail("ZIP scratch is sealed");
           await operation(async () => {
-            if (!Number.isSafeInteger(bytes.length) || bytes.length < 0 || bytes.length > Number.MAX_SAFE_INTEGER - size) fail("ZIP metadata scratch size overflow");
-            for (let offset = 0; offset < bytes.length; offset += scope.limits.chunkSize) {
+            if (bytes.length > Number.MAX_SAFE_INTEGER - size) fail("ZIP metadata scratch size overflow");
+            for (let offset = 0; offset < bytes.length;) {
               signal.throwIfAborted();
-              await staging!.writer!.write(bytes.subarray(offset, offset + scope.limits.chunkSize), { signal });
+              const chunk = bytes.subarray(offset, offset + scope.limits.chunkSize);
+              const count = await fs.write!(file!.ino, file!.fh, BigInt(size + offset), chunk, { signal });
+              if (!Number.isSafeInteger(count) || count <= 0 || count > chunk.length) fail("ZIP invalid scratch write");
+              offset += count;
             }
             size += bytes.length;
           });
@@ -149,13 +102,13 @@ export function createArchiveScratchFactory(scope: ArchiveScratchScope, parentPa
           if (sealed) fail("ZIP scratch is sealed");
           sealed = true;
           return operation(async () => {
-            const stat = await staging!.writer!.finish({ signal });
-            staging = { ...staging!, file: { ...staging!.file, stat } };
-            handle = await fs.openReadFile!(staging.file.path, { signal });
-            signal.throwIfAborted();
+            await fs.flush?.(file!.ino, file!.fh, { signal });
+            const stat = await fs.getattr(file!.ino, file!.fh, { signal });
             const validate = async () => {
-              const current = await handle!.stat({ signal });
-              if (current.type !== "file" || current.size !== size || compareIdentity(stat, current) !== "same" || !compareFileVersion(stat, current)) fail("ZIP scratch changed after sealing");
+              const current = await fs.getattr(file!.ino, file!.fh, { signal });
+              if (current.type !== "file" || current.size !== BigInt(size)
+                || current.revision !== stat.revision || current.mtimeNs !== stat.mtimeNs
+                || current.ctimeNs !== stat.ctimeNs) fail("ZIP scratch changed after sealing");
             };
             await validate();
             return { size, read: (offset, length) => operation(async () => {
@@ -163,9 +116,9 @@ export function createArchiveScratchFactory(scope: ArchiveScratchScope, parentPa
               const maximum = Math.min(length, size - offset, scope.limits.chunkSize);
               if (!maximum) return new Uint8Array();
               await validate();
-              const bytes = await handle!.read(offset, maximum, { signal });
+              const bytes = await fs.read(file!.ino, file!.fh, BigInt(offset), maximum, { signal });
               await validate();
-              if (!bytes.length || bytes.length > maximum) fail("ZIP invalid scratch read");
+              if (!(bytes instanceof Uint8Array) || !bytes.length || bytes.length > maximum) fail("ZIP invalid scratch read");
               return bytes;
             }) };
           });
@@ -177,8 +130,5 @@ export function createArchiveScratchFactory(scope: ArchiveScratchScope, parentPa
       throw error;
     }
   };
-  return Object.assign(create, { close, initialize, ownsPath: (path: string) => {
-    for (const owned of ownedPaths) if (path === owned || path.startsWith(`${owned}/`)) return true;
-    return false;
-  } });
+  return Object.assign(create, { close, initialize });
 }

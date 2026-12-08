@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Shell, agentCommands, createAgentCommands, createMemoryFileSystem } from "../../src/node.js";
-import { workerCommands, collisionCommands, omittedOptionsCommands, cancelledOpenCommands } from "./timeout-worker-fixture.js";
+import { workerCommands, collisionCommands, omittedOptionsCommands, cancelledOpenCommands, nativeFilesystemCommands } from "./timeout-worker-fixture.js";
 import { captureContext } from "./timeout-author-20260828/fixtures.js";
 import { createTimeoutCommand } from "../../src/commands/timeout/index.js";
 
@@ -13,10 +13,10 @@ test("hosts without an escalation boundary refuse kill-after before invoking the
   assert.equal(capture.stderr(), "timeout: hard escalation is unavailable on this host\n");
 });
 
-test("cancelled worker stream-open replies close their admitted reader before continuing", async () => {
+test("cancelled worker open replies release their admitted handle before continuing", async () => {
   const fs = createMemoryFileSystem();
   await fs.writeFile("/file", new TextEncoder().encode("retained"));
-  const shell = new Shell({ fs, deviceView: "provided", workerModules: [{
+  const shell = new Shell({ fs: fs.fuse!, deviceView: "provided", workerModules: [{
     specifier: new URL("./timeout-worker-fixture.ts", import.meta.url).href,
     exportName: "cancelledOpenCommands",
   }] }).use(agentCommands()).use(cancelledOpenCommands());
@@ -37,7 +37,7 @@ test("agent composition retains an explicitly supplied kill-after policy", async
 
 test("default kill-after terminates a shell which ignores TERM", { timeout: 15000 }, async () => {
   const fs = createMemoryFileSystem();
-  const shell = new Shell({ fs });
+  const shell = new Shell({ fs: fs.fuse! });
   shell.use(agentCommands());
   try {
     const result = await shell.exec("timeout -k0.02 0.2 sh -c 'trap \"\" TERM; while :; do :; done'");
@@ -47,7 +47,7 @@ test("default kill-after terminates a shell which ignores TERM", { timeout: 1500
 });
 
 test("explicit worker commands can be forcibly retired while their event loop is blocked", { timeout: 15000 }, async () => {
-  const shell = new Shell({ fs: createMemoryFileSystem(), workerModules: [{
+  const shell = new Shell({ fs: createMemoryFileSystem().fuse!, workerModules: [{
     specifier: new URL("./timeout-worker-fixture.ts", import.meta.url).href,
     exportName: "workerCommands",
   }] });
@@ -61,7 +61,7 @@ test("explicit worker commands can be forcibly retired while their event loop is
 });
 
 test("default TERM can retire a blocked event loop without waiting for escalation", { timeout: 15000 }, async () => {
-  const shell = new Shell({ fs: createMemoryFileSystem(), workerModules: [{
+  const shell = new Shell({ fs: createMemoryFileSystem().fuse!, workerModules: [{
     specifier: new URL("./timeout-worker-fixture.ts", import.meta.url).href,
     exportName: "workerCommands",
   }] });
@@ -74,7 +74,7 @@ test("default TERM can retire a blocked event loop without waiting for escalatio
 });
 
 test("default signal disposition and preserve-status agree after worker retirement", async () => {
-  const shell = new Shell({ fs: createMemoryFileSystem() });
+  const shell = new Shell({ fs: createMemoryFileSystem().fuse! });
   shell.use(agentCommands());
   try {
     const result = await shell.exec("timeout --preserve-status -k0.02 0.02 sleep 1");
@@ -88,7 +88,7 @@ test("default signal disposition and preserve-status agree after worker retireme
 
 test("worker timeout preserves child status without expiry", async () => {
   const fs = createMemoryFileSystem();
-  const shell = new Shell({ fs });
+  const shell = new Shell({ fs: fs.fuse! });
   shell.use(agentCommands());
   try {
     const result = await shell.exec("timeout -k0.03 2 sh -c 'printf done; exit 9'");
@@ -99,7 +99,7 @@ test("worker timeout preserves child status without expiry", async () => {
 
 test("worker children inherit the caller's creation mask", async () => {
   const fs = createMemoryFileSystem();
-  const shell = new Shell({ fs });
+  const shell = new Shell({ fs: fs.fuse! });
   shell.use(agentCommands());
   try {
     const result = await shell.exec("umask 000; timeout -k0.02 2 sh -c 'printf data > /created'");
@@ -109,7 +109,7 @@ test("worker children inherit the caller's creation mask", async () => {
 });
 
 test("worker children inherit ignored TERM from their caller", async () => {
-  const shell = new Shell({ fs: createMemoryFileSystem() });
+  const shell = new Shell({ fs: createMemoryFileSystem().fuse! });
   shell.use(agentCommands());
   try {
     const result = await shell.exec("trap '' TERM; timeout -k0.02 0.2 sh -c 'while :; do :; done'");
@@ -120,7 +120,7 @@ test("worker children inherit ignored TERM from their caller", async () => {
 test("parent cancellation retires the worker and preserves the parent's reason", { timeout: 15000 }, async () => {
   const controller = new AbortController();
   const reason = new Error("caller cancelled");
-  const shell = new Shell({ fs: createMemoryFileSystem() });
+  const shell = new Shell({ fs: createMemoryFileSystem().fuse! });
   shell.use(agentCommands());
   try {
     await assert.rejects(shell.exec("timeout -k0.02 2 sh -c 'printf ready; while :; do :; done'", {
@@ -141,7 +141,7 @@ test("worker timeout retires a pending stdin read and leaves closure to its call
       };
     },
   };
-  const shell = new Shell({ fs: createMemoryFileSystem() });
+  const shell = new Shell({ fs: createMemoryFileSystem().fuse! });
   shell.use(agentCommands());
   try {
     const result = await shell.exec("timeout -k0.02 0.2 cat", { stdin });
@@ -152,7 +152,7 @@ test("worker timeout retires a pending stdin read and leaves closure to its call
 });
 
 test("STOP waits for hard escalation rather than terminating the child", { timeout: 15000 }, async () => {
-  const shell = new Shell({ fs: createMemoryFileSystem() });
+  const shell = new Shell({ fs: createMemoryFileSystem().fuse! });
   shell.use(agentCommands());
   try {
     const result = await shell.exec("timeout --preserve-status -s STOP -k0.02 0.02 sleep 1");
@@ -161,7 +161,7 @@ test("STOP waits for hard escalation rather than terminating the child", { timeo
 });
 
 test("worker dispatch preserves custom commands colliding with internal entry names", async () => {
-  const shell = new Shell({ fs: createMemoryFileSystem(), workerModules: [{
+  const shell = new Shell({ fs: createMemoryFileSystem().fuse!, workerModules: [{
     specifier: new URL("./timeout-worker-fixture.ts", import.meta.url).href,
     exportName: "collisionCommands",
   }] }).use(agentCommands()).use(collisionCommands());
@@ -178,13 +178,14 @@ test("worker dispatch preserves custom commands colliding with internal entry na
 test("worker filesystem calls retain their signal when options are explicitly undefined", async () => {
   const fs = createMemoryFileSystem();
   await fs.writeFile("/file", new TextEncoder().encode("retained"));
-  const read = fs.readFile.bind(fs);
+  const core = fs.fuse!;
+  const read = core.read.bind(core);
   let observedSignal: AbortSignal | undefined;
-  fs.readFile = async (path, options) => {
-    if (path === "/file") observedSignal = options?.signal;
-    return read(path, options);
+  core.read = async (ino, handle, offset, length, options) => {
+    observedSignal = options?.signal;
+    return read(ino, handle, offset, length, options);
   };
-  const shell = new Shell({ fs, deviceView: "provided", workerModules: [{
+  const shell = new Shell({ fs: fs.fuse!, deviceView: "provided", workerModules: [{
     specifier: new URL("./timeout-worker-fixture.ts", import.meta.url).href,
     exportName: "omittedOptionsCommands",
   }] }).use(agentCommands()).use(omittedOptionsCommands());
@@ -201,18 +202,19 @@ test("worker filesystem calls retain their signal when options are explicitly un
 test("worker filesystem calls preserve optional positional arguments before options", async () => {
   const fs = createMemoryFileSystem();
   await fs.writeFile("/file", new TextEncoder().encode("retained"));
-  const access = fs.access.bind(fs);
-  const truncate = fs.truncate!.bind(fs);
+  const core = fs.fuse!;
+  const getattr = core.getattr.bind(core);
+  const setattr = core.setattr!.bind(core);
   const calls: { argument: unknown; signal: AbortSignal | undefined }[] = [];
-  fs.access = async (path, mode, options) => {
-    calls.push({ argument: mode, signal: options?.signal });
-    return access(path, mode, options);
+  core.getattr = async (ino, handle, options) => {
+    calls.push({ argument: handle, signal: options?.signal });
+    return getattr(ino, handle, options);
   };
-  fs.truncate = async (path, length, options) => {
-    calls.push({ argument: length, signal: options?.signal });
-    return truncate(path, length, options);
+  core.setattr = async (ino, attributes, handle, options) => {
+    calls.push({ argument: handle, signal: options?.signal });
+    return setattr(ino, attributes, handle, options);
   };
-  const shell = new Shell({ fs, deviceView: "provided", workerModules: [{
+  const shell = new Shell({ fs: fs.fuse!, deviceView: "provided", workerModules: [{
     specifier: new URL("./timeout-worker-fixture.ts", import.meta.url).href,
     exportName: "omittedOptionsCommands",
   }] }).use(agentCommands()).use(omittedOptionsCommands());
@@ -220,7 +222,8 @@ test("worker filesystem calls preserve optional positional arguments before opti
     const result = await shell.exec("timeout -k0.02 2 optional-position-child");
     assert.equal(result.exitCode, 9);
     assert.equal(result.stderr, "");
-    assert.deepEqual(calls.map(call => call.argument), [undefined, undefined, 4, undefined, undefined, 0]);
+    assert.ok(calls.length >= 6);
+    assert.deepEqual(calls.map(call => call.argument), Array(calls.length).fill(undefined));
     for (const call of calls) {
       assert.ok(call.signal instanceof AbortSignal);
       assert.equal(call.signal.aborted, true);
@@ -245,21 +248,21 @@ for (const operation of ["metadata", "stream"] as const) {
           });
         } finally { closed = true; }
       };
+      const core = fs.fuse!;
       if (operation === "metadata") {
-        for (const method of ["stat", "lstat"] as const) {
-          const original = fs[method].bind(fs);
-          fs[method] = async (path, options) => {
-            if (path === "/blocked") await wait(options?.signal);
-            return original(path, options);
-          };
-        }
+        const original = core.lookup.bind(core);
+        core.lookup = async (parent, name, options) => {
+          if (new TextDecoder().decode(name) === "blocked") await wait(options?.signal);
+          return original(parent, name, options);
+        };
       } else {
-        const original = fs.readStream!.bind(fs);
-        fs.readStream = (path, options) => path === "/blocked" ? {
-          async *[Symbol.asyncIterator]() { await wait(options?.signal); yield new Uint8Array(); },
-        } : original(path, options);
+        const original = core.read.bind(core);
+        core.read = async (ino, handle, offset, length, options) => {
+          await wait(options?.signal);
+          return original(ino, handle, offset, length, options);
+        };
       }
-      const shell = new Shell({ fs, deviceView: "provided" }).use(agentCommands());
+      const shell = new Shell({ fs: fs.fuse!, deviceView: "provided" }).use(agentCommands());
       try {
         const child = operation === "metadata" ? "ls -d /blocked" : "cat /blocked";
         const script = `sh -c 'timeout 0.2 ${child}; printf continued; sleep 0.1'`;
@@ -281,7 +284,7 @@ for (const operation of ["metadata", "stream"] as const) {
 
 for (const grace of ["", "-k0", "-k inf"]) {
   test(`timeout ${grace} preserves ignored signals without escalation`, async () => {
-    const shell = new Shell({ fs: createMemoryFileSystem() }).use(agentCommands());
+    const shell = new Shell({ fs: createMemoryFileSystem().fuse! }).use(agentCommands());
     try {
       for (const [signal, child] of [
         ["-s CONT", "sleep 0.3"],
@@ -295,7 +298,7 @@ for (const grace of ["", "-k0", "-k inf"]) {
 }
 
 test("timeout without kill-after terminates CPU-bound children with KILL", async () => {
-  const shell = new Shell({ fs: createMemoryFileSystem() }).use(agentCommands());
+  const shell = new Shell({ fs: createMemoryFileSystem().fuse! }).use(agentCommands());
   try {
     const result = await shell.exec("timeout -s KILL 0.04 bash -c 'while :; do :; done'");
     assert.equal(result.exitCode, 137);
@@ -303,7 +306,7 @@ test("timeout without kill-after terminates CPU-bound children with KILL", async
 });
 
 test("stop signals without finite escalation fail before starting a worker", async () => {
-  const shell = new Shell({ fs: createMemoryFileSystem() }).use(agentCommands());
+  const shell = new Shell({ fs: createMemoryFileSystem().fuse! }).use(agentCommands());
   try {
     for (const signal of ["STOP", "TSTP", "TTIN", "TTOU"]) {
       for (const grace of ["", "-k0", "-k inf", "-k infinity"]) {
@@ -320,7 +323,7 @@ test("stop signals without finite escalation fail before starting a worker", asy
 });
 
 test("exported functions survive the timeout worker boundary", async () => {
-  const shell = new Shell({ fs: createMemoryFileSystem() }).use(agentCommands());
+  const shell = new Shell({ fs: createMemoryFileSystem().fuse! }).use(agentCommands());
   try {
     for (const grace of ["", "-k1"]) {
       const result = await shell.exec(`myfn() { printf 'from_fn:%s' "$1"; }; export -f myfn; timeout ${grace} 5 bash -c 'myfn value'`);
@@ -332,10 +335,49 @@ test("exported functions survive the timeout worker boundary", async () => {
 
 
 test("exported functions cannot shadow the worker transport entry", async () => {
-  const shell = new Shell({ fs: createMemoryFileSystem() }).use(agentCommands());
+  const shell = new Shell({ fs: createMemoryFileSystem().fuse! }).use(agentCommands());
   try {
     const result = await shell.exec("__timeout_worker_entry() { echo intercepted; }; export -f __timeout_worker_entry; timeout 5 echo expected");
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(result.stdout, "expected\n");
+  } finally { await shell.dispose(); }
+});
+
+
+test("worker transport retains append commits after reply cancellation and streams publication", async () => {
+  const memory = createMemoryFileSystem();
+  await memory.writeFile("/file", new TextEncoder().encode("old"));
+  const shell = new Shell({ fs: memory.fuse!, deviceView: "provided", workerModules: [{
+    specifier: new URL("./timeout-worker-fixture.ts", import.meta.url).href,
+    exportName: "nativeFilesystemCommands",
+  }] }).use(agentCommands()).use(nativeFilesystemCommands());
+  try {
+    const append = await shell.exec("timeout -k0.02 2 late-append-child");
+    assert.equal(append.exitCode, 0, append.stderr);
+    assert.equal(append.stdout, "4:7:true");
+    assert.equal(new TextDecoder().decode(await memory.readFile("/file")), "old new");
+    const publication = await shell.exec("timeout -k0.02 2 publication-child");
+    assert.equal(publication.exitCode, 0, publication.stderr);
+    assert.equal(publication.stdout, "3:1:11");
+    assert.equal(new TextDecoder().decode(await memory.readFile("/published")), "onetwothree");
+  } finally { await shell.dispose(); }
+});
+
+test("worker publication closes a failing source iterator exactly once", async () => {
+  const memory = createMemoryFileSystem();
+  memory.fuse!.publish = async (_parent, _name, bytes) => {
+    const iterator = bytes[Symbol.asyncIterator]();
+    await iterator.next();
+    await iterator.return?.();
+    throw new Error("Expected source cleanup failure");
+  };
+  const shell = new Shell({ fs: memory.fuse!, deviceView: "provided", workerModules: [{
+    specifier: new URL("./timeout-worker-fixture.ts", import.meta.url).href,
+    exportName: "nativeFilesystemCommands",
+  }] }).use(agentCommands()).use(nativeFilesystemCommands());
+  try {
+    const result = await shell.exec("timeout 5 publication-close-child");
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.equal(result.stdout, "1");
   } finally { await shell.dispose(); }
 });

@@ -13,7 +13,7 @@ for (const limits of [{ maxInputBytes: 1 }, { maxOutputBytes: 1 }]) {
     const context = { command: "qpdf", args: carrier.args, argumentValues: carrier, cwd: "/", env: {},
       signal: new AbortController().signal, registerCleanup() {},
       stdin: { async *[Symbol.asyncIterator]() {} }, stdout: { async write() {} }, stderr: { async write() {} },
-      fs
+      fs:fs.fuse!
     } as unknown as CommandContext;
     await assert.rejects(async () => createQpdfCommand({ limits } as QpdfCommandOptions).execute(context), /limit/i);
     await assert.rejects(fs.stat("/out.pdf"), { code: "ENOENT" });

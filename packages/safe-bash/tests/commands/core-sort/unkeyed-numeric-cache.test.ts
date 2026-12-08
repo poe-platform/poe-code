@@ -26,7 +26,7 @@ for (const [flags, expected] of [
   ["-nu", "-1\n1 z\n2\n"],
   ["-nru", "2\n1 z\n-1\n"],
 ] as const) test(`public sort ${flags} preserves numeric tie handling`, async () => {
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(standardCommands());
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(standardCommands());
   try {
     const result = await shell.exec(`sort ${flags}`, { stdin: "1 z\n2\n01 a\n-1\n1 a\n" });
     assert.equal(result.exitCode, 0); assert.equal(result.stderr, ""); assert.equal(result.stdout, expected);
@@ -79,7 +79,7 @@ for (const delimiter of [10, 0]) test(`numeric cache owns reused Buffer input, d
     for (let offset = 0; offset < bytes.length; offset += view.length) { view.set(bytes.subarray(offset, offset + view.length)); yield view; }
     allocation.fill(0);
   })();
-  const shell = new Shell({ fs }).use(standardCommands());
+  const shell = new Shell({ fs: fs.fuse! }).use(standardCommands());
   try {
     const result = await shell.exec(`sort ${delimiter === 0 ? "-nz" : "-n"} -o /output /input`);
     assert.equal(result.exitCode, 0); assert.equal(result.stderr, ""); assert.equal(result.stdout, "");
@@ -119,7 +119,7 @@ test("numeric sort respects cancellation during backpressured output", async () 
 });
 
 test("numeric cache has no cross-invocation values", async () => {
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(standardCommands());
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(standardCommands());
   try {
     for (const stdin of ["2\n1\n", "4\n3\n", "2\n1\n"]) {
       const result = await shell.exec("sort -n", { stdin });

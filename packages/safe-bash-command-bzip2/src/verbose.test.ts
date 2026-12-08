@@ -12,10 +12,10 @@ test('verbose integrity checks report each good and corrupt operand', async () =
   const fs = createMemoryFileSystem();
   await fs.writeFile('/bad.bz2', bad);
   await fs.writeFile('/good.bz2', encoded.stdout);
-  const good = await run('bzip2', ['-tv', 'good.bz2', 'good.bz2'], chunks(), { fs });
+  const good = await run('bzip2', ['-tv', 'good.bz2', 'good.bz2'], chunks(), { fs: fs.fuse! });
   assert.equal(good.exitCode, 0);
   assert.equal(good.stderr, '  good.bz2: ok\n  good.bz2: ok\n');
-  const mixed = await run('bzip2', ['-tv', 'bad.bz2', 'good.bz2'], chunks(), { fs });
+  const mixed = await run('bzip2', ['-tv', 'bad.bz2', 'good.bz2'], chunks(), { fs: fs.fuse! });
   assert.equal(mixed.exitCode, 2);
   assert.match(mixed.stderr, /bad\.bz2:.*(?:data|CRC)/);
   assert.match(mixed.stderr, /good\.bz2: ok\n/);
@@ -35,10 +35,10 @@ test('verbose file compression reports per-file counts and decompression complet
   const fs = createMemoryFileSystem();
   await fs.writeFile('/a', input);
   await fs.writeFile('/b', new Uint8Array());
-  const result = await run('bzip2', ['-v', 'a', 'b'], chunks(), { fs });
+  const result = await run('bzip2', ['-v', 'a', 'b'], chunks(), { fs: fs.fuse! });
   assert.equal(result.exitCode, 0, result.stderr);
   assert.equal(result.stderr, '  a:  3.871:1,  2.067 bits/byte, 74.17% saved, 240 in, 62 out.\n  b:  no data compressed.\n');
-  const decoded = await run('bunzip2', ['--verbose', 'a.bz2'], chunks(), { fs });
+  const decoded = await run('bunzip2', ['--verbose', 'a.bz2'], chunks(), { fs: fs.fuse! });
   assert.equal(decoded.exitCode, 0, decoded.stderr);
   assert.equal(decoded.stderr, '  a.bz2: done\n');
   assert.deepEqual(Buffer.from(await fs.readFile('/a')), input);
@@ -62,7 +62,7 @@ test('verbose archive checks escape control characters in operand names', async 
   const encoded = await run('bzip2', ['-c'], chunks(input));
   const fs = createMemoryFileSystem();
   await fs.writeFile('/a\u001b[31m.bz2', encoded.stdout);
-  const result = await run('bzip2', ['-tv', 'a\u001b[31m.bz2'], chunks(), { fs });
+  const result = await run('bzip2', ['-tv', 'a\u001b[31m.bz2'], chunks(), { fs: fs.fuse! });
   assert.equal(result.exitCode, 0);
   assert.ok(!result.stderr.includes('\u001b'));
   assert.ok(result.stderr.endsWith(': ok\n'));

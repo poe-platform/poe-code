@@ -20,9 +20,9 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
         let stderr = "";
         const result = mode === "sync" ? runMagickCliSync(args, files)
             : mode === "buffered" ? await runMagickCli(args, files)
-            : mode === "retained" ? await runMagickCli(args, { filesystem: fs, cwd: "/" })
+            : mode === "retained" ? await runMagickCli(args, { filesystem: fs.fuse!, cwd: "/" })
             : { ...await createMagickCommand().execute({
-                command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs,
+                command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write(bytes) { chunks.push(bytes.slice()); } },
                 stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
@@ -39,7 +39,7 @@ for (const mode of ["retained", "buffered", "sync"] as const) {
         const files = new Map<string, Uint8Array>(), fs = new MemoryFileSystem();
         const args = ["-size", "2x2", "xc:red", "-write", output, "-depth", "8", "rgb:-"];
         const result = mode === "sync" ? runMagickCliSync(args, files)
-            : await runMagickCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+            : await runMagickCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
         expect(result).toMatchObject({ exitCode: 0, stderr: "" });
         expect(Buffer.from(result.stdoutBytes!).toString("hex")).toBe("ff0000".repeat(4));
         const path = output.startsWith("UIL:") ? output.slice(4) : output;

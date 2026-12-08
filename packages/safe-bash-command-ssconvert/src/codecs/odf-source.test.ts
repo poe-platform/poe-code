@@ -5,17 +5,13 @@ import { createMemoryFileSystem } from "@poe-code/safe-fs/core";
 import { odsFormat as provider } from "@poe-code/spreadsheet-format-ods";
 
 it.each(["openoffice", "odf"])("converts replayable text to %s without cell arrays", async edition => {
-  const fs = createMemoryFileSystem(), open = fs.open.bind(fs);
+  const fs = createMemoryFileSystem(), core = fs.fuse!, write = core.write!.bind(core);
   let largestWrite = 0, persisted = 0;
   vi.spyOn(fs, "readFile").mockRejectedValue(new Error("whole-file read"));
   vi.spyOn(fs, "writeFile").mockRejectedValue(new Error("whole-file write"));
-  vi.spyOn(fs, "open").mockImplementation(async (...args) => {
-    const handle = await open(...args), write = handle.write.bind(handle);
-    vi.spyOn(handle, "write").mockImplementation(async (bytes, ...args) => {
-      largestWrite = Math.max(largestWrite, bytes.length); persisted += bytes.length;
-      return write(bytes, ...args);
-    });
-    return handle;
+  vi.spyOn(core, "write").mockImplementation(async (...args) => {
+    largestWrite = Math.max(largestWrite, args[3].length); persisted += args[3].length;
+    return write(...args);
   });
   const array = vi.fn(() => { throw new Error("array path called"); });
   const formats = [{ ...csvFormat, services: csvFormat.services.map(codec => codec.readSource ?
@@ -25,7 +21,7 @@ it.each(["openoffice", "odf"])("converts replayable text to %s without cell arra
   const reference = createEngine({ formats: [{ ...csvFormat, services: csvFormat.services.map(codec => {
     const { readWorkbookSource, ...rest } = codec; void readWorkbookSource; return rest;
   }) }, provider] });
-  const engine = createEngine({ formats, workingFiles: { fs, directory: "/", cacheBytes: 16384 } });
+  const engine = createEngine({ formats, workingFiles: { fs: core, directory: "/", cacheBytes: 16384 } });
   const input = new TextEncoder().encode("Title,Value,Date\n" + "a<&🦀,1.25,01/02/2020\n".repeat(400));
   const reused = new Uint8Array(127);
   async function* source() {
@@ -58,7 +54,7 @@ it.each(["openoffice", "odf"])("publishes replayable %s files through the CLI", 
   const { createSsconvertCommand } = await import("../commands.js");
   const backend = createMemoryFileSystem();
   await backend.writeFile("/input.csv", new TextEncoder().encode("Name,Value\na,1.25\n"));
-  const readFile = backend.readFile.bind(backend);
+  const core = backend.fuse!, readFile = backend.readFile.bind(backend);
   vi.spyOn(backend, "readFile").mockRejectedValue(new Error("whole file read"));
   const array = vi.fn(() => { throw new Error("array path called"); });
   const formats = [{ ...csvFormat, services: csvFormat.services.map(codec => codec.readSource ?
@@ -69,7 +65,7 @@ it.each(["openoffice", "odf"])("publishes replayable %s files through the CLI", 
   const cleanups: (() => void | Promise<void>)[] = [], errors: string[] = [];
   try {
     const result = await createSsconvertCommand({ formats }).execute({ command: "ssconvert", args: args.args, argumentValues: args,
-      cwd: "/", env: {}, fs: backend, signal: new AbortController().signal, stdin: toByteSource(""),
+      cwd: "/", env: {}, fs: core, signal: new AbortController().signal, stdin: toByteSource(""),
       stdout: { async write() {} }, stderr: { async write(bytes) { errors.push(new TextDecoder().decode(bytes)); } },
       registerCleanup(cleanup) { cleanups.push(cleanup); } });
     expect(result, errors.join("")).toMatchObject({ exitCode: 0 });

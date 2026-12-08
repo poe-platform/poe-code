@@ -8,7 +8,7 @@ for (const mode of ["sync", "retained", "streamed"] as const) {
         const files = new Map([["in.ppm", source]]), filesystem = new MemoryFileSystem();
         await filesystem.writeFile("/in.ppm", source);
         let streamed = "";
-        const input = { filesystem, cwd: "/", ...(mode === "streamed" ? { stdout: { async write(bytes: Uint8Array) { streamed += new TextDecoder().decode(bytes); } } } : {}) };
+        const input = { filesystem:filesystem.fuse!, cwd: "/", ...(mode === "streamed" ? { stdout: { async write(bytes: Uint8Array) { streamed += new TextDecoder().decode(bytes); } } } : {}) };
         const expected = `             1: (0,0,${sample}) #0000FF blue\n             2: (${sample},0,0) #FF0000 red\n`;
         for (const format of ["%c", "%[comment]"]) {
             const args = ["in.ppm", "-precision", String(precision), "-format", format, "histogram:info:"];

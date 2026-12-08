@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { it } from "node:test";
@@ -11,17 +12,15 @@ const input = readFileSync(new URL("./fixtures/vibrato-timeline.wav", import.met
 async function run(filter: string, graph: boolean) {
   const fs = Volume.fromJSON({ "/in.wav": input, "/out.pcm": "KEEP" });
   let stderr = "";
-  const result = await createFfmpegCommand().execute({
+  const result = await executeWithVolume(createFfmpegCommand(), {
     args: ["-v", "error", "-y", "-i", "/in.wav", ...(graph
       ? ["-filter_complex", `[0:a]${filter}[out]`, "-map", "[out]"]
       : ["-af", filter]), "-f", "s16le", "/out.pcm"],
     cwd: "/", env: {}, signal: new AbortController().signal,
-    fs: { async readFile(path: string) { return fs.readFileSync(path); },
-      async writeFile(path: string, bytes: Uint8Array) { fs.writeFileSync(path, bytes); },
-      async stat(path: string) { return fs.statSync(path); } },
+
     stdin: (async function* () {})(), stdout: { async write() {} },
     stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-  } as never);
+  } as never, fs);
   return { result, stderr, output: fs.readFileSync("/out.pcm") as Buffer };
 }
 

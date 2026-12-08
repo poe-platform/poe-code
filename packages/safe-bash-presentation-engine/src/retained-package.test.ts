@@ -10,40 +10,24 @@ const context = resourceContext({ archiveLimits: { chunkSize: 16384 } });
 const zip = createZipCodec(undefined, { zip64: true, rejectDuplicateNames: true, utcDates: true });
 
 function working() {
-  const fs = createMemoryFileSystem();
-  const open = fs.open!.bind(fs);
+  const volume = createMemoryFileSystem();
+  const fs = volume.fuse!;
   const metrics = { opened: 0, closed: 0, written: 0, read: 0, maximum: 0, outstanding: 0, peakOutstanding: 0 };
-  fs.readFile = async () => { throw new Error("whole-file read forbidden"); };
-  fs.writeFile = async () => { throw new Error("whole-file write forbidden"); };
-  fs.open = async (...args) => {
-    metrics.opened++;
-    const descriptor = await open(...args);
-    const overrides: Pick<typeof descriptor, "read" | "write" | "close"> = {
-      async read(bytes, position, options) {
-        metrics.read += bytes.length;
-        metrics.maximum = Math.max(metrics.maximum, bytes.length);
-        metrics.outstanding += bytes.length;
-        metrics.peakOutstanding = Math.max(metrics.peakOutstanding, metrics.outstanding);
-        try { return await descriptor.read(bytes, position, options); }
-        finally { metrics.outstanding -= bytes.length; }
-      },
-      async write(bytes, position, options) {
-        metrics.written += bytes.length;
-        metrics.maximum = Math.max(metrics.maximum, bytes.length);
-        metrics.outstanding += bytes.length;
-        metrics.peakOutstanding = Math.max(metrics.peakOutstanding, metrics.outstanding);
-        try { return await descriptor.write(bytes, position, options); }
-        finally { metrics.outstanding -= bytes.length; }
-      },
-      async close(options) { metrics.closed++; return descriptor.close(options); }
-    };
-    return new Proxy(descriptor, { get(target, key) {
-      if (Object.hasOwn(overrides, key)) return Reflect.get(overrides, key);
-      const value = Reflect.get(target, key, target);
-      return typeof value === "function" ? value.bind(target) : value;
-    } });
+  const create = fs.createAnonymous!.bind(fs), release = fs.release.bind(fs);
+  const read = fs.read.bind(fs), write = fs.write!.bind(fs);
+  fs.createAnonymous = async (...args) => { const file = await create(...args); metrics.opened++; return file; };
+  fs.release = async (...args) => { metrics.closed++; await release(...args); };
+  fs.read = async (...args) => {
+    const size = args[3]; metrics.read += size; metrics.maximum = Math.max(metrics.maximum, size);
+    metrics.outstanding += size; metrics.peakOutstanding = Math.max(metrics.peakOutstanding, metrics.outstanding);
+    try { return await read(...args); } finally { metrics.outstanding -= size; }
   };
-  return { fs, metrics, directory: "/", cacheBytes: 16384 };
+  fs.write = async (...args) => {
+    const size = args[3].length; metrics.written += size; metrics.maximum = Math.max(metrics.maximum, size);
+    metrics.outstanding += size; metrics.peakOutstanding = Math.max(metrics.peakOutstanding, metrics.outstanding);
+    try { return await write(...args); } finally { metrics.outstanding -= size; }
+  };
+  return { fs, volume, metrics, directory: "/", cacheBytes: 16384 };
 }
 
 function borrowed(bytes: Uint8Array): ZipSource {
@@ -106,7 +90,7 @@ describe("caller-backed package archive", () => {
       if (sourceOrder) expect(backing.metrics.written).toBeGreaterThan(backing.cacheBytes);
     } finally { await archive.close(); }
     expect(backing.metrics.closed).toBe(backing.metrics.opened);
-    expect(await backing.fs.readdir("/")).toEqual([]);
+    expect(await backing.volume.readdir("/")).toEqual([]);
   });
 
   it("indexes names in caller storage and streams members with case-insensitive lookup", async () => {
@@ -128,7 +112,7 @@ describe("caller-backed package archive", () => {
       expect(backing.metrics.maximum).toBeLessThanOrEqual(16384);
     } finally { await archive.close(); }
     expect(backing.metrics.closed).toBe(backing.metrics.opened);
-    expect(await backing.fs.readdir("/")).toEqual([]);
+    expect(await backing.volume.readdir("/")).toEqual([]);
     await expect(archive.has("/ppt/part-1.xml")).rejects.toMatchObject({ code: "invalid-handle" });
   });
 
@@ -214,7 +198,7 @@ describe("caller-backed package archive", () => {
     } }, { ...context, signal: controller.signal, workingStorage: backing })).rejects.toMatchObject({ code: "cancelled" });
     expect(backing.metrics.opened).toBeGreaterThan(0);
     expect(backing.metrics.closed).toBe(backing.metrics.opened);
-    expect(await backing.fs.readdir("/")).toEqual([]);
+    expect(await backing.volume.readdir("/")).toEqual([]);
   });
 });
 
@@ -281,15 +265,7 @@ it.each((["read", "write", "sink", "cancel"] as const).flatMap(mode =>
     return source.read(...args);
   } }, { ...context, signal: controller.signal, workingStorage: backing });
   if (mode === "write") {
-    const open = backing.fs.open!.bind(backing.fs);
-    backing.fs.open = async (...args) => {
-      const descriptor = await open(...args);
-      return new Proxy(descriptor, { get(target, key) {
-        if (key === "write") return async () => { throw new Error("private storage failure"); };
-        const value = Reflect.get(target, key, target);
-        return typeof value === "function" ? value.bind(target) : value;
-      } });
-    };
+    backing.fs.write = async () => { throw new Error("private storage failure"); };
   }
   failingRead = mode === "read";
   let written = 0;
@@ -302,7 +278,7 @@ it.each((["read", "write", "sink", "cancel"] as const).flatMap(mode =>
     if (mode === "read" || mode === "write") expect(written).toBe(0);
   } finally { await archive.close(); }
   expect(backing.metrics.closed).toBe(backing.metrics.opened);
-  expect(await backing.fs.readdir("/")).toEqual([]);
+  expect(await backing.volume.readdir("/")).toEqual([]);
 });
 
 it("matches the buffered codec for deflated members and retained archive metadata", async () => {

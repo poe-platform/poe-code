@@ -23,7 +23,7 @@ it.each([1, 4, 8, 24, 32].flatMap(bits => [2, 257, 300].map(width => [bits, widt
   expect(expected.width).toBe(width);
   expect([...expected.data.slice(0, 4)]).toEqual([0, 0, 255, 255]);
   expect(expected.data[7]).toBe(0);
-  const signal = new AbortController().signal, storage = new PagedStorage({ fs: new MemoryFileSystem(), cwd: "/", env: {}, signal });
+  const signal = new AbortController().signal, storage = new PagedStorage({ fs: new MemoryFileSystem().fuse!, cwd: "/", env: {}, signal });
   const source = { size: bytes.length, async read(offset: number, length: number) { return bytes.slice(offset, offset + length); } };
   try {
     expect(await readImageMetadataFromSource(source, signal)).toEqual(readImageMetadata(bytes));
@@ -58,7 +58,7 @@ it.each([257, 300, 512])("uses full DIB width %i for decoding, metadata and pixe
   expect(image.data[7]).toBe(0);
   expect(await readImageMetadataFromSource(source, signal)).toMatchObject({ width, height: 1 });
   expect(() => decodeImage(bytes, { limitInputPixels: width - 1 })).toThrow("pixel limit");
-  const storage = new PagedStorage({ fs: new MemoryFileSystem(), cwd: "/", env: {}, signal });
+  const storage = new PagedStorage({ fs: new MemoryFileSystem().fuse!, cwd: "/", env: {}, signal });
   try {
     await expect(decodeImageToStorage(source, storage, signal, { limitInputPixels: width - 1 })).rejects.toThrow("pixel limit");
     const stored = await decodeImageToStorage(source, storage, signal);
@@ -68,7 +68,7 @@ it.each([257, 300, 512])("uses full DIB width %i for decoding, metadata and pixe
 
 it.each([256, 257, 300])("checks full DIB dimensions before reading pixels at width %i", async width => {
   const bytes = dibIcon(32, width), options = { limitInputPixels: width - 1 };
-  const signal = new AbortController().signal, storage = new PagedStorage({ fs: new MemoryFileSystem(), cwd: "/", env: {}, signal });
+  const signal = new AbortController().signal, storage = new PagedStorage({ fs: new MemoryFileSystem().fuse!, cwd: "/", env: {}, signal });
   const reads: number[] = [];
   const source = { size: bytes.length, async read(offset: number, length: number) { reads.push(length); return bytes.slice(offset, offset + length); } };
   try {

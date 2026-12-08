@@ -137,19 +137,19 @@ delegate_runner
         const fs = new sb.MemoryFileSystem();
         const seed = String(options.seed ?? "default");
         await fs.writeFile("/seed.txt", encoder.encode(seed));
-        return fs;
+        return fs.fuse!;
       });
 
       assert.throws(
-        () => h.shell.registerFileSystem("123invalid", () => new sb.MemoryFileSystem()),
+        () => h.shell.registerFileSystem("123invalid", () => new sb.MemoryFileSystem().fuse!),
         /Invalid filesystem scheme/,
       );
       assert.throws(
-        () => h.shell.registerFileSystem("UPPER", () => new sb.MemoryFileSystem()),
+        () => h.shell.registerFileSystem("UPPER", () => new sb.MemoryFileSystem().fuse!),
         /Invalid filesystem scheme/,
       );
       assert.throws(
-        () => h.shell.registerFileSystem("mem+snapshot", () => new sb.MemoryFileSystem()),
+        () => h.shell.registerFileSystem("mem+snapshot", () => new sb.MemoryFileSystem().fuse!),
         /Filesystem already registered: mem\+snapshot/,
       );
       await assert.rejects(
@@ -503,7 +503,7 @@ more -s /workspace/readme.txt
     let pluginDisposed = 0;
     const h = await sb.MemoryFileSystem;
     const fs = new h();
-    const shell = new sb.Shell({ fs });
+    const shell = new sb.Shell({ fs: fs.fuse! });
 
     shell.use({
       name: "disposable-test-plugin",
@@ -532,7 +532,7 @@ more -s /workspace/readme.txt
       /Shell is disposed/,
     );
     assert.throws(
-      () => shell.registerFileSystem("custom", () => fs),
+      () => shell.registerFileSystem("custom", () => fs.fuse!),
       /Shell is disposed/,
     );
     await assert.rejects(

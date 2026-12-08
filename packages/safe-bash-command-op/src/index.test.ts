@@ -284,7 +284,7 @@ test("op factories and plugin share a working default backend within each instan
       const execute = async (args: string[]) => {
         const run = fixture(args);
         const { env, signal, stdin, stdout, stderr } = run.context;
-        assert.equal((await command.execute({ args, env, signal, stdin, stdout, stderr, command: "op", cwd: "/", fs })).exitCode, 0, Buffer.concat(run.errors).toString());
+        assert.equal((await command.execute({ args, env, signal, stdin, stdout, stderr, command: "op", cwd: "/", fs: fs.fuse! })).exitCode, 0, Buffer.concat(run.errors).toString());
         assert.equal(run.errors.length, 0);
         return Buffer.concat(run.output).toString();
       };

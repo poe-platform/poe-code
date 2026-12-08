@@ -31,11 +31,11 @@ it.each([
     const args = createCommandArguments(argv);
     let stderr = "";
     const result = route === "command" ? await createMagickCommand().execute({
-        command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs,
+        command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
     }) : route === "sync" ? runMagickCliSync(argv, files)
-        : await runMagickCli(argv, route === "retained" ? { filesystem: fs, cwd: "/" } : files);
+        : await runMagickCli(argv, route === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
     expect(result.exitCode).toBe(0);
     expect(stderr).toBe("");
     const output = decodeImage(route === "command" || route === "retained" ? await fs.readFile("/out.png") : files.get("/out.png")!);

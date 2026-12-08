@@ -41,7 +41,7 @@ function fixture(name: string, payload: Uint8Array, options: { deflate?: boolean
 for (const name of ["../escape", "/escape", "directory/../escape"]) {
   test(`unzip rejects traversal spelling ${name} without namespace effects`, async () => {
     const fs = createMemoryFileSystem();
-    const shell = new Shell({ fs }).use(agentCommands());
+    const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
     try {
       await fs.mkdir("/out");
       await fs.writeFile("/input.zip", fixture(name, new Uint8Array([65])));
@@ -57,7 +57,7 @@ for (const name of ["../escape", "/escape", "directory/../escape"]) {
 for (const rootLink of [false, true]) {
   test(`unzip rejects ${rootLink ? "root" : "member-parent"} symlink escape`, async () => {
     const fs = createMemoryFileSystem();
-    const shell = new Shell({ fs }).use(agentCommands());
+    const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
     try {
       await fs.mkdir("/outside");
       if (rootLink) await fs.symlink!("/outside", "/out");
@@ -76,7 +76,7 @@ for (const rootLink of [false, true]) {
 
 test("unzip refuses an escaping archive symlink target before creating it", async () => {
   const fs = createMemoryFileSystem();
-  const shell = new Shell({ fs }).use(agentCommands());
+  const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
   try {
     await fs.mkdir("/out");
     await fs.writeFile("/input.zip", fixture("link", Buffer.from("../outside"), { symlink: true }));
@@ -89,7 +89,7 @@ test("unzip refuses an escaping archive symlink target before creating it", asyn
 
 test("unzip charges expanded bytes before replacing a destination and recovers after the limit", async () => {
   const fs = createMemoryFileSystem();
-  const shell = new Shell({ fs, limits: { maxOutputBytes: 512 } }).use(agentCommands());
+  const shell = new Shell({ fs: fs.fuse!, limits: { maxOutputBytes: 512 } }).use(agentCommands());
   try {
     await fs.mkdir("/out");
     await fs.writeFile("/out/data", Buffer.from("original"));
@@ -104,7 +104,7 @@ test("unzip charges expanded bytes before replacing a destination and recovers a
 
 test("unzip validates CRC before replacing an existing file", async () => {
   const fs = createMemoryFileSystem();
-  const shell = new Shell({ fs }).use(agentCommands());
+  const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
   try {
     await fs.mkdir("/out");
     await fs.writeFile("/out/data", Buffer.from("original"));

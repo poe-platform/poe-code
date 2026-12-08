@@ -33,7 +33,7 @@ for (const mode of ["command", "sync"] as const) {
             const stdout: Uint8Array[] = [];
             let stderr = "";
             const result = mode === "sync" ? runMagickCliSync(args, files) : await createMagickCommand().execute({
-                command: "magick", args, cwd: "/", env: {}, fs,
+                command: "magick", args, cwd: "/", env: {}, fs:fs.fuse!,
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write(bytes) { stdout.push(bytes.slice()); } },
                 stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },

@@ -39,7 +39,7 @@ const cases: readonly [string, string, string][] = [
 ];
 
 for (const [name, source, expected] of cases) test(`byte-cell Runtime: ${name}`, async context => {
-  const shell = new Shell({ fs: createMemoryFileSystem() });
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! });
   context.after(() => shell.dispose());
   for (const command of basicCommands()) shell.register(command);
   const result = await shell.exec(source);
@@ -55,7 +55,7 @@ test("byte-cell fixture bytes agree with pinned Bash in the C byte profile", nat
     assert.equal(native.status, 0, `${name}: ${native.stderr.toString()}`);
     assert.equal(native.stderr.toString(), "", name);
     assert.equal(native.stdout.toString("hex"), byteExpected, name);
-    const shell = new Shell({ fs: createMemoryFileSystem() });
+    const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! });
     for (const command of basicCommands()) shell.register(command);
     try {
       const actual = await shell.exec(source, { env: { LC_ALL: "C" } });
@@ -71,7 +71,7 @@ for (const [name, source, expected] of [
   ["readonly zero retains RHS evaluation order", `a=($'\\xff'); readonly a; a=\${side:=ran}\nprintf '%s:%s' "$a" "\${side-unset}"`, "ff3a72616e"],
 ] as const) test(`byte-cell guard: ${name}`, async context => {
   const fs = createMemoryFileSystem();
-  const shell = new Shell({ fs });
+  const shell = new Shell({ fs: fs.fuse! });
   context.after(() => shell.dispose());
   for (const command of basicCommands()) shell.register(command);
   const result = await shell.exec(source);
@@ -81,7 +81,7 @@ for (const [name, source, expected] of [
 });
 
 test("byte-array command arguments remain immutable after caller buffer mutation", async context => {
-  const shell = new Shell({ fs: createMemoryFileSystem() });
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! });
   context.after(() => shell.dispose());
   for (const command of basicCommands()) shell.register(command);
   const bytes = Uint8Array.of(255);
@@ -115,7 +115,7 @@ const boundaryCases = [
 
 for (const [profile, locale] of ["C", "en_US.UTF-8"].entries()) {
   for (const [name, source, outputs] of boundaryCases) test(`byte-cell boundary: ${locale}: ${name}`, async context => {
-    const shell = new Shell({ fs: createMemoryFileSystem() });
+    const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! });
     context.after(() => shell.dispose());
     for (const command of basicCommands()) shell.register(command);
     const result = await shell.exec(source, { env: { LC_ALL: locale } });
@@ -137,7 +137,7 @@ test("pinned Bash confirms locale boundary expectations", nativeOptions(), () =>
 });
 
 for (const [name, source, input, expected] of readCases) test(`byte-cell read: ${name}`, async context => {
-  const shell = new Shell({ fs: createMemoryFileSystem() });
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! });
   context.after(() => shell.dispose());
   for (const command of basicCommands()) shell.register(command);
   const result = await shell.exec(source, { stdin: Buffer.from(input, "hex") });
@@ -147,7 +147,7 @@ for (const [name, source, input, expected] of readCases) test(`byte-cell read: $
 });
 
 test("array copy budgets refuse an oversized raw cell before publishing it", async context => {
-  const shell = new Shell({ fs: createMemoryFileSystem(), limits: { maxExpansionBytes: 128, maxExpansionFields: 32 } });
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, limits: { maxExpansionBytes: 128, maxExpansionFields: 32 } });
   context.after(() => shell.dispose());
   for (const command of basicCommands()) shell.register(command);
   const source = `a=($'${"\\xff".repeat(256)}'); printf leaked`;

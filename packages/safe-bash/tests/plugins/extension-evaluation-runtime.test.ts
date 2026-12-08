@@ -10,7 +10,7 @@ describe("compiled extension evaluation exit ownership", { skip: selected === un
       const published = await import("poe-code/safe-bash");
       const { createMemoryFileSystem } = await import("poe-code/safe-fs");
       const events: string[] = [];
-      const shell = new published.Shell({ fs: createMemoryFileSystem(), extensions: [{
+      const shell = new published.Shell({ fs: (createMemoryFileSystem()).fuse!, extensions: [{
         name: "evaluation-exit", runtimeIdentity: published.commandRuntimeIdentity,
         create: () => ({ builtins: [{ name: "probe", async execute(context) {
           context.registerCleanup(() => { events.push("cleanup"); });
@@ -37,7 +37,7 @@ describe("compiled extension evaluation exit ownership", { skip: selected === un
     type Extension = NonNullable<import("poe-code/safe-bash").ShellOptions["extensions"]>[number];
     const optional = await import(new URL("../../dist/optional.js", import.meta.url).href) as { trapExtension(): Extension };
     const events: string[] = [];
-    const shell = new published.Shell({ fs: createMemoryFileSystem(), extensions: [optional.trapExtension(), {
+    const shell = new published.Shell({ fs: (createMemoryFileSystem()).fuse!, extensions: [optional.trapExtension(), {
       name: "evaluation-exit-locals", runtimeIdentity: published.commandRuntimeIdentity,
       create: () => ({ builtins: [{ name: "probe", async execute(context) {
         context.registerCleanup(() => { events.push("cleanup"); });

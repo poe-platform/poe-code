@@ -12,7 +12,7 @@ export async function run(
   const stdout: Uint8Array[] = [];
   const stderr: Uint8Array[] = [];
   const context: CommandContext = {
-    command, args, stdin, cwd: "/", env: {}, fs: createMemoryFileSystem(),
+    command, args, stdin, cwd: "/", env: {}, fs: createMemoryFileSystem().fuse!,
     signal: new AbortController().signal,
     stdout: { async write(chunk) { stdout.push(chunk.slice()); } },
     stderr: { async write(chunk) { stderr.push(chunk.slice()); } },

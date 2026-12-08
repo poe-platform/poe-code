@@ -7,7 +7,7 @@ import {createPythonPackageEnvironment} from './provisioning.js';
 import {installPythonPackages} from './provisioning-runtime.js';
 
  test('host record transport omits metadata from startup and retains session snapshots',async()=>{
- const fs=new MemoryFileSystem(),context={fs,cwd:'/',signal:new AbortController().signal};
+ const fs=new MemoryFileSystem(),context={fs:fs.fuse!,cwd:'/',signal:new AbortController().signal};
  const env=createPythonPackageEnvironment(),first=await env.prepare(context);
  const records=Array.from({length:64},(_,index)=>['fixture'+index,'x'.repeat(16385)+'😀','',[],[],null] as const);
  try{
@@ -62,7 +62,7 @@ import {installPythonPackages} from './provisioning-runtime.js';
 });
 
 for(const mode of [undefined,'host','inline'] as const)test('executor selects host records and preserves explicit inline compatibility: '+mode,async()=>{
- const fs=new MemoryFileSystem(),base={fs,cwd:'/',signal:new AbortController().signal};
+ const fs=new MemoryFileSystem(),base={fs:fs.fuse!,cwd:'/',signal:new AbortController().signal};
  const env=createPythonPackageEnvironment(),seed=await env.prepare(base),rows=[['fixture','Name: fixture','',[],[],null] as const];
  await env.dispatch('package-commit',[seed.session,{version:3,installed:['fixture==1'],records:rows}],base);await env.finish(seed);
  const command=createPythonExecutorCommands({environment:env,...mode?{packageRecordTransport:mode}:{},createExecutor:()=>({
@@ -79,7 +79,7 @@ for(const mode of [undefined,'host','inline'] as const)test('executor selects ho
 });
 
  test('host records normalize version two provenance without changing field order',async()=>{
- const fs=new MemoryFileSystem(),context={fs,cwd:'/',signal:new AbortController().signal},env=createPythonPackageEnvironment();
+ const fs=new MemoryFileSystem(),context={fs:fs.fuse!,cwd:'/',signal:new AbortController().signal},env=createPythonPackageEnvironment();
  const first=await env.prepare(context),row=['fixture','Name: fixture','file:///fixture.whl',['a'],['b']] as const;
  try{
   await env.dispatch('package-commit',[first.session,{version:2,installed:['fixture==1'],records:[row]}],context);
@@ -90,7 +90,7 @@ for(const mode of [undefined,'host','inline'] as const)test('executor selects ho
 });
 
  test('host record encoding never serializes a complete large metadata string',async()=>{
- const fs=new MemoryFileSystem(),context={fs,cwd:'/',signal:new AbortController().signal},env=createPythonPackageEnvironment();
+ const fs=new MemoryFileSystem(),context={fs:fs.fuse!,cwd:'/',signal:new AbortController().signal},env=createPythonPackageEnvironment();
  const first=await env.prepare(context),row=['fixture','x'.repeat(100000)+'😀\ud800','',[],[],null] as const;
  try{
   await env.dispatch('package-commit',[first.session,{version:3,installed:['fixture==1'],records:[row]}],context);
@@ -116,7 +116,7 @@ for(const mode of [undefined,'host','inline'] as const)test('executor selects ho
 });
 
 for(const abort of [false,true])test(`host record reads retire while pending; abort=${abort}`,async()=>{
- const fs=new MemoryFileSystem(),controller=new AbortController(),context={fs,cwd:'/',signal:controller.signal},env=createPythonPackageEnvironment();
+ const fs=new MemoryFileSystem(),controller=new AbortController(),context={fs:fs.fuse!,cwd:'/',signal:controller.signal},env=createPythonPackageEnvironment();
  const first=await env.prepare(context);
  try{
   await env.dispatch('package-commit',[first.session,{version:3,installed:['fixture==1'],records:[['fixture','x'.repeat(100000),'',[],[],null]]}],context);

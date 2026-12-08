@@ -433,6 +433,7 @@
     "@poe-code/agent-mcp-config-rust": "*",
     "@poe-code/frontmatter-rust": "*",
     "@poe-code/process-runner-rust": "*",
-    "@poe-platform/safe-bash": "*"
+    "@poe-platform/safe-bash": "*",
+    "@poe-code/safe-fs": "*"
   }
 }

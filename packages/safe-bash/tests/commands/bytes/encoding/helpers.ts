@@ -1,4 +1,5 @@
-import { CommandRegistry, toByteSource, type ByteSink, type ByteSource, type CommandContext, type FileSystem } from "../../../../src/contracts/index.js";
+import { CommandRegistry, toByteSource, type ByteSink, type ByteSource, type CommandContext } from "../../../../src/contracts/index.js";
+import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
 import { createEncodingCommands } from "../../../../src/commands/bytes/encoding/index.js";
 import { MemoryFileSystem } from "../../../../src/fs/memory/index.js";
 

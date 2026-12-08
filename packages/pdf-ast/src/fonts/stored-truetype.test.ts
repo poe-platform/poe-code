@@ -280,11 +280,11 @@ it.each([
     const fs = createMemoryFileSystem();
     await fs.mkdir("/scratch");
     await fs.writeFile("/input", document.save());
-    const resources = { fs, directory: "/scratch" },
-      source = await PdfFileSource.open(fs, "/input"),
+    const resources = { fs: fs.fuse!, directory: "/scratch" },
+      source = await PdfFileSource.open(fs.fuse!, "/input"),
       doc = await PdfRetainedDocument.open(source, resources),
       storage = new PagedStorage(
-        { fs, cwd: "/scratch", env: {}, signal: new AbortController().signal },
+        { fs:fs.fuse!, cwd: "/scratch", env: {}, signal: new AbortController().signal },
         2
       );
     try {

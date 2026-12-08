@@ -22,7 +22,7 @@ async function fixture(context: TestContext, profile: "enabled" | "default" | "n
     ...(profile === "keys-only" ? { syntax: { arrayKeys: true as const } } : profile === "readonly-only" ? { syntax: { indexedDeclarations: ["readonly"] as const } } : {}),
     create: () => ({ builtins: [] }),
   }];
-  owner.shell = new published.Shell({ fs, extensions }).use(published.agentCommands());
+  owner.shell = new published.Shell({ fs: fs.fuse!, extensions }).use(published.agentCommands());
   return { shell: owner.shell, fs, published, optional };
 }
 
@@ -94,7 +94,7 @@ describe("compiled opt-in literal indexed element operators", { skip: selected =
         const value: unknown = Reflect.get(target, property, target);
         return typeof value === "function" ? value.bind(target) : value;
       } });
-      owner.shell = new published.Shell({ fs, extensions: [optional.arraysExtension(), optional.jobsExtension()], env: reference.request.environment }).use(published.agentCommands());
+      owner.shell = new published.Shell({ fs: fs.fuse!, extensions: [optional.arraysExtension(), optional.jobsExtension()], env: reference.request.environment }).use(published.agentCommands());
       const source = `{ ${reference.source}; } 3</gate3 7>/control`;
       if (route !== "inline") await memory.writeFile("/indexed.sh", Buffer.from(source));
       owner.timer = setTimeout(() => { controller.abort(new Error("public indexed wait fixture deadline")); gate.resolve(); }, 1500);

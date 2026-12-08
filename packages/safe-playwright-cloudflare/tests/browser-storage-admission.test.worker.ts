@@ -144,7 +144,7 @@ function fixture(env: Env, owner: string, binding = env.BROWSER, limits?: Parame
 		...(limits === undefined ? {} : { limits }),
 	});
 	const fs = createMemoryFileSystem();
-	const host = new Shell({ fs, commands: new CommandRegistry() });
+	const host = new Shell({ fs: fs.fuse!, commands: new CommandRegistry() });
 	client.plugin.setup(host);
 	const command = host.commands.get("playwright-cli");
 	async function run(args: string[], signal = new AbortController().signal) {
@@ -159,7 +159,7 @@ function fixture(env: Env, owner: string, binding = env.BROWSER, limits?: Parame
 				stdin: toByteSource(new Uint8Array()),
 				cwd: "/",
 				env: {},
-				fs,
+				fs: fs.fuse!,
 				signal,
 				registerCleanup: (cleanup) => cleanups.push(cleanup),
 				stdout: {

@@ -16,12 +16,12 @@ for (const mode of ["public", "sync", "buffered", "retained"] as const) {
             ]);
             let stderr = "";
             const result = mode === "public" ? await createMagickCommand().execute({
-                command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs,
+                command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write(chunk) { expect(chunk.byteLength).toBe(0); } },
                 stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } },
             }) : mode === "sync" ? runConvertCliSync(argumentValues.args, files)
-                : await runConvertCli(argumentValues.args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+                : await runConvertCli(argumentValues.args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
             expect(result.exitCode).toBe(1);
             expect("stderr" in result ? result.stderr : stderr).toContain(`no images found for operation '${operation}'`);
             expect(mode === "sync" || mode === "buffered" ? files.get("/out.png") : await fs.readFile("/out.png")).toEqual(sentinel);
@@ -53,7 +53,7 @@ for (const mode of ["public", "sync"] as const) {
         } else {
             const chunks: number[] = [];
             const result = await createMagickCommand().execute({
-                command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: new MemoryFileSystem(),
+                command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: (new MemoryFileSystem()).fuse!,
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write(chunk) { chunks.push(...chunk); } },
                 stderr: { async write(chunk) { expect(new TextDecoder().decode(chunk)).toBe(""); } },

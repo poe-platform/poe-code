@@ -18,7 +18,7 @@ for (const runtime of ["TypeScript", "Rust"]) {
     } else {
       const {Shell, agentCommands, createMemoryFileSystem} = await import("@poe-platform/safe-bash");
       fs = createMemoryFileSystem();
-      shell = new Shell({fs}).use(agentCommands());
+      shell = new Shell({fs: fs.fuse}).use(agentCommands());
     }
     const restored = new sqlite.oo1.DB();
     try {

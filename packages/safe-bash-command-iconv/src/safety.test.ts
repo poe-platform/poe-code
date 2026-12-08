@@ -25,17 +25,23 @@ for (const reason of [false, 0, "", null]) {
     await assert.rejects(run(args, undefined, {}, { signal: controller.signal, stdin: { [Symbol.asyncIterator]: () => iterator } }), error => error === reason);
     assert.deepEqual({ doneReads, valueReads, nextCalls, returns }, { doneReads: property === "next" ? 0 : 1, valueReads: property === "value" ? 1 : 0, nextCalls: property === "next" ? 0 : 1, returns: 1 });
   });
-  for (const property of ["cwd", "type", "capabilitiesFor", "readStream"] as const) test(`abort before VFS admission from ${property}: ${JSON.stringify(reason)}`, async () => {
+  for (const property of ["cwd", "type", "open", "read"] as const) test(`abort before VFS admission from ${property}: ${JSON.stringify(reason)}`, async () => {
     const controller = new AbortController();
     const memory = new MemoryFileSystem();
     await memory.writeFile("/input", Uint8Array.of(65));
     let forbidden = 0, returns = 0, advances = 0;
-    const source: ByteSource = { [Symbol.asyncIterator]() { return { async next() { advances++; return { done: false, value: Uint8Array.of(65) }; }, async return() { returns++; return { done: true, value: undefined }; } }; } };
-    const fs = new Proxy(memory, { get(target, key) {
-      if (key === "stat") return async () => ({ ...await memory.stat("/input"), get type() { if (property === "type") controller.abort(reason); return "file"; } });
-      if (key === "capabilitiesFor") { if (property === "type") forbidden++; if (property === "capabilitiesFor") controller.abort(reason); return undefined; }
-      if (key === "capabilities") { if (property === "capabilitiesFor") forbidden++; return target.capabilities; }
-      if (key === "readStream") return () => { if (property === "readStream") controller.abort(reason); return source; };
+    const core = memory.fuse!;
+    const fs = new Proxy(core, { get(target, key) {
+      if (key === "lookup") return async (...params: Parameters<typeof core.lookup>) => {
+        const entry = await core.lookup(...params);
+        return { ...entry, attr: { ...entry.attr, get type() { if (property === "type") controller.abort(reason); return entry.attr.type; } } };
+      };
+      if (key === property && (property === "open" || property === "read")) {
+        controller.abort(reason);
+        return () => { forbidden++; throw new Error("must not dispatch after getter abort"); };
+      }
+      if (key === "read") return async (...params: Parameters<typeof core.read>) => { advances++; return core.read(...params); };
+      if (key === "release") return async (...params: Parameters<typeof core.release>) => { returns++; return core.release(...params); };
       return Reflect.get(target, key, target);
     } });
     const overrides: Partial<CommandContext> = { signal: controller.signal, fs };
@@ -43,7 +49,7 @@ for (const reason of [false, 0, "", null]) {
       Object.defineProperty(overrides, "cwd", { enumerable: true, get() { controller.abort(reason); return "/"; } });
     }
     await assert.rejects(run([...args, "input"], undefined, {}, overrides), error => error === reason);
-    assert.equal(forbidden, 0); assert.equal(advances, 0); assert.equal(returns, property === "readStream" ? 1 : 0);
+    assert.equal(forbidden, 0); assert.equal(advances, 0); assert.equal(returns, property === "read" ? 1 : 0);
   });
 }
 

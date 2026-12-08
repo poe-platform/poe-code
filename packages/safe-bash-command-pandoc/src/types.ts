@@ -290,7 +290,7 @@ export interface StreamingOutputCapability {
 /** Caller-authorized backing storage. MemoryFileSystem retains backing bytes in RAM;
  * use an external safe-fs backend when the data can exceed Worker memory. */
 export interface WorkingStorageOptions {
-  readonly fs: import("@poe-code/safe-fs/core").FileSystem;
+  readonly fs: import("@poe-code/safe-fs/core").FuseFileSystem;
   readonly directory: string;
   /** Bounded page cache, in multiples of 16384. Defaults to one MiB. */
   readonly cacheBytes?: number;

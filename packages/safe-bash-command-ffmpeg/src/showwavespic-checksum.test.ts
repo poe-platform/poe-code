@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { it } from "node:test";
@@ -13,19 +14,15 @@ const picture = Buffer.from("00000000000000007f3f00fe7f00007f7f00007f00000000000
 async function run(graph: string, format: string, options: string[] = []) {
   const volume = Volume.fromJSON({ "/in.raw": input });
   const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
-  const result = await createFfmpegCommand().execute({
+  const result = await executeWithVolume(createFfmpegCommand(), {
     args: ["-v", "error", "-f", "s16le", "-ar", "8000", "-ac", "2", "-i", "/in.raw",
       "-filter_complex", graph, ...options, "-frames:v", "1", "-pix_fmt", "rgba", "-bitexact", "-f", format, "-"],
     cwd: "/", env: {}, signal: new AbortController().signal,
-    fs: {
-      async readFile(path: string) { return volume.readFileSync(path); },
-      async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-      async stat(path: string) { return volume.statSync(path); }
-    },
+
     stdin: (async function* () {})(),
     stdout: { async write(bytes: Uint8Array) { stdout.push(bytes); } },
     stderr: { async write(bytes: Uint8Array) { stderr.push(bytes); } }
-  } as never);
+  } as never, volume);
   return { ...result, stdout: Buffer.concat(stdout), stderr: Buffer.concat(stderr).toString() };
 }
 

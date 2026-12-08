@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -21,19 +22,15 @@ for (const [filter, expected] of [
     const volume = Volume.fromJSON({ "/out": "KEEP" });
     volume.writeFileSync("/in.gray", Buffer.from(source));
     let stderr = "";
-    const result = await createFfmpegCommand().execute({
+    const result = await executeWithVolume(createFfmpegCommand(), {
       args: ["-v", "error", "-y", "-f", "rawvideo", "-pixel_format", "gray",
         "-video_size", "1x1", "-framerate", "5", "-i", "/in.gray", "-vf", filter,
         "-fps_mode", "passthrough", "-pix_fmt", "gray", "-f", "rawvideo", "/out"],
       cwd: "/", env: {}, signal: new AbortController().signal,
-      fs: {
-        async readFile(path: string) { return volume.readFileSync(path); },
-        async stat(path: string) { return volume.statSync(path); },
-        async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); }
-      },
+
       stdin: (async function* () {})(), stdout: { async write() {} },
       stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-    } as never);
+    } as never, volume);
     assert.equal(result.exitCode, 0, stderr);
     assert.deepEqual([...volume.readFileSync("/out") as Buffer], expected);
   });
@@ -53,18 +50,14 @@ for (const [field, filter, expected] of [
       ...source.map(value => Buffer.concat([Buffer.from("FRAME\n"), Buffer.from([value, value, value, value])]))
     ]));
     let stderr = "";
-    const result = await createFfmpegCommand().execute({
+    const result = await executeWithVolume(createFfmpegCommand(), {
       args: ["-v", "error", "-y", "-i", "/in.y4m", "-vf", filter,
         "-fps_mode", "passthrough", "-pix_fmt", "gray", "-f", "rawvideo", "/out"],
       cwd: "/", env: {}, signal: new AbortController().signal,
-      fs: {
-        async readFile(path: string) { return volume.readFileSync(path); },
-        async stat(path: string) { return volume.statSync(path); },
-        async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); }
-      },
+
       stdin: (async function* () {})(), stdout: { async write() {} },
       stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-    } as never);
+    } as never, volume);
     assert.equal(result.exitCode, 0, stderr);
     assert.deepEqual([...volume.readFileSync("/out") as Buffer], expected);
   });

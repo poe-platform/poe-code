@@ -13,7 +13,7 @@ for (const [prefix, zeros, operand] of [["Y", 24, "3500000"], ["R", 27, "3500000
     ["literal", "", `35${"0".repeat(zeros - 1)}\n-85${"0".repeat(zeros - 1)}\n`],
   ] as const) test(`numfmt ${prefix} ${name} through Shell and redirected VFS output`, async () => {
     const fs = new MemoryFileSystem();
-    const shell = new Shell({ fs, commands: new CommandRegistry([numfmtCommand()]), env: { LC_ALL: "C" } });
+    const shell = new Shell({ fs: fs.fuse!, commands: new CommandRegistry([numfmtCommand()]), env: { LC_ALL: "C" } });
     try {
       const result = await shell.exec(`numfmt ${args} --to=si > /converted`, { stdin: input });
       assert.equal(result.exitCode, 0);
@@ -25,7 +25,7 @@ for (const [prefix, zeros, operand] of [["Y", 24, "3500000"], ["R", 27, "3500000
 }
 
 test("numfmt retains a finite scaled output bound beyond quetta", async () => {
-  const shell = new Shell({ fs: new MemoryFileSystem(), commands: new CommandRegistry([numfmtCommand()]), env: { LC_ALL: "C" } });
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands: new CommandRegistry([numfmtCommand()]), env: { LC_ALL: "C" } });
   try {
     const result = await shell.exec("numfmt --from=auto --to=si", { stdin: "1000Q\n" });
     assert.equal(result.exitCode, 2);
@@ -37,7 +37,7 @@ test("numfmt retains a finite scaled output bound beyond quetta", async () => {
 for (const prefix of ["R", "Q"]) for (const mode of ["si", "iec", "iec-i", "auto"]) {
   test(`numfmt ${prefix} ${mode} accepts both signs and preserves binary units`, async () => {
     const suffix = prefix + (mode === "iec-i" || mode === "auto" ? "i" : "");
-    const shell = new Shell({ fs: new MemoryFileSystem(), commands: new CommandRegistry([numfmtCommand()]), env: { LC_ALL: "C" } });
+    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands: new CommandRegistry([numfmtCommand()]), env: { LC_ALL: "C" } });
     try {
       const result = await shell.exec(`numfmt --from=${mode} --to=${mode === "si" ? "si" : "iec-i"} -z`, { stdin: `3.5${suffix}\0-8.5${suffix}\0` });
       assert.equal(result.exitCode, 0);
@@ -48,7 +48,7 @@ for (const prefix of ["R", "Q"]) for (const mode of ["si", "iec", "iec-i", "auto
 }
 
 test("numfmt new prefixes do not relax unsigned unit-size limits", async () => {
-  const shell = new Shell({ fs: new MemoryFileSystem(), commands: new CommandRegistry([numfmtCommand()]), env: { LC_ALL: "C" } });
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands: new CommandRegistry([numfmtCommand()]), env: { LC_ALL: "C" } });
   try {
     for (const option of ["from-unit", "to-unit"]) for (const prefix of ["R", "Q", "Ri", "Qi"]) {
       const result = await shell.exec(`numfmt --${option}=${prefix} --to=si 1`);
@@ -60,7 +60,7 @@ test("numfmt new prefixes do not relax unsigned unit-size limits", async () => {
 });
 
 test("numfmt GNU SI output round-trips and separators may end a number", async () => {
-  const shell = new Shell({ fs: new MemoryFileSystem(), commands: new CommandRegistry([numfmtCommand()]), env: { LC_ALL: "C" } });
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands: new CommandRegistry([numfmtCommand()]), env: { LC_ALL: "C" } });
   try {
     const result = await shell.exec("numfmt --from=auto", { stdin: "2.7k\n" });
     assert.equal(result.exitCode, 0);

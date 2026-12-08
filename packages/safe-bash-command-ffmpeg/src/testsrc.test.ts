@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { it } from "node:test";
@@ -10,19 +11,15 @@ for (const duration of [0.5, 0.51, 0.6, 0.75, 1]) {
     const volume = Volume.fromJSON({});
     const output: Uint8Array[] = [];
     const errors: Uint8Array[] = [];
-    const result = await createFfmpegCommand().execute({
+    const result = await executeWithVolume(createFfmpegCommand(), {
       args: ["-hide_banner", "-loglevel", "error", "-f", "lavfi", "-i",
         `testsrc=s=16x8:r=2:d=${duration}`, "-pix_fmt", "rgb24", "-f", "rawvideo", "pipe:1"],
       cwd: "/", env: {}, signal: new AbortController().signal,
-      fs: {
-        async readFile(path: string) { return volume.readFileSync(path); },
-        async stat(path: string) { return volume.statSync(path); },
-        async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); }
-      },
+
       stdin: (async function* () {})(),
       stdout: { async write(bytes: Uint8Array) { output.push(bytes); } },
       stderr: { async write(bytes: Uint8Array) { errors.push(bytes); } }
-    } as never);
+    } as never, volume);
     assert.equal(result.exitCode, 0, Buffer.concat(errors).toString());
     const bytes = Buffer.concat(output);
     assert.equal(bytes.length, duration === 0.5 ? 384 : 768);
@@ -39,19 +36,15 @@ for (const option of ["d", "duration"]) {
       const volume = Volume.fromJSON({});
       const output: Uint8Array[] = [];
       const errors: Uint8Array[] = [];
-      const result = await createFfmpegCommand().execute({
+      const result = await executeWithVolume(createFfmpegCommand(), {
         args: ["-hide_banner", "-loglevel", "error", "-f", "lavfi", "-i",
           `testsrc=s=16x8:r=2:${option}=${duration}`, "-pix_fmt", "rgb24", "-f", "rawvideo", "pipe:1"],
         cwd: "/", env: {}, signal: new AbortController().signal,
-        fs: {
-          async readFile(path: string) { return volume.readFileSync(path); },
-          async stat(path: string) { return volume.statSync(path); },
-          async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); }
-        },
+
         stdin: (async function* () {})(),
         stdout: { async write(bytes: Uint8Array) { output.push(bytes); } },
         stderr: { async write(bytes: Uint8Array) { errors.push(bytes); } }
-      } as never);
+      } as never, volume);
       assert.equal(result.exitCode, 0, Buffer.concat(errors).toString());
       const bytes = Buffer.concat(output);
       const short = ["1ms", "1000us", "0.001"].includes(duration);
@@ -74,17 +67,13 @@ for (const [size, hashes] of [
   it(`renders native testsrc pixels in numbered PNGs at ${size}`, async () => {
     const volume = Volume.fromJSON({});
     const errors: Uint8Array[] = [];
-    const result = await createFfmpegCommand().execute({
+    const result = await executeWithVolume(createFfmpegCommand(), {
       args: ["-y", "-v", "error", "-f", "lavfi", "-i", `testsrc=size=${size}:rate=2:duration=2`, "o%d.png"],
       cwd: "/", env: {}, signal: new AbortController().signal,
-      fs: {
-        async readFile(path: string) { return volume.readFileSync(path); },
-        async stat(path: string) { return volume.statSync(path); },
-        async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); }
-      },
+
       stdin: (async function* () {})(), stdout: { async write() {} },
       stderr: { async write(bytes: Uint8Array) { errors.push(bytes); } }
-    } as never);
+    } as never, volume);
     assert.equal(result.exitCode, 0, Buffer.concat(errors).toString());
     assert.deepEqual(volume.readdirSync("/"), ["o1.png", "o2.png", "o3.png", "o4.png"]);
     for (const [index, hash] of hashes.entries()) {
@@ -108,18 +97,15 @@ for (const option of ["r", "rate"]) {
       const volume = Volume.fromJSON({});
       const stdout: Uint8Array[] = [];
       const stderr: Uint8Array[] = [];
-      const result = await createFfmpegCommand().execute({
+      const result = await executeWithVolume(createFfmpegCommand(), {
         args: ["-hide_banner", "-loglevel", "error", "-f", "lavfi", "-i",
           `testsrc=s=16x8:${option}=${rate}:d=2`, "-pix_fmt", "rgb24", "-f", "rawvideo", "pipe:1"],
         cwd: "/", env: {}, signal: new AbortController().signal,
-        fs: {
-          async readFile(path: string) { return volume.readFileSync(path); },
-          async stat(path: string) { return volume.statSync(path); }
-        },
+
         stdin: (async function* () {})(),
         stdout: { async write(bytes: Uint8Array) { stdout.push(bytes); } },
         stderr: { async write(bytes: Uint8Array) { stderr.push(bytes); } }
-      } as never);
+      } as never, volume);
       assert.equal(result.exitCode, 0, Buffer.concat(stderr).toString());
       assert.equal(Buffer.concat(stderr).toString(), "");
       const output = Buffer.concat(stdout);

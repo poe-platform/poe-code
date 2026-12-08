@@ -13,7 +13,7 @@ it.each([3, 4] as const)("identify reports Q16 separately from %i-channel PNG de
   const argumentValues = createCommandArguments(["-format", "%q|%z|%[bit-depth]|%[fx:depth]", "/input.png"]);
   let stdout = "", stderr = "";
   const result = await createIdentifyCommand().execute({
-    command: "identify", args: argumentValues.args, argumentValues, fs, cwd: "/", env: {},
+    command: "identify", args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
     signal: new AbortController().signal, stdin: (async function* () {})(),
     stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
@@ -33,7 +33,7 @@ for (const red of [20, 200]) {
       const argumentValues = createCommandArguments(["-format", format, "/input.png"]);
       let stdout = "", stderr = "";
       const result = await createIdentifyCommand().execute({
-        command: "identify", args: argumentValues.args, argumentValues, fs, cwd: "/", env: {},
+        command: "identify", args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
@@ -52,7 +52,7 @@ it("uses the 16-bit PNG source depth in FX expressions", async () => {
   const bytes = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAIAAAABEAIAAAAr0DSeAAAAFUlEQVQI12MUMgmrmLXnzYoUhTszACHGBfjAwcGSAAAAAElFTkSuQmCC", "base64");
   const fs = new MemoryFileSystem();
   await fs.writeFile("/input.png", bytes);
-  for (const input of [new Map([["/input.png", bytes]]), { filesystem: fs, cwd: "/" }]) {
+  for (const input of [new Map([["/input.png", bytes]]), { filesystem: fs.fuse!, cwd: "/" }]) {
     expect(await runIdentifyCli(["-format", "%[fx:quantumrange]|%[fx:depth]", "/input.png"], input))
       .toEqual({ exitCode: 0, stdout: "65535|16", stderr: "" });
   }

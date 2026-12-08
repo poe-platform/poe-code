@@ -1,4 +1,4 @@
-import { resolvePath, type FileSystem } from "@poe-code/safe-fs/core";
+import { resolvePath } from "@poe-code/safe-fs/core";
 import type { ArchiveContext } from "safe-bash-docx-engine/archive";
 import type { DocxInvocation } from "./command.js";
 import type { DocxInspectionCommandRequest } from "./inspection-command.js";
@@ -10,7 +10,7 @@ export async function executeRevisionDecisionCommand(invocation: DocxInvocation,
   const output = options.output === undefined || options.output === "-" ? options.output : resolvePath(request.cwd, options.output);
   if ((options.inPlace || output !== undefined && output !== "-") && invocation.inputs[0] !== "-" && !input) throw new PublicationError("unsupported-publication", "Revision decision publication requires admitted input identity.");
   const data = await editDocumentRevisionDecisions(bytes, { operation: invocation.operation as RevisionDecisionRequest["operation"], options: { ...options, ...(output === undefined ? {} : { output }) }, ...(input ? { input } : {}) },
-    { ...context, encoding: { order: "input", compression: "store" }, filesystem: request.filesystem as FileSystem, stdout: request.stdout });
+    { ...context, encoding: { order: "input", compression: "store" }, filesystem: request.filesystem, stdout: request.stdout });
   if (output === "-" && !data.dryRun) return new Uint8Array();
   return new TextEncoder().encode((options.json ? JSON.stringify({ version: 1, operation: invocation.operation, ok: true, data, affected: data.changes.length, locations: data.changes.flatMap(change => change.after ? [change.after] : []), warnings: [], errors: [] })
     : `docx ${invocation.operation.split(".").join(" ")}: ${data.dryRun ? "dry-run; " : ""}${data.changes.length} ${data.changes.length === 1 ? "revision" : "revisions"} decided`) + "\n");

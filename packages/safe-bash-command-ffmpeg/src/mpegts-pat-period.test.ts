@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { it } from "node:test";
@@ -117,16 +118,12 @@ async function run(volume: InstanceType<typeof Volume>, args: string[], sync: bo
     return;
   }
   let stderr = "";
-  const result = await Promise.resolve(createFfmpegCommand().execute({
+  const result = await Promise.resolve(executeWithVolume(createFfmpegCommand(), {
     args, cwd: "/", env: {}, signal: new AbortController().signal,
-    fs: {
-      async readFile(path: string) { return volume.readFileSync(path); },
-      async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-      async stat(path: string) { return volume.statSync(path); }
-    },
+
     stdin: (async function* () {})(), stdout: { async write() {} },
     stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-  } as never)).catch((error: unknown) => {
+  } as never, volume)).catch((error: unknown) => {
     assert.equal(success, false);
     assert.match(String(error), /pat_period/);
     return { exitCode: 1 };

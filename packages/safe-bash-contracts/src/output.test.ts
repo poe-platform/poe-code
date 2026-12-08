@@ -3,6 +3,18 @@ import test from "node:test";
 import { outputFailure, type ByteSink } from "./io.js";
 import { createOutputOperation } from "./output.js";
 import * as fileOutput from "./filesystem-output-budget.js";
+import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { openFileOutput } from "./filesystem-output.js";
+
+test("file output preserves a context filesystem exposed by a nonenumerable getter", async () => {
+  const memory = new MemoryFileSystem();
+  const context = { fs: memory.fuse!, signal: new AbortController().signal };
+  Object.defineProperty(context, "fs", { enumerable: false, get: () => memory.fuse! });
+  const output = await openFileOutput(context, "/out", { flag: "w" });
+  await output.sink.write(Uint8Array.of(65));
+  await output.finish();
+  assert.deepEqual(await memory.readFile("/out"), Uint8Array.of(65));
+});
 
 for (const frozen of [false, true]) {
   test(`shared file output enforces its bound budget with frozen cleanup=${frozen}`, async () => {

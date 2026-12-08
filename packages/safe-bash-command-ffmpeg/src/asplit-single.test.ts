@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -12,18 +13,14 @@ async function run(filter: string, samples = impulse, output = "pipe:1", format 
     channels: [Float64Array.from(samples, sample => sample / 32768)] }));
   const chunks: Uint8Array[] = [];
   let stderr = "";
-  const result = await createFfmpegCommand().execute({
+  const result = await executeWithVolume(createFfmpegCommand(), {
     args: ["-y", "-v", "error", "-i", "/in.wav", "-af", filter, "-f", format, output],
     cwd: "/", env: {}, signal: new AbortController().signal,
-    fs: {
-      async readFile(path: string) { return fs.readFileSync(path); },
-      async writeFile(path: string, bytes: Uint8Array) { fs.writeFileSync(path, bytes); },
-      async stat(path: string) { return fs.statSync(path); }
-    },
+
     stdin: (async function* () {})(),
     stdout: { async write(bytes: Uint8Array) { chunks.push(bytes); } },
     stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-  } as never);
+  } as never, fs);
   return { result, fs, stderr, bytes: Buffer.concat(chunks) };
 }
 

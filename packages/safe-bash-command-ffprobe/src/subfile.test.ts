@@ -19,7 +19,7 @@ for (let frame = 0; frame < 64; frame++) {
   clip.writeInt16LE(-frame - 1, 46 + frame * 4);
 }
 
-for (const route of ["retained", "stream", "bytes"]) {
+for (const route of ["retained", "short-read"]) {
   for (const [input, size, frames] of [
     ["clip.wav", 300, 64],
     ["subfile,,start,13,end,313,,:bundle.bin", 300, 64],
@@ -34,22 +34,19 @@ for (const route of ["retained", "stream", "bytes"]) {
         const base = new MemoryFileSystem();
         await base.writeFile("/clip.wav", clip);
         await base.writeFile("/bundle.bin", Buffer.concat([Buffer.alloc(13, 0xaa), clip, Buffer.alloc(47, 0xbb)]));
-        const capabilities = { ...base.capabilities, retainedRead: route === "retained", streamingRead: route === "stream" };
-        const fs = new Proxy(base, { get(target, key) {
-          if (key === "capabilities") return capabilities;
-          if (key === "capabilitiesFor") return async () => capabilities;
-          if (key === "readFile" && route !== "bytes" && input.startsWith("subfile")) return () => { throw new Error("Whole backing file read forbidden"); };
-          if (key === "openReadFile" && input.startsWith("subfile")) return async (...args: Parameters<typeof base.openReadFile>) => {
-            const handle = await base.openReadFile(...args);
-            const start = input.includes("bundle.bin") ? 13 : 0;
-            return { stat: handle.stat.bind(handle), close: handle.close.bind(handle),
-              async read(offset: number, length: number) {
-                expect(offset).toBeGreaterThanOrEqual(start);
-                if (input.includes("end")) expect(offset + length).toBeLessThanOrEqual(start + size);
-                return handle.read(offset, length);
-              }
-            };
+        const core = base.fuse!, inputs = new Set<Awaited<ReturnType<typeof core.open>>>();
+        const fs = new Proxy(core, { get(target, key) {
+          if (key === "open") return async (...args: Parameters<typeof core.open>) => { const handle = await target.open(...args); inputs.add(handle); return handle; };
+          if (key === "read") return async (...args: Parameters<typeof core.read>) => {
+            if (inputs.has(args[1]) && input.startsWith("subfile")) {
+              const start = input.includes("bundle.bin") ? 13 : 0;
+              expect(Number(args[2])).toBeGreaterThanOrEqual(start);
+              if (input.includes("end")) expect(Number(args[2]) + args[3]).toBeLessThanOrEqual(start + size);
+            }
+            if (route === "short-read") args[3] = Math.min(args[3], 13);
+            return target.read(...args);
           };
+          if (key === "release") return async (...args: Parameters<typeof core.release>) => { inputs.delete(args[1]); return target.release(...args); };
           const value = Reflect.get(target, key, target);
           return typeof value === "function" ? value.bind(target) : value;
         } });

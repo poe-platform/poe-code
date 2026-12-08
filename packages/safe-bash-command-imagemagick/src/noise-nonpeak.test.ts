@@ -24,14 +24,14 @@ it.each(fixtures)(`${mode}: NonPeak shorthand=${shorthand}, options=${options} (
     if (mode === "command") {
         const argumentValues = createCommandArguments(argv);
         ({ exitCode } = await createMagickCommand().execute({
-            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs,
+            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write(bytes) { stdout.push(bytes); } },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
         }));
     } else {
         const result = mode === "sync" ? runMagickCliSync(argv, files)
-            : await runMagickCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+            : await runMagickCli(argv, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
         ({ exitCode, stderr } = result);
         stdout.push(result.stdoutBytes ?? new TextEncoder().encode(result.stdout));
     }
@@ -47,7 +47,7 @@ it.each(fixtures)(`${mode}: mogrify consumes the noise geometry ($geometry)`, as
     await fs.writeFile("/in.ppm", input);
     const argv = ["-noise", geometry, "-depth", "8", "/in.ppm"];
     const result = mode === "sync" ? runMogrifyCliSync(argv, files)
-        : await runMogrifyCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+        : await runMogrifyCli(argv, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
     expect(result).toMatchObject({ exitCode: 0, stdout: "" });
     expect(result.stderr).toContain('option has been replaced \'-noise\', use "-statistic NonPeak"');
     const output = decodeImage(mode === "retained" ? await fs.readFile("/in.ppm") : files.get("/in.ppm")!);

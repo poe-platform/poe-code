@@ -22,8 +22,8 @@ async function convert(route: string, input: Uint8Array, filter?: string, signal
   const io = { stdout: { async write() {} }, stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } } };
   const args = ["--headless", "--convert-to", filter === undefined ? "pdf" : `pdf:calc_pdf_Export:${filter}`, "--outdir", "/out", "/input.xlsx"];
   const result = route === "map" ? await runSofficeCli(args, files, "/", { signal }) : route === "retained" ? await runSofficeFileCli(args, {
-    filesystem, signal, ...io
-  }) : await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs: filesystem,
+    filesystem:filesystem.fuse!, signal, ...io
+  }) : await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs:filesystem.fuse!,
     ...createCommandArguments(args), signal, stdin: toByteSource(""), ...io });
   assert.equal(Buffer.compare(route === "map" ? files.get("/input.xlsx")! : await filesystem.readFile("/input.xlsx"), input), 0);
   assert.deepEqual((await filesystem.readdir("/out")).map(entry => entry.name), ["input.pdf"]);

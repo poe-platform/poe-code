@@ -100,7 +100,7 @@ describe("compiled opt-in canonical devices", { skip: selected === undefined ? "
         const optional = await import(new URL("../../dist/optional.js", import.meta.url).href) as Optional;
         const root = filesystem.createMemoryFileSystem();
         const mounted = filesystem.createMountFileSystem({ root, mounts: { "/dev": optional.createDeviceFileSystem() } });
-        const shell = new published.Shell({ fs: mounted, limits: { maxWallClockMs: 2000, maxOutputBytes: 1048576 } }).use(published.agentCommands()).use(optional.ddCommands());
+        const shell = new published.Shell({ fs: mounted.fuse!, limits: { maxWallClockMs: 2000, maxOutputBytes: 1048576 } }).use(published.agentCommands()).use(optional.ddCommands());
         context.after(() => shell.dispose());
         const result = await shell.exec(`dd if=/dev/${name} of=/output bs=${size} count=1 status=none`);
         assert.equal(result.exitCode, 0, result.stderr);
@@ -120,7 +120,7 @@ describe("compiled opt-in canonical devices", { skip: selected === undefined ? "
       const optional = await import(new URL("../../dist/optional.js", import.meta.url).href) as Optional;
       const root = filesystem.createMemoryFileSystem();
       const mounted = filesystem.createMountFileSystem({ root, mounts: { "/dev": optional.createDeviceFileSystem() } });
-      const shell = new published.Shell({ fs: mounted, limits: { maxWallClockMs: 2000, maxOutputBytes: 65536 } }).use(published.agentCommands());
+      const shell = new published.Shell({ fs: mounted.fuse!, limits: { maxWallClockMs: 2000, maxOutputBytes: 65536 } }).use(published.agentCommands());
       context.after(() => shell.dispose());
       const source = "{ head -c 3 <&3; } 3</dev/zero; cat /dev/null; printf '|ready'";
       await root.writeFile("/probe.sh", new TextEncoder().encode(source));

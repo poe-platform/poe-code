@@ -12,7 +12,7 @@ it.each([false, true])("renders embedded Adobe RGB gradient colors (retained=%s)
   if (retained) {
     const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/input.pdf", input);
     const args = createCommandArguments(argv);
-    const result = await createPdftoppmCommand().execute({ command: "pdftoppm", args: args.args, argumentValues: args, cwd: "/", env: { TMPDIR: "/scratch" }, fs,
+    const result = await createPdftoppmCommand().execute({ command: "pdftoppm", args: args.args, argumentValues: args, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs.fuse!,
       stdin: (async function* () {})(), signal: new AbortController().signal, stdout: { write: async () => {} }, stderr: { write: async () => {} } });
     expect(result.exitCode).toBe(0); output = await fs.readFile("/page.png");
     expect(await fs.readdir("/scratch")).toEqual([]);

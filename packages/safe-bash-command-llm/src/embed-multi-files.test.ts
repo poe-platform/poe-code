@@ -16,11 +16,11 @@ test('file import CLI matches pinned text, binary, glob and diagnostic captures'
    calls.push(values);return {model:'e',vectors:values.map(()=>[1,1])};
   }}]});
   const out:Uint8Array[]=[],err:Uint8Array[]=[];
-  const result=await command.execute({command:'llm',args:['embed-multi',...fixture.args],fs,cwd:'/',env:{},signal,stdin:{async *[Symbol.asyncIterator](){}},stdout:{async write(bytes){out.push(bytes.slice());}},stderr:{async write(bytes){err.push(bytes.slice());}}});
+  const result=await command.execute({command:'llm',args:['embed-multi',...fixture.args],fs: fs.fuse!,cwd:'/',env:{},signal,stdin:{async *[Symbol.asyncIterator](){}},stdout:{async write(bytes){out.push(bytes.slice());}},stderr:{async write(bytes){err.push(bytes.slice());}}});
   assert.deepEqual({code:result.exitCode,out:Buffer.concat(out).toString(),err:Buffer.concat(err).toString(),calls},{code:fixture.code,out:fixture.out,err:fixture.err,calls:fixture.calls},JSON.stringify(fixture.args));
   if(fixture.code===0){
    const rows:unknown[]=[];
-   await transactSqlite({fs,path:'/db',signal,...limits},session=>withSqliteStatement(session.module,{...session,signal,sql:"SELECT id,coalesce(content,''),hex(content_blob),content IS NULL FROM embeddings ORDER BY id"},async statement=>{for await(const [id,content,blob,isNull]of statement.rows([],['text','text','text','integer']))rows.push({id,content:isNull===1n?null:content,blob});}));
+   await transactSqlite({fs: fs.fuse!,path:'/db',signal,...limits},session=>withSqliteStatement(session.module,{...session,signal,sql:"SELECT id,coalesce(content,''),hex(content_blob),content IS NULL FROM embeddings ORDER BY id"},async statement=>{for await(const [id,content,blob,isNull]of statement.rows([],['text','text','text','integer']))rows.push({id,content:isNull===1n?null:content,blob});}));
    assert.deepEqual(rows,fixture.rows);
   }
   assert.ok((await fs.readdir('/')).every(entry=>entry.name==='docs'||entry.name==='db'));
@@ -34,7 +34,7 @@ test('repeated file groups share provider batches and charge raw file bytes',asy
    const values:string[]=[];for(const input of request.inputs){let value='';for await(const bytes of input.bytes)value+=new TextDecoder().decode(bytes);values.push(value);}calls.push(values);return {model:'e',vectors:values.map(()=>[1])};
   }}]});
   const err:Uint8Array[]=[];
-  const result=await command.execute({command:'llm',args:['embed-multi','docs','--files','one','*','--files','two','*','-m','e','-d','/db'],fs,cwd:'/',env:{},signal,stdin:{async *[Symbol.asyncIterator](){}},stdout:{async write(){}},stderr:{async write(bytes){err.push(bytes.slice());}}});
+  const result=await command.execute({command:'llm',args:['embed-multi','docs','--files','one','*','--files','two','*','-m','e','-d','/db'],fs: fs.fuse!,cwd:'/',env:{},signal,stdin:{async *[Symbol.asyncIterator](){}},stdout:{async write(){}},stderr:{async write(bytes){err.push(bytes.slice());}}});
   assert.equal(result.exitCode,maxInputBytes===Infinity?0:1);
   assert.deepEqual(calls,maxInputBytes===Infinity?[['x'.repeat(600),'y'.repeat(600)]]:[]);
   if(maxInputBytes!==Infinity)assert.match(Buffer.concat(err).toString(),/input byte limit exceeded/);

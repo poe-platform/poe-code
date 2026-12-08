@@ -1,3 +1,4 @@
+import type {FuseFileSystem} from "@poe-code/safe-fs/contracts";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { createMemoryFileSystem } from "@poe-code/safe-fs";
@@ -8,10 +9,9 @@ it("formats wide duplicate dictionaries and escaped strings exactly", async () =
   const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); const signal = new AbortController().signal, expected: Record<string, unknown> = {}, node = cosDict({});
   for (let index = 0; index < 513; index++) { const name = `key${index % 257}`, value = index === 512 ? 'a'.repeat(4095) + '😀\n\t\u0000"\\' : index; node.entries.push({ key: cosName(name), value: typeof value === "string" ? cosString(value) : cosNumber(value) }); expected[`/${name}`] = typeof value === "string" ? `u:${value}` : value; }
   let writes = 0;
-  const guarded = new Proxy(fs, { get(target, key) {
+  const guarded = new Proxy(fs.fuse!, { get(target, key) {
     if (key === "readFile" || key === "writeFile") return () => { throw new Error("Whole dictionary I/O"); };
-    if (key === "createStagedFile") return async (...args: Parameters<NonNullable<typeof fs.createStagedFile>>) => { const staged = await fs.createStagedFile!(...args); if (!staged.writer) return staged; const writer = staged.writer; return { ...staged, writer: { ...writer, async write(bytes: Uint8Array, options: Parameters<typeof writer.write>[1]) { writes++; assert.ok(bytes.buffer.byteLength <= 16384); return writer.write(bytes, options); } } }; };
-    if (key === "open") return async (...args: Parameters<NonNullable<typeof fs.open>>) => { const handle = await fs.open!(...args); return new Proxy(handle, { get(target, key) { if (key === "write") return async (bytes: Uint8Array, ...args: unknown[]) => { writes++; assert.ok(bytes.buffer.byteLength <= 16384); return Reflect.apply(handle.write!, handle, [bytes, ...args]); }; const value = Reflect.get(target, key); return typeof value === "function" ? value.bind(target) : value; } }); };
+    if(key === "write")return async(...nativeArgs:Parameters<NonNullable<FuseFileSystem["write"]>>)=>{const bytes=nativeArgs[3]; writes++; assert.ok(bytes.buffer.byteLength <= 16384); return fs.fuse!.write!(...nativeArgs); };
     const value = Reflect.get(target, key); return typeof value === "function" ? value.bind(target) : value;
   } });
   const chunks = []; for await (const bytes of jsonChunks(cosJson(node, { fs: guarded, directory: "/scratch" }, signal), signal)) { assert.ok(bytes.buffer.byteLength <= 16384); chunks.push(bytes); }
@@ -48,6 +48,6 @@ for (const [hex, expected] of [
 ]) it(`preserves qpdf binary/text classification for ${hex}`, async () => {
   const fs = createMemoryFileSystem(), signal = new AbortController().signal;
   const node = cosString(Buffer.from(hex!, "hex")), chunks = [];
-  for await (const chunk of jsonChunks(cosJson(node, { fs, directory: "/" }, signal), signal)) chunks.push(chunk);
+  for await (const chunk of jsonChunks(cosJson(node, { fs:fs.fuse!, directory: "/" }, signal), signal)) chunks.push(chunk);
   assert.equal(JSON.parse(Buffer.concat(chunks).toString()), expected);
 });

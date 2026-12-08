@@ -1,10 +1,9 @@
-import { readFileStream } from "safe-bash-contracts/filesystem";
-import { FsError, readBytes, toByteSource } from "@poe-code/safe-fs/core";
-import type { ByteSource, FsOptions } from "@poe-code/safe-fs/core";
+import { FsError, readBytes } from "@poe-code/safe-fs/core";
+import type { FsOptions } from "@poe-code/safe-fs/core";
 import type { CommandContext } from "safe-bash-contracts/command";
 import { writeBytes } from "safe-bash-contracts/io";
-import { openFileOutput, writeFileOutputCounted } from "./filesystem-output.js";
-import { openCommandFile } from "./filesystem-descriptor.js";
+import { writeFileOutputCounted } from "safe-bash-contracts/filesystem-output-budget";
+import { openCommandFile } from "safe-bash-contracts/filesystem-descriptor";
 import { yieldTurn } from "safe-bash-contracts/yield";
 import { DdError } from "./options.js";
 
@@ -48,66 +47,65 @@ export async function writeDdOutput(context: CommandContext, handle: DdFileHandl
 async function openDescriptor(context: CommandContext, path: string, request: DdFileRequest): Promise<DdFileHandle> {
   const input = request.direction === "input";
   const writeSync = !input && request.flags.has("sync") ? "all" : !input && request.flags.has("dsync") ? "data" : undefined;
-  const synchronization = request.synchronization === "all" || writeSync === "all" ? "all" : request.synchronization ?? writeSync;
+  const append = !input && request.flags.has("append");
   const descriptor = await openCommandFile(context, path, {
     access: input ? "read" : "write",
-    creation: input || request.creation === "never" ? "never" : request.creation === "exclusive" ? "exclusive" : "ifMissing",
-    truncate: request.truncate,
-    append: !input && request.flags.has("append"),
+    flag: input || request.creation === "never" ? "r" : request.creation === "exclusive" ? "wx" : request.truncate ? "w" : "a",
     ...(request.flags.has("nofollow") ? { noFollow: true } : {}),
-    ...(synchronization === undefined ? {} : { synchronization }),
   });
   try {
-    const stat = await descriptor.stat();
-    if (!Number.isSafeInteger(stat.size) || stat.size < 0) throw new FsError("EIO", { path, syscall: "fstat" });
-    const positioned = input ? descriptor.capabilities.positionedRead : descriptor.capabilities.positionedWrite;
-    let position = 0;
+    if (!input && request.creation === "never" && request.truncate) await descriptor.setattr({ size: 0n });
+    const stat = await descriptor.getattr();
+    const info = await descriptor.fileInfo();
+    let position = 0n;
+    let positionKnown = true;
     let closed = false;
     const handle: DdFileHandle = {
-      size: BigInt(stat.size), type: stat.type,
-      async getSize(options) {
-        const current = await descriptor.stat(options);
-        if (!Number.isSafeInteger(current.size) || current.size < 0) throw new FsError("EIO", { path, syscall: "fstat" });
-        return BigInt(current.size);
+      size: stat.size, type: stat.type,
+      async getSize(options) { return (await descriptor.getattr(options)).size; },
+      async getPosition(options) {
+        context.signal.throwIfAborted();
+        options.signal?.throwIfAborted();
+        if (closed) throw new FsError("EBADF", { path });
+        if (!positionKnown) throw new FsError("ENOTSUP", { path, syscall: "getPosition" });
+        return position;
       },
-      ...(descriptor.capabilities.position === true && descriptor.getPosition ? {
-        async getPosition(options: FsOptions) {
-          const cursor = await descriptor.getPosition!(options);
-          if (!Number.isSafeInteger(position) || position < 0) throw new FsError("EIO", { path, syscall: "getPosition" });
-          return BigInt(positioned ? position : cursor);
-        },
-      } : {}),
       ...(input ? { async read(size: number, options: FsOptions) {
-        const buffer = new Uint8Array(size);
-        const count = await descriptor.read(buffer, positioned ? position : null, options);
-        if (!Number.isSafeInteger(count) || count < 0 || count > size) throw new FsError("EIO", { path, syscall: "read" });
-        position += count;
-        return buffer.subarray(0, count);
+        const bytes = await descriptor.read(position, size, options);
+        if (!(bytes instanceof Uint8Array) || bytes.length > size) throw new FsError("EIO", { path, syscall: "read" });
+        position += BigInt(bytes.length);
+        return bytes;
       } } : { async write(chunk: Uint8Array, options: FsOptions) {
-        const count = await descriptor.write(chunk, positioned ? position : null, options);
-        position += count;
-        if (writeSync !== undefined) await descriptor.sync(writeSync === "data", options);
+        const receipt = append ? await descriptor.append(chunk, options) : undefined;
+        const count = receipt?.count ?? await descriptor.write(position, chunk, options);
+        if (!Number.isSafeInteger(count) || count < 0 || count > chunk.length) throw new FsError("EIO", { path, syscall: "write" });
+        if (append) {
+          positionKnown = receipt!.position !== undefined;
+          if (positionKnown) position = receipt!.position!;
+        } else position += BigInt(count);
+        if (writeSync !== undefined) await descriptor.fsync(writeSync === "data", options);
         return count;
       } }),
-      ...(positioned ? { async seek(offset: bigint, options: FsOptions) {
+      ...(info?.seekable ? { async seek(offset: bigint, options: FsOptions) {
         context.signal.throwIfAborted();
         options.signal?.throwIfAborted();
         if (closed) throw new FsError("EBADF", { path, syscall: "seek" });
-        if (offset < 0n || offset > BigInt(Number.MAX_SAFE_INTEGER)) throw new DdError(`${input ? "input" : "output"} offset limit exceeded`);
-        position = Number(offset);
+        if (offset < 0n) throw new DdError(`${input ? "input" : "output"} offset limit exceeded`);
+        position = offset;
+        positionKnown = true;
       } } : {}),
-      ...(descriptor.capabilities.truncate ? { async truncate(length: bigint, options: FsOptions) {
-        if (length < 0n || length > BigInt(Number.MAX_SAFE_INTEGER)) throw new DdError("output offset limit exceeded");
-        await descriptor.truncate(Number(length), options);
+      ...(!input && stat.type === "file" && context.fs.setattr ? { async truncate(length: bigint, options: FsOptions) {
+        if (length < 0n) throw new DdError("output offset limit exceeded");
+        await descriptor.setattr({ size: length }, options);
       } } : {}),
-      ...(descriptor.capabilities.synchronization !== "none" ? { sync: descriptor.sync } : {}),
-      close() { closed = true; return descriptor.close(); },
-      acknowledgeCloseFailure: descriptor.acknowledgeCloseFailure,
+      ...(context.fs.fsync ? { sync: descriptor.fsync } : {}),
+      close() { closed = true; return descriptor.release(); },
+      acknowledgeCloseFailure: descriptor.acknowledgeReleaseFailure,
     };
     if (!input) countedHandles.add(handle);
     return handle;
   } catch (error) {
-    try { await descriptor.close(); } catch { /* Preserve the original failure; cancellation takes precedence below. */ }
+    try { await descriptor.release(); } catch { /* Preserve the original failure; cancellation takes precedence below. */ }
     context.signal.throwIfAborted();
     throw error;
   }
@@ -141,54 +139,14 @@ export async function openDdFile(context: CommandContext, request: DdFileRequest
   }
   const path = request.path === undefined || request.path === "" ? request.path
     : request.path.startsWith("/") ? request.path : `${context.cwd}/${request.path}`;
-  if (path === "/dev/null" || path === "/dev/zero") {
-    let existsInFs = false;
-    try {
-      await context.fs.stat(path, { signal });
-      existsInFs = true;
-    } catch {
-      // Fall through to the virtual device when filesystem lookup fails.
-    }
-    if (!existsInFs) {
-      let devClosed = false;
-      return {
-        type: "character",
-        async read(size) {
-          signal.throwIfAborted();
-          if (devClosed) throw new FsError("EBADF");
-          return path === "/dev/zero" ? new Uint8Array(size) : new Uint8Array(0);
-        },
-        async write(bytes) {
-          signal.throwIfAborted();
-          if (devClosed) throw new FsError("EBADF");
-          return bytes.byteLength;
-        },
-        async seek() {
-          signal.throwIfAborted();
-          if (devClosed) throw new FsError("EBADF");
-        },
-        async close() {
-          devClosed = true;
-        },
-      };
-    }
-  }
-  if (path !== undefined && context.fs.open) {
-    if (request.flags.has("nofollow")) return openDescriptor(context, path, request);
-    const capabilities = await context.fs.capabilitiesFor?.(path, { signal }) ?? context.fs.capabilities;
-    if (capabilities.open !== false && (request.direction !== "input" || (await context.fs.stat(path, { signal })).type !== "directory")) return openDescriptor(context, path, request);
-  }
-  if (path !== undefined) for (const flag of ["nofollow", "dsync", "sync"]) {
-    if (request.flags.has(flag)) throw new DdError(`${flag}: Operation not supported by the filesystem stream adapter`);
-  }
+  if (path !== undefined) return openDescriptor(context, path, request);
   if (request.synchronization) throw new DdError(`${request.synchronization === "all" ? "fsync" : "fdatasync"}: Operation not supported by the filesystem stream adapter`);
-  if (request.direction === "output" && request.flags.has("append") && request.truncate) throw new DdError("append with truncation: Operation not supported by the filesystem stream adapter");
   if (path === undefined && request.direction === "input" && context.stdinInput) {
     const input = context.stdinInput;
     const start = input.position;
     let closed = false;
     return {
-      ...(input.stat ? { size: BigInt(Math.max(0, input.stat.size - start)), type: input.stat.type } : {}),
+      ...(input.stat ? { size: input.stat.size > BigInt(start) ? input.stat.size - BigInt(start) : 0n, type: input.stat.type } : {}),
       async read(size, options) {
         signal.throwIfAborted();
         if (closed) throw new FsError("EBADF");
@@ -206,22 +164,11 @@ export async function openDdFile(context: CommandContext, request: DdFileRequest
     };
   }
   if (request.direction === "input") {
-    const stat = path === undefined ? undefined : await context.fs.stat(path, { signal });
-    if (path !== undefined) await context.fs.access(path, 4, { signal });
-    let position = 0n;
     let iterator: AsyncIterator<Uint8Array> | undefined;
     let pending = new Uint8Array();
     let consumed = 0;
     let pulls = 0;
     let closed = false;
-    const capabilities = path === undefined ? undefined : await context.fs.capabilitiesFor?.(path, { signal }) ?? context.fs.capabilities;
-    const streaming = path !== undefined && (context.fs.readStream && capabilities?.streamingRead !== false
-      || context.fs.openReadFile && capabilities?.retainedRead === true);
-    const source = (): ByteSource => {
-      if (path === undefined) return context.stdin;
-      if (stat?.type === "directory") return { async *[Symbol.asyncIterator]() { yield* []; throw new FsError("EISDIR", { path }); } };
-      return readFileStream(context.fs, path, { signal, start: Number(position), chunkSize: request.blockSize });
-    };
     const closeIterator = async (): Promise<void> => {
       const current = iterator;
       iterator = undefined;
@@ -230,11 +177,10 @@ export async function openDdFile(context: CommandContext, request: DdFileRequest
       await current?.return?.();
     };
     return {
-      ...(stat === undefined ? {} : { size: BigInt(stat.size), type: stat.type }),
       async read(size) {
         signal.throwIfAborted();
         if (closed) throw new FsError("EBADF");
-        iterator ??= readBytes(source(), signal)[Symbol.asyncIterator]();
+        iterator ??= readBytes(context.stdin, signal)[Symbol.asyncIterator]();
         while (consumed === pending.length) {
           if (++pulls > request.maxReadOperations) throw new DdError("input operation limit exceeded");
           const result = await iterator.next();
@@ -247,15 +193,8 @@ export async function openDdFile(context: CommandContext, request: DdFileRequest
         const count = Math.min(size, pending.length - consumed);
         const result = new Uint8Array(pending.subarray(consumed, consumed + count));
         consumed += count;
-        position += BigInt(count);
         return result;
       },
-      ...(streaming && stat?.type === "file" ? { async seek(offset: bigint) {
-        signal.throwIfAborted();
-        if (offset < 0n || offset > BigInt(Number.MAX_SAFE_INTEGER)) throw new DdError("input offset limit exceeded");
-        await closeIterator();
-        position = offset;
-      } } : {}),
       async close() { closed = true; await closeIterator(); },
     };
   }
@@ -277,43 +216,11 @@ export async function openDdFile(context: CommandContext, request: DdFileRequest
         while (position < offset) {
           const count = Number(offset - position < BigInt(zeros.length) ? offset - position : BigInt(zeros.length));
           await writeBytes(context.stdout, zeros.subarray(0, count), signal);
-          position += BigInt(count);
-          await yieldTurn(signal);
+            await yieldTurn(signal);
         }
       },
       async close() {},
     };
   }
-  if (request.seek !== 0n || !request.truncate && !request.flags.has("append") || request.creation === "never") {
-    throw new DdError("positioned or existing-only output: Operation not supported by the filesystem stream adapter");
-  }
-  const capabilities = await context.fs.capabilitiesFor?.(path, { signal }) ?? context.fs.capabilities;
-  const flag = request.creation === "exclusive" ? request.flags.has("append") ? "ax" : "wx" : request.flags.has("append") ? "a" : "w";
-  if (!context.fs.writeStream || capabilities.streamingWrite === false) throw new DdError("streaming output: Operation not supported by the filesystem");
-  if (request.creation === "exclusive" && capabilities.exclusiveCreate !== true) throw new DdError("exclusive creation: Operation not supported by the filesystem");
-  if (request.flags.has("append") && capabilities.streamingAppend === false) throw new DdError("streaming append: Operation not supported by the filesystem");
-  const fs = new Proxy(context.fs, { get(target, property) {
-    if (property === "writeStream") return (destination: string, source: ByteSource, options: FsOptions) => target.writeStream!(destination, source, { ...options, flag });
-    if (property === "appendFile" || property === "writeFile") return () => { throw new FsError("ENOTSUP", { path }); };
-    const value = Reflect.get(target, property, target) as unknown;
-    return typeof value === "function" ? value.bind(target) : value;
-  } });
-  const target = await openFileOutput({ ...context, fs }, path, request.creation === "exclusive" ? { flag: "wx" } : request.flags.has("append") ? "a" : "w");
-  let closed: Promise<void> | undefined;
-  let failed: { reason: unknown } | undefined;
-  const handle: DdFileHandle = {
-    async write(chunk) {
-      signal.throwIfAborted();
-      if (closed) throw new FsError("EBADF");
-      try { await target.sink.write(chunk); }
-      catch (reason) { failed ??= { reason }; throw reason; }
-      return chunk.length;
-    },
-    close() {
-      closed ??= signal.aborted ? target.abort(signal.reason) : failed ? target.abort(failed.reason) : target.finish();
-      return closed;
-    },
-  };
-  countedHandles.add(handle);
-  return handle;
+  throw new FsError("EBADF");
 }

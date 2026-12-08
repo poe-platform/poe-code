@@ -1,3 +1,4 @@
+import { createMemoryFileSystem } from "@poe-code/safe-fs/core";
 import { expect, it, vi } from 'vitest';
 import { createMediaEngine } from './engine.js';
 import { createJobBinding } from '@poe-code/remote-execution';
@@ -9,7 +10,7 @@ it.each([
 ] as const)('rejects required %s %s replaced by an accessor and drains engine ownership', async (field, target) => {
   const invocation = { sessionId: 's', epoch: 'e', buildId: 'b', sourceAuthorityId: 'a', bindingId: 'g',
     materializationId: 'm', manifestId: 'f', manifestRevision: 'r', directoryRevision: 'd' };
-  const fs = { objects: { open: vi.fn() } };
+  const fs = Object.assign(createMemoryFileSystem().fuse!, { open: vi.fn() });
   const run = vi.fn(async () => ({ exitCode: 0 }));
   const release = vi.fn(async () => {});
   const replacement = vi.fn(() => target === 'state' ? 'pending'
@@ -38,7 +39,7 @@ it.each([
 it('rejects a workspace replaced during metadata capture and retires the original reservation', async () => {
   const invocation = { sessionId: 's', epoch: 'e', buildId: 'b', sourceAuthorityId: 'a', bindingId: 'g',
     materializationId: 'm', manifestId: 'f', manifestRevision: 'r', directoryRevision: 'd' };
-  const fs = { objects: { open: vi.fn() } };
+  const fs = Object.assign(createMemoryFileSystem().fuse!, { open: vi.fn() });
   const run = vi.fn(async () => ({ exitCode: 0 }));
   const release = vi.fn(async () => {});
   const prepare = vi.fn(async (input: import('@poe-code/remote-execution').NativeInvocation) => {
@@ -61,7 +62,7 @@ it('rejects a workspace replaced during metadata capture and retires the origina
 it('rejects readiness revoked during capture through the engine and releases the acquired workspace', async () => {
   const invocation = { sessionId: 's', epoch: 'e', buildId: 'b', sourceAuthorityId: 'a', bindingId: 'g',
     materializationId: 'm', manifestId: 'f', manifestRevision: 'r', directoryRevision: 'd' };
-  const fs = { objects: { open: vi.fn() } };
+  const fs = Object.assign(createMemoryFileSystem().fuse!, { open: vi.fn() });
   const required: import('@poe-code/remote-execution').ReadinessWork = { kind: 'required', identity: 'cwd', state: 'complete' };
   const failure = vi.fn(() => { throw new Error('speculative playlist missing'); });
   const speculative = Object.defineProperty({ kind: 'speculative' as const, identity: 'nested-playlist',
@@ -86,7 +87,7 @@ it.each([undefined, null, 'ambient', 1, []].map(env => [env]))('rejects an incom
   const bind = vi.fn();
   const engine = createMediaEngine({ bind });
   await expect(engine.execute({ ...io(), command: 'ffmpeg', args: [], cwd: '/work',
-    env: env as never, fs: { objects: { open: vi.fn() } }, signal: new AbortController().signal }))
+    env: env as never, fs: Object.assign(createMemoryFileSystem().fuse!, { open: vi.fn() }), signal: new AbortController().signal }))
     .rejects.toThrow('native environment');
   expect(bind).not.toHaveBeenCalled();
 });
@@ -99,14 +100,14 @@ it('rejects argv appended during snapshot before acquiring a session binding', a
     return new TextEncoder().encode('relative/input');
   } });
   await expect(engine.execute({ ...io(), command: 'ffmpeg', args, cwd: '/work', env: {},
-    fs: { objects: { open: vi.fn() } }, signal: new AbortController().signal }))
+    fs: Object.assign(createMemoryFileSystem().fuse!, { open: vi.fn() }), signal: new AbortController().signal }))
     .rejects.toThrow('native argv');
   expect(bind).not.toHaveBeenCalled();
 });
 it.each(['entries', 'readiness'] as const)('rejects growing required %s through engine admission and drains the reservation', async field => {
   const invocation = { sessionId: 's', epoch: 'e', buildId: 'b', sourceAuthorityId: 'a', bindingId: 'g',
     materializationId: 'm', manifestId: 'f', manifestRevision: 'r', directoryRevision: 'd' };
-  const fs = { objects: { open: vi.fn() } };
+  const fs = Object.assign(createMemoryFileSystem().fuse!, { open: vi.fn() });
   const run = vi.fn(async () => ({ exitCode: 0 }));
   const release = vi.fn(async () => {});
   const job = createJobBinding({ ...invocation, fs, credential: {}, maxCallbacks: 2, maxHandles: 1,
@@ -131,7 +132,7 @@ it.each(['entries', 'readiness'] as const)('rejects growing required %s through 
 it('keeps speculative process-array extensions outside engine preparation and revalidation', async () => {
   const invocation = { sessionId: 's', epoch: 'e', buildId: 'b', sourceAuthorityId: 'a', bindingId: 'g',
     materializationId: 'm', manifestId: 'f', manifestRevision: 'r', directoryRevision: 'd' };
-  const fs = { objects: { open: vi.fn() } };
+  const fs = Object.assign(createMemoryFileSystem().fuse!, { open: vi.fn() });
   const speculative = vi.fn(() => { throw new Error('nested playlist denied'); });
   const run = vi.fn(async () => ({ exitCode: 0 }));
   const validate = vi.fn(async () => {});
@@ -172,7 +173,7 @@ it('rejects binder-installed argv accessors before they can change the admitted 
       job: { execute } };
   } });
   await expect(engine.execute({ ...io(), command: 'ffmpeg', args: [new TextEncoder().encode('nested/input')],
-    cwd: '/current-job', env: {}, fs: { objects: { open: vi.fn() } },
+    cwd: '/current-job', env: {}, fs: Object.assign(createMemoryFileSystem().fuse!, { open: vi.fn() }),
     signal: new AbortController().signal })).rejects.toThrow('Media process binding changed');
   expect(accessor).not.toHaveBeenCalled();
   expect(execute).not.toHaveBeenCalled();
@@ -194,7 +195,7 @@ it('rejects an environment accessor that can replace argv after process comparis
       job: { execute } };
   } });
   await expect(engine.execute({ ...io(), command: 'ffmpeg', args: [new TextEncoder().encode('relative/input')],
-    cwd: '/work', env: { INPUT: 'relative/input' }, fs: { objects: { open: vi.fn() } },
+    cwd: '/work', env: { INPUT: 'relative/input' }, fs: Object.assign(createMemoryFileSystem().fuse!, { open: vi.fn() }),
     signal: new AbortController().signal })).rejects.toThrow('Media process binding changed');
   expect(accessor).not.toHaveBeenCalled();
   expect(execute).not.toHaveBeenCalled();
@@ -202,12 +203,15 @@ it('rejects an environment accessor that can replace argv after process comparis
 });
 it('keeps overlapping jobs with identical cwd and playlist names on their own canonical sources', async () => {
   const bytes = (text: string) => Array.from(new TextEncoder().encode(text));
-  const sessions = ['one', 'two'].map((sessionId, index) => {
-    const close = vi.fn(async () => {});
-    const open = vi.fn(async () => ({ identity: {}, type: 'file' as const, close,
-      read: async () => Uint8Array.of(index + 1) }));
-    return { sessionId, fs: { objects: { open } }, close };
-  });
+  const sessions = await Promise.all(['one', 'two'].map(async (sessionId, index) => {
+    const volume = createMemoryFileSystem();
+    await volume.mkdir('/work/lists/nested', { recursive: true });
+    await volume.writeFile('/work/lists/nested/part.ts', Uint8Array.of(index + 1));
+    const fs = volume.fuse!;
+    vi.spyOn(fs, 'open');
+    const close = vi.spyOn(fs, 'release');
+    return { sessionId, fs, close };
+  }));
   let entered = 0;
   let admitBoth!: () => void;
   const overlapping = new Promise<void>(resolve => { admitBoth = resolve; });
@@ -248,8 +252,8 @@ it('keeps overlapping jobs with identical cwd and playlist names on their own ca
     cwd: '/work', env: {}, fs, signal: new AbortController().signal })));
   expect(observed.sort()).toEqual([1, 2]);
   for (const session of sessions) {
-    expect(session.fs.objects.open).toHaveBeenCalledOnce();
-    expect(session.fs.objects.open).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ access: 'read' }));
+    expect(session.fs.open).toHaveBeenCalledOnce();
+    expect(session.fs.open).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ access: 'read' }));
     expect(session.close).toHaveBeenCalledOnce();
   }
 });
@@ -262,14 +266,14 @@ it.each(['cwd', 'args', 'argument-bytes', 'fs', 'signal'] as const)(
       if (field === 'argument-bytes') request.args[0][0] = 120;
       else Reflect.set(request, field, {
         cwd: '/previous-session', args: [new TextEncoder().encode('other/input')],
-        fs: { objects: { open: vi.fn() } }, signal: new AbortController().signal,
+        fs: Object.assign(createMemoryFileSystem().fuse!, { open: vi.fn() }), signal: new AbortController().signal,
       }[field]);
       return { invocation: { sessionId: 's', epoch: 'e', buildId: 'b', sourceAuthorityId: 'a',
         bindingId: 'g', materializationId: 'm', manifestId: 'f', manifestRevision: 'r', directoryRevision: 'd' },
         job: { execute } };
     } });
     await expect(engine.execute({ ...io(), command: 'ffmpeg', args: [new TextEncoder().encode('relative/input')],
-      cwd: '/current-session', env: {}, fs: { objects: { open: vi.fn() } }, signal: new AbortController().signal }))
+      cwd: '/current-session', env: {}, fs: Object.assign(createMemoryFileSystem().fuse!, { open: vi.fn() }), signal: new AbortController().signal }))
       .rejects.toThrow('Media process binding changed');
     expect(execute).not.toHaveBeenCalled();
     expect(cleanup).toHaveBeenCalledOnce();
@@ -288,7 +292,7 @@ it.each(['command', 'env'] as const)(
         job: { execute } };
     } });
     await expect(engine.execute({ ...io(), command: 'ffmpeg', args: [new TextEncoder().encode('lists/input')],
-      cwd: '/current-job', env: {}, fs: { objects: { open: vi.fn() } }, signal: new AbortController().signal }))
+      cwd: '/current-job', env: {}, fs: Object.assign(createMemoryFileSystem().fuse!, { open: vi.fn() }), signal: new AbortController().signal }))
       .rejects.toThrow('Media process binding changed');
     expect(execute).not.toHaveBeenCalled();
     expect(cleanup).toHaveBeenCalledOnce();
@@ -305,7 +309,7 @@ it('refuses in-place changes to the admitted exported environment', async () => 
       job: { execute } };
   } });
   await expect(engine.execute({ ...io(), command: 'ffmpeg', args: [], cwd: '/current-job',
-    env: { MEDIA_INPUT: 'relative/input' }, fs: { objects: { open: vi.fn() } }, signal: new AbortController().signal }))
+    env: { MEDIA_INPUT: 'relative/input' }, fs: Object.assign(createMemoryFileSystem().fuse!, { open: vi.fn() }), signal: new AbortController().signal }))
     .rejects.toThrow('Media process binding changed');
   expect(execute).not.toHaveBeenCalled();
   expect(cleanup).toHaveBeenCalledOnce();
@@ -315,7 +319,7 @@ it('refuses launch and releases the pinned workspace when readiness observation 
     bindingId: 'g', materializationId: 'm', manifestId: 'f', manifestRevision: 'r', directoryRevision: 'd' };
   const controller = new AbortController();
   const reason = new Error('starting-tree lease canceled');
-  const fs = { objects: { open: vi.fn() } };
+  const fs = Object.assign(createMemoryFileSystem().fuse!, { open: vi.fn() });
   const run = vi.fn(async () => ({ exitCode: 0 }));
   const release = vi.fn(async () => {});
   const job = createJobBinding({ ...invocation, fs, credential: {}, maxCallbacks: 2, maxHandles: 1,
@@ -332,7 +336,7 @@ it('refuses launch and releases the pinned workspace when readiness observation 
   await expect(execution).rejects.toBe(reason);
   await expect(cleanup()).rejects.toBe(reason);
   expect(run).not.toHaveBeenCalled();
-  expect(fs.objects.open).not.toHaveBeenCalled();
+  expect(fs.open).not.toHaveBeenCalled();
   expect(release).toHaveBeenCalledOnce();
 });
 it('admits the actual argument span before copying or observing later operands', async () => {
@@ -344,7 +348,7 @@ it('admits the actual argument span before copying or observing later operands',
   const args = [oversized, new Uint8Array()];
   Object.defineProperty(args, 1, { get: later });
   await expect(engine.execute({ ...io(), command: 'ffmpeg', args, cwd: '/work', env: {},
-    fs: {}, signal: new AbortController().signal })).rejects.toThrow('Invalid native octets');
+    fs: createMemoryFileSystem().fuse!, signal: new AbortController().signal })).rejects.toThrow('Invalid native octets');
   expect(later).not.toHaveBeenCalled();
   expect(bind).not.toHaveBeenCalled();
 });
@@ -356,7 +360,7 @@ it('checks argument octets without invoking caller-supplied search methods', asy
   const speculative = vi.fn(() => { throw new Error('speculative playlist access'); });
   Object.defineProperty(arg, 'includes', { get: speculative });
   await expect(engine.execute({ ...io(), command: 'ffmpeg', args: [arg], cwd: '/work', env: {},
-    fs: {}, signal: new AbortController().signal })).rejects.toThrow('NUL in native argv');
+    fs: createMemoryFileSystem().fuse!, signal: new AbortController().signal })).rejects.toThrow('NUL in native argv');
   expect(speculative).not.toHaveBeenCalled();
   expect(bind).not.toHaveBeenCalled();
 });
@@ -364,7 +368,7 @@ it('checks argument octets without invoking caller-supplied search methods', asy
 it('rejects a changed build binding before preparing the starting tree and drains engine cleanup', async () => {
   const invocation = { sessionId: 's', epoch: 'e', buildId: 'build', sourceAuthorityId: 'a',
     bindingId: 'g', materializationId: 'm', manifestId: 'f', manifestRevision: 'r', directoryRevision: 'd' };
-  const fs = { objects: { open: vi.fn() } };
+  const fs = Object.assign(createMemoryFileSystem().fuse!, { open: vi.fn() });
   const prepare = vi.fn();
   const run = vi.fn();
   const cleanup = vi.fn(async () => {});
@@ -378,14 +382,14 @@ it('rejects a changed build binding before preparing the starting tree and drain
     cwd: '/work', env: {}, fs, signal: new AbortController().signal })).rejects.toThrow('Job authority mismatch');
   expect(prepare).not.toHaveBeenCalled();
   expect(run).not.toHaveBeenCalled();
-  expect(fs.objects.open).not.toHaveBeenCalled();
+  expect(fs.open).not.toHaveBeenCalled();
   expect(cleanup).toHaveBeenCalledOnce();
 });
 
 it('rejects scratch policy substitution during binding before materialization or launch', async () => {
   const invocation = { sessionId: 's', epoch: 'e', buildId: 'b', sourceAuthorityId: 'a',
     bindingId: 'g', materializationId: 'm', manifestId: 'f', manifestRevision: 'r', directoryRevision: 'd' };
-  const fs = { objects: { open: vi.fn() }, capabilities: { snapshotRmdir: true } };
+  const fs = createMemoryFileSystem().fuse!;
   const prepare = vi.fn(async (input: import('@poe-code/remote-execution').NativeInvocation) => ({
     ...input, state: 'ready', entries: [],
     readiness: [{ kind: 'required' as const, identity: 'namespace', state: 'complete' as const }],
@@ -394,7 +398,7 @@ it('rejects scratch policy substitution during binding before materialization or
   const cleanup = vi.fn(async () => {});
   const engine = createMediaEngine({ bind: async request => {
     request.registerCleanup?.(cleanup);
-    fs.capabilities = { snapshotRmdir: false };
+    fs.pathLimits = { maxPathBytes: 1 };
     const job = createJobBinding({ ...invocation, fs, credential: {}, prepare, run,
       maxCallbacks: 2, maxHandles: 1 });
     return { invocation, job };
@@ -409,7 +413,7 @@ it.each(['replace', 'remove', 'duplicate'] as const)('rejects %s of required man
   const invocation = { sessionId: 's', epoch: 'e', buildId: 'b', sourceAuthorityId: 'a',
     bindingId: 'g', materializationId: 'm', manifestId: 'f', manifestRevision: 'r', directoryRevision: 'd' };
   const entries = [{ index: 0, state: 'applied' }, { index: 1, state: 'applied' }];
-  const fs = { objects: { open: vi.fn() } };
+  const fs = Object.assign(createMemoryFileSystem().fuse!, { open: vi.fn() });
   const run = vi.fn(async () => ({ exitCode: 0 }));
   const release = vi.fn(async () => {});
   const job = createJobBinding({ ...invocation, fs, credential: {}, maxCallbacks: 2, maxHandles: 1,
@@ -431,10 +435,12 @@ it.each(['replace', 'remove', 'duplicate'] as const)('rejects %s of required man
 it('keeps issued canonical open authority when asynchronous binding replaces its method', async () => {
   const invocation = { sessionId: 's', epoch: 'e', buildId: 'b', sourceAuthorityId: 'a', bindingId: 'g', materializationId: 'm', manifestId: 'f', manifestRevision: 'r', directoryRevision: 'd' };
   const credential = {};
-  const close = vi.fn(async () => {});
-  const open = vi.fn(async () => ({ identity: {}, type: 'file' as const, close }));
+  const volume = createMemoryFileSystem();
+  await volume.mkdir('/current/lists/nested', { recursive: true });
+  await volume.writeFile('/current/lists/nested/child', new Uint8Array());
+  const fs = volume.fuse!;
+  const close = vi.spyOn(fs, 'release'), open = vi.spyOn(fs, 'open');
   const scratch = vi.fn(async () => { throw new Error('scratch authority'); });
-  const fs = { objects: { open } };
   const engine = createMediaEngine({ bind: async () => {
     const job = createJobBinding({ ...invocation, fs, credential, maxCallbacks: 2, maxHandles: 1,
       prepare: async input => ({ ...input, state: 'ready', entries: [], readiness: [{ kind: 'required', identity: 'namespace', state: 'complete' }] }),
@@ -444,7 +450,7 @@ it('keeps issued canonical open authority when asynchronous binding replaces its
       },
     });
     await Promise.resolve();
-    fs.objects.open = scratch;
+    fs.open = scratch;
     return { invocation, job };
   } });
   await expect(engine.execute({ ...io(), command: 'ffmpeg', args: [new TextEncoder().encode('lists/main')], cwd: '/current', env: {}, fs, signal: new AbortController().signal })).resolves.toEqual({ exitCode: 0 });
@@ -452,13 +458,15 @@ it('keeps issued canonical open authority when asynchronous binding replaces its
   expect(scratch).not.toHaveBeenCalled();
   expect(close).toHaveBeenCalledOnce();
 });
-it('keeps late playlist opens on the issued source facet across asynchronous engine binding', async () => {
+it('keeps late playlist opens on the issued source operations across asynchronous engine binding', async () => {
   const invocation = { sessionId: 's', epoch: 'e', buildId: 'b', sourceAuthorityId: 'a', bindingId: 'g', materializationId: 'm', manifestId: 'f', manifestRevision: 'r', directoryRevision: 'd' };
   const credential = {};
-  const close = vi.fn(async () => {});
-  const open = vi.fn(async () => ({ identity: {}, type: 'file' as const, close }));
+  const volume = createMemoryFileSystem();
+  await volume.mkdir('/current/lists/nested', { recursive: true });
+  await volume.writeFile('/current/lists/nested/child', new Uint8Array());
+  const fs = volume.fuse!;
+  const close = vi.spyOn(fs, 'release'), open = vi.spyOn(fs, 'open');
   const scratch = vi.fn(async () => { throw new Error('scratch authority'); });
-  const fs = { objects: { open } };
   const prepare = vi.fn(async (input: import('@poe-code/remote-execution').NativeInvocation) => ({
     ...input, state: 'ready', entries: [{ state: 'applied' }],
     readiness: [{ kind: 'required' as const, identity: 'namespace', state: 'complete' as const },
@@ -475,7 +483,7 @@ it('keeps late playlist opens on the issued source facet across asynchronous eng
   const engine = createMediaEngine({ bind: async () => {
     const job = createJobBinding({ ...invocation, fs, credential, prepare, run, maxCallbacks: 2, maxHandles: 1 });
     await Promise.resolve();
-    fs.objects = { open: scratch };
+    fs.lookup = scratch;
     return { invocation, job };
   } });
   await expect(engine.execute({ ...io(), command: 'ffmpeg', args: ['lists/main', '/current/lists/main'].map(name => new TextEncoder().encode(name)),
@@ -488,7 +496,7 @@ it('keeps late playlist opens on the issued source facet across asynchronous eng
 });
 it.each(['entries', 'readiness'] as const)('rejects iterator-substituted required %s through the engine and releases the acquired workspace', async field => {
   const invocation = { sessionId: 's', epoch: 'e', buildId: 'b', sourceAuthorityId: 'a', bindingId: 'g', materializationId: 'm', manifestId: 'f', manifestRevision: 'r', directoryRevision: 'd' };
-  const fs = { objects: { open: vi.fn() } };
+  const fs = Object.assign(createMemoryFileSystem().fuse!, { open: vi.fn() });
   const run = vi.fn(async () => ({ exitCode: 0 }));
   const release = vi.fn(async (_workspace: import('@poe-code/remote-execution').ReadyJobWorkspace,
     _acquired: import('@poe-code/remote-execution').ReadyJobWorkspace) => {});
@@ -514,7 +522,7 @@ it('does not evaluate speculative request extensions while owning the process vi
   const speculative = vi.fn(() => { throw new Error('late dependency denied'); });
   const execute = vi.fn(async () => ({ exitCode: 0 }));
   const invocation = { sessionId: 's', epoch: 'e', buildId: 'b', sourceAuthorityId: 'a', bindingId: 'g', materializationId: 'm', manifestId: 'f', manifestRevision: 'r', directoryRevision: 'd' };
-  const request = Object.defineProperty({ ...io(), command: 'ffmpeg', args: [], cwd: '/work', env: {}, fs: {}, signal: new AbortController().signal }, 'lateDependency', { enumerable: true, get: speculative });
+  const request = Object.defineProperty({ ...io(), command: 'ffmpeg', args: [], cwd: '/work', env: {}, fs: createMemoryFileSystem().fuse!, signal: new AbortController().signal }, 'lateDependency', { enumerable: true, get: speculative });
   const engine = createMediaEngine({ bind: async owned => {
     expect(Object.getOwnPropertyDescriptor(owned, 'lateDependency')?.get).toBe(speculative);
     return { invocation, job: { execute } };
@@ -525,7 +533,7 @@ it('does not evaluate speculative request extensions while owning the process vi
 });
 it('admits unchanged required identities after live readiness bookkeeping reorders them', async () => {
   const invocation = { sessionId: 's', epoch: 'e', buildId: 'b', sourceAuthorityId: 'a', bindingId: 'g', materializationId: 'm', manifestId: 'f', manifestRevision: 'r', directoryRevision: 'd' };
-  const fs = { objects: { open: vi.fn() } };
+  const fs = Object.assign(createMemoryFileSystem().fuse!, { open: vi.fn() });
   const run = vi.fn(async () => ({ exitCode: 0 }));
   const job = createJobBinding({ ...invocation, fs, credential: {}, maxCallbacks: 2, maxHandles: 1, run,
     prepare: async input => ({ ...input, state: 'ready', entries: [], readiness: [
@@ -538,7 +546,7 @@ it('admits unchanged required identities after live readiness bookkeeping reorde
   const engine = createMediaEngine({ bind: async () => ({ invocation, job }) });
   await expect(engine.execute({ ...io(), command: 'ffmpeg', args: [new TextEncoder().encode('lists/input')], cwd: '/work', env: {}, fs, signal: new AbortController().signal })).resolves.toEqual({ exitCode: 0 });
   expect(run).toHaveBeenCalledOnce();
-  expect(fs.objects.open).not.toHaveBeenCalled();
+  expect(fs.open).not.toHaveBeenCalled();
 });
 it('preserves cancellation during bound execution and awaits its cleanup', async () => {
   const controller = new AbortController();
@@ -549,14 +557,15 @@ it('preserves cancellation during bound execution and awaits its cleanup', async
     return { invocation: { sessionId: 's', epoch: 'e', buildId: 'b', sourceAuthorityId: 'a', bindingId: 'g', materializationId: 'm', manifestId: 'f', manifestRevision: 'r', directoryRevision: 'd' },
       job: { execute: async () => { controller.abort(reason); return { exitCode: 0 }; } } };
   } });
-  await expect(engine.execute({ ...io(), command: 'ffmpeg', args: [], cwd: '/work', env: {}, fs: {}, signal: controller.signal })).rejects.toBe(reason);
+  await expect(engine.execute({ ...io(), command: 'ffmpeg', args: [], cwd: '/work', env: {}, fs: createMemoryFileSystem().fuse!, signal: controller.signal })).rejects.toBe(reason);
   expect(cleanup).toHaveBeenCalledOnce();
 });
 it('keeps late canonical writes replayable through the engine without rematerializing or rerunning', async () => {
   const invocation = { sessionId: 's', epoch: 'e', buildId: 'b', sourceAuthorityId: 'a', bindingId: 'g', materializationId: 'm', manifestId: 'f', manifestRevision: 'r', directoryRevision: 'd' };
-  const write = vi.fn(async () => 2);
-  const open = vi.fn(async () => ({ identity: {}, type: 'file' as const, close: async () => {}, write }));
-  const fs = { objects: { open } };
+  const volume = createMemoryFileSystem();
+  await volume.mkdir('/work/nested', { recursive: true });
+  await volume.writeFile('/work/nested/output', new Uint8Array());
+  const fs = volume.fuse!, write = vi.spyOn(fs, 'write'), open = vi.spyOn(fs, 'open');
   const credential = {};
   const prepare = vi.fn(async (input: import('@poe-code/remote-execution').NativeInvocation) => ({ ...input, state: 'ready', entries: [], readiness: [
     { kind: 'required' as const, identity: 'namespace', state: 'complete' as const },
@@ -579,7 +588,7 @@ it('keeps late canonical writes replayable through the engine without rematerial
 it.each(['directoryRevision', 'entries', 'readiness'] as const)(
   'rejects the first incomplete workspace %s observation through the engine and drains its reservation', async field => {
     const invocation = { sessionId: 's', epoch: 'e', buildId: 'b', sourceAuthorityId: 'a', bindingId: 'g', materializationId: 'm', manifestId: 'f', manifestRevision: 'r', directoryRevision: 'd' };
-    const fs = { objects: { open: vi.fn() } };
+    const fs = Object.assign(createMemoryFileSystem().fuse!, { open: vi.fn() });
     const run = vi.fn(async () => ({ exitCode: 0 }));
     const release = vi.fn(async () => {});
     let observations = 0;
@@ -599,7 +608,7 @@ it.each(['directoryRevision', 'entries', 'readiness'] as const)(
     await expect(engine.execute({ ...io(), command: 'ffmpeg', args: [new TextEncoder().encode('nested/input')], cwd: '/work', env: {}, fs, signal: new AbortController().signal })).rejects.toThrow();
     expect(observations).toBe(1);
     expect(run).not.toHaveBeenCalled();
-    expect(fs.objects.open).not.toHaveBeenCalled();
+    expect(fs.open).not.toHaveBeenCalled();
     expect(release).toHaveBeenCalledOnce();
   },
 );
@@ -609,7 +618,7 @@ it('rejects inherited argv slots before acquiring a job binding', async () => {
   const args = Array<Uint8Array>(1);
   Object.setPrototypeOf(args, Object.assign(Object.create(Array.prototype), { 0: new Uint8Array([97]) }));
   await expect(createMediaEngine({ bind }).execute({ ...io(), command: 'ffmpeg', args,
-    cwd: '/work', env: {}, fs: {}, signal: new AbortController().signal,
+    cwd: '/work', env: {}, fs: createMemoryFileSystem().fuse!, signal: new AbortController().signal,
   })).rejects.toThrow('Incomplete native argv');
   expect(bind).not.toHaveBeenCalled();
 });
@@ -623,7 +632,7 @@ it('uses only the admitted binding fields and the current job process view', asy
   Object.defineProperty(invocation, 'scratchRoot', { enumerable: true, get: previousDirectory });
   const engine = createMediaEngine({ bind: async () => ({ invocation, job: { execute } }) });
   await engine.execute({ ...io(), command: 'ffmpeg', args: [new TextEncoder().encode('nested/input')],
-    cwd: '/current-job', env: {}, fs: {}, signal: new AbortController().signal });
+    cwd: '/current-job', env: {}, fs: createMemoryFileSystem().fuse!, signal: new AbortController().signal });
   expect(previousDirectory).not.toHaveBeenCalled();
   expect(execute.mock.calls[0][0]).toMatchObject({ sessionId: 's', materializationId: 'm',
     cwd: Array.from(new TextEncoder().encode('/current-job')),
@@ -638,7 +647,7 @@ it('preserves indexed original argv when its array iterator supplies different n
   const engine = createMediaEngine({ bind: async () => ({
     invocation: { sessionId: 's', epoch: 'e', buildId: 'b', sourceAuthorityId: 'a', bindingId: 'g', materializationId: 'm', manifestId: 'f', manifestRevision: 'r', directoryRevision: 'd' }, job: { execute },
   }) });
-  await engine.execute({ ...io(), command: 'ffmpeg', args, cwd: '/current-job', env: {}, fs: {}, signal: new AbortController().signal });
+  await engine.execute({ ...io(), command: 'ffmpeg', args, cwd: '/current-job', env: {}, fs: createMemoryFileSystem().fuse!, signal: new AbortController().signal });
   expect(execute.mock.calls[0][0].originalArgv).toEqual([Array.from(args[0]), []]);
 });
 it('rejects an incomplete argv slot before observing subsequent dependencies', async () => {
@@ -647,7 +656,7 @@ it('rejects an incomplete argv slot before observing subsequent dependencies', a
   const args = [undefined, new Uint8Array()] as unknown as Uint8Array[];
   const later = vi.fn(() => { throw new Error('later dependency observed'); });
   Object.defineProperty(args, '1', { get: later });
-  await expect(engine.execute({ ...io(), command: 'ffmpeg', args, cwd: '/work', env: {}, fs: {},
+  await expect(engine.execute({ ...io(), command: 'ffmpeg', args, cwd: '/work', env: {}, fs: createMemoryFileSystem().fuse!,
     signal: new AbortController().signal })).rejects.toThrow('Incomplete native argv');
   expect(later).not.toHaveBeenCalled(); expect(bind).not.toHaveBeenCalled();
 });
@@ -657,13 +666,13 @@ it.each(['cwd', 'argv'] as const)('rejects oversized logical %s before acquiring
   await expect(engine.execute({ ...io(), command: 'ffmpeg',
     args: field === 'argv' ? [new Uint8Array(9).fill(97)] : [],
     cwd: field === 'cwd' ? '/long/path' : '/work',
-    env: {}, fs: {}, signal: new AbortController().signal,
+    env: {}, fs: createMemoryFileSystem().fuse!, signal: new AbortController().signal,
   })).rejects.toThrow('native octets');
   expect(bind).not.toHaveBeenCalled();
 });
 it('rejects competing classifications of required work through the engine and releases its acquired reservation', async () => {
   const invocation = { sessionId: 's', epoch: 'e', buildId: 'build', sourceAuthorityId: 'a', bindingId: 'g', materializationId: 'm', manifestId: 'f', manifestRevision: 'r', directoryRevision: 'd' };
-  const fs = { objects: { open: vi.fn() } };
+  const fs = Object.assign(createMemoryFileSystem().fuse!, { open: vi.fn() });
   const run = vi.fn();
   const release = vi.fn(async () => {});
   const engine = createMediaEngine({ bind: async request => ({ invocation,
@@ -676,18 +685,18 @@ it('rejects competing classifications of required work through the engine and re
   }) });
   await expect(engine.execute({ ...io(), command: 'ffmpeg', args: [new TextEncoder().encode('lists/input')], cwd: '/work', env: {}, fs, signal: new AbortController().signal })).rejects.toThrow('Incomplete required readiness');
   expect(run).not.toHaveBeenCalled();
-  expect(fs.objects.open).not.toHaveBeenCalled();
+  expect(fs.open).not.toHaveBeenCalled();
   expect(release).toHaveBeenCalledOnce();
 });
 it.each(['', 'ffmpeg\0other', '\ud800', undefined])('rejects an incomplete command identity before acquiring its binding (%j)', async command => {
   const bind = vi.fn();
   const engine = createMediaEngine({ bind });
-  await expect(engine.execute({ ...io(), command: command as never, args: [], cwd: '/work', env: {}, fs: {}, signal: new AbortController().signal })).rejects.toThrow('command identity');
+  await expect(engine.execute({ ...io(), command: command as never, args: [], cwd: '/work', env: {}, fs: createMemoryFileSystem().fuse!, signal: new AbortController().signal })).rejects.toThrow('command identity');
   expect(bind).not.toHaveBeenCalled();
 });
 it('admits identical relative names in concurrent session jobs with each original cwd and canonical source', async () => {
   const bytes = (text: string) => Array.from(new TextEncoder().encode(text));
-  const sources = ['one', 'two'].map(sessionId => ({ sessionId, objects: { open: vi.fn() } }));
+  const sources = ['one', 'two'].map(sessionId => Object.assign(createMemoryFileSystem().fuse!, { sessionId, open: vi.fn() }));
   const observed: { sessionId: string; cwd: number[]; originalArgv: number[][] }[] = [];
   const engine = createMediaEngine({ bind: async request => {
     const sessionId = sources.find(source => source === request.fs)!.sessionId;
@@ -711,11 +720,11 @@ it('admits identical relative names in concurrent session jobs with each origina
     cwd: bytes(`/work/${sessionId}`), originalArgv: [bytes('lists/input'), bytes('/shared/input')],
   }))));
   expect(observed).toHaveLength(2);
-  sources.forEach(source => expect(source.objects.open).not.toHaveBeenCalled());
+  sources.forEach(source => expect(source.open).not.toHaveBeenCalled());
 });
 it('drains the exact workspace reservation after engine execution without using mutable revision IDs', async () => {
   const invocation = { sessionId: 's', epoch: 'e', buildId: 'b', sourceAuthorityId: 'a', bindingId: 'g', materializationId: 'm', manifestId: 'f', manifestRevision: 'r', directoryRevision: 'd' };
-  const fs = { objects: { open: vi.fn() } };
+  const fs = Object.assign(createMemoryFileSystem().fuse!, { open: vi.fn() });
   let acquired!: import('@poe-code/remote-execution').ReadyJobWorkspace;
   const reservations = new WeakSet<object>();
   const release = vi.fn(async (snapshot: typeof acquired, capability: typeof acquired) => {
@@ -753,13 +762,13 @@ it('does not admit a process when reading the acquired binding cancels its lease
       manifestId: 'f', manifestRevision: 'r', directoryRevision: 'd',
     }, job: { execute } };
   } });
-  await expect(engine.execute({ ...io(), command: 'ffmpeg', args: [], cwd: '/work', env: {}, fs: {}, signal: controller.signal })).rejects.toBe(reason);
+  await expect(engine.execute({ ...io(), command: 'ffmpeg', args: [], cwd: '/work', env: {}, fs: createMemoryFileSystem().fuse!, signal: controller.signal })).rejects.toBe(reason);
   expect(execute).not.toHaveBeenCalled();
   expect(close).toHaveBeenCalledOnce();
 });
 it('rejects invalid starting-tree classification after validation and drains the engine binding', async () => {
   const invocation = { sessionId: 's', epoch: 'e', buildId: 'b', sourceAuthorityId: 'a', bindingId: 'g', materializationId: 'm', manifestId: 'f', manifestRevision: 'r', directoryRevision: 'd' };
-  const fs = { objects: { open: vi.fn() } };
+  const fs = Object.assign(createMemoryFileSystem().fuse!, { open: vi.fn() });
   const run = vi.fn(async () => ({ exitCode: 0 }));
   const release = vi.fn(async () => {});
   const job = createJobBinding({ ...invocation, fs, credential: {}, maxCallbacks: 2, maxHandles: 1, run, release,
@@ -779,7 +788,7 @@ it('rejects invalid starting-tree classification after validation and drains the
   });
   await expect(execution).rejects.toThrow('materialization');
   await expect(cleanup()).rejects.toThrow('materialization');
-  expect(run).not.toHaveBeenCalled(); expect(fs.objects.open).not.toHaveBeenCalled();
+  expect(run).not.toHaveBeenCalled(); expect(fs.open).not.toHaveBeenCalled();
   expect(release).toHaveBeenCalledOnce();
 });
 it.each(['success', 'cancel', 'failure'] as const)('drains binding-owned cleanup for a direct invocation on %s', async outcome => {
@@ -797,7 +806,7 @@ it.each(['success', 'cancel', 'failure'] as const)('drains binding-owned cleanup
     return { invocation: { sessionId: 's', epoch: 'e', buildId: 'b', sourceAuthorityId: 'a', bindingId: 'g', materializationId: 'm', manifestId: 'f', manifestRevision: 'r', directoryRevision: 'd' }, job: { execute } };
   } });
   let settled = false;
-  const execution = engine.execute({ ...io(), command: 'ffmpeg', args: [], cwd: '/work', env: {}, fs: {}, signal: controller.signal });
+  const execution = engine.execute({ ...io(), command: 'ffmpeg', args: [], cwd: '/work', env: {}, fs: createMemoryFileSystem().fuse!, signal: controller.signal });
   void execution.then(() => { settled = true; }, () => { settled = true; });
   await Promise.race([cleaning, execution.then(() => {}, () => {})]);
   expect(close).toHaveBeenCalledOnce();
@@ -819,7 +828,7 @@ it('shares one cleanup completion with the shell and preserves acquisition and c
     request.registerCleanup!(drained);
     throw failed;
   } });
-  const execution = engine.execute({ ...io(), command: 'ffmpeg', args: [], cwd: '/work', env: {}, fs: {}, signal: new AbortController().signal,
+  const execution = engine.execute({ ...io(), command: 'ffmpeg', args: [], cwd: '/work', env: {}, fs: createMemoryFileSystem().fuse!, signal: new AbortController().signal,
     registerCleanup(cleanup) { barrier = cleanup; },
   });
   const failure = await execution.catch(error => error);
@@ -840,20 +849,20 @@ it.each([undefined, null, 'scratch', 1])('rejects missing or invalid source capa
 it('rejects an incomplete host binding before handing it to the execution adapter', async () => {
   const execute = vi.fn(async () => ({ exitCode: 0 }));
   const engine = createMediaEngine({ bind: async () => ({ invocation: {} as never, job: { execute } }) });
-  await expect(engine.execute({ ...io(), command: 'ffmpeg', args: [], cwd: '/work', env: {}, fs: {}, signal: new AbortController().signal })).rejects.toThrow('binding');
+  await expect(engine.execute({ ...io(), command: 'ffmpeg', args: [], cwd: '/work', env: {}, fs: createMemoryFileSystem().fuse!, signal: new AbortController().signal })).rejects.toThrow('binding');
   expect(execute).not.toHaveBeenCalled();
 });
 it.each([new Uint8Array(), new Set<Uint8Array>(), { length: 0 }])('rejects an incomplete argv carrier before binding', async args => {
   const bind = vi.fn();
   const engine = createMediaEngine({ bind });
-  await expect(engine.execute({ ...io(), command: 'ffmpeg', args: args as never, cwd: '/work', env: {}, fs: {}, signal: new AbortController().signal })).rejects.toThrow('argv');
+  await expect(engine.execute({ ...io(), command: 'ffmpeg', args: args as never, cwd: '/work', env: {}, fs: createMemoryFileSystem().fuse!, signal: new AbortController().signal })).rejects.toThrow('argv');
   expect(bind).not.toHaveBeenCalled();
 });
 it.each([[null], [3], [[97]], ['input']])('rejects non-byte argument %j before binding', async argument => {
   const execute = vi.fn(async () => ({ exitCode: 0 }));
   const bind = vi.fn(async () => ({ invocation: {} as never, job: { execute } }));
   const engine = createMediaEngine({ bind });
-  await expect(engine.execute({ ...io(), command: 'ffmpeg', args: [argument] as never, cwd: '/work', env: {}, fs: {}, signal: new AbortController().signal })).rejects.toThrow('argv');
+  await expect(engine.execute({ ...io(), command: 'ffmpeg', args: [argument] as never, cwd: '/work', env: {}, fs: createMemoryFileSystem().fuse!, signal: new AbortController().signal })).rejects.toThrow('argv');
   expect(bind).not.toHaveBeenCalled();
   expect(execute).not.toHaveBeenCalled();
 });
@@ -865,7 +874,7 @@ it('binds each invocation to its own scoped filesystem and literal cwd/argv befo
   const fs = {}; const signal = new AbortController().signal;
   const request = { ...io(), command: 'ffmpeg', args, cwd: '/session-one', env: {}, fs, signal };
   const first = engine.execute(request); args[0].fill(1); await first;
-  await engine.execute({ ...request, cwd: '/session-two', fs: {} });
+  await engine.execute({ ...request, cwd: '/session-two', fs: createMemoryFileSystem().fuse! });
   expect(execute.mock.calls[0][0].cwd).toEqual(Array.from(new TextEncoder().encode('/session-one')));
   expect(execute.mock.calls[0][0].originalArgv[0]).toEqual(Array.from(new TextEncoder().encode('lists/input.m3u8')));
   expect(execute.mock.calls[1][0].cwd).toEqual(Array.from(new TextEncoder().encode('/session-two')));
@@ -877,7 +886,7 @@ it('registers cleanup before binding and keeps its barrier pending through nativ
   const bind = vi.fn(async () => ({ invocation: { sessionId: 's', epoch: 'e', buildId: 'b', sourceAuthorityId: 'a', bindingId: 'g', materializationId: 'm', manifestId: 'f', manifestRevision: 'r', directoryRevision: 'd' }, job: { execute: async () => { await new Promise<void>(resolve => { release = resolve; }); return { exitCode: 0 }; } } }));
   const engine = createMediaEngine({ bind });
   let barrierDone = false;
-  const execution = engine.execute({ ...io(), command: 'ffmpeg', args: [], cwd: '/work', env: {}, fs: {}, signal: new AbortController().signal, registerCleanup(fn) { expect(bind).not.toHaveBeenCalled(); cleanup = fn; } });
+  const execution = engine.execute({ ...io(), command: 'ffmpeg', args: [], cwd: '/work', env: {}, fs: createMemoryFileSystem().fuse!, signal: new AbortController().signal, registerCleanup(fn) { expect(bind).not.toHaveBeenCalled(); cleanup = fn; } });
   const barrier = cleanup!().then(() => { barrierDone = true; });
   await vi.waitFor(() => expect(release).toBeDefined(), { interval: 1 });
   expect(barrierDone).toBe(false); release(); await execution; await barrier;
@@ -886,7 +895,7 @@ it('registers cleanup before binding and keeps its barrier pending through nativ
 it('rejects unrepresentable environment bindings before acquisition', async () => {
   const bind = vi.fn(); const engine = createMediaEngine({ bind });
   for (const env of [{ 'bad=name': 'x' }, { '': 'x' }, { NAME: 'bad\0value' }, { NAME: '\ud800' }]) {
-    await expect(engine.execute({ ...io(), command: 'ffmpeg', args: [], cwd: '/work', env, fs: {}, signal: new AbortController().signal })).rejects.toThrow('environment');
+    await expect(engine.execute({ ...io(), command: 'ffmpeg', args: [], cwd: '/work', env, fs: createMemoryFileSystem().fuse!, signal: new AbortController().signal })).rejects.toThrow('environment');
   }
   expect(bind).not.toHaveBeenCalled();
 });
@@ -895,7 +904,7 @@ it('returns only native exit status while keeping canonical effects independentl
   const effects = { effects: [], native: { state: 'exited' as const, exitCode: 1 } };
   const inspect = vi.fn(() => effects);
   const engine = createMediaEngine({ bind: async () => ({ invocation: { sessionId: 's', epoch: 'e', buildId: 'b', sourceAuthorityId: 'a', bindingId: 'g', materializationId: 'm', manifestId: 'f', manifestRevision: 'r', directoryRevision: 'd' }, job: { execute: async () => ({ exitCode: 1 }), effects: { inspect } } }) });
-  expect(await engine.execute({ ...io(), command: 'magick', args: [], cwd: '/work', env: {}, fs: {}, signal: new AbortController().signal })).toEqual({ exitCode: 1 });
+  expect(await engine.execute({ ...io(), command: 'magick', args: [], cwd: '/work', env: {}, fs: createMemoryFileSystem().fuse!, signal: new AbortController().signal })).toEqual({ exitCode: 1 });
   expect(inspect).not.toHaveBeenCalled();
   expect(inspect()).toBe(effects);
 });
@@ -904,7 +913,7 @@ it('never acquires a binding when cleanup registration rejects', async () => {
   const bind = vi.fn(); const engine = createMediaEngine({ bind });
   const reason = new Error('registration failed');
   let barrier!: () => Promise<void>;
-  const completion = engine.execute({ ...io(), command: 'ffmpeg', args: [], cwd: '/work', env: {}, fs: {}, signal: new AbortController().signal,
+  const completion = engine.execute({ ...io(), command: 'ffmpeg', args: [], cwd: '/work', env: {}, fs: createMemoryFileSystem().fuse!, signal: new AbortController().signal,
     registerCleanup(cleanup) { barrier = cleanup; throw reason; } });
   await expect(completion).rejects.toBe(reason);
   await expect(barrier()).rejects.toBe(reason);
@@ -917,7 +926,7 @@ it('preserves cancellation during binding and never submits a job', async () => 
     controller.abort(0);
     return { invocation: { sessionId: 's', epoch: 'e', buildId: 'b', sourceAuthorityId: 'a', bindingId: 'g', materializationId: 'm', manifestId: 'f', manifestRevision: 'r', directoryRevision: 'd' }, job: { execute } };
   } });
-  await expect(engine.execute({ ...io(), command: 'ffmpeg', args: [], cwd: '/work', env: {}, fs: {}, signal: controller.signal })).rejects.toBe(0);
+  await expect(engine.execute({ ...io(), command: 'ffmpeg', args: [], cwd: '/work', env: {}, fs: createMemoryFileSystem().fuse!, signal: controller.signal })).rejects.toBe(0);
   expect(execute).not.toHaveBeenCalled();
 });
 
@@ -928,7 +937,7 @@ it('rejects preparation that substitutes a previous job directory and argv', asy
     request.args[0].fill(120);
     return { invocation: { sessionId: 's', epoch: 'e', buildId: 'b', sourceAuthorityId: 'a', bindingId: 'g', materializationId: 'm', manifestId: 'f', manifestRevision: 'r', directoryRevision: 'd' }, job: { execute } };
   } });
-  await expect(engine.execute({ ...io(), command: 'ffmpeg', args: [new TextEncoder().encode('nested/input')], cwd: '/current-job', env: {}, fs: {}, signal: new AbortController().signal })).rejects.toThrow('Media process binding changed');
+  await expect(engine.execute({ ...io(), command: 'ffmpeg', args: [new TextEncoder().encode('nested/input')], cwd: '/current-job', env: {}, fs: createMemoryFileSystem().fuse!, signal: new AbortController().signal })).rejects.toThrow('Media process binding changed');
   expect(execute).not.toHaveBeenCalled();
 });
 
@@ -939,14 +948,14 @@ it('keeps the caller cancellation capability when preparation replaces its signa
     controller.abort(new Error('caller cancelled'));
     return { invocation: { sessionId: 's', epoch: 'e', buildId: 'b', sourceAuthorityId: 'a', bindingId: 'g', materializationId: 'm', manifestId: 'f', manifestRevision: 'r', directoryRevision: 'd' }, job: { execute } };
   } });
-  await expect(engine.execute({ ...io(), command: 'ffmpeg', args: [], cwd: '/work', env: {}, fs: {}, signal: controller.signal })).rejects.toThrow('caller cancelled');
+  await expect(engine.execute({ ...io(), command: 'ffmpeg', args: [], cwd: '/work', env: {}, fs: createMemoryFileSystem().fuse!, signal: controller.signal })).rejects.toThrow('caller cancelled');
   expect(execute).not.toHaveBeenCalled();
 });
 
 it('rejects incomplete argument slots before acquiring a workspace', async () => {
   const bind = vi.fn(); const engine = createMediaEngine({ bind });
   const args = Array<Uint8Array>(2); args[0] = new TextEncoder().encode('input');
-  await expect(engine.execute({ ...io(), command: 'ffmpeg', args, cwd: '/work', env: {}, fs: {}, signal: new AbortController().signal })).rejects.toThrow();
+  await expect(engine.execute({ ...io(), command: 'ffmpeg', args, cwd: '/work', env: {}, fs: createMemoryFileSystem().fuse!, signal: new AbortController().signal })).rejects.toThrow();
   expect(bind).not.toHaveBeenCalled();
 });
 
@@ -962,29 +971,27 @@ it('rejects binding that replaces the request filesystem', async () => {
 
 it('admits its own source and rejects a previous job source despite matching wire identities', async () => {
   const invocation = { sessionId: 's', epoch: 'e', buildId: 'b', sourceAuthorityId: 'a', bindingId: 'g', materializationId: 'm', manifestId: 'f', manifestRevision: 'r', directoryRevision: 'd' };
-  const fs = { objects: { open: vi.fn() } };
+  const fs = Object.assign(createMemoryFileSystem().fuse!, { open: vi.fn() });
   const prepare = vi.fn(async input => ({ ...input, state: 'ready', entries: [], readiness: [{ kind: 'required', identity: 'tree', state: 'complete' }] }));
   const run = vi.fn(async () => ({ exitCode: 0 }));
   const job = createJobBinding({ ...invocation, fs, credential: {}, maxCallbacks: 2, maxHandles: 1, prepare, run });
   const engine = createMediaEngine({ bind: async () => ({ invocation, job }) });
   const request = { ...io(), command: 'ffmpeg', args: [new TextEncoder().encode('lists/input')], cwd: '/work', env: {}, fs, signal: new AbortController().signal };
   expect(await engine.execute(request)).toEqual({ exitCode: 0 });
-  await expect(engine.execute({ ...request, fs: { objects: { open: vi.fn() } } })).rejects.toThrow('source capability');
+  await expect(engine.execute({ ...request, fs: Object.assign(createMemoryFileSystem().fuse!, { open: vi.fn() }) })).rejects.toThrow('source capability');
   expect(prepare).toHaveBeenCalledOnce(); expect(run).toHaveBeenCalledOnce();
 });
 
 it('runs concurrent sessions with identical relative names through their own ready source bindings', async () => {
   const observed: number[] = [];
-  const requests = ['one', 'two'].map((sessionId, index) => {
-    // Both sessions expose identical process names; only their source
-    // capabilities distinguish the canonical inputs.
-    const cwd = '/work';
-    const open = vi.fn(async (path: { bytes(): Uint8Array }) => {
-      expect(new TextDecoder().decode(path.bytes())).toBe(`${cwd}/lists/input`);
-      return { identity: {}, type: 'file' as const, read: async () => Uint8Array.of(index), close: async () => {} };
-    });
-    return { ...io(), command: 'ffmpeg', args: [new TextEncoder().encode('lists/input'), new TextEncoder().encode(`${cwd}/lists/input`)], cwd, env: {}, fs: { objects: { open } }, signal: new AbortController().signal, sessionId };
-  });
+  const requests = await Promise.all(['one', 'two'].map(async (sessionId, index) => {
+    const cwd = '/work', volume = createMemoryFileSystem();
+    await volume.mkdir('/work/lists', { recursive: true });
+    await volume.writeFile('/work/lists/input', Uint8Array.of(index));
+    const fs = volume.fuse!;
+    vi.spyOn(fs, 'open');
+    return { ...io(), command: 'ffmpeg', args: [new TextEncoder().encode('lists/input'), new TextEncoder().encode(`${cwd}/lists/input`)], cwd, env: {}, fs, signal: new AbortController().signal, sessionId };
+  }));
   const engine = createMediaEngine<typeof requests[number]>({ bind: async request => {
     const invocation = { sessionId: request.sessionId, epoch: 'e', buildId: 'b', sourceAuthorityId: 'a', bindingId: 'g', materializationId: 'm', manifestId: 'f', manifestRevision: 'r', directoryRevision: 'd' };
     const credential = {};
@@ -1010,12 +1017,12 @@ it('runs concurrent sessions with identical relative names through their own rea
   } });
   await Promise.all(requests.map(request => engine.execute(request)));
   expect(observed.sort()).toEqual([0, 1]);
-  for (const request of requests) expect(request.fs.objects.open).toHaveBeenCalledOnce();
+  for (const request of requests) expect(request.fs.open).toHaveBeenCalledOnce();
 });
 
 it('releases canceled materialization through the engine cleanup barrier without starting a process', async () => {
   const invocation = { sessionId: 's', epoch: 'e', buildId: 'b', sourceAuthorityId: 'a', bindingId: 'g', materializationId: 'm', manifestId: 'f', manifestRevision: 'r', directoryRevision: 'd' };
-  const fs = { objects: { open: vi.fn() } };
+  const fs = Object.assign(createMemoryFileSystem().fuse!, { open: vi.fn() });
   const controller = new AbortController();
   const reason = new Error('canceled during materialization');
   let entered!: () => void; let finish!: () => void;
@@ -1042,13 +1049,13 @@ it('releases canceled materialization through the engine cleanup barrier without
   finish(); await rejected; await retired;
   expect(release).toHaveBeenCalledOnce();
   expect(release.mock.calls[0][0]).toMatchObject({ ...invocation, cwd: Array.from(new TextEncoder().encode('/current-job')) });
-  expect(run).not.toHaveBeenCalled(); expect(fs.objects.open).not.toHaveBeenCalled();
+  expect(run).not.toHaveBeenCalled(); expect(fs.open).not.toHaveBeenCalled();
 });
 
 
 it('awaits live starting-tree revalidation through engine cleanup and preserves access refusal', async () => {
   const invocation = { sessionId: 's', epoch: 'e', buildId: 'b', sourceAuthorityId: 'a', bindingId: 'g', materializationId: 'm', manifestId: 'f', manifestRevision: 'r', directoryRevision: 'd' };
-  const fs = { objects: { open: vi.fn() } };
+  const fs = Object.assign(createMemoryFileSystem().fuse!, { open: vi.fn() });
   const denied = Object.assign(new Error('cwd denied'), { code: 'EACCES' });
   let entered!: () => void; let finish!: () => void;
   const validating = new Promise<void>(resolve => { entered = resolve; });
@@ -1087,15 +1094,15 @@ it('pins its trusted binder while each job supplies its own literal directory', 
   const options = { bind }; const engine = createMediaEngine(options);
   const replacement = vi.fn(async () => { throw new Error('replaced binding authority'); });
   options.bind = replacement;
-  await engine.execute({ ...io(), command: 'ffmpeg', args: [], cwd: '/first-job', env: {}, fs: {}, signal: new AbortController().signal });
-  await engine.execute({ ...io(), command: 'ffmpeg', args: [], cwd: '/second-job', env: {}, fs: {}, signal: new AbortController().signal });
+  await engine.execute({ ...io(), command: 'ffmpeg', args: [], cwd: '/first-job', env: {}, fs: createMemoryFileSystem().fuse!, signal: new AbortController().signal });
+  await engine.execute({ ...io(), command: 'ffmpeg', args: [], cwd: '/second-job', env: {}, fs: createMemoryFileSystem().fuse!, signal: new AbortController().signal });
   expect(replacement).not.toHaveBeenCalled(); expect(bind).toHaveBeenCalledTimes(2);
   expect(execute.mock.calls.map(([input]) => new TextDecoder().decode(Uint8Array.from(input.cwd)))).toEqual(['/first-job', '/second-job']);
 });
 
 
 it('keeps engine admission bound to one observed session identity', async () => {
-  const fs = { objects: { open: vi.fn() } };
+  const fs = Object.assign(createMemoryFileSystem().fuse!, { open: vi.fn() });
   const invocation = { sessionId: 's', epoch: 'e', buildId: 'b', sourceAuthorityId: 'a', bindingId: 'g', materializationId: 'm', manifestId: 'f', manifestRevision: 'r', directoryRevision: 'd' };
   let observations = 0;
   Object.defineProperty(invocation, 'sessionId', { enumerable: true, get() {
@@ -1120,7 +1127,7 @@ it('pins the acquired executor before observing the public invocation binding', 
     get sessionId() { job.execute = scratch; return 's'; },
     epoch: 'e', buildId: 'b', sourceAuthorityId: 'a', bindingId: 'g', materializationId: 'm', manifestId: 'f', manifestRevision: 'r', directoryRevision: 'd',
   } }) });
-  await expect(engine.execute({ ...io(), command: 'ffmpeg', args: [], cwd: '/current-job', env: {}, fs: {}, signal: new AbortController().signal })).resolves.toEqual({ exitCode: 0 });
+  await expect(engine.execute({ ...io(), command: 'ffmpeg', args: [], cwd: '/current-job', env: {}, fs: createMemoryFileSystem().fuse!, signal: new AbortController().signal })).resolves.toEqual({ exitCode: 0 });
   expect(execute).toHaveBeenCalledOnce();
   expect(scratch).not.toHaveBeenCalled();
 });
@@ -1132,7 +1139,7 @@ it('rejects aggregate argv overflow before observing later dependencies or bindi
   const args = [new Uint8Array(4).fill(97), new Uint8Array(4).fill(98), new Uint8Array()];
   Object.defineProperty(args, '2', { get: later });
   await expect(createMediaEngine({ bind, maxArgvBytes: 8 }).execute({ ...io(), command: 'ffmpeg', args,
-    cwd: '/work', env: {}, fs: {}, signal: new AbortController().signal }))
+    cwd: '/work', env: {}, fs: createMemoryFileSystem().fuse!, signal: new AbortController().signal }))
     .rejects.toThrow('Native argv limit');
   expect(later).not.toHaveBeenCalled();
   expect(bind).not.toHaveBeenCalled();
@@ -1146,7 +1153,7 @@ it.each([undefined, null, NaN, Infinity, -1, 1.5, 256])('rejects unqualified bou
     return { invocation: { sessionId: 's', epoch: 'e', buildId: 'b', sourceAuthorityId: 'a', bindingId: 'g', materializationId: 'm', manifestId: 'f', manifestRevision: 'r', directoryRevision: 'd' },
       job: { execute: async () => ({ exitCode: exitCode as number }) } };
   } });
-  await expect(engine.execute({ ...io(), command: 'ffmpeg', args: [], cwd: '/work', env: {}, fs: {}, signal: new AbortController().signal })).rejects.toThrow('Invalid native exit status');
+  await expect(engine.execute({ ...io(), command: 'ffmpeg', args: [], cwd: '/work', env: {}, fs: createMemoryFileSystem().fuse!, signal: new AbortController().signal })).rejects.toThrow('Invalid native exit status');
   expect(close).toHaveBeenCalledOnce();
 });
 
@@ -1154,7 +1161,7 @@ it.each([undefined, null, NaN, Infinity, -1, 1.5, 256])('rejects unqualified bou
 it('keeps private scratch getters outside engine startup and live revalidation', async () => {
   const invocation = { sessionId: 's', epoch: 'e', buildId: 'b', sourceAuthorityId: 'a', bindingId: 'g',
     materializationId: 'm', manifestId: 'f', manifestRevision: 'r', directoryRevision: 'd' };
-  const fs = { objects: { open: vi.fn() } };
+  const fs = Object.assign(createMemoryFileSystem().fuse!, { open: vi.fn() });
   const scratch = vi.fn(() => { throw new Error('scratch authority observed'); });
   const run = vi.fn(async () => ({ exitCode: 0 }));
   const validate = vi.fn(async () => {});
@@ -1182,7 +1189,7 @@ it('keeps private scratch getters outside engine startup and live revalidation',
 it('admits the same complete indexed starting tree after concurrent entry observation reordering', async () => {
   const invocation = { sessionId: 's', epoch: 'e', buildId: 'b', sourceAuthorityId: 'a',
     bindingId: 'g', materializationId: 'm', manifestId: 'f', manifestRevision: 'r', directoryRevision: 'd' };
-  const fs = { objects: { open: vi.fn() } };
+  const fs = Object.assign(createMemoryFileSystem().fuse!, { open: vi.fn() });
   const entries = [{ index: 0, state: 'applied' }, { index: 1, state: 'applied' }];
   const run = vi.fn(async () => ({ exitCode: 0 }));
   const job = createJobBinding({ ...invocation, fs, credential: {}, maxCallbacks: 2, maxHandles: 1,
@@ -1196,11 +1203,11 @@ it('admits the same complete indexed starting tree after concurrent entry observ
   expect(run).toHaveBeenCalledOnce();
 });
 
-it.each(['facet', 'open', 'rename', 'stat'] as const)('rejects replacement of canonical %s before the asynchronous binder issues its job', async replacement => {
+it.each(['lookup', 'open', 'rename', 'getattr'] as const)('rejects replacement of canonical %s before the asynchronous binder issues its job', async replacement => {
   const invocation = { sessionId: 's', epoch: 'e', buildId: 'b', sourceAuthorityId: 'a', bindingId: 'g', materializationId: 'm', manifestId: 'f', manifestRevision: 'r', directoryRevision: 'd' };
   const open = vi.fn();
   const rename = vi.fn();
-  const fs = { objects: { open, rename }, stat: vi.fn() };
+  const fs = Object.assign(createMemoryFileSystem().fuse!, { open, rename });
   const scratch = vi.fn();
   const prepare = vi.fn(async (input: import('@poe-code/remote-execution').NativeInvocation) => ({ ...input, state: 'ready', entries: [], readiness: [{ kind: 'required' as const, identity: 'cwd', state: 'complete' as const }] }));
   const run = vi.fn(async () => ({ exitCode: 0 }));
@@ -1208,10 +1215,7 @@ it.each(['facet', 'open', 'rename', 'stat'] as const)('rejects replacement of ca
   const engine = createMediaEngine({ bind: async request => {
     request.registerCleanup!(close);
     await Promise.resolve();
-    if (replacement === 'facet') fs.objects = { open: scratch, rename: scratch };
-    if (replacement === 'open') fs.objects.open = scratch;
-    if (replacement === 'rename') fs.objects.rename = scratch;
-    if (replacement === 'stat') fs.stat = scratch;
+    fs[replacement] = scratch;
     return { invocation, job: createJobBinding({ ...invocation, fs: request.fs, credential: {}, maxCallbacks: 2, maxHandles: 1, prepare, run }) };
   } });
   await expect(engine.execute({ ...io(), command: 'ffmpeg', args: [], cwd: '/work', env: {}, fs, signal: new AbortController().signal })).rejects.toThrow('source capability');
@@ -1221,16 +1225,16 @@ it.each(['facet', 'open', 'rename', 'stat'] as const)('rejects replacement of ca
   expect(close).toHaveBeenCalledOnce();
 });
 
-it('retains source admission synchronously when the caller replaces the facet before binding starts', async () => {
+it('retains source admission synchronously when the caller replaces lookup before binding starts', async () => {
   const invocation = { sessionId: 's', epoch: 'e', buildId: 'b', sourceAuthorityId: 'a', bindingId: 'g', materializationId: 'm', manifestId: 'f', manifestRevision: 'r', directoryRevision: 'd' };
-  const fs = { objects: { open: vi.fn() } };
+  const fs = Object.assign(createMemoryFileSystem().fuse!, { open: vi.fn() });
   const prepare = vi.fn(async (input: import('@poe-code/remote-execution').NativeInvocation) => ({ ...input, state: 'ready', entries: [], readiness: [{ kind: 'required' as const, identity: 'cwd', state: 'complete' as const }] }));
   const run = vi.fn(async () => ({ exitCode: 0 }));
   const engine = createMediaEngine({ bind: async request => ({ invocation,
     job: createJobBinding({ ...invocation, fs: request.fs, credential: {}, maxCallbacks: 2, maxHandles: 1, prepare, run }),
   }) });
   const execution = engine.execute({ ...io(), command: 'ffmpeg', args: [], cwd: '/work', env: {}, fs, signal: new AbortController().signal });
-  fs.objects = { open: vi.fn() };
+  fs.lookup = vi.fn();
   await expect(execution).rejects.toThrow('source capability');
   expect(prepare).not.toHaveBeenCalled();
   expect(run).not.toHaveBeenCalled();
@@ -1252,7 +1256,7 @@ it.each(['command', 'env'] as const)('refuses process changes while reading the 
     }, job: { execute } };
   } });
   await expect(engine.execute({ ...io(), command: 'ffmpeg', args: [new TextEncoder().encode('input')],
-    cwd: '/work', env: {}, fs: { objects: { open: vi.fn() } }, signal: new AbortController().signal }))
+    cwd: '/work', env: {}, fs: Object.assign(createMemoryFileSystem().fuse!, { open: vi.fn() }), signal: new AbortController().signal }))
     .rejects.toThrow('Media process binding changed');
   expect(execute).not.toHaveBeenCalled();
   expect(cleanup).toHaveBeenCalledOnce();

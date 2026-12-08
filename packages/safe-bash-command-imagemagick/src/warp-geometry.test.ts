@@ -42,7 +42,7 @@ for (const [option, amount, geometry] of [
         const result = mode === "sync" ? runConvertCliSync(argv, files)
             : mode === "buffered" ? await runConvertCli(argv, files)
             : await createMagickCommand().execute({
-                command: "magick", args: createCommandArguments(argv).args, cwd: "/", env: {}, fs: filesystem,
+                command: "magick", args: createCommandArguments(argv).args, cwd: "/", env: {}, fs: filesystem.fuse!,
                 stdin: (async function* () {})(), signal: new AbortController().signal,
                 stdout: { async write() {} }, stderr: { async write() {} }
             });

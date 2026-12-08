@@ -168,7 +168,7 @@ test("streaming: limit closes sources and repeated stdin does not replay", async
 test("shell: manually registered binary pipelines and VFS inputs", async () => {
   const fs = new MemoryFileSystem();
   await fs.writeFile("/binary", allBytes);
-  const shell = new Shell({ fs, commands: new CommandRegistry(createEncodingCommands()) });
+  const shell = new Shell({ fs: fs.fuse!, commands: new CommandRegistry(createEncodingCommands()) });
   for (const command of ["base64 binary | base64 -d", "base32 binary | base32 -d", "xxd binary | xxd -r", "xxd -p binary | xxd -rp", "base64 binary | base64 -d | base32 | base32 -d | xxd -p | xxd -rp"]) {
     const result = await shell.exec(command);
     assert.equal(result.exitCode, 0, result.stderr);

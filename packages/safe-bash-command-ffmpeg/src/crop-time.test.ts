@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -15,19 +16,15 @@ for (const rate of [2, 4]) for (const axis of ["x", "y"]) for (const shifted of 
     for (let frame = 1; frame <= 3; frame++) volume.writeFileSync(`/in${frame}.png`, input);
     const errors: Uint8Array[] = [];
     const position = axis === "x" ? "2*t:0" : "x=0:y=2*t";
-    const result = await createFfmpegCommand().execute({
+    const result = await executeWithVolume(createFfmpegCommand(), {
       args: ["-framerate", String(rate), "-i", "/in%d.png", "-vf",
         `${shifted ? `setpts=PTS+${rate / 2},` : ""}crop=4:2:${position}`,
         "-fps_mode", "passthrough", "-frames:v", "3", "/out%d.png"],
       cwd: "/", env: {}, signal: new AbortController().signal,
-      fs: {
-        async readFile(path: string) { return volume.readFileSync(path); },
-        async stat(path: string) { return volume.statSync(path); },
-        async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); }
-      },
+
       stdin: (async function* () {})(), stdout: { async write() {} },
       stderr: { async write(bytes: Uint8Array) { errors.push(bytes); } }
-    } as never);
+    } as never, volume);
     assert.equal(result.exitCode, 0, Buffer.concat(errors).toString());
     const positions = shifted ? (rate === 2 ? [1, 2, 3] : [1, 2, 2]) : (rate === 2 ? [0, 1, 2] : [0, 0, 1]);
     for (const [index, position] of positions.entries()) {

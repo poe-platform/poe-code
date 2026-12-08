@@ -25,8 +25,8 @@ for (const route of ["command", "file", "bytes"]) for (const format of ["xlsx", 
     let stderr = "";
     const streams = { stdout: { async write() {} }, stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } } };
     const result = route === "bytes" ? await runSofficeCli(args, files) : route === "file"
-      ? await runSofficeFileCli(args, { filesystem: fs, ...streams })
-      : await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs,
+      ? await runSofficeFileCli(args, { filesystem:fs.fuse!, ...streams })
+      : await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs:fs.fuse!,
         ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""), ...streams });
     const diagnostic = "stderr" in result ? result.stderr : stderr;
     assert.equal(result.exitCode, malformedSheet ? 1 : 0, diagnostic);

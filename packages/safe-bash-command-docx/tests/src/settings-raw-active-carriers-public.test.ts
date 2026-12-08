@@ -36,7 +36,7 @@ for (const route of ["sdk", "cli"] as const)
     } else {
       const fs = new MemoryFileSystem();
       await fs.writeFile("/input", input); await fs.writeFile("/replacement", encode(afterXml)); await fs.writeFile("/output", encode("Existing destination"));
-      const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+      const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
       try {
         const result = await shell.exec("docx xml set /input --part /word/settings.xml --file /replacement --output /output --force --json");
         expect(result.exitCode, result.stdout + result.stderr).toBe(allowed ? 0 : 1);
@@ -67,7 +67,7 @@ for (const route of ["sdk", "cli"] as const)
     if (route === "sdk") await api.replaceDocumentXmlPart(input, encode(afterXml), { part: "/word/settings.xml", output: "-" }, { ...textContext, encoding: { order: "input", compression: "store" }, stdout: { async write(bytes) { memory.appendFileSync("/output", bytes); } } });
     else {
       const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/replacement", encode(afterXml));
-      const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+      const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
       try { const result = await shell.exec("docx xml set /input --part /word/settings.xml --file /replacement --output /output --json"); expect(result.exitCode, result.stdout + result.stderr).toBe(0); memory.writeFileSync("/output", await fs.readFile("/output")); expect(await fs.readFile("/input")).toEqual(input); }
       finally { await shell.dispose(); }
     }

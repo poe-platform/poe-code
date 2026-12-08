@@ -17,6 +17,7 @@ import { forwardFileDescriptor, openFileDescriptor } from "../descriptor.js";
 import type { FileDescriptor, OpenFileOptions } from "../../contracts/descriptor.js";
 import { pathNamespace, readOnlyPathNamespace } from "../path-namespace.js";
 import { memoryAtomicView, registerMemoryAtomicView } from "../memory/atomic-view.js";
+import { fuseAtomicInspections } from "../fuse-atomic.js";
 
 function readOnly(syscall: string, path: string, dest?: string): never {
   throw new FsError("EROFS", { syscall, path, ...(dest === undefined ? {} : { dest }) });
@@ -101,13 +102,17 @@ export class ReadOnlyFileSystem implements FileSystem {
       if (closed) throw new FsError("EBADF");
       throw new FsError("EROFS");
     };
-    return this.#fuse = {
+    const view: FuseFileSystem = {
       ...owned,
       get root() { return owned.root; },
       get pathLimits() { return owned.pathLimits; },
       destroy() { closed = true; return owned.destroy(); },
-      create: refuseMutation, mkdir: refuseMutation, unlink: refuseMutation, rmdir: refuseMutation,
-      rename: refuseMutation, link: refuseMutation, symlink: refuseMutation, publish: refuseMutation,
+      async lookup(parent,name,options) { const entry=await owned.lookup(parent,name,options);return {...entry,attr:{...entry.attr,treeRemoval:false,treeCleanup:false,anonymousFiles:false,atomicPublication:false,trustedMutations:false,preserveIdentityPublication:false}}; },
+      async getattr(ino,fh,options) { return {...await owned.getattr(ino,fh,options),treeRemoval:false,treeCleanup:false,anonymousFiles:false,atomicPublication:false,trustedMutations:false,preserveIdentityPublication:false}; },
+      create: refuseMutation, createAnonymous: refuseMutation, mkdir: refuseMutation, unlink: refuseMutation, rmdir: refuseMutation, removeTree: refuseMutation,
+      rename: refuseMutation, link: refuseMutation, symlink: refuseMutation, publish: refuseMutation, publishSymlink: refuseMutation,
+      trashPut: refuseMutation, trashRestore: refuseMutation,
+      prepareTreeCleanup: refuseMutation,
       write: refuseMutation, append: refuseMutation, setattr: refuseMutation,
       async access(ino, mask, options) {
         if (closed) throw new FsError("EBADF");
@@ -125,6 +130,13 @@ export class ReadOnlyFileSystem implements FileSystem {
         return owned.open(ino, { access, ...(special === undefined ? {} : { special }), ...(signal === undefined ? {} : { signal }) });
       },
     };
+    const inspection = fuseAtomicInspections.get(owned);
+    if (inspection) fuseAtomicInspections.set(view, {
+      getattr(ino) { if (closed) throw new FsError("EBADF"); return {...inspection.getattr(ino),treeRemoval:false,treeCleanup:false,anonymousFiles:false,atomicPublication:false,trustedMutations:false,preserveIdentityPublication:false}; },
+      lookup(parent, name) { if (closed) throw new FsError("EBADF"); return inspection.lookup(parent, name); },
+      matches(parent, name, ino) { if (closed) throw new FsError("EBADF"); return inspection.matches(parent, name, ino); },
+    });
+    return this.#fuse = view;
   }
 
   get capabilities(): FileSystemCapabilities {

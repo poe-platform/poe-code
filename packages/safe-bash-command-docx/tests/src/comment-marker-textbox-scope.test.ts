@@ -34,7 +34,7 @@ it(`${route} ${operation} refuses annotationRef in separate comment text-box sto
     } else if (route === "sdk-model-batch") await expect(api.executeDocumentBatch(input, { version: 1, operations: [{ operation: op, arguments: args }] }, { output: "-" }, context)).rejects.toMatchObject({ code: rejection });
     else {
       const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/out", new TextEncoder().encode("Original destination"));
-      const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+      const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
       try {
         const result = await shell.exec(route === "cli-model-batch" ? `docx batch /input --ops-json '${JSON.stringify({ version: 1, operations: [{ operation: op, arguments: args }] })}' --output /out --force --json` : operation === "assign" ? "docx paragraphs set /input --scope text-boxes --paragraph 1 --text NEW --output /out --force --json" : "docx text replace /input --scope text-boxes --paragraph 1 --find '🌊s' --with '日本' --all --output /out --force --json");
         expect(result.exitCode, result.stdout + result.stderr).toBe(1); expect(JSON.parse(result.stdout)).toMatchObject({ affected: 0, errors: [{ code: rejection }] });
@@ -58,7 +58,7 @@ it(`${route} ${operation} refuses annotationRef in separate comment text-box sto
   } else if (route === "sdk-model-batch") await expect(api.executeDocumentBatch(input, { version: 1, operations }, { output: "-" }, context)).rejects.toMatchObject({ code });
   else {
     const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/out", new TextEncoder().encode("Original destination"));
-    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     try {
       const result = await shell.exec(route === "cli-model-batch" ? `docx batch /input --ops-json '${JSON.stringify({ version: 1, operations })}' --output /out --force --json` : operation === "assign" ? `docx paragraphs set /input --select '${select}' --text NEW --output /out --force --json` : `docx text replace /input --select '${select}' --find '🌊s' --with '日本' --all --output /out --force --json`);
       expect(result.exitCode, result.stdout + result.stderr).toBe(1); expect(JSON.parse(result.stdout)).toMatchObject({ affected: 0, errors: [{ code }] });

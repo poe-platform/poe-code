@@ -1,5 +1,5 @@
+import {anonymousFileSystem} from '../../testing/fuse.js';
 import { expect, it } from "vitest";
-import type { FileSystem } from "@poe-code/safe-fs/contracts";
 import { createMemoryFileSystem } from "@poe-code/safe-fs";
 import { cosNumber, dictGet } from "../ast.js";
 import { PdfMutableObjectStore } from "./mutable-object-store.js";
@@ -13,7 +13,7 @@ async function collect(chunks: AsyncIterable<Uint8Array> | Iterable<Uint8Array>)
 
 it("stores serialized dictionaries and stream bytes as independently readable snapshots", async () => {
   const fs = createMemoryFileSystem(); await fs.mkdir("/scratch");
-  const store = new PdfMutableObjectStore({ fs, directory: "/scratch" });
+  const store = new PdfMutableObjectStore({ fs: fs.fuse!, directory: "/scratch" });
   try {
     const value = { objectNumber: 7, generationNumber: 2, body: { length: dictionary.length, chunks: [dictionary] }, stream: { length: 3, chunks: [Uint8Array.of(1, 2, 3)] } };
     await store.setSerializedValue(value);
@@ -33,7 +33,7 @@ it("stores serialized dictionaries and stream bytes as independently readable sn
 
 it("streams wide dictionary syntax without parsing and retains reused producer buffers", async () => {
   const fs = createMemoryFileSystem(); await fs.mkdir("/scratch");
-  const store = new PdfMutableObjectStore({ fs, directory: "/scratch" }, { maxNodes: 1 });
+  const store = new PdfMutableObjectStore({ fs: fs.fuse!, directory: "/scratch" }, { maxNodes: 1 });
   const prefix = encoder.encode("<< /Length 70000 /Values [ "), item = encoder.encode("1 "), suffix = encoder.encode("] >>");
   let returned = false;
   try {
@@ -51,7 +51,7 @@ it("streams wide dictionary syntax without parsing and retains reused producer b
 });
 
 it("checks both declared lengths before consuming either input", async () => {
-  const fs = createMemoryFileSystem(); const store = new PdfMutableObjectStore({ fs, directory: "/" }, { maxStagingBytes: 100 });
+  const fs = createMemoryFileSystem(); const store = new PdfMutableObjectStore({ fs: fs.fuse!, directory: "/" }, { maxStagingBytes: 100 });
   let reads = 0;
   const chunks = { *[Symbol.iterator]() { reads++; yield dictionary; } };
   try {
@@ -64,7 +64,7 @@ it("checks both declared lengths before consuming either input", async () => {
 });
 
 it("leaves failed dictionary and stream replacements uncommitted and closes producers", async () => {
-  const fs = createMemoryFileSystem(); const store = new PdfMutableObjectStore({ fs, directory: "/" });
+  const fs = createMemoryFileSystem(); const store = new PdfMutableObjectStore({ fs: fs.fuse!, directory: "/" });
   try {
     await store.set({ objectNumber: 1, generationNumber: 3, value: cosNumber(7) });
     for (const length of [2, 4]) {
@@ -82,7 +82,7 @@ it("leaves failed dictionary and stream replacements uncommitted and closes prod
 
 it("preserves empty streams and yields to cancellation during stream ingestion", async () => {
   const fs = createMemoryFileSystem(), controller = new AbortController(), reason = new Error("cancel serialized stream");
-  const store = new PdfMutableObjectStore({ fs, directory: "/" }, { signal: controller.signal });
+  const store = new PdfMutableObjectStore({ fs: fs.fuse!, directory: "/" }, { signal: controller.signal });
   try {
     const empty = encoder.encode("<< /Length 0 >>");
     await store.setSerializedValue({ objectNumber: 1, generationNumber: 0, body: { length: empty.length, chunks: [empty] }, stream: { length: 0, chunks: [], decoded: true } });
@@ -104,31 +104,19 @@ it.each([128 * 1024, 2 * 1024 * 1024])("backs %i stream bytes with bounded write
   // this oracle cannot hide the generated stream in a memory filesystem.
   const pages = new Map<number, Uint8Array>();
   let opened = 0, closed = 0, outstanding = 0, peak = 0, writes = 0, reads = 0;
-  const fs = {
-    stat: async () => ({ type: "directory", size: 0 }),
-    removeFileConditional: async () => {},
-    async open() {
-      opened++;
-      return {
-        capabilities: { positionedRead: true, positionedWrite: true }, stat: async () => ({ type: "file", size: 0 }),
-        async write(bytes: Uint8Array, position: number) {
-          expect(outstanding).toBe(0); outstanding += bytes.length; peak = Math.max(peak, outstanding);
-          expect(bytes.buffer.byteLength).toBeLessThanOrEqual(16384); expect(position % 16384).toBe(0); expect(bytes.length).toBe(16384);
-          const before = bytes.slice(); await Promise.resolve(); expect(bytes.every((byte, i) => byte === before[i])).toBe(true);
-          if (bytes.some(byte => byte !== 0)) pages.set(position, bytes.slice()); else pages.delete(position);
-          expect(pages.size).toBeLessThanOrEqual(4);
-          outstanding -= bytes.length; writes++; return bytes.length;
-        },
-        async read(bytes: Uint8Array, position: number) {
-          expect(bytes.buffer.byteLength).toBeLessThanOrEqual(16384); expect(position % 16384).toBe(0);
-          bytes.fill(0); const page = pages.get(position); if (page) bytes.set(page); reads++; return bytes.length;
-        },
-        async close() { closed++; pages.clear(); }
-      };
+  const fs=anonymousFileSystem({
+    create(){opened++;return {size:0};},size:state=>state.size,
+    async write(state,position,bytes){
+      expect(outstanding).toBe(0);outstanding+=bytes.length;peak=Math.max(peak,outstanding);
+      expect(bytes.buffer.byteLength).toBeLessThanOrEqual(16384);expect(position%16384).toBe(0);expect(bytes.length).toBe(16384);
+      const before=bytes.slice();await Promise.resolve();expect(bytes.every((byte,i)=>byte===before[i])).toBe(true);
+      if(bytes.some(byte=>byte!==0))pages.set(position,bytes.slice());else pages.delete(position);
+      expect(pages.size).toBeLessThanOrEqual(4);outstanding-=bytes.length;writes++;state.size=Math.max(state.size,position+bytes.length);
     },
-    readFile() { throw new Error("whole read forbidden"); }, writeFile() { throw new Error("whole write forbidden"); }
-  } as unknown as FileSystem;
-  const store = new PdfMutableObjectStore({ fs, directory: "/" });
+    async read(_state,position,length){expect(length).toBeLessThanOrEqual(16384);expect(position%16384).toBe(0);const bytes=new Uint8Array(length),page=pages.get(position);if(page)bytes.set(page);reads++;return bytes;},
+    async release(){closed++;pages.clear();},
+  });
+  const store = new PdfMutableObjectStore({ fs: fs, directory: "/" });
   const dict = encoder.encode(`<< /Length ${length} >>`);
   try {
     await store.setSerializedValue({ objectNumber: 1, generationNumber: 0, body: { length: dict.length, chunks: [dict] }, stream: { length,
@@ -142,18 +130,13 @@ it.each([128 * 1024, 2 * 1024 * 1024])("backs %i stream bytes with bounded write
 
 it("keeps the previous identity after a backing write fails and closes the stream producer", async () => {
   const base = createMemoryFileSystem(), reason = new Error("write failed"); let fail = false, closed = 0, opened = 0;
-  const fs = new Proxy(base, { get(target, key) {
-    if (key === "open") return async (...args: Parameters<NonNullable<FileSystem["open"]>>) => {
-      const handle = await target.open!(...args); opened++;
-      return new Proxy(handle, { get(owner, field) {
-        if (field === "write") return async (...write: Parameters<typeof handle.write>) => { if (fail) throw reason; return owner.write(...write); };
-        if (field === "close") return async () => { closed++; await owner.close(); };
-        const value = Reflect.get(owner, field); return typeof value === "function" ? value.bind(owner) : value;
-      } });
-    };
-    const value = Reflect.get(target, key); return typeof value === "function" ? value.bind(target) : value;
-  } });
-  const store = new PdfMutableObjectStore({ fs, directory: "/" }); let producerClosed = false;
+  const fs=new Proxy(base.fuse!,{get(target,key){
+    if(key==='createAnonymous')return async(...args:Parameters<NonNullable<typeof target.createAnonymous>>)=>{const file=await target.createAnonymous!(...args);opened++;return file;};
+    if(key==='write')return async(...args:Parameters<NonNullable<typeof target.write>>)=>{if(fail)throw reason;return target.write!(...args);};
+    if(key==='release')return async(...args:Parameters<typeof target.release>)=>{await target.release(...args);closed++;};
+    const value=Reflect.get(target,key);return typeof value==='function'?value.bind(target):value;
+  }});
+  const store = new PdfMutableObjectStore({ fs: fs, directory: "/" }); let producerClosed = false;
   try {
     await store.set({ objectNumber: 1, generationNumber: 5, value: cosNumber(9) }); fail = true;
     await expect(store.setSerializedValue({ objectNumber: 1, generationNumber: 0, body: { length: dictionary.length, chunks: [dictionary] }, stream: { length: 1024 * 1024,
@@ -166,7 +149,7 @@ it("keeps the previous identity after a backing write fails and closes the strea
 });
 
 it("borrows raw streams without parsing wide dictionaries and retains deleted snapshots", async () => {
-  const fs = createMemoryFileSystem(), store = new PdfMutableObjectStore({fs,directory:"/"},{maxNodes:1});
+  const fs = createMemoryFileSystem(), store = new PdfMutableObjectStore({fs:fs.fuse!,directory:"/"},{maxNodes:1});
   const body=encoder.encode("<< /Length 3 /Values [1 2 3] >>");
   try {
     await store.setSerializedValue({objectNumber:1,generationNumber:0,body:{length:body.length,chunks:[body]},stream:{length:3,chunks:[Uint8Array.of(1,2,3)]}});

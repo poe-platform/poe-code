@@ -61,7 +61,7 @@ test("aggregate expr family limits reach argv-only execution", async () => {
 });
 
 test("expr actual VFS pipeline has no stdin requirement and preserves empty/zero statuses", async () => {
-  const fs = createMemoryFileSystem(), shell = new Shell({ fs }).use(agentCommands());
+  const fs = createMemoryFileSystem(), shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
   try {
     const result = await shell.exec("expr 20 + 22 > /answer; cat /answer");
     assert.equal(result.exitCode, 0); assert.equal(result.stdout, "42\n"); assert.equal(result.stderr, "");

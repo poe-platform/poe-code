@@ -13,7 +13,7 @@ test("portable shell runs default network factories and all WinZip AES strengths
   assert.equal(api.createCurlCommand().name, "curl");
   assert.equal(api.createWgetCommand().name, "wget");
   const fs = new api.MemoryFileSystem();
-  const shell = new api.Shell({ fs }).use(api.networkCommands()).use(api.archiveCommands({ zipHost: { entropy: length => crypto.getRandomValues(new Uint8Array(length)) } }));
+  const shell = new api.Shell({ fs: fs.fuse! }).use(api.networkCommands()).use(api.archiveCommands({ zipHost: { entropy: length => crypto.getRandomValues(new Uint8Array(length)) } }));
   context.after(() => shell.dispose());
   await fs.writeFile("/input.txt", new TextEncoder().encode("portable encrypted content\n"));
   for (const strength of [128, 192, 256]) {
@@ -40,7 +40,7 @@ test("portable network accepts default and explicit unlimited quotas without Buf
     const options = { authorize: () => true, ...(limits ? { limits } : {}) };
     assert.equal(api.createCurlCommand(options).name, "curl");
     assert.equal(api.createWgetCommand(options).name, "wget");
-    const shell = new api.Shell({ fs: new api.MemoryFileSystem() }).use(api.networkCommands(options));
+    const shell = new api.Shell({ fs: (new api.MemoryFileSystem()).fuse! }).use(api.networkCommands(options));
     context.after(() => shell.dispose());
     const query = await shell.exec("curl -G --data-urlencode 'message=héllo世界' https://example.test/");
     assert.equal(query.exitCode, 0, query.stderr);

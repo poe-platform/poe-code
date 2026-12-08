@@ -23,17 +23,19 @@ function retainedBytes(value: unknown): number {
 
 // Tagged containers preserve dates, bytes and undefined without reserved user keys.
 function pack(value: unknown): unknown {
+  if (typeof value === "bigint") return ["bigint", value.toString()];
   if (value instanceof Uint8Array) return ["bytes", [...value]];
   if (value instanceof Date) return ["date", value.getTime()];
   if (value === undefined) return ["undefined"];
   if (Array.isArray(value)) return ["array", value.map(pack)];
   if (value !== null && typeof value === "object") return ["object", Object.entries(value).map(([key, item]) => [key, pack(item)])];
-  if (typeof value === "function" || typeof value === "symbol" || typeof value === "bigint") fail("ZIP metadata must be serializable");
+  if (typeof value === "function" || typeof value === "symbol") fail("ZIP metadata must be serializable");
   return value;
 }
 function unpack(value: unknown): unknown {
   if (!Array.isArray(value)) return value;
   const [type, body] = value;
+  if (type === "bigint") return BigInt(body);
   if (type === "bytes") return Uint8Array.from(body);
   if (type === "date") return new Date(body);
   if (type === "undefined") return undefined;

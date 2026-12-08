@@ -12,11 +12,11 @@ it(`${mode}: magnify ${factor}x preserves channel ${channel}'s complete raster`,
     const files = new Map<string, Uint8Array>(), fs = new MemoryFileSystem();
     let stderr = "";
     const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args, fs, cwd: "/", env: {}, signal: new AbortController().signal,
+        command: "magick", args, fs:fs.fuse!, cwd: "/", env: {}, signal: new AbortController().signal,
         stdin: (async function* () {})(), stdout: { async write() {} },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
     }) : mode === "sync" ? runConvertCliSync(args, files)
-        : await runConvertCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+        : await runConvertCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
     expect(result.exitCode, stderr).toBe(0);
     const output = mode === "command" || mode === "retained" ? await fs.readFile("/out") : files.get("/out")!;
     // ImageMagick 7.1.2 Q16-HDRI repeats the fifth channel in both axes.

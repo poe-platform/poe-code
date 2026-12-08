@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { threadCpuUsage } from "node:process";
-import { FsError, type FileSystem, type WriteFileOptions } from "../../../src/contracts/index.js";
+import { FsError, type WriteFileOptions } from "../../../src/contracts/index.js";
+import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
 import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
 import { Shell, metadataCommands, standardCommands } from "../../../src/index.js";
 import { runMetadata } from "./helpers.js";
@@ -126,7 +127,7 @@ test("mktemp -t uses TMPDIR before -p and defaults to the virtual /tmp", async (
 
 test("mktemp -t creates a file through exported TMPDIR and command substitution", async () => {
   const fs = await fixture();
-  const shell = new Shell({ fs, cwd: "/work" }).use(standardCommands()).use(metadataCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(standardCommands()).use(metadataCommands());
   try {
     const result = await shell.exec('mkdir -m 755 owned; TMPDIR=owned; export TMPDIR; result=$(mktemp -t audit.XXXXXX); status=$?; if test "$status" -eq 0; then test -f "$result" && printf "FILE\\n"; fi; exit "$status"');
     assert.equal(result.exitCode, 0, result.stderr);

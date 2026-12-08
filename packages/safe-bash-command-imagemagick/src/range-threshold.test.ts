@@ -19,7 +19,7 @@ it.each([
     await filesystem.writeFile("/in.png", input);
     await filesystem.writeFile("/out.png", new TextEncoder().encode("KEEP"));
     const argumentValues = createCommandArguments(["in.png", "-range-threshold", threshold, "PNG32:out.png"]);
-    const result = await createMagickCommand().execute({ command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, signal: new AbortController().signal, fs: filesystem,
+    const result = await createMagickCommand().execute({ command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, signal: new AbortController().signal, fs: filesystem.fuse!,
         stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write() {} }, registerCleanup() {} } as unknown as CommandContext);
     expect(result.exitCode).toBe(0);
     const output = decodeImage(await filesystem.readFile("/out.png"));
@@ -44,7 +44,7 @@ for (const mode of ["buffered", "sync", "magick"] as const) {
             let result;
             if (mode === "magick") {
                 const argumentValues = createCommandArguments(args);
-                result = await createMagickCommand().execute({ command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, signal: new AbortController().signal, fs: filesystem,
+                result = await createMagickCommand().execute({ command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, signal: new AbortController().signal, fs: filesystem.fuse!,
                     stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write() {} }, registerCleanup() {} } as unknown as CommandContext);
             } else result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, files);
             expect(result.exitCode).toBe(0);
@@ -71,7 +71,7 @@ it.each([
     const input = encodeImage({ width: 1, height: 1, data: new Uint8Array([48, 120, 208, 64]), format: "png", space: "srgb", channels: 4, depth: "uchar", density: 72, hasAlpha: true }, { format: "png" }).data;
     const filesystem = new MemoryFileSystem();
     await filesystem.writeFile("/in.png", input);
-    const result = await runConvertCli(["/in.png", ...channels, "-range-threshold", "10%,30%,70%,90%", "-depth", "8", "/out.png"], { filesystem, cwd: "/" });
+    const result = await runConvertCli(["/in.png", ...channels, "-range-threshold", "10%,30%,70%,90%", "-depth", "8", "/out.png"], { filesystem:filesystem.fuse!, cwd: "/" });
     expect(result.exitCode).toBe(0);
     expect([...decodeImage(await filesystem.readFile("/out.png")).data]).toEqual(expected);
 });

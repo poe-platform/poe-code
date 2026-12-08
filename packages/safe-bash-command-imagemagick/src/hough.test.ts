@@ -12,12 +12,12 @@ for (const mode of ["command", "buffered", "retained", "sync"]) {
         const files = new Map<string, Uint8Array>(), filesystem = new MemoryFileSystem();
         let stdout = "", stderr = "";
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args, cwd: "/", env: {}, fs: filesystem,
+            command: "magick", args, cwd: "/", env: {}, fs: filesystem.fuse!,
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
         }) : mode === "sync" ? runConvertCliSync(args, files)
-            : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+            : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect({ stdout, stderr, ...result }).toMatchObject({ exitCode: 0, stdout: "7|Previous;0|Undefined;", stderr: "" });
     });
 }
@@ -34,7 +34,7 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
         const files = new Map([["input.png", input]]), filesystem = new MemoryFileSystem();
         await filesystem.writeFile("/input.png", input);
         const args = ["input.png", "-background", "black", "-stroke", "white", ...(includeAccumulator ? ["-define", "hough-lines:accumulator=true"] : []), "-hough-lines", "5x5+16", "out.png"];
-        const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+        const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result).toMatchObject({ exitCode: 0 });
         const read = async (name: string) => decodeImage(mode === "retained" ? await filesystem.readFile(`/${name}`) : files.get(name)!);
         const lines = await read(includeAccumulator ? "out-0.png" : "out.png");
@@ -66,7 +66,7 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
         const filesystem = new MemoryFileSystem();
         await filesystem.writeFile("/input.png", input);
         const args = ["input.png", "-background", "black", "-stroke", "white", "-define", "hough-lines:accumulator=true", "-hough-lines", "5x5+16", "out.png"];
-        const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+        const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result).toMatchObject({ exitCode: 0 });
         const read = async (name: string) => decodeImage(mode === "retained" ? await filesystem.readFile(`/${name}`) : files.get(name)!);
         expect([...(await read("out-0.png")).data]).toEqual([...Buffer.from(fixture.gray, "base64")].flatMap(gray => [gray, gray, gray, 255]));
@@ -75,7 +75,7 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
     it(`honors accumulator reset and processes image sequences via ${mode}`, async () => {
         const files = new Map<string, Uint8Array>(), filesystem = new MemoryFileSystem();
         const args = ["-size", "32x24", "xc:white", "xc:black", "-background", "black", "-define", "hough-lines:accumulator=true", "+define", "hough-lines:accumulator", "-hough-lines", "5x5+100", "out.png"];
-        const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+        const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result).toMatchObject({ exitCode: 0 });
         for (const name of ["out-0.png", "out-1.png"]) {
             const output = decodeImage(mode === "retained" ? await filesystem.readFile(`/${name}`) : files.get(name)!);

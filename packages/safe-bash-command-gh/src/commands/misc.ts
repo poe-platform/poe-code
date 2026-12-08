@@ -1,3 +1,4 @@
+import { readFuseFile, mkdirFusePath, removeFusePath } from "safe-bash-contracts/filesystem";
 import { isFsError, resolvePath } from "@poe-code/safe-fs/core";
 import { type CommandContext, type CommandDefinition, type CommandHandler } from "safe-bash-contracts";
 import {
@@ -78,7 +79,7 @@ export async function handleGistCommand(
     } else {
       for (const fileArg of parsed.positionals) {
         const resolved = resolvePath(context.cwd, fileArg);
-        const content = decodeUtf8(await context.fs.readFile(resolved, { signal: context.signal }));
+        const content = decodeUtf8(await readFuseFile(context.fs, resolved, { signal: context.signal }));
         const fn = resolved.split("/").pop() ?? fileArg;
         files[fn] = { filename: fn, content, size: content.length };
       }
@@ -181,7 +182,7 @@ export async function handleGistCommand(
     const addFile = getStringFlag(parsed, "add");
     if (addFile) {
       const resolved = resolvePath(context.cwd, addFile);
-      const content = decodeUtf8(await context.fs.readFile(resolved, { signal: context.signal }));
+      const content = decodeUtf8(await readFuseFile(context.fs, resolved, { signal: context.signal }));
       const fn = getStringFlag(parsed, "filename") ?? resolved.split("/").pop() ?? addFile;
       gist.files[fn] = { filename: fn, content, size: content.length };
     }
@@ -205,7 +206,7 @@ export async function handleGistCommand(
     const fileMap = Object.fromEntries(
       Object.values(gist.files).map((f) => [f.filename, f.content])
     );
-    await context.fs.mkdir(targetDir, { recursive: true, signal: context.signal });
+    await mkdirFusePath(context.fs, targetDir, { recursive: true, signal: context.signal });
     await runGitInVfs(context, ["init", "-b", "main"], { cwd: targetDir, git });
     await writeWorktreeFiles(context.fs, targetDir, fileMap, context.signal, false);
     await runGitInVfs(context, ["add", "."], { cwd: targetDir, git });
@@ -608,7 +609,7 @@ export async function handleSecretCommand(
     const envFile = getStringFlag(parsed, "env-file");
     if (envFile) {
       const text = decodeUtf8(
-        await context.fs.readFile(resolvePath(context.cwd, envFile), { signal: context.signal })
+        await readFuseFile(context.fs, resolvePath(context.cwd, envFile), { signal: context.signal })
       );
       for (const line of text.split(/\r?\n/u)) {
         const trimmed = line.trim();
@@ -854,7 +855,7 @@ export async function handleSshKeyCommand(
     let keyContent: string;
     if (keyFile && keyFile !== "-") {
       keyContent = decodeUtf8(
-        await context.fs.readFile(resolvePath(context.cwd, keyFile), { signal: context.signal })
+        await readFuseFile(context.fs, resolvePath(context.cwd, keyFile), { signal: context.signal })
       ).trim();
     } else {
       keyContent = (await readStdinText()).trim();
@@ -928,7 +929,7 @@ export async function handleGpgKeyCommand(
     const rawKey =
       keyFile && keyFile !== "-"
         ? decodeUtf8(
-            await context.fs.readFile(resolvePath(context.cwd, keyFile), { signal: context.signal })
+            await readFuseFile(context.fs, resolvePath(context.cwd, keyFile), { signal: context.signal })
           ).trim()
         : (await readStdinText()).trim() || "-----BEGIN PGP PUBLIC KEY BLOCK-----\nFAKE\n-----END PGP PUBLIC KEY BLOCK-----";
     const digest = await openssl.sha256(rawKey);
@@ -982,7 +983,7 @@ export async function handleAttestationCommand(
       await writeErr("artifact path required for attestation verify\n");
       return 1;
     }
-    const bytes = await context.fs.readFile(resolvePath(context.cwd, fileArg), {
+    const bytes = await readFuseFile(context.fs, resolvePath(context.cwd, fileArg), {
       signal: context.signal,
     });
     let bundleData: unknown = {
@@ -993,7 +994,7 @@ export async function handleAttestationCommand(
       try {
         bundleData = JSON.parse(
           decodeUtf8(
-            await context.fs.readFile(resolvePath(context.cwd, bundleFile), { signal: context.signal })
+            await readFuseFile(context.fs, resolvePath(context.cwd, bundleFile), { signal: context.signal })
           )
         );
       } catch {
@@ -1078,7 +1079,7 @@ LEARN MORE
     const dir = context.env.XDG_CACHE_HOME || (context.env.HOME || "/home/user") + "/.cache";
     const cache = dir.replace(/\/+$/u, "") + "/gh";
     try {
-      await context.fs.rm(resolvePath(context.cwd, cache), { recursive: true, force: true, signal: context.signal });
+      await removeFusePath(context.fs, resolvePath(context.cwd, cache), { recursive: true, force: true, signal: context.signal });
     } catch (error) {
       if (!isFsError(error)) throw error;
       const reason = error.code === "ENOTDIR" ? "not a directory" : error.code === "EACCES" ? "permission denied" : error.code === "EROFS" ? "read-only file system" : undefined;

@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -12,16 +13,13 @@ for (const count of [1, 2, 3]) {
     const expected = `WEBVTT\n\n00:01.000 --> 00:02.000\nA${"\n".repeat(count)}B\n`;
     let stdout = "";
     let stderr = "";
-    const result = await createFfmpegCommand().execute({
+    const result = await executeWithVolume(createFfmpegCommand(), {
       args, cwd: "/", env: {}, signal: new AbortController().signal,
-      fs: {
-        async readFile(path: string) { return volume.readFileSync(path); },
-        async stat(path: string) { return volume.statSync(path); }
-      },
+
       stdin: (async function* () {})(),
       stdout: { async write(data: Uint8Array) { stdout += new TextDecoder().decode(data); } },
       stderr: { async write(data: Uint8Array) { stderr += new TextDecoder().decode(data); } }
-    } as never);
+    } as never, volume);
     assert.equal(result.exitCode, 0, stderr);
     assert.equal(stderr, "");
     assert.equal(stdout, expected);

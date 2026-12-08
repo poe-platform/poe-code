@@ -16,14 +16,14 @@ function fixture() {
   const caller = new AbortController();
   const context: { -readonly [Key in keyof CommandContext]: CommandContext[Key] } = {
     command: 'iconv', args: ['-f', 'unsupported'], cwd: '/', env: { LC_ALL: 'C' },
-    fs: new MemoryFileSystem(), signal: caller.signal,
+    fs: new MemoryFileSystem().fuse!, signal: caller.signal,
     stdin: { async *[Symbol.asyncIterator]() {} },
     stdout: { async write() {} }, stderr: { async write() {} },
   };
   return { context, caller, run: async () => createIconvCommand().execute(context) };
 }
 
-for (const route of ['stdin', 'fallback'] as const) {
+for (const route of ['stdin', 'file'] as const) {
   for (const shape of ['short-length', 'long-length', 'throw-length', 'view-getters', 'iterator'] as const) {
     test(`${route} intrinsic input preserves extent without ${shape} hooks`, async () => {
       class Input extends Uint8Array {}
@@ -35,9 +35,10 @@ for (const route of ['stdin', 'fallback'] as const) {
       if (shape === 'iterator') Object.defineProperty(value, Symbol.iterator, { get() { hooks++; throw new Error('iterator'); } });
       const fs = new MemoryFileSystem();
       await fs.writeFile('/input', Uint8Array.of(1));
-      Object.defineProperties(fs, { capabilitiesFor: { value: () => ({ streamingRead: false }) }, readFile: { value: async () => value } });
-      const result = await run(['-f', 'latin1', '-t', 'latin1', ...(route === 'fallback' ? ['/input'] : [])], new Uint8Array(), {}, {
-        fs, stdin: { async *[Symbol.asyncIterator]() { yield value; } },
+      let supplied = false;
+      fs.fuse!.read = async () => supplied ? new Uint8Array() : (supplied = true, value);
+      const result = await run(['-f', 'latin1', '-t', 'latin1', ...(route === 'file' ? ['/input'] : [])], new Uint8Array(), {}, {
+        fs: fs.fuse!, stdin: { async *[Symbol.asyncIterator]() { yield value; } },
       });
       assert.equal(result.exitCode, 0);
       assert.equal(result.stdoutHex, '0041ff');
@@ -52,9 +53,10 @@ for (const route of ['stdin', 'fallback'] as const) {
     Object.defineProperty(value, 'length', { get() { hooks++; return 0; } });
     const fs = new MemoryFileSystem();
     await fs.writeFile('/input', Uint8Array.of(1));
-    Object.defineProperties(fs, { capabilitiesFor: { value: () => ({ streamingRead: false }) }, readFile: { value: async () => value } });
-    const result = await run(['-f', 'latin1', '-t', 'latin1', ...(route === 'fallback' ? ['/input'] : [])], new Uint8Array(), { limits: { maxInputBytes: 4 } }, {
-      fs, stdin: { async *[Symbol.asyncIterator]() { try { yield value; } finally { returned++; } } },
+    let supplied = false;
+    fs.fuse!.read = async () => supplied ? new Uint8Array() : (supplied = true, value);
+    const result = await run(['-f', 'latin1', '-t', 'latin1', ...(route === 'file' ? ['/input'] : [])], new Uint8Array(), { limits: { maxInputBytes: 4 } }, {
+      fs: fs.fuse!, stdin: { async *[Symbol.asyncIterator]() { try { yield value; } finally { returned++; } } },
     });
     assert.equal(result.exitCode, 1);
     assert.equal(result.stdoutHex, '');

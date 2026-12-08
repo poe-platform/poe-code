@@ -40,12 +40,12 @@ for (const mode of ["sync", "map", "filesystem", "fallback", "command"] as const
       else if (mode === "map") result = await runMagickCli(args, files);
       else if (mode !== "command") {
         if (mode === "fallback") Object.defineProperty(fs, "removeFileConditional", { value: undefined });
-        result = await runMagickCli(args, { filesystem: fs, cwd: "/images" });
+        result = await runMagickCli(args, { filesystem: fs.fuse!, cwd: "/images" });
       } else {
         let stdout = "", stderr = "";
         const argumentValues = createCommandArguments(args);
         const status = await createMagickCommand().execute({
-          command: "magick", args: argumentValues.args, argumentValues, fs, cwd: "/images", env: {},
+          command: "magick", args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/images", env: {},
           signal: new AbortController().signal, stdin: (async function* () {})(),
           stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
           stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
@@ -72,7 +72,7 @@ for (const mode of ["sync", "map", "filesystem", "fallback"] as const) {
     if (mode === "fallback") Object.defineProperty(filesystem, "removeFileConditional", { value: undefined });
     const args = ["(", "[ab].ppm", ")", "-set", "comment", "*.ppm", "-format", "%c:%w;", "info:report*.txt"];
     const result = mode === "sync" ? runMagickCliSync(args, files)
-      : await runMagickCli(args, mode === "map" ? files : { filesystem, cwd: "/" });
+      : await runMagickCli(args, mode === "map" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
     expect(result).toMatchObject({ exitCode: 0, stdout: "", stderr: "" });
     const read = async (path: string) => mode === "map" || mode === "sync" ? files.get(path)! : filesystem.readFile(`/${path}`);
     expect(new TextDecoder().decode(await read("report*.txt"))).toBe("*.ppm:1;*.ppm:2;");

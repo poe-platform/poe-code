@@ -3,7 +3,8 @@ import test from "node:test";
 import { Volume } from "memfs";
 import { createPptxCommandEngine, createPresentation, mutateSlides, readPresentationText, readSelectionIndex, readShapes } from "safe-bash-pptx-engine";
 import { storedArchive } from "../../../../safe-bash-presentation-engine/tests/fixtures/archive.js";
-import { FsError, toByteSource, type FileSystem, type PluginHost } from "../../../src/contracts/index.js";
+import { FsError, toByteSource, type PluginHost } from "../../../src/contracts/index.js";
+import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
 import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
 import { Shell } from "../../../src/shell/index.js";
 import { createPptxCommands, pptxCommands } from "../../../src/commands/pptx/index.js";
@@ -75,7 +76,7 @@ function fixture(register = true) {
     options?.signal?.throwIfAborted();
     yield new Uint8Array(volume.readFileSync(path) as Buffer);
   };
-  const shell = new Shell({ fs, cwd: "/work" });
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" });
   if (register) shell.use(pptxCommands({ engine: createPptxCommandEngine({ context, maxOutputBytes: 65536, maxArgumentBytes: 8192 }) }));
   return { shell, volume, fs };
 }
@@ -156,7 +157,7 @@ test("pptx XML commands read original bytes and validate before virtual file pub
     await fs.mkdir("/work");
     await fs.writeFile("/work/deck.pptx", original);
     await fs.writeFile("/work/change.xml", new TextEncoder().encode(scenario === "invalid" ? "<broken>" : changedXml));
-    const shell = new Shell({ fs, cwd: "/work" }).use(pptxCommands({ engine: createPptxCommandEngine({ context, maxOutputBytes: 65536, maxArgumentBytes: 8192 }) }));
+    const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(pptxCommands({ engine: createPptxCommandEngine({ context, maxOutputBytes: 65536, maxArgumentBytes: 8192 }) }));
     if (["invalid", "unsupported", "exists", "force"].includes(scenario)) await fs.writeFile("/work/out.pptx", new TextEncoder().encode("keep"));
     if (scenario === "unsupported") fs.capabilitiesFor = async () => ({ ...fs.capabilities, atomicFileMutation: false, atomicFileStaging: false });
     if (["dry-readonly", "readonly"].includes(scenario)) fs.capabilitiesFor = async () => ({ ...fs.capabilities, readOnly: true });

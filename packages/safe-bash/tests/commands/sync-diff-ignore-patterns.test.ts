@@ -16,7 +16,7 @@ for (const [description, pattern, left, right, changed] of [
     const fs = new MemoryFileSystem();
     await fs.writeFile("/a", new TextEncoder().encode(left));
     await fs.writeFile("/b", new TextEncoder().encode(right));
-    const shell = new Shell({ fs }).use(standardCommands()).use(diffPatchCommands());
+    const shell = new Shell({ fs: fs.fuse! }).use(standardCommands()).use(diffPatchCommands());
     const result = await shell.exec("result=$(diff -I '" + pattern + "' /a /b); code=$?; printf '%s:%s' \"$code\" \"$result\"");
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(result.stderr, "");

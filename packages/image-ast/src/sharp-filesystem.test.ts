@@ -6,7 +6,7 @@ it("clones pending file inputs and reads operation paths through the same filesy
   const filesystem = new MemoryFileSystem();
   const png = await sharp({ create: { width: 1, height: 1, channels: 4, background: "red" } }).png().toBuffer();
   await filesystem.writeFile("/input.png", png);
-  const original = sharp("/input.png", { filesystem });
+  const original = sharp("/input.png", { filesystem: filesystem.fuse! });
   const clone = original.clone().resize(2, 2).png();
   expect((await clone.toBuffer({ resolveWithObject: true })).info.width).toBe(2);
   expect((await original.metadata()).width).toBe(1);
@@ -20,7 +20,7 @@ it("streams a PNG file conversion through retained reads, caller backing and ato
   const bytes = await sharp({create:{width:2053,height:129,channels:4,background:"red"}}).png().toBuffer();
   await filesystem.writeFile("/input.png",bytes);
   const originalRead = filesystem.readFile.bind(filesystem);
-  const injected = new Proxy(filesystem,{get(target,key) {
+  const injected = new Proxy(filesystem.fuse!,{get(target,key) {
     if(key==="readFile" || key==="writeFile") return async () => {throw new Error("whole-file image I/O");};
     const value=Reflect.get(target,key,target);
     return typeof value==="function" ? value.bind(target) : value;
@@ -37,7 +37,7 @@ it("applies spatial PNG operations through caller backing without whole-file rea
   const pixels=Uint8Array.from({length:1031*257*4},(_,i)=>(i*13+Math.floor(i/1031))%256);
   const bytes=await sharp(pixels,{raw:{width:1031,height:257,channels:4}}).png().toBuffer();
   await fs.writeFile("/input.png",bytes);
-  const injected=new Proxy(fs,{get(target,key){
+  const injected=new Proxy(fs.fuse!,{get(target,key){
     if(key==="readFile" || key==="writeFile") return async()=>{throw new Error("whole-file image I/O");};
     const value=Reflect.get(target,key,target);
     return typeof value==="function"?value.bind(target):value;

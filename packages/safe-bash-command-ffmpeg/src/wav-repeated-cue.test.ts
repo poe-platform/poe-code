@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { encodeWav } from "@poe-code/audio-ast";
@@ -56,19 +57,15 @@ for (const repeatedId of [false, true]) for (const separateChunks of [false, tru
     it(`exports one chapter per WAV cue ID with ${probe ? "ffprobe" : "ffmpeg"} (repeat=${repeatedId}, separate chunks=${separateChunks})`, async () => {
       const bytes = cueWav(repeatedId, separateChunks), volume = Volume.fromJSON({ "/in.wav": bytes });
       let stdout = "", stderr = "";
-      const result = await (probe ? createFfprobeCommand() : createFfmpegCommand()).execute({
+      const result = await executeWithVolume((probe ? createFfprobeCommand() : createFfmpegCommand()), {
         args: probe ? ["-v", "error", "-show_chapters", "-of", "json", "/in.wav"]
           : ["-y", "-v", "error", "-i", "/in.wav", "-fflags", "+bitexact", "-f", "ffmetadata", "/out.meta"],
         cwd: "/", env: {}, signal: new AbortController().signal,
-        fs: {
-          async readFile(path: string) { return volume.readFileSync(path); },
-          async writeFile(path: string, data: Uint8Array) { volume.writeFileSync(path, data); },
-          async stat(path: string) { return volume.statSync(path); }
-        },
+
         stdin: (async function* () {})(),
         stdout: { async write(data: Uint8Array) { stdout += new TextDecoder().decode(data); } },
         stderr: { async write(data: Uint8Array) { stderr += new TextDecoder().decode(data); } }
-      } as never);
+      } as never, volume);
       assert.equal(result.exitCode, 0, stderr);
       if (probe) assert.deepEqual(JSON.parse(stdout).chapters, chapters);
       else assert.deepEqual(parseFfmetadata(volume.readFileSync("/out.meta") as Buffer).chapters?.map(chapter =>

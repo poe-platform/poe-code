@@ -25,7 +25,7 @@ cases.push(["index changes after preflight", 'arr=(a b c); j=0; for i in 1 2; do
 
 for (const [name, source, stdout] of cases) {
   test(name, async () => {
-    const shell = new Shell({ fs: new MemoryFileSystem(), commands: new CommandRegistry(createStandardCommands()) });
+    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands: new CommandRegistry(createStandardCommands()) });
     try {
       const result = await shell.exec(source);
       assert.equal(result.stdout, stdout);

@@ -28,7 +28,7 @@ it(`${route} ${operation} reserves ${owner}/${carrier} revision identities with 
     else await replaceDocumentText(input, {find: "Coast", with: "Bay", first: true, trackChanges: true, ...metadata, output: "-"}, context);
   } else {
     const fs = new MemoryFileSystem(); await fs.writeFile("/input", input);
-    const shell = new Shell({fs}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: textContext.limits})}));
+    const shell = new Shell({fs: fs.fuse!}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: textContext.limits})}));
     const result = await shell.exec(`docx ${operation === "insert" ? "revisions add /input --kind insert --text Bay --paragraph 1" : "text replace /input --find Coast --with Bay --first --track-changes"} --author Current --timestamp 2026-01-02T03:04:06Z --output - > /output`);
     expect(result.exitCode, result.stderr).toBe(0); memory.writeFileSync("/output", await fs.readFile("/output")); expect(await fs.readFile("/input")).toEqual(input);
   }

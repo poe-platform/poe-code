@@ -13,7 +13,7 @@ it.each([
 ])("reads HTML head metadata through the public command: %s", async (head, meta) => {
   let output = "", stderr = "";
   const result = await createPandocCommand().execute({
-    command: "pandoc", cwd: "/", env: {}, fs: new MemoryFileSystem(), args: ["-f", "html", "-t", "json"],
+    command: "pandoc", cwd: "/", env: {}, fs: new MemoryFileSystem().fuse!, args: ["-f", "html", "-t", "json"],
     stdin: (async function* () {yield new TextEncoder().encode(`<html><head>${head}</head><body><p>Text.</p></body></html>`);})(),
     signal: new AbortController().signal,
     stdout: {async write(bytes) {output += new TextDecoder().decode(bytes);}},

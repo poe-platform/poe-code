@@ -17,7 +17,7 @@ async function fixture() {
 async function run(fs: Awaited<ReturnType<typeof fixture>>, args: string[]) {
   let stderr = "";
   const result = await createCpCommand().execute({
-    command: "cp", args, fs, cwd: "/work", env: {}, signal: new AbortController().signal,
+    command: "cp", args, fs: fs.fuse!, cwd: "/work", env: {}, signal: new AbortController().signal,
     stdin: toByteSource(""), stdout: { async write() {} },
     stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } },
   });

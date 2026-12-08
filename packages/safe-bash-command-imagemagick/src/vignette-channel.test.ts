@@ -46,7 +46,7 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
     ] as const)(`respects vignette channels and resets them (${mode}, %i bit, %s)`, async (depth, background, hashes) => {
         const files = new Map<string, Uint8Array>(), filesystem = new MemoryFileSystem();
         const run = (args: string[]) => mode === "sync" ? runMagickCliSync(args, files)
-            : runMagickCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+            : runMagickCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         const read = async (path: string) => decodeImage(mode === "retained" ? await filesystem.readFile(path) : files.get(path)!);
         const data = Uint8Array.from({ length: 20 * 16 * 4 }, (_, i) => [48, 96, 160, 128][i % 4]!);
         const input = encodeImage({ width: 20, height: 16, data, format: "png", space: "srgb", channels: 4,

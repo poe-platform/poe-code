@@ -14,7 +14,7 @@ it("prints all six ODS color scales with byte/file parity", async () => {
     const files = new Map([["/input.ods", input]]), filesystem = new MemoryFileSystem();
     await filesystem.writeFile("/input.ods", input);
     const args = ["--headless", "--convert-to", "pdf", "/input.ods"];
-    const result = route === "bytes" ? await runSofficeCli(args, files) : await runSofficeFileCli(args, { filesystem, stdout: { async write() {} }, stderr: { async write() {} } });
+    const result = route === "bytes" ? await runSofficeCli(args, files) : await runSofficeFileCli(args, { filesystem:filesystem.fuse!, stdout: { async write() {} }, stderr: { async write() {} } });
     assert.equal(result.exitCode, 0);
     const output = route === "bytes" ? files.get("/input.pdf")! : await filesystem.readFile("/input.pdf");
     if (reference) assert.deepEqual(output, reference);

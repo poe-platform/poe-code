@@ -13,7 +13,7 @@ for (const factory of ["command", "commands", "plugin"] as const) {
     const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII=", "base64");
     await fs.writeFile("/image.png", png);
     const errors: unknown[] = [];
-    const shell = new Shell({ fs, onInternalError: error => { errors.push(error); } });
+    const shell = new Shell({ fs: fs.fuse!, onInternalError: error => { errors.push(error); } });
     context.after(() => shell.dispose());
     const limits = { maxInputBytes: 1024 };
     if (factory === "plugin") shell.use(core.exiftoolCommands({ limits }));
@@ -48,7 +48,7 @@ for (const plugin of [false, true]) {
     const core = await import("../../src/core.js");
     const direct = await import("../../src/commands/ffprobe/index.js");
     const fs = createMemoryFileSystem();
-    const shell = new Shell({ fs });
+    const shell = new Shell({ fs: fs.fuse! });
     context.after(() => shell.dispose());
     const options = { asts: [], limits: { maxInputBytes: 1 } };
     const commands = core.createFfprobeCommands(options);
@@ -75,7 +75,7 @@ for (const plugin of [false, true]) {
 
 test("public ffprobe plugin preserves replacement policy", async context => {
   const core = await import("../../src/core.js");
-  const shell = new Shell({ fs: createMemoryFileSystem() });
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! });
   context.after(() => shell.dispose());
   const existing = { name: "ffprobe", execute: async () => ({ exitCode: 37 }) };
   shell.register(existing);
@@ -83,7 +83,7 @@ test("public ffprobe plugin preserves replacement policy", async context => {
   const result = await shell.exec("ffprobe -version");
   assert.equal(result.exitCode, 0, result.stderr);
   assert.ok(result.stdout.includes("registered ASTs: none"));
-  const duplicate = new Shell({ fs: createMemoryFileSystem() });
+  const duplicate = new Shell({ fs: (createMemoryFileSystem()).fuse! });
   context.after(() => duplicate.dispose());
   duplicate.register(existing);
   duplicate.use(core.ffprobeCommands());
@@ -102,7 +102,7 @@ test("public audio composition retains its inventory, validation and configured 
     assert.throws(() => create({ ffprobe: { limits: { maxInputBytes: 0 } } }), RangeError);
     assert.throws(() => create({ sox: { limits: { maxInputBytes: 0 } } }), RangeError);
   }
-  const shell = new Shell({ fs: createMemoryFileSystem() });
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! });
   context.after(() => shell.dispose());
   const plugin = core.audioCommands(options);
   assert.equal(plugin.name, direct.audioCommands(options).name);
@@ -191,7 +191,7 @@ test("explicit command and family selection; full profile retains the optional i
 });
 
 test("full profile composes with agent commands and preserves fallback precedence", async () => {
-  const shell = new Shell({ fs: createMemoryFileSystem() }).use(agentCommands());
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(agentCommands());
   await shell.exec("true");
   shell.register(createCsvcutCommand(), { replace: true });
   const csvcut = shell.commands.get("csvcut");
@@ -267,7 +267,7 @@ test("static discovery metadata stays compatible with the maintained command fac
 
 test("default ssconvert keeps its existing CSV and XLSX formats", async () => {
   const fs = createMemoryFileSystem();
-  const shell = new Shell({ fs }).use(agentCommands());
+  const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
   try {
     const result = await shell.exec(
       "printf 'Name,Value\\nAda,2\\n' > /input.csv; ssconvert /input.csv /output.xlsx; ssconvert /output.xlsx /roundtrip.csv; cat /roundtrip.csv"
@@ -281,7 +281,7 @@ test("default ssconvert keeps its existing CSV and XLSX formats", async () => {
 });
 
 test("explicit ssconvert format selections do not install implicit default formats", async () => {
-  const shell = new Shell({ fs: createMemoryFileSystem() }).use(
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(
     lazy.ssconvertCommands({ formats: [] })
   );
   try {
@@ -306,9 +306,9 @@ test("lazy Pandoc factories reject invalid registration before execution", () =>
 test("lazy GitHub state persists per filesystem without leaking to another filesystem", async () => {
   const plugin = lazy.ghCommands();
   const filesystem = createMemoryFileSystem();
-  const first = new Shell({ fs: filesystem }).use(plugin);
-  const shared = new Shell({ fs: filesystem }).use(plugin);
-  const second = new Shell({ fs: createMemoryFileSystem() }).use(plugin);
+  const first = new Shell({ fs: filesystem.fuse! }).use(plugin);
+  const shared = new Shell({ fs: filesystem.fuse! }).use(plugin);
+  const second = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(plugin);
   try {
     const created = await first.exec("gh issue create -R octocat/demo -t retained -b body");
     assert.equal(created.exitCode, 0, created.stderr);
@@ -337,8 +337,8 @@ test("auxiliary public factories retain lazy registration and execute their own 
     ["createPdftocairoCommand", "pdftocairo"], ["createLibreofficeCommand", "libreoffice"]
   ] as const;
   const directFactories = { ...await import("../../src/commands/imagemagick/index.js"), ...await import("../../src/commands/pdfinfo/index.js"), ...await import("../../src/commands/soffice/index.js") };
-  const shell = new Shell({ fs: createMemoryFileSystem() });
-  const direct = new Shell({ fs: createMemoryFileSystem() });
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! });
+  const direct = new Shell({ fs: (createMemoryFileSystem()).fuse! });
   try {
     for (const [factory, name] of factories) {
       assert.equal(typeof lazy[factory], "function", factory);
@@ -391,18 +391,18 @@ test("root mmdc registration preserves settings snapshots and its array-shaped p
 
   const fs = createMemoryFileSystem();
   await fs.writeFile("/diagram.mmd", new TextEncoder().encode("flowchart LR\nA --> B"));
-  const reference = new Shell({ fs }).register(direct.createMmdcCommand(settings));
+  const reference = new Shell({ fs: fs.fuse! }).register(direct.createMmdcCommand(settings));
   t.after(() => reference.dispose());
   const expected = await reference.exec("mmdc -i /diagram.mmd -o -");
   assert.equal(expected.exitCode, 0, expected.stderr);
   settings.theme.mode = "dark";
   settings.limits.maxNodes = 0;
   for (const definition of [command, family[0]!]) {
-    const shell = new Shell({ fs }).register(definition);
+    const shell = new Shell({ fs: fs.fuse! }).register(definition);
     t.after(() => shell.dispose());
     assert.deepEqual(await shell.exec("mmdc -i /diagram.mmd -o -"), expected);
   }
-  const shell = new Shell({ fs }).use(plugin);
+  const shell = new Shell({ fs: fs.fuse! }).use(plugin);
   t.after(() => shell.dispose());
   assert.deepEqual(await shell.exec("mmdc -i /diagram.mmd -o -"), expected);
 });

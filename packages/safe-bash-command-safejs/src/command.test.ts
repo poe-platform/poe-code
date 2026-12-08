@@ -98,16 +98,24 @@ test("one leading source BOM is stripped without replaying source as guest input
   assert.equal((await execute(["-"], { runtime }, Buffer.from("\uFEFFprogram"))).exitCode, 0);
 });
 
-test("script loading honors a false streaming capability and requests bounded buffered reads", async () => {
+test("script loading reads bounded native chunks without a facade", async () => {
   const memory = new MemoryFileSystem(); await memory.mkdir("/work"); await memory.writeFile("/work/script", Buffer.from("program"));
-  let bounded = false;
-  const fs = new Proxy(memory, { get(target, key) {
-    if (key === "capabilities") return { ...target.capabilities, streamingRead: false };
-    if (key === "readStream") return () => { throw new Error("stream capability disabled"); };
-    if (key === "readFile") return async (path: string, options: { maxBytes?: number }) => { assert.equal(options.maxBytes, 20); bounded = true; return target.readFile(path, options); };
-    const value: unknown = Reflect.get(target, key); return typeof value === "function" ? value.bind(target) : value;
-  } });
+  let reads = 0;
+  const core = memory.fuse!;
+  const fs = { ...core,
+    async read(...args: Parameters<typeof core.read>) {
+      assert.ok(args[3] <= 65536); reads++;
+      return core.read(...args);
+    }
+  };
   const runtime = contractRuntime(async source => { assert.equal(source, "program"); });
   const result = await execute(["script"], { runtime, limits: { maxSourceBytes: 20 } }, "", { fs });
-  assert.equal(result.exitCode, 0, result.stderr); assert.equal(bounded, true);
+  assert.equal(result.exitCode, 0, result.stderr); assert.ok(reads > 0);
+});
+
+test("runtime receives the exact native filesystem authority", async () => {
+  const core = new MemoryFileSystem().fuse!;
+  const runtime = contractRuntime(async () => {});
+  const injected = { ...runtime, makeFsModule({ adapter }: Parameters<typeof runtime.makeFsModule>[0]) { assert.equal(adapter, core); return {}; } };
+  assert.equal((await execute(["-e", "program"], { runtime: injected }, "", { fs: core })).exitCode, 0);
 });

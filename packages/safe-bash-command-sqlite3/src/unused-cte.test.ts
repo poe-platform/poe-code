@@ -20,7 +20,7 @@ for (const hint of ["", "MATERIALIZED ", "NOT MATERIALIZED "]) {
         result = await createSqlite3Command({ limits: { maxRows: 200 } }).execute({
           command: "sqlite3", args: createCommandArguments(args).args,
           stdin: stdin.readable, stdout: stdout.writable, stderr: stderr.writable,
-          fs: createMemoryFileSystem(), cwd: "/", env: {}, signal: new AbortController().signal
+          fs: createMemoryFileSystem().fuse!, cwd: "/", env: {}, signal: new AbortController().signal
         });
       } finally {
         await stdout.close();

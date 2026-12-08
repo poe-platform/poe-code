@@ -14,7 +14,7 @@ test("a saved getopt script round-trips quoted and empty arguments through eval"
   await fs.mkdir("/work");
   const source = "parsed=$(getopt -o a:b:: --long alpha:,beta:: -- \"$@\") || exit \"$?\"\neval \"set -- $parsed\"\nprintf '%s\\n' \"$@\"\n";
   await fs.writeFile("/work/workflow.sh", new TextEncoder().encode(source));
-  const shell = new entry.Shell({ fs, cwd: "/work", env: { LC_ALL: "C" } }).use(entry.agentCommands());
+  const shell = new entry.Shell({ fs: fs.fuse!, cwd: "/work", env: { LC_ALL: "C" } }).use(entry.agentCommands());
   try {
     const result = await shell.exec("sh workflow.sh --alpha \"O'Reilly book\" -b -- tail ''");
     assert.deepEqual({ status: result.exitCode, stdout: result.stdout, stderr: result.stderr }, {
@@ -25,7 +25,7 @@ test("a saved getopt script round-trips quoted and empty arguments through eval"
 });
 
 test("getopt retains native partial normalization and target-error status", async () => {
-  const shell = new entry.Shell({ fs: entry.createMemoryFileSystem(), env: { LC_ALL: "C" } }).use(entry.agentCommands());
+  const shell = new entry.Shell({ fs: (entry.createMemoryFileSystem()).fuse!, env: { LC_ALL: "C" } }).use(entry.agentCommands());
   try {
     const result = await shell.exec("getopt -o a: --long alpha: -- --unknown -a value tail");
     assert.deepEqual({ status: result.exitCode, stdout: result.stdout, stderr: result.stderr }, {
@@ -35,7 +35,7 @@ test("getopt retains native partial normalization and target-error status", asyn
 });
 
 test("getopt enhanced-mode detection returns native status four", async () => {
-  const shell = new entry.Shell({ fs: entry.createMemoryFileSystem(), env: { LC_ALL: "C" } }).use(entry.agentCommands());
+  const shell = new entry.Shell({ fs: (entry.createMemoryFileSystem()).fuse!, env: { LC_ALL: "C" } }).use(entry.agentCommands());
   try {
     const result = await shell.exec("getopt -T");
     assert.deepEqual({ status: result.exitCode, stdout: result.stdout, stderr: result.stderr }, { status: 4, stdout: "", stderr: "" });
@@ -45,7 +45,7 @@ test("getopt enhanced-mode detection returns native status four", async () => {
 test("the aggregate forwards getopt limits without consulting nested replacement", async () => {
   const options = { limits: { maxArguments: 3 } };
   Object.defineProperty(options, "replace", { enumerable: true, get() { throw new Error("Unexpected nested replace"); } });
-  const shell = new entry.Shell({ fs: entry.createMemoryFileSystem(), env: { LC_ALL: "C" } })
+  const shell = new entry.Shell({ fs: (entry.createMemoryFileSystem()).fuse!, env: { LC_ALL: "C" } })
     .use(entry.agentCommands({ getopt: options }));
   try {
     const result = await shell.exec("getopt -o a -- -a");

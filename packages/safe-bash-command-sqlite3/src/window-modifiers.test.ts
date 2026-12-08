@@ -65,7 +65,7 @@ for (const [expression, error] of [
       args: createCommandArguments([":memory:", setup + data,
         `SELECT ${expression} OVER(ORDER BY id) FROM t ORDER BY id`]).args,
       stdin: stdin.readable, stdout: stdout.writable, stderr: stderr.writable,
-      fs: createMemoryFileSystem(), cwd: "/", env: {}, signal: new AbortController().signal
+      fs: createMemoryFileSystem().fuse!, cwd: "/", env: {}, signal: new AbortController().signal
     });
     await stdout.close();
     await stderr.close();

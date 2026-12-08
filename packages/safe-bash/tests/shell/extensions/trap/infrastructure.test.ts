@@ -17,7 +17,7 @@ test("extension definition snapshots preserve class factory receivers", async co
       return { builtins: [{ name: "private-status", execute: () => status }] };
     }
   }
-  const shell = new Shell({ fs: new MemoryFileSystem(), extensions: [new Definition()] });
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, extensions: [new Definition()] });
   context.after(() => shell.dispose());
   const result = await shell.exec("private-status");
   assert.equal(result.exitCode, 7);
@@ -32,7 +32,7 @@ test("runtime-affine extensions retain exact identity across monitored shell for
       return { builtins: [] };
     },
   };
-  const shell = new Shell({ fs: new MemoryFileSystem(), extensions: [extension] });
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, extensions: [extension] });
   context.after(() => shell.dispose());
   const result = await shell.exec(": | :; (:); value=$(:); bash -c ':'");
   assert.equal(result.exitCode, 0);
@@ -54,7 +54,7 @@ test("generic extensions need no trap implementation and keep per-exec state", a
       event(event) { events.push(event); },
     };
   } };
-  const shell = new Shell({ fs: new MemoryFileSystem(), extensions: [extension] });
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, extensions: [extension] });
   context.after(() => shell.dispose());
   assert.equal((await shell.exec("count; builtin count; command count")).stdout, "123");
   assert.equal((await shell.exec("count")).stdout, "1");
@@ -68,7 +68,7 @@ test("generic named and short options agree with conditionals and listings", asy
   const extension: ShellExtension = { name: "option", create() {
     return { builtins: [], options: [{ name: "custom", flag: "Z", enabled: false }] };
   } };
-  const shell = new Shell({ fs: new MemoryFileSystem(), extensions: [extension] });
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, extensions: [extension] });
   context.after(() => shell.dispose());
   for (const command of basicCommands()) shell.register(command);
   const result = await shell.exec("set -Z; [[ -o custom ]]; printf '%s;' $?; set -o; set +o custom; [[ -o custom ]]; printf '%s' $?");
@@ -78,7 +78,7 @@ test("generic named and short options agree with conditionals and listings", asy
 
 test("extension array is snapshotted", async context => {
   const extensions: ShellExtension[] = [];
-  const shell = new Shell({ fs: new MemoryFileSystem(), extensions });
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, extensions });
   context.after(() => shell.dispose());
   extensions.push({ name: "late", create: () => ({ builtins: [{ name: "late", execute: () => 0 }] }) });
   assert.equal((await shell.exec("command -v late")).exitCode, 1);
@@ -101,14 +101,14 @@ test("duplicate short option flags are rejected", () => {
 });
 
 test("existing builtin collisions reject before executing extension source", async context => {
-  const shell = new Shell({ fs: new MemoryFileSystem(), extensions: [{ name: "collision", create: () => ({ builtins: [{ name: "exit", execute: () => 0 }] }) }] });
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, extensions: [{ name: "collision", create: () => ({ builtins: [{ name: "exit", execute: () => 0 }] }) }] });
   context.after(() => shell.dispose());
   await assert.rejects(shell.exec(":"), /Extension builtin conflicts/);
 });
 
 test("special extension builtins retain sh definition restrictions", async context => {
   const extension: ShellExtension = { name: "special", create: () => ({ builtins: [{ name: "reserved", special: true, execute: () => 0 }] }) };
-  const shell = new Shell({ fs: new MemoryFileSystem(), extensions: [extension] });
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, extensions: [extension] });
   context.after(() => shell.dispose());
   const result = await shell.exec(`sh -c 'reserved() { :; }; :'`);
   assert.equal(result.exitCode, 2);
@@ -123,7 +123,7 @@ for (const primary of [false, 0, "", null]) test(`extension completion retains f
     start(context) { context.registerCleanup(() => { cleaned++; throw secondary; }); },
     event(event) { if (event === "exit") throw primary; },
   }) };
-  const shell = new Shell({ fs: new MemoryFileSystem(), extensions: [extension] });
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, extensions: [extension] });
   context.after(() => shell.dispose());
   const contains = (error: unknown, wanted: unknown): boolean => error === wanted || error instanceof AggregateError && error.errors.some(item => contains(item, wanted));
   await assert.rejects(shell.exec(":"), error => contains(error, primary) && contains(error, secondary));
@@ -138,7 +138,7 @@ test("extension affinity preflights every definition before any factory or start
   let created = 0, started = 0;
   const first: ShellExtension = { name: "local", create() { created++; return { builtins: [], start() { started++; } }; } };
   const second = { name: "foreign", runtimeIdentity: {}, create() { created++; return { builtins: [] }; } };
-  const shell = new Shell({ fs: new MemoryFileSystem(), extensions: [first, second] });
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, extensions: [first, second] });
   context.after(() => shell.dispose());
   await assert.rejects(shell.exec(":"), /matching shell runtime/);
   assert.equal(created, 0);

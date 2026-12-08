@@ -17,7 +17,7 @@ test("explicit prompt subcommand matches implicit prompt and preserves escaped l
   for (const { args, expected } of cases) {
     const chunks: Uint8Array[] = [], errors: Uint8Array[] = [];
     const result = await command.execute({
-      command: "llm", args, fs: new MemoryFileSystem(), cwd: "/", env: {},
+      command: "llm", args, fs: new MemoryFileSystem().fuse!, cwd: "/", env: {},
       signal: new AbortController().signal, stdin: toByteSource(""),
       stdout: { async write(chunk) { chunks.push(chunk.slice()); } },
       stderr: { async write(chunk) { errors.push(chunk.slice()); } },

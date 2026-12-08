@@ -44,7 +44,7 @@ for (const header of ['for i in 1 2', 'for ((i=1;i<=2;i++))']) {
     const source = `echo seed >/dev/null; ${header}; do ${body}; done; printf '[%s]\\n' "$_"`;
     const oracle = spawnSync('/bin/bash', ['--noprofile', '--norc', '-c', source], { encoding: 'utf8' });
     assert.equal(oracle.status, 0);
-    const shell = new Shell({ fs: new MemoryFileSystem(), commands: new CommandRegistry(createStandardCommands()) });
+    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands: new CommandRegistry(createStandardCommands()) });
     try {
       const result = await shell.exec(source);
       assert.equal(result.stderr, oracle.stderr);
@@ -77,7 +77,7 @@ for (const header of ['for i in 0 1', 'for ((i=0;i<2;i++))']) {
     const source = `v=0; empty=(); echo seed >/f; ${header}; do ${body}; done; printf '[%s]\\n' "$_"`;
     const oracle = spawnSync('/bin/bash', ['--noprofile', '--norc', '-c', source.replaceAll('>/f', '>/dev/null')], { encoding: 'utf8' });
     assert.equal(oracle.status, 0);
-    const shell = new Shell({ fs: new MemoryFileSystem(), commands: new CommandRegistry(createStandardCommands()) });
+    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands: new CommandRegistry(createStandardCommands()) });
     try {
       const result = await shell.exec(source);
       assert.equal(result.stderr, oracle.stderr);
@@ -90,7 +90,7 @@ for (const header of ['while [ "$j" -lt 2 ]', 'until [ "$j" -ge 2 ]', 'while [ "
   test(`3957 outer ${header}`, async () => {
     const source = `j=0; echo seed >/f; ${header}; do echo "body_$j" >/f; ((j++)); done; printf '[%s]\\n' "$_"`;
     const oracle = spawnSync('/bin/bash', ['--noprofile', '--norc', '-c', source.replaceAll('>/f', '>/dev/null')], { encoding: 'utf8' });
-    const shell = new Shell({ fs: new MemoryFileSystem(), commands: new CommandRegistry(createStandardCommands()) });
+    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands: new CommandRegistry(createStandardCommands()) });
     try {
       const result = await shell.exec(source);
       assert.equal(result.stderr, oracle.stderr);
@@ -103,7 +103,7 @@ for (const header of ['while [ "$j" -lt 2 ]', 'until [ "$j" -ge 2 ]', 'while [ "
 test('3957 outer string bracket condition', async () => {
   const source = 'j="run"; while [ "$j" != "done" ]; do echo "body_$j" >/f; j="done"; done; printf "[%s]\\n" "$_"';
   const oracle = spawnSync('/bin/bash', ['--noprofile', '--norc', '-c', source.replaceAll('>/f', '>/dev/null')], { encoding: 'utf8' });
-  const shell = new Shell({ fs: new MemoryFileSystem(), commands: new CommandRegistry(createStandardCommands()) });
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands: new CommandRegistry(createStandardCommands()) });
   try {
     const result = await shell.exec(source);
     assert.equal(result.stderr, oracle.stderr);
@@ -128,7 +128,7 @@ const issue4078Scripts = [
 for (const middleware of [false, true]) for (const source of issue4078Scripts) test(`issue 4078 (${middleware ? "middleware" : "fast"}): ${source}`, async () => {
   const oracle = spawnSync('/bin/bash', ['--noprofile', '--norc', '-c', source], { encoding: 'utf8' });
   assert.equal(oracle.status, 0);
-  const shell = new Shell({ fs: new MemoryFileSystem(), commands: new CommandRegistry(createStandardCommands()) });
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands: new CommandRegistry(createStandardCommands()) });
   if (middleware) shell.use(async (_context, next) => next());
   try {
     const result = await shell.exec(source);
@@ -158,7 +158,7 @@ for (const middleware of [false, true]) for (const call of new Set([...issue4080
     const fs = new MemoryFileSystem();
     const body = call.includes("return 7") ? 'echo "inside:$_"; return 7' : 'echo "inside:$_"; : inner';
     await fs.writeFile("/script.sh", new TextEncoder().encode(body));
-    const shell = new Shell({ fs, commands: new CommandRegistry(createStandardCommands()) });
+    const shell = new Shell({ fs: fs.fuse!, commands: new CommandRegistry(createStandardCommands()) });
     if (middleware) shell.use(async (_context, next) => next());
     try {
       const result = await shell.exec(source.replaceAll("/dev/stdin", "/script.sh"));
@@ -188,7 +188,7 @@ for (const loop of issue3978Loops) {
   for (const header of ['', 'for outer in 1', 'for ((outer=0;outer<1;outer++))']) test(`3978 ${header || 'outer'}: ${loop}`, async () => {
     const source = `${header ? `${header}; do ${loop}; done` : loop}; printf 'status=%s lastarg=[%s]\\n' "$?" "$_"`;
     const oracle = spawnSync('/bin/bash', ['--noprofile', '--norc', '-c', source], { encoding: 'utf8' });
-    const shell = new Shell({ fs: new MemoryFileSystem(), commands: new CommandRegistry(createStandardCommands()) });
+    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands: new CommandRegistry(createStandardCommands()) });
     try {
       const result = await shell.exec(source);
       assert.equal(result.stderr, oracle.stderr);

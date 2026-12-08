@@ -16,7 +16,7 @@ it("rejects unknown metric names in every compare runner without writing output"
         const args = ["-metric", metric, "a.png", "b.png", "diff.png"];
         const expected = { exitCode: 2, stdout: "", stderr: `compare: unrecognized metric type '${metric}'\n` };
         expect(await runCompareCli(args, files)).toEqual(expected);
-        expect(await runCompareCli(args, { filesystem, cwd: "/" })).toEqual(expected);
+        expect(await runCompareCli(args, { filesystem:filesystem.fuse!, cwd: "/" })).toEqual(expected);
         expect(runCompareCliSync(args, files)).toEqual(expected);
     }
     expect(files.has("diff.png")).toBe(false);
@@ -55,7 +55,7 @@ for (const retained of [false, true]) {
                 const files = new Map([["a.png", images[0]!], ["b.png", images[1]!]]);
                 const filesystem = new MemoryFileSystem();
                 for (const [name, bytes] of files) await filesystem.writeFile(`/${name}`, bytes);
-                const input = retained ? { filesystem, cwd: "/" } : files;
+                const input = retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files;
                 const args = [...verbose, "a.png", "b.png", "null:"];
                 const expected = await runCompareCli(args, input);
                 expect(expected.exitCode).toBe(1);

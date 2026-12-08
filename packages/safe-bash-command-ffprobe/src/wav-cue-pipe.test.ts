@@ -16,7 +16,7 @@ for (const before of [false, true]) {
       await fs.writeFile("/in.wav", bytes);
       let stdout = "", stderr = "";
       const result = await createFfprobeCommand().execute({
-        command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs,
+        command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs:fs.fuse!,
         signal: new AbortController().signal,
         stdin: { async *[Symbol.asyncIterator]() {
           for (let offset = 0; offset < bytes.length; offset += 7) yield bytes.subarray(offset, offset + 7);

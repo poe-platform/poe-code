@@ -1,13 +1,14 @@
 import {expect, it, vi} from "vitest";
+import type {FuseFileSystem} from "@poe-code/safe-fs/core";
 import {MemoryFileSystem} from "@poe-code/safe-fs/fs/memory";
 import {PagedStorage} from "safe-bash-io-engine/storage";
 import {BackedJson} from "./backed-json.js";
 import {RetainedRtfAst} from "./retained-rtf-ast.js";
-async function fixture(run: (ast: RetainedRtfAst, output: BackedJson, fs: MemoryFileSystem) => Promise<void>, cooperate: () => Promise<void> = async () => {}) {
-  const fs = new MemoryFileSystem(), owner = {fs, cwd: "/", env: {}, signal: new AbortController().signal};
+async function fixture(run: (ast: RetainedRtfAst, output: BackedJson, nativeFs: FuseFileSystem) => Promise<void>, cooperate: () => Promise<void> = async () => {}) {
+  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, owner = {fs: nativeFs, cwd: "/", env: {}, signal: new AbortController().signal};
   const storage = new PagedStorage(owner, 1), target = new PagedStorage(owner, 1);
   vi.spyOn(fs, "readFile").mockRejectedValue(new Error("Whole reads forbidden"));
-  try {await run(new RetainedRtfAst(storage, cooperate), new BackedJson(target, cooperate), fs);}
+  try {await run(new RetainedRtfAst(storage, cooperate), new BackedJson(target, cooperate), nativeFs);}
   finally {await storage.close(); await target.close(); expect(await fs.readdir("/")).toEqual([]);}
 }
 async function json(tree: BackedJson): Promise<unknown> {
@@ -64,12 +65,12 @@ it("keeps emptied arrays reusable after removing their final element", async () 
 });
 
 it("retires backing stores after a target write failure", async () => {
-  await expect(fixture(async (ast, output, fs) => {
+  await expect(fixture(async (ast, output, nativeFs) => {
     const node = await ast.string(await ast.text.from(["x".repeat(65536)]));
-    const open = fs.open.bind(fs);
-    vi.spyOn(fs, "open").mockImplementation(async (...args) => {
-      const handle = await open(...args); vi.spyOn(handle, "write").mockRejectedValue(new Error("Target failed")); return handle;
-    });
+
+
+
+  vi.spyOn(nativeFs, "write").mockRejectedValue(new Error("Target failed"));
     await ast.write(node, output);
   })).rejects.toThrow("Target failed");
 });
@@ -159,7 +160,7 @@ it("checks cancellation before queuing a wide retained subtree", async () => {
 });
 
 it("walks leaf values without spilling a separate leave continuation for each leaf", async () => {
-  const fs = new MemoryFileSystem(), storage = new PagedStorage({fs, cwd: "/", env: {}, signal: new AbortController().signal}, 1);
+  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, storage = new PagedStorage({fs: nativeFs, cwd: "/", env: {}, signal: new AbortController().signal}, 1);
   const ast = new RetainedRtfAst(storage, async () => {});
   try {
     const root = await ast.array();
@@ -178,7 +179,7 @@ it("walks leaf values without spilling a separate leave continuation for each le
 
 
 it("walks deep containers with one backed continuation per ancestor", async () => {
-  const fs = new MemoryFileSystem(), storage = new PagedStorage({fs, cwd: "/", env: {}, signal: new AbortController().signal}, 1);
+  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, storage = new PagedStorage({fs: nativeFs, cwd: "/", env: {}, signal: new AbortController().signal}, 1);
   const ast = new RetainedRtfAst(storage, async () => {});
   try {
     let root = await ast.value(null);
@@ -199,15 +200,14 @@ it("walks deep containers with one backed continuation per ancestor", async () =
 });
 
 it("walks wide leaf collections without writing sibling continuations to backing pages", async () => {
-  const fs = new MemoryFileSystem(), open = fs.open.bind(fs);
+  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!;
   let reads = 0, writes = 0;
-  vi.spyOn(fs, "open").mockImplementation(async (...args) => {
-    const handle = await open(...args), read = handle.read.bind(handle), write = handle.write.bind(handle);
-    vi.spyOn(handle, "read").mockImplementation(async (...args) => {reads++; return read(...args);});
-    vi.spyOn(handle, "write").mockImplementation(async (...args) => {writes++; return write(...args);});
-    return handle;
-  });
-  const storage = new PagedStorage({fs, cwd: "/", env: {}, signal: new AbortController().signal}, 1);
+  const nativeRead = nativeFs.read.bind(nativeFs);
+  const nativeWrite = nativeFs.write!.bind(nativeFs);
+
+  vi.spyOn(nativeFs, "read").mockImplementation(async (...args) => {reads++; return nativeRead(...args);});
+  vi.spyOn(nativeFs, "write").mockImplementation(async (...args) => {writes++; return nativeWrite(...args);});
+  const storage = new PagedStorage({fs: nativeFs, cwd: "/", env: {}, signal: new AbortController().signal}, 1);
   const ast = new RetainedRtfAst(storage, async () => {});
   try {
     const root = await ast.array();
@@ -223,7 +223,7 @@ it("walks wide leaf collections without writing sibling continuations to backing
     expect(storage.allocate(0)).toBe(extent);
     expect(reads).toBeLessThanOrEqual(8);
     expect(writes).toBeLessThanOrEqual(2);
-    const target = new PagedStorage({fs: new MemoryFileSystem(), cwd: "/", env: {}, signal: new AbortController().signal}, 1);
+    const target = new PagedStorage({fs: new MemoryFileSystem().fuse!, cwd: "/", env: {}, signal: new AbortController().signal}, 1);
     try {
       reads = 0; writes = 0;
       const output = new BackedJson(target, async () => {});

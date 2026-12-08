@@ -14,14 +14,14 @@ for (const mode of ["sync", "buffered", "retained", "command"] as const) {
     if (mode === "command") {
       const arguments_ = createCommandArguments(args);
       const result = await createMagickCommand().execute({
-        command: "magick", args: arguments_.args, argumentValues: arguments_, cwd: "/", env: {}, fs: filesystem,
+        command: "magick", args: arguments_.args, argumentValues: arguments_, cwd: "/", env: {}, fs: filesystem.fuse!,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write(bytes) { stdout += Buffer.from(bytes).toString("hex"); } },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
       });
       exitCode = result.exitCode;
     } else {
-      const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+      const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
       exitCode = result.exitCode;
       stderr = result.stderr;
       expect(result.stdout).toBe("");
@@ -42,14 +42,14 @@ for (const mode of ["sync", "buffered", "retained", "command"] as const) {
       const arguments_ = createCommandArguments(args);
       let stderr = "";
       const result = await createMagickCommand().execute({
-        command: "magick", args: arguments_.args, argumentValues: arguments_, cwd: "/", env: {}, fs: filesystem,
+        command: "magick", args: arguments_.args, argumentValues: arguments_, cwd: "/", env: {}, fs: filesystem.fuse!,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
       });
       expect(result.exitCode).toBe(0);
       expect(stderr).toBe("");
     } else {
-      expect(mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files)).toEqual({ exitCode: 0, stdout: "", stderr: "" });
+      expect(mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files)).toEqual({ exitCode: 0, stdout: "", stderr: "" });
     }
     const output = decodeImage(mode === "retained" || mode === "command" ? await filesystem.readFile("/out.png") : files.get("/out.png")!);
     expect([output.width, output.height]).toEqual([13, 5]);
@@ -66,7 +66,7 @@ for (const mode of ["sync", "buffered", "retained"] as const) {
     const files = new Map([["/in.xbm", input]]), filesystem = new MemoryFileSystem();
     await filesystem.writeFile("/in.xbm", input);
     const args = ["/in.xbm", "-depth", "8", "gray:/out.raw"];
-    const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+    const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
     expect(result.exitCode).toBe(size ? 1 : 0);
     if (size) {
       expect(result.stderr).toContain("XBM");

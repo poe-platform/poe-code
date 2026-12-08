@@ -20,7 +20,7 @@ for (const mode of ["raw", "logical"] as const) for (const retained of [false, t
       expect(extractPageFromDisplayList(display, options).blocks.flatMap(block => block.lines.map(line => line.text))).toEqual(["A  B C"]);
     } else {
       const fs = createMemoryFileSystem(); await fs.mkdir("/scratch");
-      const index = await PdfRawTextIndex.create(glyphs, { fs, directory: "/scratch" }, options);
+      const index = await PdfRawTextIndex.create(glyphs, { fs: fs.fuse!, directory: "/scratch" }, options);
       try {
         const words: string[] = [];
         for await (const block of index.blocks()) for await (const line of block.lines()) for await (const word of line.words()) {

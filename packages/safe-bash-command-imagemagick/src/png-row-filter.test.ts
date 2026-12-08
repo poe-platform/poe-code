@@ -39,7 +39,7 @@ for (const row of [1, 2]) {
       const args = ["/in.png", "/out.png"];
       let stderr = "";
       const result = mode === "buffered" ? runConvertCliSync(args, files) : await createMagickCommand().execute({
-        command: "magick", args: createCommandArguments(args).args, fs, cwd: "/", env: {},
+        command: "magick", args: createCommandArguments(args).args, fs:fs.fuse!, cwd: "/", env: {},
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { write: async () => {} }, stderr: { write: async bytes => { stderr += new TextDecoder().decode(bytes); } }
       });

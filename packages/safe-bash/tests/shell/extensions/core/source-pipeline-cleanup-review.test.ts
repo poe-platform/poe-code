@@ -4,7 +4,7 @@ import { createMountFileSystem } from "poe-code/safe-fs";
 import { basicCommands } from "../../../../src/commands/basic.js";
 import { streamCommands } from "../../../../src/commands/streams.js";
 import { FsError } from "../../../../src/contracts/errors.js";
-import type { FileSystem } from "../../../../src/contracts/filesystem.js";
+import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
 import { createDeviceFileSystem } from "../../../../src/fs/devices/index.js";
 import { createMemoryFileSystem } from "../../../../src/fs/memory/index.js";
 import { Shell } from "../../../../src/shell/shell.js";
@@ -24,7 +24,7 @@ function intercept<Target extends object>(subject: Target, overrides: Partial<Ta
 }
 
 function setup(fs: FileSystem) {
-  const shell = new Shell({ fs, limits: { maxWallClockMs: 1500, maxInputBytes: 1024 * 1024 } });
+  const shell = new Shell({ fs: fs.fuse!, limits: { maxWallClockMs: 1500, maxInputBytes: 1024 * 1024 } });
   for (const command of [...basicCommands(), ...streamCommands()]) shell.register(command);
   return shell;
 }

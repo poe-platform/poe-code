@@ -10,7 +10,7 @@ for (const flags of ["", "--format", "--c14n", "--c14n11", "--exc-c14n"]) {
   test(`xmllint ${flags || "ordinary output"} preserves serialization escaping in substitution`, async () => {
     const fs = new MemoryFileSystem();
     await fs.writeFile("/doc.xml", new TextEncoder().encode('<r label="a>b">café 😀 a>b</r>'));
-    const shell = new Shell({ fs, commands: new CommandRegistry([...createStandardCommands(), ...createXmllintCommands()]) });
+    const shell = new Shell({ fs: fs.fuse!, commands: new CommandRegistry([...createStandardCommands(), ...createXmllintCommands()]) });
     try {
       // Native libxml2 uses different escaping for canonical and ordinary XML.
       const expected = flags.includes("c14n")
@@ -38,7 +38,7 @@ for (const flags of ["--c14n", "--c14n11", "--exc-c14n", "--format"]) {
   test(`xmllint ${flags} validates relative namespaces in substitution`, async () => {
     const fs = new MemoryFileSystem();
     await fs.writeFile("/doc.xml", new TextEncoder().encode('<r xmlns:p="relative"><p:x/></r>'));
-    const shell = new Shell({ fs, commands: new CommandRegistry([...createStandardCommands(), ...createXmllintCommands()]) });
+    const shell = new Shell({ fs: fs.fuse!, commands: new CommandRegistry([...createStandardCommands(), ...createXmllintCommands()]) });
     try {
       const direct = await shell.exec(`xmllint ${flags} /doc.xml`);
       const assignment = await shell.exec(`value="$(xmllint ${flags} /doc.xml)"`);
@@ -71,7 +71,7 @@ for (const [input, expected] of [
     test(`xmllint ${flags} preserves canonical attribute order in substitution: ${input}`, async () => {
       const fs = new MemoryFileSystem();
       await fs.writeFile("/doc.xml", new TextEncoder().encode(input));
-      const shell = new Shell({ fs, commands: new CommandRegistry([...createStandardCommands(), ...createXmllintCommands()]) });
+      const shell = new Shell({ fs: fs.fuse!, commands: new CommandRegistry([...createStandardCommands(), ...createXmllintCommands()]) });
       try {
         const direct = await shell.exec(`xmllint ${flags} /doc.xml`);
         assert.equal(direct.exitCode, 0, direct.stderr);

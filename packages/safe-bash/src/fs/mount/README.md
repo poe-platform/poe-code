@@ -1,7 +1,9 @@
 # Mount filesystem
 
 `index.ts` exports `MountFileSystem`, `createMountFileSystem`, and the
-`MountFileSystemOptions` type. The constructor and factory both take
+`MountFileSystemOptions` type for setup. `createMountFuseFileSystem` accepts native
+`{path, core, readOnly}` routes and returns the `FuseFileSystem` consumed by Shell.
+For an existing setup mount, pass its `.fuse` core to Shell. The constructor and factory both take
 `{ root: FileSystem, mounts?: Readonly<Record<string, FileSystem>> }`.
 The factory returns `MountFileSystem`. Configuration is captured at construction;
 there is no dynamic mount/unmount API. Mount keys must be absolute POSIX paths.

@@ -25,7 +25,7 @@ async function setup() {
   await fs.mkdir("/work/out", { recursive: true });
   await fs.writeFile("/work/deck.pptx", input);
   await fs.writeFile("/work/out/keep.txt", Buffer.from("untouched"));
-  const shell = new Shell({ fs, cwd: "/work" }).use(pptxCommands({ engine: createPptxCommandEngine({ context, maxOutputBytes: 200000, maxArgumentBytes: 20000 }) }));
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(pptxCommands({ engine: createPptxCommandEngine({ context, maxOutputBytes: 200000, maxArgumentBytes: 20000 }) }));
   return { input, fs, shell };
 }
 

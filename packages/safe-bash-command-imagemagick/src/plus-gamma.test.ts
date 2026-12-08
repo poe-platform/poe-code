@@ -17,7 +17,7 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
         await filesystem.writeFile("/input.png", input);
         const args = ["/input.png", ...options, "/out.png"];
         const result = mode === "sync" ? runConvertCliSync(args, files)
-            : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+            : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result).toMatchObject({ exitCode: 0 });
         const output = mode === "retained" ? await filesystem.readFile("/out.png") : files.get("/out.png")!;
         expect([...decodeImage(output).data]).toEqual(pixels);
@@ -36,7 +36,7 @@ it("accepts +gamma through the command adapter and mogrify", async () => {
     const args = createCommandArguments(["/input.png", "+gamma", "2", "/out.png"]);
     let stderr = "";
     const result = await createMagickCommand().execute({
-        command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs,
+        command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
     });

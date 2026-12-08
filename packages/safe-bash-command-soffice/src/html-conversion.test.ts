@@ -21,7 +21,7 @@ for (const mode of ["sync", "async", "filesystem"]) {
       const filesystem = new MemoryFileSystem();
       await filesystem.writeFile("/lists.html", files.get("/lists.html")!);
       text = "";
-      const result = await runSofficeFileCli(args, { filesystem,
+      const result = await runSofficeFileCli(args, { filesystem:filesystem.fuse!,
         stdout: { async write(bytes) { text += new TextDecoder().decode(bytes); } },
         stderr: { async write(bytes) { assert.fail(new TextDecoder().decode(bytes)); } }
       });
@@ -49,7 +49,7 @@ for (const mode of ["sync", "async", "filesystem"]) {
       const filesystem = new MemoryFileSystem();
       await filesystem.writeFile("/pre.html", files.get("/pre.html")!);
       text = "";
-      const result = await runSofficeFileCli(args, { filesystem,
+      const result = await runSofficeFileCli(args, { filesystem:filesystem.fuse!,
         stdout: { async write(bytes) { text += new TextDecoder().decode(bytes); } },
         stderr: { async write(bytes) { assert.fail(new TextDecoder().decode(bytes)); } }
       });

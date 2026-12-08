@@ -36,8 +36,8 @@ it("honors XLSX gapWidth across all async routes without changing column values 
       let stderr = "";
       const io = { stdout: { async write() {} }, stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } } };
       const result = route === "map" ? await runSofficeCli(args, files)
-        : route === "retained" ? await runSofficeFileCli(args, { filesystem: fs, ...io })
-        : await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args),
+        : route === "retained" ? await runSofficeFileCli(args, { filesystem:fs.fuse!, ...io })
+        : await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs:fs.fuse!, ...createCommandArguments(args),
           signal: new AbortController().signal, stdin: toByteSource(""), ...io });
       assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : stderr);
       assert.equal("stderr" in result ? result.stderr : stderr, "");

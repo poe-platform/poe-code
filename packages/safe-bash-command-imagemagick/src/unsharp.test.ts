@@ -24,7 +24,7 @@ it.each([
     }).png().toBuffer();
     const files = new Map([["input.png", input]]), fs = new MemoryFileSystem();
     await fs.writeFile("/input.png", input);
-    expect((await runConvertCli(["input.png", "-unsharp", geometry, "out.png"], retained ? { filesystem: fs, cwd: "/" } : files)).exitCode).toBe(0);
+    expect((await runConvertCli(["input.png", "-unsharp", geometry, "out.png"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files)).exitCode).toBe(0);
     const output = decodeImage(retained ? await fs.readFile("/out.png") : files.get("out.png")!);
     expect(Array.from(output.data)).toEqual(expected.flatMap(value => [value, value, value, 255]));
 });
@@ -40,7 +40,7 @@ it.each([
     }).png().toBuffer();
     const files = new Map([["input.png", input]]), fs = new MemoryFileSystem();
     await fs.writeFile("/input.png", input);
-    expect((await runConvertCli(["input.png", "-unsharp", geometry, "out.png"], retained ? { filesystem: fs, cwd: "/" } : files)).exitCode).toBe(0);
+    expect((await runConvertCli(["input.png", "-unsharp", geometry, "out.png"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files)).exitCode).toBe(0);
     expect(Array.from(decodeImage(retained ? await fs.readFile("/out.png") : files.get("out.png")!).data)).toEqual(expected.flatMap(value => [value, value, value, 255]));
 });
 
@@ -56,7 +56,7 @@ it.each([
     }).png().toBuffer();
     const files = new Map([["input.png", input]]), fs = new MemoryFileSystem();
     await fs.writeFile("/input.png", input);
-    expect((await runConvertCli(["input.png", ...options, "-unsharp", "0x1", "out.png"], retained ? { filesystem: fs, cwd: "/" } : files)).exitCode).toBe(0);
+    expect((await runConvertCli(["input.png", ...options, "-unsharp", "0x1", "out.png"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files)).exitCode).toBe(0);
     expect(Array.from(decodeImage(retained ? await fs.readFile("/out.png") : files.get("out.png")!).data)).toEqual(expected);
 });
 
@@ -66,7 +66,7 @@ it.each(["edge", "tile", "mirror"])("keeps unsharp filesystem I/O bounded across
     }).png().toBuffer();
     const files = new Map([["input.png", input]]), fs = new MemoryFileSystem();
     await fs.writeFile("/input.png", input);
-    const filesystem = new Proxy(fs, { get(target, key) {
+    const filesystem = new Proxy(fs.fuse!, { get(target, key) {
         if (key === "readFile" || key === "writeFile") return () => { throw new Error("whole-file unsharp I/O forbidden"); };
         const value = Reflect.get(target, key, target);
         return typeof value === "function" ? value.bind(target) : value;

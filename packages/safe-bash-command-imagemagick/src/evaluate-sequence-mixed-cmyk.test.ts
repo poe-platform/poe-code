@@ -25,12 +25,12 @@ for (const width of [1, 513]) {
       "-colorspace", "sRGB", "-depth", "8", "rgba:/out"];
     let stderr = "", stdout = "";
     const result = mode === "command" ? await createMagickCommand().execute({
-      command: "magick", args: createCommandArguments(argv).args, cwd: "/", env: {}, fs,
+      command: "magick", args: createCommandArguments(argv).args, cwd: "/", env: {}, fs:fs.fuse!,
       stdin: (async function* () {})(), signal: new AbortController().signal,
       stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
       stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
     }) : mode === "sync" ? runMagickCliSync(argv, files)
-      : await runMagickCli(argv, mode === "map" ? files : { filesystem: fs, cwd: "/" });
+      : await runMagickCli(argv, mode === "map" ? files : { filesystem: fs.fuse!, cwd: "/" });
     expect(result.exitCode).toBe(0);
     expect("stderr" in result ? result.stderr : stderr).toBe("");
     expect("stdout" in result ? result.stdout : stdout).toBe("");

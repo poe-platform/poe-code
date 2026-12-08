@@ -74,7 +74,7 @@ for (const route of routes) {
   test(`${route.name} refuses token storage before materialization under the public Shell limit`, async context => {
     const text = "0".repeat(128);
     const observed = observeTokens(context, text + route.suffix);
-    const shell = new Shell({ fs: memory() });
+    const shell = new Shell({ fs: memory().fuse! });
     try {
       await assert.rejects(shell.exec(`a=${text}; ${route.source}`, { limits: { maxExpansionBytes: 4096 } }),
         error => error instanceof ShellLimitError && error.limit === "maxExpansionBytes");
@@ -89,12 +89,12 @@ for (const route of routes) {
     const observed = observeTokens(context, text + route.suffix);
     const fs = memory();
     await fs.writeFile(`/${text}`, new Uint8Array());
-    const readdir = fs.readdir.bind(fs);
-    fs.readdir = async (...args) => {
+    const readdir = fs.fuse!.readdir;
+    fs.fuse!.readdir = async (...args) => {
       assert.equal(observed.live, 1, "glob tokens remain admitted during filesystem work");
       return readdir(...args);
     };
-    const shell = new Shell({ fs });
+    const shell = new Shell({ fs: fs.fuse! });
     let checked = false;
     shell.register({ name: "check", execute() { assert.equal(observed.live, 0); checked = true; return { exitCode: 0 }; } });
     try {
@@ -113,7 +113,7 @@ for (const route of routes) {
     const text = "0".repeat(128);
     const controller = new AbortController();
     const observed = observeTokens(context, text + route.suffix, () => controller.abort(false));
-    const shell = new Shell({ fs: memory() });
+    const shell = new Shell({ fs: memory().fuse! });
     try {
       await assert.rejects(shell.exec(`a=${text}; ${route.source}`, { signal: controller.signal, limits: { maxExpansionBytes: 32768 } }), error => error === false);
       assert.equal(observed.materializations, 1);
@@ -131,7 +131,7 @@ for (const [name, source] of [
   test(`${name} retire completed matches rather than accumulating token reservations`, async context => {
     const text = "0".repeat(16);
     const observed = observeTokens(context, `${text}?`);
-    const shell = new Shell({ fs: memory() });
+    const shell = new Shell({ fs: memory().fuse! });
     try {
       const result = await shell.exec(`a=${text}; ${source}; :`, { limits: { maxExpansionBytes: 4096 } });
       assert.equal(result.exitCode, 0);
@@ -152,7 +152,7 @@ for (const [name, source, status] of [
 ] as const) {
   test(`${name} fits a budget smaller than token storage for a short literal comparison`, async () => {
     const text = "0".repeat(127);
-    const shell = new Shell({ fs: memory() });
+    const shell = new Shell({ fs: memory().fuse! });
     try {
       // Token storage alone would require 128 + 127 * 64 bytes.
       const result = await shell.exec(`a=${text}; ${source}`, { limits: { maxExpansionBytes: 4096 } });
@@ -166,8 +166,8 @@ test("glob segment admission closes on filesystem failure before shell continuat
   const text = "0".repeat(16);
   const observed = observeTokens(context, `${text}*`);
   const fs = memory();
-  fs.readdir = async () => { assert.equal(observed.live, 1); throw new Error("synthetic directory failure"); };
-  const shell = new Shell({ fs });
+  fs.fuse!.readdir = async () => { assert.equal(observed.live, 1); throw new Error("synthetic directory failure"); };
+  const shell = new Shell({ fs: fs.fuse! });
   let checked = false;
   shell.register({ name: "check", execute() { assert.equal(observed.live, 0); checked = true; return { exitCode: 0 }; } });
   try {
@@ -183,7 +183,7 @@ test("glob segment admission closes on filesystem failure before shell continuat
 test("parameter trimming admits wildcard tokens before materializing them", async context => {
   const text = "0".repeat(128);
   const observed = observeTokens(context, `${text}?`);
-  const shell = new Shell({ fs: memory() });
+  const shell = new Shell({ fs: memory().fuse! });
   try {
     await assert.rejects(shell.exec(`a=${text}; : \${a#"$a"?}`, { limits: { maxExpansionBytes: 8192 } }),
       error => error instanceof ShellLimitError && error.limit === "maxExpansionBytes");
@@ -196,7 +196,7 @@ test("parameter trimming admits wildcard tokens before materializing them", asyn
 test("literal parameter trimming fits its admitted fast path without allocating pattern tokens", async context => {
   const text = "0".repeat(128);
   const observed = observeTokens(context, text);
-  const shell = new Shell({ fs: memory() });
+  const shell = new Shell({ fs: memory().fuse! });
   try {
     const result = await shell.exec(`a=${text}; [[ -z \${a#"$a"} ]]`, { limits: { maxExpansionBytes: 4096 } });
     assert.equal(result.exitCode, 0, result.stderr);
@@ -211,7 +211,7 @@ test("glob segments release their token reservations before compiling the next s
   const fs = memory();
   await fs.mkdir(`/${text}`);
   await fs.writeFile(`/${text}/${text}`, new Uint8Array());
-  const shell = new Shell({ fs });
+  const shell = new Shell({ fs: fs.fuse! });
   try {
     const result = await shell.exec(`a=${text}; : $a*/$a*`);
     assert.equal(result.exitCode, 0);
@@ -227,12 +227,12 @@ test("glob releases its compiled tokens when directory reading cancels the calle
   const observed = observeTokens(context, `${text}*`);
   const controller = new AbortController();
   const fs = memory();
-  fs.readdir = async () => {
+  fs.fuse!.readdir = async () => {
     assert.equal(observed.live, 1);
     controller.abort(false);
-    return [];
+    return { entries: [], eof: true };
   };
-  const shell = new Shell({ fs });
+  const shell = new Shell({ fs: fs.fuse! });
   try {
     await assert.rejects(shell.exec(`a=${text}; : $a*`, { signal: controller.signal }), error => error === false);
     assert.equal(observed.admissions, 1);
@@ -242,7 +242,7 @@ test("glob releases its compiled tokens when directory reading cancels the calle
 });
 
 test("pattern admission preserves conditional quoting, negation and short circuiting", async () => {
-  const shell = new Shell({ fs: memory() });
+  const shell = new Shell({ fs: memory().fuse! });
   try {
     for (const [source, exitCode] of [
       ['[[ ab == a* ]]', 0],

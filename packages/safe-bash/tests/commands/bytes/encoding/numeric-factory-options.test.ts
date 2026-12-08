@@ -15,7 +15,7 @@ for (const [name, create, args] of [["xxd", createXxdCommand, "-p"], ["od", crea
         const fs = new MemoryFileSystem();
         await fs.writeFile("/input", new Uint8Array([65, 66, 67]));
         const definitions = route === "aggregate" ? createEncodingCommands({ limits: { maxInputBytes: 2 } }) : [create(route === "numeric" ? 2 : { maxInputBytes: 2 })];
-        const shell = new Shell({ fs, commands: new CommandRegistry([...basicCommands(), ...definitions]) });
+        const shell = new Shell({ fs: fs.fuse!, commands: new CommandRegistry([...basicCommands(), ...definitions]) });
         try {
           const command = substitution === "pipeline" ? `printf ABC | ${name} ${args}` : `${name} ${args} /input`;
           const source = substitution !== "direct" ? `for i in {1..3}; do output=$(${command}); rc=$?; done; exit "$rc"` : command;

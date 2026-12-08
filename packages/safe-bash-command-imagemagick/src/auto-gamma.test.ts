@@ -18,7 +18,7 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
         await filesystem.writeFile("/input.png", input);
         const args = ["input.png", ...(channels ? ["-channel", channels] : []), "-auto-gamma", "+channel", "out.png"];
         const result = mode === "sync" ? runConvertCliSync(args, files)
-            : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+            : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result).toEqual({ exitCode: 0, stdout: "", stderr: "" });
         const actual = decodeImage(mode === "retained" ? await filesystem.readFile("/out.png") : files.get("out.png")!).data;
         const original = decodeImage(input).data;
@@ -45,7 +45,7 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
         await filesystem.writeFile("/input.png", png);
         const args = ["input.png", ...(channels ? ["-channel", channels] : []), "-auto-gamma", "+channel", "PNG48:out.png"];
         const result = mode === "sync" ? runConvertCliSync(args, files)
-            : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+            : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result).toEqual({ exitCode: 0, stdout: "", stderr: "" });
         const output = decodeImage(mode === "retained" ? await filesystem.readFile("/out.png") : files.get("out.png")!);
         expect(Array.from(output.data16 ?? [])).toEqual(expected.flatMap((value, index) => index % 3 === 2 ? [value, 65535] : [value]));
@@ -61,7 +61,7 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
         await filesystem.writeFile("/input.png", input);
         const args = ["input.png", "-channel", channels, "-auto-gamma", "+channel", "PNG32:out.png"];
         const result = mode === "sync" ? runConvertCliSync(args, files)
-            : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+            : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result).toEqual({ exitCode: 0, stdout: "", stderr: "" });
         const actual = decodeImage(mode === "retained" ? await filesystem.readFile("/out.png") : files.get("out.png")!).data;
         const original = decodeImage(input).data;

@@ -20,7 +20,7 @@ describe("compiled command descriptor close acknowledgement", { skip: selected =
         descriptor.close = async () => { closes++; await close(); throw failure; };
         return descriptor;
       };
-      const shell = new published.Shell({ fs }).use(published.agentCommands());
+      const shell = new published.Shell({ fs: fs.fuse! }).use(published.agentCommands());
       shell.register({ name: "close-file", runtimeIdentity: published.commandRuntimeIdentity, async execute(context) {
         const descriptor = await helpers.openCommandFile(context, "/output", { access: "write", creation: "exclusive" });
         await descriptor.write(Uint8Array.of(255, 0), null);

@@ -15,11 +15,11 @@ async function run(mode: typeof modes[number], argv: string[]) {
     for (const [path, bytes] of files) await fs.writeFile(path, bytes);
     const args = createCommandArguments([...argv, "PNG32:/out.png"]);
     const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs,
+        command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write() {} }, stderr: { async write() {} },
     }) : mode === "sync" ? runConvertCliSync([...argv, "PNG32:/out.png"], files)
-        : await runConvertCli([...argv, "PNG32:/out.png"], mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+        : await runConvertCli([...argv, "PNG32:/out.png"], mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
     const output = mode === "command" || mode === "retained" ? await fs.readFile("/out.png") : files.get("/out.png")!;
     return { result, output };
 }

@@ -15,7 +15,7 @@ for (const extensions of [undefined, [trapExtension()]]) {
     [":; ( (exit 7) )", "7:( ( exit 7 ) )\n", 7],
     [":; (exit 7) || :", "", 0],
   ] as const) test(`ERR command spelling ${extensions ? "configured" : "default"}: ${source}`, async context => {
-    const shell = new Shell({ fs: new MemoryFileSystem(), ...(extensions ? { extensions } : {}) });
+    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, ...(extensions ? { extensions } : {}) });
     context.after(() => shell.dispose());
     for (const command of basicCommands()) shell.register(command);
     const result = await shell.exec(`trap 'printf "%s:%s\\n" "$?" "$BASH_COMMAND"' ERR; ${source}`);
@@ -24,7 +24,7 @@ for (const extensions of [undefined, [trapExtension()]]) {
     assert.equal(result.stdout, stdout);
   });
   test(`automatic command spelling preserves expansion budgets ${extensions ? "configured" : "default"}`, async context => {
-    const shell = new Shell({ fs: new MemoryFileSystem(), ...(extensions ? { extensions } : {}) });
+    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, ...(extensions ? { extensions } : {}) });
     context.after(() => shell.dispose());
     for (const command of basicCommands()) shell.register(command);
     const empty = await shell.exec("scalar=", { limits: { maxExpansionBytes: 0, maxExpansionFields: 1 } });
@@ -39,7 +39,7 @@ for (const extensions of [undefined, [trapExtension()]]) {
     ['BASH_COMMAND=stale; saved=$BASH_COMMAND; printf "%s" "$saved"', "saved=$BASH_COMMAND"],
     [`BASH_COMMAND=stale; trap 'printf "[%s]" "$BASH_COMMAND"' DEBUG; true; trap - DEBUG`, "[true][trap - DEBUG]"],
   ] as const) test(`automatic command spelling after assignment ${extensions ? "configured" : "default"}: ${source}`, async context => {
-    const shell = new Shell({ fs: new MemoryFileSystem(), ...(extensions ? { extensions } : {}) });
+    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, ...(extensions ? { extensions } : {}) });
     context.after(() => shell.dispose());
     for (const command of basicCommands()) shell.register(command);
     const result = await shell.exec(source);
@@ -53,7 +53,7 @@ for (const extensions of [undefined, [trapExtension()]]) {
     ["trap 'exit 9' EXIT; exit 7", 9],
     ["trap 'true; eval exit' EXIT; exit 7", 7],
   ] as const) test(`EXIT status ${extensions ? "configured" : "default"}: ${source}`, async context => {
-    const shell = new Shell({ fs: new MemoryFileSystem(), ...(extensions ? { extensions } : {}) });
+    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, ...(extensions ? { extensions } : {}) });
     context.after(() => shell.dispose());
     for (const command of basicCommands()) shell.register(command);
     const result = await shell.exec(source);
@@ -61,7 +61,7 @@ for (const extensions of [undefined, [trapExtension()]]) {
     assert.equal(result.exitCode, status);
   });
   test(`inherited trap inspection ${extensions ? "configured" : "default"}`, async context => {
-    const shell = new Shell({ fs: new MemoryFileSystem(), ...(extensions ? { extensions } : {}) });
+    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, ...(extensions ? { extensions } : {}) });
     context.after(() => shell.dispose());
     for (const command of basicCommands()) shell.register(command);
     const result = await shell.exec("trap 'printf bad' EXIT; saved=$(trap -p EXIT); printf '%s\\n' \"$saved\"; (trap -p EXIT); trap - EXIT");
@@ -75,7 +75,7 @@ test("pwd uses the last logical/physical flag and rejects invalid options", asyn
   const fs = new MemoryFileSystem();
   await fs.mkdir("/target");
   await fs.symlink("/target", "/link");
-  const shell = new Shell({ fs, cwd: "/link" });
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/link" });
   context.after(() => shell.dispose());
   for (const [args, path] of [
     ["", "/link"], ["-L", "/link"], ["-P", "/target"],
@@ -105,7 +105,7 @@ test("pwd uses the last logical/physical flag and rejects invalid options", asyn
 
 for (const args of ["--", "-P --", "-LP", "-PL", "/extra", "-- -Q", "/extra -Q"]) {
   test(`pwd accepts ${args}`, async context => {
-    const shell = new Shell({ fs: new MemoryFileSystem() });
+    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! });
     context.after(() => shell.dispose());
     for (const command of basicCommands()) shell.register(command);
     const result = await shell.exec(`pwd ${args}`);

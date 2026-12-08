@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -33,20 +34,16 @@ for (const [first, second, expected] of [
         let stderr = "";
         const sources = [[first, "/first"], [second, "/second"]];
         if (reverse) sources.reverse();
-        const result = await createFfmpegCommand().execute({
+        const result = await executeWithVolume(createFfmpegCommand(), {
           args: ["-v", "error", ...sources.flatMap(([format, path]) =>
             ["-f", format!, "-ar", "8000", "-ac", "1", "-i", path!]), "-filter_complex",
             `${reverse ? "[1:a][0:a]" : "[0:a][1:a]"}join=inputs=2${swap ? ":map=1.0-FL|0.0-FR" : ""}[o]`,
             "-map", "[o]", "-f", "f64le", "/out"],
           cwd: "/", env: {}, signal: new AbortController().signal,
-          fs: {
-            async readFile(path: string) { return volume.readFileSync(path); },
-            async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-            async stat(path: string) { return volume.statSync(path); }
-          },
+
           stdin: (async function* () {})(), stdout: { async write() {} },
           stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-        } as never);
+        } as never, volume);
         assert.equal(result.exitCode, 0, stderr);
         const bytes = Buffer.from(expected, "hex");
         const output = swap ? Buffer.concat([0, 16, 32].flatMap(offset =>

@@ -3,6 +3,7 @@ import { FsError } from "../src/contracts/errors.js";
 import type { ByteSource } from "../src/contracts/io.js";
 import { MemoryFileSystem } from "../src/fs/memory/index.js";
 import { readFuseFile, resolveFusePath } from "../src/fs/fuse-runtime.js";
+import { openCommandFile } from "../../safe-bash-contracts/src/filesystem-descriptor.js";
 import { descriptorFileSystem } from "../../safe-bash/src/shell/descriptor-filesystem.js";
 
 const bytes = (value: string) => new TextEncoder().encode(value);
@@ -18,7 +19,7 @@ it("routes ordinary native reads and descriptor aliases without pathname reads",
   await backing.symlink("/dev/fd/0", "/alias");
   Object.defineProperty(backing, "fuse", { value: backing.fuse, configurable: false });
   vi.spyOn(backing, "readFile").mockImplementation(async () => { throw new Error("legacy"); });
-  const fs = descriptorFileSystem(backing, io((async function* () { yield bytes("borrowed"); })()), 20, failInputLimit).fuse!;
+  const fs = descriptorFileSystem(backing.fuse!, io((async function* () { yield bytes("borrowed"); })()), 20, failInputLimit);
   expect(fs).toBeDefined();
   expect(await readFuseFile(fs, "/file")).toEqual(bytes("native"));
   expect(await readFuseFile(fs, "/alias", { maxBytes: 20 })).toEqual(bytes("borrowed"));
@@ -27,7 +28,7 @@ it("routes ordinary native reads and descriptor aliases without pathname reads",
 it("bounds sequential descriptor reads and releases only the borrowed iterator", async () => {
   let finalized = 0;
   const input = (async function* () { try { yield Buffer.from("abcdef"); yield bytes("g"); } finally { finalized++; } })();
-  const fs = descriptorFileSystem(new MemoryFileSystem(), io(input), 20, failInputLimit).fuse!;
+  const fs = descriptorFileSystem(new MemoryFileSystem().fuse!, io(input), 20, failInputLimit);
   expect(fs).toBeDefined();
   const entry = await resolveFusePath(fs, "/dev/stdin");
   const fh = await fs.open(entry.ino, { special: "character" });
@@ -48,7 +49,7 @@ it("rejects missing, closed and wrong-access descriptors and never overlays prov
   await backing.mkdir("/dev");
   await backing.writeFile("/dev/null", bytes("provided"));
   const descriptors = new Map([[0, { closed: true, input: io().stdin }], [1, { output: sink }]]);
-  const fs = descriptorFileSystem(backing, { ...io(), descriptors }, 20, failInputLimit).fuse!;
+  const fs = descriptorFileSystem(backing.fuse!, { ...io(), descriptors }, 20, failInputLimit);
   expect(fs).toBeDefined();
   for (const path of ["/dev/stdin", "/dev/fd/9", "/dev/fd/9007199254740993"]) {
     await expect(readFuseFile(fs, path)).rejects.toMatchObject({ code: "ENOENT" });
@@ -60,7 +61,7 @@ it("rejects missing, closed and wrong-access descriptors and never overlays prov
 it("rejects oversized queued input before retaining it", async () => {
   let finalized = 0;
   const input = (async function* () { try { yield bytes("oversized"); } finally { finalized++; } })();
-  const fs = descriptorFileSystem(new MemoryFileSystem(), io(input), 3, failInputLimit).fuse!;
+  const fs = descriptorFileSystem(new MemoryFileSystem().fuse!, io(input), 3, failInputLimit);
   expect(fs).toBeDefined();
   await expect(readFuseFile(fs, "/dev/stdin", { maxBytes: 20 })).rejects.toMatchObject({ code: "EFBIG" });
   expect(finalized).toBe(1);
@@ -74,7 +75,7 @@ it("cancels a pending borrowed read and finalizes its iterator once", async () =
     async next() { entered(); return new Promise<IteratorResult<Uint8Array>>(() => {}); }, return: returned,
   }; } };
   const controller = new AbortController();
-  const fs = descriptorFileSystem(new MemoryFileSystem(), { ...io(), stdin: input }, 20, failInputLimit).fuse!;
+  const fs = descriptorFileSystem(new MemoryFileSystem().fuse!, { ...io(), stdin: input }, 20, failInputLimit);
   const reading = readFuseFile(fs, "/dev/stdin", { signal: controller.signal, maxBytes: 20 });
   await ready;
   controller.abort(false);
@@ -85,16 +86,16 @@ it("cancels a pending borrowed read and finalizes its iterator once", async () =
 it("preserves the owner of a borrowed file descriptor and rejects foreign tokens", async () => {
   const memory = new MemoryFileSystem();
   await memory.writeFile("/file", bytes("file"));
-  const file = await memory.open!("/file", { access: "read" });
-  const close = vi.spyOn(file, "close");
-  const entry = { file: Object.assign(file, { acknowledgeCloseFailure() { return false; } }),
+  const file = await openCommandFile({ fs: memory.fuse!, signal: new AbortController().signal }, "/file", { flag: "r" });
+  const close = vi.spyOn(file, "release");
+  const entry = { file,
     input: (async function* () { yield bytes("file"); })() };
-  const fs = descriptorFileSystem(memory, { ...io(), descriptors: new Map([[3, entry]]) }, 20, failInputLimit).fuse!;
-  expect(await readFuseFile(fs, "/dev/fd/3")).toEqual(bytes("file"));
+  const fs = descriptorFileSystem(memory.fuse!, { ...io(), descriptors: new Map([[3, entry]]) }, 20, failInputLimit);
+  expect(await readFuseFile(fs, "/dev/fd/3", { maxBytes: 20 })).toEqual(bytes("file"));
   expect(close).not.toHaveBeenCalled();
   await expect(fs.getattr({} as Parameters<typeof fs.getattr>[0])).rejects.toMatchObject({ code: "EBADF" });
   await expect(fs.release(fs.root, {} as Parameters<typeof fs.release>[1])).rejects.toMatchObject({ code: "EBADF" });
-  await file.close();
+  await file.release();
   expect(close).toHaveBeenCalledOnce();
 });
 

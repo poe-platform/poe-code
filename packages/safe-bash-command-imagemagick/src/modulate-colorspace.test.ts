@@ -94,7 +94,7 @@ for (const mode of ["buffered", "command", "sync"] as const) {
         const args = ["-size", "1x1", `xc:${color}`, "-define", `modulate:colorspace=${space}`, "-modulate", value, "-depth", "8", "rgba:out.rgba"];
         const argumentValues = createCommandArguments(args);
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: argumentValues.args, argumentValues, fs: filesystem, cwd: "/", env: {},
+            command: "magick", args: argumentValues.args, argumentValues, fs: filesystem.fuse!, cwd: "/", env: {},
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write() {} }, stderr: { async write() {} },
         }) : mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, files);

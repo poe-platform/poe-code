@@ -40,7 +40,7 @@ for (const entry of cases) for (const external of [false, true]) {
 
 for (const entry of cases) for (const middleware of [false, true]) for (const external of [false, true]) {
   test(`Shell echo bare octal ${entry.octal} external=${external} middleware=${middleware}`, async () => {
-    const shell = new Shell({ fs: await fixture(), commands: new CommandRegistry([...basicCommands(), ...createEnvCommands()]) });
+    const shell = new Shell({ fs: (await fixture()).fuse!, commands: new CommandRegistry([...basicCommands(), ...createEnvCommands()]) });
     const intercepted: string[] = [];
     if (middleware) shell.use(async (context, next) => { intercepted.push(context.command); return next(); });
     try {

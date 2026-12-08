@@ -1,3 +1,4 @@
+import { executeWithVolume, observeFiles } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -17,21 +18,17 @@ for (const output of ["/out.png", "/out%02d.png"]) {
         }, { format: "png" }).data));
         const writes: { path: string; pixel: number[] }[] = [];
         const errors: Uint8Array[] = [];
-        const result = await createFfmpegCommand().execute({
+        const result = await executeWithVolume(createFfmpegCommand(), {
           args: ["-y", "-i", "/f%02d.png", ...update,
             ...(limit === undefined ? [] : ["-frames:v", String(limit)]), output],
           cwd: "/", env: {}, signal: new AbortController().signal,
-          fs: {
-            async readFile(path: string) { return volume.readFileSync(path); },
-            async writeFile(path: string, bytes: Uint8Array) {
-              writes.push({ path, pixel: [...decodeImage(bytes).data.slice(0, 4)] });
-              volume.writeFileSync(path, bytes);
-            },
-            async stat(path: string) { return volume.statSync(path); }
-          },
+
           stdin: (async function* () {})(), stdout: { async write() {} },
           stderr: { async write(bytes: Uint8Array) { errors.push(bytes); } }
-        } as never);
+        } as never, volume, memory => observeFiles(memory, { write(path, bytes) {
+              writes.push({ path, pixel: [...decodeImage(bytes).data.slice(0, 4)] });
+
+            } }));
         const numbered = output.includes("%02d");
         const fails = !numbered && limit !== 1;
         assert.equal(result.exitCode, fails ? 234 : 0, Buffer.concat(errors).toString());
@@ -59,18 +56,14 @@ for (const [options, exitCode, red] of [
       "/frames.raw": Buffer.from([32, 64, 96].flatMap(value => Array.from({ length: 4 }, () => [value, 0, 0]).flat()))
     });
     let stderr = "";
-    const result = await createFfmpegCommand().execute({
+    const result = await executeWithVolume(createFfmpegCommand(), {
       args: ["-v", "error", "-y", "-f", "rawvideo", "-pixel_format", "rgb24", "-video_size", "2x2",
         "-framerate", "3", "-i", "/frames.raw", "-c:v", "png", "-f", "image2", ...options, "/still.png"],
       cwd: "/", env: {}, signal: new AbortController().signal,
-      fs: {
-        async readFile(path: string) { return volume.readFileSync(path); },
-        async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-        async stat(path: string) { return volume.statSync(path); }
-      },
+
       stdin: (async function* () {})(), stdout: { async write() {} },
       stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-    } as never);
+    } as never, volume);
     assert.equal(result.exitCode, exitCode, stderr);
     assert.deepEqual(volume.readdirSync("/"), ["frames.raw", "still.png"]);
     const image = decodeImage(volume.readFileSync("/still.png") as Buffer);

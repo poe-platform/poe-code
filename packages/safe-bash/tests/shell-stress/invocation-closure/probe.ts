@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { dirname } from "node:path";
 import { CommandRegistry, FsError, pipeBytes, toByteSource, writeText } from "../../../src/contracts/index.js";
-import type { ByteSource, FileSystem } from "../../../src/contracts/index.js";
+import type { ByteSource } from "../../../src/contracts/index.js";
+import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
 import { createStandardCommands } from "../../../src/commands/index.js";
 import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
 import { Shell, ShellLimitError } from "../../../src/shell/index.js";
@@ -12,7 +13,7 @@ async function setup(locale = "C") {
   const fs = new MemoryFileSystem();
   await fs.mkdir("/work");
   const commands = new CommandRegistry(createStandardCommands());
-  const shell = new Shell({ fs, commands, cwd: "/work", env: { PATH: "unused", HOME: "/nonexistent", LC_ALL: locale, LANG: locale, TZ: "UTC" } });
+  const shell = new Shell({ fs: fs.fuse!, commands, cwd: "/work", env: { PATH: "unused", HOME: "/nonexistent", LC_ALL: locale, LANG: locale, TZ: "UTC" } });
   return { fs, commands, shell };
 }
 

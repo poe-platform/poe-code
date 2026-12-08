@@ -1,3 +1,4 @@
+import {scopeFuseFileSystem,resolveFusePublicationTarget,mkdirFusePath} from "@poe-code/safe-fs/runtime-core";
 import { applyPdfFilter } from "./pdf-filter.js";
 import { retainPptxText } from "./retained-pptx.js";
 import { retainDocxText } from "./retained-docx-text.js";
@@ -11,7 +12,7 @@ import { retainTextPdf } from "./retained-pdf.js";
 import { RetainedPlainText } from "./retained-plain.js";
 import { retainTextDocx, retainOfficeXml } from "./retained-docx.js";
 import { resolvePath } from "@poe-code/safe-fs/core";
-import { FsError, type FileStaging } from "@poe-code/safe-fs/contracts";
+import { FsError } from "@poe-code/safe-fs/contracts";
 import { writeBytes, type ByteSink } from "safe-bash-contracts/io";
 import { writeFileOutput } from "safe-bash-contracts/filesystem-output-budget";
 import type { CommandContext } from "safe-bash-contracts/command";
@@ -27,9 +28,7 @@ type Context = RetainedSofficeContext & { readonly stdout: ByteSink; readonly st
 export async function tryRetainedTextConversion(args: { readonly inputs: readonly string[]; readonly outdir: string; readonly convertSpec: string | undefined },
   context: Context, limits: SofficeLimits, chargeOutput: (bytes: number) => void): Promise<{ exitCode: number } | undefined> {
   const { fs, cwd, signal } = context, { inputs, convertSpec, outdir } = args;
-  if (!convertSpec || !inputs.length || (!fs.readStream && !fs.openReadFile) || !fs.prepareStagingResolution || !fs.createStagedFile || !fs.publishStagedFile || !fs.removeStagedFile) return undefined;
-  const capabilities = fs.capabilities;
-  if (!capabilities.atomicFileStaging || !capabilities.retainedStagingWrite || !capabilities.retainedStagingCleanup || !capabilities.atomicStagingAncestry || !capabilities.atomicStagedFileMutation || !capabilities.synchronousFollowedStagingResolution || !capabilities.guardedStagingPublication) return undefined;
+  if (!convertSpec || !inputs.length) return undefined;
   const colon = convertSpec.indexOf(":"), nextColon = colon < 0 ? -1 : convertSpec.indexOf(":", colon + 1);
   const format = (colon < 0 ? convertSpec : convertSpec.slice(0, colon)).toLowerCase();
   const explicitFilter = colon < 0 ? "" : convertSpec.slice(colon + 1, nextColon < 0 ? undefined : nextColon);
@@ -246,7 +245,7 @@ export async function tryRetainedTextConversion(args: { readonly inputs: readonl
     for (const [path, source] of pending) {
       chargeOutput(source.size);
       const directory = resolvePath(path, "..");
-      try { await fs.mkdir(directory, { recursive: true, signal }); } catch { signal.throwIfAborted(); }
+      try { await mkdirFusePath(fs,directory, { recursive: true, signal }); } catch { signal.throwIfAborted(); }
       const chunks = (async function* () {
         for (let offset = 0; offset < source.size; offset += 16384) {
           signal.throwIfAborted();
@@ -260,31 +259,17 @@ export async function tryRetainedTextConversion(args: { readonly inputs: readonl
 }
 
 async function publish(context: Context, path: string, chunks: AsyncIterable<Uint8Array>): Promise<void> {
-  const { fs, signal } = context;
-  const capabilities = await fs.capabilitiesFor?.(path, { signal, stagingResolution: true, followFinalSymlink: true }) ?? fs.capabilities;
-  if (!capabilities.atomicFileStaging || !capabilities.retainedStagingWrite || !capabilities.retainedStagingCleanup || !capabilities.atomicStagingAncestry || !capabilities.atomicStagedFileMutation || !capabilities.synchronousFollowedStagingResolution || !capabilities.guardedStagingPublication)
-    throw new FsError("ENOTSUP", { path, message: "Text output requires retained atomic staging" });
-  const resolution = await fs.prepareStagingResolution!(path, { signal, followFinalSymlink: true });
-  if (resolution.destination && resolution.destination.type !== "file") throw new FsError("EISDIR", { path });
-  let staging: FileStaging | undefined, failed = true;
-  try {
-    staging = await fs.createStagedFile!(`${resolvePath(resolution.path, "..")}/.soffice-${crypto.randomUUID()}`, "output", { type: "file", data: new Uint8Array() },
-      { parent: resolution.parent, retainCleanup: true, mode: resolution.destination ? resolution.destination.mode & 0o7777 : 0o666, signal });
-    if (!staging.writer || !staging.cleanup) throw new FsError("ENOTSUP", { path, message: "Text backend omitted retained staging handles" });
-    for await (const bytes of chunks) await writeFileOutput(context, bytes, data => staging!.writer!.write(data, { signal }));
-    const stat = await staging.writer.finish({ signal });
-    signal.throwIfAborted();
-    await fs.publishStagedFile!({ ...staging, file: { ...staging.file, stat } }, resolution.path,
-      { parent: resolution.parent, destination: resolution.destination, ancestors: resolution.ancestors, commitGuard: resolution.validate, preserveIdentity: resolution.destination !== null, signal });
-    failed = false;
-  } finally {
-    let failure: { error: unknown } | undefined;
-    if (staging?.cleanup) {
-      try { await staging.cleanup.remove(); } catch (error) { failure = { error }; }
-      try { await staging.cleanup.close(); } catch (error) { failure ??= { error }; }
-    } else if (staging) {
-      try { await fs.removeStagedFile!(staging); } catch (error) { failure = { error }; }
-    }
-    if (!failed && failure) await Promise.reject(failure.error);
-  }
+  const {signal}=context,fs=scopeFuseFileSystem(context.fs,()=>{},signal);
+  context.registerCleanup?.(()=>fs.destroy());
+  let failed=false;
+  try{
+    if(!fs.publish)throw new FsError("ENOTSUP",{path});
+    const target=await resolveFusePublicationTarget(fs,path,{signal}),expected=target.entry;
+    if(expected&&expected.attr.type!=="file")throw new FsError("EISDIR",{path});
+    if(expected&&expected.attr.revision===undefined)throw new FsError("ENOTSUP",{path});
+    const source=(async function*(){for await(const bytes of chunks){await writeFileOutput(context,bytes,async()=>{});yield bytes;}})();
+    await fs.publish(target.parent,target.name,source,{expected:expected?.attr.revision??null,ancestors:target.ancestors,
+      preserveIdentity:expected!==undefined,...(expected?.attr.mode===undefined?{}:{mode:expected.attr.mode&0o7777}),signal});
+  }catch(error){failed=true;throw error;}
+  finally{await fs.destroy().catch(error=>{if(!failed)throw error;});}
 }

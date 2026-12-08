@@ -21,7 +21,7 @@ for (const [fixture, timeBase, ticks] of [
     if (file) await fs.writeFile(filename, bytes);
     let output = "", diagnostic = "";
     const result = await createFfprobeCommand().execute({
-      command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs,
+      command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs:fs.fuse!,
       signal: new AbortController().signal,
       stdin: { async *[Symbol.asyncIterator]() { if (!file) yield bytes; } },
       stdout: { async write(chunk) { output += new TextDecoder().decode(chunk); } },

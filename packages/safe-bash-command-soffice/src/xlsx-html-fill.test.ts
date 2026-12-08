@@ -16,8 +16,8 @@ for (const route of ["command", "async", "sync", "file"]) it(`preserves indexed 
     const args = ["--headless", "--convert-to", "html", "/input.xlsx"];
     let stderr = "";
     const streams = { stdout: { async write() {} }, stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } } };
-    const result = route === "file" ? await runSofficeFileCli(args, { filesystem: fs, ...streams }) : route === "sync" ? runSofficeCliSync(args, files) : route === "async" ? await runSofficeCli(args, files) : await createSofficeCommand().execute({
-      command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args),
+    const result = route === "file" ? await runSofficeFileCli(args, { filesystem:fs.fuse!, ...streams }) : route === "sync" ? runSofficeCliSync(args, files) : route === "async" ? await runSofficeCli(args, files) : await createSofficeCommand().execute({
+      command: "soffice", cwd: "/", env: {}, fs:fs.fuse!, ...createCommandArguments(args),
       signal: new AbortController().signal, stdin: toByteSource(""), ...streams
     });
     assert.equal(result.exitCode, 0);
@@ -58,11 +58,8 @@ it("honors custom palette slots, RGB precedence, solid foregrounds and automatic
   for (let i = 4; i < fills.length; i++) assert.ok(html.includes(`<td>cell${i}</td>`));
   const fs = new MemoryFileSystem();
   await fs.writeFile("/input.xlsx", source);
-  const filesystem = new Proxy(fs, { get(target, key) {
-    if (key === "readFile" || key === "writeFile") return () => { throw new Error("Whole-file I/O forbidden"); };
-    const value = Reflect.get(target, key, target); return typeof value === "function" ? value.bind(target) : value;
-  } });
-  const result = await runSofficeFileCli(args, { filesystem, stdout: { async write() {} }, stderr: { async write() {} } });
+  const filesystem = fs;
+  const result = await runSofficeFileCli(args, { filesystem:filesystem.fuse!, stdout: { async write() {} }, stderr: { async write() {} } });
   assert.equal(result.exitCode, 0);
   assert.deepEqual(await fs.readFile("/input.html"), expected);
 });

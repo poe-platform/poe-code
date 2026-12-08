@@ -44,7 +44,7 @@ async function setup() {
     volume.writeFileSync(path, bytes);
     return fs.stat(path);
   };
-  const shell = new Shell({fs, cwd: "/work"}).use(pptxCommands({engine: createPptxCommandEngine({context, maxArgumentBytes: 8192, maxOutputBytes: 262144})}));
+  const shell = new Shell({fs: fs.fuse!, cwd: "/work"}).use(pptxCommands({engine: createPptxCommandEngine({context, maxArgumentBytes: 8192, maxOutputBytes: 262144})}));
   return { shell, volume, fs, original };
 }
 const command = "pptx images extract deck.pptx --output-dir 'extracted art' --allow-partial-output --json";

@@ -15,14 +15,14 @@ for (const mode of ["sync", "buffered", "retained", "command"] as const) {
         const read = (path: string) => retained ? filesystem.readFile(path) : files.get(path)!;
         const run = async (argv: string[]) => {
             if (mode === "sync") return runConvertCliSync(argv, files);
-            if (mode !== "command") return runConvertCli(argv, retained ? { filesystem, cwd: "/" } : files);
+            if (mode !== "command") return runConvertCli(argv, retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
             const args = createCommandArguments(argv);
             let stderr = "";
             const context = {
                 command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, signal: new AbortController().signal,
                 stdin: (async function* () {})(), stdout: { async write() {} },
                 stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } },
-                registerCleanup() {}, fs: filesystem,
+                registerCleanup() {}, fs: filesystem.fuse!,
             } as unknown as CommandContext;
             return { ...await createMagickCommand().execute(context), stderr };
         };

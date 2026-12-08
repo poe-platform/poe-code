@@ -7,6 +7,7 @@ import { parseStoredXml } from "./recovery.js";
 
 for (const recover of [false, true]) test(`stored parser resolves namespaces without resident scope maps (recover=${recover})`, async () => {
   const fs = createMemoryFileSystem(), signal = new AbortController().signal;
+  const core = fs.fuse!;
   const budget = new XmlBudget(resolveXmlQueryLimits(), signal, async () => {});
   const opened: [string, string][] = [];
   const source = (function* () {
@@ -14,7 +15,7 @@ for (const recover of [false, true]) test(`stored parser resolves namespaces wit
     for (let index = 0; index < 120; index++) yield ` xmlns:p${index}="urn:${index}"`;
     yield '><p119:x xmlns:p0="urn:changed"><p0:x/></p119:x><p0:x/></r>';
   })();
-  const root = await parseStoredXml(source, { fs, cwd: "/", env: {}, signal }, budget, recover ? () => {} : undefined, async event => {
+  const root = await parseStoredXml(source, { fs: core, cwd: "/", env: {}, signal }, budget, recover ? () => {} : undefined, async event => {
     if (event.type !== "open") return;
     assert.equal(event.element.namespaces.size, 0, "stored parser must not materialize the namespace scope");
     opened.push([event.element.name, event.element.namespace]);
@@ -26,8 +27,9 @@ for (const recover of [false, true]) test(`stored parser resolves namespaces wit
 
 for (const recover of [false, true]) test(`stored parser counts distinct in-scope prefixes (recover=${recover})`, async () => {
   const fs = createMemoryFileSystem(), signal = new AbortController().signal;
+  const core = fs.fuse!;
   const budget = () => new XmlBudget({ ...resolveXmlQueryLimits(), maxNamespaces: 2 }, signal, async () => {});
-  const context = { fs, cwd: "/", env: {}, signal };
+  const context = { fs: core, cwd: "/", env: {}, signal };
   const root = await parseStoredXml(['<p:r xmlns:p="urn:one"><p:x xmlns:p="urn:two"/></p:r>'], context, budget(), recover ? () => {} : undefined);
   assert.equal(root.namespace, "urn:one");
   await assert.rejects(parseStoredXml(['<p:r xmlns:p="urn:one"><q:x xmlns:q="urn:two"/></p:r>'], context, budget(), recover ? () => {} : undefined), error => error instanceof XmlLimitError && error.limit === "maxNamespaces");
@@ -36,26 +38,29 @@ for (const recover of [false, true]) test(`stored parser counts distinct in-scop
 
 for (const recover of [false, true]) for (const cancel of [false, true]) test(`parser namespace spill preserves failure and cleanup (recover=${recover}, cancel=${cancel})`, async () => {
   const fs = createMemoryFileSystem(), controller = new AbortController(), failure = new Error("namespace spill failed");
+  const core = fs.fuse!;
   let writes = 0, active = 0;
-  const injected = new Proxy(fs, { get(target, key) {
-    if (key === "open") return async (...args: Parameters<typeof fs.open>) => {
-      const handle = await fs.open(...args);
-      return new Proxy(handle, { get(descriptor, member) {
-        if (member === "write") return async (...args: Parameters<typeof handle.write>) => {
-          assert.ok(args[0].length <= 16384); assert.equal(++active, 1);
-          try {
-            await Promise.resolve();
-            if (++writes === 2) { if (cancel) controller.abort(failure); throw failure; }
-            return await handle.write(...args);
-          } finally { active--; }
-        };
-        const value = Reflect.get(descriptor, member, descriptor);
-        return typeof value === "function" ? value.bind(descriptor) : value;
-      } });
-    };
-    const value = Reflect.get(target, key, target);
-    return typeof value === "function" ? value.bind(target) : value;
-  } });
+  const injected = {
+    ...core,
+    async createAnonymous(...args: Parameters<NonNullable<typeof core.createAnonymous>>) {
+      const created = await core.createAnonymous!(...args);
+      return created;
+    },
+    async write(...args: Parameters<NonNullable<typeof core.write>>) {
+      assert.ok(args[3].length <= 16384);
+      assert.equal(++active, 1);
+      try {
+        await Promise.resolve();
+        if (++writes === 2) {
+          if (cancel) controller.abort(failure);
+          throw failure;
+        }
+        return await core.write!(...args);
+      } finally {
+        active--;
+      }
+    }
+  };
   let closed = false;
   const source = (function* () {
     try {
@@ -82,8 +87,9 @@ for (const recover of [false, true]) test(`namespace binding consumes a lazy val
     return original.call(this, key, value);
   });
   const fs = createMemoryFileSystem(), signal = new AbortController().signal;
+  const core = fs.fuse!;
   const source = (function* () { yield '<r xmlns:p="urn:'; for (let i = 0; i < 100; i++) yield "é😀&amp;"; yield '"/>'; })();
-  await parseStoredXml(source, { fs, cwd: "/", env: {}, signal }, new XmlBudget(resolveXmlQueryLimits(), signal, async () => {}), recover ? () => {} : undefined);
+  await parseStoredXml(source, { fs: core, cwd: "/", env: {}, signal }, new XmlBudget(resolveXmlQueryLimits(), signal, async () => {}), recover ? () => {} : undefined);
   assert.equal(bound, true); assert.deepEqual(await fs.readdir("/"), []);
 });
 
@@ -98,11 +104,12 @@ for (const input of [
   '<r xmlns="&unknown;"/>', '<r xmlns:p="&#999999999;"/>',
 ]) test(`streamed namespace bindings preserve buffered validation: ${input.slice(0, 80)}`, async () => {
   const fs = createMemoryFileSystem(), signal = new AbortController().signal;
+  const core = fs.fuse!;
   const expectedMessages: string[] = [], actualMessages: string[] = [];
   let expected: ReturnType<typeof parseXml> | undefined, failure: Error | undefined;
   try { expected = parseXml(input, { recover: message => { expectedMessages.push(message); } }); }
   catch (error) { assert.ok(error instanceof Error); failure = error; }
-  const operation = parseStoredXml([input], { fs, cwd: "/", env: {}, signal }, new XmlBudget(resolveXmlQueryLimits(), signal, async () => {}), message => { actualMessages.push(message); });
+  const operation = parseStoredXml([input], { fs: core, cwd: "/", env: {}, signal }, new XmlBudget(resolveXmlQueryLimits(), signal, async () => {}), message => { actualMessages.push(message); });
   if (failure) await assert.rejects(operation, error => error instanceof Error && error.message === failure.message);
   else assert.equal((await operation).namespace, expected!.namespace);
   assert.deepEqual(actualMessages, expectedMessages); assert.deepEqual(await fs.readdir("/"), []);
@@ -111,6 +118,7 @@ for (const input of [
 for (const recover of [false, true]) for (const outcome of ["read", "write", "abort"]) test(`lazy namespace binding retires backing after ${outcome} (recover=${recover})`, async t => {
   const { StoredStringMap } = await import("./stored-map.js");
   const fs = createMemoryFileSystem(), controller = new AbortController(), failure = new Error("binding stopped");
+  const core = fs.fuse!;
   let binding = false, fragments = 0, opened = 0, closed = 0, sourceClosed = false;
   const original = StoredStringMap.prototype.set;
   t.mock.method(StoredStringMap.prototype, "set", async function (this: InstanceType<typeof StoredStringMap>, key: Parameters<typeof original>[0], value: Parameters<typeof original>[1]) {
@@ -127,28 +135,28 @@ for (const recover of [false, true]) for (const outcome of ["read", "write", "ab
     try { return await original.call(this, key, parts); }
     finally { binding = false; }
   });
-  const injected = new Proxy(fs, { get(target, key) {
-    if (key === "readFile") return () => assert.fail("no whole URI/source reads");
-    if (key === "open") return async (...args: Parameters<typeof fs.open>) => {
-      const handle = await fs.open(...args); opened++;
-      return new Proxy(handle, { get(descriptor, member) {
-        if (member === "read") return async (...args: Parameters<typeof handle.read>) => {
-          if (binding && outcome === "read") throw failure;
-          return handle.read(...args);
-        };
-        if (member === "write") return async (...args: Parameters<typeof handle.write>) => {
-          assert.ok(args[0].length <= 16384); await Promise.resolve();
-          if (binding && outcome === "write") throw failure;
-          return handle.write(...args);
-        };
-        if (member === "close") return async () => { closed++; await handle.close(); };
-        const value = Reflect.get(descriptor, member, descriptor);
-        return typeof value === "function" ? value.bind(descriptor) : value;
-      } });
-    };
-    const value = Reflect.get(target, key, target);
-    return typeof value === "function" ? value.bind(target) : value;
-  } });
+  const injected = {
+    ...core,
+    async createAnonymous(...args: Parameters<NonNullable<typeof core.createAnonymous>>) {
+      const created = await core.createAnonymous!(...args);
+      opened++;
+      return created;
+    },
+    async read(...args: Parameters<typeof core.read>) {
+      if (binding && outcome === "read") throw failure;
+      return core.read(...args);
+    },
+    async write(...args: Parameters<NonNullable<typeof core.write>>) {
+      assert.ok(args[3].length <= 16384);
+      await Promise.resolve();
+      if (binding && outcome === "write") throw failure;
+      return core.write!(...args);
+    },
+    async release(...args: Parameters<typeof core.release>) {
+      closed++;
+      await core.release(...args);
+    }
+  };
   const piece = "x".repeat(512);
   const source = (function* () { try { yield '<r xmlns:p="urn:'; for (let i = 0; i < 200; i++) yield piece; yield '"/>'; } finally { sourceClosed = true; } })();
   await assert.rejects(parseStoredXml(source, { fs: injected, cwd: "/", env: {}, signal: controller.signal }, new XmlBudget(resolveXmlQueryLimits(), controller.signal, async () => {}), recover ? () => {} : undefined), error => error === failure);
@@ -164,12 +172,13 @@ for (const recover of [false, true]) test(`expanded attribute validation uses ba
     return original.call(this, key, value);
   });
   const fs = createMemoryFileSystem(), signal = new AbortController().signal;
+  const core = fs.fuse!;
   const get = StoredStringMap.prototype.get;
   t.mock.method(StoredStringMap.prototype, "get", async function (this: InstanceType<typeof StoredStringMap>, key: string) {
     assert.ok(key !== "p" && key !== "q", "validation must not materialize namespace URIs");
     return get.call(this, key);
   });
-  const context = { fs, cwd: "/", env: {}, signal };
+  const context = { fs: core, cwd: "/", env: {}, signal };
   const source = (duplicate: boolean) => (function* () {
     yield '<r xmlns:p="urn:'; for (let i = 0; i < 100; i++) yield "x".repeat(512);
     yield '" xmlns:q="urn:'; for (let i = 0; i < 100; i++) yield "x".repeat(512);
@@ -193,7 +202,8 @@ for (const input of [
   let failure: Error | undefined;
   try { parseXml(input); } catch (error) { failure = error as Error; }
   const fs = createMemoryFileSystem(), signal = new AbortController().signal;
-  const operation = parseStoredXml([input], { fs, cwd: "/", env: {}, signal }, new XmlBudget(resolveXmlQueryLimits(), signal, async () => {}));
+  const core = fs.fuse!;
+  const operation = parseStoredXml([input], { fs: core, cwd: "/", env: {}, signal }, new XmlBudget(resolveXmlQueryLimits(), signal, async () => {}));
   if (failure) await assert.rejects(operation, error => error instanceof Error && error.message === failure.message);
   else await operation;
   assert.deepEqual(await fs.readdir("/"), []);

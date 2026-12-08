@@ -26,7 +26,7 @@ for (const mode of ["sync", "buffered", "retained", "command"] as const) {
         let output: Buffer;
         if (mode === "command") {
             const result = await createMagickCommand().execute({
-            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs,
+            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write(bytes) { chunks.push(bytes.slice()); } },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
@@ -36,7 +36,7 @@ for (const mode of ["sync", "buffered", "retained", "command"] as const) {
             output = Buffer.concat(chunks);
         } else {
             const result = mode === "sync" ? runMagickCliSync(argv, new Map())
-                : await runMagickCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : new Map());
+                : await runMagickCli(argv, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : new Map());
             expect(result).toMatchObject({ exitCode: 0, stderr: "" });
             output = Buffer.from(result.stdoutBytes ?? result.stdout);
         }
@@ -48,7 +48,7 @@ for (const mode of ["sync", "retained"] as const) {
     it(`preserves 16-bit CMYK assignments across storage chunks in ${mode}`, async () => {
         const argv = ["-size", "513x1", "xc:#204080c0", "-colorspace", "CMYK", "-channel-fx", "r=>g", "-depth", "16", "-endian", "MSB", "cmyka:-"];
         const result = mode === "sync" ? runMagickCliSync(argv, new Map())
-            : await runMagickCli(argv, { filesystem: new MemoryFileSystem(), cwd: "/" });
+            : await runMagickCli(argv, { filesystem: (new MemoryFileSystem()).fuse!, cwd: "/" });
         expect(result).toMatchObject({ exitCode: 0, stderr: "" });
         expect(Buffer.from(result.stdoutBytes!).toString("hex")).toBe("bfffbfff00007f7fc0c0".repeat(513));
     });

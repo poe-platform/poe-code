@@ -15,7 +15,7 @@ for (const mode of [undefined, "auto", "always", "never"]) {
     const fs = new MemoryFileSystem(); await fs.writeFile("/input.wav", bytes);
     let output = "", error = "";
     const result = await createFfprobeCommand().execute({
-      command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs,
+      command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs:fs.fuse!,
       signal: new AbortController().signal,
       stdin: { async *[Symbol.asyncIterator]() { if (stdin) yield bytes; } },
       stdout: { async write(chunk) { output += new TextDecoder().decode(chunk); } },
@@ -46,7 +46,7 @@ it("rejects invalid optional-field modes before reading input", async () => {
   expect(evalSyncFfprobe(bytes, args)).toBeUndefined();
   let error = "";
   const result = await createFfprobeCommand().execute({
-    command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs: new MemoryFileSystem(),
+    command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs:new MemoryFileSystem().fuse!,
     signal: new AbortController().signal,
     stdin: { [Symbol.asyncIterator]() { throw new Error("must not read input"); } },
     stdout: { async write() { throw new Error("must not publish output"); } },

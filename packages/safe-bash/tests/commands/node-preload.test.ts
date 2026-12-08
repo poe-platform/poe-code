@@ -12,7 +12,7 @@ for (const flag of ["--require ./data.json", "--require=./data.json", "-r ./data
   test(`node preloads virtual JSON using ${flag}`, async () => {
     const fs = new MemoryFileSystem();
     await fs.writeFile("/data.json", Buffer.from('{"n":3}'));
-    const shell = new Shell({ fs }).use(nodeCommands({ runtime }));
+    const shell = new Shell({ fs: fs.fuse! }).use(nodeCommands({ runtime }));
     try {
       const result = await shell.exec(`node ${flag} -e 'console.log(3)'`);
       assert.equal(result.exitCode, 0, result.stderr);
@@ -29,7 +29,7 @@ for (const selector of ["-e 'console.log(globalThis.loaded)'", "-p 'globalThis.l
     await fs.writeFile("/work/owned.cjs", Buffer.from('globalThis.loaded = "loaded-public"; console.log(__filename, __dirname, this === exports); module.exports.n = 3;'));
     await fs.writeFile("/work/scripts/main.js", Buffer.from('console.log(globalThis.loaded);'));
     await fs.writeFile("/work/scripts/main.mjs", Buffer.from('console.log(globalThis.loaded);'));
-    const shell = new Shell({ fs, cwd: "/work" }).use(nodeCommands({ runtime }));
+    const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(nodeCommands({ runtime }));
     try {
       const result = await shell.exec(`node -r ./owned.cjs ${selector}`, { stdin: 'console.log(globalThis.loaded);' });
       assert.equal(result.exitCode, 0, result.stderr);
@@ -45,7 +45,7 @@ test("node preloads share ordered CommonJS cache, relative dependencies and cycl
   await fs.writeFile("/work/lib/a.cjs", Buffer.from('exports.n = 3; const b = require("./b.js"); console.log("a", b.n); globalThis.value = b;'));
   await fs.writeFile("/work/lib/b.js", Buffer.from('module.exports = require("./a.cjs");'));
   await fs.writeFile("/work/second.cjs", Buffer.from('console.log("second", require("./lib/a.cjs") === globalThis.value);'));
-  const shell = new Shell({ fs, cwd: "/work" }).use(nodeCommands({ runtime }));
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(nodeCommands({ runtime }));
   try {
     const result = await shell.exec(`node -r ./lib/a.cjs --require ./lib/../lib/a.cjs -r ./second.cjs -e 'console.log(require("./lib/a.cjs").n)'`);
     assert.equal(result.exitCode, 0, result.stderr);
@@ -59,7 +59,7 @@ test("node preload failures prevent entry execution and check mode skips preload
   await fs.writeFile("/bad.json", Buffer.from("{"));
   await fs.writeFile("/bad.cjs", Buffer.from('console.log("effect"); import fs from "fs";'));
   await fs.writeFile("/throw.cjs", Buffer.from('throw new Error("preload failed");'));
-  const shell = new Shell({ fs }).use(nodeCommands({ runtime }));
+  const shell = new Shell({ fs: fs.fuse! }).use(nodeCommands({ runtime }));
   try {
     for (const name of ["./missing.cjs", "./bad.json", "./bad.cjs", "./throw.cjs", "node:child_process", "some-package"]) {
       const result = await shell.exec(`node -r ${name} -e 'console.log("entry")'`);
@@ -83,7 +83,7 @@ for (const [limits, source] of [
   test(`node preload preserves limits ${JSON.stringify(limits)}`, async () => {
     const fs = new MemoryFileSystem();
     await fs.writeFile("/owned.cjs", Buffer.from(source));
-    const shell = new Shell({ fs }).use(nodeCommands({ runtime, limits }));
+    const shell = new Shell({ fs: fs.fuse! }).use(nodeCommands({ runtime, limits }));
     try {
       const result = await shell.exec(`node -r ./owned.cjs -e '0'`);
       assert.equal(result.exitCode, 124, result.stderr);
@@ -120,7 +120,7 @@ test("node module source limits include the file entry and every uncached depend
   await fs.writeFile("/main.js", Buffer.from('console.log("entry");'));
   await fs.writeFile("/a.cjs", Buffer.from('require("./b.cjs");'));
   await fs.writeFile("/b.cjs", Buffer.from('exports.n = 3;'));
-  const shell = new Shell({ fs }).use(nodeCommands({ runtime, limits: { maxSourceBytes: 40 } }));
+  const shell = new Shell({ fs: fs.fuse! }).use(nodeCommands({ runtime, limits: { maxSourceBytes: 40 } }));
   try {
     const result = await shell.exec("node -r ./a.cjs main.js");
     assert.equal(result.exitCode, 124, result.stderr);
@@ -132,7 +132,7 @@ test("node builtin preloads and option termination match native Node", async () 
   const args = ["-r", "node:path", "--require=node:fs", "-e", 'console.log(require("node:path").basename("/work/file")); console.log(process.argv.slice(1).join("|"));', "--", "--require", "./missing.cjs"];
   const native = spawnSync(process.execPath, args, { encoding: "utf8" });
   assert.equal(native.status, 0, native.stderr);
-  const shell = new Shell({ fs: new MemoryFileSystem(), env: { NODE_OPTIONS: "--require /host/private.cjs" } }).use(nodeCommands({ runtime }));
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, env: { NODE_OPTIONS: "--require /host/private.cjs" } }).use(nodeCommands({ runtime }));
   try {
     const result = await shell.exec("node " + args.map(value => "'" + value.replaceAll("'", "'\\''") + "'").join(" "));
     assert.equal(result.exitCode, native.status, result.stderr);
@@ -145,7 +145,7 @@ test("node CommonJS modules handle shebangs, BOMs, failed-load retry and preload
   const fs = new MemoryFileSystem();
   await fs.writeFile("/setup.cjs", Buffer.from('\uFEFF#!/virtual/bin/node\nconst path = require("node:path"); globalThis.loaded = path.basename(__filename); setTimeout(() => { console.log("timer"); process.exitCode = 7; }, 1);'));
   await fs.writeFile("/retry.cjs", Buffer.from('throw new Error("retry");'));
-  const shell = new Shell({ fs }).use(nodeCommands({ runtime }));
+  const shell = new Shell({ fs: fs.fuse! }).use(nodeCommands({ runtime }));
   try {
     const result = await shell.exec(`node -r ./setup.cjs -e '
       console.log(globalThis.loaded);

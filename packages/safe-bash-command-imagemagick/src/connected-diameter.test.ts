@@ -7,7 +7,7 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
  async function run(threshold: string, connectivity = 8, reset = false, perimeter = false) {
   const files = new Map<string, Uint8Array>(), fs = new MemoryFileSystem();
   const args = ["-size", "14x10", "xc:black", "-fill", "white", "-draw", "rectangle 1,1 5,1 rectangle 8,1 10,3 rectangle 2,4 2,8 point 7,6 point 8,7", "-alpha", "off", "-define", `connected-components:diameter-threshold=${threshold}`, ...(reset ? ["+define", "connected-components:diameter-threshold"] : []), "-define", "connected-components:verbose=true", ...(perimeter ? ["-define", "connected-components:perimeter-threshold=0"] : []), "-connected-components", String(connectivity), "out.png"];
-  const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+  const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
   return { result, files, fs };
  }
  for (const connectivity of [4, 8]) it(`filters diameters in pixels and reports (${connectivity}, ${mode})`, async () => {

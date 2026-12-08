@@ -27,12 +27,12 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
             let stderr = "";
             const argumentValues = createCommandArguments(argv);
             const result = mode === "command" ? await createMagickCommand().execute({
-                command: "magick", args: argumentValues.args, argumentValues, fs, cwd: "/", env: {},
+                command: "magick", args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write() {} },
                 stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
             }) : mode === "sync" ? runMagickCliSync(argv, files)
-                : await runMagickCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+                : await runMagickCli(argv, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
             expect(result.exitCode, stderr).toBe(0);
             const bytes = mode === "command" || mode === "retained" ? await fs.readFile("/out.tif") : files.get("/out.tif")!;
             const copy = mode === "command" || mode === "retained" ? await fs.readFile("/copy.tif") : files.get("/copy.tif")!;

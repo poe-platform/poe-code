@@ -14,7 +14,7 @@ export async function virtual(fixture: GapCase, cwd: string, env: Record<string,
     await fs.mkdir(dirname(`${cwd}/${name}`), { recursive: true });
     await fs.writeFile(`${cwd}/${name}`, Buffer.from(text), { mode: fixture.modes?.[name] ?? 0o755 });
   }
-  const shell = new Shell({ fs, cwd, env }).use(agentCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd, env }).use(agentCommands());
   try {
     const result = await shell.exec(fixture.source, { stdin: fixture.stdin ?? "" });
     return { stdout: Buffer.from(result.stdoutBytes).toString("base64"), stderr: Buffer.from(result.stderrBytes).toString("base64"), status: result.exitCode };

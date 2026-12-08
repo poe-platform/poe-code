@@ -16,7 +16,7 @@ function sampling(bytes: Uint8Array): number[] {
 for (const retained of [false, true]) {
     it.each([["2x2", 0x22], ["2x1", 0x21], ["1x2", 0x12], ["1x1", 0x11], ["2x2,1x1,1x1", 0x22], ["4:2:0", 0x22]] as const)(`writes %s JPEG sampling, retained=${retained}`, async (factor, expected) => {
         const fs = new MemoryFileSystem(), files = new Map<string, Uint8Array>();
-        const result = await runConvertCli(["-size", "19x17", "xc:#356acb", "-sampling-factor", factor, "-quality", "90", "-write", "copy.jpg", "out.jpg"], retained ? { filesystem: fs, cwd: "/" } : files);
+        const result = await runConvertCli(["-size", "19x17", "xc:#356acb", "-sampling-factor", factor, "-quality", "90", "-write", "copy.jpg", "out.jpg"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files);
         expect(result.exitCode, result.stderr).toBe(0);
         for (const path of ["copy.jpg", "out.jpg"]) {
             const bytes = retained ? await fs.readFile(`/${path}`) : files.get(path)!;
@@ -31,14 +31,14 @@ for (const retained of [false, true]) {
 for (const retained of [false, true]) {
     it(`captures sampling for each write and resets it, retained=${retained}`, async () => {
         const fs = new MemoryFileSystem(), files = new Map<string, Uint8Array>();
-        const result = await runConvertCli(["-size", "8x8", "xc:red", "-quality", "75", "-sampling-factor", "1x1", "-write", "copy.jpg", "+sampling-factor", "out.jpg"], retained ? { filesystem: fs, cwd: "/" } : files);
+        const result = await runConvertCli(["-size", "8x8", "xc:red", "-quality", "75", "-sampling-factor", "1x1", "-write", "copy.jpg", "+sampling-factor", "out.jpg"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files);
         expect(result.exitCode, result.stderr).toBe(0);
         expect(sampling(retained ? await fs.readFile("/copy.jpg") : files.get("copy.jpg")!)).toEqual([0x11, 0x11, 0x11]);
         expect(sampling(retained ? await fs.readFile("/out.jpg") : files.get("out.jpg")!)).toEqual([0x22, 0x11, 0x11]);
     });
     it.each(["0x2", "5x1", "4x4", "2x2,3x1,1x1", "invalid"])(`rejects invalid sampling %s, retained=${retained}`, async factor => {
         const fs = new MemoryFileSystem(), files = new Map<string, Uint8Array>();
-        const result = runConvertCli(["xc:red", "-sampling-factor", factor, "out.jpg"], retained ? { filesystem: fs, cwd: "/" } : files);
+        const result = runConvertCli(["xc:red", "-sampling-factor", factor, "out.jpg"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files);
         if (retained) {
             await expect(result).rejects.toThrow("Invalid JPEG sampling factor");
             await expect(fs.readFile("/out.jpg")).rejects.toThrow();
@@ -59,7 +59,7 @@ it.skipIf(!nativeAvailable)("matches native sampling for the reported colorful P
     for (const retained of [false, true]) {
         const fs = new MemoryFileSystem(), files = new Map([["in.png", png.stdout]]);
         await fs.writeFile("/in.png", png.stdout);
-        const result = await runConvertCli(["in.png", "-sampling-factor", "2x2", "-quality", "90", "out.jpg"], retained ? { filesystem: fs, cwd: "/" } : files);
+        const result = await runConvertCli(["in.png", "-sampling-factor", "2x2", "-quality", "90", "out.jpg"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files);
         expect(result.exitCode, result.stderr).toBe(0);
         const output = retained ? await fs.readFile("/out.jpg") : files.get("out.jpg")!;
         expect(sampling(output)).toEqual(sampling(native.stdout));

@@ -9,7 +9,7 @@ async function run(command: CommandDefinition, fs: ReturnType<typeof createMemor
   const values = createCommandArguments(args);
   let stdout = "", stderr = "", charges = 0;
   const result = await command.execute({
-    command: command.name, args: values.args, argumentValues: values, cwd: "/", env: {}, fs,
+    command: command.name, args: values.args, argumentValues: values, cwd: "/", env: {}, fs: fs.fuse!,
     _fastMemoryBackingFs: fs, _hasInfiniteFsOpsLimit: true,
     _chargeFastFsOp() { charges++; },
     stdin: toByteSource(""), signal: new AbortController().signal,
@@ -33,7 +33,7 @@ test("sed falls back to asynchronous output when a synchronous sink declines", a
   let stdout = '';
   let declined = 0;
   const result = await createSedCommand().execute({
-    command: 'sed', args: ['s/foo/bar/', '/input'], cwd: '/', env: {}, fs,
+    command: 'sed', args: ['s/foo/bar/', '/input'], cwd: '/', env: {}, fs: fs.fuse!,
     stdin: toByteSource(''), signal: new AbortController().signal,
     stdout: {
       ...{ writeSync() { declined++; return false; } },

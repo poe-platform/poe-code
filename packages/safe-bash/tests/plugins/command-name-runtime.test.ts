@@ -44,7 +44,7 @@ describe("compiled primary command-name diagnostics", { skip: selected === undef
   for (const fixture of cases) test(fixture.name, async context => {
     const published = await import("poe-code/safe-bash");
     const { createMemoryFileSystem } = await import("poe-code/safe-fs");
-    const shell = new published.Shell({ fs: createMemoryFileSystem(), env: { LC_ALL: fixture.locale } }).use(published.agentCommands());
+    const shell = new published.Shell({ fs: (createMemoryFileSystem()).fuse!, env: { LC_ALL: fixture.locale } }).use(published.agentCommands());
     context.after(() => shell.dispose());
     const actual = await shell.exec(fixture.source);
     assert.equal(actual.exitCode, fixture.status);

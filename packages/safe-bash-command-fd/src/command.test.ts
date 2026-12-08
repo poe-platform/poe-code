@@ -1,25 +1,27 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { DeviceFileSystem, FsError, MemoryFileSystem } from '@poe-code/safe-fs/core';
-import { registerRuntimeBackingFileSystem } from 'safe-bash-contracts/runtime-control';
+import { FsError, MemoryFileSystem } from '@poe-code/safe-fs/core';
+import { createDeviceFuseFileSystem, resolveFusePath } from '@poe-code/safe-fs/runtime-core';
 import { type CommandContext } from 'safe-bash-contracts';
 import { createFdCommandWithMatcher, type FdMatcher } from './command.js';
 const matcher: FdMatcher={ async pattern(){return true;},async glob(){return false;},async ignores(){return [];} };
 test('omitted traversal and ignore-read limits do not impose finite VFS admission caps',async()=>{
   const fs=new MemoryFileSystem();await fs.mkdir('/work');await fs.writeFile('/work/file',new Uint8Array());
-  const readdir=fs.readdir.bind(fs),readFile=fs.readFile.bind(fs);
+  const core=fs.fuse!;
   let traversed=false,ignoreRead=false;
-  fs.readdir=async(path,options)=>{traversed=true;assert.ok(options?.maxEntries===undefined||options.maxEntries===Infinity,'default traversal must be unlimited');return readdir(path,options);};
-  fs.readFile=async(path,options)=>{ignoreRead=true;assert.ok(options?.maxBytes===undefined||options.maxBytes===Infinity,'default ignore reads must be unlimited');return readFile(path,options);};
+  const observed={...core,
+    async opendir(...args:Parameters<typeof core.opendir>){traversed=true;return core.opendir(...args);},
+    async lookup(...args:Parameters<typeof core.lookup>){if(new TextDecoder().decode(args[1]).includes('ignore'))ignoreRead=true;return core.lookup(...args);},
+  };
   let stdout='',stderr='';
-  const context={command:'fd',args:[],cwd:'/work',env:{},fs,signal:new AbortController().signal,stdin:(async function*(){})(),stdout:{async write(bytes){stdout+=new TextDecoder().decode(bytes);}},stderr:{async write(bytes){stderr+=new TextDecoder().decode(bytes);}}} satisfies CommandContext;
+  const context={command:'fd',args:[],cwd:'/work',env:{},fs:observed,signal:new AbortController().signal,stdin:(async function*(){})(),stdout:{async write(bytes){stdout+=new TextDecoder().decode(bytes);}},stderr:{async write(bytes){stderr+=new TextDecoder().decode(bytes);}}} satisfies CommandContext;
   const result=await createFdCommandWithMatcher(async(_context,run)=>run(matcher)).execute(context);
   assert.equal(result.exitCode,0,stderr);assert.equal(stdout,'file\n');assert.equal(traversed,true);assert.equal(ignoreRead,true);
 });
 test('explicit traversal limits fail instead of silently truncating',async()=>{
   const fs=new MemoryFileSystem();await fs.mkdir('/work');await fs.writeFile('/work/a',new Uint8Array());await fs.writeFile('/work/b',new Uint8Array());
   let stderr='';
-  const context={command:'fd',args:['-I'],cwd:'/work',env:{},fs,signal:new AbortController().signal,stdin:(async function*(){})(),stdout:{async write(){}},stderr:{async write(bytes){stderr+=new TextDecoder().decode(bytes);}}} satisfies CommandContext;
+  const context={command:'fd',args:['-I'],cwd:'/work',env:{},fs:fs.fuse!,signal:new AbortController().signal,stdin:(async function*(){})(),stdout:{async write(){}},stderr:{async write(bytes){stderr+=new TextDecoder().decode(bytes);}}} satisfies CommandContext;
   const result=await createFdCommandWithMatcher(async(_context,run)=>run(matcher),{maxEntries:1}).execute(context);
   assert.equal(result.exitCode,1);assert.match(stderr,/limit/iu);
 });
@@ -27,7 +29,7 @@ test('standalone fd factory provides the shared glob and ignore matcher',async()
   const {createFdCommand}=await import('./index.js');
   const fs=new MemoryFileSystem();await fs.mkdir('/work');await fs.writeFile('/work/a.ts',new Uint8Array());await fs.writeFile('/work/b.ts',new Uint8Array());await fs.writeFile('/work/.ignore',new TextEncoder().encode('b.ts\n'));
   let stdout='',stderr='';
-  const context={command:'fd',args:['-g','*.ts'],cwd:'/work',env:{},fs,signal:new AbortController().signal,stdin:(async function*(){})(),stdout:{async write(bytes){stdout+=new TextDecoder().decode(bytes);}},stderr:{async write(bytes){stderr+=new TextDecoder().decode(bytes);}}} satisfies CommandContext;
+  const context={command:'fd',args:['-g','*.ts'],cwd:'/work',env:{},fs:fs.fuse!,signal:new AbortController().signal,stdin:(async function*(){})(),stdout:{async write(bytes){stdout+=new TextDecoder().decode(bytes);}},stderr:{async write(bytes){stderr+=new TextDecoder().decode(bytes);}}} satisfies CommandContext;
   const result=await createFdCommand().execute(context);
   assert.equal(result.exitCode,0,stderr);assert.equal(stdout,'a.ts\n');
 });
@@ -40,7 +42,7 @@ test('SDK execution fallback receives literal command arguments',async()=>{
   const {createFdCommand,createFdCommands}=await import('./index.js');
   const fs=new MemoryFileSystem();await fs.mkdir('/work');await fs.writeFile('/work/a b.ts',new Uint8Array());
   let stderr='';const calls: string[][]=[];
-  const context={command:'fd',args:['-I','-x','inspect','{}',';'],cwd:'/work',env:{},fs,signal:new AbortController().signal,stdin:(async function*(){})(),stdout:{async write(){}},stderr:{async write(bytes){stderr+=new TextDecoder().decode(bytes);}}} satisfies CommandContext;
+  const context={command:'fd',args:['-I','-x','inspect','{}',';'],cwd:'/work',env:{},fs:fs.fuse!,signal:new AbortController().signal,stdin:(async function*(){})(),stdout:{async write(){}},stderr:{async write(bytes){stderr+=new TextDecoder().decode(bytes);}}} satisfies CommandContext;
   assert.equal(createFdCommands().length,1);
   const result=await createFdCommand({execute:async child=>{calls.push([child.command!,...child.args]);return {exitCode:0};}}).execute(context);
   assert.equal(result.exitCode,0,stderr);assert.deepEqual(calls,[['inspect','./a b.ts']]);
@@ -67,7 +69,7 @@ for (const [args, expected] of [
   await fs.chmod('/work/exec.sh', 0o755);
   await fs.symlink('sub/file.txt', '/work/link.txt');
   let stdout = '', stderr = '';
-  const result = await createFdCommand().execute({ command: 'fd', args, cwd: '/work', env: {}, fs,
+  const result = await createFdCommand().execute({ command: 'fd', args, cwd: '/work', env: {}, fs:fs.fuse!,
     signal: new AbortController().signal, stdin: (async function*(){})(),
     stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
@@ -113,7 +115,7 @@ test('gitignore needs a repository unless --no-require-git is set', async () => 
 async function runIgnoreSearch(fs: MemoryFileSystem, args = ['-t', 'f']) {
   const { createFdCommand } = await import('./index.js');
   let stdout = '', stderr = '';
-  const result = await createFdCommand().execute({ command: 'fd', args, cwd: '/work', env: {}, fs,
+  const result = await createFdCommand().execute({ command: 'fd', args, cwd: '/work', env: {}, fs:fs.fuse!,
     signal: new AbortController().signal, stdin: (async function*(){})(),
     stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
@@ -127,11 +129,11 @@ for (const nested of [false, true]) test(`entry exhaustion stops all later ${nes
     await fs.mkdir('/work/' + dir, {recursive: true});
     for (let i = 0; i < count; i++) await fs.writeFile(`/work/${dir}/${i}`, new Uint8Array());
   }
-  const reads: string[] = [], readdir = fs.readdir.bind(fs);
-  fs.readdir = async (path, options) => { reads.push(path); return readdir(path, options); };
+  const core=fs.fuse!, reads:string[]=[];
+  const observed={...core, async lookup(...args:Parameters<typeof core.lookup>){reads.push(new TextDecoder().decode(args[1]));return core.lookup(...args);}};
   let stdout = '', stderr = '';
   const result = await createFdCommandWithMatcher(async (_context, run) => run(matcher), {maxEntries: nested ? 5 : 3}).execute({
-    command: 'fd', args: ['-I', '.', ...(nested ? ['/work'] : ['/work/a', '/work/b', '/work/c'])], cwd: '/', env: {}, fs,
+    command: 'fd', args: ['-I', '.', ...(nested ? ['/work'] : ['/work/a', '/work/b', '/work/c'])], cwd: '/', env: {}, fs:observed,
     signal: new AbortController().signal, stdin: (async function*(){})(),
     stdout: {async write(bytes) { stdout += new TextDecoder().decode(bytes); }},
     stderr: {async write(bytes) { stderr += new TextDecoder().decode(bytes); }},
@@ -139,7 +141,7 @@ for (const nested of [false, true]) test(`entry exhaustion stops all later ${nes
   assert.equal(result.exitCode, 1);
   assert.ok(stderr.includes('limit'));
   assert.ok(!stdout.includes('/work/c'));
-  assert.ok(!reads.includes('/work/c'));
+  assert.ok(!reads.includes('c'));
   assert.equal(stderr.trim().split('\n').length, 1);
 });
 
@@ -148,12 +150,14 @@ test('broken output pipe stops traversal and later roots at the first failed flu
   await fs.mkdir('/work/a', {recursive: true});
   await fs.mkdir('/later');
   for (let i = 0; i < 100; i++) await fs.writeFile('/work/a/' + String(i).padStart(3, '0') + 'x'.repeat(200), new Uint8Array());
-  const readdir = fs.readdir.bind(fs), lstat = fs.lstat.bind(fs);
+  const core=fs.fuse!;
   let broken = false, writes = 0, afterFailure = 0;
-  fs.readdir = async (path, options) => { if (broken) afterFailure++; return readdir(path, options); };
-  fs.lstat = async (path, options) => { if (broken) afterFailure++; return lstat(path, options); };
+  const observed={...core,
+    async lookup(...args:Parameters<typeof core.lookup>){if(broken)afterFailure++;return core.lookup(...args);},
+    async opendir(...args:Parameters<typeof core.opendir>){if(broken)afterFailure++;return core.opendir(...args);},
+  };
   const result = await createFdCommandWithMatcher(async (_context, run) => run(matcher)).execute({
-    command: 'fd', args: ['-I', '.', '/work', '/later'], cwd: '/', env: {}, fs,
+    command: 'fd', args: ['-I', '.', '/work', '/later'], cwd: '/', env: {}, fs:observed,
     signal: new AbortController().signal, stdin: (async function*(){})(),
     stdout: {async write() { writes++; broken = true; throw new FsError('EPIPE'); }},
     stderr: {async write() {}},
@@ -163,12 +167,11 @@ test('broken output pipe stops traversal and later roots at the first failed flu
   assert.equal(writes, 1);
 });
 
-for (const realDev of [false, true]) test(`root traversal ${realDev ? 'keeps real' : 'skips synthetic'} dev`, async () => {
+for (const realDev of [false, true]) test(`root traversal exposes ${realDev ? 'real and synthetic' : 'synthetic'} dev`, async () => {
   const backing = new MemoryFileSystem();
   await backing.writeFile('/file', new Uint8Array());
   if (realDev) { await backing.mkdir('/dev'); await backing.writeFile('/dev/user', new Uint8Array()); }
-  const fs = new DeviceFileSystem(backing);
-  registerRuntimeBackingFileSystem(fs, backing);
+  const fs = createDeviceFuseFileSystem(backing.fuse!);
   let stdout = '';
   const result = await createFdCommandWithMatcher(async (_context, run) => run(matcher)).execute({
     command: 'fd', args: ['-I'], cwd: '/', env: {}, fs,
@@ -177,7 +180,7 @@ for (const realDev of [false, true]) test(`root traversal ${realDev ? 'keeps rea
   });
   assert.equal(result.exitCode, 0);
   if (realDev) { assert.ok(stdout.includes('dev/\n')); assert.ok(stdout.includes('dev/user\n')); }
-  else assert.equal(stdout, 'file\n');
+  else assert.equal(stdout, 'dev/\ndev/null\ndev/random\ndev/urandom\ndev/zero\nfile\n');
 });
 
 for (const [args, expected] of [
@@ -196,7 +199,7 @@ for (const [args, expected] of [
   await fs.writeFile('/work/rules', new TextEncoder().encode('/sub/skip.txt\n'));
   await fs.writeFile('/work/override', new TextEncoder().encode('!sub/skip.txt\n'));
   let stdout = '', stderr = '';
-  const result = await createFdCommand().execute({ command: 'fd', args, cwd: '/work', env: {}, fs,
+  const result = await createFdCommand().execute({ command: 'fd', args, cwd: '/work', env: {}, fs:fs.fuse!,
     signal: new AbortController().signal, stdin: (async function*(){})(),
     stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
@@ -210,15 +213,15 @@ test('prune never reads selected directories and explicit ignore reads enforce l
   const fs = new MemoryFileSystem();
   await fs.mkdir('/work/sub/nested', { recursive: true });
   await fs.writeFile('/work/rules', new TextEncoder().encode('skip.txt\n'));
-  const readdir = fs.readdir.bind(fs);
-  fs.readdir = async (path, options) => {
-    assert.notEqual(path, '/work/sub', 'matching directory must not be traversed');
-    return readdir(path, options);
-  };
+  const core=fs.fuse!, selected=await resolveFusePath(core,'/work/sub');
+  const observed={...core,async opendir(...args:Parameters<typeof core.opendir>){
+    assert.notEqual(args[0],selected.ino,'matching directory must not be traversed');
+    return core.opendir(...args);
+  }};
   async function run(args: string[], maxIgnoreFileBytes?: number) {
     let stdout = '', stderr = '';
     const result = await createFdCommand(maxIgnoreFileBytes === undefined ? {} : { maxIgnoreFileBytes }).execute({
-      command: 'fd', args, cwd: '/work', env: {}, fs, signal: new AbortController().signal,
+      command: 'fd', args, cwd: '/work', env: {}, fs:observed, signal: new AbortController().signal,
       stdin: (async function*(){})(),
       stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
       stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
@@ -233,6 +236,7 @@ test('prune never reads selected directories and explicit ignore reads enforce l
   const limited = await run(['--ignore-file', 'rules'], 1);
   assert.equal(limited.exitCode, 1);
   assert.equal(limited.stdout, '');
+  await selected.forget();
 });
 
 for (const base of ['sub', '/work/sub'])
@@ -243,7 +247,7 @@ for (const mode of ['-l', '-x', '-X']) test(`base directory ${base} applies to $
   let calls = 0;
   const result = await createFdCommandWithMatcher(async (_context, run) => run(matcher)).execute({
     command: 'fd', args: ['-I', '-C', base, mode, ...(mode === '-l' ? [] : ['cat'])],
-    cwd: '/work', env: {}, fs, signal: new AbortController().signal,
+    cwd: '/work', env: {}, fs:fs.fuse!, signal: new AbortController().signal,
     stdin: (async function*(){})(), stdout: { async write() {} }, stderr: { async write() {} },
     async invoke(command, args, options) {
       calls++;
@@ -260,10 +264,10 @@ for (const mode of ['-l', '-x', '-X']) test(`base directory ${base} applies to $
 
 test('zero result limit fails before traversal or execution', async () => {
   const fs = new MemoryFileSystem();
-  fs.stat = async () => { assert.fail('must not traverse'); };
+  const observed={...fs.fuse!, async getattr(){assert.fail('must not traverse');},async lookup(){assert.fail('must not traverse');}};
   let stderr = '';
   const result = await createFdCommandWithMatcher(async (_context, run) => run(matcher)).execute({
-    command: 'fd', args: ['--max-results', '0', '-x', 'cat'], cwd: '/', env: {}, fs,
+    command: 'fd', args: ['--max-results', '0', '-x', 'cat'], cwd: '/', env: {}, fs:observed,
     signal: new AbortController().signal, stdin: (async function*(){})(),
     stdout: { async write() { assert.fail('must not emit matches'); } },
     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },

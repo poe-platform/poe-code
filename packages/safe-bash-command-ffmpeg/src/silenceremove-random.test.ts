@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -14,18 +15,14 @@ async function run(command: ReturnType<typeof createFfmpegCommand>, filter: stri
   const volume = Volume.fromJSON({ "/in.pcm": input, "/out.pcm": "KEEP" });
   let stderr = "";
   const chain = `asetnsamples=n=4:p=0,${filter}`;
-  const result = await command.execute({
+  const result = await executeWithVolume(command, {
     args: ["-y", "-v", "error", "-f", "s16le", "-ar", "1000", "-ac", "1", "-i", "/in.pcm", ...(graph
       ? ["-filter_complex", `[0:a]${chain}[out]`, "-map", "[out]"] : ["-af", chain]), "-f", "s16le", "/out.pcm"],
     cwd: "/", env: {}, signal: new AbortController().signal,
-    fs: {
-      async readFile(path: string) { return volume.readFileSync(path); },
-      async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-      async stat(path: string) { return volume.statSync(path); }
-    },
+
     stdin: (async function* () {})(), stdout: { async write() {} },
     stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-  } as never);
+  } as never, volume);
   return { ...result, stderr, output: volume.readFileSync("/out.pcm") as Buffer };
 }
 

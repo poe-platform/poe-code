@@ -10,7 +10,7 @@ for (const posixlyCorrect of [undefined, "", "1"]) {
       const fs = createMemoryFileSystem();
       await fs.writeFile("/output", new TextEncoder().encode("OLD"));
       const context: CommandContext = {
-        command: "sponge", args, cwd: "/", fs,
+        command: "sponge", args, cwd: "/", fs: fs.fuse!,
         env: posixlyCorrect === undefined ? {} : { POSIXLY_CORRECT: posixlyCorrect },
         stdin: { async *[Symbol.asyncIterator]() { yield new TextEncoder().encode("x"); } },
         stdout: { async write() { assert.fail("unexpected stdout"); } },

@@ -7,7 +7,7 @@ import type { Direction } from "./internal.js";
 async function run(command: Direction, args: string[], input: string | Uint8Array = "", chunkSize = 1, fs = new MemoryFileSystem()) {
   const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
   const result = await createLineEndingExecutor(command, { limits: { chunkSize } })({
-    command, args, fs, cwd: "/", env: { LC_ALL: "C.UTF-8" }, signal: new AbortController().signal,
+    command, args, fs: fs.fuse!, cwd: "/", env: { LC_ALL: "C.UTF-8" }, signal: new AbortController().signal,
     stdin: { async *[Symbol.asyncIterator]() {
       const bytes = typeof input === "string" ? Buffer.from(input) : input;
       for (let offset = 0; offset < bytes.length; offset += chunkSize) yield bytes.subarray(offset, offset + chunkSize);

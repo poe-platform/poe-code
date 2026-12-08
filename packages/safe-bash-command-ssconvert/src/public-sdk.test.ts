@@ -1,7 +1,7 @@
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import * as sdk from "safe-bash-command-ssconvert";
 import { CommandRegistry, createCommandArguments, toByteSource } from "safe-bash-contracts";
-import { createMemoryFileSystem, retainFileSystemCleanup, scopeFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFileSystem, scopeFuseFileSystem } from "@poe-code/safe-fs/core";
 import type { CapabilityContext, SsconvertCommandsOptions, Workbook } from "safe-bash-command-ssconvert";
 
 const context: CapabilityContext = {
@@ -18,20 +18,22 @@ it("exports command factories and plugin with configurable public options", () =
 it("cleans multiple cancelled output publications with one operation per retained output", async () => {
   const backing = createMemoryFileSystem();
   const controller = new AbortController();
-  const fs = scopeFileSystem(backing, () => {}, controller.signal);
+  const core = backing.fuse!, release = vi.spyOn(core, "release");
+  const fs = scopeFuseFileSystem(core, () => {}, controller.signal);
   const cleanups: (() => void | Promise<void>)[] = [];
   const operation = { ...context, signal: controller.signal, own(cleanup: () => void | Promise<void>) { cleanups.push(cleanup); } };
-  const open = sdk.createVfsOutput(fs, (path, bytes, signal) => fs.writeFile(path, bytes, { signal }),
-    cleanup => retainFileSystemCleanup(fs, view => cleanup(path => view.rm(path)), { maxOperations: 1 }));
+  const open = sdk.createVfsOutput(fs);
   const first = await open("/first.csv", operation);
   const second = await open("/second.csv", operation);
   await first.write(new TextEncoder().encode("first"));
   await second.write(new TextEncoder().encode("second"));
-  expect(await backing.readdir("/")).toHaveLength(2);
+  expect(await backing.readdir("/")).toEqual([]);
   controller.abort();
   await Promise.all(cleanups.map(cleanup => cleanup()));
   await Promise.all(cleanups.map(cleanup => cleanup()));
   expect(await backing.readdir("/")).toEqual([]);
+  expect(release).toHaveBeenCalledTimes(2);
+  await fs.destroy();
 });
 it("exports reusable bounded XLSX codecs and captured help through the public SDK", async () => {
   expect(sdk).toHaveProperty("readXlsx", expect.any(Function));
@@ -79,7 +81,7 @@ it.each([undefined, {}])("converts CSV through XLSX with all portable command fa
   let stderr = "";
   for (const command of factories) {
     for (const args of [["/input.csv", "/output.xlsx"], ["/output.xlsx", "/roundtrip.csv"]]) {
-      const result = await command.execute({ command: "ssconvert", cwd: "/", env: {}, fs,
+      const result = await command.execute({ command: "ssconvert", cwd: "/", env: {}, fs: fs.fuse!,
         ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""),
         stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
       });

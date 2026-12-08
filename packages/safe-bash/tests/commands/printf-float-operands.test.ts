@@ -23,7 +23,7 @@ for (const [format, operand, expected] of [
   ["%.0f", "9007199254740993.5", "9007199254740994"],
 ] as const) {
   test(`printf retains long-double digits: ${format} ${operand}`, async () => {
-    const shell = new Shell({ fs: new MemoryFileSystem(), commands: new CommandRegistry(basicCommands()) });
+    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands: new CommandRegistry(basicCommands()) });
     try {
       const result = await shell.exec(`printf '${format}' '${operand}'`, { env: { LC_ALL: "C", TZ: "UTC" } });
       assert.equal(result.stdout, expected);
@@ -35,7 +35,7 @@ for (const [format, operand, expected] of [
 
 for (const operand of ["   ", "\t", "0b101", "0o77", "+0b101", "-0o77"]) {
   test(`printf diagnoses non-C floating operand ${JSON.stringify(operand)}`, async () => {
-    const shell = new Shell({ fs: new MemoryFileSystem(), commands: new CommandRegistry(basicCommands()) });
+    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands: new CommandRegistry(basicCommands()) });
     try {
       const result = await shell.exec(`printf '[%f]:%s' '${operand}' done`);
       assert.equal(result.stdout, operand === "-0o77" ? "[-0.000000]:done" : "[0.000000]:done");
@@ -47,7 +47,7 @@ for (const operand of ["   ", "\t", "0b101", "0o77", "+0b101", "-0o77"]) {
 }
 
 test("printf accepts decimal C floating syntax and preserves signed zero", async () => {
-  const shell = new Shell({ fs: new MemoryFileSystem(), commands: new CommandRegistry(basicCommands()) });
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands: new CommandRegistry(basicCommands()) });
   try {
     for (const [operand, expected] of [["  +1.25", "1.25"], [".5", "0.5"], ["1.", "1"], ["1e-2", "0.01"], ["-0.0", "-0"], ["010", "10"]]) {
       const result = await shell.exec(`printf %g '${operand}'`);
@@ -91,7 +91,7 @@ for (const [format, operand, expected] of [
   ["%g", "1e4932", "1e+4932"],
 ] as const) {
   test(`printf retains the Linux long-double exponent range: ${format} ${operand}`, async () => {
-    const shell = new Shell({ fs: new MemoryFileSystem(), commands: new CommandRegistry(basicCommands()) });
+    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands: new CommandRegistry(basicCommands()) });
     try {
       const result = await shell.exec(`printf '${format}' '${operand}'`, { env: { LC_ALL: "C", TZ: "UTC" } });
       assert.equal(result.stdout, expected);
@@ -103,7 +103,7 @@ for (const [format, operand, expected] of [
 
 for (const route of ["assignment", "substitution", "loop"]) {
   test(`printf retains extended operands through ${route}`, async () => {
-    const shell = new Shell({ fs: new MemoryFileSystem(), commands: new CommandRegistry(basicCommands()) });
+    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands: new CommandRegistry(basicCommands()) });
     try {
       const invocation = "printf '%g|%a' 1e400 -0x1p-1075";
       const script = route === "assignment" ? "printf -v value '%g|%a' 1e400 -0x1p-1075; printf '%s' \"$value\""
@@ -118,7 +118,7 @@ for (const route of ["assignment", "substitution", "loop"]) {
 }
 
 test("printf retains extended numeric prefixes when diagnosing trailing input", async () => {
-  const shell = new Shell({ fs: new MemoryFileSystem(), commands: new CommandRegistry(basicCommands()) });
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands: new CommandRegistry(basicCommands()) });
   try {
     const result = await shell.exec("printf '%g|%a' 1e400junk -0x1p-1075junk");
     assert.equal(result.stdout, "1e+400|-0x8p-1078");

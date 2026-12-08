@@ -12,7 +12,7 @@ for (const sync of [false, true]) for (const depth of [1, 2, 3, 4, 5]) {
         const filesystem = new MemoryFileSystem();
         await filesystem.writeFile("/in.pam", input);
         const args = ["in.pam", "-depth", "8", "out.rgba"];
-        const result = sync ? runMagickCliSync(args, files) : await runMagickCli(args, { filesystem, cwd: "/" });
+        const result = sync ? runMagickCliSync(args, files) : await runMagickCli(args, { filesystem:filesystem.fuse!, cwd: "/" });
         if (depth < 3) {
             expect(result.exitCode).not.toBe(0);
         } else {

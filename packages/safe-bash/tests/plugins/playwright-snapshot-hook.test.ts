@@ -105,7 +105,7 @@ for (const format of ['yaml', 'json'] as const) test(`${format} hook recaptures 
 test('CLI forwards the hook and writes its returned snapshot to the artifact', async () => {
   const f = fixture();
   const fs = new MemoryFileSystem();
-  const shell = new Shell({ fs });
+  const shell = new Shell({ fs: fs.fuse! });
   shell.use(createPlaywrightCli({ adapter: f.adapter, onSnapshot: async request => {
     f.resolve();
     return request.recapture();

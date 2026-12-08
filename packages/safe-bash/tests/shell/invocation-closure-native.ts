@@ -17,7 +17,8 @@ export interface CapturedReference {
 
 export async function sourceHashes(): Promise<Record<string, string>> {
   const result: Record<string, string> = {};
-  for (const name of (await readdir("src/shell")).filter(name => name.endsWith(".ts")).sort()) result[name] = hash(await readFile(`src/shell/${name}`));
+  const directory = new URL("../../src/shell/", import.meta.url);
+  for (const name of (await readdir(directory)).filter(name => name.endsWith(".ts")).sort()) result[name] = hash(await readFile(new URL(name, directory)));
   return result;
 }
 
@@ -29,7 +30,7 @@ export async function virtualObservation(fixture: ClosureCase, mode: "bash" | "s
     await fs.mkdir(dirname(`${cwd}/${name}`), { recursive: true });
     await fs.writeFile(`${cwd}/${name}`, Buffer.from(file.text), { mode: file.mode });
   }
-  const shell = new Shell({ fs, commands: new CommandRegistry(createStandardCommands()) });
+  const shell = new Shell({ fs: fs.fuse!, commands: new CommandRegistry(createStandardCommands()) });
   const result = await shell.exec(`${mode} -c ${quote(fixture.source)} probe`, { cwd, env: { PATH: "", LC_ALL: fixture.locale ?? "C", LANG: fixture.locale ?? "C", TZ: "UTC", HOME: cwd }, stdin: fixture.stdin ?? "" });
   const files: Record<string, string> = {};
   const visit = async (directory: string, prefix: string): Promise<void> => {

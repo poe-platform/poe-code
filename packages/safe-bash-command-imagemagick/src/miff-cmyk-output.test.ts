@@ -16,7 +16,7 @@ for (const mode of ["sync", "buffered", "retained"] as const) {
             const argv = ["/in.pam", "-colorspace", "CMYK", "-depth", "8", "-compress", compression,
                 ...(intermediate ? ["-write", "/out.miff", "null:"] : ["/out.miff"])];
             const result = mode === "sync" ? runConvertCliSync(argv, files)
-                : await runConvertCli(argv, mode === "retained" ? { filesystem, cwd: "/" } : files);
+                : await runConvertCli(argv, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
             expect(result).toMatchObject({ exitCode: 0, stderr: "" });
             const output = mode === "retained" ? await filesystem.readFile("/out.miff") : files.get("/out.miff")!;
             const decoded = decodeImage(output);

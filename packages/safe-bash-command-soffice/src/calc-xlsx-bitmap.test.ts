@@ -22,7 +22,7 @@ it("preserves all three XLSX bitmap series and swatches, solid fills, and API pa
   const fs = new MemoryFileSystem();
   await fs.writeFile("/chart.xlsx", input);
   let stderr = "";
-  const command = await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs,
+  const command = await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs:fs.fuse!,
     ...createCommandArguments(["--convert-to", "pdf", "/chart.xlsx"]), signal: new AbortController().signal,
     stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
   assert.equal(command.exitCode, 0, stderr);
@@ -149,7 +149,7 @@ it("prints all three XLSX bitmap series and swatches through both APIs", async (
     const filesystem = new MemoryFileSystem();
     await filesystem.writeFile("/chart.xlsx", input);
     let stderr = "";
-    const streamed = await runSofficeFileCli(args, { filesystem, stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
+    const streamed = await runSofficeFileCli(args, { filesystem:filesystem.fuse!, stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
     assert.equal(streamed.exitCode, 0, stderr);
     assert.deepEqual(await filesystem.readFile("/chart.pdf"), files.get("/chart.pdf"));
     const pdf = PdfDocument.load(files.get("/chart.pdf")!);
@@ -208,7 +208,7 @@ it("rejects unresolved and unsupported bitmap fills without replacing output", a
     assert.deepEqual(files.get("/chart.xlsx"), input);
     const filesystem = new MemoryFileSystem();
     await filesystem.writeFile("/chart.xlsx", input); await filesystem.writeFile("/chart.pdf", sentinel);
-    const streamed = await runSofficeFileCli(args, { filesystem, stdout: { async write() {} }, stderr: { async write() {} } });
+    const streamed = await runSofficeFileCli(args, { filesystem:filesystem.fuse!, stdout: { async write() {} }, stderr: { async write() {} } });
     assert.equal(streamed.exitCode, 1);
     assert.deepEqual(await filesystem.readFile("/chart.pdf"), sentinel);
   }

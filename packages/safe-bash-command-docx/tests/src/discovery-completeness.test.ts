@@ -291,10 +291,9 @@ it("does not claim advertised host guarantees from method recognition alone", as
     bytes,
     { limits, signal: new AbortController().signal },
     {
-      capabilities: { read: false, atomicFileStaging: false },
-      async readFile() {
+      async lookup() {
         calls++;
-        return bytes;
+        throw new Error("Unexpected host acquisition");
       }
     }
   );

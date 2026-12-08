@@ -13,7 +13,7 @@ for (const retained of [false, true]) {
       const files = new Map([["in.gif", input]]), fs = new MemoryFileSystem();
       await fs.writeFile("/in.gif", input);
       expect(await runConvertCli(["in.gif", ...(reverse ? ["-reverse"] : []), "out.gif"],
-        retained ? { filesystem: fs, cwd: "/" } : files)).toMatchObject({ exitCode: 0 });
+        retained ? { filesystem: fs.fuse!, cwd: "/" } : files)).toMatchObject({ exitCode: 0 });
       const output = retained ? await fs.readFile("/out.gif") : files.get("out.gif")!;
       expect(await sharp(output, { animated: true }).metadata()).toMatchObject({
         width: 3, pages: 2, pageHeight: 3, delay: reverse ? [200, 100] : [100, 200], loop: 0

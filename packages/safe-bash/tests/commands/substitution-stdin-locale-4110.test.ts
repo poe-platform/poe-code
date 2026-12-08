@@ -8,7 +8,7 @@ import { createCsvgrepCommands } from "../../src/commands/csvgrep/index.js";
 import { createLocaleCommands } from "../../src/commands/locale/index.js";
 
 function shell() {
-  return new Shell({ fs: new MemoryFileSystem() }).use({ name: "regression", setup(host) {
+  return new Shell({ fs: (new MemoryFileSystem()).fuse! }).use({ name: "regression", setup(host) {
     for (const command of [...createStandardCommands(), ...createCsvcutCommands(), ...createCsvgrepCommands(), ...createLocaleCommands()]) host.commands.register(command);
   } });
 }

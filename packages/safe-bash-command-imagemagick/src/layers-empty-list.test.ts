@@ -16,12 +16,12 @@ for (const mode of ["sync", "buffered", "retained", "command"] as const) {
       await filesystem.writeFile("/out", keep);
       let stderr = "";
       const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem,
+        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem.fuse!,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { write: async () => {} },
         stderr: { write: async chunk => { stderr += typeof chunk === "string" ? chunk : new TextDecoder().decode(chunk); } },
       }) : mode === "sync" ? runConvertCliSync(args, files)
-        : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+        : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
       expect(result.exitCode).toBe(ordering === "valid" ? 0 : 1);
       if (ordering !== "valid") expect("stderr" in result ? result.stderr : stderr).toContain("no images found for operation '-layers'");
       const output = mode === "retained" || mode === "command" ? await filesystem.readFile("/out") : files.get("out");

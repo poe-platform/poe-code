@@ -13,11 +13,11 @@ it.each(["buffered", "sync", "retained", "magick", "convert"] as const)("rejects
         const args = [...prefix, "-wavelet-denoise", "6%", "input.png", "PNG32:o.png"];
         let stdout = "", stderr = "";
         const result = mode === "magick" || mode === "convert" ? { ...await (mode === "magick" ? createMagickCommand() : createConvertCommand()).execute({
-            command: mode, args, cwd: "/", env: {}, fs, signal: new AbortController().signal,
+            command: mode, args, cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal,
             stdin: (async function* () {})(),
             stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
-        }), stdout, stderr } : mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+        }), stdout, stderr } : mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
         expect.soft(result.exitCode).toBe(1);
         expect.soft(result.stdout).toBe("");
         expect.soft(result.stderr).toContain("no images found for operation '-wavelet-denoise'");

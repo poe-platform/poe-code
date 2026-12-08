@@ -13,7 +13,7 @@ for (const compression of ["none", "lzw", "deflate", "packbits", "jpeg"] as cons
   const filesystem = new MemoryFileSystem();
   await filesystem.writeFile("/in.png", input);
   const buffered = sharp(input).tiff({compression}).toBufferWithObjectSync();
-  const info = await sharp("/in.png", {filesystem}).tiff({compression}).toFile("/out.tif");
+  const info = await sharp("/in.png", {filesystem:filesystem.fuse!}).tiff({compression}).toFile("/out.tif");
   const stored = await filesystem.readFile("/out.tif");
   expect(stored).toEqual(buffered.data);
   expect(info).toEqual(buffered.info);
@@ -21,7 +21,7 @@ for (const compression of ["none", "lzw", "deflate", "packbits", "jpeg"] as cons
   const decoded = decodeTiffImage(stored);
   expect([decoded.width, decoded.height]).toEqual([137, 101]);
   if (compression !== "jpeg") expect(decoded.data).toEqual(decodeImage(input).data);
-  const retained = await sharp("/out.tif", {filesystem}).raw().toBuffer();
+  const retained = await sharp("/out.tif", {filesystem:filesystem.fuse!}).raw().toBuffer();
   expect(retained).toEqual(sharp(stored).raw().toBufferSync());
  });
  it(`links multiple ${compression} TIFF pages`, () => {

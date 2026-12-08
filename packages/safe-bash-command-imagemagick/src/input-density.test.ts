@@ -24,10 +24,10 @@ for (const mode of ["buffered", "retained", "command"]) {
           await fs.writeFile("/input.png", input);
           const args = [...(placement === "before" ? [...options, "/input.png"] : ["/input.png", ...options]), "PNG32:/output.png"];
           const result = mode === "command" ? await createMagickCommand().execute({ command: "magick",
-            args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+            args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { write: async () => {} }, stderr: { write: async () => {} } })
-            : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+            : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
           expect(result).toMatchObject({ exitCode: 0 });
           const output = mode === "buffered" ? files.get("/output.png")! : await fs.readFile("/output.png");
           const view = new DataView(output.buffer, output.byteOffset, output.byteLength);
@@ -55,7 +55,7 @@ for (const mode of ["buffered", "retained"]) {
     const result = await runConvertCli(["-density", "150x100", "/input.png", "-write", "/first.png",
       "-delete", "0", "/input.png", "-write", "/second.png", "-delete", "0",
       "-density", "96x48", "/input.png", "/third.png"],
-      mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+      mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
     expect(result).toMatchObject({ exitCode: 0 });
     for (const [path, x, y] of [["/first.png", 150, 100], ["/second.png", 150, 100], ["/third.png", 96, 48]] as const) {
       const output = mode === "buffered" ? files.get(path)! : await fs.readFile(path);

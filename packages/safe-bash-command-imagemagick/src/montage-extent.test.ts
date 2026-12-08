@@ -22,11 +22,11 @@ for (const mode of ["sync", "buffered", "retained", "command"] as const) {
         const argumentValues = createCommandArguments(["montage", ...args]);
         let stderr = "";
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem,
+            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem.fuse!,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
         }) : mode === "sync" ? runMontageCliSync(args, files)
-            : await runMontageCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+            : await runMontageCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect("stderr" in result ? result.stderr : stderr).toBe("");
         expect(result.exitCode).toBe(0);
         const output = decodeImage(mode === "command" || mode === "retained" ? await filesystem.readFile("/out.ppm") : files.get("/out.ppm")!);

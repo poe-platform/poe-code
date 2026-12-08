@@ -20,7 +20,7 @@ for (const specimen of cases) for (const source of ["stdin", "single-byte chunks
     const input = Buffer.from(specimen.input, "hex");
     const fs = await fixture(source === "file" ? { input } : {});
     const result = await run("cut", [...specimen.args, ...(source === "file" ? ["input"] : [])], {
-      fs, env: { LC_ALL: "C" },
+      fs: fs, env: { LC_ALL: "C" },
       ...(source === "file" ? {} : { stdin: source === "single-byte chunks" ? chunks(input, 1) : input }),
     });
     assert.equal(result.exitCode, 0, result.stderr);
@@ -51,7 +51,7 @@ test("cut character selection honors locale precedence and the default Unicode m
 
 test("cut C locale preserves bytes through shell pipelines and file redirection", async () => {
   const fs = await fixture({ input: Buffer.from("ff0ac3a90a", "hex") });
-  const shell = new Shell({ fs, cwd: "/work", env: { LANG: "C.UTF-8" } }).use(standardCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work", env: { LANG: "C.UTF-8" } }).use(standardCommands());
   try {
     const result = await shell.exec("cat input | LC_ALL=C cut -c 1 > selected; cat selected");
     assert.equal(result.exitCode, 0, result.stderr);

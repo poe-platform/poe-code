@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -49,19 +50,15 @@ for (const [consumer, defaultFormat, floating, double, integer] of [
           Float64Array.from([-28001, -19003, -12007, -3001, 3001, 12007, 19003, 28001], sample => sample / 32768)
         ] }));
         let stderr = "";
-        const result = await createFfmpegCommand().execute({
+        const result = await executeWithVolume(createFfmpegCommand(), {
           args: ["-v", "error", "-i", "/in.wav", ...(graph
             ? ["-filter_complex", `[0:a]${filter}[out]`, "-map", "[out]"] : ["-af", filter]),
             "-f", "s32le", "/out.pcm"],
           cwd: "/", env: {}, signal: new AbortController().signal,
-          fs: {
-            async readFile(path: string) { return fs.readFileSync(path); },
-            async writeFile(path: string, bytes: Uint8Array) { fs.writeFileSync(path, bytes); },
-            async stat(path: string) { return fs.statSync(path); }
-          },
+
           stdin: (async function* () {})(), stdout: { async write() {} },
           stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-        } as never);
+        } as never, fs);
         assert.equal(result.exitCode, 0, stderr);
         const pcm = fs.readFileSync("/out.pcm") as Buffer;
         assert.deepEqual(Array.from({ length: pcm.length / 4 }, (_, index) => pcm.readInt32LE(index * 4)),

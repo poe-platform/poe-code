@@ -25,7 +25,7 @@ for (const backend of ["memory", "s3"] as const) {
       : new S3FileSystem({ transport: new MockS3Client({ buckets: ["bucket"] }), bucket: "bucket" });
     const source = 'printf "BEFORE\\n"; value=`' + scenario.child + '`; code=$?; printf "STATUS:%s VALUE:<%s>\\n" "$code" "$value"; printf "AFTER\\n"';
     assert.doesNotThrow(() => parseShell(source));
-    const shell = new Shell({ fs }).use(agentCommands());
+    const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
     try {
       const result = await shell.exec(source);
       assert.equal(result.exitCode, 0);
@@ -59,7 +59,7 @@ for (const source of [
 
 for (const [operator, expected] of [["^", "Ab"], ["^^", "AB"], [",", "ab"], [",,", "ab"]]) {
   test(`case modification works inside backticks: ${operator}`, async () => {
-    const shell = new Shell({ fs: createMemoryFileSystem() }).use(agentCommands());
+    const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(agentCommands());
     try {
       const result = await shell.exec('value=ab; result=`printf "%s" "${value' + operator + '}"`; printf "%s" "$result"');
       assert.equal(result.exitCode, 0);
@@ -72,7 +72,7 @@ for (const [operator, expected] of [["^", "Ab"], ["^^", "AB"], [",", "ab"], [",,
 test("supported parameter quoting remains available inside backticks", async () => {
   const source = 'value="a b"; quoted=`printf "%s" "${value@Q}"`; printf "%s" "$quoted"';
   assert.doesNotThrow(() => parseShell(source));
-  const shell = new Shell({ fs: createMemoryFileSystem() }).use(agentCommands());
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(agentCommands());
   try {
     const result = await shell.exec(source);
     assert.equal(result.exitCode, 0);
@@ -97,7 +97,7 @@ for (const backend of ["memory", "s3"] as const) test(`backtick cancellation pre
   const fs: FileSystem = backend === "memory" ? createMemoryFileSystem()
     : new S3FileSystem({ transport: new MockS3Client({ buckets: ["bucket"] }), bucket: "bucket" });
   const controller = new AbortController(), reason = new Error("stop child before bad expansion");
-  const shell = new Shell({ fs }).use(agentCommands());
+  const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
   shell.register({ name: "cancel", execute() { controller.abort(reason); return { exitCode: 0 }; } });
   try {
     await assert.rejects(shell.exec('value=`printf saved > /before; cancel; printf "%s" "${value!}"`; printf later > /after', { signal: controller.signal }), error => error === reason);

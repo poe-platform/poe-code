@@ -11,7 +11,7 @@ test("split preserves large input chunks by default and honors explicit chunk li
  for (const maximum of [undefined, Infinity, 1024]) {
   const signal = new AbortController().signal;
   const context = {
-   command: "split", args: [], cwd: "/", env: {}, fs: createMemoryFileSystem(),
+   command: "split", args: [], cwd: "/", env: {}, fs: createMemoryFileSystem().fuse!,
    stdin: toByteSource(bytes), stdout: { async write() {} }, stderr: { async write() {} }, signal,
   };
   const limits = settings(maximum === undefined ? {} : { limits: { maxChunkBytes: maximum } });
@@ -29,7 +29,7 @@ test("split help works through the standalone portable factory", async () => {
  let output = "";
  const result = await createSplitCommand().execute({
   command: "split", args: values.args, argumentValues: values, cwd: "/", env: {},
-  fs: createMemoryFileSystem(), stdin: toByteSource(""),
+  fs: createMemoryFileSystem().fuse!, stdin: toByteSource(""),
   stdout: { async write(bytes) { output += new TextDecoder().decode(bytes); } },
   stderr: { async write(bytes) { output += new TextDecoder().decode(bytes); } },
   signal: new AbortController().signal,
@@ -38,24 +38,24 @@ test("split help works through the standalone portable factory", async () => {
  assert.ok(output.length > 0);
 });
 
-test("split uses finite filesystem reads with unlimited default chunks", async () => {
+test("split uses finite filesystem reads with unlimited default chunks", async t => {
  const fs = createMemoryFileSystem();
  const bytes = new Uint8Array(65_537).fill(97);
  await fs.writeFile("/input", bytes);
- const readStream = fs.readStream.bind(fs);
- const sizes: (number | undefined)[] = [];
- fs.readStream = (path, options) => {
-  sizes.push(options?.chunkSize);
-  return readStream(path, options);
- };
+ const read = fs.fuse!.read;
+ const sizes: number[] = [];
+ t.mock.method(fs.fuse!, "read", (...args: Parameters<typeof read>) => {
+  sizes.push(args[3]);
+  return read(...args);
+ });
  const values = createCommandArguments(["-b", String(bytes.length), "/input", "/part"]);
  const result = await createSplitCommand().execute({
-  command: "split", args: values.args, argumentValues: values, cwd: "/", env: {}, fs,
+  command: "split", args: values.args, argumentValues: values, cwd: "/", env: {}, fs: fs.fuse!,
   stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write() {} },
   signal: new AbortController().signal,
  });
  assert.equal(result.exitCode, 0);
- assert.deepEqual(sizes, [64 * 1024]);
+ assert.deepEqual(sizes, [64 * 1024, 64 * 1024, 64 * 1024]);
  assert.deepEqual(await fs.readFile("/partaa"), bytes);
 });
 
@@ -81,7 +81,7 @@ test("split matches GNU 9.12 exhaustion at the numeric suffix boundary", async (
  let stderr = "";
  const result = await createSplitCommand().execute({
   command: "split", args: values.args, argumentValues: values, cwd: "/", env: {},
-  fs, stdin: toByteSource("abcd"),
+  fs: fs.fuse!, stdin: toByteSource("abcd"),
   stdout: { async write() {} },
   stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
   signal: new AbortController().signal,

@@ -25,7 +25,7 @@ for (const [index, fixture] of fixtures.entries()) {
       const files = new Map([["/tags.tif", bytes]]), filesystem = new MemoryFileSystem();
       await filesystem.writeFile("/tags.tif", bytes);
       const args = ["identify", "-format", format, "/tags.tif"];
-      const result = mode === "sync" ? runMagickCliSync(args, files) : await runMagickCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+      const result = mode === "sync" ? runMagickCliSync(args, files) : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
       expect(result).toMatchObject({ exitCode: 0, stderr: "", stdout: expected });
     });
   }

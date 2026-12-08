@@ -31,7 +31,7 @@ for (const [alpha, space, channel, combine, expected] of [
         const result = execution === "sync" ? runMagickCliSync(argv, files)
             : execution === "buffered" ? await runMagickCli(argv, files)
             : await createMagickCommand().execute({
-                command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs,
+                command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
             });
@@ -52,7 +52,7 @@ for (const alpha of ["Discrete", "Disassociate"]) {
         const result = execution === "sync" ? runMagickCliSync(argv, new Map())
             : execution === "buffered" ? await runMagickCli(argv, new Map())
             : await createMagickCommand().execute({
-                command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs,
+                command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
             });

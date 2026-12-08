@@ -14,7 +14,7 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
         const args = ["/input.png", "-gamma", gamma, "/out.png"];
         const result = mode === "sync"
             ? runConvertCliSync(args, files)
-            : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+            : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result.exitCode).toBe(1);
         expect(result.stderr).toContain("gamma");
         expect(mode === "retained" ? await filesystem.readFile("/out.png") : files.get("/out.png")).toEqual(destination);
@@ -31,7 +31,7 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
         const args = ["/input.png", "-gamma", gamma, "/out.png"];
         const result = mode === "sync"
             ? runConvertCliSync(args, files)
-            : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+            : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result).toMatchObject({ exitCode: 0 });
         const output = mode === "retained" ? await filesystem.readFile("/out.png") : files.get("/out.png")!;
         // Native ImageMagick uses the leading gamma value for every selected channel.
@@ -50,7 +50,7 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
         const args = ["-size", "1x1", "xc:#808080", "-gamma", String(gamma), "out.png"];
         const result = mode === "sync"
             ? runConvertCliSync(args, files)
-            : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+            : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result).toMatchObject({ exitCode: 0 });
         const output = mode === "retained" ? await filesystem.readFile("/out.png") : files.get("out.png")!;
         expect([...decodeImage(output).data]).toEqual([value, value, value, 255]);
@@ -77,7 +77,7 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
         const args = ["-size", "1x1", "xc:#80402080", ...options, "out.png"];
         const result = mode === "sync"
             ? runConvertCliSync(args, files)
-            : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+            : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result).toMatchObject({ exitCode: 0 });
         const output = mode === "retained" ? await filesystem.readFile("/out.png") : files.get("out.png")!;
         expect([...decodeImage(output).data]).toEqual(expected);
@@ -103,7 +103,7 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
             const args = ["/input.png", "-channel", channel, "-gamma", gamma, "/out.png"];
             const result = mode === "sync"
                 ? runConvertCliSync(args, files)
-                : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+                : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
             expect(result).toMatchObject({ exitCode: 0 });
             const output = mode === "retained" ? await filesystem.readFile("/out.png") : files.get("/out.png")!;
             expect([...decodeImage(output).data]).toEqual(channel === "R"
@@ -121,7 +121,7 @@ it("includes alpha in explicit Default gamma through the public command", async 
     const args = createCommandArguments(["/input.png", "-channel", "Default", "-gamma", "2", "+channel", "PNG32:/out.png"]);
     let stderr = "";
     const result = await createMagickCommand().execute({
-        command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs,
+        command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
     });

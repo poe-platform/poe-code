@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { FsError, type FileSystem, type InvocationCleanup } from "../../src/contracts/index.js";
+import { FsError, type InvocationCleanup } from "../../src/contracts/index.js";
+import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
 import { openFileOutput } from "../../src/contracts/filesystem-output.js";
 import { createMemoryFileSystem } from "../../src/fs/memory/index.js";
 

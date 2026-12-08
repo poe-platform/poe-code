@@ -1,5 +1,6 @@
+import { statFusePath, readFuseFileStream, readlinkFusePath } from "@poe-code/safe-fs/runtime-core";
 import { utf8ByteLength } from "safe-bash-byte-engine";
-import { FsError, readBytes, toByteSource, type ByteSource, type CommandContext, type CommandDefinition, type FileStat, type VirtualShellPlugin } from "safe-bash-contracts";
+import { FsError, readBytes, type ByteSource, type CommandContext, type CommandDefinition, type FuseStat, type VirtualShellPlugin } from "safe-bash-contracts";
 import { pathOf, registerDefaultExecutor } from "safe-bash-io-engine/internal";
 import { classify, type Classification } from "./classify.js";
 import { limitMessage, FileFailure, FileLimitError, settings, SharedBudget, type FileCommandsOptions } from "./shared.js";
@@ -90,17 +91,7 @@ async function readNames(context: CommandContext, name: string, budget: SharedBu
   else {
     const path = pathOf(context, name);
     const fs = context.fs;
-    const capabilities = fs.capabilitiesFor ? await budget.host(() => fs.capabilitiesFor!(path, { signal: budget.signal })) : fs.capabilities;
-    if (fs.readStream && capabilities.streamingRead !== false) source = fs.readStream(path, { signal: budget.signal, chunkSize: Math.min(16384, budget.limits.maxChunkBytes) });
-    else {
-      const stat = await budget.host(() => fs.stat(path, { signal: budget.signal }));
-      const bound = Math.min(maximum, budget.limits.maxReadFileBytes, budget.limits.maxChunkBytes, budget.remainingInputBytes);
-      if (!Number.isSafeInteger(stat.size) || stat.size < 0) throw new FsError("ENOTSUP", { path, message: "bounded filename list requires readStream or a known size" });
-      budget.check(stat.size, bound, "readFile");
-      const bytes = await budget.host(() => fs.readFile(path, { signal: budget.signal, ...(Number.isFinite(bound) ? { maxBytes: bound } : {}) }));
-      budget.check(bytes.length, bound, "readFile");
-      source = toByteSource(bytes);
-    }
+    source = readFuseFileStream(fs, path, { signal: budget.signal, chunkSize: Math.min(16384, budget.limits.maxChunkBytes) });
   }
   const chunks: Uint8Array[] = [];
   let size = 0;
@@ -168,11 +159,11 @@ async function inspect(context: CommandContext, name: string, follow: boolean, d
   }
   const fs = context.fs;
   let path: string;
-  let stat: FileStat;
+  let stat: FuseStat;
   try {
     if (!name || name.includes("\0")) throw new FsError(name ? "EINVAL" : "ENOENT", { path: name });
     path = pathOf(context, name);
-    stat = await budget.host(() => follow ? fs.stat(path, { signal: budget.signal }) : fs.lstat(path, { signal: budget.signal }));
+    stat = await budget.host(() => statFusePath(fs, path, { signal: budget.signal, followFinal: follow }));
   } catch (error) {
     budget.signal.throwIfAborted();
     if (!(error instanceof FsError) || error.code !== "ENOENT") throw error;
@@ -182,33 +173,19 @@ async function inspect(context: CommandContext, name: string, follow: boolean, d
   if (stat.type === "character") return { description: "character special", mime: "inode/chardevice", encoding: "binary" };
   if (stat.type === "symlink") {
     if (follow) throw new FsError("ENOTSUP", { path, message: "followed stat returned a symbolic link" });
-    const target = fs.readlink ? await budget.host(() => fs.readlink!(path, { signal: budget.signal })) : undefined;
+    const target = await budget.host(() => readlinkFusePath(fs, path, { signal: budget.signal }));
     const rendered = target === undefined ? undefined : await budget.escapeName(target, true, describe);
     return { description: rendered === undefined || !describe ? "symbolic link" : `symbolic link to ${rendered}`, mime: "inode/symlink", encoding: "binary" };
   }
   if (stat.type !== "file") throw new FsError("ENOTSUP", { path, message: "unsupported filesystem entry type" });
   let sample: { bytes: Uint8Array; complete: boolean };
-  const capabilities = fs.capabilitiesFor
-    ? await budget.host(() => fs.capabilitiesFor!(path, { signal: budget.signal }))
-    : fs.capabilities;
-  if (fs.readStream && capabilities.streamingRead !== false) {
     const controller = new AbortController();
     const signal = AbortSignal.any([budget.signal, controller.signal]);
     try {
-      sample = await prefix(fs.readStream(path, { signal, start: 0,
+      sample = await prefix(readFuseFileStream(fs, path, { signal, start: 0,
         ...(Number.isFinite(budget.limits.maxSniffBytes) ? { endExclusive: budget.limits.maxSniffBytes } : {}),
         chunkSize: Math.min(16384, budget.limits.maxChunkBytes, budget.limits.maxSniffBytes) }), budget, budget.signal, controller);
     } finally { controller.abort(new FsError("EPIPE", { message: "file prefix inspection ended" })); }
-  } else {
-    if (!Number.isSafeInteger(stat.size) || stat.size < 0) throw new FsError("ENOTSUP", { path, message: "bounded file inspection requires readStream or a known size" });
-    const maximum = Math.min(budget.limits.maxReadFileBytes, budget.limits.maxChunkBytes, budget.remainingInputBytes);
-    budget.check(stat.size, maximum, "readFile");
-    const bytes = await budget.host(() => fs.readFile(path, { signal: budget.signal, ...(Number.isFinite(maximum) ? { maxBytes: maximum } : {}) }));
-    if (!(bytes instanceof Uint8Array)) throw new TypeError("readFile must return Uint8Array");
-    budget.check(bytes.length, maximum, "readFile");
-    budget.input(bytes.length);
-    sample = { bytes: new Uint8Array(bytes.subarray(0, budget.limits.maxSniffBytes)), complete: bytes.length <= budget.limits.maxSniffBytes };
-  }
   await budget.step(sample.bytes.length);
   const result = classify(sample.bytes, sample.complete);
   budget.checkTime();

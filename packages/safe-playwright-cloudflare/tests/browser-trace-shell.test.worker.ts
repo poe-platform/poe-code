@@ -38,7 +38,7 @@ function fixture(binding: BrowserWorker, failure: string) {
   return {
     async run(commands: string[]) {
       // A request owns its Shell, while the browser controller survives between requests.
-      const shell = new Shell({ fs }).use({ name: cli.plugin.name, setup: cli.plugin.setup });
+      const shell = new Shell({ fs: fs.fuse! }).use({ name: cli.plugin.name, setup: cli.plugin.setup });
       try {
         const results = [];
         for (const command of commands) results.push(await shell.exec(`playwright-cli ${command}`));

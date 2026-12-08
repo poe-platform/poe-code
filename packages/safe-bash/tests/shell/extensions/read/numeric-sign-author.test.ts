@@ -9,7 +9,7 @@ import { primaryReference } from "./primary-reference.js";
 
 function createShell() {
   const shell = new Shell({
-    fs: createMemoryFileSystem(),
+    fs: (createMemoryFileSystem()).fuse!,
     extensions: [arraysExtension(), readExtension()],
     limits: { maxWallClockMs: 2000, maxOutputBytes: 65536 },
   });

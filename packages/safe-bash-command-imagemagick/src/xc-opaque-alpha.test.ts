@@ -16,11 +16,11 @@ for (const mode of ["map", "retained", "command", "sync"] as const) {
     const fs = createMemoryFileSystem(), files = new Map([["/out", new TextEncoder().encode("KEEP")]]);
     await fs.writeFile("/out", files.get("/out")!);
     const result = mode === "command" ? await createMagickCommand().execute({
-      command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+      command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
       stdin: (async function* () {})(), signal: new AbortController().signal,
       stdout: { write: async () => {} }, stderr: { write: async () => {} },
     }) : mode === "sync" ? runConvertCliSync(args, files)
-      : await runMagickCli(args, mode === "map" ? files : { filesystem: fs, cwd: "/" });
+      : await runMagickCli(args, mode === "map" ? files : { filesystem: fs.fuse!, cwd: "/" });
     expect(result.exitCode).toBe(0);
     const bytes = mode === "map" || mode === "sync" ? files.get("/out")! : await fs.readFile("/out");
     expect(args.at(-1)!.startsWith("info:") ? new TextDecoder().decode(bytes) : Buffer.from(bytes).toString("hex")).toBe(expected);

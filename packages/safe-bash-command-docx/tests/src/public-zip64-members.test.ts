@@ -17,7 +17,7 @@ async function runCli(input: Uint8Array, edit = false, actual = false) {
   let result: { exitCode: number };
   if (actual) {
     const fs = new MemoryFileSystem(); await fs.writeFile('/input.bin', input);
-    const shell = new Shell({ fs }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: context.limits }) }));
+    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: context.limits }) }));
     const execution = await shell.exec('docx ' + args.map(word => "'" + word.split("'").join("'\\''") + "'").join(' ') + ' > /out');
     expect(execution.stdout).toBe(''); expect(await fs.readFile('/input.bin')).toEqual(input);
     volume.writeFileSync('/out', await fs.readFile('/out')); volume.writeFileSync('/err', execution.stderr); result = execution;

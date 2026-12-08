@@ -32,7 +32,7 @@ describe("safe-bash PDF tooling suite (pdfinfo, pdftotext, qpdf, soffice, wkhtml
       doc.addPage([100 + page, 200]).drawText(`Page ${page}`, { x: 10, y: 20 });
     }
     await fs.writeFile("/source.pdf", doc.save());
-    const shell = new Shell({ fs }).use(standardCommands()).use(pdfinfoCommands())
+    const shell = new Shell({ fs: fs.fuse! }).use(standardCommands()).use(pdfinfoCommands())
       .use(pdfuniteCommands({ replace: true })).use(pdfseparateCommands({ replace: true }));
     try {
       const result = await shell.exec("pdfseparate -f 2 -l 3 /source.pdf /page-%03d.pdf && pdfunite /page-002.pdf /page-003.pdf /joined.pdf && pdfinfo /joined.pdf | cat");
@@ -49,7 +49,7 @@ describe("safe-bash PDF tooling suite (pdfinfo, pdftotext, qpdf, soffice, wkhtml
   });
   it("runs soffice -> pdfinfo -> pdftotext -> qpdf -> exiftool -> wkhtmltopdf pipeline inside virtual Shell", async () => {
     const fs = createMemoryFileSystem();
-    const shell = new Shell({ fs })
+    const shell = new Shell({ fs: fs.fuse! })
       .use(pdfinfoCommands())
       .use(pdftoppmPlugin({ replace: true }))
       .use(pdfimagesPlugin({ replace: true }))
@@ -189,7 +189,7 @@ describe("safe-bash PDF tooling suite (pdfinfo, pdftotext, qpdf, soffice, wkhtml
 
   it("runs end-to-end pdftk AcroForm fill+flatten, encryption, binary stdin/stdout piping, pdftoppm, and pdfimages in Shell", async () => {
     const fs = createMemoryFileSystem();
-    const shell = new Shell({ fs })
+    const shell = new Shell({ fs: fs.fuse! })
       .use(pdfinfoCommands())
       .use(pdftoppmPlugin({ replace: true }))
       .use(pdfimagesPlugin({ replace: true }))
@@ -323,7 +323,7 @@ describe("safe-bash PDF tooling suite (pdfinfo, pdftotext, qpdf, soffice, wkhtml
 
   it("executes burst, shuffle, update_info_utf8 bookmarks/page-labels, attach_files/unpack_files, and pdftoppm -svg inside Shell VFS", async () => {
     const fs = createMemoryFileSystem();
-    const shell = new Shell({ fs })
+    const shell = new Shell({ fs: fs.fuse! })
       .use(pdfinfoCommands())
       .use(pdftoppmPlugin({ replace: true }))
       .use(pdfimagesPlugin({ replace: true }))
@@ -441,7 +441,7 @@ describe("safe-bash PDF tooling suite (pdfinfo, pdftotext, qpdf, soffice, wkhtml
     await fs.mkdir("/work", { recursive: true });
     await fs.writeFile("/work/input.pdf", doc.save());
     await fs.writeFile("/work/spec.txt", new TextEncoder().encode("Attached Specification v1\n"));
-    const shell = new Shell({ fs })
+    const shell = new Shell({ fs: fs.fuse! })
       .use(pdftkPlugin())
       .use(pdftoppmPlugin({ replace: true }))
       .use(pdfimagesPlugin({ replace: true }));
@@ -518,7 +518,7 @@ describe("safe-bash PDF tooling suite (pdfinfo, pdftotext, qpdf, soffice, wkhtml
       new TextEncoder().encode("BookmarkBegin\nBookmarkTitle: SecondDoc\nBookmarkLevel: 1\nBookmarkPageNumber: 1\n")
     );
 
-    const shell = new Shell({ fs: vfs })
+    const shell = new Shell({ fs: vfs.fuse! })
       .use(pdftkPlugin())
       .use(pdftoppmPlugin({ replace: true }))
       .use(pdfimagesPlugin({ replace: true }));
@@ -579,7 +579,7 @@ describe("safe-bash PDF tooling suite (pdfinfo, pdftotext, qpdf, soffice, wkhtml
       )
     );
 
-    const shell = new Shell({ fs: vfs })
+    const shell = new Shell({ fs: vfs.fuse! })
       .use(pdftkPlugin())
       .use(pdftoppmPlugin({ replace: true }));
 
@@ -647,7 +647,7 @@ describe("safe-bash PDF tooling suite (pdfinfo, pdftotext, qpdf, soffice, wkhtml
     dictSet(page.pageDict, "Annots", cosArray([printAnnotRef]));
     await vfs.writeFile("/work/src.pdf", doc.save());
 
-    const shell = new Shell({ fs: vfs })
+    const shell = new Shell({ fs: vfs.fuse! })
       .use(pdftotextCommands())
       .use(qpdfCommands());
 
@@ -682,7 +682,7 @@ describe("safe-bash PDF tooling suite (pdfinfo, pdftotext, qpdf, soffice, wkhtml
     await vfs.writeFile("/work/input.pdf", doc.save());
     await vfs.writeFile("/work/readme.txt", new TextEncoder().encode("embedded-readme-text"));
 
-    const shell = new Shell({ fs: vfs })
+    const shell = new Shell({ fs: vfs.fuse! })
       .use(pdfinfoCommands({ replace: true }))
       .use(pdftoppmPlugin())
       .use(pdftkPlugin({ replace: true }));
@@ -780,7 +780,7 @@ describe("safe-bash PDF tooling suite (pdfinfo, pdftotext, qpdf, soffice, wkhtml
     await vfs.writeFile("/work/grad.pdf", doc.save());
     await vfs.writeFile("/work/manifest.json", new TextEncoder().encode('{"pkg":"pdf-suite"}'));
 
-    const shell = new Shell({ fs: vfs })
+    const shell = new Shell({ fs: vfs.fuse! })
       .use(qpdfCommands())
       .use(pdftotextCommands())
       .use(pdftoppmPlugin({ replace: true }));
@@ -836,7 +836,7 @@ describe("safe-bash PDF tooling suite (pdfinfo, pdftotext, qpdf, soffice, wkhtml
     );
     await vfs.writeFile("/work/audit.csv", new TextEncoder().encode("id,score\n1,99\n"));
 
-    const shell = new Shell({ fs: vfs })
+    const shell = new Shell({ fs: vfs.fuse! })
       .use(pdftkPlugin({ replace: true }))
       .use(qpdfCommands())
       .use(pdfinfoCommands())
@@ -923,7 +923,7 @@ describe("safe-bash PDF tooling suite (pdfinfo, pdftotext, qpdf, soffice, wkhtml
     await vfs.mkdir("/work", { recursive: true });
     await vfs.writeFile("/work/type3.pdf", doc.save());
 
-    const shell = new Shell({ fs: vfs })
+    const shell = new Shell({ fs: vfs.fuse! })
       .use(pdftkPlugin({ replace: true }))
       .use(qpdfCommands())
       .use(pdftoppmPlugin({ replace: true }))
@@ -1010,7 +1010,7 @@ describe("safe-bash PDF tooling suite (pdfinfo, pdftotext, qpdf, soffice, wkhtml
     await vfs.writeFile("/work/base.pdf", baseDoc.save());
     await vfs.writeFile("/work/stamp.pdf", stampDoc.save());
 
-    const shell = new Shell({ fs: vfs })
+    const shell = new Shell({ fs: vfs.fuse! })
       .use(pdfinfoCommands())
       .use(pdftkPlugin({ replace: true }))
       .use(pdftoppmPlugin({ replace: true }));
@@ -1064,7 +1064,7 @@ describe("safe-bash PDF tooling suite (pdfinfo, pdftotext, qpdf, soffice, wkhtml
     await vfs.writeFile("/work/src.pdf", doc.save());
     await vfs.writeFile("/work/blank.pdf", blankDoc.save());
 
-    const shell = new Shell({ fs: vfs })
+    const shell = new Shell({ fs: vfs.fuse! })
       .use(qpdfCommands())
       .use(pdftkPlugin({ replace: true }))
       .use(pdfinfoCommands());
@@ -1141,7 +1141,7 @@ describe("safe-bash PDF tooling suite (pdfinfo, pdftotext, qpdf, soffice, wkhtml
     await vfs.mkdir("/work", { recursive: true });
     await vfs.writeFile("/work/raw.pdf", doc.save());
 
-    const shell = new Shell({ fs: vfs })
+    const shell = new Shell({ fs: vfs.fuse! })
       .use(qpdfCommands())
       .use(pdfinfoCommands())
       .use(pdfimagesPlugin({ replace: true }))
@@ -1260,7 +1260,7 @@ describe("safe-bash PDF tooling suite (pdfinfo, pdftotext, qpdf, soffice, wkhtml
     await vfs.writeFile("/work/base.pdf", doc.save());
     await vfs.writeFile("/work/stamp.pdf", stampDoc.save());
 
-    const shell = new Shell({ fs: vfs })
+    const shell = new Shell({ fs: vfs.fuse! })
       .use(pdfinfoCommands())
       .use(pdftkPlugin({ replace: true }))
       .use(pdftoppmPlugin({ replace: true }))
@@ -1320,7 +1320,7 @@ describe("safe-bash PDF tooling suite (pdfinfo, pdftotext, qpdf, soffice, wkhtml
     await vfs.writeFile("/work/form.pdf", doc.save());
     await vfs.writeFile("/work/data.fdf", fdfBytes);
 
-    const shell = new Shell({ fs: vfs })
+    const shell = new Shell({ fs: vfs.fuse! })
       .use(pdfinfoCommands())
       .use(pdftkPlugin({ replace: true }))
       .use(qpdfCommands())
@@ -1356,7 +1356,7 @@ describe("safe-bash PDF tooling suite (pdfinfo, pdftotext, qpdf, soffice, wkhtml
     await vfs.writeFile("/work/src.pdf", doc.save());
     await vfs.writeFile("/work/media.txt", new TextEncoder().encode(infoTxt));
 
-    const shell = new Shell({ fs: vfs })
+    const shell = new Shell({ fs: vfs.fuse! })
       .use(pdfinfoCommands())
       .use(pdftkPlugin({ replace: true }))
       .use(qpdfCommands())
@@ -1401,7 +1401,7 @@ describe("safe-bash PDF tooling suite (pdfinfo, pdftotext, qpdf, soffice, wkhtml
     await vfs.writeFile("/work/in.pdf", doc.save());
     await vfs.writeFile("/work/patch.json", new TextEncoder().encode(patchJson));
 
-    const shell = new Shell({ fs: vfs })
+    const shell = new Shell({ fs: vfs.fuse! })
       .use(pdfinfoCommands())
       .use(qpdfCommands())
       .use(pdftotextCommands());
@@ -1456,7 +1456,7 @@ describe("safe-bash PDF tooling suite (pdfinfo, pdftotext, qpdf, soffice, wkhtml
     await vfs.mkdir("/work", { recursive: true });
     await vfs.writeFile("/work/book.pdf", doc.save());
 
-    const shell = new Shell({ fs: vfs })
+    const shell = new Shell({ fs: vfs.fuse! })
       .use(pdfinfoCommands())
       .use(pdftoppmPlugin({ replace: true }))
       .use(pdftkPlugin({ replace: true }))
@@ -1533,7 +1533,7 @@ describe("safe-bash PDF tooling suite (pdfinfo, pdftotext, qpdf, soffice, wkhtml
       )
     );
 
-    const shell = new Shell({ fs: vfs })
+    const shell = new Shell({ fs: vfs.fuse! })
       .use(pdfinfoCommands())
       .use(pdfimagesPlugin({ replace: true }))
       .use(pdftoppmPlugin({ replace: true }))
@@ -1605,7 +1605,7 @@ describe("safe-bash PDF tooling suite (pdfinfo, pdftotext, qpdf, soffice, wkhtml
     await vfs.mkdir("/work/unpacked", { recursive: true });
     await vfs.writeFile("/work/choice.pdf", docChoice.save());
     await vfs.writeFile("/work/part2.pdf", docPart2.save());
-    const shell = new Shell({ fs: vfs })
+    const shell = new Shell({ fs: vfs.fuse! })
       .use(pdfinfoCommands())
       .use(pdfimagesPlugin({ replace: true }))
       .use(pdftoppmPlugin({ replace: true }))
@@ -1696,7 +1696,7 @@ describe("safe-bash PDF tooling suite (pdfinfo, pdftotext, qpdf, soffice, wkhtml
     await vfs.mkdir("/work", { recursive: true });
     await vfs.mkdir("/work/extracted", { recursive: true });
     await vfs.writeFile("/work/suite22.pdf", doc.save());
-    const shell = new Shell({ fs: vfs })
+    const shell = new Shell({ fs: vfs.fuse! })
       .use(pdfinfoCommands())
       .use(pdfimagesPlugin({ replace: true }))
       .use(pdftoppmPlugin({ replace: true }))

@@ -1,15 +1,15 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemoryFileSystem, createMountFileSystem, createReadOnlyFileSystem, type FileSystem } from "@poe-code/safe-fs";
+import { createMemoryFileSystem, createMountFuseFileSystem, createReadOnlyFileSystem, type FileSystem, type FuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments, toByteSource, type CommandDefinition } from "safe-bash-contracts";
 import { createSedCommand, createSedCommands, sedCommands } from "./index.js";
 
-async function run(command: CommandDefinition, args: string[], input = "", fs: FileSystem = createMemoryFileSystem(), env: Record<string, string> = {}) {
+async function run(command: CommandDefinition, args: string[], input = "", fs: FileSystem | FuseFileSystem = createMemoryFileSystem(), env: Record<string, string> = {}) {
   const values = createCommandArguments(args);
   let stdout = "", stderr = "";
   const result = await command.execute({
     command: command.name, args: values.args, argumentValues: values, cwd: "/", env,
-    fs, stdin: toByteSource(input),
+    fs: "lookup" in fs ? fs : fs.fuse!, stdin: toByteSource(input),
     stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
     signal: new AbortController().signal,
@@ -203,20 +203,15 @@ for (const input of ["a", "a\n"]) {
 }
 
 for (const suffix of ["", ".bak", ".new"]) {
-  for (const fallback of [false, true]) {
-    test(`standalone sed edits a nested mount with suffix '${suffix}' and fallback ${fallback}`, async () => {
+  for (const hardlinked of [false, true]) {
+    test(`standalone sed edits a nested mount with suffix '${suffix}' and hardlinked ${hardlinked}`, async () => {
       const backing = createMemoryFileSystem();
       await backing.writeFile("/file", Buffer.from("old\n"), { mode: 0o640 });
-      if (!fallback) await backing.link("/file", "/peer");
+      if (hardlinked) await backing.link("/file", "/peer");
       if (suffix === ".bak") await backing.writeFile("/file.bak", Buffer.from("previous\n"), { mode: 0o600 });
       const root = createMemoryFileSystem();
       await root.mkdir("/private/tmp", { recursive: true });
-      const mounted = createMountFileSystem({ root, mounts: { "/private/tmp/project": backing } });
-      const fs = fallback ? new Proxy(mounted, { get(target, property) {
-        if (property === "publishStagedFileSet") return undefined;
-        const member: unknown = Reflect.get(target, property, target);
-        return typeof member === "function" ? member.bind(target) : member;
-      } }) : mounted;
+      const fs = createMountFuseFileSystem([{ path: "/", core: root.fuse!, readOnly: false }, { path: "/private/tmp/project", core: backing.fuse!, readOnly: false }]);
       const result = await run(createSedCommand(), [`-i${suffix}`, "s/old/new/", "/private/tmp/project/file"], "", fs);
       assert.equal(result.exitCode, 0, result.stderr);
       assert.equal(Buffer.from(await backing.readFile("/file")).toString(), "new\n");
@@ -225,8 +220,8 @@ for (const suffix of ["", ".bak", ".new"]) {
         assert.equal(Buffer.from(await backing.readFile("/file" + suffix)).toString(), "old\n");
         assert.equal((await backing.stat("/file" + suffix)).mode & 0o7777, 0o640);
       }
-      if (!fallback) assert.equal(Buffer.from(await backing.readFile("/peer")).toString(), "old\n");
-      assert.deepEqual((await backing.readdir("/")).map(entry => entry.name).sort(), ["file", ...(suffix ? ["file" + suffix] : []), ...(!fallback ? ["peer"] : [])]);
+      if (hardlinked) assert.equal(Buffer.from(await backing.readFile("/peer")).toString(), "old\n");
+      assert.deepEqual((await backing.readdir("/")).map(entry => entry.name).sort(), ["file", ...(suffix ? ["file" + suffix] : []), ...(hardlinked ? ["peer"] : [])]);
     });
   }
 }
@@ -237,23 +232,18 @@ for (const refusal of ["synthetic ancestry", "read-only", "replaced ancestor", "
     await backing.writeFile("/file", Buffer.from("old\n"));
     await backing.writeFile("/file.bak", Buffer.from("previous\n"));
     if (refusal !== "synthetic ancestry") await root.mkdir("/private/tmp", { recursive: true });
-    const mounted = createMountFileSystem({ root, mounts: { "/private/tmp/project": refusal === "read-only" ? createReadOnlyFileSystem(backing) : backing } });
+    const mounted = createMountFuseFileSystem([{ path: "/", core: root.fuse!, readOnly: false }, { path: "/private/tmp/project", core: backing.fuse!, readOnly: refusal === "read-only" }]);
     const controller = new AbortController();
     let staged = false;
-    const fs = new Proxy(mounted, { get(target, property) {
-      if (property === "createStagedFile") return async (...args: Parameters<NonNullable<FileSystem["createStagedFile"]>>) => {
-        const receipt = await target.createStagedFile(...args);
-        staged = true;
-        if (refusal === "replaced ancestor") {
-          await root.rename("/private", "/held");
-          await root.mkdir("/private/tmp", { recursive: true });
-        }
-        if (refusal === "cancellation") controller.abort(new Error("cancel edit"));
-        return receipt;
-      };
-      const member: unknown = Reflect.get(target, property, target);
-      return typeof member === "function" ? member.bind(target) : member;
-    } });
+    const fs = { ...mounted, async publish(...args: Parameters<NonNullable<FuseFileSystem["publish"]>>) {
+      staged = true;
+      if (refusal === "replaced ancestor") {
+        await root.rename("/private", "/held");
+        await root.mkdir("/private/tmp", { recursive: true });
+      }
+      if (refusal === "cancellation") controller.abort(new Error("cancel edit"));
+      return mounted.publish!(...args);
+    } };
     const values = createCommandArguments([`-i${suffix}`, "s/old/new/", "/private/tmp/project/file"]);
     const invocation = createSedCommand().execute({
       command: "sed", args: values.args, argumentValues: values, cwd: "/", env: {}, fs,
@@ -261,7 +251,7 @@ for (const refusal of ["synthetic ancestry", "read-only", "replaced ancestor", "
     });
     if (refusal === "cancellation") await assert.rejects(async () => invocation, error => error === controller.signal.reason);
     else assert.notEqual((await invocation).exitCode, 0);
-    assert.equal(staged, refusal === "replaced ancestor" || refusal === "cancellation");
+    assert.equal(staged, true);
     assert.equal(Buffer.from(await backing.readFile("/file")).toString(), "old\n");
     assert.equal(Buffer.from(await backing.readFile("/file.bak")).toString(), "previous\n");
     assert.deepEqual((await backing.readdir("/")).map(entry => entry.name).sort(), ["file", "file.bak"]);
@@ -381,7 +371,7 @@ for (const sink of ["writeSync", "writeRangeSync", "writeImmutableSync"] as cons
       const values = createCommandArguments([program, "/input"]);
       const retain = (bytes: Uint8Array) => { chunks.push(bytes); return true; };
       const context = {
-        command: "sed", args: values.args, argumentValues: values, cwd: "/", env: {}, fs,
+        command: "sed", args: values.args, argumentValues: values, cwd: "/", env: {}, fs: fs.fuse!,
         stdin: toByteSource(""), signal: new AbortController().signal,
         stdout: {
           async write(bytes: Uint8Array) { retain(bytes); },
@@ -431,7 +421,7 @@ test("sed preserves retained synchronous chunks across multiple flushes", async 
   const values = createCommandArguments(["s/row/ROW/"]);
   const result = await createSedCommand().execute({
     command: "sed", args: values.args, argumentValues: values, cwd: "/", env: {},
-    fs: createMemoryFileSystem(), stdin: toByteSource(input),
+    fs: createMemoryFileSystem().fuse!, stdin: toByteSource(input),
     signal: new AbortController().signal,
     stdout,
     stderr: { async write() { assert.fail("unexpected diagnostic"); } },

@@ -29,7 +29,7 @@ for (const retained of [false, true]) {
         files.set(path, bytes);
         await fs.writeFile(path, bytes);
       }
-      const input = retained ? { filesystem: fs, cwd: "/" } : files;
+      const input = retained ? { filesystem: fs.fuse!, cwd: "/" } : files;
       const settings = ["-compose", "Blend", "-define", `compose:args=${amount}`];
       const result = entry === "magick"
         ? await runMagickCli(["/base.png", "/overlay.png", ...settings, "-composite", "/out.png"], input)

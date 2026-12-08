@@ -14,11 +14,12 @@ import { storedXmlToJson, xmlToJson } from "./json.js";
 
 for (const prefix of ["p".repeat(12000) + ":"]) for (const recover of [false, true]) test(`large namespace prefixes stay backed through formatting, XPath and xq (prefixLength=${prefix.length}, recover=${recover})`, async () => {
   const fs = createMemoryFileSystem(), signal = new AbortController().signal;
+  const core = fs.fuse!;
   const localName = "a".repeat(12000), name = prefix + localName;
   const input = `<${name} ${prefix}attr="value" xmlns:${prefix.slice(0,-1)}="urn:p"><${name}>one</${name}><${name}>two</${name}><${name}b/></${name}>`;
   const budget = new XmlBudget(resolveXmlQueryLimits(), signal, async () => {});
   const expected = parseXml(input);
-  const document = await StoredXmlDocument.parse([input], { fs, cwd: "/", env: {}, signal }, budget, 1, recover ? () => {} : undefined);
+  const document = await StoredXmlDocument.parse([input], { fs: core, cwd: "/", env: {}, signal }, budget, 1, recover ? () => {} : undefined);
   const references = StoredStringMap.prototype.references;
   try {
     assert.ok(JSON.stringify(await document.metadata(document.root)).length < 1024, "element metadata must retain name handles");
@@ -61,13 +62,14 @@ for (const input of [
   `<${prefix}:r xmlns:${prefix}="urn:p"><${prefix}:x xmlns:${prefix}="urn:q"></${prefix}:x></${prefix}:r>`
 ]) test(`long-prefix namespace validation matches buffered diagnostics: ${input.slice(-25)}`, async () => {
   const fs = createMemoryFileSystem(), signal = new AbortController().signal;
+  const core = fs.fuse!;
   for (const recover of [false, true]) {
     const expectedMessages: string[] = [], actualMessages: string[] = [];
     let expected: Error | undefined;
     try { parseXml(input, recover ? { recover: message => expectedMessages.push(message) } : {}); }
     catch (error) { expected = error as Error; }
     const budget = new XmlBudget(resolveXmlQueryLimits(), signal, async () => {});
-    const operation = StoredXmlDocument.parse([input], { fs, cwd: "/", env: {}, signal }, budget, 1, recover ? message => actualMessages.push(message) : undefined);
+    const operation = StoredXmlDocument.parse([input], { fs: core, cwd: "/", env: {}, signal }, budget, 1, recover ? message => actualMessages.push(message) : undefined);
     if (expected) await assert.rejects(operation, error => error instanceof Error && error.message === expected.message);
     else await (await operation).close();
     assert.deepEqual(actualMessages, expectedMessages);
@@ -77,23 +79,24 @@ for (const input of [
 
 for (const recover of [false, true]) test(`parser prefix events retain bounded spans (recover=${recover})`, async () => {
   const fs = createMemoryFileSystem(), signal = new AbortController().signal;
-  const injected = new Proxy(fs, { get(target, key) {
-    if (key === "readFile") return () => assert.fail("payload-wide readFile");
-    if (key === "open") return async (...args: Parameters<typeof fs.open>) => {
-      const handle = await fs.open(...args);
-      return new Proxy(handle, { get(descriptor, member) {
-        if (member === "read" || member === "write") return async (...values: Parameters<typeof handle.read>) => {
-          assert.ok(values[0].byteLength <= 16384);
-          await Promise.resolve();
-          return member === "read" ? handle.read(...values) : handle.write(...values);
-        };
-        const value = Reflect.get(descriptor, member, descriptor);
-        return typeof value === "function" ? value.bind(descriptor) : value;
-      } });
-    };
-    const value = Reflect.get(target, key, target);
-    return typeof value === "function" ? value.bind(target) : value;
-  } });
+  const core = fs.fuse!;
+  const injected = {
+    ...core,
+    async createAnonymous(...args: Parameters<NonNullable<typeof core.createAnonymous>>) {
+      const created = await core.createAnonymous!(...args);
+      return created;
+    },
+    async read(...values: Parameters<typeof core.read>) {
+      assert.ok(values[3] <= 16384);
+      await Promise.resolve();
+      return core.read(...values);
+    },
+    async write(...values: Parameters<NonNullable<typeof core.write>>) {
+      assert.ok(values[3].byteLength <= 16384);
+      await Promise.resolve();
+      return core.write!(...values);
+    }
+  };
   const piece = "p".repeat(511) + "𐀀";
   const source = (function* () {
     yield "<"; for (let i = 0; i < 100; i++) yield piece;

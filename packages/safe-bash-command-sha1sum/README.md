@@ -6,7 +6,7 @@ Run `sha1sum` against your Safe Bash virtual filesystem, with streaming I/O and 
 import { Shell, createMemoryFileSystem } from "@poe-platform/safe-bash";
 import { sha1sumCommands } from "@poe-platform/safe-bash/commands/sha1sum";
 
-const shell = new Shell({ fs: createMemoryFileSystem() });
+const shell = new Shell({ fs: createMemoryFileSystem().fuse! });
 shell.use(sha1sumCommands());
 const result = await shell.exec("sha1sum --help");
 ```

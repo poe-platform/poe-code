@@ -12,7 +12,7 @@ for (const sync of [false, true]) it.each(["\r", "\n", "\r\n"])(`preserves PGM s
   const files = new Map([["input.pgm", input], ["out.miff", Buffer.from("keep")]]);
   const args = createCommandArguments(["input.pgm", "out.miff"]);
   let stderr = "";
-  const result = sync ? runMagickCliSync(args.args, files) : await createMagickCommand().execute({command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs, signal: new AbortController().signal, stdin: (async function* () {})(), stdout: {async write() {}}, stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}}});
+  const result = sync ? runMagickCliSync(args.args, files) : await createMagickCommand().execute({command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal, stdin: (async function* () {})(), stdout: {async write() {}}, stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}}});
   expect("stderr" in result ? result.stderr : stderr).toBe("");
   expect(result.exitCode).toBe(0);
   const output = sync ? files.get("out.miff")! : await fs.readFile("/out.miff");

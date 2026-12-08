@@ -56,7 +56,7 @@ function fixture(options: { readonly input?: Uint8Array | undefined; readonly eo
   const readiness = (): InputReadiness => queued.length ? "ready" : ended ? "eof" : "blocked";
   const input = new ShellInput(source, budget, budget.signal, { provenance: options.provenance ?? "stream", poll: readiness, clock });
   const fs = createMemoryFileSystem();
-  const shell = new Shell({ fs, extensions: [readExtension()] });
+  const shell = new Shell({ fs: fs.fuse!, extensions: [readExtension()] });
   for (const command of basicCommands()) shell.register(command);
   const send = (bytes?: Uint8Array): void => {
     const receive = pending;
@@ -273,7 +273,7 @@ test("positive timeout ignores the deadline on an explicitly owned memory-file s
   const clock = new Clock();
   const budget = new Budget({ ...defaultLimits, maxWallClockMs: 2000 }, new AbortController().signal);
   const input = new ShellInput(fs.readStream!("/input"), budget, budget.signal, { provenance: "regular", clock });
-  const shell = new Shell({ fs, extensions: [readExtension()] });
+  const shell = new Shell({ fs: fs.fuse!, extensions: [readExtension()] });
   for (const command of basicCommands()) shell.register(command);
   context.after(async () => { try { await shell.dispose(); await input.close(); } finally { budget.close(); budget.values.close(); } });
   const result = await shell.exec(`read -t.000001 value; printf '%s:<%s>' "$?" "$value"`, { stdin: input });

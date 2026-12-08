@@ -19,7 +19,7 @@ it.each([
         await filesystem.writeFile(path, bytes);
     }
     const args = ["-seed", "23", ...paths, "-evaluate-sequence", operation!, "PNG32:/out.png"];
-    for (const backend of [files, { filesystem, cwd: "/" }]) {
+    for (const backend of [files, { filesystem:filesystem.fuse!, cwd: "/" }]) {
         expect(await runConvertCli(args, backend)).toMatchObject({ exitCode: 0 });
         const output = decodeImage(backend === files ? files.get("/out.png")! : await filesystem.readFile("/out.png"));
         expect(createHash("sha256").update(output.data).digest("hex")).toBe(expected);

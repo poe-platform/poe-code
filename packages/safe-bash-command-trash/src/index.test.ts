@@ -32,3 +32,38 @@ test("trash commands route through the atomic backend and report failures", asyn
   assert.throws(()=>trashCommands({backend}).setup({commands:{has:(name:string)=>name==="trash-list",register:(command:{name:string})=>registered.push(command.name)}} as never));
   assert.deepEqual(registered,[]);
 });
+
+test("default trash backend uses retained directory authority and releases lookups", async () => {
+  const { MemoryFileSystem } = await import("@poe-code/safe-fs");
+  const backing = new MemoryFileSystem();
+  await backing.mkdir("/work");
+  await backing.writeFile("/work/a", Uint8Array.of(1));
+  const core = backing.fuse!, directory = await core.lookup(core.root, new TextEncoder().encode("work"));
+  const calls: string[] = [];
+  let lookups = 0, forgotten = 0;
+  const lookup = core.lookup.bind(core), forget = core.forget.bind(core);
+  const fs = { ...core,
+    async lookup(...args: Parameters<typeof lookup>) { lookups++; return lookup(...args); },
+    async forget(...args: Parameters<typeof forget>) { forgotten += args[1]; return forget(...args); },
+    async trashPut(parent: typeof directory.ino, name: Uint8Array) {
+      assert.equal(parent, directory.ino); calls.push(new TextDecoder().decode(name));
+    },
+    async trashList(parent: typeof directory.ino) {
+      assert.equal(parent, directory.ino); return [{ item: "id", path: "/work/a", deletionDate: "2026-11-25" }];
+    },
+    async trashRestore(parent: typeof directory.ino, item: string) { assert.equal(parent, directory.ino); calls.push(item); },
+  };
+  let output = "";
+  for (const [command, args] of [["trash-put", ["a"]], ["trash-list", []], ["trash-restore", ["id"]]] as const) {
+    const result = await createTrashCommand({}, command).execute({ command, args, cwd: "/work", env: {}, fs,
+      stdin: toByteSource(""), signal: new AbortController().signal,
+      stdout: { async write(chunk) { output += new TextDecoder().decode(chunk); } }, stderr: { async write() {} },
+    });
+    assert.equal(result.exitCode, 0);
+  }
+  assert.deepEqual(calls, ["a", "id"]);
+  assert.equal(output, "id\t2026-11-25\t/work/a\n");
+  assert.equal(forgotten, lookups);
+  assert.deepEqual(await backing.readFile("/work/a"), Uint8Array.of(1));
+  await core.forget(directory.ino, 1);
+});

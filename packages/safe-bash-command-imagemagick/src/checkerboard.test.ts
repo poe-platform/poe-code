@@ -16,11 +16,11 @@ for (const mode of ["buffered", "retained", "command"] as const) {
             const result = await createMagickCommand().execute({
                 command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {},
                 signal: new AbortController().signal, stdin: (async function* () {})(),
-                stdout: { async write() {} }, stderr: { async write() {} }, fs: filesystem
+                stdout: { async write() {} }, stderr: { async write() {} }, fs: filesystem.fuse!
             });
             expect(result.exitCode).toBe(0);
         } else {
-            expect(await runMagickCli(argv, mode === "buffered" ? files : { filesystem, cwd: "/" }))
+            expect(await runMagickCli(argv, mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" }))
                 .toEqual({ exitCode: 0, stdout: "", stderr: "" });
         }
         const image = decodeImage(mode === "buffered" ? files.get("/out.png")! : await filesystem.readFile("/out.png"));

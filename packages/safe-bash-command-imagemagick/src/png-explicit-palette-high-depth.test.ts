@@ -25,12 +25,12 @@ it(`checks high-depth indexed PNG admission: ${mode}, ${control}`, async () => {
   const argumentValues = createCommandArguments(args);
   let stderr = "";
   const result = mode === "command" ? await createMagickCommand().execute({
-    command: "magick", args: argumentValues.args, argumentValues, fs, cwd: "/", env: {},
+    command: "magick", args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
     signal: new AbortController().signal, stdin: (async function* () {})(),
     stdout: { async write() {} },
     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
   }) : mode === "sync" ? runMagickCliSync(args, files)
-    : await runMagickCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+    : await runMagickCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
   const output = mode === "command" || mode === "retained" ? await fs.readFile("/output.png") : files.get("/output.png")!;
   const error = "stderr" in result ? result.stderr : stderr;
   expect(files.get("/input.png")).toEqual(original);

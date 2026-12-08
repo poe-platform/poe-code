@@ -10,11 +10,11 @@ async function compare(options: Partial<ConversionOptions>) {
   const conversion = {from: "json", to: "html", ...options};
   const document = conversion.from === "csv" ? input("Heading\nBody 😀") : source;
   const expected = await convert([document], conversion, {});
-  const fs = new MemoryFileSystem(); let output = "";
+  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!; let output = "";
   const acquire = vi.spyOn(ExecutionContext.prototype, "acquire").mockRejectedValue(new Error("Whole input forbidden"));
   const read = vi.spyOn(fs, "readFile").mockRejectedValue(new Error("Whole file forbidden"));
   try {
-    const actual = await convertToOutput([document], conversion, {workingFiles: {fs, directory: "/", cacheBytes: 16384}, output: {
+    const actual = await convertToOutput([document], conversion, {workingFiles: {fs: nativeFs, directory: "/", cacheBytes: 16384}, output: {
       async write(bytes) {expect(bytes.length).toBeLessThanOrEqual(16384); output += new TextDecoder().decode(bytes); await Promise.resolve();}, async close() {}, async abort() {}
     }});
     expect(expected).toMatchObject({text: output, diagnostics: actual.diagnostics});
@@ -35,36 +35,41 @@ it("retains include strings larger than the cache", async () => {
 it.each([Uint8Array.of(0xff), Uint8Array.of(0xc2), Uint8Array.of(0xc2, 0x20), Uint8Array.of(0xed, 0xa0, 0x80)])("preserves include UTF-8 errors before reading the document: %j", async bytes => {
   const options = {from: "json", to: "html", includeInHeader: [{bytes}]};
   const expected = await convert([source], options, {}).catch(error => error);
-  const fs = new MemoryFileSystem(), next = vi.fn(async () => ({done: true as const, value: undefined}));
-  await expect(convertToOutput([{chunks: {[Symbol.asyncIterator]() {return {next};}}}], options, {workingFiles: {fs, directory: "/", cacheBytes: 16384}, output: {async write() {throw new Error("Unexpected publication");}, async close() {}, async abort() {}}}))
+  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, next = vi.fn(async () => ({done: true as const, value: undefined}));
+  await expect(convertToOutput([{chunks: {[Symbol.asyncIterator]() {return {next};}}}], options, {workingFiles: {fs: nativeFs, directory: "/", cacheBytes: 16384}, output: {async write() {throw new Error("Unexpected publication");}, async close() {}, async abort() {}}}))
     .rejects.toMatchObject({code: expected.code, message: expected.message});
   expect(next).not.toHaveBeenCalled(); expect(await fs.readdir("/")).toEqual([]);
 });
 it.each([500000, 100])("preflights included output with budget %i", async outputBytes => {
-  const fs = new MemoryFileSystem(), write = vi.fn(async () => {}), close = vi.fn(async () => {});
+  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, write = vi.fn(async () => {}), close = vi.fn(async () => {});
   const run = convertToOutput([source], {from: "json", to: "html", includeAfterBody: [input("x".repeat(65536))]}, {
-    workingFiles: {fs, directory: "/", cacheBytes: 16384}, limits: {outputBytes}, output: {write, close, async abort() {}}
+    workingFiles: {fs: nativeFs, directory: "/", cacheBytes: 16384}, limits: {outputBytes}, output: {write, close, async abort() {}}
   });
   if (outputBytes > 100) {await run; expect(write).toHaveBeenCalled(); expect(close).toHaveBeenCalledOnce();}
   else {await expect(run).rejects.toMatchObject({code: "E_LIMIT"}); expect(write).not.toHaveBeenCalled(); expect(close).not.toHaveBeenCalled();}
   expect(await fs.readdir("/")).toEqual([]);
 });
 it.each(["success", "source-error", "cancel", "sink-error", "storage-error", "retire-error"])("cleans retained include state on %s", async mode => {
-  const fs = new MemoryFileSystem(), controller = new AbortController(), open = fs.open.bind(fs);
+  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, controller = new AbortController(), open = nativeFs.createAnonymous!.bind(nativeFs);
   let finalized = 0, live = 0, opened = 0, writes = 0, largest = 0, emitted = false, storageFailed = false;
-  vi.spyOn(fs, "open").mockImplementation(async (...args) => {
-    const handle = await open(...args), close = handle.close.bind(handle), write = handle.write.bind(handle), ordinal = ++opened; live++;
-    vi.spyOn(handle, "write").mockImplementation(async (...args) => {
-      writes++; largest = Math.max(largest, args[0].length);
-      if (mode === "storage-error" && !storageFailed) {storageFailed = true; throw new Error("Storage failed");}
-      return write(...args);
-    });
-    vi.spyOn(handle, "close").mockImplementation(async (...args) => {
-      try {await close(...args);} finally {live--;}
-      if (mode === "retire-error" && ordinal === 1 && emitted) throw new Error("Include retirement failed");
-    });
+  const ordinals = new WeakMap<object, number>();
+  const nativeClose = nativeFs.release.bind(nativeFs);
+  const nativeWrite = nativeFs.write!.bind(nativeFs);
+  vi.spyOn(nativeFs, "createAnonymous").mockImplementation(async (...args) => {
+    const handle = await open(...args);
+    live++;
+    ordinals.set(handle.fh, ++opened);
     return handle;
   });
+  vi.spyOn(nativeFs, "write").mockImplementation(async (...args) => {
+      writes++; largest = Math.max(largest, args[3].length);
+      if (mode === "storage-error" && !storageFailed) {storageFailed = true; throw new Error("Storage failed");}
+      return nativeWrite(...args);
+    });
+  vi.spyOn(nativeFs, "release").mockImplementation(async (...args) => { const ordinal = ordinals.get(args[1])!;
+      try {await nativeClose(...args);} finally {live--;}
+      if (mode === "retire-error" && ordinal === 1 && emitted) throw new Error("Include retirement failed");
+    });
   const chunks = async function* () {
     try {
       const reused = new Uint8Array(8192);
@@ -77,7 +82,7 @@ it.each(["success", "source-error", "cancel", "sink-error", "storage-error", "re
   };
   const close = vi.fn(async () => {}), abort = vi.fn(async () => {});
   const run = convertToOutput([source], {from: "json", to: "html", includeBeforeBody: [{chunks: chunks()}]}, {
-    signal: controller.signal, workingFiles: {fs, directory: "/", cacheBytes: 16384}, output: {
+    signal: controller.signal, workingFiles: {fs: nativeFs, directory: "/", cacheBytes: 16384}, output: {
       async write(bytes) {expect(bytes.length).toBeLessThanOrEqual(16384); emitted = true; if (mode === "sink-error") throw new Error("Sink failed"); await Promise.resolve();}, close, abort
     }
   });
@@ -87,22 +92,22 @@ it.each(["success", "source-error", "cancel", "sink-error", "storage-error", "re
   expect(abort).toHaveBeenCalledTimes(mode === "sink-error" || mode === "retire-error" ? 1 : 0); expect(await fs.readdir("/")).toEqual([]);
 });
 it("decodes BOM, surrogate pairs and CRLF across include chunk boundaries", async () => {
-  const fs = new MemoryFileSystem(), bytes = encoder.encode('\ufeff<aside>😀\r\n</aside>'); let result = "";
+  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, bytes = encoder.encode('\ufeff<aside>😀\r\n</aside>'); let result = "";
   await convertToOutput([source], {from: "json", to: "html", includeBeforeBody: [{chunks: (async function* () {for (const byte of bytes) yield Uint8Array.of(byte);})()}]}, {
-    workingFiles: {fs, directory: "/", cacheBytes: 16384}, output: {async write(bytes) {result += new TextDecoder().decode(bytes);}, async close() {}, async abort() {}}
+    workingFiles: {fs: nativeFs, directory: "/", cacheBytes: 16384}, output: {async write(bytes) {result += new TextDecoder().decode(bytes);}, async close() {}, async abort() {}}
   });
   expect(result).toContain('<body>\n<aside>😀\n</aside><p>'); expect(result).not.toContain('\ufeff'); expect(await fs.readdir("/")).toEqual([]);
 });
 it("streams CLI -H, -B and -A includes without whole-file reads", async () => {
   const {createPandocCommand} = await import("./command.js");
-  const fs = new MemoryFileSystem();
+  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!;
   await fs.writeFile("/document.json", source.bytes); await fs.writeFile("/header.html", encoder.encode('<meta name="test" content="header">'));
   await fs.writeFile("/before.html", encoder.encode("<aside>Before</aside>")); await fs.writeFile("/after.html", encoder.encode("<footer>After</footer>"));
   const acquire = vi.spyOn(ExecutionContext.prototype, "acquire").mockRejectedValue(new Error("Whole input forbidden"));
   const read = vi.spyOn(fs, "readFile").mockRejectedValue(new Error("Whole file forbidden"));
   let output = "", error = "";
   try {
-    expect(await createPandocCommand().execute({command: "pandoc", args: ["-f", "json", "-t", "html", "-H", "/header.html", "-B", "/before.html", "-A", "/after.html", "/document.json"], cwd: "/", env: {}, fs,
+    expect(await createPandocCommand().execute({command: "pandoc", args: ["-f", "json", "-t", "html", "-H", "/header.html", "-B", "/before.html", "-A", "/after.html", "/document.json"], cwd: "/", env: {}, fs: nativeFs,
       signal: new AbortController().signal, stdin: (async function* () {})(), stdout: {async write(bytes) {output += new TextDecoder().decode(bytes);}}, stderr: {async write(bytes) {error += new TextDecoder().decode(bytes);}}
     })).toEqual({exitCode: 0});
     expect(error).toBe(""); expect(output).toContain('<meta name="test" content="header"></head>');
@@ -113,14 +118,12 @@ it("streams CLI -H, -B and -A includes without whole-file reads", async () => {
 });
 it.each([16, 64])("does not rescan a %i-chunk body for each suffix replacement token", async count => {
   const {RetainedOptions} = await import("./retained-options.js");
-  const fs = new MemoryFileSystem(), open = fs.open.bind(fs); let reads = 0;
-  vi.spyOn(fs, "open").mockImplementation(async (...args) => {
-    const handle = await open(...args), read = handle.read.bind(handle);
-    vi.spyOn(handle, "read").mockImplementation(async (...args) => {reads++; return read(...args);});
-    return handle;
-  });
+  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!; let reads = 0;
+  const nativeRead = nativeFs.read.bind(nativeFs);
+
+  vi.spyOn(nativeFs, "read").mockImplementation(async (...args) => {reads++; return nativeRead(...args);});
   const context = new ExecutionContext("convert", {});
-  const includes = (await RetainedOptions.acquire(context, {fs, directory: "/", cacheBytes: 16384}, {from: "json", to: "html", includeAfterBody: [input("$'".repeat(128))]}))!;
+  const includes = (await RetainedOptions.acquire(context, {fs: nativeFs, directory: "/", cacheBytes: 16384}, {from: "json", to: "html", includeAfterBody: [input("$'".repeat(128))]}))!;
   try {
     const replay = await includes.render((async function* () {
       yield "<body>\n"; const chunk = "x".repeat(8192); for (let i = 0; i < count; i++) yield chunk; yield "</body>\n</html>\n";
@@ -147,20 +150,25 @@ it.each(["$", "$if(body)$x", "$if(body)$x$endfor$", "$for(body)$x$else$y$endfor$
   const options = {from: "json", to: "html", template: input(template)};
   const expected = await convert([source], options, {}).catch(error => error);
   if (expected.kind === "text") {await compare({template: input(template)}); return;}
-  const fs = new MemoryFileSystem(), write = vi.fn(async () => {});
-  await expect(convertToOutput([source], options, {workingFiles: {fs, directory: "/", cacheBytes: 16384}, output: {write, async close() {}, async abort() {}}})).rejects.toMatchObject({code: expected.code, message: expected.message});
+  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, write = vi.fn(async () => {});
+  await expect(convertToOutput([source], options, {workingFiles: {fs: nativeFs, directory: "/", cacheBytes: 16384}, output: {write, async close() {}, async abort() {}}})).rejects.toMatchObject({code: expected.code, message: expected.message});
   expect(write).not.toHaveBeenCalled(); expect(await fs.readdir("/")).toEqual([]);
 });
 it.each(["success", "source-error", "cancel", "sink-error", "retire-error"])("cleans custom template state on %s", async mode => {
-  const fs = new MemoryFileSystem(), controller = new AbortController(), open = fs.open.bind(fs);
+  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, controller = new AbortController(), open = nativeFs.createAnonymous!.bind(nativeFs);
   let finalized = 0, live = 0, opened = 0, emitted = false;
-  vi.spyOn(fs, "open").mockImplementation(async (...args) => {
-    const handle = await open(...args), close = handle.close.bind(handle), ordinal = ++opened; live++;
-    vi.spyOn(handle, "close").mockImplementation(async (...args) => {
-      try {await close(...args);} finally {live--;}
-      if (mode === "retire-error" && ordinal === 1 && emitted) throw new Error("Template retirement failed");
-    }); return handle;
+  const ordinals = new WeakMap<object, number>();
+  const nativeClose = nativeFs.release.bind(nativeFs);
+  vi.spyOn(nativeFs, "createAnonymous").mockImplementation(async (...args) => {
+    const handle = await open(...args);
+    live++;
+    ordinals.set(handle.fh, ++opened);
+    return handle;
   });
+  vi.spyOn(nativeFs, "release").mockImplementation(async (...args) => { const ordinal = ordinals.get(args[1])!;
+      try {await nativeClose(...args);} finally {live--;}
+      if (mode === "retire-error" && ordinal === 1 && emitted) throw new Error("Template retirement failed");
+    });
   const chunks = async function* () {
     try {
       const reused = new Uint8Array(8192);
@@ -174,7 +182,7 @@ it.each(["success", "source-error", "cancel", "sink-error", "retire-error"])("cl
   };
   const close = vi.fn(async () => {}), abort = vi.fn(async () => {});
   const run = convertToOutput([source], {from: "json", to: "html", template: {chunks: chunks()}}, {
-    signal: controller.signal, limits: {outputBytes: 100000}, workingFiles: {fs, directory: "/", cacheBytes: 16384}, output: {
+    signal: controller.signal, limits: {outputBytes: 100000}, workingFiles: {fs: nativeFs, directory: "/", cacheBytes: 16384}, output: {
       async write(bytes) {expect(bytes.length).toBeLessThanOrEqual(16384); emitted = true; if (mode === "sink-error") throw new Error("Sink failed"); await Promise.resolve();}, close, abort
     }
   });
@@ -191,20 +199,20 @@ it.each(["$constructor$", "$toString$", "$__proto__$", "$if(constructor)$yes$end
   const options = {from: "json", to: "html", template: input(template)};
   const expected = await convert([source], options, {}).catch(error => error);
   if (expected.kind === "text") {await compare({template: input(template)}); return;}
-  const fs = new MemoryFileSystem();
-  await expect(convertToOutput([source], options, {workingFiles: {fs, directory: "/", cacheBytes: 16384}, output: {async write() {}, async close() {}, async abort() {}}})).rejects.toMatchObject({code: expected.code, message: expected.message});
+  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!;
+  await expect(convertToOutput([source], options, {workingFiles: {fs: nativeFs, directory: "/", cacheBytes: 16384}, output: {async write() {}, async close() {}, async abort() {}}})).rejects.toMatchObject({code: expected.code, message: expected.message});
   expect(await fs.readdir("/")).toEqual([]);
 });
 
 it("streams CLI custom templates through caller storage", async () => {
   const {createPandocCommand} = await import("./command.js");
-  const fs = new MemoryFileSystem();
+  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!;
   await fs.writeFile("/document.json", source.bytes); await fs.writeFile("/template.html", encoder.encode("<main>\n$body$\n</main>\n"));
   const acquire = vi.spyOn(ExecutionContext.prototype, "acquire").mockRejectedValue(new Error("Whole input forbidden"));
   const read = vi.spyOn(fs, "readFile").mockRejectedValue(new Error("Whole file forbidden"));
   let output = "", error = "";
   try {
-    expect(await createPandocCommand().execute({command: "pandoc", args: ["-f", "json", "-t", "html", "--template", "/template.html", "/document.json"], cwd: "/", env: {}, fs,
+    expect(await createPandocCommand().execute({command: "pandoc", args: ["-f", "json", "-t", "html", "--template", "/template.html", "/document.json"], cwd: "/", env: {}, fs: nativeFs,
       signal: new AbortController().signal, stdin: (async function* () {})(), stdout: {async write(bytes) {output += new TextDecoder().decode(bytes);}}, stderr: {async write(bytes) {error += new TextDecoder().decode(bytes);}}
     })).toEqual({exitCode: 0});
     expect(error).toBe(""); expect(output).toBe("<main>\n<p>Body 😀</p>\n</main>\n");

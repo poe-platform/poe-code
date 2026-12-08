@@ -9,7 +9,7 @@ import { Shell } from "../../../../src/shell/shell.js";
 
 function setup(execute: (context: ShellExtensionContext) => Promise<number>) {
   const fs = createMemoryFileSystem();
-  const shell = new Shell({ fs, extensions: [{ name: "mapfile-prerequisite-probe", create: () => ({ builtins: [{ name: "probe", execute }] }) }] });
+  const shell = new Shell({ fs: fs.fuse!, extensions: [{ name: "mapfile-prerequisite-probe", create: () => ({ builtins: [{ name: "probe", execute }] }) }] });
   for (const command of basicCommands()) shell.register(command);
   return { fs, shell };
 }

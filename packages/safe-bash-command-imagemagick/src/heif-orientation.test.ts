@@ -15,7 +15,7 @@ for (const mode of ["sync", "buffered", "retained"] as const) {
       const runSync = command === "magick" ? runMagickCliSync : runIdentifyCliSync;
       const run = command === "magick" ? runMagickCli : runIdentifyCli;
       const result = mode === "sync" ? runSync(args, files)
-        : await run(args, mode === "buffered" ? files : { filesystem, cwd: "/" });
+        : await run(args, mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
       if (ping) expect(result).toEqual({ exitCode: 0, stdout: "AVIF 640x427 TopLeft\nAVIF 70x46 TopLeft\n", stderr: "" });
       else {
         expect(result.exitCode).toBe(1);
@@ -30,7 +30,7 @@ for (const mode of ["sync", "buffered", "retained"] as const) {
     for (const [path, bytes] of files) await filesystem.writeFile(path, bytes);
     const args = ["/input.avif", "/out.png"];
     const result = mode === "sync" ? runMagickCliSync(args, files)
-      : await runMagickCli(args, mode === "buffered" ? files : { filesystem, cwd: "/" });
+      : await runMagickCli(args, mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
     expect(result.exitCode).not.toBe(0);
     expect(result.stderr).toContain("no HEVC/AV1 decode delegate");
     expect(files.get("/out.png")).toEqual(previous);

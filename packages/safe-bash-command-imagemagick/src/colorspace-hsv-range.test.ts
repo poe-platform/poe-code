@@ -16,11 +16,11 @@ for (const mode of ["public", "retained", "buffered", "sync"] as const) {
                 "+channel", "-colorspace", "sRGB", "-depth", "8", "rgba:/out"];
             let stderr = "";
             const result = mode === "public" ? await createMagickCommand().execute({
-                command: "magick", args, cwd: "/", env: {}, fs, signal: new AbortController().signal,
+                command: "magick", args, cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal,
                 stdin: (async function* () {})(), stdout: { async write() {} },
                 stderr: { async write(bytes) { stderr += Buffer.from(bytes); } }
             }) : mode === "sync" ? runConvertCliSync(args, files)
-                : await runConvertCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+                : await runConvertCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
             expect(result.exitCode).toBe(0);
             expect("stderr" in result ? result.stderr : stderr).toBe("");
             const output = mode === "public" || mode === "retained" ? await fs.readFile("/out") : files.get("/out")!;
@@ -42,7 +42,7 @@ it.each([false, true])("matches native HSV deskew pixels (nearest=%s)", async ne
         command: "magick", args: ["/in.ppm", "-colorspace", "HSV",
             ...(nearest ? ["-filter", "Point", "-interpolate", "nearest"] : []),
             "-deskew", "40%", "-colorspace", "sRGB", "-depth", "8", "rgba:-"],
-        cwd: "/", env: {}, fs, signal: new AbortController().signal,
+        cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal,
         stdin: (async function* () {})(), stdout: { async write(bytes) { chunks.push(bytes.slice()); } },
         stderr: { async write(bytes) { stderr += Buffer.from(bytes); } }
     });

@@ -16,14 +16,11 @@ for (const size of [10, 20]) for (const width of [30.6640625, 60.6640625]) it(`p
     const files = new Map([["/input.xlsx", source]]), fs = new MemoryFileSystem();
     await fs.writeFile("/input.xlsx", source);
     const args = ["--convert-to", "html", "/input.xlsx"];
-    const filesystem = new Proxy(fs, { get(target, key) {
-      if (key === "readFile" || key === "writeFile") return () => { throw new Error("Whole-file I/O forbidden"); };
-      const value = Reflect.get(target, key, target); return typeof value === "function" ? value.bind(target) : value;
-    } });
+    const filesystem = fs;
     const result = route === "sync" ? runSofficeCliSync(args, files) : route === "async" ? await runSofficeCli(args, files)
-      : route === "retained" ? await runSofficeFileCli(args, { filesystem, stdout: { async write() {} }, stderr: { async write() {} } })
+      : route === "retained" ? await runSofficeFileCli(args, { filesystem:filesystem.fuse!, stdout: { async write() {} }, stderr: { async write() {} } })
       : await createSofficeCommand().execute({
-      command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args),
+      command: "soffice", cwd: "/", env: {}, fs:fs.fuse!, ...createCommandArguments(args),
       signal: new AbortController().signal, stdin: toByteSource(""), stdout: { async write() {} },
       stderr: { async write(bytes) { assert.fail(new TextDecoder().decode(bytes)); } }
     });
@@ -67,10 +64,10 @@ it("preserves implicit-width pivot workbook geometry across HTML routes", async 
     const files = new Map([["/input.xlsx", source]]), fs = new MemoryFileSystem();
     await fs.writeFile("/input.xlsx", source);
     const args = ["--headless", "--convert-to", "html", "/input.xlsx"];
-    const io = { filesystem: fs, stdout: { async write() {} }, stderr: { async write(bytes: Uint8Array) { assert.fail(new TextDecoder().decode(bytes)); } } };
+    const io = { filesystem:fs.fuse!, stdout: { async write() {} }, stderr: { async write(bytes: Uint8Array) { assert.fail(new TextDecoder().decode(bytes)); } } };
     const result = route === "sync" ? runSofficeCliSync(args, files) : route === "async" ? await runSofficeCli(args, files)
       : route === "retained" ? await runSofficeFileCli(args, io)
-      : await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args),
+      : await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs:fs.fuse!, ...createCommandArguments(args),
         signal: new AbortController().signal, stdin: toByteSource(""), stdout: io.stdout, stderr: io.stderr });
     assert.equal(result.exitCode, 0);
     const output = ["command", "retained"].includes(route) ? await fs.readFile("/input.html") : files.get("/input.html")!;

@@ -1,3 +1,5 @@
+import { resolveFuseParent, resolveFusePath, type FuseRevision } from "safe-bash-contracts/filesystem";
+import { readFuseFile, statFusePath, writeFuseFile, removeFusePath, mkdirFusePath } from "safe-bash-contracts/filesystem";
 import { formatSshSignature, sshSignaturePayload, parseSshSignature, sshEd25519PubkeyBlob, parseOpenSshEd25519PrivateKey, parseOpenSshEd25519PublicKey, formatOpenSshEd25519PrivateKey } from "safe-bash-byte-codec-engine/ssh";
 import { RustHash, hmac } from "safe-bash-checksum-engine/hash";
 import { deriveEd25519PublicKey, signEd25519, verifyEd25519 } from "safe-bash-checksum-engine/ed25519";
@@ -7,6 +9,7 @@ import {
   commandRuntimeIdentity,
   getCommandArguments,
   readBytes,
+  toByteSource,
   writeText,
   writeBytes,
   type ByteSource,
@@ -237,7 +240,7 @@ async function collectSourceBytes(source: ByteSource, maxBytes: number, signal: 
 
 async function readLimitedFile(context: CommandContext, path: string, maxBytes: number): Promise<Uint8Array> {
   try {
-    const bytes = await context.fs.readFile(path, { ...(maxBytes === Infinity ? {} : { maxBytes }), signal: context.signal });
+    const bytes = await readFuseFile(context.fs, path, { ...(maxBytes === Infinity ? {} : { maxBytes }), signal: context.signal });
     if (bytes.byteLength > maxBytes) {
       throw new PublicDiagnostic(`input exceeds maximum buffered size of ${maxBytes} bytes`);
     }
@@ -399,30 +402,50 @@ export function createSshKeygenCommand(options: SshCommandsOptions = {}): Comman
           }
           if (!remaining) return { exitCode: 0 };
           const fs = context.fs, io = { signal: context.signal };
-          const mode = (await fs.stat(path, io)).mode & 0o777;
-          const temp = path + "." + crypto.randomUUID();
-          let owned = false, linked = false;
+          if (!fs.link || !fs.publish) throw new PublicDiagnostic("known_hosts replacement requires link and atomic publication");
+          const parent = await resolveFuseParent(fs, path, io);
           try {
-            await writeFileOutput(context, remaining.subarray(0, retained), async data => {
-              await fs.writeFile(temp, data, { ...io, mode: 0o600, flag: "wx" });
-              owned = true;
-            });
-            if (!fs.chmod || !fs.link) throw new PublicDiagnostic("known_hosts replacement requires chmod and link");
-            await fs.chmod(temp, mode, io);
-            await fs.link(path, temp + ".old", io);
-            linked = true;
-            try { await fs.rename(temp + ".old", path + ".old", io); }
-            catch (error) {
-              if (!(error instanceof FsError && error.code === "EISDIR")) throw error;
-              await writeText(context.stderr, `unlink ${file}.old: Is a directory\r\n`);
-              return { exitCode: 255 };
-            }
-            await fs.rename(temp, path, io);
-            owned = false;
-          } finally {
-            if (linked) await fs.rm(temp + ".old", { force: true });
-            if (owned) await fs.rm(temp, { force: true });
-          }
+            const entry = await resolveFusePath(fs, path.slice(path.lastIndexOf("/") + 1), { ...io, root: parent.ino, followFinal: false });
+            try {
+              if (entry.attr.type !== "file" || !entry.attr.revision) throw new PublicDiagnostic("known_hosts replacement requires a regular versioned file");
+              const backup = new TextEncoder().encode(path.slice(path.lastIndexOf("/") + 1) + ".old");
+              let expectedBackup: FuseRevision | null = null;
+              try {
+                const old = await fs.lookup(parent.ino, backup, io);
+                try {
+                  if (old.attr.type === "directory") {
+                    await writeText(context.stderr, `unlink ${file}.old: Is a directory\r\n`);
+                    return { exitCode: 255 };
+                  }
+                  if (!old.attr.revision) throw new PublicDiagnostic("known_hosts backup requires a revision");
+                  expectedBackup = old.attr.revision;
+                } finally { await fs.forget(old.ino, 1); }
+              } catch (error) {
+                context.signal.throwIfAborted();
+                if (!(error instanceof FsError && error.code === "ENOENT")) throw error;
+              }
+              const linked = await fs.link(entry.ino, parent.ino, backup, { ...io, expected: expectedBackup, ancestors: parent.ancestors });
+              await fs.forget(linked.ino, 1);
+              const current = linked.attr;
+              if (!current.revision || current.size !== BigInt(bytes.length)) throw new PublicDiagnostic("known_hosts changed during update");
+              const fh = await fs.open(entry.ino, { ...io, access: "read" });
+              try {
+                let offset = 0;
+                while (offset < bytes.length) {
+                  const chunk = await fs.read(entry.ino, fh, BigInt(offset), Math.min(65536, bytes.length - offset), io);
+                  if (!chunk.length || chunk.some((byte, index) => byte !== bytes[offset + index])) throw new PublicDiagnostic("known_hosts changed during update");
+                  offset += chunk.length;
+                }
+              } finally { await fs.release(entry.ino, fh); }
+              await writeFileOutput(context, remaining.subarray(0, retained), async data => {
+                const published = await fs.publish!(parent.ino, parent.name, toByteSource(data), {
+                  ...io, mode: current.mode === undefined ? 0o600 : current.mode & 0o777,
+                  expected: current.revision!, ancestors: parent.ancestors,
+                });
+                await fs.forget(published.ino, 1);
+              });
+            } finally { await entry.forget(); }
+          } finally { await parent.forget(); }
           await printRemovedLines();
           await writeText(context.stdout, `${file} updated.\nOriginal contents retained as ${file}.old\n`);
           return { exitCode: 0 };
@@ -452,7 +475,7 @@ export function createSshKeygenCommand(options: SshCommandsOptions = {}): Comman
               if (targetFile) {
                 const sigOutPath = `${pathPosix.resolve(context.cwd, targetFile)}.sig`;
                 await writeFileOutput(context, textEncoder.encode(armor), data =>
-                  context.fs.writeFile(sigOutPath, data, { signal: context.signal }),
+                  writeFuseFile(context.fs, sigOutPath, data, { signal: context.signal }),
                 );
                 await writeText(context.stdout, `Signing file ${targetFile}\nWrite signature to ${targetFile}.sig\n`);
               } else {
@@ -533,10 +556,11 @@ export function createSshKeygenCommand(options: SshCommandsOptions = {}): Comman
         if (encrypt) throw new PublicDiagnostic("encrypted private key generation is unsupported");
         if (keyType !== "ed25519") throw new PublicDiagnostic("only Ed25519 key generation is supported");
         const outPath = pathPosix.resolve(context.cwd, fileArg ?? "/home/user/.ssh/id_ed25519");
-        const caps = await context.fs.capabilitiesFor?.(outPath, { creation: "exclusive", signal: context.signal }) ?? context.fs.capabilities;
-        if (caps.permissions !== true) throw new PublicDiagnostic("private key creation requires permission support");
         const dirPath = pathPosix.dirname(outPath);
-        await context.fs.mkdir(dirPath, { recursive: true });
+        await mkdirFusePath(context.fs, dirPath, { recursive: true, signal: context.signal });
+        const parent = await resolveFuseParent(context.fs, outPath, { signal: context.signal });
+        try {
+        if (parent.attr.permissions !== true) throw new PublicDiagnostic("private key creation requires permission support");
         const seed = new Uint8Array(32);
         let pubKey: Uint8Array, privPem: string;
         try {
@@ -546,10 +570,10 @@ export function createSshKeygenCommand(options: SshCommandsOptions = {}): Comman
         } finally { seed.fill(0); }
         const pubLine = `ssh-ed25519 ${encodeBase64(sshEd25519PubkeyBlob(pubKey))} ${comment}\n`;
         await writeFileOutput(context, textEncoder.encode(privPem), data =>
-          context.fs.writeFile(outPath, data, { mode: 0o600, flag: "wx", signal: context.signal }),
+          writeFuseFile(context.fs, outPath.slice(outPath.lastIndexOf("/") + 1), data, { root: parent.ino, mode: 0o600, flag: "wx", signal: context.signal }),
         );
         await writeFileOutput(context, textEncoder.encode(pubLine), data =>
-          context.fs.writeFile(`${outPath}.pub`, data, { mode: 0o644, flag: "wx", signal: context.signal }),
+          writeFuseFile(context.fs, `${outPath.slice(outPath.lastIndexOf("/") + 1)}.pub`, data, { root: parent.ino, mode: 0o644, flag: "wx", signal: context.signal }),
         );
         const fp = computeFingerprintSha256(pubKey);
         await writeText(
@@ -557,6 +581,7 @@ export function createSshKeygenCommand(options: SshCommandsOptions = {}): Comman
           `Generating public/private ed25519 key pair.\nYour identification has been saved in ${outPath}\nYour public key has been saved in ${outPath}.pub\nThe key fingerprint is:\n${fp} ${comment}\n`,
         );
         return { exitCode: 0 };
+        } finally { await parent.forget(); }
       } catch (err) {
         context.signal.throwIfAborted();
         const msg = err instanceof Error ? err.message : String(err);

@@ -25,11 +25,11 @@ for (const mode of ["command", "buffered", "retained", "sync"] as const) {
             let stderr = "";
             const stdout: Buffer[] = [];
             const result = mode === "command" ? await createMagickCommand().execute({
-                command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs,
+                command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write(chunk) { stdout.push(Buffer.from(chunk)); } }, stderr: { async write(chunk) { stderr += typeof chunk === "string" ? chunk : new TextDecoder().decode(chunk); } }
             }) : mode === "sync" ? runConvertCliSync(argv, files)
-                : await runConvertCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+                : await runConvertCli(argv, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
             expect(result.exitCode, stderr).toBe(0);
             expect(stderr).toBe("");
             const bytes = mode === "command" ? Buffer.concat(stdout) : mode === "retained" ? await fs.readFile("/out.rgba") : files.get("/out.rgba")!;
@@ -51,7 +51,7 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
         const fs = new MemoryFileSystem(), files = new Map<string, Uint8Array>();
         const argv = ["-seed", "7", "-size", "2x1", "xc:rgba(40,80,120,0.5)", ...channels, "+noise", distribution, "-depth", "8", "rgba:/out.rgba"];
         const result = mode === "sync" ? runConvertCliSync(argv, files)
-            : await runConvertCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+            : await runConvertCli(argv, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
         expect(result.exitCode).toBe(0);
         const bytes = mode === "retained" ? await fs.readFile("/out.rgba") : files.get("/out.rgba")!;
         expect(Buffer.from(bytes).toString("hex")).toBe(expected);
@@ -66,7 +66,7 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
         const fs = new MemoryFileSystem(), files = new Map<string, Uint8Array>();
         const argv = ["-seed", "7", "-size", size, "xc:#808080", "xc:#808080", "+noise", distribution, "-depth", depth, "-endian", "MSB", "rgba:/out-%d.rgba"];
         const result = mode === "sync" ? runConvertCliSync(argv, files)
-            : await runConvertCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+            : await runConvertCli(argv, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
         expect(result.exitCode).toBe(0);
         for (const path of ["/out-0.rgba", "/out-1.rgba"]) {
             const bytes = mode === "retained" ? await fs.readFile(path) : files.get(path)!;
@@ -80,7 +80,7 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
         await fs.writeFile("/out.rgba", original);
         const argv = ["xc:red", "+noise", "Invalid", "rgba:/out.rgba"];
         const result = mode === "sync" ? runConvertCliSync(argv, files)
-            : await runConvertCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+            : await runConvertCli(argv, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
         expect(result.exitCode).not.toBe(0);
         expect(mode === "retained" ? await fs.readFile("/out.rgba") : files.get("/out.rgba")).toEqual(original);
     });
@@ -93,7 +93,7 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
         await fs.writeFile("/in.png", input);
         const argv = ["-seed", "7", ...options, "/in.png"];
         const result = mode === "sync" ? runMogrifyCliSync(argv, files)
-            : await runMogrifyCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+            : await runMogrifyCli(argv, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
         expect(result.exitCode).toBe(0);
         const bytes = mode === "retained" ? await fs.readFile("/in.png") : files.get("/in.png")!;
         expect(Buffer.from(decodeImage(bytes).data).toString("hex")).toBe(expected);

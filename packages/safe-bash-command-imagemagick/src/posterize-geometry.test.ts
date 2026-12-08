@@ -26,7 +26,7 @@ for (const execution of ["command", "buffered", "sync"] as const) {
         const args = ["in.png", "+dither", "-posterize", geometry!, "PNG32:out.png"];
         const argumentValues = createCommandArguments(args);
         const result = execution === "command" ? await createMagickCommand().execute({
-            command: "magick", args: argumentValues.args, argumentValues, fs, cwd: "/", env: {},
+            command: "magick", args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write() {} }, stderr: { async write() {} },
         }) : execution === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, files);

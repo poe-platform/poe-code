@@ -2,10 +2,11 @@
 
 Portable shared helpers for Safe Bash. Uses injected filesystem and stream contracts without host filesystem access.
 
-Caller filesystems without retained staging writers buffer archive output within
-`maxArchiveBytes` before creating staging. Publication and cleanup receive the
-original caller-owned receipt. Filesystems with retained writers keep streamed
-staging.
+Archive inputs use retained FUSE inode handles and bounded range reads. Output
+streams publish atomically with a destination revision receipt. Validation and
+metadata spilling use anonymous retained files, so temporary archives never
+appear in source directories. Borrowed `/dev/fd` handles let virtual test
+commands validate staged output before publication.
 
 For Python-compatible wheel layouts, readers accept an explicit
 `allowUnreferencedData: true` profile. It permits gaps and unused local records

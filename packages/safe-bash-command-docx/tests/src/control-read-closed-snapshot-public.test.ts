@@ -54,7 +54,7 @@ it(`closed control snapshots preserve native nullable fields without resource al
     expect(batch.publication).toBeNull(); result = batch.results[0]!.data as api.ControlReadData;
   } else {
     const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/retained", encode("Retained destination"));
-    const shell = new Shell({ fs }).use(docxCommands({ engine: product.createDocxInspectionCommandEngine({ limits: context.limits }) }));
+    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: product.createDocxInspectionCommandEngine({ limits: context.limits }) }));
     try {
       const command = route.endsWith("cli-batch") ? `docx batch /input --ops-json '${JSON.stringify({ version: 1, operations })}' --dry-run --json` : "docx controls list /input --json";
       const response = await shell.exec(command); expect(response.exitCode, response.stdout + response.stderr).toBe(0);

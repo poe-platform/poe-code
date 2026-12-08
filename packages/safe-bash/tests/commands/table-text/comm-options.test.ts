@@ -17,7 +17,7 @@ for (const captured of [false, true]) {
     test(`comm ${options} ${captured ? "in command substitution" : "directly"}`, async () => {
       const fs = createMemoryFileSystem();
       await fs.writeFile("/one", new TextEncoder().encode("a\n"));
-      const shell = new Shell({ fs, env: { LC_ALL: "C" } }).use(standardCommands()).use(commCommands());
+      const shell = new Shell({ fs: fs.fuse!, env: { LC_ALL: "C" } }).use(standardCommands()).use(commCommands());
       try {
         const command = `comm ${options} /one /one`;
         const script = captured ? `value=$(${command}); status=$?; printf '%s' "$value"; exit "$status"` : command;

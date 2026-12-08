@@ -59,7 +59,7 @@ it("rejects truncated pixel storage and honors cancellation before reading", asy
 it("infers Sun raster from the SDK output filename", async () => {
   const filesystem = new MemoryFileSystem();
   const input = await sharp({ create: { width: 7, height: 3, channels: 3, background: "red" } }).png().toBuffer();
-  const pipeline = sharp(input, { filesystem });
+  const pipeline = sharp(input, { filesystem: filesystem.fuse! });
   const info = await pipeline.toFile("/image.sun");
   expect(info).toMatchObject({ format: "sun", width: 7, height: 3, channels: 3 });
   const bytes = await filesystem.readFile("/image.sun");

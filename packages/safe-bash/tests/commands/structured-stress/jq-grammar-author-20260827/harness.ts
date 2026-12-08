@@ -28,6 +28,6 @@ export async function execute(vector: Vector, route: "direct" | "shell", transpo
   const options = { limits: { maxInputBytes: 65536, maxOutputBytes: 65536, maxValueBytes: 32768, maxResults: 4096, maxSteps: 100000 } };
   const result = route === "direct"
     ? await createStructuredCommands(options).find(command => command.name === "jq")!.execute({ command: "jq", args: vector.argv!, fs, cwd: "/", env: {}, stdin, stdinIsDefault: false, stdout: stdout.sink, stderr: stderr.sink, signal })
-    : await new Shell({ fs, cwd: "/", env: {}, limits: { maxOutputBytes: 65536 } }).use(structuredCommands(options)).exec(["jq", ...vector.argv!.map(quote)].join(" "), { stdin, stdout: stdout.sink, stderr: stderr.sink, signal });
+    : await new Shell({ fs: fs.fuse!, cwd: "/", env: {}, limits: { maxOutputBytes: 65536 } }).use(structuredCommands(options)).exec(["jq", ...vector.argv!.map(quote)].join(" "), { stdin, stdout: stdout.sink, stderr: stderr.sink, signal });
   return { status: result.exitCode, stdoutHex: stdout.hex(), stderrHex: stderr.hex() };
 }

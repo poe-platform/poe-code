@@ -6,7 +6,7 @@ Run `comm` against your Safe Bash virtual filesystem, with streaming I/O and con
 import { Shell, createMemoryFileSystem } from "@poe-platform/safe-bash";
 import { commCommands } from "@poe-platform/safe-bash/commands/comm";
 
-const shell = new Shell({ fs: createMemoryFileSystem() });
+const shell = new Shell({ fs: createMemoryFileSystem().fuse! });
 shell.use(commCommands());
 const result = await shell.exec("comm --help");
 ```

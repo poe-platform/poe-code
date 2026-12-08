@@ -43,9 +43,9 @@ for (const mode of ["map", "filesystem", "command"]) {
         const argumentValues = createCommandArguments(args);
         const context: CommandContext = {
             command: "magick", args: argumentValues.args, cwd: "/", env: {}, signal: new AbortController().signal,
-            stdin: (async function* () {})(), stdout: { async write(bytes: Uint8Array) { chunks.push(bytes.slice()); } }, stderr: { async write() {} }, fs: filesystem,
+            stdin: (async function* () {})(), stdout: { async write(bytes: Uint8Array) { chunks.push(bytes.slice()); } }, stderr: { async write() {} }, fs: filesystem.fuse!,
         };
-        const result = mode === "command" ? await createMagickCommand().execute(context) : await runConvertCli(args, mode === "filesystem" ? { filesystem, cwd: "/" } : files);
+        const result = mode === "command" ? await createMagickCommand().execute(context) : await runConvertCli(args, mode === "filesystem" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result.exitCode).toBe(0);
         const pixels = mode === "command" ? Buffer.concat(chunks) : Buffer.from(mode === "map" ? files.get("out.gray")! : await filesystem.readFile("/out.gray"));
         expect(pixels.length).toBe(150);
@@ -57,7 +57,7 @@ for (const mode of ["map", "filesystem"]) {
     it.each(["stroke-linecap", "stroke-linecap triangle", "stroke-linecap round line 4,4 10,4 stroke-linecap invalid"])(`${mode}: rejects invalid cap without replacing output: %s`, async draw => {
         const original = new TextEncoder().encode("keep"), files = new Map([["out.gray", original]]), filesystem = new MemoryFileSystem();
         await filesystem.writeFile("/out.gray", original);
-        const result = await runConvertCli(["-size", "15x10", "xc:white", "-stroke", "black", "-strokewidth", "4", "-draw", draw, "out.gray"], mode === "map" ? files : { filesystem, cwd: "/" });
+        const result = await runConvertCli(["-size", "15x10", "xc:white", "-stroke", "black", "-strokewidth", "4", "-draw", draw, "out.gray"], mode === "map" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
         expect(result.exitCode).toBe(1);
         expect(mode === "map" ? files.get("out.gray") : await filesystem.readFile("/out.gray")).toEqual(original);
     });

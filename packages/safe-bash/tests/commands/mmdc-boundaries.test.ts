@@ -8,7 +8,7 @@ const decoder = new TextDecoder();
 
 test("mmdc is opt-in and not registered by default on Shell", async () => {
   const fs = createMemoryFileSystem();
-  const shell = new Shell({ fs }).use(standardCommands());
+  const shell = new Shell({ fs: fs.fuse! }).use(standardCommands());
   try {
     const res = await shell.exec("mmdc --version");
     assert.equal(res.exitCode, 127);
@@ -24,7 +24,7 @@ test("Shell with mmdcCommands renders SVG and binary PNG across VFS files and pi
       mode: "light"
     }
   };
-  const shell = new Shell({ fs }).use(standardCommands()).use(mmdcCommands(mutableSettings));
+  const shell = new Shell({ fs: fs.fuse! }).use(standardCommands()).use(mmdcCommands(mutableSettings));
   (mutableSettings as { theme: { mode: string } }).theme.mode = "dark";
 
   try {

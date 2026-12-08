@@ -52,7 +52,7 @@ This deterministic provider exercises a pipeline without a service request:
 import { Shell, createMemoryFileSystem, agentCommands } from "virtual-bash";
 import { llmCommands } from "virtual-bash/commands/llm";
 
-const shell = new Shell({ fs: createMemoryFileSystem() })
+const shell = new Shell({ fs: createMemoryFileSystem().fuse! })
   .use(agentCommands())
   .use(llmCommands({
     defaultModel: "echo",

@@ -28,8 +28,8 @@ for (const variant of ["closed-br", "printable", "no-vml", "notes"]) {
       let stderr = "";
       const streams = { stdout: { async write() {} }, stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } } };
       const result = route === "bytes" ? await runSofficeCli(args, files) : route === "file"
-        ? await runSofficeFileCli(args, { filesystem: fs, ...streams })
-        : await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs,
+        ? await runSofficeFileCli(args, { filesystem:fs.fuse!, ...streams })
+        : await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs:fs.fuse!,
           ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""), ...streams });
       const diagnostic = "stderr" in result ? result.stderr : stderr;
       assert.equal(result.exitCode, ["no-vml", "notes"].includes(variant) || format === "xlsx" || variant === "closed-br" && format === "pdf" ? 0 : 1, diagnostic);

@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -18,18 +19,14 @@ for (const [label, nodeAlgorithm, digest] of variants) {
       it(`${format} supports ${algorithm} with the SHA-512 variant digest and label`, async () => {
         const volume = Volume.fromJSON({ "/in.wav": input });
         const output: Uint8Array[] = [], errors: Uint8Array[] = [];
-        const result = await createFfmpegCommand().execute({
+        const result = await executeWithVolume(createFfmpegCommand(), {
           args: ["-y", "-v", "error", "-i", "/in.wav", "-hash", algorithm, "-f", format, "/out.txt"],
           cwd: "/", env: {}, signal: new AbortController().signal,
-          fs: {
-            async readFile(path: string) { return volume.readFileSync(path); },
-            async stat(path: string) { return volume.statSync(path); },
-            async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); }
-          },
+
           stdin: (async function* () {})(),
           stdout: { async write(bytes: Uint8Array) { output.push(bytes); } },
           stderr: { async write(bytes: Uint8Array) { errors.push(bytes); } }
-        } as never);
+        } as never, volume);
         assert.equal(result.exitCode, 0, Buffer.concat(errors).toString());
         assert.equal(Buffer.concat(output).length, 0);
         const text = volume.readFileSync("/out.txt", "utf8") as string;

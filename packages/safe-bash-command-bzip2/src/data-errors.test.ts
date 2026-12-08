@@ -46,7 +46,7 @@ for (const damage of ['crc', 'truncated', 'plaintext'] as const) {
       const fs = createMemoryFileSystem();
       await fs.writeFile('/bad.bz2', bad);
       await fs.writeFile('/good.bz2', encoded.stdout);
-      const result = await run('bzip2', [mode, '/bad.bz2', '/good.bz2'], chunks(), { fs });
+      const result = await run('bzip2', [mode, '/bad.bz2', '/good.bz2'], chunks(), { fs: fs.fuse! });
       assert.equal(result.exitCode, 2, result.stderr);
       assert.deepEqual(Buffer.from(await fs.readFile('/bad.bz2')), bad);
       const continues = damage === 'plaintext' || mode === '-t';
@@ -61,7 +61,7 @@ for (const damage of ['crc', 'truncated', 'plaintext'] as const) {
       assert.deepEqual(result.stdout, mode === '-dc' && continues ? input : Buffer.alloc(0));
       if (mode === '-t' && damage !== 'plaintext') {
         await fs.writeFile('/good.bz2', bad);
-        const checked = await run('bzip2', [mode, '/bad.bz2', '/good.bz2'], chunks(), { fs });
+        const checked = await run('bzip2', [mode, '/bad.bz2', '/good.bz2'], chunks(), { fs: fs.fuse! });
         assert.equal(checked.stderr.trim().split('\n').length, 2, checked.stderr);
       }
     });
@@ -79,16 +79,16 @@ for (const command of ['bzip2', 'bunzip2']) {
     await fs.writeFile('/plain', Buffer.from('README text\n'));
     await fs.writeFile('/short.bz2', encoded.stdout.subarray(0, -4));
     await fs.writeFile('/good.bz2', encoded.stdout);
-    const tested = await run(command, ['-t', './bad.bz2', 'plain', 'good.bz2'], chunks(), { fs });
+    const tested = await run(command, ['-t', './bad.bz2', 'plain', 'good.bz2'], chunks(), { fs: fs.fuse! });
     assert.equal(tested.exitCode, 2, tested.stderr);
     const lines = tested.stderr.trim().split('\n');
     assert.equal(lines.length, 2, tested.stderr);
     assert.ok(lines[0]!.includes('./bad.bz2:') && lines[0]!.includes('CRC'), tested.stderr);
     assert.ok(lines[1]!.includes('plain:') && lines[1]!.includes('bad magic'), tested.stderr);
-    const truncated = await run(command, ['-dc', './short.bz2'], chunks(), { fs });
+    const truncated = await run(command, ['-dc', './short.bz2'], chunks(), { fs: fs.fuse! });
     assert.equal(truncated.exitCode, 2, truncated.stderr);
     assert.ok(truncated.stderr.includes('./short.bz2: unexpected end of file'), truncated.stderr);
-    const missing = await run(command, ['-dc', './absent', 'good.bz2'], chunks(), { fs });
+    const missing = await run(command, ['-dc', './absent', 'good.bz2'], chunks(), { fs: fs.fuse! });
     assert.equal(missing.exitCode, 1, missing.stderr);
     assert.ok(missing.stderr.includes('./absent: ENOENT: no such file or directory'), missing.stderr);
     assert.ok(!missing.stderr.includes("'/absent'"), missing.stderr);
@@ -108,7 +108,7 @@ test('bzcat names CRC failures without exposing internal error details', async (
   corrupt[10] = corrupt[10]! ^ 1;
   const fs = createMemoryFileSystem();
   await fs.writeFile('/bad.bz2', corrupt);
-  const result = await run('bzcat', ['./bad.bz2'], chunks(), { fs });
+  const result = await run('bzcat', ['./bad.bz2'], chunks(), { fs: fs.fuse! });
   assert.equal(result.exitCode, 2);
   assert.equal(result.stderr, 'bzcat: ./bad.bz2: data integrity (CRC) error\n');
   const failure = new Error('private sink details');

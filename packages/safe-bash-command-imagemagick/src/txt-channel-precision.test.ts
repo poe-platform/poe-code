@@ -23,11 +23,11 @@ for (const mode of ["buffered", "sync", "retained", "command"] as const) {
         let stdout = "", stderr = "";
         const result = mode === "sync" ? runConvertCliSync(args, files)
             : mode === "command" ? await createMagickCommand().execute({
-                command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+                command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
                 stdin: (async function* () {})(), signal: new AbortController().signal,
                 stdout: { write: async chunk => { stdout += new TextDecoder().decode(chunk); } },
                 stderr: { write: async chunk => { stderr += new TextDecoder().decode(chunk); } },
-            }) : await runConvertCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+            }) : await runConvertCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
         expect(result.exitCode).toBe(0);
         expect("stderr" in result ? result.stderr : stderr).toBe("");
         expect(("stdout" in result && typeof result.stdout === "string" ? result.stdout : stdout).split("\n")[1]).toBe(row);
@@ -41,7 +41,7 @@ for (const mode of ["buffered", "sync", "retained"] as const) {
         await fs.writeFile("/in.ppm", input);
         const args = ["/in.ppm", "-colorspace", "Gray", "txt:-"];
         const result = mode === "sync" ? runConvertCliSync(args, files)
-            : await runConvertCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+            : await runConvertCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
         expect(result).toEqual({ exitCode: 0, stderr: "", stdout: "# ImageMagick pixel enumeration: 1,1,0,65535,gray\n0,0: (26462)  #675E675E675E  gray(40.3785%)\n" });
     });
 }

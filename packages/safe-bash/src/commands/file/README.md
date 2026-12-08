@@ -120,7 +120,6 @@ All resource limits are optional and unlimited when omitted. Explicit limits mus
 | Limit | Default | Meaning |
 | --- | ---: | --- |
 | maxSniffBytes | Unlimited | retained sample per operand |
-| maxReadFileBytes | Unlimited | maximum authorized whole-read fallback |
 | maxInputBytes | Unlimited | aggregate ByteIO and admitted metadata UTF-8 bytes |
 | maxOutputBytes | Unlimited | combined stdout and stderr bytes |
 | maxChunkBytes | Unlimited | maximum delivered input chunk/output chunk |
@@ -140,13 +139,9 @@ errors before the boundary are failures; later unread content is not validated.
 Host producers may allocate more than requested; chunk/input checks detect that
 after delivery. Retained memory is bounded, not arbitrary producer allocation.
 
-Without readStream, readFile is allowed only when size is a safe nonnegative
-integer within min(maxReadFileBytes, maxChunkBytes, remaining input budget).
-Unknown size is explicitly unsupported. maxBytes and the signal are passed;
-returned length is rechecked, but **a whole-file fallback has already allocated
-storage in the backend**. Stat checks are not leases or allocation guarantees;
-concurrent growth or an adapter ignoring maxBytes cannot be undone. A large file
-on a readFile-only backend is rejected even if a prefix would suffice.
+File operands use retained inode handles and positioned reads. The prefix cap
+limits each read request without relying on a pathname size check. Each operand
+releases its handle and lookup references when inspection ends.
 
 Steps periodically yield so empty streams cannot starve timers. Timeouts and
 external cancellation propagate (including errno-shaped reasons); uncooperative

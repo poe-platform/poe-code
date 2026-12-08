@@ -23,8 +23,8 @@ for (const sample of samples) {
     const inputs = route === "composite" ? [`xc:${sample.src}`, `xc:${sample.dst}`] : [`xc:${sample.dst}`, `xc:${sample.src}`];
     const args = [...(before ? [...settings, ...inputs] : [...inputs, ...settings]), ...(route === "composite" ? [] : ["-composite"]), "-depth", "8", "out.png"];
     const result = route === "sync" ? runConvertCliSync(args, files)
-      : route === "composite" ? await runCompositeCli(args, { filesystem, cwd: "/" })
-      : await runConvertCli(args, route === "retained" ? { filesystem, cwd: "/" } : files);
+      : route === "composite" ? await runCompositeCli(args, { filesystem:filesystem.fuse!, cwd: "/" })
+      : await runConvertCli(args, route === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
     expect(result).toMatchObject({ exitCode: 0 });
     const output = route === "retained" || route === "composite" ? await filesystem.readFile("/out.png") : files.get("out.png")!;
     expect([...decodeImage(output).data]).toEqual(sample.pixels[coefficients.indexOf(value)]);

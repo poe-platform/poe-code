@@ -204,7 +204,7 @@ test("Shell and command SDK recovery share output and status", async () => {
   const bytes = await local("a", Buffer.from("payload"));
   const directFs = await fixture(bytes), shellFs = await fixture(bytes);
   const direct = await execute("zip", directFs, ["--fixfix", "sample.zip", "--output-file", "repaired.zip"]);
-  const shell = new Shell({ fs: shellFs, cwd: "/work" }).use(archiveCommands());
+  const shell = new Shell({ fs: shellFs.fuse!, cwd: "/work" }).use(archiveCommands());
   const result = await shell.exec("zip --fixfix sample.zip --output-file repaired.zip");
   assert.equal(result.exitCode, direct.exitCode);
   assert.deepEqual(await shellFs.readFile("/work/repaired.zip"), await directFs.readFile("/work/repaired.zip"));

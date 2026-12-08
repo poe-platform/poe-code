@@ -15,7 +15,7 @@ test("hexdump exits 1 on unreadable file during streaming read", async () => {
   const vfs = new MemoryFileSystem();
   await vfs.writeFile("/secret", new TextEncoder().encode("hello"));
   await vfs.chmod("/secret", 0);
-  const sh = new Shell({ fs: vfs, cwd: "/" }).use(agentCommands());
+  const sh = new Shell({ fs: vfs.fuse!, cwd: "/" }).use(agentCommands());
   try {
     const res = await sh.exec("hexdump -C /secret");
     assert.equal(res.exitCode, 1);

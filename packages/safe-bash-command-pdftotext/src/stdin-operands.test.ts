@@ -23,7 +23,7 @@ for (const [args, expectedReads] of cases) {
       stdin: { async *[Symbol.asyncIterator]() { reads++; yield pdf.slice(0, 30); yield pdf.slice(30); } },
       stdout: { async write(bytes: Uint8Array) { output.push(bytes); } },
       stderr: { async write(bytes: Uint8Array) { errors.push(bytes); } },
-      fs
+      fs:fs.fuse!
     } as unknown as CommandContext;
     const result = await pdftohtml(context);
     assert.equal(result.exitCode, 0, new TextDecoder().decode(Buffer.concat(errors)));

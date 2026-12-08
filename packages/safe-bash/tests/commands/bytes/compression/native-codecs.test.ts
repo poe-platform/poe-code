@@ -14,7 +14,7 @@ for (const flag of ['-10', '-11', '-19', '-19c', '-c11', '--fast', '--fast=2']) 
   test(`zstd ${flag} refuses an unsupported preset without changing files`, async () => {
     const fs = createMemoryFileSystem();
     await fs.writeFile('/input', Buffer.from('abc\n'));
-    const shell = new Shell({ fs, commands: new CommandRegistry(createCompressionCommands()) });
+    const shell = new Shell({ fs: fs.fuse!, commands: new CommandRegistry(createCompressionCommands()) });
     const result = await shell.exec(`zstd ${flag} /input`);
     assert.equal(result.exitCode, 2, result.stderr);
     assert.ok(result.stderr.includes('unsupported compression level'), result.stderr);

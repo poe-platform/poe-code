@@ -5,7 +5,7 @@ import { csvcut, csvcutCommands } from '../../src/commands/csvcut/index.js';
 
 const enc = new TextEncoder();
 test('csvcut VFS script, pipeline and redirect match typed SDK bytes', async (t) => {
-  const fs = createMemoryFileSystem(), shell = new Shell({ fs, env: {} }).use(agentCommands()).use(csvcutCommands({ replace: true }));
+  const fs = createMemoryFileSystem(), shell = new Shell({ fs: fs.fuse!, env: {} }).use(agentCommands()).use(csvcutCommands({ replace: true }));
   t.after(() => shell.dispose());
   await fs.writeFile('/input', enc.encode('id,id,note\na,b,\nshort\nx,y,0\n'));
   await fs.writeFile('/run.sh', enc.encode('cat /input | csvcut -xc note,id,note > /output; cat /output'));
@@ -18,7 +18,7 @@ test('csvcut VFS script, pipeline and redirect match typed SDK bytes', async (t)
 });
 
 test('csvcut quota failure leaves an opened redirect empty and prevents conditional publication', async (t) => {
-  const fs = createMemoryFileSystem(), shell = new Shell({ fs }).use(agentCommands()).use(csvcutCommands({ replace: true, limits: { outputBytes: 3 } }));
+  const fs = createMemoryFileSystem(), shell = new Shell({ fs: fs.fuse! }).use(agentCommands()).use(csvcutCommands({ replace: true, limits: { outputBytes: 3 } }));
   t.after(() => shell.dispose());
   await fs.writeFile('/input', enc.encode('a\nx\n'));
   await fs.writeFile('/published', enc.encode('previous'));
@@ -31,7 +31,7 @@ test('csvcut quota failure leaves an opened redirect empty and prevents conditio
 
 test('csvcut Shell same-file and symlink redirects truncate before projection and are not atomic', async (t) => {
   for (const destination of ['/input', '/alias']) {
-    const fs = createMemoryFileSystem(), shell = new Shell({ fs }).use(csvcutCommands());
+    const fs = createMemoryFileSystem(), shell = new Shell({ fs: fs.fuse! }).use(csvcutCommands());
     t.after(() => shell.dispose());
     await fs.writeFile('/input', enc.encode('a,b\nx,y\n')); await fs.symlink('/input', '/alias');
     assert.equal(await fs.realpath('/input'), await fs.realpath(destination));
@@ -42,7 +42,7 @@ test('csvcut Shell same-file and symlink redirects truncate before projection an
 });
 
 test('csvcut treats host paths and URLs as absent VFS operands and never dispatches executable fallbacks', async (t) => {
-  const shell = new Shell({ fs: createMemoryFileSystem(), env: {} }).use(csvcutCommands());
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, env: {} }).use(csvcutCommands());
   t.after(() => shell.dispose());
   const denied = t.mock.method(globalThis, 'fetch', () => { throw new Error('Network forbidden'); });
   for (const operand of ['/etc/passwd', 'https://example.invalid/input']) {

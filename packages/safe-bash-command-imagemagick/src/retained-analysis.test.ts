@@ -7,7 +7,7 @@ import { runConvertCli } from "./index.js";
 for (const retained of [false, true])
 it(`excludes absent alpha from opaque gradient auto-level (retained=${retained})`, async () => {
     const files = new Map<string, Uint8Array>(), fs = new MemoryFileSystem();
-    expect(await runConvertCli(["-size", "1x2", "gradient:rgb(50,100,150)-rgb(150,200,220)", "-auto-level", "out.png"], retained ? { filesystem: fs, cwd: "/" } : files))
+    expect(await runConvertCli(["-size", "1x2", "gradient:rgb(50,100,150)-rgb(150,200,220)", "-auto-level", "out.png"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files))
         .toEqual({ exitCode: 0, stdout: "", stderr: "" });
     expect(Array.from(decodeImage(retained ? await fs.readFile("/out.png") : files.get("out.png")!).data))
         .toEqual([0, 75, 150, 255, 150, 225, 255, 255]);
@@ -20,7 +20,7 @@ it(`levels the original native 16-bit PNG reproduction (retained=${retained})`, 
     const bytes = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAMAAAABEAYAAABLcMj3AAAAIklEQVQI12NUUHBwSEhoaAjab64lPTXh/++sP+7/lQ8wAgByuAqOOvnl1gAAAABJRU5ErkJggg==", "base64");
     const files = new Map([["input.png", bytes]]), fs = new MemoryFileSystem();
     await fs.writeFile("/input.png", bytes);
-    expect(await runConvertCli(["input.png", "-auto-level", "out.png"], retained ? { filesystem: fs, cwd: "/" } : files))
+    expect(await runConvertCli(["input.png", "-auto-level", "out.png"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files))
         .toEqual({ exitCode: 0, stdout: "", stderr: "" });
     const actual = decodeImage(retained ? await fs.readFile("/out.png") : files.get("out.png")!).data;
     const native = [0, 43, 85, 128, 110, 116, 122, 255, 102, 111, 119, 170];
@@ -38,7 +38,7 @@ it.each([
     const bytes = await sharp(pixels, { raw: { width: 3, height: 1, channels: 4 } }).png().toBuffer();
     const files = new Map([["input.png", bytes]]), fs = new MemoryFileSystem();
     await fs.writeFile("/input.png", bytes);
-    expect(await runConvertCli(["input.png", ...operators, "out.png"], retained ? { filesystem: fs, cwd: "/" } : files))
+    expect(await runConvertCli(["input.png", ...operators, "out.png"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files))
         .toEqual({ exitCode: 0, stdout: "", stderr: "" });
     expect(Array.from(decodeImage(retained ? await fs.readFile("/out.png") : files.get("out.png")!).data)).toEqual(expected);
 });
@@ -336,7 +336,7 @@ for (const { operators, hash, channels, constant } of vectors) {
         expect(await runConvertCli(args, files)).toEqual({ exitCode: 0, stdout: "", stderr: "" });
         expect(digest(files.get("out.png")!)).toBe(hash);
         await fs.writeFile("/input", bytes);
-        const filesystem = new Proxy(fs, { get(target, key) {
+        const filesystem = new Proxy(fs.fuse!, { get(target, key) {
             if (key === "readFile" || key === "writeFile") return () => { throw new Error("whole-file analysis forbidden"); };
             const value = Reflect.get(target, key, target);
             return typeof value === "function" ? value.bind(target) : value;

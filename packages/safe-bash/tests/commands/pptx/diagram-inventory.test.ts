@@ -8,7 +8,7 @@ import { inspectZip } from "../../../../safe-bash-presentation-engine/tests/zip-
 import { parseXmlPart } from "../../../../safe-bash-presentation-engine/src/xml.js";
 import { pptxCommands } from "../../../src/commands/pptx/index.js";
 import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
-import type { FileSystem } from "../../../src/contracts/index.js";
+import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
 import { Shell } from "../../../src/shell/index.js";
 
 const context = {
@@ -73,7 +73,7 @@ function setup(bytes: Uint8Array) {
     options?.signal?.throwIfAborted();
     yield new Uint8Array(volume.readFileSync(path) as Buffer);
   };
-  const shell = new Shell({ fs, cwd: "/work" }).use(pptxCommands({ engine: createPptxCommandEngine({ context, maxOutputBytes: 131072, maxArgumentBytes: 8192 }) }));
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(pptxCommands({ engine: createPptxCommandEngine({ context, maxOutputBytes: 131072, maxArgumentBytes: 8192 }) }));
   return { shell, volume };
 }
 

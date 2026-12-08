@@ -16,7 +16,7 @@ it(`${mode} writes ${coder}:${destination} as an ICO montage`, async () => {
         let stderr = "";
         const result = await (mode === "magick" ? createMagickCommand() : createMontageCommand()).execute({
             command: mode, args: mode === "magick" ? ["montage", ...args] : args,
-            cwd: "/", env: {}, fs, signal: new AbortController().signal,
+            cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal,
             stdin: (async function* () {})(),
             stdout: { async write(bytes) { chunks.push(bytes.slice()); } },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
@@ -26,7 +26,7 @@ it(`${mode} writes ${coder}:${destination} as an ICO montage`, async () => {
         if (destination !== "-") expect(chunks).toEqual([]);
     } else {
         const result = mode === "sync" ? runMontageCliSync(args, files)
-            : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+            : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
         expect(result).toMatchObject({ exitCode: 0, stderr: "" });
         output = destination === "-" ? result.stdoutBytes! : mode === "retained" ? await fs.readFile(destination) : files.get(destination)!;
         if (destination !== "-") expect(result.stdout).toBe("");

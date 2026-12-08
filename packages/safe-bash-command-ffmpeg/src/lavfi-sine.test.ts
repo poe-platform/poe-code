@@ -1,3 +1,4 @@
+import { createMemoryFileSystem } from "@poe-code/safe-fs";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { createHash } from "node:crypto";
@@ -25,7 +26,7 @@ for (const [spec, count, expected, digest] of [
     const result = await createFfmpegCommand().execute({
       args: ["-v", "error", "-f", "lavfi", "-i", spec,
         "-c:a", "pcm_s16le", "-f", "s16le", "pipe:1"],
-      cwd: "/", env: {}, signal: new AbortController().signal, fs: {},
+      cwd: "/", env: {}, signal: new AbortController().signal, fs: createMemoryFileSystem().fuse!,
       stdin: (async function* () {})(),
       stdout: { async write(bytes: Uint8Array) { chunks.push(Buffer.from(bytes)); } },
       stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }

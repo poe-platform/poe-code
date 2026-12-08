@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { createMemoryFileSystem } from "../../../src/fs/memory/index.js";
-import { type ByteSource, type CommandContext, type FileSystem, toByteSource } from "../../../src/contracts/index.js";
+import { type ByteSource, type CommandContext, toByteSource } from "../../../src/contracts/index.js";
+import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
 import { createTableTextCommands, type TableTextCommandsOptions } from "../../../src/commands/table-text/index.js";
 import type { TableCase } from "./cases.js";
 

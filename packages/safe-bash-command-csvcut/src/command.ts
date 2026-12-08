@@ -1,4 +1,4 @@
-import { readFileStream } from "safe-bash-contracts/filesystem";
+import { readFuseFileStream } from "safe-bash-contracts/filesystem";
 import { commandRuntimeIdentity, getCommandArguments, type CommandContext, type CommandDefinition } from 'safe-bash-contracts/command';
 import { shellValueByteLength } from 'safe-bash-contracts/value';
 import { FsError } from 'safe-bash-contracts/errors';
@@ -175,7 +175,7 @@ export async function csvcut(context: CommandContext, invocation?: CsvcutInvocat
         if (path === '-') input = context.stdin;
         else {
           const resolved = path.startsWith('/') ? path : `${context.cwd}/${path}`;
-          input = readFileStream(context.fs, resolved, { signal: readSignal, chunkSize: Math.max(1, Math.min(65536, budget.limits.inputBytes - budget.accounting.inputBytes, budget.limits.retainedBytes - budget.accounting.retainedBytes)) });
+          input = readFuseFileStream(context.fs, resolved, { signal: readSignal, chunkSize: Math.max(1, Math.min(65536, budget.limits.inputBytes - budget.accounting.inputBytes, budget.limits.retainedBytes - budget.accounting.retainedBytes)) });
         }
         return (async function* () {
           const producer = input[Symbol.asyncIterator]();

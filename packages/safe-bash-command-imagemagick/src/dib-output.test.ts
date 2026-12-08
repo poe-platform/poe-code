@@ -14,7 +14,7 @@ it.each(["sync", "buffered", "retained"] as const)("writes standalone DIB with o
         const files = new Map<string, Uint8Array>([["in.png", input]]), filesystem = new MemoryFileSystem();
         await filesystem.writeFile("/in.png", input);
         const args = ["in.png", ...(write ? ["-write", target, "null:"] : [target])];
-        const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "buffered" ? files : { filesystem, cwd: "/" });
+        const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
         expect(result).toMatchObject({ exitCode: 0, stderr: "" });
         const path = target.includes(":") ? "out.bin" : target;
         const bytes = mode === "retained" ? await filesystem.readFile(`/${path}`) : files.get(path)!;

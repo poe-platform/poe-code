@@ -27,14 +27,14 @@ for (const operation of ["-thumbnail", "-resize"]) for (const mode of ["sync", "
         if (mode === "command") {
             const command = createMagickCommand(), argumentValues = createCommandArguments(args);
             const result = await command.execute({ command: command.name, args: argumentValues.args, argumentValues,
-                cwd: "/", env: {}, fs: filesystem, signal: new AbortController().signal,
+                cwd: "/", env: {}, fs: filesystem.fuse!, signal: new AbortController().signal,
                 stdin: (async function* () {})(), stdout: { async write(bytes) { stdout += Buffer.from(bytes).toString("hex"); } },
                 stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
             exitCode = result.exitCode;
         } else {
             const files = new Map<string, Uint8Array>();
             const result = mode === "sync" ? runMagickCliSync(args, files)
-                : await runMagickCli(args, mode === "map" ? files : { filesystem, cwd: "/" });
+                : await runMagickCli(args, mode === "map" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
             exitCode = result.exitCode;
             stderr = result.stderr;
             stdout = Buffer.from(result.stdoutBytes ?? []).toString("hex");

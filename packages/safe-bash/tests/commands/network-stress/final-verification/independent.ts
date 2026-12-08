@@ -115,7 +115,7 @@ for (const row of cases) {
   await fs.writeFile("/work/payload.bin", payload);
   await fs.writeFile("/work/result.bin", Buffer.from("old bytes"));
   const attempts: number[] = [];
-  const shell = new Shell({ fs, cwd: "/work" }).use(agentCommands()).use(networkCommands({ authorize(request) { assert.equal(request.url, lab.url); attempts.push(request.attempt); return true; }, limits: { maxTimeMs: 5000 } }));
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands()).use(networkCommands({ authorize(request) { assert.equal(request.url, lab.url); attempts.push(request.attempt); return true; }, limits: { maxTimeMs: 5000 } }));
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(new Error("Independent retry watchdog")), 6000);
   try {
@@ -136,7 +136,7 @@ for (const row of cases) {
   } finally { clearTimeout(timer); controller.abort(); await shell.dispose(); await lab.close(); }
 }
 const lab = await fixture();
-const shell = new Shell({ fs: createMemoryFileSystem() }).use(agentCommands()).use(curlCommands({ authorize: (request) => request.url === lab.url, limits: { maxTimeMs: 1500 } }));
+const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(agentCommands()).use(curlCommands({ authorize: (request) => request.url === lab.url, limits: { maxTimeMs: 1500 } }));
 try {
   const command = `curl --retry 2 --retry-delay 0.001 -w ':%{num_retries}' ${quote(lab.url)}`;
   const result = await shell.exec(command, { signal: AbortSignal.timeout(2000) });

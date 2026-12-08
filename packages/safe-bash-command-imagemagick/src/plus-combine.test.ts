@@ -28,11 +28,11 @@ it(`${mode}: ${operator} ${colorspace} ${count} planes ${output}`, async () => {
     const args = createCommandArguments(argv);
     let stderr = "";
     const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs,
+        command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write() {} }, stderr: { async write(value) { stderr += new TextDecoder().decode(value); } }
     }) : mode === "sync" ? runConvertCliSync(argv, files)
-        : await runConvertCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+        : await runConvertCli(argv, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
     if (colorspace === "not-a-colorspace") {
         expect(result.exitCode).toBe(1);
         expect("stderr" in result && typeof result.stderr === "string" ? result.stderr : stderr).toContain("unrecognized colorspace");

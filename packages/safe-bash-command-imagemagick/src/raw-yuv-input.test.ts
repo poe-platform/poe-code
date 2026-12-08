@@ -20,12 +20,12 @@ for (const mode of ["command", "stream", "retained", "buffered", "sync"] as cons
         const chunks: Uint8Array[] = [];
         let stderr = "";
         const result = mode === "command" || mode === "stream" ? await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
             signal: new AbortController().signal,
             stdin: (async function* () { for (const byte of bytes) yield Uint8Array.of(byte); })(),
             stdout: { async write(chunk) { chunks.push(chunk.slice()); } },
             stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } },
-        }) : mode === "retained" ? await runMagickCli(args, { filesystem: fs, cwd: "/" })
+        }) : mode === "retained" ? await runMagickCli(args, { filesystem: fs.fuse!, cwd: "/" })
             : mode === "buffered" ? await runMagickCli(args, files) : runMagickCliSync(args, files);
         if ("stdoutBytes" in result && result.stdoutBytes instanceof Uint8Array) chunks.push(result.stdoutBytes);
         if ("stderr" in result) stderr = result.stderr as string;
@@ -43,7 +43,7 @@ for (const mode of ["retained", "buffered", "sync"] as const) {
         await fs.writeFile("/in.YUV", bytes);
         const args = ["-size", "4x2+2", "-depth", "8", "/in.YUV[1]", "-colorspace", "sRGB", "rgba:-"];
         const result = mode === "sync" ? runMagickCliSync(args, files)
-            : await runMagickCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+            : await runMagickCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
         expect(result).toMatchObject({ exitCode: 0, stderr: "" });
         expect(Buffer.from(result.stdoutBytes!).toString("hex")).toBe(cases[0]!.output);
     });
@@ -58,7 +58,7 @@ for (const mode of ["retained", "buffered", "sync"] as const) {
         for (const [path, data] of files) await fs.writeFile(path, data);
         const argv = [...args, "yuv:/in.ppm", "-colorspace", "sRGB", "/out.rgba"];
         const result = mode === "sync" ? runMagickCliSync(argv, files)
-            : await runMagickCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+            : await runMagickCli(argv, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
         expect(result.exitCode).not.toBe(0);
         expect(result.stderr).toContain(error);
         expect(mode === "retained" ? await fs.readFile("/out.rgba") : files.get("/out.rgba")).toEqual(sentinel);
@@ -70,7 +70,7 @@ it.each([cases[0]!, cases[2]!])("reads big-endian 16-bit $name samples", async (
     const bytes = Uint8Array.from([...Buffer.from(input, "hex")].flatMap(byte => [byte, byte]));
     const fs = new MemoryFileSystem();
     await fs.writeFile("/in.yuv", bytes);
-    const result = await runMagickCli(["-size", "4x2", "-depth", "16", ...options, "/in.yuv", "-colorspace", "sRGB", "-depth", "8", "rgba:-"], { filesystem: fs, cwd: "/" });
+    const result = await runMagickCli(["-size", "4x2", "-depth", "16", ...options, "/in.yuv", "-colorspace", "sRGB", "-depth", "8", "rgba:-"], { filesystem: fs.fuse!, cwd: "/" });
     expect(result).toMatchObject({ exitCode: 0, stderr: "" });
     expect(Buffer.from(result.stdoutBytes!).toString("hex")).toBe(output);
 });

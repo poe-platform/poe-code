@@ -16,10 +16,10 @@ it.each([
     if (to === "json") expect(JSON.parse(result.text).blocks).toEqual(expected);
     else expect(result.text).toBe(html);
 
-    const fs = new MemoryFileSystem();
+    const fs = new MemoryFileSystem(), nativeFs = fs.fuse!;
     let retained = "";
     await convertToOutput([{bytes}], {from: "markdown", to}, {
-      workingFiles: {fs, directory: "/", cacheBytes: 16384},
+      workingFiles: {fs: nativeFs, directory: "/", cacheBytes: 16384},
       output: {async write(chunk) {retained += new TextDecoder().decode(chunk);}, async close() {}, async abort() {}}
     });
     if (to === "json") expect(JSON.parse(retained).blocks).toEqual(expected);

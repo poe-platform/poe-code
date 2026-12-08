@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -20,13 +21,11 @@ for (const sizes of [[16], [32, 16], [256]]) {
         ...(sizes.length > 1 ? sizes.flatMap((_, i) => ["-map", `${i}:v`]) : []), "-c:v", "png",
         ...(explicit ? ["-f", "ico"] : []), "/out.ico"];
       const errors: Uint8Array[] = [];
-      const result = await createFfmpegCommand().execute({ args, cwd: "/", env: {}, signal: new AbortController().signal,
-        fs: { async readFile(path: string) { return volume.readFileSync(path); },
-          async writeFile(path: string, data: Uint8Array) { volume.writeFileSync(path, data); },
-          async stat(path: string) { return volume.statSync(path); } },
+      const result = await executeWithVolume(createFfmpegCommand(), { args, cwd: "/", env: {}, signal: new AbortController().signal,
+
         stdin: (async function* () {})(), stdout: { async write() {} },
         stderr: { async write(data: Uint8Array) { errors.push(data); } }
-      } as never);
+      } as never, volume);
       assert.equal(result.exitCode, 0, Buffer.concat(errors).toString());
       const bytes = volume.readFileSync("/out.ico") as Buffer;
       assert.equal(bytes.readUInt16LE(0), 0);
@@ -63,16 +62,14 @@ for (const scenario of ["dimensions", "codec", "budget"] as const) {
     const volume = new Volume();
     volume.writeFileSync("/out.ico", "original");
     const errors: Uint8Array[] = [];
-    const result = await createFfmpegCommand(scenario === "budget" ? { limits: { maxOutputBytes: 10 } } : {}).execute({
+    const result = await executeWithVolume(createFfmpegCommand(scenario === "budget" ? { limits: { maxOutputBytes: 10 } } : {}), {
       args: ["-y", "-f", "lavfi", "-i", `color=red:s=${scenario === "dimensions" ? "258x16" : "16x16"}:d=0.04`,
         "-c:v", scenario === "codec" ? "jpeg" : "png", "/out.ico"],
       cwd: "/", env: {}, signal: new AbortController().signal,
-      fs: { async readFile(path: string) { return volume.readFileSync(path); },
-        async writeFile(path: string, data: Uint8Array) { volume.writeFileSync(path, data); },
-        async stat(path: string) { return volume.statSync(path); } },
+
       stdin: (async function* () {})(), stdout: { async write() {} },
       stderr: { async write(data: Uint8Array) { errors.push(data); } }
-    } as never);
+    } as never, volume);
     assert.equal(result.exitCode, 1);
     assert.ok(Buffer.concat(errors).toString().includes(scenario === "dimensions" ? "ICO dimensions" : scenario === "codec" ? "ICO output requires" : "maxOutputBytes"));
     assert.equal(volume.readFileSync("/out.ico", "utf8"), "original");

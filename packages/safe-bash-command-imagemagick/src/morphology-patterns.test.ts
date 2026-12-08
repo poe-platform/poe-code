@@ -16,11 +16,11 @@ it(`matches native ${test.method} ${test.kernel} (${fixture.name}, ${mode})`, as
     await fs.writeFile("/in.png", input);
     const args = ["/in.png", "-morphology", test.method, test.kernel, "/out.png"];
     const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { write: async () => {} }, stderr: { write: async () => {} },
     }) : mode === "sync" ? runConvertCliSync(args, files)
-        : await runConvertCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+        : await runConvertCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
     expect(result).toMatchObject({ exitCode: 0 });
     const output = decodeImage(mode === "buffered" || mode === "sync" ? files.get("/out.png")! : await fs.readFile("/out.png"));
     const expected = Uint8Array.from(Array.from(Buffer.from(test.expected, "hex")).flatMap(value => [value, value, value, 255]));

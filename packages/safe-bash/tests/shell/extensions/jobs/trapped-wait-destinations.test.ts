@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { TestContext } from "node:test";
 import { MemoryFileSystem } from "../../../../src/fs/memory/index.js";
-import type { FileSystem } from "../../../../src/contracts/filesystem.js";
+import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
 import { shellValueText } from "../../../../src/contracts/value.js";
 import { basicCommands } from "../../../../src/commands/basic.js";
 import { Shell } from "../../../../src/shell/shell.js";
@@ -173,7 +173,7 @@ async function control(context: TestContext, scenario: Scenario) {
     if (!scenario.action || phase === 2) gate.resolve();
     return 0;
   } }] }) };
-  owner.shell = new Shell({ fs, extensions: [arraysExtension(), jobs, observer, trapExtension({ signalNames: { SIGUSR1: 30 }, signalHost: {
+  owner.shell = new Shell({ fs: fs.fuse!, extensions: [arraysExtension(), jobs, observer, trapExtension({ signalNames: { SIGUSR1: 30 }, signalHost: {
     subscribe(deliver) { const entry = { deliver, closes: 0 }; subscriptions.push(entry); return () => { entry.closes++; }; },
   } })] });
   for (const command of basicCommands()) owner.shell.register(command);

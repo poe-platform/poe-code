@@ -25,7 +25,7 @@ test("private LLM command applies explicit byte limits without querying an overs
 test("LLM configuration persists through the shell's scoped overlay filesystem", async () => {
   const { Shell } = await import("../../../src/index.js");
   const { llmCommands } = await import("safe-bash-command-llm");
-  const shell = new Shell({ fs: new MemoryFileSystem(), env: { LLM_USER_PATH: "/settings" } }).use(llmCommands({
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, env: { LLM_USER_PATH: "/settings" } }).use(llmCommands({
     providers: [{ name: "fixture", models: [{ id: "echo" }], async *complete() { yield "unused"; } }],
   }));
   try {

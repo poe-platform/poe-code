@@ -9,7 +9,7 @@ for (const runtime of ["TypeScript", "Rust"]) for (const action of ["remove", "r
     await fs.mkdir("/work");
     await fs.mkdir("/other");
     await fs.writeFile("/work/tool", Buffer.from("#!/bin/bash\nprintf 'ran\\n'\n"), {mode: 0o755});
-    const shell = runtime === "TypeScript" ? new Shell({fs, cwd: "/work"}).use(agentCommands())
+    const shell = runtime === "TypeScript" ? new Shell({fs: fs.fuse, cwd: "/work"}).use(agentCommands())
       : new RustWasmBash({fs, cwd: "/work", forceNative: true});
     shell.use({name: "host-mutations", setup(host) {
       host.commands.register({name: "revoke", async execute() {await fs.chmod("/work/tool", 0o644); return {exitCode: 0};}});

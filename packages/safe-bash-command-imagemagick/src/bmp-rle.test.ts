@@ -32,7 +32,7 @@ for (const fixture of fixtures) for (const mode of ["sync", "buffered", "retaine
         const filesystem = new MemoryFileSystem();
         await filesystem.writeFile("/in.bmp", bytes);
         const args = ["/in.bmp", "/out.png"];
-        const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+        const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result).toMatchObject({ exitCode: 0, stderr: "" });
         const output = mode === "retained" ? await filesystem.readFile("/out.png") : files.get("/out.png")!;
         expect(Array.from(decodeImage(output).data)).toEqual(fixture.indices.flatMap(index => palette[index]!));
@@ -45,6 +45,6 @@ for (const packets of [[0], [0,3,1], [0,2,1], [4,1,0,1], [0,2,0,3,0,1], [3,1]]) 
         expect(() => decodeImage(bytes)).toThrow(/BMP RLE/);
         const filesystem = new MemoryFileSystem();
         await filesystem.writeFile("/in.bmp", bytes);
-        expect(await runConvertCli(["/in.bmp", "/out.png"], { filesystem, cwd: "/" })).toMatchObject({ exitCode: 1 });
+        expect(await runConvertCli(["/in.bmp", "/out.png"], { filesystem:filesystem.fuse!, cwd: "/" })).toMatchObject({ exitCode: 1 });
     });
 }

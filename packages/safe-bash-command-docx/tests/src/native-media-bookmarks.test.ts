@@ -18,7 +18,7 @@ it(`${route} renames bookmark and owned references with ${role} MIME ${JSON.stri
     expect((await inspectDocumentBookmarks(input, {}, textContext)).items).toEqual([expect.objectContaining({name: "Coast", id: "1", issues: []})]);
     await editDocumentBookmarks(input, {operation: "bookmarks.set", options: {bookmark: 1, name: "Bay", references: "update", output: "-"}}, {...textContext, encoding: {order: "input", compression: "store"}, stdout: {async write(bytes) {memory.appendFileSync("/output", bytes);}}});
   } else {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); const shell = new Shell({fs}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: textContext.limits})}));
+    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); const shell = new Shell({fs: fs.fuse!}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: textContext.limits})}));
     const read = await shell.exec("docx bookmarks list /input --json"); expect(read.exitCode, read.stderr).toBe(0); expect(JSON.parse(read.stdout).data.items).toEqual([expect.objectContaining({name: "Coast", id: "1", issues: []})]);
     const edit = await shell.exec("docx bookmarks set /input --bookmark 1 --name Bay --references update --output - > /output"); expect(edit.exitCode, edit.stderr).toBe(0); memory.writeFileSync("/output", await fs.readFile("/output")); expect(await fs.readFile("/input")).toEqual(input);
   }

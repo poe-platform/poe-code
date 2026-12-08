@@ -10,7 +10,7 @@ for (const item of cases) test(`yq null output: ${item.args.at(-1)}`, async () =
   let stdout = "", stderr = "";
   const result = await createYqCommand().execute({
     command: "yq", ...createCommandArguments(item.args),
-    cwd: "/", env: {}, fs: createMemoryFileSystem(), stdin: toByteSource(item.input), signal: new AbortController().signal,
+    cwd: "/", env: {}, fs: createMemoryFileSystem().fuse, stdin: toByteSource(item.input), signal: new AbortController().signal,
     stdout: {async write(bytes) {stdout += new TextDecoder().decode(bytes);}},
     stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}},
   });
@@ -24,7 +24,7 @@ test("yq literal null reaches in-place and split outputs", async () => {
   for (const args of [["-s", '"result"', "null", "/data.yaml"], ["-i", "null", "/data.yaml"]]) {
     let stdout = "", stderr = "";
     const result = await createYqCommand().execute({
-      command: "yq", ...createCommandArguments(args), cwd: "/", env: {}, fs,
+      command: "yq", ...createCommandArguments(args), cwd: "/", env: {}, fs: fs.fuse,
       stdin: toByteSource(""), signal: new AbortController().signal,
       stdout: {async write(bytes) {stdout += new TextDecoder().decode(bytes);}},
       stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}},

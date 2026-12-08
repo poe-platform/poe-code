@@ -9,7 +9,7 @@ and portable engine; server APIs are available only under Node conditions.
 import { Shell, MemoryFileSystem } from 'poe-code/safe-bash';
 import { createRemoteMediaCommands } from 'poe-code/safe-bash/commands/media';
 
-const shell = new Shell({ fs: new MemoryFileSystem(), env: {} });
+const shell = new Shell({ fs: new MemoryFileSystem().fuse!, env: {} });
 shell.use(createRemoteMediaCommands(remoteSettings));
 try {
   const result = await shell.exec('ffprobe -version');
@@ -84,7 +84,9 @@ metadata and an executor. Optional `maxArgvBytes` (including one NUL terminator
 per argument), `maxArgumentBytes` and `maxPathBytes` default to `Infinity`.
 `createCanonicalMediaFilesystem` accepts the generic
 remote-execution `JobBindingOptions` and requires `retainOutput(object)`.
-The host must supply canonical retained objects, authenticated access and complete
+The host supplies a native `FuseFileSystem`; `retainOutput` receives its retained
+`ino`, `fh`, and attributes and must acquire an independently owned read handle.
+The host must supply authenticated access and complete
 native mediation; copied workspaces do not provide live canonical effects.
 
 Resolver options are `cwd`, optional `budgets` (`nodes`, `bytes`, `depth`, `symlinks`),

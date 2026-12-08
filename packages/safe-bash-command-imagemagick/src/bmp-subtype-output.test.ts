@@ -18,7 +18,7 @@ for(const vector of vectors) for(const mode of ["sync","buffered","retained"] as
   const input=encodeImage(image,{format:"png"}).data,files=new Map([["/in.png",input]]),filesystem=new MemoryFileSystem();
   await filesystem.writeFile("/in.png",input);
   const args=["/in.png","-define",`bmp:subtype=${vector.subtype.toLowerCase()}`,"-write","/copy.bmp","/out.bmp"];
-  const result=mode==="sync"?runConvertCliSync(args,files):await runConvertCli(args,mode==="retained"?{filesystem,cwd:"/"}:files);
+  const result=mode==="sync"?runConvertCliSync(args,files):await runConvertCli(args,mode==="retained"?{filesystem:filesystem.fuse!,cwd:"/"}:files);
   expect(result).toMatchObject({exitCode:0,stderr:""});
   for(const path of ["/copy.bmp","/out.bmp"]) {
    const output=mode==="retained"?await filesystem.readFile(path):files.get(path)!;
@@ -37,7 +37,7 @@ for(const vector of vectors) for(const mode of ["sync","buffered","retained"] as
 for(const mode of ["sync","retained"] as const) it(`clears bmp:subtype after -write (${mode})`,async()=>{
  const files=new Map<string,Uint8Array>(),filesystem=new MemoryFileSystem();
  const args=["xc:red","-define","bmp:subtype=RGB565","-write","/copy.bmp","+define","bmp:subtype","/out.bmp"];
- const result=mode==="sync"?runConvertCliSync(args,files):await runConvertCli(args,{filesystem,cwd:"/"});
+ const result=mode==="sync"?runConvertCliSync(args,files):await runConvertCli(args,{filesystem:filesystem.fuse!,cwd:"/"});
  expect(result.exitCode).toBe(0);
  for(const [path,bpp] of [["/copy.bmp",16],["/out.bmp",24]] as const) {
   const bytes=mode==="sync"?files.get(path)!:await filesystem.readFile(path);

@@ -23,7 +23,7 @@ for (const [environment, posix] of [
     test(`tsort operand ordering: ${environment}; ${invocation}`, async context => {
       const fs = new MemoryFileSystem();
       await fs.writeFile("/f", new TextEncoder().encode("a b\n"));
-      const shell = new Shell({ fs }).use(standardCommands()).use(tsortCommands());
+      const shell = new Shell({ fs: fs.fuse! }).use(standardCommands()).use(tsortCommands());
       context.after(() => shell.dispose());
       const fails = posix && invocation !== "tsort -- f";
       for (const body of [

@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createContext, runInContext } from "node:vm";
@@ -14,6 +15,12 @@ const bundle = await build({
   `, resolveDir: fileURLToPath(new URL(".", import.meta.url)) },
   bundle: true, platform: "browser", conditions: ["workerd", "browser"],
   format: "cjs", write: false, logLevel: "silent",
+  plugins: [{ name: "worker-wasm", setup(build) {
+    build.onLoad({ filter: /\.wasm$/ }, async ({ path }) => ({
+      contents: `export default new WebAssembly.Module(new Uint8Array(${JSON.stringify(Array.from(await readFile(path)))}));`,
+      loader: "js",
+    }));
+  } }],
 });
 const sandbox = createContext({
   TextEncoder, TextDecoder, Uint8Array, ArrayBuffer, AbortController, AbortSignal,
@@ -32,7 +39,7 @@ async function run(command: CommandDefinition, args: string[], input = "", fs = 
   const carrier = createCommandArguments(args);
   const result = await command.execute({
     command: "yq", args: carrier.args, argumentValues: carrier,
-    cwd: "/", env: {}, fs, signal: new AbortController().signal,
+    cwd: "/", env: {}, fs: fs.fuse, signal: new AbortController().signal,
     stdin: (async function* () { yield encoder.encode(input); })(),
     stdout: { async write(bytes) { stdout.push(decoder.decode(bytes)); } },
     stderr: { async write(bytes) { stderr.push(decoder.decode(bytes)); } },

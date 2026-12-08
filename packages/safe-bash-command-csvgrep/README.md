@@ -11,7 +11,7 @@ import { csvgrepCommands, csvgrep } from '@poe-platform/safe-bash/commands/csvgr
 
 const fs = new MemoryFileSystem();
 await fs.writeFile('/input.csv', new TextEncoder().encode('name,city\nAlice,York\n'));
-const shell = new Shell({ fs }).use(csvgrepCommands());
+const shell = new Shell({ fs: fs.fuse! }).use(csvgrepCommands());
 try {
   console.log(await shell.exec('csvgrep -c city -m York /input.csv'));
 } finally {

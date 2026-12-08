@@ -1,3 +1,4 @@
+import type {FuseFileSystem} from "@poe-code/safe-fs/core";
 import { expect, it } from "vitest";
 import { createMemoryFileSystem } from "@poe-code/safe-fs";
 import { PdfDocument } from "../document.js";
@@ -16,8 +17,8 @@ it("streams field summaries with buffered naming, inheritance and duplicate sema
   const widget = original.cos.allocateObject(cosDict({ T: cosString("widget"), FT: cosName("Tx"), V: cosString("value"), Kids: cosArray([cosDict({ Subtype: cosName("Widget") })]) }));
   dictSet(original.cos.resolveDict(original.cos.rootRef)!, "AcroForm", original.cos.allocateObject(cosDict({ Fields: cosArray([parent, widget, parent]) })));
   const input = original.save(), expected = PdfDocument.load(input).getFormFields().map(({ name, type, value }) => ({ name, type, value }));
-  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/input", input); const storage = { fs, directory: "/scratch" };
-  const source = await PdfFileSource.open(fs, "/input"), document = await PdfRetainedDocument.open(source, storage);
+  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/input", input); const storage = { fs: fs.fuse!, directory: "/scratch" };
+  const source = await PdfFileSource.open(fs.fuse!, "/input"), document = await PdfRetainedDocument.open(source, storage);
   try { const actual = []; for await (const field of document.formFields()) actual.push(field); expect(actual).toEqual(expected); }
   finally { await document.close(); await source.close(); }
   expect(await fs.readdir("/scratch")).toEqual([]);
@@ -26,33 +27,23 @@ it("streams field summaries with buffered naming, inheritance and duplicate sema
 it.each([1024, 4096])("streams %i generated fields with bounded backing and slow consumption", async count => {
   const { cosRef } = await import("../ast.js");
   const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); let outstanding = 0, peak = 0;
-  const guarded = new Proxy(fs, { get(owner, key) {
-    if (key === "readFile" || key === "writeFile") return () => { throw new Error("whole field I/O forbidden"); };
-    if (key === "open") return async (...args: Parameters<NonNullable<typeof fs.open>>) => {
-      const handle = await fs.open!(...args);
-      return new Proxy(handle, { get(owner, key) {
-        if (key === "write") return async (bytes: Uint8Array, ...args: unknown[]) => {
-          expect(outstanding).toBe(0); outstanding += bytes.length; peak = Math.max(peak, bytes.buffer.byteLength); expect(peak).toBeLessThanOrEqual(16384);
-          try { await Promise.resolve(); return await Reflect.apply(handle.write!, handle, [bytes, ...args]); } finally { outstanding -= bytes.length; }
-        };
-        const value = Reflect.get(owner, key); return typeof value === "function" ? value.bind(owner) : value;
-      } });
-    };
-    const value = Reflect.get(owner, key); return typeof value === "function" ? value.bind(owner) : value;
-  } });
+  const guarded = {...fs.fuse!, write: async (...args: Parameters<NonNullable<FuseFileSystem["write"]>>) => {
+          expect(outstanding).toBe(0); outstanding += args[3].length; peak = Math.max(peak, args[3].buffer.byteLength); expect(peak).toBeLessThanOrEqual(16384);
+          try { await Promise.resolve(); return await fs.fuse!.write!(...args); } finally { outstanding -= args[3].length; }
+        }};
   const document = { depthLimit: Infinity, crossReference: { rootRef: cosRef(1) }, async lookup(node: import("../ast.js").PdfCosNode | undefined) {
     if (node?.kind !== "ref") return node ? { value: node } : undefined;
     const treeIndex = node.objectNumber - 3;
     return { value: node.objectNumber === 1 ? cosDict({ AcroForm: cosRef(2) }) : node.objectNumber === 2 ? cosDict({ Fields: cosArray([cosRef(3)]) }) : treeIndex < count - 1 ? cosDict({ FT: cosName("Tx"), Kids: cosArray([cosRef(treeIndex * 2 + 4), cosRef(treeIndex * 2 + 5)]) }) : cosDict({ T: cosString(`field${treeIndex - count + 1}`), V: cosString("value") }) };
   } } as unknown as PdfRetainedDocument;
   let seen = 0;
-  for await (const field of walkRetainedFormFields(document, { fs: guarded, directory: "/scratch" })) { expect(field).toEqual({ name: `field${seen++}`, type: "text", value: "value" }); await Promise.resolve(); }
+  for await (const field of walkRetainedFormFields(document, { fs:guarded, directory: "/scratch" })) { expect(field).toEqual({ name: `field${seen++}`, type: "text", value: "value" }); await Promise.resolve(); }
   expect(seen).toBe(count); expect(peak).toBeGreaterThan(0); expect(await fs.readdir("/scratch")).toEqual([]);
 });
 
 it.each(["cycle", "cancel", "limit", "return"])("releases field traversal state after %s", async mode => {
   const { cosRef } = await import("../ast.js");
-  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); const storage = { fs, directory: "/scratch" }, controller = new AbortController(), reason = new Error("cancel fields");
+  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); const storage = { fs: fs.fuse!, directory: "/scratch" }, controller = new AbortController(), reason = new Error("cancel fields");
   const document = { depthLimit: Infinity, crossReference: { rootRef: cosRef(1) }, async lookup(node: import("../ast.js").PdfCosNode | undefined) {
     if (node?.kind !== "ref") return node ? { value: node } : undefined;
     if (node.objectNumber === 1) return { value: cosDict({ AcroForm: cosDict({ Fields: cosArray([cosRef(2), cosRef(3)]) }) }) };
@@ -70,7 +61,7 @@ it("closes a suspended field iterator with its document", async () => {
   const original = PdfDocument.create(); original.addPage();
   dictSet(original.cos.resolveDict(original.cos.rootRef)!, "AcroForm", cosDict({ Fields: cosArray([cosDict({ T: cosString("field"), FT: cosName("Tx") })]) }));
   const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/input", original.save());
-  const source = await PdfFileSource.open(fs, "/input"), document = await PdfRetainedDocument.open(source, { fs, directory: "/scratch" });
+  const source = await PdfFileSource.open(fs.fuse!, "/input"), document = await PdfRetainedDocument.open(source, { fs: fs.fuse!, directory: "/scratch" });
   const fields = document.formFields(); expect((await fields.next()).value).toMatchObject({ name: "field" });
   await document.close(); expect((await fields.next()).done).toBe(true); await source.close();
   expect(await fs.readdir("/scratch")).toEqual([]);

@@ -12,7 +12,7 @@ for (const mode of ['-dk', '-dc', '-t']) {
       const fs = createMemoryFileSystem();
       const archive = Buffer.concat([encoded.stdout, Buffer.from(tail)]);
       await fs.writeFile('/tail.bz2', archive);
-      const result = await run('bzip2', [mode, '/tail.bz2'], chunks(), { fs });
+      const result = await run('bzip2', [mode, '/tail.bz2'], chunks(), { fs: fs.fuse! });
       assert.equal(result.exitCode, 0, result.stderr);
       assert.match(result.stderr, /trailing garbage/);
       assert.deepEqual(result.stdout, mode === '-dc' ? input : Buffer.alloc(0));

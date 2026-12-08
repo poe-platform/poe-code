@@ -1,3 +1,4 @@
+import {MemoryFileSystem} from '@poe-code/safe-fs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createCommandArguments, type CommandContext, type CommandResult } from 'safe-bash-contracts/command';
@@ -30,27 +31,19 @@ for (const [sample, control] of generatedControls.entries()) {
         let opened = 0, closed = 0;
         const signal = new AbortController().signal;
         const carrier = createCommandArguments([...args, ...paths]);
+        const memory=new MemoryFileSystem();await memory.mkdir('/vfs');
+        for(let index=0;index<paths.length;index++)await memory.writeFile('/vfs/'+paths[index],files[index]!);
+        const core=memory.fuse!,open=core.open,read=core.read,release=core.release,scratch=new Uint8Array(1);
+        core.open=async(...args)=>{assert.ok(cleanups.length,'cleanup precedes acquisition');assert.ok(args[1]?.signal instanceof AbortSignal);opened++;return open(...args);};
+        core.read=async(ino,fh,offset,size,options)=>{const bytes=await read(ino,fh,offset,Math.min(size,1),options);if(!bytes.length)return bytes;scratch[0]=bytes[0]!;return scratch;};
+        core.release=async(...args)=>{scratch.fill(0);closed++;await release(...args);};
         const context = {
           command: 'diff3', args: carrier.args, argumentValues: carrier, cwd: '/vfs', env: {}, signal,
           stdin: { [Symbol.asyncIterator]() { assert.fail('No stdin authority for file operands'); } },
           stdout: { async write(bytes: Uint8Array) { stdout.push(...bytes); } },
           stderr: { async write(bytes: Uint8Array) { stderr.push(...bytes); } },
           registerCleanup(cleanup: () => void | Promise<void>) { cleanups.push(cleanup); },
-          fs: { readStream(path: string, readOptions: { signal: AbortSignal }) {
-            assert.ok(cleanups.length, 'cleanup precedes acquisition');
-            assert.ok(readOptions.signal instanceof AbortSignal);
-            const index = paths.findIndex(file => path === `/vfs/${file}`);
-            assert.ok(index >= 0, 'VFS authority is limited to the three supplied operands');
-            opened++;
-            return (async function* () {
-              const scratch = new Uint8Array(1);
-              try {
-                for (const byte of files[index]!) {
-                  readOptions.signal.throwIfAborted(); scratch[0] = byte; yield scratch;
-                }
-              } finally { scratch.fill(0); closed++; }
-            })();
-          } },
+          fs: core,
         } as unknown as CommandContext;
         const result: CommandResult = sdk
           ? await diff3(context, { files: paths, ...options, ...(expected.args.length === 3 ? { labels: [expected.args[2]!] } : {}) })

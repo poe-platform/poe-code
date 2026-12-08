@@ -11,8 +11,8 @@ import {LuaParser} from "./lua-parser.js";
 
 const encoder = new TextEncoder();
 async function parse(source: string | AsyncIterable<Uint8Array>, inspect: (root: LuaReference, syntax: LuaSyntax, heap: LuaStorage) => Promise<void>, signal?: AbortSignal) {
-  const fs = new MemoryFileSystem(), context = new ExecutionContext("convert", signal ? {signal} : {});
-  const storage = new PagedStorage({fs, cwd:"/",env:{},signal:signal ?? new AbortController().signal},1);
+  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, context = new ExecutionContext("convert", signal ? {signal} : {});
+  const storage = new PagedStorage({fs: nativeFs, cwd:"/",env:{},signal:signal ?? new AbortController().signal},1);
   const heap = new LuaStorage(storage, units => context.cooperate(units)), syntax = new LuaSyntax(heap);
   const chunks = typeof source === "string" ? (async function* () {for (const byte of encoder.encode(source)) yield Uint8Array.of(byte);})() : source;
   const lexer = new LuaLexer(chunks, heap, units => context.cooperate(units));

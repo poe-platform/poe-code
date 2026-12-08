@@ -30,7 +30,7 @@ for (const [option, status] of [
           "-s", "2x2", "-r", "2", "-i", "in.raw",
           ...(graph ? ["-filter_complex", `[0:v]${filter}[out]`, "-map", "[out]"] : ["-vf", filter]),
           "-fps_mode", "passthrough", "-pix_fmt", "gray", "-f", "rawvideo", "pipe:1"],
-        command: "ffmpeg", cwd: "/", env: {}, fs, signal: new AbortController().signal,
+        command: "ffmpeg", cwd: "/", env: {}, fs: fs.fuse!, signal: new AbortController().signal,
         stdin: (async function* () {})(),
         stdout: { async write(chunk) { output.push(chunk.slice()); } },
         stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }

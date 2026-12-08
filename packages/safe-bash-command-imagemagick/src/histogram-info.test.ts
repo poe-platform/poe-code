@@ -9,7 +9,7 @@ it.each(["memory", "retained", "streamed"])("reports every image histogram in in
     const files = new Map([["rgb.png", rgb], ["rgba.png", rgba]]);
     const filesystem = new MemoryFileSystem(), chunks: Uint8Array[] = [];
     for (const [name, bytes] of files) await filesystem.writeFile(`/${name}`, bytes);
-    const input = mode === "memory" ? files : { filesystem, cwd: "/" };
+    const input = mode === "memory" ? files : { filesystem:filesystem.fuse!, cwd: "/" };
     const reports: string[] = [];
     for (const name of files.keys()) {
         const report = await runConvertCli([name, "-format", "%c", "histogram:info:-"], input);
@@ -18,7 +18,7 @@ it.each(["memory", "retained", "streamed"])("reports every image histogram in in
     }
     expect(reports.map(report => report.trim().split("\n").length)).toEqual([3, 5]);
     const expected = reports.join("");
-    const outputInput = mode === "streamed" ? { filesystem, cwd: "/", stdout: { async write(bytes: Uint8Array) { chunks.push(bytes.slice()); } } } : input;
+    const outputInput = mode === "streamed" ? { filesystem:filesystem.fuse!, cwd: "/", stdout: { async write(bytes: Uint8Array) { chunks.push(bytes.slice()); } } } : input;
     const args = ["rgb.png", "rgba.png", "-format", "%c"];
     expect(await runConvertCli([...args, "histogram:info:-"], outputInput)).toEqual({ exitCode: 0, stdout: mode === "streamed" ? "" : expected, stderr: "" });
     if (mode === "streamed") expect(new TextDecoder().decode(Buffer.concat(chunks))).toBe(expected);
@@ -37,7 +37,7 @@ for (const retained of [false, true]) {
         ["%c", "comment"],
     ])(`formats histogram INFO (retained=${retained}, format=%s)`, async (format, expected) => {
         const files = new Map<string, Uint8Array>(), filesystem = new MemoryFileSystem();
-        const input = retained ? { filesystem, cwd: "/" } : files;
+        const input = retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files;
         if (expected === "comment") {
             const comment = await runConvertCli(["xc:red", "-format", "%c", "histogram:info:-"], input);
             expect(comment.stdout).toContain("1:");
@@ -56,7 +56,7 @@ for (const retained of [false, true]) {
 it("streams formatted histogram INFO to the supplied sink", async () => {
     const filesystem = new MemoryFileSystem(), chunks: Uint8Array[] = [];
     expect(await runConvertCli(["xc:red", "-format", "%wx%h", "histogram:info:-"], {
-        filesystem, cwd: "/", stdout: { async write(bytes) { chunks.push(bytes.slice()); } }
+        filesystem:filesystem.fuse!, cwd: "/", stdout: { async write(bytes) { chunks.push(bytes.slice()); } }
     })).toEqual({ exitCode: 0, stdout: "", stderr: "" });
     expect(new TextDecoder().decode(Buffer.concat(chunks))).toBe("256x200");
     expect(await filesystem.readdir("/")).toEqual([]);

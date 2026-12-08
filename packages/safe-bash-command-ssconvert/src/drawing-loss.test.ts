@@ -14,7 +14,7 @@ for (const fixture of ["payment-hold-drawing", "cash-flow-drawing"]) {
       if (existing) await fs.writeFile("/saved.xlsx", new TextEncoder().encode("existing workbook"));
       try {
         const result = await createSsconvertCommand({ formats: [xlsxFormat] }).execute({
-          command: "ssconvert", cwd: "/", env: {}, fs,
+          command: "ssconvert", cwd: "/", env: {}, fs: fs.fuse!,
           ...createCommandArguments(["input.xlsx", "saved.xlsx"]), signal: new AbortController().signal,
           stdin: toByteSource(""), stdout: { async write() {} },
           stderr: { async write(bytes) { errors.push(new TextDecoder().decode(bytes)); } },

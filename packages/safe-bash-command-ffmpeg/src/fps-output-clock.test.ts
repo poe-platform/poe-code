@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -14,20 +15,16 @@ for (const graph of [false, true]) {
         let stderr = "";
         const filter = fps === undefined ? [] : graph
           ? ["-filter_complex", `[0:v]fps=${fps}[out]`, "-map", "[out]"] : ["-vf", `fps=${fps}`];
-        const result = await createFfmpegCommand().execute({
+        const result = await executeWithVolume(createFfmpegCommand(), {
           args: ["-v", "error", "-y", "-progress", "pipe:1", "-f", "rawvideo",
             "-framerate", "4", "-pixel_format", "gray", "-video_size", "2x2", "-i", "/in.raw",
             ...filter, "-f", format, "/out.bin"],
           cwd: "/", env: {}, signal: new AbortController().signal,
-          fs: {
-            async readFile(path: string) { return volume.readFileSync(path); },
-            async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-            async stat(path: string) { return volume.statSync(path); }
-          },
+
           stdin: (async function* () {})(),
           stdout: { async write(bytes: Uint8Array) { stdout += new TextDecoder().decode(bytes); } },
           stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-        } as never);
+        } as never, volume);
         assert.equal(result.exitCode, 0, stderr);
         const ids = fps === 3 ? [1, 2, 4] : fps === 2 ? [1, 3] : [1, 2, 3, 4];
         if (format === "rawvideo") {

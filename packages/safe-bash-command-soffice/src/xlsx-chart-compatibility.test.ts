@@ -42,8 +42,8 @@ for (const compact of [false, true]) it(`resolves chart style compatibility fall
       await fs.writeFile("/input.xlsx", source); await fs.writeFile("/input.pdf", sentinel);
       let stderr = "";
       const io = { stdout: { async write() {} }, stderr: { async write(bytes: Uint8Array) { stderr += decode(bytes); } } };
-      const result = route === "bytes" ? await runSofficeCli(args, files) : route === "file" ? await runSofficeFileCli(args, { filesystem: fs, ...io })
-        : await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args),
+      const result = route === "bytes" ? await runSofficeCli(args, files) : route === "file" ? await runSofficeFileCli(args, { filesystem:fs.fuse!, ...io })
+        : await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs:fs.fuse!, ...createCommandArguments(args),
           signal: new AbortController().signal, stdin: toByteSource(""), ...io });
       assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : stderr);
       assert.equal("stderr" in result ? result.stderr : stderr, "");

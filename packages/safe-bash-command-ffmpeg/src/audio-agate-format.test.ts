@@ -28,7 +28,7 @@ for (const [filter, format, hash] of [
       "-f", "s16le", "/out.raw"]);
     const result = await createFfmpegCommand().execute({
       command: "ffmpeg", args: argumentValues.args, argumentValues,
-      cwd: "/", env: {}, fs, signal: new AbortController().signal,
+      cwd: "/", env: {}, fs: fs.fuse!, signal: new AbortController().signal,
       stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write(b: Uint8Array) { errors.push(b); } }
     });
     const stderr = Buffer.concat(errors).toString();

@@ -18,14 +18,14 @@ for (const mode of ["sync", "buffered", "retained", "command"] as const) {
       const argumentValues = createCommandArguments(args);
       let stderr = "";
       const result = await createMagickCommand().execute({
-        command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem,
+        command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem.fuse!,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
       });
       expect(result.exitCode).toBe(0);
       expect(stderr).toBe("");
     } else {
-      expect(mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files)).toEqual({ exitCode: 0, stdout: "", stderr: "" });
+      expect(mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files)).toEqual({ exitCode: 0, stdout: "", stderr: "" });
     }
     const read = (name: string) => mode === "retained" || mode === "command" ? filesystem.readFile(name) : files.get(name);
     expect(await read(path)).toEqual(Uint8Array.from([255, 0, 0, 0, 0, 255, 0, 1, 0]));
@@ -44,7 +44,7 @@ for (const mode of ["sync", "buffered", "retained"] as const) {
     const files = new Map([["/input", input]]), filesystem = new MemoryFileSystem();
     await filesystem.writeFile("/input", input);
     const args = ["/input", "-depth", "8", "/out.map"];
-    expect(mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files)).toEqual({ exitCode: 0, stdout: "", stderr: "" });
+    expect(mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files)).toEqual({ exitCode: 0, stdout: "", stderr: "" });
     const output = mode === "retained" ? await filesystem.readFile("/out.map") : files.get("/out.map")!;
     expect(Buffer.from(output).toString("hex")).toBe(expected);
   });
@@ -56,7 +56,7 @@ for (const mode of ["sync", "buffered", "retained"] as const) {
     const files = new Map([["/input.ppm", input]]), filesystem = new MemoryFileSystem();
     await filesystem.writeFile("/input.ppm", input);
     const args = ["/input.ppm", "/out.map"];
-    expect(mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files)).toEqual({ exitCode: 0, stdout: "", stderr: "" });
+    expect(mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files)).toEqual({ exitCode: 0, stdout: "", stderr: "" });
     const output = mode === "retained" ? await filesystem.readFile("/out.map") : files.get("/out.map")!;
     expect(output.subarray(0, 6)).toEqual(Uint8Array.from([255, 0, 0, 0, 0, 255]));
     expect(output.subarray(6)).toEqual(Uint8Array.from({ length: width }, (_, i) => i % 2));

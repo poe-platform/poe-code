@@ -26,7 +26,7 @@ for (const verbose of [false, true]) for (const mode of ["attached", "verbose-at
   await fs.mkdir("/scratch");
   await fs.writeFile("/in.pdf", bytes);
   const stdout: Uint8Array[] = [], carrier = createCommandArguments(args);
-  const result = await createQpdfCommand().execute({ command: "qpdf", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs, signal: new AbortController().signal,
+  const result = await createQpdfCommand().execute({ command: "qpdf", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs.fuse!, signal: new AbortController().signal,
     stdin: (async function* (): AsyncGenerator<Uint8Array> {})(),
     stdout: { async write(bytes: Uint8Array) { stdout.push(bytes.slice()); } },
     stderr: { async write() { assert.fail("Unexpected diagnostic"); } },

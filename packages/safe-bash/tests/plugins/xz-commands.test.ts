@@ -24,7 +24,7 @@ for (const registration of ["command", "collection", "plugin"]) {
     test(`public XZ ${registration} honors ${label} in commands and substitutions`, async () => {
       const fs = createMemoryFileSystem();
       await fs.writeFile("/hello.xz", helloXz);
-      const shell = new Shell({ fs }).use(standardCommands());
+      const shell = new Shell({ fs: fs.fuse! }).use(standardCommands());
       if (registration === "plugin") shell.use(xzCommands(options));
       else {
         const commands = registration === "command" ? [createXzCommand(options)] : createXzCommands(options);
@@ -45,7 +45,7 @@ for (const registration of ["command", "collection", "plugin"]) {
 
 test("XZ plugin registers legacy aliases with their file and stdout defaults", async () => {
   const fs = createMemoryFileSystem();
-  const shell = new Shell({ fs }).use(xzCommands({ maxDecodedBytes: Infinity }));
+  const shell = new Shell({ fs: fs.fuse! }).use(xzCommands({ maxDecodedBytes: Infinity }));
   try {
     await fs.writeFile("/hello.lzma", helloLzma);
     const cat = await shell.exec("lzcat /hello.lzma");

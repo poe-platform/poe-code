@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { it } from "node:test";
@@ -9,17 +10,13 @@ const source = readFileSync(new URL("./fixtures/h264-preset.mp4", import.meta.ur
 
 async function run(volume: Volume, args: string[], probe = false) {
   let stdout = "", stderr = "";
-  const result = await (probe ? createFfprobeCommand() : createFfmpegCommand()).execute({
+  const result = await executeWithVolume((probe ? createFfprobeCommand() : createFfmpegCommand()), {
     args, cwd: "/", env: {}, signal: new AbortController().signal,
-    fs: {
-      async readFile(path: string) { return volume.readFileSync(path); },
-      async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-      async stat(path: string) { return volume.statSync(path); }
-    },
+
     stdin: (async function* () {})(),
     stdout: { async write(bytes: Uint8Array) { stdout += new TextDecoder().decode(bytes); } },
     stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-  } as never);
+  } as never, volume);
   return { ...result, stdout, stderr };
 }
 

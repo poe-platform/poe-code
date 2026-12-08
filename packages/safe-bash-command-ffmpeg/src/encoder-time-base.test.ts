@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -24,19 +25,15 @@ for (const [option, mode, valid] of [
     volume.writeFileSync("/o000.png", volume.readFileSync("/f2.png"));
     const before = volume.toJSON();
     const errors: Uint8Array[] = [];
-    const result = await createFfmpegCommand().execute({
+    const result = await executeWithVolume(createFfmpegCommand(), {
       args: ["-y", "-v", "error", "-framerate", "2", "-i", "/f%d.png",
         "-fps_mode", "passthrough", "-enc_time_base:v", "1:4", option, mode, "-frame_pts", "1", "/o%03d.png", "-fps_mode", "passthrough", "-frame_pts", "1", "/second%03d.png"],
       cwd: "/", env: {}, signal: new AbortController().signal,
-      fs: {
-        async readFile(path: string) { return volume.readFileSync(path); },
-        async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-        async stat(path: string) { return volume.statSync(path); }
-      },
+
       stdin: (async function* () {})(),
       stdout: { async write() {} },
       stderr: { async write(bytes: Uint8Array) { errors.push(bytes); } }
-    } as never);
+    } as never, volume);
     const stderr = Buffer.concat(errors).toString();
     if (!valid) {
       assert.equal(result.exitCode, 234, stderr);
@@ -60,19 +57,15 @@ for (const option of ["-enc_time_base", "-enc_time_base:a", "-enc_time_base:a:0"
     const volume = Volume.fromJSON({});
     volume.writeFileSync("/i.raw", Buffer.from("0001020304050607", "hex"));
     let stdout = "", stderr = "";
-    const result = await createFfmpegCommand().execute({
+    const result = await executeWithVolume(createFfmpegCommand(), {
       args: ["-v", "error", "-f", "s16le", "-ac", "1", "-ar", "8000", "-i", "/i.raw",
         option, "0", "-fflags", "+bitexact", "-f", "framemd5", "-"],
       cwd: "/", env: {}, signal: new AbortController().signal,
-      fs: {
-        async readFile(path: string) { return volume.readFileSync(path); },
-        async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-        async stat(path: string) { return volume.statSync(path); }
-      },
+
       stdin: (async function* () {})(),
       stdout: { async write(bytes: Uint8Array) { stdout += new TextDecoder().decode(bytes); } },
       stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-    } as never);
+    } as never, volume);
     assert.equal(result.exitCode, 0, stderr);
     assert.equal(stderr, "");
     // FFmpeg 7.0.2: all three spellings produce this exact report.

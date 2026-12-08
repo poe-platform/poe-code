@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -17,19 +18,16 @@ for (const [name, inputHex, format, expected] of [
       const volume = Volume.fromJSON({ "/in.pgm": input, "/in1.pgm": input, "/in2.pgm": input, "/in.bin": input });
       const output: Buffer[] = [];
       let stderr = "";
-      const result = await createFfmpegCommand().execute({
+      const result = await executeWithVolume(createFfmpegCommand(), {
         args: ["-v", "error", ...(source === "pipe" ? ["-f", "image2pipe", "-c:v", "pgm"] : []),
           "-i", source === "pipe" ? "pipe:0" : source === "sequence" ? "/in%d.pgm" : source === "detected" ? "/in.bin" : "/in.pgm",
           "-pix_fmt", format, "-f", "rawvideo", "pipe:1"],
         cwd: "/", env: {}, signal: new AbortController().signal,
-        fs: {
-          async readFile(path: string) { return volume.readFileSync(path); },
-          async stat(path: string) { return volume.statSync(path); }
-        },
+
         stdin: (async function* () { yield input; yield input; })(),
         stdout: { async write(bytes: Uint8Array) { output.push(Buffer.from(bytes)); } },
         stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-      } as never);
+      } as never, volume);
       assert.equal(result.exitCode, 0, stderr);
       assert.equal(stderr, "");
       assert.equal(Buffer.concat(output).toString("hex"), expected.repeat(source === "pipe" || source === "sequence" ? 2 : 1));

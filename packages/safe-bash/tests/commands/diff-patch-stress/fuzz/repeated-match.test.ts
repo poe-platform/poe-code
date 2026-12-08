@@ -34,7 +34,7 @@ for (const fixture of repeatedMatchFixtures) for (const atomic of [false, true])
     await filesystem.writeFile("/work/first", Buffer.from("keep\n"));
     await filesystem.writeFile("/work/target", Buffer.from(fixture.target));
     const before = await namespace(filesystem);
-    const shell = new Shell({ fs: filesystem, cwd: "/work" }).use(diffPatchCommands());
+    const shell = new Shell({ fs: filesystem.fuse!, cwd: "/work" }).use(diffPatchCommands());
     const result = await shell.exec(atomic ? "patch --atomic" : "patch", { stdin: fixture.input });
     assert.equal(result.exitCode, native.status);
     if (atomic && native.status !== 0) {

@@ -11,7 +11,7 @@ import { createMemoryFileSystem } from '@poe-platform/safe-fs/core';
 import { createPlaywrightCli } from '@poe-platform/safe-bash/commands/playwright';
 
 const browser = createPlaywrightCli({ adapter: trustedAdapter });
-const shell = new Shell({ fs: createMemoryFileSystem() }).use(browser.plugin);
+const shell = new Shell({ fs: createMemoryFileSystem().fuse! }).use(browser.plugin);
 await shell.exec('playwright-cli --help');
 await shell.dispose();
 ```

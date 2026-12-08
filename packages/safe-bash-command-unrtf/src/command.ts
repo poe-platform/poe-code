@@ -1,4 +1,4 @@
-import { readFileStream } from "safe-bash-contracts/filesystem";
+import { readFuseFileStream } from "safe-bash-contracts/filesystem";
 import { resolvePath } from '@poe-code/safe-fs/core';
 import { commandRuntimeIdentity, getCommandArguments, type CommandContext, type CommandDefinition } from 'safe-bash-contracts/command';
 import { FsError } from 'safe-bash-contracts/errors';
@@ -97,7 +97,7 @@ async function executeUnrtf(context:CommandContext, configuration:UnrtfCommandOp
       for (const candidate of [path,path + '.rtf']) {
         let yielded = false;
         try {
-          for await (const bytes of readBytes(readFileStream(context.fs, candidate, { signal,
+          for await (const bytes of readBytes(readFuseFileStream(context.fs, candidate, { signal,
             chunkSize: Math.max(1, Math.min(65536, limits.inputBytes, limits.retainedBytes)),
           }), signal)) { admitInput(bytes); yielded = true; yield bytes; }
           return;

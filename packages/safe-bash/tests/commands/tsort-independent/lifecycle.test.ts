@@ -3,7 +3,8 @@ import test from "node:test";
 import { setImmediate } from "node:timers/promises";
 import { Shell } from "../../../src/shell/shell.js";
 import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
-import { type ByteSink, type ByteSource, type FileSystem } from "../../../src/contracts/index.js";
+import { type ByteSink, type ByteSource } from "../../../src/contracts/index.js";
+import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
 import { tsortCommands } from "../../../src/commands/tsort/index.js";
 import { nativeCases } from "./native-cases.js";
 
@@ -72,7 +73,7 @@ for (const phase of ["stream read", "whole-file read", "capability", "stdout", "
           },
         },
       });
-      const shell = new Shell({ fs, env: { LC_ALL: "C" } }).use(tsortCommands());
+      const shell = new Shell({ fs: fs.fuse!, env: { LC_ALL: "C" } }).use(tsortCommands());
       shell.use(async (context, next) => { commandSignal = context.signal; return next(); });
       const execution = shell.exec("tsort input", { signal: caller.signal, stdout: sink("stdout"), stderr: sink("stderr") });
       void execution.then(() => { settled = true; }, () => { settled = true; });
@@ -115,7 +116,7 @@ for (const name of ["roots-before-newly-freed", "odd-after-complete-cycles"]) {
       },
       async return() { return { done: true, value: undefined }; },
     }; } };
-    const shell = new Shell({ fs: new MemoryFileSystem(), env: { LC_ALL: "C" } }).use(tsortCommands());
+    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, env: { LC_ALL: "C" } }).use(tsortCommands());
     const sink: ByteSink = { async write() { writes++; } };
     const execution = shell.exec("tsort", { stdin: source, stdout: sink, stderr: sink });
     void execution.then(() => { settled = true; }, () => { settled = true; });
@@ -141,7 +142,7 @@ test("tsort owns reused raw token chunks before advancing and finalizing input",
     try { for (const byte of input) { borrowed[0] = byte; yield borrowed; borrowed[0] = 88; } }
     finally { borrowed[0] = 89; finalized = true; }
   } };
-  const shell = new Shell({ fs: new MemoryFileSystem(), env: { LC_ALL: "C" } }).use(tsortCommands());
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, env: { LC_ALL: "C" } }).use(tsortCommands());
   try {
     const result = await shell.exec("tsort", { stdin: source });
     assert.equal(finalized, true);
@@ -161,7 +162,7 @@ for (const reason of [false, 0, "", null]) {
       async next() { reads++; entered.resolve(); await gate.promise; consumer.signal.throwIfAborted(); return { done: true, value: undefined }; },
       async return() { returns++; return { done: true, value: undefined }; },
     }; } };
-    const shell = new Shell({ fs: new MemoryFileSystem(), onInternalError(error) { errors.push(error); } }).use(tsortCommands());
+    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, onInternalError(error) { errors.push(error); } }).use(tsortCommands());
     const execution = shell.exec("tsort", { signal: caller.signal, stdin: source, stdout: {
       async write() { assert.fail("no output is admitted after consumer close"); },
       ownedOutput: { consumerClosed: consumer.signal, async write() { assert.fail("no output is admitted after consumer close"); } },

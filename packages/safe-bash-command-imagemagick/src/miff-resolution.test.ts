@@ -13,11 +13,11 @@ for (const mode of ["buffered", "retained", "sync", "command"] as const) {
         await filesystem.writeFile("/rgb.png", input);
         const args = ["rgb.png", "-units", units, "-density", "144x72", "-write", "first.miff", "-density", "96x48", "out.miff"];
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args, cwd: "/", env: {}, fs: filesystem,
+            command: "magick", args, cwd: "/", env: {}, fs: filesystem.fuse!,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write() {} }, stderr: { async write() {} }
         }) : mode === "sync" ? runMagickCliSync(args, files)
-            : await runMagickCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+            : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result.exitCode).toBe(0);
         for (const [path, x, y] of [["first.miff", 144, 72], ["out.miff", 96, 48]] as const) {
             const bytes = mode === "command" || mode === "retained" ? await filesystem.readFile(`/${path}`) : files.get(path)!;

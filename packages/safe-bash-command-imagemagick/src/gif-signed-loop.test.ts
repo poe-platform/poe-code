@@ -12,7 +12,7 @@ it.each([[-1, 65534], [-2, 65533], [65535, 65534], [65536, 65535]])(
     let stderr = "";
     const args = ["xc:red", "xc:blue", "-loop", String(loop), "-write", "/mid.gif", "gif:-"];
     const result = await createMagickCommand().execute({
-      command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+      command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
       stdin: (async function* () {})(), signal: new AbortController().signal,
       stdout: { write: async chunk => { chunks.push(chunk.slice()); } },
       stderr: { write: async chunk => { stderr += new TextDecoder().decode(chunk); } }

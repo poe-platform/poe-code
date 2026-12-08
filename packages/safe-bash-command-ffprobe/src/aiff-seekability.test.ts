@@ -32,7 +32,7 @@ for (const offset of [false, true]) for (const soundFirst of [false, true]) {
         : ["-v", "error", "-show_streams", "-of", "json", input];
       let stdout = "", stderr = "";
       const result = await (command === "ffmpeg" ? createFfmpegCommand() : createFfprobeCommand()).execute({
-        command, ...createCommandArguments(args), cwd: "/", env: {}, fs,
+        command, ...createCommandArguments(args), cwd: "/", env: {}, fs:fs.fuse!,
         signal: new AbortController().signal, stdin: (async function* () { yield bytes; })(),
         stdout: { async write(data) { stdout += new TextDecoder().decode(data); } },
         stderr: { async write(data) { stderr += new TextDecoder().decode(data); } }

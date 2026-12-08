@@ -27,7 +27,7 @@ it(`${route} preserves admitted host ceilings through selection; strict=${strict
   else if (route === "sdk-batch") await api.executeDocumentBatch(original, batch, { limit, output: "-" }, context);
   else {
     const fs = new MemoryFileSystem(); await fs.writeFile("/input", original);
-    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits, documentLimits: { xmlDepth: 1024 } }) }));
+    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits, documentLimits: { xmlDepth: 1024 } }) }));
     try {
       const command = route === "cli-text" ? "docx text /input" : route === "cli-table" ? `docx tables set /input --table 1 --cell A1 --text '${replacement}'` : `docx batch /input --ops-json '${JSON.stringify(batch)}'`;
       const result = await shell.exec(command + " --limit xmlDepth=512 --json" + (read ? "" : " --output /output"));
@@ -70,7 +70,7 @@ it(`${route} applies explicit ${boundary} selection limits; strict=${strict}`, a
     }
   } else {
     const fs = new MemoryFileSystem(); await fs.writeFile("/input", original); await fs.writeFile("/destination", retained);
-    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits, documentLimits: { xmlDepth: 1024 } }) }));
+    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits, documentLimits: { xmlDepth: 1024 } }) }));
     try {
       const command = route === "cli-text" ? "docx text /input" : route === "cli-table" ? "docx tables set /input --table 1 --cell A1 --text Changed --dry-run --output /destination --force" : `docx batch /input --ops-json '${JSON.stringify(batch)}' --dry-run --output /destination --force`;
       const result = await shell.exec(command + ` --limit xmlDepth=${limit[0]!.value} --json`), envelope = JSON.parse(result.stdout);

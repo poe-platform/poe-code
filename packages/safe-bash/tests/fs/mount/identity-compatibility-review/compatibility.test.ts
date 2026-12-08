@@ -5,7 +5,7 @@ import type { TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
 import { standardCommands } from "../../../../src/commands/index.js";
 import { FsError } from "../../../../src/contracts/errors.js";
-import type { FileSystem } from "../../../../src/contracts/filesystem.js";
+import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
 import { createMemoryFileSystem } from "../../../../src/fs/memory/index.js";
 import type { MemoryFileSystem } from "../../../../src/fs/memory/index.js";
 import { createMountFileSystem } from "../../../../src/fs/mount/index.js";

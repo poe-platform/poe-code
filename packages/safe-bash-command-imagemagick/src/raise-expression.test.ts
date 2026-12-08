@@ -13,11 +13,11 @@ it.each(["2x1", "%[fx:w/4]x1", "%[option:band]", "%[option:invalid]"])(`expands 
         option, geometry, "-crop", "2x2+0+0", "-depth", "8", "rgba:out"];
     let stderr = "";
     const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem,
+        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem.fuse!,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
     }) : mode === "sync" ? runConvertCliSync(args, files)
-        : await runMagickCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+        : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
     const invalid = geometry === "%[option:invalid]";
     expect(result.exitCode, String("stderr" in result ? result.stderr : stderr)).toBe(invalid ? 1 : 0);
     const output = mode === "retained" || mode === "command" ? await filesystem.readFile("/out") : files.get("out")!;

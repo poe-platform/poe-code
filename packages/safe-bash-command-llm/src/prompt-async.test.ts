@@ -17,7 +17,7 @@ async function read(value: string | LlmInputSource): Promise<string> {
 }
 async function run(args: string[], options: LlmCommandsOptions, overrides: Partial<CommandContext> = {}) {
   let stdout = "", stderr = ""; const fs = new MemoryFileSystem();
-  const result = await createLlmCommand(options).execute({command: "llm", args, fs, cwd: "/", env: {}, signal: new AbortController().signal,
+  const result = await createLlmCommand(options).execute({command: "llm", args, fs: fs.fuse!, cwd: "/", env: {}, signal: new AbortController().signal,
     stdin: toByteSource("yes\nno\n"), shellPredicates: {terminal: fd => fd === 0, variable: () => false, reference: () => false, option: () => false},
     stdout: {async write(bytes) {stdout += new TextDecoder().decode(bytes);}}, stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}}, ...overrides
   });
@@ -133,7 +133,7 @@ test("async debug sink failure cancels a sibling source and preserves sink ident
       if (args.n === 1) {await started; return {output: "done"};}
       return {source: {bytes: {async *[Symbol.asyncIterator]() {reading(); await new Promise<void>(() => {}); yield new Uint8Array();}}, async dispose() {disposed++;}}};
     }}])
-  }, {fs, stderr: {async write() {throw failure;}}}), error => error === failure);
+  }, {fs: fs.fuse!, stderr: {async write() {throw failure;}}}), error => error === failure);
   assert.equal(disposed, 1); assert.deepEqual(await fs.readdir("/"), []);
 });
 

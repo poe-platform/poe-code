@@ -10,7 +10,7 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
             const filesystem = new MemoryFileSystem();
             const args = ["-size", "1x1", "xc:red", operation, "+append", "/out.png"];
             const result = mode === "sync" ? runMagickCliSync(args, files)
-                : await runMagickCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+                : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
             expect(result.exitCode).toBe(1);
             expect(result.stderr).toContain(`image sequence is required '${operation}'`);
             if (mode === "retained") await expect(filesystem.readFile("/out.png")).rejects.toMatchObject({ code: "ENOENT" });
@@ -23,7 +23,7 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
         const filesystem = new MemoryFileSystem();
         const args = ["-size", "1x1", "xc:red", "xc:blue", "-clut", "+append", "/out.png"];
         const result = mode === "sync" ? runMagickCliSync(args, files)
-            : await runMagickCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+            : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result.exitCode).toBe(0);
         const output = decodeImage(mode === "retained" ? await filesystem.readFile("/out.png") : files.get("/out.png")!);
         expect([output.width, output.height]).toEqual([1, 1]);

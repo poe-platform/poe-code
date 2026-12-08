@@ -16,7 +16,7 @@ const bytes = (text: string) => new TextEncoder().encode(text);
 // Captured with frozen CPython 3.14.2 / csvkit 2.2.0 / Agate 1.14.2,
 // LC_ALL=C LANG=C TZ=UTC, using CSVFormat's real stdin and output streams.
 test("csvformat QUOTE_NONNUMERIC infers whole columns and preserves decimal scale", async () => {
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands(options));
   try {
     for (const [argv, stdin, stdout] of [
       ["", "a,b,c,d,e,f\n001,1.20,true,2020-01-01,NA,hello\n002,2.00,false,2020-02-01,.,world\n", '"a","b","c","d","e","f"\n1,1.20,"true","2020-01-01","","hello"\n2,2.00,"false","2020-02-01","","world"\n'],
@@ -50,7 +50,7 @@ test("typed csvformat does not erase distinctions in later raw commands or virtu
   const fs = new MemoryFileSystem();
   const stdin = "a,b\n001,NA\n002,none\n";
   await fs.writeFile("/input.csv", bytes(stdin));
-  const shell = new Shell({ fs }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands(options));
   try {
     const typed = await shell.exec("csvformat -U 2 /input.csv > /typed.csv");
     assert.deepEqual({ stdout: typed.stdout, stderr: typed.stderr, status: typed.exitCode }, { stdout: "", stderr: "", status: 0 });
@@ -98,7 +98,7 @@ test("typed csvformat reads fragmented streams and closes a failed named produce
       } finally { closed++; }
     }
   });
-  const shell = new Shell({ fs }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands(options));
   try {
     const result = await shell.exec("csvformat -U 2 /input.csv");
     assert.deepEqual({ stdout: result.stdout, stderr: result.stderr, status: result.exitCode }, {
@@ -111,7 +111,7 @@ test("typed csvformat reads fragmented streams and closes a failed named produce
 test("csvsort frozen Decimal ordering handles signs, exponents, stable zeros, infinity and null reversal", async () => {
   const stdin = "a\n-1E+4\n-1.2\n-1.20\n-1E-7\n-0.00\n0.00\n1E-7\n1.2\n1E+4\nInfinity\n-Infinity\nNULL\n";
   const ascending = 'a\n-Infinity\n-1E+4\n-1.2\n-1.20\n-1E-7\n-0.00\n0.00\n1E-7\n1.2\n1E+4\nInfinity\n""\n';
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands(options));
   try {
     for (const [argv, stdout] of [
       ["", ascending], ["-i", ascending],
@@ -126,7 +126,7 @@ test("csvsort frozen Decimal ordering handles signs, exponents, stable zeros, in
 });
 
 test("csvsort mixed numeric and text columns infer and sort without temporal blockers", async () => {
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands(options));
   try {
     const result = await shell.exec("csvsort -c a", { stdin: "a,b\n2,hello\n1,world\n" });
     assert.deepEqual({ stdout: result.stdout, stderr: result.stderr, status: result.exitCode }, {

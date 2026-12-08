@@ -9,7 +9,7 @@ for (const item of cases) test(`sqlite error ${item.name}`, async () => {
   const fs = createMemoryFileSystem();
   let stdout = "", stderr = "";
   const context = {
-    command: "sqlite3", ...createCommandArguments(["/db", ...(item.argument ? [item.sql] : [])]), cwd: "/", env: {}, fs,
+    command: "sqlite3", ...createCommandArguments(["/db", ...(item.argument ? [item.sql] : [])]), cwd: "/", env: {}, fs: fs.fuse!,
     stdin: toByteSource(item.argument ? "" : item.sql), signal: new AbortController().signal,
     stdout: {async write(bytes: Uint8Array) {stdout += new TextDecoder().decode(bytes);}},
     stderr: {async write(bytes: Uint8Array) {stderr += new TextDecoder().decode(bytes);}},

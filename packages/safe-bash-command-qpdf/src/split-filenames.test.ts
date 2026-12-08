@@ -23,7 +23,7 @@ for (const path of ["buffered", "sync", "retained"]) {
         await fs.writeFile("/in.pdf", input);
         const carrier = createCommandArguments(args), errors: Uint8Array[] = [];
         const result = await createQpdfCommand().execute({
-          command: "qpdf", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs,
+          command: "qpdf", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs.fuse!,
           signal: new AbortController().signal, stdin: (async function* () {})(),
           stdout: { async write() { assert.fail("Unexpected stdout"); } },
           stderr: { async write(bytes: Uint8Array) { errors.push(bytes); } }

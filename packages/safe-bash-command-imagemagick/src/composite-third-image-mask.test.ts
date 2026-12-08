@@ -18,7 +18,7 @@ for (const route of ["sync", "buffered", "retained"] as const) {
     for (const [path, bytes] of files) await filesystem.writeFile(path, bytes);
     const args = ["/dst.png", "/src.png", "/mask.png", "-compose", "Over", "-composite", "/out.png"];
     const result = route === "sync" ? runConvertCliSync(args, files)
-      : await runConvertCli(args, route === "retained" ? { filesystem, cwd: "/" } : files);
+      : await runConvertCli(args, route === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
     expect(result.exitCode, result.stderr).toBe(0);
     const output = route === "retained" ? await filesystem.readFile("/out.png") : files.get("/out.png")!;
     expect([...decodeImage(output).data]).toEqual([20, 80, 180, 255, 80, 160, 35, 255, 10, 30, 250, 255]);

@@ -11,7 +11,7 @@ test('async executor performs canonical binary I/O without shared memory and pre
   let retired = 0;
   const starts: PythonExecutorStart[] = [];
   const phases: string[] = [];
-  const shell = new Shell({ fs }).use(pythonCommands({
+  const shell = new Shell({ fs: fs.fuse! }).use(pythonCommands({
     createExecutor() { return {
       async run(start) {
         starts.push(start);
@@ -54,7 +54,7 @@ test('Shell cancellation lets the asynchronous executor release descriptors befo
   const started = new Promise<void>(resolve => { entered = resolve; });
   const retired = new Promise<void>(resolve => { finished = resolve; });
   let released = false;
-  const shell = new Shell({fs:filesystem}).use(pythonCommands({createExecutor: () => ({
+  const shell = new Shell({fs: filesystem.fuse!}).use(pythonCommands({createExecutor: () => ({
     async run(start) {
       try {
         const handle = await start.dispatch({op:'open',args:['/input',{access:'read'}]});
@@ -79,7 +79,7 @@ test('async executor failures expose safe diagnostics and retire only their invo
   let attempts = 0;
   const causes: unknown[] = [];
   const secret = new Error('https://user:password@example.test/?token=secret');
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(pythonCommands({ maxConcurrentWorkers: 1,
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(pythonCommands({ maxConcurrentWorkers: 1,
     createExecutor: () => ({
       async run(start) { start.onReady(); if (attempts++ === 0) throw secret; return 0; },
       async terminate() { retired++; },
@@ -98,7 +98,7 @@ test('async executor failures expose safe diagnostics and retire only their invo
 
 test('async executor cannot swallow a host readiness observer failure and report success', async () => {
   let retired = 0;
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(pythonCommands({
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(pythonCommands({
     createExecutor: () => ({
       async run(start) { try { start.onReady(); } catch {} return 0; },
       async terminate() { retired++; },
@@ -114,7 +114,7 @@ test('async executor cannot swallow a host readiness observer failure and report
 test('async package transport failures keep the safe package diagnostic without leaking host errors', async () => {
   const failure = new Error('private package TLS credentials');
   const diagnostics: string[] = [];
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(pythonCommands({
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(pythonCommands({
     createExecutor: () => ({
       async run(start) {
         start.onReady();

@@ -1,7 +1,8 @@
 
 import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
-import { toByteSource, type ByteSource, type FileSystem } from "../../../../src/contracts/index.js";
+import { toByteSource, type ByteSource } from "../../../../src/contracts/index.js";
+import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
 import { createDiffPatchCommands } from "../../../../src/commands/diff-patch/index.js";
 import { MemoryFileSystem } from "../../../../src/fs/memory/index.js";
 import type { ParserCase } from "./fixtures.js";

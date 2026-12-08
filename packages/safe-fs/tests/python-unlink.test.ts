@@ -10,7 +10,7 @@ import { PythonFileSystem } from "../src/python/index.js";
 it("Python unlink cannot remove a raced replacement directory", async () => {
   const fs = new MemoryFileSystem();
   await fs.mkdir("/directory");
-  const service = new PythonFileSystem(fs, { cwd: "/" });
+  const service = new PythonFileSystem( fs.fuse!, { cwd: "/" });
   await expect(service.dispatch({ op: "rm", args: ["/directory"] })).rejects.toMatchObject({ code: "EISDIR" });
   expect(await fs.stat("/directory")).toMatchObject({ type: "directory" });
   expect(typeof fs.unlink).toBe("function");
@@ -67,7 +67,7 @@ it("default device view forwards canonical unlink and protects reserved devices"
   await fs.writeFile("/file", new Uint8Array([1]));
   await fs.symlink("/dev/null", "/alias");
   const devices = new DeviceFileSystem(fs);
-  const service = new PythonFileSystem(devices, { cwd: "/" });
+  const service = new PythonFileSystem( devices.fuse!, { cwd: "/" });
   await service.dispatch({ op: "rm", args: ["/file"] });
   await service.dispatch({ op: "rm", args: ["/alias"] });
   await expect(fs.stat("/file")).rejects.toMatchObject({ code: "ENOENT" });

@@ -7,7 +7,7 @@ it("keeps point-operation order and split gamma on backed PNG files",async()=>{
   const data=Uint8Array.from({length:73*35*4},(_,i)=>(i*23)%256);
   const input=await sharp(data,{raw:{width:73,height:35,channels:4}}).png().toBuffer();
   await fs.writeFile("/in.png",input);
-  const guarded=new Proxy(fs,{get(target,key){
+  const guarded=new Proxy(fs.fuse!,{get(target,key){
     if(key==="readFile" || key==="writeFile") return ()=>{throw new Error("whole-file I/O forbidden");};
     const value=Reflect.get(target,key,target);return typeof value==="function"?value.bind(target):value;
   }});

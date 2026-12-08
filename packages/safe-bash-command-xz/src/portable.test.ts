@@ -14,7 +14,7 @@ test("XZ round-trips every byte without a Node Buffer global", async () => {
       const output: Uint8Array[] = [];
       let stderr = "";
       const context: CommandContext = {
-        command: "xz", args, cwd: "/", env: {}, fs: createMemoryFileSystem(),
+        command: "xz", args, cwd: "/", env: {}, fs: createMemoryFileSystem().fuse!,
         signal: new AbortController().signal,
         stdin: (async function* () { yield input; })(),
         stdout: { async write(bytes) { output.push(bytes.slice()); } },

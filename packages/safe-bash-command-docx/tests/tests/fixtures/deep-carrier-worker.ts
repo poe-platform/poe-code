@@ -43,7 +43,7 @@ if (route) {
     await replaceDocumentText(input, { find: "Isolated", with: "Replaced", all: true, output: "-", dryRun: action === "dry" }, { ...context(), encoding: { order: "input", compression: "store" }, stdout: sink });
   } else {
     const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/destination", new TextEncoder().encode("Retain destination"));
-    const shell = new Shell({ fs }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits, documentLimits: { xmlDepth: depth + 8, retainedBytes: 4294967296, work: 4294967296 } }) }));
+    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits, documentLimits: { xmlDepth: depth + 8, retainedBytes: 4294967296, work: 4294967296 } }) }));
     try {
       const command = route === "cli-replace" ? 'docx text replace /input --find Isolated --with Replaced --all' : `docx batch /input --ops-json '${JSON.stringify({ version: 1, operations })}'`;
       const flags = action === "read" ? "--json" : action === "dry" ? "--dry-run --json" : "--output -";

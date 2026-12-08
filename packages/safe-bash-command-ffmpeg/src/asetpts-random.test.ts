@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -10,19 +11,16 @@ async function run(filter: string, complex: boolean) {
     channels: [Float64Array.from({ length: 17 }, (_, index) => (index + 1) / 32768)] }));
   let stdout = "", stderr = "";
   const chain = `asetnsamples=4:p=0,${filter}`;
-  const result = await createFfmpegCommand().execute({
+  const result = await executeWithVolume(createFfmpegCommand(), {
     args: ["-v", "error", "-i", "/in.wav",
       ...(complex ? ["-filter_complex", `[0:a]${chain}[a]`, "-map", "[a]"] : ["-af", chain]),
       "-f", "framecrc", "pipe:1"],
     cwd: "/", env: {}, signal: new AbortController().signal,
-    fs: {
-      async readFile(path: string) { return volume.readFileSync(path); },
-      async stat(path: string) { return volume.statSync(path); }
-    },
+
     stdin: (async function* () {})(),
     stdout: { async write(bytes: Uint8Array) { stdout += new TextDecoder().decode(bytes); } },
     stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-  } as never);
+  } as never, volume);
   return { result, stderr, rows: stdout.split("\n").filter(line => line && !line.startsWith("#"))
     .map(line => line.split(",").map(field => field.trim())) };
 }

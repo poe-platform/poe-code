@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createMemoryFileSystem, FsError, withFileSystemQuota } from "@poe-code/safe-fs";
-import type { FileSystem, InvocationCleanup } from "../../../src/contracts/index.js";
+import type { InvocationCleanup } from "../../../src/contracts/index.js";
+import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
 import { commandRuntimeIdentity } from "../../../src/contracts/command.js";
 import { installCommands } from "../../../src/commands/install/index.js";
 import { Shell, ShellLimitError } from "../../../src/shell/index.js";

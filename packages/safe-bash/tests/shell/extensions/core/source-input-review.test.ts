@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import type { FileSystem } from "../../../../src/contracts/filesystem.js";
+import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
 import { shellValueBytes } from "../../../../src/contracts/value.js";
 import { basicCommands } from "../../../../src/commands/basic.js";
 import { createMemoryFileSystem } from "../../../../src/fs/memory/index.js";
@@ -22,7 +22,7 @@ function intercept<Target extends object>(subject: Target, overrides: Partial<Ta
 }
 
 function setup(execute: (command: ShellExtensionContext) => Promise<number>, fs: FileSystem = createMemoryFileSystem()) {
-  const shell = new Shell({ fs, extensions: [{ name: "source-construction-review", create: () => ({ builtins: [{ name: "probe", execute }] }) }] });
+  const shell = new Shell({ fs: fs.fuse!, extensions: [{ name: "source-construction-review", create: () => ({ builtins: [{ name: "probe", execute }] }) }] });
   for (const command of basicCommands()) shell.register(command);
   return shell;
 }

@@ -12,7 +12,7 @@ function setup(transform?: (context: ShellExtensionContext) => ShellExtensionCon
   const fs = createMemoryFileSystem();
   const definition = readExtension();
   const failures: unknown[] = [];
-  const shell = new Shell({ fs, onInternalError: reason => { failures.push(reason); }, extensions: [{ ...definition, create() {
+  const shell = new Shell({ fs: fs.fuse!, onInternalError: reason => { failures.push(reason); }, extensions: [{ ...definition, create() {
     const instance = definition.create();
     return { ...instance, builtins: instance.builtins.map(builtin => ({ ...builtin, name: "read_probe", execute: (context: ShellExtensionContext) => builtin.execute(transform?.(context) ?? context) })) };
   } }] });
@@ -87,7 +87,7 @@ test("read leaf descriptor alias shares cursor through a VFS script", async cont
 test("read replacement is explicit and disabling it preserves collision rejection", async context => {
   const definition = readExtension();
   assert.equal(definition.create().builtins[0]!.replace, true);
-  const shell = new Shell({ fs: createMemoryFileSystem(), extensions: [{ ...definition, create: () => ({ builtins: definition.create().builtins.map(builtin => ({ ...builtin, replace: false })) }) }] });
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, extensions: [{ ...definition, create: () => ({ builtins: definition.create().builtins.map(builtin => ({ ...builtin, replace: false })) }) }] });
   context.after(() => shell.dispose());
   await assert.rejects(shell.exec("read -a values"), /Extension builtin conflicts with existing builtin: read/u);
 });
@@ -156,7 +156,7 @@ test("lookalike provider errors cannot masquerade as an already diagnosed status
   const events: string[] = [];
   let observed: unknown;
   const builtin = readExtension().create().builtins[0]!;
-  const shell = new Shell({ fs: createMemoryFileSystem(), extensions: [{ name: "read-failure-probe", create: () => ({ builtins: [{ name: "probe", async execute(command) {
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, extensions: [{ name: "read-failure-probe", create: () => ({ builtins: [{ name: "probe", async execute(command) {
     try { await builtin.execute({ ...command, argumentValues: ["-u3", "value"], input: {
       observe() { throw new Error("Unexpected descriptor observation"); },
       validateOpen(descriptor) { assert.equal(descriptor, 3); events.push("validate:3"); },
@@ -190,7 +190,7 @@ test("shared borrow does not guess unknown external stream provenance", async co
 for (const delta of [0, -1]) test(`raw read diagnostic uses the shared exact output budget delta=${delta}`, async context => {
   const expected = Buffer.concat([Buffer.from("shell: line 1: read: "), Buffer.from([255]), Buffer.from(": invalid timeout specification\n")]);
   const writes: Uint8Array[] = [];
-  const shell = new Shell({ fs: createMemoryFileSystem(), extensions: [readExtension()], limits: { maxOutputBytes: expected.length + delta } });
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, extensions: [readExtension()], limits: { maxOutputBytes: expected.length + delta } });
   context.after(() => shell.dispose());
   const execution = shell.exec("read -t $'\\xff' value", { stderr: { async write(bytes) { writes.push(bytes.slice()); } } });
   if (delta === 0) {

@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -15,18 +16,14 @@ for (const channels of [0, 1]) for (const [codec, format] of [["copy", "s16le"],
     const volume = Volume.fromJSON({ "/out": "keep" });
     volume.writeFileSync("/in.wav", input);
     let stderr = "";
-    const result = await createFfmpegCommand().execute({
+    const result = await executeWithVolume(createFfmpegCommand(), {
       args: ["-y", "-v", "error", "-i", pipe ? "pipe:0" : "/in.wav", "-c:a", codec, "-f", format, "/out"],
       cwd: "/", env: {}, signal: new AbortController().signal,
-      fs: {
-        async readFile(path: string) { return volume.readFileSync(path); },
-        async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-        async stat(path: string) { return volume.statSync(path); }
-      },
+
       stdin: (async function* () { if (pipe) yield input; })(),
       stdout: { async write() {} },
       stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-    } as never);
+    } as never, volume);
     if (!channels && codec !== "copy") {
       assert.notEqual(result.exitCode, 0);
       assert.match(stderr, /channel layout/);

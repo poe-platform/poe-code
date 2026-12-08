@@ -49,42 +49,42 @@ it("enumerates fixed-order effects and retains local links and unrelated text", 
   expect(input).toEqual(original);
 });
 it("cleans the owned empty relationship part of a removed embedded leaf", async () => {
-  const input = await fixture("", true, false, "", true, false, true), env = publication(input);
+  const input = await fixture("", true, false, "", true, false, true), env = (await publication(input));
   const data = await sanitizeDocument(input, { remove: ["objects"], output: "/out/result.docx" }, { ...textContext, encoding, filesystem: env.fs });
   expect(data.removedParts).toEqual(["/word/embeddings/item.bin", "/word/embeddings/_rels/item.bin.rels"]);
-  assertPackageLinks(readPackage(new Uint8Array(env.volume.readFileSync("/out/result.docx") as Uint8Array)));
+  assertPackageLinks(readPackage(new Uint8Array(Buffer.from(await env.volume.readFile("/out/result.docx")) as Uint8Array)));
 });
 it("removes only supported metadata and reports invalid retained values", async () => {
-  const input = await fixture("", false, false, "", false, true), env = publication(input);
+  const input = await fixture("", false, false, "", false, true), env = (await publication(input));
   const data = await sanitizeDocument(input, { remove: ["properties"], output: "/out/result.docx" }, { ...textContext, encoding, filesystem: env.fs });
   expect(data.actions[0]!.records).toEqual(["core:author"]); expect(data.gaps).toContain("Cached, invalid, opaque or ambiguously owned properties are retained.");
-  const parts = readPackage(new Uint8Array(env.volume.readFileSync("/out/result.docx") as Uint8Array));
+  const parts = readPackage(new Uint8Array(Buffer.from(await env.volume.readFile("/out/result.docx")) as Uint8Array));
   const xml = new TextDecoder().decode(parts.get("docProps/core.xml")); expect(xml).toContain("invalid-counter"); expect(xml).not.toContain("Survey team");
 });
 it.each(["accept", "reject"] as const)("applies the exact supported revision policy: %s", async revisionPolicy => {
-  const input = await textFixture('<w:p><w:del w:id="1" w:author="Reviewer"><w:r><w:delText>Old</w:delText></w:r></w:del><w:ins w:id="2" w:author="Reviewer"><w:r><w:rPr><w:b/></w:rPr><w:t>New</w:t></w:r></w:ins></w:p>'), env = publication(input);
+  const input = await textFixture('<w:p><w:del w:id="1" w:author="Reviewer"><w:r><w:delText>Old</w:delText></w:r></w:del><w:ins w:id="2" w:author="Reviewer"><w:r><w:rPr><w:b/></w:rPr><w:t>New</w:t></w:r></w:ins></w:p>'), env = (await publication(input));
   const data = await sanitizeDocument(input, { remove: ["revisions"], revisionPolicy, output: "/out/result.docx" }, { ...textContext, encoding, filesystem: env.fs });
   expect(data.actions[0]!.affected).toBe(2); expect(data.actions[0]!.records).toHaveLength(2);
-  const parts = readPackage(new Uint8Array(env.volume.readFileSync("/out/result.docx") as Uint8Array)); assertPackageLinks(parts);
+  const parts = readPackage(new Uint8Array(Buffer.from(await env.volume.readFile("/out/result.docx")) as Uint8Array)); assertPackageLinks(parts);
   const xml = new TextDecoder().decode(parts.get("word/document.xml")); expect(xml).toContain(revisionPolicy === "accept" ? "New" : "Old"); expect(xml).not.toContain(revisionPolicy === "accept" ? "Old" : "New"); expect(xml).not.toContain("w:ins"); expect(xml).not.toContain("w:del"); if (revisionPolicy === "accept") expect(xml).toContain("w:b");
 });
 it("removes the last embedded target and its explicit content type together", async () => {
-  const input = await fixture("", true, false, "", true), env = publication(input);
+  const input = await fixture("", true, false, "", true), env = (await publication(input));
   const data = await sanitizeDocument(input, { remove: ["objects"], output: "/out/result.docx" }, { ...textContext, encoding, filesystem: env.fs });
   expect(data.removedParts).toContain("/word/embeddings/item.bin");
-  const parts = readPackage(new Uint8Array(env.volume.readFileSync("/out/result.docx") as Uint8Array)); assertPackageLinks(parts);
+  const parts = readPackage(new Uint8Array(Buffer.from(await env.volume.readFile("/out/result.docx")) as Uint8Array)); assertPackageLinks(parts);
   expect(new TextDecoder().decode(parts.get("[Content_Types].xml"))).not.toContain("/word/embeddings/item.bin");
 });
 it.each(["field", "permission"])("refuses embedded removal within protected boundaries: %s", async boundary => {
-  const input = await fixture("", true, false, boundary), env = publication(input);
+  const input = await fixture("", true, false, boundary), env = (await publication(input));
   await expect(sanitizeDocument(input, { remove: ["objects"], output: "/out/result.docx" }, { ...textContext, encoding, filesystem: env.fs })).rejects.toMatchObject({ code: "unsupported-edit" });
-  expect(env.volume.readdirSync("/out")).toEqual([]);
+  expect((await env.volume.readdir("/out")).map(entry => entry.name)).toEqual([]);
 });
 it("rolls back mixed actions on opaque revisions and protected controls", async () => {
   for (const extra of [`<w:moveFrom w:id="9">${paragraph("Old")}</w:moveFrom>`, `<w:sdt><w:sdtPr><w:lock w:val="contentLocked"/></w:sdtPr><w:sdtContent>${paragraph("Guarded")}</w:sdtContent></w:sdt>`]) {
-    const input = await fixture(extra), env = publication(input); env.volume.writeFileSync("/out/result.docx", "existing");
+    const input = await fixture(extra), env = (await publication(input)); await env.volume.writeFile("/out/result.docx", new TextEncoder().encode("existing"));
     await expect(sanitizeDocument(input, { remove: ["properties", "revisions"], revisionPolicy: "accept", output: "/out/result.docx", force: true }, { ...textContext, encoding, filesystem: env.fs })).rejects.toBeInstanceOf(Error);
-    expect(env.volume.readFileSync("/input.docx")).toEqual(Buffer.from(input)); expect(env.volume.readFileSync("/out/result.docx", "utf8")).toBe("existing"); expect(env.volume.readdirSync("/out")).toEqual(["result.docx"]);
+    expect(Buffer.from(await env.volume.readFile("/input.docx"))).toEqual(Buffer.from(input)); expect(new TextDecoder().decode(await env.volume.readFile("/out/result.docx"))).toBe("existing"); expect((await env.volume.readdir("/out")).map(entry => entry.name)).toEqual(["result.docx"]);
   }
 });
 it("decides supported revisions with explicit policy and never publishes dry runs", async () => {
@@ -99,36 +99,36 @@ it("validates empty selection and combinations before mutation", async () => {
   await expect(sanitizeDocument(input, { remove: ["links"], revisionPolicy: "accept", dryRun: true }, { ...textContext, encoding })).rejects.toMatchObject({ code: "usage" });
 });
 it("retains embedded targets that still have another incoming binding", async () => {
-  const input = await fixture("", true, true), env = publication(input);
+  const input = await fixture("", true, true), env = (await publication(input));
   const data = await sanitizeDocument(input, { remove: ["objects"], output: "/out/result.docx" }, { ...textContext, encoding, filesystem: env.fs });
   expect(data.removedParts).not.toContain("/word/embeddings/item.bin");
   expect(data.removedRelationships).toEqual([{ owner: "/word/document.xml", id: "payload" }]);
-  const parts = readPackage(new Uint8Array(env.volume.readFileSync("/out/result.docx") as Uint8Array)); assertPackageLinks(parts);
+  const parts = readPackage(new Uint8Array(Buffer.from(await env.volume.readFile("/out/result.docx")) as Uint8Array)); assertPackageLinks(parts);
   expect(parts.get("word/embeddings/item.bin")).toEqual(new Uint8Array([8, 3, 5]));
 });
 it("removes classic comment identities and all owned markers preserving labels", async () => {
   const input = await textFixture(`<w:p><w:commentRangeStart w:id="7"/>${run("Selected")}<w:commentRangeEnd w:id="7"/><w:r><w:commentReference w:id="7"/></w:r></w:p>`, { comments: { kind: "comments", xml: `<w:comments xmlns:w="${w}"><w:comment w:id="7" w:author="Reviewer"><w:p>${run("Check")}</w:p></w:comment></w:comments>` } });
-  const env = publication(input), data = await sanitizeDocument(input, { remove: ["comments"], output: "/out/result.docx" }, { ...textContext, encoding, filesystem: env.fs });
+  const env = (await publication(input)), data = await sanitizeDocument(input, { remove: ["comments"], output: "/out/result.docx" }, { ...textContext, encoding, filesystem: env.fs });
   expect(data.actions[0]).toMatchObject({ category: "comments", affected: 1 });
   expect(data.actions[0]!.records).toEqual(["7"]);
-  const parts = readPackage(new Uint8Array(env.volume.readFileSync("/out/result.docx") as Uint8Array)); assertPackageLinks(parts);
+  const parts = readPackage(new Uint8Array(Buffer.from(await env.volume.readFile("/out/result.docx")) as Uint8Array)); assertPackageLinks(parts);
   expect(new TextDecoder().decode(parts.get("word/document.xml"))).not.toContain("commentRange");
   expect(new TextDecoder().decode(parts.get("word/document.xml"))).not.toContain("commentReference");
   expect(new TextDecoder().decode(parts.get("word/document.xml"))).toContain("Selected");
   expect(new TextDecoder().decode(parts.get("word/comments.xml"))).not.toContain("Check");
 });
 it("rejects asynchronous effect admission before publication", async () => {
-  const input = await fixture(), env = publication(input);
+  const input = await fixture(), env = (await publication(input));
   await expect(sanitizeDocument(input, { remove: ["properties"], output: "/out/result.docx" }, { ...textContext, encoding, filesystem: env.fs, admitSanitization: async () => {} })).rejects.toMatchObject({ code: "usage" });
-  expect(env.volume.readdirSync("/out")).toEqual([]);
+  expect((await env.volume.readdir("/out")).map(entry => entry.name)).toEqual([]);
 });
 it("preserves original and destination on final mixed publication failure", async () => {
-  const input = await fixture("", true), env = publication(input); env.volume.writeFileSync("/out/result.docx", "existing");
-  await expect(sanitizeDocument(input, { remove: ["properties", "links", "objects"], output: "/out/result.docx", force: true }, { ...textContext, encoding, filesystem: { ...env.fs, publishStagedFile: async () => { throw new Error("Original refusal"); } } })).rejects.toMatchObject({ code: "sink-failure" });
-  expect(env.volume.readFileSync("/input.docx")).toEqual(Buffer.from(input)); expect(env.volume.readFileSync("/out/result.docx", "utf8")).toBe("existing"); expect(env.volume.readdirSync("/out")).toEqual(["result.docx"]);
+  const input = await fixture("", true), env = (await publication(input)); await env.volume.writeFile("/out/result.docx", new TextEncoder().encode("existing"));
+  await expect(sanitizeDocument(input, { remove: ["properties", "links", "objects"], output: "/out/result.docx", force: true }, { ...textContext, encoding, filesystem: { ...env.fs, publish: async () => { throw new Error("Original refusal"); } } })).rejects.toMatchObject({ code: "sink-failure" });
+  expect(Buffer.from(await env.volume.readFile("/input.docx"))).toEqual(Buffer.from(input)); expect(new TextDecoder().decode(await env.volume.readFile("/out/result.docx"))).toBe("existing"); expect((await env.volume.readdir("/out")).map(entry => entry.name)).toEqual(["result.docx"]);
 });
 it("refuses compound object carriers after earlier staged actions without publication", async () => {
-  const input = await fixture(`<w:p><w:r><w:object><w:t>Opaque payload</w:t></w:object></w:r></w:p>`, true), env = publication(input);
+  const input = await fixture(`<w:p><w:r><w:object><w:t>Opaque payload</w:t></w:object></w:r></w:p>`, true), env = (await publication(input));
   await expect(sanitizeDocument(input, { remove: ["properties", "links", "objects"], output: "/out/result.docx" }, { ...textContext, encoding, filesystem: env.fs })).rejects.toMatchObject({ code: "unsupported-edit" });
-  expect(env.volume.readFileSync("/input.docx")).toEqual(Buffer.from(input)); expect(env.volume.readdirSync("/out")).toEqual([]);
+  expect(Buffer.from(await env.volume.readFile("/input.docx"))).toEqual(Buffer.from(input)); expect((await env.volume.readdir("/out")).map(entry => entry.name)).toEqual([]);
 });

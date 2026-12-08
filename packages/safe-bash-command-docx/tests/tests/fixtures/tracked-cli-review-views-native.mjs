@@ -25,7 +25,7 @@ export async function run(request) {
       await fs.writeFile("/input", input);
       const retained = new TextEncoder().encode("Retained forced destination");
       await fs.writeFile("/destination", retained);
-      const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits, documentLimits }) }));
+      const shell = new Shell({ fs: fs.fuse }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits, documentLimits }) }));
       try {
         const result = await shell.exec("docx revisions " + request.phase.slice(9) + " /input --all --output /destination --force --json");
         const data = JSON.parse(result.stdout);
@@ -40,7 +40,7 @@ export async function run(request) {
       const fs = new MemoryFileSystem();
       await fs.writeFile("/input", input);
       const saved = input.slice();
-      const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits, documentLimits }) }));
+      const shell = new Shell({ fs: fs.fuse }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits, documentLimits }) }));
       try {
         const view = request.phase === "baseline" ? "final" : request.phase;
         const result = await shell.exec("docx text get /input --view " + view + " --json");
@@ -55,7 +55,7 @@ export async function run(request) {
     else {
       const fs = new MemoryFileSystem();
       await fs.writeFile("/input", input);
-      const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits, documentLimits }) }));
+      const shell = new Shell({ fs: fs.fuse }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits, documentLimits }) }));
       try {
         const command = request.route === "cli"
           ? "docx text replace /input --find Coast --with Shore --all --bold false --italic true --track-changes --author '' --timestamp 2026-01-02T03:04:06Z --output /output --json"

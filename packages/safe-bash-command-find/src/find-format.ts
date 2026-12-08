@@ -1,4 +1,4 @@
-import { type CommandContext,type FileStat } from "safe-bash-contracts";
+import { type CommandContext,type FuseStat } from "safe-bash-contracts";
 import { shellValueBytes,type ShellValue } from "safe-bash-contracts/value";
 import { yieldTurn } from "safe-bash-contracts/yield";
 import { encodeBytes } from "safe-bash-io-engine/byte-encoding";
@@ -9,7 +9,7 @@ export interface FindFormatEntry {
   readonly root: string;
   readonly relative: string;
   readonly depth: number;
-  readonly stat: FileStat;
+  readonly stat: FuseStat;
 }
 
 type Part = { readonly start: number; readonly end: number } | { readonly directive: string } | { readonly byte: number };
@@ -67,7 +67,7 @@ async function field(entry: FindFormatEntry, code: string, budget: FindFormatBud
   if (code === "H") return entry.root;
   if (code === "s") return String(entry.stat.size);
   if (code === "d") return String(entry.depth);
-  if (code === "y") return ({ file: "f", directory: "d", symlink: "l", character: "c" })[entry.stat.type];
+  if (code === "y") return ({ file: "f", directory: "d", symlink: "l", character: "c", fifo: "p", socket: "s" })[entry.stat.type];
   let end = entry.display.length;
   while (end > 1 && entry.display[end - 1] === "/") { { const s = budget.step(); if (s) await s; } end--; }
   let slash = end - 1;

@@ -1,4 +1,5 @@
-import { CommandRegistry, toByteSource, type ByteSink, type ByteSource, type FileSystem } from "../../../../src/contracts/index.js";
+import { CommandRegistry, toByteSource, type ByteSink, type ByteSource, type FuseFileSystem } from "../../../../src/contracts/index.js";
+import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
 import { createChecksumCommands } from "../../../../src/commands/bytes/checksums/index.js";
 import { MemoryFileSystem } from "../../../../src/fs/memory/index.js";
 
@@ -27,7 +28,7 @@ export async function run(name: string, args: readonly string[] = [], settings: 
   const stderr: Uint8Array[] = [];
   const input = settings.stdin ?? "";
   const result = await registry.get(name)!.execute({
-    command: name, args, cwd: "/work", env: {}, fs: settings.fs ?? await fixture(),
+    command: name, args, cwd: "/work", env: {}, fs: (settings.fs ?? await fixture()).fuse!,
     signal: settings.signal ?? new AbortController().signal,
     stdin: typeof input === "string" || input instanceof Uint8Array ? toByteSource(input) : input,
     stdout: settings.stdout ?? { async write(chunk) { stdout.push(chunk.slice()); } },
@@ -42,12 +43,11 @@ export function chunks(bytes: Uint8Array, size: number): ByteSource {
   })();
 }
 
-export function overrideFs(fs: FileSystem, overrides: Partial<FileSystem>): FileSystem {
-  return new Proxy(fs, {
-    get(target, key) {
-      if (Object.hasOwn(overrides, key)) return Reflect.get(overrides, key);
-      const value: unknown = Reflect.get(target, key);
-      return typeof value === "function" ? value.bind(target) : value;
-    },
-  });
+export function overrideFs(fs: FileSystem, overrides: Partial<FuseFileSystem>): FileSystem {
+  const core = { ...fs.fuse!, ...overrides };
+  return new Proxy(fs, { get(target, key) {
+    if (key === "fuse") return core;
+    const value: unknown = Reflect.get(target, key);
+    return typeof value === "function" ? value.bind(target) : value;
+  } });
 }

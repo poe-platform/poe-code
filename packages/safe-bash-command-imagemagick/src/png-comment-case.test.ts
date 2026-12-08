@@ -35,10 +35,10 @@ for (const mode of ["sync", "async", "retained", "command"]) {
       const files = new Map<string, Uint8Array>([["/in.png", new Uint8Array(bytes)]]);
       const run = async (args: string[]) => {
         if (mode === "sync") return runMagickCliSync(args, files);
-        if (mode !== "command") return runMagickCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+        if (mode !== "command") return runMagickCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
         let stdout = "", stderr = "";
         const result = await createMagickCommand().execute({
-          command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+          command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
           stdin: (async function* () {})(), signal: new AbortController().signal,
           stdout: { write: async value => { stdout += new TextDecoder().decode(value); } }, stderr: { write: async value => { stderr += new TextDecoder().decode(value); } }
         });

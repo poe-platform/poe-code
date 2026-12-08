@@ -20,7 +20,7 @@ it.each(["buffered", "retained", "sync"])("estimates deskew from full 16-bit sou
         const files = new Map([["input.png", input]]), filesystem = new MemoryFileSystem();
         await filesystem.writeFile("/input.png", input);
         const args = ["input.png", "-deskew", threshold, "-format", "%w|%h|%X|%Y|%[deskew:angle]", "info:"];
-        const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+        const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result.exitCode, result.stderr).toBe(0);
         expect(result.stdout.trim()).toBe(threshold === "0" ? "98|50|-1|-1|-0" : "101|56|-1|-7|-3.5763343749973515");
         const reference = spawnSync("magick", ["-", ...args.slice(1)], { input });
@@ -35,5 +35,5 @@ it.each([513, 1031])("reads wide HDRI deskew inputs in bounded spans (%i pixels)
     const args = ["-size", `${width}x3`, "gradient:white-black", "-deskew", "40%", "-format", "%w|%h|%[deskew:angle]", "info:"];
     const expected = await runConvertCli(args, new Map());
     expect(expected.exitCode).toBe(0);
-    expect(await runConvertCli(args, { filesystem: new MemoryFileSystem(), cwd: "/" })).toEqual(expected);
+    expect(await runConvertCli(args, { filesystem: (new MemoryFileSystem()).fuse!, cwd: "/" })).toEqual(expected);
 });

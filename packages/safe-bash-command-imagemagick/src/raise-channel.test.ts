@@ -19,7 +19,7 @@ it(`honors ${selection} channels for ${option}, ${depth}-bit, ${mode}`, async ()
     // The trailing reset must not change the mask captured by retained execution.
     const args = ["/input.png", ...channelArgs, option, "2", "+channel", "/out.png"];
     const result = mode === "sync" ? runMagickCliSync(args, files)
-        : await runMagickCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+        : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
     expect(result.exitCode, result.stderr).toBe(0);
     const output = decodeImage(mode === "retained" ? await filesystem.readFile("/out.png") : files.get("/out.png")!);
     const pixels = depth === 16 ? output.data16! : output.data;

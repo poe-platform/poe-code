@@ -87,7 +87,7 @@ for (const streamed of [false, true])
       const result = await command.execute({
         command: "llm",
         args,
-        fs,
+        fs: fs.fuse!,
         cwd: "/",
         env: {},
         signal: new AbortController().signal,
@@ -132,7 +132,7 @@ test("template fragments precede CLI fragments and use universal newlines", asyn
   const result = await command.execute({
     command: "llm",
     args: ["-t", "/template.yaml", "--fragment=/second"],
-    fs,
+    fs: fs.fuse!,
     cwd: "/",
     env: {},
     signal: new AbortController().signal,
@@ -170,7 +170,7 @@ test("saving fragment paths does not acquire files and reloads their current con
     const result = await command.execute({
       command: "llm",
       args,
-      fs,
+      fs: fs.fuse!,
       cwd: "/",
       env: { LLM_USER_PATH: "/settings" },
       signal: new AbortController().signal,

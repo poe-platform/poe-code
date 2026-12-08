@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { FsError, type FileSystem } from "../../../src/contracts/index.js";
+import { FsError } from "../../../src/contracts/index.js";
+import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
 import { MockS3Client, S3FileSystem, type S3ObjectInput, type S3RequestOptions, type S3Transport } from "../../../src/fs/s3/index.js";
 import { WebDavFileSystem } from "../../../src/fs/webdav/index.js";
 import { MockDav } from "../../fs/webdav/mock.js";

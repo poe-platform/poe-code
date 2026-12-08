@@ -8,7 +8,7 @@ for (const middleware of [false, true]) {
     test(`function stack logging: middleware=${middleware}, budget=${maxExpansionBytes}`, async t => {
       const fs = createMemoryFileSystem();
       await fs.mkdir("/work");
-      const shell = new Shell({ fs, cwd: "/work", limits: maxExpansionBytes === undefined ? {} : { maxExpansionBytes } }).use(agentCommands());
+      const shell = new Shell({ fs: fs.fuse!, cwd: "/work", limits: maxExpansionBytes === undefined ? {} : { maxExpansionBytes } }).use(agentCommands());
       t.after(() => shell.dispose());
       if (middleware) shell.use((_context, next) => next());
       const result = await shell.exec('log() { echo "${FUNCNAME[1]}:${BASH_LINENO[0]}: $*"; }; f() { echo "${FUNCNAME[@]} | ${#FUNCNAME[@]} | ${BASH_LINENO[@]}"; log inner; }; f; log top');
@@ -18,7 +18,7 @@ for (const middleware of [false, true]) {
     });
 
     test(`function call-site lines and restoration: middleware=${middleware}, budget=${maxExpansionBytes}`, async t => {
-      const shell = new Shell({ fs: createMemoryFileSystem(), limits: maxExpansionBytes === undefined ? {} : { maxExpansionBytes } }).use(agentCommands());
+      const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, limits: maxExpansionBytes === undefined ? {} : { maxExpansionBytes } }).use(agentCommands());
       t.after(() => shell.dispose());
       if (middleware) shell.use((_context, next) => next());
       const result = await shell.exec([
@@ -62,7 +62,7 @@ for (const middleware of [false, true]) {
         const native = spawnSync(process.env.SAFE_BASH_TEST_BASH ?? "/bin/bash", ["--noprofile", "--norc", "-c", 'exec "$BASH" /dev/stdin <<< "$1"', "bash", source], { encoding: "utf8", env: { LC_ALL: "C" }, timeout: 2000 });
         assert.ifError(native.error);
         assert.equal(native.status, 0, native.stderr);
-        const shell = new Shell({ fs: createMemoryFileSystem(), limits: maxExpansionBytes === undefined ? {} : { maxExpansionBytes } }).use(agentCommands());
+        const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, limits: maxExpansionBytes === undefined ? {} : { maxExpansionBytes } }).use(agentCommands());
         t.after(() => shell.dispose());
         if (middleware) shell.use((_context, next) => next());
         const result = await shell.exec(source);

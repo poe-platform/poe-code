@@ -9,7 +9,7 @@ for (const mode of ["sync", "buffered", "retained"] as const) for (const version
     const files = new Map<string, Uint8Array>([["/in.png", input]]), filesystem = new MemoryFileSystem();
     await filesystem.writeFile("/in.png", input);
     const args = ["/in.png", "-compress", "RLE", "-write", `${version}:/rle.bmp`, "-compress", "None", "-write", `${version}:/none.bmp`, "-compress", "RLE", "+compress", `${version}:/reset.bmp`];
-    const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+    const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
     expect(result).toMatchObject({ exitCode: 0, stderr: "" });
     for (const name of ["rle", "none", "reset"]) {
       const bytes = mode === "retained" ? await filesystem.readFile(`/${name}.bmp`) : files.get(`/${name}.bmp`)!;
@@ -30,7 +30,7 @@ for (const pattern of ["runs", "alternating"] as const) it(`encodes multiple row
   if (pattern === "alternating") args.splice(1, 2, "-duplicate", "999", "+append", "-duplicate", "1", "-append");
   const files = new Map<string, Uint8Array>([["/in.png", input]]);
   expect(runConvertCliSync(args, files)).toMatchObject({ exitCode: 0, stderr: "" });
-  expect(await runConvertCli(args, { filesystem, cwd: "/" })).toMatchObject({ exitCode: 0, stderr: "" });
+  expect(await runConvertCli(args, { filesystem:filesystem.fuse!, cwd: "/" })).toMatchObject({ exitCode: 0, stderr: "" });
   const bytes = await filesystem.readFile("/out.bmp");
   expect(bytes).toEqual(files.get("/out.bmp"));
   const decoded = decodeImage(bytes);

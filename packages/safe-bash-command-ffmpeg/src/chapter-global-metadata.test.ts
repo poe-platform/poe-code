@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -32,16 +33,13 @@ for (const sync of [false, true]) {
         stdout = volume.readFileSync("/out.ffmeta", "utf8") as string;
       } else {
         let stderr = "";
-        const result = await createFfmpegCommand().execute({
+        const result = await executeWithVolume(createFfmpegCommand(), {
           args, cwd: "/", env: {}, signal: new AbortController().signal,
-          fs: {
-            async readFile(path: string) { return volume.readFileSync(path); },
-            async stat(path: string) { return volume.statSync(path); }
-          },
+
           stdin: (async function* () {})(),
           stdout: { async write(bytes: Uint8Array) { stdout += new TextDecoder().decode(bytes); } },
           stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-        } as never);
+        } as never, volume);
         assert.equal(result.exitCode, 0, stderr);
       }
       const [actual, expected] = [stdout, ";FFMETADATA1\n" + global + chapters].map(output =>
@@ -59,16 +57,12 @@ for (const source of ["0:c:2", "0:c:-1", "0:c", "0:c:", "0:c:nope", "0:c:0:extra
       path => volume.readFileSync(path) as Buffer,
       (path, bytes) => { volume.writeFileSync(path, bytes); return true; }), undefined);
     let stderr = "";
-    const result = await createFfmpegCommand().execute({
+    const result = await executeWithVolume(createFfmpegCommand(), {
       args, cwd: "/", env: {}, signal: new AbortController().signal,
-      fs: {
-        async readFile(path: string) { return volume.readFileSync(path); },
-        async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-        async stat(path: string) { return volume.statSync(path); }
-      },
+
       stdin: (async function* () {})(), stdout: { async write() {} },
       stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-    } as never);
+    } as never, volume);
     assert.notEqual(result.exitCode, 0);
     assert.match(stderr, /Invalid (chapter|metadata input) index/);
     assert.equal(volume.readFileSync("/out.ffmeta", "utf8"), "existing");

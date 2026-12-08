@@ -11,8 +11,8 @@ import {upgradeRetainedCitations} from "./retained-citations.js";
 import type {Block} from "./ast-types.js";
 
 async function compare(blocks: Block[]) {
-  const fs = new MemoryFileSystem(), context = new ExecutionContext("convert", {}), stores: PagedStorage[] = [];
-  const store = () => {const value = new PagedStorage({fs, cwd: "/", env: {}, signal: new AbortController().signal}, 1); stores.push(value); return value;};
+  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, context = new ExecutionContext("convert", {}), stores: PagedStorage[] = [];
+  const store = () => {const value = new PagedStorage({fs: nativeFs, cwd: "/", env: {}, signal: new AbortController().signal}, 1); stores.push(value); return value;};
   try {
     const ast = new RetainedRtfAst(store(), units => context.cooperate(units));
     const load = async (value: unknown): Promise<RtfValue> => {
@@ -62,9 +62,9 @@ it("matches mixed citation punctuation", async () => {
 });
 
 it.each(["cancel", "storage"])("closes scratch after %s during citation upgrade", async mode => {
-  const fs = new MemoryFileSystem(), controller = new AbortController(); let upgrading = false;
+  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, controller = new AbortController(); let upgrading = false;
   const context = new ExecutionContext("convert", {signal: controller.signal, async yield() {if (upgrading && mode === "cancel") controller.abort();}});
-  const owner = {fs, cwd: "/", env: {}, signal: controller.signal}, nodes = new PagedStorage(owner, 1), sourceStore = new PagedStorage(owner, 1);
+  const owner = {fs: nativeFs, cwd: "/", env: {}, signal: controller.signal}, nodes = new PagedStorage(owner, 1), sourceStore = new PagedStorage(owner, 1);
   try {
     const ast = new RetainedRtfAst(nodes, units => context.cooperate(units));
     const root = await ast.value([await ast.tag("Para", await ast.value([await ast.tag("Str", await ast.value("[@" + "a".repeat(65536) + "]"))]))]);

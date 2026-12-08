@@ -11,7 +11,7 @@ async function run(command: CommandDefinition, args: string[], input = "") {
   await fs.writeFile("/file", new TextEncoder().encode("old\n"));
   const result = await command.execute({
     command: command.name, args: values.args, argumentValues: values, cwd: "/", env: {},
-    fs, stdin: toByteSource(input),
+    fs: fs.fuse!, stdin: toByteSource(input),
     stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
     signal: new AbortController().signal,

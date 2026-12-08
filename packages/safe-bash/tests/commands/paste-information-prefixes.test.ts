@@ -13,7 +13,7 @@ for (const [options, full] of [
   ["--del --help --vers", "--version"],
 ] as const) {
   test(`paste information prefixes across shell execution paths: ${options}`, async () => {
-    const shell = new Shell({ fs: new MemoryFileSystem() }).use(pasteCommands()).use({
+    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(pasteCommands()).use({
       name: "standard",
       setup(host) { for (const command of createStandardCommands()) host.commands.register(command); },
     });

@@ -17,7 +17,7 @@ it.each([
     const input = await (color === "#808080" ? image.grayscale() : image).png().toBuffer();
     const files = new Map([["input.png", input]]), fs = new MemoryFileSystem();
     await fs.writeFile("/input.png", input);
-    expect((await runConvertCli(["input.png", "-sepia-tone", threshold, "out.png"], retained ? { filesystem: fs, cwd: "/" } : files)).exitCode).toBe(0);
+    expect((await runConvertCli(["input.png", "-sepia-tone", threshold, "out.png"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files)).exitCode).toBe(0);
     expect(Array.from(decodeImage(retained ? await fs.readFile("/out.png") : files.get("out.png")!).data)).toEqual([...expected, 255]);
 });
 
@@ -35,7 +35,7 @@ it.each([
     const input = await sharp(pixels, { raw: { width, height: 1, channels: 4 } }).png().toBuffer();
     const files = new Map([["input.png", input]]), fs = new MemoryFileSystem();
     await fs.writeFile("/input.png", input);
-    expect((await runConvertCli(["input.png", "-sepia-tone", threshold, "out.png"], retained ? { filesystem: fs, cwd: "/" } : files)).exitCode).toBe(0);
+    expect((await runConvertCli(["input.png", "-sepia-tone", threshold, "out.png"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files)).exitCode).toBe(0);
     const output = decodeImage(retained ? await fs.readFile("/out.png") : files.get("out.png")!).data;
     expect(output.length).toBe(pixels.length);
     expect(Math.max(...output.map((value, index) => Math.abs(value - expected[index % expected.length]!)))).toBeLessThanOrEqual(1);
@@ -56,7 +56,7 @@ it.each([
     const input = await sharp(pixels, { raw: { width: 6, height: 6, channels: 4 } }).png().toBuffer();
     const files = new Map([["input.png", input]]), fs = new MemoryFileSystem();
     await fs.writeFile("/input.png", input);
-    expect((await runConvertCli(["input.png", "-sepia-tone", percentage ? threshold : String(parseFloat(threshold) * 65536 / 100), "out.png"], retained ? { filesystem: fs, cwd: "/" } : files)).exitCode).toBe(0);
+    expect((await runConvertCli(["input.png", "-sepia-tone", percentage ? threshold : String(parseFloat(threshold) * 65536 / 100), "out.png"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files)).exitCode).toBe(0);
     expect(Array.from(decodeImage(retained ? await fs.readFile("/out.png") : files.get("out.png")!).data)).toEqual(expected);
 });
 
@@ -78,7 +78,7 @@ it.each([
     const input = await sharp(pixels, { raw: { width, height: 1, channels: 4 } }).png().toBuffer();
     const files = new Map([["input.png", input]]), fs = new MemoryFileSystem();
     await fs.writeFile("/input.png", input);
-    const result = await runConvertCli(["input.png", "-channel", channel, "-sepia-tone", "80%", "+channel", "out.png"], retained ? { filesystem: fs, cwd: "/" } : files);
+    const result = await runConvertCli(["input.png", "-channel", channel, "-sepia-tone", "80%", "+channel", "out.png"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files);
     expect(result.exitCode).toBe(0);
     const output = decodeImage(retained ? await fs.readFile("/out.png") : files.get("out.png")!).data;
     expect(output.length).toBe(pixels.length);

@@ -16,7 +16,7 @@ async function run(input: string, extra: string[] = [], limits = {}) {
   let output = "", diagnostic = "";
   const args = ["-v", "error", "-show_entries", "stream=codec_name,channels,sample_rate,duration", "-of", "json", ...extra, input];
   const result = await createFfprobeCommand({ limits }).execute({
-    command: "ffprobe", ...createCommandArguments(args), cwd: "/clips", env: {}, fs,
+    command: "ffprobe", ...createCommandArguments(args), cwd: "/clips", env: {}, fs:fs.fuse!,
     signal: new AbortController().signal,
     stdin: { async *[Symbol.asyncIterator]() {} },
     stdout: { async write(chunk) { output += new TextDecoder().decode(chunk); } },

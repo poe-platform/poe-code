@@ -15,7 +15,7 @@ for (const format of ["txt", "html", "pdf"]) it(`preserves real Pandoc DOCX bull
   const fs = new MemoryFileSystem();
   await fs.writeFile("/input.docx", bytes);
   const fileResult = await runSofficeFileCli(["--convert-to", format, "--outdir", "/out", "/input.docx"], {
-    filesystem: fs, stdout: { async write() {} }, stderr: { async write() {} }
+    filesystem:fs.fuse!, stdout: { async write() {} }, stderr: { async write() {} }
   });
   assert.equal(fileResult.exitCode, 0);
   const output = files.get(`/out/input.${format}`)!;

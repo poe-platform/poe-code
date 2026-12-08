@@ -1,7 +1,7 @@
 import { packUriBatchActions } from "safe-bash-docx-engine/pack-uri-batch-operations";
 import { inspectDocument } from "safe-bash-docx-engine/inspection";
 import type { ArchiveLimits } from "safe-bash-docx-engine/archive";
-import type { FileSystem } from "@poe-code/safe-fs/core";
+import type { FuseFileSystem } from "@poe-code/safe-fs/core";
 import { documentBatchOperations } from "safe-bash-docx-engine/batch-operations";
 import { documentBatchResultSchema } from "safe-bash-docx-engine/batch-result-schema";
 import { packageViewBatchActions } from "safe-bash-docx-engine/package-view-batch-operations";
@@ -338,13 +338,13 @@ export function getDocxDiscovery(invocation: DocxInvocation, budget = new Docume
 }
 
 /** Inspects admitted bytes without creating model definitions or acquiring ambient authority. */
-export async function inspectDocxCapabilities(bytes: Uint8Array, context: { readonly limits: ArchiveLimits; readonly signal: AbortSignal; readonly budget?: DocumentBudget }, host: Partial<FileSystem> = {}): Promise<DocxDiscovery> {
+export async function inspectDocxCapabilities(bytes: Uint8Array, context: { readonly limits: ArchiveLimits; readonly signal: AbortSignal; readonly budget?: DocumentBudget }, host: Partial<FuseFileSystem> = {}): Promise<DocxDiscovery> {
   const budget = context.budget ?? new DocumentBudget({}, context.signal);
   const base = getDocxDiscovery({ operation: "capabilities", inputs: [], options: {} }, budget)!.data as DocxCapabilitiesData;
   const inspected = await inspectDocument(bytes, { ...context, budget });
   const detections = new Map(inspected.features.map(feature => [feature.id, feature.detected]));
   const data: DocxCapabilitiesData = { ...base,
-    host: { read: host.capabilities?.read !== false && typeof host.readFile === "function", atomicReplace: host.capabilities?.atomicFileStaging === true && typeof host.createStagedFile === "function" && typeof host.publishStagedFile === "function" && typeof host.removeStagedFile === "function", transactions: false, binaryStdout: true },
+    host: { read: typeof host.read === "function", atomicReplace: typeof host.publish === "function", transactions: false, binaryStdout: true },
     features: base.features.map(feature => ({ ...feature, detected: feature.id === "F01" || feature.id === "F02" || feature.id === "F03" || feature.id === "F04" ? true : detections.get(feature.id) ?? null })),
     input: { signed: inspected.signed, protected: inspected.protected, unsupportedNamespaces: inspected.unsupportedNamespaces,
       unsupportedOperations: Object.entries(docxOperationSchemas).filter(([id, declaration]) => operationSupport(id, declaration) === "reject" || declaration.mutates && (inspected.signed && id !== "signatures.remove" || inspected.protected)).map(([id]) => id) }

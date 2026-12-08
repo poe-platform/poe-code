@@ -7,7 +7,7 @@ import { extraNativeCases } from "./extra-fixtures.js";
 
 for (const fixture of [...nativeCases, ...extraNativeCases]) test(`native: ${fixture.name}`, async () => {
   const { getoptCommands } = await import("../../../src/commands/getopt/index.js");
-  const shell = new Shell({ fs: new MemoryFileSystem(), env: fixture.env }).use(getoptCommands());
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, env: fixture.env }).use(getoptCommands());
   try {
     const argumentsText = fixture.argsHex.map(argument => {
       let result = "$'";

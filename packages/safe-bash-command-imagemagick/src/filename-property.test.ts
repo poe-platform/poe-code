@@ -10,7 +10,7 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
             "-write", "%[filename:foo].png", "-set", "filename:foo", "tag",
             "+write", "PNG:%[filename:foo]-copy.png", "%[filename:foo].png"];
         const result = mode === "sync" ? runConvertCliSync(args, files)
-            : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+            : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result).toMatchObject({ exitCode: 0, stderr: "" });
         const names = mode === "retained" ? (await filesystem.readdir("/")).map(entry => entry.name) : [...files.keys()];
         expect(names.sort()).toEqual(["hello.png", "tag-copy.png", "tag.png"]);

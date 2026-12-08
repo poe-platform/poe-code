@@ -87,7 +87,6 @@
     "safe-bash-compression-engine": "*",
     "safe-bash-regex-engine": "*",
     "safe-bash-command-xz": "*",
-    "safe-bash-calendar-engine": "*",
-    "@poe-code/compression": "*"
+    "safe-bash-calendar-engine": "*"
   }
 }

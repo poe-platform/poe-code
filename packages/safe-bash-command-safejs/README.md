@@ -9,7 +9,7 @@ import { Shell, MemoryFileSystem } from "@poe-platform/safe-bash";
 import { nodeCommands } from "@poe-platform/safe-bash/commands/node";
 
 // runtime supplies run, createBudget, makeFsModule, and declareHostOperation.
-const shell = new Shell({ fs: new MemoryFileSystem() });
+const shell = new Shell({ fs: new MemoryFileSystem().fuse! });
 shell.use(nodeCommands({ runtime, limits: { maxSourceBytes: 1024 * 1024 } }));
 await shell.exec('node -e "console.log(42)"');
 await shell.dispose();

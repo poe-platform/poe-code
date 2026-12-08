@@ -18,11 +18,11 @@ it(`${mode}: ${direction} preserves ${space} (${single ? "single" : "multiple"} 
         const args = [...source, ...(info ? ["-format", "%[colorspace] %[channels]", "info:/out"] : ["-colorspace", "sRGB", "-depth", "8", "rgba:/out"])];
         let stderr = "";
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, fs, cwd: "/", env: {},
+            command: "magick", args: createCommandArguments(args).args, fs:fs.fuse!, cwd: "/", env: {},
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
         }) : mode === "sync" ? runMagickCliSync(args, files)
-            : await runMagickCli(args, mode === "map" ? files : { filesystem: fs, cwd: "/" });
+            : await runMagickCli(args, mode === "map" ? files : { filesystem: fs.fuse!, cwd: "/" });
         expect(result.exitCode).toBe(0);
         expect(stderr).toBe("");
         const output = mode === "map" || mode === "sync" ? files.get("/out")! : await fs.readFile("/out");
@@ -58,11 +58,11 @@ it.each([
         const argumentValues = createCommandArguments(args);
         let stderr = "";
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: argumentValues.args, argumentValues, fs, cwd: "/", env: {},
+            command: "magick", args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
         }) : mode === "sync" ? runMagickCliSync(args, files)
-            : await runMagickCli(args, mode === "map" ? files : { filesystem: fs, cwd: "/" });
+            : await runMagickCli(args, mode === "map" ? files : { filesystem: fs.fuse!, cwd: "/" });
         expect(result.exitCode).toBe(0);
         expect("stderr" in result ? result.stderr : stderr).toBe("");
         const output = mode === "map" || mode === "sync" ? files.get("/out")! : await fs.readFile("/out");
@@ -91,11 +91,11 @@ it.each([
     const args = createCommandArguments(argv);
     let stderr = "";
     const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: args.args, argumentValues: args, fs, cwd: "/", env: {},
+        command: "magick", args: args.args, argumentValues: args, fs:fs.fuse!, cwd: "/", env: {},
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
     }) : mode === "sync" ? runMagickCliSync(argv, files)
-        : await runMagickCli(argv, mode === "map" ? files : { filesystem: fs, cwd: "/" });
+        : await runMagickCli(argv, mode === "map" ? files : { filesystem: fs.fuse!, cwd: "/" });
     expect(result.exitCode).toBe(0);
     expect("stderr" in result ? result.stderr : stderr).toBe("");
     const output = mode === "map" || mode === "sync" ? files.get("/out")! : await fs.readFile("/out");

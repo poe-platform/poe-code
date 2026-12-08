@@ -12,7 +12,7 @@ for (const locale of ["C", "C.UTF-8"]) {
    let stderr = "";
    const result = await createTsortCommand().execute({
     command: "tsort", args: values.args, argumentValues: values, cwd: "/",
-    env: { LC_ALL: locale }, fs: createMemoryFileSystem(), stdin: toByteSource("a b"),
+    env: { LC_ALL: locale }, fs: createMemoryFileSystem().fuse!, stdin: toByteSource("a b"),
     stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
     signal: new AbortController().signal,
@@ -38,7 +38,7 @@ for (const operand of [".", "empty"]) {
   let stderr = "";
   const result = await createTsortCommand().execute({
    command: "tsort", args: values.args, argumentValues: values, cwd: "/", env: {},
-   fs, stdin: toByteSource(""),
+   fs: fs.fuse!, stdin: toByteSource(""),
    stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
    stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
    signal: new AbortController().signal,
@@ -124,7 +124,7 @@ for (const [args, posix, exitCode, expected] of [
     let stderr = "";
     const result = await createTsortCommand().execute({
       command: "tsort", args: values.args, argumentValues: values, cwd: "/",
-      env: posix ? { POSIXLY_CORRECT: "1" } : {}, fs, stdin: toByteSource(""),
+      env: posix ? { POSIXLY_CORRECT: "1" } : {}, fs: fs.fuse!, stdin: toByteSource(""),
       stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
       stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
       signal: new AbortController().signal,

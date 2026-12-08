@@ -49,7 +49,7 @@ for (const { name, args, hex } of cases) {
             const command = route === "standalone" ? createCompositeCommand() : createMagickCommand();
             const result = await command.execute({
                 command: command.name, args: createCommandArguments(route === "standalone" ? argv.slice(1) : argv).args,
-                cwd: "/", env: {}, fs, signal: new AbortController().signal,
+                cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal,
                 stdin: (async function* () {})(),
                 stdout: { async write(chunk) { chunks.push(chunk.slice()); } },
                 stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } },

@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -18,19 +19,15 @@ for (const [level, frameLog, count, summary] of [
     const input = encodeWav({ sampleRate: 8000, channels });
     fs.writeFileSync("/in.wav", input);
     let stderr = "";
-    const result = await createFfmpegCommand().execute({
+    const result = await executeWithVolume(createFfmpegCommand(), {
       args: ["-hide_banner", "-nostats", "-y", "-v", level,
         "-i", "/in.wav", "-af", frameLog ? `ebur128=framelog=${frameLog}` : "ebur128",
         "-c:a", "pcm_s16le", "/out.wav"],
       cwd: "/", env: {}, signal: new AbortController().signal,
-      fs: {
-        async readFile(path: string) { return fs.readFileSync(path); },
-        async writeFile(path: string, bytes: Uint8Array) { fs.writeFileSync(path, bytes); },
-        async stat(path: string) { return fs.statSync(path); }
-      },
+
       stdin: (async function* () {})(), stdout: { async write() {} },
       stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-    } as never);
+    } as never, fs);
     assert.equal(result.exitCode, 0, stderr);
     assert.equal(stderr.split("\n").filter(line => line.includes("TARGET:")).length, count);
     assert.equal(stderr.includes("Summary:"), summary);

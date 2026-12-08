@@ -30,7 +30,7 @@ it(`${route} ${admitted ? "admits" : "rejects"} quoted media U+${point.toString(
     else await expect(inspectDocument(input, textContext)).rejects.toMatchObject({code: "invalid-package"});
   } else {
     const fs = new MemoryFileSystem(); await fs.writeFile("/input", input);
-    const result = await new Shell({fs}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: textContext.limits})})).exec("docx inspect /input --json");
+    const result = await new Shell({fs: fs.fuse!}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: textContext.limits})})).exec("docx inspect /input --json");
     expect(result.exitCode).toBe(admitted ? 0 : 1);
     const json = JSON.parse(result.stdout);
     if (admitted) expect(json.data.parts.find((p: {name: string}) => p.name === "/records/audit.xml").contentType).toBe(contentType);

@@ -24,7 +24,7 @@ for (const [interval, samples] of [
   const result = await createFfprobeCommand().execute({
     command: "ffprobe", ...createCommandArguments(["-v", "error", "-read_intervals", interval,
       "-show_entries", "packet=pos,size,pts,duration:stream=nb_read_packets", "-count_packets", "-of", "json", "/long.aiff"]),
-    cwd: "/", env: {}, fs, signal: new AbortController().signal, stdin: (async function* () {})(),
+    cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal, stdin: (async function* () {})(),
     stdout: { async write(chunk) { output += new TextDecoder().decode(chunk); } },
     stderr: { async write(chunk) { diagnostic += new TextDecoder().decode(chunk); } }
   });

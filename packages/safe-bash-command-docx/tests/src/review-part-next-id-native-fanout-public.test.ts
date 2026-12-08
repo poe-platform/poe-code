@@ -34,7 +34,7 @@ it(`returned comment story part ID read admits physical fanout; strict=${strict}
     const batch = await api.applyStyleModelBatch(input, { version: 1, operations }, context); expect(batch.results.at(-1)!.value).toBe(32); expect(batch.affected).toBe(0); await batch.save(sink);
   } else {
     const fs = new MemoryFileSystem(), destination = new TextEncoder().encode("Retained destination"); await fs.writeFile("/input", input); await fs.writeFile("/destination", destination); await fs.writeFile("/operations", new TextEncoder().encode(JSON.stringify({ version: 1, operations })));
-    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits, documentLimits }) }));
+    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits, documentLimits }) }));
     try {
       const result = await shell.exec("docx batch /input --ops-file /operations --json"); expect(result.exitCode, result.stdout + result.stderr).toBe(0); expect(JSON.parse(result.stdout)).toMatchObject({ ok: true, affected: 0, data: { publication: null, results: [{}, {}, {}, {}, {}, { data: 32 }] }, errors: [] });
       expect(await fs.readFile("/input")).toEqual(input); expect(await fs.readFile("/destination")).toEqual(destination); memory.writeFileSync("/output", input);

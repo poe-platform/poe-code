@@ -11,13 +11,13 @@ import { createLlmConfiguration } from "./configuration.js";
 async function run(args: string[], alias = false) {
   const fs = new MemoryFileSystem();
   const signal = new AbortController().signal;
-  if (alias) await createLlmConfiguration({ fs, cwd: "/", env: {}, signal }).setAlias("speed", "long-alpha");
+  if (alias) await createLlmConfiguration({ fs: fs.fuse!, cwd: "/", env: {}, signal }).setAlias("speed", "long-alpha");
   let reads = 0;
   const calls: string[] = [], stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
   const command = createLlmCommand({ defaultModel: "long-alpha", providers: [{ name: "Fixture", models: [
     { id: "long-alpha", aliases: ["fast"] }, { id: "beta", aliases: ["fast-b"] }, { id: "zeta", aliases: ["fast-z"] },
   ], async *complete(request) { calls.push(request.model); yield request.model; } }] });
-  const result = await command.execute({ command: "llm", args, fs, cwd: "/", env: {}, signal,
+  const result = await command.execute({ command: "llm", args, fs: fs.fuse!, cwd: "/", env: {}, signal,
     stdin: { async *[Symbol.asyncIterator]() { reads++; yield* toByteSource(""); } },
     stdout: { async write(bytes) { stdout.push(bytes.slice()); } }, stderr: { async write(bytes) { stderr.push(bytes.slice()); } },
   });

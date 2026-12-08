@@ -28,7 +28,7 @@ it(`revision decision selection authority; strict=${strict}; kind=${kind}; opera
   else if (route === "sdk-batch") observed = (await api.executeDocumentBatch(input, batch, { output: "-" }, context)).results[0]!.data;
   else {
     const fs = new MemoryFileSystem(); await fs.writeFile("/input", input);
-    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     try {
       const flags = selection === "default-all" ? "--all" : selection === "all-stories" ? "--all --scope all-stories" : selection === "headers" ? "--all --scope headers" : selection === "body-ordinal" ? "--scope body --revision 2" : selection === "paragraph-ordinal" ? "--paragraph 2 --revision 1" : `--select ${options.select}`;
       const result = await shell.exec((route === "cli" ? `docx ${operation.split(".").join(" ")} /input ${flags}` : `docx batch /input --ops-json '${JSON.stringify(batch)}'`) + " --output /destination --json");

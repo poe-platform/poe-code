@@ -12,7 +12,7 @@ it(`retains montage via ${entry} ${settings.join(" ")}`, async () => {
         const bytes = await sharp(Uint8Array.from({ length: width * height * 4 }, (_, i) => i * 37 % 256), { raw: { width, height, channels: 4 } }).png().toBuffer();
         files.set(name, bytes); await fs.writeFile("/" + name, bytes);
     }
-    const filesystem = new Proxy(fs, { get(target, key) {
+    const filesystem = new Proxy(fs.fuse!, { get(target, key) {
         if (key === "readFile" || key === "writeFile") return () => { throw new Error("whole-file montage I/O forbidden"); };
         const value = Reflect.get(target, key, target);
         return typeof value === "function" ? value.bind(target) : value;
@@ -37,7 +37,7 @@ it.each([[], ["-geometry", "11x7+0+0"], ["-tile", "2x1", "-border", "2"]].map(se
     const bytes = await sharp(Uint8Array.from({ length: 9 * 10 * 4 }, (_, i) => i % 4 === 3 ? 255 : i * 59 % 256), { raw: { width: 9, height: 10, channels: 4 } }).gif({ pageHeight: 5 }).toBuffer();
     await fs.writeFile("/input.gif", bytes);
     const files = new Map([["input.gif", bytes]]), args = [...settings, "input.gif[1,0]", "xc:red", "out.png"];
-    expect(await runMontageCli(args, { filesystem: fs, cwd: "/" })).toEqual(await runMontageCli(args, files));
+    expect(await runMontageCli(args, { filesystem: fs.fuse!, cwd: "/" })).toEqual(await runMontageCli(args, files));
     const outputs = settings.includes("-tile") ? ["out-0.png", "out-1.png"] : ["out.png"];
     for (const output of outputs) expect(decodeImage(await fs.readFile("/" + output))).toEqual(decodeImage(files.get(output)!));
     expect((await fs.readdir("/")).map(entry => entry.name).sort()).toEqual(["input.gif", ...outputs]);
@@ -50,7 +50,7 @@ it("evicts layout and frame metadata while preserving every tile", async () => {
         files.set(name, bytes); await fs.writeFile("/" + name, bytes); args.push(name);
     }
     args.push("out.png");
-    expect(await runMontageCli(args, { filesystem: fs, cwd: "/" })).toEqual(await runMontageCli(args, files));
+    expect(await runMontageCli(args, { filesystem: fs.fuse!, cwd: "/" })).toEqual(await runMontageCli(args, files));
     expect(decodeImage(await fs.readFile("/out.png"))).toEqual(decodeImage(files.get("out.png")!));
     expect((await fs.readdir("/")).length).toBe(142);
 });
@@ -58,7 +58,7 @@ it("evicts layout and frame metadata while preserving every tile", async () => {
 it.each([[], ["missing", "out.png"], ["corrupt", "out.png"], ["-geometry", "5x5", "corrupt", "out.png"]].map(args => [args]))("preserves montage diagnostics and cleanup: %j", async args => {
     const fs = new MemoryFileSystem(), bytes = Uint8Array.of(1, 2, 3), files = new Map([["corrupt", bytes]]);
     await fs.writeFile("/corrupt", bytes);
-    expect(await runMontageCli(args, { filesystem: fs, cwd: "/" })).toEqual(await runMontageCli(args, files));
+    expect(await runMontageCli(args, { filesystem: fs.fuse!, cwd: "/" })).toEqual(await runMontageCli(args, files));
     expect((await fs.readdir("/")).map(entry => entry.name)).toEqual(["corrupt"]);
 });
 
@@ -66,11 +66,9 @@ it("retains the original input after its path is replaced during layout", async 
     const fs = new MemoryFileSystem(), original = await sharp({ create: { width: 7, height: 9, channels: 3, background: "red" } }).png().toBuffer(), replacement = await sharp({ create: { width: 13, height: 11, channels: 3, background: "blue" } }).png().toBuffer();
     await fs.writeFile("/input", original);
     let reads = 0;
-    const filesystem = new Proxy(fs, { get(target, key) {
-        if (key === "openReadFile") return async (...args: Parameters<typeof fs.openReadFile>) => {
-            const handle = await fs.openReadFile(...args); reads++;
-            return { stat: handle.stat.bind(handle), read: handle.read.bind(handle), async close() { await handle.close(); await fs.writeFile("/input", replacement); } };
-        };
+    const filesystem = new Proxy(fs.fuse!, { get(target, key) {
+        if (key === "open") return async (...args: Parameters<typeof target.open>) => { reads++; return target.open(...args); };
+        if (key === "release") return async (...args: Parameters<typeof target.release>) => { await target.release(...args); await fs.writeFile("/input", replacement); };
         const value = Reflect.get(target, key, target); return typeof value === "function" ? value.bind(target) : value;
     } });
     const files = new Map([["input", original]]), args = ["input", "out.png"];
@@ -84,7 +82,7 @@ it("awaits owned stdout chunks and retires all backing after cancellation", asyn
     await fs.writeFile("/input", bytes);
     const controller = new AbortController(), failure = new Error("stop montage stdout");
     let writes = 0, writing = false;
-    await expect(runMontageCli(["input", "input", "bmp:-"], { filesystem: fs, cwd: "/", stdout: { async write(chunk) {
+    await expect(runMontageCli(["input", "input", "bmp:-"], { filesystem: fs.fuse!, cwd: "/", stdout: { async write(chunk) {
         expect(writing).toBe(false); writing = true;
         const snapshot = new Uint8Array(chunk); await Promise.resolve(); expect(chunk).toEqual(snapshot);
         writing = false; if (++writes === 3) controller.abort(failure);
@@ -96,7 +94,7 @@ it("awaits owned stdout chunks and retires all backing after cancellation", asyn
 it("enforces cumulative input admission before publishing a montage", async () => {
     const fs = new MemoryFileSystem(), bytes = await sharp({ create: { width: 7, height: 9, channels: 3, background: "red" } }).png().toBuffer(), old = Uint8Array.of(5, 6, 7), failure = new Error("montage input limit");
     await fs.writeFile("/input", bytes); await fs.writeFile("/out.png", old);
-    await expect(runMontageCli(["input", "input", "out.png"], { filesystem: fs, cwd: "/", inputBudget: { check(total) { if (total > bytes.length) throw failure; } } })).rejects.toBe(failure);
+    await expect(runMontageCli(["input", "input", "out.png"], { filesystem: fs.fuse!, cwd: "/", inputBudget: { check(total) { if (total > bytes.length) throw failure; } } })).rejects.toBe(failure);
     expect(await fs.readFile("/out.png")).toEqual(old);
     expect((await fs.readdir("/")).map(entry => entry.name).sort()).toEqual(["input", "out.png"]);
 });
@@ -105,11 +103,9 @@ it("preserves the output when cancellation interrupts source snapshotting", asyn
     const fs = new MemoryFileSystem(), bytes = await sharp({ create: { width: 101, height: 103, channels: 3, background: "red" } }).bmp().toBuffer(), old = Uint8Array.of(5, 6, 7), failure = new Error("cancel montage read"), controller = new AbortController();
     await fs.writeFile("/input", bytes); await fs.writeFile("/out.png", old);
     let closed = 0;
-    const filesystem = new Proxy(fs, { get(target, key) {
-        if (key === "openReadFile") return async (...args: Parameters<typeof fs.openReadFile>) => {
-            const handle = await fs.openReadFile(...args);
-            return { stat: handle.stat.bind(handle), async read(...args: Parameters<typeof handle.read>) { const chunk = await handle.read(...args); controller.abort(failure); return chunk; }, async close() { closed++; await handle.close(); } };
-        };
+    const filesystem = new Proxy(fs.fuse!, { get(target, key) {
+        if (key === "read") return async (...args: Parameters<typeof target.read>) => { const chunk = await target.read(...args); controller.abort(failure); return chunk; };
+        if (key === "release") return async (...args: Parameters<typeof target.release>) => { closed++; await target.release(...args); };
         const value = Reflect.get(target, key, target); return typeof value === "function" ? value.bind(target) : value;
     } });
     await expect(runMontageCli(["input", "out.png"], { filesystem, cwd: "/" }, undefined, controller.signal)).rejects.toBe(failure);
@@ -121,6 +117,6 @@ it("preserves wide PNG tile alpha rounding across bounded spans", async () => {
     const fs = new MemoryFileSystem(), bytes = await sharp(Uint8Array.from({ length: 12001 * 3 * 4 }, (_, index) => index * 73 % 256), { raw: { width: 12001, height: 3, channels: 4 } }).png().toBuffer();
     await fs.writeFile("/input", bytes);
     const files = new Map([["input", bytes]]), args = ["-geometry", "+4+3", "-background", "#98765473", "-border", "1", "-bordercolor", "#12345689", "input", "out.png"];
-    expect(await runMontageCli(args, { filesystem: fs, cwd: "/" })).toEqual(await runMontageCli(args, files));
+    expect(await runMontageCli(args, { filesystem: fs.fuse!, cwd: "/" })).toEqual(await runMontageCli(args, files));
     expect(decodeImage(await fs.readFile("/out.png"))).toEqual(decodeImage(files.get("out.png")!));
 });

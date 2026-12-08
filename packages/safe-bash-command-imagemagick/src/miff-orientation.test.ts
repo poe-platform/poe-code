@@ -22,7 +22,7 @@ for (const mode of ["command", "sync"] as const) {
             const args = ["/in.miff", "-format", "%[orientation]", "info:"];
             let stdout = "", stderr = "";
             const result = mode === "sync" ? runMagickCliSync(args, files) : await createMagickCommand().execute({
-                command: "magick", args, cwd: "/", env: {}, fs,
+                command: "magick", args, cwd: "/", env: {}, fs:fs.fuse!,
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
                 stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
@@ -39,7 +39,7 @@ for (const mode of ["command", "sync"] as const) {
             const args = ["/in.miff", ...(autoOrient ? ["-auto-orient"] : []), "-depth", "8", `${format}:/out`];
             let stderr = "";
             const result = mode === "sync" ? runMagickCliSync(args, files) : await createMagickCommand().execute({
-                command: "magick", args, cwd: "/", env: {}, fs,
+                command: "magick", args, cwd: "/", env: {}, fs:fs.fuse!,
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
             });

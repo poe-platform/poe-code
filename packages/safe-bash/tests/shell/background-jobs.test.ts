@@ -5,7 +5,7 @@ import { Shell, createMemoryFileSystem, agentCommands } from "../../src/index.js
 test("cooperative backgrounding via Shell({ backgroundJobs: true }): cmd &, $!, wait, jobs, disown, kill", async () => {
   const fs = createMemoryFileSystem();
   await fs.mkdir("/work", { recursive: true });
-  const shell = new Shell({ fs, cwd: "/work", backgroundJobs: true }).use(agentCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work", backgroundJobs: true }).use(agentCommands());
   try {
     const res = await shell.exec(`
 (printf 'job1\\n' > /work/j1.txt) &

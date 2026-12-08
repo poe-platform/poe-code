@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -11,19 +12,15 @@ async function run(firstLength: number, secondLength: number, fade: number, over
       channels: [Float64Array.from({ length }, (_, i) => (1000 + i) / 32768)] }));
   }
   let stderr = "";
-  const result = await createFfmpegCommand().execute({
+  const result = await executeWithVolume(createFfmpegCommand(), {
     args: ["-v", "info", "-i", "/a.wav", "-i", "/b.wav", "-filter_complex",
       `[0:a][1:a]acrossfade=ns=${fade}:o=${Number(overlap)}${filter ? `,${filter}` : ""}[out]`,
       "-map", "[out]", "-f", "s16le", "/out.pcm"],
     cwd: "/", env: {}, signal: new AbortController().signal,
-    fs: {
-      async readFile(path: string) { return volume.readFileSync(path); },
-      async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-      async stat(path: string) { return volume.statSync(path); }
-    },
+
     stdin: (async function* () {})(), stdout: { async write() {} },
     stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-  } as never);
+  } as never, volume);
   assert.equal(result.exitCode, 0, stderr);
   return { pcm: volume.readFileSync("/out.pcm") as Buffer, stderr };
 }

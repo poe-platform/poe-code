@@ -14,7 +14,7 @@ it.each(["buffered", "retained", "sync"] as const)("decodes unsigned FITS primar
   const bytes = fits(), files = new Map([["known.fits", bytes]]), filesystem = new MemoryFileSystem();
   await filesystem.writeFile("/known.fits", bytes);
   const args = ["known.fits", "-depth", "8", "gray:plane.raw"];
-  const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+  const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
   expect(result).toMatchObject({ exitCode: 0, stderr: "" });
   const output = mode === "retained" ? await filesystem.readFile("/plane.raw") : files.get("plane.raw");
   expect(output).toEqual(new Uint8Array([128, 32, 16, 0, 64, 255]));

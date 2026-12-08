@@ -41,8 +41,8 @@ for(const format of ["png","jpeg","webp","bmp","ppm","pgm","pbm"] as const) it(`
  const bytes=await sharp({create:{width:91,height:73,channels:3,background:"red"}}).toFormat(format).toBuffer();
  await fs.writeFile("/image",bytes);
  const expected=await sharp(bytes).metadata();
- const guarded=new Proxy(fs,{get(target,key){
-  if(key==="readFile" || key==="writeFile" || key==="open")return ()=>{throw new Error("metadata must not buffer the file or allocate pixel storage");};
+ const guarded=new Proxy(fs.fuse!,{get(target,key){
+  if(key==="createAnonymous")return ()=>{throw new Error("metadata must not buffer the file or allocate pixel storage");};
   const value=Reflect.get(target,key,target);return typeof value==="function"?value.bind(target):value;
  }});
  expect(await sharp("/image",{filesystem:guarded}).metadata()).toEqual(expected);
@@ -72,16 +72,11 @@ it("seeks across large PNG ancillary blocks and offset EXIF values with bounded 
 for(const mode of ["read","cancel","changed","close"] as const)it(`closes metadata source on ${mode}`,async()=>{
  const fs=new MemoryFileSystem(),controller=new AbortController(),reason=new Error(mode);
  await fs.writeFile("/image",png(8,6,false,0));let closed=0,reads=0,callbackCount=0;
- const guarded=new Proxy(fs,{get(target,key){
-  if(key==="readFile")return ()=>{throw new Error("whole-file I/O forbidden");};
-  if(key==="openReadFile")return async(...args:Parameters<NonNullable<typeof fs.openReadFile>>)=>{
-   const handle=await fs.openReadFile(...args);let stats=0;
-   return {...handle,async read(...values:Parameters<typeof handle.read>){
-    reads++;if(reads===2 && mode==="read")throw reason;if(reads===2 && mode==="cancel")controller.abort(reason);
-    return handle.read(...values);
-   },async stat(...values:Parameters<typeof handle.stat>){const value=await handle.stat(...values);return ++stats===2 && mode==="changed"?{...value,size:value.size+1}:value;},
-   async close(){closed++;await handle.close();if(mode==="close")throw reason;}};
-  };
+ let stats=0;
+ const guarded=new Proxy(fs.fuse!,{get(target,key){
+  if(key==="read")return async(...args:Parameters<typeof target.read>)=>{reads++;if(reads===2 && mode==="read")throw reason;if(reads===2 && mode==="cancel")controller.abort(reason);return target.read(...args);};
+  if(key==="getattr")return async(...args:Parameters<typeof target.getattr>)=>{const attr=await target.getattr(...args);return args[1] && ++stats>2 && mode==="changed"?{...attr,size:attr.size+1n}:attr;};
+  if(key==="release")return async(...args:Parameters<typeof target.release>)=>{closed++;await target.release(...args);if(mode==="close")throw reason;};
   const value=Reflect.get(target,key,target);return typeof value==="function"?value.bind(target):value;
  }});
  const promise=sharp("/image",{filesystem:guarded,signal:controller.signal}).metadata(error=>{callbackCount++;expect(error).not.toBeNull();});
@@ -92,11 +87,8 @@ it("reads raw metadata from stat without reading samples",async()=>{
  const fs=new MemoryFileSystem();await fs.writeFile("/raw",new Uint8Array(4096));
  const raw={width:17,height:19,channels:2 as const,depth:"ushort" as const};
  const expected=await sharp(new Uint8Array(4096),{raw}).metadata();
- const guarded=new Proxy(fs,{get(target,key){
-  if(key==="readFile" || key==="open")return ()=>{throw new Error("metadata must not buffer");};
-  if(key==="openReadFile")return async(...args:Parameters<NonNullable<typeof fs.openReadFile>>)=>{
-   const handle=await fs.openReadFile(...args);return {...handle,async read(){throw new Error("raw metadata must not read samples");}};
-  };
+ const guarded=new Proxy(fs.fuse!,{get(target,key){
+  if(key==="read" || key==="createAnonymous")return ()=>{throw new Error("raw metadata must not read samples or allocate backing");};
   const value=Reflect.get(target,key,target);return typeof value==="function"?value.bind(target):value;
  }});
  expect(await sharp("/raw",{raw,filesystem:guarded}).metadata()).toEqual(expected);
@@ -104,7 +96,7 @@ it("reads raw metadata from stat without reading samples",async()=>{
 it("does not turn metadata inspection into an implicit file snapshot",async()=>{
  const fs=new MemoryFileSystem();
  await fs.writeFile("/image",await sharp({create:{width:7,height:9,channels:3,background:"red"}}).png().toBuffer());
- const image=sharp("/image",{filesystem:fs});expect((await image.metadata()).width).toBe(7);
+ const image=sharp("/image",{filesystem:fs.fuse!});expect((await image.metadata()).width).toBe(7);
  await fs.writeFile("/image",await sharp({create:{width:11,height:13,channels:3,background:"blue"}}).png().toBuffer());
  expect((await image.metadata()).width).toBe(11);expect((await image.png().toFile("/output.png")).width).toBe(11);
 });
@@ -141,22 +133,21 @@ async function metadataWorkerFixture(){
  const bundle=await build({stdin:{resolveDir:fileURLToPath(new URL("../../../",import.meta.url)),sourcefile:"metadata-worker.ts",contents:`
  import sharp from './packages/image-ast/src/index.ts';
  export default {async fetch(request,env){
-  const {id,size,options,transform,inspect,joined,stream}=await request.json();let reads=0,closed=0,scratchClosed=0,scratchWrites=0,largestAllocation=0;const scope={};
-  const filesystem={capabilities:{retainedRead:true},
-   async stat(){return {type:'directory'};},async removeFileConditional(){},async open(){return {
-    capabilities:{positionedRead:true,positionedWrite:true},async stat(){return {type:'file',size:0};},
-    async write(bytes,position){if(bytes.length>16384)throw new Error('large scratch write');scratchWrites++;const response=await env.SCRATCH.fetch('https://scratch/'+id+'?position='+position,{method:'PUT',body:bytes});if(!response.ok)throw new Error('scratch write failed');return bytes.length;},
-    async read(bytes,position){if(bytes.length>16384)throw new Error('large scratch read');const response=await env.SCRATCH.fetch('https://scratch/'+id+'?position='+position+'&length='+bytes.length);if(!response.ok)throw new Error('scratch read failed');bytes.set(new Uint8Array(await response.arrayBuffer()));return bytes.length;},
-    async close(){scratchClosed++;}
-   };},readFile(){throw new Error('whole-file read');},writeFile(){throw new Error('metadata write');},async openReadFile(){return {
-   async stat(){return {type:'file',size,mode:420,mtimeMs:1,atimeMs:1,ctimeMs:1,identityScope:scope,opaqueIdentity:String(id),opaqueVersion:'v1'};},
-   async read(position,length){if(length>4096)throw new Error('large transfer');reads++;const response=await env.SOURCE.fetch('https://source/'+id+'?position='+position+'&length='+length);if(!response.ok)throw new Error('source failed');return new Uint8Array(await response.arrayBuffer());},
-   async close(){closed++;}
-  };}};
+  const {id,size,options,transform,inspect,joined,stream}=await request.json();let reads=0,closed=0,scratchClosed=0,scratchWrites=0,largestAllocation=0;
+  const root={},sourceInode={size:BigInt(size)},scratch=new Set();
+  const stat=(ino)=>({type:ino===root?'directory':'file',size:ino.size??0n,allocatedBytes:ino.size??0n,nlink:1,mode:448,uid:0,gid:0,atimeNs:0n,mtimeNs:0n,ctimeNs:0n,revision:ino});
+  const filesystem={root,async getattr(ino){return stat(ino);},async access(){},async forget(){},async readlink(){throw Error('unexpected symlink');},
+   async lookup(parent,name){if(parent!==root||new TextDecoder().decode(name)!=='image')throw Error('unexpected lookup');return {ino:sourceInode,attr:stat(sourceInode)};},
+   async open(ino){return {ino};},async createAnonymous(){const ino={size:0n};scratch.add(ino);return {ino,fh:{ino},attr:stat(ino)};},
+   async write(ino,fh,position,bytes){if(bytes.length>16384)throw Error('large scratch write');scratchWrites++;const response=await env.SCRATCH.fetch('https://scratch/'+id+'?position='+position,{method:'PUT',body:bytes});if(!response.ok)throw Error('scratch write failed');const end=position+BigInt(bytes.length);if(end>ino.size)ino.size=end;return bytes.length;},
+   async read(ino,fh,position,length){if(ino===sourceInode){if(length>4096)throw Error('large transfer');reads++;const response=await env.SOURCE.fetch('https://source/'+id+'?position='+position+'&length='+length);if(!response.ok)throw Error('source failed');return new Uint8Array(await response.arrayBuffer());}
+    if(length>16384)throw Error('large scratch read');const response=await env.SCRATCH.fetch('https://scratch/'+id+'?position='+position+'&length='+length);if(!response.ok)throw Error('scratch read failed');return new Uint8Array(await response.arrayBuffer());},
+   async release(ino){if(ino===sourceInode)closed++;else{scratch.delete(ino);scratchClosed++;}}
+  };
   const Native=Uint8Array;globalThis.Uint8Array=new Proxy(Native,{construct(target,args){const value=args[0],length=typeof value==='number'?value:value instanceof ArrayBuffer?(args[2]??value.byteLength-(args[1]??0)):value?.byteLength??value?.length??0;largestAllocation=Math.max(largestAllocation,length);if(length>65536)throw new Error('unbounded metadata allocation');return Reflect.construct(target,args);}});
   let metadata,input;try{input=stream?sharp({ ...options,filesystem,workingDirectory:'/' }):joined?sharp(['/image','/image'],{...options,filesystem,join:{across:2,shim:7}}):sharp('/image',{...options,filesystem});if(stream){const writer=input.writable.getWriter();for(let position=0;position<size;position+=4096){const response=await env.SOURCE.fetch('https://source/'+id+'?position='+position+'&length='+Math.min(4096,size-position));reads++;await writer.write(new Uint8Array(await response.arrayBuffer()));}await writer.close();}metadata=inspect?await input.inspectMetadata(async meta=>{const {storedDelay,delay,...fields}=meta;if(delay!==undefined)throw new Error("materialized delays");return {...fields,count:storedDelay.length,first:await storedDelay.at(0),last:await storedDelay.at(storedDelay.length-1)};}):await (transform?input.resize(401,257).withMetadata({density:144,orientation:6}):input).metadata();}finally{await input?.dispose();globalThis.Uint8Array=Native;}
   return Response.json({metadata,reads,closed,scratchClosed,scratchWrites,largestAllocation,nodeGlobals:typeof process!=='undefined'||typeof Buffer!=='undefined'});
- }};`},bundle:true,write:false,platform:"browser",conditions:["workerd"],format:"esm",loader:{".wasm":"copy"},outdir:"out/workerd-fixture",metafile:true,logLevel:"silent"});
+ }};`},alias:{"@poe-code/pdf-ast/image":fileURLToPath(new URL("../../pdf-ast/src/image.ts",import.meta.url)),"@poe-code/pdf-ast":fileURLToPath(new URL("../../pdf-ast/src/index.ts",import.meta.url))},bundle:true,write:false,platform:"browser",conditions:["workerd"],format:"esm",loader:{".wasm":"copy"},outdir:"out/workerd-fixture",metafile:true,logLevel:"silent"});
  expect(Object.values(bundle.metafile!.outputs).flatMap(output=>output.imports.filter(entry=>entry.external||!entry.path.endsWith(".wasm")))).toEqual([]);
  expect(Object.keys(bundle.metafile!.inputs).some(input=>input.startsWith("node:"))).toBe(false);
  const scratch=new Map<string,Uint8Array>();
@@ -199,23 +190,21 @@ for(const magic of ["P1","P2","P3","P4","P5","P6"])for(const end of ["\n","\r\n"
 for(const format of ["png","jpeg","bmp","ppm","tiff"] as const)it(`preserves ${format} pixel admission during file metadata`,async()=>{
  const fs=new MemoryFileSystem();
  const bytes=await sharp({create:{width:31,height:19,channels:3,background:"red"}}).toFormat(format).toBuffer();await fs.writeFile("/image",bytes);
- await expect(sharp("/image",{filesystem:fs,limitInputPixels:1}).metadata()).rejects.toThrow("Input image exceeds pixel limit");
+ await expect(sharp("/image",{filesystem:fs.fuse!,limitInputPixels:1}).metadata()).rejects.toThrow("Input image exceeds pixel limit");
 });
 
 for(const compression of ["none","deflate","lzw","packbits"] as const) it(`reads TIFF ${compression} metadata without caller backing`,async()=>{
  const fs=new MemoryFileSystem();
  const bytes=await sharp({create:{width:531,height:513,channels:4,background:"red"}}).tiff({compression}).toBuffer();
  await fs.writeFile("/image",bytes);let opened=0,closed=0;
- const guarded=new Proxy(fs,{get(target,key){
+ const guarded=new Proxy(fs.fuse!,{get(target,key){
   if(key==="readFile" || key==="writeFile")return ()=>{throw new Error("whole-file metadata I/O forbidden");};
-  if(key==="open")return async(...args:Parameters<typeof fs.open>)=>{
-   const handle=await fs.open(...args);opened++;
-   return new Proxy(handle,{get(target,key){if(key==="close")return async(...values:Parameters<typeof handle.close>)=>{closed++;return handle.close(...values);};const value=Reflect.get(target,key,target);return typeof value==="function"?value.bind(target):value;}});
-  };
+  if(key==="createAnonymous")return async(...args:Parameters<NonNullable<typeof target.createAnonymous>>)=>{opened++;return target.createAnonymous!(...args);};
+  if(key==="release")return async(...args:Parameters<typeof target.release>)=>{await target.release(...args);if(args[0]!==target.root)closed++;};
   const value=Reflect.get(target,key,target);return typeof value==="function"?value.bind(target):value;
  }});
  expect(await sharp("/image",{filesystem:guarded}).metadata()).toEqual(await sharp(bytes).metadata());
- expect(opened).toBe(0);expect(closed).toBe(0);
+ expect(opened).toBe(0);expect(closed).toBe(1);
 });
 
 for(const mode of ["success","read","cancel","close"] as const) it(`closes TIFF metadata source on ${mode}`,async()=>{
@@ -224,15 +213,14 @@ for(const mode of ["success","read","cancel","close"] as const) it(`closes TIFF 
  await fs.writeFile("/input.tiff",bytes);
  const expected=await sharp(bytes).metadata();
  let sourceHandles=0,reads=0;
- const guarded=new Proxy(fs,{get(target,key){
-  if(key==="readFile" || key==="writeFile" || key==="open") return ()=>{throw new Error("metadata must not buffer pixels or allocate scratch");};
-  if(key==="openReadFile") return async(...args:Parameters<NonNullable<typeof fs.openReadFile>>)=>{
-   const handle=await fs.openReadFile(...args);sourceHandles++;
-   return {...handle,async read(...values:Parameters<typeof handle.read>){
-    reads++;if(reads===2 && mode==="read")throw failure;if(reads===2 && mode==="cancel")controller.abort(failure);
-    return handle.read(...values);
-   },async close(){sourceHandles--;await handle.close();if(mode==="close")throw failure;}};
+ const guarded=new Proxy(fs.fuse!,{get(target,key){
+  if(key==="createAnonymous") return ()=>{throw new Error("metadata must not buffer pixels or allocate scratch");};
+  if(key==="open") return async(...args:Parameters<typeof target.open>)=>{const handle=await target.open(...args);sourceHandles++;return handle;};
+  if(key==="read") return async(...args:Parameters<typeof target.read>)=>{
+   reads++;if(reads===2 && mode==="read")throw failure;if(reads===2 && mode==="cancel")controller.abort(failure);
+   return target.read(...args);
   };
+  if(key==="release") return async(...args:Parameters<typeof target.release>)=>{sourceHandles--;await target.release(...args);if(mode==="close")throw failure;};
   const value=Reflect.get(target,key,target);return typeof value==="function"?value.bind(target):value;
  }});
  let callbackCount=0;

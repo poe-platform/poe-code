@@ -21,14 +21,14 @@ for (const mode of ["magick", "montage", "retained", "buffered", "sync"] as cons
     if (mode === "magick" || mode === "montage") {
       const argumentValues = createCommandArguments(mode === "magick" ? ["montage", ...args] : args);
       result = await (mode === "magick" ? createMagickCommand() : createMontageCommand()).execute({
-        command: mode, args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs,
+        command: mode, args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
       });
     } else {
       result = mode === "sync" ? runMontageCliSync(args, new Map())
-        : await runMontageCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : new Map());
+        : await runMontageCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : new Map());
       stdout = result.stdout;
       stderr = result.stderr;
     }
@@ -41,7 +41,7 @@ for (const mode of ["retained", "buffered", "sync"] as const) {
     const args = ["xc:red", "-precision", ...(value === undefined ? [] : [value, "info:"])];
     const fs = new MemoryFileSystem();
     const result = mode === "sync" ? runMontageCliSync(args, new Map())
-      : await runMontageCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : new Map());
+      : await runMontageCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : new Map());
     expect(result).toEqual({
       exitCode: 1, stdout: "", stderr: value === undefined
         ? "montage: missing argument for -precision\n"

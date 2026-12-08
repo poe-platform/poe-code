@@ -19,6 +19,8 @@ const cases = [
   ['rg -l hello /', "hello world\n".repeat(30)],
   ['rg -l hello /big.txt', "hello world\n".repeat(30)],
   ['sed "s/hello/HI/" /big.txt', "hello wörld\n".repeat(30)],
+  ['jq -n -f /big.txt', '# bounded source\n'.repeat(30) + '42'],
+  ["jq -n --slurpfile rows /big.txt '$rows'", '{"x":1}\n'.repeat(50)],
   ['jq . /big.txt', '{"x":1}\n'.repeat(50)],
   ['jq -c . /big.txt', '{"x":1}\n'.repeat(50)],
   ['jq -c "select(.x == 1)" /big.txt', '{"x":1}\n'.repeat(50)],
@@ -31,12 +33,12 @@ for (const [command, input] of cases) {
     const fs = createMemoryFileSystem();
     const bytes = new TextEncoder().encode(input);
     await fs.writeFile("/big.txt", bytes);
-    const baseline = await new Shell({ fs }).use(grepCommands())
+    const baseline = await new Shell({ fs: fs.fuse! }).use(grepCommands())
       .use(textProgramCommands()).use(structuredCommands()).use(searchCommands()).exec(command);
     assert.equal(baseline.exitCode, 0, baseline.stderr);
     assert.notEqual(baseline.stdout, "");
     for (const maxInputBytes of [4, bytes.length - 1, bytes.length, bytes.length + 1, Infinity]) {
-      const shell = new Shell({ fs, limits: { maxInputBytes } })
+      const shell = new Shell({ fs: fs.fuse!, limits: { maxInputBytes } })
         .use(grepCommands()).use(textProgramCommands()).use(structuredCommands()).use(searchCommands());
       for (let attempt = 0; attempt < 2; attempt++) {
         if (maxInputBytes < bytes.length) {

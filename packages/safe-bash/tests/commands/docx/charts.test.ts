@@ -16,7 +16,7 @@ test("physical chart inventory retains unreferenced definitions and raw cached n
   const volume = new MemoryFileSystem(); await volume.mkdir("/work"); await volume.writeFile("/work/input.docx", new Uint8Array());
   await writeArchive({ ...archive, members: [...members, { name: "word/charts/chart1.xml", bytes: encoder.encode(chart), directory: false, modified: new Date("2025-01-02T03:04:06Z") }] }, { async write(bytes) { await volume.appendFile("/work/input.docx", bytes); } }, { order: "input", compression: "store" }, textContext);
   const input = await volume.readFile("/work/input.docx");
-  const shell = new Shell({ fs: volume, cwd: "/work" }).use(agentCommands()).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+  const shell = new Shell({ fs: volume.fuse!, cwd: "/work" }).use(agentCommands()).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
   try {
     const result = await shell.exec("docx charts list input.docx --json"); assert.equal(result.exitCode, 0, result.stderr);
     const data = JSON.parse(result.stdout); assert.equal(data.affected, 0); assert.equal(data.data.items.length, 1); assert.equal(data.data.items[0].location.kind, "part");

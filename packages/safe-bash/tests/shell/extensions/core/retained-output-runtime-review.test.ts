@@ -25,7 +25,7 @@ function deferred() {
 
 function setup(fs: FileSystem) {
   const internalErrors: unknown[] = [];
-  const shell = new Shell({ fs, env: { LC_ALL: "C" }, limits: { maxWallClockMs: 1500 }, onInternalError: error => { internalErrors.push(error); } }).use(agentCommands());
+  const shell = new Shell({ fs: fs.fuse!, env: { LC_ALL: "C" }, limits: { maxWallClockMs: 1500 }, onInternalError: error => { internalErrors.push(error); } }).use(agentCommands());
   return Object.assign(shell, { internalErrors });
 }
 

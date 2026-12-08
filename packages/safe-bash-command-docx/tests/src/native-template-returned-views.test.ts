@@ -57,7 +57,7 @@ it(`${route} consumes native template DocumentPart.${property} and retains its k
     await result.save(sink);
   } else {
     const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/ops", encode(JSON.stringify({ version: 1, operations })));
-    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: context.limits }) }));
+    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: context.limits }) }));
     try {
       const creating = !["document", "inline_shapes"].includes(property);
       const result = await shell.exec("docx batch /input --ops-file /ops --json --timestamp 2026-01-02T03:04:06Z --author 'Estuary reviewer'" + (creating ? " --output /output" : ""));
@@ -112,7 +112,7 @@ it(`${route} edits separately loaded ${role} returned views in a template owner;
     expect(result.results[5]!.value).toMatchObject({ kind: "bytes" }); await result.save(sink);
   } else {
     const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/ops", encode(JSON.stringify({ version: 1, operations })));
-    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: context.limits }) }));
+    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: context.limits }) }));
     try {
       const response = await shell.exec("docx batch /input --ops-file /ops --timestamp 2026-01-02T03:04:06Z --output /output --json");
       expect(response.exitCode, response.stdout + response.stderr).toBe(0);

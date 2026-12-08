@@ -11,7 +11,7 @@ test("core Mermaid plugins snapshot options and retain array registration and PD
   settings.limits.maxSourceBytes = 1;
   const fs = createMemoryFileSystem();
   await fs.writeFile("/diagram.mmd", new TextEncoder().encode("graph LR; A-->B"));
-  const shell = new Shell({ fs }).use(plugin);
+  const shell = new Shell({ fs: fs.fuse! }).use(plugin);
   try {
     const result = await shell.exec("mmdc -i /diagram.mmd -o /diagram.pdf");
     assert.equal(result.exitCode, 0, result.stderr);

@@ -5,7 +5,7 @@ import { execFileSync, spawn } from "node:child_process";
 import { chmod, lstat, mkdir, mkdtemp, readdir, readFile, readlink, rm, symlink, utimes, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import type { WasmFileSystem } from "@poe-code/safe-bash-rust";
-import type { FileSystem } from "@poe-platform/safe-bash";
+import type { FileSystem } from "@poe-code/safe-fs";
 import { once } from "node:events";
 import { buffer } from "node:stream/consumers";
 

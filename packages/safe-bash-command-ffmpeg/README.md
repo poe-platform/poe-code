@@ -32,7 +32,7 @@ Pure in-memory `ffmpeg` and `ffprobe` commands for `safe-bash` (including local 
 import { Shell, createMemoryFileSystem } from "@poe-platform/safe-bash";
 import { ffmpegCommands, cloudflareWorkerLimits } from "@poe-platform/safe-bash/commands/ffmpeg";
 
-const shell = new Shell({ fs: createMemoryFileSystem() })
+const shell = new Shell({ fs: createMemoryFileSystem().fuse! })
   .use(ffmpegCommands({ limits: cloudflareWorkerLimits() }));
 await shell.exec("ffmpeg -f lavfi -i color=c=red:s=16x16:r=2:d=1 -an /clip.mp4");
 const probe = await shell.exec("ffprobe -show_streams -of json /clip.mp4");

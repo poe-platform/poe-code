@@ -24,7 +24,7 @@ it.each(["html", "preserved text"])("exports large fraction-formatted XLSX cells
     : ["-T", "Gnumeric_stf:stf_assistant", "-O", "format=preserve", "input.xlsx", "output.csv"];
   try {
     const result = await createSsconvertCommand({ formats: [xlsxFormat, htmlFormat, csvFormat] }).execute({
-      command: "ssconvert", cwd: "/", env: { LC_ALL: "C" }, fs, ...createCommandArguments(args),
+      command: "ssconvert", cwd: "/", env: { LC_ALL: "C" }, fs: fs.fuse!, ...createCommandArguments(args),
       signal: context.signal, stdin: toByteSource(""), stdout: { async write() {} },
       stderr: { async write(bytes) { errors.push(new TextDecoder().decode(bytes)); } },
       registerCleanup(cleanup) { cleanups.push(cleanup); }

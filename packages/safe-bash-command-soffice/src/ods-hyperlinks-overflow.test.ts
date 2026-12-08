@@ -22,7 +22,7 @@ for (const format of ["ods", "xlsx"]) it(`covers the complete overflowing ${form
   await fs.writeFile(`/input.${format}`, files.get(`/input.${format}`)!);
   let stderr = "";
   const command = await createSofficeCommand().execute({
-    command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args),
+    command: "soffice", cwd: "/", env: {}, fs:fs.fuse!, ...createCommandArguments(args),
     signal: new AbortController().signal, stdin: toByteSource(""), stdout: { async write() {} },
     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
   });

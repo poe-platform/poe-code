@@ -72,19 +72,13 @@ const cases = [
 ];
 
 for (const writer of ["json", "json=c=0", "json=compact=0"]) {
-  for (const route of ["automatic", "explicit", "stdin", "readFile"] as const) {
+  for (const route of ["automatic", "explicit", "stdin"] as const) {
     it.each(cases)(`matches native expanded JSON via ${route}, ${writer}: $name`, async ({ name, selection, expected }) => {
       // The size of a pipe is unavailable; native JSON omits that field.
       if (route === "stdin" && name === "nonempty format") expected = '{\n    "format": {\n\n    }\n}\n';
       const base = new MemoryFileSystem();
       await base.writeFile("/input.wav", bytes);
-      const fs = route === "readFile" ? new Proxy(base, {
-        get(target, key) {
-          if (key === "openReadFile" || key === "readStream") return undefined;
-          const value = Reflect.get(target, key, target);
-          return typeof value === "function" ? value.bind(target) : value;
-        }
-      }) : base;
+      const fs = base.fuse!;
       const args = ["-v", "error", ...(route === "explicit" ? ["-f", "wav"] : []), "-of", writer, ...selection, route === "stdin" ? "-" : "/input.wav"];
       let stdout = "", stderr = "";
       const result = await createFfprobeCommand().execute({

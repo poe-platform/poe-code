@@ -18,10 +18,10 @@ for (const mode of ["buffered", "retained", "command"]) {
       await fs.writeFile("/input.jpg", input);
       const args = ["/input.jpg", ...options, "/output.png"];
       const result = mode === "command" ? await createMagickCommand().execute({ command: "magick",
-        args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+        args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { write: async () => {} }, stderr: { write: async () => {} } })
-        : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+        : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
       expect(result).toMatchObject({ exitCode: 0 });
       const output = decodeImage(mode === "buffered" ? files.get("/output.png")! : await fs.readFile("/output.png"));
       expect(output).toMatchObject({ width: expected.width, height: expected.height, data: expected.data });

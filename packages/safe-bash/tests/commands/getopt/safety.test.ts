@@ -27,7 +27,7 @@ function deferred() {
 
 test("three public factories preserve registration and replacement policy", async () => {
   assert.deepEqual(createGetoptCommands().map(command => command.name), ["getopt"]);
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(getoptCommands());
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(getoptCommands());
   try {
     await shell.exec(":");
     assert.throws(() => getoptCommands().setup({ commands: shell.commands, use() {}, registerFileSystem() {} }));
@@ -39,7 +39,7 @@ test("three public factories preserve registration and replacement policy", asyn
 test("actual saved script can eval quoted re-emission without losing bytes", async () => {
   const fs = new MemoryFileSystem();
   await fs.writeFile("/saved.sh", Buffer.from("parsed=$(getopt -o a: -- -a \"a b\" \"O'Reilly\")\neval \"set -- $parsed\"\nprintf '<%s>\\n' \"$@\"\n"));
-  const shell = new Shell({ fs }).use(getoptCommands());
+  const shell = new Shell({ fs: fs.fuse! }).use(getoptCommands());
   shell.commands.register(printfCommand);
   try {
     const result = await shell.exec("sh /saved.sh");
@@ -178,7 +178,7 @@ for (const destination of ["stdout", "stderr"] as const) for (const reason of [f
       consumerClosed: new AbortController().signal,
       async write() { entered.resolve(); await gate.promise; completed = true; },
     } };
-    const shell = new Shell({ fs: new MemoryFileSystem() }).use(getoptCommands());
+    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(getoptCommands());
     const execution = shell.exec(destination === "stdout" ? "getopt -o ''" : "getopt --bad", { signal: caller.signal, [destination]: sink });
     void execution.then(() => { settled = true; }, () => { settled = true; });
     let disposal: Promise<void> | undefined;
@@ -217,7 +217,7 @@ for (const reason of [false, 0, "", null]) test(`owned consumer close drains lat
 test("ordinary opaque Shell output remains interruptible", async () => {
   const entered = deferred(), gate = deferred();
   const caller = new AbortController();
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(getoptCommands());
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(getoptCommands());
   let settled = false;
   const execution = shell.exec("getopt -o ''", { signal: caller.signal, stdout: { async write() { entered.resolve(); await gate.promise; } } });
   void execution.then(() => { settled = true; }, () => { settled = true; });

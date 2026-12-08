@@ -26,7 +26,7 @@ it.each(["original", "nonisolated", "no-knockout", "no-mask", "alpha-mask"])("re
   await fs.mkdir("/tmp");
   await fs.writeFile("/in.pdf", input);
   const args = createCommandArguments(argv);
-  const result = await createPdftoppmCommand().execute({ command: "pdftoppm", args: args.args, argumentValues: args, cwd: "/", env: {}, fs, stdin: (async function* () {})(), signal: new AbortController().signal, stdout: { write: async () => {} }, stderr: { write: async () => {} } });
+  const result = await createPdftoppmCommand().execute({ command: "pdftoppm", args: args.args, argumentValues: args, cwd: "/", env: {}, fs: fs.fuse!, stdin: (async function* () {})(), signal: new AbortController().signal, stdout: { write: async () => {} }, stderr: { write: async () => {} } });
   expect(result.exitCode).toBe(0);
   const output = await fs.readFile("/out.png");
   const bitmap = decodePng(output);

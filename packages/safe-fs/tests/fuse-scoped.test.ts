@@ -4,6 +4,106 @@ import type { FuseFileSystem } from "../src/contracts/fuse.js";
 import { retargetScopedFileSystem, scopeFileSystem } from "../src/fs/scoped.js";
 import { readFuseFile } from "../src/fs/fuse-runtime.js";
 import { MemoryFileSystem } from "../src/fs/memory/index.js";
+import { scopeFuseFileSystem } from "../src/fs/fuse-scoped.js";
+import { createDeviceFuseFileSystem } from "../src/fs/devices/fuse.js";
+
+for (const devices of [false, true]) test(`cancellation during backend method lookup prevents dispatch: devices=${devices}`, async () => {
+  const memory = new MemoryFileSystem(), backing = memory.fuse!;
+  const controller = new AbortController();
+  const reason = new Error("cancelled during method lookup");
+  let dispatched = false;
+  const view = new Proxy(backing, { get(target, key) {
+    if (key === "getattr") {
+      controller.abort(reason);
+      return async () => { dispatched = true; return backing.getattr(backing.root); };
+    }
+    return Reflect.get(target, key, target);
+  } });
+  const overlay = devices ? createDeviceFuseFileSystem(view) : view;
+  const scoped = scopeFuseFileSystem(overlay, () => {}, controller.signal);
+  try {
+    await assert.rejects(scoped.getattr(scoped.root), error => error === reason);
+    assert.equal(dispatched, false);
+  } finally { await scoped.destroy(); if (devices) await overlay.destroy(); await backing.destroy(); }
+});
+
+test("inode scope rejects invalid pathname limits instead of weakening the backend limit", async () => {
+  const host = await backend();
+  for (const maximum of [NaN, -1, 0.5, Number.MAX_SAFE_INTEGER + 1]) {
+    assert.throws(() => scopeFuseFileSystem(host.fuse, () => {}, new AbortController().signal,
+      { maxPathComponents: maximum }), RangeError);
+  }
+});
+
+test("inode creation and publication reject invalid modes asynchronously", async () => {
+  const host = await backend();
+  const core = scopeFuseFileSystem(host.fuse, () => {}, new AbortController().signal, { creationMask: 0o022 });
+  try {
+    let creating!: Promise<unknown>, publishing!: Promise<unknown>;
+    assert.doesNotThrow(() => { creating = core.create!(core.root, new TextEncoder().encode("new"), { flag: "wx", mode: -1 }); });
+    await assert.rejects(creating, { code: "EINVAL" });
+    assert.doesNotThrow(() => { publishing = core.publish!(core.root, new TextEncoder().encode("new"),
+      { [Symbol.asyncIterator]() { throw new Error("must not consume refused publication"); } }, { expected: null, mode: -1 }); });
+    await assert.rejects(publishing, { code: "EINVAL" });
+  } finally { await core.destroy(); }
+});
+
+test("inode scopes accept a FUSE-only core and drain independent handles after cancellation", async () => {
+  const host = await backend();
+  const controller = new AbortController();
+  let charges = 0;
+  const core = scopeFuseFileSystem(host.fuse, () => { charges++; }, controller.signal);
+  const entry = await core.lookup(core.root, new TextEncoder().encode("f"));
+  const first = await core.open(entry.ino);
+  const second = await core.open(entry.ino);
+  await core.forget(entry.ino, 1);
+  assert.deepEqual(await core.read(entry.ino, first, 0n, 1), Uint8Array.of(1));
+  await core.release(entry.ino, first);
+  assert.deepEqual(await core.read(entry.ino, second, 1n, 1), Uint8Array.of(2));
+  assert.equal(charges, 5);
+  controller.abort("cancelled");
+  await core.destroy();
+  assert.equal(host.calls.filter(call => call === "release").length, 2);
+  assert.ok(!host.calls.includes("destroy"));
+  assert.equal((await host.fuse.getattr(host.fuse.root)).type, "directory");
+});
+
+test("scoped anonymous files preserve explicit modes and budget admission", async () => {
+  const memory = new MemoryFileSystem();
+  const backing = memory.fuse!;
+  let admissions = 0;
+  const core = scopeFuseFileSystem(backing, () => {
+    if (++admissions > 1) throw new Error("budget");
+  }, new AbortController().signal, { creationMask: 0o027 });
+  try {
+    const file = await core.createAnonymous!(core.root, 0o666);
+    assert.equal(file.attr.mode! & 0o777, 0o666);
+    await assert.rejects(core.createAnonymous!(core.root, 0o600), /budget/);
+    await core.release(file.ino, file.fh);
+    await core.forget(file.ino, 1);
+  } finally { await core.destroy(); await backing.destroy(); }
+});
+
+test("creation masks supply defaults without overriding explicit file modes", async () => {
+  const memory = new MemoryFileSystem();
+  const core = scopeFuseFileSystem(memory.fuse!, () => {}, new AbortController().signal,
+    { creationMask: 0o077 });
+  try {
+    for (const mode of [undefined, 0o640, 0o755]) {
+      const options = { flag: "wx" as const, ...(mode === undefined ? {} : { mode }) };
+      const created = await core.create!(core.root, new TextEncoder().encode(`create-${mode}`), options);
+      assert.equal(created.attr.mode! & 0o777, mode ?? 0o600);
+      assert.deepEqual(options, { flag: "wx", ...(mode === undefined ? {} : { mode }) });
+      await core.release(created.ino, created.fh);
+      await core.forget(created.ino, 1);
+      const published = await core.publish!(core.root, new TextEncoder().encode(`publish-${mode}`),
+        (async function* () { yield Uint8Array.of(1); })(),
+        { expected: null, ...(mode === undefined ? {} : { mode }) });
+      assert.equal(published.attr.mode! & 0o777, mode ?? 0o600);
+      await core.forget(published.ino, 1);
+    }
+  } finally { await core.destroy(); }
+});
 
 async function backend() {
   const fs = new MemoryFileSystem();

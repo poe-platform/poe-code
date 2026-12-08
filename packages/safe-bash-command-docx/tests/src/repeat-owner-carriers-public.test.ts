@@ -27,7 +27,7 @@ for (const shape of ["block", "row"] as const) for (const route of ["sdk", "cli"
       if (rejected) await expect(pending).rejects.toMatchObject({ code: "unsupported-edit" }); else expect((await pending).changed).toBe(true);
     } else {
       const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/output", new TextEncoder().encode("Existing destination"));
-      const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+      const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
       try {
         const result = await shell.exec(`docx controls repeat /input --control 1 --data-json '${JSON.stringify(data)}' --output /output --force --json`);
         expect(result.exitCode, result.stdout + result.stderr).toBe(rejected ? 1 : 0);

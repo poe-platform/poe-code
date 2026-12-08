@@ -31,11 +31,11 @@ it(`${mode}: complex division ${name}`, async () => {
     const tokens = [...argv, "+adjoin", "PNG64:/r-%d.png"];
     const args = createCommandArguments(tokens);
     const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs,
+        command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write() {} }, stderr: { async write() {} }
     }) : mode === "sync" ? runConvertCliSync(tokens, files)
-        : await runConvertCli(tokens, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+        : await runConvertCli(tokens, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
     expect(result.exitCode).toBe(pixels ? 0 : 1);
     for (let index = 0; index < 2; index++) {
         const path = `/r-${index}.png`;

@@ -20,11 +20,11 @@ async function execute(command: CommandDefinition, args: string[]) {
   let context = {
     args, cwd: "/", env: {}, signal: new AbortController().signal,
     stdin: { async *[Symbol.asyncIterator]() { reads++; yield pdf; } },
-    fs: { async readFile() { throw new Error("unexpected file read"); } },
+    fs:createMemoryFileSystem().fuse!,
     stdout: { async write(bytes: Uint8Array) { stdout += new TextDecoder().decode(bytes); } },
     stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } },
   } as unknown as CommandContext;
-  if ((command.name === "pdfdetach" || command.name === "pdffonts" || command.name === "pdfinfo")) { const fs = createMemoryFileSystem(); await fs.mkdir("/tmp"); context = { ...context, fs }; }
+  if ((command.name === "pdfdetach" || command.name === "pdffonts" || command.name === "pdfinfo")) { const fs = createMemoryFileSystem(); await fs.mkdir("/tmp"); context = { ...context, fs:fs.fuse! }; }
   const result = await command.execute(context);
   return { ...result, reads, stdout, stderr };
 }

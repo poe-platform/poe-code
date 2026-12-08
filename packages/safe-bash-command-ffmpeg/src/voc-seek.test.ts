@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -22,14 +23,12 @@ for (const [code, channels, inputOffset, outputOffset] of [[0, 1, 0, 2048], [0, 
       const args = ["-v", "error", "-y", ...(inputSeek ? ["-ss", "0.13"] : []), "-i", "/input",
         ...(inputSeek ? [] : ["-ss", "0.13"]), "-c:a", "copy", "-f", code === 4 ? "s16le" : "u8", "/output"];
       let stderr = "";
-      const result = await createFfmpegCommand().execute({
+      const result = await executeWithVolume(createFfmpegCommand(), {
         args, cwd:"/", env:{}, signal:new AbortController().signal,
-        fs:{async readFile(path: string) { return volume.readFileSync(path); },
-          async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-          async stat(path: string) { return volume.statSync(path); }},
+
         stdin:(async function* () {})(), stdout:{async write() {}},
         stderr:{async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); }}
-      } as never);
+      } as never, volume);
       assert.equal(result.exitCode, 0, stderr);
       const expected = data.subarray(inputSeek ? inputOffset : split && code === 4 && channels === 2 ? 5000 : outputOffset);
       assert.deepEqual(volume.readFileSync("/output"), expected);

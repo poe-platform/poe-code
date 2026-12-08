@@ -7,7 +7,7 @@ it.each(["buffered", "retained", "sync"] as const)("expands vignette insets agai
     const files = new Map<string, Uint8Array>(), filesystem = new MemoryFileSystem();
     const run = async (args: string[]) => {
         const result = mode === "sync" ? runMagickCliSync(args, files)
-            : await runMagickCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+            : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result.stderr).toBe("");
         expect(result.exitCode).toBe(0);
     };
@@ -33,7 +33,7 @@ it.each(["buffered", "retained", "sync"] as const)("rejects non-geometry vignett
         const files = new Map<string, Uint8Array>(), filesystem = new MemoryFileSystem();
         const args = ["-size", "20x16", "xc:#3060a080", "-vignette", geometry, "/output.png"];
         const result = mode === "sync" ? runMagickCliSync(args, files)
-            : await runMagickCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+            : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result.exitCode, geometry).toBe(1);
         expect(result.stderr).toContain("invalid argument for option '-vignette'");
         expect(files.has("/output.png")).toBe(false);

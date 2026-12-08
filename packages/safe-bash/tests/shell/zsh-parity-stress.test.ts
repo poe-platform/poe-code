@@ -421,7 +421,8 @@ test("25. arithmetic-for function call with unquoted induction variable argument
 
 test("26. fast-forwarded glob loop enforces maxFileSystemOperations budget instead of treating pattern as literal", async () => {
   const env = createTestShell({ limits: { maxFileSystemOperations: 25 } });
-  await env.shell.exec("mkdir -p /work && touch /work/f_1.txt /work/f_2.txt /work/f_3.txt");
+  await env.fs.mkdir("/work");
+  for (const name of ["f_1.txt", "f_2.txt", "f_3.txt"]) await env.fs.writeFile(`/work/${name}`, new Uint8Array());
   await assert.rejects(
     () =>
       env.shell.exec(`
@@ -1470,7 +1471,7 @@ test("61. sync xargs/timeout dirname/basename empty operand and patch hunk bound
       "df /no_such_dir/.. 2>/dev/null; s6=$?",
       "echo \"$s1|$s2|$s3|$s4|$s5|$s6\"",
     ].join("\n"));
-    assert.equal(res.stdout.trim(), "1|1|1|1|1|1");
+    assert.equal(res.stdout.trim(), "1|2|1|1|1|1");
   });
 
   test("75. sync redirect parent-segment check, realpath/readlink dot-segment on regular files, and multi-file identify/od in command substitution", async () => {

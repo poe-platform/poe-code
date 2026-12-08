@@ -1,22 +1,26 @@
-import { FsError, type CommandContext, type FileStat } from "../contracts/index.js";
+import { statFusePath, resolveFusePath } from "@poe-code/safe-fs/runtime-core";
+import { FsError, type CommandContext, type FuseStat } from "../contracts/index.js";
 import { codeOf, pathOf } from "./internal.js";
 import { assertCommandRequirements } from "../contracts/command-requirements.js";
 import { predicateRequirements } from "./portable-requirements.js";
-import { compareCopyIdentity } from "./copy-identity.js";
 
 export interface PredicateIdentity {
   readonly effectiveUid?: number;
   readonly effectiveGid?: number;
 }
 
-type FilePredicateContext = Pick<CommandContext, "fs" | "cwd" | "signal"> & { readonly command?: string; readonly shellPredicates?: Pick<NonNullable<CommandContext["shellPredicates"]>, "descriptorStat"> };
+type FilePredicateContext = Pick<CommandContext, "fs" | "cwd" | "signal"> & { readonly command?: string; readonly shellPredicates?: Pick<NonNullable<CommandContext["shellPredicates"]>, "descriptorStat" | "sameFile"> };
 
-export async function filePredicateMetadata(context: FilePredicateContext, path: string, link = false): Promise<FileStat | undefined> {
+function fileDescriptorNumber(path: string): number | undefined {
+  const name = path.startsWith("/dev/fd/") ? path.slice(8) : "";
+  return path === "/dev/stdin" ? 0 : path === "/dev/stdout" ? 1 : path === "/dev/stderr" ? 2
+    : name.length > 0 && [...name].every(character => character >= "0" && character <= "9") ? Number(name) : undefined;
+}
+
+export async function filePredicateMetadata(context: FilePredicateContext, path: string, link = false): Promise<FuseStat | undefined> {
   const descriptorStat = context.shellPredicates?.descriptorStat;
   if (!link && descriptorStat) {
-    const name = path.startsWith("/dev/fd/") ? path.slice(8) : "";
-    const descriptor = path === "/dev/stdin" ? 0 : path === "/dev/stdout" ? 1 : path === "/dev/stderr" ? 2
-      : name.length > 0 && [...name].every(character => character >= "0" && character <= "9") ? Number(name) : undefined;
+    const descriptor = fileDescriptorNumber(path);
     if (descriptor !== undefined) {
       const stat = await descriptorStat(descriptor);
       context.signal.throwIfAborted();
@@ -26,9 +30,7 @@ export async function filePredicateMetadata(context: FilePredicateContext, path:
   const requirementsContext = { ...context, command: context.command ?? "[[" };
   assertCommandRequirements(requirementsContext, predicateRequirements, ["metadata"]);
   try {
-    if (context.fs.capabilitiesFor) assertCommandRequirements(requirementsContext, predicateRequirements, ["metadata"],
-      await context.fs.capabilitiesFor(pathOf(context, path), { signal: context.signal, ...(link ? { creation: "exclusive" as const } : {}) }));
-    const stat = await context.fs[link ? "lstat" : "stat"](pathOf(context, path), { signal: context.signal });
+    const stat = await statFusePath(context.fs, pathOf(context, path), { signal: context.signal, followFinal: !link });
     context.signal.throwIfAborted();
     return stat;
   } catch (error) {
@@ -42,21 +44,29 @@ export async function evaluateFilePredicate(context: FilePredicateContext, opera
   const first = await filePredicateMetadata(context, left);
   if (right !== undefined) {
     const second = await filePredicateMetadata(context, right);
-    if (operator === "-nt") return first !== undefined && (!second || first.mtimeMs > second.mtimeMs);
-    if (operator === "-ot") return second !== undefined && (!first || first.mtimeMs < second.mtimeMs);
-    const comparison = compareCopyIdentity(first, second);
-    if (comparison !== "unknown") return comparison === "same";
-    return first?.ino !== undefined && second?.ino !== undefined && first.type === second.type && first.ino === second.ino && first.dev === second.dev;
+    if (operator === "-nt") return first !== undefined && (!second || first.mtimeNs! > second.mtimeNs!);
+    if (operator === "-ot") return second !== undefined && (!first || first.mtimeNs! < second.mtimeNs!);
+    if (!first || !second) return false;
+    if (context.shellPredicates?.sameFile && (fileDescriptorNumber(left) !== undefined || fileDescriptorNumber(right) !== undefined)) {
+      return context.shellPredicates.sameFile(pathOf(context, left), pathOf(context, right));
+    }
+    const a = await resolveFusePath(context.fs, pathOf(context, left), { signal: context.signal });
+    try {
+      const b = await resolveFusePath(context.fs, pathOf(context, right), { signal: context.signal });
+      try { return a.ino === b.ino; }
+      finally { await b.forget(); }
+    } finally { await a.forget(); }
   }
   if (!first) return false;
+  if (["-b", "-u", "-g", "-k"].includes(operator) && first.mode === undefined) throw new FsError("ENOTSUP", { message: "file mode unavailable" });
   switch (operator) {
-    case "-N": return first.mtimeMs > first.atimeMs;
-    case "-b": return (first.mode & 0o170000) === 0o060000;
-    case "-p": return (first.mode & 0o170000) === 0o010000;
-    case "-S": return (first.mode & 0o170000) === 0o140000;
-    case "-u": return (first.mode & 0o4000) !== 0;
-    case "-g": return (first.mode & 0o2000) !== 0;
-    case "-k": return (first.mode & 0o1000) !== 0;
+    case "-N": return first.mtimeNs! > first.atimeNs!;
+    case "-b": return (first.mode! & 0o170000) === 0o060000;
+    case "-p": return first.type === "fifo";
+    case "-S": return first.type === "socket";
+    case "-u": return (first.mode! & 0o4000) !== 0;
+    case "-g": return (first.mode! & 0o2000) !== 0;
+    case "-k": return (first.mode! & 0o1000) !== 0;
     case "-O": case "-G": {
       const caller = operator === "-O" ? identity.effectiveUid : identity.effectiveGid;
       const owner = operator === "-O" ? first.uid : first.gid;

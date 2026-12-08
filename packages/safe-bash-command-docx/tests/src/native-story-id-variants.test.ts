@@ -53,7 +53,7 @@ it(`${route} reserves physical ${owner} IDs for ${item.name}; ${kind} strict=${s
     else { const result = await pending; expect(result.results.at(-1)!.data).toBe(item.expected); expect(result.publication).toBeNull(); expect(result.results.every(result => result.affected === 0)).toBe(true); }
   } else {
     const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/sentinel", enc("retained")); await fs.writeFile("/ops", enc(JSON.stringify({ version: 1, operations })));
-    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: context.limits }) }));
+    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: context.limits }) }));
     try {
       const response = await shell.exec("docx batch /input --ops-file /ops --json"), envelope = JSON.parse(response.stdout);
       expect(response.exitCode, response.stdout + response.stderr).toBe(item.expected === null ? 4 : 0);

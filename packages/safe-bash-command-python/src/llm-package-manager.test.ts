@@ -6,7 +6,7 @@ import {createPythonPackageEnvironment} from './provisioning.js';
 import {createPythonLlmPackageManager} from './llm-package-manager.js';
 
 function context(): CommandContext {
-  return {command:'llm',args:[],fs:new MemoryFileSystem(),cwd:'/',env:{},signal:new AbortController().signal,
+  return {command:'llm',args:[],fs:new MemoryFileSystem().fuse!,cwd:'/',env:{},signal:new AbortController().signal,
     stdin:toByteSource(''),stdout:{async write(){}},stderr:{async write(){}}} as CommandContext;
 }
 

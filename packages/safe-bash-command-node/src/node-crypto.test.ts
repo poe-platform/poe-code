@@ -34,7 +34,7 @@ test("SafeJS crypto preserves digest and HMAC bytes, aliases and encodings acros
         }
       }
     }
-  `], fs: createMemoryFileSystem(), cwd: "/", env: {}, signal: new AbortController().signal,
+  `], fs: createMemoryFileSystem().fuse!, cwd: "/", env: {}, signal: new AbortController().signal,
     stdin: toByteSource(""), stdout: {async write(bytes) { stdout += new TextDecoder().decode(bytes); }},
     stderr: {async write(bytes) { stderr += new TextDecoder().decode(bytes); }}});
   assert.equal(result.exitCode, 0, stderr);

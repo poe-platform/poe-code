@@ -26,7 +26,7 @@ for (const retained of [false, true]) for (const output of ["/out.fits", "FITS:/
     const files = new Map<string, Uint8Array>([["/in.pgm", input]]);
     const filesystem = new MemoryFileSystem();
     await filesystem.writeFile("/in.pgm", input);
-    const result = await runConvertCli(["/in.pgm", ...(write ? ["-write", output, "/out.png"] : [output])], retained ? { filesystem, cwd: "/" } : files);
+    const result = await runConvertCli(["/in.pgm", ...(write ? ["-write", output, "/out.png"] : [output])], retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
     expect(result).toMatchObject({ exitCode: 0, stderr: "" });
     const path = output.includes(":") ? output.slice(output.indexOf(":") + 1) : output;
     checkFits(retained ? await filesystem.readFile(path) : files.get(path)!);
@@ -38,7 +38,7 @@ it("writes FITS through the public magick command", async () => {
   await fs.writeFile("/in.pgm", input);
   const argumentValues = createCommandArguments(["/in.pgm", "/out.fits"]);
   const result = await createMagickCommand().execute({
-    command: "magick", args: argumentValues.args, argumentValues, env: {}, cwd: "/", fs,
+    command: "magick", args: argumentValues.args, argumentValues, env: {}, cwd: "/", fs:fs.fuse!,
     stdin: (async function* () {})(), signal: new AbortController().signal,
     stdout: { async write() {} }, stderr: { async write() {} }
   });

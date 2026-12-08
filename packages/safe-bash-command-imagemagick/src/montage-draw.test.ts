@@ -25,7 +25,7 @@ it.each([
     const stdout: Uint8Array[] = [];
     let stderr = "";
     const result = await command.execute({
-      command: command.name, args: argumentValues.args, argumentValues, fs, cwd: "/", env: {},
+      command: command.name, args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
       signal: new AbortController().signal, stdin: (async function* () {})(),
       stdout: { async write(chunk) { stdout.push(chunk); } },
       stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }
@@ -35,7 +35,7 @@ it.each([
   } else {
     const files = new Map<string, Uint8Array>();
     const result = mode === "sync" ? runMontageCliSync(args, files)
-      : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+      : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
     expect(result).toMatchObject({ exitCode: 0, stderr: "" });
     output = result.stdoutBytes!;
   }
@@ -55,7 +55,7 @@ it.each([
   await fs.writeFile("/out.ppm", original);
   const files = new Map([["out.ppm", original]]);
   const result = mode === "sync" ? runMontageCliSync(args, files)
-    : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+    : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
   expect(result.exitCode).toBe(1);
   expect(result.stderr).toContain(error);
   expect(result.stdoutBytes?.byteLength ?? 0).toBe(0);

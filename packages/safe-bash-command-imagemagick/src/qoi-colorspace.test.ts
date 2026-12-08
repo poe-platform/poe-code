@@ -19,7 +19,7 @@ for (const mode of ["sync", "buffered", "retained", "command"] as const) {
         const argumentValues = createCommandArguments(args);
         let stdout = "", stderr = "";
         const result = await createMagickCommand().execute({
-          command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs,
+          command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
           signal: new AbortController().signal, stdin: (async function* () {})(),
           stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
           stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
@@ -27,7 +27,7 @@ for (const mode of ["sync", "buffered", "retained", "command"] as const) {
         expect({ exitCode: result.exitCode, stdout, stderr }).toEqual({ exitCode: 0, stdout: expectedSpace, stderr: "" });
       } else {
         const result = mode === "sync" ? runMagickCliSync(args, files)
-          : await runMagickCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+          : await runMagickCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
         expect(result).toEqual({ exitCode: 0, stdout: expectedSpace, stderr: "" });
       }
       const output = mode === "sync" || mode === "buffered" ? files.get("/out.rgba")! : await fs.readFile("/out.rgba");

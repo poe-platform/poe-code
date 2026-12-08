@@ -1,0 +1,80 @@
+import assert from "node:assert/strict";
+import { test } from "vitest";
+import { WebDavFileSystem } from "../src/fs/webdav/webdav.js";
+import { openFuseFile, readFuseFile, writeFuseFile } from "../src/fs/fuse-runtime.js";
+import { MockDav, multistatus, resource, xmlResponse } from "./migration/fs/webdav/mock.js";
+
+const bytes = (value: string) => new TextEncoder().encode(value);
+const text = (value: Uint8Array) => new TextDecoder().decode(value);
+
+test("WebDAV FUSE reads an unversioned acquired response without reopening its URL", async () => {
+  let gets = 0, current = "first";
+  const fs = new WebDavFileSystem({ baseUrl: "https://example.test/dav/", fetch: async (url, init) => {
+    const path = new URL(url).pathname;
+    if (init.method === "PROPFIND") return xmlResponse(multistatus(resource(path, path === "/dav/", path === "/dav/" ? 0 : 5)));
+    gets++;
+    return new Response(current);
+  } }).fuse!;
+  assert.ok(fs);
+  const file = await openFuseFile(fs, "/file", { flag: "r" });
+  assert.equal((await fs.fileInfo!(file.ino, file.fh)).seekable, false);
+  assert.equal(text(await fs.read(file.ino, file.fh, 0n, 2)), "fi");
+  current = "other";
+  assert.equal(text(await fs.read(file.ino, file.fh, 2n, 8)), "rst");
+  assert.equal((await fs.read(file.ino, file.fh, 5n, 1)).length, 0);
+  assert.equal(gets, 1);
+  await assert.rejects(fs.read(file.ino, file.fh, 0n, 1), { code: "ESPIPE" });
+  await fs.destroy();
+});
+
+test("WebDAV FUSE creates, writes and appends through transport without pathname facade calls", async () => {
+  const server = new MockDav(), legacy = new WebDavFileSystem({ baseUrl: "https://example.test/dav/", fetch: server.fetch });
+  const fs = legacy.fuse!;
+  assert.ok(fs);
+  legacy.writeFile = legacy.readFile = legacy.stat = legacy.readdir = (() => { throw new Error("legacy path facade called"); }) as never;
+  await writeFuseFile(fs, "/file", bytes("hello"));
+  const file = await openFuseFile(fs, "/file", { flag: "a", access: "readwrite" });
+  await fs.append!(file.ino, file.fh, bytes("!"));
+  await file.release();
+  assert.equal(text(await readFuseFile(fs, "/file", { maxBytes: 100 })), "hello!");
+  await assert.rejects(fs.create!(fs.root, bytes("file"), { flag: "wx" }), { code: "EEXIST" });
+  await fs.destroy();
+});
+
+test("WebDAV FUSE directory pages and namespace changes use direct DAV requests", async () => {
+  const server = new MockDav(), fs = new WebDavFileSystem({ baseUrl: "https://example.test/dav/", fetch: server.fetch }).fuse!;
+  assert.ok(fs);
+  const dir = await fs.mkdir!(fs.root, bytes("dir"), 0o777);
+  await writeFuseFile(fs, "/dir/file", bytes("data"));
+  const dh = await fs.opendir(dir.ino);
+  const page = await fs.readdir(dir.ino, dh, 0n, 1);
+  assert.deepEqual(page.entries.map(entry => text(entry.name)), ["file"]);
+  assert.deepEqual(await fs.readdir(dir.ino, dh, 0n, 1), page);
+  await fs.rename!(dir.ino, bytes("file"), dir.ino, bytes("renamed"));
+  assert.equal(text(await readFuseFile(fs, "/dir/renamed", { maxBytes: 100 })), "data");
+  await fs.unlink!(dir.ino, bytes("renamed"));
+  assert.equal(server.files.has("/dir/renamed"), false);
+  await fs.destroy();
+});
+
+test("WebDAV FUSE publication compares the destination at the server after streaming", async () => {
+  const server = new MockDav(); server.files.set("/file", bytes("old"));
+  const fs = new WebDavFileSystem({ baseUrl: "https://example.test/dav/", fetch: server.fetch, requestStreamSupport: true }).fuse!;
+  assert.ok(fs);
+  const entry = await fs.lookup(fs.root, bytes("file"));
+  await assert.rejects(fs.publish!(fs.root, bytes("file"), (async function* () {
+    yield bytes("new"); server.files.set("/file", bytes("raced"));
+  })(), { expected: entry.attr.revision! }), { code: "EAGAIN" });
+  assert.equal(text(server.files.get("/file")!), "raced");
+  await fs.destroy();
+});
+
+test("WebDAV refuses unsupported cleanup and guarded create before requests or producers", async () => {
+  let requested = false, acquired = false;
+  const fs = new WebDavFileSystem({ baseUrl: "https://example.test/dav/", fetch: async () => { requested = true; throw new Error("unexpected request"); } }).fuse!;
+  await assert.rejects(fs.create!(fs.root, bytes("file"), { flag: "w", ownCleanup: true }), { code: "ENOTSUP" });
+  await assert.rejects(fs.create!(fs.root, bytes("file"), { flag: "w", expected: null }), { code: "ENOTSUP" });
+  await assert.rejects(fs.publish!(fs.root, bytes("file"), { async *[Symbol.asyncIterator]() { acquired = true; yield bytes("data"); } },
+    { expected: null, ownCleanup: true }), { code: "ENOTSUP" });
+  assert.equal(requested, false); assert.equal(acquired, false); await fs.destroy();
+});

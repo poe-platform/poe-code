@@ -41,7 +41,7 @@ it(`retains first scalar text-leaf attributes and trivia placement; strict=${str
   else {
     const fs = new MemoryFileSystem(), retained = encode("Retained destination");
     await fs.writeFile("/input", input); await fs.writeFile("/output", retained);
-    const shell = new Shell({ fs }).use(docxCommands({ engine: product.createDocxInspectionCommandEngine({ limits: context.limits }) }));
+    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: product.createDocxInspectionCommandEngine({ limits: context.limits }) }));
     try {
       const quote = (value: string) => "'" + value.split("'").join("'\\''") + "'";
       const flags = Object.entries(scalar.options).map(([name, value]) => `--${name} ${quote(String(value))}`).join(" ");

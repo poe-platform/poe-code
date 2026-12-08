@@ -36,7 +36,7 @@ export async function verifyCommentStyleRetention({ strict, kind, count, route }
     const batch = await api.applyStyleModelBatch(input, { version: 1, operations }, context); assert.equal(batch.results.at(-1)!.value, "Fresh海🌊"); await batch.save(sink);
   } else {
     const fs = new MemoryFileSystem(), destination = new TextEncoder().encode("Retained destination"); await fs.writeFile("/input", input); await fs.writeFile("/destination", destination); await fs.writeFile("/operations", new TextEncoder().encode(JSON.stringify({ version: 1, operations })));
-    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits, documentLimits }) }));
+    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits, documentLimits }) }));
     try {
       const result = await shell.exec("docx batch /input --ops-file /operations --timestamp 2026-03-04T05:06:07Z --output /destination --force --json");
       assert.equal(Buffer.compare(Buffer.from(await fs.readFile("/input")), Buffer.from(input)), 0); if (result.exitCode !== 0) assert.deepEqual(await fs.readFile("/destination"), destination);

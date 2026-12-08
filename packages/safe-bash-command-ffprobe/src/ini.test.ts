@@ -12,7 +12,7 @@ for (const explicit of [false, true]) for (const file of [false, true]) for (con
     const fs = new MemoryFileSystem();
     if (file) await fs.writeFile("/in.wav", bytes);
     let stdout = "", stderr = "";
-    const result = await createFfprobeCommand().execute({ command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs,
+    const result = await createFfprobeCommand().execute({ command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs:fs.fuse!,
       signal: new AbortController().signal,
       stdin: { async *[Symbol.asyncIterator]() { if (!file) yield bytes; } },
       stdout: { async write(chunk) { stdout += new TextDecoder().decode(chunk); } },
@@ -48,7 +48,7 @@ it("escapes native INI tag values through the public audio command", async () =>
   const input = encodeWav({ sampleRate: 16000, channels: [new Float64Array(8)] }, { tags: { title: 'é😀=:#;\\\n\r\t\b\f"\u0001\u001b' } });
   const args = ["-show_entries", "format_tags=title", "-print_format", "ini", "-i", "-"];
   let stdout = "", stderr = "";
-  const result = await createFfprobeCommand().execute({ command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs: new MemoryFileSystem(),
+  const result = await createFfprobeCommand().execute({ command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs:new MemoryFileSystem().fuse!,
     signal: new AbortController().signal,
     stdin: { async *[Symbol.asyncIterator]() { yield input; } },
     stdout: { async write(chunk) { stdout += new TextDecoder().decode(chunk); } },

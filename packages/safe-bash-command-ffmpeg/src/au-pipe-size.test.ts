@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -14,18 +15,14 @@ for (const size of [8, 0xffffffff]) {
       volume.writeFileSync("/in.au", input);
       const stdout: Uint8Array[] = [];
       let stderr = "";
-      const result = await createFfmpegCommand().execute({
+      const result = await executeWithVolume(createFfmpegCommand(), {
         args: ["-v", "error", "-i", "/in.au", "-c:a", "copy", "-f", "au", target],
         cwd: "/", env: {}, signal: new AbortController().signal,
-        fs: {
-          async readFile(name: string) { return volume.readFileSync(name); },
-          async writeFile(name: string, bytes: Uint8Array) { volume.writeFileSync(name, bytes); },
-          async stat(name: string) { return volume.statSync(name); }
-        },
+
         stdin: (async function* () {})(),
         stdout: { async write(bytes: Uint8Array) { stdout.push(bytes.slice()); } },
         stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-      } as never);
+      } as never, volume);
       assert.equal(result.exitCode, 0, stderr);
       const output = target === "/out.au" ? volume.readFileSync(target) as Buffer : Buffer.concat(stdout);
       assert.equal(output.length, 40);

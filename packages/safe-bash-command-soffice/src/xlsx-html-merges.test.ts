@@ -42,7 +42,7 @@ for (const route of ["command", "async", "sync"]) it(`preserves all twelve ENERG
   await fs.writeFile("/input.xlsx", source);
   const args = ["--headless", "--convert-to", "html", "/input.xlsx"];
   const result = route === "sync" ? runSofficeCliSync(args, files) : route === "async" ? await runSofficeCli(args, files) : await createSofficeCommand().execute({
-    command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args),
+    command: "soffice", cwd: "/", env: {}, fs:fs.fuse!, ...createCommandArguments(args),
     signal: new AbortController().signal, stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write() {} }
   });
   assert.equal(result.exitCode, 0);
@@ -61,7 +61,7 @@ for (const route of ["command", "async", "sync"]) it(`preserves all twelve ENERG
   const controlFiles = new Map([["/input.xlsx", control]]);
   await fs.writeFile("/input.xlsx", control);
   const controlResult = route === "sync" ? runSofficeCliSync(args, controlFiles) : route === "async" ? await runSofficeCli(args, controlFiles) : await createSofficeCommand().execute({
-    command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args),
+    command: "soffice", cwd: "/", env: {}, fs:fs.fuse!, ...createCommandArguments(args),
     signal: new AbortController().signal, stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write(bytes) { assert.fail(new TextDecoder().decode(bytes)); } }
   });
   assert.equal(controlResult.exitCode, 0);

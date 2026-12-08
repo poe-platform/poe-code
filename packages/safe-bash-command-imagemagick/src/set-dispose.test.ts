@@ -57,7 +57,7 @@ for (const retained of [false, true]) {
         }
       }
       for (const [name, data] of files) await fs.writeFile(`/${name}`, data);
-      expect(await runConvertCli([...args, "out.gif"], retained ? { filesystem: fs, cwd: "/" } : files))
+      expect(await runConvertCli([...args, "out.gif"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files))
         .toMatchObject({ exitCode: 0 });
       const output = retained ? await fs.readFile("/out.gif") : files.get("out.gif")!;
       expect(disposals(output)).toEqual(expected);
@@ -81,12 +81,12 @@ for (const mode of ["command", "buffered", "retained", "sync"]) {
     const files = new Map<string, Uint8Array>(), filesystem = new MemoryFileSystem();
     let stdout = "", stderr = "";
     const result = mode === "command" ? await createMagickCommand().execute({
-      command: "magick", args, cwd: "/", env: {}, fs: filesystem,
+      command: "magick", args, cwd: "/", env: {}, fs: filesystem.fuse!,
       stdin: (async function* () {})(), signal: new AbortController().signal,
       stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
       stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
     }) : mode === "sync" ? runConvertCliSync(args, files)
-      : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+      : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
     expect({ stdout, stderr, ...result }).toMatchObject({ exitCode: 0, stdout: names, stderr: "" });
     const output = mode === "command" || mode === "retained" ? await filesystem.readFile("/out.gif") : files.get("out.gif")!;
     expect(disposals(output)).toEqual(expected);

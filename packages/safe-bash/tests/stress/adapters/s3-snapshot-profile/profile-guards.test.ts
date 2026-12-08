@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { FileSystemCapabilities } from "../../../../src/contracts/filesystem.js";
+import type { FileSystemCapabilities } from "@poe-code/safe-fs/runtime-core";
 import { S3FileSystem } from "../../../../src/fs/s3/index.js";
 import type { MockS3Request } from "../../../../src/fs/s3/index.js";
 import { createS3HttpTransport } from "../../../../src/fs/s3/http/index.js";

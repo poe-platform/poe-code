@@ -92,7 +92,7 @@ it('verifies injected safe-fs files and symlinks without Node globals',async()=>
   else await fs.symlink(file.target!,file.path);
  }
  vi.stubGlobal('Buffer',undefined);
- try {await verifyMediaDeploymentAssets({...f,assets:undefined,fs});}
+ try {await verifyMediaDeploymentAssets({...f,assets:undefined,fs:fs.fuse!});}
  finally {vi.unstubAllGlobals();}
 });
 

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { setImmediate } from "node:timers/promises";
-import { toByteSource, type CommandContext, type FileSystem } from "../../../src/contracts/index.js";
+import { toByteSource, type CommandContext } from "../../../src/contracts/index.js";
+import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
 import { createCurlCommand, type HttpResponse, type NetworkCommandsOptions } from "../../../src/commands/network/index.js";
 
 export function deferred<Value>() {

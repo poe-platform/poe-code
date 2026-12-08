@@ -22,12 +22,12 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
         const stdout: Uint8Array[] = [];
         let stderr = "";
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args, cwd: "/", env: {}, fs: filesystem,
+            command: "magick", args, cwd: "/", env: {}, fs: filesystem.fuse!,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write(bytes) { stdout.push(bytes.slice()); } },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
         }) : mode === "sync" ? runMagickCliSync(args, files)
-            : await runMagickCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+            : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect({ stderr, ...result }).toMatchObject({ exitCode: 0, stderr: "" });
         const output = mode === "command" ? Buffer.concat(stdout) : mode === "retained" ? await filesystem.readFile("/out.miff") : files.get("/out.miff")!;
         const image = decodeImage(output);

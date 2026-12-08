@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { it } from "node:test";
@@ -26,18 +27,14 @@ function fixture(color = false, count = 6, chroma = "444", depth = 8, order = "p
 async function run(input: Uint8Array, filter: string, format = "yuv444p", muxer = "rawvideo", limits = {}) {
   const volume = Volume.fromJSON({ "/in.y4m": Buffer.from(input), "/out": "KEEP" });
   let stderr = "";
-  const result = await createFfmpegCommand({ limits }).execute({
+  const result = await executeWithVolume(createFfmpegCommand({ limits }), {
     args: ["-v", "error", "-y", "-i", "/in.y4m", "-vf", filter,
       "-fps_mode", "passthrough", "-pix_fmt", format, "-f", muxer, "/out"],
     cwd: "/", env: {}, signal: new AbortController().signal,
-    fs: {
-      async readFile(path: string) { return volume.readFileSync(path); },
-      async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-      async stat(path: string) { return volume.statSync(path); }
-    },
+
     stdin: (async function* () {})(), stdout: { async write() {} },
     stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-  } as never);
+  } as never, volume);
   return { ...result, stderr, output: volume.readFileSync("/out") as Buffer };
 }
 

@@ -1,3 +1,4 @@
+import { mkdirFusePath } from "safe-bash-contracts/filesystem";
 import type { ByteSource } from 'safe-bash-contracts/io';
 import { resolvePath } from 'safe-bash-contracts/path';
 import type { Arguments } from './argv.js';
@@ -174,7 +175,7 @@ export async function* extendedRows(args: Arguments, scope: InputScope, budget: 
     const directory = resolvePath(scope.context.cwd, options.get('out-dir') ?? '.');
     const template = options.get('filename') ?? '{}.csv';
     if (template.split('{}').length !== 2 || template.includes('/') || template.includes('\\') || template.includes('\0')) throw new XanError('filename must contain one {} and no path separators');
-    await observe(() => scope.context.fs.mkdir(directory, { recursive: true, signal: budget.signal }), budget.signal);
+    await observe(() => mkdirFusePath(scope.context.fs, directory, { recursive: true, signal: budget.signal }), budget.signal);
     for (let start = 0; start < Math.max(1, retained.length); start += size) {
       budget.work();
       const output = resolvePath(directory, template.replace('{}', String(options.has('chunks') ? start / size : start)));

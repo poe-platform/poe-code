@@ -55,7 +55,7 @@ const syncAssignmentCases = [
 
 for (const pipefail of [false, true]) {
   test(`uniq preserves early consumer closure status (pipefail=${pipefail})`, async context => {
-    const shell = new Shell({ fs: createMemoryFileSystem() });
+    const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! });
     for (const command of [...basicCommands(), ...streamCommands(), ...textCommands()]) shell.register(command);
     context.after(() => shell.dispose());
     const result = await shell.exec([
@@ -74,7 +74,7 @@ for (const [name, source, expected] of syncAssignmentCases) {
     test(`sync assignment preserves effects: ${name}, limits ${JSON.stringify(limits)}`, async context => {
       const fs = createMemoryFileSystem();
       await fs.mkdir("/tmp", { recursive: true });
-      const shell = new Shell({ fs, cwd: "/tmp", limits });
+      const shell = new Shell({ fs: fs.fuse!, cwd: "/tmp", limits });
       for (const command of basicCommands()) shell.register(command);
       context.after(() => shell.dispose());
       const result = await shell.exec(source);
@@ -87,7 +87,7 @@ for (const [name, source, expected] of syncAssignmentCases) {
 }
 
 test("array for loop preserves byte-valued elements", async context => {
-  const shell = new Shell({ fs: createMemoryFileSystem() });
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! });
   for (const command of basicCommands()) shell.register(command);
   context.after(() => shell.dispose());
   const result = await shell.exec("arr=([3]=$'\\377' [1]=A); n=0; for item in \"${arr[@]}\"; do n=$((n+1)); printf '%s' \"$item\"; done");
@@ -102,7 +102,7 @@ for (const match of [
   'case $s in "$pfx"*) true ;; *) false ;; esac',
 ]) {
   test(`escaped star followed by wildcard: ${match}`, async () => {
-    const shell = new Shell({ fs: createMemoryFileSystem() });
+    const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! });
     for (const command of basicCommands()) shell.commands.register(command);
     try {
       const result = await shell.exec(`pfx='a*'; s='a*hello'; if ${match}; then echo MATCH; else echo MISS; fi`);
@@ -124,7 +124,7 @@ const bodies = [
 ] as const;
 
 test("pure substitution pipeline works without Node Buffer", async () => {
-  const shell = new Shell({ fs: createMemoryFileSystem() });
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! });
   for (const command of basicCommands()) shell.commands.register(command);
   for (const command of textCommands()) shell.commands.register(command, { replace: true });
   for (const command of streamCommands()) shell.commands.register(command, { replace: true });
@@ -147,7 +147,7 @@ test("pure substitution pipeline works without Node Buffer", async () => {
 });
 
 test("pure substitution pipeline preserves a leading UTF-8 BOM", async () => {
-  const shell = new Shell({ fs: createMemoryFileSystem() });
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! });
   for (const command of [...basicCommands(), ...streamCommands()]) shell.commands.register(command);
   try {
     const result = await shell.exec(`x=$(printf "\uFEFFhello\\n" | tr a-z A-Z); echo "$x"`);
@@ -158,7 +158,7 @@ test("pure substitution pipeline preserves a leading UTF-8 BOM", async () => {
 });
 
 test("arithmetic expansion fault does not replay earlier effects", async () => {
-  const shell = new Shell({ fs: createMemoryFileSystem() });
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! });
   for (const command of basicCommands()) shell.commands.register(command);
   try {
     const result = await shell.exec('c=0; x=0; { c=$((c+1)); echo "step:$c"; x="1/0"; y=$((x+1)); }; echo final:$c');
@@ -169,7 +169,7 @@ test("arithmetic expansion fault does not replay earlier effects", async () => {
 });
 
 test("named shell options remain outside extension option loops", async () => {
-  const shell = new Shell({ fs: createMemoryFileSystem() });
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! });
   for (const command of basicCommands()) shell.commands.register(command);
   try {
     const result = await shell.exec('set -o pipefail; false | true; echo "$?"');
@@ -180,7 +180,7 @@ test("named shell options remain outside extension option loops", async () => {
 });
 
 test("arithmetic loop awaits asynchronous conditions", async () => {
-  const shell = new Shell({ fs: createMemoryFileSystem() });
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! });
   for (const command of basicCommands()) shell.commands.register(command);
   try {
     const result = await shell.exec('for ((i=0; i<$(printf 2); i++)); do echo "$i"; done', { limits: { maxLoopIterations: 8 } });
@@ -200,7 +200,7 @@ for (const [body, expected] of bodies) {
       const command = `set -- 10 '1+2+3'; c=0; x=0; ${wrap(`${counter}; echo "step:$c"; ${body}`)}; echo "x:$x final:$c"`;
       const count = counter.includes('$((') ? '1' : '01';
       test(`compound executes once: ${command}`, async () => {
-        const shell = new Shell({ fs: createMemoryFileSystem() });
+        const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! });
         for (const command of basicCommands()) shell.commands.register(command);
         for (const command of textCommands()) shell.commands.register(command, { replace: true });
         for (const command of streamCommands()) shell.commands.register(command, { replace: true });
@@ -224,7 +224,7 @@ for (const [expansion, expected] of [
 ] as const) {
   for (const setup of ["", "set -f;"]) {
     test(`compound array preserves fields: ${setup} ${expansion}`, async context => {
-      const shell = new Shell({ fs: createMemoryFileSystem() });
+      const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! });
       for (const command of basicCommands()) shell.commands.register(command);
       context.after(() => shell.dispose());
       const script = `${setup} arr=(one two three); empty=(); b=(${expansion}); echo "\${#b[@]}"; printf '<%s>\\n' "\${b[@]}"`;
@@ -241,7 +241,7 @@ for (const [expansion, expected] of [
 
 for (const expression of ['"a += 1" "b = 1 / z"', '"a += 1" "b = (a += 1, 1 / z)"', '"a += 1" "z = 0" "b = 1 / z"']) {
   test(`let fault preserves mutations exactly once: ${expression}`, async context => {
-    const shell = new Shell({ fs: createMemoryFileSystem() });
+    const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! });
     for (const command of basicCommands()) shell.commands.register(command);
     context.after(() => shell.dispose());
     const result = await shell.exec(`z=0; a=0; let ${expression} || true; echo "a=$a"`);
@@ -253,7 +253,7 @@ for (const expression of ['"a += 1" "b = 1 / z"', '"a += 1" "b = (a += 1, 1 / z)
 
 for (const builtin of ['let "x = i + 1"', 'unset u1 u2', 'let "x = i + 1"; unset u1 u2']) {
   test(`function loop does not replay ${builtin}`, async context => {
-    const shell = new Shell({ fs: createMemoryFileSystem() });
+    const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! });
     for (const command of basicCommands()) shell.commands.register(command);
     context.after(() => shell.dispose());
     const result = await shell.exec(`f() { local u1=one u2=two; for i in 1 2; do echo "iter:$i"; ${builtin}; echo "after:$i"; done; }; f`);
@@ -271,7 +271,7 @@ for (const script of [
   'a=0; let "a += 1" "b = a + 2"; echo "$? $a $b"; let "a = 0"; echo "$? $a"',
 ]) {
   test(`scalar expansion and successful let match Bash: ${script}`, async context => {
-    const shell = new Shell({ fs: createMemoryFileSystem() });
+    const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! });
     for (const command of basicCommands()) shell.commands.register(command);
     context.after(() => shell.dispose());
     const bash = spawnSync("/bin/bash", ["-c", script], { encoding: "utf8" });
@@ -283,7 +283,7 @@ for (const script of [
 }
 
 test("compound array fallback does not replay a loop", async context => {
-  const shell = new Shell({ fs: createMemoryFileSystem() });
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! });
   for (const command of basicCommands()) shell.commands.register(command);
   context.after(() => shell.dispose());
   const script = 'arr=(one two three); for i in 1 2; do echo "iter:$i"; b=("${arr[@]}"); echo "${#b[@]}"; done';
@@ -294,7 +294,7 @@ test("compound array fallback does not replay a loop", async context => {
 });
 
 test("function-scoped local -a / local -A, outer array subscript mutation with local vars, and whole-array unset in loops", async () => {
-  const shell = new Shell({ fs: createMemoryFileSystem() });
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! });
   for (const command of basicCommands()) shell.commands.register(command);
   for (const command of textCommands()) shell.commands.register(command);
   try {
@@ -324,7 +324,7 @@ test("function-scoped local -a / local -A, outer array subscript mutation with l
 });
 
 test("comma arithmetic in while loops, associative key iteration arithmetic, modulo subscript mutation, and regex BASH_REMATCH in loops", async () => {
-  const shell = new Shell({ fs: createMemoryFileSystem() });
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! });
   for (const command of basicCommands()) shell.commands.register(command);
   for (const command of textCommands()) shell.commands.register(command);
   try {
@@ -354,7 +354,7 @@ test("comma arithmetic in while loops, associative key iteration arithmetic, mod
 });
 
 test("assign-default parameter expansions (: \"${x:=default}\"), mapfile -t <<< here-strings, and getopts with local OPTIND=1 in sync loops", async () => {
-  const shell = new Shell({ fs: createMemoryFileSystem() });
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! });
   for (const command of basicCommands()) shell.commands.register(command);
   for (const command of textCommands()) shell.commands.register(command);
   try {
@@ -416,7 +416,7 @@ test("assign-default parameter expansions (: \"${x:=default}\"), mapfile -t <<< 
 });
 
 test("array slice/concat assignments, for-in array slices, local -n scalar/array namerefs, printf -v array elements, and declare -g in sync loops", async () => {
-  const shell = new Shell({ fs: createMemoryFileSystem() });
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! });
   for (const command of basicCommands()) shell.commands.register(command);
   for (const command of textCommands()) shell.commands.register(command);
   try {
@@ -466,7 +466,7 @@ test("array slice/concat assignments, for-in array slices, local -n scalar/array
 });
 
 test("local/declare -i -l -u, @U/@L/@u/@Q transforms, associative subscript arithmetic, [[ -v arr[i] ]], and unregistered [ guard", async context => {
-  const shell = new Shell({ fs: createMemoryFileSystem() });
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! });
   for (const command of basicCommands()) shell.commands.register(command);
   context.after(() => shell.dispose());
 
@@ -530,7 +530,7 @@ test("local/declare -i -l -u, @U/@L/@u/@Q transforms, associative subscript arit
 });
 
 test("array member operators (${a[@]%.txt}, ${b[@]^^}, ${c[@]/A/X}) and prefix expansions (${!CFG_*}, ${!CFG_@}) in sync loops", async context => {
-  const shell = new Shell({ fs: createMemoryFileSystem() });
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! });
   for (const command of basicCommands()) shell.commands.register(command);
   context.after(() => shell.dispose());
 
@@ -570,7 +570,7 @@ for (const [name, source, expected] of [
   ["upper attribute UTF-8", 'declare -u u; for i in 1 2; do echo "iter=$i"; u="café"; done; echo "$u"', "iter=1\niter=2\nCAFÉ\n"],
   ["lower attribute UTF-8 append", 'declare -l u; for i in 1 2; do echo "iter=$i"; u+="CAFÉ"; done; echo "$u"', "iter=1\niter=2\ncafécafé\n"],
 ] as const) test(`sync loops preserve effects and values: ${name}`, async () => {
-  const shell = new Shell({ fs: createMemoryFileSystem(), env: { LC_ALL: "C.UTF-8" } });
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, env: { LC_ALL: "C.UTF-8" } });
   for (const command of basicCommands()) shell.commands.register(command);
   try {
     const result = await shell.exec(source);
@@ -582,7 +582,7 @@ for (const [name, source, expected] of [
 
 for (const operator of ["^", "^^", ",", ",,", "#a", "##a*", "%a", "%%*a", "/a/X", "//a/X", "/#a/X", "/%a/X", "/é/🙂", "/?/X"]) {
   test(`UTF-8 array operator ${operator} never replays a loop`, async () => {
-    const shell = new Shell({ fs: createMemoryFileSystem(), env: { LC_ALL: "C.UTF-8" } });
+    const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, env: { LC_ALL: "C.UTF-8" } });
     for (const command of basicCommands()) shell.commands.register(command);
     try {
       const body = `echo "iter=$i"; b=("\${arr[@]${operator}}"); echo "\${b[*]}"`;
@@ -602,7 +602,7 @@ for (const loop of [
   'for ((i=1; i<=2; i++)); do BODY; done',
   'i=1; while ((i<=2)); do BODY; ((i++)); done',
 ]) test(`integer attributes choose the normal executor before effects: ${loop}`, async () => {
-  const shell = new Shell({ fs: createMemoryFileSystem() });
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! });
   for (const command of basicCommands()) shell.commands.register(command);
   try {
     const source = 'declare -i n=0; f(){ echo "iter=$i"; n="(i+1)*2"; }; ' + loop.replace("BODY", "f") + '; echo "$n"';
@@ -615,7 +615,7 @@ for (const loop of [
 
 for (const [operator, expected] of [["/?/X", "Xa"], ["#?", "a"], ["%?", "🙂"]]) {
   test(`UTF-8 array glob ${operator} matches complete characters`, async () => {
-    const shell = new Shell({ fs: createMemoryFileSystem(), env: { LC_ALL: "C.UTF-8" } });
+    const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, env: { LC_ALL: "C.UTF-8" } });
     for (const command of basicCommands()) shell.commands.register(command);
     try {
       const result = await shell.exec(`arr=(🙂a); for i in 1 2; do b=("\${arr[@]${operator}}"); echo "\${b[@]}"; done`);
@@ -626,7 +626,7 @@ for (const [operator, expected] of [["/?/X", "Xa"], ["#?", "a"], ["%?", "🙂"]]
   });
 }
 test("sync loop set -- positional updates, case ;& and ;;& terminators, let builtin, and indirect array element expansion match Bash", async () => {
-  const shell = new Shell({ fs: createMemoryFileSystem() });
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! });
   for (const command of basicCommands()) shell.commands.register(command);
   for (const command of textCommands()) shell.commands.register(command, { replace: true });
   try {
@@ -678,7 +678,7 @@ test("sync loop set -- positional updates, case ;& and ;;& terminators, let buil
 });
 
 test("matches bash for Wave 62 sync builtin/command prefixes, printf/echo with array member expansions, and array element substring slicing in loops", async () => {
-  const shell = new Shell({ fs: createMemoryFileSystem() });
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! });
   for (const command of basicCommands()) shell.commands.register(command);
   try {
     const script = [
@@ -711,7 +711,7 @@ test("matches bash for Wave 62 sync builtin/command prefixes, printf/echo with a
 });
 
 test("matches bash for Wave 63 sync POSIX [ / test numeric, negated, and compound -a/-o predicates and multi-step array element operator loops", async () => {
-  const shell = new Shell({ fs: createMemoryFileSystem() });
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! });
   for (const command of basicCommands()) shell.commands.register(command);
   for (const command of predicateCommands()) shell.commands.register(command);
   try {
@@ -756,7 +756,7 @@ test("matches bash for Wave 63 sync POSIX [ / test numeric, negated, and compoun
 });
 
 test("matches bash for Wave 64 sync nested =~ inside compound [[ ... ]], arithmetic expression operands in [[ -eq/-lt ]], and IFS=/IFS=. read <<< in loops", async () => {
-  const shell = new Shell({ fs: createMemoryFileSystem() });
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! });
   for (const command of basicCommands()) shell.commands.register(command);
   try {
     const script = [
@@ -799,7 +799,7 @@ for (const [setup, sibling] of [
     `(\${BASH_REMATCH[1]} =~ ^([a-z])([a-z]+)$ && ${sibling}) || false`,
   ]) {
     test(`nested regex preserves captures across sibling fallback: ${setup} ${condition}`, async context => {
-      const shell = new Shell({ fs: createMemoryFileSystem() });
+      const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! });
       context.after(() => shell.dispose());
       for (const command of basicCommands()) shell.register(command);
       const actual = await shell.exec(`[[ prev =~ ^(prev)$ ]]; ${setup || ':'}; [[ ${condition} ]]; echo "status=$? r1=\${BASH_REMATCH[1]} r2=\${BASH_REMATCH[2]}"`);
@@ -824,7 +824,7 @@ for (const [setup, read, expected] of [
 ]) {
   for (const value of ['café', 'a\nb', 'a\\b']) {
     test(`here-string read does not replay iterations: ${setup} ${read} ${JSON.stringify(value)}`, async context => {
-      const shell = new Shell({ fs: createMemoryFileSystem() });
+      const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! });
       context.after(() => shell.dispose());
       for (const command of basicCommands()) shell.register(command);
       const actual = await shell.exec(`${setup || ':'}; cnt=0; for ((k=0; k<4; k++)); do cnt=$((cnt+1)); if ((k==2)); then val="$badval"; else val="ascii_$k"; fi; ${read}; done; echo "$cnt:$dir"`, { env: { badval: value } });
@@ -860,7 +860,7 @@ for (const predicate of ["[", "test"]) {
         const setup = body.includes('ref=target') ? 'declare -i target=0;' : '';
         const run = `${loop}; do i=$((i+1)); ${expanded}; done`;
         const source = `x=1; ${setup} i=0; ${body.startsWith('local ') ? `f() { ${run}; }; f` : run}; echo "i=$i ref=$ref"`;
-        const shell = new Shell({ fs: createMemoryFileSystem() });
+        const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! });
         context.after(() => shell.dispose());
         for (const command of basicCommands()) shell.register(command);
         for (const command of predicateCommands()) shell.register(command);
@@ -874,7 +874,7 @@ for (const predicate of ["[", "test"]) {
 }
 
 test("matches bash for Wave 65 sync mapfile/readarray <<<, array/assoc element unset, and export/unset in loops", async () => {
-  const shell = new Shell({ fs: createMemoryFileSystem() });
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! });
   for (const command of basicCommands()) shell.commands.register(command);
   try {
     const script = [
@@ -913,7 +913,7 @@ test("matches bash for Wave 65 sync mapfile/readarray <<<, array/assoc element u
 });
 
 test("matches bash for Wave 66 sync printf -v associative/indexed array elements, printf -v array members, and $(pwd)/pwd -L in loops", async () => {
-  const shell = new Shell({ fs: createMemoryFileSystem() });
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! });
   for (const command of basicCommands()) shell.commands.register(command);
   try {
     const script = [
@@ -940,7 +940,7 @@ test("matches bash for Wave 66 sync printf -v associative/indexed array elements
 });
 
 test("matches bash for Wave 67 sync command -v, type -t, >/dev/null redirects, and pure substitutions in [[ ]] conditionals in loops", async () => {
-  const shell = new Shell({ fs: createMemoryFileSystem() });
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! });
   for (const command of basicCommands()) shell.commands.register(command);
   try {
     const script = [
@@ -974,7 +974,7 @@ test("matches bash for Wave 68 sync file unary predicates (-e, -f, -d, -s, -L) i
   await fs.writeFile("/work/sub/data.txt", new TextEncoder().encode("hello"));
   await fs.writeFile("/work/sub/empty.txt", new Uint8Array(0));
   await fs.symlink("/work/sub/data.txt", "/work/sub/link.txt");
-  const shell = new Shell({ fs });
+  const shell = new Shell({ fs: fs.fuse! });
   for (const command of [...basicCommands(), ...predicateCommands()]) shell.commands.register(command);
   try {
     const script = [
@@ -998,7 +998,7 @@ test("matches bash for Wave 68 sync file unary predicates (-e, -f, -d, -s, -L) i
 
 
 test("matches bash for Wave 69 sync single-command function substitutions, basename -s, and variable/arithmetic seq bounds in loops", async () => {
-  const shell = new Shell({ fs: createMemoryFileSystem() });
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! });
   for (const command of [...basicCommands(), ...streamCommands(), ...createStreamFormatCommands()]) shell.commands.register(command);
   try {
     const script = [
@@ -1027,7 +1027,7 @@ test("matches bash for Wave 69 sync single-command function substitutions, basen
 
 
 test("matches bash for Wave 70 sync cut -d/-f separated args, inline tr/sort/uniq/head/tail pipeline substitutions, and direct basename/dirname in loops", async () => {
-  const shell = new Shell({ fs: createMemoryFileSystem() });
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! });
   for (const command of [...basicCommands(), ...streamCommands(), ...textCommands()]) shell.commands.register(command);
   try {
     const script = [
@@ -1053,7 +1053,7 @@ test("matches bash for Wave 70 sync cut -d/-f separated args, inline tr/sort/uni
 
 test("matches bash for Wave 71 printf -v, >/dev/null discarded commands, and inline sed pipeline substitutions in trySyncLoop", async () => {
   const shell = new Shell({
-    fs: createMemoryFileSystem(),
+    fs: (createMemoryFileSystem()).fuse!,
     limits: {
       maxCommands: 50_000,
       maxLoopIterations: 50_000,
@@ -1081,7 +1081,7 @@ test("matches bash for Wave 71 printf -v, >/dev/null discarded commands, and inl
 
 test("matches bash for Wave 72 inline awk, grep, and tr -s pipeline substitutions in trySyncLoop", async () => {
   const shell = new Shell({
-    fs: createMemoryFileSystem(),
+    fs: (createMemoryFileSystem()).fuse!,
     limits: {
       maxCommands: 50_000,
       maxLoopIterations: 50_000,
@@ -1111,7 +1111,7 @@ test("matches bash for Wave 72 inline awk, grep, and tr -s pipeline substitution
 
 test("matches bash for Wave 73 inline jq, base64, tac, nl, ((...)) arithmetic statements, and array/seq for-in headers in trySyncLoop", async () => {
   const shell = new Shell({
-    fs: createMemoryFileSystem(),
+    fs: (createMemoryFileSystem()).fuse!,
     limits: {
       maxCommands: 50_000,
       maxLoopIterations: 50_000,
@@ -1148,7 +1148,7 @@ test("matches bash for Wave 73 inline jq, base64, tac, nl, ((...)) arithmetic st
 test("repeated loops preserve memory-file pipelines and command substitutions", async () => {
   const memFs = createMemoryFileSystem();
   await memFs.mkdir("/tmp");
-  const shell = new Shell({ fs: memFs });
+  const shell = new Shell({ fs: memFs.fuse! });
   for (const command of [...basicCommands(), ...streamCommands(), ...textCommands(), ...createTextProgramCommands(), ...grepCommands(), ...createStructuredCommands()]) {
     shell.commands.register(command, { replace: true });
   }
@@ -1174,7 +1174,7 @@ test("repeated loops preserve memory-file pipelines and command substitutions", 
 test("loops preserve grep/sed/cut/wc/sort file operands and < file stdin redirects (Wave 75)", async () => {
   const memFs = createMemoryFileSystem();
   await memFs.mkdir("/tmp");
-  const shell = new Shell({ fs: memFs });
+  const shell = new Shell({ fs: memFs.fuse! });
   for (const command of [...basicCommands(), ...streamCommands(), ...textCommands(), ...createTextProgramCommands(), ...grepCommands(), ...createStructuredCommands()]) {
     shell.commands.register(command, { replace: true });
   }
@@ -1201,7 +1201,7 @@ test("loops preserve grep/sed/cut/wc/sort file operands and < file stdin redirec
 });
 
 test("trySyncLoop accelerates while/until ((...)) loops and nested if/elif/else ((...)) branches (Wave 76)", async () => {
-  const shell = new Shell({ fs: createMemoryFileSystem() });
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! });
   for (const command of basicCommands()) {
     shell.commands.register(command, { replace: true });
   }
@@ -1240,7 +1240,7 @@ test("trySyncLoop accelerates while/until ((...)) loops and nested if/elif/else 
 });
 
 test("loops preserve <<< here-string substitutions for cut/jq/tr/sed/awk/wc/base64/rev (Wave 77)", async () => {
-  const shell = new Shell({ fs: createMemoryFileSystem() });
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! });
   for (const command of [...basicCommands(), ...streamCommands(), ...textCommands(), ...createStreamFormatCommands(), ...createTextProgramCommands(), ...grepCommands(), ...createStructuredCommands(), ...createEncodingCommands()]) {
     shell.commands.register(command, { replace: true });
   }
@@ -1267,7 +1267,7 @@ test("loops preserve <<< here-string substitutions for cut/jq/tr/sed/awk/wc/base
 });
 
 test("trySyncLoop preserves && / || list short-circuit semantics and multi-stage <<< pipelines (Wave 78)", async () => {
-  const shell = new Shell({ fs: createMemoryFileSystem() });
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! });
   for (const command of [...basicCommands(), ...streamCommands(), ...textCommands(), ...createTextProgramCommands(), ...grepCommands(), ...createStructuredCommands()]) {
     shell.commands.register(command, { replace: true });
   }
@@ -1290,7 +1290,7 @@ test("trySyncLoop preserves && / || list short-circuit semantics and multi-stage
 });
 
 test("trySyncLoop accelerates [[ ... ]] conditional statements and if/elif [[ ... ]] branches (Wave 79)", async () => {
-  const shell = new Shell({ fs: createMemoryFileSystem() });
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! });
   for (const command of basicCommands()) {
     shell.commands.register(command, { replace: true });
   }
@@ -1319,7 +1319,7 @@ test("trySyncLoop accelerates [[ ... ]] conditional statements and if/elif [[ ..
 });
 
 test("trySyncLoop accelerates while [[ ... ]], POSIX [ ... ] / test ... conditions, and case blocks (Wave 80)", async () => {
-  const shell = new Shell({ fs: createMemoryFileSystem() });
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! });
   for (const command of [...basicCommands(), ...predicateCommands()]) {
     shell.commands.register(command, { replace: true });
   }
@@ -1351,7 +1351,7 @@ test("trySyncLoop accelerates while [[ ... ]], POSIX [ ... ] / test ... conditio
 
 test("matches bash for Wave 81 array slice/keys for-loops, unquoted $var for-loops, and shell function calls in trySyncLoop", async () => {
   const shell = new Shell({
-    fs: createMemoryFileSystem(),
+    fs: (createMemoryFileSystem()).fuse!,
     limits: {
       maxCommands: 60_000,
       maxLoopIterations: 60_000,
@@ -1407,7 +1407,7 @@ test("matches bash for Wave 81 array slice/keys for-loops, unquoted $var for-loo
 
 test("matches bash for Wave 82 array subscript mutations in ((...)) and multi-word for-loop headers in trySyncLoop", async () => {
   const shell = new Shell({
-    fs: createMemoryFileSystem(),
+    fs: (createMemoryFileSystem()).fuse!,
     limits: {
       maxCommands: 60_000,
       maxLoopIterations: 60_000,
@@ -1448,7 +1448,7 @@ test("matches bash for Wave 82 array subscript mutations in ((...)) and multi-wo
 test("sync loop Wave 83: printf stdout/redirect, echo arithmetic/variables, and redirected while/for loops match bash", async () => {
   const memFs = createMemoryFileSystem();
   await memFs.mkdir("/tmp", { recursive: true });
-  const shell = new Shell({ fs: memFs });
+  const shell = new Shell({ fs: memFs.fuse! });
   for (const command of [...basicCommands(), ...streamCommands(), ...textCommands()]) shell.commands.register(command);
   const script = [
     "for ((i = 1; i <= 50; i++)); do",
@@ -1481,7 +1481,7 @@ test("Wave 84: nested loops, while read < file / <<< here-string, indexed array 
   const memFs = createMemoryFileSystem();
   await memFs.mkdir("/tmp", { recursive: true });
   const shell = new Shell({
-    fs: memFs,
+    fs: memFs.fuse!,
     limits: { maxCommands: 100_000, maxLoopIterations: 100_000, maxFileSystemOperations: 100_000 },
   });
   for (const command of [...basicCommands(), ...streamCommands(), ...textCommands(), ...predicateCommands()]) {
@@ -1525,7 +1525,7 @@ test("Wave 85: break/continue in loops, while read with continue, and nested arr
   const memFs = createMemoryFileSystem();
   await memFs.mkdir("/tmp", { recursive: true });
   const shell = new Shell({
-    fs: memFs,
+    fs: memFs.fuse!,
     limits: { maxCommands: 100_000, maxLoopIterations: 100_000, maxFileSystemOperations: 100_000 },
   });
   for (const command of [...basicCommands(), ...streamCommands(), ...textCommands(), ...predicateCommands()]) {
@@ -1583,7 +1583,7 @@ for (const [name, source, expected] of [
     const fs = createMemoryFileSystem();
     await fs.mkdir("/tmp");
     await fs.writeFile("/tmp/data", new TextEncoder().encode("file\n"));
-    const shell = new Shell({ fs });
+    const shell = new Shell({ fs: fs.fuse! });
     for (const command of [...basicCommands(), ...streamCommands(), ...textCommands()]) shell.register(command);
     context.after(() => shell.dispose());
     const result = await shell.exec(source);

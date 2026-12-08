@@ -10,7 +10,7 @@ async function run(bytes: Uint8Array, options: string[] = [], pipe = false) {
   const result = await createFfprobeCommand().execute({
     command: "ffprobe", ...createCommandArguments(["-v", "error", "-f", "rawvideo", "-pixel_format", "rgb24",
       "-video_size", "3x2", "-framerate", "5", "-of", "json", ...options, pipe ? "pipe:0" : "/rgb.raw"]),
-    cwd: "/", env: {}, fs, signal: new AbortController().signal,
+    cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal,
     stdin: (async function* () { if (pipe) for (const byte of bytes) yield Uint8Array.of(byte); })(),
     stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }

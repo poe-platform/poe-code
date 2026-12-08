@@ -5,7 +5,7 @@ import { Shell, createMemoryFileSystem, standardCommands, metadataCommands, byte
 test("metadata and byte families install and copy files", async t => {
   const fs = createMemoryFileSystem();
   await fs.writeFile("/in.txt", new TextEncoder().encode("hello world"));
-  const shell = new Shell({ fs }).use(standardCommands()).use(metadataCommands()).use(byteCommands());
+  const shell = new Shell({ fs: fs.fuse! }).use(standardCommands()).use(metadataCommands()).use(byteCommands());
   t.after(() => shell.dispose());
   const installed = await shell.exec("install -D -m 644 /in.txt /nested/file");
   assert.equal(installed.exitCode, 0, installed.stderr);

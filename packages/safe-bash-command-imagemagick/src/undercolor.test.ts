@@ -13,11 +13,11 @@ for (const mode of ["sync", "buffered", "retained", "command"] as const) {
         const argv = ["-size", "200x60", `xc:${background}`, "-font", "font.ttf", "-pointsize", "24", ...options, "out.png"];
         let stderr = "";
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(argv).args, cwd: "/", env: {}, fs,
+            command: "magick", args: createCommandArguments(argv).args, cwd: "/", env: {}, fs:fs.fuse!,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write() {} }, stderr: { async write(chunk) { stderr += typeof chunk === "string" ? chunk : new TextDecoder().decode(chunk); } }
         }) : mode === "sync" ? runMagickCliSync(argv, files)
-            : await runMagickCli(argv, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+            : await runMagickCli(argv, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
         expect(result.exitCode, "stderr" in result ? result.stderr : stderr).toBe(0);
         return decodeImage(mode === "retained" || mode === "command" ? await fs.readFile("/out.png") : files.get("out.png")!);
     }
@@ -60,7 +60,7 @@ for (const retained of [false, true]) {
         const fs = new MemoryFileSystem(), files = new Map<string, Uint8Array>();
         const result = await runMagickCli(["-size", "100x60", "xc:white", "-pointsize", "12", "-fill", "none",
             "-undercolor", "yellow", "-annotate", "+5+20", "A", "+undercolor", "-annotate", "+50+20", "B", "out.png"],
-            retained ? { filesystem: fs, cwd: "/" } : files);
+            retained ? { filesystem: fs.fuse!, cwd: "/" } : files);
         expect(result).toMatchObject({ exitCode: 0, stderr: "" });
         const image = decodeImage(retained ? await fs.readFile("/out.png") : files.get("out.png")!);
         expect(Array.from(image.data.slice((10 * 100 + 6) * 4, (10 * 100 + 6) * 4 + 4))).toEqual([255, 255, 0, 255]);
@@ -71,7 +71,7 @@ for (const retained of [false, true]) {
             for (const args of [[option], [option, "invalid-color", "out.png"]]) {
                 const fs = new MemoryFileSystem(), bytes = new Uint8Array([1, 2, 3]), files = new Map([["out.png", bytes]]);
                 await fs.writeFile("/out.png", bytes);
-                const result = await runMagickCli(["xc:white", ...args], retained ? { filesystem: fs, cwd: "/" } : files);
+                const result = await runMagickCli(["xc:white", ...args], retained ? { filesystem: fs.fuse!, cwd: "/" } : files);
                 expect(result.exitCode).not.toBe(0);
                 expect(retained ? await fs.readFile("/out.png") : files.get("out.png")).toEqual(bytes);
             }
@@ -79,7 +79,7 @@ for (const retained of [false, true]) {
     }
     it(`accepts undercolor in mogrify and montage (retained=${retained})`, async () => {
         const files = new Map<string, Uint8Array>(), fs = new MemoryFileSystem();
-        const input = retained ? { filesystem: fs, cwd: "/" } : files;
+        const input = retained ? { filesystem: fs.fuse!, cwd: "/" } : files;
         expect((await runMagickCli(["-size", "30x30", "xc:white", "input.png"], input)).exitCode).toBe(0);
         expect((await runMogrifyCli(["-undercolor", "yellow", "-pointsize", "12", "-annotate", "+5+20", "A", "input.png"], input)).exitCode).toBe(0);
         expect((await runMontageCli(["input.png", "-box", "red", "-annotate", "+15+20", "B", "+box", "-geometry", "+0+0", "out.png"], input)).exitCode).toBe(0);

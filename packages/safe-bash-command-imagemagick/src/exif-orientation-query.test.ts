@@ -30,7 +30,7 @@ for (const mode of ["buffered", "sync", "retained", "command"]) {
     if (mode === "command") {
       let stderr = "";
       const result = await createMagickCommand().execute({
-        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { write: async () => {} },
         stderr: { write: async bytes => { stderr += new TextDecoder().decode(bytes); } }
@@ -39,7 +39,7 @@ for (const mode of ["buffered", "sync", "retained", "command"]) {
       expect(stderr).toBe(warning ? `magick: ${warning}` : "");
     } else {
       const result = mode === "sync" ? runConvertCliSync(args, files)
-        : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+        : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
       expect(result).toEqual({ exitCode: 0, stdout: "", stderr: warning ? `magick: ${warning}` : "" });
     }
     const output = mode === "buffered" || mode === "sync" ? files.get("/output")! : await fs.readFile("/output");

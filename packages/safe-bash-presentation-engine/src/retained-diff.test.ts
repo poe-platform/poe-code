@@ -12,7 +12,7 @@ for (const mode of ['structural', 'raw', 'text', 'media', 'relationships'] as co
   const left = await createPresentation({ slides: [{ shapes: [{ text: 'Before <&😀', name: 'One', x: 0, y: 0, width: 1, height: 1 }] }] }, context);
   const right = await createPresentation({ slides: [{ shapes: [{ text: 'After', name: 'One', x: 0, y: 0, width: 1, height: 1 }] }, {}] }, context);
   const expected = await comparePresentations(left, right, { mode }, context);
-  const view = await openRetainedDiff(source(left), source(right), { mode }, { workingStorage: { fs, directory: '/', cacheBytes: 16384 } });
+  const view = await openRetainedDiff(source(left), source(right), { mode }, { workingStorage: { fs: fs.fuse!, directory: '/', cacheBytes: 16384 } });
   expect(JSON.parse(await collect(streamJson(view.data)))).toEqual(expected);
   expect(JSON.parse(await collect(streamJson(view.data)))).toEqual(expected);
   await view.close();
@@ -34,13 +34,13 @@ for (const mode of ['raw', 'media', 'relationships'] as const) it(`preserves ${m
   }
   const left = deck(false), right = deck(true), context = resourceContext({}), fs = createMemoryFileSystem();
   const expected = await comparePresentations(left, right, { mode }, context);
-  const view = await openRetainedDiff(source(left), source(right), { mode }, { workingStorage: { fs, directory: '/', cacheBytes: 16384 } });
+  const view = await openRetainedDiff(source(left), source(right), { mode }, { workingStorage: { fs: fs.fuse!, directory: '/', cacheBytes: 16384 } });
   expect(JSON.parse(await collect(streamJson(view.data)))).toEqual(expected); await view.close(); expect(await fs.readdir('/')).toEqual([]);
 });
 
 it('rejects oversized retained inputs before reading their payloads', async () => {
   const fs = createMemoryFileSystem(); let reads = 0;
   const oversized = { size: 100, async read() { reads++; return new Uint8Array(100); } };
-  await expect(openRetainedDiff(oversized, oversized, { mode: 'raw' }, { limits: { maxBytes: 10 }, workingStorage: { fs, directory: '/' } })).rejects.toMatchObject({ code: 'resource-limit', phase: 'admit' });
+  await expect(openRetainedDiff(oversized, oversized, { mode: 'raw' }, { limits: { maxBytes: 10 }, workingStorage: { fs: fs.fuse!, directory: '/' } })).rejects.toMatchObject({ code: 'resource-limit', phase: 'admit' });
   expect(reads).toBe(0); expect(await fs.readdir('/')).toEqual([]);
 });

@@ -20,7 +20,7 @@ for (const retained of [false, true]) for (const format of ["png", "miff"]) {
         const files = new Map([["in.ppm", new Uint8Array(input)]]), filesystem = new MemoryFileSystem();
         await filesystem.writeFile("/in.ppm", input);
         const output = `out.${format}`;
-        expect(await runConvertCli(["in.ppm", ...channels, `histogram:${output}`], retained ? { filesystem, cwd: "/" } : files))
+        expect(await runConvertCli(["in.ppm", ...channels, `histogram:${output}`], retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files))
             .toEqual({ exitCode: 0, stdout: "", stderr: "" });
         const bytes = retained ? await filesystem.readFile(`/${output}`) : files.get(output)!;
         const { data, info } = await sharp(bytes).removeAlpha().raw().toBuffer({ resolveWithObject: true });

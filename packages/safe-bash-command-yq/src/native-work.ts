@@ -1,3 +1,4 @@
+import { readFuseFileStream } from "safe-bash-contracts/filesystem";
 import type { Document, Node, YAMLMap, YAMLSeq } from "yaml";
 import { createOutputOperation, type ByteSource, type CommandContext, type InvocationCleanup } from "safe-bash-contracts";
 import { openFileOutput } from "safe-bash-contracts/filesystem-output";
@@ -129,20 +130,7 @@ export class NativeWork {
 
   async readFile(path: string): Promise<Uint8Array> {
     this.assertOpen();
-    const fs = this.context.fs;
-    const capabilities = fs.capabilitiesFor
-      ? await this.track(fs.capabilitiesFor(path, { signal: this.signal }))
-      : fs.capabilities;
-    this.assertOpen();
-    if (fs.readStream && capabilities.streamingRead !== false) {
-      return this.collect(() => fs.readStream!(path, { signal: this.signal }));
-    }
-    const bytes = await this.track(fs.readFile(path, {
-      signal: this.signal,
-      ...(Number.isFinite(this.limits.maxInputBytes) ? { maxBytes: this.limits.maxInputBytes } : {}),
-    }));
-    this.input(bytes.length);
-    return bytes;
+    return this.collect(() => readFuseFileStream(this.context.fs, path, { signal: this.signal }));
   }
 
   async *chunks(start: () => ByteSource): AsyncGenerator<Uint8Array> {
@@ -207,7 +195,7 @@ export class NativeWork {
       this.assertOpen();
       return openFileOutput({
         ...this.context, signal: this.signal, cleanupFailurePrioritySignal: this.context.signal, registerCleanup,
-      }, path, { flag: "w", descriptor: true });
+      }, path, { flag: "w" });
     }));
     let closing: Promise<void> | undefined;
     const close = () => closing ??= (async () => {

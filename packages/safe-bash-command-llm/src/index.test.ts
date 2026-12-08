@@ -11,7 +11,7 @@ test("private LLM command applies explicit byte limits without querying an overs
     name: "fixture", models: [{ id: "echo" }], async *complete() { requests++; yield "answer"; },
   }] });
   const context: CommandContext = {
-    command: "llm", args: [], fs: new MemoryFileSystem(), cwd: "/", env: {},
+    command: "llm", args: [], fs: new MemoryFileSystem().fuse!, cwd: "/", env: {},
     signal: new AbortController().signal, stdin: toByteSource("abc"),
     stdout: { async write(bytes) { output.push(bytes.slice()); } },
     stderr: { async write(bytes) { errors.push(bytes.slice()); } },
@@ -32,7 +32,7 @@ test("output byte limit includes final newline and closes the provider", async (
     },
   }] });
   const context: CommandContext = {
-    command: "llm", args: [], fs: new MemoryFileSystem(), cwd: "/", env: {},
+    command: "llm", args: [], fs: new MemoryFileSystem().fuse!, cwd: "/", env: {},
     signal: new AbortController().signal, stdin: toByteSource("hello"),
     stdout: { async write(bytes) { output.push(bytes.slice()); } },
     stderr: { async write(bytes) { errors.push(bytes.slice()); } },
@@ -71,7 +71,7 @@ test("validated command limits are retained when the caller mutates its configur
   }] });
   limits.maxInputBytes = 10;
   const context: CommandContext = {
-    command: "llm", args: [], fs: new MemoryFileSystem(), cwd: "/", env: {},
+    command: "llm", args: [], fs: new MemoryFileSystem().fuse!, cwd: "/", env: {},
     signal: new AbortController().signal, stdin: toByteSource("abc"),
     stdout: { async write() {} }, stderr: { async write(bytes) { errors.push(bytes.slice()); } },
   };
@@ -89,7 +89,7 @@ test("command configuration uses its optional byte quota", async () => {
       name: "fixture", models: [{ id: "fixture-chat" }], complete() { throw new Error("configuration must not call the provider"); },
     }] });
     const result = await command.execute({
-      command: "llm", args: ["models", "default", "fixture-chat"], fs, cwd: "/", env: { LLM_USER_PATH: "/settings" },
+      command: "llm", args: ["models", "default", "fixture-chat"], fs: fs.fuse!, cwd: "/", env: { LLM_USER_PATH: "/settings" },
       signal: new AbortController().signal, stdin: toByteSource(""),
       stdout: { async write() {} }, stderr: { async write(bytes) { errors.push(bytes.slice()); } },
     });

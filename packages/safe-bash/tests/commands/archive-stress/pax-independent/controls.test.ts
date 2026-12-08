@@ -3,7 +3,8 @@ import test from "node:test";
 import { gzipSync } from "node:zlib";
 import { createTarCommand, type ArchiveCommandsOptions } from "../../../../src/commands/archive/index.js";
 import { createMemoryFileSystem } from "../../../../src/fs/memory/index.js";
-import type { ByteSource, FileSystem } from "../../../../src/contracts/index.js";
+import type { ByteSource } from "../../../../src/contracts/index.js";
+import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
 import { archive, extended, fileData, member, opaque, record } from "./fixtures.js";
 
 async function filesystem(): Promise<FileSystem> {

@@ -4,40 +4,69 @@ import { createMemoryFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments, type CommandContext } from "safe-bash-contracts";
 import { bindFileOutputBudget } from "safe-bash-contracts/filesystem-output";
 import { createXmllintCommand } from "./index.js";
+import { XmlFileOutput } from "./file-output.js";
+
+test("XML output follows a dangling final symlink and preserves its binding", async () => {
+  const fs = createMemoryFileSystem();
+  await fs.symlink("/created", "/alias");
+  const context = { fs: fs.fuse!, cwd: "/", env: {}, signal: new AbortController().signal } as CommandContext;
+  const output = new XmlFileOutput(context, "/alias");
+  try { await output.write(new TextEncoder().encode("<r/>")); await output.finish(); }
+  finally { await output.close(); }
+  assert.equal(await fs.readlink("/alias"), "/created");
+  assert.equal(new TextDecoder().decode(await fs.readFile("/created")), "<r/>");
+});
+
+test("XML output rejects identity replacement before generation when the inode cannot preserve hardlinks", async () => {
+  const fs = createMemoryFileSystem(), core = fs.fuse!;
+  await fs.writeFile("/target", new TextEncoder().encode("original"));
+  const view = { ...core,
+    async lookup(...args: Parameters<typeof core.lookup>) { const entry = await core.lookup(...args); return { ...entry, attr: { ...entry.attr, preserveIdentityPublication: false } }; },
+  };
+  const output = new XmlFileOutput({ fs: view, cwd: "/", env: {}, signal: new AbortController().signal } as CommandContext, "/target");
+  try { await assert.rejects(output.write(new TextEncoder().encode("changed")), { code: "ENOTSUP" }); }
+  finally { await output.close(); }
+  assert.equal(new TextDecoder().decode(await fs.readFile("/target")), "original");
+});
 
 for (const scenario of ["success", "cancel", "write", "limit", "replace", "finish", "publish", "acquire-cancel"] as const)
-test(`XML file output streams into retained staging (${scenario})`, async () => {
+test(`XML file output streams through anonymous retained storage (${scenario})`, async () => {
   const fs = createMemoryFileSystem(), controller = new AbortController(), failure = new Error("output interrupted");
+  const core = fs.fuse!;
   const encoder = new TextEncoder();
   await fs.writeFile("/target", encoder.encode("original"));
   await fs.link("/target", "/hardlink");
   await fs.symlink("/target", "/alias");
   const original = await fs.stat("/target");
   let writes = 0, outstanding = 0, published = 0;
-  const injected = new Proxy(fs, { get(target, key) {
-    if (key === "writeFile" || key === "readFile") return () => assert.fail("output must not materialize a complete file");
-    if (key === "createStagedFile") return async (...args: Parameters<typeof fs.createStagedFile>) => {
-      const staged = await fs.createStagedFile(...args), writer = staged.writer!;
+  const injected = { ...core,
+    async createAnonymous(...args: Parameters<NonNullable<typeof core.createAnonymous>>) {
+      const created = await core.createAnonymous!(...args);
       if (scenario === "acquire-cancel") controller.abort(failure);
-      return { ...staged, cleanup: { ...staged.cleanup!, async remove() { assert.equal(outstanding, 0, "retire only after the active write settles"); await staged.cleanup!.remove(); } }, writer: { ...writer, async finish(options: Parameters<typeof writer.finish>[0]) { if (scenario === "finish") throw failure; return writer.finish(options); }, async write(bytes: Uint8Array, options: Parameters<typeof writer.write>[1]) {
-        assert.ok(bytes.length <= 16384); assert.equal(++outstanding, 1);
-        try {
-          await Promise.resolve(); writes++;
-          if (scenario === "write") throw failure;
-          if (scenario === "cancel") { controller.abort(failure); await new Promise<void>(resolve => setImmediate(resolve)); }
-          await writer.write(bytes, options);
-        } finally { outstanding--; }
-      } } };
-    };
-    if (key === "publishStagedFile") return async (...args: Parameters<typeof fs.publishStagedFile>) => {
-      published++;
+      return created;
+    },
+    async write(...args: Parameters<NonNullable<typeof core.write>>) {
+      assert.ok(args[3].length <= 16384); assert.equal(++outstanding, 1);
+      try {
+        await Promise.resolve(); writes++;
+        if (scenario === "write") throw failure;
+        if (scenario === "cancel") { controller.abort(failure); await new Promise<void>(resolve => setImmediate(resolve)); }
+        return await core.write!(...args);
+      } finally { outstanding--; }
+    },
+    async release(...args: Parameters<typeof core.release>) {
+      assert.equal(outstanding, 0, "retire only after the active write settles"); await core.release(...args);
+    },
+    async publish(...args: Parameters<NonNullable<typeof core.publish>>) {
       if (scenario === "publish") throw failure;
       if (scenario === "replace") { await fs.unlink("/alias"); await fs.symlink("/hardlink", "/alias"); }
-      return fs.publishStagedFile(...args);
-    };
-    const value = Reflect.get(target, key, target);
-    return typeof value === "function" ? value.bind(target) : value;
-  } });
+      const source = args[2];
+      const result = await core.publish!(args[0], args[1], {
+        async *[Symbol.asyncIterator]() { for await (const bytes of source) yield bytes; if (scenario === "finish") throw failure; }
+      }, args[3]);
+      published++; return result;
+    },
+  };
   const input = encoder.encode(`<x>${"a".repeat(16384)}</x>`);
   const context: CommandContext = { command: "xmllint", ...createCommandArguments(["--output", "/alias"]),
     fs: injected, cwd: "/", env: {}, signal: controller.signal,
@@ -48,7 +77,7 @@ test(`XML file output streams into retained staging (${scenario})`, async () => 
   if (["cancel", "write", "finish", "publish", "acquire-cancel"].includes(scenario)) await assert.rejects(result, error => error === failure);
   else assert.equal((await result).exitCode, scenario === "success" ? 0 : scenario === "limit" ? 5 : 6);
   assert.equal(outstanding, 0);
-  assert.ok(scenario === "acquire-cancel" ? writes === 0 : writes > 0, "generated output must use retained staging writes");
+  assert.ok(scenario === "acquire-cancel" ? writes === 0 : writes > 0, "generated output must use retained storage writes");
   const target = await fs.readFile("/target");
   if (scenario === "success") {
     assert.ok(target.length > 1024 * 1024);
@@ -60,40 +89,28 @@ test(`XML file output streams into retained staging (${scenario})`, async () => 
 });
 
 for (const scenario of ["success", "limit", "spill-error", "shell-limit"] as const)
-test(`XML file output replays bounded caller-backed pages without staging (${scenario})`, async () => {
+test(`XML file output replays bounded caller-backed pages before atomic publication (${scenario})`, async () => {
   const fs = createMemoryFileSystem(), encoder = new TextEncoder(), failure = new Error("spill failed");
+  const core = fs.fuse!;
   await fs.writeFile("/target", encoder.encode("original"));
   let spilled = 0, published = 0, outstanding = 0;
-  const capabilities = { ...fs.capabilities, atomicFileStaging: false };
-  const injected = new Proxy(fs, { get(target, key) {
-    if (key === "capabilities") return capabilities;
-    if (key === "capabilitiesFor") return async () => capabilities;
-    if (key === "readFile" || key === "writeFile") return () => assert.fail("no complete-file I/O");
-    if (key === "open") return async (...args: Parameters<typeof fs.open>) => {
-      const handle = await fs.open(...args);
-      return new Proxy(handle, { get(descriptor, member) {
-        if (member === "write") return async (...values: Parameters<typeof handle.write>) => {
-          assert.ok(values[0].length <= 16384);
-          spilled += values[0].length;
-          if (scenario === "spill-error") throw failure;
-          return handle.write(...values);
-        };
-        const value = Reflect.get(descriptor, member, descriptor);
-        return typeof value === "function" ? value.bind(descriptor) : value;
-      } });
-    };
-    if (key === "writeStream") return async (path: string, source: Parameters<typeof fs.writeStream>[1], options: Parameters<typeof fs.writeStream>[2]) => {
-      published++;
-      await fs.writeStream(path, (async function* () {
-        for await (const bytes of source) {
+  const injected = { ...core,
+    async write(...args: Parameters<NonNullable<typeof core.write>>) {
+      assert.ok(args[3].length <= 16384); spilled += args[3].length;
+      if (scenario === "spill-error") throw failure;
+      return core.write!(...args);
+    },
+    async publish(...args: Parameters<NonNullable<typeof core.publish>>) {
+      const source = args[2];
+      const result = await core.publish!(args[0], args[1], {
+        async *[Symbol.asyncIterator]() { for await (const bytes of source) {
           assert.ok(bytes.length <= 16384); assert.equal(++outstanding, 1);
           try { await Promise.resolve(); yield bytes; } finally { outstanding--; }
-        }
-      })(), options);
-    };
-    const value = Reflect.get(target, key, target);
-    return typeof value === "function" ? value.bind(target) : value;
-  } });
+        } }
+      }, args[3]);
+      published++; return result;
+    },
+  };
   const cleanups: (() => void | Promise<void>)[] = [];
   const registerCleanup = (cleanup: () => void | Promise<void>): void => { cleanups.push(cleanup); };
   let admitted = 0;

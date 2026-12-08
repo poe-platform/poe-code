@@ -17,7 +17,7 @@ for (const mode of ["command", "buffered", "sync"] as const) it.each([
     const args = createCommandArguments(argv);
     let stderr = "";
     const result = mode === "sync" ? runMagickCliSync(argv, files) : mode === "buffered" ? await runMagickCli(argv, files) : await createMagickCommand().execute({
-        command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs,
+        command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write() {} }, stderr: { async write(data) { stderr += new TextDecoder().decode(data); } }
     });

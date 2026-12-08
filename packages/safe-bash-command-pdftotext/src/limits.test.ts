@@ -18,7 +18,7 @@ test("pdftotext enforces limits on file inputs even when file-probe errors are c
   const fs = createMemoryFileSystem();
   await fs.writeFile("/in", new Uint8Array(4));
   await assert.rejects(async () => await createPdftotextCommand({ limits: { maxInputBytes: 3 } }).execute({
-    command: "pdftotext", args: createCommandArguments(['in', '-']).args, cwd: "/", env: {}, fs,
+    command: "pdftotext", args: createCommandArguments(['in', '-']).args, cwd: "/", env: {}, fs: fs.fuse!,
     stdin: (async function* () {})(), signal: new AbortController().signal,
     stdout: { write: async () => {} }, stderr: { write: async () => {} },
   }), /input byte limit/);

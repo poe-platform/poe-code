@@ -18,7 +18,7 @@ for (const source of [false, true]) test(`Python selects paired async metadata a
   };
   const service = createLlmService({providers: [{name: 'fixture', models: [{id: 'paired', aliases: ['alias'],
     inputSources: false, asyncModel: {inputSources: true, canStream: false, capabilities: ['tools'], options: {count: {type: 'integer'}}}}, {id: 'sync'}], complete, completeSources: complete}]});
-  const capability = createPythonLlmCapability({fs, cwd: '/'}, service);
+  const capability = createPythonLlmCapability({fs:fs.fuse!, cwd: '/'}, service);
   const result = await capability.call!({operation: 'complete', payload: {model: 'alias', async: true, stream: true,
     options: {count: 2}, tools: [{name: 'lookup', inputSchema: {}}], prompt: source ? {path: '/prompt'} : 'hello'}}, {signal});
   assert.deepEqual(result, {model: 'paired', text: 'done', data: []});

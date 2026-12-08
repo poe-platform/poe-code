@@ -18,7 +18,7 @@ for (const args of [["--at", "/image", "image/png"], ["--attachment-type", "/ima
       },
     }] });
     const errors: Uint8Array[] = [];
-    const result = await command.execute({ command: "llm", args, fs, cwd: "/", env: {}, signal: new AbortController().signal, stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write(bytes) { errors.push(bytes.slice()); } } });
+    const result = await command.execute({ command: "llm", args, fs: fs.fuse!, cwd: "/", env: {}, signal: new AbortController().signal, stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write(bytes) { errors.push(bytes.slice()); } } });
     assert.equal(result.exitCode, 0, Buffer.concat(errors).toString());
     assert.equal(calls, 1);
   });

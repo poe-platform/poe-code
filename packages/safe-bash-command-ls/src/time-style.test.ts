@@ -26,7 +26,7 @@ for (const [args, expected] of [
     await fs.utimes("/a", instant, instant);
     let stdout = "", stderr = "";
     const context: CommandContext = {
-      command: "ls", args: [...args, "a"], fs, cwd: "/", env: { TZ: "UTC" },
+      command: "ls", args: [...args, "a"], fs: fs.fuse!, cwd: "/", env: { TZ: "UTC" },
       stdin: toByteSource(""), signal: new AbortController().signal,
       stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
       stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
@@ -44,7 +44,7 @@ test("ls bounds custom timestamp widths before producing output", async () => {
   for (const limits of [{ maxFormatWidth: 64 }, { maxOutputBytes: 64 }]) {
     let stdout = "", stderr = "";
     const result = await createLsCommand({ limits }).execute({
-      command: "ls", args: ["-l", "--time-style=+%1000000000Y", "a"], fs, cwd: "/", env: {},
+      command: "ls", args: ["-l", "--time-style=+%1000000000Y", "a"], fs: fs.fuse!, cwd: "/", env: {},
       stdin: toByteSource(""), signal: new AbortController().signal,
       stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
       stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },

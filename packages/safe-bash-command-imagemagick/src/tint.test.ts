@@ -17,7 +17,7 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
             const args = ["-size", "1x1", `xc:${color}`, "-fill", "blue", "-tint", percent, "out.png"];
             const result = mode === "sync"
                 ? runConvertCliSync(args, files)
-                : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+                : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
             expect(result).toMatchObject({ exitCode: 0 });
             const output = mode === "retained" ? await filesystem.readFile("/out.png") : files.get("out.png")!;
             expect([...decodeImage(output).data]).toEqual([...rgb, alpha]);
@@ -46,12 +46,12 @@ for (const mode of ["buffered", "retained", "sync", "command"] as const) {
         const args = ["/input.png", "-fill", "#aabbcc", "-tint", strength, "/out.png"];
         const result = mode === "command"
             ? await createMagickCommand().execute({
-                command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem,
+                command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem.fuse!,
                 stdin: (async function* () {})(), signal: new AbortController().signal,
                 stdout: { write: async () => {} }, stderr: { write: async () => {} },
             })
             : mode === "sync" ? runConvertCliSync(args, files)
-            : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+            : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result.exitCode).toBe(0);
         const output = mode === "command" || mode === "retained"
             ? await filesystem.readFile("/out.png") : files.get("/out.png")!;
@@ -70,12 +70,12 @@ it.each(["bogus", "30+10+15", "50%junk", "5 0 % junk", "50%"])(`${mode}: validat
     const args = ["/input.png", "-fill", "#aabbcc", "-tint", strength, "/out.png"];
     const result = mode === "command"
         ? await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem,
+            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem.fuse!,
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { write: async () => {} }, stderr: { write: async () => {} },
         })
         : mode === "sync" ? runConvertCliSync(args, files)
-        : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+        : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
     const output = mode === "command" || mode === "retained"
         ? await filesystem.readFile("/out.png") : files.get("/out.png")!;
     if (strength === "50%") {
@@ -100,12 +100,12 @@ for (const mode of ["buffered", "retained", "sync", "command"] as const) {
         const args = ["/input.png", "-fill", fill, "-tint", strength, "/out.png"];
         const result = mode === "command"
             ? await createMagickCommand().execute({
-                command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem,
+                command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem.fuse!,
                 stdin: (async function* () {})(), signal: new AbortController().signal,
                 stdout: { write: async () => {} }, stderr: { write: async () => {} },
             })
             : mode === "sync" ? runConvertCliSync(args, files)
-            : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+            : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result.exitCode).toBe(0);
         const output = mode === "command" || mode === "retained"
             ? await filesystem.readFile("/out.png") : files.get("/out.png")!;
@@ -127,12 +127,12 @@ for (const mode of ["buffered", "retained", "sync", "command"] as const) {
             const args = ["/input.png", "-fill", "#dc501e", "-tint", strength, "PNG32:/out.png"];
             const result = mode === "command"
                 ? await createMagickCommand().execute({
-                    command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem,
+                    command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem.fuse!,
                     stdin: (async function* () {})(), signal: new AbortController().signal,
                     stdout: { write: async () => {} }, stderr: { write: async () => {} },
                 })
                 : mode === "sync" ? runConvertCliSync(args, files)
-                : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+                : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
             expect(result.exitCode).toBe(0);
             const output = mode === "command" || mode === "retained"
                 ? await filesystem.readFile("/out.png") : files.get("/out.png")!;

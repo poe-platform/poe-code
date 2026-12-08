@@ -18,7 +18,7 @@ for (const route of ["sync", "buffered", "retained", "identify", "magick"] as co
         const argumentValues = createCommandArguments(route === "magick" ? ["identify", ...args] : args);
         let stdout = "", stderr = "";
         const status = await command.execute({
-          command: command.name, args: argumentValues.args, argumentValues, fs: filesystem, cwd: "/", env: {},
+          command: command.name, args: argumentValues.args, argumentValues, fs: filesystem.fuse!, cwd: "/", env: {},
           signal: new AbortController().signal, stdin: (async function* () {})(),
           stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
           stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
@@ -26,7 +26,7 @@ for (const route of ["sync", "buffered", "retained", "identify", "magick"] as co
         result = { ...status, stdout, stderr };
       } else {
         result = route === "sync" ? runIdentifyCliSync(args, files)
-          : await runIdentifyCli(args, route === "buffered" ? files : { filesystem, cwd: "/" });
+          : await runIdentifyCli(args, route === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
       }
       expect(result).toEqual({ exitCode: 0, stdout: scenes.map(scene => `2147483647|${scene}|${count}|%S|2147483647`).join(""), stderr: "" });
     }

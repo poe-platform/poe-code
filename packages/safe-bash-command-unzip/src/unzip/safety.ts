@@ -1,18 +1,17 @@
-import { readFileStream } from "safe-bash-contracts/filesystem";
-import { retainFileSystemCleanup } from "@poe-code/safe-fs/core";
-import { dirname,isPathWithin,readBytes,resolvePath,type ByteSource,type CommandContext,type FileStaging,type FileStagingEntry,type FileStat } from "safe-bash-contracts";
+import { resolveFusePath, readlinkFusePath, type FuseEntry, type FuseAncestorBinding } from "@poe-code/safe-fs/runtime-core";
+import { dirname,isPathWithin,readBytes,resolvePath,type ByteSource,type CommandContext } from "safe-bash-contracts";
 import { writeFileOutput } from "safe-bash-contracts/filesystem-output";
-import { concatBytes } from "safe-bash-io-engine/byte-encoding";
-import { checkPath,display,fail,hasIdentity,sameIdentity,type ArchiveLimits } from "safe-bash-io-engine/commands/archive/internal";
+import { checkPath,display,fail,type ArchiveLimits } from "safe-bash-io-engine/commands/archive/internal";
 
 export class Extraction {
-  inputVolumes: readonly { path: string; stat: FileStat }[] = [];
+  inputVolumes: readonly { path: string; stat: FuseEntry }[] = [];
   private readonly pending = new Set<Promise<unknown>>();
   private readonly publications = new Set<Promise<void>>();
   private readonly readers = new Set<() => Promise<void>>();
   private closed = false;
   private work = 0;
-  private serial = 0;
+  private readonly references = new Set<() => Promise<void>>();
+  private closing: Promise<void> | undefined;
   constructor(readonly context: CommandContext, readonly limits: ArchiveLimits) {}
   async operation<Value>(action: () => Promise<Value>): Promise<Value> {
     this.context.signal.throwIfAborted();
@@ -23,11 +22,18 @@ export class Extraction {
     try { const value = await pending; this.context.signal.throwIfAborted(); return value; }
     finally { this.pending.delete(pending); }
   }
-  async close(): Promise<void> {
+  close(): Promise<void> {
     this.closed = true;
-    while (this.pending.size) await Promise.allSettled([...this.pending]);
-    while (this.publications.size) await Promise.allSettled([...this.publications]);
-    await Promise.allSettled([...this.readers].map(close => close()));
+    return this.closing ??= Promise.resolve().then(async () => {
+      while (this.pending.size) await Promise.allSettled([...this.pending]);
+      while (this.publications.size) await Promise.allSettled([...this.publications]);
+      const readers = await Promise.allSettled([...this.readers].map(close => close()));
+      const references = await Promise.allSettled([...this.references].map(close => close()));
+      this.references.clear();
+      const errors = [...readers, ...references].filter(result => result.status === "rejected").map(result => result.reason);
+      if (errors.length === 1) throw errors[0];
+      if (errors.length) throw new AggregateError(errors, "unzip cleanup failed");
+    });
   }
   source(source: ByteSource): ByteSource {
     return { [Symbol.asyncIterator]: () => {
@@ -50,42 +56,58 @@ export class Extraction {
       };
     } };
   }
-  async *input(path: string): ByteSource {
-    const { fs, signal } = this.context;
-    yield* readBytes(this.source(readFileStream(fs, path, { signal, chunkSize: this.limits.chunkSize })), signal);
-  }
-  async stat(path: string): Promise<FileStat | undefined> {
-    try { return await this.operation(() => this.context.fs.lstat(path, { signal: this.context.signal })); }
+  async stat(path: string, followFinal = false): Promise<FuseEntry | undefined> {
+    try { return await this.operation(async () => {
+      const entry = await resolveFusePath(this.context.fs, path, { signal: this.context.signal, followFinal });
+      this.references.add(entry.forget);
+      return entry;
+    }); }
     catch (error) {
       this.context.signal.throwIfAborted();
       if (typeof error === "object" && error !== null && "code" in error && error.code === "ENOENT") return undefined;
       throw error;
     }
   }
-  async directory(raw: string, create: boolean, ancestors?: FileStagingEntry[]): Promise<string> {
+  async directory(raw: string, create: boolean, ancestors: FuseAncestorBinding[] = []): Promise<string> {
     checkPath(raw, this.limits);
     let current = "/";
     const { fs, signal } = this.context;
-    if (ancestors) ancestors.push({ path: current, stat: await this.operation(() => fs.lstat(current, { signal })) });
-    for (const component of raw.split("/")) {
-      if (!component || component === ".") continue;
-      const parent = await this.operation(() => fs.lstat(current, { signal }));
+    let parent = fs.root;
+    if ((await this.operation(() => fs.getattr(parent, undefined, { signal }))).type !== "directory") fail("extraction root is not a directory");
+    for (const component of raw.split("/").filter(Boolean)) {
+      if (component === ".") continue;
+      if (component === "..") { ancestors.pop(); parent = ancestors.at(-1)?.ino ?? fs.root; current = dirname(current); continue; }
       current = resolvePath(current, component);
-      const stat = await this.stat(current);
-      if (!stat && create) await this.createDirectory(current, parent);
-      else if (!stat || stat.type !== "directory") fail(`unsafe non-directory or symlink ancestor: ${display(current)}`);
-      if (ancestors) ancestors.push({ path: current, stat: stat ?? await this.operation(() => fs.lstat(current, { signal })) });
+      const name = new TextEncoder().encode(component);
+      const node = await this.operation(async () => {
+        let entry;
+        try { entry = await fs.lookup(parent, name, { signal }); }
+        catch (error) {
+          if (!create || !(typeof error === "object" && error !== null && "code" in error && error.code === "ENOENT")) throw error;
+          if (!fs.mkdir) fail("extraction requires atomic directory creation");
+          entry = await fs.mkdir(parent, name, 0o755, { signal, expected: null, ancestors });
+        }
+        const ino = entry.ino;
+        this.references.add(() => fs.forget(ino, 1));
+        return entry;
+      });
+      if (node.attr.type !== "directory") fail(`unsafe non-directory or symlink ancestor: ${display(current)}`);
+      ancestors.push({ parent, name, ino: node.ino });
+      parent = node.ino;
     }
     return current;
   }
-  async createDirectory(path: string, parent: FileStat): Promise<FileStat> {
+  async createDirectory(path: string, parent: FuseEntry): Promise<FuseEntry> {
     const { fs, signal } = this.context;
-    const capabilities = await this.operation(async () => await fs.capabilitiesFor?.(path, { signal, create: true }) ?? fs.capabilities);
-    if ((capabilities.atomicDirectoryMetadata !== true && capabilities.trustedOwnedStaging !== true) || !fs.prepareDirectory) fail("extraction requires atomic directory creation");
-    return this.operation(() => fs.prepareDirectory!(path, {
-      signal, parent, expected: null,
-      ...(capabilities.permissions === false ? {} : { mode: 0o755 }),
-    }));
+    const ancestors: FuseAncestorBinding[] = [];
+    await this.directory(dirname(path), false, ancestors);
+    if ((ancestors.at(-1)?.ino ?? fs.root) !== parent.ino) fail("extraction parent changed before creation");
+    if (!fs.mkdir) fail("extraction requires atomic directory creation");
+    return this.operation(async () => {
+      const entry = await fs.mkdir!(parent.ino, new TextEncoder().encode(path.slice(path.lastIndexOf("/") + 1)), 0o755, { signal, expected: null, ancestors });
+      this.references.add(() => fs.forget(entry.ino, 1));
+      return entry;
+    });
   }
   async parents(root: string, path: string, create: boolean): Promise<void> {
     if (!isPathWithin(root, path)) fail("extraction path escapes root");
@@ -128,104 +150,71 @@ export class Extraction {
       checkPath(candidate, this.limits);
       if (!isPathWithin(root, candidate)) fail("symlink target escapes extraction root");
       const stat = await this.stat(candidate);
-      if (stat?.type === "symlink") {
+      if (stat?.attr.type === "symlink") {
         if (++links > 40 || !this.context.fs.readlink) fail("symlink target chain cannot be safely resolved");
-        const link = await this.operation(() => this.context.fs.readlink!(candidate, { signal: this.context.signal }));
+        const link = await this.operation(() => readlinkFusePath(this.context.fs, candidate, { signal: this.context.signal }));
         if (link.startsWith("/")) fail("absolute symlink target chain is unsafe");
         pending = [...components(link), ...pending];
         if (pending.length > this.limits.maxDepth * 41) fail("symlink target resolution limit exceeded");
       } else current = candidate;
     }
   }
-  async destination(path: string, archivePath: string, archiveStat: FileStat): Promise<FileStat | undefined> {
+  async destination(path: string, archivePath: string, archiveStat: FuseEntry): Promise<FuseEntry | undefined> {
     const stat = await this.stat(path);
-    if (path === archivePath || (stat && sameIdentity(stat, archiveStat))) fail("entry would overwrite input archive");
-    if (this.inputVolumes.some(volume => path === volume.path || stat && sameIdentity(stat, volume.stat))) fail("entry would overwrite input archive volume");
-    if (stat && stat.type !== "file") fail(`unsafe non-regular destination: ${display(path)}`);
-    if (stat && (!hasIdentity(stat) || !hasIdentity(archiveStat))) fail("cannot overwrite file with unknown input-archive backing identity");
+    if (path === archivePath || (stat && stat.ino === archiveStat.ino)) fail("entry would overwrite input archive");
+    if (this.inputVolumes.some(volume => path === volume.path || stat && stat.ino === volume.stat.ino)) fail("entry would overwrite input archive volume");
+    if (stat && stat.attr.type !== "file") fail(`unsafe non-regular destination: ${display(path)}`);
     return stat;
   }
-  async checked(root: string, path: string, expected: FileStat): Promise<void> {
-    await this.parents(root, path, false);
-    const current = await this.stat(path);
-    if (!current || current.type !== expected.type || !sameIdentity(current, expected)) fail("extraction entry changed before mutation");
-  }
-  async metadata(root: string, path: string, identity: FileStat, parent: FileStat, mode: number, modified: Date, accessed = modified): Promise<void> {
+  async metadata(root: string, path: string, identity: FuseEntry, parent: FuseEntry, mode: number, modified: Date, accessed = modified): Promise<void> {
     const { fs, signal } = this.context;
-    await this.parents(root, path, false);
-    const capabilities = await this.operation(async () => await fs.capabilitiesFor?.(path, { signal }) ?? fs.capabilities);
-    if (capabilities.permissions === false && capabilities.timestamps === false) return;
-    if ((capabilities.atomicDirectoryMetadata !== true && capabilities.trustedOwnedStaging !== true) || !fs.prepareDirectory) fail("extraction metadata requires atomic entry conditions");
-    await this.operation(() => fs.prepareDirectory!(path, {
-      signal, expected: identity, parent,
-      ...(capabilities.permissions === false ? {} : { mode: mode & 0o777 }),
-      ...(capabilities.timestamps === false ? {} : { atimeMs: accessed.getTime(), mtimeMs: modified.getTime() }),
-    }));
+    if (!isPathWithin(root, path)) fail("extraction path escapes root");
+    const ancestors: FuseAncestorBinding[] = [];
+    await this.directory(path, false, ancestors);
+    if ((ancestors.at(-1)?.ino ?? fs.root) !== identity.ino || (ancestors.at(-1)?.parent ?? fs.root) !== parent.ino) fail("extraction directory changed before metadata restoration");
+    if (!fs.setattr) fail("extraction requires atomic directory metadata");
+    await this.operation(async () => {
+      const current = await fs.getattr(identity.ino, undefined, { signal });
+      if (!current.revision) fail("extraction requires directory revision");
+      await fs.setattr!(identity.ino, { mode: mode & 0o777, atimeNs: BigInt(accessed.getTime()) * 1_000_000n, mtimeNs: BigInt(modified.getTime()) * 1_000_000n }, undefined, { signal, expected: current.revision, ancestors });
+    });
   }
-  publish(root: string, path: string, chunks: ByteSource | readonly Uint8Array[], expected: FileStat | undefined, parent: FileStat, mode: number, modified: Date, target?: string, accessed = modified): Promise<void> {
+  publish(root: string, path: string, chunks: ByteSource | readonly Uint8Array[], expected: FuseEntry | undefined, parent: FuseEntry, mode: number, modified: Date, target?: string, accessed = modified): Promise<void> {
     const publication = this.stage(root, path, chunks, expected, parent, mode, modified, target, accessed);
     this.publications.add(publication);
     return publication.finally(() => { this.publications.delete(publication); });
   }
-  private async stage(root: string, path: string, chunks: ByteSource | readonly Uint8Array[], expected: FileStat | undefined, parent: FileStat, mode: number, modified: Date, target: string | undefined, accessed: Date): Promise<void> {
+  private async stage(root: string, path: string, chunks: ByteSource | readonly Uint8Array[], expected: FuseEntry | undefined, parent: FuseEntry, mode: number, modified: Date, target: string | undefined, accessed: Date): Promise<void> {
     const { fs, signal } = this.context;
-    const capabilities = await this.operation(async () => await fs.capabilitiesFor?.(path, { signal, create: true }) ?? fs.capabilities);
-    if ((capabilities.atomicFileStaging !== true && capabilities.trustedOwnedStaging !== true) || !fs.createStagedFile || !fs.publishStagedFile || !fs.removeStagedFile) fail("extraction requires atomic owned file staging");
-    if (capabilities.atomicStagingAncestry !== true) fail("extraction requires atomic staging ancestry verification");
-    const ancestors: FileStagingEntry[] = [];
-    let staging: FileStaging | undefined;
-    let failure: { reason: unknown } | undefined;
-    const cleanup = retainFileSystemCleanup(fs, async view => {
-      if (staging) {
-        if (!view.removeStagedFile) fail("extraction atomic cleanup unavailable");
-        if (staging.cleanup) await staging.cleanup.remove();
-        else await view.removeStagedFile(staging);
+    if (expected && !expected.attr.revision) fail("extraction requires destination revision");
+    if (!isPathWithin(root, path)) fail("extraction path escapes root");
+    const ancestors: FuseAncestorBinding[] = [];
+    await this.directory(dirname(path), false, ancestors);
+    if ((ancestors.at(-1)?.ino ?? fs.root) !== parent.ino) fail("extraction parent changed before publication");
+    const source: ByteSource = Symbol.asyncIterator in chunks ? chunks as ByteSource : (async function* () { yield* chunks as readonly Uint8Array[]; })();
+    const context = this.context;
+    const owned = this.source(source);
+    const charged = async function* () {
+      for await (const bytes of readBytes(owned, signal)) {
+        await writeFileOutput(context, bytes, async () => {});
+        yield bytes;
       }
-    }, { maxOperations: Math.min(4096, this.limits.maxDepth + 3) });
-    try {
-      if (!isPathWithin(root, path)) fail("extraction path escapes root");
-      await this.directory(dirname(path), false, ancestors);
-      const streaming = target === undefined && capabilities.retainedStagingWrite === true;
-      const source: ByteSource = Symbol.asyncIterator in chunks ? chunks as ByteSource : (async function* () { yield* chunks as readonly Uint8Array[]; })();
-      const buffered: Uint8Array[] = [];
-      if (target === undefined && !streaming) for await (const chunk of readBytes(this.source(source), signal)) {
-        await writeFileOutput(this.context, chunk, async bytes => { buffered.push(new Uint8Array(bytes)); });
+    };
+    const name = new TextEncoder().encode(path.slice(path.lastIndexOf("/") + 1));
+    const settings = { signal, expected: expected?.attr.revision ?? null, ancestors,
+      ...(target === undefined ? { mode: mode & 0o777, atimeNs: BigInt(accessed.getTime()) * 1_000_000n, mtimeNs: BigInt(modified.getTime()) * 1_000_000n } : {}),
+      maxBytes: this.limits.maxEntryBytes,
+    };
+    await this.operation(async () => {
+      let entry;
+      if (target === undefined) {
+        if (!fs.publish) fail("extraction requires atomic file publication");
+        entry = await fs.publish(parent.ino, name, charged(), settings);
+      } else {
+        if (!fs.publishSymlink) fail("extraction requires atomic symlink publication");
+        entry = await fs.publishSymlink(parent.ino, name, new TextEncoder().encode(target), settings);
       }
-      const content = target === undefined ? { type: "file" as const, data: streaming ? new Uint8Array() : concatBytes(buffered) } : { type: "symlink" as const, target };
-      for (let attempt = 0; attempt < this.limits.maxMembers; attempt++) {
-        const temporary = resolvePath(dirname(path), `.unzip-${++this.serial}`);
-        checkPath(temporary, this.limits);
-        checkPath(`${temporary}/entry`, this.limits);
-        if (temporary === path) continue;
-        try {
-          await this.operation(async () => {
-            staging = await fs.createStagedFile!(temporary, "entry", content, {
-              signal, parent, ...(capabilities.retainedStagingCleanup ? { retainCleanup: true } : {}),
-              ...(target !== undefined || capabilities.permissions === false ? {} : { mode: mode & 0o777 }),
-              ...(target !== undefined || capabilities.timestamps === false ? {} : { atimeMs: accessed.getTime(), mtimeMs: modified.getTime() }),
-            });
-          });
-          break;
-        } catch (error) {
-          signal.throwIfAborted();
-          if (typeof error !== "object" || error === null || !("code" in error) || error.code !== "EEXIST") throw error;
-        }
-      }
-      if (!staging) fail("temporary file attempt limit exceeded");
-      if (streaming) {
-        if (!staging.writer) fail("extraction requires retained staged writer");
-        for await (const chunk of readBytes(this.source(source), signal)) await writeFileOutput(this.context, chunk, bytes => this.operation(() => staging!.writer!.write(bytes, { signal })));
-        const stat = await this.operation(() => staging!.writer!.finish({ signal }));
-        staging = { ...staging, file: { ...staging.file, stat } };
-      }
-      await this.parents(root, path, false);
-      await this.operation(() => fs.publishStagedFile!(staging!, path, { signal, parent, destination: expected ?? null, ancestors }));
-    } catch (error) { failure = { reason: error }; }
-    try { await cleanup(); }
-    catch (error) {
-      if (failure) throw new AggregateError([failure.reason, error], "unzip publication and cleanup failed");
-      throw error;
-    }
-    if (failure) throw failure.reason;
+      this.references.add(() => fs.forget(entry.ino, 1));
+    });
   }
 }

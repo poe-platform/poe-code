@@ -38,7 +38,7 @@ for (const mode of ["buffered", "command"] as const) {
     let stderr = "";
     const result = mode === "buffered" ? await runConvertCli(args, files)
       : await createMagickCommand().execute({ command: "magick", args: createCommandArguments(args).args,
-        cwd: "/", env: {}, fs, stdin: (async function* () {})(), signal: new AbortController().signal,
+        cwd: "/", env: {}, fs:fs.fuse!, stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { write: async () => {} },
         stderr: { write: async bytes => { stderr += new TextDecoder().decode(bytes); } } });
     const warning = "stderr" in result ? result.stderr : stderr;
@@ -60,10 +60,10 @@ for (const mode of ["buffered", "retained", "command"]) {
         const files = new Map([["/input.png", input]]);
         const args = ["/input.png", ...operation, "/output.png"];
         const result = mode === "command" ? await createMagickCommand().execute({ command: "magick",
-          args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+          args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
           stdin: (async function* () {})(), signal: new AbortController().signal,
           stdout: { write: async () => {} }, stderr: { write: async () => {} } })
-          : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+          : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
         expect(result).toMatchObject({ exitCode: 0 });
         const output = mode === "buffered" ? files.get("/output.png")! : await fs.readFile("/output.png");
         expect(chunks(output).filter(chunk => chunk.name === "pHYs").map(chunk => chunk.data))
@@ -87,7 +87,7 @@ for (const retained of [false, true]) {
     await fs.writeFile("/input.png", tagged);
     const result = await runConvertCli(["/input.png", "-define", "png:exclude-chunk=pHYs", "-write", "/excluded.png",
       "-define", "png:exclude-chunk=", "-write", "/preserved.png", "-strip", "/frame-%d.png"],
-      retained ? { filesystem: fs, cwd: "/" } : files);
+      retained ? { filesystem: fs.fuse!, cwd: "/" } : files);
     expect(result).toMatchObject({ exitCode: 0 });
     for (const [path, present] of [["/excluded.png", false], ["/preserved.png", true], ["/frame-0.png", false]] as const) {
       const output = retained ? await fs.readFile(path) : files.get(path)!;
@@ -110,10 +110,10 @@ for (const mode of ["buffered", "retained", "command"]) {
     await fs.writeFile("/input.png", input);
     const args = [...before, "/input.png", ...after, "PNG32:/output.png"];
     const result = mode === "command" ? await createMagickCommand().execute({ command: "magick",
-      args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+      args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
       stdin: (async function* () {})(), signal: new AbortController().signal,
       stdout: { write: async () => {} }, stderr: { write: async () => {} } })
-      : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+      : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
     expect(result).toMatchObject({ exitCode: 0 });
     const output = mode === "buffered" ? files.get("/output.png")! : await fs.readFile("/output.png");
     const resolution = chunks(output).filter(chunk => chunk.name === "pHYs").map(({ data }) => {

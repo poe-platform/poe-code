@@ -10,7 +10,7 @@ for (const runtime of ["TypeScript", "Rust"]) {
       test(`${runtime} SpreadsheetML ${importer || "auto"} recalc=${recalc}`, {skip: !WebAssembly.Suspending}, async () => {
         const {Shell, createMemoryFileSystem, agentCommands} = await import("@poe-platform/safe-bash");
         const memory = createMemoryFileSystem();
-        const shell = runtime === "TypeScript" ? new Shell({fs: memory, cwd: "/"}).use(agentCommands()) : new RustWasmBash({cwd: "/", forceNative: true});
+        const shell = runtime === "TypeScript" ? new Shell({fs: memory.fuse, cwd: "/"}).use(agentCommands()) : new RustWasmBash({cwd: "/", forceNative: true});
         const fs = runtime === "TypeScript" ? memory : shell.fs;
         try {
           const filename = importer ? "/book.data" : "/book.xml";
@@ -29,7 +29,7 @@ for (const runtime of ["TypeScript", "Rust"]) {
   test(`${runtime} SpreadsheetML namespaces, typed data and failed import publication`, {skip: !WebAssembly.Suspending}, async () => {
     const {Shell, createMemoryFileSystem, agentCommands} = await import("@poe-platform/safe-bash");
     const memory = createMemoryFileSystem();
-    const shell = runtime === "TypeScript" ? new Shell({fs: memory, cwd: "/"}).use(agentCommands()) : new RustWasmBash({cwd: "/", forceNative: true});
+    const shell = runtime === "TypeScript" ? new Shell({fs: memory.fuse, cwd: "/"}).use(agentCommands()) : new RustWasmBash({cwd: "/", forceNative: true});
     const fs = runtime === "TypeScript" ? memory : shell.fs;
     const typed = `<s:Workbook xmlns:s="${ns}"><s:Worksheet s:Name="Data"><s:Table><s:Row><s:Cell s:Index="2"><s:Data s:Type="String">=1+2</s:Data></s:Cell><s:Cell><s:Data s:Type="Boolean">TRUE</s:Data></s:Cell><s:Cell><s:Data s:Type="DateTime">2024-01-01T12:00:00</s:Data></s:Cell><s:Cell><s:Data s:Type="Error">#DIV/0!</s:Data></s:Cell></s:Row></s:Table></s:Worksheet></s:Workbook>`;
     try {

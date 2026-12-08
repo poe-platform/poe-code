@@ -8,7 +8,7 @@ import { createTextProgramCommands } from "../../src/commands/text-programs/inde
 import { bashExecutable } from "../helpers/bash-oracle.js";
 
 function createShell(fs = createMemoryFileSystem()) {
-  const shell = new Shell({ fs, env: { LC_ALL: "C" } });
+  const shell = new Shell({ fs: fs.fuse!, env: { LC_ALL: "C" } });
   for (const command of [...createStandardCommands(), ...createTextProgramCommands()]) {
     shell.commands.register(command, { replace: true });
   }

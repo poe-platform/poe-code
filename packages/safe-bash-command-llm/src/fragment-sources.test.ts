@@ -19,7 +19,7 @@ test("SDK system fragments trim across retained chunks without whole-file reads"
   let disposed = 0,
     charged = 0;
   const source = await createLlmFragmentSource({
-    fs,
+    fs: fs.fuse!,
     directory: "/",
     signal: new AbortController().signal,
     system: true,
@@ -64,7 +64,7 @@ for (const kind of ["budget", "utf8"] as const)
       pulls = 0;
     await assert.rejects(
       createLlmFragmentSource({
-        fs,
+        fs: fs.fuse!,
         directory: "/",
         signal: new AbortController().signal,
         fragments: {
@@ -105,7 +105,7 @@ for (const kind of ["budget", "utf8"] as const)
 test("SDK file newline normalization retains CR state across input chunks", async () => {
   const fs = new MemoryFileSystem();
   const source = await createLlmFragmentSource({
-    fs,
+    fs: fs.fuse!,
     directory: "/",
     signal: new AbortController().signal,
     normalizeNewlines: true,
@@ -143,7 +143,7 @@ test("SDK cancellation retires a late fragment acquisition without waiting for i
     started = resolve;
   });
   const pending = createLlmFragmentSource({
-    fs,
+    fs: fs.fuse!,
     directory: "/",
     signal: controller.signal,
     fragments: {
@@ -216,7 +216,7 @@ for (const streamed of [false, true])
     const result = await command.execute({
       command: "llm",
       args: ["-f", "/large"],
-      fs,
+      fs: fs.fuse!,
       cwd: "/",
       env: {},
       signal: new AbortController().signal,

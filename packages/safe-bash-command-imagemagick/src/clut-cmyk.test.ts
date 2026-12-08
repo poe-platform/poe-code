@@ -25,7 +25,7 @@ it.each([
         const values = createCommandArguments(args);
         let stdout = "", stderr = "";
         expect(await createMagickCommand().execute({
-            command: "magick", args: values.args, argumentValues: values, cwd: "/", env: {}, fs: filesystem,
+            command: "magick", args: values.args, argumentValues: values, cwd: "/", env: {}, fs: filesystem.fuse!,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
@@ -33,7 +33,7 @@ it.each([
         expect({ stdout, stderr }).toEqual({ stdout: "", stderr: "" });
     } else {
         expect(mode === "sync" ? runMagickCliSync(args, files)
-            : await runMagickCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files))
+            : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files))
             .toEqual({ exitCode: 0, stdout: "", stderr: "" });
     }
     const bytes = mode === "command" || mode === "retained" ? await filesystem.readFile("/out") : files.get("/out")!;
@@ -52,7 +52,7 @@ it.each([
     const args = ["(", "xc:rgba(64,128,192,0.5)", "-colorspace", "CMYK", ")",
         "(", "xc:rgba(32,64,128,0.25)", "-colorspace", "CMYK", ")", ...channels, "-clut", "+channel",
         "-colorspace", "sRGB", "-endian", "MSB", "-depth", "8", "rgba:/out"];
-    expect(await runMagickCli(args, retained ? { filesystem, cwd: "/" } : files))
+    expect(await runMagickCli(args, retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files))
         .toEqual({ exitCode: 0, stdout: "", stderr: "" });
     expect(Buffer.from(retained ? await filesystem.readFile("/out") : files.get("/out")!).toString("hex")).toBe(expected);
 });

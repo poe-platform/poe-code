@@ -22,7 +22,7 @@ for (const mask of [undefined, "RGBA", ...(input === "rgb" ? [] : ["G", "B"])]) 
         const result = mode === "sync" ? runMagickCliSync(argv, files)
             : mode === "buffered" ? await runMagickCli(argv, files)
             : await createMagickCommand().execute({
-                command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs,
+                command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
             });

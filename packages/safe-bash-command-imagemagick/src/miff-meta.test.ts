@@ -17,10 +17,10 @@ for (const mode of ["sync", "buffered", "retained", "command"] as const) {
             const args = [...files.keys(), "-combine", "out.miff"];
             const result = mode === "sync" ? runMagickCliSync(args, files)
                 : mode === "command" ? await createMagickCommand().execute({
-                    command: "magick", args, cwd: "/", env: {}, fs,
+                    command: "magick", args, cwd: "/", env: {}, fs:fs.fuse!,
                     signal: new AbortController().signal, stdin: (async function* () {})(),
                     stdout: { async write() {} }, stderr: { async write() {} },
-                }) : await runMagickCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+                }) : await runMagickCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
             expect(result.exitCode).toBe(0);
             const bytes = mode === "retained" || mode === "command" ? await fs.readFile("/out.miff") : files.get("out.miff")!;
             const end = bytes.indexOf(26);

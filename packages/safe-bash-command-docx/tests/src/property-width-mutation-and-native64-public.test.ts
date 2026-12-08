@@ -92,7 +92,7 @@ it(`retained property width mutation/native64; runtime=${runtime}; strict=${stri
   } else {
     const fs = new MemoryFileSystem(), retained = new TextEncoder().encode("Retained destination");
     await fs.writeFile("/input", input);
-    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     try {
       const read = await shell.exec("docx properties get /input --name custom:Audit --json");
       expect(read.exitCode, read.stdout + read.stderr).toBe(0); expect(JSON.parse(read.stdout).data.item.properties[0].value).toBe(item.valid ? Number(item.raw) : null);

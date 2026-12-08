@@ -19,7 +19,7 @@ for (const kind of ["lossless", "lossy", "animated"] as const) {
     const signal = new AbortController().signal;
     expect(readWebpMetadata(bytes).icc).toEqual(icc);
     expect((await readWebpMetadataFromSource(source, signal)).icc).toEqual(icc);
-    const storage = new PagedStorage({ fs: new MemoryFileSystem(), cwd: "/", env: {}, signal }, 1);
+    const storage = new PagedStorage({ fs: new MemoryFileSystem().fuse!, cwd: "/", env: {}, signal }, 1);
     try {
       for (let page = 0; page < (kind === "animated" ? 2 : 1); page++) {
         expect(decodeWebpImage(bytes, { page }).icc).toEqual(icc);

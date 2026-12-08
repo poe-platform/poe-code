@@ -32,14 +32,14 @@ for (const mode of ["buffered", "sync", "retained", "command", "montage-command"
         const argumentValues = createCommandArguments(mode === "command" ? ["montage", ...args] : args);
         const command = mode === "command" ? createMagickCommand() : createMontageCommand();
         const status = await command.execute({
-          command: command.name, args: argumentValues.args, argumentValues, fs, cwd: "/", env: {},
+          command: command.name, args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
           signal: new AbortController().signal, stdin: (async function* () {})(),
           stdout: { async write(chunk) { stdout += new TextDecoder().decode(chunk); } },
           stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }
         });
         result = { ...status, stdout, stderr };
       } else result = mode === "sync" ? runMontageCliSync(args, files)
-        : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+        : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
       const fileOutput = target === "info:/sheet.txt";
       expect(result).toEqual({ exitCode: 0, stdout: fileOutput ? "" : expected, stderr: "warning" in test ? test.warning : "" });
       if (fileOutput) expect(new TextDecoder().decode(mode === "buffered" || mode === "sync"
@@ -53,7 +53,7 @@ for (const mode of ["buffered", "sync", "retained"] as const) {
     const args = ["xc:red", "xc:blue", "-tile", "2x1", "-geometry", "+0+0", "-format", "%wx%h", `${format}:-`];
     const files = new Map<string, Uint8Array>();
     const result = mode === "sync" ? runMontageCliSync(args, files)
-      : await runMontageCli(args, mode === "buffered" ? files : { filesystem: new MemoryFileSystem(), cwd: "/" });
+      : await runMontageCli(args, mode === "buffered" ? files : { filesystem: (new MemoryFileSystem()).fuse!, cwd: "/" });
     expect(result).toMatchObject({ exitCode: 0, stdout: "", stderr: "" });
     if (format === "png") {
       const image = decodeImage(result.stdoutBytes!);

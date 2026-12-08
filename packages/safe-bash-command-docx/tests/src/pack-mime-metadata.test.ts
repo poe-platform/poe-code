@@ -1,6 +1,6 @@
 import { Volume } from "memfs";
 import { expect, it } from "vitest";
-import type { FileSystem } from "@poe-code/safe-fs/core";
+import { statFusePath } from "@poe-code/safe-fs/core";
 import { MemoryFileSystem, Shell } from "@poe-platform/safe-bash";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import { createDocxInspectionCommandEngine, packDocumentArchive } from "../../src/sdk.js";
@@ -12,12 +12,16 @@ it(`${route} rejects invalid MIME metadata ${JSON.stringify(type)} before payloa
   const payload = Uint8Array.of(1), digest = [...new Uint8Array(await crypto.subtle.digest("SHA-256", payload))].map(byte => byte.toString(16).padStart(2, "0")).join("");
   const inventory = {version: 1, kind, dialect: strict ? "strict" : "transitional", entries: [{part: "/audit/payload.bin", path: "payload.bin", contentType: type, bytes: 1, sha256: digest}]};
   const memory = Volume.fromJSON({"/tree/payload.bin": Buffer.from(payload), "/out": ""}), reads: string[] = [];
+  const fs = new MemoryFileSystem(); await fs.mkdir("/tree"); await fs.writeFile("/tree/payload.bin", payload);
+  await fs.writeFile("/tree/manifest.json", new TextEncoder().encode(JSON.stringify(inventory)));
+  const core = fs.fuse!, open = core.open.bind(core), manifest = await statFusePath(core, "/tree/manifest.json");
+  core.open = async (...args) => { if ((await core.getattr(args[0])).ino !== manifest.ino) reads.push("payload"); return open(...args); };
   if (route === "sdk") {
-    const filesystem = {async lstat(path: string) {const stat = memory.lstatSync(path); return {type: stat.isDirectory() ? "directory" : "file", size: stat.size};}, async realpath(path: string) {return String(memory.realpathSync(path));}, async readFile(path: string) {reads.push(path); return new Uint8Array(memory.readFileSync(path) as Buffer);}} as unknown as FileSystem;
-    await expect(packDocumentArchive(inventory, {output: "-"}, {...textContext, inventoryDirectory: "/tree", filesystem, stdout: {async write(bytes) {memory.appendFileSync("/out", bytes);}}})).rejects.toMatchObject({code: "invalid-package"});
+
+    await expect(packDocumentArchive(inventory, {output: "-"}, {...textContext, inventoryDirectory: "/tree", filesystem: core, stdout: {async write(bytes) {memory.appendFileSync("/out", bytes);}}})).rejects.toMatchObject({code: "invalid-package"});
   } else {
-    const fs = new MemoryFileSystem(); await fs.mkdir("/tree", {recursive: true}); await fs.writeFile("/tree/payload.bin", payload); await fs.writeFile("/tree/manifest.json", new TextEncoder().encode(JSON.stringify(inventory))); const read = fs.readStream.bind(fs); fs.readStream = (path, options) => {if (path !== "/tree/manifest.json") reads.push(path); return read(path, options);};
-    const output = await new Shell({fs}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: textContext.limits})})).exec("docx pack /tree/manifest.json --output - > /out"); expect(output.exitCode).not.toBe(0); expect(output.stderr).toContain("invalid-package"); expect(await fs.readFile("/tree/payload.bin")).toEqual(payload); memory.writeFileSync("/out", await fs.readFile("/out"));
+
+    const output = await new Shell({fs: fs.fuse!}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: textContext.limits})})).exec("docx pack /tree/manifest.json --output - > /out"); expect(output.exitCode).not.toBe(0); expect(output.stderr).toContain("invalid-package"); expect(await fs.readFile("/tree/payload.bin")).toEqual(payload); memory.writeFileSync("/out", await fs.readFile("/out"));
   }
   expect(reads).toEqual([]); expect(memory.readFileSync("/tree/payload.bin")).toEqual(Buffer.from(payload)); expect(memory.readFileSync("/out").length).toBe(0);
 });

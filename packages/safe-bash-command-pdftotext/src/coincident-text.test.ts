@@ -26,7 +26,7 @@ for (const retained of [false, true]) for (const flags of [[], ["-layout"], ["-r
       const argumentValues = createCommandArguments([...flags, '/input.pdf', '-']);
       const chunks: Uint8Array[] = [];
       const result = await createPdftotextCommand().execute({
-        command: 'pdftotext', args: argumentValues.args, argumentValues, cwd: '/', env: { TMPDIR: '/scratch' }, fs,
+        command: 'pdftotext', args: argumentValues.args, argumentValues, cwd: '/', env: { TMPDIR: '/scratch' }, fs:fs.fuse!,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { async write(bytes) { chunks.push(bytes.slice()); } },
         stderr: { async write(bytes) { assert.fail(new TextDecoder().decode(bytes)); } },

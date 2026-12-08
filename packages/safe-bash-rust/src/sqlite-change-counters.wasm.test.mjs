@@ -11,7 +11,7 @@ for (const runtime of ["TypeScript", "Rust"]) for (const item of [...cases, ...r
   if (runtime === "Rust") shell = new RustWasmBash({cwd: "/", forceNative: true});
   else {
     const {Shell, agentCommands, createMemoryFileSystem} = await import("@poe-platform/safe-bash");
-    shell = new Shell({fs: createMemoryFileSystem()}).use(agentCommands());
+    shell = new Shell({fs: createMemoryFileSystem().fuse}).use(agentCommands());
   }
   try {
     {
@@ -32,7 +32,7 @@ for (const runtime of ["TypeScript", "Rust"]) for (const [operation, statement, 
   if (runtime === "Rust") shell = new RustWasmBash({cwd: "/", forceNative: true});
   else {
     const {Shell, agentCommands, createMemoryFileSystem} = await import("@poe-platform/safe-bash");
-    shell = new Shell({fs: createMemoryFileSystem()}).use(agentCommands());
+    shell = new Shell({fs: createMemoryFileSystem().fuse}).use(agentCommands());
   }
   try {
     const result = await shell.exec("sqlite3 /test.db", {stdin: `

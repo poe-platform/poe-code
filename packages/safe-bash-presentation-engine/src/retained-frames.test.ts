@@ -24,7 +24,7 @@ for (const mode of ['plain', 'groups', 'table', 'compatibility', 'strict'] as co
   const options: ReadPresentationTextOptions[] = [{}, { scope: 'layouts' }, { scope: 'masters' }, { select: { kind: 'slide', position: { coordinateSystem: 'one-based', value: 1 } } }, { select: { token: index.objects.find(value => value.id === '3')!.token } }];
   for (const option of options) {
     const fs = createMemoryFileSystem(), expected = await readTextFrames(bytes, option, context);
-    const result = await openRetainedText(archiveOf(reader), index.fingerprint, option, { workingStorage: { fs, directory: '/', cacheBytes: 16384 } }, 'frames');
+    const result = await openRetainedText(archiveOf(reader), index.fingerprint, option, { workingStorage: { fs: fs.fuse!, directory: '/', cacheBytes: 16384 } }, 'frames');
     expect(JSON.parse(await collected(streamJson(result.frames())))).toEqual(expected);
     expect(result.frameCount).toBe(expected.length); await result.close(); expect(await fs.readdir('/')).toEqual([]);
   }
@@ -34,7 +34,7 @@ for (const mode of ['plain', 'groups', 'table', 'compatibility', 'strict'] as co
 it('retains signed zero and ignores projected body properties just like native frame reads', async () => {
   const volume = fixture({ 'slide.xml': xml('sld', tree('2', shape(3, `<a:bodyPr lIns="-0"/><mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"><mc:Choice Requires="a"><a:bodyPr wrap="bad"/></mc:Choice><mc:Fallback/></mc:AlternateContent><a:p/>`))) });
   const reader = read(volume), fs = createMemoryFileSystem();
-  const result = await openRetainedText(archiveOf(reader), 'a'.repeat(64), {}, { workingStorage: { fs, directory: '/', cacheBytes: 16384 } }, 'frames');
+  const result = await openRetainedText(archiveOf(reader), 'a'.repeat(64), {}, { workingStorage: { fs: fs.fuse!, directory: '/', cacheBytes: 16384 } }, 'frames');
   for await (const frame of result.frames()) { expect(Object.is(frame.formatting.marginLeft, -0)).toBe(true); expect(frame.formatting.wrap).toBe(null); }
   await result.close(); await expect(result.frames().next()).rejects.toMatchObject({ code: 'invalid-handle' }); expect(await fs.readdir('/')).toEqual([]);
 });

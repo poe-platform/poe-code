@@ -22,7 +22,7 @@ for (const chartOnly of [true, false]) for (const route of ["sdk", "command"]) f
     const args = ["--convert-to", format, "--outdir", "/out", "/input.xlsx"];
     let stderr = "", stdout = "";
     const result = route === "sdk" ? await runSofficeCli(args, files) : await createSofficeCommand().execute({
-      command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args), signal: new AbortController().signal,
+      command: "soffice", cwd: "/", env: {}, fs:fs.fuse!, ...createCommandArguments(args), signal: new AbortController().signal,
       stdin: toByteSource(""), stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
       stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
     });

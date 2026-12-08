@@ -15,7 +15,7 @@ for (const outline of [true, false]) for (const blocked of [true, false]) {
     const carrier = createCommandArguments(["-c", "/input.pdf", "/out/doc"]);
     let stderr = "";
     const result = await createPdftohtmlCommand().execute({
-      command: "pdftohtml", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs,
+      command: "pdftohtml", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs.fuse!,
       stdin: (async function* () {})(), signal: new AbortController().signal,
       stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
     });

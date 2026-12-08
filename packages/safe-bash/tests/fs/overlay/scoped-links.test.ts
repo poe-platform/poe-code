@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import type { TestContext } from "node:test";
 import { collectBytes, FsError } from "../../../src/contracts/index.js";
-import type { FileSystem } from "../../../src/contracts/index.js";
+import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
 import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
 import { MountFileSystem } from "../../../src/fs/mount/index.js";
 import { OverlayFileSystem } from "../../../src/fs/overlay/index.js";

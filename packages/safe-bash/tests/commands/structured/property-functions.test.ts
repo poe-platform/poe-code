@@ -69,7 +69,7 @@ test('bound path frames do not leak and retain resource limits', async () => {
 });
 
 test('reported constructs work through the public shell command registration', async () => {
-  const shell = new Shell({fs:new MemoryFileSystem()}).use(agentCommands());
+  const shell = new Shell({fs: (new MemoryFileSystem()).fuse!}).use(agentCommands());
   for (const [filter, expected] of [
     [String.raw`{"a1":42} | ."a\(1)"`, '42\n'],
     ['def f(x): . + x; def f: f(10); 5 | f', '15\n'],

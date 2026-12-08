@@ -57,7 +57,7 @@ for (const strict of [false, true]) for (const kind of ["docx", "dotx"] as const
   } else {
     const fs = new MemoryFileSystem(); await fs.writeFile("/input", input);
     const effect = mode === "shared" ? '--shared --text "Updated story"' : mode === "clone" ? "--link-to-previous false" : mode === "clone-text" ? '--link-to-previous false --text "Updated story"' : mode === "relink" ? "--link-to-previous true" : "";
-    const result = await new Shell({ fs }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) })).exec(`docx ${storyKind} ${mode === "remove" ? "remove" : "set"} /input --section ${section} --variant ${variant} ${effect} --output - > /output`);
+    const result = await new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) })).exec(`docx ${storyKind} ${mode === "remove" ? "remove" : "set"} /input --section ${section} --variant ${variant} ${effect} --output - > /output`);
     expect(result.exitCode, result.stderr).toBe(0); expect(result.stdout).toBe("");
     memory.writeFileSync("/output", await fs.readFile("/output")); expect(await fs.readFile("/input")).toEqual(input);
   }
@@ -109,7 +109,7 @@ for (const strict of [false, true]) for (const kind of ["docx", "dotx"] as const
     expect(result.changed).toBe(true);
   } else {
     const fs = new MemoryFileSystem(); await fs.writeFile("/input", input);
-    const result = await new Shell({ fs }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) })).exec("docx sections set /input --all --even-and-odd-headers true --output - > /output");
+    const result = await new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) })).exec("docx sections set /input --all --even-and-odd-headers true --output - > /output");
     expect(result.exitCode, result.stderr).toBe(0); expect(result.stdout).toBe(""); memory.writeFileSync("/output", await fs.readFile("/output"));
     expect(await fs.readFile("/input")).toEqual(input);
   }
@@ -142,7 +142,7 @@ for (const strict of [false, true]) for (const kind of ["docx", "dotx"] as const
     const result = await applyStyleModelBatch(input, batch, textContext); expect(result.affected).toBe(1); await result.save(sink);
   } else {
     const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/ops.json", encode(JSON.stringify(batch)));
-    const result = await new Shell({ fs }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) })).exec("docx batch /input --ops-file /ops.json --output - > /output");
+    const result = await new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) })).exec("docx batch /input --ops-file /ops.json --output - > /output");
     expect(result.exitCode, result.stderr).toBe(0); expect(result.stdout).toBe(""); memory.writeFileSync("/output", await fs.readFile("/output")); expect(await fs.readFile("/input")).toEqual(input);
   }
   const output = new Uint8Array(memory.readFileSync("/output") as Buffer), saved = readPackage(output), sections = (await inspectDocumentSections(output, {}, textContext)).items;

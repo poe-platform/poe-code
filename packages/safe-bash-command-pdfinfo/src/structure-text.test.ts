@@ -13,7 +13,7 @@ for (const retained of [false, true]) {
       const fs = createMemoryFileSystem();
       await fs.writeFile("/in.pdf", bytes);
       const result = await createPdfinfoCommand().execute({
-        command: "pdfinfo", args, cwd: "/", env: {}, fs,
+        command: "pdfinfo", args, cwd: "/", env: {}, fs: fs.fuse!,
         signal: new AbortController().signal,
         stdin: { async *[Symbol.asyncIterator]() {} },
         stdout: { async write(chunk) { stdout += new TextDecoder().decode(chunk); } },
@@ -45,7 +45,7 @@ for (const scope of ["crossed", "balanced"]) {
     await fs.writeFile("/in.pdf", bytes);
     let stdout = "", stderr = "";
     const result = await createPdfinfoCommand().execute({
-      command: "pdfinfo", args, cwd: "/", env: {}, fs,
+      command: "pdfinfo", args, cwd: "/", env: {}, fs: fs.fuse!,
       signal: new AbortController().signal,
       stdin: { async *[Symbol.asyncIterator]() {} },
       stdout: { async write(chunk) { stdout += new TextDecoder().decode(chunk); } },

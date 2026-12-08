@@ -102,7 +102,7 @@ describe("compiled generic execution checkpoints", { skip: selected === undefine
         };
         const fs = createMemoryFileSystem();
         const shell = new published.Shell({
-          fs,
+          fs: fs.fuse!,
           extensions: [extension],
           limits: { maxWallClockMs: 2000, maxOutputBytes: 65536, maxCommands: 128 },
         });

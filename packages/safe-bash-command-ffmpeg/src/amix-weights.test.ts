@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -36,19 +37,15 @@ for (const [weights, normalize, expected] of [
         channels: [new Float64Array(2048).fill(sample / 32768)] }));
     }
     const errors: Uint8Array[] = [];
-    const result = await createFfmpegCommand().execute({
+    const result = await executeWithVolume(createFfmpegCommand(), {
       args: ["-y", "-i", "/a.wav", "-i", "/b.wav", "-filter_complex",
         `[0:a][1:a]amix=weights='${weights}':normalize=${Number(normalize)}[o]`,
         "-map", "[o]", "-c:a", "pcm_s16le", "/out.wav"],
       cwd: "/", env: {}, signal: new AbortController().signal,
-      fs: {
-        async readFile(path: string) { return volume.readFileSync(path); },
-        async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-        async stat(path: string) { return volume.statSync(path); }
-      },
+
       stdin: (async function* () {})(), stdout: { async write() {} },
       stderr: { async write(bytes: Uint8Array) { errors.push(bytes); } }
-    } as never);
+    } as never, volume);
     assert.equal(result.exitCode, 0, Buffer.concat(errors).toString());
     const audio = parseWav(volume.readFileSync("/out.wav") as Buffer).tracks[0]!.decodedAudio!;
     assert.equal(audio.sampleRate, 8000);
@@ -78,19 +75,16 @@ for (const [weights, expected] of [
     volume.writeFileSync("/b.pcm", Buffer.from("43fd21037bfc0704", "hex"));
     const output: Uint8Array[] = [];
     const errors: Uint8Array[] = [];
-    const result = await createFfmpegCommand().execute({
+    const result = await executeWithVolume(createFfmpegCommand(), {
       args: ["-v", "error", "-f", "s16le", "-ar", "8000", "-ac", "1", "-i", "/a.pcm",
         "-f", "s16le", "-ar", "8000", "-ac", "1", "-i", "/b.pcm", "-filter_complex",
         `[0:a][1:a]amix=weights=${weights}[o]`, "-map", "[o]", "-f", "s16le", "pipe:1"],
       cwd: "/", env: {}, signal: new AbortController().signal,
-      fs: {
-        async readFile(path: string) { return volume.readFileSync(path); },
-        async stat(path: string) { return volume.statSync(path); }
-      },
+
       stdin: (async function* () {})(),
       stdout: { async write(bytes: Uint8Array) { output.push(bytes); } },
       stderr: { async write(bytes: Uint8Array) { errors.push(bytes); } }
-    } as never);
+    } as never, volume);
     assert.equal(result.exitCode, 0, Buffer.concat(errors).toString());
     assert.equal(Buffer.concat(output).toString("hex"), expected);
   });

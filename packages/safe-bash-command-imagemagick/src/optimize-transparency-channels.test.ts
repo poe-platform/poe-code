@@ -13,11 +13,11 @@ for (const mode of ["buffered", "retained", "sync", "command"] as const) {
       ...(channel === "default" ? [] : ["-channel", channel]),
       "-layers", "OptimizeTransparency", "+channel", "-depth", "8", "rgba:out.rgba"];
     const result = mode === "command" ? await createMagickCommand().execute({
-      command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem,
+      command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem.fuse!,
       stdin: (async function* () {})(), signal: new AbortController().signal,
       stdout: { write: async () => {} }, stderr: { write: async () => {} },
     }) : mode === "sync" ? runConvertCliSync(args, files)
-      : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+      : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
     expect(result.exitCode).toBe(0);
     const bytes = mode === "retained" || mode === "command" ? await filesystem.readFile("/out.rgba") : files.get("out.rgba")!;
     expect([...bytes]).toEqual([26, 59, 82, 255, 26, 59, 82, alpha]);

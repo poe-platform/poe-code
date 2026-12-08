@@ -145,10 +145,10 @@ it("retained relief rendering matches buffered pages and preserves source bytes"
   const fs = createMemoryFileSystem();
   await fs.mkdir("/scratch");
   await fs.writeFile("/input.pdf", bytes);
-  const storage = { fs, directory: "/scratch" },
-    source = await PdfFileSource.open(fs, "/input.pdf");
+  const storage = { fs: fs.fuse!, directory: "/scratch" },
+    source = await PdfFileSource.open(fs.fuse!, "/input.pdf");
   const backing = new PagedStorage(
-    { fs, cwd: "/scratch", env: {}, signal: new AbortController().signal },
+    { fs:fs.fuse!, cwd: "/scratch", env: {}, signal: new AbortController().signal },
     1
   );
   const doc = await PdfRetainedDocument.open(source, storage, {

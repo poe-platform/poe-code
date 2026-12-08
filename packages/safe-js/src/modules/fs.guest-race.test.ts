@@ -11,8 +11,8 @@ it.each([false, true])("confines a guest symlink swap during a read (separate mo
   await adapter.writeFile("/secret", Buffer.from("OUTSIDE-ROOT"));
   await adapter.writeFile("/tenant/secret", Buffer.from("IN-ROOT"));
   await adapter.writeFile("/tenant/safe", Buffer.from("SAFE"));
-  const fs = makeFsModule({ adapter, root: "/tenant" });
-  const mutator = separateModule ? makeFsModule({ adapter, root: "/tenant" }) : fs;
+  const fs = makeFsModule({ adapter: adapter.fuse!, root: "/tenant" });
+  const mutator = separateModule ? makeFsModule({ adapter: adapter.fuse!, root: "/tenant" }) : fs;
   await fs.symlink("safe", "/tenant/link");
   await fs.symlink("../../secret", "/tenant/a/b/escape");
 
@@ -44,7 +44,7 @@ it("confines a guest symlink swap during a write", async () => {
   await adapter.writeFile("/secret", Buffer.from("OUTSIDE-ROOT"));
   await adapter.writeFile("/tenant/secret", Buffer.from("IN-ROOT"));
   await adapter.writeFile("/tenant/safe", Buffer.from("SAFE"));
-  const fs = makeFsModule({ adapter, root: "/tenant" });
+  const fs = makeFsModule({ adapter: adapter.fuse!, root: "/tenant" });
   await fs.symlink("safe", "/tenant/link");
   await fs.symlink("../../secret", "/tenant/a/b/escape");
 
@@ -52,8 +52,8 @@ it("confines a guest symlink swap during a write", async () => {
   let release!: () => void;
   const started = new Promise<void>((resolve) => { entered = resolve; });
   const gate = new Promise<void>((resolve) => { release = resolve; });
-  const write = adapter.writeFile.bind(adapter);
-  vi.spyOn(adapter, "writeFile").mockImplementationOnce(async (...args) => {
+  const write = adapter.fuse!.write!.bind(adapter.fuse!);
+  vi.spyOn(adapter.fuse!, "write").mockImplementationOnce(async (...args) => {
     entered();
     await gate;
     return write(...args);
@@ -74,7 +74,7 @@ it("releases rooted operations after admission and backend failures", async () =
   const adapter = createMemoryFileSystem();
   await adapter.mkdir("/tenant");
   await adapter.writeFile("/tenant/safe", Buffer.from("SAFE"));
-  const fs = makeFsModule({ adapter, root: "/tenant" });
+  const fs = makeFsModule({ adapter: adapter.fuse!, root: "/tenant" });
   await expect(fs.readFile("/outside", "utf8")).rejects.toMatchObject({ code: "EACCES" });
   vi.spyOn(adapter.fuse, "read").mockRejectedValueOnce(new Error("backend failed"));
   await expect(fs.readFile("safe", "utf8")).rejects.toThrow("backend failed");

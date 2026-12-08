@@ -17,7 +17,7 @@ const options: CsvkitCommandsOptions = {
 
 test("actual Shell forwards host row, column and nesting admission to the shared engine", async () => {
   const fs = new MemoryFileSystem();
-  const shell = new Shell({ fs }).use(csvkitCommands({ ...options, limits: { maxRows: 1, maxColumns: 1, maxFieldCharacters: 2, maxNestingDepth: 1 } }));
+  const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands({ ...options, limits: { maxRows: 1, maxColumns: 1, maxFieldCharacters: 2, maxNestingDepth: 1 } }));
   try {
     const columns = await shell.exec("csvcut", { stdin: "a,too-long\n" });
     assert.deepEqual({ stdout: columns.stdout, stderr: columns.stderr, status: columns.exitCode }, {
@@ -38,7 +38,7 @@ for (const item of [...scalarReference.cases, ...scalarStressReference.cases].fi
   test(`actual Shell forwards frozen SQL scalar ${item.raw} to injected database`, async () => {
     const effects: unknown[] = [];
     const expected = item.kind === 'int' ? BigInt(item.value as string) : item.negativeZero ? -0 : item.value;
-    const shell = new Shell({ fs: new MemoryFileSystem() }).use(csvkitCommands({ ...options, databases: [{
+    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands({ ...options, databases: [{
       schemes: ['bound'], profile: 'test-only',
       connect: async (url, settings) => {
         effects.push(['connect', url]);
@@ -67,7 +67,7 @@ for (const item of [...scalarReference.cases, ...scalarStressReference.cases].fi
 }
 
 test("all fourteen shell executables preserve frozen help/version/error channels and statuses", async () => {
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands(options));
   try {
     for (const reference of parserReference) {
       const result = await shell.exec(`${reference.command} ${reference.argv.join(" ")}`);
@@ -82,7 +82,7 @@ test("csvkit native I/O differentials use the actual shell engine and preserve i
     const fs = new MemoryFileSystem();
     await fs.mkdir("/work");
     for (const [name, text] of Object.entries(item.files)) await fs.writeFile(`/work/${name}`, new TextEncoder().encode(text));
-    const shell = new Shell({ fs, cwd: "/work" }).use(csvkitCommands(options));
+    const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(csvkitCommands(options));
     try {
       const result = await shell.exec([item.command, ...item.argv].join(" "), { stdin: item.stdin });
       assert.deepEqual({ stdout: result.stdout, stderr: result.stderr, status: result.exitCode }, {
@@ -95,7 +95,7 @@ test("csvkit native I/O differentials use the actual shell engine and preserve i
 test("csvkit preserves all fourteen executable names and collision preflight", async () => {
   const expected = ["csvclean", "csvcut", "csvformat", "csvgrep", "csvjoin", "csvjson", "csvlook", "csvpy", "csvsort", "csvsql", "csvstack", "csvstat", "in2csv", "sql2csv"];
   assert.deepEqual(createCsvkitCommands(options).map(command => command.name), expected);
-  const shell = new Shell({ fs: new MemoryFileSystem() });
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! });
   try {
     shell.commands.register({ name: "csvstat", execute: async () => ({ exitCode: 12 }) });
     assert.throws(() => csvkitCommands(options).setup(shell), /already registered/);
@@ -108,7 +108,7 @@ test("csvkit executes SDK operations through shell pipes, cwd and redirection", 
   const fs = new MemoryFileSystem();
   await fs.mkdir("/work");
   await fs.writeFile("/work/a b.csv", new TextEncoder().encode("a,b\nx,y\nz,w\n"));
-  const shell = new Shell({ fs, cwd: "/work" }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(csvkitCommands(options));
   try {
     const result = await shell.exec("csvcut -c b 'a b.csv' | csvgrep -c 1 -m y | csvformat -T > result.csv");
     assert.equal(result.exitCode, 0, result.stderr);
@@ -118,7 +118,7 @@ test("csvkit executes SDK operations through shell pipes, cwd and redirection", 
   } finally { await shell.dispose(); }
 });
 test("help and blocked operations do not acquire stdin", async () => {
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(csvkitCommands({ ...options, databases: [] }));
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands({ ...options, databases: [] }));
   try {
     const stdin = { async *[Symbol.asyncIterator]() { assert.fail("unexpected stdin acquisition"); yield new Uint8Array(); } };
     assert.equal((await shell.exec("csvcut --help", { stdin })).exitCode, 0);
@@ -143,7 +143,7 @@ test("csvkit uses injected named byte streams and retains stdout before a late r
       } finally { returned++; }
     }
   });
-  const shell = new Shell({ fs, cwd: "/work" }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(csvkitCommands(options));
   try {
     const result = await shell.exec("csvcut input.csv");
     assert.deepEqual({ stdout: result.stdout, stderr: result.stderr, status: result.exitCode }, {
@@ -173,7 +173,7 @@ test("csvkit actual shell frozen I/O cases tolerate empty chunks and every byte 
         return fragmented(files.get(path)!);
       }
     });
-    const shell = new Shell({ fs, cwd: "/work" }).use(csvkitCommands(options));
+    const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(csvkitCommands(options));
     try {
       const result = await shell.exec([item.command, ...item.argv].join(" "), { stdin: fragmented(item.stdin) });
       assert.deepEqual({ stdout: result.stdout, stderr: result.stderr, status: result.exitCode }, {
@@ -202,7 +202,7 @@ test("csvkit actual shell keeps an admitted CSV parser diagnostic when named pro
       }) };
     }
   });
-  const shell = new Shell({ fs, cwd: "/work" }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(csvkitCommands(options));
   try {
     const result = await shell.exec("csvcut -z 2 input.csv");
     assert.equal(result.exitCode, 1);

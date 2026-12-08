@@ -1,7 +1,8 @@
+import type { FuseInode } from "@poe-code/safe-fs";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
-import { toByteSource, type FileSystem } from "safe-bash-contracts";
+import { type FuseFileSystem, createMemoryFileSystem } from "@poe-code/safe-fs";
+import { toByteSource } from "safe-bash-contracts";
 import { Budget } from "safe-bash-diff-engine/shared";
 import { compareBrief } from "./brief.js";
 import { createDiffCommand } from "./index.js";
@@ -14,30 +15,29 @@ for (const different of [false, true]) test(`brief comparison streams generated 
   let closed = 0, reads = 0, total = 0;
   // Reused producer storage: no payload-sized fixture or RAM spool.
   const slab = new Uint8Array(65536);
-  const view = new Proxy(fs, { get(target, key) {
-    if (key === "readFile" || key === "readStream" || key === "writeFile" || key === "createStagedFile") return () => assert.fail(`unexpected ${String(key)}`);
-    if (key === "lstat" || key === "stat") return async (path: string) => {
-      const stat = await target[key](path);
-      return stat.type === "file" ? { ...stat, size } : stat;
-    };
-    if (key === "openReadFile") return async (path: string) => {
-      const stat = { ...await target.stat(path), size };
-      return {
-        async stat() { return stat; },
-        async read(position: number, length: number) {
-          assert.ok(length <= slab.length, "read requests stay within one block");
-          assert.ok(position + length <= size);
-          reads++;
-          slab.fill(65);
-          if (different && path === "/right" && position + length === size) slab[length - 1] = 66;
-          return slab.subarray(0, length);
-        },
-        async close() { closed++; },
-      };
-    };
-    const value = Reflect.get(target, key, target);
-    return typeof value === "function" ? value.bind(target) : value;
-  } }) as FileSystem;
+  const core = fs.fuse!;
+  const names = new Map<FuseInode, string>();
+  const view: FuseFileSystem = {
+    ...core,
+    async lookup(...args) {
+      const entry = await core.lookup(...args);
+      names.set(entry.ino, new TextDecoder().decode(args[1]));
+      return entry.attr.type === "file" ? { ...entry, attr: { ...entry.attr, size: BigInt(size) } } : entry;
+    },
+    async getattr(...args) {
+      const attr = await core.getattr(...args);
+      return attr.type === "file" ? { ...attr, size: BigInt(size) } : attr;
+    },
+    async read(ino, _fh, position, length) {
+      assert.ok(length <= slab.length, "read requests stay within one block");
+      assert.ok(position + BigInt(length) <= BigInt(size));
+      reads++;
+      slab.fill(65);
+      if (different && names.get(ino) === "right" && position + BigInt(length) === BigInt(size)) slab[length - 1] = 66;
+      return slab.subarray(0, length);
+    },
+    async release(...args) { closed++; await core.release(...args); },
+  };
   t.mock.method(Budget.prototype, "readDiff", async () => assert.fail("payload-wide loader"));
   let output = "";
   const result = await createDiffCommand().execute({
@@ -63,18 +63,18 @@ for (const [left, right] of [
   await fs.writeFile("/left", new Uint8Array(left));
   await fs.writeFile("/right", new Uint8Array(right));
   let closed = 0;
-  const view = new Proxy(fs, { get(target, key) {
-    if (key === "openReadFile") return async (path: string) => {
-      const handle = await target.openReadFile!(path);
-      return {
-        stat: handle.stat.bind(handle),
-        read: (position: number, length: number) => handle.read(position, Math.min(length, path === "/left" ? 1 : 3)),
-        async close() { closed++; await handle.close(); },
-      };
-    };
-    const value = Reflect.get(target, key, target);
-    return typeof value === "function" ? value.bind(target) : value;
-  } }) as FileSystem;
+  const core = fs.fuse!;
+  const names = new Map<FuseInode, string>();
+  const view: FuseFileSystem = {
+    ...core,
+    async lookup(...args) {
+      const entry = await core.lookup(...args);
+      names.set(entry.ino, new TextDecoder().decode(args[1]));
+      return entry;
+    },
+    read: (ino, fh, position, length, options) => core.read(ino, fh, position, Math.min(length, names.get(ino) === "left" ? 1 : 3), options),
+    async release(...args) { closed++; await core.release(...args); },
+  };
   let output = "";
   const result = await createDiffCommand().execute({
     command: "diff", args: ["-q", "/left", "/right"], cwd: "/", env: {}, fs: view,
@@ -101,7 +101,7 @@ for (const [name, args, left, right, limits, status] of [
   await fs.writeFile("/right", new TextEncoder().encode(right));
   let output = "", error = "";
   const result = await createDiffCommand(limits).execute({
-    command: "diff", args: ["-q", ...args, "/left", "/right"], cwd: "/", env: {}, fs,
+    command: "diff", args: ["-q", ...args, "/left", "/right"], cwd: "/", env: {}, fs: fs.fuse!,
     signal: new AbortController().signal, stdin: toByteSource(""),
     stdout: { async write(bytes) { output += new TextDecoder().decode(bytes); } },
     stderr: { async write(bytes) { error += new TextDecoder().decode(bytes); } },
@@ -126,7 +126,7 @@ for (const fail of [false, true]) test(`comparison bounds outstanding blocks and
     } finally { closed++; }
   });
   const budget = new Budget({
-    command: "diff", args: [], cwd: "/", env: {}, fs: createMemoryFileSystem(),
+    command: "diff", args: [], cwd: "/", env: {}, fs: createMemoryFileSystem().fuse!,
     signal: new AbortController().signal, stdin: toByteSource(""),
     stdout: { async write() {} }, stderr: { async write() {} },
   }, {});

@@ -28,7 +28,7 @@ for (const retained of [false, true]) for (const metadata of ["dated", "producer
     await fs.mkdir("/scratch"); await fs.writeFile("/in.pdf", input);
     const arguments_ = createCommandArguments(args);
     const result = retained ? await createPdfseparateCommand().execute({
-      command: "pdfseparate", args: arguments_.args, argumentValues: arguments_, cwd: "/", env: { TMPDIR: "/scratch" }, fs,
+      command: "pdfseparate", args: arguments_.args, argumentValues: arguments_, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs.fuse!,
       signal: new AbortController().signal, stdin: (async function* (): AsyncGenerator<Uint8Array> {})(),
       stdout: { async write() {} }, stderr: { async write() {} },
     }) : await runPdfseparateCli(args, files);

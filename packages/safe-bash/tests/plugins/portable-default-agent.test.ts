@@ -26,7 +26,7 @@ for (const configuration of ["omitted", "empty"] as const) {
       "printf '\"1+1\"' | xargs jq -nc",
     ].join("\n")));
     const plugin = configuration === "omitted" ? agentCommands() : agentCommands({});
-    const shell = new Shell({ fs }).use(plugin);
+    const shell = new Shell({ fs: fs.fuse! }).use(plugin);
     try {
       const result = await shell.exec("sh /workflow.sh");
       assert.equal(result.exitCode, 0, result.stderr);
@@ -41,7 +41,7 @@ test("invalid supplied providers do not silently select the default", () => {
 });
 
 test("default provider retains unsupported modes without an implicit pattern limit", async () => {
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(agentCommands());
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(agentCommands());
   try {
     const wholeWord = await shell.exec("grep -w a", { stdin: "a\naa\nbb\n" });
     assert.equal(wholeWord.exitCode, 0, wholeWord.stderr);
@@ -109,10 +109,10 @@ test("default providers are per preset while search policies remain per executor
     opened.push(this);
     return open.call(this, signal);
   });
-  const first = new Shell({ fs: new MemoryFileSystem() }).use(agentCommands({
+  const first = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(agentCommands({
     regex: { maxWorkers: 1 }, search: { regex: { maxWorkers: 2 } },
   }));
-  const second = new Shell({ fs: new MemoryFileSystem() }).use(agentCommands());
+  const second = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(agentCommands());
   try {
     for (const command of ["grep -E a", "egrep a", "fgrep a", "expr 1 + 1", "rg -F a"]) {
       assert.equal((await first.exec(command, { stdin: "a\n" })).exitCode, 0, command);
@@ -131,7 +131,7 @@ test("default providers are per preset while search policies remain per executor
 });
 
 test("default composition keeps structured and search limits local to their families", async () => {
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(agentCommands({
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(agentCommands({
     structured: { limits: { maxInputBytes: 1 } }, search: { maxLineBytes: 1 },
   }));
   try {
@@ -174,7 +174,7 @@ test("caller provider handles every regex route without default substitution", a
       return worker;
     },
   } satisfies BoundedRegexProvider & { dispose(): Promise<void> };
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(agentCommands({
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(agentCommands({
     regexExecutor: provider, regex: { maxWorkers: 1 }, search: { regex: { maxWorkers: 3 } },
   }));
   try {
@@ -200,8 +200,8 @@ test("disposing one preset preserves a shared caller provider and caller endpoin
   const provider = { ...backing, dispose: context.mock.fn(async () => {}) };
   const callerWorker = provider.createWorker(regexDefaults);
   const callerTerminate = context.mock.method(callerWorker, "terminate");
-  const first = new Shell({ fs: new MemoryFileSystem() }).use(agentCommands({ regexExecutor: provider }));
-  const second = new Shell({ fs: new MemoryFileSystem() }).use(agentCommands({ regexExecutor: provider }));
+  const first = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(agentCommands({ regexExecutor: provider }));
+  const second = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(agentCommands({ regexExecutor: provider }));
   try {
     assert.equal((await first.exec("egrep a", { stdin: "a\n" })).stdout, "a\n");
     await first.dispose();
@@ -227,7 +227,7 @@ for (const action of ["cancel", "dispose"] as const) {
       },
     };
     const plugin = agentCommands({ regexExecutor: provider, search: { regex: { maxWorkers: 1 } } });
-    const shell = new Shell({ fs: new MemoryFileSystem() }).use(plugin);
+    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(plugin);
     const controller = new AbortController();
     const reason = new Error("cancel preset request");
     let settled = false;

@@ -17,12 +17,12 @@ it.each([
   const argumentValues = createCommandArguments(["-format", "%[pixel:p{0,0}]|%[hex:p{0,0}]|%[fx:p{0,0}.r]|%[fx:p{0,0}.g]|%[fx:p{0,0}.b]", "/input.png"]);
   let stdout = "", stderr = "";
   const result = await createIdentifyCommand().execute({
-    command: "identify", args: argumentValues.args, argumentValues, fs, cwd: "/", env: {},
+    command: "identify", args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
     signal: new AbortController().signal, stdin: (async function* () {})(),
     stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
   });
   expect({ ...result, stdout, stderr }).toEqual({ exitCode: 0, stdout: expected, stderr: "" });
-  expect(await runIdentifyCli(argumentValues.args, { filesystem: fs, cwd: "/" }))
+  expect(await runIdentifyCli(argumentValues.args, { filesystem: fs.fuse!, cwd: "/" }))
     .toEqual({ exitCode: 0, stdout: expected, stderr: "" });
 });

@@ -1,5 +1,5 @@
-import { readFileStream } from "@poe-code/safe-fs/core";
-import { resolvePath, type FileSystem } from "@poe-code/safe-fs/core";
+import { readFuseFileStream } from "@poe-code/safe-fs/core";
+import { resolvePath } from "@poe-code/safe-fs/core";
 import { escapeTerminalText } from "@poe-code/terminal-text";
 import type { ArchiveContext } from "safe-bash-docx-engine/archive";
 import type { DocxInvocation } from "./command.js";
@@ -18,9 +18,9 @@ export async function executeControlsCommand(invocation: DocxInvocation, bytes: 
   const output = options.output === undefined || options.output === "-" ? options.output : resolvePath(request.cwd, options.output);
   if ((options.inPlace || output !== undefined && output !== "-") && invocation.inputs[0] !== "-" && !input) throw new PublicationError("unsupported-publication", "Control publication requires admitted input identity.");
     const data = await editDocumentControls(bytes, { ...options, ...(output === undefined ? {} : { output }), ...(input ? { input } : {}) },
-      { ...context, encoding: { order: "input", compression: "store" }, filesystem: request.filesystem as FileSystem, stdout: request.stdout,
+      { ...context, encoding: { order: "input", compression: "store" }, filesystem: request.filesystem, stdout: request.stdout,
         binaryResolver: { capability: "command", async *open(path, { signal, maxBytes }) {
-          const source = { open: (inner: AbortSignal) => path === "-" ? request.stdin : readFileStream(request.filesystem as FileSystem, resolvePath(request.cwd, path), { signal: inner }) };
+          const source = { open: (inner: AbortSignal) => path === "-" ? request.stdin : readFuseFileStream(request.filesystem, resolvePath(request.cwd, path), { signal: inner }) };
           const bounded = new DocumentIo({ ...context, signal, limits: { ...context.limits, maxArchiveBytes: maxBytes }, ...(request.registerCleanup ? { registerCleanup: request.registerCleanup } : {}) });
           try { signal.throwIfAborted(); yield await bounded.readBytes(source); } finally { await bounded.cleanup(); }
         } } });

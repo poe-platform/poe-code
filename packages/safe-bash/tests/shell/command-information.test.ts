@@ -1,3 +1,4 @@
+import { readFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { agentCommands } from "../../src/plugins/index.js";
@@ -7,9 +8,9 @@ import { collectBytes, writeText } from "../../src/contracts/index.js";
 
 test("command-prefixed information does not require a working directory or stdin", async () => {
   const calls: string[] = [];
-  const fs = new Proxy(new MemoryFileSystem(), {
+  const fs = new Proxy(new MemoryFileSystem().fuse!, {
     get(target, key) {
-      if (key === "capabilities") return { readOnly: true };
+      if (key === "getpath") return undefined;
       const value = Reflect.get(target, key);
       return typeof value === "function"
         ? () => {
@@ -73,7 +74,7 @@ test("command prefixes retain middleware directory, environment and IO overrides
   await fs.writeFile("/other/marker", new TextEncoder().encode("marker"));
   const errors: unknown[] = [];
   const shell = new Shell({
-    fs,
+    fs: fs.fuse!,
     onInternalError: (error) => {
       errors.push(error);
     }
@@ -100,7 +101,7 @@ test("command prefixes retain middleware directory, environment and IO overrides
       assert.equal(context.env.PREFIX, "overlay");
       assert.equal(context.stdinIsDefault, false);
       const input = new TextDecoder().decode(await collectBytes(context.stdin, { maxBytes: 1024 }));
-      const marker = new TextDecoder().decode(await context.fs.readFile(`${context.cwd}/marker`));
+      const marker = new TextDecoder().decode(await readFuseFile(context.fs,`${context.cwd}/marker`,{maxBytes:1024,signal:context.signal}));
       await writeText(context.stdout, `${input}:${marker}`);
       return { exitCode: 0 };
     }

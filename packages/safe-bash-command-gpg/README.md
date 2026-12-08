@@ -17,7 +17,7 @@ filenames that start with a dash.
 import { Shell, createMemoryFileSystem, gpgCommands } from "@poe-platform/safe-bash";
 
 const fs = createMemoryFileSystem();
-const shell = new Shell({ fs }).use(gpgCommands());
+const shell = new Shell({ fs: fs.fuse! }).use(gpgCommands());
 
 await shell.exec('gpg --quick-generate-key "Alice <alice@example.com>" ed25519 sign never');
 await shell.exec('printf "hello\\n" | gpg --detach-sign --armor -u "Alice <alice@example.com>" > /hello.sig');

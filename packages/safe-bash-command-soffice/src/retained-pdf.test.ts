@@ -14,12 +14,9 @@ for (const [extension, source] of [
   await fs.writeFile(path, bytes);
   const args = ["--convert-to", "pdf", path], files = new Map([[path, bytes]]);
   const expected = await runSofficeCli(args, files);
-  const filesystem = new Proxy(fs, { get(target, key) {
-    if (key === "readFile" || key === "writeFile") return () => { throw new Error("Whole-file I/O forbidden"); };
-    const value = Reflect.get(target, key, target); return typeof value === "function" ? value.bind(target) : value;
-  } });
+  const filesystem = fs;
   let stdout = "", stderr = "";
-  const result = await runSofficeFileCli(args, { filesystem, stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
+  const result = await runSofficeFileCli(args, { filesystem:filesystem.fuse!, stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
   assert.deepEqual({ ...result, stdout, stderr }, expected);
   const actual = PdfDocument.load(await fs.readFile("/input.pdf")), wanted = PdfDocument.load(files.get("/input.pdf")!);
   assert.equal(actual.pageCount, wanted.pageCount);
@@ -34,11 +31,8 @@ it(`preserves retained PDF filter semantics: ${filter}`, async () => {
   await fs.writeFile("/input.md", bytes);
   const args = ["--convert-to", filter, "/input.md"], files = new Map([["/input.md", bytes]]);
   const expected = await runSofficeCli(args, files);
-  const filesystem = new Proxy(fs, { get(target, key) {
-    if (key === "readFile" || key === "writeFile") return () => { throw new Error("Whole-file I/O forbidden"); };
-    const value = Reflect.get(target, key, target); return typeof value === "function" ? value.bind(target) : value;
-  } });
-  const result = await runSofficeFileCli(args, { filesystem, stdout: { async write() {} }, stderr: { async write() {} } });
+  const filesystem = fs;
+  const result = await runSofficeFileCli(args, { filesystem:filesystem.fuse!, stdout: { async write() {} }, stderr: { async write() {} } });
   assert.equal(result.exitCode, expected.exitCode);
   if (filter.includes('"1.5-3"') || filter.includes('"999"')) {
     assert.equal(result.exitCode, 1);
@@ -58,12 +52,9 @@ for (const extension of ["odt", "odp"]) it(`retains ${extension} PDF headings an
   await fs.writeFile(path, bytes);
   const files = new Map([[path, bytes]]), args = ["--convert-to", "pdf", path];
   const expected = await runSofficeCli(args, files);
-  const filesystem = new Proxy(fs, { get(target, key) {
-    if (key === "readFile" || key === "writeFile") return () => { throw new Error("Whole-file I/O forbidden"); };
-    const value = Reflect.get(target, key, target); return typeof value === "function" ? value.bind(target) : value;
-  } });
+  const filesystem = fs;
   let stdout = "", stderr = "";
-  const result = await runSofficeFileCli(args, { filesystem, stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
+  const result = await runSofficeFileCli(args, { filesystem:filesystem.fuse!, stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
   assert.deepEqual({ ...result, stdout, stderr }, expected);
   const actual = PdfDocument.load(await fs.readFile("/input.pdf")), wanted = PdfDocument.load(files.get("/input.pdf")!);
   assert.equal(actual.pageCount, wanted.pageCount); assert.deepEqual(actual.getMetadata(), wanted.getMetadata());
@@ -80,17 +71,10 @@ for (const filter of ["pdf", 'pdf:writer_pdf_Export:{"PageRange":"2-3","SelectPd
   const files = new Map([["/input.odt", bytes]]), args = ["--convert-to", filter, "/input.odt"];
   const expected = await runSofficeCli(args, files);
   let largest = 0;
-  const filesystem = new Proxy(fs, { get(target, key) {
-    if (key === "readFile" || key === "writeFile") return () => { throw new Error("Whole-file I/O forbidden"); };
-    if (key === "createStagedFile") return async (...args: Parameters<typeof fs.createStagedFile>) => {
-      const stage = await fs.createStagedFile(...args);
-      return { ...stage, writer: { async write(bytes: Uint8Array, options?: { signal?: AbortSignal }) {
-        largest = Math.max(largest, bytes.length); await stage.writer!.write(bytes, options);
-      }, finish: stage.writer!.finish.bind(stage.writer) } };
-    };
-    const value = Reflect.get(target, key, target); return typeof value === "function" ? value.bind(target) : value;
-  } });
-  const result = await runSofficeFileCli(args, { filesystem, stdout: { async write() {} }, stderr: { async write() {} } });
+  const filesystem = new Proxy(fs.fuse!, {get(target,key){if(key==="publish")return async(parent:Parameters<NonNullable<typeof target.publish>>[0],name:Uint8Array,chunks:AsyncIterable<Uint8Array>,options:Parameters<NonNullable<typeof target.publish>>[3])=>{
+ const source=(async function*(){for await(const bytes of chunks){largest=Math.max(largest,bytes.length);yield bytes;}})();return target.publish!(parent,name,source,options);};
+const value=Reflect.get(target,key,target);return typeof value==="function"?value.bind(target):value;}});
+  const result = await runSofficeFileCli(args, { filesystem:filesystem, stdout: { async write() {} }, stderr: { async write() {} } });
   assert.equal(result.exitCode, expected.exitCode);
   const actual = PdfDocument.load(await fs.readFile("/input.pdf")), wanted = PdfDocument.load(files.get("/input.pdf")!);
   assert.equal(actual.pageCount, wanted.pageCount); assert.equal(actual.cos.version, wanted.cos.version);

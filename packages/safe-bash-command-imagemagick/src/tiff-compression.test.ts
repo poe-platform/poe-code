@@ -18,7 +18,7 @@ for (const rows of [undefined, 7]) for (const mode of ["sync", "buffered", "reta
         const files = new Map([["/in.png", input]]), filesystem = new MemoryFileSystem();
         await filesystem.writeFile("/in.png", input);
         const args = ["/in.png", ...(rows === undefined ? [] : ["-define", `tiff:rows-per-strip=${rows}`]), "-compress", method, "-write", "/copy.tif", "/out.tif"];
-        const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+        const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result).toMatchObject({ exitCode: 0, stderr: "" });
         for (const path of ["/copy.tif", "/out.tif"]) {
             const bytes = mode === "retained" ? await filesystem.readFile(path) : files.get(path)!;

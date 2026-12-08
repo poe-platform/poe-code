@@ -21,7 +21,7 @@ for (const [coder, hex] of [["graya", "36ffb6801240fbbf08ff7a13"], ["gray", "36b
                     ...(destination === "write" ? ["-write", target, "null:"] : [target])];
                 const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
                 const result = mode === "command" ? await createMagickCommand().execute({
-                    command: "magick", args, cwd: "/", env: {}, fs, signal: new AbortController().signal,
+                    command: "magick", args, cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal,
                     stdin: (async function* () {})(), stdout: { async write(bytes) { stdout.push(bytes.slice()); } },
                     stderr: { async write(bytes) { stderr.push(bytes.slice()); } }
                 }) : mode === "sync" ? runMagickCliSync(args, files) : await runMagickCli(args, files);

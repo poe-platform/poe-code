@@ -16,7 +16,7 @@ it.each([
     const argumentValues = createCommandArguments(command.name === "magick" ? ["identify", ...args] : args);
     let output = "", stderr = "";
     const result = await command.execute({
-      command: command.name, args: argumentValues.args, argumentValues, fs, cwd: "/", env: {},
+      command: command.name, args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
       signal: new AbortController().signal, stdin: (async function* () {})(),
       stdout: { async write(bytes) { output += new TextDecoder().decode(bytes); } },
       stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }

@@ -15,7 +15,7 @@ for (const mode of ["sync", "buffered", "file"] as const) {
             await filesystem.writeFile(path, bytes);
             const args = [input, "-format", "%m|%[magick]", "-write", "info:", "-depth", "16", "-endian", "MSB", "rgba:/out"];
             const result = mode === "sync" ? runConvertCliSync(args, files)
-                : await runConvertCli(args, mode === "file" ? { filesystem, cwd: "/" } : files);
+                : await runConvertCli(args, mode === "file" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
             expect(result.stdout).toBe(`${format}|${format}`);
             expect(result.stderr).toBe("");
             expect(result.exitCode).toBe(0);
@@ -30,7 +30,7 @@ for (const [input, format] of [["-", "FF"], ["FF:-", "FF"], ["FARBFELD:-", "FARB
         const args = createCommandArguments([input, "-format", "%m|%[magick]", "-write", "info:", "-depth", "16", "-endian", "MSB", "rgba:/out"]);
         let stdout = "", stderr = "";
         const result = await createMagickCommand().execute({
-            command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs: filesystem,
+            command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs: filesystem.fuse!,
             signal: new AbortController().signal,
             stdin: (async function* () { for (const byte of bytes) yield Uint8Array.of(byte); })(),
             stdout: { async write(chunk) { stdout += new TextDecoder().decode(chunk); } }, stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }
@@ -49,7 +49,7 @@ for (const [input, format] of [["in.ff", "FF"], ["FF:in.ff", "FF"], ["FARBFELD:i
         const args = createCommandArguments([input, "-format", "%m|%[magick]", "info:"]);
         let stdout = "", stderr = "";
         const result = await createMagickCommand().execute({
-            command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs: filesystem,
+            command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs: filesystem.fuse!,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write(chunk) { stdout += new TextDecoder().decode(chunk); } },
             stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }

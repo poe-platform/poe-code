@@ -22,7 +22,7 @@ for (const variant of ["original", "edited", "uncached"]) for (const route of ["
     const args = ["--headless", "--convert-to", target, "/labels.ods"];
     let stderr = "";
     const result = route === "bytes" ? await runSofficeCli(args, files) : await runSofficeFileCli(args, {
-      filesystem, stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
+      filesystem:filesystem.fuse!, stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
     });
     assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : stderr);
     const output = route === "bytes" ? files.get(`/labels.${target}`)! : await filesystem.readFile(`/labels.${target}`);
@@ -59,7 +59,7 @@ for (const route of ["bytes", "file"]) it(`refreshes arithmetic chains without r
   for (const target of ["csv", "pdf", "csv:Text - txt - csv (StarCalc):44,34,76,1,,0,false,true,false,false,false,-1"]) {
     const args = ["--convert-to", target, "/chain.ods"];
     const result = route === "bytes" ? await runSofficeCli(args, files) : await runSofficeFileCli(args, {
-      filesystem, stdout: { async write() {} }, stderr: { async write(bytes) { assert.fail(new TextDecoder().decode(bytes)); } }
+      filesystem:filesystem.fuse!, stdout: { async write() {} }, stderr: { async write(bytes) { assert.fail(new TextDecoder().decode(bytes)); } }
     });
     assert.equal(result.exitCode, 0);
     const path = target === "csv" ? "/chain.csv" : target === "pdf" ? "/chain.pdf" : "/chain-Data.csv";

@@ -8,7 +8,7 @@ it.each(["buffered", "retained"] as const)("renders montage filename labels belo
   const files = new Map([["first.png", bytes], ["second.png", bytes]]);
   const fs = new MemoryFileSystem();
   for (const [name, data] of files) await fs.writeFile("/" + name, data);
-  const filesystem = new Proxy(fs, { get(target, key) {
+  const filesystem = new Proxy(fs.fuse!, { get(target, key) {
     if (key === "readFile" || key === "writeFile") return () => { throw new Error("whole-file montage I/O forbidden"); };
     const value = Reflect.get(target, key, target);
     return typeof value === "function" ? value.bind(target) : value;
@@ -50,7 +50,7 @@ it.each(["buffered", "retained"] as const)("sets labels on previously read image
   const files = new Map([["first.png", bytes], ["second.png", bytes]]);
   const fs = new MemoryFileSystem();
   for (const [name, data] of files) await fs.writeFile("/" + name, data);
-  const input = mode === "buffered" ? files : { filesystem: fs, cwd: "/" };
+  const input = mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" };
   for (const args of [
     ["-label", "%f", "first.png", "second.png", "expected.png"],
     ["first.png", "second.png", "-set", "label", "%f", "actual.png"],
@@ -71,7 +71,7 @@ it.each(["buffered", "retained", "sync", "magick"] as const)("rejects unsupporte
     const args = ["-label", "WIDE", "-pointsize", "18", "-tile", "1x1", "-geometry", "100x40+4+4", "-font", font, "input.png", "out.png"];
     const result = mode === "sync" ? runMontageCliSync(args, files)
       : mode === "magick" ? await runMagickCli(["montage", ...args], files)
-      : await runMontageCli(args, mode === "buffered" ? files : { filesystem, cwd: "/" });
+      : await runMontageCli(args, mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
     expect(result.exitCode).toBe(1);
     expect(result.stderr).toContain("unsupported font");
     expect(result.stderr).toContain(font);

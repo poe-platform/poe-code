@@ -16,7 +16,7 @@ for (const item of cases) test(`wrap width ${JSON.stringify(item.value)} matches
         let stdout = "", stderr = "";
         const result = await createBaseCommand(command, Infinity).execute({
           command, ...createCommandArguments([...(command === "basenc" ? [`--${encoding}`] : []), ...option]),
-          cwd: "/", env: {}, fs: createMemoryFileSystem(),
+          cwd: "/", env: {}, fs: createMemoryFileSystem().fuse!,
           stdin: item.exitCode === 0 ? toByteSource("abcd") : { [Symbol.asyncIterator]() { assert.fail("invalid width consumed stdin"); } },
           signal: new AbortController().signal,
           stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },

@@ -35,7 +35,7 @@ for (const [name, average] of [["tagged", "12800/512"], ["drop", "30000/1001"]] 
       expect(JSON.parse(evalSyncFfprobe(bytes, args, () => bytes)!)).toEqual(expected);
       let output = "", diagnostic = "";
       const result = await createFfprobeCommand().execute({
-        command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs,
+        command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs:fs.fuse!,
         signal: new AbortController().signal,
         stdin: (async function* () { if (input === "stdin") yield bytes; })(),
         stdout: { async write(chunk) { output += new TextDecoder().decode(chunk); } },

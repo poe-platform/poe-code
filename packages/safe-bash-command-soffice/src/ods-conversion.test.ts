@@ -42,7 +42,7 @@ for (const options of ["59,34,76,1,,0,true", "59,34,76,1"]) for (const route of 
     const source = odsFixture(), files = new Map([["/source.ods", source]]), filesystem = new MemoryFileSystem();
     await filesystem.writeFile("/source.ods", source);
     const args = ["--convert-to", `csv:Text - txt - csv (StarCalc):${options}`, "/source.ods"];
-    const result = await (route === "file" ? runSofficeFileCli(args, { filesystem,
+    const result = await (route === "file" ? runSofficeFileCli(args, { filesystem:filesystem.fuse!,
       stdout: { async write() {} }, stderr: { async write() {} } }) : runSofficeCli(args, files));
     assert.equal(result.exitCode, 0);
     const output = route === "file" ? await filesystem.readFile("/source.csv") : files.get("/source.csv")!;
@@ -72,7 +72,7 @@ it("uses the same ODS conversion in the shell command", async () => {
   await fs.writeFile("/source.ods", odsFixture());
   const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
   const result = await createSofficeCommand().execute({
-    command: "soffice", cwd: "/", env: {}, fs,
+    command: "soffice", cwd: "/", env: {}, fs:fs.fuse!,
     ...createCommandArguments(["--headless", "--convert-to", "csv", "/source.ods"]),
     signal: new AbortController().signal, stdin: toByteSource(""),
     stdout: { async write(bytes) { stdout.push(bytes.slice()); } }, stderr: { async write(bytes) { stderr.push(bytes.slice()); } }
@@ -114,14 +114,10 @@ it(`honors cancellation ${timing} an async ODS conversion without publishing`, a
 for (const format of ["csv", "xlsx"]) it(`uses caller storage and streaming publication for ODS to ${format}`, async () => {
   const fs = new MemoryFileSystem();
   await fs.writeFile("/source.ods", odsFixture());
-  const filesystem = new Proxy(fs, { get(target, key) {
-    if (key === "readFile" || key === "writeFile") return () => { throw new Error("whole-file I/O forbidden"); };
-    const value = Reflect.get(target, key, target);
-    return typeof value === "function" ? value.bind(target) : value;
-  } });
+  const filesystem = fs;
   const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
   const result = await createSofficeCommand().execute({
-    command: "soffice", cwd: "/", env: {}, fs: filesystem,
+    command: "soffice", cwd: "/", env: {}, fs:filesystem.fuse!,
     ...createCommandArguments(["--convert-to", format, "/source.ods"]),
     signal: new AbortController().signal, stdin: toByteSource(""),
     stdout: { async write(bytes) { stdout.push(bytes.slice()); } },
@@ -145,26 +141,14 @@ for (const mode of ["malformed", "limit", "cancel", "publish"] as const) it(`ret
   const fs = new MemoryFileSystem(), controller = new AbortController(), failure = new Error(mode);
   await fs.writeFile("/source.ods", mode === "malformed" ? createStoredZipArchive({ "content.xml": encode("<broken>") }) : odsFixture());
   await fs.writeFile("/source.csv", encode("saved"));
-  let stages = 0, removed = 0, closed = 0, diagnostic = "";
-  const filesystem = new Proxy(fs, { get(target, key) {
-    if (key === "readFile" || key === "writeFile") return () => { throw new Error("whole-file I/O forbidden"); };
-    if (key === "publishStagedFile" && mode === "publish") return async () => { throw failure; };
-    if (key === "createStagedFile") return async (...args: Parameters<typeof fs.createStagedFile>) => {
-      const stage = await fs.createStagedFile(...args); stages++;
-      return { ...stage, writer: {
-        async write(bytes: Uint8Array, options?: { signal?: AbortSignal }) {
-          await stage.writer!.write(bytes, options);
-          if (mode === "cancel") controller.abort(failure);
-        }, finish: stage.writer!.finish.bind(stage.writer)
-      }, cleanup: {
-        async remove() { removed++; await stage.cleanup!.remove(); },
-        async close() { closed++; await stage.cleanup!.close(); }
-      } };
-    };
-    const value = Reflect.get(target, key, target);
-    return typeof value === "function" ? value.bind(target) : value;
-  } });
-  const execution = runSofficeFileCli(["--convert-to", "csv", "/source.ods"], { filesystem,
+  const scratch=new Set<unknown>();let stages = 0, closed = 0, diagnostic = "";
+  const filesystem = new Proxy(fs.fuse!, {get(target,key){if(key==="createAnonymous")return async(...args:Parameters<NonNullable<typeof target.createAnonymous>>)=>{const entry=await target.createAnonymous!(...args);stages++;scratch.add(entry.fh);return entry;};
+ if(key==="release")return async(...args:Parameters<typeof target.release>)=>{if(scratch.delete(args[1]))closed++;return target.release(...args);};
+ if(key==="publish")return async(parent:Parameters<NonNullable<typeof target.publish>>[0],name:Uint8Array,chunks:AsyncIterable<Uint8Array>,options:Parameters<NonNullable<typeof target.publish>>[3])=>{
+ if(mode==="publish")throw failure;
+ const source=(async function*(){for await(const bytes of chunks){if(mode==="cancel")controller.abort(failure);yield bytes;}})();return target.publish!(parent,name,source,options);};
+const value=Reflect.get(target,key,target);return typeof value==="function"?value.bind(target):value;}});
+  const execution = runSofficeFileCli(["--convert-to", "csv", "/source.ods"], { filesystem:filesystem,
     signal: controller.signal, limits: mode === "limit" ? { maxOutputBytes: 100 } : {},
     stdout: { async write() {} }, stderr: { async write(bytes) { diagnostic += decode(bytes); } } });
   if (mode === "malformed") {
@@ -172,7 +156,7 @@ for (const mode of ["malformed", "limit", "cancel", "publish"] as const) it(`ret
     assert.match(diagnostic, /conversion failed/);
   } else await assert.rejects(execution, error => mode === "limit" ? error instanceof RangeError : error === failure);
   assert.equal(decode(await fs.readFile("/source.csv")), "saved");
-  assert.equal(removed, stages); assert.equal(closed, stages);
+  assert.equal(closed, stages);
   assert.deepEqual((await fs.readdir("/")).map(entry => entry.name).sort(), ["source.csv", "source.ods"]);
 });
 
@@ -185,23 +169,12 @@ it("retains ODS input and CSV output larger than the adapter cache", async () =>
     <table:table table:name="Data"><table:table-row><table:table-cell office:value-type="string"><text:p>${text}</text:p>
     </table:table-cell></table:table-row></table:table></office:spreadsheet></office:body></office:document-content>`) });
   await fs.writeFile("/source.ods", source);
-  let reads = 0, writes = 0, opened = 0, closed = 0;
-  const filesystem = new Proxy(fs, { get(target, key) {
-    if (key === "readFile" || key === "writeFile") return () => { throw new Error("whole-file I/O forbidden"); };
-    if (key === "open") return async (...args: Parameters<typeof fs.open>) => {
-      const handle = await fs.open(...args); opened++;
-      return new Proxy(handle, { get(target, key) {
-        if (key === "read") return async (...args: Parameters<typeof handle.read>) => { reads = Math.max(reads, args[0].length); return handle.read(...args); };
-        if (key === "write") return async (...args: Parameters<typeof handle.write>) => { writes = Math.max(writes, args[0].length); return handle.write(...args); };
-        if (key === "close") return async () => { closed++; await handle.close(); };
-        const value = Reflect.get(target, key, target);
-        return typeof value === "function" ? value.bind(target) : value;
-      } });
-    };
-    const value = Reflect.get(target, key, target);
-    return typeof value === "function" ? value.bind(target) : value;
-  } });
-  const result = await runSofficeFileCli(["--convert-to", "csv", "/source.ods"], { filesystem,
+  const scratch=new Set<unknown>();let reads = 0, writes = 0, opened = 0, closed = 0;
+  const filesystem = new Proxy(fs.fuse!, {get(target,key){if(key==="createAnonymous")return async(...args:Parameters<NonNullable<typeof target.createAnonymous>>)=>{const entry=await target.createAnonymous!(...args);opened++;scratch.add(entry.fh);return entry;};
+if(key==="release")return async(...args:Parameters<typeof target.release>)=>{if(scratch.delete(args[1]))closed++;return target.release(...args);};if(key==="read")return async(...args:Parameters<typeof target.read>)=>{reads=Math.max(reads,args[3]);return target.read(...args);};
+ if(key==="write")return async(...args:Parameters<NonNullable<typeof target.write>>)=>{writes=Math.max(writes,args[3].length);return target.write!(...args);};
+const value=Reflect.get(target,key,target);return typeof value==="function"?value.bind(target):value;}});
+  const result = await runSofficeFileCli(["--convert-to", "csv", "/source.ods"], { filesystem:filesystem,
     stdout: { async write() {} }, stderr: { async write(bytes) { assert.fail(decode(bytes)); } } });
   assert.equal(result.exitCode, 0);
   assert.equal(decode(await fs.readFile("/source.csv")), text + "\n");
@@ -224,7 +197,7 @@ for (const format of ['csv', 'xlsx'] as const) it(`does not retain all scalar OD
     return push.apply(this, items);
   };
   try {
-    const result = await runSofficeFileCli(['--convert-to', format, '/records.ods'], {filesystem,
+    const result = await runSofficeFileCli(['--convert-to', format, '/records.ods'], {filesystem:filesystem.fuse!,
       stdout: {async write() {}}, stderr: {async write(bytes) {assert.fail(decode(bytes));}}});
     assert.equal(result.exitCode, 0);
   } finally {Array.prototype.push = push;}
@@ -247,7 +220,7 @@ for (const format of ['csv', 'xlsx'] as const) it(`recalculates ODS cached arith
     <table:table-row><table:table-cell table:formula="of:=1+1" office:value-type="float" office:value="7"/></table:table-row>
     </table:table></office:spreadsheet></office:body></office:document-content>`) });
   const filesystem = new MemoryFileSystem(); await filesystem.writeFile('/cached.ods', source);
-  const result = await runSofficeFileCli(['--convert-to', format, '/cached.ods'], {filesystem,
+  const result = await runSofficeFileCli(['--convert-to', format, '/cached.ods'], {filesystem:filesystem.fuse!,
     stdout: {async write() {}}, stderr: {async write(bytes) {assert.fail(decode(bytes));}}});
   assert.equal(result.exitCode, 0);
   const bytes = await filesystem.readFile(`/cached.${format}`);

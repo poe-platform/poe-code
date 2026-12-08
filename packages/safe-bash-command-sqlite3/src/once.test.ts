@@ -11,7 +11,7 @@ for (const item of cases) test(`sqlite once: ${item.name}`, async () => {
   for (const [path, content] of Object.entries(item.inputs ?? {})) await fs.writeFile(`/${path}`, new TextEncoder().encode(content));
   let stdout = "", stderr = "";
   const result = await createSqlite3Command().execute({
-    command: "sqlite3", ...createCommandArguments([":memory:"]), cwd: "/", env: {}, fs,
+    command: "sqlite3", ...createCommandArguments([":memory:"]), cwd: "/", env: {}, fs: fs.fuse!,
     stdin: toByteSource(item.input), signal: new AbortController().signal,
     stdout: {async write(bytes) {stdout += new TextDecoder().decode(bytes);}},
     stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}},

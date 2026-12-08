@@ -16,13 +16,13 @@ it.each(fixtures)(`reports PNG depth without changing its header (${mode}): type
     const args = ["-format", "%z|%[png:IHDR.bit-depth-orig]|%[bit-depth];", path, "-ping", path, "+ping", path];
     let result;
     if (mode === "sync") result = runIdentifyCliSync(args, files);
-    else if (mode === "buffered" || mode === "retained") result = await runIdentifyCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+    else if (mode === "buffered" || mode === "retained") result = await runIdentifyCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
     else {
         const command = mode === "magick" ? createMagickCommand() : createIdentifyCommand();
         const argumentValues = createCommandArguments([...(mode === "magick" ? ["identify"] : []), ...args]);
         let stdout = "", stderr = "";
         const status = await command.execute({
-            command: command.name, args: argumentValues.args, argumentValues, fs, cwd: "/", env: {},
+            command: command.name, args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write(chunk) { stdout += new TextDecoder().decode(chunk); } },
             stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }

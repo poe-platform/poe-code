@@ -14,7 +14,7 @@ for (const storage of ["buffered", "stored"]) {
       const signal = new AbortController().signal;
       const budget = new XmlBudget(resolveXmlQueryLimits(), signal, async () => {});
       const stored = storage === "stored"
-        ? await StoredXmlDocument.parse([xml], { fs: createMemoryFileSystem(), cwd: "/", env: {}, signal }, budget, 1)
+        ? await StoredXmlDocument.parse([xml], { fs: createMemoryFileSystem().fuse!, cwd: "/", env: {}, signal }, budget, 1)
         : undefined;
       try {
         let actual = "";

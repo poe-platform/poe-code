@@ -22,7 +22,7 @@ it.each(["Gnumeric_OpenCalc:openoffice", "Gnumeric_OpenCalc:odf"])("converts mul
   const errors: string[] = [], cleanups: (() => void | Promise<void>)[] = [];
   try {
     const result = await createSsconvertCommand({ formats: [xlsxFormat, odsFormat] }).execute({
-      command: "ssconvert", cwd: "/", env: {}, fs, ...createCommandArguments(["-T", exportType, "input.xlsx", "output.ods"]),
+      command: "ssconvert", cwd: "/", env: {}, fs: fs.fuse!, ...createCommandArguments(["-T", exportType, "input.xlsx", "output.ods"]),
       signal: context.signal, stdin: toByteSource(""), stdout: { async write() {} },
       stderr: { async write(bytes) { errors.push(new TextDecoder().decode(bytes)); } }, registerCleanup(cleanup) { cleanups.push(cleanup); }
     });

@@ -27,7 +27,7 @@ it.each([72, 144])("retains all eight table borders at %s DPI in every thin-line
     await fs.writeFile("/in.pdf", input);
     const argumentValues = createCommandArguments(args);
     const result = await createPdftoppmCommand().execute({
-      command: "pdftoppm", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs,
+      command: "pdftoppm", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: fs.fuse!,
       signal: new AbortController().signal, stdin: (async function* () {})(),
       stdout: { async write() {} }, stderr: { async write() {} },
     });

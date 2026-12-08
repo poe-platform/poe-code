@@ -319,7 +319,7 @@ for (const runtime of ["TypeScript", "Rust"]) for (const fixture of cases) {
       await fs.writeFile(`/${directory}/tool`, Buffer.from(`#!/bin/bash\nprintf '${directory}\\n'\n`), {mode: 0o755});
     }
     await fs.symlink("tool", "/work/link");
-    const shell = runtime === "TypeScript" ? new Shell({fs, cwd: "/work"}).use(agentCommands())
+    const shell = runtime === "TypeScript" ? new Shell({fs: fs.fuse, cwd: "/work"}).use(agentCommands())
       : new RustWasmBash({fs, cwd: "/work", forceNative: true});
     shell.use({name: "host-mutations", setup(host) {
       host.commands.register({name: "remove", async execute() {await fs.rm("/work/tool"); return {exitCode: 0};}});
@@ -345,7 +345,11 @@ for (const runtime of ["TypeScript", "Rust"]) {
     const backing = createMemoryFileSystem();
     await backing.mkdir("/work");
     await backing.writeFile("/work/tool", Buffer.from("true\n"), {mode: 0o755});
-    const fs = new Proxy(backing, {get(target, key) {
+    const fs = new Proxy(runtime === "TypeScript" ? backing.fuse : backing, {get(target, key) {
+      if (key === "lookup") return async (...args) => {
+        if (new TextDecoder().decode(args[1]) === "tool") throw new FsError("EACCES");
+        return target.lookup(...args);
+      };
       if (key === "stat") return async path => {
         if (path === "/work/tool") throw new FsError("EACCES", {path});
         return target.stat(path);

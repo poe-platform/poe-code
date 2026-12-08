@@ -1,3 +1,5 @@
+import {readFuseFile,writeFuseFile} from '@poe-code/safe-fs/runtime-core';
+import {toByteSource} from 'safe-bash-contracts';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {createHash} from 'node:crypto';
@@ -18,7 +20,7 @@ for(const zipped of [false,true])for(const legacy of [false,true])for(const requ
   await fs.writeFile('/work/source.zip',await writeZipArchive({entries:[entry],comment:new Uint8Array()},DEFAULT_ARCHIVE_LIMITS,signal));
  }
  await fs.writeFile('/elsewhere/requirements.txt',new TextEncoder().encode(requirement));
- const context={fs,cwd:'/work',signal:new AbortController().signal,env:{TOKEN:'fixture'},stdout:{async write(){}},stderr:{async write(){}}};
+ const context={fs:fs.fuse!,cwd:'/work',signal:new AbortController().signal,env:{TOKEN:'fixture'},stdout:{async write(){}},stderr:{async write(){}}};
  const calls:string[]=[];
  const environment=createPythonSourcePackageEnvironment({}, {directory:'/storage',extractArchive:extractPythonSourceZip,python:{createExecutor:()=>({terminate(){},async run(start){
   assert.equal(start.invocation.env.TOKEN,'fixture');
@@ -67,7 +69,7 @@ test('ordinary package requirements do not start a build or require command cont
  const fs=new MemoryFileSystem();let runs=0;
  const environment=createPythonSourcePackageEnvironment({}, {directory:'/absent',python:{createExecutor:()=>{runs++;throw new Error('unexpected build');}}});
  try{
-  const receipt=await environment.prepare({fs,cwd:'/',signal:new AbortController().signal,requirements:['fixture==1','https://example.test/fixture-1-py3-none-any.whl','fixture @ https://example.test/fixture-1-py3-none-any.whl']});
+  const receipt=await environment.prepare({fs:fs.fuse!,cwd:'/',signal:new AbortController().signal,requirements:['fixture==1','https://example.test/fixture-1-py3-none-any.whl','fixture @ https://example.test/fixture-1-py3-none-any.whl']});
   assert.deepEqual(receipt.requested,['fixture==1','https://example.test/fixture-1-py3-none-any.whl','fixture @ https://example.test/fixture-1-py3-none-any.whl']);assert.equal(runs,0);
   await environment.finish(receipt);
  }finally{await environment.dispose();}
@@ -77,7 +79,7 @@ for(const filename of ['fixture-1-py3-none-any%2Ewhl','fixture-1-py3-none-any.%7
  const environment=createPythonSourcePackageEnvironment({}, {directory:'/absent',python:{createExecutor:()=>{throw new Error('unexpected source build');}}});
  const requirements=['https://example.test/'+filename,'fixture @ https://example.test/'+filename];
  try{
-  const receipt=await environment.prepare({fs:new MemoryFileSystem(),cwd:'/',signal:new AbortController().signal,requirements});
+  const receipt=await environment.prepare({fs:new MemoryFileSystem().fuse!,cwd:'/',signal:new AbortController().signal,requirements});
   assert.deepEqual(receipt.requested,requirements);await environment.finish(receipt);
  }finally{await environment.dispose();}
 });
@@ -88,7 +90,7 @@ test('failed source backend preserves its exception and cleans only the owned bu
   await start.host!.request({version:1,operation:'call',capability:'python_build',value:{op:'error',type:'ValueError',message:'invalid source'}});return 0;
  }})}});
  try{
-  await assert.rejects(environment.prepare({fs,cwd:'/',signal:new AbortController().signal,requirements:['/source'],env:{},stdout:{async write(){}},stderr:{async write(){}}}),{name:'ValueError',message:'invalid source'});
+  await assert.rejects(environment.prepare({fs:fs.fuse!,cwd:'/',signal:new AbortController().signal,requirements:['/source'],env:{},stdout:{async write(){}},stderr:{async write(){}}}),{name:'ValueError',message:'invalid source'});
   assert.deepEqual((await fs.readdir('/storage')).map(entry=>entry.name),['keep']);
   assert.deepEqual(await fs.readFile('/storage/keep'),Uint8Array.of(5));
  }finally{await environment.dispose();}
@@ -98,15 +100,13 @@ for(const late of [false,true])test(`a substituted build directory cannot redire
  const backing=new MemoryFileSystem();await backing.mkdir('/source');await backing.mkdir('/storage');await backing.mkdir('/outside');
  await backing.writeFile('/source/input',Uint8Array.of(9));let substituted=false,staging='';
  const swap=async()=>{substituted=true;await backing.rename(staging,'/owned');await backing.symlink('/outside',staging);};
- const fs=new Proxy(backing,{get(target,key){
-  if(key==='prepareDirectory')return async(...args:Parameters<typeof target.prepareDirectory>)=>{
-   const result=await target.prepareDirectory(...args);
-   if(!substituted&&args[0].startsWith('/storage/.python-build-')){
-    staging=args[0];if(!late)await swap();
-   }
+ const fs=new Proxy(backing.fuse!,{get(target,key){
+  if(key==='mkdir')return async(...args:Parameters<NonNullable<typeof target.mkdir>>)=>{
+   const result=await target.mkdir!(...args),name=new TextDecoder().decode(args[1]);
+   if(!substituted&&name.startsWith('.python-build-')){staging='/storage/'+name;if(!late)await swap();}
    return result;
   };
-  if(key==='realpath')return async(...args:Parameters<typeof target.realpath>)=>{if(late&&!substituted&&staging&&args[0]==='/source')await swap();return target.realpath(...args);};
+  if(key==='opendir')return async(...args:Parameters<typeof target.opendir>)=>{if(late&&!substituted&&staging)await swap();return target.opendir(...args);};
   const value=Reflect.get(target,key);return typeof value==='function'?value.bind(target):value;
  }});
  const environment=createPythonSourcePackageEnvironment({}, {directory:'/storage',extractArchive:extractPythonSourceZip,python:{createExecutor:()=>({terminate(){},async run(){throw new Error('backend should not start');}})}});
@@ -121,7 +121,7 @@ test('invalid source ZIP never invokes build hooks and removes its owned extract
  let runs=0;
  const environment=createPythonSourcePackageEnvironment({}, {directory:'/storage',extractArchive:extractPythonSourceZip,python:{createExecutor:()=>{runs++;throw new Error('unexpected build');}}});
  try{
-  await assert.rejects(environment.prepare({fs,cwd:'/',signal:new AbortController().signal,requirements:['/broken.zip'],env:{},stdout:{async write(){}},stderr:{async write(){}}}));
+  await assert.rejects(environment.prepare({fs:fs.fuse!,cwd:'/',signal:new AbortController().signal,requirements:['/broken.zip'],env:{},stdout:{async write(){}},stderr:{async write(){}}}));
   assert.equal(runs,0);assert.deepEqual(await fs.readdir('/storage'),[]);
  }finally{await environment.dispose();}
 });
@@ -130,7 +130,7 @@ test('source archive selection requires an explicit host capability',async()=>{
  const fs=new MemoryFileSystem();await fs.mkdir('/storage');await fs.writeFile('/source.zip',Uint8Array.of(1));
  const environment=createPythonSourcePackageEnvironment({}, {directory:'/storage',python:{createExecutor:()=>{throw new Error('unexpected build');}}});
  try{
-  await assert.rejects(environment.prepare({fs,cwd:'/',signal:new AbortController().signal,requirements:['/source.zip'],env:{},stdout:{async write(){}},stderr:{async write(){}}}),/extraction capability/);
+  await assert.rejects(environment.prepare({fs:fs.fuse!,cwd:'/',signal:new AbortController().signal,requirements:['/source.zip'],env:{},stdout:{async write(){}},stderr:{async write(){}}}),/extraction capability/);
   assert.deepEqual(await fs.readdir('/storage'),[]);
  }finally{await environment.dispose();}
 });
@@ -139,10 +139,10 @@ test('local tar sources reach the configured archive capability before native bu
  const fs=new MemoryFileSystem();await fs.mkdir('/storage');await fs.writeFile('/source.tar',Uint8Array.of(1));
  const extracted=new Error('tar extraction reached');let calls=0;
  const environment=createPythonSourcePackageEnvironment({}, {directory:'/storage',async extractArchive(source,directory,_maxBytes,context){
-  calls++;assert.equal(source,'/source.tar');assert.ok(directory.startsWith('/storage/.python-build-'));assert.equal(context.fs.capabilities.atomicTreeRemoval,true);throw extracted;
+  calls++;assert.equal(source,'/source.tar');assert.ok(directory.startsWith('/storage/.python-build-'));assert.equal(typeof context.fs.removeTree,'function');throw extracted;
  },python:{createExecutor:()=>{throw new Error('unexpected build');}}});
  try{
-  await assert.rejects(environment.prepare({fs,cwd:'/',signal:new AbortController().signal,requirements:['/source.tar'],env:{},stdout:{async write(){}},stderr:{async write(){}}}),error=>error===extracted);
+  await assert.rejects(environment.prepare({fs:fs.fuse!,cwd:'/',signal:new AbortController().signal,requirements:['/source.tar'],env:{},stdout:{async write(){}},stderr:{async write(){}}}),error=>error===extracted);
   assert.equal(calls,1);assert.deepEqual(await fs.readdir('/storage'),[]);
  }finally{await environment.dispose();}
 });
@@ -161,7 +161,7 @@ for(const active of [false,true])test(`named local sources retain name, extras a
   await send({op:'text',text:JSON.stringify(value)});await send({op:'done'});return 0;
  }})}});
  try{
-  const receipt=await environment.prepare({fs,cwd:'/',signal:new AbortController().signal,requirements:[requirement],env:{},stdout:{async write(){}},stderr:{async write(){}}});
+  const receipt=await environment.prepare({fs:fs.fuse!,cwd:'/',signal:new AbortController().signal,requirements:[requirement],env:{},stdout:{async write(){}},stderr:{async write(){}}});
   try{
    assert.deepEqual(calls,active?['read_source_requirement','read_build_system','get_requires_for_legacy_wheel','build_legacy_wheel']:['read_source_requirement']);
    if(active){assert.ok(receipt.requested![0]!.startsWith('Fixture[feature] @ file:///storage/'));assert.ok(receipt.requested![0]!.endsWith('/fixture-1-py3-none-any.whl#python-source=null ; python_version >= "3"'));}
@@ -193,7 +193,7 @@ for(const extras of ['', '[FEATURE,repeated___extra]'])for(const mode of ['input
   await send({op:'text',text:JSON.stringify(result)});await send({op:'done'});return 0;
  }})}});
  try{
-  const receipt=await environment.prepare({fs,cwd:'/work',signal:new AbortController().signal,...mode==='file'?{requirementFiles:['/requirements.txt']}:mode==='defaults'?{}:{editable:['./source'+extras]},env:{},stdout:{async write(){}},stderr:{async write(){}}});
+  const receipt=await environment.prepare({fs:fs.fuse!,cwd:'/work',signal:new AbortController().signal,...mode==='file'?{requirementFiles:['/requirements.txt']}:mode==='defaults'?{}:{editable:['./source'+extras]},env:{},stdout:{async write(){}},stderr:{async write(){}}});
   try{
    assert.equal(receipt.requested?.length,1);
    assert.deepEqual(calls,[...extras||mode==='file'?['read_editable_requirement']:[],'read_build_system','get_requires_for_legacy_wheel','build_legacy_wheel']);
@@ -206,14 +206,14 @@ for(const extras of ['', '[FEATURE,repeated___extra]'])for(const mode of ['input
 
 test('ordinary package environments refuse editable inputs without a source capability',async()=>{
  const environment=createPythonPackageEnvironment();
- try{await assert.rejects(environment.prepare({fs:new MemoryFileSystem(),cwd:'/',signal:new AbortController().signal,editable:['/source']}),/source package environment/);}
+ try{await assert.rejects(environment.prepare({fs:new MemoryFileSystem().fuse!,cwd:'/',signal:new AbortController().signal,editable:['/source']}),/source package environment/);}
  finally{await environment.dispose();}
 });
 for(const source of ['/missing','https://example.test/source.zip','git+https://example.test/repo','file://elsewhere/source'])test('editable source admission cannot silently become an ordinary requirement: '+source,async()=>{
  const fs=new MemoryFileSystem();await fs.mkdir('/storage');
  const environment=createPythonSourcePackageEnvironment({}, {directory:'/storage',python:{createExecutor:()=>{throw new Error('unexpected build');}}});
  try{
-  await assert.rejects(environment.prepare({fs,cwd:'/',signal:new AbortController().signal,editable:[source],env:{},stdout:{async write(){}},stderr:{async write(){}}}),/Editable source requires/);
+  await assert.rejects(environment.prepare({fs:fs.fuse!,cwd:'/',signal:new AbortController().signal,editable:[source],env:{},stdout:{async write(){}},stderr:{async write(){}}}),/Editable source requires/);
   assert.deepEqual(await fs.readdir('/storage'),[]);
  }finally{await environment.dispose();}
 });
@@ -223,7 +223,7 @@ test('requirements comments retain URL integrity fragments and ignore only white
  await fs.writeFile('/requirements.txt',new TextEncoder().encode('# ignored\nfixture @ https://example.test/fixture.whl#sha256=abc # ignored\na==1#fragment\nb==2\t# ignored\nc==3\u00a0# ignored\n'));
  const environment=createPythonPackageEnvironment();
  try{
-  const receipt=await environment.prepare({fs,cwd:'/',signal:new AbortController().signal,requirementFiles:['/requirements.txt']});
+  const receipt=await environment.prepare({fs:fs.fuse!,cwd:'/',signal:new AbortController().signal,requirementFiles:['/requirements.txt']});
   try{assert.deepEqual(receipt.requested,['fixture @ https://example.test/fixture.whl#sha256=abc','a==1#fragment','b==2','c==3']);}
   finally{await environment.finish(receipt);}
  }finally{await environment.dispose();}
@@ -234,7 +234,7 @@ test('source origin metadata is bounded independently from wheel bytes',async()=
  const fs=new MemoryFileSystem(),key=createHash('sha256').update(Uint8Array.of(42)).digest('hex');await fs.mkdir('/work/'+key,{recursive:true});await fs.writeFile('/work/'+key+'/fixture-1-py3-none-any.whl',Uint8Array.of(42));
  const environment=createPythonSourcePackageEnvironment({maxMetadataBytes:4},{directory:'/work',python:{createExecutor:()=>{throw new Error('must not build');}}});
  const url='file:///work/'+key+'/fixture-1-py3-none-any.whl#python-source='+encodeURIComponent('{"url":"file:///original"}');
- const context={fs,cwd:'/work',signal:new AbortController().signal,requirements:[url]};
+ const context={fs:fs.fuse!,cwd:'/work',signal:new AbortController().signal,requirements:[url]};
  try{
   const start=await environment.prepare(context);
   try{await assert.rejects(environment.dispatch('package-open',[start.session,url],context),/source origin exceeds maxMetadataBytes/);}
@@ -247,7 +247,7 @@ test('source provenance markers do not reinterpret ordinary caller wheel fragmen
  const fs=new MemoryFileSystem();await fs.mkdir('/work');await fs.writeFile('/work/fixture-1-py3-none-any.whl',Uint8Array.of(42));
  const environment=createPythonSourcePackageEnvironment({maxMetadataBytes:4},{directory:'/absent',python:{createExecutor:()=>{throw new Error('must not build');}}});
  const url='file:///work/fixture-1-py3-none-any.whl#python-source=not-json';
- const context={fs,cwd:'/work',signal:new AbortController().signal,requirements:[url]};
+ const context={fs:fs.fuse!,cwd:'/work',signal:new AbortController().signal,requirements:[url]};
  try{
   const start=await environment.prepare(context);
   try{
@@ -276,7 +276,7 @@ for(const algorithm of ['sha1','sha224','sha256','sha384','sha512','md5'])for(co
   throw done;
  },python:{createExecutor:()=>{throw new Error('unexpected build');}}});
  try{
-  await assert.rejects(environment.prepare({fs,cwd:'/work',signal,requirements:['file:///work/source.zip#'+algorithm+'='+hash],env:{},stdout:{async write(){}},stderr:{async write(){}}}),error=>valid?error===done:error instanceof Error&&error.message.includes('integrity mismatch'));
+  await assert.rejects(environment.prepare({fs:fs.fuse!,cwd:'/work',signal,requirements:['file:///work/source.zip#'+algorithm+'='+hash],env:{},stdout:{async write(){}},stderr:{async write(){}}}),error=>valid?error===done:error instanceof Error&&error.message.includes('integrity mismatch'));
   assert.equal(extracted,valid);assert.deepEqual(await fs.readdir('/storage'),[]);
  }finally{await environment.dispose();}
 });
@@ -315,28 +315,39 @@ for(const mode of ['limit','cancel','change','short-write'])test('local source s
  await backing.mkdir('/storage');await backing.writeFile('/source.zip',new Uint8Array(196615).fill(37));
  let opened=0,closed=0,extracted=false;
  const cancelled=new Error('cancel local snapshot');
- const fs=new Proxy(backing,{get(target,key){
-  if(key==='openReadFile')return async(...args:Parameters<typeof target.openReadFile>)=>{
-   const file=await target.openReadFile(...args);opened++;let reads=0;
-   return {stat:file.stat.bind(file),async read(offset:number,length:number,options?:Parameters<typeof file.read>[2]){
-    assert.ok(length<=65536);reads++;
-    const bytes=await file.read(offset,Math.min(length,16384),options);
-    if(reads===14){if(mode==='cancel')controller.abort(cancelled);if(mode==='change')await backing.writeFile('/source.zip',Uint8Array.of(1));}
-    return bytes;
-   },async close(){closed++;await file.close();}};
+ let reads=0;
+ const fs=new Proxy(backing.fuse!,{get(target,key){
+  if(key==='open')return async(...args:Parameters<typeof target.open>)=>{opened++;return target.open(...args);};
+  if(key==='read')return async(...args:Parameters<typeof target.read>)=>{
+   assert.ok(args[3]<=65536);reads++;
+   const bytes=await target.read(args[0],args[1],args[2],Math.min(args[3],16384),args[4]);
+   if(reads===14){if(mode==='cancel')controller.abort(cancelled);if(mode==='change')await backing.writeFile('/source.zip',Uint8Array.of(1));}
+   return bytes;
   };
-  if(key==='confineExtraction')return async(...args:Parameters<typeof target.confineExtraction>)=>{
-   const confined=await target.confineExtraction(...args);
-   return new Proxy(confined,{get(output,property){
-    if(property==='writeStream'&&mode==='short-write')return async()=>{};
-    const value=Reflect.get(output,property);return typeof value==='function'?value.bind(output):value;
-   }});
-  };
+  if(key==='release')return async(...args:Parameters<typeof target.release>)=>{closed++;await target.release(...args);};
+  if(key==='publish'&&mode==='short-write')return async(...args:Parameters<NonNullable<typeof target.publish>>)=>target.publish!(args[0],args[1],toByteSource(''),args[3]);
   const value=Reflect.get(target,key);return typeof value==='function'?value.bind(target):value;
  }});
  const environment=createPythonSourcePackageEnvironment({maxDownloadBytes:mode==='limit'?100:1000000},{directory:'/storage',async extractArchive(){extracted=true;},python:{createExecutor:()=>{throw new Error('unexpected build');}}});
  try{
   await assert.rejects(environment.prepare({fs,cwd:'/',signal:controller.signal,requirements:['file:///source.zip#md5=0'],env:{},stdout:{async write(){}},stderr:{async write(){}}}),error=>mode==='cancel'?error===cancelled:error instanceof Error&&error.message.includes(mode==='limit'?'maxDownloadBytes':mode==='change'?'changed':'write ended early'));
   assert.equal(extracted,false);assert.equal(opened,1);assert.equal(closed,1);assert.deepEqual(await backing.readdir('/storage'),[]);
+ }finally{await environment.dispose();}
+});
+
+for(const escape of ['absolute','parent','symlink'] as const)test(`custom archive extraction confines ${escape} writes and preserves outside reads`,async()=>{
+ const fs=new MemoryFileSystem();await fs.mkdir('/storage');await fs.mkdir('/outside');await fs.writeFile('/source.tar',Uint8Array.of(42));
+ const extracted=new Error('extraction checked');
+ const environment=createPythonSourcePackageEnvironment({}, {directory:'/storage',async extractArchive(source,directory,_maxBytes,context){
+  assert.deepEqual(await readFuseFile(context.fs,source),Uint8Array.of(42));
+  await writeFuseFile(context.fs,directory+'/allowed',Uint8Array.of(1));
+  let destination=escape==='absolute'?'/outside/escaped':directory+'/../../escaped';
+  if(escape==='symlink'){await fs.symlink('/outside',directory+'/link');destination=directory+'/link/escaped';}
+  await assert.rejects(writeFuseFile(context.fs,destination,Uint8Array.of(2)),{code:'EACCES'});
+  throw extracted;
+ },python:{createExecutor:()=>{throw new Error('unexpected build');}}});
+ try{
+  await assert.rejects(environment.prepare({fs:fs.fuse!,cwd:'/',signal:new AbortController().signal,requirements:['/source.tar'],env:{},stdout:{async write(){}},stderr:{async write(){}}}),error=>error===extracted);
+  assert.deepEqual(await fs.readdir('/outside'),[]);assert.deepEqual(await fs.readdir('/storage'),[]);
  }finally{await environment.dispose();}
 });

@@ -12,7 +12,7 @@ for (const mode of ["sync", "buffered", "retained"] as const) {
         await filesystem.writeFile("/p.ppm", input);
         const args = ["/p.ppm", "/p.xpm"];
         const result = mode === "sync" ? runConvertCliSync(args, files)
-            : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+            : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result.exitCode, result.stderr).toBe(0);
         const bytes = mode === "retained" ? await filesystem.readFile("/p.xpm") : files.get("/p.xpm")!;
         const strings = new TextDecoder().decode(bytes).split("\n").filter(line => line.startsWith('"')).map(line => line.slice(1, line.lastIndexOf('"')));

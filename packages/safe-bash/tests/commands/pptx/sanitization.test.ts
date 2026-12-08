@@ -38,7 +38,7 @@ async function fixture() {
     reads.push(path);
     yield new Uint8Array(volume.readFileSync(path) as Buffer);
   };
-  const shell = new Shell({ fs, cwd: "/work" }).use(pptxCommands({
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(pptxCommands({
     engine: createPptxCommandEngine({ context, maxOutputBytes: 262144, maxArgumentBytes: 65536 })
   }));
   return { original, volume, reads, shell };

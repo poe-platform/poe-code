@@ -20,12 +20,9 @@ for (const format of ["cat", "txt", "md", "csv"]) for (const xml of [
   await fs.writeFile('/input.docx', bytes);
   const files = new Map([['/input.docx', bytes]]), args = format === 'cat' ? ['--cat', '/input.docx'] : ['--convert-to', format, '/input.docx'];
   const expected = await runSofficeCli(args, files);
-  const filesystem = new Proxy(fs, { get(target, key) {
-    if (key === 'readFile' || key === 'writeFile') return () => { throw new Error('Whole-file I/O forbidden'); };
-    const value = Reflect.get(target, key, target); return typeof value === 'function' ? value.bind(target) : value;
-  } });
+  const filesystem = fs;
   let stdout = '', stderr = '';
-  const result = await runSofficeFileCli(args, { filesystem, stdout: { async write(bytes) { stdout += new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes); } }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
+  const result = await runSofficeFileCli(args, { filesystem:filesystem.fuse!, stdout: { async write(bytes) { stdout += new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes); } }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
   assert.deepEqual({ ...result, stdout, stderr }, expected);
   if (format === "csv") assert.deepEqual({ ...result, stdout, stderr }, {
     exitCode: 1, stdout: "", stderr: "Error: no export filter for /input.csv found, aborting.\n"
@@ -44,7 +41,7 @@ for (const target of ["media/pic.png", "word/media/pic.png", "/word/media/pic.pn
   await fs.writeFile("/input.docx", bytes);
   const expected = await runSofficeCli(["--cat", "/input.docx"], new Map([["/input.docx", bytes]]));
   let stdout = "";
-  const actual = await runSofficeFileCli(["--cat", "/input.docx"], { filesystem: fs, stdout: { async write(bytes) { stdout += new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes); } }, stderr: { async write() {} } });
+  const actual = await runSofficeFileCli(["--cat", "/input.docx"], { filesystem:fs.fuse!, stdout: { async write(bytes) { stdout += new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes); } }, stderr: { async write() {} } });
   assert.equal(actual.exitCode, expected.exitCode); assert.equal(stdout, expected.stdout);
   assert.deepEqual((await fs.readdir("/")).map(entry => entry.name), ["input.docx"]);
 });
@@ -55,7 +52,7 @@ for (const mode of ["cancel", "sink", "malformed", "truncated"]) it(`cleans DOCX
   });
   await fs.writeFile("/input.docx", mode === "malformed" ? Uint8Array.of(1, 2) : mode === "truncated" ? archive.subarray(0, archive.length - 8) : archive);
   const controller = new AbortController(), reason = new Error(mode); let writes = 0;
-  const operation = runSofficeFileCli(["--cat", "/input.docx"], { filesystem: fs, signal: controller.signal,
+  const operation = runSofficeFileCli(["--cat", "/input.docx"], { filesystem:fs.fuse!, signal: controller.signal,
     stdout: { async write() { writes++; if (mode === "cancel") controller.abort(reason); else throw reason; } }, stderr: { async write() {} } });
   if (mode === "malformed" || mode === "truncated") { assert.equal((await operation).exitCode, 1); assert.equal(writes, 0); }
   else await assert.rejects(operation, error => error === reason);
@@ -66,7 +63,7 @@ it("retains DOCX indexes across many small paragraphs", async () => {
   const fs = new MemoryFileSystem(), body = '<w:p><w:t>A</w:t><w:t>&amp;</w:t></w:p>'.repeat(180);
   await fs.writeFile('/input.docx', createStoredZipArchive({ 'word/document.xml': new TextEncoder().encode(body) }));
   let output = '';
-  const result = await runSofficeFileCli(['--cat', '/input.docx'], { filesystem: fs,
+  const result = await runSofficeFileCli(['--cat', '/input.docx'], { filesystem:fs.fuse!,
     stdout: { async write(bytes) { output += new TextDecoder().decode(bytes); } }, stderr: { async write(bytes) { assert.fail(new TextDecoder().decode(bytes)); } } });
   assert.equal(result.exitCode, 0); assert.equal(output, 'A&\n'.repeat(180));
   assert.deepEqual((await fs.readdir('/')).map(entry => entry.name), ['input.docx']);

@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -15,19 +16,15 @@ for (const dimensions of ["w=oh*2:h=2", "w=4:h=ow/2", "out_w=out_h*2:out_h=2", "
     for (let frame = 1; frame <= 3; frame++) volume.writeFileSync(`/in${frame}.png`, input);
     volume.writeFileSync("/out1.png", "existing output");
     const errors: Uint8Array[] = [];
-    const result = await createFfmpegCommand().execute({
+    const result = await executeWithVolume(createFfmpegCommand(), {
       args: ["-framerate", "2", "-i", "/in%d.png", "-vf",
         `crop=x=0:y=0:${dimensions}`,
         "-fps_mode", "passthrough", "-frames:v", "3", "/out%d.png"],
       cwd: "/", env: {}, signal: new AbortController().signal,
-      fs: {
-        async readFile(path: string) { return volume.readFileSync(path); },
-        async stat(path: string) { return volume.statSync(path); },
-        async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); }
-      },
+
       stdin: (async function* () {})(), stdout: { async write() {} },
       stderr: { async write(bytes: Uint8Array) { errors.push(bytes); } }
-    } as never);
+    } as never, volume);
     if (["w=oh:h=ow", "w=oh*4:h=2", "w=oh:h=0", "w=nan:h=2", "w=4:h=NaN"].includes(dimensions)) {
       assert.equal(result.exitCode, 1);
       assert.ok(Buffer.concat(errors).toString().includes("Invalid too big or non positive size"));

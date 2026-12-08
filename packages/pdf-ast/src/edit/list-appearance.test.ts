@@ -23,7 +23,7 @@ for (const retained of [false, true]) for (const value of ["e", "b,d", ""]) {
     if (!retained) setDocumentFormField(doc.cos, "list", value);
     else {
       const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/input", doc.save());
-      const storage = { fs, directory: "/scratch" }, source = await PdfFileSource.open(fs, "/input");
+      const storage = { fs: fs.fuse!, directory: "/scratch" }, source = await PdfFileSource.open(fs.fuse!, "/input");
       const document = await PdfRetainedDocument.open(source, storage);
       try {
         const edited = await editRetainedDocument(document, storage, { formUpdates: [{ name: "list", value }] });

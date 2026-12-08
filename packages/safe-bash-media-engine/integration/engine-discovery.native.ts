@@ -55,7 +55,7 @@ it.each([
     await request.stderr.write(Buffer.from(result.stderr, 'base64'));
     return { exitCode: result.exitCode };
   });
-  const shell = new Shell({ fs: new MemoryFileSystem(), env }).use(mediaCommands({ engine: { execute } }));
+  const shell = new Shell({ fs: new MemoryFileSystem().fuse!, env }).use(mediaCommands({ engine: { execute } }));
   const argumentValues = createCommandArguments([]).withValues(argv);
   shell.commands.register({ name: 'invoke-engine', execute(context) {
     return context.invoke!(tool, argumentValues.args, { argumentValues });

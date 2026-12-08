@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { it } from "node:test";
@@ -22,18 +23,14 @@ for (const order of ["p", "t", "b"]) {
         });
         const errors: Uint8Array[] = [];
         const run = async (filter: string) => {
-          const result = await createFfmpegCommand().execute({
+          const result = await executeWithVolume(createFfmpegCommand(), {
             args: ["-v", "error", "-y", "-i", "/in.y4m", "-vf", filter,
               "-fps_mode", "passthrough", "-pix_fmt", "yuv444p", "-f", "yuv4mpegpipe", "/out.y4m"],
             cwd: "/", env: {}, signal: new AbortController().signal,
-            fs: {
-              async readFile(path: string) { return volume.readFileSync(path); },
-              async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-              async stat(path: string) { return volume.statSync(path); }
-            },
+
             stdin: (async function* () {})(), stdout: { async write() {} },
             stderr: { async write(bytes: Uint8Array) { errors.push(bytes); } }
-          } as never);
+          } as never, volume);
           assert.equal(result.exitCode, 0, Buffer.concat(errors).toString());
           const bytes = volume.readFileSync("/out.y4m") as Buffer;
           const end = bytes.indexOf(10);

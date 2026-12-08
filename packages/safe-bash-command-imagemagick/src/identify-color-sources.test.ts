@@ -11,14 +11,14 @@ it.each(["xc:red", "canvas:red", "one.ppm"])("identifies %s dimensions", async s
   const args = ["-format", "%wx%h", source];
   const expected = { exitCode: 0, stdout: "1x1", stderr: "" };
   expect(runIdentifyCliSync(args, files)).toEqual(expected);
-  for (const input of [files, { filesystem: fs, cwd: "/" }]) {
+  for (const input of [files, { filesystem: fs.fuse!, cwd: "/" }]) {
     expect(await runIdentifyCli(args, input)).toEqual(expected);
   }
   for (const command of [createIdentifyCommand(), createMagickCommand()]) {
     const argumentValues = createCommandArguments(command.name === "magick" ? ["identify", ...args] : args);
     let stdout = "", stderr = "";
     const result = await command.execute({
-      command: command.name, args: argumentValues.args, argumentValues, fs, cwd: "/", env: {},
+      command: command.name, args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
       signal: new AbortController().signal, stdin: (async function* () {})(),
       stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
       stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
@@ -31,5 +31,5 @@ it.each(["xc:red", "canvas:red"])("reads %s pixels without a file", async source
   const args = ["-format", "%[fx:r],%[fx:g],%[fx:b]", source];
   const expected = { exitCode: 0, stdout: "1,0,0", stderr: "" };
   expect(runIdentifyCliSync(args, new Map())).toEqual(expected);
-  expect(await runIdentifyCli(args, { filesystem: new MemoryFileSystem(), cwd: "/" })).toEqual(expected);
+  expect(await runIdentifyCli(args, { filesystem: (new MemoryFileSystem()).fuse!, cwd: "/" })).toEqual(expected);
 });

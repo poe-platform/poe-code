@@ -1,3 +1,5 @@
+import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { inflateSync } from "node:zlib";
@@ -31,17 +33,15 @@ for (const sync of [false, true]) {
           (path, bytes) => { volume.writeFileSync(path, bytes); return true; }), "");
       } else {
         let stderr = "";
-        const result = await createFfmpegCommand().execute({
+        const stdout: Uint8Array[] = [];
+        const result = await executeWithVolume(createFfmpegCommand(), {
           args, cwd: "/", env: {}, signal: new AbortController().signal,
-          fs: {
-            async readFile(path: string) { return volume.readFileSync(path); },
-            async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-            async stat(path: string) { return volume.statSync(path); }
-          },
-          stdin: (async function* () {})(), stdout: { async write(bytes: Uint8Array) { volume.writeFileSync("/out.png", bytes); } },
+
+          stdin: (async function* () {})(), stdout: { async write(bytes: Uint8Array) { stdout.push(bytes); } },
           stderr: { async write(bytes: Uint8Array) { stderr += Buffer.from(bytes).toString(); } }
-        } as never);
+        } as never, volume);
         assert.equal(result.exitCode, 0, stderr);
+        if (output === "pipe") volume.writeFileSync("/out.png", Buffer.concat(stdout));
       }
       const png = volume.readFileSync(output === "sequence" ? "/out1.png" : "/out.png") as Buffer;
       const idat: Buffer[] = [];
@@ -66,7 +66,7 @@ for (const pred of ["invalid", "-1", "6", "1.5", ""]) {
     const result = await createFfmpegCommand().execute({
       args: ["-pred", pred, "-f", "lavfi", "-i", "color=s=8x4", "-frames:v", "1", "/out.png"],
       cwd: "/", env: {}, signal: new AbortController().signal,
-      fs: { async writeFile() { assert.fail("must not write output"); } },
+      fs: { ...createMemoryFileSystem().fuse!, async write() { assert.fail("must not write output"); } },
       stdin: (async function* () {})(), stdout: { async write() { assert.fail("must not write output"); } },
       stderr: { async write(bytes: Uint8Array) { stderr += Buffer.from(bytes).toString(); } }
     } as never);

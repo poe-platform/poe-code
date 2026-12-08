@@ -10,7 +10,7 @@ import { hexdumpCommands } from "@poe-platform/safe-bash/commands/hexdump";
 
 const fs = createMemoryFileSystem();
 await fs.writeFile("/sample.txt", new TextEncoder().encode("hello\n"));
-const shell = new Shell({ fs }).use(hexdumpCommands());
+const shell = new Shell({ fs: fs.fuse! }).use(hexdumpCommands());
 const result = await shell.exec("hexdump -C /sample.txt");
 await shell.dispose();
 ```

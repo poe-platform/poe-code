@@ -1,4 +1,6 @@
-import {FsError,type FileReadHandle} from 'safe-bash-contracts';
+import {FsError} from 'safe-bash-contracts';
+import {openFuseFile} from '@poe-code/safe-fs/core';
+import type {SqliteReadHandle} from './file-io.js';
 import type {SqliteSources} from './sqlite-sources.js';
 import type {createPrivateSqliteStorage} from './sqlite-private.js';
 import {createSqliteWalSnapshot} from './sqlite-wal.js';
@@ -11,23 +13,23 @@ export async function copySqliteSnapshot(options:{sources:SqliteSources;storage:
  const path=sources.path,cleanups:(()=>Promise<void>)[]=[];
  const errors:unknown[]=[];let result!:{walMode:boolean};
  try{
-  const copy = async (source: FileReadHandle, target: string): Promise<void> => {
+  const copy = async (source: SqliteReadHandle, target: string): Promise<void> => {
       const stat = await source.stat({ signal });
-      if (!Number.isSafeInteger(stat.size) || stat.size < 0 || stat.size > maxFileBytes) throw new FsError('EFBIG', { path: target });
-      const file = await storage.fs.open!(target, { access: 'readwrite', creation: 'exclusive', signal });
+      if (stat.size < 0n || stat.size > BigInt(maxFileBytes)) throw new FsError('EFBIG', { path: target });
+      const file = { ...await openFuseFile(storage.fs, target, { access: 'readwrite', flag: 'wx', signal }), fs: storage.fs };
       try {
-        for (let position = 0; position < stat.size;) {
-          const bytes = await source.read(position, Math.min(16384, stat.size - position), { signal });
-          if (!bytes.length || bytes.length > Math.min(16384, stat.size - position)) throw new FsError('EIO', { path: target });
+        for (let position = 0n; position < stat.size;) {
+          const bytes = await source.read(position, Number(stat.size - position < 16384n ? stat.size - position : 16384n), { signal });
+          if (!bytes.length || bytes.length > Number(stat.size - position < 16384n ? stat.size - position : 16384n)) throw new FsError('EIO', { path: target });
           await writeSqliteFile(file, bytes, position, signal);
-          position += bytes.length;
+          position += BigInt(bytes.length);
         }
-      } finally { await file.close(); }
+      } finally { await file.release(); }
     };
     let snapshot = sources.database?.file;
     if (snapshot && sources.wal?.stat.size) {
-      const index = await storage.fs.open!(`${privatePath}-index`, { access: 'readwrite', creation: 'exclusive', signal });
-      cleanups.push(() => index.close());
+      const index = { ...await openFuseFile(storage.fs, `${privatePath}-index`, { access: 'readwrite', flag: 'wx', signal }), fs: storage.fs };
+      cleanups.push(() => index.release());
       snapshot = await createSqliteWalSnapshot(snapshot, sources.wal.file, index, { signal, maxIndexBytes });
       const overlay = snapshot;
       cleanups.push(() => overlay.close());
@@ -36,24 +38,24 @@ export async function copySqliteSnapshot(options:{sources:SqliteSources;storage:
     let walMode = false;
     if (snapshot) {
       await copy(snapshot, privatePath);
-      const file = await storage.fs.open!(privatePath, { access: 'readwrite', creation: 'never', signal });
+      const file = { ...await openFuseFile(storage.fs, privatePath, { access: 'readwrite', flag: 'r', signal }), fs: storage.fs };
       try {
         const header = new Uint8Array(20);
         let count = 0;
         while (count < header.length) {
-          const read = await file.read(header.subarray(count), count, { signal });
-          if (!read) break;
-          count += read;
+          const bytes = await storage.fs.read(file.ino, file.fh, BigInt(count), header.length - count, { signal });
+          if (!bytes.length) break;
+          header.set(bytes, count); count += bytes.length;
         }
         walMode = count === 20 && header[18] === 2 && header[19] === 2;
-        if (walMode) await writeSqliteFile(file, new Uint8Array([1, 1]), 18, signal);
-      } finally { await file.close(); }
+        if (walMode) await writeSqliteFile(file, new Uint8Array([1, 1]), 18n, signal);
+      } finally { await file.release(); }
     }
     if (sources.journal?.stat.size) {
       if (walMode) throw new FsError('EIO', { path, message: 'SQLite WAL database has a rollback journal' });
       await copy(sources.journal.file, `${privatePath}-journal`);
     }
-    sources.validate();
+    await sources.validate();
     result={walMode};
  }catch(error){errors.push(error);}
  for(const cleanup of cleanups.reverse())try{await cleanup();}catch(error){errors.push(error);}

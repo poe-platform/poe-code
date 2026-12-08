@@ -25,7 +25,7 @@ it(`${route} inventories native ${carrier} and DrawingML preview; ${owner} exter
   const input = new Uint8Array(memory.readFileSync("/input") as Buffer);
   let data;
   if (route === "sdk") data = await inspectDocumentObjects(input, {}, chartContext);
-  else {const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); const shell = new Shell({fs}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: chartContext.limits})})); const read = await shell.exec("docx objects list /input --json"); expect(read.exitCode, read.stderr).toBe(0); data = JSON.parse(read.stdout).data; expect(await fs.readFile("/input")).toEqual(input);}
+  else {const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); const shell = new Shell({fs: fs.fuse!}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: chartContext.limits})})); const read = await shell.exec("docx objects list /input --json"); expect(read.exitCode, read.stderr).toBe(0); data = JSON.parse(read.stdout).data; expect(await fs.readFile("/input")).toEqual(input);}
   const model = await Document(input, chartContext); await model.save({async write(bytes) {memory.appendFileSync("/output", bytes);}});
   expect(readPackage(new Uint8Array(memory.readFileSync("/output") as Buffer))).toEqual(parts);
   expect(data.items).toHaveLength(1); const item = data.items[0]!;

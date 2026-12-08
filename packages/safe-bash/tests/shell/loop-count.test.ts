@@ -76,9 +76,9 @@ for (const command of ["exit", "return"]) {
         const result = await shell.exec(command === "return"
           ? `f() { return '${argument}'; say BODY_AFTER; }; f; say "AFTER:$?"`
           : `exit '${argument}'; say "AFTER:$?"`);
-        assert.equal(result.stdout, "AFTER:2\n");
+        assert.equal(result.stdout, command === "return" ? "AFTER:2\n" : "");
         assert.equal(result.stderr, `${command}: ${argument}: numeric argument required\n`);
-        assert.equal(result.exitCode, 0);
+        assert.equal(result.exitCode, command === "return" ? 0 : 2);
       } finally { await shell.dispose(); }
     });
   }

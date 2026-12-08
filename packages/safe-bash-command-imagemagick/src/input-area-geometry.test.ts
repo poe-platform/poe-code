@@ -40,11 +40,11 @@ for (const [geometry, resize, width, height, pageWidth, pageHeight, x, y] of cas
         const args = resize ? ["/input.gif", "-resize", geometry, "/output.gif"]
             : [geometry ? `/input.gif[${geometry}]` : "/input.gif", "/output.gif"];
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem,
+            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem.fuse!,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write() {} }, stderr: { async write() {} }
         }) : mode === "sync" ? runMagickCliSync(args, files)
-            : await runMagickCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+            : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result.exitCode).toBe(0);
         const output = decodeImage(mode === "retained" || mode === "command" ? await filesystem.readFile("/output.gif") : files.get("/output.gif")!, { coalesce: false });
         expect(output).toMatchObject({ width, height, virtualCanvas: { width: pageWidth, height: pageHeight, x, y } });

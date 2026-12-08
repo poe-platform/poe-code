@@ -27,13 +27,13 @@ it.each(["sync", "map", "filesystem", "command"])("expands nested properties bef
       let result;
       if (route === "sync") result = runMagickCliSync(args, files);
       else if (route === "map") result = await runMagickCli(args, files);
-      else if (route === "filesystem") result = await runMagickCli(args, { filesystem: fs, cwd: "/" });
+      else if (route === "filesystem") result = await runMagickCli(args, { filesystem: fs.fuse!, cwd: "/" });
       else {
         const command = createMagickCommand();
         const argumentValues = createCommandArguments(args);
         let stdout = "", stderr = "";
         const execution = await command.execute({
-          command: command.name, args: argumentValues.args, argumentValues, fs, cwd: "/", env: {},
+          command: command.name, args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
           signal: new AbortController().signal, stdin: (async function* () {})(),
           stdout: { async write(bytes: Uint8Array) { stdout += new TextDecoder().decode(bytes); } },
           stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }

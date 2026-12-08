@@ -22,7 +22,7 @@ test("docx notes use VFS scripts, binary pipes and unchanged dry-run inputs", as
   fs.realpath = async path => String(volume.realpathSync(path));
   fs.readFile = async path => new Uint8Array(volume.readFileSync(path) as Uint8Array);
   fs.readStream = (path, options) => ({ async *[Symbol.asyncIterator]() { yield await fs.readFile(path, options); } });
-  const shell = new Shell({ fs, cwd: "/work" }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
   try {
     const result = await shell.exec("sh ./notes.sh");
     assert.equal(result.exitCode, 0, result.stderr);

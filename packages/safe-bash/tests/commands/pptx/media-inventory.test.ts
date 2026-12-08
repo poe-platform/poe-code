@@ -69,7 +69,7 @@ function fixture(embedded = false) {
     reads.push(path);
     yield new Uint8Array(volume.readFileSync(path) as Buffer);
   };
-  const shell = new Shell({ fs, cwd: "/work" }).use(
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(
     pptxCommands({
       engine: createPptxCommandEngine({ context, maxOutputBytes: 65536, maxArgumentBytes: 65536 })
     })
@@ -183,7 +183,7 @@ test("pptx media insertion and replacement share SDK behavior through explicit v
     options?.signal?.throwIfAborted();
     yield new Uint8Array(volume.readFileSync(path) as Buffer);
   };
-  const shell = new Shell({ fs, cwd: "/work" }).use(
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(
     pptxCommands({
       engine: createPptxCommandEngine({ context, maxOutputBytes: 65536, maxArgumentBytes: 65536 })
     })

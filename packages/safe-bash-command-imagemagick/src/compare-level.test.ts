@@ -41,13 +41,13 @@ for (const mode of ["sync", "memory", "retained", "compare", "magick"] as const)
                 const argumentValues = createCommandArguments([...(mode === "magick" ? ["compare"] : []), ...args]);
                 let stdout = "", stderr = "";
                 result = { ...await command.execute({ command: command.name, args: argumentValues.args, argumentValues,
-                    cwd: "/", env: {}, fs: filesystem, signal: new AbortController().signal,
+                    cwd: "/", env: {}, fs: filesystem.fuse!, signal: new AbortController().signal,
                     stdin: (async function* () { })(),
                     stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
                     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
                 }), stdout, stderr };
             } else result = mode === "sync" ? runCompareCliSync(args, files)
-                : await runCompareCli(args, mode === "memory" ? files : { filesystem, cwd: "/" });
+                : await runCompareCli(args, mode === "memory" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
             expect({ ...result, stderr: result.stderr.trim() }).toEqual({ exitCode: stderr === "0 (0)" ? 0 : 1, stdout: "", stderr });
             const read = async (name: string) => mode === "sync" || mode === "memory" ? files.get(name)! : filesystem.readFile(`/${name}`);
             const diff = decodeImage(await read("diff.pgm"));
@@ -68,11 +68,11 @@ for (const retained of [false, true]) {
         for (const [name, bytes] of files) await filesystem.writeFile(`/${name}`, bytes);
         for (const option of ["-level", "+level"]) {
             for (const geometry of ["bogus", "20%,80%junk"]) {
-                const result = await runCompareCli(["body.pgm", option, geometry, "body.pgm", "diff.pgm"], retained ? { filesystem, cwd: "/" } : files);
+                const result = await runCompareCli(["body.pgm", option, geometry, "body.pgm", "diff.pgm"], retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
                 expect(result.exitCode).toBe(2);
                 expect(result.stderr).toContain(`invalid argument for option '${option}'`);
             }
-            const result = await runCompareCli(["body.pgm", "body.pgm", "diff.pgm", option], retained ? { filesystem, cwd: "/" } : files);
+            const result = await runCompareCli(["body.pgm", "body.pgm", "diff.pgm", option], retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
             expect(result.exitCode).toBe(2);
             expect(result.stderr).toContain(`missing an argument for option '${option}'`);
         }

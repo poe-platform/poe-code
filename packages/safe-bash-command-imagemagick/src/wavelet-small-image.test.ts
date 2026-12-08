@@ -14,7 +14,7 @@ it.each([
     let stderr = "";
     const result = await createMagickCommand().execute({
         command: "magick", args: ["pic.ppm", "-wavelet-denoise", threshold, "-depth", "8", "rgb:out.rgb"],
-        cwd: "/", env: {}, fs, signal: new AbortController().signal,
+        cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal,
         stdin: (async function* () {})(), stdout: { async write() {} },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
     });

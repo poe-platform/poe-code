@@ -1,3 +1,4 @@
+import { mkdirFusePath, writeFuseFile, readFuseFile } from "safe-bash-contracts/filesystem";
 import { resolvePath } from "@poe-code/safe-fs/core";
 import { type CommandContext } from "safe-bash-contracts";
 import {
@@ -16,7 +17,7 @@ import type { GhHostAuthEntry, GhLimits } from "../types.js";
 async function persistHostsConfig(context: CommandContext, backend: GitHubBackend): Promise<void> {
   const dir = context.env.GH_CONFIG_DIR ? resolvePath(context.cwd, context.env.GH_CONFIG_DIR)
     : (context.env.HOME || "/home/user").replace(/\/+$/u, "") + "/.config/gh";
-  await context.fs.mkdir(dir, { recursive: true, signal: context.signal });
+  await mkdirFusePath(context.fs, dir, { recursive: true, signal: context.signal });
   const lines: string[] = [];
   for (const [host, entries] of Object.entries(backend.config.hosts)) {
     const active = entries.find((e) => e.active) ?? entries[0];
@@ -26,7 +27,7 @@ async function persistHostsConfig(context: CommandContext, backend: GitHubBacken
     lines.push(`    oauth_token: ${active.oauthToken}`);
     lines.push(`    git_protocol: ${active.gitProtocol}`);
   }
-  await context.fs.writeFile(`${dir}/hosts.yml`, encodeUtf8(lines.join("\n") + "\n"), {
+  await writeFuseFile(context.fs, `${dir}/hosts.yml`, encodeUtf8(lines.join("\n") + "\n"), {
     signal: context.signal,
   });
 }
@@ -286,12 +287,12 @@ export async function handleAuthCommand(
       const cfgPath = `${gitRoot === "/" ? "" : gitRoot}/.git/config`;
       let existing = "";
       try {
-        existing = decodeUtf8(await context.fs.readFile(cfgPath, { signal: context.signal }));
+        existing = decodeUtf8(await readFuseFile(context.fs, cfgPath, { signal: context.signal }));
       } catch {
         existing = "";
       }
       const section = `\n[credential "https://${host}"]\n\thelper = !gh auth git-credential\n`;
-      await context.fs.writeFile(cfgPath, encodeUtf8(existing + section), { signal: context.signal });
+      await writeFuseFile(context.fs, cfgPath, encodeUtf8(existing + section), { signal: context.signal });
     }
     await writeOut(`✓ Configured git credential helper for ${host}\n`);
     return 0;

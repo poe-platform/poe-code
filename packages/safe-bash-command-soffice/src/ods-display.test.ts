@@ -37,7 +37,7 @@ for (const route of ["bytes", "file"]) for (const sheet of ["", "1", "-1"]) {
     const args = ["--convert-to", sheet ? `csv:Text - txt - csv (StarCalc):44,34,76,1,,0,false,true,false,false,false,${sheet}` : "csv", "/plan.ods"];
     let stderr = "";
     const result = route === "bytes" ? await runSofficeCli(args, files) : await runSofficeFileCli(args, {
-      filesystem: fs, stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
+      filesystem:fs.fuse!, stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
     });
     assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : stderr);
     const output = sheet ? "/plan-Plan.csv" : "/plan.csv";

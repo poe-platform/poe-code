@@ -9,7 +9,7 @@ async function run(command: CommandDefinition, args: string[], input = "", fs = 
   let stdout = "", stderr = "";
   const result = await command.execute({
     command: command.name, args: values.args, argumentValues: values, cwd: "/", env: {},
-    fs, stdin: toByteSource(input),
+    fs: fs.fuse, stdin: toByteSource(input),
     stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
     signal: new AbortController().signal,
@@ -210,19 +210,20 @@ for (const denyRedirect of [false, true]) test(`stdin replay preserves redirect 
 
 test("changed replay storage reports curl failure without replacing it with cleanup errors", async () => {
  const fs = createMemoryFileSystem();
+ const createAnonymous = fs.fuse.createAnonymous!;
+ let retained: Awaited<ReturnType<typeof createAnonymous>> | undefined;
+ fs.fuse.createAnonymous = async (...args) => retained = await createAnonymous(...args);
  let calls = 0;
  const command = createCurlCommand({ authorize: () => true, transport: async request => {
   calls++;
   for await (const bytes of request.body!) void bytes;
-  const [directory] = await fs.readdir("/");
-  await fs.writeFile(`/${directory!.name}/upload`, new TextEncoder().encode("other"));
+  await fs.fuse.write!(retained!.ino, retained!.fh, 0n, new TextEncoder().encode("other"));
   return { status: 307, statusText: "", headers: [["Location", "https://example.test/next"]], body: toByteSource(""), async dispose() {} };
  } });
  const result = await run(command, ["-L", "-T", "-", "https://example.test/start"], "first", fs);
  assert.equal(result.exitCode, 65, result.stderr);
  assert.match(result.stderr, /Failed reading stdin replay storage/);
  assert.equal(calls, 2);
- // The backend refuses to remove modified content it no longer owns.
- const [directory] = await fs.readdir("/");
- assert.equal(new TextDecoder().decode(await fs.readFile(`/${directory!.name}/upload`)), "other");
+ assert.deepEqual(await fs.readdir("/"), []);
+ await assert.rejects(fs.fuse.getattr(retained!.ino, retained!.fh), { code: "EBADF" });
 });

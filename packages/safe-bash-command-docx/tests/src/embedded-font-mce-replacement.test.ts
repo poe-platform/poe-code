@@ -34,7 +34,7 @@ it(`${route} rejects embedded-font subset mutation in ${placement}/${carrier}/${
     await expect(replaceDocumentXmlPart(input, replacement, { part: "/resources/fonts.xml", dryRun, output: "-" }, { ...textContext, encoding: { order: "input", compression: "store" }, stdout: { async write(bytes) { memory.appendFileSync("/output", bytes); } } })).rejects.toMatchObject({ code: "unsupported-edit", message: expect.stringContaining("Embedded font") });
   } else {
     const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/replacement", replacement); await fs.writeFile("/output", enc("Existing destination"));
-    const shell = new Shell({ fs }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     try {
       const result = await shell.exec(`docx xml set /input --part /resources/fonts.xml --file /replacement --output /output --force --json${dryRun ? " --dry-run" : ""}`);
       expect(result.exitCode, result.stdout + result.stderr).toBe(1);

@@ -27,7 +27,7 @@ import { Shell, createMemoryFileSystem } from "@poe-platform/safe-bash";
 import { pdftotextCommands } from "@poe-platform/safe-bash/commands/pdftotext";
 
 const fs = createMemoryFileSystem();
-const shell = new Shell({ fs }).use(pdftotextCommands());
+const shell = new Shell({ fs: fs.fuse! }).use(pdftotextCommands());
 
 const result = await shell.exec("pdftotext -layout /report.pdf -");
 console.log(result.stdout);

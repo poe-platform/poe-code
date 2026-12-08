@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -18,17 +19,13 @@ for (const safe of [undefined, "1", "0"]) {
             channels: [Float64Array.from({ length: 8000 }, (_, i) => (base + i) / 32768)] }));
         }
         let stderr = "";
-        const result = await createFfmpegCommand().execute({
+        const result = await executeWithVolume(createFfmpegCommand(), {
           args: ["-y", ...format, ...(safe === undefined ? [] : ["-safe", safe]), "-i", "/list.ffconcat", "-c:a", "pcm_s16le", "/out.wav"],
           cwd: "/", env: {}, signal: new AbortController().signal,
-          fs: {
-            async readFile(path: string) { return volume.readFileSync(path); },
-            async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-            async stat(path: string) { return volume.statSync(path); }
-          },
+
           stdin: (async function* () {})(), stdout: { async write() {} },
           stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-        } as never);
+        } as never, volume);
         if (allowed) {
           assert.equal(result.exitCode, 0, stderr);
           const samples = parseWav(volume.readFileSync("/out.wav") as Buffer).tracks[0]!.decodedAudio!.channelData[0]!;
@@ -52,17 +49,13 @@ for (const safe of [undefined, "1"]) {
     const volume = Volume.fromJSON({ "/list.ffconcat": "file a.wav\noption protocol_whitelist file\n", "/out.wav": "keep" });
     volume.writeFileSync("/a.wav", encodeWav({ sampleRate: 8000, channels: [new Float64Array(80)] }));
     let stderr = "";
-    const result = await createFfmpegCommand().execute({
+    const result = await executeWithVolume(createFfmpegCommand(), {
       args: ["-y", "-f", "concat", ...(safe === undefined ? [] : ["-safe", safe]), "-i", "/list.ffconcat", "/out.wav"],
       cwd: "/", env: {}, signal: new AbortController().signal,
-      fs: {
-        async readFile(path: string) { return volume.readFileSync(path); },
-        async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-        async stat(path: string) { return volume.statSync(path); }
-      },
+
       stdin: (async function* () {})(), stdout: { async write() {} },
       stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-    } as never);
+    } as never, volume);
     assert.notEqual(result.exitCode, 0);
     assert.ok(stderr.includes("option not allowed if safe"), stderr);
     assert.equal(volume.readFileSync("/out.wav", "utf8"), "keep");
@@ -75,17 +68,13 @@ it("concat resets safe mode for each input", async () => {
   });
   volume.writeFileSync("/with space.wav", encodeWav({ sampleRate: 8000, channels: [new Float64Array(80)] }));
   let stderr = "";
-  const result = await createFfmpegCommand().execute({
+  const result = await executeWithVolume(createFfmpegCommand(), {
     args: ["-y", "-f", "concat", "-safe", "0", "-i", "/list.ffconcat", "-f", "concat", "-i", "/list.ffconcat", "/out.wav"],
     cwd: "/", env: {}, signal: new AbortController().signal,
-    fs: {
-      async readFile(path: string) { return volume.readFileSync(path); },
-      async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-      async stat(path: string) { return volume.statSync(path); }
-    },
+
     stdin: (async function* () {})(), stdout: { async write() {} },
     stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-  } as never);
+  } as never, volume);
   assert.notEqual(result.exitCode, 0);
   assert.ok(stderr.includes("Unsafe file name 'with space.wav'"), stderr);
   assert.equal(volume.readFileSync("/out.wav", "utf8"), "keep");

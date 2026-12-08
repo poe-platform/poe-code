@@ -15,7 +15,7 @@ async function tags(bytes: Uint8Array, route: "file" | "stdin" | "sync") {
   let output = "", error = "";
   const decoder = new TextDecoder();
   const result = await createFfprobeCommand().execute({
-    command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs,
+    command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs:fs.fuse!,
     signal: new AbortController().signal,
     stdin: { async *[Symbol.asyncIterator]() { yield bytes; } },
     stdout: { async write(chunk) { output += decoder.decode(chunk, { stream: true }); } },
@@ -57,7 +57,7 @@ for (const route of ["file", "stdin", "sync"] as const) {
 it("preserves colliding keys and replaces duplicate values without changing insertion order", async () => {
   const fs = new MemoryFileSystem();
   const index = new SourceAudioTags({ size: 0, async read() { throw new Error("unexpected source read"); } }, {
-    fs, cwd: "/", env: {}, signal: new AbortController().signal
+    fs:fs.fuse!, cwd: "/", env: {}, signal: new AbortController().signal
   });
   try {
     // These distinct names have the same FNV-1a hash.

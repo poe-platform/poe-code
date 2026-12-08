@@ -21,7 +21,7 @@ static char *icon[] = {
         if (mode === "command") {
             const argumentValues = createCommandArguments(argv);
             const result = await createMagickCommand().execute({
-                command: "magick", args: argumentValues.args, argumentValues, fs, cwd: "/", env: {},
+                command: "magick", args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
                 stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
@@ -30,7 +30,7 @@ static char *icon[] = {
         } else {
             const files = new Map([["icon.xpm", input]]);
             const result = mode === "sync" ? runMagickCliSync(argv, files)
-                : await runMagickCli(argv, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+                : await runMagickCli(argv, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
             exitCode = result.exitCode;
             stdout = new TextDecoder().decode(result.stdoutBytes);
             stderr = result.stderr;

@@ -19,7 +19,7 @@ for (const fixture of fixtures) test(`pinned tool model discovery: ${fixture.arg
   });
   let stdout = "", stderr = "";
   const result = await command.execute({
-    command: "llm", args: fixture.argv, fs: new MemoryFileSystem(), cwd: "/", env: {},
+    command: "llm", args: fixture.argv, fs: new MemoryFileSystem().fuse!, cwd: "/", env: {},
     signal: new AbortController().signal,
     stdin: { [Symbol.asyncIterator]() { throw new Error("discovery cannot read stdin"); } },
     stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },

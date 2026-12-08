@@ -27,9 +27,9 @@ async function fixture(count = 3, amend?: (document: PdfDocument) => void, backe
     dictSet(page.pageDict,"Resources",original.cos.allocateObject(resources));
   }
   const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/input", original.save());
-  const source = await PdfFileSource.open(fs, "/input", { chunkBytes: 64, cacheBytes: 128 });
-  const backing = new PagedStorage({fs,cwd:"/scratch",env:{},signal:new AbortController().signal});
-  const document = await PdfRetainedDocument.open(source, { fs, directory: "/scratch" }, { chunkBytes: 64, cacheBytes: 128, ...(backed ? {valueArrays:{dictionaryStorage:backing,storedDictionaryKeys:["Font","XObject","Properties"],storedDictionaryPaths:[["Resources","*"]]}} : {}) });
+  const source = await PdfFileSource.open(fs.fuse!, "/input", { chunkBytes: 64, cacheBytes: 128 });
+  const backing = new PagedStorage({fs:fs.fuse!,cwd:"/scratch",env:{},signal:new AbortController().signal});
+  const document = await PdfRetainedDocument.open(source, { fs: fs.fuse!, directory: "/scratch" }, { chunkBytes: 64, cacheBytes: 128, ...(backed ? {valueArrays:{dictionaryStorage:backing,storedDictionaryKeys:["Font","XObject","Properties"],storedDictionaryPaths:[["Resources","*"]]}} : {}) });
   return { document, fs, source, async close() { await document.close(); await backing.close(); expect(await fs.readdir("/scratch")).toEqual([]); await source.close(); } };
 }
 

@@ -1,3 +1,4 @@
+import {readFuseFile,writeFuseFile} from "@poe-code/safe-fs/runtime-core";
 import type { OcrLimits } from '@poe-platform/tesseract';
 import type { CommandDefinition } from 'safe-bash-contracts/command';
 import type { VirtualShellPlugin } from 'safe-bash-contracts/plugin';
@@ -38,9 +39,9 @@ export function createTesseractCommand(options: TesseractCommandsOptions = {}): 
         const maxModelBytes = options.limits?.maxModelBytes ?? 64 * 1024 * 1024;
         const image = request.input === 'stdin' || request.input === '-'
           ? await collectBytes(context.stdin, { signal, maxBytes: maxInputBytes })
-          : await context.fs.readFile(resolvePath(context.cwd, request.input), { signal, maxBytes: maxInputBytes });
+          : await readFuseFile(context.fs, resolvePath(context.cwd, request.input), { signal, maxBytes: maxInputBytes });
         const model = request.modelPath
-          ? await context.fs.readFile(resolvePath(context.cwd, request.modelPath), { signal, maxBytes: maxModelBytes })
+          ? await readFuseFile(context.fs, resolvePath(context.cwd, request.modelPath), { signal, maxBytes: maxModelBytes })
           : options.models?.[request.language];
         const result = await recognize(image, {
           language: request.language, psm: request.psm, dpi: request.dpi,
@@ -50,7 +51,7 @@ export function createTesseractCommand(options: TesseractCommandsOptions = {}): 
         const output = new TextEncoder().encode(request.format === 'txt' ? result.text : result[request.format]);
         signal.throwIfAborted();
         if (request.output) {
-          await writeFileOutput(context, output, bytes => context.fs.writeFile(resolvePath(context.cwd, request.output!), bytes, { signal }));
+          await writeFileOutput(context, output, bytes => writeFuseFile(context.fs, resolvePath(context.cwd, request.output!), bytes, { signal }));
         } else await writeBytes(context.stdout, output, signal);
         return { exitCode: 0 };
       } catch (error) {

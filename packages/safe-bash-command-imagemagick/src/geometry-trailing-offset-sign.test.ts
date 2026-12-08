@@ -25,7 +25,7 @@ it.each([
         ...(roll ? ["-depth", "8", "rgb:out"] : ["-format", "%wx%h %g %X %Y;", "info:out"])]);
     let stderr = "";
     const result = await createMagickCommand().execute({
-        command: "magick", args: args.args, cwd: "/", env: {}, fs,
+        command: "magick", args: args.args, cwd: "/", env: {}, fs:fs.fuse!,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { async write() {} },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },

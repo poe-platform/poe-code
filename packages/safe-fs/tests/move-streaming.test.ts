@@ -1,7 +1,8 @@
 import { createMemoryFileSystem } from "../src/fs/memory/index.js";
 import { createMountFileSystem } from "../src/fs/mount/index.js";
 import { expect, it } from "vitest";
-import type { CommandContext, FileStat, FileStaging } from "safe-bash-contracts";
+import type { CommandContext } from "safe-bash-contracts";
+import type { FileStat, FileStaging } from "@poe-code/safe-fs/runtime-core";
 import { stageMoveReplacement } from "../../safe-bash/src/commands/move-staging.js";
 
 for (const failure of ["none", "read", "write", "finish", "publish", "abort"]) it(`retained move staging preserves bounded I/O and cleanup: ${failure}`, async () => {

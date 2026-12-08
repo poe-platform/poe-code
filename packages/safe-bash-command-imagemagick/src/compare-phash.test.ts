@@ -19,7 +19,7 @@ for (const [name, a, b, metric] of [
             for (const [path, bytes] of files) await filesystem.writeFile(`/${path}`, bytes);
             const args = ["-metric", "PHASH", "a.png", "b.png", "null:"];
             const result = mode === "sync" ? runCompareCliSync(args, files)
-                : await runCompareCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+                : await runCompareCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
             expect(result.stderr).toBe(metric);
             expect(result.exitCode).toBe(metric === "0 (0)" ? 0 : 1);
         });
@@ -38,7 +38,7 @@ for (const retained of [false, true]) {
             const files = new Map([["a.png", images[0]!], ["b.png", images[1]!]]);
             const filesystem = new MemoryFileSystem();
             for (const [path, bytes] of files) await filesystem.writeFile(`/${path}`, bytes);
-            const result = await runCompareCli(["-metric", "PHASH", "a.png", "b.png", "null:"], retained ? { filesystem, cwd: "/" } : files);
+            const result = await runCompareCli(["-metric", "PHASH", "a.png", "b.png", "null:"], retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
             if (!retained) expect(runCompareCliSync(["-metric", "PHASH", "a.png", "b.png", "null:"], files)).toEqual(result);
             expect(result.stderr).toBe(metric);
             expect(result.exitCode).toBe(name === "identical" ? 0 : 1);

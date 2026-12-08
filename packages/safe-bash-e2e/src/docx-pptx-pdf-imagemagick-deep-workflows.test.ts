@@ -1,3 +1,4 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
@@ -49,7 +50,7 @@ describe("docx, pptx, SafeJS host modules, PDF (qpdf/pdftk/poppler/wkhtmltopdf),
 
         if (record.args[0] === "render") {
           const outPath = `${request.cwd}/${record.args[1]}`;
-          await request.filesystem.writeFile(
+          await writeFuseFile(request.filesystem,
             outPath,
             encoder.encode(`DOCX_BODY:${record.stdinText.trim()}`),
           );
@@ -379,7 +380,7 @@ cat /workspace/docs/report.docx
             };
           },
           {
-            fs: h.fs,
+            fs: h.fs.fuse!,
             signal: controller.signal,
             replayPolicy: "read-side-effect",
             declareHostOperation(op, policy) {
@@ -804,7 +805,7 @@ html-to-markdown /workspace/article.html
     const docxEngine: DocxCommandEngine = {
       async execute(req) {
         const out = `${req.cwd}/${decoder.decode(req.args[0]!)}`;
-        await req.filesystem.writeFile(
+        await writeFuseFile(req.filesystem,
           out,
           encoder.encode("DOCX_GENERATED_SPEC_V1\n"),
         );

@@ -7,7 +7,7 @@ import { textProgramCommands } from "../../../src/commands/text-programs/index.j
 test("sed and awk execute without a global Buffer", async () => {
   const fs = new MemoryFileSystem();
   await fs.writeFile("/input", new TextEncoder().encode("héllo world\n"));
-  const shell = new Shell({ fs }).use(textProgramCommands());
+  const shell = new Shell({ fs: fs.fuse! }).use(textProgramCommands());
   const descriptor = Object.getOwnPropertyDescriptor(globalThis, "Buffer")!;
   try {
     Reflect.deleteProperty(globalThis, "Buffer");
@@ -38,7 +38,7 @@ for (const suffix of ["", ".bak"]) {
       await lower.writeFile("/a.txt", new TextEncoder().encode("hello\n"), { mode: 0o640 });
       if (existingBackup) await lower.writeFile("/a.txt.bak", new TextEncoder().encode("old backup\n"), { mode: 0o600 });
       const fs = new OverlayFileSystem({ lower, upper: new MemoryFileSystem() });
-      const shell = new Shell({ fs }).use(textProgramCommands());
+      const shell = new Shell({ fs: fs.fuse! }).use(textProgramCommands());
       try {
         const result = await shell.exec(`sed -i${suffix} 's/hello/HELLO/' /a.txt`);
         assert.equal(result.exitCode, 0, result.stderr);

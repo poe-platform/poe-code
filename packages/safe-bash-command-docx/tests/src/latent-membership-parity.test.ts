@@ -36,7 +36,7 @@ it(`queries latent membership without mutation; ${route}; key=${JSON.stringify(k
     expect(readPackage(new Uint8Array(memory.readFileSync("/saved") as Buffer))).toEqual(readPackage(admitted));
   } else {
     const fs = new MemoryFileSystem(); await fs.writeFile("/input", admitted); await fs.writeFile("/out", new TextEncoder().encode("Original destination"));
-    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     try {
       const result = await shell.exec(`docx batch /input --ops-json '${JSON.stringify({ version: 1, operations })}' --dry-run --json`);
       expect(result.exitCode, result.stdout + result.stderr).toBe(0);

@@ -1,0 +1,84 @@
+import assert from "node:assert/strict";
+import { it as test } from "vitest";
+import { MemoryFileSystem } from "../src/fs/memory/index.js";
+import { openFuseFile, readFuseFile, readFuseDirectory, resolveFusePath, writeFuseFile } from "../src/fs/fuse-runtime.js";
+import { FsError } from "../src/contracts/errors.js";
+
+test("open failure preserves its public error while draining failed handle and lookup cleanup", async () => {
+  const memory = new MemoryFileSystem();
+  await memory.writeFile("/file", Uint8Array.of(1));
+  const core = memory.fuse!;
+  const primary = new FsError("EACCES", { syscall: "getattr" });
+  let released = 0, forgotten = 0;
+  const fs = { ...core,
+    async getattr(...args: Parameters<typeof core.getattr>) {
+      if (args[1] !== undefined) throw primary;
+      return core.getattr(...args);
+    },
+    async release(...args: Parameters<typeof core.release>) {
+      await core.release(...args); released++; throw false;
+    },
+    async forget(...args: Parameters<typeof core.forget>) {
+      await core.forget(...args); forgotten++; throw null;
+    },
+  };
+  try {
+    await assert.rejects(openFuseFile(fs, "/file", { flag: "r" }), error => error === primary);
+    assert.equal(released, 1);
+    assert.equal(forgotten, 1);
+  } finally { await core.destroy(); }
+});
+
+for (const failure of ["second-inode-read", "metadata"] as const) test(`created file cleanup captures the acquisition receipt: ${failure}`, async () => {
+  const memory = new MemoryFileSystem();
+  const core = memory.fuse!;
+  let released = 0;
+  let forgotten = 0;
+  let inodeReads = 0;
+  const reason = new Error("receipt metadata failed");
+  const fs = { ...core,
+    create: async (...args: Parameters<NonNullable<typeof core.create>>) => {
+      const entry = await core.create!(...args);
+      return { ...entry,
+        get ino() { if (++inodeReads > 1) throw reason; return entry.ino; },
+        get attr() { if (failure === "metadata") throw reason; return entry.attr; },
+      };
+    },
+    release: async (...args: Parameters<typeof core.release>) => { released++; await core.release(...args); },
+    forget: async (...args: Parameters<typeof core.forget>) => { forgotten++; await core.forget(...args); },
+  };
+  try {
+    if (failure === "metadata") await assert.rejects(openFuseFile(fs, "/new", { flag: "wx" }), error => error === reason);
+    else await (await openFuseFile(fs, "/new", { flag: "wx" })).release();
+    assert.equal(inodeReads, 1);
+    assert.equal(released, 1);
+    assert.equal(forgotten, 1);
+  } finally { await core.destroy(); }
+});
+
+for (const method of ["getattr", "lookup", "readlink", "access", "open", "fileInfo", "read", "create", "setattr", "append", "write", "flush", "opendir", "readdir"] as const) {
+  for (const reason of [false, 0, "", null]) test(`${method} getter cancellation refuses method admission: ${JSON.stringify(reason)}`, async () => {
+    const memory = new MemoryFileSystem();
+    await memory.writeFile("/input", Uint8Array.of(65));
+    await memory.symlink("input", "/link");
+    const controller = new AbortController();
+    let invoked = 0;
+    const fs = new Proxy(memory.fuse!, { get(target, key) {
+      if (key === method) {
+        controller.abort(reason);
+        return async () => { invoked++; assert.fail("cancelled getter method was invoked"); };
+      }
+      const value = Reflect.get(target, key);
+      return typeof value === "function" ? value.bind(target) : value;
+    } });
+    const signal = controller.signal;
+    const operation = method === "access" ? resolveFusePath(fs, "/.", { signal })
+      : method === "opendir" || method === "readdir" ? readFuseDirectory(fs, "/", { signal })
+      : method === "create" ? writeFuseFile(fs, "/new", Uint8Array.of(66), { signal, flag: "wx" })
+      : method === "setattr" || method === "write" || method === "flush" ? writeFuseFile(fs, "/input", Uint8Array.of(66), { signal })
+      : method === "append" ? writeFuseFile(fs, "/input", Uint8Array.of(66), { signal, flag: "a" })
+      : readFuseFile(fs, "/link", { signal, maxBytes: 16 });
+    await assert.rejects(operation, error => Object.is(error, reason));
+    assert.equal(invoked, 0);
+  });
+}

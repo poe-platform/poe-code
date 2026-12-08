@@ -27,7 +27,7 @@ for (const backend of ["memory", "real"] as const) {
   test(`${backend}: actual shell header/outer join/cut/paste pipeline`, async () => {
     const directory = backend === "real" ? await mkdtemp(join(tmpdir(), "safe-table-real-")) : undefined;
     const fs = directory ? await createRealFileSystem({ root: directory }) : createMemoryFileSystem();
-    const shell = new Shell({ fs, env: { LC_ALL: "C" } }).use(standardCommands()).use(tableTextCommands());
+    const shell = new Shell({ fs: fs.fuse!, env: { LC_ALL: "C" } }).use(standardCommands()).use(tableTextCommands());
     try {
       const result = await shell.exec("printf 'id name\n1 alice\n2 bob\n' > people; printf 'id color\n1 red\n2 blue\n3 green\n' > colors; join --header -a2 -e '-' -o auto people colors | cut -d ' ' -f2,3 | paste -sd, -");
       assert.equal(result.exitCode, 0, result.stderr);
@@ -47,7 +47,7 @@ test("readonly wrapper permits pure table composition without mutations", async 
   const base = createMemoryFileSystem();
   await base.writeFile("/left", Buffer.from("a one\n")); await base.writeFile("/right", Buffer.from("a two\n"));
   const fs = createReadOnlyFileSystem(base);
-  const shell = new Shell({ fs }).use(tableTextCommands());
+  const shell = new Shell({ fs: fs.fuse! }).use(tableTextCommands());
   try {
     const result = await shell.exec("join /left /right");
     assert.equal(result.exitCode, 0, result.stderr); assert.equal(result.stdout, "a one two\n");
@@ -68,7 +68,7 @@ for (const captured of [false, true]) {
       const fs = createMemoryFileSystem();
       await fs.writeFile("/left", Buffer.from(left));
       await fs.writeFile("/right", Buffer.from(right));
-      const shell = new Shell({ fs, env: { LC_ALL: "C" } }).use(standardCommands()).use(tableTextCommands());
+      const shell = new Shell({ fs: fs.fuse!, env: { LC_ALL: "C" } }).use(standardCommands()).use(tableTextCommands());
       try {
         const command = `join ${option} /left /right`;
         const result = await shell.exec(captured ? `value=$(${command}); status=$?; printf '%s' "$value"; exit "$status"` : command);
@@ -83,7 +83,7 @@ for (const captured of [false, true]) {
 test("actual bounded downstream pipeline closes a large paste input", async () => {
   const fs = createMemoryFileSystem();
   await fs.writeFile("/large", Buffer.from("line\n".repeat(100_000)));
-  const shell = new Shell({ fs }).use(standardCommands()).use(tableTextCommands());
+  const shell = new Shell({ fs: fs.fuse! }).use(standardCommands()).use(tableTextCommands());
   try {
     const result = await shell.exec("paste /large | head -c 5", { signal: AbortSignal.timeout(2000) });
     assert.equal(result.exitCode, 0, result.stderr); assert.equal(result.stdout, "line\n");

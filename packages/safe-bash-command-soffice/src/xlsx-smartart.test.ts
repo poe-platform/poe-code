@@ -27,9 +27,9 @@ for (const route of ["command", "file", "async", "sync"]) for (const variant of 
       const args = ["--headless", "--convert-to", format, "--outdir", "/out", "/input.xlsx"];
       let stderr = "", stdout = "";
       const streams = { stdout: { async write(bytes: Uint8Array) { stdout += decoder.decode(bytes); } }, stderr: { async write(bytes: Uint8Array) { stderr += decoder.decode(bytes); } } };
-      const result = route === "command" ? await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs,
+      const result = route === "command" ? await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs:fs.fuse!,
         ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""), ...streams })
-        : route === "file" ? await runSofficeFileCli(args, { filesystem: fs, ...streams })
+        : route === "file" ? await runSofficeFileCli(args, { filesystem:fs.fuse!, ...streams })
         : await (route === "sync" ? runSofficeCliSync : runSofficeCli)(args, files);
       const error = "stderr" in result ? result.stderr : stderr, memory = route === "async" || route === "sync";
       const succeeds = extension === "csv" || variant === "cell-only"

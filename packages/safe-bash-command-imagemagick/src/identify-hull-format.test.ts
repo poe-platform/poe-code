@@ -19,7 +19,7 @@ it.each(["identify", "info", "recolored"])("matches native sequential corner rou
   const argumentValues = createCommandArguments(args);
   let stdout = "", stderr = "";
   const status = await createMagickCommand().execute({
-    command: "magick", args: argumentValues.args, argumentValues, fs, cwd: "/", env: {},
+    command: "magick", args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
     signal: new AbortController().signal, stdin: (async function* () {})(),
     stdout: { async write(chunk) { stdout += new TextDecoder().decode(chunk); } },
     stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }
@@ -35,7 +35,7 @@ it.each(["identify", "info", "recolored"])("matches native sequential corner rou
     const files = new Map([["/in.ppm", bytes]]);
     expect(runIdentifyCliSync(args.slice(1), files)).toEqual(expected);
     expect(await runIdentifyCli(args.slice(1), files)).toEqual(expected);
-    expect(await runIdentifyCli(args.slice(1), { filesystem: fs, cwd: "/" })).toEqual(expected);
+    expect(await runIdentifyCli(args.slice(1), { filesystem: fs.fuse!, cwd: "/" })).toEqual(expected);
   }
 });
 
@@ -50,13 +50,13 @@ for (const route of ["sync", "buffered", "retained", "identify", "magick"]) {
     const args = ["-format", "%[convex-hull]|%[minimum-bounding-box]", path];
     let result;
     if (route === "sync") result = runIdentifyCliSync(args, files);
-    else if (route === "buffered" || route === "retained") result = await runIdentifyCli(args, route === "buffered" ? files : { filesystem: fs, cwd: "/" });
+    else if (route === "buffered" || route === "retained") result = await runIdentifyCli(args, route === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
     else {
       const command = route === "magick" ? createMagickCommand() : createIdentifyCommand();
       const argumentValues = createCommandArguments([...(route === "magick" ? ["identify"] : []), ...args]);
       let stdout = "", stderr = "";
       const status = await command.execute({
-        command: command.name, args: argumentValues.args, argumentValues, fs, cwd: "/", env: {},
+        command: command.name, args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write(chunk) { stdout += new TextDecoder().decode(chunk); } },
         stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }
@@ -81,5 +81,5 @@ it("formats a rotated 16-bit hull with ping, case-insensitive names, and repeate
   await filesystem.writeFile("/diamond.pgm", bytes);
   expect(runIdentifyCliSync(args, files)).toEqual(expected);
   expect(await runIdentifyCli(args, files)).toEqual(expected);
-  expect(await runIdentifyCli(args, { filesystem, cwd: "/" })).toEqual(expected);
+  expect(await runIdentifyCli(args, { filesystem:filesystem.fuse!, cwd: "/" })).toEqual(expected);
 });

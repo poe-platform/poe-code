@@ -5,7 +5,7 @@ import { Shell, agentCommands, createMemoryFileSystem } from "../../../src/index
 test("rg accepts none and timestamp sorting in shell pipelines", async () => {
   const fs = createMemoryFileSystem();
   await fs.mkdir("/work");
-  const shell = new Shell({ fs, cwd: "/work" }).use(agentCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
   try {
     const result = await shell.exec("printf 'x\\n' > a; printf 'x\\n' > b; rg --sort none -c x | sort; echo \"rc=${PIPESTATUS[0]}\"; touch -d '2020-01-01' b; rg --sort modified -l x; echo \"rc=$?\"; rg --sort=accessed -c x | sort; rg --sort created -c x | sort");
     assert.equal(result.stdout, "a:1\nb:1\nrc=0\nb\na\nrc=0\na:1\nb:1\na:1\nb:1\n");
@@ -26,7 +26,7 @@ test("rg sorts directory entries recursively and preserves filters and later def
   for (const [path, time] of [["a", 3000], ["a+", 2000], ["a/a", 4000], ["a/b", 1000]] as const) {
     await fs.utimes(`/work/${path}`, time, time);
   }
-  const shell = new Shell({ fs, cwd: "/work" }).use(agentCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
   try {
     for (const [flags, expected] of [
       ["--sort=path", "a/a\na/b\na+\n"],

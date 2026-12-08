@@ -1,3 +1,4 @@
+import {readFuseDirectory} from '@poe-code/safe-fs/runtime-core';
 import { PagedStorage } from "@poe-code/safe-fs/storage";
 import { describe, expect, it, vi } from "vitest";
 import { createMemoryFileSystem } from "@poe-code/safe-fs";
@@ -32,9 +33,9 @@ async function fixture() {
   });
   dictSet(page.pageDict, "Resources", cosDict({ ColorSpace: backed ? original.cos.allocateObject(colors) : colors }));
   const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/input", original.save());
-  const source = await PdfFileSource.open(fs, "/input", { chunkBytes: 32, cacheBytes: 64 });
-  const storage = { fs, directory: "/scratch" };
-  const backing = new PagedStorage({fs,cwd:"/scratch",env:{},signal:new AbortController().signal});
+  const source = await PdfFileSource.open(fs.fuse!, "/input", { chunkBytes: 32, cacheBytes: 64 });
+  const storage = { fs: fs.fuse!, directory: "/scratch" };
+  const backing = new PagedStorage({fs:fs.fuse!,cwd:"/scratch",env:{},signal:new AbortController().signal});
   const doc = await PdfRetainedDocument.open(source, storage, { chunkBytes: 32, cacheBytes: 64, ...(backed ? {valueArrays:{dictionaryStorage:backing,storedDictionaryPaths:[["Resources","*"]]}} : {}) });
   const retained = (await doc.pages().next()).value!;
   return { doc, resources: (await retained.attributes()).resources, storage, palette, unused, sampled,
@@ -73,41 +74,41 @@ it("retains calibrated and tint state usable after closing the document", async 
   expect([...drainWork(decodeSamplesToRgbaSteps(new Uint8Array([255]), 1, 1, 8, tint))]).toEqual([255, 128, 0, 255]);
 });
 it("bounds aliases and codec-state admission and cleans staging on failure", async () => {
-  const f = await fixture(); const before = await f.storage.fs.readdir("/scratch");
+  const f = await fixture(); const before = await readFuseDirectory(f.storage.fs,"/scratch");
   await expect(resolveRetainedImageColor(f.doc, cosName("Cycle"), f.resources, f.storage, { maxDepth: 3 })).rejects.toThrow("Cyclic");
   await expect(resolveRetainedImageColor(f.doc, cosName("Palette"), f.resources, f.storage, { maxWorkingBytes: 1 })).rejects.toThrow("limit");
-  expect(await f.storage.fs.readdir("/scratch")).toEqual(before); await f.close();
+  expect(await readFuseDirectory(f.storage.fs,"/scratch")).toEqual(before); await f.close();
 });
 it("honors cancellation even when the default color requires no lookups", async () => {
   const f = await fixture(); const abort = new AbortController(); abort.abort(new Error("cancel color"));
   await expect(resolveRetainedImageColor(f.doc, undefined, f.resources, f.storage, { signal: abort.signal })).rejects.toThrow("cancel color"); await f.close();
 });
 it("admits node and staging limits and cleans cancelled palette producers", async () => {
-  const f = await fixture(); const before = await f.storage.fs.readdir("/scratch");
+  const f = await fixture(); const before = await readFuseDirectory(f.storage.fs,"/scratch");
   const lookup = vi.spyOn(f.doc, "lookup");
   await expect(resolveRetainedImageColor(f.doc, cosName("Palette"), f.resources, f.storage, { maxNodes: 0 })).rejects.toThrow("limit");
   expect(lookup).not.toHaveBeenCalled();
   await expect(resolveRetainedImageColor(f.doc, cosName("Palette"), f.resources, f.storage, { maxStagingBytes: 1 })).rejects.toThrow("limit");
-  expect(await f.storage.fs.readdir("/scratch")).toEqual(before);
+  expect(await readFuseDirectory(f.storage.fs,"/scratch")).toEqual(before);
   const abort = new AbortController(); let returned = false;
   vi.spyOn(f.doc.objects, "decodeStream").mockImplementation(async function* () {
     try { yield new Uint8Array([255]); abort.abort(new Error("cancel palette")); yield new Uint8Array([0, 0]); } finally { returned = true; }
   });
   await expect(resolveRetainedImageColor(f.doc, cosName("Palette"), f.resources, f.storage, { signal: abort.signal })).rejects.toThrow("cancel palette");
-  expect(returned).toBe(true); expect(await f.storage.fs.readdir("/scratch")).toEqual(before); await f.close();
+  expect(returned).toBe(true); expect(await readFuseDirectory(f.storage.fs,"/scratch")).toEqual(before); await f.close();
 });
 it("owns decoded sampled tint functions and converts calibrated palettes", async () => {
-  const f = await fixture(); const before = await f.storage.fs.readdir("/scratch");
+  const f = await fixture(); const before = await readFuseDirectory(f.storage.fs,"/scratch");
   const sampled = await resolveRetainedImageColor(f.doc, cosName("Sampled"), f.resources, f.storage);
   const indexed = await resolveRetainedImageColor(f.doc, cosName("CalibratedPalette"), f.resources, f.storage);
-  expect(await f.storage.fs.readdir("/scratch")).toEqual(before); await f.close();
+  expect(await readFuseDirectory(f.storage.fs,"/scratch")).toEqual(before); await f.close();
   expect(sampled.tintFunctionNode?.kind).toBe("stream");
   if (sampled.tintFunctionNode?.kind === "stream") expect(dictGet(sampled.tintFunctionNode.dict, "Filter")).toBeUndefined();
   expect([...drainWork(decodeSamplesToRgbaSteps(new Uint8Array([0, 255]), 2, 1, 8, sampled))]).toEqual([255, 0, 0, 255, 0, 255, 0, 255]);
   expect(indexed).toMatchObject({ baseComponents: 3, palette: new Uint8Array([0, 0, 0, 255, 255, 255]) });
 });
 it("retains only addressable palette entries while validating the remaining stream", async () => {
-  const f = await fixture(); const before = await f.storage.fs.readdir("/scratch"); let chunks = 0;
+  const f = await fixture(); const before = await readFuseDirectory(f.storage.fs,"/scratch"); let chunks = 0;
   const decode = vi.spyOn(f.doc.objects, "decodeStream").mockImplementation(async function* () {
     const reused = new Uint8Array(1024).fill(17);
     for (let i = 0; i < 1024; i++) { chunks++; yield reused; }
@@ -116,7 +117,7 @@ it("retains only addressable palette entries while validating the remaining stre
   expect(color.palette).toEqual(new Uint8Array(6).fill(17)); expect(chunks).toBe(1024);
   decode.mockImplementation(async function* () { yield new Uint8Array(1024); throw new Error("malformed tail"); });
   await expect(resolveRetainedImageColor(f.doc, cosName("Palette"), f.resources, f.storage, { maxWorkingBytes: 4096, maxStagingBytes: 768 })).rejects.toThrow("malformed tail");
-  expect(await f.storage.fs.readdir("/scratch")).toEqual(before); await f.close();
+  expect(await readFuseDirectory(f.storage.fs,"/scratch")).toEqual(before); await f.close();
 });
 
 it("reads only the selected vector palette entry into admitted memory", async () => {
@@ -229,14 +230,10 @@ it.each(["tint","shading"])("samples large %s tables without admitting their ful
 });
 
 it.each(["error", "abort"])("cleans spilled sampled tables after a late %s", async mode => {
-  const f = await fixture(), before = await f.storage.fs.readdir("/scratch");
+  const f = await fixture(), before = await readFuseDirectory(f.storage.fs,"/scratch");
   const failure = new Error("sample producer stopped"), controller = new AbortController();
   let returned = false;
-  const open = f.storage.fs.open!.bind(f.storage.fs), closed = vi.fn();
-  const opened = vi.spyOn(f.storage.fs, "open").mockImplementation(async (...args) => {
-    const handle = await open(...args), close = handle.close.bind(handle);
-    handle.close = async () => { closed(); await close(); }; return handle;
-  });
+  const opened = vi.spyOn(f.storage.fs, "createAnonymous"), closed = vi.spyOn(f.storage.fs, "release");
   vi.spyOn(f.doc.objects, "decodeStream").mockImplementation(async function* () {
     try {
       for (let i = 0; i < 20; i++) yield new Uint8Array(4096);
@@ -247,7 +244,7 @@ it.each(["error", "abort"])("cleans spilled sampled tables after a late %s", asy
   try {
     await expect(resolveRetainedMaskParameters(f.doc, cosDict({ TR: f.sampled }), cosStream(cosDict(), new Uint8Array()), f.resources, f.storage, { signal: controller.signal })).rejects.toBe(failure);
     expect(opened).toHaveBeenCalledOnce(); expect(closed).toHaveBeenCalledOnce(); expect(returned).toBe(true);
-    expect(await f.storage.fs.readdir("/scratch")).toEqual(before);
+    expect(await readFuseDirectory(f.storage.fs,"/scratch")).toEqual(before);
   } finally { await f.close(); }
 });
 

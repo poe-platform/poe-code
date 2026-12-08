@@ -19,12 +19,12 @@ for (const mode of ["sync", "buffered", "retained", "command"] as const) {
             ...(write ? ["-write", "/out.tga", "-format", "%C|%[compression]", "info:"] : ["/out.tga"])];
           let stdout = "", stderr = "";
           const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { async write(chunk) { stdout += new TextDecoder().decode(chunk); } },
             stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }
           }) : mode === "sync" ? runConvertCliSync(args, files)
-            : await runConvertCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+            : await runConvertCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
           expect(result.exitCode).toBe(0);
           const expected = compression ?? (rle ? "RLE" : "None");
           expect(mode === "command" ? stdout : "stdout" in result ? result.stdout : undefined).toBe(write ? `${expected}|${expected}` : "");

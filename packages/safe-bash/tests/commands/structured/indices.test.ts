@@ -34,7 +34,7 @@ for (const [stdin, filter] of cases) test(`indices native parity: ${stdin.trim()
   const native = spawnSync("jq", ["-c", filter], { input: stdin, encoding: "utf8" });
   assert.ifError(native.error);
   assert.equal(native.signal, null);
-  const shell = new Shell({ fs: createMemoryFileSystem() }).use(agentCommands());
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(agentCommands());
   try {
     const actual = await shell.exec(`jq -c '${filter}'`, { stdin });
     assert.deepEqual({ exitCode: actual.exitCode, stdout: actual.stdout, stderr: actual.stderr },

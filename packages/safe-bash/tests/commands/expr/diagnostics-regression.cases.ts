@@ -23,7 +23,7 @@ for (const [id, args, stdout, exitCode] of validControls) test(`diagnostic gramm
 });
 
 test("empty invocation guidance uses the registered virtual name and help remains virtual", async () => {
-  const shell = new Shell({ fs: createMemoryFileSystem(), env: { LC_ALL: "C" } }).use(exprCommands());
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, env: { LC_ALL: "C" } }).use(exprCommands());
   try {
     const result = await shell.exec("expr");
     assert.equal(result.exitCode, 2);

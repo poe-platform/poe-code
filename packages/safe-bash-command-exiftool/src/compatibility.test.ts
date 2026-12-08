@@ -36,7 +36,7 @@ for (const cell of controls) {
       const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
       const cleanups: (() => void | Promise<void>)[] = [];
       const result = await createExiftoolCommand().execute({
-        command: "exiftool", args: argv.args, argumentValues: argv, fs, cwd: "/", env: {}, signal,
+        command: "exiftool", args: argv.args, argumentValues: argv, fs: fs.fuse!, cwd: "/", env: {}, signal,
         stdin: (async function* () {})(),
         stdout: { async write(bytes) { stdout.push(new Uint8Array(bytes)); } },
         stderr: { async write(bytes) { stderr.push(new Uint8Array(bytes)); } },

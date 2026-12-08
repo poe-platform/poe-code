@@ -21,7 +21,7 @@ for (const date1904 of [false, true]) for (const format of ["csv", "html"]) {
     if (route === "file") {
       const fs = new MemoryFileSystem();
       await fs.writeFile("/date.xlsx", bytes);
-      const result = await runSofficeFileCli(args, { filesystem: fs, stdout: { async write() {} }, stderr: { async write() {} } });
+      const result = await runSofficeFileCli(args, { filesystem:fs.fuse!, stdout: { async write() {} }, stderr: { async write() {} } });
       assert.equal(result.exitCode, 0);
       output = await fs.readFile(`/out/date.${format}`);
     } else {
@@ -67,7 +67,7 @@ for (const route of ["sync", "async", "file"]) for (const date1904 of [false, tr
       if (route === "file") {
         const filesystem = new MemoryFileSystem();
         await filesystem.writeFile("/dates.xlsx", bytes);
-        const result = await runSofficeFileCli(args, { filesystem, stdout: { async write() {} }, stderr: { async write() {} } });
+        const result = await runSofficeFileCli(args, { filesystem:filesystem.fuse!, stdout: { async write() {} }, stderr: { async write() {} } });
         assert.equal(result.exitCode, 0);
         output = await filesystem.readFile(`/dates.${extension}`);
       } else {

@@ -1,3 +1,5 @@
+import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -14,20 +16,14 @@ for (const type of ["mpegts", "fmp4"]) {
       const volume = Volume.fromJSON({ "/in.mp4": Buffer.from(input) });
       const run = async (extra: string[]) => {
         let stderr = "";
-        const result = await createFfmpegCommand().execute({
+        const result = await executeWithVolume(createFfmpegCommand(), {
           args: ["-y", "-i", "/in.mp4", "-c", "copy", "-hls_time", "1", "-hls_list_size", windowed ? "1" : "0",
             "-hls_segment_type", type, ...extra, "/out.m3u8"],
           cwd: "/", env: {}, signal: new AbortController().signal,
-          fs: {
-            async readFile(path: string) { return volume.readFileSync(path); },
-            async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-            async stat(path: string) { return volume.statSync(path); },
-            async mkdir(path: string) { volume.mkdirSync(path, { recursive: true }); },
-            async rm(path: string) { volume.unlinkSync(path); }
-          },
+
           stdin: (async function* () {})(), stdout: { async write() {} },
           stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-        } as never);
+        } as never, volume);
         assert.equal(result.exitCode, 0, stderr);
         return String(volume.readFileSync("/out.m3u8")).trim().split("\n");
       };
@@ -62,7 +58,7 @@ for (const value of [undefined, "", "-1", "1.5", "NaN", "2147483648"]) {
     const result = await createFfmpegCommand().execute({
       args: ["-hls_segment_size", ...(value === undefined ? [] : [value])],
       cwd: "/", env: {}, signal: new AbortController().signal,
-      fs: {}, stdin: (async function* () {})(), stdout: { async write() {} },
+      fs: createMemoryFileSystem().fuse!, stdin: (async function* () {})(), stdout: { async write() {} },
       stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
     } as never);
     assert.equal(result.exitCode, 1);

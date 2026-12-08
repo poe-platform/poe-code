@@ -1,3 +1,4 @@
+import { readFuseDirectory } from "safe-bash-contracts/filesystem";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { PagedStorage } from "@poe-code/safe-fs/storage";
@@ -80,17 +81,12 @@ for (const outcome of ["failure", "abort"] as const) test(`IDNA storage ${outcom
   const context = (await convert("", {}, { signal: controller.signal })).context;
   const storage = new PagedStorage(context, 1), text = new TextStore(storage);
   const input = await text.repeat(await text.from("é".repeat(64)), 256);
-  const open = context.fs.open!.bind(context.fs);
+  const release = context.fs.release.bind(context.fs);
   let closed = 0;
-  context.fs.open = async (path, options) => {
-    const fd = await open(path, options);
-    return { ...fd, capabilities: fd.capabilities, stat: fd.stat.bind(fd), read: fd.read.bind(fd), truncate: fd.truncate.bind(fd), sync: fd.sync.bind(fd),
-      async write() { if (outcome === "abort") controller.abort(reason); throw reason; },
-      async close(options) { closed++; return fd.close(options); }
-    };
-  };
+  context.fs.write = async () => { if (outcome === "abort") controller.abort(reason); throw reason; };
+  context.fs.release = async (...args) => { closed++; return release(...args); };
   try { await assert.rejects(storedIdnaLabel(text, input, true, new Budget(context, settings({}))), error => error === reason); }
   finally { await storage.close(); }
   assert.equal(closed, 1);
-  assert.deepEqual(await context.fs.readdir("/"), []);
+  assert.deepEqual(await readFuseDirectory(context.fs, "/"), []);
 });

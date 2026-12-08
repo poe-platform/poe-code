@@ -17,7 +17,7 @@ async function draw(primitive: string, mode: string) {
     const argumentValues = createCommandArguments(argv);
     const context = {
         command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, signal: new AbortController().signal,
-        stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write() {} }, registerCleanup() {}, fs,
+        stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write() {} }, registerCleanup() {}, fs:fs.fuse!,
     } as unknown as CommandContext;
     const result = await createMagickCommand().execute(context);
     return { result, bytes: await fs.readFile("/out.png") };

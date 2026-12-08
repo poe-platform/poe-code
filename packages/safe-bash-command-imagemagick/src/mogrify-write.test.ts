@@ -25,7 +25,7 @@ for (const mode of ["buffered", "retained", "retained-symlink", "sync"] as const
         if (symlink) await filesystem.symlink("/a.png", "/link.png");
         const argv = ["mogrify", ...options, symlink ? "/link.png" : "/a.png", "-write", "/second.png", "/b.png"];
         const result = mode === "sync" ? runMagickCliSync(argv, files)
-            : await runMagickCli(argv, retained ? { filesystem, cwd: "/" } : files);
+            : await runMagickCli(argv, retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result.exitCode, result.stderr).toBe(0);
         const outputs = [symlink ? "/link.png" : "/a.png", "/b.png", "/snap.png", "/second.png", ...(options.includes("/first.png") ? ["/first.png"] : [])];
         for (const [index, name] of outputs.entries()) {
@@ -47,7 +47,7 @@ for (const mode of ["buffered", "retained", "retained-symlink", "sync"] as const
         const argv = ["-size", "2x1", "xc:red", "-write", "/snap.png", "-negate", "/final.png"];
         const retained = mode.startsWith("retained");
         const result = mode === "sync" ? runMagickCliSync(argv, files)
-            : await runMagickCli(argv, retained ? { filesystem, cwd: "/" } : files);
+            : await runMagickCli(argv, retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result.exitCode, result.stderr).toBe(0);
         for (const name of ["/snap.png", "/final.png"]) {
             const decoded = decodeImage(retained ? await filesystem.readFile(name) : files.get(name)!);

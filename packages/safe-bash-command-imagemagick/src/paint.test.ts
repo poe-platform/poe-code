@@ -39,12 +39,12 @@ for (const mode of ["command", "buffered", "retained", "sync"] as const) {
         let stderr = "";
         const argumentValues = createCommandArguments(args);
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs,
+            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write(bytes) { stdout.push(bytes); } },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
         }) : mode === "sync" ? runMagickCliSync(args, files)
-            : await runMagickCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+            : await runMagickCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
         if ("stderr" in result && typeof result.stderr === "string") stderr = result.stderr;
         if ("stdoutBytes" in result && result.stdoutBytes instanceof Uint8Array) stdout.push(result.stdoutBytes);
         expect(result.exitCode, stderr).toBe(0);
@@ -71,7 +71,7 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
         const files = new Map<string, Uint8Array>([["in.ppm", input], ["out.ppm", sentinel]]);
         const args = [...options, "out.ppm"];
         const result = mode === "sync" ? runMagickCliSync(args, files)
-            : await runMagickCli(args, mode === "buffered" ? files : { filesystem, cwd: "/" });
+            : await runMagickCli(args, mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
         expect(result.exitCode).not.toBe(0);
         expect(result.stdout).toBe("");
         expect(mode === "retained" ? await filesystem.readFile("/out.ppm") : files.get("out.ppm")).toEqual(sentinel);

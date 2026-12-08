@@ -36,7 +36,7 @@ for (const mode of ["sync", "buffered", "retained"] as const) {
         const filesystem = new MemoryFileSystem();
         await filesystem.writeFile("/input.png", input);
         const run = (args: string[]) => mode === "sync" ? runMagickCliSync(args, files)
-          : runMagickCli(args, mode === "buffered" ? files : { filesystem, cwd: "/" });
+          : runMagickCli(args, mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
         for (const ping of [false, true]) {
           expect(await run(["identify", ...(ping ? ["-ping"] : []), "-format", "%[icc:copyright]|%[ICC:Copyright]", "/input.png"]))
             .toEqual({ exitCode: 0, stdout: `${copyright}|${copyright}`, stderr: "" });

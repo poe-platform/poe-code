@@ -41,7 +41,7 @@ describe.each(["command", "sync"] as const)("per-image compose (%s)", mode => {
       const argumentValues = createCommandArguments(args);
       let stdout = "", stderr = "";
       const result = await createMagickCommand().execute({
-        command: "magick", args: argumentValues.args, argumentValues, fs, cwd: "/", env: {},
+        command: "magick", args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }

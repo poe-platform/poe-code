@@ -19,12 +19,12 @@ for (const mode of ["buffered", "sync", "retained", "magick", "convert"] as cons
         let stdout = "", stderr = "";
         const argumentValues = createCommandArguments(argv);
         const result = mode === "magick" || mode === "convert" ? { ...await (mode === "magick" ? createMagickCommand() : createConvertCommand()).execute({
-            command: mode, args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs,
+            command: mode, args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
         }), stdout, stderr } : mode === "sync" ? runMagickCliSync(argv, files)
-            : await runMagickCli(argv, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+            : await runMagickCli(argv, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
         expect(result.exitCode, result.stderr).toBe(0);
         expect(result.stderr).toBe("");
         expect(result.stdout).toBe(`PseudoClass sRGB /sRGB/srgb  4.0/srgb(${pixel},${pixel},${pixel})`);
@@ -38,7 +38,7 @@ for (const mode of ["sync", "retained"] as const) {
         const fs = new MemoryFileSystem();
         await fs.writeFile("/input.png", input);
         const argv = ["/input.png", "-color-threshold", "red-red", "-depth", "8", "map:/out"];
-        const result = mode === "sync" ? runMagickCliSync(argv, files) : await runMagickCli(argv, { filesystem: fs, cwd: "/" });
+        const result = mode === "sync" ? runMagickCliSync(argv, files) : await runMagickCli(argv, { filesystem: fs.fuse!, cwd: "/" });
         expect(result.exitCode, result.stderr).toBe(0);
         expect(result.stderr).toBe("");
         const output = mode === "sync" ? files.get("/out")! : await fs.readFile("/out");

@@ -10,7 +10,7 @@ for (const retained of [false, true]) for (const write of [false, true]) {
     const files = new Map([["/alpha.gif", source]]);
     const fs = new MemoryFileSystem();
     await fs.writeFile("/alpha.gif", source);
-    const result = await runConvertCli(["/alpha.gif", "-transparent-color", "#e43a72", ...(write ? ["-write", "/out.gif", "null:"] : ["/out.gif"])], retained ? { filesystem: fs, cwd: "/" } : files);
+    const result = await runConvertCli(["/alpha.gif", "-transparent-color", "#e43a72", ...(write ? ["-write", "/out.gif", "null:"] : ["/out.gif"])], retained ? { filesystem: fs.fuse!, cwd: "/" } : files);
     expect(result.exitCode, result.stderr).toBe(0);
     const bytes = retained ? await fs.readFile("/out.gif") : files.get("/out.gif")!;
     expect(Array.from(bytes.subarray(13 + 255 * 3, 13 + 256 * 3))).toEqual([228, 58, 114]);
@@ -31,7 +31,7 @@ for (const retained of [false, true]) {
     const files = new Map([["/alpha.gif", source]]);
     const fs = new MemoryFileSystem();
     await fs.writeFile("/alpha.gif", source);
-    const result = await runConvertCli(["/alpha.gif", "-transparent-color", "red", "-write", "/red.gif", "-transparent-color", "blue", "/blue.gif"], retained ? { filesystem: fs, cwd: "/" } : files);
+    const result = await runConvertCli(["/alpha.gif", "-transparent-color", "red", "-write", "/red.gif", "-transparent-color", "blue", "/blue.gif"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files);
     expect(result.exitCode, result.stderr).toBe(0);
     for (const [path, color] of [["/red.gif", [255, 0, 0]], ["/blue.gif", [0, 0, 255]]] as const) {
       const bytes = retained ? await fs.readFile(path) : files.get(path)!;
@@ -43,7 +43,7 @@ for (const retained of [false, true]) {
     const files = new Map([["/alpha.gif", source]]);
     const fs = new MemoryFileSystem();
     await fs.writeFile("/alpha.gif", source);
-    const result = await runConvertCli(["/alpha.gif", "-transparent-color", "invalid-color", "/out.gif"], retained ? { filesystem: fs, cwd: "/" } : files);
+    const result = await runConvertCli(["/alpha.gif", "-transparent-color", "invalid-color", "/out.gif"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files);
     expect(result.exitCode).toBe(1);
     if (retained) await expect(fs.readFile("/out.gif")).rejects.toThrow();
     else expect(files.has("/out.gif")).toBe(false);

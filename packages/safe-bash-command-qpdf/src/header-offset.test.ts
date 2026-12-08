@@ -30,7 +30,7 @@ for (const kind of ["table", "stream", "incremental", "unindexed", "linearized"]
       const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/in.pdf", bytes);
       const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [], carrier = createCommandArguments(args);
       const result = await createQpdfCommand().execute({ command: "qpdf", args: carrier.args, argumentValues: carrier,
-        cwd: "/", env: { TMPDIR: "/scratch" }, fs, signal: new AbortController().signal,
+        cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs.fuse!, signal: new AbortController().signal,
         stdin: (async function* (): AsyncGenerator<Uint8Array> {})(),
         stdout: { async write(bytes: Uint8Array) { stdout.push(bytes); } },
         stderr: { async write(bytes: Uint8Array) { stderr.push(bytes); } } });

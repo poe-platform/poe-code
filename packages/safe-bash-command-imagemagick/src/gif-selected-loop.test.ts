@@ -10,7 +10,7 @@ for (const retained of [false, true]) for (const write of [false, true]) {
       .gif({ pageHeight: 1, delay: [70, 130], loop: 4 }).toBuffer();
     const files = new Map([["in.gif", input]]), fs = new MemoryFileSystem();
     await fs.writeFile("/in.gif", input);
-    expect(await runConvertCli([source, ...(write ? ["-write", "out.gif", "null:"] : ["out.gif"])], retained ? { filesystem: fs, cwd: "/" } : files))
+    expect(await runConvertCli([source, ...(write ? ["-write", "out.gif", "null:"] : ["out.gif"])], retained ? { filesystem: fs.fuse!, cwd: "/" } : files))
       .toMatchObject({ exitCode: 0 });
     const output = retained ? await fs.readFile("/out.gif") : files.get("out.gif")!;
     const extension = Buffer.from(output).indexOf("NETSCAPE2.0");

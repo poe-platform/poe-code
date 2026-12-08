@@ -8,7 +8,7 @@ for (const runtime of ["TypeScript", "Rust"]) for (const tagged of [false, true]
     const {Shell, createMemoryFileSystem} = await import("@poe-platform/safe-bash");
     const {ffprobeCommands} = await import("safe-bash-command-ffprobe");
     const memory = createMemoryFileSystem();
-    const shell = runtime === "TypeScript" ? new Shell({fs: memory, cwd: "/"}).use(ffprobeCommands())
+    const shell = runtime === "TypeScript" ? new Shell({fs: memory.fuse, cwd: "/"}).use(ffprobeCommands())
       : new RustWasmBash({cwd: "/", forceNative: true});
     const header = Buffer.from(`YUV4MPEG2 W4 H2 F${rate} Ip A1:1 C420jpeg\n`);
     const tags = tagged ? ["FRAME Xlong=hello\n", "FRAME\n", "FRAME Xt=12\n"] : ["FRAME\n", "FRAME\n", "FRAME\n"];
@@ -46,7 +46,7 @@ for (const runtime of ["TypeScript", "Rust"]) for (const rate of ["", " F0:0", "
     const {Shell, createMemoryFileSystem} = await import("@poe-platform/safe-bash");
     const {ffprobeCommands} = await import("safe-bash-command-ffprobe");
     const memory = createMemoryFileSystem();
-    const shell = runtime === "TypeScript" ? new Shell({fs: memory, cwd: "/"}).use(ffprobeCommands())
+    const shell = runtime === "TypeScript" ? new Shell({fs: memory.fuse, cwd: "/"}).use(ffprobeCommands())
       : new RustWasmBash({cwd: "/", forceNative: true});
     try {
       const bytes = Buffer.concat([Buffer.from(`YUV4MPEG2 W4 H2${rate} Ip A1:1 C420jpeg\nFRAME\n`), payloads[0]]);

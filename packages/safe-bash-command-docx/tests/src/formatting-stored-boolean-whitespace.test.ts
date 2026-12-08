@@ -30,7 +30,7 @@ it(`reads legal XML boolean whitespace for ${owner}.${property}=${value}; ${rout
     expect(Reflect.get(view, property)).toBe(value); await d.save(sink);
   } else if (route === "sdk") { const b = await api.applyStyleModelBatch(input, { version: 1, operations }, textContext); expect(b.results.at(-1)!.value).toBe(value); await b.save(sink); }
   else {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     try {
       const r = await shell.exec(`docx batch /input --ops-json '${JSON.stringify({ version: 1, operations })}' --dry-run --json`);
       expect(r.exitCode, r.stdout + r.stderr).toBe(0); expect(JSON.parse(r.stdout).data.results.at(-1).data).toBe(value); expect(await fs.readFile("/input")).toEqual(input);

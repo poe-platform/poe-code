@@ -6,7 +6,7 @@ import {StoredPathWriter} from "../content/stored-path.js";
 import {encodeSvgPathDataChunks} from "./svg-path-stream.js";
 const segments:PdfPathSegment[]=[{kind:"move",x:1,y:2},{kind:"line",x:3,y:4},{kind:"cubic",x1:5,y1:6,x2:7,y2:8,x:9,y:10},{kind:"rect",x:11,y:12,width:13,height:14},{kind:"close"}];
 it.each([false,true].flatMap(stored=>[undefined,[2,0,0,3,4,5]].map(matrix=>({stored,matrix}))))("preserves geometry stored=$stored matrix=$matrix",async({stored,matrix})=>{
- const fs=createMemoryFileSystem();await fs.mkdir("/scratch");const backing=new PagedStorage({fs,cwd:"/scratch",env:{},signal:new AbortController().signal},4),writer=new StoredPathWriter(backing);for(const segment of segments)await writer.append(segment);const path=await writer.finish();
+ const fs=createMemoryFileSystem();await fs.mkdir("/scratch");const backing=new PagedStorage({fs:fs.fuse!,cwd:"/scratch",env:{},signal:new AbortController().signal},4),writer=new StoredPathWriter(backing);for(const segment of segments)await writer.append(segment);const path=await writer.finish();
  try{const chunks=[];for await(const bytes of encodeSvgPathDataChunks(stored?path:segments,100,{...(matrix?{matrix}:{}),chunkBytes:7})){expect(bytes.buffer.byteLength).toBeLessThanOrEqual(7);chunks.push(bytes);}
  expect(new TextDecoder().decode(Buffer.concat(chunks))).toBe(matrix?"M 6 89 L 10 83 C 14 77 18 71 22 65 M 26 59 L 52 59 L 52 17 L 26 17 Z Z":"M 1 98 L 3 96 C 5 94 7 92 9 90 M 11 88 h 13 v -14 h -13 Z Z");}finally{await backing.close();}expect(await fs.readdir("/scratch")).toEqual([]);
 });

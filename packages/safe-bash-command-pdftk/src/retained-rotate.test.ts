@@ -1,3 +1,4 @@
+import type {FuseFileSystem} from "@poe-code/safe-fs/contracts";
 import { retainedRotations } from "./retained-rotate.js";
 import { expect, it } from "vitest";
 import { createMemoryFileSystem } from "@poe-code/safe-fs";
@@ -11,7 +12,7 @@ it.each([[], ["1-endeast"], ["end-1left"], ["1-endevenright"], ["1-endeastodd"],
   const input = doc.save(), secondary = other.save(), args = ["A=in.pdf", "B=other.pdf", "rotate", ...ranges, "output", "out.pdf"];
   const files = new Map([["in.pdf", input], ["other.pdf", secondary]]), expected = await runPdftkCli(args, files);
   const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/in.pdf", input); await fs.writeFile("/other.pdf", secondary);
-  const guarded = new Proxy(fs, { get(owner, key) { if (key === "readFile" || key === "writeFile") return () => { throw new Error("whole-file I/O forbidden"); }; const value = Reflect.get(owner, key); return typeof value === "function" ? value.bind(owner) : value; } });
+  const guarded = new Proxy(fs.fuse!, { get(owner, key) { if (key === "readFile" || key === "writeFile") return () => { throw new Error("whole-file I/O forbidden"); }; const value = Reflect.get(owner, key); return typeof value === "function" ? value.bind(owner) : value; } });
   const carrier = createCommandArguments(args); let stderr = "";
   const result = await createPdftkCommand().execute({ command: "pdftk", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs: guarded, signal: new AbortController().signal, stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
   expect(result.exitCode).toBe(expected.exitCode);
@@ -23,17 +24,12 @@ it.each([[], ["1-endeast"], ["end-1left"], ["1-endevenright"], ["1-endeastodd"],
 
 it.each([8192, 16384])("stages %i rotations with bounded caller writes and last-selection wins", async pageCount => {
   const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); let writes = 0, outstanding = 0;
-  const guarded = new Proxy(fs, { get(owner, key) {
+  const guarded = new Proxy(fs.fuse!, { get(owner, key) {
     if (key === "readFile" || key === "writeFile") return () => { throw new Error("whole-file I/O forbidden"); };
-    if (key === "open") return async (...args: Parameters<NonNullable<typeof fs.open>>) => {
-      const handle = await fs.open!(...args); return new Proxy(handle, { get(target, prop) {
-        if (prop === "write") return async (...args: Parameters<NonNullable<typeof handle.write>>) => {
-          expect(outstanding).toBe(0); outstanding += args[0].byteLength; expect(args[0].buffer.byteLength).toBeLessThanOrEqual(65536); writes++;
-          try { await Promise.resolve(); return await handle.write!(...args); } finally { outstanding -= args[0].byteLength; }
+    if (key === "write") return async (...nativeArgs: Parameters<NonNullable<FuseFileSystem["write"]>>) => {
+          expect(outstanding).toBe(0); outstanding += nativeArgs[3].byteLength; expect(nativeArgs[3].buffer.byteLength).toBeLessThanOrEqual(65536); writes++;
+          try { await Promise.resolve(); return await owner.write!(...nativeArgs); } finally { outstanding -= nativeArgs[3].byteLength; }
         };
-        const value = Reflect.get(target, prop); return typeof value === "function" ? value.bind(target) : value;
-      } });
-    };
     const value = Reflect.get(owner, key); return typeof value === "function" ? value.bind(owner) : value;
   } });
   let count = 0;
@@ -45,10 +41,8 @@ it.each([8192, 16384])("stages %i rotations with bounded caller writes and last-
 
 it.each(["cancel", "return", "write"])("closes rotation backing after %s", async mode => {
   const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); const controller = new AbortController(), reason = new Error("rotation failure");
-  const guarded = new Proxy(fs, { get(owner, key) {
-    if (mode === "write" && key === "open") return async (...args: Parameters<NonNullable<typeof fs.open>>) => {
-      const handle = await fs.open!(...args); return new Proxy(handle, { get(target, prop) { if (prop === "write") return async () => { throw reason; }; const value = Reflect.get(target, prop); return typeof value === "function" ? value.bind(target) : value; } });
-    };
+  const guarded = new Proxy(fs.fuse!, { get(owner, key) {
+    if (mode === "write" && key === "write") return async () => { throw reason; };
     const value = Reflect.get(owner, key); return typeof value === "function" ? value.bind(owner) : value;
   } });
   const rotations = retainedRotations(["1-endright"], new Map([["", { pageCount: 10000 }]]), "", 10000, { fs: guarded, directory: "/scratch" }, controller.signal);

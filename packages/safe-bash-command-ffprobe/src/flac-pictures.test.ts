@@ -19,7 +19,7 @@ for (const count of [0, 1, 2]) for (const route of ["file", "stdin"]) for (const
       const args = [...(explicit ? ["-f", "flac"] : []), "-v", "quiet", "-show_streams", "-show_format", "-of", "json", ...selection, route === "file" ? "/input.flac" : "-"];
       let output = "", diagnostic = "";
       const result = await createFfprobeCommand().execute({
-        command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs,
+        command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs:fs.fuse!,
         signal: new AbortController().signal,
         stdin: { async *[Symbol.asyncIterator]() {
           const borrowed = new Uint8Array(7);

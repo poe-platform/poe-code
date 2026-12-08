@@ -46,7 +46,7 @@ it.each(cases)(`${route}: composite $name`, async ({ options, inputs, output = "
     let exitCode: number;
     if (route === "magick" || route === "composite") {
         const result = await (route === "magick" ? createMagickCommand() : createCompositeCommand()).execute({
-            command: route, args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem,
+            command: route, args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem.fuse!,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write(bytes) { stdoutChunks.push(bytes.slice()); } },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
@@ -54,7 +54,7 @@ it.each(cases)(`${route}: composite $name`, async ({ options, inputs, output = "
         exitCode = result.exitCode;
     } else {
         const result = route === "sync" ? runCompositeCliSync(argv, files)
-            : await runCompositeCli(argv, route === "retained" ? { filesystem, cwd: "/" } : files);
+            : await runCompositeCli(argv, route === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         ({ exitCode, stderr, stdout } = result);
         if (result.stdoutBytes) stdoutChunks.push(result.stdoutBytes);
     }

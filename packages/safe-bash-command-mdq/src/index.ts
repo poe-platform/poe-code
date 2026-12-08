@@ -1,6 +1,7 @@
+import { readFuseFileStream } from "@poe-code/safe-fs/runtime-core";
 import { commandRuntimeIdentity, getCommandArguments, type CommandContext, type CommandDefinition } from "safe-bash-contracts/command";
 import { FsError } from "safe-bash-contracts/errors";
-import { readBytes, writeBytes, toByteSource, type ByteSource } from "safe-bash-contracts/io";
+import { readBytes, writeBytes, type ByteSource } from "safe-bash-contracts/io";
 import { createOutputOperation, type OutputOperation } from "safe-bash-contracts/output";
 import type { VirtualShellPlugin } from "safe-bash-contracts/plugin";
 import { shellValueByteLength } from "safe-bash-contracts/value";
@@ -113,32 +114,7 @@ export async function mdq(context: CommandContext, options: MdqRunOptions = {}):
           if (file === "-") { usedStdin = true; input = context.stdin; }
           else {
             const path = file.startsWith("/") ? file : context.cwd + "/" + file;
-            if (context.fs.readStream) input = context.fs.readStream(path, { signal: controller.signal });
-            else {
-              const inputUsed = budget.counts.inputBytes ?? 0;
-              const retainedUsed = budget.counts.retainedBytes ?? 0;
-              const inputRemaining = limits.inputBytes - inputUsed;
-              const hostRemaining = (context.inputBudget?.maxBytes ?? Infinity) - inputUsed;
-              const retainedRemaining = limits.retainedBytes - retainedUsed;
-              const maxBytes = Math.min(inputRemaining, hostRemaining, retainedRemaining);
-              let bytes: Uint8Array;
-              try {
-                bytes = await context.fs.readFile(path, {
-                  signal: controller.signal,
-                  ...(maxBytes === Infinity ? {} : { maxBytes })
-                });
-              } catch (error) {
-                if (error instanceof FsError && error.code === "EFBIG" && maxBytes !== Infinity) {
-                  // A capped read proves at least one byte beyond the admission quota.
-                  if (inputRemaining === maxBytes) budget.bound("inputBytes", inputUsed + maxBytes + 1);
-                  if (retainedRemaining === maxBytes) budget.bound("retainedBytes", retainedUsed + maxBytes + 1);
-                  if (hostRemaining === maxBytes) checkHostInput(inputUsed + maxBytes + 1);
-                }
-                throw error;
-              }
-              budget.charge("retainedBytes", bytes.byteLength);
-              input = toByteSource(bytes);
-            }
+            input = readFuseFileStream(context.fs, path, { signal: controller.signal, chunkSize: 16384 });
           }
           controller.signal.throwIfAborted();
           const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }), producer = input[Symbol.asyncIterator]();

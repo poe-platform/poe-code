@@ -1,6 +1,6 @@
 import { byteLength } from "safe-bash-io-engine/byte-encoding";
 import { yieldTurn } from "safe-bash-contracts/yield";
-import { FsError, writeBytes, type CommandContext, type CommandDefinition, type CommandHandler, type FileType } from "safe-bash-contracts";
+import { FsError, writeBytes, type CommandContext, type CommandDefinition, type CommandHandler, type FuseStat } from "safe-bash-contracts";
 import { diagnostic } from "safe-bash-io-engine/internal";
 import { gnuInformation } from "safe-bash-io-engine/gnu-information";
 
@@ -68,8 +68,8 @@ export function metadataCommand(name: string, handler: CommandHandler): CommandD
   } };
 }
 
-export function permissionString(mode: number, type: FileType): string {
-  let text = type === "directory" ? "d" : type === "symlink" ? "l" : type === "character" ? "c" : "-";
+export function permissionString(mode: number, type: FuseStat["type"]): string {
+  let text = type === "directory" ? "d" : type === "symlink" ? "l" : type === "character" ? "c" : type === "fifo" ? "p" : type === "socket" ? "s" : "-";
   for (const [read, write, execute, special, lower, upper] of [
     [0o400, 0o200, 0o100, 0o4000, "s", "S"],
     [0o040, 0o020, 0o010, 0o2000, "s", "S"],

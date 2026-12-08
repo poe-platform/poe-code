@@ -27,7 +27,7 @@ for (const mode of ["magick", "montage", "retained", "buffered", "sync"] as cons
                 const argumentValues = createCommandArguments(mode === "magick" ? ["montage", ...args] : args);
                 const chunks: Uint8Array[] = [], stderr: Uint8Array[] = [];
                 const context: CommandContext = {
-                    command: mode, args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs,
+                    command: mode, args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
                     signal: new AbortController().signal, stdin: (async function* () {})(),
                     stdout: { async write(chunk) { chunks.push(chunk.slice()); } },
                     stderr: { async write(chunk) { stderr.push(chunk.slice()); } }, registerCleanup() {}
@@ -38,7 +38,7 @@ for (const mode of ["magick", "montage", "retained", "buffered", "sync"] as cons
                 output = destination === "-" ? Buffer.concat(chunks) : await fs.readFile(destination);
             } else {
                 const result = mode === "sync" ? runMontageCliSync(args, files)
-                    : await runMontageCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+                    : await runMontageCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
                 expect(result).toMatchObject({ exitCode: 0, stderr: "" });
                 output = destination === "-" ? result.stdoutBytes!
                     : mode === "retained" ? await fs.readFile(destination) : files.get(destination)!;
@@ -54,7 +54,7 @@ it("preserves MSB byte order when adjoining raw montage pages in a file", async 
     const result = await runMontageCli([
         "/in.ppm", "/in.ppm", "-tile", "1x1", "-geometry", "+0+0",
         "-depth", "16", "-endian", "MSB", "rgb:/sheet.raw"
-    ], { filesystem: fs, cwd: "/" });
+    ], { filesystem: fs.fuse!, cwd: "/" });
     expect(result).toMatchObject({ exitCode: 0, stderr: "" });
     expect(Buffer.from(await fs.readFile("/sheet.raw")).toString("hex"))
         .toBe("123456789abcdef013572468101121223132414251526162".repeat(2));

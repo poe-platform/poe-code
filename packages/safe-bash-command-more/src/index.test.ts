@@ -20,7 +20,7 @@ for (const maximum of [undefined, Infinity, 3]) {
     let diagnostic = "";
     const result = await createMoreCommand(maximum === undefined ? {} : { limits: { maxInputBytes: maximum } }).execute({
       command: "more", args: createCommandArguments([]).args, cwd: "/", env: {},
-      fs: createMemoryFileSystem(), signal: new AbortController().signal,
+      fs: createMemoryFileSystem().fuse!, signal: new AbortController().signal,
       stdin: (async function* () { yield input; })(),
       stdout: { async write(bytes) { output.push(...bytes); } },
       stderr: { async write(bytes) { diagnostic += new TextDecoder().decode(bytes); } },

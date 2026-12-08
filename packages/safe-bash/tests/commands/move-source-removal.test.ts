@@ -1,6 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { Shell, agentCommands, createMemoryFileSystem, createMountFileSystem, type ConditionalRemoveEntryOptions, type FileSystem, type FsOptions } from "../../src/index.js";
+import { Shell } from "../../src/shell/shell.js";
+import { createMemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMountFileSystem } from "../../src/fs/mount/index.js";
+import { FsError } from "../../src/contracts/index.js";
+import type { ConditionalRemoveEntryOptions } from "@poe-code/safe-fs/runtime-core";
+import { filesystemCommands } from "../../src/commands/filesystem.js";
 import { createDeviceFileSystem, scopeFileSystem } from "@poe-code/safe-fs/core";
 import { MoveBudget, moveAcrossDevices } from "../../src/commands/move.js";
 import { run } from "./helpers.js";
@@ -21,15 +26,12 @@ test("source removal receipts remain valid when the wall clock moves backwards",
   await source.mkdir("/tree");
   await source.writeFile("/tree/a", Buffer.from("payload"));
   await source.link("/tree/a", "/tree/b");
-  const backend = new Proxy(source, { get(target, property) {
-    if (property === "removeEntryConditional") return async (...args: Parameters<typeof source.removeEntryConditional>) => {
-      context.mock.method(Date, "now", () => 500);
-      return source.removeEntryConditional(...args);
-    };
-    const member = Reflect.get(target, property);
-    return typeof member === "function" ? member.bind(target) : member;
-  } });
-  const fs = createMountFileSystem({ root: createMemoryFileSystem(), mounts: { "/source": backend, "/destination": destination } });
+  const core = source.fuse!, unlink = core.unlink!.bind(core);
+  core.unlink = async (...args) => {
+    context.mock.method(Date, "now", () => 500);
+    return unlink(...args);
+  };
+  const fs = createMountFileSystem({ root: createMemoryFileSystem(), mounts: { "/source": source, "/destination": destination } });
   const result = await run("mv", ["/source/tree", "/destination/tree"], { fs });
   assert.equal(result.exitCode, 0, result.stderr);
   await assert.rejects(source.lstat("/tree"), { code: "ENOENT" });
@@ -49,7 +51,7 @@ for (const nested of [false, true]) for (const external of [false, true]) for (c
     if (count === 3) await source.link(first, third);
     if (external) await source.link(first, "/held");
     const fs = createMountFileSystem({ root: createMemoryFileSystem(), mounts: { "/source": source, "/destination": destination } });
-    const shell = new Shell({ fs }).use(agentCommands());
+    const shell = new Shell({ fs: fs.fuse! }).register(filesystemCommands().find(command => command.name === "mv")!);
     try {
       const result = await shell.exec("mv /source/tree /destination/tree");
       assert.equal(result.exitCode, 0, result.stderr);
@@ -77,11 +79,11 @@ for (const change of ["contents", "link", "unlink", "path", "parent", "missing-r
     const before = await source.lstat("/tree/left/a");
     const caller = new AbortController(), reason = new Error("stop after committed unlink");
     let intercepted = 0;
-    const backend = new Proxy(source, { get(target, property) {
-      if (property === "removeEntryConditional") return async (...args: Parameters<typeof source.removeEntryConditional>) => {
-        const receipt = await source.removeEntryConditional(...args);
-        if (args[0] !== "/tree/right/b") return receipt;
-        intercepted++;
+    const core = source.fuse!, unlink = core.unlink!.bind(core);
+    core.unlink = async (...args) => {
+      const receipt = await unlink(...args);
+      if (new TextDecoder().decode(args[1]) !== "b") return receipt;
+      intercepted++;
         if (change === "contents") {
           await source.writeFile("/tree/left/a", Buffer.from("changed"));
           await source.utimes("/tree/left/a", before.atimeMs, before.mtimeMs);
@@ -95,19 +97,16 @@ for (const change of ["contents", "link", "unlink", "path", "parent", "missing-r
           await source.mkdir("/tree/left");
           await source.writeFile("/tree/left/a", Buffer.from("changed"));
         } else if (change === "missing-receipt") return undefined;
-        else if (change === "wrong-receipt") return { ...before, nlink: before.nlink };
+        else if (change === "wrong-receipt") return { ...receipt!, entry: { ...receipt!.entry, nlink: before.nlink === undefined ? undefined : BigInt(before.nlink) } };
         else if (change === "time-receipt" || change === "owner-receipt") {
           assert.ok(receipt);
-          return { ...receipt, ...(change === "time-receipt" ? { ctimeMs: NaN } : { uid: 1 }) };
+          return { ...receipt, entry: { ...receipt.entry, ...(change === "time-receipt" ? { ctimeNs: NaN as unknown as bigint } : { uid: 1 }) } };
         }
         else caller.abort(reason);
-        return receipt;
-      };
-      const member = Reflect.get(target, property);
-      return typeof member === "function" ? member.bind(target) : member;
-    } });
-    const fs = createMountFileSystem({ root: createMemoryFileSystem(), mounts: { "/source": backend, "/destination": destination } });
-    const shell = new Shell({ fs }).use(agentCommands());
+      return receipt;
+    };
+    const fs = createMountFileSystem({ root: createMemoryFileSystem(), mounts: { "/source": source, "/destination": destination } });
+    const shell = new Shell({ fs: fs.fuse! }).register(filesystemCommands().find(command => command.name === "mv")!);
     try {
       const execution = shell.exec("mv /source/tree /destination/tree", { signal: caller.signal });
       if (change === "cancel") await assert.rejects(execution, error => error === reason);
@@ -125,108 +124,66 @@ for (const change of ["contents", "link", "unlink", "path", "parent", "missing-r
   });
 }
 
-for (const supported of [false, undefined]) test(`directory mv admits unlink receipts before copying, supported=${supported}`, async () => {
+for (const missing of ["unlink", "revision"] as const) test(`directory mv refuses missing ${missing} authority before copying`, async () => {
   const source = createMemoryFileSystem(), destination = createMemoryFileSystem();
   await source.mkdir("/tree");
   await source.writeFile("/tree/a", Buffer.from("payload"));
   await source.link("/tree/a", "/tree/b");
-  const backend = new Proxy(source, { get(target, property) {
-    if (property === "capabilities") return { ...source.capabilities, atomicEntryRemovalReceipt: supported };
-    const member = Reflect.get(target, property);
-    return typeof member === "function" ? member.bind(target) : member;
-  } });
-  const fs = createMountFileSystem({ root: createMemoryFileSystem(), mounts: { "/source": backend, "/destination": destination } });
-  const shell = new Shell({ fs }).use(agentCommands());
-  try {
-    const refused = await shell.exec("mv /source/tree /destination/tree");
-    assert.equal(refused.exitCode, 1);
-    assert.match(refused.stderr, /ENOTSUP.*'\/source\/tree\/a'/u);
-    assert.deepEqual(await destination.readdir("/"), []);
-    assert.deepEqual((await source.readdir("/tree")).map(entry => entry.name), ["a", "b"]);
-    const ordinary = await shell.exec("mv /source/tree/a /destination/a");
-    assert.equal(ordinary.exitCode, 0, ordinary.stderr);
-    assert.equal(Buffer.from(await source.readFile("/tree/b")).toString(), "payload");
-    assert.equal(Buffer.from(await destination.readFile("/a")).toString(), "payload");
-  } finally { await shell.dispose(); }
+  const fs = createMountFileSystem({ root: source, mounts: { "/destination": destination } });
+  const core = fs.fuse!;
+  if (missing === "unlink") core.unlink = undefined;
+  else {
+    const lookup = core.lookup.bind(core);
+    core.lookup = async (...args) => {
+      const entry = await lookup(...args);
+      return { ...entry, attr: { ...entry.attr, revision: undefined } };
+    };
+  }
+  const refused = await run("mv", ["/tree", "/destination/tree"], { fs });
+  assert.equal(refused.exitCode, 1);
+  assert.match(refused.stderr, /ENOTSUP/u);
+  assert.deepEqual(await destination.readdir("/"), []);
+  assert.deepEqual((await source.readdir("/tree")).map(entry => entry.name), ["a", "b"]);
 });
 
-for (const direct of [false, true]) for (const method of ["rm", "removeEntryConditional"] as const) test(`cross-device mv never deletes through a swapped source parent at ${method}, direct=${direct}`, async () => {
+for (const direct of [false, true]) test(`cross-device mv never deletes through a swapped source parent, direct=${direct}`, async () => {
   const root = createMemoryFileSystem(), destination = createMemoryFileSystem();
   await root.mkdir("/work/sub", { recursive: true });
   await root.mkdir("/private");
   await root.writeFile("/work/sub/a", Buffer.from("ordinary"));
   await root.writeFile("/private/a", Buffer.from("topsecret"));
-  const base = createMountFileSystem({ root, mounts: { "/dest": destination } });
+  const fs = createMountFileSystem({ root, mounts: { "/dest": destination } });
+  const core = fs.fuse!, unlink = core.unlink!.bind(core);
   let intercepted = false;
-  const fs = new Proxy(base, { get(target, key) {
-    const value = Reflect.get(target, key);
-    if (key === method) return async (path: string, options: FsOptions) => {
-      if (path !== "/work/sub/a") return value.call(target, path, options);
-      intercepted = true;
-      await root.rename("/work/sub", "/work/held");
-      await root.symlink("/private", "/work/sub");
-      try { return await value.call(target, path, options); }
-      finally { await root.rm("/work/sub"); await root.rename("/work/held", "/work/sub"); }
-    };
-    return typeof value === "function" ? value.bind(target) : value;
-  } }) as FileSystem;
-  const shell = new Shell({ fs, cwd: "/work" }).use(agentCommands());
-  try {
-    const result = direct
-      ? await run("move-direct", [], { fs, commands: [{ name: "move-direct", description: "Exercise cross-device move", async execute(context) {
-        try { await moveAcrossDevices(context, "/work/sub/a", "/dest/a", false, new MoveBudget(context.signal)); return { exitCode: 0 }; }
-        catch { return { exitCode: 1 }; }
-      } }] })
-      : await shell.exec("mv sub/a /dest/a");
-    assert.equal(Buffer.from(await root.readFile("/private/a")).toString(), "topsecret");
-    assert.equal(Buffer.from(await destination.readFile("/a")).toString(), "ordinary");
-    assert.equal(intercepted, method === "removeEntryConditional");
-    if (intercepted) {
-      assert.equal(result.exitCode, 1);
-      assert.equal(Buffer.from(await root.readFile("/work/sub/a")).toString(), "ordinary");
-    } else assert.equal(result.exitCode, 0, result.stderr);
-  } finally { await shell.dispose(); }
+  core.unlink = async (...args) => {
+    intercepted = true;
+    await root.rename("/work/sub", "/work/held");
+    await root.symlink("/private", "/work/sub");
+    try { return await unlink(...args); }
+    finally { await root.rm("/work/sub"); await root.rename("/work/held", "/work/sub"); }
+  };
+  const result = direct
+    ? await run("move-direct", [], { fs, commands: [{ name: "move-direct", description: "Exercise cross-device move", async execute(context) {
+      try { await moveAcrossDevices(context, "/work/sub/a", "/dest/a", false, new MoveBudget(context.signal)); return { exitCode: 0 }; }
+      catch { return { exitCode: 1 }; }
+    } }] })
+    : await run("mv", ["/work/sub/a", "/dest/a"], { fs });
+  assert.equal(Buffer.from(await root.readFile("/private/a")).toString(), "topsecret");
+  assert.equal(Buffer.from(await destination.readFile("/a")).toString(), "ordinary");
+  assert.equal(intercepted, true);
+  assert.equal(result.exitCode, 1);
+  assert.equal(Buffer.from(await root.readFile("/work/sub/a")).toString(), "ordinary");
 });
 
-for (const supported of [false, undefined]) test(`cross-device mv refuses before copying when atomic removal is ${supported}`, async () => {
+for (const removal of ["absent", "refused"] as const) test(`cross-device mv preserves its source when removal is ${removal}`, async () => {
   const root = createMemoryFileSystem(), destination = createMemoryFileSystem();
   await root.writeFile("/source", Buffer.from("original"));
-  const base = createMountFileSystem({ root, mounts: { "/dest": destination } });
-  let copies = 0;
-  const fs = new Proxy(base, { get(target, key) {
-    if (key === "capabilitiesFor") return async () => ({ ...root.capabilities, atomicEntryRemoval: supported });
-    if (key === "writeStream") return async () => { copies++; };
-    const value = Reflect.get(target, key);
-    return typeof value === "function" ? value.bind(target) : value;
-  } }) as FileSystem;
+  const fs = createMountFileSystem({ root, mounts: { "/dest": destination } }), core = fs.fuse!;
+  core.unlink = removal === "absent" ? undefined : async () => { throw new FsError("ENOTSUP"); };
   const result = await run("mv", ["/source", "/dest/a"], { fs });
   assert.equal(result.exitCode, 1);
   assert.match(result.stderr, /ENOTSUP/u);
-  assert.equal(copies, 0);
   assert.equal(Buffer.from(await root.readFile("/source")).toString(), "original");
-  assert.deepEqual(await destination.readdir("/"), []);
-});
-
-test("cross-device directory move requires authoritative planned identity before copying", async () => {
-  const root = createMemoryFileSystem(), destination = createMemoryFileSystem();
-  await root.mkdir("/source");
-  await root.writeFile("/source/a", Buffer.from("original"));
-  const base = createMountFileSystem({ root, mounts: { "/dest": destination } });
-  let copies = 0;
-  const fs = new Proxy(base, { get(target, key) {
-    if (key === "lstat") return async (path: string, options: FsOptions) => {
-      const stat = await base.lstat(path, options);
-      if (path !== "/source") return stat;
-      const { identityScope: omitted, ...unknown } = stat;
-      void omitted;
-      return unknown;
-    };
-    if (key === "writeStream") return async (...args: Parameters<NonNullable<FileSystem["writeStream"]>>) => { copies++; await base.writeStream!(...args); };
-    const value = Reflect.get(target, key);
-    return typeof value === "function" ? value.bind(target) : value;
-  } }) as FileSystem;
-  const result = await run("mv", ["/source", "/dest/source"], { fs });
-  assert.equal(result.exitCode, 1);
-  assert.equal(copies, 0);
-  assert.deepEqual(await destination.readdir("/"), []);
+  if (removal === "absent") assert.deepEqual(await destination.readdir("/"), []);
+  else assert.equal(Buffer.from(await destination.readFile("/a")).toString(), "original");
 });

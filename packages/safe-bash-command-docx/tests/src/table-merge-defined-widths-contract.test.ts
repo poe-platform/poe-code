@@ -36,7 +36,7 @@ it(`${route} merge sums defined preferred cell widths with distinct grid widths;
     await editDocumentTables(input, { operation: "tables.merge", options: { table: 1, from: "A1", to: "B1", join: "paragraphs", output: "-" } }, { ...textContext, encoding: {order: "input", compression: "store"}, stdout: sink });
   } else {
     const filesystem = new MemoryFileSystem(); await filesystem.writeFile("/input", input);
-    const shell = new Shell({ fs: filesystem }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const shell = new Shell({ fs: filesystem.fuse! }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     try {
       const result = await shell.exec(`docx tables merge /input --table 1 --from A1 --to B1 --join paragraphs --output - > /out`);
       expect(result.exitCode, result.stderr).toBe(0); expect(result.stdout).toBe("");
@@ -89,7 +89,7 @@ it(`${route} refuses merge that would delete an absorbed property carrier; ${kin
     expect(memory.readFileSync("/out")).toHaveLength(0);
   } else {
     const filesystem = new MemoryFileSystem(); await filesystem.writeFile("/input", input); await filesystem.writeFile("/out", new TextEncoder().encode("Original destination"));
-    const shell = new Shell({ fs: filesystem }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const shell = new Shell({ fs: filesystem.fuse! }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     try {
       const result = await shell.exec("docx tables merge /input --table 1 --from A1 --to B1 --join paragraphs --output /out --force --json");
       expect(result.exitCode).toBe(1); expect(JSON.parse(result.stdout)).toMatchObject({ ok: false, affected: 0, errors: [{code: "unsupported-edit"}] });

@@ -18,7 +18,7 @@ for (const [object, expected] of [
     const fs = createMemoryFileSystem();
     await fs.writeFile("/in.pdf", input);
     const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
-    const result = await createQpdfCommand().execute({ command: "qpdf", args, cwd: "/", env: {}, fs, signal: new AbortController().signal,
+    const result = await createQpdfCommand().execute({ command: "qpdf", args, cwd: "/", env: {}, fs: fs.fuse!, signal: new AbortController().signal,
       stdin: (async function* (): AsyncGenerator<Uint8Array> {})(), stdout: { async write(bytes) { stdout.push(bytes.slice()); } }, stderr: { async write(bytes) { stderr.push(bytes.slice()); } } });
     assert.equal(result.exitCode, 0);
     assert.equal(Buffer.concat(stdout).toString(), expected);
@@ -47,7 +47,7 @@ it("preserves UTF-16 string bytes when inspecting the compressed fixture", async
   const fs = createMemoryFileSystem();
   await fs.writeFile("/in.pdf", input);
   const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
-  const result = await createQpdfCommand().execute({ command: "qpdf", args, cwd: "/", env: {}, fs, signal: new AbortController().signal,
+  const result = await createQpdfCommand().execute({ command: "qpdf", args, cwd: "/", env: {}, fs: fs.fuse!, signal: new AbortController().signal,
     stdin: (async function* (): AsyncGenerator<Uint8Array> {})(), stdout: { async write(bytes) { stdout.push(bytes.slice()); } }, stderr: { async write(bytes) { stderr.push(bytes.slice()); } } });
   assert.equal(result.exitCode, 0);
   assert.equal(Buffer.concat(stderr).toString(), "");

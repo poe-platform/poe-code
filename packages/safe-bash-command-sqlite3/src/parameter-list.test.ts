@@ -10,7 +10,7 @@ for (const item of cases) test(`sqlite list parameters: ${JSON.stringify(item.sq
   let stdout = "", stderr = "";
   const result = await createSqlite3Command().execute({
     command: "sqlite3", ...createCommandArguments([":memory:"]), cwd: "/", env: {},
-    fs: createMemoryFileSystem(), stdin: toByteSource(item.sql), signal: new AbortController().signal,
+    fs: createMemoryFileSystem().fuse!, stdin: toByteSource(item.sql), signal: new AbortController().signal,
     stdout: {async write(bytes) {stdout += new TextDecoder().decode(bytes);}},
     stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}},
   });
@@ -22,7 +22,7 @@ test("parameter list counts padding toward output limits", async () => {
   let stdout = "", stderr = "";
   const result = await createSqlite3Command({limits: {maxOutputBytes: 10}}).execute({
     command: "sqlite3", ...createCommandArguments([":memory:"]), cwd: "/", env: {},
-    fs: createMemoryFileSystem(),
+    fs: createMemoryFileSystem().fuse!,
     stdin: toByteSource(".param set @longer 3\n.param set @a hello\n.param list\n"),
     signal: new AbortController().signal,
     stdout: {async write(bytes) {stdout += new TextDecoder().decode(bytes);}},

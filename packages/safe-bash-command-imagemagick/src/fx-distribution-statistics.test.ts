@@ -15,7 +15,7 @@ for (const retained of [false, true]) for (const identify of [false, true]) {
     it(`evaluates image distribution FX for ${name} (retained=${retained}, identify=${identify})`, async () => {
       const fs = new MemoryFileSystem();
       await fs.writeFile(`/${name}`, bytes);
-      const input = retained ? { filesystem: fs, cwd: "/" } : new Map([[`/${name}`, bytes]]);
+      const input = retained ? { filesystem: fs.fuse!, cwd: "/" } : new Map([[`/${name}`, bytes]]);
       for (const [format, output] of [
         ["%[fx:kurtosis]|%[fx:skewness]", expected],
         ["%[fx:kurtosis.r]|%[fx:skewness.r]", red],

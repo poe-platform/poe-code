@@ -18,13 +18,13 @@ for (const mode of ["public", "buffered", "stored", "sync"] as const) {
         const args = ["opaque.png", "-filter", "Triangle", operation, "31x23!", "PNG32:out.png"];
         const argumentValues = createCommandArguments(args);
         const context = {
-            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs,
+            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write() {} }, stderr: { async write() {} }, registerCleanup() {}
         } as unknown as CommandContext;
         const result = mode === "public" ? await createMagickCommand().execute(context)
             : mode === "sync" ? runMagickCliSync(args, files)
-            : await runConvertCli(args, mode === "stored" ? { filesystem: fs, cwd: "/" } : files);
+            : await runConvertCli(args, mode === "stored" ? { filesystem: fs.fuse!, cwd: "/" } : files);
         expect(result.exitCode).toBe(0);
         const output = decodeImage(mode === "public" || mode === "stored" ? await fs.readFile("/out.png") : files.get("out.png")!);
         expect([output.width, output.height]).toEqual([31, 23]);

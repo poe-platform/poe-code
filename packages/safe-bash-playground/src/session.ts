@@ -243,7 +243,7 @@ Regex searches and [[ =~ ]] run in Web Workers. Network/OS commands remain unava
     run(command) {
       return serial(async () => {
         try {
-          return await executeInWorker(guardedFs, command, cwd, help, (nextCwd) => {
+          return await executeInWorker(guardedFs.fuse!, command, cwd, help, (nextCwd) => {
             cwd = nextCwd;
           });
         } catch (error) {

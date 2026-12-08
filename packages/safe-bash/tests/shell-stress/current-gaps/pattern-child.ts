@@ -24,7 +24,7 @@ try {
   } else {
     const [{ Shell }, { MemoryFileSystem }] = shellRuntime!;
     const fs = new MemoryFileSystem();
-    const shell = new Shell({ fs });
+    const shell = new Shell({ fs: fs.fuse! });
     try {
       const result = await shell.exec('case x in $PATTERN) : >unexpected;; esac', {
         env: { PATTERN: pattern }, signal: controller.signal,

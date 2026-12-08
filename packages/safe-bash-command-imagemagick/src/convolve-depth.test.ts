@@ -16,12 +16,12 @@ it.each([
     const args = ["/in.ppm", ...(kernel ? ["-convolve", kernel] : []), "-depth", "16", "-endian", "MSB", "rgb:-"];
     let stdout = "", stderr = "";
     const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write(bytes) { stdout += Buffer.from(bytes).toString("hex"); } },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
     }) : mode === "sync" ? runMagickCliSync(args, files)
-        : await runMagickCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+        : await runMagickCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
     expect(result.exitCode, "stderr" in result ? String(result.stderr) : stderr).toBe(0);
     expect("stderr" in result ? result.stderr : stderr).toBe("");
     expect("stdoutBytes" in result && result.stdoutBytes instanceof Uint8Array

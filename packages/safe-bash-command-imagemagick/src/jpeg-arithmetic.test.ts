@@ -33,7 +33,7 @@ for (const retained of [false, true]) for (const progressive of [false, true]) f
   it(`honors arithmetic coding and resets at each write, retained=${retained}, progressive=${progressive}, restart=${restart}`, async () => {
     const fs = new MemoryFileSystem(), files = new Map([["grid.png", png]]);
     await fs.writeFile("/grid.png", png);
-    const result = await runConvertCli(["grid.png", "-define", `jpeg:restart-interval=${restart}`, "-define", "jpeg:optimize-coding=true", "-interlace", progressive ? "Plane" : "None", "-define", "jpeg:arithmetic-coding=true", "-write", "arithmetic.jpg", "-define", "jpeg:arithmetic-coding=false", "-write", "huffman.jpg", "-define", "jpeg:arithmetic-coding=true", "+define", "jpeg:arithmetic-coding", "-write", "reset.jpg", "-define", "jpeg:arithmetic-coding=TRUE", "out.jpg"], retained ? { filesystem: fs, cwd: "/" } : files);
+    const result = await runConvertCli(["grid.png", "-define", `jpeg:restart-interval=${restart}`, "-define", "jpeg:optimize-coding=true", "-interlace", progressive ? "Plane" : "None", "-define", "jpeg:arithmetic-coding=true", "-write", "arithmetic.jpg", "-define", "jpeg:arithmetic-coding=false", "-write", "huffman.jpg", "-define", "jpeg:arithmetic-coding=true", "+define", "jpeg:arithmetic-coding", "-write", "reset.jpg", "-define", "jpeg:arithmetic-coding=TRUE", "out.jpg"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files);
     expect(result.exitCode, result.stderr).toBe(0);
     const [arithmetic, huffman, reset, final] = await Promise.all(["arithmetic.jpg", "huffman.jpg", "reset.jpg", "out.jpg"].map(path => retained ? fs.readFile(`/${path}`) : files.get(path)!));
     expect(markers(arithmetic!)).toContain(progressive ? 0xca : 0xc9);

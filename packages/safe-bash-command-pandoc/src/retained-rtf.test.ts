@@ -11,7 +11,7 @@ async function parity(blocks: readonly Block[], metadata: Readonly<Record<string
   if (wire.kind !== "text") throw new Error("Expected text");
   const input = {bytes: new TextEncoder().encode(wire.text)}, options = {from: "json", to: "rtf", lossy};
   const expected = await convert([input], options, {}).catch(error => error);
-  const fs = new MemoryFileSystem(), working = {fs, directory: "/", cacheBytes: 16384}; let text = "";
+  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, working = {fs: nativeFs, directory: "/", cacheBytes: 16384}; let text = "";
   const acquire = vi.spyOn(ExecutionContext.prototype, "acquire").mockRejectedValue(new Error("Collector forbidden"));
   let actual: unknown;
   try {

@@ -22,7 +22,7 @@ checks++;
 await assert.rejects(parse('rec ${VALUE}', { VALUE: 'before\0after' }), error => error instanceof EnvSplitError && error.message === 'NUL is not supported in -S strings');
 checks++;
 
-const shell = new Shell({ fs: createMemoryFileSystem() }).use(agentCommands());
+const shell = new Shell({ fs: createMemoryFileSystem().fuse }).use(agentCommands());
 const controller = new AbortController();
 const reason = Object.freeze({ kind: 'cancel-during-env-parser' });
 let dispatched = 0;
@@ -38,7 +38,7 @@ try {
   checks++;
 } finally { await shell.dispose(); }
 
-const compatible = new Shell({ fs: createMemoryFileSystem() }).use(agentCommands());
+const compatible = new Shell({ fs: createMemoryFileSystem().fuse }).use(agentCommands());
 compatible.register({ name: 'large', execute: context => context.invoke('env', [`VALUE=${'x'.repeat(1100000)}`, 'measure']) });
 compatible.register({ name: 'measure', async execute(context) {
   await writeText(context.stdout, String(context.env.VALUE.length));

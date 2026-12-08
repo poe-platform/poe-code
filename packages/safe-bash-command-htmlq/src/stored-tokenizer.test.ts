@@ -21,9 +21,10 @@ for (const [source, raw, foreign] of [
   ['<!--<script>x</script>-->\0', 'script', false],
 ] as const) {
   test(`stored lexical decoding matches compatibility tokenizer: ${source.slice(0, 30)}`, async () => {
-    const fs = createMemoryFileSystem(); await fs.mkdir('/scratch');
+    const fs = createMemoryFileSystem();
+  const core = fs.fuse!; await fs.mkdir('/scratch');
     const options = { signal: new AbortController().signal };
-    const storage = new PagedStorage({ fs, cwd: '/scratch', env: {}, ...options }, 2);
+    const storage = new PagedStorage({ fs: core, cwd: '/scratch', env: {}, ...options }, 2);
     const text = new TextStore(storage), tree = new DocumentStore(storage);
     async function* chunks() { for (let i = 0; i < source.length; i += 7) yield source.slice(i, i + 7); }
     const tokenizer = new StoredHtmlTokenizer(chunks(), new HtmlBudget(options), tree, text, storage);
@@ -44,22 +45,17 @@ for (const [source, raw, foreign] of [
 
 test("command tree parsing never hands complete large lexical values to text storage", async () => {
   const { parseStoredHtml } = await import("./stored-parser.js");
-  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch");
+  const fs = createMemoryFileSystem();
+  const core = fs.fuse!; await fs.mkdir("/scratch");
   const options = { signal: new AbortController().signal };
   let writes = 0, peakWrite = 0;
-  const guarded = new Proxy(fs, { get(target, key) {
-    if (key === "readFile" || key === "writeFile") return () => assert.fail("Payload-wide I/O");
-    if (key === "open") return async (...args: Parameters<typeof fs.open>) => {
-      const handle = await fs.open(...args);
-      return new Proxy(handle, { get(target, key) {
-        if (key === "write") return async (...args: Parameters<typeof handle.write>) => {
-          writes++; peakWrite = Math.max(peakWrite, args[0].byteLength); return handle.write(...args);
-        };
-        const value: unknown = Reflect.get(target, key); return typeof value === "function" ? value.bind(target) : value;
-      } });
-    };
-    const value: unknown = Reflect.get(target, key); return typeof value === "function" ? value.bind(target) : value;
-  } });
+  const guarded = { ...core,
+async write(...args: Parameters<NonNullable<typeof core.write>>) {
+    writes++;
+    peakWrite = Math.max(peakWrite, args[3].byteLength);
+    return core.write!(...args);
+},
+};
   const storage = new PagedStorage({ fs: guarded, cwd: "/scratch", env: {}, ...options }, 2);
   const text = new TextStore(storage), tree = new DocumentStore(storage);
   const from = text.from.bind(text);
@@ -79,9 +75,10 @@ test("command tree parsing never hands complete large lexical values to text sto
 });
 
 test("stored token recovery matches the oracle across generated malformed frames", async () => {
-  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch");
+  const fs = createMemoryFileSystem();
+  const core = fs.fuse!; await fs.mkdir("/scratch");
   const options = { signal: new AbortController().signal };
-  const storage = new PagedStorage({ fs, cwd: "/scratch", env: {}, ...options }, 2);
+  const storage = new PagedStorage({ fs: core, cwd: "/scratch", env: {}, ...options }, 2);
   const text = new TextStore(storage), tree = new DocumentStore(storage);
   const string = async (id: number) => { let value = ""; for await (const c of text.chunks(id)) value += c; return value; };
   let seed = 1937;

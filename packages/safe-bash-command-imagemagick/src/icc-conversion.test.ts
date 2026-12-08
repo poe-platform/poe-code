@@ -17,11 +17,11 @@ for (const mode of ["buffered", "sync", "retained", "command"]) {
       const args = ["in.ppm", "-profile", "srgb.icc", "-profile", target!, "out.png"];
       let stderr = "";
       const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem,
+        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem.fuse!,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
       }) : mode === "sync" ? runConvertCliSync(args, files)
-        : await runConvertCli(args, mode === "buffered" ? files : { filesystem, cwd: "/" });
+        : await runConvertCli(args, mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
       expect(result.exitCode, "stderr" in result && typeof result.stderr === "string" ? result.stderr : stderr).toBe(0);
       const image = decodeImage(mode === "buffered" || mode === "sync" ? files.get("out.png")! : await filesystem.readFile("/out.png"));
       // Normalize Q16 samples as ImageMagick does when exporting at depth 8.
@@ -64,7 +64,7 @@ for (const mode of ["buffered", "retained"]) {
     files.set("in.ppm", new Uint8Array(Buffer.from("50360a3320310a3235350aff00002080400000ff", "hex")));
     const filesystem = new MemoryFileSystem();
     for (const [name, bytes] of files) await filesystem.writeFile(`/${name}`, bytes);
-    const result = await runCompareCli(["-metric", "AE", "in.ppm", "in.ppm", "-profile", "srgb.icc", "-profile", "a98.icc", "diff.png"], mode === "buffered" ? files : { filesystem, cwd: "/" });
+    const result = await runCompareCli(["-metric", "AE", "in.ppm", "in.ppm", "-profile", "srgb.icc", "-profile", "a98.icc", "diff.png"], mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
     expect(result.exitCode, result.stderr).toBe(0);
     expect(result.stderr.trim()).toBe("0 (0)");
     const output = decodeImage(mode === "buffered" ? files.get("diff.png")! : await filesystem.readFile("/diff.png"));
@@ -78,7 +78,7 @@ for (const mode of ["buffered", "retained"]) {
     new DataView(files.get("a98.icc")!.buffer).setUint32(136, 0xffffffff);
     const filesystem = new MemoryFileSystem();
     for (const [name, bytes] of files) await filesystem.writeFile(`/${name}`, bytes);
-    const result = await runConvertCli(["in.ppm", "-profile", "srgb.icc", "-profile", "a98.icc", "out.png"], mode === "buffered" ? files : { filesystem, cwd: "/" });
+    const result = await runConvertCli(["in.ppm", "-profile", "srgb.icc", "-profile", "a98.icc", "out.png"], mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
     expect(result.exitCode).toBe(1);
     expect(mode === "buffered" ? files.get("out.png") : await filesystem.readFile("/out.png")).toEqual(Uint8Array.of(42));
   });

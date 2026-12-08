@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { it } from "node:test";
@@ -34,20 +35,16 @@ for (const split of [false, true]) {
       const detector = "silencedetect=n=0.01:d=0.0005:m=1";
       let stderr = "";
       const stdout: Uint8Array[] = [];
-      const result = await createFfmpegCommand().execute({
+      const result = await executeWithVolume(createFfmpegCommand(), {
         args: ["-hide_banner", "-nostats", ...levelArgs, "-i", "/in.wav", ...(split
           ? ["-filter_complex", `[0:a]channelsplit=channel_layout=stereo[L][R];[L]${detector}[l];[R]${detector}[r];[l][r]amerge=inputs=2[o]`, "-map", "[o]"]
           : ["-af", detector]), "-f", "s16le", "pipe:1"],
         cwd: "/", env: {}, signal: new AbortController().signal,
-        fs: {
-          async readFile(path: string) { return volume.readFileSync(path); },
-          async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-          async stat(path: string) { return volume.statSync(path); }
-        },
+
         stdin: (async function* () {})(),
         stdout: { async write(bytes: Uint8Array) { stdout.push(bytes); } },
         stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-      } as never);
+      } as never, volume);
       assert.equal(result.exitCode, 0, stderr);
       assert.deepEqual(volume.readFileSync("/in.wav"), Buffer.from(input));
       assert.deepEqual(Buffer.concat(stdout), pcm);

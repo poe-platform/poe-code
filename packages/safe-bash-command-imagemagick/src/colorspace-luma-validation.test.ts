@@ -14,12 +14,12 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
                 const args = ["xc:red", option, space, ...(option === "-quantize" ? ["-colors", "2"] : []), "-depth", "8", destination];
                 let stdout = "", stderr = "";
                 const result = mode === "command" ? await createMagickCommand().execute({
-                    command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+                    command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
                     stdin: (async function* () {})(), signal: new AbortController().signal,
                     stdout: { async write(chunk) { stdout += new TextDecoder().decode(chunk); } },
                     stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } },
                 }) : mode === "sync" ? runMagickCliSync(args, files)
-                    : await runMagickCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+                    : await runMagickCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
                 expect(result.exitCode).toBe(1);
                 expect("stderr" in result ? result.stderr : stderr).toContain("unrecognized colorspace");
                 expect("stderr" in result ? result.stderr : stderr).toContain(space);
@@ -45,7 +45,7 @@ it.each([
     const args = ["xc:red", ...options, "-depth", "8", "rgb:/out"];
     let stderr = "";
     const result = await createMagickCommand().execute({
-        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { async write() {} }, stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } },
     });

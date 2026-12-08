@@ -12,7 +12,7 @@ const cases = [
   ["dynamic IFS", `sep=":"; while IFS="$sep" read -r a b; do printf "[%s][%s]\\n" "$a" "$b"; sep=","; done <<< $'x:y\\nu,v'`, "[x][y]\n[u][v]\n"],
 ] as const;
 for (const [name, source, expected] of cases) test(name, async () => {
-  const shell = new Shell({ fs: new MemoryFileSystem() });
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! });
   for (const command of basicCommands()) shell.commands.register(command);
   try {
     const result = await shell.exec(source);
@@ -45,7 +45,7 @@ test("empty arithmetic loop status", async () => {
 async function compare(source: string): Promise<void> {
   const oracle = spawnSync("/bin/bash", ["--noprofile", "--norc", "-c", source], { encoding: "utf8" });
   assert.equal(oracle.status, 0, oracle.stderr);
-  const shell = new Shell({ fs: new MemoryFileSystem() });
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! });
   for (const command of basicCommands()) shell.commands.register(command);
   try {
     const result = await shell.exec(source);

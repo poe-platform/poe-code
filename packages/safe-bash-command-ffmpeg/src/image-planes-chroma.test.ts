@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -24,21 +25,16 @@ for (const [format, size, planes] of [
         for (const suffix of ["Y", "U", "V"]) volume.writeFileSync(`/out0${failedFrame}.${suffix}`, "KEEP");
       }
       let stderr = "";
-      const result = await createFfmpegCommand({ limits: { maxOutputBytes } }).execute({
+      const result = await executeWithVolume(createFfmpegCommand({ limits: { maxOutputBytes } }), {
         args: ["-y", "-v", "error", "-f", "rawvideo", "-pixel_format", format, "-video_size", size,
           "-framerate", "2", "-i", "/in.raw", "-pix_fmt", format, "-c:v", "rawvideo", "-f", "image2",
           ...(mode === "limited" ? ["-start_number", "7", "-frames:v", "1"] : []),
           ...(mode === "atomic" ? ["-atomic_writing", "1"] : []), "/out%02d.Y"],
         cwd: "/", env: {}, signal: new AbortController().signal,
-        fs: {
-          async readFile(path: string) { return volume.readFileSync(path); },
-          async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-          async stat(path: string) { return volume.statSync(path); },
-          async rename(from: string, to: string) { volume.renameSync(from, to); }
-        },
+
         stdin: (async function* () {})(), stdout: { async write() {} },
         stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-      } as never);
+      } as never, volume);
       if (failedFrame !== undefined) {
         assert.notEqual(result.exitCode, 0);
         assert.match(stderr, /output.*limit|limit.*output/i);

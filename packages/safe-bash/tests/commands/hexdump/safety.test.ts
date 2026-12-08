@@ -3,7 +3,8 @@ import test from "node:test";
 import { setImmediate } from "node:timers/promises";
 import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
 import { Shell } from "../../../src/shell/shell.js";
-import { FsError, type ByteSource, type FileSystem } from "../../../src/contracts/index.js";
+import { FsError, type ByteSource } from "../../../src/contracts/index.js";
+import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
 import { createHexdumpCommand, createHdCommand, createHexdumpCommands, hexdumpCommands, type HexdumpLimits } from "../../../src/commands/hexdump/index.js";
 import { run } from "./helpers.js";
 
@@ -16,7 +17,7 @@ function deferred() {
 test("factories and plugin expose both aliases, with atomic collision preflight", async () => {
   assert.deepEqual(createHexdumpCommands().map(command => command.name), ["hexdump", "hd"]);
   assert.equal(createHdCommand().name, "hd");
-  const shell = new Shell({ fs: new MemoryFileSystem() });
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! });
   try {
     shell.commands.register(createHdCommand());
     assert.throws(() => hexdumpCommands().setup({ commands: shell.commands, use() {}, registerFileSystem() {} }));
@@ -230,7 +231,7 @@ for (const reason of [false, 0, "", null]) {
 }
 
 test("actual Shell owned output drains and is charged once", async () => {
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(hexdumpCommands());
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(hexdumpCommands());
   const entered = deferred(), gate = deferred(), caller = new AbortController();
   let writes = 0, settled = false;
   const execution = shell.exec("hexdump -C", { stdin: Buffer.alloc(16), signal: caller.signal, stdout: {

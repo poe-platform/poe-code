@@ -14,7 +14,7 @@ for (const setting of ["define", "option"] as const) for (const { filter, define
             const files = new Map<string, Uint8Array>(), filesystem = new MemoryFileSystem();
             const args = ["png:-", "-filter", filter, ...defines.flatMap(value => setting === "define" ? ["-define", value] : ["-set", "option:" + value.split("=")[0]!, value.split("=")[1]!]), "-resize", vertical ? `1x${target}!` : `${target}x1!`, ...defines.flatMap(value => ["+define", value.split("=")[0]!]), "out.png"];
             const result = mode === "sync" ? runConvertCliSync(args, files, input)
-                : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files, input);
+                : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files, input);
             expect(result.exitCode, result.stderr).toBe(0);
             const output = decodeImage(mode === "retained" ? await filesystem.readFile("/out.png") : files.get("out.png")!);
             expect([...output.data]).toEqual(expected.flatMap(value => [value, value, value, 255]));
@@ -30,7 +30,7 @@ for (const setting of ["define", "option"] as const) for (const mode of ["buffer
             const files = new Map<string, Uint8Array>(), filesystem = new MemoryFileSystem();
             const args = ["png:-", "-filter", "Mitchell", ...(setting === "define" ? ["-define", define, "+define", define.split("=")[0]!] : ["-set", "option:" + define.split("=")[0]!, define.split("=")[1]!, "+set", "option:" + define.split("=")[0]!]), "-resize", "27x1!", "out.png"];
             const result = mode === "sync" ? runConvertCliSync(args, files, input)
-                : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files, input);
+                : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files, input);
             expect(result.exitCode, result.stderr).toBe(0);
             const output = decodeImage(mode === "retained" ? await filesystem.readFile("/out.png") : files.get("out.png")!);
             expect(Array.from({ length: 5 }, (_, i) => output.data[(9 + i) * 4])).toEqual([26, 43, 98, 168, 203]);
@@ -42,7 +42,7 @@ for (const setting of ["define", "option"] as const) for (const mode of ["buffer
             await filesystem.writeFile("/out.png", original);
             const args = ["-size", "9x1", "xc:red", ...(setting === "define" ? ["-define", define] : ["-set", "option:" + define.split("=")[0]!, define.split("=")[1]!]), "-resize", "27x1!", "out.png"];
             const result = mode === "sync" ? runConvertCliSync(args, files)
-                : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+                : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
             expect(result.exitCode).not.toBe(0);
             expect(mode === "retained" ? await filesystem.readFile("/out.png") : files.get("out.png")).toEqual(original);
         });

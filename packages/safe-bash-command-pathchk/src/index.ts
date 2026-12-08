@@ -1,3 +1,4 @@
+import { statFusePath } from "@poe-code/safe-fs/runtime-core";
 import { yieldTurn } from "safe-bash-contracts/yield";
 import {
   commandRuntimeIdentity,
@@ -199,7 +200,7 @@ export function createPathchkCommand(options: PathchkCommandsOptions = {}): Comm
             if (!parts[k]) continue;
             current += "/" + parts[k]!;
             try {
-              const st = await context.fs.stat(current, { signal: context.signal });
+              const st = await statFusePath(context.fs, current, { signal: context.signal });
               if (st.type !== "directory") {
                 await writeText(context.stderr, `pathchk: '${name}': Not a directory\n`);
                 exitCode = 1;

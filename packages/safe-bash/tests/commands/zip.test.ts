@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { setImmediate } from "node:timers/promises";
-import { collectBytes, createCommandArguments, FsError, type CommandContext, type FileSystem, type InvocationCleanup } from "../../src/contracts/index.js";
+import { collectBytes, createCommandArguments, FsError, type CommandContext, type InvocationCleanup } from "../../src/contracts/index.js";
+import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
 import { shellValueFromBytes } from "../../src/contracts/value.js";
 import { createMemoryFileSystem } from "../../src/fs/memory/index.js";
 import { Shell, ShellLimitError } from "../../src/shell/index.js";
@@ -192,7 +193,7 @@ test("zip preserves falsey cancellation reasons during source reads", async () =
 
 test("zip publication is charged to the actual Shell output budget before mutation", async () => {
   const fs = await fixture();
-  const shell = new Shell({ fs, cwd: "/work", limits: { maxOutputBytes: 64 } });
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work", limits: { maxOutputBytes: 64 } });
   shell.commands.register(createZipCommand());
   try {
     await assert.rejects(shell.exec("zip bundle file"), error => error instanceof ShellLimitError && error.limit === "maxOutputBytes");
@@ -331,7 +332,7 @@ test("zip archive output budget and filesystem quota failures preserve the exist
   const fs = await fixture();
   assert.equal((await run(fs, ["bundle", "file"])).exitCode, 0);
   const before = await fs.readFile("/work/bundle.zip");
-  const shell = new Shell({ fs, cwd: "/work", limits: { maxOutputBytes: 64 } });
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work", limits: { maxOutputBytes: 64 } });
   shell.commands.register(createZipCommand());
   try {
     await assert.rejects(shell.exec("zip bundle tree/child"), error => error instanceof ShellLimitError && error.limit === "maxOutputBytes");

@@ -18,7 +18,7 @@ it.each(["buffered", "retained", "sync"])("inherits PNG shadow background and ho
         const files = new Map([["/input.png", bytes]]), filesystem = new MemoryFileSystem();
         await filesystem.writeFile("/input.png", bytes);
         const args = ["/input.png", ...options, "-shadow", "60x0+0+0", "png:-"];
-        const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+        const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result.exitCode, result.stderr).toBe(0);
         const output = decodeImage(result.stdoutBytes!);
         expect([output.width, output.height]).toEqual([5, 4]);

@@ -16,7 +16,7 @@ for (const retained of [false, true]) for (const write of [false, true]) {
     await filesystem.writeFile("/in.png", input);
     const outputs: Uint8Array[] = [];
     for (const args of [[], ["-define", "webp:target-size=600"], ["-define", "webp:target-size=1200"], ["-define", "webp:target-size=600", "+define", "webp:target-size"], ["-define", "webp:target-size=2000"]]) {
-      const result = await runConvertCli(["/in.png", ...args, "-define", "webp:pass=6", ...(write ? ["-write", "/out.webp", "null:"] : ["/out.webp"])], retained ? { filesystem, cwd: "/" } : files);
+      const result = await runConvertCli(["/in.png", ...args, "-define", "webp:pass=6", ...(write ? ["-write", "/out.webp", "null:"] : ["/out.webp"])], retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
       expect(result).toMatchObject({ exitCode: 0 });
       const output = retained ? await filesystem.readFile("/out.webp") : files.get("/out.webp")!;
       const decoded = decodeImage(output);
@@ -48,7 +48,7 @@ for (const retained of [false, true]) {
     const filesystem = new MemoryFileSystem();
     await filesystem.writeFile("/in.png", input);
     const run = async (args: string[]) => {
-      expect(await runConvertCli(["/in.png", ...args, "/out.webp"], retained ? { filesystem, cwd: "/" } : files)).toMatchObject({ exitCode: 0 });
+      expect(await runConvertCli(["/in.png", ...args, "/out.webp"], retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files)).toMatchObject({ exitCode: 0 });
       return retained ? filesystem.readFile("/out.webp") : files.get("/out.webp")!;
     };
     expect(await run(["-define", "webp:target-size=0"])).toEqual(await run([]));
@@ -67,7 +67,7 @@ for (const retained of [false, true]) {
       "-delay", "7", "/in.png", "(", "-delay", "19", "/in.png", "-channel", "RGB", "-negate", "+channel", ")", "-loop", "3",
       "-define", "webp:target-size=3000", "-write", "/small.webp",
       "-define", "webp:target-size=5000", "/large.webp"
-    ], retained ? { filesystem, cwd: "/" } : files);
+    ], retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
     expect(result).toMatchObject({ exitCode: 0 });
     const small = retained ? await filesystem.readFile("/small.webp") : files.get("/small.webp")!;
     const large = retained ? await filesystem.readFile("/large.webp") : files.get("/large.webp")!;

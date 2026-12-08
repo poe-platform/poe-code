@@ -103,19 +103,15 @@ it("preserves a serialization failure while gzip is consuming XML", async () => 
 
 
 it("sorts Gnumeric cells through injected storage with bounded in-memory runs", async () => {
-  const fs = createMemoryFileSystem(), open = fs.open.bind(fs);
+  const fs = createMemoryFileSystem(), core = fs.fuse!, write = core.write!.bind(core);
   let persisted = 0;
   vi.spyOn(fs, "readFile").mockRejectedValue(new Error("whole-file read"));
   vi.spyOn(fs, "writeFile").mockRejectedValue(new Error("whole-file write"));
-  vi.spyOn(fs, "open").mockImplementation(async (...args) => {
-    const handle = await open(...args), write = handle.write.bind(handle);
-    vi.spyOn(handle, "write").mockImplementation(async (bytes, ...args) => { persisted += bytes.length; return write(bytes, ...args); });
-    return handle;
-  });
+  vi.spyOn(core, "write").mockImplementation(async (...args) => { persisted += args[3].length; return write(...args); });
   const original = workbook();
   const raw = { ...original, sheets: [{ ...original.sheets[0]!, cells: [...original.sheets[0]!.cells].reverse() }] };
   const expected = await writeGnumeric(raw, [], context());
-  const engine = createEngine({ workingFiles: { fs, directory: "/", cacheBytes: 16384 }, formats: [provider] });
+  const engine = createEngine({ workingFiles: { fs: core, directory: "/", cacheBytes: 16384 }, formats: [provider] });
   const operation = { signal: new AbortController().signal };
   try {
     const book = await engine.adoptWorkbook(raw, operation), chunks: Uint8Array[] = [];

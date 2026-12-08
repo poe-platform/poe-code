@@ -33,7 +33,7 @@ for (const [program, input, expected] of [
     const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
     const result = await createSedCommand().execute({
       command: "sed", args: values.args, argumentValues: values,
-      cwd: "/work", env: { LC_ALL: "C.UTF-8" }, fs: createMemoryFileSystem(),
+      cwd: "/work", env: { LC_ALL: "C.UTF-8" }, fs: createMemoryFileSystem().fuse!,
       stdin: toByteSource(input + "\n"), signal: new AbortController().signal,
       stdout: { async write(chunk) { stdout.push(chunk.slice()); } },
       stderr: { async write(chunk) { stderr.push(chunk.slice()); } },

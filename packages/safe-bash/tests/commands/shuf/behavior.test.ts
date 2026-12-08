@@ -11,7 +11,7 @@ test("opt-in definitions, plugin collision preflight and explicit replacement", 
   const commands = createShufCommands();
   assert.deepEqual(commands.map(command => command.name), ["shuf"]);
   assert.ok(Object.isFrozen(commands));
-  const shell = new Shell({ fs: createMemoryFileSystem() });
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! });
   assert.equal(shell.commands.has("shuf"), false);
   shell.use(shufCommands());
   await shell.exec("shuf -e only");
@@ -27,7 +27,7 @@ test("opt-in definitions, plugin collision preflight and explicit replacement", 
 
 test("Shell pipeline, virtual redirection, stdin and output file", async () => {
   const fs = createMemoryFileSystem();
-  const shell = new Shell({ fs }).use(shufCommands());
+  const shell = new Shell({ fs: fs.fuse! }).use(shufCommands());
   assert.equal((await shell.exec("shuf -e a a a | shuf -n2 > /result")).exitCode, 0);
   assert.equal(Buffer.from(await fs.readFile("/result")).toString(), "a\na\n");
   assert.equal((await shell.exec("shuf -o /result /result")).exitCode, 0);
@@ -313,7 +313,7 @@ test("repeat cancellation preserves a completed file write", async () => {
 test("Shell closes an infinite upstream repeat when the downstream consumer finishes", { timeout: 1500 }, async () => {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(new Error("pipeline did not close")), 1000);
-  const shell = new Shell({ fs: createMemoryFileSystem() }).use(shufCommands());
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(shufCommands());
   shell.register({
     name: "take",
     async execute(context) {

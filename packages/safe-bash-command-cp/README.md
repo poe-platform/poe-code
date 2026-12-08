@@ -10,7 +10,7 @@ import { cpCommands } from "@poe-platform/safe-bash/commands/cp";
 
 const fs = createMemoryFileSystem();
 await fs.writeFile("/source", new TextEncoder().encode("hello"));
-const shell = new Shell({ fs }).use(cpCommands({
+const shell = new Shell({ fs: fs.fuse! }).use(cpCommands({
   limits: { maxDirectoryEntries: 1000, maxRecursiveDirectoryDepth: 32 },
 }));
 await shell.exec("cp /source /copy");

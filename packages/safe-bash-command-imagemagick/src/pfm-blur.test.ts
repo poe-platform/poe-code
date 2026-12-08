@@ -27,7 +27,7 @@ it.each([
     await filesystem.writeFile("/in.pfm", input);
     const args = ["/in.pfm", ...operations, "/out.pfm"];
     const result = mode === "sync" ? runConvertCliSync(args, files)
-        : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+        : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
     expect(result).toMatchObject({ exitCode: 0, stderr: "" });
     const output = mode === "retained" ? await filesystem.readFile("/out.pfm") : files.get("/out.pfm")!;
     expect(Buffer.from(output.subarray(0, header.length))).toEqual(header);

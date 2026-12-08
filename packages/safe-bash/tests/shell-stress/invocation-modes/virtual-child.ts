@@ -3,7 +3,8 @@ import { realpathSync } from "node:fs";
 import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { CommandRegistry, FsError, pipeBytes, toByteSource, writeText } from "../../../src/contracts/index.js";
-import type { ByteSource, FileSystem } from "../../../src/contracts/index.js";
+import type { ByteSource } from "../../../src/contracts/index.js";
+import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
 import { createStandardCommands } from "../../../src/commands/index.js";
 import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
 import { Shell, ShellLimitError } from "../../../src/shell/index.js";
@@ -15,7 +16,7 @@ async function setup() {
   const fs = new MemoryFileSystem();
   await fs.mkdir("/work");
   const commands = new CommandRegistry(createStandardCommands());
-  const shell = new Shell({ fs, commands, cwd: "/work", env: { PATH: "base", HOME: "/nonexistent", LC_ALL: "C", LANG: "C", TZ: "UTC" } });
+  const shell = new Shell({ fs: fs.fuse!, commands, cwd: "/work", env: { PATH: "base", HOME: "/nonexistent", LC_ALL: "C", LANG: "C", TZ: "UTC" } });
   return { fs, commands, shell };
 }
 

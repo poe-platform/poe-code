@@ -11,10 +11,10 @@ it.each(["csv", "tsv"])("retains %s with standalone and transformation options",
     const options: ConversionOptions = {from, to, stripComments: true, shiftHeadingLevelBy: -1,
       ...(to === "html5" ? {standalone: true, toc: true, numberSections: true, ascii: true} : {})};
     const expected = await convert(inputs, options, {});
-    const fs = new MemoryFileSystem(); let text = "";
+    const fs = new MemoryFileSystem(), nativeFs = fs.fuse!; let text = "";
     const acquire = vi.spyOn(ExecutionContext.prototype, "acquire").mockRejectedValue(new Error("Document collector forbidden"));
     try {
-      const actual = await convertToOutput(inputs, options, {workingFiles: {fs, directory: "/", cacheBytes: 16384},
+      const actual = await convertToOutput(inputs, options, {workingFiles: {fs: nativeFs, directory: "/", cacheBytes: 16384},
         output: {async write(bytes) {text += new TextDecoder().decode(bytes); await Promise.resolve();}, async close() {}, async abort() {}}});
       expect(expected).toMatchObject({text, diagnostics: actual.diagnostics});
       expect(acquire).not.toHaveBeenCalled();
@@ -30,10 +30,10 @@ it.each(["json", "plain", "html5", "gfm"])("retains delimited filter generations
   const options: ConversionOptions = {from: "csv", to, filters: [{kind: "json", path: "one"}, {kind: "json", path: "two"}], shiftHeadingLevelBy: -1, stripComments: true, rawContent: "retain", ...(to === "gfm" ? {lossy: true} : {})};
   const expectedRequest = await convert(inputs, {from: "csv", to: "json"}, {});
   const expected = await convert([{bytes: response}], {...options, from: "json", filters: []}, {});
-  const fs = new MemoryFileSystem(); let text = "", calls = 0;
+  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!; let text = "", calls = 0;
   const acquire = vi.spyOn(ExecutionContext.prototype, "acquire").mockRejectedValue(new Error("Document collector forbidden"));
   try {
-    const actual = await convertToOutput(inputs, options, {workingFiles: {fs, directory: "/", cacheBytes: 16384},
+    const actual = await convertToOutput(inputs, options, {workingFiles: {fs: nativeFs, directory: "/", cacheBytes: 16384},
       filters: {async apply() {throw new Error("Whole filter forbidden");}, async applyJsonStream({stdin, stdout}) {
         let request = ""; for await (const bytes of stdin) request += new TextDecoder().decode(bytes);
         if (!calls++) expect(expectedRequest).toMatchObject({text: request});
@@ -48,21 +48,24 @@ it.each(["json", "plain", "html5", "gfm"])("retains delimited filter generations
 });
 
 it.each(["success", "filter", "cancel", "sink", "backing", "limit"])("bounds delimited filter backing and cleans up on %s", async mode => {
-  const fs = new MemoryFileSystem(), controller = new AbortController(), open = fs.open.bind(fs);
+  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, controller = new AbortController(), open = nativeFs.createAnonymous!.bind(nativeFs);
   let live = 0, largest = 0, reads = 0, writes = 0, outstanding = 0, highWater = 0, emitted = 0;
   vi.spyOn(fs, "readFile").mockRejectedValue(new Error("Whole-file read forbidden"));
-  vi.spyOn(fs, "open").mockImplementation(async (...args) => {
-    const handle = await open(...args); live++;
-    const read = handle.read.bind(handle), write = handle.write.bind(handle), close = handle.close.bind(handle);
-    vi.spyOn(handle, "read").mockImplementation(async (bytes, ...rest) => {reads++; largest = Math.max(largest, bytes.length); return read(bytes, ...rest);});
-    vi.spyOn(handle, "write").mockImplementation(async (bytes, ...rest) => {
-      writes++; largest = Math.max(largest, bytes.length);
-      if (mode === "backing") throw new Error("Backing failed");
-      return write(bytes, ...rest);
-    });
-    vi.spyOn(handle, "close").mockImplementation(async options => {try {await close(options);} finally {live--;}});
+  const nativeRead = nativeFs.read.bind(nativeFs);
+  const nativeWrite = nativeFs.write!.bind(nativeFs);
+  const nativeClose = nativeFs.release.bind(nativeFs);
+  vi.spyOn(nativeFs, "createAnonymous").mockImplementation(async (...args) => {
+    const handle = await open(...args);
+    live++;
     return handle;
   });
+  vi.spyOn(nativeFs, "read").mockImplementation(async (...args) => {reads++; largest = Math.max(largest, args[3]); return nativeRead(...args);});
+  vi.spyOn(nativeFs, "write").mockImplementation(async (...args) => {
+      writes++; largest = Math.max(largest, args[3].length);
+      if (mode === "backing") throw new Error("Backing failed");
+      return nativeWrite(...args);
+    });
+  vi.spyOn(nativeFs, "release").mockImplementation(async (...args) => {try {await nativeClose(...args);} finally {live--;}});
   const acquire = vi.spyOn(ExecutionContext.prototype, "acquire").mockRejectedValue(new Error("Collector forbidden"));
   try {
     const run = convertToOutput([{chunks: (async function* () {
@@ -71,7 +74,7 @@ it.each(["success", "filter", "cancel", "sink", "backing", "limit"])("bounds del
       for (let i = 0; i < 16; i++) {reused.fill(120); yield reused;}
       reused.fill(0);
     })()}], {from: "csv", to: "plain", stripComments: true, filters: [{kind: "json", path: "one"}]}, {
-      signal: controller.signal, workingFiles: {fs, directory: "/", cacheBytes: 16384},
+      signal: controller.signal, workingFiles: {fs: nativeFs, directory: "/", cacheBytes: 16384},
       ...(mode === "limit" ? {limits: {outputBytes: 10}} : {}),
       filters: {async apply() {throw new Error("Whole filter forbidden");}, async applyJsonStream({stdin, stdout}) {
         for await (const bytes of stdin) {
@@ -95,10 +98,10 @@ it.each(["success", "filter", "cancel", "sink", "backing", "limit"])("bounds del
 
 it("uses the retained standalone table writer through the CLI", async () => {
   const {createPandocCommand} = await import("./command.js");
-  const fs = new MemoryFileSystem(); let text = "", error = "";
+  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!; let text = "", error = "";
   const acquire = vi.spyOn(ExecutionContext.prototype, "acquire").mockRejectedValue(new Error("Collector forbidden"));
   try {
-    expect(await createPandocCommand().execute({command: "pandoc", args: ["-f", "csv", "-t", "html", "--standalone", "--toc"], cwd: "/", env: {}, fs, signal: new AbortController().signal,
+    expect(await createPandocCommand().execute({command: "pandoc", args: ["-f", "csv", "-t", "html", "--standalone", "--toc"], cwd: "/", env: {}, fs: nativeFs, signal: new AbortController().signal,
       stdin: (async function* () {yield encoder.encode("name,value\nfirst,one\n");})(),
       stdout: {async write(bytes) {text += new TextDecoder().decode(bytes);}}, stderr: {async write(bytes) {error += new TextDecoder().decode(bytes);}}
     })).toEqual({exitCode: 0});

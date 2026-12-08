@@ -19,7 +19,7 @@ async function runId(args: string[], env: Record<string, string> = {}, files: Re
     args: createCommandArguments(args).args,
     cwd: "/",
     env,
-    fs,
+    fs: fs.fuse!,
     stdin: createBytePipe().readable,
     stdout: stdoutPipe.writable,
     stderr: stderrPipe.writable,

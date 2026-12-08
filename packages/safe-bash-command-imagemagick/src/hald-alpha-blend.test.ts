@@ -18,7 +18,7 @@ it.each([
         ")", "-hald-clut", "+channel", "-depth", "8", "rgba:/out"];
     let stderr = "";
     const result = mode === "map" ? await runMagickCli(args, files) : await createMagickCommand().execute({
-        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { write: async () => {} },
         stderr: { write: async bytes => { stderr += new TextDecoder().decode(bytes); } },

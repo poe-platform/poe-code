@@ -30,7 +30,7 @@ it(`${route} applies ${operation} with inert Relationships-root XML; ${kind} str
     }
   } else {
     const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/replacement", replacement);
-    const shell = new Shell({fs}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: textContext.limits})}));
+    const shell = new Shell({fs: fs.fuse!}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: textContext.limits})}));
     const result = await shell.exec(operation === "xml" ? "docx xml set /input --part /audit/data.xml --file /replacement --output - > /output" : `docx ${operation} list /input --json`);
     expect(result.exitCode, result.stderr).toBe(0); expect(await fs.readFile("/input")).toEqual(input);
     if (operation === "xml") memory.writeFileSync("/output", await fs.readFile("/output"));

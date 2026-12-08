@@ -18,7 +18,7 @@ for (const value of ["abcdefghij", "é".repeat(10), "界".repeat(10), "😀".rep
         await fs.mkdir(`/${value}`, { recursive: true });
         await fs.writeFile(`/${value}/tool`, new Uint8Array(), { mode: 0o755 });
         const commands = new CommandRegistry(basicCommands());
-        const shell = new Shell({ fs, ...(command.startsWith("echo") || command.startsWith("printf") ? { commands } : {}), limits: { maxOutputBytes: Buffer.byteLength(output) + offset } });
+        const shell = new Shell({ fs: fs.fuse!, ...(command.startsWith("echo") || command.startsWith("printf") ? { commands } : {}), limits: { maxOutputBytes: Buffer.byteLength(output) + offset } });
         try {
           const run = shell.exec(`${setup} X="prefix$(${command})"`);
           if (offset < 0) await assert.rejects(run, /maxOutputBytes/);

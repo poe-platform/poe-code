@@ -8,7 +8,7 @@ it("preserves GIF comment bytes when frames are evicted from the retained stack"
   const input = Buffer.from("R0lGODlhBAACAPAAAP8AAAAAACH5BAgQAAAAIf4FRmlyc3QALAAAAAAEAAIAAAIDhG8FADs=", "base64");
   const filesystem = new MemoryFileSystem();
   await filesystem.writeFile("/in.gif", input);
-  expect(await runConvertCli([...Array<string>(34).fill("/in.gif"), "/out.gif"], { filesystem, cwd: "/" }))
+  expect(await runConvertCli([...Array<string>(34).fill("/in.gif"), "/out.gif"], { filesystem:filesystem.fuse!, cwd: "/" }))
     .toMatchObject({ exitCode: 0 });
   const output = await filesystem.readFile("/out.gif");
   for (let page = 0; page < 34; page++) {

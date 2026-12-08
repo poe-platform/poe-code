@@ -71,8 +71,8 @@ it.each(["group", "mask", "backdrop"])(
     const fs = createMemoryFileSystem();
     await fs.mkdir("/scratch");
     await fs.writeFile("/input", original.save());
-    const index = { fs, directory: "/scratch" },
-      source = await PdfFileSource.open(fs, "/input"),
+    const index = { fs: fs.fuse!, directory: "/scratch" },
+      source = await PdfFileSource.open(fs.fuse!, "/input"),
       document = await PdfRetainedDocument.open(source, index);
     const bytes = new Uint8Array(16 * 1024 * 1024);
     let end = 0;

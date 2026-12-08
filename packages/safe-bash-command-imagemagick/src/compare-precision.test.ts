@@ -27,7 +27,7 @@ for (const [size, metric, expected, exitCode] of [
         expect(await runMagickCli(["compare", ...args], files)).toEqual(result);
         const filesystem = new MemoryFileSystem();
         for (const [name, bytes] of files) await filesystem.writeFile(`/${name}`, bytes);
-        expect(await runCompareCli(args, { filesystem, cwd: "/" })).toEqual(result);
+        expect(await runCompareCli(args, { filesystem:filesystem.fuse!, cwd: "/" })).toEqual(result);
         if (!native.error) {
             const reference = spawnSync("magick", ["compare", "-metric", metric,
                 ...images.map(bytes => `inline:data:image/png;base64,${Buffer.from(bytes).toString("base64")}`), "null:"], { encoding: "utf8" });
@@ -50,7 +50,7 @@ for (const [metric, a, b, expected] of [
             const filesystem = new MemoryFileSystem();
             for (const [name, bytes] of files)
                 await filesystem.writeFile(`/${name}`, bytes);
-            const result = await runCompareCli(["-metric", metric, "a.png", "b.png", "null:"], retained ? { filesystem, cwd: "/" } : files);
+            const result = await runCompareCli(["-metric", metric, "a.png", "b.png", "null:"], retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
             expect(result).toMatchObject({ exitCode: 1, stdout: "", stderr: expected });
         });
     }

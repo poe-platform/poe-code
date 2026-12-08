@@ -56,7 +56,7 @@ for (const [encoding, expected] of cases) {
         const args = createCommandArguments([...mode, "-enc", encoding, "input.pdf", destination]);
         const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
         const result = await createPdftotextCommand().execute({
-          command: "pdftotext", args: args.args, argumentValues: args, cwd: "/", env: {}, fs,
+          command: "pdftotext", args: args.args, argumentValues: args, cwd: "/", env: {}, fs: fs.fuse!,
           signal: new AbortController().signal,
           stdin: (async function* () {})(),
           stdout: { async write(bytes: Uint8Array) { stdout.push(bytes.slice()); } },

@@ -18,7 +18,7 @@ it.each([false, true])("identify expands the advertised implementation version (
     const argumentValues = createCommandArguments(argv);
     let stdout = "", stderr = "";
     const result = await createIdentifyCommand().execute({
-      command: "identify", args: argumentValues.args, argumentValues, fs, cwd: "/", env: {},
+      command: "identify", args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
       signal: new AbortController().signal, stdin: (async function* () {})(),
       stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
       stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }

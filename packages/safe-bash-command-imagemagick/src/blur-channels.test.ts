@@ -16,7 +16,7 @@ it.each([
     const files = new Map([["input.png", input]]), fs = new MemoryFileSystem();
     await fs.writeFile("/input.png", input);
     const run = async (options: string[]) => {
-        expect((await runConvertCli(["input.png", ...options, operator, "0x1", "out.png"], retained ? { filesystem: fs, cwd: "/" } : files)).exitCode).toBe(0);
+        expect((await runConvertCli(["input.png", ...options, operator, "0x1", "out.png"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files)).exitCode).toBe(0);
         return Array.from(decodeImage(retained ? await fs.readFile("/out.png") : files.get("out.png")!).data);
     };
     const defaults = await run([]);

@@ -21,7 +21,7 @@ for (const api of ["memory", "sync", "filesystem"]) {
         const filesystem = new MemoryFileSystem();
         await filesystem.writeFile(input, bytes);
         const chunks: number[] = [];
-        const result = await runSofficeFileCli(args, { filesystem,
+        const result = await runSofficeFileCli(args, { filesystem:filesystem.fuse!,
           stdout: { async write(chunk) { chunks.push(...chunk); } },
           stderr: { async write(chunk) { assert.fail(new TextDecoder().decode(chunk)); } }
         });

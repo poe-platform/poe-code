@@ -30,7 +30,7 @@ it(`${route} refuses affected list ${action} through native ${history} ${carrier
     expect(memory.readFileSync("/out").toString()).toBe("Original destination");
   } else {
     const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/out", new TextEncoder().encode("Original destination"));
-    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     try {
       const flags = action.endsWith("add") ? "--kind decimal --text 'New item' --start 5" : action === "restart" ? "--restart true --start 5" : "--level 1";
       const result = await shell.exec(`docx ${operation.split(".").join(" ")} /input --table 1 --cell A1 ${action === "cell-add" ? "" : "--paragraph 1"} ${flags} --output /out --force --json`);

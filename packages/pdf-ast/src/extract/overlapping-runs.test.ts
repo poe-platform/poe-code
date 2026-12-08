@@ -13,7 +13,7 @@ for (const control of ["", "-kern300", "-kern300-single", "-kern100", "-duplicat
     const page = extractPageFromDisplayList(display, { mode });
     const buffered = mode === "bbox" ? page.blocks.flatMap(b => b.lines.map(l => l.text)).join("\n") : formatExtractedPageText(page, { mode });
     const fs = createMemoryFileSystem(); await fs.mkdir("/scratch");
-    const index = await PdfRawTextIndex.create(display.glyphs, { fs, directory: "/scratch" }, { mode });
+    const index = await PdfRawTextIndex.create(display.glyphs, { fs: fs.fuse!, directory: "/scratch" }, { mode });
     try {
       let retained = "";
       for await (const block of index.blocks()) for await (const line of block.lines()) {

@@ -1,3 +1,4 @@
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
 import { expect, it } from "vitest";
 import { sniffMediaStream } from "./stream-input.js";
 
@@ -40,13 +41,9 @@ it("holds upstream while caller-backed storage is applying backpressure", async 
   const base = new MemoryFileSystem();
   let release!: () => void, started!: () => void, reads = 0, first = true;
   const held = new Promise<void>(resolve => { release = resolve; }), writing = new Promise<void>(resolve => { started = resolve; });
-  const fs = new Proxy(base, { get(target, key) {
-    if (key === "open") return async (...args: Parameters<typeof base.open>) => {
-      const handle = await base.open(...args);
-      return new Proxy(handle, { get(resource, name) {
-        if (name === "write") return async (...values: Parameters<typeof handle.write>) => { if (first) { first = false; started(); await held; } return handle.write(...values); };
-        const value = Reflect.get(resource, name, resource); return typeof value === "function" ? value.bind(resource) : value;
-      } });
+  const fs = new Proxy(base.fuse!, { get(target, key) {
+    if (key === "write") return async (...args: Parameters<NonNullable<FuseFileSystem["write"]>>) => {
+      if (first) { first = false; started(); await held; } return target.write!(...args);
     };
     const value = Reflect.get(target, key, target); return typeof value === "function" ? value.bind(target) : value;
   } });

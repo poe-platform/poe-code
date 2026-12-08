@@ -14,7 +14,7 @@ it(`fills the difference canvas without repeating reference edges: ${route}, rev
     const files = new Map([["a.png", reversed ? large : small], ["b.png", reversed ? small : large]]);
     const filesystem = new MemoryFileSystem();
     for (const [name, bytes] of files) await filesystem.writeFile(`/${name}`, bytes);
-    const input = route === "retained" ? { filesystem, cwd: "/" } : files;
+    const input = route === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files;
     const args = ["-metric", "RMSE", "a.png", "b.png", "diff.png"];
     const result = route === "sync" ? runCompareCliSync(args, files) : await runCompareCli(args, input);
     expect(result).toEqual({ exitCode: 1, stdout: "", stderr: "59825 (0.912871)" });

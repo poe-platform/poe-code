@@ -4,7 +4,7 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { FsError } from "../../../../src/contracts/errors.js";
 import type { ErrnoCode } from "../../../../src/contracts/errors.js";
-import type { FileSystem } from "../../../../src/contracts/filesystem.js";
+import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
 import { createMemoryFileSystem } from "../../../../src/fs/memory/index.js";
 import { createMountFileSystem, MountFileSystem } from "../../../../src/fs/mount/index.js";
 import { createReadOnlyFileSystem } from "../../../../src/fs/readonly/index.js";

@@ -5,7 +5,7 @@ import {createPythonPackageFileManifestStore} from './manifest-file.js';
 import {createPythonPackageEnvironment} from './provisioning.js';
 
 test('host preparation restores caller-backed records without materializing the snapshot',async()=>{
- const fs=new MemoryFileSystem(),signal=new AbortController().signal,store=createPythonPackageFileManifestStore({fs,directory:'/manifests'});
+ const fs=new MemoryFileSystem(),signal=new AbortController().signal,store=createPythonPackageFileManifestStore({fs:fs.fuse!,directory:'/manifests'});
  const rows=Array.from({length:130},(_,i)=>['fixture'+i,'Name: fixture'+i+'\n'+'x'.repeat(1024),'',[],[],null]);
  await store.compareAndSet('python-installed.json',undefined,new TextEncoder().encode(JSON.stringify({version:3,installed:['fixture==1'],records:rows})),{signal});
  const snapshot=await store.openSnapshot('python-installed.json',{signal,maxBytes:Infinity});assert.ok(snapshot);
@@ -19,15 +19,15 @@ test('host preparation restores caller-backed records without materializing the 
  }finally{await snapshot.close();}
  const env=createPythonPackageEnvironment({scope:'shared',manifestStore:{...store,openSnapshot(_scope,options){return store.openSnapshot('python-installed.json',options);},getSnapshot:async()=>{throw new Error('buffered snapshot requested');}}});
  try{
-  const start=await env.prepare({fs,cwd:'/',signal,recordTransport:'host'});
-  try{assert.equal(start.records,undefined);assert.equal(start.recordCount,130);assert.deepEqual(JSON.parse(await env.dispatch('package-record-read',[start.session,129,0],{fs,cwd:'/',signal}) as string),rows[129]);}
+  const start=await env.prepare({fs:fs.fuse!,cwd:'/',signal,recordTransport:'host'});
+  try{assert.equal(start.records,undefined);assert.equal(start.recordCount,130);assert.deepEqual(JSON.parse(await env.dispatch('package-record-read',[start.session,129,0],{fs:fs.fuse!,cwd:'/',signal}) as string),rows[129]);}
   finally{await env.finish(start);}
  }finally{await env.dispose();}
  assert.deepEqual((await fs.readdir('/')).map(entry=>entry.name),['manifests']);
 });
 
 test('backed snapshots preserve duplicate-key version semantics and survive replacement',async()=>{
- const fs=new MemoryFileSystem(),signal=new AbortController().signal,store=createPythonPackageFileManifestStore({fs,directory:'/manifests'});
+ const fs=new MemoryFileSystem(),signal=new AbortController().signal,store=createPythonPackageFileManifestStore({fs:fs.fuse!,directory:'/manifests'});
  const row=['fixture','Name: fixture','',['a'],[]];
  await store.compareAndSet('scope',undefined,new TextEncoder().encode('{"version":3,"installed":[],"records":'+JSON.stringify([row])+',"version":2,"installed":["fixture==1"]}'),{signal});
  const first=await store.openSnapshot('scope',{signal,maxBytes:Infinity});assert.ok(first);
@@ -41,23 +41,23 @@ test('backed snapshots preserve duplicate-key version semantics and survive repl
 });
 
 for(const value of ['{"version":3,"installed":[],"records":[["a","b","c",[1],[],null]]}', '{"version":1,"installed":[],"records":[]}', '{"version":3,"installed":[],"records":null}', '[1]', '{'])test('backed snapshot rejects invalid state: '+value,async()=>{
- const fs=new MemoryFileSystem(),signal=new AbortController().signal,store=createPythonPackageFileManifestStore({fs,directory:'/manifests'});
+ const fs=new MemoryFileSystem(),signal=new AbortController().signal,store=createPythonPackageFileManifestStore({fs:fs.fuse!,directory:'/manifests'});
  await store.compareAndSet('scope',undefined,new TextEncoder().encode(value),{signal});
  await assert.rejects(store.openSnapshot('scope',{signal,maxBytes:Infinity}));
  assert.equal((await fs.readdir('/manifests')).length,1);
 });
 
 test('failed requirement preparation closes the admitted host snapshot',async()=>{
- const fs=new MemoryFileSystem(),signal=new AbortController().signal,store=createPythonPackageFileManifestStore({fs,directory:'/manifests'});let closed=0;
+ const fs=new MemoryFileSystem(),signal=new AbortController().signal,store=createPythonPackageFileManifestStore({fs:fs.fuse!,directory:'/manifests'});let closed=0;
  await store.compareAndSet('scope',undefined,new TextEncoder().encode('{"version":3,"installed":[],"records":[]}'),{signal});
  const env=createPythonPackageEnvironment({scope:'shared',manifestStore:{...store,async openSnapshot(_scope,options){
   const value=await store.openSnapshot('scope',options);assert.ok(value);return {...value,async close(){closed++;await value.close();}};
  }},prepareRequirements:async()=>{throw new Error('requirement failure');}});
- try{await assert.rejects(env.prepare({fs,cwd:'/',signal,recordTransport:'host'}),/requirement failure/);assert.equal(closed,1);}finally{await env.dispose();}
+ try{await assert.rejects(env.prepare({fs:fs.fuse!,cwd:'/',signal,recordTransport:'host'}),/requirement failure/);assert.equal(closed,1);}finally{await env.dispose();}
 });
 
 for(const supported of [true,false])test(`saved field transport is bounded and preserves custom snapshots: supported=${supported}`,async()=>{
- const fs=new MemoryFileSystem(),context={fs,cwd:'/',signal:new AbortController().signal},store=createPythonPackageFileManifestStore({fs,directory:'/manifests'});
+ const fs=new MemoryFileSystem(),context={fs:fs.fuse!,cwd:'/',signal:new AbortController().signal},store=createPythonPackageFileManifestStore({fs:fs.fuse!,directory:'/manifests'});
  const metadata='x'.repeat(8190)+'😀'+'y'.repeat(30000),row=['fixture',metadata,'origin',['unrelated'.repeat(9000)],[],null];
  await store.compareAndSet('scope',undefined,new TextEncoder().encode(JSON.stringify({version:3,installed:['fixture==1'],records:[row]})),context);
  const env=createPythonPackageEnvironment({scope:'shared',manifestStore:{...store,async openSnapshot(_scope,options){

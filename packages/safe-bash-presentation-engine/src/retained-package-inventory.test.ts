@@ -1,3 +1,4 @@
+import { observeAnonymousFiles } from "../tests/fixtures/native-storage.js";
 import { expect, it } from 'vitest';
 import { createMemoryFileSystem } from '@poe-code/safe-fs';
 import { buildSelectionIndex } from './selectors.js';
@@ -12,7 +13,7 @@ for (const changes of [{}, {
   const reader = read(fixture(changes)), fs = createMemoryFileSystem();
   const archive = { async *parts() { yield* reader.names; }, async has(part: string) { return reader.has(part); }, async byteLength(part: string) { return reader.get(part).length; }, async *read(part: string) { yield reader.get(part); } };
   const expected = buildSelectionIndex(reader, 'a'.repeat(64)).inventory;
-  const result = await openRetainedPackageInventory(archive, { workingStorage: { fs, directory: '/', cacheBytes: 16384 } });
+  const result = await openRetainedPackageInventory(archive, { workingStorage: { fs: fs.fuse!, directory: '/', cacheBytes: 16384 } });
   for (const key of ['parts', 'media'] as const) {
     const actual = []; for await (const part of result[key]()) actual.push({ ...part, contentType: part.contentType ? await text(part.contentType()) : null });
     expect(actual).toEqual(expected[key]);
@@ -28,16 +29,16 @@ for (const changes of [{}, {
 });
 
 it('spills long scalar metadata and hashes reused member buffers with bounded caller IO', async () => {
-  const fs = createMemoryFileSystem(), open = fs.open!.bind(fs); let written = 0, pending = 0, peak = 0, handles = 0;
-  fs.readFile = async () => { throw new Error('payload-wide reads forbidden'); };
-  fs.open = async (...args) => { const handle = await open(...args); handles++; return new Proxy(handle, { get(target, key) {
+  const fs = createMemoryFileSystem(); let written = 0, pending = 0, peak = 0, handles = 0;
+
+  observeAnonymousFiles(fs.fuse!, handle => {  handles++; return new Proxy(handle, { get(target, key) {
     if (key === 'write') return async (...parameters: Parameters<typeof handle.write>) => {
-      const length = parameters[0].length; written += length; pending += length; peak = Math.max(peak, pending);
+      const length = parameters[3].length; written += length; pending += length; peak = Math.max(peak, pending);
       try { await Promise.resolve(); return await handle.write(...parameters); } finally { pending -= length; }
     };
-    if (key === 'close') return async (...parameters: Parameters<typeof handle.close>) => { handles--; return handle.close(...parameters); };
+    if (key === "release") return async (...parameters: Parameters<typeof handle.release>) => { handles--; return handle.release(...parameters); };
     const value = Reflect.get(target, key, target); return typeof value === 'function' ? value.bind(target) : value;
-  } }); };
+  } }); });
   const id = 'z'.repeat(40000), type = 'image/example;parameter=' + 'a'.repeat(40000);
   const reader = read(fixture({ 'image.bin': 'unused', '_rels/opaque.xml.rels': rels([[id, 'image', 'image.bin']]),
     '[Content_Types].xml': `<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="bin" ContentType="${type}"/></Types>` }));
@@ -49,7 +50,7 @@ it('spills long scalar metadata and hashes reused member buffers with bounded ca
       for (let n = 0; n < 64; n++) { chunk.fill(n); yield chunk; chunk.fill(255); }
     }
   };
-  const result = await openRetainedPackageInventory(archive, { workingStorage: { fs, directory: '/', cacheBytes: 16384 } });
+  const result = await openRetainedPackageInventory(archive, { workingStorage: { fs: fs.fuse!, directory: '/', cacheBytes: 16384 } });
   const image = (await all(result.media())).find(part => part.part === '/image.bin')!;
   expect(image.bytes).toBe(262144); expect(await text(image.contentType!())).toBe(type);
   const { sha256 } = await import('@noble/hashes/sha2.js'); const hash = sha256.create();
@@ -69,11 +70,11 @@ for (const mode of ['source', 'storage', 'cancel'] as const) it(`retires scratch
     '_rels/opaque.xml.rels': rels([['x'.repeat(40000), 'image', 'missing.bin']])
   } : {}));
   if (mode === 'storage') {
-    const open = fs.open!.bind(fs);
-    fs.open = async (...args) => { const handle = await open(...args); return new Proxy(handle, { get(target, key) {
+
+    observeAnonymousFiles(fs.fuse!, handle => {  return new Proxy(handle, { get(target, key) {
       if (key === 'write') return async () => { throw new Error('injected write failure'); };
       const value = Reflect.get(target, key, target); return typeof value === 'function' ? value.bind(target) : value;
-    } }); };
+    } }); });
   }
   const archive = { async *parts() { yield* reader.names; }, async has(part: string) { return reader.has(part); },
     async byteLength(part: string) { return reader.get(part).length; },
@@ -85,7 +86,7 @@ for (const mode of ['source', 'storage', 'cancel'] as const) it(`retires scratch
       } else yield reader.get(part);
     }
   };
-  await expect(openRetainedPackageInventory(archive, { signal: controller.signal, workingStorage: { fs, directory: '/', cacheBytes: 16384 } })).rejects.toMatchObject({ code: mode === 'cancel' ? 'cancelled' : 'io-failure' });
+  await expect(openRetainedPackageInventory(archive, { signal: controller.signal, workingStorage: { fs: fs.fuse!, directory: '/', cacheBytes: 16384 } })).rejects.toMatchObject({ code: mode === 'cancel' ? 'cancelled' : 'io-failure' });
   expect(await fs.readdir('/')).toEqual([]);
 });
 
@@ -100,7 +101,7 @@ for (const reverse of [false, true]) it(`retains diagram kind precedence and sor
   })), fs = createMemoryFileSystem();
   const archive = { async *parts() { yield* reader.names; }, async has(part: string) { return reader.has(part); }, async byteLength(part: string) { return reader.get(part).length; }, async *read(part: string) { yield reader.get(part); } };
   const expected = buildSelectionIndex(reader, 'a'.repeat(64)).inventory.diagrams;
-  const inventory = await openRetainedPackageInventory(archive, { workingStorage: { fs, directory: '/', cacheBytes: 16384 } });
+  const inventory = await openRetainedPackageInventory(archive, { workingStorage: { fs: fs.fuse!, directory: '/', cacheBytes: 16384 } });
   const actual = [];
   for await (const diagram of inventory.diagrams()) actual.push({ ...diagram,
     owners: await Promise.all((await all(diagram.owners())).map(text)),
@@ -120,28 +121,28 @@ it('prefers each exact diagram MIME type over conflicting incoming relationships
     volume.writeFileSync('/deck/[Content_Types].xml', manifest.slice(0, -8) + `<Override PartName="/data.xml" ContentType="${type}"/></Types>`);
     const reader = read(volume), fs = createMemoryFileSystem();
     const archive = { async *parts() { yield* reader.names; }, async has(part: string) { return reader.has(part); }, async byteLength(part: string) { return reader.get(part).length; }, async *read(part: string) { yield reader.get(part); } };
-    const inventory = await openRetainedPackageInventory(archive, { workingStorage: { fs, directory: '/', cacheBytes: 16384 } });
+    const inventory = await openRetainedPackageInventory(archive, { workingStorage: { fs: fs.fuse!, directory: '/', cacheBytes: 16384 } });
     expect((await all(inventory.diagrams())).map(({ part, kind }) => ({ part, kind }))).toEqual([{ part: '/data.xml', kind }]);
     await inventory.close(); expect(await fs.readdir('/')).toEqual([]);
   }
 });
 
 for (const mode of ['success', 'read', 'write', 'cancel'] as const) it(`uses bounded caller storage for a large diagram closure: ${mode}`, async () => {
-  const fs = createMemoryFileSystem(), open = fs.open!.bind(fs), controller = new AbortController();
+  const fs = createMemoryFileSystem(), controller = new AbortController();
   let phase = false, written = 0, pending = 0, peak = 0, handles = 0;
-  fs.readFile = async () => { throw new Error('payload-wide reads forbidden'); };
-  fs.open = async (...args) => { const handle = await open(...args); handles++; return new Proxy(handle, { get(target, key) {
+
+  observeAnonymousFiles(fs.fuse!, handle => {  handles++; return new Proxy(handle, { get(target, key) {
     if (key === 'read' && phase && mode === 'read') return async () => { throw new Error('injected diagram read failure'); };
     if (key === 'write') return async (...parameters: Parameters<typeof handle.write>) => {
       if (phase && mode === 'write') throw new Error('injected diagram write failure');
       if (phase && mode === 'cancel') controller.abort();
-      const length = parameters[0].length; if (phase) written += length;
+      const length = parameters[3].length; if (phase) written += length;
       pending += length; peak = Math.max(peak, pending);
       try { await Promise.resolve(); return await handle.write(...parameters); } finally { pending -= length; }
     };
-    if (key === 'close') return async (...parameters: Parameters<typeof handle.close>) => { handles--; return handle.close(...parameters); };
+    if (key === "release") return async (...parameters: Parameters<typeof handle.release>) => { handles--; return handle.release(...parameters); };
     const value = Reflect.get(target, key, target); return typeof value === 'function' ? value.bind(target) : value;
-  } }); };
+  } }); });
   const changes: Record<string, string> = {
     'data.xml': '<data/>', '_rels/opaque.xml.rels': rels([['d', 'diagramData', 'data.xml']]),
     '_rels/data.xml.rels': rels([['first', 'image', 'node0.xml'], ['lost', 'image', 'unused']])
@@ -161,7 +162,7 @@ for (const mode of ['success', 'read', 'write', 'cancel'] as const) it(`uses bou
       yield encode('"/></Relationships>');
     }
   };
-  const admission = openRetainedPackageInventory(archive, { signal: controller.signal, workingStorage: { fs, directory: '/', cacheBytes: 16384 } });
+  const admission = openRetainedPackageInventory(archive, { signal: controller.signal, workingStorage: { fs: fs.fuse!, directory: '/', cacheBytes: 16384 } });
   if (mode !== 'success') await expect(admission).rejects.toMatchObject({ code: mode === 'cancel' ? 'cancelled' : 'io-failure' });
   else {
     const inventory = await admission, diagrams = await all(inventory.diagrams()); expect(diagrams).toHaveLength(1);

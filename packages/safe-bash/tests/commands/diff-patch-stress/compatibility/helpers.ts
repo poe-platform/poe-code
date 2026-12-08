@@ -59,5 +59,5 @@ export async function virtual(tool: Tool, args: readonly string[], files: Files,
 
 export async function shell(files: Files) {
   const fs = await memory(files);
-  return { fs, shell: new Shell({ fs, cwd: "/work", env: { LANG: "C", LC_ALL: "C" } }).use(diffPatchCommands()) };
+  return { fs, shell: new Shell({ fs: fs.fuse!, cwd: "/work", env: { LANG: "C", LC_ALL: "C" } }).use(diffPatchCommands()) };
 }

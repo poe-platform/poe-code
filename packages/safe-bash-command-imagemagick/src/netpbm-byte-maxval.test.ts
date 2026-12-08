@@ -24,7 +24,7 @@ for (const sync of [false, true]) for (const fixture of fixtures) {
     const files = new Map([["in.pnm", input]]);
     const filesystem = new MemoryFileSystem();
     await filesystem.writeFile("/in.pnm", input);
-    const result = sync ? runConvertCliSync(args, files) : await runConvertCli(args, { filesystem, cwd: "/" });
+    const result = sync ? runConvertCliSync(args, files) : await runConvertCli(args, { filesystem:filesystem.fuse!, cwd: "/" });
     expect(result.stderr).toBe("");
     expect(result.exitCode).toBe(0);
     const output = sync ? files.get("out.raw") : await filesystem.readFile("/out.raw");

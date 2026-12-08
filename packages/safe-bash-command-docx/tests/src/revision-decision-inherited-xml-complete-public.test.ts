@@ -37,7 +37,7 @@ it(`revision decision complete inherited XML boundary; strict=${strict}; kind=${
     if (rejected) await expect(pending).rejects.toMatchObject({ code: "unsupported-edit" }); else await pending;
   } else {
     const fs = new MemoryFileSystem(), destination = new TextEncoder().encode("Retained forced destination"); await fs.writeFile("/input", input); await fs.writeFile("/output", destination); await fs.writeFile("/ops", new TextEncoder().encode(JSON.stringify(batch)));
-    const shell = new Shell({ fs }).use(docxCommands({ engine: product.createDocxInspectionCommandEngine({ limits: context.limits }) }));
+    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: product.createDocxInspectionCommandEngine({ limits: context.limits }) }));
     try {
       const response = await shell.exec((route.endsWith("batch") ? "docx batch /input --ops-file /ops" : `docx revisions ${action} /input --revision 1`) + " --output /output --force --json");
       expect(response.exitCode, response.stdout + response.stderr).toBe(rejected ? 1 : 0);

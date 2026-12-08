@@ -8,7 +8,7 @@ for(const operation of ["none","rgb16","resize16"] as const)it(`streams raw ${de
  const fs=new MemoryFileSystem(),raw={width:19,height:7,channels,depth:"ushort" as const};
  const samples=Uint16Array.from({length:raw.width*raw.height*channels},(_,i)=>(i*433+17)%65536),bytes=new Uint8Array(samples.buffer);
  await fs.writeFile("/input",bytes);
- const guarded=new Proxy(fs,{get(target,key){if(key==="readFile"||key==="writeFile")return ()=>{throw new Error("whole-file I/O forbidden");};const value=Reflect.get(target,key,target);return typeof value==="function"?value.bind(target):value;}});
+ const guarded=new Proxy(fs.fuse!,{get(target,key){if(key==="readFile"||key==="writeFile")return ()=>{throw new Error("whole-file I/O forbidden");};const value=Reflect.get(target,key,target);return typeof value==="function"?value.bind(target):value;}});
  const apply=(image:ReturnType<typeof sharp>)=>{if(operation==="rgb16")image.toColourspace("rgb16");if(operation==="resize16")image.resize(23,11).toColourspace("rgb16");return image.raw({depth});};
  const expected=await apply(sharp(bytes,{raw})).toBuffer({resolveWithObject:true});
  const info=await apply(sharp("/input",{raw,filesystem:guarded})).toFile("/output");
@@ -19,16 +19,11 @@ for(const cancel of [false,true]) it(`preserves output and closes raw-output scr
  const fs=new MemoryFileSystem(),controller=new AbortController(),reason=new Error("publisher failed"),before=Uint8Array.of(7,8,9);
  const raw={width:2053,height:129,channels:4 as const},data=new Uint8Array(raw.width*raw.height*4).fill(91);
  await fs.writeFile("/output.png",before);let opened=0,closed=0;
- const guarded=new Proxy(fs,{get(target,key){
+ const guarded=new Proxy(fs.fuse!,{get(target,key){
   if(key==="readFile" || key==="writeFile")return ()=>{throw new Error("whole-file I/O forbidden");};
-  if(key==="publishFileConditional" || key==="publishStagedFile")return async()=>{if(cancel)controller.abort(reason);throw reason;};
-  if(key==="open")return async(...args:Parameters<typeof fs.open>)=>{
-   const handle=await fs.open(...args);opened++;
-   return new Proxy(handle,{get(retained,method){
-    if(method==="close")return async()=>{closed++;await handle.close();};
-    const value=Reflect.get(retained,method,retained);return typeof value==="function"?value.bind(retained):value;
-   }});
-  };
+  if(key==="publish")return async()=>{if(cancel)controller.abort(reason);throw reason;};
+  if(key==="createAnonymous")return async(...args:Parameters<NonNullable<typeof target.createAnonymous>>)=>{opened++;return target.createAnonymous!(...args);};
+  if(key==="release")return async(...args:Parameters<typeof target.release>)=>{closed++;await target.release(...args);};
   const value=Reflect.get(target,key,target);return typeof value==="function"?value.bind(target):value;
  }});
  await expect(sharp(data,{raw,filesystem:guarded,signal:controller.signal}).raw({depth:"ushort"}).toFile("/output.png")).rejects.toBe(reason);
@@ -43,7 +38,7 @@ for(const operation of ["flip","rotate","grayscale","alpha","extract","extend","
 it(`preserves ${inputDepth} original samples across ${operation}`,async()=>{
  const fs=new MemoryFileSystem(),raw={width:17,height:9,channels:4 as const,depth:inputDepth,pageHeight:operation==="rotate"?9:3};
  const bytes=Uint8Array.from({length:17*9*4*8-1},(_,i)=>(i*37)%256);
- const guarded=new Proxy(fs,{get(target,key){if(key==="writeFile")return ()=>{throw new Error("whole-file output forbidden");};const value=Reflect.get(target,key,target);return typeof value==="function"?value.bind(target):value;}});
+ const guarded=new Proxy(fs.fuse!,{get(target,key){if(key==="writeFile")return ()=>{throw new Error("whole-file output forbidden");};const value=Reflect.get(target,key,target);return typeof value==="function"?value.bind(target):value;}});
  const apply=(image:ReturnType<typeof sharp>)=>{
   if(operation==="flip")image.flip().flop();
   if(operation==="rotate")image.rotate(90);

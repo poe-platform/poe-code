@@ -17,14 +17,14 @@ for (const mode of ["sync", "map", "retained", "command"] as const) {
             const argumentValues = createCommandArguments(args);
             let stdout = "", stderr = "";
             const status = await createMagickCommand().execute({
-                command: "magick", args: argumentValues.args, argumentValues, fs, cwd: "/", env: {},
+                command: "magick", args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write(chunk) { stdout += new TextDecoder().decode(chunk); } },
                 stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }
             });
             result = { ...status, stdout, stderr };
         } else result = mode === "sync" ? runMagickCliSync(args, new Map())
-            : await runMagickCli(args, mode === "map" ? new Map() : { filesystem: fs, cwd: "/" });
+            : await runMagickCli(args, mode === "map" ? new Map() : { filesystem: fs.fuse!, cwd: "/" });
         expect(result).toEqual({ exitCode, stdout: "AB", stderr: quiet ? "" : "magick: unknown image property '%[unknown-property]'\n" });
     });
 }
@@ -32,7 +32,7 @@ for (const mode of ["sync", "map", "retained", "command"] as const) {
 for (const retained of [false, true]) {
     it(`keeps non-overlapping crop warnings successful (retained=${retained})`, async () => {
         const result = await runMagickCli(["-regard-warnings", "-size", "2x1", "xc:red", "-crop", "1x1+8+8", "-depth", "8", "rgb:-"],
-            retained ? { filesystem: new MemoryFileSystem(), cwd: "/" } : new Map());
+            retained ? { filesystem: (new MemoryFileSystem()).fuse!, cwd: "/" } : new Map());
         expect(result.exitCode).toBe(0);
         expect(result.stderr).toBe("magick: geometry does not contain image '1x1+8+8'\n");
         expect(result.stdoutBytes).toEqual(new Uint8Array([255, 255, 255]));

@@ -21,10 +21,10 @@ for (const mode of ["buffered", "retained", "command"] as const) {
             "-depth", "8", `${gray ? "gray" : "rgb"}:/out`];
         let stderr = "";
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args, cwd: "/", env: {}, fs, signal: new AbortController().signal,
+            command: "magick", args, cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal,
             stdin: (async function* () {})(), stdout: { async write() {} },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
-        }) : await runMagickCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+        }) : await runMagickCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
         expect(result.exitCode).toBe(0);
         expect("stderr" in result ? result.stderr : stderr).toBe("");
         const output = mode === "buffered" ? files.get("/out")! : await fs.readFile("/out");

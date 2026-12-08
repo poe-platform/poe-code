@@ -17,22 +17,17 @@ const outputLimit = (error: unknown): boolean => error instanceof ShellLimitErro
 
 for (const script of ["copy", "delegate", "bash -c copy"]) test(`Shell shares stdout and partial named writes without double charging: ${script}`, async context => {
   const fs = createMemoryFileSystem();
-  const open = fs.open.bind(fs);
-  let writes = 0;
-  fs.open = async (...args) => {
-    const descriptor = await open(...args);
-    const write = descriptor.write.bind(descriptor);
-    descriptor.write = (buffer, position, options) => { writes++; return write(buffer.subarray(0, 2), position, options); };
-    return descriptor;
-  };
-  const shell = new Shell({ fs, limits: { maxOutputBytes: 6 } });
+  const core=fs.fuse!, write=core.write!;
+  let writes=0;
+  core.write=(ino,fh,position,buffer,options)=>{writes++;return write(ino,fh,position,buffer.subarray(0,2),options);};
+  const shell = new Shell({ fs: fs.fuse!, limits: { maxOutputBytes: 6 } });
   context.after(() => shell.dispose());
   shell.register({ name: "copy", async execute(command) {
     await command.stdout.write(Buffer.from("xy"));
-    const descriptor = await openCommandFile(command, "/out", { access: "write", creation: "exclusive" });
+    const descriptor = await openCommandFile(command, "/out", { flag: "wx" });
     const bytes = Buffer.from("abcd");
-    assert.equal(await descriptor.write(bytes, null), 2);
-    assert.equal(await descriptor.write(bytes.subarray(2), null), 2);
+    assert.equal(await descriptor.write(0n, bytes), 2);
+    assert.equal(await descriptor.write(2n, bytes.subarray(2)), 2);
     return { exitCode: 0 };
   } });
   shell.register({ name: "delegate", execute: command => command.invoke!("copy", []) });
@@ -48,7 +43,7 @@ test("shebang middleware receives the counted budget binding", async context => 
   const fs = createMemoryFileSystem();
   await fs.writeFile("/script", Buffer.from("#!/usr/bin/env bash\n:\n"));
   await fs.chmod!("/script", 0o755);
-  const shell = new Shell({ fs, limits: { maxOutputBytes: 2 } });
+  const shell = new Shell({ fs: fs.fuse!, limits: { maxOutputBytes: 2 } });
   context.after(() => shell.dispose());
   let counted = 0;
   shell.use(async (command, next) => {
@@ -64,15 +59,15 @@ test("shebang middleware receives the counted budget binding", async context => 
 
 test("stdout, streaming named output and counted descriptors use one ledger", async context => {
   const fs = createMemoryFileSystem();
-  const shell = new Shell({ fs, limits: { maxOutputBytes: 4 } });
+  const shell = new Shell({ fs: fs.fuse!, limits: { maxOutputBytes: 4 } });
   context.after(() => shell.dispose());
   shell.register({ name: "mixed", async execute(command) {
     await command.stdout.write(Buffer.from("a"));
-    const output = await openFileOutput(command, "/stream", "w");
+    const output = await openFileOutput(command, "/stream", {flag:"w"});
     await output.sink.write(Buffer.from("b"));
     await output.finish();
-    const descriptor = await openCommandFile(command, "/counted", { access: "write", creation: "exclusive" });
-    assert.equal(await descriptor.write(Buffer.from("cd"), null), 2);
+    const descriptor = await openCommandFile(command, "/counted", { flag: "wx" });
+    assert.equal(await descriptor.write(0n, Buffer.from("cd")), 2);
     return { exitCode: 0 };
   } });
   const result = await shell.exec("mixed");
@@ -83,7 +78,7 @@ test("stdout, streaming named output and counted descriptors use one ledger", as
 });
 
 test("output reservation refuses an oversized request before the writer runs", async context => {
-  const shell = new Shell({ fs: createMemoryFileSystem(), limits: { maxOutputBytes: 2 } });
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, limits: { maxOutputBytes: 2 } });
   context.after(() => shell.dispose());
   let called = false;
   shell.register({ name: "overflow", async execute(command) {
@@ -96,7 +91,7 @@ test("output reservation refuses an oversized request before the writer runs", a
 });
 
 for (const count of [-1, 1.5, NaN, Infinity, 4]) test(`invalid count retains reservation in actual Shell: ${count}`, async context => {
-  const shell = new Shell({ fs: createMemoryFileSystem(), limits: { maxOutputBytes: 3 } });
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, limits: { maxOutputBytes: 3 } });
   context.after(() => shell.dispose());
   let called = 0;
   shell.register({ name: "invalid", async execute(command) {
@@ -109,7 +104,7 @@ for (const count of [-1, 1.5, NaN, Infinity, 4]) test(`invalid count retains res
 });
 
 for (const reason of [false, 0, "", null]) test(`unknown failed effects retain reservation and falsey failure: ${String(reason)}`, async context => {
-  const shell = new Shell({ fs: createMemoryFileSystem(), limits: { maxOutputBytes: 3 } });
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, limits: { maxOutputBytes: 3 } });
   context.after(() => shell.dispose());
   let called = 0;
   shell.register({ name: "failed", async execute(command) {
@@ -175,21 +170,13 @@ test("partial settlement uses the reserved length even if the writer transfers i
 
 test("unknown descriptor failure after a real partial effect does not refund", async context => {
   const fs = createMemoryFileSystem();
-  const open = fs.open.bind(fs);
-  fs.open = async (...args) => {
-    const descriptor = await open(...args);
-    const write = descriptor.write.bind(descriptor);
-    descriptor.write = async (buffer, position, options) => {
-      await write(buffer.subarray(0, 1), position, options);
-      throw false;
-    };
-    return descriptor;
-  };
-  const shell = new Shell({ fs, limits: { maxOutputBytes: 3 } });
+  const core=fs.fuse!, write=core.write!;
+  core.write=async(ino,fh,position,buffer,options)=>{await write(ino,fh,position,buffer.subarray(0,1),options);throw false;};
+  const shell = new Shell({ fs: fs.fuse!, limits: { maxOutputBytes: 3 } });
   context.after(() => shell.dispose());
   shell.register({ name: "effect", async execute(command) {
-    const descriptor = await openCommandFile(command, "/out", { access: "write", creation: "exclusive" });
-    await assert.rejects(descriptor.write(Buffer.from("abc"), null), error => error === false);
+    const descriptor = await openCommandFile(command, "/out", { flag: "wx" });
+    await assert.rejects(descriptor.write(0n, Buffer.from("abc")), error => error === false);
     await command.stdout.write(Buffer.from("x"));
     return { exitCode: 0 };
   } });
@@ -215,20 +202,15 @@ test("in-flight reservations prevent concurrent output oversubscription", async 
 
 for (const reason of [false, 0, "", null]) test(`root cancellation awaits counted write and failing descriptor close: ${String(reason)}`, { timeout: 2000 }, async () => {
   const fs = createMemoryFileSystem();
-  const open = fs.open.bind(fs);
+  const core=fs.fuse!, release=core.release;
   const entered = deferred(), releaseWrite = deferred(), closing = deferred(), releaseClose = deferred();
   let closed = 0;
-  fs.open = async (...args) => {
-    const descriptor = await open(...args);
-    const close = descriptor.close.bind(descriptor);
-    descriptor.write = async () => { entered.resolve(); await releaseWrite.promise; return 1; };
-    descriptor.close = async () => { closed++; closing.resolve(); await releaseClose.promise; await close(); throw new Error("secondary close"); };
-    return descriptor;
-  };
-  const shell = new Shell({ fs, limits: { maxOutputBytes: 3 } });
+  core.write=async()=>{entered.resolve();await releaseWrite.promise;return 1;};
+  core.release=async(...args)=>{closed++;closing.resolve();await releaseClose.promise;await release(...args);throw new Error("secondary close");};
+  const shell = new Shell({ fs: fs.fuse!, limits: { maxOutputBytes: 3 } });
   shell.register({ name: "held", async execute(command) {
-    const descriptor = await openCommandFile(command, "/out", { access: "write", creation: "exclusive" });
-    await descriptor.write(new Uint8Array(3), null);
+    const descriptor = await openCommandFile(command, "/out", { flag: "wx" });
+    await descriptor.write(0n, new Uint8Array(3));
     return { exitCode: 0 };
   } });
   const controller = new AbortController();

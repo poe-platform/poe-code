@@ -1,0 +1,108 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { MemoryFileSystem } from "../../src/fs/memory/index.js";
+import { Shell } from "../../src/shell/shell.js";
+import { createPrintfCommands } from "safe-bash-command-printf";
+import { openFileOutput } from "../../src/contracts/filesystem-output.js";
+import { BytePath } from "../../../safe-fs/src/contracts/object.js";
+
+async function fixture() {
+  const backing = new MemoryFileSystem();
+  await backing.mkdir("/work");
+  const shell = new Shell({ fs: backing.fuse!, cwd: "/work" });
+  for (const command of createPrintfCommands()) shell.commands.register(command);
+  return { backing, shell };
+}
+
+test("FUSE shell cwd follows an ancestor rename and ignores a reused pathname", async () => {
+  const { backing, shell } = await fixture();
+  await backing.writeFile("/work/note", new TextEncoder().encode("original\n"));
+  shell.commands.register({ name: "relocate", async execute() {
+    await backing.rename("/work", "/moved");
+    await backing.mkdir("/work");
+    await backing.writeFile("/work/note", new TextEncoder().encode("replacement\n"));
+    return { exitCode: 0 };
+  } });
+  try {
+    const result = await shell.exec("relocate; read -r line < note; printf '%s' \"$line\"; printf updated > note; pwd -P");
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.equal(result.stdout, "original/moved\n");
+    assert.equal(new TextDecoder().decode(await backing.readFile("/moved/note")), "updated");
+    assert.equal(new TextDecoder().decode(await backing.readFile("/work/note")), "replacement\n");
+  } finally { await shell.dispose(); }
+});
+
+test("inode shell redirects retain independent offsets and preserve append", async () => {
+  const { backing, shell } = await fixture();
+  try {
+    const result = await shell.exec("exec 3> note; printf abc >&3; exec 4>> note; printf X >&4; printf Y >&3; exec 3>&- 4>&-");
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.equal(new TextDecoder().decode(await backing.readFile("/work/note")), "abcY");
+  } finally { await shell.dispose(); }
+});
+
+test("inode readwrite redirects write at the consumed shared cursor", async () => {
+  const { backing, shell } = await fixture();
+  await backing.writeFile("/work/note", new TextEncoder().encode("first\nsecond\n"));
+  try {
+    const result = await shell.exec("exec 3<> note; read -r line <&3; printf X >&3; exec 3>&-; printf '%s' \"$line\"");
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.equal(result.stdout, "first");
+    assert.equal(new TextDecoder().decode(await backing.readFile("/work/note")), "first\nXecond\n");
+  } finally { await shell.dispose(); }
+});
+
+test("FUSE descriptor operands consume output budget once", async () => {
+  const { shell } = await fixture();
+  shell.commands.register({ name: "writefd", async execute(context) {
+    const output = await openFileOutput(context, "/dev/stdout", { flag: "w" });
+    await output.sink.write(new TextEncoder().encode("abc"));
+    await output.finish();
+    return { exitCode: 0 };
+  } });
+  try {
+    const result = await shell.exec("writefd", { limits: { maxOutputBytes: 3 } });
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.equal(result.stdout, "abc");
+  } finally { await shell.dispose(); }
+});
+
+test("retained cwd refuses a deleted directory's reused pathname", async () => {
+  const { backing, shell } = await fixture();
+  shell.commands.register({ name: "replacecwd", async execute() {
+    await backing.rmdir("/work");
+    await backing.mkdir("/work");
+    await backing.writeFile("/work/note", new TextEncoder().encode("replacement"));
+    return { exitCode: 0 };
+  } });
+  try {
+    await assert.rejects(shell.exec("replacecwd; printf changed > note"), { code: "ENOENT" });
+    assert.equal(new TextDecoder().decode(await backing.readFile("/work/note")), "replacement");
+  } finally { await shell.dispose(); }
+});
+
+test("cwd bookkeeping preserves filesystem-free builtin budgets", async () => {
+  const { shell } = await fixture();
+  try {
+    const result = await shell.exec("pwd; printf hi", { limits: { maxFileSystemOperations: 0 } });
+    assert.equal(result.stdout, "/work\nhi");
+    assert.equal(result.exitCode, 0, result.stderr);
+  } finally { await shell.dispose(); }
+});
+
+test("retained cwd rejects unrepresentable native paths with a filesystem error", async () => {
+  const { backing, shell } = await fixture();
+  backing.fuse!.getpath = async () => new BytePath(Uint8Array.of(47, 255));
+  try { await assert.rejects(shell.exec("pwd"), { code: "ENOTSUP", syscall: "getcwd" }); }
+  finally { await shell.dispose(); }
+});
+
+test("process substitution uses invocation descriptors without a temporary namespace", async () => {
+  const { backing, shell } = await fixture();
+  try {
+    const result = await shell.exec("read -r line < <(printf 'hello\\n'); printf '%s' \"$line\"; printf ' world\\n' > >(read -r line; printf '%s' \"$line\")");
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.equal(result.stdout, "helloworld");
+    assert.deepEqual((await backing.readdir("/")).map(entry => entry.name), ["work"]);
+  } finally { await shell.dispose(); }
+});

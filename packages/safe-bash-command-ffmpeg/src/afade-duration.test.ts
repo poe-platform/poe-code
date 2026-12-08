@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -23,19 +24,15 @@ for (const graph of [false, true]) {
         fs.writeFileSync("/in.wav", encodeWav({ sampleRate: 8000,
           channels: [new Float64Array(16).fill(12000 / 32768)] }));
         let stderr = "";
-        const result = await createFfmpegCommand().execute({
+        const result = await executeWithVolume(createFfmpegCommand(), {
           args: ["-y", "-v", "error", "-i", "/in.wav", ...(graph
             ? ["-filter_complex", `[0:a]${filter}[out]`, "-map", "[out]"] : ["-af", filter]),
           "-c:a", "pcm_s16le", "/out.wav"],
           cwd: "/", env: {}, signal: new AbortController().signal,
-          fs: {
-            async readFile(path: string) { return fs.readFileSync(path); },
-            async writeFile(path: string, bytes: Uint8Array) { fs.writeFileSync(path, bytes); },
-            async stat(path: string) { return fs.statSync(path); }
-          },
+
           stdin: (async function* () {})(), stdout: { async write() {} },
           stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-        } as never);
+        } as never, fs);
         if (invalid.includes(value)) {
           assert.equal(result.exitCode, 1, stderr);
           assert.equal(fs.readFileSync("/out.wav", "utf8"), "keep");

@@ -38,7 +38,7 @@ it.each([
     const stdout: Uint8Array[] = [];
     let stderr = "";
     const result = await command.execute({
-      command: command.name, args: argumentValues.args, argumentValues, fs, cwd: "/", env: {},
+      command: command.name, args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
       signal: new AbortController().signal, stdin: (async function* () {})(),
       stdout: { async write(chunk) { stdout.push(chunk); } },
       stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }
@@ -48,7 +48,7 @@ it.each([
   } else {
     const files = new Map<string, Uint8Array>();
     const result = mode === "sync" ? runMontageCliSync(args, files)
-      : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+      : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
     expect(result).toMatchObject({ exitCode: 0, stderr: "" });
     output = result.stdoutBytes!;
   }
@@ -65,7 +65,7 @@ it.each(["-caption", "-polaroid"])(`rejects a missing %s argument via ${mode} wi
   const files = new Map<string, Uint8Array>();
   const fs = new MemoryFileSystem();
   const result = mode === "sync" ? runMontageCliSync(args, files)
-    : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+    : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
   expect(result).toMatchObject({ exitCode: 1, stderr: `montage: missing argument for ${option}\n` });
   expect(result.stdoutBytes?.byteLength ?? 0).toBe(0);
   expect(files.size).toBe(0);

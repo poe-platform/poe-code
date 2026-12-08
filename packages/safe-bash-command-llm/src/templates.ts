@@ -1,3 +1,4 @@
+import { statFusePath, readFuseFile, mkdirFusePath, readFuseDirectory } from "@poe-code/safe-fs/runtime-core";
 import {unicodeOrder} from "./python-unicode.js";
 import {getLlmFragmentPrefix} from './fragment-loaders.js';
 import {discoverLlmLoaders,LlmLoaderLookupError,LlmPluginExit,type LlmLoaderProvider} from './loader-provider.js';
@@ -171,7 +172,7 @@ export function createLlmTemplateStore(context: LlmTemplateStoreContext, loaders
       }
       const { parse } = await import("yaml");
       let path = pathOf(context, name);
-      try { await context.fs.stat(path, { signal: context.signal }); }
+      try { await statFusePath(context.fs, path, { signal: context.signal }); }
       catch (error) {
         if (!(error instanceof FsError) || error.code !== "ENOENT") throw error;
         const prefix = getLlmFragmentPrefix(name);
@@ -199,9 +200,9 @@ export function createLlmTemplateStore(context: LlmTemplateStoreContext, loaders
         }
         path = filename(name);
       }
-      const size = (await context.fs.stat(path, {signal:context.signal})).size;
-      if (size > (loaders?.maxBytes ?? Infinity)) throw new FsError("EFBIG", {message:"llm buffered input byte limit exceeded"});
-      const bytes = await context.fs.readFile(path, { signal: context.signal, ...(loaders?.maxBytes === undefined || loaders.maxBytes === Infinity ? {} : {maxBytes:loaders.maxBytes}) });
+      const size = (await statFusePath(context.fs, path, {signal:context.signal})).size;
+      if (loaders?.maxBytes !== undefined && loaders.maxBytes !== Infinity && size > BigInt(loaders.maxBytes)) throw new FsError("EFBIG", {message:"llm buffered input byte limit exceeded"});
+      const bytes = await readFuseFile(context.fs, path, { signal: context.signal, maxBytes: loaders?.maxBytes === undefined || loaders.maxBytes === Infinity ? Number.MAX_SAFE_INTEGER : loaders.maxBytes });
       loaders?.admitBytes?.(bytes.byteLength);
       return template(parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes)), name);
     } catch (error) {
@@ -211,12 +212,11 @@ export function createLlmTemplateStore(context: LlmTemplateStoreContext, loaders
   };
   const publish = async (name: string, bytes: Uint8Array): Promise<void> => {
     const path = filename(name);
-    await context.fs.mkdir(directory, { recursive: true, signal: context.signal });
-    const parent = await context.fs.stat(directory, { signal: context.signal });
+    await mkdirFusePath(context.fs, directory, { recursive: true, signal: context.signal });
     let expected;
-    try { expected = await context.fs.lstat(path, { signal: context.signal }); }
+    try { expected = await statFusePath(context.fs, path, { signal: context.signal, followFinal: false }); }
     catch (error) { if (!(error instanceof FsError) || error.code !== "ENOENT") throw error; expected = null; }
-    await publishConfiguration(context.fs, directory, path, bytes, parent, expected, context.signal);
+    await publishConfiguration(context.fs, path, bytes, expected, context.signal);
   };
   return {
     directory, load,
@@ -249,7 +249,7 @@ export function createLlmTemplateStore(context: LlmTemplateStoreContext, loaders
       if (command === "edit") {
         if (!context.invoke) throw new Error("Template editor is not configured");
         const path = filename(name!);
-        try { await context.fs.lstat(path, { signal: context.signal }); }
+        try { await statFusePath(context.fs, path, { signal: context.signal }); }
         catch (error) { if (!(error instanceof FsError) || error.code !== "ENOENT") throw error; await publish(name!, new TextEncoder().encode("prompt: ")); }
         const editor = context.env.VISUAL || context.env.EDITOR || "vi";
         const result = await context.invoke("sh", ["-c", editor + ' "$1"', "llm-template-editor", path], {
@@ -261,12 +261,12 @@ export function createLlmTemplateStore(context: LlmTemplateStoreContext, loaders
         return 0;
       }
       let files;
-      try { files = await context.fs.readdir(directory, { signal: context.signal }); }
+      try { files = await readFuseDirectory(context.fs, directory, { signal: context.signal }); }
       catch (error) { if (error instanceof FsError && error.code === "ENOENT") return 0; throw error; }
       const values: LlmTemplate[] = [];
       for (const file of files) {
-        if (file.type !== "file" || !file.name.endsWith(".yaml")) continue;
-        try { values.push(await load(file.name.slice(0, -5))); } catch { context.signal.throwIfAborted(); }
+        if (file.type !== "file" || !new TextDecoder("utf-8", {fatal:true}).decode(file.name).endsWith(".yaml")) continue;
+        try { values.push(await load(new TextDecoder("utf-8", {fatal:true}).decode(file.name).slice(0, -5))); } catch { context.signal.throwIfAborted(); }
       }
       const width = Math.max(0, ...values.map(value => [...value.name].length));
       for (const value of values.sort((a, b) => unicodeOrder(a.name, b.name))) {

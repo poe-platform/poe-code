@@ -16,7 +16,7 @@ for (const name of ["base64", "base32", "sha512sum", "sha384sum", "sha256sum", "
     const fs = createMemoryFileSystem();
     await fs.writeFile("/input", encoder.encode("hello"));
     for (const command of [`${name} /input`, `${name} < /input`, `printf hello | ${name}`, `echo $(${name} /input)`]) {
-      const shell = new Shell({ fs, limits: { maxInputBytes: 4 } }).use(agentCommands());
+      const shell = new Shell({ fs: fs.fuse!, limits: { maxInputBytes: 4 } }).use(agentCommands());
       try {
         if (command.includes(" < ")) {
           const result = await shell.exec(command);
@@ -25,7 +25,7 @@ for (const name of ["base64", "base32", "sha512sum", "sha384sum", "sha256sum", "
         } else await assert.rejects(shell.exec(command), /maxInputBytes/, command);
       } finally { await shell.dispose(); }
     }
-    const shell = new Shell({ fs, limits: { maxInputBytes: 5 } }).use(agentCommands());
+    const shell = new Shell({ fs: fs.fuse!, limits: { maxInputBytes: 5 } }).use(agentCommands());
     try { assert.equal((await shell.exec(`${name} /input`)).exitCode, 0); }
     finally { await shell.dispose(); }
   });
@@ -181,7 +181,7 @@ test("family and aggregate options route independently without limiting compress
   for (const route of ["factory", "plugin", "aggregate factory", "aggregate plugin"]) {
     const fs = createMemoryFileSystem();
     const commands = route === "factory" ? createByteCommands(options) : route === "aggregate factory" ? createAgentCommands({ bytes: options }) : [];
-    const shell = new Shell({ fs, commands: new CommandRegistry(commands), limits: { maxInputBytes: 4 } });
+    const shell = new Shell({ fs: fs.fuse!, commands: new CommandRegistry(commands), limits: { maxInputBytes: 4 } });
     if (route === "plugin") shell.use(byteCommands(options));
     if (route === "aggregate plugin") shell.use(agentCommands({ bytes: options }));
     try {

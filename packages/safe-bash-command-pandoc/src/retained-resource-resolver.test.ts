@@ -8,14 +8,14 @@ const input = {bytes: new TextEncoder().encode(JSON.stringify({"pandoc-api-versi
 
 it.each(["rtf", "odt"])("streams a custom image resolver into retained %s output", async to => {
   const options = {from: "json", to}, expected = await convert([input], options, {resources: {async resolve() {return picture;}}});
-  const fs = new MemoryFileSystem(), parts: Uint8Array[] = []; let closed = 0;
+  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, parts: Uint8Array[] = []; let closed = 0;
   const resolve = vi.fn(async (): Promise<Uint8Array> => {throw new Error("Whole resource forbidden");});
   const resolveStream = vi.fn(async function* (id: string) {
     expect(id).toBe("remote:picture");
     try {const reused = new Uint8Array(7); for (let i = 0; i < picture.length; i += 7) {reused.fill(0); reused.set(picture.subarray(i, i + 7)); yield reused.subarray(0, Math.min(7, picture.length - i));}}
     finally {closed++;}
   });
-  await convertToOutput([input], options, {resources: {resolve, resolveStream}, workingFiles: {fs, directory: "/", cacheBytes: 16384}, output: {async write(bytes) {parts.push(bytes.slice()); await Promise.resolve();}, async close() {}, async abort() {}}});
+  await convertToOutput([input], options, {resources: {resolve, resolveStream}, workingFiles: {fs: nativeFs, directory: "/", cacheBytes: 16384}, output: {async write(bytes) {parts.push(bytes.slice()); await Promise.resolve();}, async close() {}, async abort() {}}});
   expect(resolve).not.toHaveBeenCalled(); expect(resolveStream).toHaveBeenCalledOnce(); expect(closed).toBe(1);
   expect(Uint8Array.from(parts.flatMap(bytes => [...bytes]))).toEqual(expected.kind === "text" ? new TextEncoder().encode(expected.text) : expected.bytes);
   expect(await fs.readdir("/")).toEqual([]);
@@ -27,14 +27,14 @@ it.each(["rtf", "odt"].flatMap(to => ["stream", "source"].map(capability => ({to
     yield picture.subarray(0, 20); yield picture.subarray(20);
   };
   const resources = capability === "source" ? {resolveSource: produce} : {resolveStream: produce};
-  const options = {from: "json", to}, expected = await convert([input], options, {resources}), fs = new MemoryFileSystem(), parts: Uint8Array[] = [];
-  await convertToOutput([input], options, {resources, workingFiles: {fs, directory: "/", cacheBytes: 16384}, output: {async write(bytes) {parts.push(bytes.slice());}, async close() {}, async abort() {}}});
+  const options = {from: "json", to}, expected = await convert([input], options, {resources}), fs = new MemoryFileSystem(), nativeFs = fs.fuse!, parts: Uint8Array[] = [];
+  await convertToOutput([input], options, {resources, workingFiles: {fs: nativeFs, directory: "/", cacheBytes: 16384}, output: {async write(bytes) {parts.push(bytes.slice());}, async close() {}, async abort() {}}});
   expect(Uint8Array.from(parts.flatMap(bytes => [...bytes]))).toEqual(expected.kind === "text" ? new TextEncoder().encode(expected.text) : expected.bytes);
   expect(await fs.readdir("/")).toEqual([]);
 });
 
 it.each(["rtf", "odt"].flatMap(to => ["stream", "identifier"].flatMap(capability => ["source", "cancel", "invalid", "limit", "storage", "sink"].map(mode => ({to, mode, capability})))))("cleans up a $to custom $capability stream after $mode failure", async ({to, mode, capability}) => {
-  const fs = new MemoryFileSystem(), controller = new AbortController(); let finalized = 0, failStorage = false;
+  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, controller = new AbortController(); let finalized = 0, failStorage = false;
   const produce = async function* (_id: string | ResourceIdentifier, _base: string | undefined, signal: AbortSignal | undefined) {
     expect(signal).toBe(controller.signal);
     try {
@@ -49,14 +49,12 @@ it.each(["rtf", "odt"].flatMap(to => ["stream", "identifier"].flatMap(capability
   const resources = capability === "identifier" ? {resolveSource: produce} : {resolveStream: produce};
   const close = vi.fn(async () => {}), abort = vi.fn(async () => {}), write = vi.fn(async () => {if (mode === "sink") throw new Error("Sink failed");});
   if (mode === "storage") {
-    const open = fs.open.bind(fs);
-    vi.spyOn(fs, "open").mockImplementation(async (...args) => {
-      const handle = await open(...args), write = handle.write.bind(handle);
-      vi.spyOn(handle, "write").mockImplementation(async (...args) => {if (failStorage) throw new Error("Storage failed"); return write(...args);});
-      return handle;
-    });
+
+    const nativeWrite = nativeFs.write!.bind(nativeFs);
+
+  vi.spyOn(nativeFs, "write").mockImplementation(async (...args) => {if (failStorage) throw new Error("Storage failed"); return nativeWrite(...args);});
   }
-  await expect(convertToOutput([input], {from: "json", to}, {resources, signal: controller.signal, ...(mode === "limit" ? {limits: {resourceBytes: 6}} : {}), workingFiles: {fs, directory: "/", cacheBytes: 16384}, output: {write, close, abort}})).rejects.toMatchObject({code: mode === "cancel" ? "E_CANCELLED" : mode === "limit" ? "E_LIMIT" : "E_IO"});
+  await expect(convertToOutput([input], {from: "json", to}, {resources, signal: controller.signal, ...(mode === "limit" ? {limits: {resourceBytes: 6}} : {}), workingFiles: {fs: nativeFs, directory: "/", cacheBytes: 16384}, output: {write, close, abort}})).rejects.toMatchObject({code: mode === "cancel" ? "E_CANCELLED" : mode === "limit" ? "E_LIMIT" : "E_IO"});
   expect(finalized).toBe(1); expect(close).not.toHaveBeenCalled();
   if (mode !== "sink") expect(write).not.toHaveBeenCalled();
   expect(await fs.readdir("/")).toEqual([]);
@@ -66,8 +64,8 @@ it.each(["resources", "resourceBytes", "retainedBytes"] as const)("preserves %s 
   for (const to of ["rtf", "odt"]) for (const limit of [0, 1, 2, 70, 140, 100000]) {
     const options = {from: "json", to}, limits = {[key]: limit};
     const run = async (streamed: boolean) => {
-      const fs = new MemoryFileSystem(); let length = 0;
-      const result = await convertToOutput([input], options, {limits, resources: streamed ? {async *resolveStream() {yield picture;}} : {async resolve() {return picture;}}, workingFiles: {fs, directory: "/", cacheBytes: 16384}, output: {async write(bytes) {length += bytes.length;}, async close() {}, async abort() {}}}).then(() => ({length})).catch(error => ({code: error.code, message: error.message}));
+      const fs = new MemoryFileSystem(), nativeFs = fs.fuse!; let length = 0;
+      const result = await convertToOutput([input], options, {limits, resources: streamed ? {async *resolveStream() {yield picture;}} : {async resolve() {return picture;}}, workingFiles: {fs: nativeFs, directory: "/", cacheBytes: 16384}, output: {async write(bytes) {length += bytes.length;}, async close() {}, async abort() {}}}).then(() => ({length})).catch(error => ({code: error.code, message: error.message}));
       expect(await fs.readdir("/")).toEqual([]); return result;
     };
     expect(await run(true)).toEqual(await run(false));
@@ -137,7 +135,7 @@ it.each(["rtf", "odt"])("passes replayable identifier chunks to a retained %s re
   const id = "opaque:" + "a😀%20".repeat(10000);
   const source = {bytes: new TextEncoder().encode(JSON.stringify({"pandoc-api-version": [1,23,1,2], meta: {}, blocks: [{t: "Para", c: [{t: "Image", c: [["", [], []], [], [id, ""]]}]}]}))};
   const expected = await convert([source], {from: "json", to}, {resources: {async resolve() {return picture;}}});
-  const fs = new MemoryFileSystem(), output: Uint8Array[] = [];
+  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, output: Uint8Array[] = [];
   const resolve = vi.fn(async () => {throw new Error("Whole identifier resolver forbidden");});
   const resolveStream = vi.fn((): AsyncIterable<Uint8Array> => {throw new Error("Whole identifier stream resolver forbidden");});
   const resolveSource = vi.fn(async function* (source: {length: number; chunks(): AsyncIterable<string>}) {
@@ -153,7 +151,7 @@ it.each(["rtf", "odt"])("passes replayable identifier chunks to a retained %s re
     }
     yield picture;
   });
-  await convertToOutput([source], {from: "json", to}, {resources: {resolve, resolveStream, resolveSource}, workingFiles: {fs, directory: "/", cacheBytes: 16384}, output: {
+  await convertToOutput([source], {from: "json", to}, {resources: {resolve, resolveStream, resolveSource}, workingFiles: {fs: nativeFs, directory: "/", cacheBytes: 16384}, output: {
     async write(bytes) {expect(bytes.length).toBeLessThanOrEqual(16384); await Promise.resolve(); output.push(bytes.slice());}, async close() {}, async abort() {}
   }});
   expect(resolveSource).toHaveBeenCalledOnce(); expect(resolve).not.toHaveBeenCalled(); expect(resolveStream).not.toHaveBeenCalled();

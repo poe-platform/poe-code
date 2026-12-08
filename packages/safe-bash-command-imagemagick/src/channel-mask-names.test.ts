@@ -17,11 +17,11 @@ for (const mode of ["buffered", "retained", "sync", "command"] as const) {
           "-channel", channel, "-separate", "+channel", "-depth", "8", "gray:/out"];
         let stderr = "";
         const result = mode === "command" ? await createMagickCommand().execute({
-          command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+          command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
           stdin: (async function* () {})(), signal: new AbortController().signal,
           stdout: { write: async () => {} }, stderr: { write: async chunk => { stderr += new TextDecoder().decode(chunk); } },
         }) : mode === "sync" ? runConvertCliSync(args, files)
-          : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+          : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
         const diagnostic = "stderr" in result && typeof result.stderr === "string" ? result.stderr : stderr;
         const output = mode === "buffered" || mode === "sync" ? files.get("/out")! : await fs.readFile("/out");
         if (channel === "bogus") {

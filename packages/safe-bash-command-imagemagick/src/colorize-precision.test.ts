@@ -16,11 +16,11 @@ it.each(fixtures.cases)(`${mode}: preserves colorize precision for $name`, async
     const argv = ["in.png", "-fill", "#5480cc", ...args, "PNG32:out.png"];
     const commandArgs = createCommandArguments(argv);
     const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: commandArgs.args, argumentValues: commandArgs, cwd: "/", env: {}, fs,
+        command: "magick", args: commandArgs.args, argumentValues: commandArgs, cwd: "/", env: {}, fs:fs.fuse!,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write() {} }, stderr: { async write() {} }
     }) : mode === "sync" ? runConvertCliSync(argv, files)
-        : await runConvertCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+        : await runConvertCli(argv, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
     expect(result.exitCode).toBe(0);
     const output = mode === "command" || mode === "retained" ? await fs.readFile("/out.png") : files.get("out.png")!;
     expect([...decodeImage(output).data]).toEqual([...Buffer.from(expected, "base64")]);

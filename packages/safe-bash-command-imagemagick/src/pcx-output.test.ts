@@ -34,7 +34,7 @@ for (const retained of [false, true]) {
         const files = new Map<string, Uint8Array>([["/in.ppm", input]]);
         const filesystem = new MemoryFileSystem();
         await filesystem.writeFile("/in.ppm", input);
-        const result = await runConvertCli(["/in.ppm", "-units", "PixelsPerInch", "-density", "36x72", ...(write ? ["-write", output, "/out.tif"] : [output])], retained ? { filesystem, cwd: "/" } : files);
+        const result = await runConvertCli(["/in.ppm", "-units", "PixelsPerInch", "-density", "36x72", ...(write ? ["-write", output, "/out.tif"] : [output])], retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result).toMatchObject({ exitCode: 0, stderr: "" });
         const path = output.startsWith("PCX:") ? output.slice(4) : output;
         checkPcx(retained ? await filesystem.readFile(path) : files.get(path)!);
@@ -53,7 +53,7 @@ it("writes PCX through the public magick command", async () => {
   await fs.writeFile("/in.ppm", input);
   const argumentValues = createCommandArguments(["/in.ppm", "-units", "PixelsPerInch", "-density", "36x72", "/out.pcx"]);
   const result = await createMagickCommand().execute({
-    command: "magick", args: argumentValues.args, argumentValues, env: {}, cwd: "/", fs,
+    command: "magick", args: argumentValues.args, argumentValues, env: {}, cwd: "/", fs:fs.fuse!,
     stdin: (async function* () {})(), signal: new AbortController().signal,
     stdout: { async write() {} }, stderr: { async write() {} }
   });

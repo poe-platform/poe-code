@@ -16,12 +16,12 @@ it(`${mode}: +combine ${operand} at CLI arg ${position}`, async () => {
     const fs = new MemoryFileSystem();
     let stdout = "", stderr = "";
     const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args, cwd: "/", env: {}, fs,
+        command: "magick", args, cwd: "/", env: {}, fs:fs.fuse!,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write(bytes) { stdout += Buffer.from(bytes).toString("hex"); } },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
     }) : mode === "sync" ? runMagickCliSync(args, new Map())
-        : await runMagickCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : new Map());
+        : await runMagickCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : new Map());
     if ("stderr" in result && typeof result.stderr === "string") stderr = result.stderr;
     if ("stdoutBytes" in result && result.stdoutBytes instanceof Uint8Array)
         stdout = Buffer.from(result.stdoutBytes).toString("hex");

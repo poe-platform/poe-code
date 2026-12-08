@@ -45,7 +45,7 @@ function report(id: string, actual: unknown, expected: unknown, events: readonly
 }
 
 function shellFor(context: TestContext, fs: FileSystem = createMemoryFileSystem()): Shell {
-  const shell = new Shell({ fs }).use(standardCommands());
+  const shell = new Shell({ fs: fs.fuse! }).use(standardCommands());
   for (const command of createByteCommands()) shell.register(command);
   context.after(async () => { await shell.dispose(); });
   return shell;

@@ -15,18 +15,13 @@ for (const split of [false, true]) for (const cancel of [false, true]) test(`str
   chunks.push(bytes.slice());
   if (cancel) controller.abort(reason);
  };
- const filesystem = new Proxy(fs, {get(target,key) {
-  if (key === 'writeFile') return () => {assert.fail('split output must use retained descriptor writes');};
-  if (key === 'open') return async (...args: Parameters<typeof fs.open>) => {
-   const descriptor = await fs.open(...args); opened++;
-   return new Proxy(descriptor, {get(handle, member) {
-    if (member === 'write') return async (...writeArgs: Parameters<typeof descriptor.write>) => {check(writeArgs[0]); return descriptor.write(...writeArgs);};
-    if (member === 'close') return async () => {closed++; await descriptor.close();};
-    const value = Reflect.get(handle,member,handle); return typeof value === 'function' ? value.bind(handle) : value;
-   }});
-  };
-  const value = Reflect.get(target,key,target); return typeof value === 'function' ? value.bind(target) : value;
- }});
+ const filesystem = { ...fs.fuse,
+  async create(...args: Parameters<NonNullable<typeof fs.fuse.create>>) {
+   const created = await fs.fuse.create!(...args); opened++; return created;
+  },
+  async write(...args: Parameters<NonNullable<typeof fs.fuse.write>>) { check(args[3]); return fs.fuse.write!(...args); },
+  async release(...args: Parameters<typeof fs.fuse.release>) { closed++; await fs.fuse.release(...args); },
+ };
  const args = split ? ['-n','--split-exp','"result"','strenv(TEXT)'] : ['-n','strenv(TEXT)'];
  const result = Promise.resolve(createMikeYqCommand().execute({command:'yq', ...createCommandArguments(args), cwd:'/', env:{TEXT:text}, fs:filesystem, signal:controller.signal,
   registerCleanup(){registrations++;}, stdin:{async *[Symbol.asyncIterator](){}}, stdout:{async write(bytes){assert.equal(split,false); check(bytes);}}, stderr:{async write(){}}}));
@@ -46,7 +41,7 @@ for (const reject of [false, true]) test(`split output preserves invocation budg
  const context = { registerCleanup: (_cleanup: () => Promise<void> | void) => {} };
  let charged = 0;
  bindFileOutputBudget(context, sink => sink, async (bytes, write) => {charged += bytes.length; if (reject) throw reason; return write();});
- const result = Promise.resolve(createMikeYqCommand().execute({command:'yq', ...createCommandArguments(['-n','--split-exp','"result"','42']), cwd:'/', env:{}, fs, ...context,
+ const result = Promise.resolve(createMikeYqCommand().execute({command:'yq', ...createCommandArguments(['-n','--split-exp','"result"','42']), cwd:'/', env:{}, fs: fs.fuse, ...context,
   signal:new AbortController().signal, stdin:{async *[Symbol.asyncIterator](){}}, stdout:{async write(){assert.fail();}}, stderr:{async write(){}}}));
  if (reject) await assert.rejects(result, error => error === reason);
  else assert.equal((await result).exitCode, 0);

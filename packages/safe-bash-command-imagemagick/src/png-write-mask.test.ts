@@ -16,11 +16,11 @@ for (const mode of ["command", "buffered", "retained", "sync"] as const) {
         let stderr = "";
         const result = mode === "command" ? await createMagickCommand().execute({
             command: "magick", args: commandArgs.args, argumentValues: commandArgs,
-            fs: filesystem, cwd: "/", env: {}, signal: new AbortController().signal,
+            fs: filesystem.fuse!, cwd: "/", env: {}, signal: new AbortController().signal,
             stdin: (async function* () {})(), stdout: { async write() {} },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
         }) : mode === "sync" ? runMagickCliSync(argv, files)
-            : await runMagickCli(argv, mode === "retained" ? { filesystem, cwd: "/" } : files);
+            : await runMagickCli(argv, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result.exitCode).toBe(0);
         expect("stderr" in result ? result.stderr : stderr).toBe("");
         const output = decodeImage(mode === "command" || mode === "retained"
@@ -36,7 +36,7 @@ for (const retained of [false, true]) {
         const files = new Map(Object.entries(fixtures.inputs).map(([name, bytes]) => [`/${name}.png`, Buffer.from(bytes, "base64")]));
         const filesystem = new MemoryFileSystem();
         for (const [path, bytes] of files) await filesystem.writeFile(path, bytes);
-        const result = await runMagickCli(["/rgb.png", "-write-mask", "/mask.png", "-write", "PNG32:/masked.png", "+write-mask", "PNG32:/after.png"], retained ? { filesystem, cwd: "/" } : files);
+        const result = await runMagickCli(["/rgb.png", "-write-mask", "/mask.png", "-write", "PNG32:/masked.png", "+write-mask", "PNG32:/after.png"], retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result).toMatchObject({ exitCode: 0, stderr: "" });
         const masked = decodeImage(retained ? await filesystem.readFile("/masked.png") : files.get("/masked.png")!);
         expect([...masked.data]).toEqual([...Buffer.from(fixtures.cases[0]!.rgba, "base64")]);
@@ -46,7 +46,7 @@ for (const retained of [false, true]) {
 
     it(`preserves region coordinates across PNG64 output chunks (retained=${retained})`, async () => {
         const files = new Map<string, Uint8Array>(), filesystem = new MemoryFileSystem();
-        const result = await runMagickCli(["-size", "4098x2", "xc:red", "-region", "2x1+4095+1", "PNG64:/out.png"], retained ? { filesystem, cwd: "/" } : files);
+        const result = await runMagickCli(["-size", "4098x2", "xc:red", "-region", "2x1+4095+1", "PNG64:/out.png"], retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result).toMatchObject({ exitCode: 0, stderr: "" });
         const output = decodeImage(retained ? await filesystem.readFile("/out.png") : files.get("/out.png")!);
         const expected = Uint16Array.from({ length: 4098 * 2 * 4 }, (_, index) => index % 4 === 0 || index % 4 === 3 ? 65535 : 0);

@@ -11,7 +11,7 @@ for (const flag of ["-l", "--list", "-dl", "-lt"]) {
     const fs = createMemoryFileSystem();
     await fs.writeFile("/f.gz", helloMember);
     await fs.writeFile("/f", Buffer.from("keep"));
-    const result = await run("gzip", [flag, "f.gz"], undefined, { fs });
+    const result = await run("gzip", [flag, "f.gz"], undefined, { fs: fs.fuse! });
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(result.stderr, "");
     assert.equal(result.stdout.toString(), header + hello);
@@ -30,7 +30,7 @@ test("gzip list prints a single header and totals for multiple operands", async 
   const fs = createMemoryFileSystem();
   await fs.writeFile("/f.gz", helloMember);
   await fs.writeFile("/empty.gz", emptyMember);
-  const result = await run("gzip", ["-l", "f.gz", "empty.gz"], undefined, { fs });
+  const result = await run("gzip", ["-l", "f.gz", "empty.gz"], undefined, { fs: fs.fuse! });
   assert.equal(result.exitCode, 0, result.stderr);
   assert.equal(result.stdout.toString(), header + hello
     + "                 20                   0   0.0% empty\n"
@@ -42,7 +42,7 @@ test("gzip list rejects invalid and truncated input while continuing other opera
   await fs.writeFile("/invalid.gz", Buffer.from("not gzip"));
   await fs.writeFile("/short.gz", helloMember.subarray(0, 12));
   await fs.writeFile("/f.gz", helloMember);
-  const result = await run("gzip", ["-l", "invalid.gz", "short.gz", "f.gz"], undefined, { fs });
+  const result = await run("gzip", ["-l", "invalid.gz", "short.gz", "f.gz"], undefined, { fs: fs.fuse! });
   assert.equal(result.exitCode, 1);
   assert.ok(result.stderr.includes("not in gzip format"));
   assert.ok(result.stderr.includes("unexpected end of file"));
@@ -58,7 +58,7 @@ test("gzip list preserves operand spelling, suffix lookup, and custom suffixes",
     [["-l", "f"], "f"], [["-l", "./f.gz"], "./f"],
     [["-l", "/f.gz"], "/f"], [["-lS", ".custom", "f.custom"], "f"],
   ] as const) {
-    const result = await run("gzip", args, undefined, { fs });
+    const result = await run("gzip", args, undefined, { fs: fs.fuse! });
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(result.stdout.toString(), header + hello.replace(" f\n", ` ${name}\n`));
   }

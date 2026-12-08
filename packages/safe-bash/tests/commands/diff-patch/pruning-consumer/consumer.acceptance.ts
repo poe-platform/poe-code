@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { setImmediate } from "node:timers/promises";
-import { FsError, isFsError, toByteSource, type FileSystem, type FsOptions } from "../../../../src/contracts/index.js";
+import { FsError, isFsError, toByteSource, type FsOptions } from "../../../../src/contracts/index.js";
+import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
 import { MemoryFileSystem } from "../../../../src/fs/memory/index.js";
 import { pruneDirectories } from "../../../../src/commands/diff-patch/patch-gnu-paths.js";
 import { Budget } from "../../../../src/commands/diff-patch/shared.js";

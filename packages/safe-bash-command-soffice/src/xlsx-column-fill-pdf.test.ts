@@ -15,7 +15,7 @@ it("prints inherited XLSX column fills identically through both async APIs", asy
   const filesystem = new MemoryFileSystem();
   await filesystem.writeFile("/input.xlsx", bytes);
   let stderr = "";
-  const streamed = await runSofficeFileCli(args, {filesystem, stdout: {async write() {}},
+  const streamed = await runSofficeFileCli(args, {filesystem:filesystem.fuse!, stdout: {async write() {}},
     stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}}});
   assert.equal(streamed.exitCode, 0, stderr);
   assert.deepEqual(await filesystem.readFile("/out/input.pdf"), output);

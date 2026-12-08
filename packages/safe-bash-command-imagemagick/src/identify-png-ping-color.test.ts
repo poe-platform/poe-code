@@ -29,14 +29,14 @@ it.each(fixtures)(`${mode} PNG statistics ${options}, depthOnly=${depthOnly}: $n
         const command = mode === "identify" ? createIdentifyCommand() : createMagickCommand(), argumentValues = createCommandArguments(mode === "identify" ? args.slice(1) : args);
         let stdout = "", stderr = "";
         const status = await command.execute({
-            command: command.name, args: argumentValues.args, argumentValues, fs: filesystem, cwd: "/", env: {},
+            command: command.name, args: argumentValues.args, argumentValues, fs: filesystem.fuse!, cwd: "/", env: {},
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write(chunk) { stdout += new TextDecoder().decode(chunk); } },
             stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }
         });
         result = { ...status, stdout, stderr };
     } else result = mode === "sync" ? runMagickCliSync(args, files)
-        : await runMagickCli(args, mode === "buffered" ? files : { filesystem, cwd: "/" });
+        : await runMagickCli(args, mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
     const expected = ping ? metadata : full;
     expect(result).toEqual({ exitCode: 0, stderr: "", stdout:
         depthOnly ? expected.split("|")[7] : expected });

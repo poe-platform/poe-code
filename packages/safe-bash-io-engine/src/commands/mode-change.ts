@@ -1,8 +1,8 @@
-import type { FileStat } from "safe-bash-contracts";
+import { FsError, type FuseStat } from "safe-bash-contracts";
 import { UsageError } from "safe-bash-contracts/diagnostics";
 
 
-type ModeChange = (stat: Pick<FileStat, "mode" | "type">) => number;
+type ModeChange = (stat: Pick<FuseStat, "mode" | "type">) => number;
 
 
 export function modeChange(text: string, umask: number): ModeChange {
@@ -11,6 +11,7 @@ export function modeChange(text: string, umask: number): ModeChange {
     const bits = Number.parseInt(numeric[2]!, 8);
     if (bits > 0o7777) throw new UsageError(`invalid mode: '${text}'`);
     return stat => {
+      if (stat.mode === undefined) throw new FsError("ENOTSUP", { syscall: "chmod", message: "file mode is unavailable" });
       const current = stat.mode & 0o7777;
       if (numeric[1] === "+") return current | bits;
       if (numeric[1] === "-") return current & ~bits;
@@ -25,6 +26,7 @@ export function modeChange(text: string, umask: number): ModeChange {
     return { who, operations };
   });
   return stat => {
+    if (stat.mode === undefined) throw new FsError("ENOTSUP", { syscall: "chmod", message: "file mode is unavailable" });
     let current = stat.mode & 0o7777;
     for (const { who, operations } of clauses) {
       const all = !who || who.includes("a");

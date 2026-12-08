@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -19,17 +20,13 @@ for (const [chroma, format, depth] of [["444", "yuv444p", 8], ["444p10", "yuv444
       ...samples.flatMap(frame => [Buffer.from("FRAME\n"), ...frame.map(value => plane(value * multiplier))])]);
     const volume = Volume.fromJSON({ "/in.y4m": input, "/o.raw": "KEEP" });
     const errors: Uint8Array[] = [];
-    const result = await createFfmpegCommand().execute({
+    const result = await executeWithVolume(createFfmpegCommand(), {
       args: ["-v", "error", "-y", "-i", "/in.y4m", "-vf", "tblend=all_mode=average", "-fps_mode", "passthrough", "-pix_fmt", format, "-f", "rawvideo", "/o.raw"],
       cwd: "/", env: {}, signal: new AbortController().signal,
-      fs: {
-        async readFile(path: string) { return volume.readFileSync(path); },
-        async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-        async stat(path: string) { return volume.statSync(path); }
-      },
+
       stdin: (async function* () {})(), stdout: { async write() {} },
       stderr: { async write(bytes: Uint8Array) { errors.push(bytes); } }
-    } as never);
+    } as never, volume);
     assert.equal(result.exitCode, 0, Buffer.concat(errors).toString());
     assert.deepEqual(volume.readFileSync("/o.raw"), Buffer.concat(samples.slice(1).flatMap((frame, index) =>
       frame.map((value, channel) => plane(Math.floor((value + samples[index]![channel]!) * multiplier / 2))))));
@@ -43,18 +40,14 @@ for (const filter of ["tblend=all_mode=average", "tblend=all_mode=average,select
     const input = Buffer.concat(frames);
     const volume = Volume.fromJSON({ "/in": input, "/out.raw": "KEEP" });
     const errors: Uint8Array[] = [];
-    const result = await createFfmpegCommand().execute({
+    const result = await executeWithVolume(createFfmpegCommand(), {
       args: ["-v", "error", "-y", "-f", "rawvideo", "-pixel_format", "rgba", "-video_size", "2x2", "-framerate", "4",
       "-i", "/in", "-vf", filter, "-fps_mode", "passthrough", "-pix_fmt", "rgba", "-f", "rawvideo", "/out.raw"],
       cwd: "/", env: {}, signal: new AbortController().signal,
-      fs: {
-        async readFile(path: string) { return volume.readFileSync(path); },
-        async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-        async stat(path: string) { return volume.statSync(path); }
-      },
+
       stdin: (async function* () {})(), stdout: { async write() {} },
       stderr: { async write(bytes: Uint8Array) { errors.push(bytes); } }
-    } as never);
+    } as never, volume);
     assert.equal(result.exitCode, 0, Buffer.concat(errors).toString());
     assert.deepEqual(volume.readFileSync("/out.raw"), Buffer.concat(frames.slice(1).map((frame, index) => frame.map((value, offset) => Math.floor((value + frames[index]![offset]!) / 2))).filter((_, index) => !filter.includes("select") || index === 1)));
   });

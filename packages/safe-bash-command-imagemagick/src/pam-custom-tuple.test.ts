@@ -18,7 +18,7 @@ for (const sync of [false, true]) for (const [tuple, depth, samples, expected] o
     const files = new Map<string, Uint8Array>([["/in.pam", input], ["/out.miff", Buffer.from("keep")]]);
     const args = ["/in.pam", "/out.miff"];
     const result = sync ? runMagickCliSync(args, files) : await createMagickCommand().execute({
-        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { write: async () => {} }, stderr: { write: async () => {} }
     });

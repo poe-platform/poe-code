@@ -46,7 +46,7 @@ for (const route of ["async", "command"]) for (const chart of [true, false, "uns
       }
       let stderr = "";
       const result = route === "async" ? await runSofficeCli(args, files) : await createSofficeCommand().execute({
-        command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args),
+        command: "soffice", cwd: "/", env: {}, fs:fs.fuse!, ...createCommandArguments(args),
         signal: new AbortController().signal, stdin: toByteSource(""), stdout: { async write() {} },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
       });

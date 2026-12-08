@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { FsError } from "../../../src/contracts/errors.js";
-import type { FileStat, FileSystem } from "../../../src/contracts/filesystem.js";
+import type { FileStat, FileSystem } from "@poe-code/safe-fs/runtime-core";
 import { collectBytes } from "../../../src/contracts/io.js";
 import { createMemoryFileSystem } from "../../../src/fs/memory/index.js";
 import { createMountFileSystem } from "../../../src/fs/mount/index.js";

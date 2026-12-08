@@ -33,16 +33,16 @@ it(`${route} preserves and inventories ${variant} object preview; ${kind} strict
   if (strict && (variant === "vml" || variant === "ambiguous-vml")) {
     await expect(Document(input, chartContext)).rejects.toMatchObject({code: "invalid-package"});
     if (route === "sdk") await expect(inspectDocumentObjects(input, {}, chartContext)).rejects.toMatchObject({code: "invalid-package"});
-    else {const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); const result = await new Shell({fs}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: chartContext.limits})})).exec("docx objects list /input --json"); expect(result.exitCode).not.toBe(0); expect(result.stderr + result.stdout).toContain("invalid-package"); expect(await fs.readFile("/input")).toEqual(input);}
+    else {const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); const result = await new Shell({fs: fs.fuse!}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: chartContext.limits})})).exec("docx objects list /input --json"); expect(result.exitCode).not.toBe(0); expect(result.stderr + result.stdout).toContain("invalid-package"); expect(await fs.readFile("/input")).toEqual(input);}
     return;
   }
   let data;
   if (route === "sdk") {
-    data = await inspectDocumentObjects(input, {}, chartContext); const {fs, volume} = publication(input);
+    data = await inspectDocumentObjects(input, {}, chartContext); const {fs, volume} = (await publication(input));
     const extraction = await extractDocumentObjects(input, {outputDir: "/out", allowPartialOutput: true}, { ...chartContext, encoding: {order: "input", compression: "store"}, filesystem: fs });
-    expect(extraction.entries.map(entry => entry.part)).toEqual(["/objects/content.bin"]); expect(volume.readFileSync(extraction.entries[0]!.path)).toEqual(Buffer.from(payload)); expect(volume.readFileSync("/input.docx")).toEqual(Buffer.from(input));
+    expect(extraction.entries.map(entry => entry.part)).toEqual(["/objects/content.bin"]); expect(Buffer.from(await volume.readFile(extraction.entries[0]!.path))).toEqual(Buffer.from(payload)); expect(Buffer.from(await volume.readFile("/input.docx"))).toEqual(Buffer.from(input));
   } else {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.mkdir("/out", {recursive: true}); const shell = new Shell({fs}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: chartContext.limits})}));
+    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.mkdir("/out", {recursive: true}); const shell = new Shell({fs: fs.fuse!}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: chartContext.limits})}));
     const listed = await shell.exec("docx objects list /input --json"); expect(listed.exitCode, listed.stderr).toBe(0); data = JSON.parse(listed.stdout).data;
     const extracted = await shell.exec("docx objects extract /input --output-dir /out --allow-partial-output --json"); expect(extracted.exitCode, extracted.stderr).toBe(0); const entries = JSON.parse(extracted.stdout).data.entries; expect(entries.map((entry: {part: string}) => entry.part)).toEqual(["/objects/content.bin"]); expect(await fs.readFile(entries[0].path)).toEqual(payload); expect(await fs.readFile("/input")).toEqual(input);
   }

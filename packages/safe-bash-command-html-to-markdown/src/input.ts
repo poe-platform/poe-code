@@ -1,4 +1,4 @@
-import { readFileStream } from "safe-bash-contracts/filesystem";
+import { readFuseFileStream } from "safe-bash-contracts/filesystem";
 import { readBytes, type ByteSource, type CommandContext } from "safe-bash-contracts";
 import { pathOf } from "safe-bash-io-engine/internal";
 import type { Budget } from "./budget.js";
@@ -53,7 +53,7 @@ export class Inputs {
     if (name === "-") source = this.context.stdin;
     else {
       const context = this.context, path = pathOf(context, name);
-      source = readFileStream(context.fs, path, { signal: context.signal, chunkSize: 16384 });
+      source = readFuseFileStream(context.fs, path, { signal: context.signal, chunkSize: 16384 });
     }
     const cursor = new Cursor(source, this.context.signal);
     this.cursors.push(cursor);

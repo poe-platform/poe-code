@@ -19,12 +19,12 @@ describe.each(["buffered", "sync", "retained", "command"] as const)("density pro
     const args = [...input, "-density", density, ...after, ...(output === "info" ? ["-format", "%x/%y/%U;", "info:-"]
       : [...(count > 1 ? ["-delete", "1"] : []), "PNG24:-"])];
     const result = mode === "command" ? await createMagickCommand().execute({
-      command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+      command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
       stdin: (async function* () {})(), signal: new AbortController().signal,
       stdout: { async write(bytes) { chunks.push(bytes.slice()); } },
       stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
     }) : mode === "sync" ? runMagickCliSync(args, files)
-      : await runMagickCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+      : await runMagickCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
     expect(result.exitCode).toBe(0);
     expect("stderr" in result ? result.stderr : stderr).toBe("");
     const bytes = mode === "command" ? Buffer.concat(chunks)

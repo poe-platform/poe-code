@@ -1,15 +1,11 @@
-import { readFileStream } from "safe-bash-contracts/filesystem";
-import { utf8ByteLength, filledBytes, concatBytes, bytesFrom } from "safe-bash-byte-engine";
-import type { FileSystem } from "@poe-code/safe-fs";
+import { readFuseFileStream } from "safe-bash-contracts/filesystem";
+import { utf8ByteLength, concatBytes, bytesFrom } from "safe-bash-byte-engine";
 import { FsError, readBytes, writeBytes, type ByteSource, type CommandContext, type CommandDefinition } from "safe-bash-contracts";
-import { tryReadMemoryFileViewSync, tryResolveMemoryDevicePath } from "@poe-code/safe-fs/core";
-import { getRuntimeBackingFileSystem } from "safe-bash-contracts/runtime-control";
-import { pathOf, RESOLVED_EXIT_ZERO } from "safe-bash-io-engine/internal";
-import { createSyncSingleChunkByteSource } from "safe-bash-io-engine/commands/search/requirements";
+import { pathOf } from "safe-bash-io-engine/internal";
 import { joinPath } from "safe-bash-contracts/path";
 import { escapeText, writeDiagnostic } from "safe-bash-contracts/escaping";
-import { Budget, copyObject, interruptible, JqHalt, JqError, JqLimitError, object, put, resolveJqLimits, truth, wellFormed, type InputLocation, type JqLimits, type Json, type StructuredCommandsOptions } from "safe-bash-query-engine/limits";
-import { jsonValues, parseJson, rawValues, stringify, tryProcessFlatJsonChunkSync, tryProcessFlatSelectProjectChunkSync, tryWriteCompactSync, type FlatSchemaPlan, type JsonFormat } from "safe-bash-query-engine/input";
+import { Budget, copyObject, JqHalt, JqError, JqLimitError, object, put, resolveJqLimits, truth, wellFormed, type InputLocation, type JqLimits, type Json, type StructuredCommandsOptions } from "safe-bash-query-engine/limits";
+import { jsonValues, parseJson, rawValues, stringify, type JsonFormat } from "safe-bash-query-engine/input";
 import { Interpreter } from "safe-bash-query-engine/interpreter";
 import { moduleProgram, parse, type Ast } from "safe-bash-query-engine/parser";
 import { sortObjectKeys } from "safe-bash-query-engine/values";
@@ -23,230 +19,6 @@ const JQ_LONG_FLAGS: Readonly<Record<string, string>> = {
 const OUT_BUF_SIZE = 64 * 1024;
 let sharedJqOutBuf: Uint8Array | null = null;
 let sharedJqOutBufInUse = false;
-const EMPTY_VARS_MAP: ReadonlyMap<string, Json> = new Map();
-let sharedFastBudget: Budget | undefined;
-let sharedFastInterpreter: Interpreter | undefined;
-let sharedFastInUse = false;
-let sharedFastJqAst: Ast | undefined;
-let sharedFastJqLimits: JqLimits | undefined;
-let sharedFastJqOutPos = 0;
-let sharedFastJqAborted = false;
-
-function sharedFastJqOnValue(input: Json): Promise<void> | void {
-  const interpreter = sharedFastInterpreter!;
-  const budget = sharedFastBudget!;
-  const limits = sharedFastJqLimits!;
-  const outBuf = sharedJqOutBuf!;
-  const syncResults = interpreter.tryRunSync(sharedFastJqAst!, input);
-  if (syncResults === undefined) {
-    sharedFastJqAborted = true;
-    return Promise.resolve();
-  }
-  for (let i = 0; i < syncResults.length; i++) {
-    const result = syncResults[i]!;
-    if (budget.needsYield() || (budget.results + 1 > budget.maxResultsSmi && budget.results + 1 > limits.maxResults)) {
-      sharedFastJqAborted = true;
-      return Promise.resolve();
-    }
-    const remSmi = budget.maxOutputBytesSmi - budget.outputBytes;
-    const maxChunkSmi = remSmi > 1
-      ? remSmi - 1
-      : (limits.maxOutputBytes === Infinity ? 0x3fffffff : Math.max(0, limits.maxOutputBytes - budget.outputBytes - 1));
-    const outPos = sharedFastJqOutPos;
-    const newPos = tryWriteCompactSync(result, budget, outBuf, outPos, "\n", maxChunkSmi, interpreter.getScratchKeys(result));
-    if (newPos < 0) {
-      sharedFastJqAborted = true;
-      return Promise.resolve();
-    }
-    const chunkLen = newPos - outPos;
-    if (chunkLen > remSmi && chunkLen > limits.maxOutputBytes - budget.outputBytes) {
-      sharedFastJqAborted = true;
-      return Promise.resolve();
-    }
-    budget.results++;
-    budget.outputBytes += chunkLen;
-    sharedFastJqOutPos = newPos;
-  }
-  interpreter.releaseScratch();
-  return undefined;
-}
-
-interface FastSelectProjectPlan {
-  readonly condKey: string | undefined;
-  readonly outKeys: readonly string[];
-  readonly srcKeys: readonly string[];
-  cachedSchemaPlan?: FlatSchemaPlan | undefined;
-}
-
-function getFastSelectProjectPlan(ast: Ast): FastSelectProjectPlan | null {
-  const cached = (ast as { _fastSelectProjectPlan?: FastSelectProjectPlan | null })._fastSelectProjectPlan;
-  if (cached !== undefined) return cached;
-  let condKey: string | undefined;
-  let objAst: Ast = ast;
-  if (ast.kind === "binary" && ast.operator === "|") {
-    const left = ast.left;
-    if (left.kind !== "call" || left.name !== "select" || left.args.length !== 1) {
-      (ast as { _fastSelectProjectPlan?: FastSelectProjectPlan | null })._fastSelectProjectPlan = null;
-      return null;
-    }
-    const arg0 = left.args[0]!;
-    if (arg0.kind === "index" && arg0.base.kind === "identity" && arg0.index.kind === "literal" && typeof arg0.index.value === "string") {
-      condKey = arg0.index.value;
-    } else {
-      (ast as { _fastSelectProjectPlan?: FastSelectProjectPlan | null })._fastSelectProjectPlan = null;
-      return null;
-    }
-    objAst = ast.right;
-  }
-  if (objAst.kind !== "object" || objAst.fields.length < 1 || objAst.fields.length > 16) {
-    (ast as { _fastSelectProjectPlan?: FastSelectProjectPlan | null })._fastSelectProjectPlan = null;
-    return null;
-  }
-  const outKeys: string[] = [];
-  const srcKeys: string[] = [];
-  for (let i = 0; i < objAst.fields.length; i++) {
-    const f = objAst.fields[i]!;
-    if (f.key.kind !== "literal" || typeof f.key.value !== "string") {
-      (ast as { _fastSelectProjectPlan?: FastSelectProjectPlan | null })._fastSelectProjectPlan = null;
-      return null;
-    }
-    const k = f.key.value;
-    if (!k || k === "__proto__" || (k.charCodeAt(0) >= 48 && k.charCodeAt(0) <= 57) || outKeys.includes(k)) {
-      (ast as { _fastSelectProjectPlan?: FastSelectProjectPlan | null })._fastSelectProjectPlan = null;
-      return null;
-    }
-    for (let ci = 0; ci < k.length; ci++) {
-      const c = k.charCodeAt(ci);
-      if (c < 32 || c >= 127 || c === 34 || c === 92) {
-        (ast as { _fastSelectProjectPlan?: FastSelectProjectPlan | null })._fastSelectProjectPlan = null;
-        return null;
-      }
-    }
-    let sk: string;
-    if (f.value === undefined) {
-      sk = k;
-    } else if (f.value.kind === "index" && f.value.base.kind === "identity" && f.value.index.kind === "literal" && typeof f.value.index.value === "string") {
-      sk = f.value.index.value;
-    } else {
-      (ast as { _fastSelectProjectPlan?: FastSelectProjectPlan | null })._fastSelectProjectPlan = null;
-      return null;
-    }
-    outKeys.push(k);
-    srcKeys.push(sk);
-  }
-  const plan: FastSelectProjectPlan = { condKey, outKeys, srcKeys, cachedSchemaPlan: undefined };
-  (ast as { _fastSelectProjectPlan?: FastSelectProjectPlan | null })._fastSelectProjectPlan = plan;
-  return plan;
-}
-
-function tryExecuteJqFastSync(context: CommandContext, limits: JqLimits): Promise<{ exitCode: number }> | undefined {
-  if (sharedFastInUse || sharedJqOutBufInUse) return undefined;
-  const args = context.args;
-  if (args.length !== 3 || args[0] !== "-c") return undefined;
-  const source = args[1]!;
-  const file = args[2]!;
-  if (source.startsWith("-") || file.startsWith("-") || file === "-" || source.includes("$")) return undefined;
-  if (limits.maxSourceBytes < source.length * 4 || limits.maxAstDepth < 256 || limits.maxSteps < 1000) return undefined;
-  const syncSink = typeof (context.stdout as { writeSync?: unknown }).writeSync === "function"
-    ? (context.stdout as unknown as { writeSync(chunk: Uint8Array): boolean; writeRangeSync?(src: Uint8Array, len: number): boolean; writeImmutableSync?(data: Uint8Array): boolean })
-    : undefined;
-  if (!syncSink) return undefined;
-  const fastMemFs = (context as {
-    _fastMemoryBackingFs?: FileSystem;
-    _chargeFastFsOp?: () => void;
-  })._fastMemoryBackingFs;
-  if (
-    !fastMemFs ||
-    fastMemFs.capabilitiesFor !== undefined ||
-    Object.prototype.hasOwnProperty.call(fastMemFs, "readStream") ||
-    Object.prototype.hasOwnProperty.call(fastMemFs, "readFile")
-  ) {
-    return undefined;
-  }
-  const absolute = (file.charCodeAt(0) === 47 && file.length > 1 && file.charCodeAt(file.length - 1) !== 47 && !file.includes("//") && !file.includes("/.")) ? file : pathOf(context, file);
-  if (absolute === "/dev" || absolute.startsWith("/dev/")) return undefined;
-  let rawBytes: Uint8Array | undefined;
-  try {
-    rawBytes = tryReadMemoryFileViewSync(fastMemFs, absolute, undefined, context.signal);
-  } catch {
-    return undefined;
-  }
-  if (rawBytes !== undefined) context.inputBudget?.check(rawBytes.byteLength);
-  if (!rawBytes || rawBytes.byteLength === 0 || rawBytes[0] !== 123 || rawBytes[rawBytes.byteLength - 1] !== 10) {
-    return undefined;
-  }
-  const budget = sharedFastBudget = new Budget(limits, context.signal);
-  let interpreter: Interpreter | undefined;
-  let committing = false;
-  try {
-    if (budget.maxInputBytesSmi < 0x3fffffff && limits.maxInputBytes !== Infinity) {
-      const argBytes = 2 + utf8ByteLength(source) + utf8ByteLength(file);
-      if (argBytes + rawBytes.byteLength > limits.maxInputBytes) return undefined;
-    }
-    // Parse only after eligibility, retaining its work in this invocation's budget.
-    let ast: Ast;
-    try { ast = parse(source, EMPTY_VARS_MAP, budget); }
-    catch { return undefined; }
-    if (budget.needsYield()) return undefined;
-    if (Interpreter.prototype.run !== DEFAULT_INTERPRETER_RUN) return undefined;
-    const outBuf = (sharedJqOutBuf ??= filledBytes(OUT_BUF_SIZE));
-    sharedFastInUse = true;
-    sharedJqOutBufInUse = true;
-    sharedFastJqAst = ast;
-    sharedFastJqLimits = limits;
-    sharedFastJqOutPos = 0;
-    sharedFastJqAborted = false;
-    context.signal.throwIfAborted();
-    budget.collection(3);
-    budget.text(source);
-    budget.inputLocation.name = file;
-    budget.inputLocation.line = 0;
-    budget.inputLocation.complete = false;
-    const spPlan = getFastSelectProjectPlan(ast);
-    const fastPos = spPlan
-      ? tryProcessFlatSelectProjectChunkSync(rawBytes, budget, spPlan.condKey, spPlan.outKeys, spPlan.srcKeys, outBuf, spPlan)
-      : -1;
-    if (fastPos >= 0) {
-      sharedFastJqOutPos = fastPos;
-    } else {
-      // Select/project may already have charged work or requested a yield. Let
-      // the normal route restart with its own budget instead of charging twice.
-      if (spPlan) return undefined;
-      interpreter = sharedFastInterpreter = new Interpreter(budget, EMPTY_VARS_MAP);
-      if (interpreter.run !== DEFAULT_INTERPRETER_RUN) return undefined;
-      const ok = tryProcessFlatJsonChunkSync(rawBytes, budget, sharedFastJqOnValue);
-      if (!ok || sharedFastJqAborted) return undefined;
-    }
-    (context as { _chargeFastFsOp?: () => void })._chargeFastFsOp?.();
-    const len = sharedFastJqOutPos;
-    if (len > 0) {
-      sharedFastJqOutPos = 0;
-      context.signal.throwIfAborted();
-      committing = true;
-      const wrote = typeof syncSink.writeRangeSync === "function"
-        ? syncSink.writeRangeSync(outBuf, len)
-        : syncSink.writeSync(new Uint8Array(outBuf.subarray(0, len)));
-      if (!wrote) {
-        const bytes = new Uint8Array(outBuf.subarray(0, len));
-        return writeBytes(context.stdout, bytes, context.signal).then(() => ({ exitCode: 0 }));
-      }
-    }
-    return RESOLVED_EXIT_ZERO;
-  } catch (error) {
-    if (committing) throw error;
-    return undefined;
-  } finally {
-    if (interpreter) interpreter.releaseScratch();
-    sharedFastInterpreter = undefined;
-    sharedJqOutBuf = null;
-    sharedFastJqAst = undefined;
-    sharedFastJqLimits = undefined;
-    sharedFastBudget = undefined;
-    sharedJqOutBufInUse = false;
-    sharedFastInUse = false;
-  }
-}
-
 interface Options {
   version?: boolean;
   help?: boolean;
@@ -481,20 +253,11 @@ async function readProgram(context: CommandContext, path: string, limits: JqLimi
   const absolute = pathOf(context, path);
   const chunks: Uint8Array[] = [];
   let size = 0;
-  const capabilities = context.fs.capabilitiesFor
-    ? await interruptible(() => context.fs.capabilitiesFor!(absolute, { signal: context.signal }), context.signal)
-    : context.fs.capabilities;
-  context.signal.throwIfAborted();
-  if (context.fs.readStream && capabilities.streamingRead !== false) {
-    for await (const chunk of readBytes(context.fs.readStream(absolute, { signal: context.signal }), context.signal)) {
-      size += chunk.byteLength;
-      if (size > limits.maxSourceBytes) throw new JqLimitError("maxSourceBytes");
-      if (chunk.byteLength) chunks.push(new Uint8Array(chunk));
-    }
-  } else {
-    const chunk = await interruptible(() => context.fs.readFile(absolute, { signal: context.signal, ...(Number.isFinite(limits.maxSourceBytes) ? { maxBytes: limits.maxSourceBytes } : {}) }), context.signal);
-    if (chunk.byteLength > limits.maxSourceBytes) throw new JqLimitError("maxSourceBytes");
-    chunks.push(chunk);
+  for await (const chunk of readBytes(readFuseFileStream(context.fs, absolute, { signal: context.signal }), context.signal)) {
+    size += chunk.byteLength;
+    context.inputBudget?.check(size);
+    if (size > limits.maxSourceBytes) throw new JqLimitError("maxSourceBytes");
+    if (chunk.byteLength) chunks.push(new Uint8Array(chunk));
   }
   try { return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(concatBytes(chunks)); }
   catch { throw new JqError("program file is not valid UTF-8", 3); }
@@ -552,7 +315,12 @@ async function* readInputFile(
   onFileError?: FileInputErrorHandler,
 ): ByteSource {
   try {
-    yield* readBytes(await open(), context.signal);
+    let size = 0;
+    for await (const chunk of readBytes(await open(), context.signal)) {
+      size += chunk.byteLength;
+      context.inputBudget?.check(size);
+      yield chunk;
+    }
   } catch (error) {
     context.signal.throwIfAborted();
     if (!onFileError || !(error instanceof FsError) || error.code === "EPIPE") throw error;
@@ -575,17 +343,7 @@ async function* inputSources(context: CommandContext, options: Pick<Options, "fi
         const absolute = pathOf(context, file);
         const remaining = budget.limits.maxInputBytes - budget.inputBytes;
         await budget.tick();
-        const backing = getRuntimeBackingFileSystem(context.fs);
-        const needsCapabilitiesFor = Boolean(
-          context.fs.capabilitiesFor &&
-            (backing === undefined || backing.capabilitiesFor !== undefined || tryResolveMemoryDevicePath(backing, absolute) === undefined),
-        );
-        const capabilities = needsCapabilitiesFor
-          ? await interruptible(() => context.fs.capabilitiesFor!(absolute, { signal: context.signal }), context.signal)
-          : context.fs.capabilities;
-        context.signal.throwIfAborted();
-        if (context.fs.readStream && capabilities.streamingRead !== false) return context.fs.readStream(absolute, { signal: context.signal });
-        else return readFileStream(context.fs, absolute, { signal: context.signal, chunkSize: Math.max(1, Math.min(65536, remaining)) });
+        return readFuseFileStream(context.fs, absolute, { signal: context.signal, chunkSize: Math.max(1, Math.min(65536, remaining)) });
       }, onFileError);
     }
     budget.inputLocation = { name: file === "-" ? "<stdin>" : file, line: 0, complete: false };
@@ -635,65 +393,6 @@ function inputs(
   if (!options.files.length && !convert) {
     budget.inputLocation = { name: "<stdin>", line: 0, complete: false };
     source = context.stdin;
-  } else if (!convert && options.files.length === 1 && options.files[0] !== "-") {
-    const file = options.files[0]!;
-    const absolute = pathOf(context, file);
-    const fastMemFs = (context as {
-      _fastMemoryBackingFs?: FileSystem;
-      _chargeFastFsOp?: () => void;
-    })._fastMemoryBackingFs;
-    if (
-      fastMemFs !== undefined &&
-      fastMemFs.capabilitiesFor === undefined &&
-      absolute !== "/dev" &&
-      !absolute.startsWith("/dev/") &&
-      !Object.prototype.hasOwnProperty.call(fastMemFs, "readStream") &&
-      !Object.prototype.hasOwnProperty.call(fastMemFs, "readFile")
-    ) {
-      let rawBytes: Uint8Array | undefined;
-      try {
-        rawBytes = tryReadMemoryFileViewSync(fastMemFs, absolute, undefined, context.signal);
-      } catch {
-        // Fall through to normal path so errors are reported via the stream consumer.
-      }
-      if (rawBytes !== undefined) {
-        context.inputBudget?.check(rawBytes.byteLength);
-        const tickPromise = budget.tickSync();
-        if (tickPromise) {
-          return (async function* () {
-            await tickPromise;
-            yield* inputs(context, options, budget, onFileError, convert, onValue, onChunkEnd, hasPendingDiagnostics, retainValues);
-          })();
-        }
-        (context as { _chargeFastFsOp?: () => void })._chargeFastFsOp?.();
-        budget.inputLocation = { name: file, line: 0, complete: false };
-        source = createSyncSingleChunkByteSource(rawBytes, context.signal);
-      }
-    }
-    if (source === undefined) {
-    const backing = getRuntimeBackingFileSystem(context.fs);
-    if (
-      backing !== undefined &&
-      backing.capabilitiesFor === undefined &&
-      absolute !== "/dev" &&
-      !absolute.startsWith("/dev/") &&
-      context.fs.readStream &&
-      context.fs.capabilities.streamingRead !== false &&
-      Object.getPrototypeOf(backing)?.constructor?.name === "MemoryFileSystem" &&
-      !Object.prototype.hasOwnProperty.call(backing, "readStream")
-    ) {
-      const tickPromise = budget.tickSync();
-      if (tickPromise) {
-        return (async function* () {
-          await tickPromise;
-          yield* inputs(context, options, budget, onFileError, convert, onValue, onChunkEnd, hasPendingDiagnostics, retainValues);
-        })();
-      }
-      context.signal.throwIfAborted();
-      budget.inputLocation = { name: file, line: 0, complete: false };
-      source = readInputFile(context, file, () => context.fs.readStream!(absolute, { signal: context.signal }), onFileError);
-    }
-    }
   }
   if (source === undefined) {
     async function* joined(): ByteSource {
@@ -715,14 +414,7 @@ function inputs(
     },
   });
 }
-export function executeJq(context: CommandContext, limits: JqLimits, convert?: FilterInput): Promise<{ exitCode: number }> {
-  if (!convert) {
-    const fastRes = tryExecuteJqFastSync(context, limits);
-    if (fastRes !== undefined) return fastRes;
-  }
-  return executeJqAsync(context, limits, convert);
-}
-async function executeJqAsync(context: CommandContext, limits: JqLimits, convert?: FilterInput): Promise<{ exitCode: number }> {
+export async function executeJq(context: CommandContext, limits: JqLimits, convert?: FilterInput): Promise<{ exitCode: number }> {
   const budget = new Budget(limits, context.signal);
   context.signal.throwIfAborted();
   const diagnostics: { location: InputLocation; message: string }[] = [];
@@ -992,7 +684,6 @@ async function executeJqAsync(context: CommandContext, limits: JqLimits, convert
     options.variables.clear();
     options.files.length = 0;
     interpreter.releaseScratch();
-    sharedFastBudget = undefined;
     return { exitCode: fileInputFailed ? 2 : options.exitStatus && lastTruth === undefined && status === 0 ? 4 : status };
   } catch (error) {
     if (diagnosticWriteFailed) throw error;

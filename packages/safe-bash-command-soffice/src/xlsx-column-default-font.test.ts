@@ -53,7 +53,7 @@ for (const geometry of ["widthless", "explicit", "overlapping", "row-zero", "row
       await fs.mkdir("/out"); await fs.writeFile("/input.xlsx", source);
       const args = ["--headless", "--convert-to", "xlsx", "--outdir", "/out", "/input.xlsx"];
       const result = route === "async" ? await runSofficeCli(args, files) : await createSofficeCommand().execute({
-        command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args), signal: new AbortController().signal,
+        command: "soffice", cwd: "/", env: {}, fs:fs.fuse!, ...createCommandArguments(args), signal: new AbortController().signal,
         stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write(bytes) { assert.fail(decoder.decode(bytes)); } }
       });
       assert.equal(result.exitCode, 0);

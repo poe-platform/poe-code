@@ -66,7 +66,7 @@ for (const flags of [["--indent"], ["--indent", "8"], ["--indent", "-2"], ["--in
 test("jq formatting and NUL output work with virtual files, pipes, and redirects", async () => {
   const fs = new MemoryFileSystem();
   await fs.writeFile("/input", Buffer.from('{"z":"é","a":"😀"}'));
-  const shell = new Shell({ fs }).use(agentCommands());
+  const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
   try {
     const formatted = await shell.exec("jq -aS --indent 4 . input > formatted; cat formatted");
     assert.equal(formatted.exitCode, 0, formatted.stderr);

@@ -1,3 +1,4 @@
+import { trackAnonymousFiles } from "../../testing/fuse.js";
 import { expect, it } from "vitest";
 import { createMemoryFileSystem } from "@poe-code/safe-fs";
 import { PdfDocument } from "../document.js";
@@ -16,8 +17,8 @@ for (const mode of ["text", "choice", "checkbox", "name-state", "inherited", "wi
   if (mode === "inherited") { const parent = original.cos.allocateObject(cosDict({ T: cosString("parent"), FT: cosName("Ch"), Ff: cosNumber(12), Q: cosNumber(1), MaxLen: cosNumber(90), V: cosString("parent value"), TU: cosString("parent alt"), DV: cosString("parent default"), Opt: cosArray([cosString("parent opt")]), Kids: cosArray([ref]) })); const child = original.cos.resolveDict(ref)!; child.entries.splice(0, child.entries.length, { key: cosName("T"), value: cosString("child") }, { key: cosName("Parent"), value: parent }); root = parent; }
   dictSet(original.cos.resolveDict(original.cos.rootRef)!, "AcroForm", cosDict({ Fields: cosArray(mode === "empty" ? [] : mode === "duplicate" ? [root, root] : [root]) }));
   const bytes = original.save(), expected = PdfDocument.load(bytes).getFormFields();
-  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/in", bytes);
-  const source = await PdfFileSource.open(fs, "/in"), doc = await PdfRetainedDocument.open(source, { fs, directory: "/scratch" });
+  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); const live = trackAnonymousFiles(fs.fuse!); await fs.writeFile("/in", bytes);
+  const source = await PdfFileSource.open(fs.fuse!, "/in"), doc = await PdfRetainedDocument.open(source, { fs: fs.fuse!, directory: "/scratch" });
   try {
     let index = 0;
     for await (const field of doc.formFieldDetails()) {
@@ -31,7 +32,7 @@ for (const mode of ["text", "choice", "checkbox", "name-state", "inherited", "wi
     }
     expect(index).toBe(expected.length);
   } finally { await doc.close(); await source.close(); }
-  expect(await fs.readdir("/scratch")).toEqual([]);
+  expect(live.size).toBe(0); expect(await fs.readdir("/scratch")).toEqual([]);
 });
 
 for (const release of ["advance", "return", "close", "abort"] as const) it(`releases borrowed field readers on ${release}`, async () => {
@@ -40,15 +41,15 @@ for (const release of ["advance", "return", "close", "abort"] as const) it(`rele
     V: cosArray([cosString("a"), cosString("b")]),
     Opt: cosArray(Array.from({ length: 80 }, (_, i) => cosString(`option-${i}-long-name`))) }));
   dictSet(original.cos.resolveDict(original.cos.rootRef)!, "AcroForm", cosDict({ Fields: cosArray([field, field]) }));
-  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/in", original.save());
+  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); const live = trackAnonymousFiles(fs.fuse!); await fs.writeFile("/in", original.save());
   const signal = new AbortController();
-  const source = await PdfFileSource.open(fs, "/in"), doc = await PdfRetainedDocument.open(source, { fs, directory: "/scratch" }, { signal: signal.signal });
+  const source = await PdfFileSource.open(fs.fuse!, "/in"), doc = await PdfRetainedDocument.open(source, { fs: fs.fuse!, directory: "/scratch" }, { signal: signal.signal });
   try {
     const fields = doc.formFieldDetails(), first = (await fields.next()).value!;
-    const before = (await fs.readdir("/scratch")).length;
+    const before = live.size;
     const options = first.options(), values = first.values(), unopened = first.options();
     for (let i = 0; i < 40; i++) expect((await options.next()).value).toBe(`option-${i}-long-name`);
-    expect((await fs.readdir("/scratch")).length).toBeGreaterThan(before);
+    expect(live.size).toBeGreaterThan(before);
     expect((await values.next()).value).toBe("a");
     if (release === "advance") await fields.next();
     else if (release === "return") await fields.return();
@@ -63,5 +64,5 @@ for (const release of ["advance", "return", "close", "abort"] as const) it(`rele
     await expect(unopened.next()).rejects.toThrow(release === "abort" ? "cancel fields" : release === "close" ? "document is closed" : "no longer active");
     await fields.return();
   } finally { await doc.close(); await source.close(); }
-  expect(await fs.readdir("/scratch")).toEqual([]);
+  expect(live.size).toBe(0); expect(await fs.readdir("/scratch")).toEqual([]);
 });

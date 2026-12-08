@@ -15,7 +15,7 @@ it(`consumes montage stdin once via ${mode}: ${inputs.join(" ")}`, async () => {
     const argumentValues = createCommandArguments(mode === "magick" ? ["montage", ...args] : args);
     const chunks: Uint8Array[] = [];
     const context: CommandContext = {
-      command: command.name, args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs,
+      command: command.name, args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
       signal: new AbortController().signal, stdin: (async function* () { yield stdin; })(),
       stdout: { async write(chunk) { chunks.push(new Uint8Array(chunk)); } },
       stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }, registerCleanup() {}
@@ -24,7 +24,7 @@ it(`consumes montage stdin once via ${mode}: ${inputs.join(" ")}`, async () => {
     bytes = new Uint8Array(chunks.flatMap(chunk => Array.from(chunk)));
   } else {
     const result = mode === "sync" ? runMontageCliSync(args, new Map(), stdin)
-      : await runMontageCli(args, mode === "buffered" ? new Map() : { filesystem: fs, cwd: "/" }, stdin);
+      : await runMontageCli(args, mode === "buffered" ? new Map() : { filesystem: fs.fuse!, cwd: "/" }, stdin);
     ({ exitCode, stderr, stdoutBytes: bytes } = result);
   }
   const duplicated = inputs.includes("-duplicate") || inputs.includes("+clone");

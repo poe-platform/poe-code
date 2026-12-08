@@ -6,7 +6,7 @@ Run `base64` against your Safe Bash virtual filesystem, with streaming I/O and c
 import { Shell, createMemoryFileSystem } from "@poe-platform/safe-bash";
 import { base64Commands } from "@poe-platform/safe-bash/commands/base64";
 
-const shell = new Shell({ fs: createMemoryFileSystem() });
+const shell = new Shell({ fs: createMemoryFileSystem().fuse! });
 shell.use(base64Commands());
 const result = await shell.exec("base64 --help");
 ```

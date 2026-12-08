@@ -23,7 +23,7 @@ for (const mode of ["sync", "map", "filesystem"]) for (const write of [false, tr
         const files = new Map([["/many.png", input]]), filesystem = new MemoryFileSystem();
         await filesystem.writeFile("/many.png", input);
         const args = ["/many.png", ...options, ...(write ? ["-write", "XPM:/app-icon.bin", "/final.png"] : ["/app-icon.xpm"])];
-        const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "map" ? files : { filesystem, cwd: "/" });
+        const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "map" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
         expect(result.exitCode).toBe(0);
         const path = write ? "/app-icon.bin" : "/app-icon.xpm";
         const bytes = mode === "filesystem" ? await filesystem.readFile(path) : files.get(path)!;

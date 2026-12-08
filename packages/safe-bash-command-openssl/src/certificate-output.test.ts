@@ -16,7 +16,7 @@ for (const args of [["-outform", "INVALID"], ["-checkend", "-1"],
     let stderr = "";
     const result = await createOpensslCommand().execute({
       args: ["req", "-new", "-x509", "-newkey", "ed25519", "-subj", "/CN=test", "-keyout", "/key", "-out", "/certificate", ...args],
-      cwd: "/", env: {}, fs, signal: new AbortController().signal,
+      cwd: "/", env: {}, fs: fs.fuse, signal: new AbortController().signal,
       stdin: (async function* () {})(),
       stdout: {async write() { assert.fail("no output on invalid options"); }},
       stderr: {async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); }},
@@ -51,15 +51,16 @@ for (const stage of ["read", "importKey", "spki", "sign", "pkcs8"]) {
         });
       }
       if (stage === "read") {
-        const original = fs.readFile.bind(fs);
-        t.mock.method(fs, "readFile", async (path: string) => {
-          enter(); await pending; return original(path);
+        const original = fs.fuse!.read;
+        t.mock.method(fs.fuse!, "read", async (...args: Parameters<typeof original>) => {
+          enter(); await pending; return original(...args);
         });
       }
-      t.mock.method(fs, "writeFile", async () => { writes++; });
+      const write = fs.fuse!.write!;
+      fs.fuse!.write = async (...args: Parameters<typeof write>) => { writes++; return write(...args); };
       const result = createOpensslCommand().execute({
         args: ["req", "-new", "-x509", "-key", "/key", "-subj", "/CN=test", "-keyout", "/output-key", "-out", "/certificate"],
-        cwd: "/", env: {}, fs, signal: controller.signal,
+        cwd: "/", env: {}, fs: fs.fuse, signal: controller.signal,
         registerCleanup(callback: () => void) { cleanup = callback; },
         stdin: (async function* () {})(),
         stdout: {async write() { writes++; }},
@@ -88,7 +89,7 @@ for (const [maxBufferedBytes, args] of [[256, []], [128, ["-outform", "DER"]], [
     let stderr = "";
     const result = await createOpensslCommand({maxBufferedBytes}).execute({
       args: ["req", "-new", "-x509", "-newkey", "ed25519", "-subj", "/CN=test", "-keyout", "/key", "-out", "/certificate", ...args],
-      cwd: "/", env: {}, fs, signal: new AbortController().signal,
+      cwd: "/", env: {}, fs: fs.fuse, signal: new AbortController().signal,
       stdin: (async function* () {})(),
       stdout: {async write() { assert.fail("no output before size admission"); }},
       stderr: {async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); }},

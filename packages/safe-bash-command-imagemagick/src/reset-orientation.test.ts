@@ -19,11 +19,11 @@ for (const mode of ["buffered", "retained", "command", "mogrify"]) {
     await fs.writeFile("/input.tiff", input);
     const args = ["/input.tiff", ...options, "/output.tiff"];
     const result = mode === "command" ? await createMagickCommand().execute({ command: "magick",
-      args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+      args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
       stdin: (async function* () {})(), signal: new AbortController().signal,
       stdout: { write: async () => {} }, stderr: { write: async () => {} } })
-      : mode === "mogrify" ? await runMogrifyCli([...options, "/input.tiff"], { filesystem: fs, cwd: "/" })
-      : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+      : mode === "mogrify" ? await runMogrifyCli([...options, "/input.tiff"], { filesystem: fs.fuse!, cwd: "/" })
+      : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
     expect(result).toMatchObject({ exitCode: 0 });
     const output = mode === "buffered" ? files.get("/output.tiff") : await fs.readFile(mode === "mogrify" ? "/input.tiff" : "/output.tiff");
     expect(decodeImage(output!)).toMatchObject({ width, height, orientation, data: pixels });

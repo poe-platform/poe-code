@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -9,20 +10,16 @@ async function run(bytes: Buffer, inputFormat: string, outputFormat: string, siz
   const volume = Volume.fromJSON({ "/in.raw": bytes, "/out.raw": "keep" });
   const stdout: Uint8Array[] = [];
   let stderr = "";
-  const result = await createFfmpegCommand(maxOutputBytes === undefined ? {} : { limits: { maxOutputBytes } }).execute({
+  const result = await executeWithVolume(createFfmpegCommand(maxOutputBytes === undefined ? {} : { limits: { maxOutputBytes } }), {
     args: ["-v", "error", "-y", "-f", "rawvideo", "-pixel_format", inputFormat, "-video_size", size,
       "-framerate", "1", "-i", "/in.raw", "-vf", "null", "-pix_fmt", outputFormat, "-f", "rawvideo",
       maxOutputBytes === undefined ? "pipe:1" : "/out.raw"],
     cwd: "/", env: {}, signal: new AbortController().signal,
-    fs: {
-      async readFile(path: string) { return volume.readFileSync(path); },
-      async writeFile(path: string, data: Uint8Array) { volume.writeFileSync(path, data); },
-      async stat(path: string) { return volume.statSync(path); }
-    },
+
     stdin: (async function* () {})(),
     stdout: { async write(data: Uint8Array) { stdout.push(data); } },
     stderr: { async write(data: Uint8Array) { stderr += new TextDecoder().decode(data); } }
-  } as never);
+  } as never, volume);
   return { ...result, stderr, output: Buffer.concat(stdout), volume };
 }
 

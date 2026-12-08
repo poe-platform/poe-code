@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -15,18 +16,14 @@ for (const y4m of [false, true]) {
       const volume = Volume.fromJSON({ "/in": input, "/out": "KEEP" });
       const run = async (filter: string) => {
         let stderr = "";
-        const result = await createFfmpegCommand().execute({
+        const result = await executeWithVolume(createFfmpegCommand(), {
           args: ["-v", "error", "-y", ...(y4m ? [] : ["-f", "rawvideo", "-pixel_format", "rgb24", "-video_size", "2x2", "-framerate", "4"]),
             "-i", "/in", "-vf", filter, "-fps_mode", "passthrough", "-pix_fmt", y4m ? "yuv444p" : "rgb24", "-f", "rawvideo", "/out"],
           cwd: "/", env: {}, signal: new AbortController().signal,
-          fs: {
-            async readFile(path: string) { return volume.readFileSync(path); },
-            async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-            async stat(path: string) { return volume.statSync(path); }
-          },
+
           stdin: (async function* () {})(), stdout: { async write() {} },
           stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-        } as never);
+        } as never, volume);
         return { ...result, stderr };
       };
       const result = await run(`tblend=all_mode=difference${suffix}`);

@@ -9,7 +9,7 @@ executable or network access. Use `qrencodeCommands()` from
 import { Shell, createMemoryFileSystem, standardCommands, qrencodeCommands } from "@poe-platform/safe-bash";
 
 const fs = createMemoryFileSystem();
-const shell = new Shell({ fs }).use(standardCommands()).use(qrencodeCommands());
+const shell = new Shell({ fs: fs.fuse! }).use(standardCommands()).use(qrencodeCommands());
 await shell.exec("printf 'https://example.org' | qrencode -o /link.png");
 const png = await fs.readFile("/link.png");
 await shell.dispose();

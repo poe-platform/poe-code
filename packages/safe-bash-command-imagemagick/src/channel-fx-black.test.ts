@@ -31,7 +31,7 @@ for (const mode of ["sync", "buffered", "retained", "command"] as const) {
         let stderr = "";
         if (mode === "command") {
             const result = await createMagickCommand().execute({
-                command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs,
+                command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write(bytes) { chunks.push(bytes); } },
                 stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
@@ -42,7 +42,7 @@ for (const mode of ["sync", "buffered", "retained", "command"] as const) {
         } else {
             const files = new Map<string, Uint8Array>();
             const result = mode === "sync" ? runMagickCliSync(argv, files)
-                : await runMagickCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+                : await runMagickCli(argv, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
             expect(result).toMatchObject({ exitCode: 0, stderr: "" });
             expect(Buffer.from(result.stdoutBytes!).toString("hex")).toBe(expected);
         }
@@ -55,7 +55,7 @@ for (const mode of ["sync", "buffered", "retained"] as const) {
         await filesystem.writeFile("/out.rgba", original);
         const argv = ["xc:#204080c0", "-channel-fx", expression, "-depth", "8", "rgba:/out.rgba"];
         const result = mode === "sync" ? runMagickCliSync(argv, files)
-            : await runMagickCli(argv, mode === "retained" ? { filesystem, cwd: "/" } : files);
+            : await runMagickCli(argv, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result.exitCode).toBe(1);
         expect(result.stderr).toContain("missing image channel");
         expect(mode === "retained" ? await filesystem.readFile("/out.rgba") : files.get("/out.rgba")).toEqual(original);
@@ -64,7 +64,7 @@ for (const mode of ["sync", "buffered", "retained"] as const) {
 
 it.each(["black", "r=>k"])("preserves black and alpha across retained chunks: %s", async expression => {
     const filesystem = new MemoryFileSystem();
-    const result = await runMagickCli(["-size", "4097x1", "xc:#204080c0", "-colorspace", "CMYK", "-channel-fx", expression, "-depth", "8", "cmyka:/out.raw"], { filesystem, cwd: "/" });
+    const result = await runMagickCli(["-size", "4097x1", "xc:#204080c0", "-colorspace", "CMYK", "-channel-fx", expression, "-depth", "8", "cmyka:/out.raw"], { filesystem:filesystem.fuse!, cwd: "/" });
     expect(result).toMatchObject({ exitCode: 0, stderr: "" });
     const output = await filesystem.readFile("/out.raw");
     const expected = Buffer.from(expression === "black" ? "00000080c0" : "bf8000bfc0", "hex");

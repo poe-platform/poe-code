@@ -20,7 +20,7 @@ it.each([
     const filesystem = new MemoryFileSystem(), files = new Map<string, Uint8Array>();
     const args = ["-size", size, source, ...operations, "-depth", "8", "-write", "/copy.tif", "/out.tif"];
     expect(runConvertCliSync(args, files)).toMatchObject({ exitCode: 0, stderr: "" });
-    expect(await runConvertCli(args, { filesystem, cwd: "/" })).toMatchObject({ exitCode: 0, stderr: "" });
+    expect(await runConvertCli(args, { filesystem:filesystem.fuse!, cwd: "/" })).toMatchObject({ exitCode: 0, stderr: "" });
     for (const path of ["/copy.tif", "/out.tif"]) {
         const expected = decodeImage(files.get(path)!);
         const actual = decodeImage(await filesystem.readFile(path));
@@ -43,7 +43,7 @@ it.each([
     await filesystem.writeFile("/in.png", input);
     const args = ["/in.png", operation, geometry, "/out.tif"];
     expect(runConvertCliSync(args, files)).toMatchObject({ exitCode: 0, stderr: "" });
-    expect(await runConvertCli(args, { filesystem, cwd: "/" })).toMatchObject({ exitCode: 0, stderr: "" });
+    expect(await runConvertCli(args, { filesystem:filesystem.fuse!, cwd: "/" })).toMatchObject({ exitCode: 0, stderr: "" });
     const expected = decodeImage(files.get("/out.tif")!);
     const actual = decodeImage(await filesystem.readFile("/out.tif"));
     expect(actual.width).toBe(expected.width);
@@ -56,7 +56,7 @@ it.each(["none", "lzw", "zip"])("scans later pages for color in multipage TIFF w
     const filesystem = new MemoryFileSystem(), files = new Map<string, Uint8Array>();
     const args = ["-size", "64x65", "xc:gray50", "-colorspace", "sRGB", "(", "+clone", "-fill", "red", "-draw", "point 63,64", ")", "-alpha", "off", "-depth", "8", "-compress", compression, "/out.tif"];
     expect(runConvertCliSync(args, files)).toMatchObject({ exitCode: 0, stderr: "" });
-    expect(await runConvertCli(args, { filesystem, cwd: "/" })).toMatchObject({ exitCode: 0, stderr: "" });
+    expect(await runConvertCli(args, { filesystem:filesystem.fuse!, cwd: "/" })).toMatchObject({ exitCode: 0, stderr: "" });
     const bytes = await filesystem.readFile("/out.tif");
     for (const page of [0, 1]) {
         const actual = decodeImage(bytes, { page });
@@ -70,7 +70,7 @@ it("writes large RGBA TIFF through the public command", async () => {
     const argumentValues = createCommandArguments(["-size", "64x33", "xc:#ff000080", "-depth", "8", "/out.tif"]);
     let stderr = "";
     const result = await createMagickCommand().execute({
-        command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem,
+        command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem.fuse!,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write() {} },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },

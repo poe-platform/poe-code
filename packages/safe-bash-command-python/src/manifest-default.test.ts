@@ -1,17 +1,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {MemoryFileSystem} from '@poe-code/safe-fs/core';
-import {scopeFileSystem} from '@poe-code/safe-fs/runtime-core';
+import {scopeFuseFileSystem} from '@poe-code/safe-fs/runtime-core';
 import {createPythonPackageEnvironment} from './provisioning.js';
 
 test('implicit manifests use bounded caller storage across invocations and retire with their environment',async()=>{
  const backing=new MemoryFileSystem();let writes=0,maximum=0;
- const fs=new Proxy(backing,{get(target,key){
-  if(key==='readFile'||key==='writeFile'||key==='appendFile')return ()=>assert.fail('whole manifest filesystem IO');
-  if(key==='createStagedFile')return async(...args:Parameters<typeof target.createStagedFile>)=>{
-   const stage=await target.createStagedFile(...args),writer=stage.writer!;
-   return {...stage,writer:{finish:writer.finish.bind(writer),async write(...args:Parameters<typeof writer.write>){writes++;maximum=Math.max(maximum,args[0].length);return writer.write(...args);}}};
-  };
+ const fs=new Proxy(backing.fuse!,{get(target,key){
+  if(key==='publish')return async(...args:Parameters<NonNullable<typeof target.publish>>)=>target.publish!(args[0],args[1],(async function*(){for await(const bytes of args[2]){maximum=Math.max(maximum,bytes.length);writes++;yield bytes;}})(),args[3]);
   const value=Reflect.get(target,key);return typeof value==='function'?value.bind(target):value;
  }});
  const invocation=new AbortController(),env=createPythonPackageEnvironment(),context={fs,cwd:'/',signal:invocation.signal};
@@ -31,7 +27,7 @@ test('implicit manifests use bounded caller storage across invocations and retir
 });
 
 test('default environments isolate manifests and reject stale publication',async()=>{
- const fs=new MemoryFileSystem(),context={fs,cwd:'/',signal:new AbortController().signal};
+ const fs=new MemoryFileSystem(),context={fs:fs.fuse!,cwd:'/',signal:new AbortController().signal};
  const first=createPythonPackageEnvironment(),second=createPythonPackageEnvironment();
  const one=await first.prepare(context),stale=await first.prepare(context),two=await second.prepare(context);
  try{
@@ -50,7 +46,7 @@ test('default environments isolate manifests and reject stale publication',async
 });
 
 test('default manifest cache limits preserve the prior caller-backed snapshot',async()=>{
- const fs=new MemoryFileSystem(),context={fs,cwd:'/',signal:new AbortController().signal};
+ const fs=new MemoryFileSystem(),context={fs:fs.fuse!,cwd:'/',signal:new AbortController().signal};
  const env=createPythonPackageEnvironment({maxCacheBytes:64});
  const first=await env.prepare(context);
  try{
@@ -66,10 +62,10 @@ test('default manifest cache limits preserve the prior caller-backed snapshot',a
 
  test('default manifest storage can retry after caller directory acquisition fails',async()=>{
  const backing=new MemoryFileSystem();let denied=true;
- const fs=new Proxy(backing,{get(target,key){
-  if(key==='prepareDirectory')return async(...args:Parameters<typeof target.prepareDirectory>)=>{
+ const fs=new Proxy(backing.fuse!,{get(target,key){
+  if(key==='mkdir')return async(...args:Parameters<NonNullable<typeof target.mkdir>>)=>{
    if(denied)throw new Error('caller denied directory');
-   return target.prepareDirectory(...args);
+   return target.mkdir!(...args);
   };
   const value=Reflect.get(target,key);return typeof value==='function'?value.bind(target):value;
  }});
@@ -91,12 +87,12 @@ test('default manifest cache limits preserve the prior caller-backed snapshot',a
 for(const publishFirst of [false,true])test(`implicit manifests survive closed filesystem scopes; initial publication=${publishFirst}`,async()=>{
  const backing=new MemoryFileSystem(),env=createPythonPackageEnvironment();
  const controller=new AbortController();
- const context={fs:scopeFileSystem(backing,()=>{},controller.signal),cwd:'/',signal:controller.signal};
+ const context={fs:scopeFuseFileSystem(backing.fuse!,()=>{},controller.signal),cwd:'/',signal:controller.signal};
  const first=await env.prepare(context);
  try{
   if(publishFirst)await env.dispatch('package-commit',[first.session,['fixture==1']],context);
   await env.finish(first);controller.abort(new Error('first invocation closed'));
-  const nextController=new AbortController(),nextContext={fs:scopeFileSystem(backing,()=>{},nextController.signal),cwd:'/',signal:nextController.signal};
+  const nextController=new AbortController(),nextContext={fs:scopeFuseFileSystem(backing.fuse!,()=>{},nextController.signal),cwd:'/',signal:nextController.signal};
   const next=await env.prepare(nextContext);
   try{assert.deepEqual(next.restore,publishFirst?['fixture==1']:[]);await env.dispatch('package-commit',[next.session,['fixture==2']],nextContext);}
   finally{await env.finish(next);nextController.abort(new Error('second invocation closed'));}
@@ -106,11 +102,11 @@ for(const publishFirst of [false,true])test(`implicit manifests survive closed f
 
 test('a different caller filesystem cannot replace or retire the environment manifest',async()=>{
  const backing=new MemoryFileSystem(),other=new MemoryFileSystem(),env=createPythonPackageEnvironment();
- const context={fs:backing,cwd:'/',signal:new AbortController().signal};
+ const context={fs:backing.fuse!,cwd:'/',signal:new AbortController().signal};
  const first=await env.prepare(context);
  try{
   await env.dispatch('package-commit',[first.session,['fixture==1']],context);await env.finish(first);
-  await assert.rejects(env.prepare({...context,fs:other}),/Cannot read Python package environment manifest/);
+  await assert.rejects(env.prepare({...context,fs:other.fuse!}),/Cannot read Python package environment manifest/);
   const next=await env.prepare(context);
   try{assert.deepEqual(next.restore,['fixture==1']);}finally{await env.finish(next);}
  }finally{await env.finish(first);await env.dispose();}

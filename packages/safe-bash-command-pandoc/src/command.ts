@@ -2,7 +2,7 @@ import { builtInDirectContextExecutors, syncCommandEvaluators } from "safe-bash-
 import { evalSyncPandoc } from "./sync.js";
 import {validatePandocOptions} from "./options.js";
 import {createFileOutput} from "./file-output.js";
-import {convert, convertToOutput} from "./engine.js";
+import {convertToOutput} from "./engine.js";
 import {createCiteprocFilterCapability, type CiteprocFilterOptions} from "./citeproc-filters.js";
 import {createJsonFilterCapability, type JsonFilterRuntime, type JsonStreamFilterRuntime} from "./json-filters.js";
 import {createLuaFilterCapability} from "./lua-filters.js";
@@ -12,10 +12,10 @@ import {PandocCliError} from "./cli.js";
 import {PandocError} from "./errors.js";
 import {defaultLimits} from "./execution.js";
 import type {ConversionContext, FilterCapability} from "./types.js";
-import {dirname, readFileStream} from "@poe-code/safe-fs/core";
-import {createOutputOperation, getCommandArguments, readBytes, FsError, type CommandDefinition, type CommandContext, type OutputOperation, type FileStat, type VirtualShellPlugin} from "safe-bash-contracts";
+import {readFuseFileStream, readFuseFile, writeFuseFile, statFusePath, resolveFuseParent, resolveFusePath, mkdirFusePath, type FuseStat} from "@poe-code/safe-fs/core";
+import {createOutputOperation, getCommandArguments, readBytes, FsError, type CommandDefinition, type CommandContext, type OutputOperation, type VirtualShellPlugin} from "safe-bash-contracts";
 import {writeFileOutput} from "safe-bash-contracts/filesystem-output-budget";
-import {compareObservedEntries, compareCopyIdentity} from "safe-bash-contracts/filesystem-identity";
+import {compareObservedEntries} from "safe-bash-contracts/filesystem-identity";
 import {pathOf} from "safe-bash-contracts/path";
 
 export type {Limits as PandocLimits} from "./types.js";
@@ -35,15 +35,15 @@ const statuses: Readonly<Record<string, number>> = {
   E_LIMIT: 7, E_LAYOUT: 8, E_IO: 9, E_CANCELLED: 130
 };
 
-async function verifyOutputIdentity(context: CommandContext, owner: OutputOperation, output: string, target: FileStat | null, paths: readonly string[], readsStdin: boolean): Promise<void> {
+async function verifyOutputIdentity(context: CommandContext, owner: OutputOperation, output: string, target: FuseStat | null, paths: readonly string[], readsStdin: boolean): Promise<void> {
   const {signal} = owner;
-  if (target && readsStdin && context.stdinInput?.stat && compareCopyIdentity(context.stdinInput.stat, target) !== "distinct")
+  if (target && readsStdin && context.stdinInput?.stat && (context.stdinInput.stat.identityDomain === undefined || target.identityDomain === undefined
+    || context.stdinInput.stat.identityDomain === target.identityDomain && context.stdinInput.stat.ino === target.ino && context.stdinInput.stat.dev === target.dev))
     throw new PandocError("E_IO", "convert", "Stdin/output identity conflicts or is unknown; refusing replacement");
   for (const path of paths) {
     if (path === output) throw new PandocError("E_IO", "convert", "Input and output alias");
     if (!target) continue;
-    const observed = await owner.acquire(() => context.fs.stat(path, {signal}), () => {});
-    if (await owner.acquire(() => compareObservedEntries(context.fs, path, observed, context.fs, output, target, {signal}), () => {}) !== "distinct")
+    if (await owner.acquire(() => compareObservedEntries(context.fs, path, context.fs, output, {signal}), () => {}) !== "distinct")
       throw new PandocError("E_IO", "convert", "Input/output identity conflicts or is unknown; refusing replacement");
   }
 }
@@ -67,7 +67,6 @@ export function createPandocCommand(options: PandocCommandsOptions = {}, hasComm
   const interpreter = options.jsonFilterCommand;
   const limits = {...options.limits};
   const configuredFilters = options.filters;
-  const citeprocCapability = createCiteprocFilterCapability(options.citeproc);
   const command: CommandDefinition = {name: "pandoc", description: "Convert documents with the original bounded TypeScript SDK", async execute(context) {
     context.signal.throwIfAborted();
     // Enroll the root scope before any invocation-owned I/O. stdout gets its own
@@ -88,6 +87,8 @@ export function createPandocCommand(options: PandocCommandsOptions = {}, hasComm
     };
     let stdout: ReturnType<typeof createOutputOperation> | undefined;
     let fileOutput: ReturnType<typeof createFileOutput> | undefined;
+    let outputParent: Awaited<ReturnType<typeof resolveFuseParent>> | undefined;
+    let outputEntry: Awaited<ReturnType<typeof resolveFusePath>> | undefined;
     let outputFailure: {reason: unknown} | undefined;
     const deliveredLuaErrors = new WeakSet<PandocError>();
     try {
@@ -111,7 +112,7 @@ export function createPandocCommand(options: PandocCommandsOptions = {}, hasComm
         stdin: context.stdinIsDefault ? [] : context.stdin,
         readFile: async (path: string, _signal: AbortSignal, remainingBytes?: number) => (stdout ?? invocation).acquire(async () => {
           const bound = Math.min(maxBytes, remainingBytes ?? maxBytes);
-          const bytes = await context.fs.readFile(pathOf(context, path), Number.isFinite(bound) ? {signal: readSignal, maxBytes: bound} : {signal: readSignal});
+          const bytes = await readFuseFile(context.fs, pathOf(context, path), Number.isFinite(bound) ? {signal: readSignal, maxBytes: bound} : {signal: readSignal});
           total += bytes.byteLength;
           context.inputBudget?.check(total);
           return bytes;
@@ -121,7 +122,7 @@ export function createPandocCommand(options: PandocCommandsOptions = {}, hasComm
           signal.throwIfAborted();
           const bound = Math.min(maxBytes, remainingBytes ?? maxBytes);
           let bytes = 0;
-          const source = readFileStream(context.fs, pathOf(context, path), {signal, chunkSize: 65536});
+          const source = readFuseFileStream(context.fs, pathOf(context, path), {signal, chunkSize: 65536});
           try {
             for await (const chunk of readBytes(source, signal)) {
               bytes += chunk.byteLength;
@@ -166,7 +167,7 @@ export function createPandocCommand(options: PandocCommandsOptions = {}, hasComm
           let retained = 0, length = 0;
           // Drain the source to preserve whole-script budget and error semantics,
           // retaining only the prefix used by interpreter detection.
-          for await (const chunk of readBytes(readFileStream(context.fs, pathOf(context, filterPath), {signal: readSignal, chunkSize: 16384}), readSignal)) {
+          for await (const chunk of readBytes(readFuseFileStream(context.fs, pathOf(context, filterPath), {signal: readSignal, chunkSize: 16384}), readSignal)) {
             length += chunk.length;
             if (length > bound) throw new PandocError("E_LIMIT", "convert", "Filter script byte limit exceeded");
             total += chunk.length;
@@ -213,24 +214,22 @@ export function createPandocCommand(options: PandocCommandsOptions = {}, hasComm
       const protectedPaths = [...parsed.defaultsPaths.map(path => pathOf(context, path)), ...protectedInputs.filter(input => input.source && !("chunks" in input && input.chunks === files.stdin)).map(input => pathOf(context, input.source!))];
       const readsStdin = parsed.operands === undefined || parsed.operands.some(input => "chunks" in input && input.chunks === files.stdin);
       const destination = parsed.destination === undefined ? undefined : pathOf(context, parsed.destination);
-      let expected: FileStat | null = null;
-      let parent: FileStat | undefined;
-      let streamingFile = false;
+      let expected: FuseStat | null = null;
       if (destination !== undefined) {
-        const capabilities = await invocation.acquire(async () => await context.fs.capabilitiesFor?.(destination, {signal: invocation.signal}) ?? context.fs.capabilities, () => {});
-        streamingFile = capabilities.atomicFilePublication === true && typeof context.fs.publishFileConditional === "function";
-        if ((!streamingFile && ((!capabilities.atomicFileMutation && !capabilities.trustedOwnedStaging) || !context.fs.writeFileConditional)) || capabilities.write === false || capabilities.readOnly)
-          throw new PandocError("E_CAPABILITY", "convert", "Command -o requires atomic conditional file publication on this provider");
-        try {expected = await invocation.acquire(() => context.fs.lstat(destination, {signal: invocation.signal}), () => {});}
-        catch (error) {if (!(error instanceof FsError) || error.code !== "ENOENT") throw error;}
+        if (!context.fs.publish) throw new PandocError("E_CAPABILITY", "convert", "Command -o requires atomic conditional file publication on this provider");
+        outputParent = await invocation.acquire(() => resolveFuseParent(context.fs, destination, {signal: invocation.signal}), value => value.forget());
+        try {
+          outputEntry = await invocation.acquire(() => resolveFusePath(context.fs, destination, {signal: invocation.signal, followFinal: false}), value => value.forget());
+          expected = outputEntry.attr;
+        } catch (error) {if (!(error instanceof FsError) || error.code !== "ENOENT") throw error;}
         if (expected && expected.type !== "file") throw new PandocError("E_IO", "convert", "Output must be a regular file; symlinks are refused");
+        if (expected && !expected.revision) throw new PandocError("E_CAPABILITY", "convert", "Output provider cannot compare publication revisions");
         await verifyOutputIdentity(context, invocation, destination, expected, protectedPaths, readsStdin);
-        parent = await invocation.acquire(() => context.fs.stat(dirname(destination), {signal: invocation.signal}), () => {});
       } else {
         stdout = invocation.child(context.stdout);
         if (context.stdoutFile) {
           const path = context.stdoutFile.path;
-          const target = await stdout.acquire(() => context.fs.stat(path, {signal: stdout!.signal}), () => {});
+          const target = await stdout.acquire(() => statFusePath(context.fs, path, {signal: stdout!.signal}), () => {});
           await verifyOutputIdentity(context, stdout, path, target, protectedPaths, readsStdin);
         }
       }
@@ -248,51 +247,45 @@ export function createPandocCommand(options: PandocCommandsOptions = {}, hasComm
       })()} : input);
       const owner = stdout ?? invocation;
       const resourceFiles = {
-        ...(context.fs.publishFileConditional && context.fs.capabilities.atomicFilePublication ? {
+        ...(context.fs.publish ? {
           writeStream: async (path: string, chunks: AsyncIterable<Uint8Array>) => owner.acquire(async () => {
-            const parent = await context.fs.stat(dirname(path), {signal});
-            const output = createFileOutput(context.fs, path, {expected: null, parent, signal, maxBytes: parsed.limits?.resourceBytes ?? Infinity});
+            const parent = await resolveFuseParent(context.fs, path, {signal});
+            const output = createFileOutput(context.fs, path, {expected: null, parent: parent.ino, ancestors: parent.ancestors, signal, maxBytes: parsed.limits?.resourceBytes ?? Infinity});
             try {
               for await (const bytes of chunks) await writeFileOutput(context, bytes, data => output.write(data, signal));
               await output.close(signal);
-            } finally {await output.abort(new PandocError("E_CANCELLED", "convert", "Resource publication closed"));}
+            } finally {
+              try {await output.abort(new PandocError("E_CANCELLED", "convert", "Resource publication closed"));}
+              finally {await parent.forget();}
+            }
           }, () => {})
         } : {}),
         ...(files.readStream ? {readStream: (path: string) => files.readStream!(path, signal)} : {}),
-        lstat: (path: string) => owner.acquire(() => context.fs.lstat(path, {signal}), () => {}),
+        lstat: (path: string) => owner.acquire(() => statFusePath(context.fs, path, {signal, followFinal: false}), () => {}),
         readFile: (path: string, supplied?: {maxBytes?: number}) => owner.acquire(async () => {
           const bound = Math.min(supplied?.maxBytes ?? defaultLimits.resourceBytes, maxBytes);
-          const bytes = await context.fs.readFile(path, Number.isFinite(bound) ? {signal, maxBytes: bound} : {signal});
+          const bytes = await readFuseFile(context.fs, path, Number.isFinite(bound) ? {signal, maxBytes: bound} : {signal});
           total += bytes.byteLength;
           context.inputBudget?.check(total);
           return bytes;
         }, () => {}),
-        mkdir: (path: string, supplied?: {recursive?: boolean}) => owner.acquire(() => context.fs.mkdir(path, {signal, ...(supplied?.recursive === undefined ? {} : {recursive: supplied.recursive})}), () => {}),
-        writeFile: (path: string, bytes: Uint8Array, supplied?: {flag?: "wx"}) => owner.acquire(() => writeFileOutput(context, bytes, data => context.fs.writeFile(path, data, {signal, ...(supplied?.flag === undefined ? {} : {flag: supplied.flag})})), () => {})
+        mkdir: (path: string, supplied?: {recursive?: boolean}) => owner.acquire(() => mkdirFusePath(context.fs, path, {signal, ...(supplied?.recursive === undefined ? {} : {recursive: supplied.recursive})}), () => {}),
+        writeFile: (path: string, bytes: Uint8Array, supplied?: {flag?: "wx"}) => owner.acquire(() => writeFileOutput(context, bytes, data => writeFuseFile(context.fs, path, data, {signal, ...(supplied?.flag === undefined ? {} : {flag: supplied.flag})})), () => {})
       };
       const conversion = {workingFiles: {fs: context.fs, directory: pathOf(context, context.env.TMPDIR || context.cwd)}, limits: parsed.limits, signal, resourceFiles, resourceCwd: context.cwd, ...(filters === undefined ? {} : {filters})};
-      if (destination !== undefined && streamingFile) {
-        fileOutput = createFileOutput(context.fs, destination, {expected, parent: parent!, signal, maxBytes: parsed.limits?.outputBytes ?? Infinity});
+      if (destination !== undefined) {
+        fileOutput = createFileOutput(context.fs, destination, {expected: expected?.revision ?? null, parent: outputParent!.ino, ancestors: outputParent!.ancestors, signal, maxBytes: parsed.limits?.outputBytes ?? Infinity});
         const owned = fileOutput;
         context.registerCleanup?.(() => owned.abort(new PandocError("E_CANCELLED", "convert", "Invocation closed")));
       }
-      const result = destination === undefined || fileOutput !== undefined
-        ? await convertToOutput(inputs, parsed.options, {...conversion,
+      const result = await convertToOutput(inputs, parsed.options, {...conversion,
           output: fileOutput ? {
             write: bytes => writeFileOutput(context, bytes, data => fileOutput!.write(data, signal)),
             close: () => fileOutput!.close(signal), abort: reason => fileOutput!.abort(reason)
           } : {async write(bytes) {
             try {await stdout!.output.write(bytes);} catch (reason) {outputFailure = {reason}; throw reason;}
-          }, close: () => stdout!.close(), abort: reason => stdout!.abort(reason)}})
-        : await convert(inputs, parsed.options, conversion);
+          }, close: () => stdout!.close(), abort: reason => stdout!.abort(reason)}});
       for (const diagnostic of result.diagnostics) await context.stderr.write(new TextEncoder().encode(`${diagnostic.code}: ${diagnostic.message}\n`));
-      signal.throwIfAborted();
-      if (result.kind !== "output") {
-        const bytes = result.kind === "binary" ? result.bytes : new TextEncoder().encode(result.text);
-        await invocation.acquire(() => writeFileOutput(context, bytes, async data => {
-          await context.fs.writeFileConditional!(destination!, data, {expected, parent: parent!, signal});
-        }), () => {});
-      }
       signal.throwIfAborted();
       return {exitCode: 0};
     } catch (error) {
@@ -311,6 +304,7 @@ export function createPandocCommand(options: PandocCommandsOptions = {}, hasComm
     } finally {
       await fileOutput?.abort(new PandocError("E_CANCELLED", "convert", "Invocation closed"));
       await invocation.close();
+
       if (typeof (globalThis as { gc?: () => void }).gc === "function") {
         try { const gc = (globalThis as { gc?: () => void }).gc!; gc(); gc(); } catch { /* Optional host GC must not override the conversion result. */ }
       }

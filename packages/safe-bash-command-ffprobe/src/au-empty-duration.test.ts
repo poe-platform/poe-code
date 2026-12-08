@@ -24,7 +24,7 @@ for (const [declaredSize, samples, duration] of [[0xffffffff, 0, undefined], [0,
     let output = "", diagnostic = "";
     const result = await createFfprobeCommand().execute({
       command: "ffprobe", ...createCommandArguments([...args, "/in.au"]),
-      cwd: "/", env: {}, fs, signal: new AbortController().signal,
+      cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal,
       stdin: (async function* () {})(),
       stdout: { async write(bytes) { output += new TextDecoder().decode(bytes); } },
       stderr: { async write(bytes) { diagnostic += new TextDecoder().decode(bytes); } }

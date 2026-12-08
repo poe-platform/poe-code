@@ -30,7 +30,7 @@ for (const storage of ["buffered", "stored"]) {
     const budget = new XmlBudget(resolveXmlQueryLimits(), signal, async () => {});
     const parsed = await parseQuery(query!, budget);
     const document = storage === "stored"
-      ? await StoredXmlDocument.parse([xml!], { fs: createMemoryFileSystem(), cwd: "/", env: {}, signal }, budget, 1)
+      ? await StoredXmlDocument.parse([xml!], { fs: createMemoryFileSystem().fuse!, cwd: "/", env: {}, signal }, budget, 1)
       : undefined;
     try {
       const xpath = document && new StoredXPath(document, budget);

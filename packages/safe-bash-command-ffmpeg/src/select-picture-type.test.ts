@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { it } from "node:test";
@@ -28,20 +29,16 @@ for (const raw of [false, true]) {
       volume.writeFileSync("/in.raw", Buffer.concat(frames));
       const before = volume.toJSON();
       const errors: Uint8Array[] = [];
-      const result = await createFfmpegCommand().execute({
+      const result = await executeWithVolume(createFfmpegCommand(), {
         args: ["-v", "error", "-y", ...(raw
           ? ["-f", "rawvideo", "-pix_fmt", "yuv444p", "-s", "2x2", "-r", "5", "-i", "/in.raw"]
           : ["-i", "/in.y4m"]), "-vf", filter, "-fps_mode", "passthrough",
         "-pix_fmt", "yuv444p", "-f", "rawvideo", "/out.raw"],
         cwd: "/", env: {}, signal: new AbortController().signal,
-        fs: {
-          async readFile(path: string) { return volume.readFileSync(path); },
-          async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-          async stat(path: string) { return volume.statSync(path); }
-        },
+
         stdin: (async function* () {})(), stdout: { async write() {} },
         stderr: { async write(bytes: Uint8Array) { errors.push(bytes); } }
-      } as never);
+      } as never, volume);
       const stderr = Buffer.concat(errors).toString();
       if (expected === null) {
         assert.notEqual(result.exitCode, 0, stderr);

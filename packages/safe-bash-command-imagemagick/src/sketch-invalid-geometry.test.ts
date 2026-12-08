@@ -16,12 +16,12 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
         const args = ["-seed", "42", "xc:#204060", "xc:#b06020", "+append", "-sketch", geometry, "-depth", "8", "rgba:/out.raw"];
         let stderr = "";
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { async write() {} },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
         }) : mode === "sync" ? runMagickCliSync(args, files)
-            : await runMagickCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+            : await runMagickCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
         expect.soft(result.exitCode).toBe(exitCode);
         const error = "stderr" in result ? result.stderr : stderr;
         if (exitCode) expect.soft(error).toContain("invalid argument for option '-sketch'");

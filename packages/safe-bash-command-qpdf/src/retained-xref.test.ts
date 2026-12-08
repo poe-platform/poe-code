@@ -30,7 +30,7 @@ for (const compressed of [false, true]) for (const retained of [false, true]) fo
     if (retained) {
       const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/in.pdf", input);
       const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
-      const result = await createQpdfCommand().execute({ command: "qpdf", args, cwd: "/", env: { TMPDIR: "/scratch" }, fs, signal: new AbortController().signal,
+      const result = await createQpdfCommand().execute({ command: "qpdf", args, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs.fuse!, signal: new AbortController().signal,
         stdin: (async function* (): AsyncGenerator<Uint8Array> {})(), stdout: { async write(bytes: Uint8Array) { stdout.push(bytes); } }, stderr: { async write(bytes: Uint8Array) { stderr.push(bytes); } } });
       assert.equal(result.exitCode, 0); assert.equal(Buffer.concat(stderr).toString(), "");
       output = Buffer.concat(stdout).toString();
@@ -61,9 +61,9 @@ for (const mode of ["plain", "encrypted", "empty", "compressed", "repaired", "br
     if (mode === "repaired") { const end = Buffer.from(input).lastIndexOf("startxref"); input = new Uint8Array(Buffer.concat([input.subarray(0, end), Buffer.from("startxref\n0\n%%EOF\n")])); }
     const args = [...flags, ...(mode === "encrypted" ? ["--password=reader"] : []), "in.pdf"], expected = await runQpdfCli(args, new Map([["in.pdf", input]]));
     const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/in.pdf", input);
-    const guarded = new Proxy(Object.create(fs) as typeof fs, { get(_target, key) {
+    const guarded = new Proxy(fs.fuse!, { get(_target, key) {
       if (key === "readFile" || key === "writeFile") return () => { throw new Error("Whole-file I/O forbidden"); };
-      const value = Reflect.get(fs, key); return typeof value === "function" ? value.bind(fs) : value;
+      const value = Reflect.get(fs.fuse!, key); return typeof value === "function" ? value.bind(fs.fuse!) : value;
     } });
     const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [], carrier = createCommandArguments(args);
     const result = await createQpdfCommand().execute({ command: "qpdf", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs: guarded, signal: new AbortController().signal,
@@ -76,12 +76,9 @@ for (const mode of ["budget", "staging", "stdout", "cancel"]) it(`releases xref-
   const doc = PdfDocument.create(); doc.addPage(); doc.cos.allocateObject(cosStream(new Uint8Array(131072).fill(65), { compress: true }));
   const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/in.pdf", doc.save());
   const reason = new Error("injected xref-output failure"), controller = new AbortController(); let writes = 0;
-  const guarded = new Proxy(Object.create(fs) as typeof fs, { get(_target, key) {
-    if (key === "createStagedFile") return async (...args: Parameters<NonNullable<typeof fs.createStagedFile>>) => {
-      const staged = await fs.createStagedFile!(...args); if (mode !== "staging" || args[1] !== "bytes") return staged;
-      return { ...staged, writer: { ...staged.writer!, write: async () => { throw reason; } } };
-    };
-    const value = Reflect.get(fs, key); return typeof value === "function" ? value.bind(fs) : value;
+  const guarded = new Proxy(fs.fuse!, { get(_target, key) {
+    if(key === "write" && mode === "staging")return async()=>{ throw reason; };
+    const value = Reflect.get(fs.fuse!, key); return typeof value === "function" ? value.bind(fs.fuse!) : value;
   } });
   const carrier = createCommandArguments(["--show-xref", "in.pdf"]);
   const context = { command: "qpdf", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs: guarded, signal: controller.signal,

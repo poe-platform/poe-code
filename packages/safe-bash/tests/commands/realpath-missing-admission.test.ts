@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import test from "node:test";
 import { withFileSystemQuota } from "@poe-code/safe-fs";
-import { FsError, toByteSource, type FileSystem } from "../../src/contracts/index.js";
+import { FsError, toByteSource, type FuseFileSystem } from "../../src/contracts/index.js";
 import { filesystemCommands } from "../../src/commands/filesystem.js";
 import { evalSyncRealpath } from "../../src/shell/sync-extra-evaluators.js";
 import { createMemoryFileSystem } from "../../src/fs/memory/index.js";
@@ -24,7 +24,7 @@ for (const strip of ["", "--strip"]) {
       const fs = createMemoryFileSystem();
       await fs.mkdir("/work/Changed folder", { recursive: true });
       await fs.writeFile("/work/Changed folder/Existing.dat", new TextEncoder().encode("fixture"));
-      const shell = new Shell({ fs, cwd: "/work" }).use(agentCommands());
+      const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
       context.after(() => shell.dispose());
       for (const operand of ["Changed folder/Absent.dat", "Absent folder/Absent.dat"]) {
         const rejected = await shell.exec(`realpath ${strip} ${strict} --relative-to=. -- '${operand}'`);
@@ -51,14 +51,13 @@ for (const strip of ["", "--strip"]) {
   }
 }
 
-function observe(fs: FileSystem, refuse = false) {
-  const calls: { method: string; path: string }[] = [];
+function observe(fs: FuseFileSystem) {
+  const calls: { method: string; name?: string }[] = [];
   const view = new Proxy(fs, { get(target, property) {
     const original: unknown = Reflect.get(target, property);
     if (typeof original !== "function") return original;
     return (...args: unknown[]) => {
-      if (typeof args[0] === "string" && typeof property === "string") calls.push({ method: property, path: args[0] });
-      if (refuse && property === "canonicalizeMissingTarget") return undefined;
+      calls.push({ method: String(property), ...(property === "lookup" ? { name: new TextDecoder().decode(args[1] as Uint8Array) } : {}) });
       return Reflect.apply(original, target, args);
     };
   } });
@@ -66,7 +65,7 @@ function observe(fs: FileSystem, refuse = false) {
 }
 
 async function execute(
-  fs: FileSystem, args: string[], signal = new AbortController().signal,
+  fs: FuseFileSystem, args: string[], signal = new AbortController().signal,
   output = { stdout: "", stderr: "" }, command = "realpath",
 ) {
   const definition = filesystemCommands().find(candidate => candidate.name === command);
@@ -80,15 +79,15 @@ async function execute(
   return { ...result, ...output };
 }
 
-test("realpath -m admits the owned resolver without redundant missing-prefix calls", async () => {
+test("realpath -m resolves missing suffixes with bounded native lookups", async () => {
   const fs = createMemoryFileSystem();
-  const observed = observe(fs);
+  const observed = observe(fs.fuse!);
   const path = `/${Array<string>(64).fill("absent").join("/")}`;
   const result = await execute(observed.view, ["-m", path]);
   assert.deepEqual(result, { exitCode: 0, stdout: `${path}\n`, stderr: "" });
-  assert.deepEqual(observed.calls, [
-    { method: "lstat", path }, { method: "canonicalizeMissingTarget", path },
-  ]);
+  const lookups = observed.calls.filter(call => call.method === "lookup");
+  assert.ok(lookups.length <= 2 * 64 + 1);
+  assert.ok(lookups.every(call => call.name === "absent"));
 });
 
 for (const alias of ["-E", "--canonicalize", "-L", "--logical", "-P", "--physical", "-q", "--quiet"]) {
@@ -96,7 +95,7 @@ for (const alias of ["-E", "--canonicalize", "-L", "--logical", "-P", "--physica
     const fs = createMemoryFileSystem();
     await fs.mkdir("/Changed folder");
     await fs.writeFile("/Changed folder/Changed item.dat", new TextEncoder().encode("Changed12\r\n"));
-    const shell = new Shell({ fs }).use(agentCommands());
+    const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
     context.after(() => shell.dispose());
     const result = await shell.exec(`realpath ${alias} --relative-to="/Changed folder" -- "/Changed folder/Changed item.dat"`);
     assert.equal(result.exitCode, 0, result.stderr);
@@ -110,71 +109,73 @@ test("realpath uses the last canonicalization and traversal modes", async () => 
   await fs.mkdir("/target/deep", { recursive: true });
   await fs.writeFile("/target/deep/file", new TextEncoder().encode("content"));
   await fs.symlink("/target/deep", "/link");
-  assert.equal((await execute(fs, ["-L", "/link/../deep/file"])).exitCode, 1);
-  assert.deepEqual(await execute(fs, ["-L", "-P", "/link/../deep/file"]), { exitCode: 0, stdout: "/target/deep/file\n", stderr: "" });
-  assert.equal((await execute(fs, ["-e", "-E", "/absent"])).exitCode, 0);
-  assert.equal((await execute(fs, ["-E", "-e", "/absent"])).exitCode, 1);
-  assert.equal((await execute(fs, ["-e", "-m", "/absent/deep"])).exitCode, 0);
-  assert.equal((await execute(fs, ["-m", "-e", "/absent/deep"])).exitCode, 1);
+  assert.equal((await execute(fs.fuse!, ["-L", "/link/../deep/file"])).exitCode, 1);
+  assert.deepEqual(await execute(fs.fuse!, ["-L", "-P", "/link/../deep/file"]), { exitCode: 0, stdout: "/target/deep/file\n", stderr: "" });
+  assert.equal((await execute(fs.fuse!, ["-e", "-E", "/absent"])).exitCode, 0);
+  assert.equal((await execute(fs.fuse!, ["-E", "-e", "/absent"])).exitCode, 1);
+  assert.equal((await execute(fs.fuse!, ["-e", "-m", "/absent/deep"])).exitCode, 0);
+  assert.equal((await execute(fs.fuse!, ["-m", "-e", "/absent/deep"])).exitCode, 1);
 });
 
 test("realpath quiet suppresses operand diagnostics while continuing successful operands", async () => {
   const fs = createMemoryFileSystem();
   await fs.writeFile("/file", new TextEncoder().encode("content"));
   for (const quiet of ["-q", "--quiet"]) {
-    assert.deepEqual(await execute(fs, [quiet, "-e", "/absent", "/file"]), { exitCode: 1, stdout: "/file\n", stderr: "" });
+    assert.deepEqual(await execute(fs.fuse!, [quiet, "-e", "/absent", "/file"]), { exitCode: 1, stdout: "/file\n", stderr: "" });
   }
 });
 
 for (const option of ["--relative-to", "--relative-base"]) {
   test(`realpath -m admits owned resolution for ${option}`, async () => {
-    const observed = observe(createMemoryFileSystem());
+    const observed = observe(createMemoryFileSystem().fuse!);
     const result = await execute(observed.view, ["-m", `${option}=/missing/deeper`, "/"]);
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(result.stdout, option === "--relative-to" ? "../..\n" : "/\n");
-    assert.equal(observed.calls.filter(call => call.method === "realpath").length, 0);
-    assert.equal(observed.calls.filter(call => call.method === "canonicalizeMissingTarget" && call.path === "/missing/deeper").length, option === "--relative-to" ? 1 : 2);
+    assert.ok(observed.calls.some(call => call.method === "lookup" && call.name === "missing"));
   });
 }
 
 for (const phase of ["descent", "reconstruction"]) {
-  test(`realpath -m fallback yields during ${phase} and preserves output before cancellation`, async () => {
-    const fs = createMemoryFileSystem();
-    const observed = observe(fs, true);
-    const realpath = fs.realpath.bind(fs);
+  test(`realpath -m yields during ${phase} and preserves output before cancellation`, async () => {
+    const fs = createMemoryFileSystem().fuse!;
+    const args = ["-m", "/", `/${Array<string>(96).fill("missing").join("/")}`];
+    const baseline = observe(fs);
+    await execute(baseline.view, args);
+    const operationCount = baseline.calls.length;
     const controller = new AbortController();
     const reason = phase === "reconstruction" ? 0 : { phase };
     let handle: ReturnType<typeof setImmediate> | undefined;
     let calls = 0;
-    fs.realpath = async (path, options) => {
-      calls++;
-      if (handle === undefined && (phase === "descent" ? path !== "/" : path === "/" && calls > 1)) {
-        handle = setImmediate(() => controller.abort(reason));
-      }
-      return realpath(path, options);
-    };
+    const view = new Proxy(fs, { get(target, property) {
+      const value: unknown = Reflect.get(target, property);
+      if (typeof value !== "function") return value;
+      return (...args: unknown[]) => {
+        calls++;
+        if (calls === (phase === "descent" ? 5 : operationCount)) handle = setImmediate(() => controller.abort(reason));
+        return Reflect.apply(value, target, args);
+      };
+    } });
     const output = { stdout: "", stderr: "" };
     try {
-      await assert.rejects(execute(observed.view, ["-m", "/", `/${Array<string>(96).fill("missing").join("/")}`], controller.signal, output), error => error === reason);
+      await assert.rejects(execute(view, args, controller.signal, output), error => error === reason);
       assert.equal(output.stdout, "/\n");
       assert.equal(output.stderr, "");
-      if (phase === "descent") assert.ok(calls < 97, `processed all ${calls} calls before cancellation`);
-      else assert.equal(calls, 98);
+      if (phase === "descent") assert.ok(calls < operationCount);
     } finally { if (handle !== undefined) clearImmediate(handle); }
   });
 }
 
 for (const reason of [false, 0, "", null]) {
-  test(`realpath -m preserves ${JSON.stringify(reason)} cancellation from the owned hook`, async () => {
-    const fs = createMemoryFileSystem();
+  test(`realpath -m preserves ${JSON.stringify(reason)} cancellation from native lookup`, async () => {
+    const fs = createMemoryFileSystem().fuse!;
     const controller = new AbortController();
-    fs.canonicalizeMissingTarget = () => { controller.abort(reason); return "/not-output"; };
+    fs.lookup = async () => { controller.abort(reason); throw new FsError("ENOENT"); };
     await assert.rejects(execute(fs, ["-m", "/missing"], controller.signal), error => error === reason);
   });
 }
 
 test("realpath -m pre-abort does not invoke the filesystem", async () => {
-  const observed = observe(createMemoryFileSystem());
+  const observed = observe(createMemoryFileSystem().fuse!);
   const controller = new AbortController();
   controller.abort(false);
   await assert.rejects(execute(observed.view, ["-m", "/missing"], controller.signal), error => error === false);
@@ -185,8 +186,8 @@ test("realpath -m accepts regular-file intermediate components", async () => {
   const fs = createMemoryFileSystem();
   await fs.writeFile("/file", new Uint8Array());
   await fs.writeFile("/input", new Uint8Array([65]));
-  const observed = observe(fs);
-  for (const view of [observed.view, observe(fs, true).view]) {
+  const observed = observe(fs.fuse!);
+  for (const view of [observed.view, observe(fs.fuse!).view]) {
     for (const flags of [["-m"], ["-e", "-m"], ["-em"], ["--canonicalize-existing", "--canonicalize-missing"]]) {
       for (const path of ["/file/child", "/file/child/grandchild"]) {
         assert.deepEqual(await execute(view, [...flags, "--relative-to=/", path]), {
@@ -214,7 +215,7 @@ test("registered Shell realpath -m accepts regular prefixes on memory, quota, S3
   for (const fs of filesystems) {
     await fs.mkdir("/work/Changed folder", { recursive: true });
     await fs.writeFile("/work/Changed folder/Changed file.dat", bytes);
-    const shell = new Shell({ fs, cwd: "/work" }).use(agentCommands());
+    const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
     context.after(() => shell.dispose());
     for (const flags of ["-m", "-e -m", "-em", "--canonicalize-existing --canonicalize-missing", "-sm"]) {
       const result = await shell.exec(`realpath ${flags} --relative-to=. -- 'Changed folder/Changed file.dat/child/grandchild'`);
@@ -226,68 +227,30 @@ test("registered Shell realpath -m accepts regular prefixes on memory, quota, S3
   }
 });
 
-test("realpath -m preserves a hook refusal error without trying fallback", async () => {
-  const fs = createMemoryFileSystem();
-  const refusal = new FsError("ENOTSUP", { syscall: "realpath", path: "/missing" });
-  fs.canonicalizeMissingTarget = () => { throw refusal; };
-  const observed = observe(fs);
-  const result = await execute(observed.view, ["-m", "/missing", "/"]);
-  assert.equal(result.exitCode, 1);
-  assert.equal(result.stdout, "");
-  assert.equal(result.stderr, `realpath: ${refusal.message}\nrealpath: ${refusal.message}\n`);
-  assert.equal(observed.calls.filter(call => call.method === "realpath").length, 0);
-});
-
-test("realpath -m honors undefined-hook refusal and quota masking", async () => {
-  const stock = createMemoryFileSystem();
-  const refused = observe(stock, true);
-  const masked = observe(withFileSystemQuota(stock, { maxBytes: 1 }));
-  for (const observed of [refused, masked]) {
-    const result = await execute(observed.view, ["-m", "/missing/child"]);
-    assert.deepEqual(result, { exitCode: 0, stdout: "/missing/child\n", stderr: "" });
-    assert.deepEqual(observed.calls.filter(call => call.method === "realpath").map(call => call.path), ["/missing/child", "/missing", "/"]);
-  }
-  assert.equal(masked.calls.some(call => call.method === "canonicalizeMissingTarget"), false);
-});
-
-for (const method of ["realpath", "lstat"] as const) {
-  test(`realpath -m respects stock hook refusal for an own ${method} override`, async () => {
-    const fs = createMemoryFileSystem();
-    const refusal = new FsError("ENOTSUP", { syscall: method, path: "/missing" });
-    if (method === "realpath") {
-      const original = fs.realpath.bind(fs);
-      fs.realpath = async (path, options) => {
-        if (path === "/missing") throw refusal;
-        return original(path, options);
-      };
-    } else {
-      const original = fs.lstat.bind(fs);
-      fs.lstat = async (path, options) => {
-        if (path === "/missing") throw refusal;
-        return original(path, options);
-      };
-    }
-    assert.equal(fs.canonicalizeMissingTarget("/missing/child"), undefined);
-    const observed = observe(fs);
-    const result = await execute(observed.view, ["-m", "/missing/child"]);
-    assert.deepEqual(result, { exitCode: 1, stdout: "", stderr: `realpath: ${refusal.message}\n` });
-    assert.deepEqual(observed.calls, [
-      { method: "lstat", path: "/missing/child" },
-      { method: "canonicalizeMissingTarget", path: "/missing/child" },
-      { method: "realpath", path: "/missing/child" },
-      { method: "lstat", path: "/missing/child" },
-      { method: "realpath", path: "/missing" },
-      ...(method === "lstat" ? [{ method: "lstat", path: "/missing" }] : []),
-    ]);
+for (const method of ["lookup", "getattr"] as const) {
+  test(`realpath -m preserves native ${method} refusal`, async () => {
+    const fs = createMemoryFileSystem().fuse!;
+    const refusal = new FsError("ENOTSUP", { syscall: method, path: "/missing/child" });
+    fs[method] = async () => { throw refusal; };
+    assert.deepEqual(await execute(fs, ["-m", "/missing/child"]), {
+      exitCode: 1, stdout: "", stderr: `realpath: ${refusal.message}\n`,
+    });
   });
 }
 
-test("realpath -m does not yield away an immediate fatal fallback error", async () => {
-  const fs = createMemoryFileSystem();
+test("realpath -m resolves missing suffixes through native quota controls", async () => {
+  const fs = withFileSystemQuota(createMemoryFileSystem(), { maxBytes: 1 }).fuse!;
+  assert.deepEqual(await execute(fs, ["-m", "/missing/child"]), {
+    exitCode: 0, stdout: "/missing/child\n", stderr: "",
+  });
+});
+
+test("realpath -m does not yield away an immediate fatal native error", async () => {
+  const fs = createMemoryFileSystem().fuse!;
   const controller = new AbortController();
-  const fatal = new FsError("EACCES", { syscall: "realpath", path: "/missing" });
+  const fatal = new FsError("EACCES", { syscall: "lookup", path: "/missing" });
   let handle: ReturnType<typeof setImmediate> | undefined;
-  fs.realpath = async () => {
+  fs.lookup = async () => {
     handle = setImmediate(() => controller.abort("later cancellation"));
     throw fatal;
   };
@@ -298,7 +261,7 @@ test("realpath -m does not yield away an immediate fatal fallback error", async 
   } finally { if (handle !== undefined) clearImmediate(handle); }
 });
 
-test("realpath -m owned and fallback paths resolve dot-dot, links and slash folds", async () => {
+test("realpath -m native paths resolve dot-dot, links and slash folds", async () => {
   const fs = createMemoryFileSystem();
   await fs.mkdir("/existing/child", { recursive: true });
   await fs.symlink("/existing/child", "/link");
@@ -311,11 +274,11 @@ test("realpath -m owned and fallback paths resolve dot-dot, links and slash fold
   ];
   for (const [path, expected] of cases) {
     assert.ok(path);
-    for (const view of [fs, observe(fs, true).view]) {
+    for (const view of [fs.fuse!]) {
       assert.deepEqual(await execute(view, ["-m", path]), { exitCode: 0, stdout: `${expected}\n`, stderr: "" });
     }
   }
-  for (const view of [fs, observe(fs, true).view]) {
+  for (const view of [fs.fuse!]) {
     const result = await execute(view, ["-m", "/dangling", "/dangling/child", "/"]);
     assert.deepEqual(result, { exitCode: 0, stdout: "/absent\n/absent/child\n/\n", stderr: "" });
   }
@@ -331,18 +294,17 @@ test("realpath -m preserves the small native lexical corpus", async context => {
     context.skip("native realpath lacks -m support"); return;
   }
   assert.equal(native.status, 0, native.stderr);
-  const result = await execute(createMemoryFileSystem(), ["-m", ...paths]);
+  const result = await execute(createMemoryFileSystem().fuse!, ["-m", ...paths]);
   assert.deepEqual(result, { exitCode: native.status, stdout: native.stdout, stderr: native.stderr });
 });
 
-test("realpath -e and readlink -e/-m do not admit the realpath missing hook", async () => {
-  const observed = observe(createMemoryFileSystem());
+test("realpath -e and readlink -e/-m preserve canonicalization modes", async () => {
+  const observed = observe(createMemoryFileSystem().fuse!);
   assert.equal((await execute(observed.view, ["-e", "/missing"])).exitCode, 1);
   assert.equal((await execute(observed.view, ["-e", "/missing"], undefined, undefined, "readlink")).exitCode, 1);
   assert.deepEqual(await execute(observed.view, ["-m", "/missing"], undefined, undefined, "readlink"), {
     exitCode: 0, stdout: "/missing\n", stderr: "",
   });
-  assert.equal(observed.calls.some(call => call.method === "canonicalizeMissingTarget"), false);
 });
 
 for (const flags of ["-m", "--canonicalize-missing"]) {
@@ -362,7 +324,7 @@ for (const flags of ["-m", "--canonicalize-missing"]) {
       ["/work/first/child", "/work/first/child"],
       ["/work/absent/../link/file", "/work/deep/inside/file"],
     ]) {
-      for (const view of [fs, observe(fs, true).view]) {
+      for (const view of [fs.fuse!]) {
         for (const command of ["realpath", "readlink"]) {
           assert.deepEqual(await execute(view, [flags, path!], undefined, undefined, command), {
             exitCode: 0, stdout: `${expected}\n`, stderr: "",

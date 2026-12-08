@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -20,15 +21,15 @@ for (const [endpoint, hash, lastSample] of [
     const fs = Volume.fromJSON({ "/in.wav": input });
     const filter = `compand=attacks=0:decays=0:soft-knee=4:points=-60/-60|${endpoint}`;
     let stderr = "";
-    const result = await createFfmpegCommand().execute({
+    const result = await executeWithVolume(createFfmpegCommand(), {
       args: ["-i", "/in.wav", ...(graph
         ? ["-filter_complex", `[0:a]${filter}[out]`, "-map", "[out]"]
         : ["-af", filter]), "-f", "s16le", "/out.pcm"],
       cwd: "/", env: {}, signal: new AbortController().signal,
-      fs: { async readFile(p: string) { return fs.readFileSync(p); }, async writeFile(p: string, b: Uint8Array) { fs.writeFileSync(p, b); }, async stat(p: string) { return fs.statSync(p); } },
+
       stdin: (async function* () {})(), stdout: { async write() {} },
       stderr: { async write(b: Uint8Array) { stderr += new TextDecoder().decode(b); } }
-    } as never);
+    } as never, fs);
     assert.equal(result.exitCode, 0, stderr);
     const output = fs.readFileSync("/out.pcm") as Buffer;
     assert.equal(output.length, 4096 * 2);

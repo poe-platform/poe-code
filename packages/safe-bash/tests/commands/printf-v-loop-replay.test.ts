@@ -15,7 +15,7 @@ const cases = [
 
 for (const entry of cases) for (const loop of ["for", "while", "arithmetic for"] as const) {
   test(`printf -v ${entry.name} does not replay a ${loop} loop`, async () => {
-    const shell = new Shell({ fs: new MemoryFileSystem(), commands: new CommandRegistry(createStandardCommands()) });
+    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands: new CommandRegistry(createStandardCommands()) });
     const body = `echo "iter=$i"; ${entry.body}`;
     const source = loop === "for" ? `for i in 1 2; do ${body}; done`
       : loop === "while" ? `i=1; while ((i<=2)); do ${body}; i=$((i+1)); done`

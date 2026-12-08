@@ -57,11 +57,11 @@ it.each([
     const args = ["-size", "40x40", "xc:white", "-fill", "none", "-stroke", "black", "-strokewidth", String(width),
         ...switches, "-draw", draw, "-depth", "8", "gray:out.gray"];
     const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { async write(bytes) { stdout.push(bytes); } }, stderr: { async write(bytes) { stderr.push(bytes); } },
     }) : mode === "sync" ? runConvertCliSync(args, files)
-        : await runConvertCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+        : await runConvertCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
     expect(result.exitCode, JSON.stringify(result) + Buffer.concat(stderr).toString()).toBe(0);
     const bytes = mode === "command" || mode === "retained" ? await fs.readFile("/out.gray") : files.get("out.gray")!;
     const curve = draw.startsWith("circle") || draw.startsWith("ellipse");

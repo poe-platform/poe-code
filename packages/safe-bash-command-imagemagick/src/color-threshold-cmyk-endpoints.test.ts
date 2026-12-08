@@ -17,12 +17,12 @@ for (const mode of ["command", "buffered", "retained", "sync"] as const) {
         const stdout: number[] = [];
         let stderr = "";
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(argv).args, cwd: "/", env: {}, fs,
+            command: "magick", args: createCommandArguments(argv).args, cwd: "/", env: {}, fs:fs.fuse!,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write(bytes) { stdout.push(...bytes); } },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
         }) : mode === "sync" ? runMagickCliSync(argv, new Map())
-            : await runMagickCli(argv, mode === "buffered" ? new Map() : { filesystem: fs, cwd: "/" });
+            : await runMagickCli(argv, mode === "buffered" ? new Map() : { filesystem: fs.fuse!, cwd: "/" });
         if ("stdoutBytes" in result && result.stdoutBytes instanceof Uint8Array) stdout.push(...result.stdoutBytes);
         if ("stderr" in result && typeof result.stderr === "string") stderr = result.stderr;
         expect(result.exitCode).toBe(0);

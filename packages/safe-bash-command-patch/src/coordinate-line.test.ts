@@ -7,7 +7,7 @@ import { contents, filesystem, run } from "./helpers.test.js";
 
 for (const failure of ["none", "read", "cancel"]) test(`coordinate scan bounds retained state and closes reused source: ${failure}`, async () => {
   const fs = await filesystem(), controller = new AbortController(), reason = new Error("coordinate source stopped");
-  const context: CommandContext = { fs, cwd: "/work", env: {}, command: "patch", args: [], signal: controller.signal,
+  const context: CommandContext = { fs: fs.fuse!, cwd: "/work", env: {}, command: "patch", args: [], signal: controller.signal,
     stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write() {} } };
   let closed = false;
   const input = { length: 1, async read() { assert.fail("whole coordinate read"); }, async body() {

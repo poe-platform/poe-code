@@ -30,7 +30,7 @@ it(`${route} selects ${boundary} from returned ${owner}; ${kind}; strict=${stric
     else { const result = await api.applyStyleModelBatch(input, batch, textContext), value = result.results.at(-1)!.value; if (owner === "scaled-dimensions") expect(value).toBe(100); else if (owner === "story-image-pair") expect(value).toBe("image/png"); else expect(value).toContain(owner === "header-pair" ? "header" : "footer"); }
   } else {
     const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/out", new TextEncoder().encode("Original destination"));
-    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     try { const result = await shell.exec(`docx batch /input --ops-json '${JSON.stringify(batch)}' ${owner === "scaled-dimensions" ? "" : "--output /out --force"} --json`);
       expect(result.exitCode, result.stdout + result.stderr).toBe(boundary === "index-end" ? 1 : 0);
       if (boundary === "index-end") { expect(JSON.parse(result.stdout).errors[0]).toMatchObject({ code: "missing-selection", operationIndex: 2 }); expect(new TextDecoder().decode(await fs.readFile("/out"))).toBe("Original destination"); }

@@ -46,7 +46,7 @@ it(`${route} block list continuation uses active ${carrier} paragraph; ${contain
   else if (route === "sdk-batch") await api.executeDocumentBatch(input, batch, { output: "-" }, pub);
   else {
     const fs = new MemoryFileSystem(); await fs.writeFile("/input", input);
-    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     try {
       const command = route === "cli-batch" ? `docx batch /input --ops-json '${JSON.stringify(batch)}'` : `docx lists add /input ${container === "cell" ? "--table 1 --cell A1" : ""} --kind decimal --text Continued${level === 1 ? " --level 1" : ""}${explicitStart ? " --start 1" : ""}`;
       const result = await shell.exec(command + " --output /out --json");

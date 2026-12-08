@@ -33,7 +33,7 @@ for (const { input, options, target, hex } of cases) {
         await fs.writeFile(outputPath, new TextEncoder().encode("KEEP"));
         const result = await createMagickCommand().execute({
             command: "magick", args: createCommandArguments([`in.${input}`, ...options, target]).args,
-            cwd: "/", env: {}, fs, stdin: (async function* () {})(), signal: new AbortController().signal,
+            cwd: "/", env: {}, fs:fs.fuse!, stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { async write() {} }, stderr: { async write(bytes) { errors.push(bytes.slice()); } },
         });
         expect(Buffer.concat(errors).toString()).toBe("");

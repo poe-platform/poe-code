@@ -32,7 +32,7 @@ it(`${route} edits native ${action} tabs with ${prefix} namespace spelling; stri
   if (route === "model") {const doc = await api.Document(input, textContext), tabs = doc.paragraphs[0]!.paragraph_format.tab_stops; if (action === "move") tabs.at(0).position = api.Twips(2200); else tabs.add_tab_stop(api.Twips(1000)); await doc.save(sink);}
   else if (route === "sdk") await (await api.applyStyleModelBatch(input, {version: 1, operations}, textContext)).save(sink);
   else {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); const shell = new Shell({fs}).use(docxCommands({engine: api.createDocxInspectionCommandEngine({limits: textContext.limits})}));
+    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); const shell = new Shell({fs: fs.fuse!}).use(docxCommands({engine: api.createDocxInspectionCommandEngine({limits: textContext.limits})}));
     try {const result = await shell.exec(`docx batch /input --ops-json '${JSON.stringify({version: 1, operations})}' --output /out --json`); expect(result.exitCode, result.stdout + result.stderr).toBe(0); expect(await fs.readFile("/input")).toEqual(input); memory.writeFileSync("/out", await fs.readFile("/out"));} finally {await shell.dispose();}
   }
   const output = new Uint8Array(memory.readFileSync("/out") as Buffer), after = readPackage(output); assertPackageLinks(after);

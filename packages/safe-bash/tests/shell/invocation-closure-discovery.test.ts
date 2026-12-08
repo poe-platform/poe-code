@@ -53,10 +53,13 @@ test("discovery and dispatch refresh permissions, symlinks and cwd", async () =>
   assert.equal((await shell.exec("PATH=/bin; command -v link")).exitCode, 1);
 });
 
-test("unknown permission capability never advertises executable availability", async () => {
+test("unsupported native permission checks never advertise executable availability", async () => {
   const { fs, commands } = setup();
   await fs.writeFile("/tool", Buffer.from("#!/bin/bash\ntrue\n"), { mode: 0o755 });
-  const wrapped = new Proxy(fs, { get(target, key) { if (key === "capabilities") return {}; const value: unknown = Reflect.get(target, key); return typeof value === "function" ? value.bind(target) : value; } });
+  const wrapped = { ...fs.fuse!, async access(...args: Parameters<NonNullable<typeof fs.fuse>["access"]>) {
+    if (args[1] === 1 && (await fs.fuse!.getattr(args[0])).type === "file") throw new FsError("ENOTSUP");
+    return fs.fuse!.access(...args);
+  } };
   const shell = new Shell({ fs: wrapped, commands });
   const result = await shell.exec("PATH=/; command -v tool; type -t tool");
   assert.equal(result.stdout, "");
@@ -78,7 +81,7 @@ test("resolver cancellation retains errno-shaped reason identity", async () => {
   const { fs, commands } = setup();
   const controller = new AbortController();
   const reason = new FsError("ENOENT", { path: "stop lookup" });
-  const wrapped = new Proxy(fs, { get(target, key) { if (key === "stat") return async () => { controller.abort(reason); throw reason; }; const value: unknown = Reflect.get(target, key); return typeof value === "function" ? value.bind(target) : value; } });
+  const wrapped = { ...fs.fuse!, async lookup() { controller.abort(reason); throw reason; } };
   await assert.rejects(new Shell({ fs: wrapped, commands }).exec("command -v absent", { signal: controller.signal }), error => error === reason);
 });
 

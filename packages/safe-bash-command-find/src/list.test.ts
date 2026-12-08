@@ -3,7 +3,6 @@ import test from "node:test";
 import { createMemoryFileSystem } from "@poe-code/safe-fs";
 import { toByteSource } from "safe-bash-contracts";
 import { createFindCommand } from "./index.js";
-import { evalSyncFind } from "./find.js";
 
 for (const or of ["-o", "-or"]) {
   const cases = [
@@ -20,7 +19,7 @@ for (const or of ["-o", "-or"]) {
       for (const path of args.slice(0, 3)) await fs.writeFile(path, new Uint8Array());
       let stdout = "", stderr = "";
       const result = await createFindCommand().execute({
-        command: "find", args, cwd: "/", env: {}, fs, stdin: toByteSource(""),
+        command: "find", args, cwd: "/", env: {}, fs: fs.fuse!, stdin: toByteSource(""),
         signal: new AbortController().signal,
         stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
@@ -28,7 +27,6 @@ for (const or of ["-o", "-or"]) {
       assert.equal(result.exitCode, 0, stderr);
       assert.equal(stderr, "");
       assert.equal(stdout, scenario.output);
-      assert.equal(evalSyncFind(args, "/", () => ({ type: "file", size: 0, mode: 0o644 })), scenario.output);
     });
   }
 }
@@ -38,7 +36,7 @@ test("find comma awaits actions and preserves OR short-circuiting", async () => 
   const result = await createFindCommand().execute({
     command: "find", args: ["/", "-maxdepth", "0", "-exec", "probe", "left", ";", ",",
       "-exec", "probe", "right", ";", "-o", "-exec", "probe", "skipped", ";"],
-    cwd: "/", env: {}, fs: createMemoryFileSystem(), stdin: toByteSource(""),
+    cwd: "/", env: {}, fs: createMemoryFileSystem().fuse!, stdin: toByteSource(""),
     signal: new AbortController().signal,
     stdout: { async write() {} }, stderr: { async write() {} },
     async invoke(_command, args) {

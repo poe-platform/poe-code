@@ -66,7 +66,7 @@ for (const delimiter of [10, 0]) {
       }
       allocation.fill(0);
     })();
-    const shell = new Shell({ fs }).use(standardCommands());
+    const shell = new Shell({ fs: fs.fuse! }).use(standardCommands());
     try {
       const result = await shell.exec(delimiter === 0 ? "sort -z /input" : "sort /input");
       assert.equal(result.exitCode, 0); assert.equal(result.stderr, "");

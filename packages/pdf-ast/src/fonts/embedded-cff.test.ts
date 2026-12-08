@@ -135,9 +135,9 @@ it.each([false, true])("keeps printable empty CFF glyphs blank (retained=%s)", a
   let bitmap = expected;
   if (retained) {
     const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/input", bytes);
-    const resources = { fs, directory: "/scratch" }, source = await PdfFileSource.open(fs, "/input");
+    const resources = { fs: fs.fuse!, directory: "/scratch" }, source = await PdfFileSource.open(fs.fuse!, "/input");
     const retainedDoc = await PdfRetainedDocument.open(source, resources);
-    const backing = new PagedStorage({ fs, cwd: "/scratch", env: {}, signal: new AbortController().signal }, 2);
+    const backing = new PagedStorage({ fs: fs.fuse!, cwd: "/scratch", env: {}, signal: new AbortController().signal }, 2);
     try {
       const retainedPage = (await retainedDoc.pages().next()).value!;
       bitmap = await renderOperationStreamWindow(display, async function* () {

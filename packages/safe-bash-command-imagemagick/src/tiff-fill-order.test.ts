@@ -24,12 +24,12 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
             const chunks: Uint8Array[] = [], argumentValues = createCommandArguments(argv);
             let stderr = "";
             const result: { exitCode: number; stderr?: string; stdoutBytes?: Uint8Array } = mode === "command" ? await createMagickCommand().execute({
-                command: "magick", args: argumentValues.args, argumentValues, fs, cwd: "/", env: {},
+                command: "magick", args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write(bytes) { chunks.push(bytes.slice()); } },
                 stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
             }) : mode === "sync" ? runMagickCliSync(argv, files)
-                : await runMagickCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+                : await runMagickCli(argv, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
             expect(result.exitCode).toBe(0);
             expect("stderr" in result ? result.stderr : stderr).toBe("");
             return mode === "command" ? new Uint8Array(Buffer.concat(chunks)) : result.stdoutBytes!;
@@ -65,7 +65,7 @@ for (const mode of ["sync", "retained"] as const) {
         const files = new Map([["/in.ppm", input]]), filesystem = new MemoryFileSystem();
         await filesystem.writeFile("/in.ppm", input);
         const args = ["/in.ppm", "/in.ppm", ...options, "-define", "tiff:fill-order=lsb", "-write", `${format}:/copy.tif`, `${format}:/out.tif`];
-        const result = mode === "sync" ? runMagickCliSync(args, files) : await runMagickCli(args, { filesystem, cwd: "/" });
+        const result = mode === "sync" ? runMagickCliSync(args, files) : await runMagickCli(args, { filesystem:filesystem.fuse!, cwd: "/" });
         expect(result).toMatchObject({ exitCode: 0, stderr: "" });
         for (const path of ["/copy.tif", "/out.tif"]) {
             const bytes = mode === "sync" ? files.get(path)! : await filesystem.readFile(path);
@@ -94,7 +94,7 @@ for (const mode of ["sync", "buffered", "retained"] as const) {
         const files = new Map([["/in.ppm", input]]), filesystem = new MemoryFileSystem();
         await filesystem.writeFile("/in.ppm", input);
         const args = ["/in.ppm", "/in.ppm", "-define", "tiff:fill-order=lsb", "+adjoin", "-write", "/copy.tif", "/out.tif"];
-        const result = mode === "sync" ? runMagickCliSync(args, files) : await runMagickCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+        const result = mode === "sync" ? runMagickCliSync(args, files) : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result).toMatchObject({ exitCode: 0, stderr: "" });
         for (const path of ["/copy-0.tif", "/copy-1.tif", "/out-0.tif", "/out-1.tif"]) {
             const bytes = mode === "retained" ? await filesystem.readFile(path) : files.get(path)!;

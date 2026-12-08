@@ -6,7 +6,7 @@ Run `getopt` against your Safe Bash virtual filesystem, with streaming I/O and c
 import { Shell, createMemoryFileSystem } from "@poe-platform/safe-bash";
 import { getoptCommands } from "@poe-platform/safe-bash/commands/getopt";
 
-const shell = new Shell({ fs: createMemoryFileSystem() });
+const shell = new Shell({ fs: createMemoryFileSystem().fuse! });
 shell.use(getoptCommands());
 const result = await shell.exec("getopt --help");
 ```

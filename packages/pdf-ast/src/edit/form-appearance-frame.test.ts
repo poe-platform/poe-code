@@ -27,7 +27,7 @@ for (const retained of [false, true]) for (const mode of ["existing", "identity"
     if (!retained) generateDocumentFormAppearances(doc.cos);
     else {
       const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/input", doc.save());
-      const storage = { fs, directory: "/scratch" }, source = await PdfFileSource.open(fs, "/input");
+      const storage = { fs: fs.fuse!, directory: "/scratch" }, source = await PdfFileSource.open(fs.fuse!, "/input");
       const document = await PdfRetainedDocument.open(source, storage);
       try {
         const edited = await editRetainedDocument(document, storage, { generateAppearances: true });

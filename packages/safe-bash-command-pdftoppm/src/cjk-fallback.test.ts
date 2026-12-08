@@ -12,7 +12,7 @@ async function render(input: Uint8Array, retained: boolean) {
   const argumentValues = createCommandArguments(["-png", "-r", "72", "-singlefile", "/input.pdf", "/page"]);
   let stderr = "";
   const result = await createPdftoppmCommand().execute({ command: "pdftoppm", args: argumentValues.args, argumentValues,
-    cwd: "/", env: {}, fs, signal: new AbortController().signal, stdin: (async function* () {})(),
+    cwd: "/", env: {}, fs: fs.fuse!, signal: new AbortController().signal, stdin: (async function* () {})(),
     stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
   expect(result.exitCode, stderr).toBe(0);
   return decodePng(await fs.readFile("/page.png"));

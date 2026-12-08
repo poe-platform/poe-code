@@ -1,3 +1,4 @@
+import { accessFusePath, statFusePath } from "@poe-code/safe-fs/runtime-core";
 import { escapeText } from "safe-bash-contracts/escaping";
 import {
   ACCESS_MODES, isAbsolutePath, isFsError, validatePath, writeBytes,
@@ -157,11 +158,11 @@ class Invocation {
     if (!this.context.commandDiscovery?.isExecutable(lookup)) {
       try {
         this.check();
-        const stat = await this.context.fs.stat(lookup, { signal: this.context.signal });
+        const stat = await statFusePath(this.context.fs, lookup, { signal: this.context.signal });
         this.check();
         if (stat.type !== "file") return false;
         this.check();
-        await this.context.fs.access(lookup, ACCESS_MODES.X_OK, { signal: this.context.signal });
+        await accessFusePath(this.context.fs, lookup, ACCESS_MODES.X_OK, { signal: this.context.signal });
         this.check();
       } catch (error) {
         this.check();

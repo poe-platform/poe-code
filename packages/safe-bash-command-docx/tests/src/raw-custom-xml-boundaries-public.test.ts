@@ -43,7 +43,7 @@ it(`raw custom XML public boundary ${scenario}; strict=${strict}; kind=${kind}; 
     else expect(await result).toMatchObject({ changed: !noop });
   } else {
     const fs = new MemoryFileSystem(), destination = encode("Retained destination"); await fs.writeFile("/input", input); await fs.writeFile("/replacement", replacement); await fs.writeFile("/destination", destination);
-    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: context.limits }) }));
+    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: context.limits }) }));
     try {
       const result = await shell.exec(`docx xml set /input --part /${memberName} --file /replacement --output /destination --force --json`);
       expect(result.exitCode, result.stdout + result.stderr).toBe(rejected ? 1 : 0);

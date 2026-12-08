@@ -13,7 +13,7 @@ for (const [profile, bytes] of [
       await fs.writeFile("/input", bytes);
       const source = `printf '%s' "$(${command})"`;
       await fs.writeFile("/saved.sh", new TextEncoder().encode(source));
-      const shell = new Shell({ fs }).use(agentCommands());
+      const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
       try {
         for (const script of [source, "sh /saved.sh"]) {
           const result = await shell.exec(script);

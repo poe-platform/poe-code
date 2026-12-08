@@ -13,7 +13,7 @@ for (const create of [createDos2unixCommand, createUnix2dosCommand]) {
     const outputEnding = command.name === "dos2unix" ? "\n" : "\r\n";
     const chunks: Uint8Array[] = [];
     const result = await command.execute({
-      command: command.name, args: [], cwd: "/", env: { LC_ALL: "C.UTF-8" }, fs: new MemoryFileSystem(),
+      command: command.name, args: [], cwd: "/", env: { LC_ALL: "C.UTF-8" }, fs: new MemoryFileSystem().fuse!,
       signal: new AbortController().signal, stdin: toByteSource(lines.join(inputEnding) + inputEnding),
       stdout: { async write(chunk) { chunks.push(chunk); } },
       stderr: { async write(chunk) { assert.fail(new TextDecoder().decode(chunk)); } },
@@ -23,7 +23,7 @@ for (const create of [createDos2unixCommand, createUnix2dosCommand]) {
     assert.ok(Buffer.concat(chunks).equals(Buffer.from(lines.join(outputEnding) + outputEnding)), "retained line-ending output must match every converted byte");
   });
   async function run(stdin: ByteSource, args: string[] = [], fs = new MemoryFileSystem(), events: string[] = []) {
-    const result = await command.execute({ command: command.name, args, fs, cwd: "/", env: { LC_ALL: "C.UTF-8" }, signal: new AbortController().signal, stdin,
+    const result = await command.execute({ command: command.name, args, fs: fs.fuse!, cwd: "/", env: { LC_ALL: "C.UTF-8" }, signal: new AbortController().signal, stdin,
       stdout: { async write(bytes) { events.push(`out:${Buffer.from(bytes).toString()}`); } },
       stderr: { async write(bytes) { events.push(`err:${Buffer.from(bytes).toString()}`); } } });
     return { ...result, events };

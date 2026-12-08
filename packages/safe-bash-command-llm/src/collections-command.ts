@@ -1,3 +1,4 @@
+import { statFusePath, mkdirFusePath } from "@poe-code/safe-fs/runtime-core";
 import { textChunkEnd } from "./python-unicode.js";
 import {commandArguments} from './command-arguments.js';
 import {FsError} from 'safe-bash-contracts';
@@ -35,7 +36,7 @@ export function createLlmCollectionCommands(options:{readonly maxFileBytes:numbe
   if(group==='embed')return embeddingCommand(context,service,tokens,write,diagnostic,step,admit,maxConfigurationBytes,async request=>{
    const config=createLlmConfiguration(context,maxConfigurationBytes);
    const database=request.values.database||context.env.LLM_EMBEDDINGS_DB,path=pathOf(context,database||config.directory+'/embeddings.db');
-   if(!database)await context.fs.mkdir(config.directory,{recursive:true,signal:context.signal});
+   if(!database)await mkdirFusePath(context.fs, config.directory,{recursive:true,signal:context.signal});
    try{
     await withLlmCollections({...limits,fs:context.fs,path,signal:context.signal,now},async catalog=>{
      let model:string;
@@ -75,7 +76,7 @@ export function createLlmCollectionCommands(options:{readonly maxFileBytes:numbe
   if(command==='path'){await emit(config.directory+'/embeddings.db\n');return 0;}
   const display=database||context.env.LLM_EMBEDDINGS_DB||config.directory+'/embeddings.db',path=pathOf(context,display);
   try{
-   const stat=await context.fs.stat(path,{signal:context.signal});
+   const stat=await statFusePath(context.fs, path,{signal:context.signal});
    if(stat.type==='directory')return fail(`Invalid value for '-d' / '--database': File '${display}' is a directory.`,2,true);
   }catch(error){if(!(error instanceof FsError&&error.code==='ENOENT'))throw error;return fail(command==='list'?`No collections table found in ${display}`:'Collection does not exist');}
   try{

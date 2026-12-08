@@ -17,7 +17,7 @@ for (const [name, setup, body] of [
     test(`loop admission survives ${name}: ${loop}`, async context => {
       const fs = new MemoryFileSystem();
       await fs.mkdir("/bin");
-      const shell = new Shell({ fs, env: { PATH: "/bin" } }).use(standardCommands());
+      const shell = new Shell({ fs: fs.fuse!, env: { PATH: "/bin" } }).use(standardCommands());
       context.after(() => shell.dispose());
       const source = `${setup} ${loop}; do ${body}; done`;
       const expected = name === "Unicode word count"
@@ -36,7 +36,7 @@ import { Shell } from "../../src/shell/index.js";
 
 for (const form of ["assignment", "inline"] as const) for (const [set, expected] of [["0-9", "abcdefXYZ-"], ["a-z", "123XYZ-"], ["A-Z", "abc123def-"], ["a-f", "123XYZ-"], ["-", "abc123defXYZ"], ["[:digit:]", "abcdefXYZ-"]] as const) {
   test(`substitution tr deletion preserves set semantics (${form}): ${set}`, async context => {
-    const shell = new Shell({ fs: new MemoryFileSystem() }).use(standardCommands());
+    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(standardCommands());
     context.after(() => shell.dispose());
     const pipeline = `$(printf 'abc123defXYZ-\\n' | tr -d '${set}')`;
     const result = await shell.exec(form === "assignment" ? `x=${pipeline}; printf '%s\\n' "$x"` : `echo "${pipeline}"`);
@@ -48,7 +48,7 @@ for (const form of ["assignment", "inline"] as const) for (const [set, expected]
 
 test("discovery survives unrelated memory symlinks in direct and substituted calls", async context => {
   const fs = new MemoryFileSystem();
-  const shell = new Shell({ fs, env: { PATH: "/bin" } }).use(standardCommands());
+  const shell = new Shell({ fs: fs.fuse!, env: { PATH: "/bin" } }).use(standardCommands());
   context.after(() => shell.dispose());
   await fs.mkdir("/bin");
   await fs.writeFile("/bin/mytool", new TextEncoder().encode(":"), { mode: 0o755 });

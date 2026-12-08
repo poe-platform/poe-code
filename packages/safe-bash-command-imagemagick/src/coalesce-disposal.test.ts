@@ -17,7 +17,7 @@ for (const retained of [false, true]) for (const options of [["-coalesce"], ["-l
     const files = new Map([["in.gif", new Uint8Array(input)]]);
     const fs = new MemoryFileSystem();
     await fs.writeFile("/in.gif", input);
-    expect(await runConvertCli([inputName, ...options, "out.gif"], retained ? { filesystem: fs, cwd: "/" } : files)).toMatchObject({ exitCode: 0 });
+    expect(await runConvertCli([inputName, ...options, "out.gif"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files)).toMatchObject({ exitCode: 0 });
     const output = retained ? await fs.readFile("/out.gif") : files.get("out.gif")!;
     expect(disposal.map((_, page) => decodeImage(output, { page, coalesce: false }).disposal)).toEqual(disposal);
     const decoded = decodeImage(output, { animated: true });

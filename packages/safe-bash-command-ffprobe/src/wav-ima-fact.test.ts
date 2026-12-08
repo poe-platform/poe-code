@@ -24,7 +24,7 @@ for (const [fact, duration] of [[0, 6144], [4096, 6144], [4097, 4097], [6123, 61
         "stream=duration_ts:packet=duration", "-of", "json", "/in.wav"];
       let output = "";
       const result = await createFfprobeCommand().execute({
-        command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs,
+        command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs:fs.fuse!,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write(chunk) { output += new TextDecoder().decode(chunk); } },
         stderr: { async write() {} }

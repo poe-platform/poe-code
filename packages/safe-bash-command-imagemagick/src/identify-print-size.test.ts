@@ -33,12 +33,12 @@ for (const route of ["command", "retained", "async", "sync"]) {
         const args = [...(ping ? ["-ping"] : []), ...(override ? ["-density", "100x200"] : []), "-verbose", `/${name}`], files = new Map([[`/${name}`, bytes]]);
         let result;
         if (route === "sync") result = runIdentifyCliSync(args, files);
-        else if (route !== "command") result = await runIdentifyCli(args, route === "async" ? files : { filesystem: fs, cwd: "/" });
+        else if (route !== "command") result = await runIdentifyCli(args, route === "async" ? files : { filesystem: fs.fuse!, cwd: "/" });
         else {
             const command = createIdentifyCommand(), argumentValues = createCommandArguments(args);
             let stdout = "", stderr = "";
             const status = await command.execute({ command: command.name, args: argumentValues.args, argumentValues,
-                fs, cwd: "/", env: {}, signal: new AbortController().signal, stdin: (async function* () {})(),
+                fs:fs.fuse!, cwd: "/", env: {}, signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write(chunk) { stdout += new TextDecoder().decode(chunk); } },
                 stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }
             });

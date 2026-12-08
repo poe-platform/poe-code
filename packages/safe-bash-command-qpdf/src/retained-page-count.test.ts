@@ -1,3 +1,4 @@
+import type {FuseFileSystem} from "@poe-code/safe-fs/contracts";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { createMemoryFileSystem } from "@poe-code/safe-fs";
@@ -13,16 +14,9 @@ for (const extra of [[], ["--show-encryption"]]) {
     const input = doc.save();
     const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/in.pdf", input);
     let requested = 0;
-    const guarded = new Proxy(fs, { get(target, key) {
+    const guarded = new Proxy(fs.fuse!, { get(target, key) {
       if (key === "readFile" || key === "writeFile") return () => { throw new Error("Whole-file I/O forbidden"); };
-      if (key === "openReadFile") return async (...params: Parameters<typeof fs.openReadFile>) => {
-        const handle = await fs.openReadFile(...params);
-        return { ...handle, async read(...range: Parameters<typeof handle.read>) {
-          requested += range[1];
-          assert.ok(requested < 1024 * 1024, `Page counting requested ${requested} bytes`);
-          return handle.read(...range);
-        } };
-      };
+      if (key === "read") return async (...args: Parameters<FuseFileSystem["read"]>) => { requested+=args[3]; assert.ok(requested < 1024*1024, `Page counting requested ${requested} bytes`); return fs.fuse!.read(...args); };
       const value = Reflect.get(target, key); return typeof value === "function" ? value.bind(target) : value;
     } });
     const carrier = createCommandArguments(["--show-npages", ...extra, "/in.pdf"]);

@@ -18,13 +18,13 @@ for (const mode of ["sync", "buffered", "retained", "command"] as const) {
         await fs.writeFile("/drawing.mvg", bytes);
         await fs.writeFile("/out.png", original);
         if (mode === "retained") {
-            const result = await runMagickCli(argv, { filesystem: fs, cwd: "/" }, bytes);
+            const result = await runMagickCli(argv, { filesystem: fs.fuse!, cwd: "/" }, bytes);
             return { ...result, destination: await fs.readFile("/out.png") };
         }
         const argumentValues = createCommandArguments(argv), chunks: Uint8Array[] = [];
         let stderr = "";
         const result = await createMagickCommand().execute({
-            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs,
+            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
             signal: new AbortController().signal,
             stdin: (async function* () { for (const byte of bytes) yield Uint8Array.of(byte); })(),
             stdout: { async write(chunk) { chunks.push(chunk.slice()); } },

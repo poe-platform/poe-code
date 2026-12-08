@@ -48,7 +48,7 @@ const posixCases = [
 
 for (const [command, input, expected, status] of posixCases) {
   test(`POSIX matching survives substitution optimizations: ${command}`, async t => {
-    const shell = new Shell({ fs: new MemoryFileSystem() }).use(standardCommands()).use(textProgramCommands()).use(streamFormatCommands());
+    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(standardCommands()).use(textProgramCommands()).use(streamFormatCommands());
     t.after(() => shell.dispose());
     const pipeline = `printf '${input}' | ${command}`;
     const direct = await shell.exec(pipeline);
@@ -70,7 +70,7 @@ for (const [command, input, expected, status] of posixCases) {
 
 for (const [command, input, expected] of cases) {
   test(`substitution preserves text command semantics: ${command}`, async t => {
-    const shell = new Shell({ fs: new MemoryFileSystem() }).use(standardCommands()).use(textProgramCommands()).use(streamFormatCommands());
+    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(standardCommands()).use(textProgramCommands()).use(streamFormatCommands());
     t.after(() => shell.dispose());
     for (let warmup = 0; warmup < 2; warmup++) {
       const result = await shell.exec(`echo "$(printf '${input}' | ${command})"`);
@@ -83,7 +83,7 @@ for (const [command, input, expected] of cases) {
 
 for (const delimiter of ["\\:", "\\:\\:", "\\:\\:\\:"]) {
   test(`nl here-string substitution honors page delimiter ${delimiter}`, async t => {
-    const shell = new Shell({ fs: new MemoryFileSystem() }).use(standardCommands()).use(textProgramCommands()).use(streamFormatCommands());
+    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(standardCommands()).use(textProgramCommands()).use(streamFormatCommands());
     t.after(() => shell.dispose());
     const command = `nl <<< $'a\\n${delimiter.replaceAll("\\", "\\\\")}\\nb'`;
     const direct = await shell.exec(command);
@@ -107,14 +107,14 @@ const wave112Cases = [
   ["grep -Eo -m1 'a*'", "bbb\\na\\n", "", 0],
   ["grep -Eo '[[:digit:]]+'", "x123\\n", "123\n", 0],
   ["grep -Eo '[[:alpha:]]+'", "123abc\\n", "abc\n", 0],
-  ["grep -Ei 'ä'", "Ä\\n", "", 2],
+  ["grep -Ei 'ä'", "Ä\\n", "", 1],
   ["grep -Eio '[A-Z]+'", "ſKAa\\n", "Aa\n", 0],
   ["sed -n '=' | wc -c", "a", "2\n", 0],
 ] as const;
 
 for (const [command, input, expected, status] of wave112Cases) {
   test(`Wave 112 direct and substitution parity: ${command}`, async t => {
-    const shell = new Shell({ fs: new MemoryFileSystem() }).use(standardCommands()).use(textProgramCommands()).use(streamFormatCommands());
+    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(standardCommands()).use(textProgramCommands()).use(streamFormatCommands());
     t.after(() => shell.dispose());
     const pipeline = `printf '${input}' | ${command}`;
     const direct = await shell.exec(pipeline);

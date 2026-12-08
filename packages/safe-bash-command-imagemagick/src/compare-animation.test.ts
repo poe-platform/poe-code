@@ -38,7 +38,7 @@ for (const [first, second, ae, rmse] of cases) {
             }
             expect(runCompareCliSync(args, animations)).toEqual(expected);
             expect(await runCompareCli(args, animations)).toEqual(expected);
-            expect(await runCompareCli(args, { filesystem, cwd: "/" })).toEqual(expected);
+            expect(await runCompareCli(args, { filesystem:filesystem.fuse!, cwd: "/" })).toEqual(expected);
         });
     }
 }

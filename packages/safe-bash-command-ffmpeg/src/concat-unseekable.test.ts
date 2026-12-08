@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -28,17 +29,14 @@ for (const codec of ["copy", "pcm_s16le"]) {
           }
           let stderr = "";
           const output: Uint8Array[] = [];
-          const result = await createFfmpegCommand().execute({
+          const result = await executeWithVolume(createFfmpegCommand(), {
             args: ["-v", level, "-f", "concat", "-ss", String(seek), "-i", "/list.ffconcat", "-c", codec, "-f", "s16le", "-"],
             cwd: "/", env: {}, signal: new AbortController().signal,
-            fs: {
-              async readFile(path: string) { return volume.readFileSync(path); },
-              async stat(path: string) { return volume.statSync(path); }
-            },
+
             stdin: (async function* () {})(),
             stdout: { async write(bytes: Uint8Array) { output.push(bytes.slice()); } },
             stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-          } as never);
+          } as never, volume);
           assert.equal(result.exitCode, 0, stderr);
           assert.equal(stderr.includes(`could not seek to position ${seek.toFixed(3)}`), failedSeek && level === "warning", stderr);
           const actual = Buffer.concat(output);

@@ -11,13 +11,13 @@ it.each(["buffered", "retained", "streamed"].flatMap(mode =>
     const files = new Map([["color.png", color], ["gray.png", gray]]);
     const filesystem = new MemoryFileSystem();
     for (const [path, bytes] of files) await filesystem.writeFile(`/${path}`, bytes);
-    const input = mode === "buffered" ? files : { filesystem, cwd: "/" };
+    const input = mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" };
     const first = await runConvertCli(["color.png", "txt:-"], input);
     const second = await runConvertCli(["gray.png", "txt:-"], input);
     expect(first.exitCode).toBe(0);
     expect(second.exitCode).toBe(0);
     let streamed = "";
-    const result = await runConvertCli(["color.png", "gray.png", output], mode === "streamed" ? { filesystem, cwd: "/", stdout: { async write(bytes: Uint8Array) { streamed += new TextDecoder().decode(bytes); } } } : input);
+    const result = await runConvertCli(["color.png", "gray.png", output], mode === "streamed" ? { filesystem:filesystem.fuse!, cwd: "/", stdout: { async write(bytes: Uint8Array) { streamed += new TextDecoder().decode(bytes); } } } : input);
     expect(result.exitCode).toBe(0);
     expect(result.stderr).toBe("");
     const path = output.startsWith("txt:") ? output.slice(4) : output;

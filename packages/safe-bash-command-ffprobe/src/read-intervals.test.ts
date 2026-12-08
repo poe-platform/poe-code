@@ -12,7 +12,7 @@ async function probe(interval: string, layout = "faststart", extra: string[] = [
   let output = "", diagnostic = "";
   const args = ["-v", "error", "-read_intervals", interval, "-show_packets", "-show_entries", "packet=stream_index,pts_time:packet_side_data=", "-of", "json", ...extra, stdin ? "-" : "/clip.mp4"];
   const result = await createFfprobeCommand().execute({
-    command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs,
+    command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs:fs.fuse!,
     signal: new AbortController().signal, stdin: { async *[Symbol.asyncIterator]() { if (stdin) yield bytes; } },
     stdout: { async write(chunk) { output += new TextDecoder().decode(chunk); } },
     stderr: { async write(chunk) { diagnostic += new TextDecoder().decode(chunk); } }

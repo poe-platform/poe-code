@@ -20,7 +20,7 @@ for (const route of ["bytes", "file"]) {
     await filesystem.writeFile("/control.ods", input);
     const result = route === "bytes" ? await runSofficeCli(["--headless", "--convert-to", "xlsx", "/control.ods"], files)
       : await runSofficeFileCli(["--headless", "--convert-to", "xlsx", "/control.ods"], {
-        filesystem, stdout: { async write() {} }, stderr: { async write(bytes) { assert.fail(new TextDecoder().decode(bytes)); } }
+        filesystem:filesystem.fuse!, stdout: { async write() {} }, stderr: { async write(bytes) { assert.fail(new TextDecoder().decode(bytes)); } }
       });
     assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : undefined);
     if (route === "file") files.set("/control.xlsx", await filesystem.readFile("/control.xlsx"));
@@ -40,7 +40,7 @@ for (const route of ["bytes", "file"]) {
     let stderr = "";
     const result = route === "bytes" ? await runSofficeCli(["--convert-to", "xlsx", "/control.ods"], files)
       : await runSofficeFileCli(["--convert-to", "xlsx", "/control.ods"], {
-        filesystem, stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
+        filesystem:filesystem.fuse!, stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
       });
     assert.equal(result.exitCode, 1);
     assert.match("stderr" in result ? result.stderr : stderr, /conditional formatting/);

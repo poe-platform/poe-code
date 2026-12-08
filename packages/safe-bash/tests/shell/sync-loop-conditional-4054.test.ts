@@ -11,7 +11,7 @@ async function run(source: string, permissions = true) {
   const fs = new MemoryFileSystem();
   if (!permissions) Object.defineProperty(fs, "capabilities", { value: { ...fs.capabilities, permissions: false } });
   await fs.writeFile("/file", new TextEncoder().encode("hello"));
-  const shell = new Shell({ fs, commands: new CommandRegistry([...basicCommands(), ...predicateCommands()]) });
+  const shell = new Shell({ fs: fs.fuse!, commands: new CommandRegistry([...basicCommands(), ...predicateCommands()]) });
   try { return await shell.exec(source); }
   finally { await shell.dispose(); }
 }

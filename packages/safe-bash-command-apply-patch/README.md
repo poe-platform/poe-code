@@ -8,7 +8,7 @@ import { applyPatchCommands } from "@poe-platform/safe-bash/commands/apply-patch
 
 const fs = createMemoryFileSystem();
 
-const shell = new Shell({ fs }).use(applyPatchCommands());
+const shell = new Shell({ fs: fs.fuse! }).use(applyPatchCommands());
 const result = await shell.exec("apply_patch <<'PATCH'\n*** Begin Patch\n*** Add File: /hello.txt\n+hello\n*** End Patch\nPATCH");
 await shell.dispose();
 ```

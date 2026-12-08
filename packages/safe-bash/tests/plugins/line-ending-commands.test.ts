@@ -139,7 +139,7 @@ test("root and line-ending subpath retain all four factory identities", async ()
   assert.equal(entry.createDos2unixCommand().name, "dos2unix");
   assert.equal(entry.createUnix2dosCommand().name, "unix2dos");
   assert.deepEqual(entry.createLineEndingCommands().map(command => command.name), ["dos2unix", "unix2dos"]);
-  const shell = new entry.Shell({ fs: entry.createMemoryFileSystem() }).use(entry.lineEndingCommands());
+  const shell = new entry.Shell({ fs: (entry.createMemoryFileSystem()).fuse! }).use(entry.lineEndingCommands());
   try {
     const result = await shell.exec("dos2unix", { stdin: Uint8Array.of(65, 13, 10) });
     assert.deepEqual(shell.commands.list().map(command => command.name), ["dos2unix", "unix2dos"]);
@@ -158,7 +158,7 @@ test("saved line-ending workflow preserves a BOM across in-place, new-file and s
   await fs.mkdir("/work");
   await fs.writeFile("/work/saved.sh", source);
   await fs.writeFile("/work/input.bin", input);
-  const shell = new entry.Shell({ fs, cwd: "/work", env: { LC_ALL: "C" } }).use(entry.agentCommands());
+  const shell = new entry.Shell({ fs: fs.fuse!, cwd: "/work", env: { LC_ALL: "C" } }).use(entry.agentCommands());
   try {
     const result = await shell.exec("sh saved.sh input.bin converted.bin");
     assert.equal(result.exitCode, 0, result.stderr);
@@ -179,7 +179,7 @@ test("saved line-ending pipeline keeps high input bytes without text repair", as
   await fs.mkdir("/work");
   await fs.writeFile("/work/raw.sh", source);
   await fs.writeFile("/work/input.bin", input);
-  const shell = new entry.Shell({ fs, cwd: "/work", env: { LC_ALL: "C" } }).use(entry.agentCommands());
+  const shell = new entry.Shell({ fs: fs.fuse!, cwd: "/work", env: { LC_ALL: "C" } }).use(entry.agentCommands());
   try {
     const result = await shell.exec("sh raw.sh input.bin");
     assert.equal(result.exitCode, 0, result.stderr);
@@ -198,7 +198,7 @@ for (const command of ["dos2unix", "unix2dos"]) {
   test(`aggregate line-ending options limit ${command} without reading nested replace`, async () => {
     const options = { limits: { maxArguments: 1 } };
     Object.defineProperty(options, "replace", { enumerable: true, get() { throw new Error("Unexpected nested replacement"); } });
-    const shell = new entry.Shell({ fs: entry.createMemoryFileSystem() }).use(entry.agentCommands({ lineEndings: options }));
+    const shell = new entry.Shell({ fs: (entry.createMemoryFileSystem()).fuse! }).use(entry.agentCommands({ lineEndings: options }));
     try {
       const result = await shell.exec(`${command} -q -b`);
       assert.deepEqual({ status: result.exitCode, stdout: result.stdout, stderr: result.stderr }, { status: 1, stdout: "", stderr: `${command}: argument count limit exceeded\n` });

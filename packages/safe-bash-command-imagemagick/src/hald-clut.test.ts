@@ -37,7 +37,7 @@ it.each([
   const args = ["/base.png", "/lut.png", ...channels, "-hald-clut", "/out.png"];
   let stderr = "";
   const result = mode === "map" ? await runConvertCli(args, files) : await createConvertCommand().execute({
-    command: "convert", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+    command: "convert", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
     stdin: (async function* () {})(), signal: new AbortController().signal,
     stdout: { write: async () => {} }, stderr: { write: async bytes => { stderr += new TextDecoder().decode(bytes); } },
   });
@@ -68,7 +68,7 @@ it.each([
   const args = ["/base.png", "/lut.png", "-channel", channels, "-hald-clut", "/out.png"];
   let stderr = "";
   const result = mode === "map" ? await runConvertCli(args, files) : await createConvertCommand().execute({
-    command: "convert", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+    command: "convert", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
     stdin: (async function* () {})(), signal: new AbortController().signal,
     stdout: { write: async () => {} }, stderr: { write: async bytes => { stderr += new TextDecoder().decode(bytes); } },
   });
@@ -93,7 +93,7 @@ it(`${mode}: Hald alpha source=${hasAlpha}, lookup=${lookupAlpha}, selection=${s
   const fs = new MemoryFileSystem();
   for (const [path, bytes] of files) await fs.writeFile(path, bytes);
   const args = ["/base.png", "/lut.png", ...selection, "-hald-clut", "/out.png"];
-  expect(await runConvertCli(args, mode === "map" ? files : { filesystem: fs, cwd: "/" }))
+  expect(await runConvertCli(args, mode === "map" ? files : { filesystem: fs.fuse!, cwd: "/" }))
     .toEqual({ exitCode: 0, stdout: "", stderr: "" });
   const expected = source.slice();
   if (selection.length !== 2 || selection[1] !== "RGB") {

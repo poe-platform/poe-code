@@ -15,7 +15,7 @@ for (const cover of [false, true]) for (const route of ["file", "stdin"]) for (c
       "stream=index,codec_name,width,height:stream_disposition=attached_pic:stream_tags", "-of", "json", route === "file" ? "/input.wav" : "-"];
     let output = "", stderr = "";
     const result = await createFfprobeCommand().execute({
-      command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs,
+      command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs:fs.fuse!,
       signal: new AbortController().signal,
       stdin: { async *[Symbol.asyncIterator]() { yield bytes; } },
       stdout: { async write(chunk) { output += new TextDecoder().decode(chunk); } },

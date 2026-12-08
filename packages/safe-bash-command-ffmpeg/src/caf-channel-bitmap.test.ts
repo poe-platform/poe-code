@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -16,18 +17,14 @@ for (const mask of [3, 12]) for (const late of [false, true]) {
       const volume = Volume.fromJSON({ "/in.caf": bytes });
       const stdout: Uint8Array[] = [];
       let stderr = "";
-      const result = await createFfmpegCommand().execute({
+      const result = await executeWithVolume(createFfmpegCommand(), {
         args: ["-y", "-v", "error", "-i", input, "-ac", "1", "-f", "s16le", output],
         cwd: "/", env: {}, signal: new AbortController().signal,
-        fs: {
-          async readFile(path: string) { return volume.readFileSync(path); },
-          async writeFile(path: string, data: Uint8Array) { volume.writeFileSync(path, data); },
-          async stat(path: string) { return volume.statSync(path); }
-        },
+
         stdin: (async function* () { if (input === "pipe:0") yield bytes; })(),
         stdout: { async write(data: Uint8Array) { stdout.push(data.slice()); } },
         stderr: { async write(data: Uint8Array) { stderr += new TextDecoder().decode(data); } }
-      } as never);
+      } as never, volume);
       assert.equal(result.exitCode, 0, stderr);
       const actual = output === "pipe:1" ? Buffer.concat(stdout) : volume.readFileSync(output) as Buffer;
       assert.equal(actual.length, 8);

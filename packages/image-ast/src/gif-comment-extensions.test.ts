@@ -20,7 +20,7 @@ for (const stored of [false, true]) {
       ]);
       const fs = new MemoryFileSystem();
       await fs.writeFile("/image.gif", bytes);
-      const metadata = await (stored ? sharp("/image.gif", { filesystem: fs }) : sharp(bytes)).metadata();
+      const metadata = await (stored ? sharp("/image.gif", { filesystem:fs.fuse! }) : sharp(bytes)).metadata();
       expect(metadata.properties?.comment).toBe(expected);
     });
   }

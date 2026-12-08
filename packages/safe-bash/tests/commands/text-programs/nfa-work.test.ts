@@ -15,7 +15,7 @@ const snapshotScript = `seq 0 20000 | sed 's/.*/- button "Item&" [ref=e&]/'`;
 
 function snapshotShell() {
   const shell = new Shell({
-    fs: new MemoryFileSystem(),
+    fs: (new MemoryFileSystem()).fuse!,
     // Keep finite Worker limits and the consumer's 4 KiB pipeline backpressure.
     limits: { ...cloudflareWorkerLimits, pipeHighWaterMark: 4096 },
     capabilities: { regex: {

@@ -12,7 +12,7 @@ async function outputs(input: Uint8Array) {
   const fs = createMemoryFileSystem(); await fs.writeFile("/input.pdf", input);
   const carrier = createCommandArguments(args);
   const result = await createPdftohtmlCommand().execute({
-    command: "pdftohtml", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs,
+    command: "pdftohtml", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs.fuse!,
     stdin: (async function* () {})(), signal: new AbortController().signal,
     stdout: { async write() {} }, stderr: { async write(bytes) { assert.fail(new TextDecoder().decode(bytes)); } }
   });

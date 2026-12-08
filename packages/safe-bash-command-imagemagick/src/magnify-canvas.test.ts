@@ -24,7 +24,7 @@ for (const mode of ["public", "buffered", "sync"] as const) {
             const args = ["/im.ppm", ...options, ...(expected === undefined ? ["rgb:/out"] : ["-format", "%wx%h,%Wx%H%X%Y,%r", "info:/out"])];
             const argumentValues = createCommandArguments(args);
             const context = {
-                command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs,
+                command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write() {} }, stderr: { async write() {} }, registerCleanup() {}
             } as unknown as CommandContext;

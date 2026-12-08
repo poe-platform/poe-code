@@ -16,7 +16,7 @@ for (const route of ["sdk", "command"]) for (const dimension of ["A1:C21", "A1:C
     await fs.writeFile("/input.xlsx", bytes);
     const args = ["--headless", "--convert-to", "csv", "/input.xlsx"];
     const result = route === "sdk" ? await runSofficeCli(args, files) : await createSofficeCommand().execute({
-      command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args),
+      command: "soffice", cwd: "/", env: {}, fs:fs.fuse!, ...createCommandArguments(args),
       signal: new AbortController().signal, stdin: toByteSource(""),
       stdout: { async write() {} }, stderr: { async write() {} }
     });

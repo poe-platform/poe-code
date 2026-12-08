@@ -32,7 +32,7 @@ for (const route of ["command", "buffered", "sync"] as const) {
     const chunks: Uint8Array[] = [];
     const argumentValues = createCommandArguments(argv);
     const result = route === "command" ? await createMagickCommand().execute({
-      command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs,
+      command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
       stdin: (async function* () {})(), signal: new AbortController().signal,
       stdout: { async write(data) { chunks.push(typeof data === "string" ? new TextEncoder().encode(data) : data); } },
       stderr: { async write() {} },

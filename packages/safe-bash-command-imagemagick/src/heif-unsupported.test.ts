@@ -13,8 +13,8 @@ it.each(Object.entries(heifFixtures))("rejects unsupported %s without replacing 
     const args = [`/in.${format}`, "/out.png"];
     const result = mode === "sync" ? runMagickCliSync(args, files)
       : mode === "async" ? await runMagickCli(args, files)
-      : mode === "retained" ? await runMagickCli(args, { filesystem, cwd: "/" })
-      : await runSipsCli(["-s", "format", "png", `/in.${format}`, "--out", "/out.png"], { filesystem, cwd: "/" });
+      : mode === "retained" ? await runMagickCli(args, { filesystem:filesystem.fuse!, cwd: "/" })
+      : await runSipsCli(["-s", "format", "png", `/in.${format}`, "--out", "/out.png"], { filesystem:filesystem.fuse!, cwd: "/" });
     expect(result.exitCode, mode).not.toBe(0);
     expect(result.stderr, mode).toContain("Unsupported HEIF/HEIC/AVIF compression");
     expect(files.get("/out.png")).toEqual(previous);
@@ -33,9 +33,9 @@ it.each(["heic", "heif", "avif"] as const)("rejects %s exports without damaging 
     const args = ["/in.ppm", output], sipsArgs = ["-s", "format", format, "/in.ppm", "--out", output];
     const result = mode === "sync" ? runMagickCliSync(args, files)
       : mode === "async" ? await runMagickCli(args, files)
-      : mode === "retained" ? await runMagickCli(args, { filesystem, cwd: "/" })
+      : mode === "retained" ? await runMagickCli(args, { filesystem:filesystem.fuse!, cwd: "/" })
       : mode === "sips-map" ? await runSipsCli(sipsArgs, files)
-      : await runSipsCli(sipsArgs, { filesystem, cwd: "/" });
+      : await runSipsCli(sipsArgs, { filesystem:filesystem.fuse!, cwd: "/" });
     expect(result.exitCode, mode).not.toBe(0);
     expect(result.stderr, mode).toContain("no HEVC/AV1 encode delegate");
     expect(files.get(output)).toEqual(existing ? previous : undefined);

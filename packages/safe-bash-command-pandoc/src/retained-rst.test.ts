@@ -12,10 +12,10 @@ async function rst(blocks: readonly Block[], options: Partial<WriteOptions> = {}
   if (wire.kind !== "text") throw new Error("Expected JSON");
   const input = {bytes: new TextEncoder().encode(wire.text)}, conversion = {from: "json", to: "rst", ...options};
   const expected = await convert([input], conversion, {}).catch(error => error);
-  const fs = new MemoryFileSystem(); let text = "";
+  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!; let text = "";
   const acquire = vi.spyOn(ExecutionContext.prototype, "acquire").mockRejectedValue(new Error("Collector forbidden"));
   try {
-    const actual = await convertToOutput([input], conversion, {workingFiles: {fs, directory: "/", cacheBytes: 16384},
+    const actual = await convertToOutput([input], conversion, {workingFiles: {fs: nativeFs, directory: "/", cacheBytes: 16384},
       output: {async write(bytes) {text += new TextDecoder().decode(bytes); await Promise.resolve();}, async close() {}, async abort() {}}
     }).catch(error => error);
     expect(acquire).not.toHaveBeenCalled();
@@ -151,17 +151,20 @@ it.each(["- item", "+ item", "1. item", "a. item", "#. item", ".. note:: literal
 });
 
 it.each(["code", "references"])("spills long %s with bounded I/O and slow output", async mode => {
-  const fs = new MemoryFileSystem(), encoder = new TextEncoder(), open = fs.open.bind(fs);
+  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, encoder = new TextEncoder(), open = nativeFs.createAnonymous!.bind(nativeFs);
   let live = 0, reads = 0, writes = 0, largest = 0, outstanding = 0, highWater = 0, length = 0, hash = 2166136261;
   vi.spyOn(fs, "readFile").mockRejectedValue(new Error("Whole-file reads forbidden"));
-  vi.spyOn(fs, "open").mockImplementation(async (...args) => {
-    const handle = await open(...args); live++;
-    const read = handle.read.bind(handle), write = handle.write.bind(handle), close = handle.close.bind(handle);
-    vi.spyOn(handle, "read").mockImplementation(async (bytes, ...rest) => {reads++; largest = Math.max(largest, bytes.length); return read(bytes, ...rest);});
-    vi.spyOn(handle, "write").mockImplementation(async (bytes, ...rest) => {writes++; largest = Math.max(largest, bytes.length); return write(bytes, ...rest);});
-    vi.spyOn(handle, "close").mockImplementation(async options => {try {await close(options);} finally {live--;}});
+  const nativeRead = nativeFs.read.bind(nativeFs);
+  const nativeWrite = nativeFs.write!.bind(nativeFs);
+  const nativeClose = nativeFs.release.bind(nativeFs);
+  vi.spyOn(nativeFs, "createAnonymous").mockImplementation(async (...args) => {
+    const handle = await open(...args);
+    live++;
     return handle;
   });
+  vi.spyOn(nativeFs, "read").mockImplementation(async (...args) => {reads++; largest = Math.max(largest, args[3]); return nativeRead(...args);});
+  vi.spyOn(nativeFs, "write").mockImplementation(async (...args) => {writes++; largest = Math.max(largest, args[3].length); return nativeWrite(...args);});
+  vi.spyOn(nativeFs, "release").mockImplementation(async (...args) => {try {await nativeClose(...args);} finally {live--;}});
   const source = async function* () {
     yield encoder.encode('{"pandoc-api-version":[1,23,1,2],"meta":{},"blocks":[');
     const reused = new Uint8Array(8192);
@@ -182,7 +185,7 @@ it.each(["code", "references"])("spills long %s with bounded I/O and slow output
   };
   const acquire = vi.spyOn(ExecutionContext.prototype, "acquire").mockRejectedValue(new Error("Document collector forbidden"));
   try {
-    await convertToOutput([{chunks: source()}], {from: "json", to: "rst"}, {workingFiles: {fs, directory: "/", cacheBytes: 16384},
+    await convertToOutput([{chunks: source()}], {from: "json", to: "rst"}, {workingFiles: {fs: nativeFs, directory: "/", cacheBytes: 16384},
       output: {async write(bytes) {
         outstanding += bytes.length; highWater = Math.max(highWater, outstanding); await Promise.resolve();
         length += bytes.length; for (const byte of bytes) hash = Math.imul(hash ^ byte, 16777619) >>> 0;
@@ -204,30 +207,34 @@ it.each(["code", "references"])("spills long %s with bounded I/O and slow output
 });
 
 it("retains deeply nested writer continuations", async () => {
-  const fs = new MemoryFileSystem(), encoder = new TextEncoder(); let text = "";
+  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, encoder = new TextEncoder(); let text = "";
   await convertToOutput([{chunks: (async function* () {
     yield encoder.encode('{"pandoc-api-version":[1,23,1,2],"meta":{},"blocks":[');
     for (let i = 0; i < 50; i++) yield encoder.encode('{"t":"Div","c":[["",[],[]],[');
     yield encoder.encode('{"t":"Para","c":[{"t":"Str","c":"deep"}]}');
     for (let i = 0; i < 50; i++) yield encoder.encode("]]}");
     yield encoder.encode("]}");
-  })()}], {from: "json", to: "rst"}, {workingFiles: {fs, directory: "/", cacheBytes: 16384},
+  })()}], {from: "json", to: "rst"}, {workingFiles: {fs: nativeFs, directory: "/", cacheBytes: 16384},
     output: {async write(bytes) {text += new TextDecoder().decode(bytes);}, async close() {}, async abort() {}}});
   expect(text).toContain("deep\n"); expect(text.split(".. container::")).toHaveLength(51); expect(await fs.readdir("/")).toEqual([]);
 });
 
 it.each(["cancel", "backing", "sink", "limit", "warnings", "math"])("cleans retained RST without publication on %s failure", async mode => {
-  const fs = new MemoryFileSystem(), encoder = new TextEncoder(), controller = new AbortController(), open = fs.open.bind(fs); let live = 0;
-  vi.spyOn(fs, "open").mockImplementation(async (...args) => {
-    const handle = await open(...args); live++; const write = handle.write.bind(handle), close = handle.close.bind(handle);
-    vi.spyOn(handle, "write").mockImplementation(async (...args) => {if (mode === "backing") throw new Error("Backing failed"); if (mode === "cancel") controller.abort(); return write(...args);});
-    vi.spyOn(handle, "close").mockImplementation(async options => {try {await close(options);} finally {live--;}}); return handle;
+  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, encoder = new TextEncoder(), controller = new AbortController(), open = nativeFs.createAnonymous!.bind(nativeFs); let live = 0;
+  const nativeWrite = nativeFs.write!.bind(nativeFs);
+  const nativeClose = nativeFs.release.bind(nativeFs);
+  vi.spyOn(nativeFs, "createAnonymous").mockImplementation(async (...args) => {
+    const handle = await open(...args);
+    live++;
+    return handle;
   });
+  vi.spyOn(nativeFs, "write").mockImplementation(async (...args) => {if (mode === "backing") throw new Error("Backing failed"); if (mode === "cancel") controller.abort(); return nativeWrite(...args);});
+  vi.spyOn(nativeFs, "release").mockImplementation(async (...args) => {try {await nativeClose(...args);} finally {live--;}});
   const write = vi.fn(async () => {if (mode === "sink") throw new Error("Destination failed");});
   const block = mode === "warnings" ? {t: "RawBlock", c: ["html", "raw"]} : mode === "math" ? {t: "Para", c: [{t: "Math", c: [{t: "InlineMath"}, "x"]}]} : {t: "CodeBlock", c: [["",[],[]], "x".repeat(65536)]};
   const bytes = encoder.encode(JSON.stringify({"pandoc-api-version": [1,23,1,2], meta: {}, blocks: [block]}));
   await expect(convertToOutput([{bytes}], {from: "json", to: "rst", lossy: true, failIfWarnings: true}, {
-    signal: controller.signal, workingFiles: {fs, directory: "/", cacheBytes: 16384}, ...(mode === "limit" ? {limits: {outputBytes: 10}} : {}),
+    signal: controller.signal, workingFiles: {fs: nativeFs, directory: "/", cacheBytes: 16384}, ...(mode === "limit" ? {limits: {outputBytes: 10}} : {}),
     output: {write, async close() {}, async abort() {}}
   })).rejects.toMatchObject({code: mode === "cancel" ? "E_CANCELLED" : mode === "limit" ? "E_LIMIT" : mode === "warnings" ? "E_WARNINGS" : mode === "math" ? "E_WARNINGS" : "E_IO"});
   if (mode !== "sink") expect(write).not.toHaveBeenCalled();
@@ -236,10 +243,10 @@ it.each(["cancel", "backing", "sink", "limit", "warnings", "math"])("cleans reta
 
 it("streams CSV through the RST command path", async () => {
   const {createPandocCommand} = await import("./command.js");
-  const fs = new MemoryFileSystem(), encoder = new TextEncoder(); let text = "", error = "";
+  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, encoder = new TextEncoder(); let text = "", error = "";
   const acquire = vi.spyOn(ExecutionContext.prototype, "acquire").mockRejectedValue(new Error("Document collector forbidden"));
   try {
-    expect(await createPandocCommand().execute({command: "pandoc", args: ["-f", "csv", "-t", "rst"], cwd: "/", env: {}, fs, signal: new AbortController().signal,
+    expect(await createPandocCommand().execute({command: "pandoc", args: ["-f", "csv", "-t", "rst"], cwd: "/", env: {}, fs: nativeFs, signal: new AbortController().signal,
       stdin: (async function* () {yield encoder.encode("name,value\nfirst,one\n");})(), stdout: {async write(bytes) {text += new TextDecoder().decode(bytes);}}, stderr: {async write(bytes) {error += new TextDecoder().decode(bytes);}}
     })).toEqual({exitCode: 0});
     expect(text).toBe(".. list-table::\n   :header-rows: 1\n\n   * - name\n     - value\n   * - first\n     - one\n"); expect(error).toBe(""); expect(acquire).not.toHaveBeenCalled();

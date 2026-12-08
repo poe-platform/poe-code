@@ -829,7 +829,7 @@ it.each(["png", "webp"] as const)(
     const overlay = new Uint8Array(Buffer.from(vectors[0]!.input, "base64"));
     await fs.writeFile("/in", input);
     await fs.writeFile("/overlay", overlay);
-    const guarded = new Proxy(fs, {
+    const guarded = new Proxy(fs.fuse!, {
       get(target, key) {
         if (key === "readFile" || key === "writeFile")
           return () => {

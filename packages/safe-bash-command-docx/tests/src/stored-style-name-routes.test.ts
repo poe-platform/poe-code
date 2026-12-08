@@ -20,7 +20,7 @@ it(`${route} inserts stored heading style by ${requested} with ${carrier}; ${kin
   else if (route === "sdk") await editDocumentParagraphs(input, {operation: "paragraphs.add", options: {text: "Added coast", style: requested, output: "-"}}, {...textContext, encoding: {order: "input", compression: "store"}, stdout: sink});
   else {
     const fs = new MemoryFileSystem(); await fs.writeFile("/input", input);
-    const result = await new Shell({fs}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: textContext.limits})})).exec(`docx paragraphs add /input --text 'Added coast' --style '${requested}' --output - > /output`);
+    const result = await new Shell({fs: fs.fuse!}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: textContext.limits})})).exec(`docx paragraphs add /input --text 'Added coast' --style '${requested}' --output - > /output`);
     expect(result.exitCode, result.stderr).toBe(0); expect(result.stdout).toBe(""); memory.writeFileSync("/output", await fs.readFile("/output")); expect(await fs.readFile("/input")).toEqual(input);
   }
   const output = new Uint8Array(memory.readFileSync("/output") as Buffer), saved = readPackage(output);

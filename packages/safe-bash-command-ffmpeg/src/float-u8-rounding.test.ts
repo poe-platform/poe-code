@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -16,18 +17,14 @@ for (const format of ["u8", "wav"]) {
       const fs = Volume.fromJSON({ "/out": "keep" });
       fs.writeFileSync("/in", input);
       let stderr = "";
-      const result = await createFfmpegCommand().execute({
+      const result = await executeWithVolume(createFfmpegCommand(), {
         args: ["-v", "error", "-y", "-f", "f32le", "-ar", "8000", "-ac", "1", "-i", "/in",
           ...(filter ? ["-af", "volume=0.5:precision=float"] : []), "-c:a", "pcm_u8", "-f", format, "/out"],
         cwd: "/", env: {}, signal: new AbortController().signal,
-        fs: {
-          async readFile(path: string) { return fs.readFileSync(path); },
-          async writeFile(path: string, bytes: Uint8Array) { fs.writeFileSync(path, bytes); },
-          async stat(path: string) { return fs.statSync(path); }
-        },
+
         stdin: (async function* () {})(), stdout: { async write() {} },
         stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-      } as never);
+      } as never, fs);
       assert.equal(result.exitCode, 0, stderr);
       const output = fs.readFileSync("/out") as Buffer;
       const pcm = format === "wav" ? Buffer.concat(parseWav(output).tracks[0]!.samples.map(sample => sample.data)) : output;

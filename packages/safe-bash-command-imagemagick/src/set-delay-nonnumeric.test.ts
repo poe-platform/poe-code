@@ -24,12 +24,12 @@ for (const mode of ["map", "sync", "filesystem", "command"] as const) {
     for (const [path, bytes] of files) await fs.writeFile(path, bytes);
     let commandStdout = "", commandStderr = "";
     const result = mode === "command" ? await createMagickCommand().execute({
-      command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+      command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
       stdin: (async function* () {})(), signal: new AbortController().signal,
       stdout: { write: async chunk => { commandStdout += new TextDecoder().decode(chunk); } },
       stderr: { write: async chunk => { commandStderr += new TextDecoder().decode(chunk); } },
     }) : mode === "sync" ? runConvertCliSync(args, files)
-      : await runConvertCli(args, mode === "map" ? files : { filesystem: fs, cwd: "/" });
+      : await runConvertCli(args, mode === "map" ? files : { filesystem: fs.fuse!, cwd: "/" });
     expect(result).toMatchObject({ exitCode: error ? 1 : 0 });
     expect("stdout" in result ? result.stdout : commandStdout).toBe(stdout ?? "");
     expect("stderr" in result ? result.stderr : commandStderr).toBe(error ? "magick: invalid argument for option '-delay' 'bad'\n" : "");

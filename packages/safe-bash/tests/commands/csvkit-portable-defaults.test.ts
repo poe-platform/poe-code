@@ -8,7 +8,7 @@ it("provides locale, codecs, SQL dialects and in-memory SQLite with default csvk
   const fs = new MemoryFileSystem();
   await fs.writeFile("/data.csv", new TextEncoder().encode("id,name,score,city\n1,alice,95,nyc\n2,bob,82,sf\n"));
   await fs.writeFile("/latin.csv", new Uint8Array([110,97,109,101,10,99,97,102,233,10]));
-  const shell = new Shell({fs}).use(csvkitCommands());
+  const shell = new Shell({fs: fs.fuse!}).use(csvkitCommands());
   try {
     for (const command of ["csvstat /data.csv", "csvsql -i sqlite /data.csv", 'csvsql --query "SELECT city, AVG(score) AS mean FROM data GROUP BY city" /data.csv', "csvcut -e latin1 /latin.csv"]) {
       const result = await shell.exec(command);
@@ -20,7 +20,7 @@ it("provides locale, codecs, SQL dialects and in-memory SQLite with default csvk
   } finally {await shell.dispose();}
 });
 it("lets hosts disable default database acquisition", async () => {
-  const shell = new Shell({fs: new MemoryFileSystem()}).use(csvkitCommands({databases: []}));
+  const shell = new Shell({fs: (new MemoryFileSystem()).fuse!}).use(csvkitCommands({databases: []}));
   try {
     const result = await shell.exec('sql2csv --db sqlite:///:memory: --query "SELECT 1"');
     assert.equal(result.exitCode, 78);

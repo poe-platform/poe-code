@@ -8,7 +8,7 @@ import {RetainedRtfAst, type RtfValue} from "./retained-rtf-ast.js";
 import {RetainedEpubNotes} from "./retained-epub-notes.js";
 
 async function fixture(run: (ast: RetainedRtfAst, notes: RetainedEpubNotes, render: (root: RtfValue) => Promise<unknown>) => Promise<void>, limits: Partial<Limits> = {}) {
-  const fs = new MemoryFileSystem(), owner = {fs, cwd: "/", env: {}, signal: new AbortController().signal};
+  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, owner = {fs: nativeFs, cwd: "/", env: {}, signal: new AbortController().signal};
   const storage = new PagedStorage(owner, 1), wire = new PagedStorage(owner, 1);
   const ctx = new ExecutionContext("read", {limits, yield: async () => {}});
   vi.spyOn(fs, "readFile").mockRejectedValue(new Error("Whole reads forbidden"));

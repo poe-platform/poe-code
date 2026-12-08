@@ -32,7 +32,8 @@ printf 'Hello, %s!\\n' "$1"
 cat names.sorted.txt
 `));
 
-const shell = new Shell({ fs, cwd: "/work" }).use(agentCommands());
+// Shell accepts the shared inode FUSE interface.
+const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
 try {
   const result = await shell.exec("sh run.sh reader");
   if (result.exitCode !== 0) throw new Error(result.stderr);
@@ -106,7 +107,7 @@ from `@poe-platform/safe-bash/shell`, then compose plugins with `shell.use()`:
 import { Shell } from "@poe-platform/safe-bash/shell";
 import { pdfinfoCommands } from "@poe-platform/safe-bash/commands/pdfinfo";
 
-const shell = new Shell({ fs }).use(pdfinfoCommands());
+const shell = new Shell({ fs: fs.fuse! }).use(pdfinfoCommands());
 ```
 
 Python and LLM plugins have independent `commands/python` and `commands/llm`
@@ -606,7 +607,7 @@ For example, load the optional PDF adapter to inspect its supported options:
 import { Shell, createMemoryFileSystem } from "@poe-platform/safe-bash";
 import { wkhtmltopdfCommands } from "@poe-platform/safe-bash/commands/wkhtmltopdf";
 
-const shell = new Shell({ fs: createMemoryFileSystem() }).use(wkhtmltopdfCommands());
+const shell = new Shell({ fs: createMemoryFileSystem().fuse! }).use(wkhtmltopdfCommands());
 try {
   console.log((await shell.exec("wkhtmltopdf --help")).stdout);
 } finally {
@@ -650,7 +651,7 @@ await fs.writeFile("/transform.js", new TextEncoder().encode(`
   console.log(process.argv[2]);
 `));
 
-const shell = new Shell({ fs }).use(agentCommands()).use(nodeCommands({
+const shell = new Shell({ fs: fs.fuse! }).use(agentCommands()).use(nodeCommands({
   runtime: {
     run, makeFsModule, declareHostOperation, parseSourceModule,
     createBudget: options => new Budget(options),
@@ -709,7 +710,7 @@ Bash from the MCP client:
 import { Shell, agentCommands, createMemoryFileSystem } from "poe-code/safe-bash";
 import { createServer, defineSchema } from "tiny-stdio-mcp-server";
 
-const shell = new Shell({ fs: createMemoryFileSystem() }).use(agentCommands());
+const shell = new Shell({ fs: createMemoryFileSystem().fuse! }).use(agentCommands());
 const input = defineSchema({ names: { type: "string" } });
 
 const server = createServer({ name: "contacts-tools", version: "1.0.0" })
@@ -739,7 +740,7 @@ adds `file-bytes`, which reports a virtual file's size without reading its conte
 
 ```ts
 import {
-  Shell, agentCommands, createMemoryFileSystem, resolvePath, writeText,
+  Shell, agentCommands, createMemoryFileSystem, resolvePath, statFusePath, writeText,
   type CommandDefinition,
 } from "@poe-platform/safe-bash";
 
@@ -750,13 +751,13 @@ const fileBytes: CommandDefinition = {
       await writeText(stderr, "Usage: file-bytes FILE\n");
       return { exitCode: 2 };
     }
-    const stat = await fs.stat(resolvePath(cwd, args[0]!), { signal });
+    const stat = await statFusePath(fs, resolvePath(cwd, args[0]!), { signal });
     await writeText(stdout, `${stat.size}\n`);
     return { exitCode: 0 };
   },
 };
 
-const shell = new Shell({ fs: createMemoryFileSystem() }).use(agentCommands());
+const shell = new Shell({ fs: createMemoryFileSystem().fuse! }).use(agentCommands());
 shell.use({
   name: "file-tools",
   setup(host) { host.commands.register(fileBytes); },

@@ -22,7 +22,7 @@ async function fixture(strict: boolean, kind: "docx" | "dotx", carrier: "direct"
   await writeArchive({comment: new Uint8Array(), members: [...parts].map(([name, bytes]) => ({name, bytes, directory: false, modified: new Date("2026-01-02T03:04:06Z")}))}, {async write(bytes) {memory.appendFileSync("/input", bytes);}}, {order: "input", compression: "store"}, textContext);
   const input = new Uint8Array(memory.readFileSync("/input") as Buffer);
   const fs = new MemoryFileSystem(); await fs.writeFile("/input", input);
-  const shell = new Shell({fs}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: textContext.limits})}));
+  const shell = new Shell({fs: fs.fuse!}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: textContext.limits})}));
   return {input, parts, memory, sink, fs, shell, context: {...textContext, stdout: sink, encoding: {order: "input" as const, compression: "store" as const}}, ns: strict ? "http://purl.oclc.org/ooxml/wordprocessingml/main" : w, inactive};
 }
 

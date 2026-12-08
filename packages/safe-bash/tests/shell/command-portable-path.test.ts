@@ -15,7 +15,7 @@ for (const [command, expected] of [
   ["basename /a/é🌊", "é🌊"],
 ]) {
   test(`path command substitution: ${command}`, async context => {
-    const shell = new Shell({ fs: new MemoryFileSystem(), commands: new CommandRegistry(basicCommands()) });
+    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands: new CommandRegistry(basicCommands()) });
     context.after(() => shell.dispose());
     const result = await shell.exec(`printf '<%s>\\n' "$(${command})"`);
     assert.equal(result.exitCode, 0);
@@ -25,7 +25,7 @@ for (const [command, expected] of [
 }
 
 test("type -t reports Bash command kinds without exposing dispatch kinds", async context => {
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(agentCommands());
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(agentCommands());
   context.after(() => shell.dispose());
   const result = await shell.exec("type -t cat printf echo bash sh command test '['");
   assert.equal(result.stdout, "file\nbuiltin\nbuiltin\nfile\nfile\nbuiltin\nbuiltin\nbuiltin\n");
@@ -43,7 +43,7 @@ test("type -t reports Bash command kinds without exposing dispatch kinds", async
 
 test("type -t classifies custom registry commands as files and respects absent commands", async context => {
   const commands = new CommandRegistry([{ name: "custom", execute: () => ({ exitCode: 0 }) }]);
-  const shell = new Shell({ fs: new MemoryFileSystem(), commands });
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands });
   context.after(() => shell.dispose());
   const result = await shell.exec("type -t custom bash command printf echo");
   assert.equal(result.stdout, "file\nfile\nbuiltin\n");
@@ -72,7 +72,7 @@ for (const middleware of [false, true]) for (const { source, stdout, status = 0 
 ]) test(`alias discovery (middleware: ${middleware}): ${source}`, async context => {
   const fs = new MemoryFileSystem();
   await fs.mkdir("/work");
-  const shell = new Shell({ fs, cwd: "/work", env: { PATH: "" } }).use(agentCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work", env: { PATH: "" } }).use(agentCommands());
   context.after(() => shell.dispose());
   if (middleware) shell.use((_command, next) => next());
   const result = await shell.exec(`shopt -s expand_aliases; ${source}`);
@@ -95,7 +95,7 @@ const cases = [
 ];
 
 for (const { source, stdout } of cases) test(`portable command options: ${source}`, async context => {
-  const shell = new Shell({ fs: new MemoryFileSystem(), commands: new CommandRegistry(basicCommands()) });
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands: new CommandRegistry(basicCommands()) });
   context.after(() => shell.dispose());
   const result = await shell.exec(source);
   assert.equal(result.exitCode, 0);
@@ -109,7 +109,7 @@ test("portable lookup searches virtual /bin then /usr/bin without changing PATH 
     await fs.mkdir(directory, { recursive: true });
     await fs.writeFile(`${directory}/tool`, Buffer.from(`#!/bin/sh\nprintf '${directory}:<%s>\\n' "$PATH"\n`), { mode: 0o755 });
   }
-  const shell = new Shell({ fs, commands: new CommandRegistry(basicCommands()), env: { PATH: "/custom" } });
+  const shell = new Shell({ fs: fs.fuse!, commands: new CommandRegistry(basicCommands()), env: { PATH: "/custom" } });
   context.after(() => shell.dispose());
   const result = await shell.exec(`readonly PATH; command -pv tool; command -pV tool; command -p tool; command tool; printf '<%s>\\n' "$PATH"`);
   assert.equal(result.exitCode, 0);
@@ -126,7 +126,7 @@ test("portable lookup stays scoped to command forwarding", async context => {
   const fs = new MemoryFileSystem();
   await fs.mkdir("/bin");
   await fs.writeFile("/bin/tool", Buffer.from("#!/bin/sh\nprintf 'tool\\n'\n"), { mode: 0o755 });
-  const shell = new Shell({ fs, commands: new CommandRegistry(basicCommands()), env: { PATH: "/custom" } });
+  const shell = new Shell({ fs: fs.fuse!, commands: new CommandRegistry(basicCommands()), env: { PATH: "/custom" } });
   context.after(() => shell.dispose());
   for (const source of ["command -p command tool", "command command -p tool", "command -p command -pv tool"]) {
     const result = await shell.exec(source);
@@ -155,7 +155,7 @@ test("portable command preserves registry middleware, literal arguments, input b
     await pipeBytes(command.stdin, command.stdout, command.signal);
     return { exitCode: 31 };
   } }]);
-  const shell = new Shell({ fs: new MemoryFileSystem(), commands, env: { PATH: "/original" } });
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands, env: { PATH: "/original" } });
   context.after(() => shell.dispose());
   shell.use(async (command, next) => { seen.push(command.command); return next(); });
   const result = await shell.exec('custom() { false; }; PATH=/temporary command -p custom "" "a b"', { stdin: Uint8Array.from([0, 255, 128]) });
@@ -169,7 +169,7 @@ test("portable lookup never discovers host tools or user PATH-only scripts", asy
   const fs = new MemoryFileSystem();
   await fs.mkdir("/custom");
   await fs.writeFile("/custom/tool", Buffer.from("true\n"), { mode: 0o755 });
-  const shell = new Shell({ fs, env: { PATH: "/custom" } });
+  const shell = new Shell({ fs: fs.fuse!, env: { PATH: "/custom" } });
   context.after(() => shell.dispose());
   const missing = await shell.exec("command -pv tool ls env node");
   assert.equal(missing.exitCode, 1);
@@ -183,7 +183,7 @@ test("portable lookup enforces permissions, path and command budgets", async con
   const fs = new MemoryFileSystem();
   await fs.mkdir("/bin");
   await fs.writeFile("/bin/tool", Buffer.from("true\n"), { mode: 0o644 });
-  const shell = new Shell({ fs });
+  const shell = new Shell({ fs: fs.fuse! });
   context.after(() => shell.dispose());
   const discovered = await shell.exec("command -pv tool");
   assert.equal(discovered.exitCode, 0);
@@ -202,8 +202,8 @@ test("portable lookup enforces permissions, path and command budgets", async con
 test("portable lookup preserves cancellation reason identity", async context => {
   const controller = new AbortController();
   const reason = new FsError("ENOENT", { path: "cancelled" });
-  const fs = new Proxy(new MemoryFileSystem(), { get(target, key) {
-    if (key === "stat") return async () => { controller.abort(reason); throw reason; };
+  const fs = new Proxy(new MemoryFileSystem().fuse!, { get(target, key) {
+    if (key === "lookup") return async () => { controller.abort(reason); throw reason; };
     const value: unknown = Reflect.get(target, key);
     return typeof value === "function" ? value.bind(target) : value;
   } });

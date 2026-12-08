@@ -24,10 +24,10 @@ for (const mode of ["buffered", "retained", "command"]) {
                 await fs.writeFile("/input.png", input);
                 const args = [...(before ? options : []), "/input.png", ...(before ? [] : options), "/output.pdf"];
                 const result = mode === "command" ? await createMagickCommand().execute({ command: "magick",
-                    args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+                    args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
                     stdin: (async function* () {})(), signal: new AbortController().signal,
                     stdout: { write: async () => {} }, stderr: { write: async () => {} } })
-                    : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+                    : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
                 expect(result).toMatchObject({ exitCode: 0 });
                 const bytes = mode === "buffered" ? files.get("/output.pdf")! : await fs.readFile("/output.pdf");
                 const document = PdfDocument.load(bytes), page = document.getPage(0);

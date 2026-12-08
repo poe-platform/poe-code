@@ -17,7 +17,7 @@ for (const mode of ["public", "sync"]) {
         const argumentValues = createCommandArguments(args);
         let stdout = "";
         const context = {
-            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs,
+            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write(value: Uint8Array) { stdout += new TextDecoder().decode(value); } },
             stderr: { async write() {} }, registerCleanup() {}
@@ -38,7 +38,7 @@ for (const mode of ["public", "sync"]) {
         const args = ["/input.png", "-colorspace", space, "PNG32:/out.png"];
         const argumentValues = createCommandArguments(args);
         const context = {
-            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs,
+            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write() {} }, stderr: { async write() {} }, registerCleanup() {}
         } as unknown as CommandContext;
@@ -60,12 +60,12 @@ for (const mode of ["public", "retained", "buffered", "sync"] as const) {
         const argumentValues = createCommandArguments(args);
         let stdout = "", stderr = "";
         const result = mode === "public" ? await createMagickCommand().execute({
-            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs,
+            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
         }) : mode === "sync" ? runConvertCliSync(args, files)
-            : await runMagickCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+            : await runMagickCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
         expect({ stdout, stderr, ...result }).toMatchObject({ exitCode: 0, stdout: "Gray|gray  1.0", stderr: "" });
         const output = mode === "public" || mode === "retained" ? await fs.readFile("/out") : files.get("/out")!;
         expect(Buffer.from(output).toString("hex")).toBe(expected);

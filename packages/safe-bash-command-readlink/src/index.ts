@@ -1,16 +1,12 @@
+import { readlinkFusePath } from "@poe-code/safe-fs/runtime-core";
 import type { CommandDefinition } from "safe-bash-contracts";
-import { FsError, type CommandContext } from "safe-bash-contracts";
+import { FsError } from "safe-bash-contracts";
 import { define, diagnostic, eachOperand, options, output, pathOf, requireOperands } from "safe-bash-io-engine/internal";
 import { admitFilesystemModes } from "safe-bash-io-engine/commands/filesystem-requirements";
 import { gnuInformationSync } from "safe-bash-io-engine/gnu-information";
 import { PublicDiagnostic } from "safe-bash-contracts/diagnostics";
 import { canonicalizeReadlinkMissing } from "safe-bash-io-engine/commands/readlink-missing";
 import { canonicalizeExistingParent } from "safe-bash-io-engine/commands/canonicalize-existing-parent";
-function needCapability(context: CommandContext, capability: "symlink" | "link" | "readlink" | "utimes"): void {
-  const declaration = { symlink: "symlinks", link: "hardlinks", readlink: "readlink", utimes: "timestamps" }[capability];
-  if (!context.fs.capabilitiesFor && context.fs.capabilities[declaration] === false) throw new FsError("ENOTSUP", { syscall: capability });
-  if (!context.fs[capability]) throw new FsError("ENOTSUP", { syscall: capability });
-}
 import type { VirtualShellPlugin } from "safe-bash-contracts";
 export interface ReadlinkLimits { readonly maxArgumentBytes: number; }
 export interface ReadlinkCommandsOptions { readonly replace?: boolean; readonly limits?: Partial<ReadlinkLimits>; }
@@ -69,13 +65,16 @@ export function createReadlinkCommand(configuration: ReadlinkCommandsOptions = {
           catch { throw new FsError("ENOENT", { path: operand, syscall: "readlink" }); }
         }
         const path = pathOf(context, operand);
-        await admitFilesystemModes(context, "readlink", [mode === "link" ? "link" : "canonical"], [path]);
+        admitFilesystemModes(context, "readlink", [mode === "link" ? "link" : "canonical"]);
         let result: string;
-        if (mode === "m") result = await canonicalizeReadlinkMissing(context, path);
-        else if (mode === "e" || mode === "f") result = await canonicalizeExistingParent(context, path, mode === "e");
-        else {
-          needCapability(context, "readlink");
-          result = await context.fs.readlink!(path, { signal: context.signal });
+        try {
+          if (mode === "m") result = await canonicalizeReadlinkMissing(context, path);
+          else if (mode === "e" || mode === "f") result = await canonicalizeExistingParent(context, path, mode === "e");
+          else result = await readlinkFusePath(context.fs, path, { signal: context.signal });
+        } catch (error) {
+          context.signal.throwIfAborted();
+          if (error instanceof FsError && error.path === undefined) throw new FsError(error.code, { path: operand, syscall: "readlink", cause: error });
+          throw error;
         }
         await output(context, result + (parsed.flags.has("n") && parsed.operands.length === 1 ? "" : parsed.flags.has("z") ? "\0" : "\n"));
       });

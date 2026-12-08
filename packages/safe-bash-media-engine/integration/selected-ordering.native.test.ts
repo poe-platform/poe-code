@@ -4,6 +4,7 @@ import { afterAll, beforeAll, expect, it } from 'vitest';
 import { spawn } from 'node:child_process';
 import { readFile, writeFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
+import { createMemoryFileSystem } from "@poe-code/safe-fs/core";
 import { createMediaEngine } from '../src/engine.js';
 
 interface FileRecord { size: number; sha256: string; bytes_base64: string }
@@ -128,7 +129,7 @@ it.each(cases)('%s: %s preserves direct native behavior (exit %s)', async (label
       return { exitCode: through.status.exit_code! };
     } },
   }) });
-  const result = await engine.execute({ command: name.startsWith('ff-') ? 'ffmpeg' : 'magick', args: fixture.argv.slice(1).map(s => new TextEncoder().encode(s)), cwd: fixture.cwd, env: {}, fs: {}, signal: new AbortController().signal,
+  const result = await engine.execute({ command: name.startsWith('ff-') ? 'ffmpeg' : 'magick', args: fixture.argv.slice(1).map(s => new TextEncoder().encode(s)), cwd: fixture.cwd, env: {}, fs: createMemoryFileSystem().fuse!, signal: new AbortController().signal,
     stdin: { async *[Symbol.asyncIterator]() {} }, stdout: { async write(bytes) { stdout.push(bytes.slice()); } }, stderr: { async write(bytes) { stderr.push(bytes.slice()); } } });
   comparisons.push({ id: name, image: corpus.image, direct, through: through! });
   expect(result).toEqual({ exitCode: direct.status.exit_code });

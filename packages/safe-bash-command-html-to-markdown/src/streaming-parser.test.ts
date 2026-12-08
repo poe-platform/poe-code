@@ -10,7 +10,7 @@ import { Parser, type HtmlEvent, type HtmlNode } from "./parser.js";
 function commandContext(overrides: Partial<CommandContext> = {}): CommandContext {
   return {
     command: "html-to-markdown", args: [], env: {}, cwd: "/",
-    fs: new MemoryFileSystem(), stdin: toByteSource(""),
+    fs: new MemoryFileSystem().fuse!, stdin: toByteSource(""),
     stdout: { write() { throw new Error("unexpected stdout"); } },
     stderr: { write() { throw new Error("unexpected stderr"); } },
     signal: new AbortController().signal, ...overrides,
@@ -105,8 +105,7 @@ test("cancellation while a sink is pending prevents subsequent events", async ()
 test("injected filesystem input streams events without payload reads", async () => {
   const fs = new MemoryFileSystem();
   await fs.writeFile("/input.html", new TextEncoder().encode("<p>" + "x".repeat(10000) + "</p>"));
-  fs.readFile = async () => { throw new Error("payload-wide readFile"); };
-  const context = commandContext({ fs });
+  const context = commandContext({ fs: fs.fuse! });
   const inputs = new Inputs(context, budget(context.signal));
   let textBytes = 0, maximum = 0;
   try {

@@ -72,7 +72,7 @@ for (const entry of native.cases) {
     await fs.mkdir("/work/reference", { recursive: true });
     if (entry.populated) await fs.writeFile("/work/reference/child", new TextEncoder().encode("child"));
     if (entry.existing) await fs.writeFile("/work/target", new TextEncoder().encode("abcdef"), { mode: 0o640 });
-    const shell = new Shell({ fs, cwd: "/work", env: { LC_ALL: "C" } }).use(agentCommands());
+    const shell = new Shell({ fs: fs.fuse!, cwd: "/work", env: { LC_ALL: "C" } }).use(agentCommands());
     try {
       const result = await shell.exec(`truncate ${entry.argv.map(argument => `'${argument.replaceAll("'", "'\\''")}'`).join(" ")}`);
       assert.deepEqual({
@@ -99,7 +99,7 @@ for (const existing of [false, true]) for (const quota of ["file", "retained"] a
     });
     await fs.mkdir("/work/reference", { recursive: true });
     if (existing) await fs.writeFile("/work/target", new TextEncoder().encode("abcdef"), { mode: 0o640 });
-    const shell = new Shell({ fs, cwd: "/work", env: { LC_ALL: "C" } }).use(agentCommands());
+    const shell = new Shell({ fs: fs.fuse!, cwd: "/work", env: { LC_ALL: "C" } }).use(agentCommands());
     try {
       const result = await shell.exec("truncate -r reference '-s<64' target");
       assert.deepEqual({
@@ -126,7 +126,7 @@ for (const existing of [false, true]) for (const quota of ["file", "retained"] a
 
 test("truncate ext4 Shell cleanup releases actual retained handles on success and overflow", async () => {
   const fs = createMemoryFileSystem({ maxFileBytes: 8, maxRetainedBytes: 100, maxMetadataUnits: 8 });
-  const shell = new Shell({ fs, cwd: "/work", env: { LC_ALL: "C" } }).use(agentCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work", env: { LC_ALL: "C" } }).use(agentCommands());
   try {
     for (let attempt = 0; attempt < 12; attempt++) {
       await fs.mkdir("/work/reference", { recursive: true });

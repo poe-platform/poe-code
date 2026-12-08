@@ -29,7 +29,7 @@ for (const mode of [[], ["-xml"], ["-s"], ["-c", "-noframes"]]) {
       let stderr = "";
       const decoder = new TextDecoder();
       const result = await createPdftohtmlCommand().execute({
-        command: "pdftohtml", args: argumentValues.args, argumentValues, cwd: "/", env: { TMPDIR: "/scratch" }, fs,
+        command: "pdftohtml", args: argumentValues.args, argumentValues, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs.fuse!,
         signal: new AbortController().signal,
         stdin: (async function* () {})(),
         stdout: { async write() {} },

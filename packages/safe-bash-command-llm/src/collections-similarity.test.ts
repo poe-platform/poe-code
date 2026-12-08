@@ -6,7 +6,7 @@ import {withLlmCollections} from './collections.js';
 import {createLlmService} from './service.js';
 
 const signal=new AbortController().signal;
-const options=(fs:MemoryFileSystem)=>({fs,path:'/embeddings.db',signal,maxFileBytes:2097152,maxIndexBytes:1048576,maxOpenFiles:8,now:()=>new Date(0)});
+const options=(fs:MemoryFileSystem)=>({fs: fs.fuse!,path:'/embeddings.db',signal,maxFileBytes:2097152,maxIndexBytes:1048576,maxOpenFiles:8,now:()=>new Date(0)});
 async function fixture(){
  const fs=new MemoryFileSystem();
  await withLlmCollections(options(fs),async catalog=>{await catalog.collection('docs',{model:'e'});await catalog.collection('other',{model:'e'});});

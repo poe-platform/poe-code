@@ -9,7 +9,7 @@ async function convert(input: string | ByteSource, limits: Partial<HtmlToMarkdow
  let stdout = "", stderr = "";
  const result = await createHtmlToMarkdownCommand({ limits }).execute({
   command: "html-to-markdown", args: values.args, argumentValues: values, cwd: "/", env: {},
-  fs: createMemoryFileSystem(), stdin: typeof input === "string" ? toByteSource(input) : input,
+  fs: createMemoryFileSystem().fuse!, stdin: typeof input === "string" ? toByteSource(input) : input,
   stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
   stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
   signal: new AbortController().signal, ...(inputBudget ? { inputBudget } : {}),
@@ -65,7 +65,7 @@ test("html-to-markdown help works through the standalone portable factory", asyn
  let output = "";
  const result = await createHtmlToMarkdownCommand().execute({
   command: "html-to-markdown", args: values.args, argumentValues: values, cwd: "/", env: {},
-  fs: createMemoryFileSystem(), stdin: toByteSource(""),
+  fs: createMemoryFileSystem().fuse!, stdin: toByteSource(""),
   stdout: { async write(bytes) { output += new TextDecoder().decode(bytes); } },
   stderr: { async write(bytes) { output += new TextDecoder().decode(bytes); } },
   signal: new AbortController().signal,

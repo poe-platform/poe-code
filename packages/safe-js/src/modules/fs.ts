@@ -1,18 +1,41 @@
-import { fsConstants as nodeFsConstants, hostFs as nodeFsPromises, hostPlatform, inspect } from "#safe-js-platform";
-import type { FsBridgeDirent as Dirent, FsBridgeStats as Stats, FsBridgeEncoding } from "@poe-code/safe-fs/core";
+import {
+  accessFusePath,
+  readFuseFile,
+  writeFuseFile,
+  statFusePath,
+  readFuseDirectory,
+  readlinkFusePath,
+  realpathFusePath,
+  resolveFusePath,
+  resolveFusePublicationTarget,
+  mkdirFusePath,
+  rmdirFusePath,
+  removeFusePath,
+  renameFusePath,
+  linkFusePath,
+  symlinkFusePath,
+  setattrFusePath,
+  type FuseFileSystem,
+  type FuseStat
+} from "@poe-code/safe-fs/runtime-core";
+import {
+  fsConstants as nodeFsConstants,
+  hostFs as nodeFsPromises,
+  hostPlatform,
+  inspect
+} from "#safe-js-platform";
+import type {
+  FsBridgeDirent as Dirent,
+  FsBridgeStats as Stats,
+  FsBridgeEncoding
+} from "@poe-code/safe-fs/core";
 type PathLike = string | Uint8Array | URL;
 
 import { dirname, isAbsolute, resolve, sep } from "./paths.js";
 
 import { accessDeniedSystemError } from "#safe-js-platform";
-import { createFsBridge } from "@poe-code/safe-fs/core";
 import { fsCodec } from "./fs-codec.js";
-import {
-  type EntryComparison,
-  type FileSystem,
-  FsError,
-  isPathWithin
-} from "@poe-code/safe-fs/core";
+import { FsError, isPathWithin } from "@poe-code/safe-fs/core";
 
 import type { Budget } from "../interp/budget.js";
 import { getOwnErrorCode, type SystemError } from "../error-codes.js";
@@ -326,12 +349,13 @@ export type FsModuleOptions = {
       signal?: never;
     }
   | {
-      adapter: FileSystem;
+      adapter: FuseFileSystem;
       root?: string;
       cwd?: string;
       signal?: AbortSignal;
       fs?: never;
-    });
+    }
+);
 
 export type FsModule = Pick<FsImplementation, FsPassthroughName> & {
   readFile(path: PathLike, options: ReadFileOptions): Promise<string>;
@@ -356,8 +380,6 @@ export type FsModule = Pick<FsImplementation, FsPassthroughName> & {
   };
 };
 
-
-
 export type FsModuleExports = FsModule & { default: FsModuleExports; promises: FsModuleExports };
 
 export function makeFsModule(options: FsModuleOptions = {}): FsModuleExports {
@@ -369,7 +391,6 @@ export function makeFsModule(options: FsModuleOptions = {}): FsModuleExports {
     if (limit !== Infinity && (!Number.isSafeInteger(limit) || limit < 0))
       throw new TypeError("Filesystem read limits must be non-negative safe integers or Infinity.");
   }
-  let reservedHostReadMemory = 0;
 
   if (options.fs && "capabilities" in options.fs) {
     throw new TypeError("Pass safe-fs FileSystem through the adapter option, not fs.");
@@ -393,56 +414,13 @@ export function makeFsModule(options: FsModuleOptions = {}): FsModuleExports {
     throw new TypeError("fs module cwd must be an absolute virtual path without null bytes.");
   }
 
-  const implementation: FsImplementation =
-    options.adapter === undefined
-      ? (options.fs ?? nodeFsPromises)
-      : (createFsBridge(options.adapter, {
-          codec: fsCodec,
-        cwd: options.root === undefined ? options.cwd : undefined,
-          signal: options.signal
-        }) as unknown as FsImplementation);
+  if (options.adapter !== undefined) return makeFuseFsModule(options);
+  const implementation = options.fs ?? nodeFsPromises;
   const fs =
     options.root === undefined
       ? implementation
-      : makeRootedFs(implementation, options.root, options.adapter, options.cwd, options.signal, maxSymlinkFollows);
-
-  let readFile = bindStringResult(fs, "readFile");
-  if (options.adapter !== undefined) {
-    // Ten bytes per input byte covers the backend result, bridge/codec copies,
-    // worst-case hex UTF-16 output and guest admission. A configured host allowance
-    // covers simultaneous runs and direct host calls using this module.
-    const boundedRead = async (args: readonly unknown[], budget?: Budget): Promise<string> => {
-      FS_PATH_ARGUMENTS.readFile.forEach((argument, index) => assertSupportedPath("readFile", argument, args[index]));
-      assertSupportedOptions("readFile", args);
-      assertNoBufferResult("readFile", args[1]);
-      const maxBytes = Math.max(0, Math.floor(Math.min(
-        hostReadMemoryLimit / 40,
-        readFileMaxBytes,
-        (budget?.limits.stringLength ?? Infinity) / 2,
-        ((budget?.limits.dataSize ?? Infinity) - (budget?.currentDataSize ?? 0)) / 4
-      )));
-      const reservation = Number.isFinite(hostReadMemoryLimit) ? maxBytes * 10 : 0;
-      const bridge = createFsBridge(options.adapter!, {
-        codec: fsCodec,
-        cwd: options.root === undefined ? options.cwd : undefined,
-        signal: options.signal,
-        readFileMaxBytes: Number.isFinite(maxBytes) ? maxBytes : undefined,
-        reserveReadFile() {
-          if (reservedHostReadMemory + reservation > hostReadMemoryLimit) throw new Error("Filesystem read host memory budget exceeded");
-          reservedHostReadMemory += reservation;
-          return () => { reservedHostReadMemory -= reservation; };
-        }
-      });
-      const portable = bridge as unknown as FsImplementation;
-      const boundedFs = options.root === undefined ? portable
-        : makeRootedFs(portable, options.root, options.adapter, options.cwd, options.signal, maxSymlinkFollows);
-      return await invoke(boundedFs, "readFile", args) as string;
-    };
-    // Direct host calls must use the same reservation pool.
-    const directRead = declare("readFile", "re-issue", (...args: readonly unknown[]) => boundedRead(args)) as FsModule["readFile"];
-    declareBudgetedHostOperation(directRead, boundedRead);
-    readFile = directRead;
-  }
+      : makeRootedFs(implementation, options.root, maxSymlinkFollows);
+  const readFile = bindStringResult(fs, "readFile");
   const module: FsModule = {
     access: bind(fs, "access", "re-issue"),
     appendFile: bind(fs, "appendFile", "read-side-effect"),
@@ -477,6 +455,656 @@ export function makeFsModule(options: FsModuleOptions = {}): FsModuleExports {
     }
   };
   return Object.assign(module, { default: module, promises: module }) as FsModuleExports;
+}
+
+function makeFuseFsModule(
+  options: Extract<FsModuleOptions, { adapter: FuseFileSystem }>
+): FsModuleExports {
+  const core = options.adapter;
+  const controls = options.signal === undefined ? {} : { signal: options.signal };
+  const rootPath =
+    options.root === undefined && options.cwd === undefined
+      ? undefined
+      : resolve("/", options.root ?? options.cwd!);
+  if (options.root !== undefined && !options.root.trim())
+    throw new Error("fs module root must be a non-empty string.");
+  const cwd = options.cwd ?? rootPath ?? "/";
+  const bag = (value: unknown): Record<string, unknown> =>
+    value !== null && typeof value === "object" ? (value as Record<string, unknown>) : {};
+  const encoding = (value: unknown, fallback = "utf8"): FsBridgeEncoding => {
+    const selected = typeof value === "string" ? value : (bag(value).encoding ?? fallback);
+    if (typeof selected !== "string" || !fsCodec.isEncoding(selected))
+      throw new TypeError("Invalid encoding");
+    return selected as FsBridgeEncoding;
+  };
+  const mode = (value: unknown, fallback: number): number => {
+    if (
+      typeof value === "string" &&
+      (!value.length || [...value].some((character) => character < "0" || character > "7"))
+    )
+      throw new TypeError("Invalid file mode");
+    const selected = typeof value === "string" ? Number.parseInt(value, 8) : (value ?? fallback);
+    if (
+      typeof selected !== "number" ||
+      !Number.isSafeInteger(selected) ||
+      selected < 0 ||
+      selected > 0o7777
+    )
+      throw new TypeError("Invalid file mode");
+    return selected;
+  };
+  const boolean = (value: unknown, fallback = false): boolean => {
+    if (value === undefined) return fallback;
+    if (typeof value !== "boolean") throw new TypeError("Expected boolean filesystem option");
+    return value;
+  };
+  const predicates = (type: FuseStat["type"]): FileTypePredicates => ({
+    isFile: () => type === "file",
+    isDirectory: () => type === "directory",
+    isSymbolicLink: () => type === "symlink",
+    isBlockDevice: () => false,
+    isCharacterDevice: () => type === "character",
+    isFIFO: () => type === "fifo",
+    isSocket: () => type === "socket"
+  });
+  const stat = (attr: FuseStat): SandboxStats => ({
+    dev: Number(attr.dev ?? 0n),
+    ino: Number(attr.ino ?? 0n),
+    size: Number(attr.size),
+    mode: attr.mode ?? 0,
+    nlink: Number(attr.nlink ?? 1n),
+    uid: attr.uid ?? 0,
+    gid: attr.gid ?? 0,
+    rdev: Number((attr.rdevMajor ?? 0n) * 256n + (attr.rdevMinor ?? 0n)),
+    blksize: Number(attr.ioBlockSize ?? attr.preferredIoBlockSize ?? 0n),
+    blocks: Number(((attr.allocatedBytes ?? attr.size) + 511n) / 512n),
+    atimeMs: Number(attr.atimeNs ?? 0n) / 1e6,
+    mtimeMs: Number(attr.mtimeNs ?? 0n) / 1e6,
+    ctimeMs: Number(attr.ctimeNs ?? 0n) / 1e6,
+    birthtimeMs: Number(attr.birthtimeNs ?? 0n) / 1e6,
+    ...predicates(attr.type)
+  });
+  const withRoot = async <Value>(
+    name: FsOperationName,
+    operation: (fs: FuseFileSystem, path: (value: unknown) => Promise<string>) => Promise<Value>,
+    args: readonly unknown[] = []
+  ): Promise<Value> => {
+    options.signal?.throwIfAborted();
+    let follows = 0;
+    const limited =
+      options.maxSymlinkFollows === undefined || options.maxSymlinkFollows === Infinity
+        ? core
+        : {
+            ...core,
+            async readlink(...args: Parameters<FuseFileSystem["readlink"]>) {
+              if (++follows > options.maxSymlinkFollows!)
+                throw new FsError("ELOOP", { syscall: name });
+              return core.readlink(...args);
+            }
+          };
+    let root;
+    let createdRoot = false;
+    if (rootPath !== undefined) {
+      try {
+        root = await resolveFusePath(limited, rootPath, controls);
+      } catch (error) {
+        options.signal?.throwIfAborted();
+        if (name !== "mkdir" || !bag(args[1]).recursive || getOwnErrorCode(error) !== "ENOENT")
+          throw error;
+        try {
+          const parent = await resolveFusePath(limited, dirname(rootPath), controls);
+          await parent.forget();
+        } catch {
+          throw createAccessDeniedError(name, rootPath);
+        }
+        await mkdirFusePath(limited, rootPath, {
+          ...controls,
+          mode: mode(bag(args[1]).mode, 0o777)
+        });
+        createdRoot = true;
+        root = await resolveFusePath(limited, rootPath, controls);
+      }
+    }
+    let failed = false;
+    try {
+      if (root && root.attr.type !== "directory") throw new FsError("ENOTDIR", { path: rootPath });
+      const rootDomain = root?.boundary ?? core.root;
+      const rootParts: string[] = [];
+      if (root) {
+        let current = root.ino;
+        while (current !== rootDomain) {
+          let binding;
+          for (let index = root.ancestors.length - 1; index >= 0; index--) {
+            const candidate = root.ancestors[index]!;
+            if (candidate.ino === current) { binding = candidate; break; }
+          }
+          if (!binding) throw new FsError("ENOTSUP", { syscall: name });
+          rootParts.unshift(new TextDecoder("utf-8", { fatal: true }).decode(binding.name));
+          current = binding.parent;
+        }
+      }
+      const domainRootPath = "/" + rootParts.join("/");
+      const rootSymlinks = new Set<import("@poe-code/safe-fs/runtime-core").FuseInode>();
+      const fs: FuseFileSystem = root
+        ? {
+            ...limited,
+            root: root.ino,
+            async lookup(...args) {
+              const entry = await limited.lookup(...args);
+              if (entry.boundary !== undefined && entry.boundary !== rootDomain) return entry;
+              if (entry.attr.type === "symlink") rootSymlinks.add(entry.ino);
+              return { ...entry, boundary: root.ino };
+            },
+            ...(limited.create
+              ? {
+                  async create(...args: Parameters<NonNullable<FuseFileSystem["create"]>>) {
+                    const entry = await limited.create!(...args);
+                    return entry.boundary !== undefined && entry.boundary !== rootDomain ? entry : { ...entry, boundary: root.ino };
+                  }
+                }
+              : {}),
+            async readlink(...args) {
+              const target = await limited.readlink(...args);
+              if (target[0] !== 47 || !rootSymlinks.has(args[0])) return target;
+              const absolute = new TextDecoder("utf-8", { fatal: true }).decode(target);
+              if (!isPathWithin(domainRootPath, absolute)) throw createAccessDeniedError(name, absolute);
+              return new TextEncoder().encode(
+                absolute.slice(domainRootPath === "/" ? 0 : domainRootPath.length) || "/"
+              );
+            }
+          }
+        : limited;
+      const path = async (value: unknown): Promise<string> => {
+        const raw = value as string;
+        const absolute = isAbsolute(raw) ? raw : `${cwd}/${raw}`;
+        if (rootPath === undefined) return absolute;
+        let local: string | undefined;
+        if (absolute === rootPath || absolute.startsWith(rootPath === "/" ? "/" : rootPath + "/"))
+          local = absolute.slice(rootPath === "/" ? 0 : rootPath.length) || "/";
+        else {
+          const segments = absolute.split("/").filter(Boolean);
+          for (let length = 0; length <= segments.length; length++) {
+            let candidate;
+            try {
+              candidate = await resolveFusePath(
+                limited,
+                "/" + segments.slice(0, length).join("/"),
+                controls
+              );
+            } catch (error) {
+              options.signal?.throwIfAborted();
+              if (getOwnErrorCode(error) === "ENOENT" || getOwnErrorCode(error) === "ENOTDIR")
+                break;
+              throw error;
+            }
+            try {
+              if (candidate.ino === root!.ino) {
+                local = "/" + segments.slice(length).join("/");
+                break;
+              }
+            } finally {
+              await candidate.forget();
+            }
+          }
+        }
+        if (local === undefined)
+          throw createAccessDeniedError(
+            name,
+            readPath(cwd, args[0] ?? raw),
+            FS_PATH_ARGUMENTS[name].length > 1 ? readPath(cwd, args[1]) : undefined
+          );
+        let depth = 0;
+        for (const component of local.split("/")) {
+          if (component === "..") {
+            if (!depth) throw createAccessDeniedError(name, absolute);
+            depth--;
+          } else if (component && component !== ".") depth++;
+        }
+        // Qualify the path before no-follow operations too. Actual operations
+        // still traverse the retained root, so admission never grants a path.
+        try {
+          const target = await resolveFusePath(fs, local, controls);
+          await target.forget();
+        } catch (error) {
+          options.signal?.throwIfAborted();
+          if (getOwnErrorCode(error) !== "ENOENT") throw error;
+        }
+        return local;
+      };
+      const result = await operation(fs, path);
+      return (createdRoot ? rootPath : result) as Value;
+    } catch (error) {
+      failed = true;
+      throw error;
+    } finally {
+      await root?.forget().catch((error) => {
+        if (!failed) throw error;
+      });
+    }
+  };
+  const operation = (
+    name: FsOperationName,
+    policy: PendingHostCallPolicyMode,
+    run: (
+      fs: FuseFileSystem,
+      path: (value: unknown) => Promise<string>,
+      args: readonly unknown[]
+    ) => Promise<unknown>
+  ) =>
+    declare(name, policy, (...args: readonly unknown[]) => {
+      if (name === "mkdir") boolean(bag(args[1]).recursive);
+      if (name === "rm" || name === "rmdir") {
+        for (const key of ["maxRetries", "retryDelay"]) {
+          const value = bag(args[1])[key];
+          if (value === undefined) continue;
+          if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0)
+            throw new TypeError("Invalid filesystem retry option");
+          if (value !== 0) throw new FsError("ENOTSUP", { syscall: name });
+        }
+      }
+      if (name === "stat" || name === "lstat") assertNoBigIntResult(name, args[1]);
+      if (name === "readlink" || name === "realpath" || name === "readdir" || name === "mkdtemp")
+        assertNoBufferResult(name, args[1]);
+      if (rootPath !== undefined) assertRootCanConfineOptions(name, args);
+      return withRoot(name, (fs, path) => run(fs, path, args), args);
+    });
+  let reservedHostReadMemory = 0;
+  const read = async (args: readonly unknown[], budget?: Budget): Promise<string> => {
+    FS_PATH_ARGUMENTS.readFile.forEach((argument, index) =>
+      assertSupportedPath("readFile", argument, args[index])
+    );
+    assertSupportedOptions("readFile", args);
+    assertNoBufferResult("readFile", args[1]);
+    if (bag(args[1]).flag !== undefined && bag(args[1]).flag !== "r")
+      throw new FsError("ENOTSUP", { syscall: "readFile" });
+    const selected = encoding(args[1]);
+    const allowance = options.hostReadMemoryLimit ?? Infinity;
+    const maximum = Math.max(
+      0,
+      Math.floor(
+        Math.min(
+          allowance / 40,
+          options.readFileMaxBytes ?? Infinity,
+          (budget?.limits.stringLength ?? Infinity) / 2,
+          ((budget?.limits.dataSize ?? Infinity) - (budget?.currentDataSize ?? 0)) / 4
+        )
+      )
+    );
+    const reservation = Number.isFinite(allowance) ? maximum * 10 : 0;
+    if (reservedHostReadMemory + reservation > allowance)
+      throw new Error("Filesystem read host memory budget exceeded");
+    reservedHostReadMemory += reservation;
+    try {
+      return await withRoot("readFile", async (fs, path) =>
+        fsCodec.decode(
+          await readFuseFile(fs, await path(args[0]), {
+            ...controls,
+            maxBytes: Math.min(maximum, Number.MAX_SAFE_INTEGER)
+          }),
+          selected
+        )
+      );
+    } finally {
+      reservedHostReadMemory -= reservation;
+    }
+  };
+  const readFile = declare("readFile", "re-issue", (...args: readonly unknown[]) => read(args));
+  declareBudgetedHostOperation(readFile, read);
+  const write = (name: "writeFile" | "appendFile") =>
+    operation(name, "read-side-effect", async (fs, path, args) => {
+      const settings = bag(args[2]);
+      const flag = settings.flag ?? (name === "appendFile" ? "a" : "w");
+      if (flag !== "w" && flag !== "wx" && flag !== "a" && flag !== "ax")
+        throw new FsError("ENOTSUP", { syscall: name });
+      if (settings.flush !== undefined) boolean(settings.flush);
+      const data = args[1];
+      if (typeof data !== "string" && !(data instanceof Uint8Array))
+        throw new TypeError("File data must be a string or Uint8Array");
+      const bytes = typeof data === "string" ? fsCodec.encode(data, encoding(args[2])) : data;
+      await writeFuseFile(fs, await path(args[0]), bytes, {
+        ...controls,
+        flag,
+        mode: mode(settings.mode, 0o666)
+      });
+    });
+  const copy = async (
+    fs: FuseFileSystem,
+    source: string,
+    destination: string,
+    flags = 0
+  ): Promise<void> => {
+    if (!Number.isSafeInteger(flags) || flags < 0 || flags > 1)
+      throw new FsError("ENOTSUP", { syscall: "copyFile" });
+    if (!fs.publish) throw new FsError("ENOTSUP", { syscall: "copyFile" });
+    const target = await resolveFusePublicationTarget(fs, destination, controls);
+    let input: Awaited<ReturnType<typeof resolveFusePath>> | undefined;
+    let handle: Awaited<ReturnType<FuseFileSystem["open"]>> | undefined;
+    let failed = false;
+    try {
+      if (target.entry && flags === 1) throw new FsError("EEXIST", { path: destination });
+      if (target.entry?.attr.type === "directory")
+        throw new FsError("EISDIR", { path: destination });
+      if (target.entry && !target.entry.attr.revision) throw new FsError("ENOTSUP");
+      input = await resolveFusePath(fs, source, controls);
+      if (input.attr.type !== "file")
+        throw new FsError(input.attr.type === "directory" ? "EISDIR" : "EINVAL", { path: source });
+      if (target.entry?.ino === input.ino)
+        throw new FsError("EINVAL", { path: source, dest: destination });
+      handle = await fs.open(input.ino, { ...controls, access: "read" });
+      const chunks = (async function* () {
+        let offset = 0n;
+        for (;;) {
+          const chunk = await fs.read(input!.ino, handle!, offset, 65536, controls);
+          if (!chunk.length) break;
+          offset += BigInt(chunk.length);
+          yield chunk;
+        }
+      })();
+      const published = await fs.publish(target.parent, target.name, chunks, {
+        ...controls,
+        expected: target.entry?.attr.revision ?? null,
+        ancestors: target.ancestors,
+        preserveIdentity: target.entry !== undefined,
+        mode: (input.attr.mode ?? 0o666) & 0o7777
+      });
+      await fs.forget(published.ino, 1);
+    } catch (error) {
+      failed = true;
+      throw error;
+    } finally {
+      const cleanups = [
+        ...(handle === undefined ? [] : [() => fs.release(input!.ino, handle!)]),
+        ...(input === undefined ? [] : [input.forget]),
+        target.forget
+      ];
+      let cleanupFailure: unknown;
+      for (const cleanup of cleanups) {
+        try {
+          await cleanup();
+        } catch (error) {
+          cleanupFailure ??= error;
+        }
+      }
+      if (!failed && cleanupFailure !== undefined) await Promise.reject(cleanupFailure);
+    }
+  };
+  const methods = {
+    readFile,
+    writeFile: write("writeFile"),
+    appendFile: write("appendFile"),
+    access: operation("access", "re-issue", async (fs, path, args) => {
+      await accessFusePath(fs, await path(args[0]), args[1] as number | undefined, controls);
+    }),
+    chmod: operation("chmod", "read-side-effect", async (fs, path, args) => {
+      await setattrFusePath(fs, await path(args[0]), { mode: mode(args[1], 0) }, controls);
+    }),
+    truncate: operation("truncate", "read-side-effect", async (fs, path, args) => {
+      const size = args[1] ?? 0;
+      if (typeof size !== "number" || !Number.isSafeInteger(size) || size < 0)
+        throw new TypeError("Invalid file length");
+      await setattrFusePath(fs, await path(args[0]), { size: BigInt(size) }, controls);
+    }),
+    utimes: operation("utimes", "read-side-effect", async (fs, path, args) => {
+      const timestamp = (value: unknown): bigint => {
+        if (!(value instanceof Date) && typeof value !== "number" && typeof value !== "string")
+          throw new TypeError("Invalid timestamp");
+        const seconds = value instanceof Date ? value.getTime() / 1000 : Number(value);
+        if (!Number.isFinite(seconds)) throw new TypeError("Invalid timestamp");
+        return BigInt(Math.trunc(seconds * 1e9));
+      };
+      await setattrFusePath(
+        fs,
+        await path(args[0]),
+        { atimeNs: timestamp(args[1]), mtimeNs: timestamp(args[2]) },
+        controls
+      );
+    }),
+    stat: operation("stat", "re-issue", async (fs, path, args) => {
+      assertNoBigIntResult("stat", args[1]);
+      return stat(await statFusePath(fs, await path(args[0]), controls));
+    }),
+    lstat: operation("lstat", "re-issue", async (fs, path, args) => {
+      assertNoBigIntResult("lstat", args[1]);
+      return stat(await statFusePath(fs, await path(args[0]), { ...controls, followFinal: false }));
+    }),
+    mkdir: operation("mkdir", "read-side-effect", async (fs, path, args) => {
+      const settings = bag(args[1]);
+      const created = await mkdirFusePath(fs, await path(args[0]), {
+        ...controls,
+        mode: mode(
+          typeof args[1] === "number" || typeof args[1] === "string" ? args[1] : settings.mode,
+          0o777
+        ),
+        recursive: boolean(settings.recursive)
+      });
+      return created === undefined
+        ? undefined
+        : (rootPath && rootPath !== "/" ? rootPath : "") +
+            new TextDecoder("utf-8", { fatal: true }).decode(created.bytes());
+    }),
+    mkdtemp: operation("mkdtemp", "read-side-effect", async (fs, path, args) => {
+      assertNoBufferResult("mkdtemp", args[1]);
+      encoding(args[1]);
+      const prefix = args[0] as string;
+      if (rootPath !== undefined && (isAbsolute(prefix) ? prefix : `${cwd}/${prefix}`) === rootPath)
+        throw createAccessDeniedError("mkdtemp", rootPath);
+      const absolute = await path(prefix);
+      const suffix = crypto.randomUUID().slice(0, 6),
+        destination =
+          absolute + (prefix.endsWith("/") && !absolute.endsWith("/") ? "/" : "") + suffix;
+      await mkdirFusePath(fs, destination, { ...controls, mode: 0o700 });
+      return rootPath === undefined || rootPath === "/" ? destination : rootPath + destination;
+    }),
+    readlink: operation("readlink", "re-issue", async (fs, path, args) => {
+      assertNoBufferResult("readlink", args[1]);
+      const entry = await resolveFusePath(fs, await path(args[0]), {
+        ...controls,
+        followFinal: false
+      });
+      try {
+        return fsCodec.decode(await core.readlink(entry.ino, controls), encoding(args[1]));
+      } finally {
+        await entry.forget();
+      }
+    }),
+    realpath: operation("realpath", "re-issue", async (fs, path, args) => {
+      assertNoBufferResult("realpath", args[1]);
+      const result = await realpathFusePath(fs, await path(args[0]), controls);
+      return fsCodec.decode(
+        new TextEncoder().encode(
+          rootPath === undefined || rootPath === "/" ? result : rootPath + result
+        ),
+        encoding(args[1])
+      );
+    }),
+    readdir: operation("readdir", "re-issue", async (fs, path, args) => {
+      assertNoBufferResult("readdir", args[1]);
+      const selected = encoding(args[1]),
+        settings = bag(args[1]);
+      const recursive = boolean(settings.recursive),
+        withFileTypes = boolean(settings.withFileTypes),
+        directory = await path(args[0]);
+      const entries: (string | SandboxDirent)[] = [];
+      const visit = async (current: string, prefix: string): Promise<void> => {
+        for (const entry of await readFuseDirectory(fs, current, controls)) {
+          const name = fsCodec.decode(entry.name, selected),
+            utf8 = new TextDecoder("utf-8", { fatal: true }).decode(entry.name);
+          entries.push(
+            withFileTypes
+              ? {
+                  name,
+                  parentPath: resolve((rootPath && rootPath !== "/" ? rootPath : "") + current),
+                  ...predicates(entry.type)
+                }
+              : prefix + name
+          );
+          if (recursive && entry.type === "directory")
+            await visit(resolve(current, utf8), prefix + name + "/");
+        }
+      };
+      await visit(directory, "");
+      return entries;
+    }),
+    link: operation("link", "read-side-effect", async (fs, path, args) => {
+      await linkFusePath(fs, await path(args[0]), await path(args[1]), controls);
+    }),
+    symlink: operation("symlink", "read-side-effect", async (fs, path, args) => {
+      if (
+        args[2] !== undefined &&
+        args[2] !== "file" &&
+        args[2] !== "dir" &&
+        args[2] !== "junction"
+      )
+        throw new TypeError("Invalid symlink type");
+      const target = args[0] as string,
+        destination = await path(args[1]);
+      if (rootPath !== undefined) {
+        if (isAbsolute(target)) {
+          if (!isPathWithin(rootPath, target))
+            throw createAccessDeniedError("symlink", target, readPath(cwd, args[1]));
+          throw new FsError("ENOTSUP", { syscall: "symlink", path: target });
+        }
+        const parent = await resolveFusePath(fs, dirname(destination), controls);
+        try {
+          const canonical = new TextDecoder("utf-8", { fatal: true }).decode(
+            parent.canonicalPath.bytes()
+          );
+          let depth = canonical.split("/").filter(Boolean).length;
+          for (const component of target.split("/")) {
+            if (component === "..") {
+              if (!depth) throw createAccessDeniedError("symlink", target);
+              depth--;
+            } else if (component && component !== ".") depth++;
+          }
+          try {
+            const checked = await resolveFusePath(fs, `${canonical}/${target}`, controls);
+            await checked.forget();
+          } catch (error) {
+            options.signal?.throwIfAborted();
+            if (getOwnErrorCode(error) !== "ENOENT") throw error;
+          }
+        } finally {
+          await parent.forget();
+        }
+      }
+      await symlinkFusePath(fs, target, destination, controls);
+    }),
+    rename: operation("rename", "read-side-effect", async (fs, path, args) => {
+      await renameFusePath(fs, await path(args[0]), await path(args[1]), controls);
+    }),
+    rm: operation("rm", "read-side-effect", async (fs, path, args) => {
+      const settings = bag(args[1]);
+      await removeFusePath(fs, await path(args[0]), {
+        ...controls,
+        recursive: boolean(settings.recursive),
+        force: boolean(settings.force)
+      });
+    }),
+    rmdir: operation("rmdir", "read-side-effect", async (fs, path, args) => {
+      const settings = bag(args[1]);
+      if (boolean(settings.recursive))
+        await removeFusePath(fs, await path(args[0]), { ...controls, recursive: true });
+      else await rmdirFusePath(fs, await path(args[0]), controls);
+    }),
+    copyFile: operation("copyFile", "read-side-effect", async (fs, path, args) => {
+      await copy(fs, await path(args[0]), await path(args[1]), args[2] as number | undefined);
+    }),
+    cp: operation("cp", "read-side-effect", async (fs, path, args) => {
+      if (rootPath !== undefined) assertRootCanConfineOptions("cp", args);
+      const settings = bag(args[2]);
+      const recursive = boolean(settings.recursive),
+        dereference = boolean(settings.dereference),
+        force = boolean(settings.force, true),
+        errorOnExist = boolean(settings.errorOnExist),
+        preserveTimestamps = boolean(settings.preserveTimestamps);
+      boolean(settings.verbatimSymlinks);
+      const source = await path(args[0]),
+        destination = await path(args[1]);
+      if (isPathWithin(source, destination))
+        throw new FsError("EINVAL", { path: source, dest: destination });
+      const ancestors = new Set<import("@poe-code/safe-fs/runtime-core").FuseInode>();
+      const visit = async (from: string, to: string): Promise<void> => {
+        const entry = await resolveFusePath(fs, from, { ...controls, followFinal: dereference });
+        const attr = entry.attr;
+        try {
+          if (ancestors.has(entry.ino)) throw new FsError("ELOOP", { path: from });
+          ancestors.add(entry.ino);
+          if (attr.type === "directory") {
+            if (!recursive) throw new FsError("EISDIR", { path: from });
+            await mkdirFusePath(fs, to, {
+              ...controls,
+              recursive: true,
+              mode: (attr.mode ?? 0o777) & 0o7777
+            });
+            for (const entry of await readFuseDirectory(fs, from, controls)) {
+              const name = new TextDecoder("utf-8", { fatal: true }).decode(entry.name);
+              await visit(resolve(from, name), resolve(to, name));
+            }
+          } else {
+            let exists = false;
+            try {
+              await statFusePath(fs, to, { ...controls, followFinal: false });
+              exists = true;
+            } catch (error) {
+              if (getOwnErrorCode(error) !== "ENOENT") throw error;
+            }
+            if (exists && !force) {
+              if (errorOnExist) throw new FsError("EEXIST", { path: to });
+              return;
+            }
+            if (attr.type === "symlink") {
+              const target = await readlinkFusePath(fs, from, controls);
+              if (exists) await removeFusePath(fs, to, controls);
+              await symlinkFusePath(
+                fs,
+                settings.verbatimSymlinks ? target : resolve(dirname(from), target),
+                to,
+                controls
+              );
+            } else await copy(fs, from, to, settings.mode as number | undefined);
+            if (preserveTimestamps && attr.type !== "symlink")
+              await setattrFusePath(
+                fs,
+                to,
+                {
+                  ...(attr.atimeNs === undefined ? {} : { atimeNs: attr.atimeNs }),
+                  ...(attr.mtimeNs === undefined ? {} : { mtimeNs: attr.mtimeNs })
+                },
+                controls
+              );
+          }
+        } finally {
+          ancestors.delete(entry.ino);
+          await entry.forget();
+        }
+      };
+      const sourceEntry = await resolveFusePath(fs, source, {
+        ...controls,
+        followFinal: dereference
+      });
+      try {
+        const target = await resolveFusePublicationTarget(fs, destination, controls);
+        try {
+          if (
+            sourceEntry.attr.type === "directory" &&
+            (target.parent === sourceEntry.ino ||
+              target.ancestors.some((binding) => binding.ino === sourceEntry.ino))
+          )
+            throw new FsError("EINVAL", { path: source, dest: destination });
+        } finally {
+          await target.forget();
+        }
+      } finally {
+        await sourceEntry.forget();
+      }
+      await visit(source, destination);
+    }),
+    constants: { F_OK: 0, R_OK: 4, W_OK: 2, X_OK: 1, COPYFILE_EXCL: 1 }
+  };
+  return Object.assign(methods, {
+    default: methods,
+    promises: methods
+  }) as unknown as FsModuleExports;
 }
 
 // The module forwards node's error rather than translating it, which makes node's answer the
@@ -573,25 +1201,24 @@ const rootedFsOperations = new WeakMap<object, Promise<void>>();
 function makeRootedFs(
   fs: FsImplementation,
   root: string,
-  adapter?: FileSystem,
-  cwd?: string,
-  signal?: AbortSignal,
   maxSymlinkFollows = Infinity
 ): FsImplementation {
   if (root.trim().length === 0) {
     throw new Error("fs module root must be a non-empty string.");
   }
 
-  const resolvedRoot = adapter === undefined ? root : resolve("/", root);
+  const resolvedRoot = root;
   const rooted: Record<string, FsHostOperation> = {};
-  const backend = adapter ?? fs;
+  const backend = fs;
 
   for (const name of Object.keys(FS_SYSCALLS) as FsOperationName[]) {
     rooted[name] = async (...args: readonly unknown[]) => {
       assertRootCanConfineOptions(name, args);
       const previous = rootedFsOperations.get(backend);
       let release!: () => void;
-      const pending = new Promise<void>((resolve) => { release = resolve; });
+      const pending = new Promise<void>((resolve) => {
+        release = resolve;
+      });
       rootedFsOperations.set(backend, pending);
       await previous;
       try {
@@ -600,7 +1227,7 @@ function makeRootedFs(
         return await invoke(
           fs,
           name,
-          await resolvePathArguments(fs, resolvedRoot, name, args, adapter, cwd, signal, maxSymlinkFollows)
+          await resolvePathArguments(fs, resolvedRoot, name, args, maxSymlinkFollows)
         );
       } finally {
         release();
@@ -634,13 +1261,14 @@ async function resolvePathArguments(
   root: string,
   name: FsOperationName,
   args: readonly unknown[],
-  adapter?: FileSystem,
-  cwd?: string,
-  signal?: AbortSignal,
   maxSymlinkFollows = Infinity
 ): Promise<readonly unknown[]> {
-  const canonicalRoot = await resolveCanonicalPath(readCanonicalPathFs(fs), resolve(root), maxSymlinkFollows);
-  const base = cwd ?? canonicalRoot;
+  const canonicalRoot = await resolveCanonicalPath(
+    readCanonicalPathFs(fs),
+    resolve(root),
+    maxSymlinkFollows
+  );
+  const base = canonicalRoot;
   const resolved = [...args];
 
   if (name === "symlink") {
@@ -650,27 +1278,18 @@ async function resolvePathArguments(
     const linkPath = readPath(base, args[1]);
     const targetPath = readPath(dirname(linkPath), args[0]);
     resolved[1] = linkPath;
-    if (adapter !== undefined && typeof args[0] === "string" && isAbsolute(args[0])) {
-      signal?.throwIfAborted();
-      if (!isPathWithin(canonicalRoot, targetPath) || !isPathWithin(canonicalRoot, linkPath)) {
-        throw createAccessDeniedError(name, targetPath, linkPath);
-      }
-      throw new FsError("ENOTSUP", {
-        syscall: FS_SYSCALLS[name],
-        path: targetPath,
-        dest: linkPath,
-        message:
-          "absolute symlink targets cannot be confined before creation; use a relative target"
-      });
-    }
     const parent = await invoke(fs, "realpath", [dirname(linkPath)]);
     const checkedTarget = isAbsolute(args[0] as string)
       ? (args[0] as string)
       : `${parent as string}${sep}${args[0] as string}`;
-    await assertInsideRoot(fs, canonicalRoot, name, [checkedTarget, linkPath], adapter, signal, [
-      targetPath,
-      linkPath
-    ], maxSymlinkFollows);
+    await assertInsideRoot(
+      fs,
+      canonicalRoot,
+      name,
+      [checkedTarget, linkPath],
+      [targetPath, linkPath],
+      maxSymlinkFollows
+    );
     return resolved;
   }
 
@@ -680,26 +1299,13 @@ async function resolvePathArguments(
     return path;
   });
 
-  await assertInsideRoot(fs, canonicalRoot, name, paths, adapter, signal, paths, maxSymlinkFollows);
+  await assertInsideRoot(fs, canonicalRoot, name, paths, paths, maxSymlinkFollows);
   if (name === "mkdtemp") {
     const prefix = args[0] as string;
     const absolutePrefix = isAbsolute(prefix) ? prefix : `${base}${sep}${prefix}`;
     const parent = absolutePrefix.endsWith(sep) ? absolutePrefix : dirname(absolutePrefix);
-    await assertInsideRoot(fs, canonicalRoot, name, [parent], adapter, signal, paths, maxSymlinkFollows);
+    await assertInsideRoot(fs, canonicalRoot, name, [parent], paths, maxSymlinkFollows);
     resolved[0] = absolutePrefix;
-  }
-  if (adapter !== undefined && name === "mkdir") {
-    const options = args[1];
-    if (isObjectLike(options) && (options as { recursive?: unknown }).recursive === true) {
-      signal?.throwIfAborted();
-      try {
-        await invoke(fs, "realpath", [dirname(canonicalRoot)]);
-      } catch (error) {
-        signal?.throwIfAborted();
-        if (getOwnErrorCode(error) !== "ENOENT") throw error;
-        throw createAccessDeniedError(name, paths[0]!);
-      }
-    }
   }
   return resolved;
 }
@@ -711,13 +1317,11 @@ async function assertInsideRoot(
   canonicalRoot: string,
   name: FsOperationName,
   paths: readonly string[],
-  adapter?: FileSystem,
-  signal?: AbortSignal,
   reportedPaths: readonly string[] = paths,
   maxSymlinkFollows = Infinity
 ): Promise<void> {
   for (const path of paths) {
-    if (await escapesRoot(fs, canonicalRoot, path, adapter, signal, maxSymlinkFollows)) {
+    if (await escapesRoot(fs, canonicalRoot, path, maxSymlinkFollows)) {
       throw createAccessDeniedError(name, reportedPaths[0]!, reportedPaths[1]);
     }
   }
@@ -727,98 +1331,15 @@ async function escapesRoot(
   fs: FsImplementation,
   canonicalRoot: string,
   path: string,
-  adapter?: FileSystem,
-  signal?: AbortSignal,
   maxSymlinkFollows = Infinity
 ): Promise<boolean> {
-  const canonicalPath = await resolveCanonicalPath(readCanonicalPathFs(fs), path, maxSymlinkFollows);
+  const canonicalPath = await resolveCanonicalPath(
+    readCanonicalPathFs(fs),
+    path,
+    maxSymlinkFollows
+  );
 
-  return !(await (adapter === undefined
-    ? containsPath(readStat(fs), canonicalRoot, canonicalPath)
-    : containsAdapterPath(adapter, canonicalRoot, canonicalPath, signal)));
-}
-
-async function containsAdapterPath(
-  adapter: FileSystem,
-  canonicalRoot: string,
-  canonicalPath: string,
-  signal?: AbortSignal
-): Promise<boolean> {
-  signal?.throwIfAborted();
-
-  if (isPathWithin(canonicalRoot, canonicalPath)) {
-    return true;
-  }
-
-  const compareEntry = adapter.compareEntry;
-  if (compareEntry === undefined) {
-    return false;
-  }
-
-  let current = canonicalPath;
-
-  while (true) {
-    try {
-      const comparison = await awaitEntryComparison(
-        () =>
-          compareEntry.call(
-            adapter,
-            canonicalRoot,
-            adapter,
-            current,
-            signal === undefined ? undefined : { signal }
-          ),
-        signal
-      );
-      if (comparison === "same") {
-        return true;
-      }
-      if (comparison !== "distinct" && comparison !== "unknown") {
-        throw new FsError("EIO", { path: current, message: "invalid filesystem entry comparison" });
-      }
-    } catch (error) {
-      signal?.throwIfAborted();
-      const code = getOwnErrorCode(error);
-      if (code !== "ENOENT" && code !== "ENOTDIR") {
-        throw error;
-      }
-    }
-
-    const parent = dirname(current);
-    if (parent === current) {
-      return false;
-    }
-    current = parent;
-  }
-}
-
-async function awaitEntryComparison(
-  compare: () => Promise<EntryComparison>,
-  signal?: AbortSignal
-): Promise<EntryComparison> {
-  signal?.throwIfAborted();
-  if (signal === undefined) {
-    return compare();
-  }
-
-  let onAbort!: () => void;
-  const aborted = new Promise<never>((_, reject) => {
-    onAbort = () => reject(signal.reason);
-    signal.addEventListener("abort", onAbort, { once: true });
-  });
-  try {
-    const comparison = await Promise.race([
-      aborted,
-      Promise.resolve().then(() => {
-        signal.throwIfAborted();
-        return compare();
-      })
-    ]);
-    signal.throwIfAborted();
-    return comparison;
-  } finally {
-    signal.removeEventListener("abort", onAbort);
-  }
+  return !(await containsPath(readStat(fs), canonicalRoot, canonicalPath));
 }
 
 // realpath and readlink are handed over as bound calls: the injected implementation
@@ -935,11 +1456,7 @@ function readPath(base: string, value: unknown): string {
 
 // Shaped exactly like the system error node raises for a refused path, so a
 // script's `error.code` branch reads the same against SafeJS and against node.
-function createAccessDeniedError(
-  name: FsOperationName,
-  path: string,
-  dest?: string
-): SystemError {
+function createAccessDeniedError(name: FsOperationName, path: string, dest?: string): SystemError {
   const syscall = FS_SYSCALLS[name];
   const target = dest === undefined ? `'${path}'` : `'${path}' -> '${dest}'`;
   const error: SystemError & { dest?: string } = new Error(

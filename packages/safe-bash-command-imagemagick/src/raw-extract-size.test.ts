@@ -23,12 +23,12 @@ for (const mode of ["command", "buffered", "retained", "sync"] as const) {
                 "-format", "%wx%h|%g", "-write", "info:", "-depth", "8", `${coder}:/out.raw`];
             let stdout = "", stderr = "";
             const result = mode === "command" ? await createMagickCommand().execute({
-                command: "magick", args: createCommandArguments(argv).args, cwd: "/", env: {}, fs: filesystem,
+                command: "magick", args: createCommandArguments(argv).args, cwd: "/", env: {}, fs: filesystem.fuse!,
                 stdin: (async function* () {})(), signal: new AbortController().signal,
                 stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
                 stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
             }) : mode === "sync" ? runMagickCliSync(argv, files)
-                : await runMagickCli(argv, mode === "retained" ? { filesystem, cwd: "/" } : files);
+                : await runMagickCli(argv, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
             expect("stdout" in result ? result.stdout : stdout).toBe(error ? "" : "3x2|3x2+0+0");
             expect("stderr" in result ? result.stderr : stderr).toBe(error ? `magick: must specify image size for ${coder.toUpperCase()} input\n` : "");
             expect(result.exitCode).toBe(error ? 1 : 0);

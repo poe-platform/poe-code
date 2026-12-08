@@ -28,7 +28,7 @@ for (const variant of ["original", "no-underline", "no-color", "plain", "escaped
     const filesystem = new MemoryFileSystem();
     await filesystem.writeFile("/input.xlsx", input);
     let stderr = "";
-    const retained = await runSofficeFileCli(args, { filesystem, stdout: { async write() {} }, stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } } });
+    const retained = await runSofficeFileCli(args, { filesystem:filesystem.fuse!, stdout: { async write() {} }, stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } } });
     assert.equal(retained.exitCode, 0, stderr);
     assert.equal(stderr, "");
     const output = files.get("/out/input.pdf")!;

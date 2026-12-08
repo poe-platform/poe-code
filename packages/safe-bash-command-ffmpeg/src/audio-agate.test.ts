@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { it } from "node:test";
@@ -23,12 +24,12 @@ for (const [filter, expected] of [
   fs.writeFileSync("/in.wav", encodeWav({ sampleRate: 8000, channels: [samples] }));
   const errors: Uint8Array[] = [];
   const argumentValues = createCommandArguments(["-i", "/in.wav", ...(graph ? ["-filter_complex", `[0:a]${filter}[out]`, "-map", "[out]"] : ["-af", filter]), "-c:a", "pcm_s16le", "/out.wav"]);
-  const result = await createFfmpegCommand().execute({
+  const result = await executeWithVolume(createFfmpegCommand(), {
     args: argumentValues.args, argumentValues,
     cwd: "/", env: {}, signal: new AbortController().signal,
-    fs: { async readFile(p: string) { return fs.readFileSync(p); }, async writeFile(p: string, b: Uint8Array) { fs.writeFileSync(p, b); }, async stat(p: string) { return fs.statSync(p); } },
+
     stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write(b: Uint8Array) { errors.push(b); } }
-  } as never);
+  } as never, fs);
   assert.equal(result.exitCode, 0, Buffer.concat(errors).toString());
   const audio = parseWav(fs.readFileSync("/out.wav") as Buffer).tracks[0]!.decodedAudio!;
   assert.equal(audio.sampleRate, 8000);
@@ -51,11 +52,11 @@ for (const [filter, status] of [
     const fs = Volume.fromJSON({ "/out.wav": "keep" });
     fs.writeFileSync("/in.wav", encodeWav({ sampleRate: 8000, channels: [new Float64Array([0.25])] }));
     const argumentValues = createCommandArguments(["-y", "-i", "/in.wav", ...(graph ? ["-filter_complex", `[0:a]${filter}[out]`, "-map", "[out]"] : ["-af", filter]), "/out.wav"]);
-    const result = await createFfmpegCommand().execute({
+    const result = await executeWithVolume(createFfmpegCommand(), {
       args: argumentValues.args, argumentValues, cwd: "/", env: {}, signal: new AbortController().signal,
-      fs: { async readFile(p: string) { return fs.readFileSync(p); }, async writeFile(p: string, b: Uint8Array) { fs.writeFileSync(p, b); }, async stat(p: string) { return fs.statSync(p); } },
+
       stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write() {} }
-    } as never);
+    } as never, fs);
     assert.equal(result.exitCode, status);
     assert.equal(fs.readFileSync("/out.wav", "utf8"), "keep");
   });
@@ -72,11 +73,11 @@ for (const [filter, hash] of [
   ];
   fs.writeFileSync("/in.wav", encodeWav({ sampleRate: 8000, channels }));
   const argumentValues = createCommandArguments(["-i", "/in.wav", "-af", filter, "-f", "s16le", "/out.raw"]);
-  const result = await createFfmpegCommand().execute({
+  const result = await executeWithVolume(createFfmpegCommand(), {
     args: argumentValues.args, argumentValues, cwd: "/", env: {}, signal: new AbortController().signal,
-    fs: { async readFile(p: string) { return fs.readFileSync(p); }, async writeFile(p: string, b: Uint8Array) { fs.writeFileSync(p, b); }, async stat(p: string) { return fs.statSync(p); } },
+
     stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write() {} }
-  } as never);
+  } as never, fs);
   assert.equal(result.exitCode, 0);
   const output = fs.readFileSync("/out.raw") as Buffer;
   assert.equal(output.length, 25600);

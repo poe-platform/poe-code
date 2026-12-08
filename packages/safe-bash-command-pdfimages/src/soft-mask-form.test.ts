@@ -33,7 +33,7 @@ for (const mode of ["buffered", "sync", "retained"] as const) {
         await fs.mkdir("/scratch"); await fs.writeFile("/in.pdf", input);
         const args = createCommandArguments(argv);
         ({ exitCode } = await createPdfimagesCommand().execute({
-          command: "pdfimages", args: args.args, argumentValues: args, cwd: "/", env: { TMPDIR: "/scratch" }, fs,
+          command: "pdfimages", args: args.args, argumentValues: args, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs.fuse!,
           stdin: (async function* () {})(), signal: new AbortController().signal,
           stdout: { write: async bytes => { stdout += new TextDecoder().decode(bytes); } },
           stderr: { write: async bytes => { stderr += new TextDecoder().decode(bytes); } },

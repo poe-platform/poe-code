@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { FsError } from "../../../safe-fs/src/contracts/errors.js";
-import type { FileReadHandle, FileResizeHandle } from "../../../safe-fs/src/contracts/filesystem.js";
+import type { FileReadHandle, FileResizeHandle } from "@poe-code/safe-fs/runtime-core";
 import { MemoryFileSystem } from "../../../safe-fs/src/fs/memory/index.js";
 
 function usage(filesystem: MemoryFileSystem) {

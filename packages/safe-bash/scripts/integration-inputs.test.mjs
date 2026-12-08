@@ -19,6 +19,17 @@ import * as typecheckInputs from "./typecheck-inputs.mjs";
 
 const owner = "fixture producer";
 
+test("FUSE shell authority and descriptor regressions remain in active discovery", () => {
+  const root = fileURLToPath(new URL("../", import.meta.url));
+  const tests = discoverTests(root, loadBoundaries(root));
+  assert.ok(tests.includes("tests/shell/fuse-runtime.test.ts"));
+  assert.ok(tests.includes("tests/shell/fuse-sync-authority.test.ts"));
+  assert.ok(tests.includes("tests/shell/invoke-admitted-file.test.ts"));
+  assert.ok(tests.includes("tests/commands/filesystem-fuse.test.ts"));
+  assert.ok(tests.includes("tests/commands/move-fuse.test.ts"));
+  assert.ok(tests.includes("tests/worker/filesystem.test.ts"));
+});
+
 test("PDF malformed-content regressions remain in active discovery", () => {
   const root = fileURLToPath(new URL("../", import.meta.url));
   assert.ok(discoverTests(root, loadBoundaries(root)).includes("tests/commands/pdf-malformed-content.test.ts"));

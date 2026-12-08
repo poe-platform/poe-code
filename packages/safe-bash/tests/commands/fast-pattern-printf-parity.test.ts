@@ -90,7 +90,7 @@ for (const maxExpansionBytes of [undefined, 65536]) for (const { source, stdout 
 ]) test(`${stdout === undefined ? 'Bash parity' : 'Modern Bash behavior'} (${maxExpansionBytes ?? 'default'} bytes): ${source}`, async () => {
   const env = { HOME: '/home/user', LC_ALL: 'C' };
   const expected = stdout === undefined ? execFileSync('/bin/bash', ['-c', source], { env: { ...process.env, ...env } }) : Buffer.from(stdout);
-  const shell = new Shell({ fs: new MemoryFileSystem(), env, commands: new CommandRegistry([...basicCommands(), ...predicateCommands()]), limits: maxExpansionBytes === undefined ? {} : { maxExpansionBytes } });
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, env, commands: new CommandRegistry([...basicCommands(), ...predicateCommands()]), limits: maxExpansionBytes === undefined ? {} : { maxExpansionBytes } });
   try {
     const actual = await shell.exec(source);
     assert.equal(actual.exitCode, 0);
@@ -112,7 +112,7 @@ for (const maxExpansionBytes of [undefined, 65536]) for (const [pattern, diagnos
   const source = `p='${pattern}'; for i in 1 2; do [[ seed =~ (seed) ]]; [[ abc =~ ${variable ? '$p' : pattern} ]]; printf '%s:<%s>:<%s>\\n' "$?" "\${BASH_REMATCH[0]}" "\${BASH_REMATCH[1]}"; done`;
   const expected = Buffer.from('2:<seed>:<seed>\n'.repeat(2));
   if (process.platform === 'darwin') assert.deepEqual(execFileSync('/bin/bash', ['-c', source], { env }), expected);
-  const shell = new Shell({ fs: new MemoryFileSystem(), env, commands: new CommandRegistry([...basicCommands(), ...predicateCommands()]), limits: maxExpansionBytes === undefined ? {} : { maxExpansionBytes } });
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, env, commands: new CommandRegistry([...basicCommands(), ...predicateCommands()]), limits: maxExpansionBytes === undefined ? {} : { maxExpansionBytes } });
   try {
     const actual = await shell.exec(source);
     assert.equal(actual.exitCode, 0);

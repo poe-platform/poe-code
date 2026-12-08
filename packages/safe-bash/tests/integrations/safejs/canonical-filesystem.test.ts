@@ -31,9 +31,9 @@ test("compatibility paths expose the installed canonical constructors and neutra
 test("the runtime factory receives the original adapter with cwd and borrowed cancellation", () => {
   const adapter = memory.createMemoryFileSystem();
   const controller = new AbortController();
-  const received = makeSafeJsFsModule(options => options, adapter, { cwd: "/work", signal: controller.signal });
-  assert.deepEqual(received, { adapter, cwd: "/work", signal: controller.signal });
-  assert.equal(Reflect.get(received, "adapter"), adapter);
+  const received = makeSafeJsFsModule(options => options, adapter.fuse!, { cwd: "/work", signal: controller.signal });
+  assert.deepEqual(received, { adapter: adapter.fuse!, cwd: "/work", signal: controller.signal });
+  assert.equal(Reflect.get(received, "adapter"), adapter.fuse!);
   assert.equal(Object.hasOwn(received, "fs"), false);
 });
 
@@ -65,12 +65,13 @@ test("published adapter factory confines aliases and preserves cancellation with
   await backend.mkdir("/work");
   await backend.writeFile("/work/file", new Uint8Array([65]));
   const adapter = mounts.createMountFileSystem({ root: memory.createMemoryFileSystem(), mounts: { "/safe": backend, "/alias": backend } });
-  const module = makeFsModule({ adapter, root: "/safe", cwd: "/alias/work" });
+  const module = makeFsModule({ adapter: adapter.fuse!, root: "/safe", cwd: "/safe/work" });
   assert.equal(await module.readFile("file", "utf8"), "A");
+  await assert.rejects(module.readFile("/alias/work/file", "utf8"), { code: "EACCES" });
   await assert.rejects(module.writeFile("/outside", "blocked"), { code: "EACCES" });
   const reason = new Error("borrowed cancellation");
-  const cancelled = makeSafeJsFsModule(makeFsModule, backend, { signal: AbortSignal.abort(reason) });
-  await assert.rejects(cancelled.readFile("/work/file", "utf8"), { name: "AbortError", code: "ABORT_ERR" });
+  const cancelled = makeSafeJsFsModule(makeFsModule, backend.fuse!, { signal: AbortSignal.abort(reason) });
+  await assert.rejects(cancelled.readFile("/work/file", "utf8"), error => error === reason);
 });
 
 test("actual Shell and published SDK share virtual cwd, filesystem effects and command output", async () => {
@@ -82,7 +83,7 @@ test("actual Shell and published SDK share virtual cwd, filesystem effects and c
     makeFsModule,
     declareHostOperation,
   };
-  const shell = new Shell({ fs: adapter, cwd: "/work" });
+  const shell = new Shell({ fs: adapter.fuse!, cwd: "/work" });
   shell.use(standardCommands());
   shell.use(safeJsCommands({ runtime }));
   try {

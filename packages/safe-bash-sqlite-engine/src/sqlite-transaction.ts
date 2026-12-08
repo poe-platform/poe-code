@@ -1,4 +1,6 @@
-import { FsError, toByteSource, type FileReadHandle, type FileStat, type FileSystem } from 'safe-bash-contracts';
+import { FsError, toByteSource } from 'safe-bash-contracts';
+import {openFuseFile, type FuseFileSystem, type FuseStat} from '@poe-code/safe-fs/core';
+import type {SqliteReadHandle} from './file-io.js';
 import { acquireSqliteSources } from './sqlite-sources.js';
 import { createPrivateSqliteStorage } from './sqlite-private.js';
 import { withPrivateSqliteSession, type PrivateSqliteSession } from './sqlite-session.js';
@@ -10,21 +12,21 @@ import { publishSqliteSnapshot } from './sqlite-publication.js';
  * acquired canonical source set. A committed receipt survives cleanup errors:
  * callers must never retry a committed operation because retirement failed. */
 export async function transactSqlite<T>(options: {
-  fs: FileSystem; path: string; signal: AbortSignal;
+  fs: FuseFileSystem; path: string; signal: AbortSignal;
   maxFileBytes: number; maxIndexBytes: number; maxOpenFiles: number;
   /** Runs after native COMMIT and connection closure, before publication.
    * Phases are serialized and failures poison publication. Indexes and constraints
    * affected by record rewrites remain the operation's responsibility. */
   finalize?: (editor: SqliteFinalizer) => Promise<void>;
 }, operation: (session: PrivateSqliteSession) => Promise<T>): Promise<{
-  value: T; committed: FileStat; cleanupErrors: readonly unknown[];
+  value: T; committed: FuseStat; cleanupErrors: readonly unknown[];
 }> {
   const { fs, signal, maxFileBytes, finalize } = options;
   for (const limit of [maxFileBytes, options.maxIndexBytes, options.maxOpenFiles]) {
     if (!Number.isSafeInteger(limit) || limit < 0) throw new RangeError('Invalid SQLite transaction budget');
   }
   const cleanups: (() => Promise<void>)[] = [];
-  let committed: FileStat | undefined;
+  let committed: FuseStat | undefined;
   let value!: T;
   let failure: unknown;
   let failed = false;
@@ -33,7 +35,7 @@ export async function transactSqlite<T>(options: {
     cleanups.push(() => sources.close());
     const path = sources.path;
     const directory = path.slice(0, path.lastIndexOf('/')) || '/';
-    if (!fs.createStagedFile || !fs.publishStagedFileSet) throw new FsError('ENOTSUP', { path, message: 'SQLite transactions require retained source-set publication' });
+    if (!fs.publish || !fs.checkEntries) throw new FsError('ENOTSUP', { path, message: 'SQLite transactions require retained source-set publication' });
     const storage = await createPrivateSqliteStorage({ fs, directory, signal, maxFiles: options.maxOpenFiles });
     cleanups.push(() => storage.close());
     const privatePath = `${storage.directory}/database`;
@@ -47,31 +49,20 @@ export async function transactSqlite<T>(options: {
     });
     if (finalize) await finalizeSqlite({...options,fs:storage.fs,directory:storage.directory,path:privatePath},finalize);
     signal.throwIfAborted();
-    sources.validate();
-    const file = await storage.fs.open!(privatePath, { access: 'read', creation: 'never', signal });
-    cleanups.push(() => file.close());
-    const finalSnapshot: FileReadHandle = {
-      stat: controls => file.stat(controls),
-      async read(position, length, controls) {
-        const bytes = new Uint8Array(Math.min(length, 16384));
-        const count = await file.read(bytes, position, controls);
-        return bytes.slice(0, count);
-      },
-      close: () => file.close(),
+    await sources.validate();
+    const file = await openFuseFile(storage.fs, privatePath, {access:'read', flag:'r', signal});
+    cleanups.push(() => file.release());
+    const finalSnapshot: SqliteReadHandle = {
+      stat: controls => storage.fs.getattr(file.ino, file.fh, controls),
+      read: (position, length, controls) => storage.fs.read(file.ino, file.fh, position, Math.min(length, 16384), controls),
+      close: () => file.release(),
     };
-    const staging = await fs.createStagedFile(`${directory === '/' ? '' : directory}/.sqlite-${crypto.randomUUID()}`, 'database',
-      { type: 'file', data: new Uint8Array() }, { parent: sources.parent, retainCleanup: true, signal });
-    if (staging.cleanup) {
-      cleanups.push(() => staging.cleanup!.close());
-      cleanups.push(() => staging.cleanup!.remove());
-    } else {
-      throw new FsError('EIO', { path, message: 'SQLite publication staging omitted retained cleanup' });
-    }
-    committed = await publishSqliteSnapshot({ fs, path, signal, parent: sources.parent, expected: sources.database?.stat ?? null,
+    const receipt = await publishSqliteSnapshot({ fs, signal, sources,
       snapshot: finalSnapshot,
       patches: walMode ? [{ offset: 18, length: 2, bytes: toByteSource(new Uint8Array([2, 2])) }] : [],
-      sourceSet: { staging, wal: sources.wal?.stat ?? null, journal: sources.journal?.stat ?? null, shm: sources.shm?.stat ?? null },
     });
+    committed = receipt.attr;
+    cleanups.push(() => fs.forget(receipt.ino, 1));
   } catch (error) { failed = true; failure = error; }
   const cleanupErrors: unknown[] = [];
   for (const cleanup of cleanups.reverse()) {

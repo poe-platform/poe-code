@@ -30,7 +30,7 @@ async function convert(source: Uint8Array, route: string): Promise<string> {
   const args = ["--headless", "--convert-to", "html", "/input.xlsx"];
   let stderr = "";
   const result = route === "sync" ? runSofficeCliSync(args, files) : route === "async" ? await runSofficeCli(args, files) : await createSofficeCommand().execute({
-    command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args),
+    command: "soffice", cwd: "/", env: {}, fs:fs.fuse!, ...createCommandArguments(args),
     signal: new AbortController().signal, stdin: toByteSource(""), stdout: { async write() {} },
     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
   });
@@ -92,11 +92,8 @@ for (const mode of ["limit", "cancel"]) it(`preserves the destination and cleans
   const fs = new MemoryFileSystem(), controller = new AbortController(), failure = new Error("cancel merge conversion");
   const saved = encode("existing output");
   await fs.writeFile("/input.xlsx", source); await fs.writeFile("/input.html", saved);
-  const filesystem = new Proxy(fs, { get(target, key) {
-    if (key === "readFile" || key === "writeFile") return () => { throw new Error("Whole-file I/O forbidden"); };
-    const value = Reflect.get(target, key, target); return typeof value === "function" ? value.bind(target) : value;
-  } });
-  const operation = runSofficeFileCli(["--convert-to", "html", "/input.xlsx"], { filesystem, signal: controller.signal,
+  const filesystem = fs;
+  const operation = runSofficeFileCli(["--convert-to", "html", "/input.xlsx"], { filesystem:filesystem.fuse!, signal: controller.signal,
     limits: mode === "limit" ? { maxOutputBytes: 20 } : {},
     inputBudget: { check() { if (mode === "cancel") setTimeout(() => controller.abort(failure), 0); } },
     stdout: { async write() {} }, stderr: { async write(bytes) { assert.fail(new TextDecoder().decode(bytes)); } } });

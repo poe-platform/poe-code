@@ -33,7 +33,7 @@ for (const [command, input, output] of [
       } };
     }
   });
-  const shell = new Shell({ fs }).use(csvkitCommands(bindings));
+  const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands(bindings));
   try {
     const result = await shell.exec(command, {
       stdin: { async *[Symbol.asyncIterator]() { assert.fail("named input must not acquire stdin"); yield new Uint8Array(); } }

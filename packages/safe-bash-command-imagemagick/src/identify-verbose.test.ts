@@ -22,11 +22,11 @@ async function identify(bytes: Uint8Array, path: string, route: string, args = [
     await filesystem.writeFile(path, bytes);
     if (route === "sync") return runMagickCliSync(["identify", ...args], new Map([[path, bytes]]));
     if (route === "map") return runMagickCli(["identify", ...args], new Map([[path, bytes]]));
-    if (route === "sdk") return runMagickCli(["identify", ...args], { filesystem, cwd: "/" });
+    if (route === "sdk") return runMagickCli(["identify", ...args], { filesystem:filesystem.fuse!, cwd: "/" });
     const argumentValues = createCommandArguments(["identify", ...args]);
     let stdout = "", stderr = "";
     const status = await createMagickCommand().execute({ command: "magick", args: argumentValues.args, argumentValues,
-        fs: filesystem, cwd: "/", env: {}, signal: new AbortController().signal, stdin: (async function* () {})(),
+        fs: filesystem.fuse!, cwd: "/", env: {}, signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
     return { ...status, stdout, stderr };
@@ -91,7 +91,7 @@ it("reports real filesystem timestamps without inventing dates for byte inputs",
     await filesystem.writeFile("/input.jpg", jpeg);
     await filesystem.utimes!("/input.jpg", 1700000000000, 1700000000000);
     const stat = await filesystem.stat("/input.jpg");
-    const result = await runIdentifyCli(["-verbose", "/input.jpg"], { filesystem, cwd: "/" });
+    const result = await runIdentifyCli(["-verbose", "/input.jpg"], { filesystem:filesystem.fuse!, cwd: "/" });
     expect(result).toMatchObject({ exitCode: 0, stderr: "" });
     expect(result.stdout).toContain(`    date:create: ${new Date(stat.ctimeMs).toISOString().slice(0, 19) + "+00:00"}\n`);
     expect(result.stdout).toContain("    date:modify: 2023-11-14T22:13:20+00:00\n");

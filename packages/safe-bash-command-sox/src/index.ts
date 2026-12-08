@@ -1,3 +1,4 @@
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { probeAudio } from "@poe-code/audio-ast";
 import {
   getCommandArguments,
@@ -55,7 +56,7 @@ export async function readAudio(
       offset += chunk.length;
     }
   } else
-    data = await context.fs.readFile(file.startsWith("/") ? file : context.cwd + "/" + file, {
+    data = await readFuseFile(context.fs, file.startsWith("/") ? file : context.cwd + "/" + file, {
       signal: context.signal,
       maxBytes
     });
@@ -192,7 +193,7 @@ export function createSoxCommand(options: SoxCommandsOptions = {}): CommandDefin
             throw new Error("Output must be WAV (.wav)");
           const path = output.name.startsWith("/") ? output.name : context.cwd + "/" + output.name;
           await writeFileOutput(context, result.bytes, (data) =>
-            context.fs.writeFile(path, data, { signal: context.signal })
+            writeFuseFile(context.fs, path, data, { signal: context.signal })
           );
         }
         if (result.stderr) await writeText(context.stderr, result.stderr);

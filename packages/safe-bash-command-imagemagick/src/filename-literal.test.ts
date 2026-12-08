@@ -20,11 +20,11 @@ it(`honors filename:literal: ${mode}, write=${write}, ${pattern}`, async () => {
     if (mode === "command") {
         const command = createMagickCommand(), arguments_ = createCommandArguments(args);
         const sink = { async write() {} };
-        expect(await command.execute({ command: command.name, args: arguments_.args, argumentValues: arguments_, cwd: "/", env: {}, fs: filesystem, signal: new AbortController().signal, stdin: (async function* () {})(), stdout: sink, stderr: sink } as CommandContext)).toEqual({ exitCode: 0 });
+        expect(await command.execute({ command: command.name, args: arguments_.args, argumentValues: arguments_, cwd: "/", env: {}, fs: filesystem.fuse!, signal: new AbortController().signal, stdin: (async function* () {})(), stdout: sink, stderr: sink } as CommandContext)).toEqual({ exitCode: 0 });
     } else if (mode === "sync") {
         expect(runConvertCliSync(args, files)).toMatchObject({ exitCode: 0 });
     } else {
-        expect(await runMagickCli(args, mode === "buffered" ? files : { filesystem, cwd: "/" })).toMatchObject({ exitCode: 0 });
+        expect(await runMagickCli(args, mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" })).toMatchObject({ exitCode: 0 });
     }
     expect((mode === "buffered" || mode === "sync") ? [...files.keys()].sort() : (await filesystem.readdir("/")).map(entry => entry.name).sort()).toEqual([...names].sort());
     for (const [index, name] of names.entries()) {
@@ -45,7 +45,7 @@ for (const reset of [["+define", "filename:literal"], ["-define", "filename:lite
 it(`preserves default expansion after reset ${reset.join(" ")} (retained=${retained})`, async () => {
     const files = new Map<string, Uint8Array>(), filesystem = new MemoryFileSystem();
     const settings = reset.length ? ["-define", "filename:literal=true", ...reset] : [];
-    expect(await runMagickCli(["-size", "1x1", "xc:red", "xc:blue", ...settings, "frame%02d.png"], retained ? { filesystem, cwd: "/" } : files)).toMatchObject({ exitCode: 0 });
+    expect(await runMagickCli(["-size", "1x1", "xc:red", "xc:blue", ...settings, "frame%02d.png"], retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files)).toMatchObject({ exitCode: 0 });
     const names = retained ? (await filesystem.readdir("/")).map(entry => entry.name) : [...files.keys()];
     expect(names.sort()).toEqual(["frame00.png", "frame01.png"]);
 });
@@ -63,11 +63,11 @@ it(`preserves bracketed filename properties: ${mode}, ${write}, frames=${count},
     if (mode === "command") {
         const command = createMagickCommand(), arguments_ = createCommandArguments(args);
         const chunks: Uint8Array[] = [], errors: Uint8Array[] = [];
-        expect(await command.execute({ command: command.name, args: arguments_.args, argumentValues: arguments_, cwd: "/", env: {}, fs: filesystem, signal: new AbortController().signal, stdin: (async function* () {})(), stdout: { async write(bytes: Uint8Array) { chunks.push(bytes); } }, stderr: { async write(bytes: Uint8Array) { errors.push(bytes); } } } as CommandContext)).toEqual({ exitCode: 0 });
+        expect(await command.execute({ command: command.name, args: arguments_.args, argumentValues: arguments_, cwd: "/", env: {}, fs: filesystem.fuse!, signal: new AbortController().signal, stdin: (async function* () {})(), stdout: { async write(bytes: Uint8Array) { chunks.push(bytes); } }, stderr: { async write(bytes: Uint8Array) { errors.push(bytes); } } } as CommandContext)).toEqual({ exitCode: 0 });
         stdout = Buffer.concat(chunks);
         expect(Buffer.concat(errors).length).toBe(0);
     } else {
-        const result = mode === "sync" ? runConvertCliSync(args, files) : await runMagickCli(args, mode === "buffered" ? files : { filesystem, cwd: "/" });
+        const result = mode === "sync" ? runConvertCliSync(args, files) : await runMagickCli(args, mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
         expect(result).toMatchObject({ exitCode: 0, stderr: "" });
         stdout = result.stdoutBytes ?? new TextEncoder().encode(result.stdout);
     }

@@ -1,3 +1,4 @@
+import { streamingFixture } from "../fixtures/streaming-filesystem.js";
 import { Volume } from "memfs";
 import { expect, it } from "vitest";
 import { DocumentXmlEditor, createDocxInspectionCommandEngine, inspectDocument, inspectDocumentCharts, inspectDocumentDiagrams, inspectDocumentEquations, inspectDocumentObjects, readArchive, replaceDocumentXmlPart, writeArchive } from "../../src/sdk.js";
@@ -35,7 +36,7 @@ async function command(input: Uint8Array, args: string[], replacement?: Uint8Arr
   const volume = Volume.fromJSON({ "/input": Buffer.from(input), "/out": "", "/err": "", ...(replacement ? { "/replacement.xml": Buffer.from(replacement) } : {}) });
   const result = await createDocxInspectionCommandEngine({ limits: textContext.limits }).execute({
     args: args.map(encode), cwd: "/", signal: textContext.signal,
-    filesystem: { async readFile(path) { return new Uint8Array(volume.readFileSync(path) as Buffer); }, readStream(path) { return { async *[Symbol.asyncIterator]() { yield new Uint8Array(volume.readFileSync(path) as Buffer); } }; } },
+    filesystem: streamingFixture({ async readFile(path) { return new Uint8Array(volume.readFileSync(path) as Buffer); }, readStream(path) { return { async *[Symbol.asyncIterator]() { yield new Uint8Array(volume.readFileSync(path) as Buffer); } }; } }),
     stdin: { async *[Symbol.asyncIterator]() {} }, stdout: { async write(bytes) { volume.appendFileSync("/out", bytes); } }, stderr: { async write(bytes) { volume.appendFileSync("/err", bytes); } }
   });
   expect(volume.readFileSync("/input")).toEqual(Buffer.from(input));

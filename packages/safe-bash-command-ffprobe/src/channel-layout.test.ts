@@ -24,7 +24,7 @@ for (const codec of ["flac", "mp3"]) for (const [channels, layout] of [[1, "mono
           command: "ffprobe", ...createCommandArguments([
             ...extra, ...selection, "-of", writer,
             route === "stdin" ? "-" : `/input.${codec}`
-          ]), cwd: "/", env: {}, fs, signal: new AbortController().signal,
+          ]), cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal,
           stdin: { async *[Symbol.asyncIterator]() { yield bytes; } },
           stdout: { async write(chunk) { output += new TextDecoder().decode(chunk); } },
           stderr: { async write(chunk) { diagnostic += new TextDecoder().decode(chunk); } }
@@ -59,7 +59,7 @@ for (const [name, mask, layout] of [
       const result = await createFfprobeCommand().execute({
         command: "ffprobe", ...createCommandArguments([
           ...selection, "-of", "json", `/input.${name.split(".").at(-1)}`
-        ]), cwd: "/", env: {}, fs, signal: new AbortController().signal,
+        ]), cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal,
         stdin: { async *[Symbol.asyncIterator]() {} },
         stdout: { async write(chunk) { output += new TextDecoder().decode(chunk); } },
         stderr: { async write(chunk) { diagnostic += new TextDecoder().decode(chunk); } }

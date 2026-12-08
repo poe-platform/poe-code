@@ -39,7 +39,7 @@ function deferred<Value>() {
 }
 
 function shell(fs = createMemoryFileSystem(), options: StreamInspectionCommandsOptions = {}): Shell {
-  return new Shell({ fs, cwd: "/work", env: { LC_ALL: "C" } }).use(standardCommands()).use(streamInspectionCommands(options));
+  return new Shell({ fs: fs.fuse!, cwd: "/work", env: { LC_ALL: "C" } }).use(standardCommands()).use(streamInspectionCommands(options));
 }
 
 async function workspace(): Promise<MemoryFileSystem> {
@@ -314,12 +314,12 @@ test("factory rejects invalid finite positive integer budgets", () => {
 });
 
 test("factory collision preflight and explicit replacement", async () => {
-  const instance = new Shell({ fs: await workspace() });
+  const instance = new Shell({ fs: (await workspace()).fuse! });
   instance.register({ name: "fold", execute: () => ({ exitCode: 42 }) });
   instance.use(streamInspectionCommands());
   try { await assert.rejects(instance.exec("fold"), /already registered/); assert.equal(instance.commands.has("tac"), false); }
   finally { await instance.dispose(); }
-  const replacement = new Shell({ fs: await workspace() });
+  const replacement = new Shell({ fs: (await workspace()).fuse! });
   replacement.register({ name: "fold", execute: () => ({ exitCode: 42 }) });
   replacement.use(streamInspectionCommands({ replace: true }));
   try { assert.equal((await replacement.exec("fold", { stdin: "ABC" })).stdout, "ABC"); }

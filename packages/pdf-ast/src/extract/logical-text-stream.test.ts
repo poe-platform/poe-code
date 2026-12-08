@@ -9,12 +9,12 @@ for(const rejoinHyphens of [true,false])it(`streams indexed logical text with hy
  const glyphs=[glyph('right',150,80),glyph('hyphen-',0,80),glyph('ation',0,65),glyph('next',150,65),glyph('😀'.repeat(8192),0,30)];
  const display:PdfDisplayList={pageIndex:0,width:200,height:200,rotation:0,glyphs,paths:[],images:[],operations:[],annotations:[]};
  const expected=formatExtractedPageText(extractPageFromDisplayList(display,{mode:'logical'}),{mode:'logical',rejoinHyphens});
- const fs=createMemoryFileSystem();await fs.mkdir('/scratch');const index=await PdfRawTextIndex.create(glyphs,{fs,directory:'/scratch'},{mode:'logical',pageWidth:200});
+ const fs=createMemoryFileSystem();await fs.mkdir('/scratch');const index=await PdfRawTextIndex.create(glyphs,{fs:fs.fuse!,directory:'/scratch'},{mode:'logical',pageWidth:200});
  try{const decoder=new TextDecoder();let result='';for await(const bytes of streamLogicalTextChunks(index,{chunkBytes:17,rejoinHyphens})){expect(bytes.byteLength).toBeLessThanOrEqual(17);result+=decoder.decode(bytes,{stream:true});await Promise.resolve();}expect(result+decoder.decode()).toBe(expected);}finally{await index.close();}
  expect(await fs.readdir('/scratch')).toEqual([]);
 });
 it('crops complete words while preserving surviving block separators',async()=>{
- const fs=createMemoryFileSystem();await fs.mkdir('/scratch');const index=await PdfRawTextIndex.create([glyph('hyphen-',0,80),glyph('skip',100,65),glyph('ation',0,50)],{fs,directory:'/scratch'});
+ const fs=createMemoryFileSystem();await fs.mkdir('/scratch');const index=await PdfRawTextIndex.create([glyph('hyphen-',0,80),glyph('skip',100,65),glyph('ation',0,50)],{fs:fs.fuse!,directory:'/scratch'});
  try{let result='';for await(const bytes of streamLogicalTextChunks(index,{crop:[0,0,20,100]}))result+=new TextDecoder().decode(bytes);expect(result).toBe('hyphen-\n\nation');}finally{await index.close();}
 });
 it('admits output scratch before reading and preserves cancellation identity',async()=>{
@@ -34,7 +34,7 @@ for (const [prefix, continuation] of [["hyphen", "ation"], ["HN", "0-5)."], ["HN
  const display: PdfDisplayList = {pageIndex:0,width:200,height:200,rotation:0,glyphs,paths:[],images:[],operations:[],annotations:[]};
  expect(formatExtractedPageText(extractPageFromDisplayList(display,{mode:'logical'}),{mode:'logical',rejoinHyphens})).toBe(expected);
  const fs = createMemoryFileSystem(); await fs.mkdir('/scratch');
- const index = await PdfRawTextIndex.create(glyphs,{fs,directory:'/scratch'},{mode:'logical',pageWidth:200});
+ const index = await PdfRawTextIndex.create(glyphs,{fs:fs.fuse!,directory:'/scratch'},{mode:'logical',pageWidth:200});
  try { let result = ''; for await (const bytes of streamLogicalTextChunks(index,{rejoinHyphens})) result += new TextDecoder().decode(bytes); expect(result).toBe(expected); }
  finally { await index.close(); }
 });
@@ -46,7 +46,7 @@ it('orders each column region independently between spanning lines', async () =>
  const display: PdfDisplayList = {pageIndex:0,width:200,height:200,rotation:0,glyphs,paths:[],images:[],operations:[],annotations:[]};
  expect(extractPageFromDisplayList(display,{mode:'logical'}).blocks.flatMap(block => block.lines.map(line => line.text))).toEqual(expected);
  const fs = createMemoryFileSystem(); await fs.mkdir('/scratch');
- const index = await PdfRawTextIndex.create(glyphs,{fs,directory:'/scratch'},{mode:'logical',pageWidth:200});
+ const index = await PdfRawTextIndex.create(glyphs,{fs:fs.fuse!,directory:'/scratch'},{mode:'logical',pageWidth:200});
  try {
   const actual = [];
   for await (const block of index.blocks()) for await (const line of block.lines()) {

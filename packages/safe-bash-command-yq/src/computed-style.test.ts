@@ -10,7 +10,7 @@ for (const item of cases) test(`yq computed style: ${item.args.at(-1)} on ${item
   let stdout = "", stderr = "";
   const result = await createYqCommand().execute({
     command: "yq", ...createCommandArguments(item.args),
-    cwd: "/", env: {}, fs: createMemoryFileSystem(), stdin: toByteSource(item.input), signal: new AbortController().signal,
+    cwd: "/", env: {}, fs: createMemoryFileSystem().fuse, stdin: toByteSource(item.input), signal: new AbortController().signal,
     stdout: {async write(bytes) {stdout += new TextDecoder().decode(bytes);}},
     stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}},
   });
@@ -21,7 +21,7 @@ for (const limits of [{maxSteps: 8}, {maxOutputBytes: 8}]) test(`yq computed sty
   let stderr = "";
   const result = await createYqCommand({limits}).execute({
     command: "yq", ...createCommandArguments(["(null + .[]) | style"]),
-    cwd: "/", env: {}, fs: createMemoryFileSystem(),
+    cwd: "/", env: {}, fs: createMemoryFileSystem().fuse,
     stdin: toByteSource(JSON.stringify(Array.from({length: 64}, () => "same"))), signal: new AbortController().signal,
     stdout: {async write() {}},
     stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}},

@@ -109,7 +109,7 @@ for (const entry of cases) {
     await fs.mkdir("/work/real/child", {recursive:true});
     await fs.symlink("/work/real/child", "/work/link");
     await fs.writeFile("/work/script.sh", new TextEncoder().encode('cd ..; printf "%s" "${PWD##*/}"'));
-    const shell = new Shell({fs, cwd:"/work"}).use(agentCommands());
+    const shell = new Shell({fs: fs.fuse!, cwd:"/work"}).use(agentCommands());
     context.after(() => shell.dispose());
     const result = await shell.exec(entry.source, {env:{LC_ALL:"C"}});
     assert.deepEqual([result.stdout,result.stderr,result.exitCode], [entry.stdout,entry.stderr,entry.exitCode]);

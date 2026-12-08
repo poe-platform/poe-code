@@ -19,7 +19,7 @@ for (const retained of [false, true]) {
         ] as const)(`encodes %j with ${coder}, retained=${retained}`, async (options, alpha) => {
             const files = new Map([["/in.png", input]]), filesystem = new MemoryFileSystem();
             await filesystem.writeFile("/in.png", input);
-            const result = await runConvertCli(["/in.png", "-background", "#123456", ...options, `${coder}:/out.png`], retained ? { filesystem, cwd: "/" } : files);
+            const result = await runConvertCli(["/in.png", "-background", "#123456", ...options, `${coder}:/out.png`], retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
             expect(result).toEqual({ exitCode: 0, stdout: "", stderr: "" });
             const image = decodeImage(retained ? await filesystem.readFile("/out.png") : files.get("/out.png")!);
             expect(Array.from(image.data)).toEqual([0, 40, 90, alpha[0], 80, 100, 150, alpha[1], 200, 50, 70, alpha[2]]);
@@ -28,7 +28,7 @@ for (const retained of [false, true]) {
     it(`preserves shape alpha with forced PNG32, retained=${retained}`, async () => {
         const files = new Map([["/in.png", input]]), filesystem = new MemoryFileSystem();
         await filesystem.writeFile("/in.png", input);
-        const result = await runConvertCli(["/in.png", "-background", "#123456", "-alpha", "shape", "PNG32:/out.png"], retained ? { filesystem, cwd: "/" } : files);
+        const result = await runConvertCli(["/in.png", "-background", "#123456", "-alpha", "shape", "PNG32:/out.png"], retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result).toEqual({ exitCode: 0, stdout: "", stderr: "" });
         const image = decodeImage(retained ? await filesystem.readFile("/out.png") : files.get("/out.png")!);
         expect(Array.from(image.data)).toEqual([18, 52, 86, 35, 18, 52, 86, 99, 18, 52, 86, 83]);
@@ -36,7 +36,7 @@ for (const retained of [false, true]) {
     it(`keeps copied alpha after a forced PNG32 write, retained=${retained}`, async () => {
         const files = new Map([["/in.png", input]]), filesystem = new MemoryFileSystem();
         await filesystem.writeFile("/in.png", input);
-        const result = await runConvertCli(["/in.png", "-background", "#123456", "-alpha", "copy", "-write", "PNG32:/forced.png", "/ordinary.png"], retained ? { filesystem, cwd: "/" } : files);
+        const result = await runConvertCli(["/in.png", "-background", "#123456", "-alpha", "copy", "-write", "PNG32:/forced.png", "/ordinary.png"], retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result).toEqual({ exitCode: 0, stdout: "", stderr: "" });
         for (const [name, alpha] of [["forced", [255, 255, 255]], ["ordinary", [35, 99, 83]]] as const) {
             const image = decodeImage(retained ? await filesystem.readFile(`/${name}.png`) : files.get(`/${name}.png`)!);
@@ -51,7 +51,7 @@ it("writes opaque PNG32 after alpha copy through the public command", async () =
     const errors: Uint8Array[] = [];
     const result = await createMagickCommand().execute({
         command: "magick", args: createCommandArguments(["in.png", "-background", "#123456", "-alpha", "copy", "PNG32:out.png"]).args,
-        cwd: "/", env: {}, fs, stdin: (async function* () {})(), signal: new AbortController().signal,
+        cwd: "/", env: {}, fs:fs.fuse!, stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { async write() {} }, stderr: { async write(bytes) { errors.push(bytes); } }
     });
     expect(Buffer.concat(errors).toString()).toBe("");

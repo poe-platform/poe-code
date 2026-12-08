@@ -16,7 +16,7 @@ for (const [label, maxMembers, files, expectedLimits, success] of [
     await fs.mkdir("/sub");
     for (let index = 0; index < files; index++) await fs.writeFile(`/sub/file-${index}`, Buffer.from("x"));
     const readdir = context.mock.method(fs, "readdir");
-    const shell = new Shell({ fs, commands: new CommandRegistry([createTarCommand(maxMembers === undefined ? {} : { limits: { maxMembers } })]) });
+    const shell = new Shell({ fs: fs.fuse!, commands: new CommandRegistry([createTarCommand(maxMembers === undefined ? {} : { limits: { maxMembers } })]) });
     context.after(() => shell.dispose());
     const result = await shell.exec("tar --format=ustar -cf - sub");
     assert.deepEqual(readdir.mock.calls.map(call => call.arguments[1]?.maxEntries), expectedLimits);
@@ -30,7 +30,7 @@ test("tar passes the decreasing member allowance to nested directory walks", asy
   await fs.mkdir("/sub/nested", { recursive: true });
   await fs.writeFile("/sub/nested/file", Buffer.from("x"));
   const readdir = context.mock.method(fs, "readdir");
-  const shell = new Shell({ fs, commands: new CommandRegistry([createTarCommand({ limits: { maxMembers: 3 } })]) });
+  const shell = new Shell({ fs: fs.fuse!, commands: new CommandRegistry([createTarCommand({ limits: { maxMembers: 3 } })]) });
   context.after(() => shell.dispose());
   const result = await shell.exec("tar --format=ustar -cf - sub");
   assert.deepEqual(readdir.mock.calls.map(call => [call.arguments[0], call.arguments[1]?.maxEntries]), [["/sub", 2], ["/sub/nested", 1]]);

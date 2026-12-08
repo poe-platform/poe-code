@@ -28,13 +28,13 @@ for (const mode of ["command", "buffered", "retained", "sync"] as const) {
             if (mode === "command") {
                 const values = createCommandArguments(args), chunks: Uint8Array[] = [];
                 let stderr = "";
-                const result = await createMagickCommand().execute({ command: "magick", args: values.args, argumentValues: values, cwd: "/", env: {}, fs, signal: new AbortController().signal, stdin: (async function* () {})(), stdout: { async write(bytes) { chunks.push(bytes.slice()); } }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
+                const result = await createMagickCommand().execute({ command: "magick", args: values.args, argumentValues: values, cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal, stdin: (async function* () {})(), stdout: { async write(bytes) { chunks.push(bytes.slice()); } }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
                 expect(stderr).toBe("");
                 expect(result.exitCode).toBe(0);
                 output = Buffer.concat(chunks);
             } else {
                 const result = mode === "sync" ? runMagickCliSync(args, new Map())
-                    : await runConvertCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : new Map());
+                    : await runConvertCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : new Map());
                 expect(result.stderr).toBe("");
                 expect(result.exitCode).toBe(0);
                 output = result.stdoutBytes!;
@@ -50,7 +50,7 @@ it.each(["buffered", "retained", "sync"] as const)("%s: handles adjoined PGM fra
     const info = ["-format", "%[colorspace] %[pixel:p{0,0}]\\n", "info:"];
     const fs = new MemoryFileSystem(), files = new Map<string, Uint8Array>();
     const run = (tokens: string[]) => mode === "sync" ? runMagickCliSync(tokens, files)
-        : runConvertCli(tokens, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+        : runConvertCli(tokens, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
     const before = await run([...input, ...info]);
     const after = await run([...input, "-write", "out.pgm", ...info]);
     expect(before.exitCode).toBe(0);

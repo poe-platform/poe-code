@@ -12,7 +12,7 @@ test("xan help works through the standalone portable factory", async () => {
  let output = "";
  const result = await createXanCommand().execute({
   command: "xan", args: values.args, argumentValues: values, cwd: "/", env: {},
-  fs: createMemoryFileSystem(), stdin: toByteSource(""),
+  fs: createMemoryFileSystem().fuse!, stdin: toByteSource(""),
   stdout: { async write(bytes) { output += new TextDecoder().decode(bytes); } },
   stderr: { async write(bytes) { output += new TextDecoder().decode(bytes); } },
   signal: new AbortController().signal,
@@ -27,7 +27,7 @@ async function run(args: string[], input = 'name,score\nbob,2\nalice,10\ncarol,2
  const fs = createMemoryFileSystem();
  await fs.writeFile('/right.csv', new TextEncoder().encode('name,city\nalice,Paris\nbob,Rome\nbob,Oslo\n'));
  const result = await createXanCommand({ limits }).execute({
-  command: 'xan', args: values.args, argumentValues: values, cwd: '/', env: {}, fs,
+  command: 'xan', args: values.args, argumentValues: values, cwd: '/', env: {}, fs: fs.fuse!,
   stdin: toByteSource(input), signal: new AbortController().signal,
   stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
   stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
@@ -164,7 +164,7 @@ test('split writes CSV chunks through the virtual filesystem', async () => {
  const values = createCommandArguments(['split', '-S', '2', '-O', '/chunks']);
  let errors = '';
  const result = await createXanCommand().execute({
-  command: 'xan', args: values.args, argumentValues: values, cwd: '/', env: {}, fs,
+  command: 'xan', args: values.args, argumentValues: values, cwd: '/', env: {}, fs: fs.fuse!,
   stdin: toByteSource('n\n1\n2\n3\n'), signal: new AbortController().signal,
   stdout: { async write() {} }, stderr: { async write(bytes) { errors += new TextDecoder().decode(bytes); } },
  });

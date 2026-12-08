@@ -73,7 +73,7 @@ it(`${route} opens and traverses ${owner} with allocated parts and owned propert
     expect(result.results[iterIndex]!.data).toEqual(result.results[partsIndex]!.data); expect(result.results[edgesIndex]!.data).toHaveLength(2);
   } else {
     const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/ops", enc(JSON.stringify({ version: 1, operations })));
-    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: context.limits }) }));
+    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: context.limits }) }));
     try {
       const response = await shell.exec("docx batch /input --ops-file /ops --output /output --timestamp 2026-01-02T03:04:06Z --author 'Estuary archive' --json"); expect(response.exitCode, response.stdout + response.stderr).toBe(0);
       const result = JSON.parse(response.stdout); for (const [index, value] of expected) expect(result.data.results[index].data, operations[index]!.operation).toEqual(value);

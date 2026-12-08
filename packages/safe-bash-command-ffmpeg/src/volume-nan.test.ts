@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -13,12 +14,12 @@ for (const expression of ["0/0", "nan"]) {
       fs.writeFileSync("/in.wav", encodeWav({ sampleRate: 8000,
         channels: [Float64Array.from(samples, value => value / 32768)] }));
       const errors: Uint8Array[] = [];
-      const result = await createFfmpegCommand().execute({
+      const result = await executeWithVolume(createFfmpegCommand(), {
         args: ["-v", "error", "-y", "-i", "/in.wav", "-af", `volume=${expression}${evaluation}`, "-c:a", "pcm_s16le", "/out.wav"],
         cwd: "/", env: {}, signal: new AbortController().signal,
-        fs: { async readFile(p: string) { return fs.readFileSync(p); }, async writeFile(p: string, b: Uint8Array) { fs.writeFileSync(p, b); }, async stat(p: string) { return fs.statSync(p); } },
+
         stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write(b: Uint8Array) { errors.push(b); } }
-      } as never);
+      } as never, fs);
       if (evaluation !== ":eval=frame") {
         assert.equal(result.exitCode, 234);
         assert.equal(fs.readFileSync("/out.wav", "utf8"), "keep");

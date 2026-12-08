@@ -11,7 +11,7 @@ for (const code of ["EPIPE", "EIO"] as const) {
     const error = new FsError(code);
     let stderr = "";
     const execution = command("seq", format({}), session => session.text("1\n")).execute({
-      command: "seq", args: [], cwd: "/", env: {}, fs: createMemoryFileSystem(),
+      command: "seq", args: [], cwd: "/", env: {}, fs: createMemoryFileSystem().fuse!,
       stdin: toByteSource(""), signal: new AbortController().signal,
       stdout: { async write() { throw error; } },
       stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },

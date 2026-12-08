@@ -1,8 +1,8 @@
 import { PublicDiagnostic } from "safe-bash-contracts/diagnostics";
-import type { CommandContext, FileReadHandle, FileStat } from "safe-bash-contracts";
+import type { CommandContext, FuseStat } from "safe-bash-contracts";
 import { loadRawCodecFactory } from "safe-bash-compression-engine/codec-loader";
 import { crc32 } from "safe-bash-checksum-engine/crc32";
-import { compareCopyIdentity } from "safe-bash-contracts/filesystem-identity";
+import { openFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { FileOperation } from "safe-bash-compression-engine/file-operation";
 import type { Operand } from "safe-bash-compression-engine/files";
 import { yieldTurn } from "safe-bash-contracts/yield";
@@ -41,30 +41,31 @@ interface XzBlock {
 }
 
 function corrupt(): never { throw new PublicDiagnostic("Compressed data is corrupt"); }
-function sameObservation(first: FileStat, second: FileStat): boolean {
-  return compareCopyIdentity(first, second) === "same"
-    && first.type === second.type && first.size === second.size && first.mode === second.mode
-    && first.mtimeMs === second.mtimeMs && first.ctimeMs === second.ctimeMs && first.nlink === second.nlink
-    && first.birthtimeMs === second.birthtimeMs && first.uid === second.uid && first.gid === second.gid;
+function sameObservation(first: FuseStat, second: FuseStat): boolean {
+  return first.type === second.type && first.size === second.size && first.mode === second.mode
+    && first.mtimeNs === second.mtimeNs && first.ctimeNs === second.ctimeNs && first.nlink === second.nlink
+    && first.uid === second.uid && first.gid === second.gid;
 }
 
 /** Inspect stream metadata, plus Block Headers and checks at -vv, through a retained VFS handle. */
 export async function inspectXz(context: CommandContext, plan: Operand, options: Readonly<Pick<CompressionOptions, "xzDecompressMemory" | "xzFilters" | "xzVerbose">> = {}): Promise<XzListing> {
   if (plan.source === "-") throw new PublicDiagnostic("--list does not support reading from standard input");
-  let handle: FileReadHandle | undefined;
-  const operation = new FileOperation(context, async () => { await handle?.close(); });
+  let handle: Awaited<ReturnType<typeof openFuseFile>> | undefined;
+  const operation = new FileOperation(context, async () => { await handle?.release(); });
   try {
-    handle = await operation.run(() => operation.fs.openReadFile!(plan.source, { signal: operation.signal, ...(plan.sourceStat ? { expected: plan.sourceStat } : {}) }));
-    const stat = await operation.run(() => handle!.stat({ signal: operation.signal }));
-    if (!plan.sourceStat || !sameObservation(plan.sourceStat, stat)) throw new PublicDiagnostic("input identity or metadata changed");
-    if (stat.size === 0) throw new PublicDiagnostic("File is empty");
-    if (stat.size < 24) throw new PublicDiagnostic("Too small to be a valid .xz file");
+    handle = await operation.run(() => openFuseFile(operation.fs, plan.source, { flag: "r", signal: operation.signal, noFollow: true }));
+    const stat = await operation.run(() => operation.fs.getattr(handle!.ino, handle!.fh, { signal: operation.signal }));
+    if (!plan.sourceEntry || handle.ino !== plan.sourceEntry.ino || !sameObservation(plan.sourceEntry.attr, stat)) throw new PublicDiagnostic("input identity or metadata changed");
+    if (stat.size === 0n) throw new PublicDiagnostic("File is empty");
+    if (stat.size < 24n) throw new PublicDiagnostic("Too small to be a valid .xz file");
+    if (stat.size > BigInt(Number.MAX_SAFE_INTEGER)) throw new PublicDiagnostic("File is too large to inspect exactly");
+    const size = Number(stat.size);
     const read = async (offset: number, length: number): Promise<Uint8Array> => {
-      if (!Number.isSafeInteger(offset) || offset < 0 || length < 0 || length > 65536 || length > stat.size - offset) corrupt();
+      if (!Number.isSafeInteger(offset) || offset < 0 || length < 0 || length > 65536 || length > size - offset) corrupt();
       const result = new Uint8Array(length);
       let done = 0;
       while (done < length) {
-        const bytes = await operation.run(() => handle!.read(offset + done, length - done, { signal: operation.signal }));
+        const bytes = await operation.run(() => operation.fs.read(handle!.ino, handle!.fh, BigInt(offset + done), length - done, { signal: operation.signal }));
         if (!bytes.length || bytes.length > length - done) corrupt();
         result.set(bytes, done);
         done += bytes.length;
@@ -75,8 +76,8 @@ export async function inspectXz(context: CommandContext, plan: Operand, options:
     if (![0xfd, 0x37, 0x7a, 0x58, 0x5a, 0].every((value, index) => magic[index] === value)) {
       throw new PublicDiagnostic("File format not recognized");
     }
-    if (stat.size % 4) corrupt();
-    const listing: XzListing = { streams: 0, blocks: 0, compressed: stat.size, uncompressed: 0, padding: 0, checks: new Set() };
+    if (size % 4) corrupt();
+    const listing: XzListing = { streams: 0, blocks: 0, compressed: size, uncompressed: 0, padding: 0, checks: new Set() };
     if (options.xzVerbose) listing.details = { streams: [], memory: 0, allSizes: true, minVersion: 50000002 };
     const memoryLimit = options.xzDecompressMemory ?? 0;
     const module = memoryLimit || options.xzFilters || (options.xzVerbose ?? 0) > 1 ? (await loadRawCodecFactory("xz"))(Object.freeze({})) : undefined;
@@ -91,7 +92,7 @@ export async function inspectXz(context: CommandContext, plan: Operand, options:
     }
     const indexMemory = module?.bridge_index_memusage;
     if (memoryLimit && !indexMemory) throw new Error("XZ index memory estimator is unavailable");
-    let end = stat.size;
+    let end = size;
     while (end > 0) {
       let padding = 0;
       for (;;) {
@@ -213,7 +214,7 @@ export async function inspectXz(context: CommandContext, plan: Operand, options:
       end = start;
     }
     if (!listing.streams) throw new PublicDiagnostic("File format not recognized");
-    const current = await operation.run(() => handle!.stat({ signal: operation.signal }));
+    const current = await operation.run(() => operation.fs.getattr(handle!.ino, handle!.fh, { signal: operation.signal }));
     if (!sameObservation(stat, current)) throw new PublicDiagnostic("input identity or metadata changed");
     listing.details?.streams.reverse();
     return listing;

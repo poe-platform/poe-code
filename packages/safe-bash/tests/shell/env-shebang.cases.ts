@@ -64,8 +64,9 @@ test("absolute original source survives C and is charged and read only once", as
   const body = '#!/usr/bin/env -S -C /other bash\nargs "$PWD"';
   await fs.writeFile("/program", encode(body), { mode: 0o755 });
   let reads = 0;
-  const readFile = fs.readFile.bind(fs);
-  fs.readFile = async (...args) => { reads++; return readFile(...args); };
+  const core = fs.fuse!;
+  const open = core.open.bind(core);
+  core.open = async (...args) => { reads++; return open(...args); };
   const result = await shell.exec("/program", { limits: { maxSourceBytes: Buffer.byteLength(body) + 8, maxSubstitutionDepth: 1 } });
   assert.equal(result.exitCode, 0);
   assert.equal(result.stdout, '["/other"]');
@@ -153,8 +154,9 @@ test("env shebang sh -u stops on an unset variable", async context => {
 test("env errors retain parser, usage and VFS status and ordering", async () => {
   const { shell, fs } = setup();
   let missingStats = 0;
-  const stat = fs.stat.bind(fs);
-  fs.stat = async (path, options) => { if (path === "/missing") missingStats++; return stat(path, options); };
+  const core = fs.fuse!;
+  const lookup = core.lookup.bind(core);
+  core.lookup = async (...args) => { if (new TextDecoder().decode(args[1]) === "missing") missingStats++; return lookup(...args); };
   for (const [header, status, diagnostic] of [
     ["-S bash '", 125, /no terminating quote in -S string/u],
     ["--split-string bash", 2, /unrecognized option '--split-string bash'/u],
@@ -258,7 +260,7 @@ test("shared source, command, output, depth, loop and generated argv limits", as
 
 test("aggregate plugin direct env behavior remains literal and separate", async () => {
   const fs = createMemoryFileSystem();
-  const shell = new Shell({ fs }).use(agentCommands());
+  const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
   await fs.writeFile("/program", encode('#!/usr/bin/env -S -i VALUE=ok bash\nprintf "%s" "$VALUE"'), { mode: 0o755 });
   assert.equal((await shell.exec("/program")).stdout, "ok");
   assert.equal((await shell.exec("env -S 'printf %s direct'")).stdout, "direct");
@@ -365,8 +367,9 @@ test("guarded completion: missing bare names refuse PATH, files, functions and b
   await fs.mkdir("/tools");
   for (const path of ["/unregistered", "/tools/unregistered"]) await fs.writeFile(path, encode("say BAD"), { mode: 0o755 });
   let lookups = 0;
-  const stat = fs.stat.bind(fs);
-  fs.stat = async (path, options) => { if (path.endsWith("unregistered")) lookups++; return stat(path, options); };
+  const core = fs.fuse!;
+  const lookup = core.lookup.bind(core);
+  core.lookup = async (...args) => { if (new TextDecoder().decode(args[1]) === "unregistered") lookups++; return lookup(...args); };
   try {
     for (const name of ["unregistered", "true", "pwd", "host-only-never-registered"]) {
       await fs.writeFile("/program", encode(`#!/usr/bin/env -S ${name}\nsay BAD`), { mode: 0o755 });
@@ -399,7 +402,7 @@ test("guarded completion: env and target middleware observe exact exports, cwd, 
   try {
     const result = await shell.exec("PRIVATE=local; /program ''; envget OLD PRIVATE; pwd", { stdin: Uint8Array.of(255, 0) });
     assert.deepEqual([...result.stdoutBytes], [...Uint8Array.of(255, 0), ...encode("parent|<unset>/\n")]);
-    assert.deepEqual(stages[0], { command: "env", args: [suffix, "/program", ""], env: { OLD: "parent", PWD: "/" }, cwd: "/", origin: false });
+    assert.deepEqual(stages[0], { command: "env", args: [suffix, "/program", ""], env: { OLD: "parent", PWD: "/", SHLVL: "1" }, cwd: "/", origin: false });
     const expected = { command: "probe", args: ["fixed", "/program", ""], env: { VALUE: "middleware" }, cwd: "/other", origin: false };
     assert.deepEqual(stages.slice(1), [expected, expected]);
     stages.length = 0;

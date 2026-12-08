@@ -13,7 +13,7 @@ for (const retained of [false, true]) test(`XLSX conversion preserves workbook s
     const filesystem = new MemoryFileSystem();
     await filesystem.writeFile("/book.xlsx", input);
     let stderr = "";
-    const result = await runSofficeFileCli(args, { filesystem, stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
+    const result = await runSofficeFileCli(args, { filesystem:filesystem.fuse!, stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
     assert.equal(result.exitCode, 0, stderr);
     output = await filesystem.readFile("/out/book.xlsx");
     assert.deepEqual(await filesystem.readFile("/book.xlsx"), new Uint8Array(input));

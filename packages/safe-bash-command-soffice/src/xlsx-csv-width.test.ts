@@ -34,7 +34,7 @@ for (const route of ["async", "sync", "file"]) for (const fixture of fixtures) f
     const fs = new MemoryFileSystem();
     await fs.writeFile("/ragged.xlsx", bytes);
     const result = await (route === "file"
-      ? runSofficeFileCli(args, { filesystem: fs, stdout: { async write() {} }, stderr: { async write() {} } })
+      ? runSofficeFileCli(args, { filesystem:fs.fuse!, stdout: { async write() {} }, stderr: { async write() {} } })
       : (route === "sync" ? runSofficeCliSync : runSofficeCli)(args, files));
     assert.equal(result.exitCode, 0);
     const output = route === "file" ? await fs.readFile("/ragged.csv") : files.get("/ragged.csv");
@@ -64,9 +64,9 @@ for (const route of ["async", "sync", "file", "command"]) for (const [name, cell
   await fs.writeFile("/extent.xlsx", bytes);
   const streams = { stdout: { async write() {} }, stderr: { async write() {} } };
   const result = await (route === "command" ? createSofficeCommand().execute({
-    command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args),
+    command: "soffice", cwd: "/", env: {}, fs:fs.fuse!, ...createCommandArguments(args),
     signal: new AbortController().signal, stdin: toByteSource(""), ...streams
-  }) : route === "file" ? runSofficeFileCli(args, { filesystem: fs, ...streams })
+  }) : route === "file" ? runSofficeFileCli(args, { filesystem:fs.fuse!, ...streams })
     : (route === "sync" ? runSofficeCliSync : runSofficeCli)(args, files));
   assert.equal(result.exitCode, 0);
   const output = route === "file" || route === "command" ? await fs.readFile("/extent.csv") : files.get("/extent.csv");

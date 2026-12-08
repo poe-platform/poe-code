@@ -17,11 +17,11 @@ for (const compression of [0, 1, 2, 3, 6, 88]) for (const mode of ["sync", "buff
         const args = ["/in.bmp", "/out.png"];
         let stderr = "";
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { write: async () => {} }, stderr: { write: async (chunk) => { stderr += typeof chunk === "string" ? chunk : new TextDecoder().decode(chunk); } }
         }) : mode === "sync" ? runConvertCliSync(args, files)
-            : await runConvertCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+            : await runConvertCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
         const valid = compression === 0;
         expect(result.exitCode).toBe(valid ? 0 : 1);
         const output = mode === "command" || mode === "retained" ? await fs.readFile("/out.png") : files.get("/out.png")!;

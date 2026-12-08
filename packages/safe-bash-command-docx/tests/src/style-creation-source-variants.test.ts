@@ -37,7 +37,7 @@ it(`${route} creates ${builtin ? "builtin paragraph" : "custom numbering"} style
     expect(result.results.slice(2, 5).map(r => r.data)).toEqual([name, type, builtin]); id = result.results[5]!.data as string; expect(result.results[7]!.data).toBe(id);
   } else {
     const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/ops", enc(JSON.stringify({ version: 1, operations })));
-    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: context.limits }) }));
+    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: context.limits }) }));
     try { const response = await shell.exec("docx batch /input --ops-file /ops --output /output --json"), envelope = JSON.parse(response.stdout); expect(response.exitCode, response.stdout + response.stderr).toBe(0); expect(envelope.data.results.slice(2, 5).map((r: { data: unknown }) => r.data)).toEqual([name, type, builtin]); id = envelope.data.results[5].data; expect(envelope.data.results[7].data).toBe(id); memory.writeFileSync("/output", await fs.readFile("/output")); expect(await fs.readFile("/input")).toEqual(input); }
     finally { await shell.dispose(); }
   }

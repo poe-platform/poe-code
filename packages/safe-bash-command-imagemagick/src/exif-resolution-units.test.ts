@@ -26,7 +26,7 @@ for (const mode of ["sync", "buffered", "retained"] as const) {
   it(`reports EXIF units with malformed axes in identify and conversion (${mode})`, async () => {
     const files = new Map([["/photo.jpg", jpeg]]), filesystem = new MemoryFileSystem();
     await filesystem.writeFile("/photo.jpg", jpeg);
-    const input = mode === "retained" ? { filesystem, cwd: "/" } : files;
+    const input = mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files;
     const identify = (args: string[]) => mode === "sync" ? runIdentifyCliSync(args, files) : runIdentifyCli(args, input);
     const magick = (args: string[]) => mode === "sync" ? runMagickCliSync(args, files) : runMagickCli(args, input);
     const format = "%x|%y|%U|%[units]|%[resolution.x]|%[resolution.y]";

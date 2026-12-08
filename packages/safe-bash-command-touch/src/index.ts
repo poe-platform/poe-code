@@ -1,56 +1,13 @@
-import type { CommandDefinition, CommandHandler } from "safe-bash-contracts";
-import { tryGetMemoryDirectoryEntryNamesSync } from "@poe-code/safe-fs/runtime-core";
-import { basename, dirname, FsError, type CommandContext, type FileStat, type FileSystem } from "safe-bash-contracts";
-import { codeOf, define, eachOperand, options, pathOf, requireOperands, UsageError, value } from "safe-bash-io-engine/internal";
+import type { CommandDefinition } from "safe-bash-contracts";
+import { resolveFusePath, statFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+import { preflightOperands, maybeStat } from "safe-bash-io-engine/commands/filesystem-operands";
+import { FsError } from "safe-bash-contracts";
+import { define, eachOperand, options, pathOf, requireOperands, UsageError, value } from "safe-bash-io-engine/internal";
 import { admitFilesystemModes } from "safe-bash-io-engine/commands/filesystem-requirements";
 import { PublicDiagnostic } from "safe-bash-contracts/diagnostics";
 import { touchTimes } from "safe-bash-io-engine/commands/touch-times";
 import { touchTarget } from "safe-bash-io-engine/commands/touch-target";
-import { getRuntimeBackingFileSystem } from "safe-bash-contracts/runtime-control";
 const TOUCH_LONG_OPTIONS = Object.freeze({ "no-create": "c", "no-dereference": "h", reference: "r", date: "d", time: "time:" } as const);
-async function preflightOperands(
-  context: CommandContext, operands: readonly string[], check: (operand: string) => Promise<void>,
-): Promise<void> {
-  // One operand can contain a whole tree; checks may also snapshot metadata before reads change it.
-  for (const operand of operands) {
-    try { await check(operand); }
-    catch (error) {
-      context.signal.throwIfAborted();
-      if (codeOf(error) === "ENOTSUP" || codeOf(error) === "EROFS"
-        || codeOf(error) === "ENOTEMPTY" && error instanceof FsError && codeOf(error.cause) === "ENOTSUP") throw error;
-    }
-  }
-}
-async function maybeStat(context: CommandContext, path: string, follow = true, allowNonDirectory = false): Promise<FileStat | undefined> {
-  if (!allowNonDirectory && path !== "/" && path !== "/dev" && !path.startsWith("/dev/")) {
-    const backing = getRuntimeBackingFileSystem(context.fs) as (FileSystem & { symlinkCount?: number }) | undefined;
-    if (backing && backing.symlinkCount === 0) {
-      const parentEntries = tryGetMemoryDirectoryEntryNamesSync(backing, dirname(path));
-      if (parentEntries !== undefined && !parentEntries.has(basename(path))) {
-        context.fs.canonicalizeMissingTarget?.(path, { signal: context.signal });
-        return undefined;
-      }
-    }
-  }
-  try { return await context.fs[follow ? "stat" : "lstat"](path, { signal: context.signal }); }
-  catch (error) {
-    context.signal.throwIfAborted();
-    const code = codeOf(error);
-    if (
-      code === "ENOENT"
-      || (allowNonDirectory && code === "ENOTDIR")
-      || (follow && (code === "ENOTDIR" || code === "ELOOP") && await context.fs.lstat(path, { signal: context.signal }).then(stat => stat.type === "symlink", () => false))
-    ) {
-      return undefined;
-    }
-    throw error;
-  }
-}
-function needCapability(context: CommandContext, capability: "symlink" | "link" | "readlink" | "utimes"): void {
-  const declaration = { symlink: "symlinks", link: "hardlinks", readlink: "readlink", utimes: "timestamps" }[capability];
-  if (!context.fs.capabilitiesFor && context.fs.capabilities[declaration] === false) throw new FsError("ENOTSUP", { syscall: capability });
-  if (!context.fs[capability]) throw new FsError("ENOTSUP", { syscall: capability });
-}
 import type { VirtualShellPlugin } from "safe-bash-contracts";
 export interface TouchLimits { readonly maxArgumentBytes: number; }
 export interface TouchCommandsOptions { readonly replace?: boolean; readonly limits?: Partial<TouchLimits>; }
@@ -79,19 +36,24 @@ export function createTouchCommand(configuration: TouchCommandsOptions = {}): Co
       if (timestamp !== undefined && (date !== undefined || reference !== undefined)) {
         throw new PublicDiagnostic("cannot specify times from more than one source");
       }
-      const now = Date.now();
+      const now = BigInt(Date.now()) * 1000000n;
       const explicit = reference !== undefined || date !== undefined || timestamp !== undefined;
-      const base = reference === undefined ? { atimeMs: now, mtimeMs: now }
-        : await context.fs[follow ? "stat" : "lstat"](pathOf(context, reference), { signal: context.signal });
-      const times = date === undefined && timestamp === undefined ? base
-        : touchTimes(date, timestamp, context.env.TZ ?? "UTC", base);
+      const base = reference === undefined ? { atimeNs: now, mtimeNs: now }
+        : await statFusePath(context.fs, pathOf(context, reference), { followFinal: follow, signal: context.signal });
+      if (base.atimeNs === undefined || base.mtimeNs === undefined) throw new FsError("ENOTSUP", { syscall: "touch", message: "reference timestamps are unavailable" });
+      const parsedTimes = date === undefined && timestamp === undefined ? undefined
+        : touchTimes(date, timestamp, context.env.TZ ?? "UTC", { atimeMs: Number(base.atimeNs) / 1000000, mtimeMs: Number(base.mtimeNs) / 1000000 });
+      const times = parsedTimes === undefined ? base : {
+        atimeNs: BigInt(Math.trunc(parsedTimes.atimeMs * 1000000)),
+        mtimeNs: BigInt(Math.trunc(parsedTimes.mtimeMs * 1000000)),
+      };
       await preflightOperands(context, parsed.operands, async operand => {
         const path = pathOf(context, operand);
         const existing = await inspectTarget(path);
         const modes = existing ? ["existing"] : parsed.flags.has("c") ? ["no-create"]
           : explicit ? ["create", "existing"] : ["create"];
-        const target = !existing && follow && !parsed.flags.has("c") ? await touchTarget(context, path) : path;
-        await admitFilesystemModes(context, "touch", modes, [target]);
+        if (!existing && follow && !parsed.flags.has("c")) await touchTarget(context, path);
+        await admitFilesystemModes(context, "touch", modes);
       });
       return eachOperand(context, parsed.operands, async operand => {
         let path = pathOf(context, operand);
@@ -99,18 +61,23 @@ export function createTouchCommand(configuration: TouchCommandsOptions = {}): Co
         if (!existing) {
           if (parsed.flags.has("c")) return;
           if (follow) path = await touchTarget(context, path);
-          await admitFilesystemModes(context, "touch", explicit ? ["create", "existing"] : ["create"], [path]);
-          if (explicit) needCapability(context, "utimes");
-          await context.fs.writeFile(path, new Uint8Array(), { flag: "wx", signal: context.signal });
+          await admitFilesystemModes(context, "touch", explicit ? ["create", "existing"] : ["create"]);
+          if (explicit && !context.fs.setattr) throw new FsError("ENOTSUP", { syscall: "touch", path });
+          await writeFuseFile(context.fs, path, new Uint8Array(), { flag: "wx", signal: context.signal });
           if (!explicit) return;
-          existing = await context.fs.stat(path, { signal: context.signal });
+          existing = await statFusePath(context.fs, path, { signal: context.signal });
         }
-        needCapability(context, "utimes");
-        await admitFilesystemModes(context, "touch", ["existing"], [path]);
+        if (!context.fs.setattr) throw new FsError("ENOTSUP", { syscall: "touch", path });
+        await admitFilesystemModes(context, "touch", ["existing"]);
         const accessOnly = parsed.flags.has("a") && !parsed.flags.has("m");
         const modifyOnly = parsed.flags.has("m") && !parsed.flags.has("a");
-        await context.fs.utimes!(path, modifyOnly ? existing.atimeMs : times.atimeMs,
-          accessOnly ? existing.mtimeMs : times.mtimeMs, { signal: context.signal });
+        const entry = await resolveFusePath(context.fs, path, { followFinal: follow, signal: context.signal });
+        try {
+          await context.fs.setattr(entry.ino, {
+            ...modifyOnly ? {} : { atimeNs: times.atimeNs! },
+            ...accessOnly ? {} : { mtimeNs: times.mtimeNs! },
+          }, undefined, { signal: context.signal });
+        } finally { await entry.forget(); }
       });
     });
  return definition;

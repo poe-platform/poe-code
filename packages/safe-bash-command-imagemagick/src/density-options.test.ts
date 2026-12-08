@@ -18,11 +18,11 @@ for (const mode of ["sync", "buffered", "retained", "command"] as const) {
           const args = [...(before ? [...option, "xc:red"] : ["xc:red", ...option]), ...remove,
             "-write", "PNG24:/output.png", "-format", "%x/%y/%U;", "info:/output.txt"];
           const result = mode === "command" ? await createMagickCommand().execute({ command: "magick",
-            args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+            args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { write: async () => {} }, stderr: { write: async () => {} } })
             : mode === "sync" ? runConvertCliSync(args, files)
-              : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+              : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
           expect(result).toMatchObject({ exitCode: 0 });
           const output = mode === "sync" || mode === "buffered" ? files.get("/output.png")! : await fs.readFile("/output.png");
           const png = new DataView(output.buffer, output.byteOffset, output.byteLength);

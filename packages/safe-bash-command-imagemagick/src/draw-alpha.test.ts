@@ -24,11 +24,11 @@ for (const format of ["info", "rgba"] as const) {
         const argumentValues = createCommandArguments(args);
         const context = {
             command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, signal: new AbortController().signal,
-            stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write() {} }, registerCleanup() {}, fs: filesystem,
+            stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write() {} }, registerCleanup() {}, fs: filesystem.fuse!,
         } as unknown as CommandContext;
         const result = mode === "command" ? await createMagickCommand().execute(context)
             : mode === "sync" ? runConvertCliSync(args, files)
-            : await runConvertCli(args, mode === "filesystem" ? { filesystem, cwd: "/" } : files);
+            : await runConvertCli(args, mode === "filesystem" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result).toMatchObject({ exitCode: 0 });
         const output = mode === "map" || mode === "sync" ? files.get("out")! : await filesystem.readFile("/out");
         if (format === "info") expect(new TextDecoder().decode(output)).toBe(`2x1 2x1+0+0 ${channels}`);

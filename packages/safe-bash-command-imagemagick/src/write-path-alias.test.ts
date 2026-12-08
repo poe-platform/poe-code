@@ -9,7 +9,7 @@ async function execute(fs: MemoryFileSystem, args: string[]) {
     const stdout: number[] = [];
     let stderr = "";
     const result = await createMagickCommand().execute({
-        command: "magick", args, cwd: "/images", env: {}, fs,
+        command: "magick", args, cwd: "/images", env: {}, fs:fs.fuse!,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write(bytes) { stdout.push(...bytes); } },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }

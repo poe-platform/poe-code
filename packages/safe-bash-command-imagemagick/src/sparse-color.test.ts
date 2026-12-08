@@ -13,7 +13,7 @@ for (const mode of ["buffered", "retained", "streamed"]) {
             const expected = gray16 ? "0,0,gray(7.1107%) 1,0,gray(7.11223%) 2,0,gray(255) " : "0,0,srgba(255,0,0,1) ";
             const filesystem = new MemoryFileSystem(), files = new Map([["input.png", bytes]]), chunks: Uint8Array[] = [];
             await filesystem.writeFile("/input.png", bytes);
-            const result = await runConvertCli(["input.png", `sparse-color:${target}`], mode === "buffered" ? files : { filesystem, cwd: "/", ...(mode === "streamed" ? { stdout: { async write(bytes: Uint8Array) { chunks.push(bytes); } } } : {}) });
+            const result = await runConvertCli(["input.png", `sparse-color:${target}`], mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/", ...(mode === "streamed" ? { stdout: { async write(bytes: Uint8Array) { chunks.push(bytes); } } } : {}) });
             expect(result).toEqual({ exitCode: 0, stderr: "", stdout: target === "-" && mode !== "streamed" ? expected : "" });
             if (target !== "-") expect(new TextDecoder().decode(mode === "buffered" ? files.get(target) : await filesystem.readFile(`/${target}`))).toBe(expected);
             if (mode === "streamed") expect(chunks.map(chunk => new TextDecoder().decode(chunk)).join("")).toBe(target === "-" ? expected : "");
@@ -27,11 +27,11 @@ it.each([false, true])("preserves RGB precision and excludes nearly opaque 16-bi
     const bytes = encodeImage({ width: 1, height: 2, format: "png", density: 72, space: "srgb", channels: 4, hasAlpha: true, depth: "ushort", data16, data: Uint8Array.from(data16, value => Math.round(value / 257)) }, { format: "png" }).data;
     const filesystem = new MemoryFileSystem();
     await filesystem.writeFile("/input.png", bytes);
-    expect(await runConvertCli(["input.png", "sparse-color:-"], retained ? { filesystem, cwd: "/" } : new Map([["input.png", bytes]]))).toEqual({ exitCode: 0, stderr: "", stdout: "0,0,srgba(7.1107%,0.392157%,100%,1) " });
+    expect(await runConvertCli(["input.png", "sparse-color:-"], retained ? { filesystem:filesystem.fuse!, cwd: "/" } : new Map([["input.png", bytes]]))).toEqual({ exitCode: 0, stderr: "", stdout: "0,0,srgba(7.1107%,0.392157%,100%,1) " });
 });
 
 it.each([false, true])("keeps coordinates across rows and handles empty output (retained=%s)", async retained => {
-    const input = retained ? { filesystem: new MemoryFileSystem(), cwd: "/" } : new Map<string, Uint8Array>();
+    const input = retained ? { filesystem: (new MemoryFileSystem()).fuse!, cwd: "/" } : new Map<string, Uint8Array>();
     expect(await runConvertCli(["-size", "1x2", "xc:red", "-alpha", "off", "sparse-color:-"], input)).toEqual({ exitCode: 0, stderr: "", stdout: "0,0,srgb(255,0,0) 0,1,srgb(255,0,0) " });
     expect(await runConvertCli(["xc:none", "sparse-color:-"], input)).toEqual({ exitCode: 0, stderr: "", stdout: "" });
 });

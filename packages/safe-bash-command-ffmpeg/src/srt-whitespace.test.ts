@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -31,17 +32,13 @@ for (const [name, input, dialogue] of [
     const target = "/out.srt";
     const volume = Volume.fromJSON({ "/in.srt": input, [target]: "keep" });
     let stderr = "";
-    const result = await createFfmpegCommand().execute({
+    const result = await executeWithVolume(createFfmpegCommand(), {
       args: ["-v", "error", "-y", "-i", "/in.srt", "-c:s", "copy", target],
       cwd: "/", env: {}, signal: new AbortController().signal,
-      fs: {
-        async readFile(path: string) { return volume.readFileSync(path); },
-        async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-        async stat(path: string) { return volume.statSync(path); }
-      },
+
       stdin: (async function* () {})(), stdout: { async write() {} },
       stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-    } as never);
+    } as never, volume);
     assert.equal(result.exitCode, 0, stderr);
     const expected = dialogue.map((text, index) => `${index + 1}\n${index === 0 ? "00:00:01,000 --> 00:00:02,000" : "00:00:01,500 --> 00:00:03,000"}\n${text}\n\n`).join("");
     assert.equal(volume.readFileSync(target, "utf8"), expected);

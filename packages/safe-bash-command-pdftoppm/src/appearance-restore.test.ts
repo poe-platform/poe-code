@@ -26,7 +26,7 @@ for (const variant of ["original", "blue", "moved", "overflow", "balanced", "nes
     await fs.writeFile("/input.pdf", pdf);
     const args = createCommandArguments(argv);
     let stderr = "";
-    const result = await createPdftoppmCommand().execute({command: "pdftoppm", args: args.args, argumentValues: args, cwd: "/", env: {}, fs,
+    const result = await createPdftoppmCommand().execute({command: "pdftoppm", args: args.args, argumentValues: args, cwd: "/", env: {}, fs: fs.fuse!,
       stdin: (async function*(){})(), signal: new AbortController().signal,
       stdout: {write: async () => {}}, stderr: {write: async value => {stderr += value;}}});
     expect(result.exitCode, stderr).toBe(0);

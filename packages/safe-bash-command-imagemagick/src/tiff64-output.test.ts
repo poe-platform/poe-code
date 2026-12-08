@@ -36,7 +36,7 @@ for (const mode of ["sync", "buffered", "retained", "command"] as const) {
       const files = new Map([["in.tif", input]]), fs = new MemoryFileSystem();
       await fs.writeFile("/in.tif", input);
       const args = ["in.tif", "in.tif", "-define", `tiff:endian=${little ? "lsb" : "msb"}`, "-define", "tiff:rows-per-strip=5", "-write", "TIFF64:copy.tif", "TIFF64:out.tif"];
-      const result = mode === "command" ? await createMagickCommand().execute({command: "magick", args, cwd: "/", env: {}, fs, signal: new AbortController().signal, stdin: (async function* () {})(), stdout: {async write() {}}, stderr: {async write() {}}}) : mode === "sync" ? runMagickCliSync(args, files) : await runMagickCli(args, mode === "retained" ? {filesystem: fs, cwd: "/"} : files);
+      const result = mode === "command" ? await createMagickCommand().execute({command: "magick", args, cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal, stdin: (async function* () {})(), stdout: {async write() {}}, stderr: {async write() {}}}) : mode === "sync" ? runMagickCliSync(args, files) : await runMagickCli(args, mode === "retained" ? {filesystem: fs.fuse!, cwd: "/"} : files);
       expect(result.exitCode).toBe(0);
       for (const name of ["copy.tif", "out.tif"]) {
         const output = mode === "retained" || mode === "command" ? await fs.readFile(`/${name}`) : files.get(name);

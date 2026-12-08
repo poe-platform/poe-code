@@ -31,12 +31,12 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
                 if (invalid) { await fs.writeFile("/output.pdf", sentinel); files.set("/output.pdf", sentinel); }
                 const argv = ["/input", ...depth, invalid ? "/output.pdf" : "pdf:-"], argumentValues = createCommandArguments(argv);
                 const result = mode === "command" ? await createMagickCommand().execute({
-                    command: "magick", args: argumentValues.args, argumentValues, fs, cwd: "/", env: {},
+                    command: "magick", args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
                     signal: new AbortController().signal, stdin: (async function* () {})(),
                     stdout: { async write(bytes) { stdout.push(bytes.slice()); } },
                     stderr: { async write() {} },
                 }) : mode === "sync" ? runMagickCliSync(argv, files)
-                    : await runMagickCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+                    : await runMagickCli(argv, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
                 expect(await fs.readFile("/input")).toEqual(input);
                 expect(files.get("/input")).toEqual(input);
                 if (invalid) {

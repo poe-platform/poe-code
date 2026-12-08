@@ -33,7 +33,7 @@ test("awk rejects concat work before copying the assigned result", async context
 });
 
 test("awk concat work limits apply through the public shell", async () => {
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(textProgramCommands({ maxSteps: 16, maxBufferBytes: 512 }));
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(textProgramCommands({ maxSteps: 16, maxBufferBytes: 512 }));
   try {
     const result = await shell.exec(`awk 'BEGIN { value="${"a".repeat(128)}" "${"b".repeat(128)}" }'`);
     assert.equal(result.exitCode, 2);

@@ -39,7 +39,7 @@ it(`${route} preserving replacement crosses own zero comment marker through ${ca
   } else if (route === "sdk-batch") await api.executeDocumentBatch(input, batch, { output: "-" }, context);
   else {
     const fs = new MemoryFileSystem(); await fs.writeFile("/input", input);
-    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: context.limits }) }));
+    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: context.limits }) }));
     try {
       const flags = `--find '🌊s' --with '日本' --all ${formatted ? "--bold false" : ""}`;
       const r = await shell.exec(route === "shell" ? `docx ${op.split(".").join(" ")} /input --select '${select}' ${flags} --output - > /out` :
@@ -74,7 +74,7 @@ it(`${route} preserves foreign or malformed replacement boundary; owner=${owner}
   else if (route === "sdk-batch") await expect(api.executeDocumentBatch(input, batch, { output: "-" }, context)).rejects.toMatchObject({ code: "missing-selection", operationIndex: 0 });
   else {
     const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/out", new TextEncoder().encode("Original destination"));
-    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     try {
       const result = await shell.exec(route === "shell" ? `docx text replace /input --select '${select}' --find '🌊s' --with '日本' --all --output /out --force --json` : `docx batch /input --ops-json '${JSON.stringify(batch)}' --output /out --force --json`);
       expect(result.exitCode, result.stdout + result.stderr).toBe(1); expect(JSON.parse(result.stdout)).toMatchObject({ affected: 0, errors: [{ code: "missing-selection" }] });

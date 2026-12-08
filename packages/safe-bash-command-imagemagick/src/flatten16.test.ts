@@ -24,10 +24,10 @@ it.each([
     for (const [name, bytes] of files) await fs.writeFile(`/${name}`, bytes);
     const args = createCommandArguments(["base.png", "top.png", "-background", "none", ...operation, "PNG64:out.png"]);
     const result = mode === "command" ? await createMagickCommand().execute({ command: "magick", args: args.args,
-        argumentValues: args, cwd: "/", env: {}, fs, signal: new AbortController().signal,
+        argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal,
         stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write() {} } })
         : mode === "sync" ? runConvertCliSync(args.args, files)
-        : await runConvertCli(args.args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+        : await runConvertCli(args.args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
     expect(result.exitCode, JSON.stringify(result)).toBe(0);
     const output = decodeImage(mode === "retained" || mode === "command" ? await fs.readFile("/out.png") : files.get("out.png")!);
     expect([output.width, output.height]).toEqual([2, 1]);
@@ -51,7 +51,7 @@ it.each([
     const args = [...(highDepthFirst ? ["deep.png", "clear.png"] : ["clear.png", "deep.png"]),
         "-repage", `${width}x1${left < 0 ? left : "+0"}+0`, "-background", "none", "-flatten", "PNG64:out.png"];
     const result = mode === "sync" ? runConvertCliSync(args, files)
-        : await runConvertCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+        : await runConvertCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
     expect(result.exitCode, JSON.stringify(result)).toBe(0);
     const output = decodeImage(mode === "retained" ? await fs.readFile("/out.png") : files.get("out.png")!);
     const expected = new Uint16Array(samples.length);
@@ -66,7 +66,7 @@ it(`${mode} flatten preserves partial alpha on a transparent background`, async 
     await fs.writeFile("/semi.png", bytes);
     const args = ["semi.png", "-background", "none", "-flatten", "PNG64:out.png"];
     const result = mode === "sync" ? runConvertCliSync(args, files)
-        : await runConvertCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+        : await runConvertCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
     expect(result.exitCode, JSON.stringify(result)).toBe(0);
     const output = decodeImage(mode === "retained" ? await fs.readFile("/out.png") : files.get("out.png")!);
     expect(output.data16).toEqual(decodeImage(bytes).data16);

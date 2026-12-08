@@ -20,7 +20,7 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
     if (mode === "sync") return runMagickCliSync(args, files);
     const filesystem = new MemoryFileSystem();
     await filesystem.writeFile("/input.png", input);
-    return runMagickCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+    return runMagickCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
   }
 
   it.each([0, 1])(`exposes source gamma and resolution properties (${mode}, unit=%s)`, async unit => {
@@ -74,7 +74,7 @@ for (const unit of [0, 1]) {
     const gamma = "gamma=0.45455 (See Gamma, above)";
     const physical = `x_res=2834, y_res=5668, units=${unit}`;
     const generic = unit === 1 ? "28.34 56.68 PixelsPerCentimeter 0.45455" : "2834 5668 Undefined 0.45455";
-    for (const files of [new Map([["/input.png", input]]), { filesystem: fs, cwd: "/" }]) {
+    for (const files of [new Map([["/input.png", input]]), { filesystem: fs.fuse!, cwd: "/" }]) {
       for (const ping of [[], ["-ping"]]) {
         expect(await runIdentifyCli([...ping, "-format", "%x %y %U %[gamma]|%[png:gAMA]|%[png:pHYs]\n", "/input.png"], files))
           .toEqual({ exitCode: 0, stdout: `${generic}|${gamma}|${physical}\n`, stderr: "" });

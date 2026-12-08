@@ -45,10 +45,10 @@ async function convert(source: Uint8Array, format: string, route: string) {
   const files = new Map([["/input.xlsx", source]]), fs = new MemoryFileSystem();
   await fs.writeFile("/input.xlsx", source); await fs.mkdir("/out");
   let stderr = "";
-  const io = { filesystem: fs, stdout: { async write() {} }, stderr: { async write(bytes: Uint8Array) { stderr += decode(bytes); } } };
+  const io = { filesystem:fs.fuse!, stdout: { async write() {} }, stderr: { async write(bytes: Uint8Array) { stderr += decode(bytes); } } };
   const result = route === "sync" ? runSofficeCliSync(args, files) : route === "bytes" ? await runSofficeCli(args, files)
     : route === "file" ? await runSofficeFileCli(args, io)
-    : await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args),
+    : await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs:fs.fuse!, ...createCommandArguments(args),
       signal: new AbortController().signal, stdin: toByteSource(""), stdout: io.stdout, stderr: io.stderr });
   assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : stderr);
   assert.deepEqual(files.get("/input.xlsx"), source); assert.deepEqual(await fs.readFile("/input.xlsx"), source);
@@ -110,7 +110,7 @@ for (const route of ["bytes", "file"]) it(`refreshes pivots with the CSV all-she
   const args = ["--convert-to", "csv:Text - txt - csv (StarCalc):44,34,76,1,,0,false,true,false,false,false,-1", "/input.xlsx"];
   let stderr = "";
   const result = route === "bytes" ? await runSofficeCli(args, files) : await runSofficeFileCli(args, {
-    filesystem: fs, stdout: { async write() {} }, stderr: { async write(bytes) { stderr += decode(bytes); } }
+    filesystem:fs.fuse!, stdout: { async write() {} }, stderr: { async write(bytes) { stderr += decode(bytes); } }
   });
   assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : stderr);
   const read = async (name: string) => decode(route === "bytes" ? files.get(name)! : await fs.readFile(name)).trimEnd().split("\n").map(row => row.split(","));

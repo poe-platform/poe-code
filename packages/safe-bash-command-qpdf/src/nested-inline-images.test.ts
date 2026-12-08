@@ -55,7 +55,7 @@ for (const layout of ["nested", "direct", "shared", "cycle", "collision", "uncom
             const value = Reflect.get(owner, key); return typeof value === "function" ? value.bind(owner) : value;
           } });
           const carrier = createCommandArguments(args), errors: Uint8Array[] = [];
-          const result = await createQpdfCommand().execute({ command: "qpdf", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs: guarded,
+          const result = await createQpdfCommand().execute({ command: "qpdf", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs: guarded.fuse!,
             signal: new AbortController().signal, stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write(chunk) { errors.push(chunk); } } });
           assert.equal(result.exitCode, 0, Buffer.concat(errors).toString());
           bytes = await fs.readFile("/out.pdf");

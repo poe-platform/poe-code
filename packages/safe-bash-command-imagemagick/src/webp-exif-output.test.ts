@@ -26,7 +26,7 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
           const args = ["/input", ...(animated ? ["/input"] : []), ...options,
             "-define", `webp:lossless=${lossless}`, "-write", "/copy.webp", "/output.webp"];
           const result = mode === "sync" ? runConvertCliSync(args, files)
-            : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+            : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
           expect(result).toMatchObject({ exitCode: 0, stderr: "" });
           for (const path of ["/copy.webp", "/output.webp"]) {
             const output = mode === "retained" ? await filesystem.readFile(path) : files.get(path)!;

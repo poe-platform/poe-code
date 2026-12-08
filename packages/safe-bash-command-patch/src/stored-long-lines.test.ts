@@ -100,7 +100,7 @@ for (const mode of ["change", "omitted", "mismatch"]) test(`long Unicode context
 
 test("buffered context parser reconstructs an omitted old side", async () => {
   const fs = await filesystem();
-  const context: CommandContext = { fs, cwd: "/work", env: {}, command: "patch", args: [], signal: new AbortController().signal,
+  const context: CommandContext = { fs: fs.fuse!, cwd: "/work", env: {}, command: "patch", args: [], signal: new AbortController().signal,
     stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write() {} } };
   const parsed = await parsePatch("*** target\n--- target\n***************\n*** 1 ****\n--- 1,2 ----\n  keep\n+ new\n",
     new Budget(context, {}), undefined, undefined);
@@ -109,7 +109,7 @@ test("buffered context parser reconstructs an omitted old side", async () => {
 
 for (const failure of ["source", "cancel"]) test(`context span comparison closes both producers after ${failure}`, async () => {
   const fs = await filesystem(), controller = new AbortController(), reason = new Error("comparison stopped");
-  const context: CommandContext = { fs, cwd: "/work", env: {}, command: "patch", args: [], signal: controller.signal,
+  const context: CommandContext = { fs: fs.fuse!, cwd: "/work", env: {}, command: "patch", args: [], signal: controller.signal,
     stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write() {} } };
   let closed = 0, yielded = 0;
   const source = (right: boolean) => ({ size: 8192 * 64, terminated: false, bytes: { async *[Symbol.asyncIterator]() {

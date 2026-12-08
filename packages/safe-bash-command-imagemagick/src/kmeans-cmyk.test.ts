@@ -21,12 +21,12 @@ for (const mode of ["command", "buffered", "retained", "sync"] as const) {
         const args = createCommandArguments(argv);
         let stderr = "";
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs,
+            command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { async write() {} },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
         }) : mode === "sync" ? runMagickCliSync(argv, files)
-            : await runMagickCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+            : await runMagickCli(argv, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
         expect(result.exitCode).toBe(0);
         expect("stderr" in result ? result.stderr : stderr).toBe("");
         const output = mode === "command" || mode === "retained" ? await fs.readFile("/out") : files.get("out")!;
@@ -45,7 +45,7 @@ for (const retained of [false, true]) {
         const files = new Map([["input", input]]), fs = new MemoryFileSystem();
         await fs.writeFile("/input", input);
         const result = await runMagickCli(["-size", `${width}x1`, "-depth", "16", "-endian", "MSB",
-            "cmyka:input", "-kmeans", "1", "cmyka:out"], retained ? { filesystem: fs, cwd: "/" } : files);
+            "cmyka:input", "-kmeans", "1", "cmyka:out"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files);
         expect(result.exitCode, result.stderr).toBe(0);
         expect(retained ? await fs.readFile("/out") : files.get("out")).toEqual(expected);
     });
@@ -54,7 +54,7 @@ for (const retained of [false, true]) {
 for (const retained of [false, true]) {
     it(`replaces CMYK inks through mogrify (retained=${retained})`, async () => {
         const files = new Map<string, Uint8Array>(), fs = new MemoryFileSystem();
-        const source = retained ? { filesystem: fs, cwd: "/" } : files;
+        const source = retained ? { filesystem: fs.fuse!, cwd: "/" } : files;
         const prepared = await runMagickCli(["xc:red", "xc:lime", "xc:blue", "+append", "input.png"], source);
         expect(prepared.exitCode, prepared.stderr).toBe(0);
         const result = await runMogrifyCli(["-colorspace", "CMYK", "-kmeans", "1", "-format", "cmyk", "-depth", "8", "input.png"], source);

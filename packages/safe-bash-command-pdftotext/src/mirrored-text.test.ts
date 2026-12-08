@@ -26,7 +26,7 @@ for (const matrix of ["-1 0 0 1", "1 0 0 1", "-1 0 0 -1"]) {
       const fs = createMemoryFileSystem(); await fs.writeFile("/input.pdf", input);
       const carrier = createCommandArguments(args), chunks: Uint8Array[] = [];
       const command = await createPdftotextCommand().execute({
-        command: "pdftotext", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs,
+        command: "pdftotext", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs.fuse!,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { async write(bytes) { chunks.push(bytes.slice()); } },
         stderr: { async write(bytes) { assert.fail(new TextDecoder().decode(bytes)); } }

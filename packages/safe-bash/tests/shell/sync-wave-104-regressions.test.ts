@@ -22,7 +22,7 @@ const cases = [
 
 for (const [name, input, command, stdout, exitCode] of cases) {
   test(`wave 104: ${name}`, async () => {
-    const shell = new Shell({ fs: new MemoryFileSystem(), commands: new CommandRegistry([...createStandardCommands(), ...createTextProgramCommands()]) });
+    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands: new CommandRegistry([...createStandardCommands(), ...createTextProgramCommands()]) });
     try {
       const direct = await shell.exec(command, { stdin: input });
       assert.equal(direct.stdout, stdout);

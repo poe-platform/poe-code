@@ -1,4 +1,5 @@
-import { readBytes, compareIdentity, compareFileVersion, type FileReadHandle, type FileSystem, type FileStat, type FileStagingCleanup } from "@poe-code/safe-fs/contracts";
+import { readBytes, type FuseFileSystem, type FuseStat, type FuseInode, type FuseFileHandle } from "@poe-code/safe-fs/contracts";
+import { openFuseFile, scopeFuseFileSystem, resolveFusePath } from "@poe-code/safe-fs/runtime-core";
 import { PdfError } from "./errors.js";
 
 export interface PdfFileSourceOptions {
@@ -10,7 +11,7 @@ export interface PdfFileSourceOptions {
   readonly maxInputBytes?: number;
   readonly signal?: AbortSignal;
   /** Optional sealed content receipt; checked at acquisition and around reads. */
-  readonly expected?: FileStat;
+  readonly expected?: FuseStat;
 }
 
 function nonnegativeInteger(value: number, name: string): void {
@@ -32,17 +33,10 @@ function sourceLimits(options: PdfFileSourceOptions) {
   return { chunkBytes, cacheBytes, maxInputBytes };
 }
 
-function verifyReceipt(actual: FileStat, expected: FileStat): void {
-  if (compareIdentity(actual, expected) !== "same" || !compareFileVersion(actual, expected)) {
+function verifyReceipt(actual: FuseStat, expected: FuseStat): void {
+  if (actual.revision !== expected.revision || actual.size !== expected.size || actual.type !== expected.type) {
     throw new PdfError("E_CAPABILITY", "Retained PDF source changed after sealing");
   }
-}
-
-async function disposeStaging(cleanup: FileStagingCleanup, failed: boolean): Promise<void> {
-  let failure: { error: unknown } | undefined;
-  try { await cleanup.remove(); } catch (error) { failure = { error }; }
-  try { await cleanup.close(); } catch (error) { failure ??= { error }; }
-  if (!failed && failure) throw failure.error;
 }
 
 /**
@@ -56,94 +50,65 @@ export class PdfFileSource {
   private readonly cache = new Map<number, Uint8Array>();
   private pending: Promise<unknown> = Promise.resolve();
   private closing: Promise<void> | undefined;
-  private stagingCleanup: FileStagingCleanup | undefined;
 
   private constructor(
-    private readonly handle: FileReadHandle,
+    private readonly fs: FuseFileSystem,
+    private readonly ino: FuseInode,
+    private readonly fh: FuseFileHandle,
     readonly size: number,
     readonly chunkBytes: number,
     private readonly cachePages: number,
     private readonly signal: AbortSignal | undefined,
-    private readonly expected: FileStat | undefined,
+    private readonly expected: FuseStat | undefined,
   ) {}
 
-  static async open(fs: FileSystem, path: string, options: PdfFileSourceOptions = {}): Promise<PdfFileSource> {
+  static async open(fs: FuseFileSystem, path: string, options: PdfFileSourceOptions = {}): Promise<PdfFileSource> {
     const { chunkBytes, cacheBytes, maxInputBytes } = sourceLimits(options);
-    const { signal } = options;
-    const expected = options.expected === undefined ? undefined : { ...options.expected };
+    const { expected } = options;
+    const signal = options.signal ?? new AbortController().signal;
     const io = signal === undefined ? {} : { signal };
-    signal?.throwIfAborted();
-    const capabilities = await fs.capabilitiesFor?.(path, io) ?? fs.capabilities;
-    signal?.throwIfAborted();
-    if (capabilities.retainedRead !== true || !fs.openReadFile) {
-      throw new PdfError("E_CAPABILITY", "PDF range access requires retained safe-fs reads");
-    }
-    const handle = await fs.openReadFile(path, io);
+    const owned = scopeFuseFileSystem(fs, () => {}, signal);
     try {
-      signal?.throwIfAborted();
-      const stat = await handle.stat(io);
+      const handle = await openFuseFile(owned, path, { flag: "r", ...io });
+      const stat = await owned.getattr(handle.ino, handle.fh, io);
       signal?.throwIfAborted();
       if (stat.type !== "file") throw new PdfError("E_CAPABILITY", "PDF source must be a regular file");
       if (expected) verifyReceipt(stat, expected);
-      nonnegativeInteger(stat.size, "file size");
-      if (stat.size > maxInputBytes) throw new PdfError("E_LIMIT", "PDF input byte limit exceeded");
-      return new PdfFileSource(handle, stat.size, chunkBytes, Math.floor(cacheBytes / chunkBytes), signal, expected);
-    } catch (error) {
-      // Acquisition owns the handle even when admission or cancellation fails.
-      try { await handle.close(); } catch { /* Preserve the primary failure. */ }
-      throw error;
-    }
+      if (stat.size < 0n || stat.size > BigInt(Number.MAX_SAFE_INTEGER)) throw new PdfError("E_LIMIT", "PDF source exceeds the index range");
+      if (maxInputBytes !== Infinity && stat.size > BigInt(maxInputBytes)) throw new PdfError("E_LIMIT", "PDF input byte limit exceeded");
+      return new PdfFileSource(owned, handle.ino, handle.fh, Number(stat.size), chunkBytes, Math.floor(cacheBytes / chunkBytes), signal, expected);
+    } catch (error) { await owned.destroy().catch(() => {}); throw error; }
   }
 
-  /** Spool only into caller-authorized retained staging; close owns its removal. */
-  static async fromStream(fs: FileSystem, directory: string, input: AsyncIterable<Uint8Array> | Iterable<Uint8Array>, options: Omit<PdfFileSourceOptions, "expected"> = {}): Promise<PdfFileSource> {
-    const { chunkBytes, maxInputBytes } = sourceLimits(options);
-    const { signal } = options;
+  /** Spool into an anonymous retained inode; close retires all storage authority. */
+  static async fromStream(fs: FuseFileSystem, directory: string, input: AsyncIterable<Uint8Array> | Iterable<Uint8Array>, options: Omit<PdfFileSourceOptions, "expected"> = {}): Promise<PdfFileSource> {
+    const { chunkBytes, cacheBytes, maxInputBytes } = sourceLimits(options);
+    const signal = options.signal ?? new AbortController().signal;
     const io = signal === undefined ? {} : { signal };
-    signal?.throwIfAborted();
-    const root = directory.endsWith("/") ? directory : `${directory}/`;
-    const stagingDirectory = `${root}.pdf-${crypto.randomUUID()}`;
-    const capabilities = await fs.capabilitiesFor?.(stagingDirectory, { ...io, create: true }) ?? fs.capabilities;
-    signal?.throwIfAborted();
-    if (!capabilities.retainedStagingCleanup || !capabilities.retainedStagingWrite || !capabilities.retainedRead || !fs.createStagedFile || !fs.openReadFile) {
-      throw new PdfError("E_CAPABILITY", "PDF staging requires caller filesystem retained staging and reads");
-    }
-    const parent = await fs.stat(directory, io);
-    signal?.throwIfAborted();
-    if (parent.type !== "directory") throw new PdfError("E_CAPABILITY", "PDF staging parent must be a directory");
-    const staging = await fs.createStagedFile(stagingDirectory, "bytes", { type: "file", data: new Uint8Array(0) },
-      { ...io, parent, mode: 0o600, retainCleanup: true });
+    const owned = scopeFuseFileSystem(fs, () => {}, signal);
     try {
-      signal?.throwIfAborted();
-      if (!staging.writer || !staging.cleanup) throw new PdfError("E_CAPABILITY", "PDF backend omitted retained staging handles");
+      if (!owned.createAnonymous || !owned.write) throw new PdfError("E_CAPABILITY", "PDF staging requires anonymous retained storage");
+      const parent = await resolveFusePath(owned, directory, io);
+      if (parent.attr.type !== "directory") throw new PdfError("E_CAPABILITY", "PDF staging parent must be a directory");
+      const file = await owned.createAnonymous(parent.ino, 0o600, io);
       let written = 0;
       const stream: AsyncIterable<Uint8Array> = Symbol.asyncIterator in input
         ? input : { async *[Symbol.asyncIterator]() { yield* input; } };
       for await (const bytes of readBytes(stream, signal)) {
-        signal?.throwIfAborted();
-        if (bytes.length > Math.min(maxInputBytes, Number.MAX_SAFE_INTEGER) - written) {
-          throw new PdfError("E_LIMIT", "PDF input byte limit exceeded");
-        }
-        for (let position = 0; position < bytes.length; position += chunkBytes) {
-          signal?.throwIfAborted();
-          // Detach bounded writes from reusable or oversized source backing buffers.
+        if (bytes.length > Math.min(maxInputBytes, Number.MAX_SAFE_INTEGER) - written) throw new PdfError("E_LIMIT", "PDF input byte limit exceeded");
+        for (let position = 0; position < bytes.length;) {
           const chunk = new Uint8Array(bytes.subarray(position, Math.min(bytes.length, position + chunkBytes)));
-          await staging.writer.write(chunk, io);
+          const count = await owned.write(file.ino, file.fh, BigInt(written + position), chunk, io);
           signal?.throwIfAborted();
+          if (!Number.isSafeInteger(count) || count <= 0 || count > chunk.length) throw new PdfError("E_CAPABILITY", "PDF staging write made no progress");
+          position += count;
         }
         written += bytes.length;
       }
-      signal?.throwIfAborted();
-      const expected = await staging.writer.finish(io);
-      signal?.throwIfAborted();
-      if (expected.type !== "file" || expected.size !== written) throw new PdfError("E_CAPABILITY", "PDF staging size mismatch");
-      const source = await PdfFileSource.open(fs, staging.file.path, { ...options, expected });
-      source.stagingCleanup = staging.cleanup;
-      return source;
-    } catch (error) {
-      if (staging.cleanup) await disposeStaging(staging.cleanup, true);
-      throw error;
-    }
+      const expected = await owned.getattr(file.ino, file.fh, io);
+      if (expected.type !== "file" || expected.size !== BigInt(written)) throw new PdfError("E_CAPABILITY", "PDF staging size mismatch");
+      return new PdfFileSource(owned, file.ino, file.fh, written, chunkBytes, Math.floor(cacheBytes / chunkBytes), signal, expected);
+    } catch (error) { await owned.destroy().catch(() => {}); throw error; }
   }
 
   /** Read at most chunkBytes. Short reads occur only at the admitted file end. */
@@ -160,7 +125,7 @@ export class PdfFileSource {
       const activeSignal = this.signal && signal && this.signal !== signal ? AbortSignal.any([this.signal, signal]) : signal ?? this.signal;
       const io = activeSignal === undefined ? {} : { signal: activeSignal };
       if (this.expected) {
-        verifyReceipt(await this.handle.stat(io), this.expected);
+        verifyReceipt(await this.fs.getattr(this.ino, this.fh, io), this.expected);
         activeSignal?.throwIfAborted();
       }
       const length = Math.min(maxBytes, Math.max(0, this.size - position));
@@ -181,7 +146,7 @@ export class PdfFileSource {
           let filled = 0;
           while (filled < page.length) {
             activeSignal?.throwIfAborted();
-            const bytes = await this.handle.read(pageStart + filled, page.length - filled, io);
+            const bytes = await this.fs.read(this.ino, this.fh, BigInt(pageStart + filled), page.length - filled, io);
             activeSignal?.throwIfAborted();
             if (bytes.length === 0) throw new PdfError("E_PARSE", "Unexpected end of retained PDF source");
             if (bytes.length > page.length - filled) {
@@ -190,7 +155,7 @@ export class PdfFileSource {
             page.set(bytes, filled);
             filled += bytes.length;
             if (this.expected) {
-              verifyReceipt(await this.handle.stat(io), this.expected);
+              verifyReceipt(await this.fs.getattr(this.ino, this.fh, io), this.expected);
               activeSignal?.throwIfAborted();
             }
           }
@@ -238,13 +203,7 @@ export class PdfFileSource {
   close(): Promise<void> {
     this.closing ??= this.pending.then(async () => {
       this.cache.clear();
-      let failure: { error: unknown } | undefined;
-      try { await this.handle.close(); } catch (error) { failure = { error }; }
-      if (this.stagingCleanup) {
-        try { await disposeStaging(this.stagingCleanup, failure !== undefined); }
-        catch (error) { failure ??= { error }; }
-      }
-      if (failure) throw failure.error;
+      await this.fs.destroy();
     });
     return this.closing;
   }

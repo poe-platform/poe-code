@@ -22,7 +22,7 @@ const cases: readonly (readonly [string, string, string])[] = [
 
 for (const [name, source, stdout] of cases) {
   test(name, async () => {
-    const shell = new Shell({ fs: new MemoryFileSystem(), commands: new CommandRegistry(createStandardCommands()) });
+    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands: new CommandRegistry(createStandardCommands()) });
     try {
       const result = await shell.exec(source);
       assert.equal(result.stdout, stdout);

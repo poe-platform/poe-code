@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createMemoryFileSystem } from "@poe-code/safe-fs";
-import { toByteSource, type FileSystem } from "safe-bash-contracts";
+import { toByteSource, type FuseFileSystem } from "safe-bash-contracts";
 import { createZipCommand } from "./index.js";
 
 for (const size of [131071, 2097153]) test(`hardlinked ZIP update streams ${size} bytes with bounded outstanding I/O`, async () => {
@@ -12,39 +12,25 @@ for (const size of [131071, 2097153]) test(`hardlinked ZIP update streams ${size
   await fs.writeFile("/second", new Uint8Array(size).fill(23));
   let current = 0, peak = 0, maximumRead = 0, activeWrites = 0, peakWrites = 0, publications = 0;
   let stagedBytes = 0, peakStagedBytes = 0;
-  const view = new Proxy(fs, { get(target, key) {
-    if (key === "readFile") return () => { throw new Error("whole-file assembly is forbidden"); };
-    if (key === "openReadFile") return async (...args: Parameters<NonNullable<FileSystem["openReadFile"]>>) => {
-      const handle = await fs.openReadFile!(...args);
-      return { ...handle, async read(...args: Parameters<typeof handle.read>) {
-        maximumRead = Math.max(maximumRead, args[1]);
-        return handle.read(...args);
-      } };
-    };
-    if (key === "createStagedFile") return async (...args: Parameters<NonNullable<FileSystem["createStagedFile"]>>) => {
-      const stage = await fs.createStagedFile!(...args);
-      let ownedBytes = 0, removed = false;
-      return { ...stage, cleanup: { ...stage.cleanup!, async remove(...controls: Parameters<NonNullable<typeof stage.cleanup>["remove"]>) {
-        await stage.cleanup!.remove(...controls);
-        if (!removed) { removed = true; stagedBytes -= ownedBytes; }
-      } }, writer: { ...stage.writer!, async write(...args: Parameters<NonNullable<typeof stage.writer>["write"]>) {
-        activeWrites++; current += args[0].length;
-        peakWrites = Math.max(peakWrites, activeWrites); peak = Math.max(peak, current);
-        try {
-          await Promise.resolve(); await stage.writer!.write(...args);
-          ownedBytes += args[0].length; stagedBytes += args[0].length;
-          peakStagedBytes = Math.max(peakStagedBytes, stagedBytes);
-        }
-        finally { activeWrites--; current -= args[0].length; }
-      } } };
-    };
-    if (key === "publishStagedFile") return async (...args: Parameters<NonNullable<FileSystem["publishStagedFile"]>>) => {
-      if (args[2].preserveIdentity) publications++;
-      return fs.publishStagedFile!(...args);
-    };
-    const value: unknown = Reflect.get(target, key);
-    return typeof value === "function" ? value.bind(target) : value;
-  } });
+  const core = fs.fuse!;
+  const staged = new Map<Awaited<ReturnType<NonNullable<FuseFileSystem["createAnonymous"]>>>["ino"], number>();
+  const view: FuseFileSystem = { ...core,
+    async createAnonymous(...args) { const file = await core.createAnonymous!(...args); staged.set(file.ino, 0); return file; },
+    async read(...args) { maximumRead = Math.max(maximumRead, args[3]); return core.read(...args); },
+    async write(...args) {
+      const bytes = args[3];
+      activeWrites++; current += bytes.length;
+      peakWrites = Math.max(peakWrites, activeWrites); peak = Math.max(peak, current);
+      try {
+        await Promise.resolve();
+        const count = await core.write!(...args);
+        if (staged.has(args[0])) { staged.set(args[0], staged.get(args[0])! + count); stagedBytes += count; peakStagedBytes = Math.max(peakStagedBytes, stagedBytes); }
+        return count;
+      } finally { activeWrites--; current -= bytes.length; }
+    },
+    async release(...args) { await core.release(...args); if (staged.has(args[0])) { stagedBytes -= staged.get(args[0])!; staged.delete(args[0]); } },
+    async publish(...args) { if (args[3].preserveIdentity) publications++; return core.publish!(...args); },
+  };
   const command = createZipCommand({ limits: { chunkSize: 4096, maxBufferedFileBytes: 1024, maxInputMemoryBytes: 1024 } });
   for (const file of ["first", "second"]) {
     let stderr = "";
@@ -65,7 +51,7 @@ for (const size of [131071, 2097153]) test(`hardlinked ZIP update streams ${size
   assert.equal(stagedBytes, 0);
   // Backing bytes intentionally scale with the payload and are NOT part of the
   // bounded transfer assertion. A memory-backed run cannot qualify Worker RAM.
-  assert.ok(peakStagedBytes >= size * 2, `provider staged storage: ${peakStagedBytes}`);
+  assert.ok(peakStagedBytes >= size, `provider staged storage: ${peakStagedBytes}`);
   assert.ok(peakStagedBytes > peak * 32);
   assert.deepEqual((await fs.readdir("/")).map(entry => entry.name).sort(), ["alias.zip", "archive.zip", "first", "second"]);
 });

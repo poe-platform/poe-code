@@ -19,12 +19,13 @@ for (const [entrypoint, create] of [
     const command = await create();
     assert.ok(command);
     const fs = createMemoryFileSystem();
+  const core = fs.fuse!;
     await fs.mkdir("/work");
     await fs.writeFile("/work/input.xml", new TextEncoder().encode("<root><item>hello</item></root>"));
     let stdout = "", stderr = "";
     const context: CommandContext = {
       command: "xmllint", ...createCommandArguments(["--xpath", "string(/root/item)", "input.xml"]),
-      cwd: "/work", env: {}, fs, signal: new AbortController().signal,
+      cwd: "/work", env: {}, fs: core, signal: new AbortController().signal,
       stdin: toByteSource(""),
       stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
       stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
@@ -44,14 +45,14 @@ for (const [entrypoint, create] of [
 test("portable runtime cancels a pending VFS read", { timeout: 200 }, async () => {
   const controller = new AbortController();
   const failure = new Error("cancelled read");
+  const fs = createMemoryFileSystem();
+  const core = fs.fuse!;
+  await fs.writeFile("/input.xml", new TextEncoder().encode("<r/>"));
   const context: CommandContext = {
     command: "xmllint", ...createCommandArguments(["--noout", "/input.xml"]), cwd: "/", env: {},
     signal: controller.signal, stdin: toByteSource(""),
     stdout: { async write() {} }, stderr: { async write() {} },
-    fs: { capabilities: { retainedRead: true }, async openReadFile() { return {
-      async read() { controller.abort(failure); return new Promise<Uint8Array>(() => {}); },
-      async close() {}
-    }; } } as unknown as CommandContext["fs"]
+    fs: { ...core, async read() { await Promise.resolve(); controller.abort(failure); throw failure; } }
   };
   await assert.rejects(Promise.resolve(createXmllintCommand().execute(context)), failure);
 });

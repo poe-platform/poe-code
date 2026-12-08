@@ -2174,7 +2174,7 @@ test("standalone plugins run async handlers in Rust pipelines and sessions", {sk
 
 test("middleware wraps live shell commands, functions and plugin handlers",{skip:!WebAssembly.Suspending},async()=>{
   const {Shell,MemoryFileSystem,agentCommands}=await import("@poe-platform/safe-bash");
-  const fs=new MemoryFileSystem(), js=new Shell({fs,cwd:"/"}).use(agentCommands()), rust=new RustWasmBash({cwd:"/"});
+  const fs=new MemoryFileSystem(), js=new Shell({fs: fs.fuse,cwd:"/"}).use(agentCommands()), rust=new RustWasmBash({cwd:"/"});
   const run=async(sh,fs)=>{
     await fs.mkdir("/dir");
     const trace=[];
@@ -2202,7 +2202,7 @@ test("middleware wraps live shell commands, functions and plugin handlers",{skip
 
 test("middleware writes to the active redirect before and after the native command",{skip:!WebAssembly.Suspending},async()=>{
   const {Shell,MemoryFileSystem,agentCommands}=await import("@poe-platform/safe-bash");
-  const ref=new MemoryFileSystem(),js=new Shell({fs:ref,cwd:"/"}).use(agentCommands()),rust=new RustWasmBash({cwd:"/"});
+  const ref=new MemoryFileSystem(),js=new Shell({fs:ref.fuse,cwd:"/"}).use(agentCommands()),rust=new RustWasmBash({cwd:"/"});
   const run=async(sh,fs)=>{
     const trace=[], views=[];
     sh.use(async(ctx,next)=>{
@@ -2228,7 +2228,7 @@ test("middleware writes to the active redirect before and after the native comma
 
 test("middleware pulls stdin only when read and next sees the remaining chunks",{skip:!WebAssembly.Suspending},async()=>{
   const {Shell,MemoryFileSystem,agentCommands}=await import("@poe-platform/safe-bash");
-  const js=new Shell({fs:new MemoryFileSystem(),cwd:"/"}).use(agentCommands()),rust=new RustWasmBash({cwd:"/"});
+  const js=new Shell({fs:(new MemoryFileSystem()).fuse,cwd:"/"}).use(agentCommands()),rust=new RustWasmBash({cwd:"/"});
   const run=async sh=>{
     const reads=[];let pulls=0;
     sh.use(async(ctx,next)=>{
@@ -2269,7 +2269,7 @@ test("middleware and the selected plugin handler share streams, cleanup and thro
     const b=await sh.exec("/bin/probe fail",{stdin:input()});
     return [a.exitCode,b.exitCode,b.stderr,trace];
   };
-  const js=new Shell({fs:new MemoryFileSystem(),cwd:"/"}),rust=new RustWasmBash({cwd:"/"});
+  const js=new Shell({fs:(new MemoryFileSystem()).fuse,cwd:"/"}),rust=new RustWasmBash({cwd:"/"});
   try{const expected=await run(js);assert.equal(expected[1],42);assert.deepEqual(await run(rust),expected);}
   finally{await js.dispose();await rust.dispose();}
 });
@@ -2296,7 +2296,7 @@ change(){ cd next; export MARK=committed; }
 inspect; tool; pwd; echo "$MARK:$DROP:$LOCAL"; change; pwd; echo "$MARK:$DROP:$LOCAL"`);
     return [r.exitCode,r.stdout,r.stderr];
   };
-  const js=new Shell({cwd:"/",fs:new MemoryFileSystem()}).use(agentCommands()),rust=new RustWasmBash({cwd:"/"});
+  const js=new Shell({cwd:"/",fs:(new MemoryFileSystem()).fuse}).use(agentCommands()),rust=new RustWasmBash({cwd:"/"});
   try{
     const expected=await run(js);
     assert.deepEqual(expected,[0,"/work\ntemporary:absent:visible\n/work\ntemporary\n/\nold:original:private\n/work/next\ncommitted:original:private\n",""]);
@@ -2323,7 +2323,7 @@ test("middleware restores arrays, preserves replacements and honors directory st
     ]){const r=await sh.exec(script);results.push([r.exitCode,r.stdout,r.stderr]);}
     return [results,trace];
   };
-  const js=new Shell({cwd:"/",fs:new MemoryFileSystem()}).use(agentCommands()),rust=new RustWasmBash({cwd:"/"});
+  const js=new Shell({cwd:"/",fs:(new MemoryFileSystem()).fuse}).use(agentCommands()),rust=new RustWasmBash({cwd:"/"});
   try{assert.deepEqual(await run(rust),await run(js));}finally{await js.dispose();await rust.dispose();}
 });
 
@@ -2350,7 +2350,7 @@ test("ctx.invoke inherits the current context before, inside and after the middl
     const r=await sh.exec('mkdir -p /work/next; export MARK=original DROP=old; inspect(){ pwd; echo "$MARK:${DROP-absent}:${EXTRA-absent}"; }; parent; inspect');
     return [r.exitCode,r.stdout,r.stderr];
   };
-  const js=new Shell({cwd:"/",fs:new MemoryFileSystem()}).use(agentCommands()),rust=new RustWasmBash({cwd:"/"});
+  const js=new Shell({cwd:"/",fs:(new MemoryFileSystem()).fuse}).use(agentCommands()),rust=new RustWasmBash({cwd:"/"});
   try{
     const expected=await run(js);
     assert.deepEqual(expected,[0,"/work\nmiddleware:absent:absent\n/work\nmiddleware:absent:absent\n/work/next\nhandler:absent:explicit\n/work\nhandler:absent:absent\n/\noriginal:old:absent\n",""]);
@@ -2375,7 +2375,7 @@ test("host commands inherit exported functions and can remove them from external
     const r=await sh.exec('f(){ echo inherited; }; export -f f; driver');
     return [definition,r.exitCode,r.stdout,r.stderr,directStatus,importedStatus];
   };
-  const js=new Shell({cwd:"/",fs:new MemoryFileSystem()}).use(agentCommands()),rust=new RustWasmBash({cwd:"/"});
+  const js=new Shell({cwd:"/",fs:(new MemoryFileSystem()).fuse}).use(agentCommands()),rust=new RustWasmBash({cwd:"/"});
   try{
     const expected=await run(js);
     assert.equal(expected[1],127);
@@ -2389,7 +2389,7 @@ test("host commands inherit exported functions and can remove them from external
 test("middleware replacements reach builtins, functions and registered commands with literal byte arguments",{skip:!WebAssembly.Suspending},async()=>{
   const {Shell,MemoryFileSystem,agentCommands}=await import("@poe-platform/safe-bash");
   const {createCommandArguments}=await import("safe-bash-contracts");
-  for(const sh of [new Shell({fs:new MemoryFileSystem(),cwd:"/"}).use(agentCommands()),new RustWasmBash({cwd:"/"})]){
+  for(const sh of [new Shell({fs:(new MemoryFileSystem()).fuse,cwd:"/"}).use(agentCommands()),new RustWasmBash({cwd:"/"})]){
     sh.use({name:"rewrite-target",setup(host){host.commands.register({name:"raw",async execute(ctx){
       await ctx.stdout.write(ctx.argumentValues.bytes(0));return {exitCode:0};
     }});}});
@@ -2425,7 +2425,7 @@ test("middleware can observe or catch exit, return, break and continue",{skip:!W
     return [results,trace];
   };
   for(const swallow of [false,true]){
-    const js=new Shell({fs:new MemoryFileSystem(),cwd:"/"}).use(agentCommands()), rust=new RustWasmBash({cwd:"/"});
+    const js=new Shell({fs:(new MemoryFileSystem()).fuse,cwd:"/"}).use(agentCommands()), rust=new RustWasmBash({cwd:"/"});
     try{assert.deepEqual(await run(rust,swallow),await run(js,swallow));}finally{await js.dispose();await rust.dispose();}
   }
 });
@@ -2433,7 +2433,7 @@ test("middleware can observe or catch exit, return, break and continue",{skip:!W
 
 test("plugin-provided capabilities reach nested commands and explicit invocation settings win",{skip:!WebAssembly.Suspending},async()=>{
   const {Shell,MemoryFileSystem}=await import("@poe-platform/safe-bash");
-  for(const sh of [new Shell({fs:new MemoryFileSystem(),cwd:"/"}),new RustWasmBash({cwd:"/"})]){
+  for(const sh of [new Shell({fs:(new MemoryFileSystem()).fuse,cwd:"/"}),new RustWasmBash({cwd:"/"})]){
     let provided;
     const marker={}, seen=[];
     sh.use({name:"defaults",setup(host){
@@ -2491,7 +2491,7 @@ test("suspended plugin commands keep their own inputs, output limits and cancell
 
 test("plugin filesystem streams pin memory bytes on first pull, obey ranges and charge once", {skip: typeof WebAssembly.Suspending !== "function"}, async () => {
   const {Shell,MemoryFileSystem} = await import("@poe-platform/safe-bash");
-  const fs = new MemoryFileSystem(), js = new Shell({fs,cwd:"/"}), rust = new RustWasmBash({cwd:"/"});
+  const fs = new MemoryFileSystem(), js = new Shell({fs: fs.fuse,cwd:"/"}), rust = new RustWasmBash({cwd:"/"});
   for (const [sh, volume] of [[js,fs],[rust,rust.fs]]) {
     let held;
     sh.register({name:"streamprobe", async execute(c) {
@@ -2543,7 +2543,7 @@ test("returning a memory stream releases its pinned bytes even after unlink",asy
 test("plugin file output shares the shell byte limit with child commands and refunds short writes", {skip:typeof WebAssembly.Suspending !== "function"}, async () => {
   const {writeFileOutput,writeFileOutputCounted} = await import("safe-bash-contracts/filesystem-output-budget");
   const {Shell,MemoryFileSystem} = await import("@poe-platform/safe-bash");
-  for (const sh of [new Shell({fs:new MemoryFileSystem(),cwd:"/"}),new RustWasmBash({cwd:"/"})]) {
+  for (const sh of [new Shell({fs:(new MemoryFileSystem()).fuse,cwd:"/"}),new RustWasmBash({cwd:"/"})]) {
     let touched = false;
     sh.register({name:"child",async execute(c) { await c.stdout.write(Uint8Array.of(120)); return {exitCode:0}; }});
     sh.register({name:"publish",async execute(c) {
@@ -2572,7 +2572,7 @@ test("plugin file output shares the shell byte limit with child commands and ref
 
 test("conditional plugin publication checks parent and destination receipts before editing hard links", {skip:typeof WebAssembly.Suspending !== "function"}, async () => {
   const {Shell,MemoryFileSystem} = await import("@poe-platform/safe-bash");
-  const reference = new MemoryFileSystem(), js = new Shell({fs:reference,cwd:"/"}), rust = new RustWasmBash({cwd:"/"});
+  const reference = new MemoryFileSystem(), js = new Shell({fs:reference.fuse,cwd:"/"}), rust = new RustWasmBash({cwd:"/"});
   for (const [sh,volume] of [[js,reference],[rust,rust.fs]]) {
     await volume.mkdir("/dir");
     sh.register({name:"publish",async execute(c) {
@@ -2618,7 +2618,7 @@ test("ranged filesystem streams keep large regular chunks and bound infinite dev
 
 test("ZIP newline conversion preserves binary members and uses the compression method's text probe", async () => {
   const {Shell,MemoryFileSystem,archiveCommands} = await import("@poe-platform/safe-bash");
-  const fs = new MemoryFileSystem(), js = new Shell({fs,cwd:"/"}).use(archiveCommands()), rust = new RustWasmBash({cwd:"/"});
+  const fs = new MemoryFileSystem(), js = new Shell({fs: fs.fuse,cwd:"/"}).use(archiveCommands()), rust = new RustWasmBash({cwd:"/"});
   const prefix = new Uint8Array(32770).fill(65);
   prefix.set([0,13,10],8192);
   try {
@@ -2653,7 +2653,7 @@ test("ZIP updates exclude archive aliases, preserve retained readers, and valida
     ["none","-qm -O copy.zip out.zip copy.zip two"], ["hard","-qm -O copy.zip out.zip two"],
     ["none","-qm -O out.zip out.zip two"], ["none","-qm -s64k out.zip two"],
   ]) {
-    const base = new MemoryFileSystem(), js = new Shell({fs:base,cwd:"/"}).use(archiveCommands()), rust = new RustWasmBash({cwd:"/"});
+    const base = new MemoryFileSystem(), js = new Shell({fs:base.fuse,cwd:"/"}).use(archiveCommands()), rust = new RustWasmBash({cwd:"/"});
     const run = async (sh,fs) => {
       for (const [p,n] of [["one",1],["two",2],["copy.zip",3]]) {
         await fs.writeFile("/"+p,Uint8Array.of(n));
@@ -2683,7 +2683,7 @@ test("ZIP updates exclude archive aliases, preserve retained readers, and valida
 
 test("zip -m keeps protected inputs after publication and removes writable sources and their aliases", async () => {
   const {Shell,MemoryFileSystem,archiveCommands} = await import("@poe-platform/safe-bash");
-  const reference = new MemoryFileSystem(), js = new Shell({fs:reference,cwd:"/"}).use(archiveCommands()), rust = new RustWasmBash({cwd:"/"});
+  const reference = new MemoryFileSystem(), js = new Shell({fs:reference.fuse,cwd:"/"}).use(archiveCommands()), rust = new RustWasmBash({cwd:"/"});
   try {
     const run = async (sh,fs) => {
       await fs.mkdir("/keep"); await fs.writeFile("/keep/file",Uint8Array.of(1)); await fs.chmod("/keep",0o500);
@@ -2704,7 +2704,7 @@ test("zip -m keeps protected inputs after publication and removes writable sourc
 
 test("ZIP progress reports entry updates, encoded sizes and move warnings in order",async () => {
   const {Shell,MemoryFileSystem,archiveCommands} = await import("@poe-platform/safe-bash");
-  const reference = new MemoryFileSystem(), js = new Shell({fs:reference,cwd:"/"}).use(archiveCommands()), rust = new RustWasmBash({cwd:"/"});
+  const reference = new MemoryFileSystem(), js = new Shell({fs:reference.fuse,cwd:"/"}).use(archiveCommands()), rust = new RustWasmBash({cwd:"/"});
   try {
     const run = async (sh,fs) => {
       await fs.mkdir("/keep"); await fs.writeFile("/keep/file",Uint8Array.of(1)); await fs.chmod("/keep",0o500);
@@ -2727,7 +2727,7 @@ test("ZIP progress reports entry updates, encoded sizes and move warnings in ord
 
 test("ZIP rejects reserved move switches before replacing an archive or deleting a source", async () => {
   const {Shell,MemoryFileSystem,archiveCommands} = await import("@poe-platform/safe-bash");
-  const ref = new MemoryFileSystem(), js = new Shell({fs:ref,cwd:"/"}).use(archiveCommands()), rust = new RustWasmBash({cwd:"/"});
+  const ref = new MemoryFileSystem(), js = new Shell({fs:ref.fuse,cwd:"/"}).use(archiveCommands()), rust = new RustWasmBash({cwd:"/"});
   try {
     const run = async (sh,fs) => {
       await fs.writeFile("/original",Uint8Array.of(1));
@@ -2751,7 +2751,7 @@ test("ZIP rejects reserved move switches before replacing an archive or deleting
 
 test("ZIP update, delete and copy keep the compressed records of untouched members",async () => {
   const {Shell,MemoryFileSystem,archiveCommands}=await import("@poe-platform/safe-bash");
-  const ref=new MemoryFileSystem(), js=new Shell({fs:ref,cwd:"/"}).use(archiveCommands()), rust=new RustWasmBash({cwd:"/"});
+  const ref=new MemoryFileSystem(), js=new Shell({fs:ref.fuse,cwd:"/"}).use(archiveCommands()), rust=new RustWasmBash({cwd:"/"});
   function retained(bytes) {
     const b=Buffer.from(bytes), end=b.length-22;
     let p=b.readUInt32LE(end+16);
@@ -2788,7 +2788,7 @@ test("ZIP update, delete and copy keep the compressed records of untouched membe
 
 test("ZIP editing verifies a retained data descriptor before moving the source",async () => {
   const {Shell,MemoryFileSystem,archiveCommands}=await import("@poe-platform/safe-bash");
-  const ref=new MemoryFileSystem(), js=new Shell({fs:ref,cwd:"/"}).use(archiveCommands()), rust=new RustWasmBash({cwd:"/"});
+  const ref=new MemoryFileSystem(), js=new Shell({fs:ref.fuse,cwd:"/"}).use(archiveCommands()), rust=new RustWasmBash({cwd:"/"});
   try {
     await ref.writeFile("/keep",new Uint8Array(4096).fill(65));
     assert.equal((await js.exec("zip -q -fd seed.zip keep")).exitCode,0);
@@ -2814,7 +2814,7 @@ test("ZIP editing verifies a retained data descriptor before moving the source",
 
 test("a ZIP member named __ZIP_COMMENT__ remains distinct from the archive comment",async () => {
   const {Shell,MemoryFileSystem,archiveCommands}=await import("@poe-platform/safe-bash");
-  const ref=new MemoryFileSystem(), js=new Shell({fs:ref,cwd:"/"}).use(archiveCommands()), rust=new RustWasmBash({cwd:"/"});
+  const ref=new MemoryFileSystem(), js=new Shell({fs:ref.fuse,cwd:"/"}).use(archiveCommands()), rust=new RustWasmBash({cwd:"/"});
   try {
     const name="__ZIP_COMMENT__", payload=Uint8Array.of(0,255,1);
     await ref.writeFile("/"+name,payload);
@@ -2835,7 +2835,7 @@ test("a ZIP member named __ZIP_COMMENT__ remains distinct from the archive comme
 
 test("ZIP archive comments preserve input bytes, line limits and prompt order",async () => {
   const {Shell,MemoryFileSystem,archiveCommands}=await import("@poe-platform/safe-bash");
-  const ref=new MemoryFileSystem(), js=new Shell({fs:ref,cwd:"/"}).use(archiveCommands()), rust=new RustWasmBash({cwd:"/"});
+  const ref=new MemoryFileSystem(), js=new Shell({fs:ref.fuse,cwd:"/"}).use(archiveCommands()), rust=new RustWasmBash({cwd:"/"});
   try {
     const run=async (sh,fs) => {
       await fs.writeFile("/file",Uint8Array.of(1));
@@ -2865,7 +2865,7 @@ test("ZIP archive comments preserve input bytes, line limits and prompt order",a
 
 test("unzip renders binary archive comments only in modes that display them",async () => {
   const {Shell,MemoryFileSystem,archiveCommands}=await import("@poe-platform/safe-bash");
-  const ref=new MemoryFileSystem(), js=new Shell({fs:ref,cwd:"/"}).use(archiveCommands()), rust=new RustWasmBash({cwd:"/"});
+  const ref=new MemoryFileSystem(), js=new Shell({fs:ref.fuse,cwd:"/"}).use(archiveCommands()), rust=new RustWasmBash({cwd:"/"});
   try {
     await ref.writeFile("/f",Uint8Array.of(65));
     assert.equal((await js.exec("zip -q0 sample.zip f")).exitCode,0);
@@ -2885,7 +2885,7 @@ test("unzip renders binary archive comments only in modes that display them",asy
 
 test("unzip preserves existing files unless overwrite is selected and checks renamed destinations",async () => {
   const {Shell,MemoryFileSystem,agentCommands}=await import("@poe-platform/safe-bash");
-  const ref=new MemoryFileSystem(), js=new Shell({fs:ref,cwd:"/"}).use(agentCommands()), rust=new RustWasmBash({cwd:"/"});
+  const ref=new MemoryFileSystem(), js=new Shell({fs:ref.fuse,cwd:"/"}).use(agentCommands()), rust=new RustWasmBash({cwd:"/"});
   try {
     assert.equal((await js.exec("echo first > a; echo second > b; zip -q seed.zip a b")).exitCode,0);
     await rust.fs.writeFile("/seed.zip",await ref.readFile("/seed.zip"));
@@ -2910,7 +2910,7 @@ test("unzip preserves existing files unless overwrite is selected and checks ren
 
 test("unzip consumes a binary archive from stdin for listing, piping and extraction",async()=>{
   const {Shell,MemoryFileSystem,agentCommands}=await import("@poe-platform/safe-bash");
-  const fs=new MemoryFileSystem(),js=new Shell({cwd:"/",fs}).use(agentCommands()),rust=new RustWasmBash({cwd:"/"});
+  const fs=new MemoryFileSystem(),js=new Shell({cwd:"/",fs: fs.fuse}).use(agentCommands()),rust=new RustWasmBash({cwd:"/"});
   try{
     const bytes=Uint8Array.of(0,255,65,128,10);
     await fs.writeFile("/item",bytes);
@@ -2936,7 +2936,7 @@ test("unzip consumes a binary archive from stdin for listing, piping and extract
 
 for (const extended of [false, true]) test(`unzip update and freshen compare ${extended ? "extended" : "DOS"} timestamps before prompting and skip absent freshen paths`,async () => {
   const {Shell,MemoryFileSystem,archiveCommands}=await import("@poe-platform/safe-bash");
-  const ref=new MemoryFileSystem(), js=new Shell({fs:ref,cwd:"/"}).use(archiveCommands()), rust=new RustWasmBash({cwd:"/"});
+  const ref=new MemoryFileSystem(), js=new Shell({fs:ref.fuse,cwd:"/"}).use(archiveCommands()), rust=new RustWasmBash({cwd:"/"});
   const base=1700000000000;
   try {
     await ref.mkdir("/nested");
@@ -2967,7 +2967,7 @@ for (const extended of [false, true]) test(`unzip update and freshen compare ${e
 
 test("unzip contains extracted members and protects existing links and the input archive",async () => {
   const {Shell,MemoryFileSystem,agentCommands}=await import("@poe-platform/safe-bash");
-  const ref=new MemoryFileSystem(), js=new Shell({fs:ref,cwd:"/"}).use(agentCommands()), rust=new RustWasmBash({cwd:"/"});
+  const ref=new MemoryFileSystem(), js=new Shell({fs:ref.fuse,cwd:"/"}).use(agentCommands()), rust=new RustWasmBash({cwd:"/"});
   try {
     const cases=[
       ["../outside","-d box"],["../outside","-j -d box"],["/outside","-d box"],
@@ -3002,7 +3002,7 @@ test("unzip contains extracted members and protects existing links and the input
 
 test("ZIP update and freshen select newer members and leave a current archive untouched",async () => {
   const {Shell,MemoryFileSystem,archiveCommands}=await import("@poe-platform/safe-bash");
-  const ref=new MemoryFileSystem(), js=new Shell({fs:ref,cwd:"/"}).use(archiveCommands()), rust=new RustWasmBash({cwd:"/"});
+  const ref=new MemoryFileSystem(), js=new Shell({fs:ref.fuse,cwd:"/"}).use(archiveCommands()), rust=new RustWasmBash({cwd:"/"});
   try {
     const run=async (sh,fs) => {
       const results=[], base=1700000000000;
@@ -3043,7 +3043,7 @@ test("native zip splits at record boundaries and preserves occupied volume desti
   ]) {
     const fs = new MemoryFileSystem();
     await fs.mkdir("/case");
-    const js = new Shell({fs,cwd:"/case"}).use(archiveCommands()), rust = new RustWasmBash({cwd:"/case"});
+    const js = new Shell({fs: fs.fuse,cwd:"/case"}).use(archiveCommands()), rust = new RustWasmBash({cwd:"/case"});
     const run = async (sh, store) => {
       for (const [p,n] of [["/case/first",size],["/case/last",5]]) {
         await store.writeFile(p,Uint8Array.from({length:n}, (_,i) => i % 197));
@@ -3071,7 +3071,7 @@ test("native zip splits at record boundaries and preserves occupied volume desti
 
 test("unzip lists metadata without inflating unselected payloads and tests only selected members",async () => {
   const {Shell,MemoryFileSystem,archiveCommands}=await import("@poe-platform/safe-bash");
-  const ref=new MemoryFileSystem(), js=new Shell({fs:ref,cwd:"/"}).use(archiveCommands()), rust=new RustWasmBash({cwd:"/"});
+  const ref=new MemoryFileSystem(), js=new Shell({fs:ref.fuse,cwd:"/"}).use(archiveCommands()), rust=new RustWasmBash({cwd:"/"});
   try {
     await ref.writeFile("/bad",Uint8Array.of(66));
     await ref.writeFile("/good",new Uint8Array(4096).fill(65));
@@ -3091,7 +3091,7 @@ test("unzip lists metadata without inflating unselected payloads and tests only 
 
 test("unzip validates disk numbers, local headers and record coverage before extraction",async () => {
   const {Shell,MemoryFileSystem,archiveCommands}=await import("@poe-platform/safe-bash");
-  const ref=new MemoryFileSystem(), js=new Shell({fs:ref,cwd:"/"}).use(archiveCommands()), rust=new RustWasmBash({cwd:"/"});
+  const ref=new MemoryFileSystem(), js=new Shell({fs:ref.fuse,cwd:"/"}).use(archiveCommands()), rust=new RustWasmBash({cwd:"/"});
   try {
     await ref.writeFile("/item",Uint8Array.of(65));
     for(const split of [false,true]) {
@@ -3132,7 +3132,7 @@ test("zip writes signed descriptors for selected members and keeps them whole ac
   // Reading a member updates its access time, which subsequent archives preserve.
   t.mock.method(Date, "now", () => 1700000000000);
   const {Shell,MemoryFileSystem,archiveCommands}=await import("@poe-platform/safe-bash");
-  const ref=new MemoryFileSystem(), js=new Shell({fs:ref,cwd:"/"}).use(archiveCommands()), rust=new RustWasmBash({cwd:"/"});
+  const ref=new MemoryFileSystem(), js=new Shell({fs:ref.fuse,cwd:"/"}).use(archiveCommands()), rust=new RustWasmBash({cwd:"/"});
   try {
     const run=async (sh,fs)=>{
       await fs.mkdir("/dir"); await fs.utimes("/dir",1700000000000,1700000000000);
@@ -3181,7 +3181,7 @@ test("split ZIP publishes in mounted and overlay directories and opens with the 
   for (const profile of ["strict-budgets-mount-dev","overlay-cow-fs"]) {
     const rust = new RustWasmBash({profile,files:{"/src":input,"/dest/sub/out.z02":{content:"old",mode:0o751}}});
     const fs = new MemoryFileSystem();
-    const js = new Shell({fs,cwd:"/"}).use(archiveCommands({zipHost:{volume:({disk})=>"/out.z"+String(disk+1).padStart(2,"0")}}));
+    const js = new Shell({fs: fs.fuse,cwd:"/"}).use(archiveCommands({zipHost:{volume:({disk})=>"/out.z"+String(disk+1).padStart(2,"0")}}));
     try {
       const r = await rust.exec("cd /; zip -q0 -s64k /dest/sub/out.zip src");
       assert.equal(r.exitCode,0,profile+": "+r.stderr);
@@ -3315,7 +3315,7 @@ test("unlinked retained staging bytes count against the memory budget until clea
 test("split ZIP plugins stage complete volumes and extract through checked ancestors",{skip:typeof WebAssembly.Suspending!=="function"},async()=>{
   const {Shell,MemoryFileSystem,archiveCommands}=await import("@poe-platform/safe-bash");
   const bytes=Uint8Array.from({length:145000},(_,i)=>i%223),fs=new MemoryFileSystem(),plugin=()=>archiveCommands({zipHost:{volume:({disk})=>"/out.z"+String(disk+1).padStart(2,"0")}});
-  const js=new Shell({fs,cwd:"/"}).use(plugin()),rust=new RustWasmBash({cwd:"/"}).use(plugin());
+  const js=new Shell({fs: fs.fuse,cwd:"/"}).use(plugin()),rust=new RustWasmBash({cwd:"/"}).use(plugin());
   try {
     const run=async(sh,fs)=>{
       await fs.writeFile("/source",bytes);await fs.utimes("/source",1700000000000,1700000000000);
@@ -3333,7 +3333,7 @@ test("split ZIP plugins stage complete volumes and extract through checked ances
 
 test("Rust plugin directories support conditional creation and metadata restoration", {skip:typeof WebAssembly.Suspending!=="function"}, async () => {
   const {Shell,MemoryFileSystem,archiveCommands}=await import("@poe-platform/safe-bash");
-  const ref=new MemoryFileSystem(), js=new Shell({fs:ref,cwd:"/"}).use(archiveCommands()), rust=new RustWasmBash({cwd:"/"});
+  const ref=new MemoryFileSystem(), js=new Shell({fs:ref.fuse,cwd:"/"}).use(archiveCommands()), rust=new RustWasmBash({cwd:"/"});
   try {
     await ref.mkdir("/member",{mode:0o751});await ref.utimes("/member",1700000000000,1700000000000);
     assert.equal((await js.exec("zip -q0 -s64k input.zip member")).exitCode,0);
@@ -3360,7 +3360,7 @@ test("Rust plugin directories support conditional creation and metadata restorat
 
 test("plugin stdin reports the source of the current descriptor", {skip: typeof WebAssembly.Suspending !== "function"}, async () => {
   const {Shell, MemoryFileSystem, agentCommands} = await import("@poe-platform/safe-bash");
-  const js = new Shell({fs:new MemoryFileSystem(),cwd:"/"}).use(agentCommands()), rust = new RustWasmBash({cwd:"/"});
+  const js = new Shell({fs:(new MemoryFileSystem()).fuse,cwd:"/"}).use(agentCommands()), rust = new RustWasmBash({cwd:"/"});
   const probe = {name:"probe", async execute(ctx) {
     await ctx.stdout.write(new TextEncoder().encode(String(ctx.stdinIsDefault) + "\n"));
     return {exitCode:0};
@@ -3389,7 +3389,7 @@ test("plugin stdin reports the source of the current descriptor", {skip: typeof 
 test("plugin reads and writes reject closed or incompatible descriptors on use", {skip: typeof WebAssembly.Suspending !== "function"}, async () => {
   const {Shell, MemoryFileSystem} = await import("@poe-platform/safe-bash");
   const {PublicDiagnostic} = await import("safe-bash-contracts/diagnostics");
-  const js = new Shell({fs:new MemoryFileSystem(),cwd:"/"}), rust = new RustWasmBash({cwd:"/"});
+  const js = new Shell({fs:(new MemoryFileSystem()).fuse,cwd:"/"}), rust = new RustWasmBash({cwd:"/"});
   const run = async (sh, redirect) => {
     const events = [];
     sh.register({name:"probe", async execute(ctx) {
@@ -3420,7 +3420,7 @@ test("plugin reads and writes reject closed or incompatible descriptors on use",
 test("plugin command failures preserve public diagnostics and redact private errors", {skip: typeof WebAssembly.Suspending !== "function"}, async () => {
   const {Shell, MemoryFileSystem} = await import("@poe-platform/safe-bash");
   const {PublicDiagnostic} = await import("safe-bash-contracts/diagnostics");
-  const fs = new MemoryFileSystem(), js = new Shell({fs,cwd:"/"}), rust = new RustWasmBash({cwd:"/"});
+  const fs = new MemoryFileSystem(), js = new Shell({fs: fs.fuse,cwd:"/"}), rust = new RustWasmBash({cwd:"/"});
   const command = {name:"failcmd", async execute(ctx) {
     await ctx.stderr.write(Uint8Array.of(65));
     if (ctx.args[0] === "file") await ctx.fs.readFile("/missing");
@@ -3467,7 +3467,7 @@ test("plugin internal errors reach the selected hook without exposing private de
       return events;
     } finally { await sh.dispose(); }
   };
-  const expected = await run(onInternalError => new Shell({fs:new MemoryFileSystem(),onInternalError}));
+  const expected = await run(onInternalError => new Shell({fs:(new MemoryFileSystem()).fuse,onInternalError}));
   assert.deepEqual(await run(onInternalError => new RustWasmBash({onInternalError})), expected);
   assert.throws(() => new RustWasmBash({onInternalError:42}), {name:"TypeError",message:"onInternalError must be callable"});
 });
@@ -3476,7 +3476,7 @@ test("plugin internal errors reach the selected hook without exposing private de
 test("plugin writes to a duplicated output descriptor retain their byte order", {skip: typeof WebAssembly.Suspending !== "function"}, async () => {
   const {Shell, MemoryFileSystem, getCommandArguments} = await import("@poe-platform/safe-bash");
   const fs = new MemoryFileSystem();
-  const js = new Shell({fs, cwd:"/"}), rust = new RustWasmBash({cwd:"/"});
+  const js = new Shell({fs: fs.fuse, cwd:"/"}), rust = new RustWasmBash({cwd:"/"});
   const cmd = {name:"ordered", async execute(ctx) {
     await ctx.stderr.write(Uint8Array.of(69));
     await ctx.stdout.write(getCommandArguments(ctx).bytes(0));
@@ -3563,7 +3563,7 @@ test("plugin filesystem capabilities allow private output and inspection of link
     } finally { await sh.dispose(); }
   }
   for (const limit of [3,5,6]) {
-    const fs = new MemoryFileSystem(), js = new Shell({fs,cwd:"/"}), rust = new RustWasmBash({cwd:"/"});
+    const fs = new MemoryFileSystem(), js = new Shell({fs: fs.fuse,cwd:"/"}), rust = new RustWasmBash({cwd:"/"});
     assert.deepEqual(await run(rust,rust.fs,limit),await run(js,fs,limit),"limit "+limit);
   }
 });
@@ -3591,7 +3591,7 @@ test("plugin filesystem queries resolve permissions at the target, including dev
       return seen;
     } finally { await sh.dispose(); }
   }
-  const fs = new MemoryFileSystem(), js = new Shell({fs,cwd:"/"}), rust = new RustWasmBash({cwd:"/"});
+  const fs = new MemoryFileSystem(), js = new Shell({fs: fs.fuse,cwd:"/"}), rust = new RustWasmBash({cwd:"/"});
   assert.deepEqual(await run(rust,rust.fs),await run(js,fs));
 });
 
@@ -3623,7 +3623,7 @@ test("plugin descriptors share the execution quota and retain position and file 
     } finally { await sh.dispose(); }
   }
   for (const limit of [0,1,3,6,9,12,20]) {
-    const fs = new MemoryFileSystem(), js = new Shell({fs,cwd:"/"}), rust = new RustWasmBash({cwd:"/"});
+    const fs = new MemoryFileSystem(), js = new Shell({fs: fs.fuse,cwd:"/"}), rust = new RustWasmBash({cwd:"/"});
     const expected = await run(js,fs,limit);
     if (limit === 20) assert.deepEqual(expected,[[0,""],[0o600,3,255,3,1],"rejected",[7,8]]);
     assert.deepEqual(await run(rust,rust.fs,limit),expected,"quota "+limit);
@@ -3661,7 +3661,7 @@ test("plugin rename, symlink, and unlink validate entry paths before changing th
     } finally { await sh.dispose(); }
   }
   for (const limit of [2,3,4,5,6]) {
-    const fs = new MemoryFileSystem(), js = new Shell({fs,cwd:"/"}), rust = new RustWasmBash({cwd:"/"});
+    const fs = new MemoryFileSystem(), js = new Shell({fs: fs.fuse,cwd:"/"}), rust = new RustWasmBash({cwd:"/"});
     const expected = await run(js,fs,limit);
     if (limit === 6) assert.deepEqual(expected,[[0,""],["ENAMETOOLONG","EEXIST","ok","ok","ok","ok"],[null,[1],null,null]]);
     assert.deepEqual(await run(rust,rust.fs,limit),expected,"quota "+limit);
@@ -3690,7 +3690,7 @@ test("plugin retained reads share quotas, survive replacement, and close at comm
     } finally { await sh.dispose(); }
   }
   for (const limit of [0,1,2,3,4,5]) {
-    const fs = new MemoryFileSystem(), js = new Shell({fs,cwd:"/"}), rust = new RustWasmBash({cwd:"/"});
+    const fs = new MemoryFileSystem(), js = new Shell({fs: fs.fuse,cwd:"/"}), rust = new RustWasmBash({cwd:"/"});
     assert.deepEqual(await run(rust,rust.fs,limit),await run(js,fs,limit),"quota "+limit);
   }
 });
@@ -3732,7 +3732,7 @@ test("plugin directory creation and removal honor umask and share the execution 
     } finally { await sh.dispose(); }
   };
   for (const operations of [0,1,2,3,4,5]) {
-    const fs = new MemoryFileSystem(), js = new Shell({fs,cwd:"/"}), rust = new RustWasmBash({cwd:"/"});
+    const fs = new MemoryFileSystem(), js = new Shell({fs: fs.fuse,cwd:"/"}), rust = new RustWasmBash({cwd:"/"});
     assert.deepEqual(await run(rust,rust.fs,operations), await run(js,fs,operations), "quota " + operations);
   }
 });
@@ -3747,7 +3747,7 @@ for (const runtime of ["TypeScript", "Rust"]) {
     } else {
       const {Shell, MemoryFileSystem} = await import("@poe-platform/safe-bash");
       store = new MemoryFileSystem();
-      shell = new Shell({fs:store, cwd:"/"});
+      shell = new Shell({fs:store.fuse, cwd:"/"});
     }
     shell.register({name:"conditional-write", async execute(ctx) {
       const path = ctx.args[0], append = ctx.args[1] === "append";
@@ -3784,7 +3784,7 @@ for (const runtime of ["TypeScript", "Rust"]) {
 
 test("plugin writes share quotas, apply umask on creation, and stop after the handler", {skip: typeof WebAssembly.Suspending !== "function"}, async () => {
   const {Shell, MemoryFileSystem} = await import("@poe-platform/safe-bash");
-  const fs = new MemoryFileSystem(), js = new Shell({fs,cwd:"/"}), rust = new RustWasmBash({cwd:"/"});
+  const fs = new MemoryFileSystem(), js = new Shell({fs: fs.fuse,cwd:"/"}), rust = new RustWasmBash({cwd:"/"});
   try {
     for (const [sh,store] of [[js,fs],[rust,rust.fs]]) {
       let saved;
@@ -3814,7 +3814,7 @@ test("plugin writes share quotas, apply umask on creation, and stop after the ha
 test("native readlink resolves parent components and charges before filtering link errors", async () => {
   const {Shell, MemoryFileSystem, readlinkCommands} = await import("@poe-platform/safe-bash");
   for (const deviceView of ["default","provided"]) {
-    const fs = new MemoryFileSystem(), js = new Shell({fs,cwd:"/",deviceView}).use(readlinkCommands()), rust = new RustWasmBash({cwd:"/",deviceView});
+    const fs = new MemoryFileSystem(), js = new Shell({fs: fs.fuse,cwd:"/",deviceView}).use(readlinkCommands()), rust = new RustWasmBash({cwd:"/",deviceView});
     try {
       for (const store of [fs,rust.fs]) {
         await store.mkdir("/t/sub", {recursive:true});
@@ -3854,7 +3854,7 @@ test("native readlink resolves parent components and charges before filtering li
 
 test("native du exclusions match UTF-16 units and literal extended-glob syntax", async () => {
   const {Shell, MemoryFileSystem, duCommands} = await import("@poe-platform/safe-bash");
-  const fs = new MemoryFileSystem(), js = new Shell({fs,cwd:"/"}).use(duCommands()), rust = new RustWasmBash({cwd:"/"});
+  const fs = new MemoryFileSystem(), js = new Shell({fs: fs.fuse,cwd:"/"}).use(duCommands()), rust = new RustWasmBash({cwd:"/"});
   try {
     for (const store of [fs,rust.fs]) {
       await store.mkdir("/sample");
@@ -3871,7 +3871,7 @@ test("native du exclusions match UTF-16 units and literal extended-glob syntax",
 
 test("native du validates a whole directory before reporting sorted children", async () => {
   const {Shell, MemoryFileSystem, duCommands} = await import("@poe-platform/safe-bash");
-  const fs = new MemoryFileSystem(), js = new Shell({fs,cwd:"/"}).use(duCommands()), rust = new RustWasmBash({cwd:"/"});
+  const fs = new MemoryFileSystem(), js = new Shell({fs: fs.fuse,cwd:"/"}).use(duCommands()), rust = new RustWasmBash({cwd:"/"});
   try {
     for (const store of [fs,rust.fs]) {
       for (const path of ["/order","/invalid","/denied"]) await store.mkdir(path);
@@ -3889,7 +3889,7 @@ test("native du validates a whole directory before reporting sorted children", a
 
 test("the du plugin walks directories and follows symlinks through scoped Wasm metadata", {skip: typeof WebAssembly.Suspending !== "function"}, async () => {
   const {Shell, MemoryFileSystem, createDuCommand} = await import("@poe-platform/safe-bash");
-  const fs = new MemoryFileSystem(), js = new Shell({fs,cwd:"/"}), rust = new RustWasmBash({cwd:"/"});
+  const fs = new MemoryFileSystem(), js = new Shell({fs: fs.fuse,cwd:"/"}), rust = new RustWasmBash({cwd:"/"});
   try {
     for (const [sh,store] of [[js,fs],[rust,rust.fs]]) {
       await store.mkdir("/dir");
@@ -3917,7 +3917,7 @@ test("document plugin cleanup drains before the next command and preserves failu
   const {docxCommands} = await import("@poe-platform/safe-bash/commands/docx");
   for (const native of [false, true]) {
     const fs = new MemoryFileSystem();
-    const sh = native ? new RustWasmBash({cwd:"/"}) : new Shell({fs,cwd:"/"});
+    const sh = native ? new RustWasmBash({cwd:"/"}) : new Shell({fs: fs.fuse,cwd:"/"});
     const store = native ? sh.fs : fs, trace = [];
     const failures = [new Error("first"), new Error("second")];
     sh.use(docxCommands({engine:{async execute(req) {
@@ -4007,7 +4007,7 @@ test("disposal waits for queued plugin setup before releasing the shell", async 
 
 test("standalone plugin invocation preserves literal bytes, recursive state, environment and output budgets", {skip:typeof WebAssembly.Suspending !== "function"}, async () => {
   const {Shell,MemoryFileSystem,getCommandArguments} = await import("@poe-platform/safe-bash");
-  const js = new Shell({fs:new MemoryFileSystem(),cwd:"/",env:{HOME:"/original"}}), rust = new RustWasmBash({cwd:"/",env:{HOME:"/original"}});
+  const js = new Shell({fs:(new MemoryFileSystem()).fuse,cwd:"/",env:{HOME:"/original"}}), rust = new RustWasmBash({cwd:"/",env:{HOME:"/original"}});
   for (const sh of [js,rust]) {
     sh.register({name:"emit",async execute(c) {
       await c.stdout.write(getCommandArguments(c).bytes(0));
@@ -5302,7 +5302,7 @@ test("JSON session checkpoints restore bindings without repeating filesystem wri
 
 test("JavaScript and Rust can exchange supported cold session state", async () => {
   const { Shell, MemoryFileSystem, agentCommands } = await import("@poe-platform/safe-bash");
-  const js = new Shell({ fs: new MemoryFileSystem(), cwd: "/" });
+  const js = new Shell({ fs: (new MemoryFileSystem()).fuse, cwd: "/" });
   js.use(agentCommands());
   const rust = new RustWasmBash({ cwd: "/" });
   try {
@@ -7456,7 +7456,7 @@ test("filesystem factory registration preserves the live native filesystem with 
   const { Shell, MemoryFileSystem } = await import("@poe-platform/safe-bash");
   const bash = new RustWasmBash({ cwd: "/", companionFactory() {
     const fs = new MemoryFileSystem();
-    const shell = new Shell({ fs, cwd: "/" });
+    const shell = new Shell({ fs: fs.fuse, cwd: "/" });
     shell.registerFileSystem("existing", () => fs);
     return { fs, shell };
   } });
@@ -7537,7 +7537,7 @@ test("standalone Wasm executes against live caller-supplied files without inspec
 test("caller-supplied filesystems expose default devices without reading or changing shadowed files",{skip:!WebAssembly.Suspending},async()=>{
   const {Shell,MemoryFileSystem,agentCommands}=await import("@poe-platform/safe-bash");
   for(const deviceView of ["default","provided"]){
-    const js=new Shell({cwd:"/",fs:new MemoryFileSystem(),deviceView}).use(agentCommands());
+    const js=new Shell({cwd:"/",fs:(new MemoryFileSystem()).fuse,deviceView}).use(agentCommands());
     const rust=new RustWasmBash({cwd:"/",deviceView});
     const run=async sh=>{
       const fs=new MemoryFileSystem(), enc=new TextEncoder(), dec=new TextDecoder();
@@ -7573,7 +7573,7 @@ test("a supplied mount keeps absolute device links local and rejects links cross
   await mounted.symlink("../dev/null","/escape");
   await root.symlink("/mounted/sink","/cross");
   const fs=new MountFileSystem({root,mounts:{"/mounted":mounted}});
-  const js=new Shell({cwd:"/",fs}).use(agentCommands()),rust=new RustWasmBash({cwd:"/"});
+  const js=new Shell({cwd:"/",fs: fs.fuse}).use(agentCommands()),rust=new RustWasmBash({cwd:"/"});
   try{
     const script="cat /mounted/sink; cat /cross 2>/err; echo $?; cat /mounted/escape 2>/err; echo $?";
     const ref=await js.exec(script,{fs});
@@ -7668,7 +7668,7 @@ test("ln and cp -l use the supplied filesystem's hard links and respect path cap
     await assert.rejects(other.lstat("/alias"),{code:"ENOENT"});
     return [...result,[cross.exitCode,cross.stderr],[denied.exitCode,denied.stderr],new TextDecoder().decode(await fs.readFile("/occupied")),(await fs.stat("/a")).nlink];
   };
-  const js=new Shell({cwd:"/",fs:new MemoryFileSystem()}).use(agentCommands()), rust=new RustWasmBash({cwd:"/"});
+  const js=new Shell({cwd:"/",fs:(new MemoryFileSystem()).fuse}).use(agentCommands()), rust=new RustWasmBash({cwd:"/"});
   try{
     const ref=await exercise(js);assert.equal(ref[0][1],"twotwo");assert.equal(ref.at(-2),"keep");assert.equal(ref.at(-1),4);
     assert.deepEqual(await exercise(rust),ref);
@@ -7780,7 +7780,7 @@ test("command output on a supplied filesystem preserves creation and existing mo
     assert.deepEqual([r.exitCode,r.stderr],[0,""]);
     return Promise.all(["/keepaa","/keepab"].map(async p=>(await fs.stat(p)).mode & 0o777));
   };
-  const js=new Shell({cwd:"/",fs:new MemoryFileSystem()}).use(agentCommands()), rust=new RustWasmBash({cwd:"/"});
+  const js=new Shell({cwd:"/",fs:(new MemoryFileSystem()).fuse}).use(agentCommands()), rust=new RustWasmBash({cwd:"/"});
   try{
     const expected=await run(js);assert.deepEqual(expected,[0o600,0o644]);
     assert.deepEqual(await run(rust),expected);
@@ -7911,7 +7911,7 @@ test("ZIP updates both host hard links and refuses a competing write before publ
       }
     }finally{await fd.close();}
   };
-  const js=new Shell({cwd:"/",fs:new MemoryFileSystem()}).use(agentCommands()),rust=new RustWasmBash({cwd:"/"});
+  const js=new Shell({cwd:"/",fs:(new MemoryFileSystem()).fuse}).use(agentCommands()),rust=new RustWasmBash({cwd:"/"});
   try{for(const sh of [js,rust])for(const staged of [true,false])for(const race of [false,true])await run(sh,race,staged);}
   finally{await js.dispose();await rust.dispose();}
 });
@@ -7919,7 +7919,7 @@ test("ZIP updates both host hard links and refuses a competing write before publ
 
 test("unzip reads LZMA method 14 properties and validates the complete member before replacing a file",async()=>{
   const {Shell,MemoryFileSystem,archiveCommands}=await import("@poe-platform/safe-bash");
-  const fs=new MemoryFileSystem(),js=new Shell({cwd:"/",fs}).use(archiveCommands()),rust=new RustWasmBash({cwd:"/"});
+  const fs=new MemoryFileSystem(),js=new Shell({cwd:"/",fs: fs.fuse}).use(archiveCommands()),rust=new RustWasmBash({cwd:"/"});
   try{
     const body=Uint8Array.from({length:3000},(_,i)=>i%19);await fs.writeFile("/item",body);
     const r=await js.exec("zip -q -Zlzma seed.zip item");assert.equal(r.exitCode,0,r.stderr);
@@ -7958,7 +7958,7 @@ test("unzip reads LZMA method 14 properties and validates the complete member be
 
 for(const [method,description,label] of [["bzip2","bzipped","BZip2"],["lzma","lzma","LZMA"]])test("zip writes "+method+" members and honors store fallback and descriptors",async()=>{
   const {Shell,MemoryFileSystem,archiveCommands}=await import("@poe-platform/safe-bash");
-  const fs=new MemoryFileSystem(),js=new Shell({cwd:"/",fs}).use(archiveCommands()),rust=new RustWasmBash({cwd:"/"});
+  const fs=new MemoryFileSystem(),js=new Shell({cwd:"/",fs: fs.fuse}).use(archiveCommands()),rust=new RustWasmBash({cwd:"/"});
   try{
     const body=new Uint8Array(24000).fill(65),tiny=Uint8Array.of(1,2);
     for(const view of [fs,rust.fs]){await view.writeFile("/large",body);await view.writeFile("/tiny",tiny);}
@@ -7980,7 +7980,7 @@ for(const [method,description,label] of [["bzip2","bzipped","BZip2"],["lzma","lz
 
 test("zip reads, relocates and bounds members with ZIP64 central sizes and offsets", async () => {
   const {Shell,MemoryFileSystem,archiveCommands}=await import("@poe-platform/safe-bash");
-  const fs=new MemoryFileSystem(),js=new Shell({fs,cwd:"/"}).use(archiveCommands()),rust=new RustWasmBash({cwd:"/"});
+  const fs=new MemoryFileSystem(),js=new Shell({fs: fs.fuse,cwd:"/"}).use(archiveCommands()),rust=new RustWasmBash({cwd:"/"});
   try{
     await fs.writeFile("/first",Uint8Array.of(1));
     const stdin=Uint8Array.of(0,255,3);
@@ -8073,7 +8073,7 @@ test("zip reads a dash member and implicit filter from stdin without moving a li
 
 test("zip writes a dash archive to stdout, keeping progress on stderr and literal dash files intact",async t=>{
   const {Shell,MemoryFileSystem,archiveCommands}=await import("@poe-platform/safe-bash");
-  const ref=new MemoryFileSystem(),js=new Shell({fs:ref,cwd:"/"}).use(archiveCommands()),rust=new RustWasmBash({cwd:"/"}),host=new MemoryFileSystem();
+  const ref=new MemoryFileSystem(),js=new Shell({fs:ref.fuse,cwd:"/"}).use(archiveCommands()),rust=new RustWasmBash({cwd:"/"}),host=new MemoryFileSystem();
   try{
     for(const fs of [ref,rust.fs,host]){
       await fs.writeFile("/src",Uint8Array.of(0,8,255));await fs.utimes("/src",1700000000000,1700000000000);
@@ -8105,7 +8105,7 @@ test("zip writes a dash archive to stdout, keeping progress on stderr and litera
 
 test("zip validates its temporary directory before writing the archive or removing sources",async()=>{
   const {Shell,MemoryFileSystem,archiveCommands}=await import("@poe-platform/safe-bash");
-  const ref=new MemoryFileSystem(),js=new Shell({fs:ref,cwd:"/"}).use(archiveCommands()),rust=new RustWasmBash({cwd:"/"});
+  const ref=new MemoryFileSystem(),js=new Shell({fs:ref.fuse,cwd:"/"}).use(archiveCommands()),rust=new RustWasmBash({cwd:"/"});
   try{
     for(const fs of [ref,rust.fs])await fs.writeFile("/src",Uint8Array.of(5));
     for(const flags of ["-qm -b missing","-qmb=src","--temp-path=missing -qm","--temp-p=src","-b ''","--temp-path-"]){
@@ -8120,7 +8120,7 @@ test("zip validates its temporary directory before writing the archive or removi
 test("zip -b tests the archive in the requested directory and cleans up without removing collisions",async t=>{
   const {Shell,MemoryFileSystem,archiveCommands}=await import("@poe-platform/safe-bash");
   const reference=new MemoryFileSystem();
-  for(const [sh,supplied,profile] of [[new Shell({fs:reference,cwd:"/"}).use(archiveCommands()),reference],
+  for(const [sh,supplied,profile] of [[new Shell({fs:reference.fuse,cwd:"/"}).use(archiveCommands()),reference],
     [new RustWasmBash({cwd:"/"})],[new RustWasmBash({cwd:"/"}),new MemoryFileSystem()],
     ...["overlay-cow-fs","strict-budgets-mount-dev"].map(profile=>[new RustWasmBash({cwd:"/",profile,directories:["/scratch"]}),undefined,profile])]){
     const fs=supplied??sh.fs;let seen;
@@ -8146,7 +8146,7 @@ test("zip -b tests the archive in the requested directory and cleans up without 
 test("zip -b preserves the destination and move sources if the staging directory changes",async t=>{
   const {Shell,MemoryFileSystem,archiveCommands}=await import("@poe-platform/safe-bash");
   const reference=new MemoryFileSystem();
-  for(const [sh,supplied] of [[new Shell({fs:reference,cwd:"/"}).use(archiveCommands()),reference],
+  for(const [sh,supplied] of [[new Shell({fs:reference.fuse,cwd:"/"}).use(archiveCommands()),reference],
     [new RustWasmBash({cwd:"/"})],[new RustWasmBash({cwd:"/"}),new MemoryFileSystem()]]){
     const fs=supplied??sh.fs;
     sh.register({name:"redirect",async execute(ctx){
@@ -8170,7 +8170,7 @@ test("zip -b preserves the destination and move sources if the staging directory
 test("zip -b uses staging even without -T and leaves a read-only temporary directory untouched",async t=>{
   const {Shell,MemoryFileSystem,archiveCommands}=await import("@poe-platform/safe-bash");
   const reference=new MemoryFileSystem();
-  for(const [sh,supplied] of [[new Shell({fs:reference,cwd:"/"}).use(archiveCommands()),reference],
+  for(const [sh,supplied] of [[new Shell({fs:reference.fuse,cwd:"/"}).use(archiveCommands()),reference],
     [new RustWasmBash({cwd:"/"})],[new RustWasmBash({cwd:"/"}),new MemoryFileSystem()]]){
     const fs=supplied??sh.fs;
     try{
@@ -8188,7 +8188,7 @@ test("zip -b uses staging even without -T and leaves a read-only temporary direc
 test("split zip tests the complete candidate beside the destination and stages each volume under -b",async t=>{
   const {Shell,MemoryFileSystem,archiveCommands}=await import("@poe-platform/safe-bash");
   const ref=new MemoryFileSystem();let baseline;
-  for(const [sh,supplied] of [[new Shell({fs:ref,cwd:"/"}).use(archiveCommands()),ref],[new RustWasmBash({cwd:"/"})],[new RustWasmBash({cwd:"/"}),new MemoryFileSystem()]]){
+  for(const [sh,supplied] of [[new Shell({fs:ref.fuse,cwd:"/"}).use(archiveCommands()),ref],[new RustWasmBash({cwd:"/"})],[new RustWasmBash({cwd:"/"}),new MemoryFileSystem()]]){
     const fs=supplied??sh.fs,volumes=[];let checked;
     if(supplied){const create=fs.createStagedFile.bind(fs);fs.createStagedFile=async(dir,...args)=>{
       if(dir.includes("/.zip-volume-"))volumes.push(dir);return create(dir,...args);
@@ -8236,7 +8236,7 @@ test("split zip cleans every owned stage and preserves competing volume writes o
 
 test("zip validates literal -TT arguments even without an integrity test",async()=>{
   const {Shell,MemoryFileSystem,archiveCommands}=await import("@poe-platform/safe-bash");
-  const fs=new MemoryFileSystem(),js=new Shell({cwd:"/",fs}).use(archiveCommands()),rust=new RustWasmBash({cwd:"/"});
+  const fs=new MemoryFileSystem(),js=new Shell({cwd:"/",fs: fs.fuse}).use(archiveCommands()),rust=new RustWasmBash({cwd:"/"});
   try{
     for(const view of [fs,rust.fs])await view.writeFile("/src",Uint8Array.of(42));
     for(const [flags,code] of [["-TT 'a;b'",16],["-qTT='a|b'",16],["--unzip-command='a{}'",16],
@@ -8252,7 +8252,7 @@ test("zip validates literal -TT arguments even without an integrity test",async(
 test("zip -TT invokes the checker on a private readable archive before replacing or moving anything",async t=>{
   const {Shell,MemoryFileSystem,archiveCommands}=await import("@poe-platform/safe-bash");
   const reference=new MemoryFileSystem();
-  for(const [sh,supplied] of [[new Shell({cwd:"/",fs:reference}).use(archiveCommands()),reference],[new RustWasmBash({cwd:"/"})],[new RustWasmBash({cwd:"/"}),new MemoryFileSystem()]]){
+  for(const [sh,supplied] of [[new Shell({cwd:"/",fs:reference.fuse}).use(archiveCommands()),reference],[new RustWasmBash({cwd:"/"})],[new RustWasmBash({cwd:"/"}),new MemoryFileSystem()]]){
     const fs=supplied??sh.fs,run=script=>sh.exec(script,{fs});
     const calls=[];
     sh.register({name:"checkzip",async execute(ctx){
@@ -8297,7 +8297,7 @@ test("zip tests a staged archive in overlay and mounted memory profiles",async()
 test("zip -T dispatches a replacement unzip and retains competing writes",async t=>{
   const {Shell,MemoryFileSystem,archiveCommands}=await import("@poe-platform/safe-bash");
   const reference=new MemoryFileSystem();
-  for(const [sh,supplied] of [[new Shell({cwd:"/",fs:reference}).use(archiveCommands()),reference],[new RustWasmBash({cwd:"/"})],[new RustWasmBash({cwd:"/"}),new MemoryFileSystem()]]){
+  for(const [sh,supplied] of [[new Shell({cwd:"/",fs:reference.fuse}).use(archiveCommands()),reference],[new RustWasmBash({cwd:"/"})],[new RustWasmBash({cwd:"/"}),new MemoryFileSystem()]]){
     const fs=supplied??sh.fs,run=script=>sh.exec(script,{fs});
     const competitor=Uint8Array.of(85);
     let target,staged;
@@ -8327,7 +8327,7 @@ test("zip -T dispatches a replacement unzip and retains competing writes",async 
 test("zip -m removes owned aliases but preserves a source changed by its checker",async t=>{
   const {Shell,archiveCommands,MemoryFileSystem}=await import("@poe-platform/safe-bash");
   const reference=new MemoryFileSystem();
-  for(const [sh,supplied] of [[new Shell({fs:reference,cwd:"/"}).use(archiveCommands()),reference],[new RustWasmBash({cwd:"/"})],[new RustWasmBash({cwd:"/"}),new MemoryFileSystem()]]){
+  for(const [sh,supplied] of [[new Shell({fs:reference.fuse,cwd:"/"}).use(archiveCommands()),reference],[new RustWasmBash({cwd:"/"})],[new RustWasmBash({cwd:"/"}),new MemoryFileSystem()]]){
     const fs=supplied??sh.fs;
     try{
       await t.test(sh instanceof RustWasmBash ? (supplied ? "Rust external" : "Rust built-in") : "TypeScript", {skip: sh instanceof RustWasmBash && !hasJspi ? "Rust JavaScript checkers require WebAssembly Promise Integration" : false}, async()=>{
@@ -8360,7 +8360,7 @@ test("zip rejects a checker that moves the archive parent under a replacement an
 
 test("zip -T verifies the resulting members before publication and before moving sources",async()=>{
   const {Shell,MemoryFileSystem,archiveCommands}=await import("@poe-platform/safe-bash");
-  const fs=new MemoryFileSystem(),js=new Shell({cwd:"/",fs}).use(archiveCommands({zipHost:{entropy:n=>new Uint8Array(n).fill(37)}})),rust=new RustWasmBash({cwd:"/"});
+  const fs=new MemoryFileSystem(),js=new Shell({cwd:"/",fs: fs.fuse}).use(archiveCommands({zipHost:{entropy:n=>new Uint8Array(n).fill(37)}})),rust=new RustWasmBash({cwd:"/"});
   try{
     await fs.writeFile("/old",Uint8Array.of(17));
     const plain=await js.exec("zip -q0 plain.zip old"),encrypted=await js.exec("zip -qP key encrypted.zip old");
@@ -8379,7 +8379,7 @@ test("zip -T verifies the resulting members before publication and before moving
 
 test("ZIP edits retain encrypted members and their password verifier without decrypting them",async()=>{
   const {Shell,MemoryFileSystem,archiveCommands}=await import("@poe-platform/safe-bash");
-  const fs=new MemoryFileSystem(),js=new Shell({cwd:"/",fs}).use(archiveCommands({zipHost:{entropy:n=>new Uint8Array(n).fill(37)}})),rust=new RustWasmBash({cwd:"/"});
+  const fs=new MemoryFileSystem(),js=new Shell({cwd:"/",fs: fs.fuse}).use(archiveCommands({zipHost:{entropy:n=>new Uint8Array(n).fill(37)}})),rust=new RustWasmBash({cwd:"/"});
   try{
     for(const view of [fs,rust.fs]){
       await view.writeFile("/keep",new Uint8Array(501).fill(55));await view.writeFile("/extra",Uint8Array.of(9));
@@ -8406,7 +8406,7 @@ test("ZIP edits retain encrypted members and their password verifier without dec
 
 test("unzip authenticates WinZip AES members before output or replacement",async()=>{
   const {Shell,MemoryFileSystem,archiveCommands}=await import("@poe-platform/safe-bash");
-  const fs=new MemoryFileSystem(),js=new Shell({cwd:"/",fs}).use(archiveCommands({zipHost:{entropy:n=>new Uint8Array(n).fill(17)}})),rust=new RustWasmBash({cwd:"/"});
+  const fs=new MemoryFileSystem(),js=new Shell({cwd:"/",fs: fs.fuse}).use(archiveCommands({zipHost:{entropy:n=>new Uint8Array(n).fill(17)}})),rust=new RustWasmBash({cwd:"/"});
   const body=new Uint8Array(1001).fill(21),sentinel=Uint8Array.of(9);
   try{
     await fs.writeFile("/member",body);
@@ -8449,7 +8449,7 @@ test("unzip authenticates WinZip AES members before output or replacement",async
 
 test("unzip verifies traditional ZIP passwords before releasing member bytes",async()=>{
   const {Shell,MemoryFileSystem,archiveCommands}=await import("@poe-platform/safe-bash");
-  const fs=new MemoryFileSystem(),js=new Shell({cwd:"/",fs}).use(archiveCommands({zipHost:{entropy:n=>new Uint8Array(n).fill(17)}})),rust=new RustWasmBash({cwd:"/"});
+  const fs=new MemoryFileSystem(),js=new Shell({cwd:"/",fs: fs.fuse}).use(archiveCommands({zipHost:{entropy:n=>new Uint8Array(n).fill(17)}})),rust=new RustWasmBash({cwd:"/"});
   try{
     const bytes=Uint8Array.from({length:1024},(_,i)=>i%7);
     await fs.writeFile("/secret",bytes);await fs.writeFile("/plain",Uint8Array.of(97));
@@ -8484,7 +8484,7 @@ test("unzip verifies traditional ZIP passwords before releasing member bytes",as
 
 test("unzip accepts grouped value options and keeps exclusions active after other flags",async()=>{
   const {Shell,MemoryFileSystem,archiveCommands}=await import("@poe-platform/safe-bash");
-  const fs=new MemoryFileSystem(),js=new Shell({cwd:"/",fs}).use(archiveCommands()),rust=new RustWasmBash({cwd:"/"});
+  const fs=new MemoryFileSystem(),js=new Shell({cwd:"/",fs: fs.fuse}).use(archiveCommands()),rust=new RustWasmBash({cwd:"/"});
   try{
     for(const name of ["one","two","three"])await fs.writeFile("/"+name,new TextEncoder().encode(name));
     const seed=await js.exec("zip -q seed.zip one two three");assert.equal(seed.exitCode,0,seed.stderr);
@@ -8501,7 +8501,7 @@ test("unzip accepts grouped value options and keeps exclusions active after othe
 
 test("unzip matches full member names and credits the first matching include",{skip:!WebAssembly.Suspending},async()=>{
   const {Shell,MemoryFileSystem,archiveCommands}=await import("@poe-platform/safe-bash");
-  const fs=new MemoryFileSystem(),js=new Shell({cwd:"/",fs}).use(archiveCommands()),rust=new RustWasmBash({cwd:"/"});
+  const fs=new MemoryFileSystem(),js=new Shell({cwd:"/",fs: fs.fuse}).use(archiveCommands()),rust=new RustWasmBash({cwd:"/"});
   try{
     await fs.mkdir("/dir");await fs.writeFile("/dir/Ä.txt",Uint8Array.of(7));
     const seed=await js.exec("zip -q seed.zip dir/Ä.txt");assert.equal(seed.exitCode,0,seed.stderr);
@@ -8517,7 +8517,7 @@ test("unzip matches full member names and credits the first matching include",{s
 
 test("unzip rejects absolute symlink target chains even inside the extraction root",{skip:!WebAssembly.Suspending},async()=>{
   const {Shell,MemoryFileSystem,archiveCommands}=await import("@poe-platform/safe-bash");
-  const fs=new MemoryFileSystem(),js=new Shell({cwd:"/",fs}).use(archiveCommands()),rust=new RustWasmBash({cwd:"/"});
+  const fs=new MemoryFileSystem(),js=new Shell({cwd:"/",fs: fs.fuse}).use(archiveCommands()),rust=new RustWasmBash({cwd:"/"});
   try{
     await fs.symlink("hop","/link");
     const create=await js.exec("zip -yq seed.zip link");assert.equal(create.exitCode,0,create.stderr);
@@ -8534,7 +8534,7 @@ test("unzip rejects absolute symlink target chains even inside the extraction ro
 
 test("unzip defers guarded symlinks until regular entries finish",{skip:!WebAssembly.Suspending},async()=>{
   const {Shell,MemoryFileSystem,archiveCommands}=await import("@poe-platform/safe-bash");
-  const src=new MemoryFileSystem(),js=new Shell({cwd:"/",fs:src}).use(archiveCommands()),rust=new RustWasmBash({cwd:"/"});
+  const src=new MemoryFileSystem(),js=new Shell({cwd:"/",fs:src.fuse}).use(archiveCommands()),rust=new RustWasmBash({cwd:"/"});
   try{
     await src.symlink("target","/link");await src.writeFile("/target",Uint8Array.of(7));
     const seed=await js.exec("zip -yq seed.zip link target");assert.equal(seed.exitCode,0,seed.stderr);
@@ -8568,7 +8568,7 @@ test("unzip defers guarded symlinks until regular entries finish",{skip:!WebAsse
 
 test("unzip stops before later files when the host cannot create symlinks",{skip:!WebAssembly.Suspending},async()=>{
   const {Shell,MemoryFileSystem,archiveCommands}=await import("@poe-platform/safe-bash");
-  const src=new MemoryFileSystem(),js=new Shell({cwd:"/",fs:src}).use(archiveCommands()),rust=new RustWasmBash({cwd:"/"});
+  const src=new MemoryFileSystem(),js=new Shell({cwd:"/",fs:src.fuse}).use(archiveCommands()),rust=new RustWasmBash({cwd:"/"});
   try{
     await src.symlink("later","/link");await src.writeFile("/later",Uint8Array.of(7));
     const seed=await js.exec("zip -yq seed.zip link later");assert.equal(seed.exitCode,0,seed.stderr);
@@ -8585,7 +8585,7 @@ test("unzip stops before later files when the host cannot create symlinks",{skip
 
 for(const format of ["zip","tar"])test(format+" refuses an implicit extraction parent replaced during its creation",{skip:!WebAssembly.Suspending},async()=>{
   const {Shell,MemoryFileSystem,archiveCommands}=await import("@poe-platform/safe-bash");
-  const ref=new MemoryFileSystem(),js=new Shell({cwd:"/",fs:ref}).use(archiveCommands()),rust=new RustWasmBash({cwd:"/"});
+  const ref=new MemoryFileSystem(),js=new Shell({cwd:"/",fs:ref.fuse}).use(archiveCommands()),rust=new RustWasmBash({cwd:"/"});
   try{
     await ref.mkdir("/parent");await ref.writeFile("/parent/item",Uint8Array.of(7));
     const seed=await js.exec(format==="zip"?"zip -q seed.zip parent/item":"tar -cf seed.tar parent/item");
@@ -8606,7 +8606,7 @@ for(const format of ["zip","tar"])test(format+" refuses an implicit extraction p
 
 for(const format of ["zip","tar"])test(format+" restores directory metadata after extracting children and guards the original directory",{skip:!WebAssembly.Suspending},async()=>{
   const {Shell,MemoryFileSystem,archiveCommands}=await import("@poe-platform/safe-bash");
-  const ref=new MemoryFileSystem(),js=new Shell({cwd:"/",fs:ref}).use(archiveCommands()),rust=new RustWasmBash({cwd:"/"});
+  const ref=new MemoryFileSystem(),js=new Shell({cwd:"/",fs:ref.fuse}).use(archiveCommands()),rust=new RustWasmBash({cwd:"/"});
   const base=1700000000000,input="/seed."+format;
   try{
     await ref.mkdir("/tree");await ref.mkdir("/tree/sub");await ref.writeFile("/tree/sub/file",Uint8Array.of(7));
@@ -8657,7 +8657,7 @@ for(const format of ["zip","tar"])test(format+" restores directory metadata afte
 
 for(const format of ["zip","tar"])test(format+" extraction stages host files with archive metadata and rejects changes to the destination or its parent",{skip:!WebAssembly.Suspending},async()=>{
   const {Shell,MemoryFileSystem,archiveCommands}=await import("@poe-platform/safe-bash");
-  const ref=new MemoryFileSystem(),js=new Shell({cwd:"/",fs:ref}).use(archiveCommands()),rust=new RustWasmBash({cwd:"/"});
+  const ref=new MemoryFileSystem(),js=new Shell({cwd:"/",fs:ref.fuse}).use(archiveCommands()),rust=new RustWasmBash({cwd:"/"});
   const bytes=new Uint8Array(170000).fill(77),time=1700000000000;
   try{
     await ref.writeFile("/item",bytes,{mode:0o640});await ref.utimes("/item",time,time);
@@ -8724,7 +8724,7 @@ for(const format of ["zip","tar"])test(format+" extraction stages host files wit
 
 test("tar guards removal of a non-file destination before extracting a regular file",{skip:!WebAssembly.Suspending},async()=>{
   const {Shell,MemoryFileSystem,archiveCommands}=await import("@poe-platform/safe-bash");
-  const ref=new MemoryFileSystem(),js=new Shell({cwd:"/",fs:ref}).use(archiveCommands()),rust=new RustWasmBash({cwd:"/"});
+  const ref=new MemoryFileSystem(),js=new Shell({cwd:"/",fs:ref.fuse}).use(archiveCommands()),rust=new RustWasmBash({cwd:"/"});
   try{
     await ref.writeFile("/item",Uint8Array.of(70));assert.equal((await js.exec("tar -cf seed.tar item")).exitCode,0);
     for(const sh of [js,rust])for(const race of [false,true]){
@@ -8794,7 +8794,7 @@ test("ZIP reads an existing archive and its members in bounded ranges, and rejec
     assert.ok(limits.reduce((sum,n)=>sum+n,0)<200000+payload.length,"extract read unselected payloads");
     assert.equal(opened,closed);
   };
-  const js=new Shell({cwd:"/",fs:new MemoryFileSystem()}).use(agentCommands()),rust=new RustWasmBash({cwd:"/"});
+  const js=new Shell({cwd:"/",fs:(new MemoryFileSystem()).fuse}).use(agentCommands()),rust=new RustWasmBash({cwd:"/"});
   try{for(const sh of [js,rust])await run(sh);}finally{await js.dispose();await rust.dispose();}
 });
 
@@ -8853,7 +8853,7 @@ test("delegating an external filesystem call preserves the active native filesys
   const external = new MemoryFileSystem();
   const bash = new RustWasmBash({ cwd: "/", files: { "/file": "original" }, companionFactory() {
     const fs = new MemoryFileSystem();
-    return { fs, shell: new Shell({ fs, cwd: "/" }).use(agentCommands()) };
+    return { fs, shell: new Shell({ fs: fs.fuse, cwd: "/" }).use(agentCommands()) };
   } });
   try {
     const result = await bash.exec("echo external > /file", { fs: external });
@@ -8905,7 +8905,7 @@ test("conditional string ordering uses the locale's default case order", async (
 
 test("the production shell can list files and check permissions on a Wasm filesystem", async () => {
   const { Shell, MemoryFileSystem, agentCommands } = await import("@poe-platform/safe-bash");
-  const shell = new Shell({ fs: new MemoryFileSystem(), cwd: "/" }).use(agentCommands());
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse, cwd: "/" }).use(agentCommands());
   const wasm = new RustWasmBash({ files: { "/dir/file": { content: "data", mode: 0o400 } }, symlinks: { "/link": "/dir/file" } });
   try {
     const r = await shell.exec("ls /dir; [[ -r /link && ! -w /link && ! -x /link ]]", { fs: wasm.fs });
@@ -8923,7 +8923,7 @@ test("the production shell can list files and check permissions on a Wasm filesy
 
 test("cat reads Wasm file operands and retained reads survive pathname replacement", async () => {
   const { Shell, MemoryFileSystem, agentCommands } = await import("@poe-platform/safe-bash");
-  const shell = new Shell({ fs: new MemoryFileSystem(), cwd: "/" }).use(agentCommands());
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse, cwd: "/" }).use(agentCommands());
   try {
     for (const profile of ["warm-memory-fastpath", "overlay-cow-fs", "strict-budgets-mount-dev"]) {
       const bash = new RustWasmBash({profile, files:{"/f":Uint8Array.of(65,255,66), "/denied":{content:"protected",mode:0}}});
@@ -8990,7 +8990,7 @@ test("retained directory metadata survives moves, unlink and overlay copy-up", a
 
 test("the production shell redirects and appends bytes on a Wasm filesystem", async () => {
   const { Shell, MemoryFileSystem, agentCommands } = await import("@poe-platform/safe-bash");
-  const shell = new Shell({ fs: new MemoryFileSystem(), cwd: "/" }).use(agentCommands());
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse, cwd: "/" }).use(agentCommands());
   const wasm = new RustWasmBash({ files: { "/dest": "old bytes" } });
   try {
     const result = await shell.exec("echo first > /dest && echo second >> /dest && tee /out < /dest", { fs: wasm.fs });
@@ -9155,7 +9155,7 @@ test("a refused overlay chmod releases its staged copy and preserves a nested ch
 test("chmod forwards the original guard to the active companion", async () => {
   const { Shell, MemoryFileSystem } = await import("@poe-platform/safe-bash");
   const fs = new MemoryFileSystem();
-  const bash = new RustWasmBash({ forceNative: false, companionFactory: () => ({ fs, shell: new Shell({ fs }) }) });
+  const bash = new RustWasmBash({ forceNative: false, companionFactory: () => ({ fs, shell: new Shell({ fs: fs.fuse }) }) });
   try {
     await bash.fs.writeFile("/private", "", { mode: 0o600 });
     const expected = await bash.fs.lstat("/private"), parent = await bash.fs.lstat("/");
@@ -9170,7 +9170,7 @@ test("chmod forwards the original guard to the active companion", async () => {
 
 test("yes selects GNU long options and diagnoses the first invalid option byte", async () => {
   const { Shell, MemoryFileSystem, agentCommands, yesCommands } = await import("@poe-platform/safe-bash");
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(agentCommands()).use(yesCommands({ replace: true }));
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse }).use(agentCommands()).use(yesCommands({ replace: true }));
   const wasm = new RustWasmBash();
   try {
     for (const script of ["yes --bad", "yes -xy", "yes -é", "yes --=x", "yes --ver=x", "yes --v", "yes --he",
@@ -9191,7 +9191,7 @@ test("chmod follows only operand symlinks, protects root, and defers restrictive
     "chmod 700 ''", "chmod --reference= /outside", "chmod -v 700 /dangling",
   ]) {
     const fs = new MemoryFileSystem();
-    const shell = new Shell({ fs, cwd: "/", deviceView: "provided" }).use(agentCommands());
+    const shell = new Shell({ fs: fs.fuse, cwd: "/", deviceView: "provided" }).use(agentCommands());
     const wasm = new RustWasmBash({ cwd: "/", deviceView: "provided" });
     try {
       for (const backend of [fs, wasm.fs]) {
@@ -9218,7 +9218,7 @@ test("du validates options before traversal and formats explicit block sizes lik
   const { Shell, MemoryFileSystem, agentCommands } = await import("@poe-platform/safe-bash");
   const fs = new MemoryFileSystem(), data = new Uint8Array(1537);
   await fs.writeFile("/f", data);
-  const shell = new Shell({ fs }).use(agentCommands());
+  const shell = new Shell({ fs: fs.fuse }).use(agentCommands());
   const wasm = new RustWasmBash({ files: { "/f": data } });
   try {
     for (const flags of ["--bad", "-bz", "--all=yes", "--block-size", "-X", "-d", "-t", "--exclude", "-as", "-sd2",
@@ -9255,7 +9255,7 @@ test("install validates modes, accounts and host operations before changing file
     "--backup=n", "--backup=wrong", "--backup=", "--help=1", "--bogus", "-q",
     "-D -s /src /new/file", "-d -g0 /new", "-mBAD -t /missing /src", "-t /dst /src"]) {
     const fs = new MemoryFileSystem();
-    const shell = new Shell({ fs, cwd: "/" }).use(agentCommands()).use(installCommands({ replace: true }));
+    const shell = new Shell({ fs: fs.fuse, cwd: "/" }).use(agentCommands()).use(installCommands({ replace: true }));
     const wasm = new RustWasmBash({ cwd: "/" });
     try {
       for (const backend of [fs, wasm.fs]) {
@@ -9288,7 +9288,7 @@ test("install replaces directory entries without writing through destination or 
     ["mkdir dir; ln -s dir dst", "-T src dst"], ["mkdir dir", "-T src dir"],
   ]) {
     const fs = new MemoryFileSystem();
-    const shell = new Shell({ fs, cwd: "/" }).use(agentCommands()).use(installCommands({ replace: true }));
+    const shell = new Shell({ fs: fs.fuse, cwd: "/" }).use(agentCommands()).use(installCommands({ replace: true }));
     const wasm = new RustWasmBash({ cwd: "/" });
     try {
       for (const backend of [fs, wasm.fs]) {
@@ -9323,7 +9323,7 @@ test("install directory failures and symbolic mode masks match production", asyn
     "-d -m -20 /dir", "-d -m o=u /dir", "-d -m u+s,u=rx /new", "-d -m a+X /new",
     "-d -m 755 /dir", "-d -m g+w /new", "-d -m a= /new", "-d /dir/child/../sub"]) {
     const fs = new MemoryFileSystem();
-    const shell = new Shell({ fs, cwd: "/" }).use(agentCommands()).use(installCommands({ replace: true }));
+    const shell = new Shell({ fs: fs.fuse, cwd: "/" }).use(agentCommands()).use(installCommands({ replace: true }));
     const wasm = new RustWasmBash({ cwd: "/" });
     try {
       for (const backend of [fs, wasm.fs]) {
@@ -9366,7 +9366,7 @@ test("pdfdetach consumes option values in order and extracts only the selected a
     "-save 1 -savefile two -o selected in.pdf", "-savefile missing in.pdf", "'' in.pdf", "-"]) {
     const fs = new MemoryFileSystem();
     await fs.writeFile("/in.pdf", bytes);
-    const shell = new Shell({ fs, cwd: "/" }).use(agentCommands()).use(pdfinfoCommands({ replace: true }));
+    const shell = new Shell({ fs: fs.fuse, cwd: "/" }).use(agentCommands()).use(pdfinfoCommands({ replace: true }));
     const wasm = new RustWasmBash({ cwd: "/", files: { "/in.pdf": bytes } });
     try {
       const script = "pdfdetach " + args;
@@ -9388,7 +9388,7 @@ test("pdftohtml selects stdin, page ranges and zoom like production", async () =
   for (const width of [10, 20, 30]) doc.addPage([width, 10]);
   const bytes = doc.save(), fs = new MemoryFileSystem();
   await fs.writeFile("/in.pdf", bytes);
-  const shell = new Shell({ fs, cwd: "/" }).use(agentCommands()).use(pdftotextCommands({ replace: true }));
+  const shell = new Shell({ fs: fs.fuse, cwd: "/" }).use(agentCommands()).use(pdftotextCommands({ replace: true }));
   const wasm = new RustWasmBash({ cwd: "/", files: { "/in.pdf": bytes } });
   try {
     for (const args of ["", "--bogus", "''", "'' -", "-stdout -f 0x2 in.pdf", "-stdout -l 0b10 in.pdf",
@@ -9418,7 +9418,7 @@ test("exiftool rejects invalid metadata options before creating a backup or chan
     "-G4", "-G1 -j", "-b -X", "-csv -Title#", "-p '$Unknown'", "-if cond"]) {
     const fs = new MemoryFileSystem();
     await fs.writeFile("/f.pdf", bytes);
-    const shell = new Shell({ fs, cwd: "/" }).use(agentCommands()).use(exiftoolCommands({ replace: true }));
+    const shell = new Shell({ fs: fs.fuse, cwd: "/" }).use(agentCommands()).use(exiftoolCommands({ replace: true }));
     const wasm = new RustWasmBash({ cwd: "/", files: { "/f.pdf": bytes } });
     try {
       const script = "exiftool " + flags + (flags.startsWith("-p ") || flags.startsWith("-csv ") ? "" : " -Title=changed") + " /f.pdf";
@@ -9442,7 +9442,7 @@ test("exiftool templates substitute each original tag once for both files and st
   doc.setAuthor("$Title");
   const bytes = doc.save(), fs = new MemoryFileSystem();
   await fs.writeFile("/f.pdf", bytes);
-  const shell = new Shell({ fs, cwd: "/" }).use(agentCommands()).use(exiftoolCommands({ replace: true }));
+  const shell = new Shell({ fs: fs.fuse, cwd: "/" }).use(agentCommands()).use(exiftoolCommands({ replace: true }));
   const wasm = new RustWasmBash({ cwd: "/", files: { "/f.pdf": bytes } });
   try {
     for (const operands of ["f.pdf", "- <f.pdf", "f.pdf f.pdf"]) {
@@ -9470,7 +9470,7 @@ test("exiftool refuses link operands and unsupported writers without changing th
     ["chmod 000 f.pdf", "-Title=x f.pdf"], ["chmod 000 f.pdf", "-PageCount f.pdf"],
   ]) {
     const fs = new MemoryFileSystem();
-    const shell = new Shell({ fs, cwd: "/" }).use(agentCommands()).use(exiftoolCommands({ replace: true }));
+    const shell = new Shell({ fs: fs.fuse, cwd: "/" }).use(agentCommands()).use(exiftoolCommands({ replace: true }));
     const wasm = new RustWasmBash({ cwd: "/" });
     try {
       for (const backend of [fs, wasm.fs]) {
@@ -9506,7 +9506,7 @@ test("exiftool creates named outputs and backups without overwriting occupied na
     ["echo keep >f.pdf_original", ""], ["ln -s / dir", "-o dir/dest"],
   ]) {
     const fs = new MemoryFileSystem();
-    const shell = new Shell({ fs, cwd: "/" }).use(agentCommands()).use(exiftoolCommands({ replace: true }));
+    const shell = new Shell({ fs: fs.fuse, cwd: "/" }).use(agentCommands()).use(exiftoolCommands({ replace: true }));
     const wasm = new RustWasmBash({ cwd: "/" });
     try {
       for (const backend of [fs, wasm.fs]) {
@@ -9543,7 +9543,7 @@ test("exiftool replaces the inode on normal edits and retains it for explicit in
   const bytes = doc.save();
   for (const flags of ["", "-overwrite_original", "-overwrite_original_in_place"]) {
     const fs = new MemoryFileSystem(), wasm = new RustWasmBash({ cwd: "/" });
-    const shell = new Shell({ fs, cwd: "/" }).use(agentCommands()).use(exiftoolCommands({ replace: true }));
+    const shell = new Shell({ fs: fs.fuse, cwd: "/" }).use(agentCommands()).use(exiftoolCommands({ replace: true }));
     try {
       for (const [backend, runtime] of [[fs, shell], [wasm.fs, wasm]]) {
         await backend.writeFile("/source.pdf", bytes, { mode: 0o640 });
@@ -9580,7 +9580,7 @@ test("exiftool expands physical argument-file lines and carries option state thr
     "/assign": "-Title  =  spaced  \r\nf.pdf\n",
   };
   const fs = new MemoryFileSystem(), wasm = new RustWasmBash({ cwd: "/", files });
-  const shell = new Shell({ fs, cwd: "/" }).use(agentCommands()).use(exiftoolCommands({ replace: true }));
+  const shell = new Shell({ fs: fs.fuse, cwd: "/" }).use(agentCommands()).use(exiftoolCommands({ replace: true }));
   try {
     for (const [path, body] of Object.entries(files)) await fs.writeFile(path, typeof body === "string" ? new TextEncoder().encode(body) : body);
     for (const args of ["-@ line", "-@ nested", "-@ handoff line", "-@ value -@ f.pdf", "-FileName -@ literal -@", "-@ cycle", "-@ config", "-@ common", "-@ hash", "-@ empty", "-@ assign"]) {
@@ -9602,7 +9602,7 @@ test("exiftool binary and text rendering preserve selected PDF tag order and val
   doc.setAuthor("café");
   const bytes = doc.save(), fs = new MemoryFileSystem(), wasm = new RustWasmBash({ cwd: "/", files: { "/f.pdf": bytes } });
   await fs.writeFile("/f.pdf", bytes);
-  const shell = new Shell({ fs, cwd: "/" }).use(agentCommands()).use(exiftoolCommands({ replace: true }));
+  const shell = new Shell({ fs: fs.fuse, cwd: "/" }).use(agentCommands()).use(exiftoolCommands({ replace: true }));
   try {
     for (const flags of ["-b -Title", "-b -Author -MissingTag -Title -Author", "-b -FileSize", "-b", "-s3", "-s3 -Title", "-S -Author -Title", "-f -G1 -Title -Subject -FileSize -FileTypeExtension", "-G1 -s3 -Title -FileName", "-f -s3 -MissingTag", "-s3 -FileSize# -FileSize", "-n -FileSize"]) {
       for (const operand of ["f.pdf", "- < f.pdf"]) {
@@ -9619,7 +9619,7 @@ test("exiftool preserves native file-size units and rounding", async () => {
   const { Shell, MemoryFileSystem, agentCommands } = await import("@poe-platform/safe-bash");
   const { exiftoolCommands } = await import("@poe-platform/safe-bash/commands/exiftool");
   const fs = new MemoryFileSystem(), wasm = new RustWasmBash({ cwd: "/" });
-  const shell = new Shell({ fs, cwd: "/" }).use(agentCommands()).use(exiftoolCommands({ replace: true }));
+  const shell = new Shell({ fs: fs.fuse, cwd: "/" }).use(agentCommands()).use(exiftoolCommands({ replace: true }));
   try {
     for (const size of [999, 1000, 1125, 1245, 1999, 2000, 4023, 9999, 10000, 10250, 100500, 999999, 1000000, 1999999, 2000000]) {
       for (const backend of [fs, wasm.fs]) await backend.writeFile("/f", new Uint8Array(size));
@@ -9661,7 +9661,7 @@ test("exiftool reads and edits standard PNG chunks without altering image data",
     [Buffer.concat([input.subarray(0, 33), chunk("vpAg", "private"), input.subarray(33)]), "-all="],
   ]) {
     const fs = new MemoryFileSystem(), wasm = new RustWasmBash({ cwd: "/", files: { "/f.png": source, "/ref.png": input } });
-    const shell = new Shell({ fs, cwd: "/" }).use(agentCommands()).use(exiftoolCommands({ replace: true }));
+    const shell = new Shell({ fs: fs.fuse, cwd: "/" }).use(agentCommands()).use(exiftoolCommands({ replace: true }));
     try {
       await fs.writeFile("/f.png", source); await fs.writeFile("/ref.png", input);
       const compare = async script => {
@@ -9684,7 +9684,7 @@ test("magick writes pixel and alpha streams into a standard PDF from files and c
   const { imagemagickCommands } = await import("@poe-platform/safe-bash/commands/imagemagick");
   const { createHash } = await import("node:crypto");
   const fs = new MemoryFileSystem(), wasm = new RustWasmBash({ cwd: "/" });
-  const shell = new Shell({ fs, cwd: "/" }).use(agentCommands()).use(imagemagickCommands({ replace: true }));
+  const shell = new Shell({ fs: fs.fuse, cwd: "/" }).use(agentCommands()).use(imagemagickCommands({ replace: true }));
   try {
     for (const runtime of [shell, wasm]) assert.equal((await runtime.exec("magick -size 64x48 gradient:red-blue -depth 8 f.png")).exitCode, 0);
     for (const operands of ["f.png", "-size 3x2 xc:none", "f.png -resize 11x7! -colorspace Gray", "-size 9x3 xc:'#aabbcc77'"]) {
@@ -9948,7 +9948,7 @@ test("qpdf inspects embedded name trees, associated files and attachment annotat
   dictSet(page.dict, "Annots", cosArray([cosDict({Subtype: cosName("FileAttachment"), FS: spec("annot.bin", 5)})]));
   const bytes = doc.save(), fs = new MemoryFileSystem(), wasm = new RustWasmBash({cwd:"/",files:{"/in.pdf":bytes}});
   await fs.writeFile("/in.pdf", bytes);
-  const shell = new Shell({fs,cwd:"/"}).use(agentCommands()).use(qpdfCommands({replace:true}));
+  const shell = new Shell({fs: fs.fuse,cwd:"/"}).use(agentCommands()).use(qpdfCommands({replace:true}));
   try {
     for (const opts of ["--list-attachments", ...["first","second","payload.bin","af.bin","annot.bin","page-only","none"].map(k => "--show-attachment="+k),
       "--list-attachments --show-attachment=second"]) {
@@ -9970,7 +9970,7 @@ test("qpdf adds, replaces and removes attachments without losing the PDF object 
   const files = {"/base.pdf":doc.save(), "/a":Uint8Array.of(0,255,10), "/b":Uint8Array.of(9,8,7)};
   const fs = new MemoryFileSystem(), wasm = new RustWasmBash({cwd:"/",files});
   for (const [p,b] of Object.entries(files)) await fs.writeFile(p,b);
-  const shell = new Shell({fs,cwd:"/"}).use(agentCommands()).use(qpdfCommands({replace:true}));
+  const shell = new Shell({fs: fs.fuse,cwd:"/"}).use(agentCommands()).use(qpdfCommands({replace:true}));
   try {
     for (const [args, path] of [
       ["base.pdf --add-attachment a --key=one --filename=thing.bin --description='first file' -- first.pdf","/first.pdf"],
@@ -10037,7 +10037,7 @@ test("qpdf displays actual PDF objects, stream bytes and nested form image refer
   const extra = doc.cos.allocateObject(cosArray([cosString("Unicode 雪"), cosName("a/b"), cosNumber(-1.5), cosDict({}),cosArray([])]));
   const fs = new MemoryFileSystem(), input = doc.save(), wasm = new RustWasmBash({cwd:"/",files:{"/in.pdf":input}});
   await fs.writeFile("/in.pdf",input);
-  const shell = new Shell({cwd:"/",fs}).use(agentCommands()).use(qpdfCommands({replace:true}));
+  const shell = new Shell({cwd:"/",fs: fs.fuse}).use(agentCommands()).use(qpdfCommands({replace:true}));
   try {
     for (const flags of ["--show-object=1","--show-xref","--show-pages","--show-pages --with-images",
       "--show-xref --show-pages","--show-object=9999","--show-object="+extra.objectNumber,
@@ -10067,7 +10067,7 @@ test("qpdf copies the complete graph and materializes inherited page attributes"
   const input = serializeCosDocument({objects:nodes.map((value,i)=>({objectNumber:i+1,generationNumber:0,value})),rootRef:cosRef(1),version:"1.4"});
   const fs = new MemoryFileSystem(), wasm = new RustWasmBash({cwd:"/", files:{"/in.pdf":input}});
   await fs.writeFile("/in.pdf",input);
-  const shell = new Shell({fs,cwd:"/"}).use(agentCommands()).use(qpdfCommands({replace:true}));
+  const shell = new Shell({fs: fs.fuse,cwd:"/"}).use(agentCommands()).use(qpdfCommands({replace:true}));
   try {
     for (const [script,file] of [["qpdf in.pdf out.pdf","/out.pdf"],["cat in.pdf | qpdf - -",null],
       ["qpdf in.pdf --replace-input","/in.pdf"],["qpdf --empty empty.pdf","/empty.pdf"]]) {
@@ -10084,7 +10084,7 @@ test("qpdf replaces only the destination entry and respects directory permission
   const { Shell, MemoryFileSystem, agentCommands } = await import("@poe-platform/safe-bash");
   const { qpdfCommands } = await import("@poe-platform/safe-bash/commands/qpdf");
   const fs = new MemoryFileSystem(), wasm = new RustWasmBash({cwd:"/"});
-  const shell = new Shell({fs,cwd:"/"}).use(agentCommands()).use(qpdfCommands({replace:true}));
+  const shell = new Shell({fs: fs.fuse,cwd:"/"}).use(agentCommands()).use(qpdfCommands({replace:true}));
   try {
     for (const script of [
       "qpdf --empty base.pdf",
@@ -10108,7 +10108,7 @@ test("qpdf removes selected catalog and information entries without rewriting un
   const { qpdfCommands } = await import("@poe-platform/safe-bash/commands/qpdf");
   const { cosDict, cosRef, cosString, cosStream, cosArray, cosName, cosNumber, serializeCosDocument } = await import("@poe-code/pdf-ast");
   const fs = new MemoryFileSystem(), wasm = new RustWasmBash({cwd:"/"});
-  const shell = new Shell({fs,cwd:"/"}).use(agentCommands()).use(qpdfCommands({replace:true}));
+  const shell = new Shell({fs: fs.fuse,cwd:"/"}).use(agentCommands()).use(qpdfCommands({replace:true}));
   try {
     for (const dated of [false,true]) {
       const nodes = [
@@ -10146,7 +10146,7 @@ test("qpdf rotates selected real pages in order, retaining inherited geometry an
   const input=serializeCosDocument({objects:nodes.map((value,i)=>({objectNumber:i+1,generationNumber:0,value})),rootRef:cosRef(1)});
   const fs=new MemoryFileSystem(), wasm=new RustWasmBash({cwd:"/",files:{"/in.pdf":input}});
   await fs.writeFile("/in.pdf",input);
-  const js=new Shell({fs,cwd:"/"}).use(agentCommands()).use(qpdfCommands({replace:true}));
+  const js=new Shell({fs: fs.fuse,cwd:"/"}).use(agentCommands()).use(qpdfCommands({replace:true}));
   await fs.writeFile("/out.pdf", input);
   await wasm.fs.writeFile("/out.pdf", input);
   try {
@@ -10192,7 +10192,7 @@ test("qpdf splits real page objects with their resources, rotations and document
   const fs=new MemoryFileSystem(), wasm=new RustWasmBash({cwd:"/",files:{"/in.pdf":input}});
   await fs.writeFile("/in.pdf",input);
   const { pdfuniteCommands } = await import("@poe-platform/safe-bash/commands/pdfunite");
-  const js=new Shell({fs,cwd:"/"}).use(agentCommands()).use(qpdfCommands({replace:true})).use(pdfuniteCommands({replace:true}));
+  const js=new Shell({fs: fs.fuse,cwd:"/"}).use(agentCommands()).use(qpdfCommands({replace:true})).use(pdfuniteCommands({replace:true}));
   try {
     for(const [args,files] of [
       ["--split-pages chunks/x-%02d.pdf",[1,2,3].map(n=>"/chunks/x-%02d-"+n+".pdf")],
@@ -10235,7 +10235,7 @@ test("qpdf selects repeated and collated pages with their streams, resources, an
   const files={"/a.pdf":document("雪",14),"/b.pdf":document("Second",27),"/bad.pdf":Buffer.from("broken")};
   const fs=new MemoryFileSystem(), wasm=new RustWasmBash({cwd:"/",files});
   for(const [path,data] of Object.entries(files))await fs.writeFile(path,data);
-  const js=new Shell({fs,cwd:"/"}).use(agentCommands()).use(qpdfCommands({replace:true}));
+  const js=new Shell({fs: fs.fuse,cwd:"/"}).use(agentCommands()).use(qpdfCommands({replace:true}));
   try {
     for(const [script,code] of [
       ["qpdf a.pdf --pages . 2,1,2 -- result.pdf",0],
@@ -10272,7 +10272,7 @@ test("qpdf counts, inspects and rewrites inline pages in traversal order", async
   const input=serializeCosDocument({objects:nodes.map((value,i)=>({objectNumber:i+1,generationNumber:0,value})),rootRef:cosRef(1)});
   const files={"/inline.pdf":input};
   const fs=new MemoryFileSystem(), wasm=new RustWasmBash({cwd:"/",files});await fs.writeFile("/inline.pdf",input);
-  const js=new Shell({fs,cwd:"/"}).use(agentCommands()).use(qpdfCommands({replace:true}));
+  const js=new Shell({fs: fs.fuse,cwd:"/"}).use(agentCommands()).use(qpdfCommands({replace:true}));
   try {
     for(const flags of ["--show-npages","--show-pages --with-images","--show-xref","--show-object=7","--show-object=8","--check",
       "--rotate=+90:1,3 -","--pages . 3,1,3 -- -","--empty --check"]) {
@@ -10297,7 +10297,7 @@ test("qpdf inspection validates encoded streams and reports linearization withou
     cosDict({Linearized:cosNumber(1),L:cosRef(7),H:cosArray([cosNumber(22),cosRef(7)]),E:cosNumber(30)}),cosNumber(47)];
   const input=serializeCosDocument({objects:nodes.map((value,i)=>({objectNumber:i+1,generationNumber:0,value})),rootRef:cosRef(1)});
   const fs=new MemoryFileSystem(),wasm=new RustWasmBash({cwd:"/",files:{"/lin.pdf":input}});await fs.writeFile("/lin.pdf",input);
-  const js=new Shell({fs,cwd:"/"}).use(agentCommands()).use(qpdfCommands({replace:true}));
+  const js=new Shell({fs: fs.fuse,cwd:"/"}).use(agentCommands()).use(qpdfCommands({replace:true}));
   try {
     for(const script of ["qpdf lin.pdf --show-npages","qpdf lin.pdf --check --show-npages","qpdf lin.pdf --show-linearization",
       "qpdf lin.pdf --show-pages --show-npages","qpdf lin.pdf --show-npages --show-encryption",
@@ -10330,7 +10330,7 @@ test("qpdf recovers a wrong stream length and writes the recovered bytes with a 
     "/declared.pdf":Buffer.from(pdf.replace(payload.toString("latin1"),embeddedEnd),"latin1")
   };
   const fs=new MemoryFileSystem(),wasm=new RustWasmBash({cwd:"/",files});
-  const js=new Shell({fs,cwd:"/"}).use(agentCommands()).use(qpdfCommands({replace:true}));
+  const js=new Shell({fs: fs.fuse,cwd:"/"}).use(agentCommands()).use(qpdfCommands({replace:true}));
   try {
     for(const [path,bytes] of Object.entries(files)) {
       await fs.writeFile(path,bytes);
@@ -10374,7 +10374,7 @@ test("qpdf reads the last row of overlapping xref subsections and stops at a vis
   files["/padded.pdf"]=Buffer.concat([files["/deleted.pdf"],Buffer.alloc(32768,32)]);
   files["/decimal.pdf"]=Buffer.from(files["/deleted.pdf"].toString().replace("startxref\n"+xref+"\n","startxref\n+"+xref+".0\n"));
   const fs=new MemoryFileSystem(),wasm=new RustWasmBash({cwd:"/",files});
-  const js=new Shell({fs,cwd:"/"}).use(agentCommands()).use(qpdfCommands({replace:true}));
+  const js=new Shell({fs: fs.fuse,cwd:"/"}).use(agentCommands()).use(qpdfCommands({replace:true}));
   try {
     for(const [path,data] of Object.entries(files)) {
       await fs.writeFile(path,data);
@@ -10419,7 +10419,7 @@ test("qpdf inspects and copies pages indexed by binary cross-reference streams",
     files["/"+encoding+".pdf"]=Buffer.from(body+"startxref\n"+at+"\n%%EOF","latin1");
   }
   const fs=new MemoryFileSystem(),wasm=new RustWasmBash({cwd:"/",files});
-  const js=new Shell({fs,cwd:"/"}).use(agentCommands()).use(qpdfCommands({replace:true}));
+  const js=new Shell({fs: fs.fuse,cwd:"/"}).use(agentCommands()).use(qpdfCommands({replace:true}));
   try {
     for(const [path,data] of Object.entries(files)) {
       await fs.writeFile(path,data);
@@ -10458,7 +10458,7 @@ test("qpdf decodes chained PDF byte filters, abbreviations and indirect filter a
   const bytes=serializeCosDocument({objects:values.map((value,i)=>({objectNumber:i+1,generationNumber:0,value})),rootRef:cosRef(1)});
   const fs=new MemoryFileSystem(),wasm=new RustWasmBash({cwd:"/",files:{"/filters.pdf":bytes}});
   await fs.writeFile("/filters.pdf",bytes);
-  const js=new Shell({fs,cwd:"/"}).use(agentCommands()).use(qpdfCommands({replace:true}));
+  const js=new Shell({fs: fs.fuse,cwd:"/"}).use(agentCommands()).use(qpdfCommands({replace:true}));
   try {
     for(const [i,[,encoded,decoded]] of cases.entries()) for(const [flag,expected] of [["raw",encoded],["filtered",decoded]]) {
       const script="qpdf /filters.pdf --show-object="+(i+4)+" --"+flag+"-stream-data";
@@ -10492,7 +10492,7 @@ test("qpdf reverses PNG and TIFF row predictors in filtered streams", async () =
   const bytes=serializeCosDocument({objects:values.map((value,i)=>({objectNumber:i+1,generationNumber:0,value})),rootRef:cosRef(1)});
   const fs=new MemoryFileSystem(),wasm=new RustWasmBash({cwd:"/",files:{"/predict.pdf":bytes}});
   await fs.writeFile("/predict.pdf",bytes);
-  const js=new Shell({fs,cwd:"/"}).use(agentCommands()).use(qpdfCommands({replace:true}));
+  const js=new Shell({fs: fs.fuse,cwd:"/"}).use(agentCommands()).use(qpdfCommands({replace:true}));
   try {
     for(const [i,[,,length]] of cases.entries()) {
       const script="qpdf /predict.pdf --show-object="+(3+i*2)+" --filtered-stream-data";
@@ -10528,7 +10528,7 @@ test("qpdf decodes LZW phrase references, width changes and row predictors", asy
     ...cases.map(([raw,params],i)=>cosStream(raw,{compress:false,dict:cosDict({Filter:cosName(i%2?"LZW":"LZWDecode"),DecodeParms:cosDict(params)})}))];
   const bytes=serializeCosDocument({objects:values.map((value,i)=>({objectNumber:i+1,generationNumber:0,value})),rootRef:cosRef(1)});
   const fs=new MemoryFileSystem(),wasm=new RustWasmBash({cwd:"/",files:{"/lzw.pdf":bytes}});await fs.writeFile("/lzw.pdf",bytes);
-  const js=new Shell({fs,cwd:"/"}).use(agentCommands()).use(qpdfCommands({replace:true}));
+  const js=new Shell({fs: fs.fuse,cwd:"/"}).use(agentCommands()).use(qpdfCommands({replace:true}));
   try {
     for(const [i,[,,expected]] of cases.entries()) {
       const script="qpdf /lzw.pdf --show-object="+(i+3)+" --filtered-stream-data";
@@ -10556,7 +10556,7 @@ test("qpdf reads and copies pages stored inside compressed PDF object streams", 
   const files={"/obj.pdf":bytes,"/increment.pdf":Buffer.concat([bytes,Buffer.from("\n"+increment)])};
   const fs=new MemoryFileSystem(),wasm=new RustWasmBash({cwd:"/",files});
   for(const [path,data] of Object.entries(files))await fs.writeFile(path,data);
-  const js=new Shell({fs,cwd:"/"}).use(agentCommands()).use(qpdfCommands({replace:true})).use(pdftotextCommands({replace:true})).use(pdfinfoCommands({replace:true}));
+  const js=new Shell({fs: fs.fuse,cwd:"/"}).use(agentCommands()).use(qpdfCommands({replace:true})).use(pdftotextCommands({replace:true})).use(pdfinfoCommands({replace:true}));
   try {
     const flags=["--show-npages","--show-xref","--show-object=3","--show-pages --with-images","--check","--pages . 2,1 -- -","-"];
     for(const script of [...flags.map(flag=>"qpdf obj.pdf "+flag),"qpdf increment.pdf --show-xref","pdftotext obj.pdf -","pdffonts obj.pdf","pdfinfo obj.pdf"]) {
@@ -10583,7 +10583,7 @@ test("qpdf writes generated object streams and binary indexes with production by
   const files={"/in.pdf":bytes,"/sparse.pdf":sparse(0),"/direct.pdf":sparse(3)};
   const fs=new MemoryFileSystem(),wasm=new RustWasmBash({cwd:"/",files});
   for(const [path,data] of Object.entries(files))await fs.writeFile(path,data);
-  const js=new Shell({fs,cwd:"/"}).use(agentCommands()).use(qpdfCommands({replace:true}));
+  const js=new Shell({fs: fs.fuse,cwd:"/"}).use(agentCommands()).use(qpdfCommands({replace:true}));
   try {
     for(const [script,code] of [
       ["qpdf in.pdf --object-streams=generate -",0],["qpdf --empty --object-streams=generate -",0],
@@ -10610,7 +10610,7 @@ test("qpdf stream and normalization options preserve real PDF objects and contro
   const bytes=Buffer.from(doc.save());bytes.write("%PDF-1.4");
   const fs=new MemoryFileSystem(),wasm=new RustWasmBash({cwd:"/",files:{"/in.pdf":bytes,"/dest.pdf":"previous"}});
   await fs.writeFile("/in.pdf",bytes);await fs.writeFile("/dest.pdf",Buffer.from("previous"));
-  const js=new Shell({fs,cwd:"/"}).use(agentCommands()).use(qpdfCommands({replace:true}));
+  const js=new Shell({fs: fs.fuse,cwd:"/"}).use(agentCommands()).use(qpdfCommands({replace:true}));
   try {
     for(const [flags,code] of [
       ["--stream-data=preserve",0],["--stream-data=uncompress",0],["--compress-streams=y",0],["--normalize-content=y",0],
@@ -10632,7 +10632,7 @@ test("qpdf validates JSON options before publishing output", async () => {
   const {qpdfCommands}=await import("@poe-platform/safe-bash/commands/qpdf");
   const fs=new MemoryFileSystem(),wasm=new RustWasmBash({cwd:"/",files:{"/out":"unchanged"}});
   await fs.writeFile("/out",Buffer.from("unchanged"));
-  const js=new Shell({fs,cwd:"/"}).use(agentCommands()).use(qpdfCommands({replace:true}));
+  const js=new Shell({fs: fs.fuse,cwd:"/"}).use(agentCommands()).use(qpdfCommands({replace:true}));
   try {
     const invalid=["--json=3","--json-key=bad","--json=1 --json-key=qpdf","--json --json-key=objects","--json=2 --json-key=objectinfo",
       "--json-stream-data=external",...["0","2147483648","1,65536","1,","1,2,3","+1","1/a","obj:1"].map(v=>"--json-object="+v)];
@@ -10669,7 +10669,7 @@ test("qpdf exports indexed objects, decoded streams and page references in both 
   const input=doc.save(),packed=doc.save({objectStreams:"generate"});
   const fs=new MemoryFileSystem(),wasm=new RustWasmBash({cwd:"/",files:{"/a.pdf":input,"/b.pdf":packed}});
   await fs.writeFile("/a.pdf",input);await fs.writeFile("/b.pdf",packed);
-  const js=new Shell({fs,cwd:"/"}).use(agentCommands()).use(qpdfCommands({replace:true}));
+  const js=new Shell({fs: fs.fuse,cwd:"/"}).use(agentCommands()).use(qpdfCommands({replace:true}));
   try {
     for(const script of ["qpdf a.pdf --json=1 --json-key=pages","qpdf b.pdf --json",
       "qpdf a.pdf --json=2 --json-object=3 --json-object=trailer","qpdf --empty --json=1",
@@ -10695,7 +10695,7 @@ test("qpdf JSON preserves prior files after a late stream decode failure", async
   const files={"/in.pdf":doc.save(),"/out.json":"original",["/stream-"+first.objectNumber]:"prior"};
   const fs=new MemoryFileSystem(), wasm=new RustWasmBash({cwd:"/",files});
   for(const [name,bytes] of Object.entries(files))await fs.writeFile(name,Buffer.from(bytes));
-  const js=new Shell({fs,cwd:"/"}).use(agentCommands()).use(qpdfCommands({replace:true}));
+  const js=new Shell({fs: fs.fuse,cwd:"/"}).use(agentCommands()).use(qpdfCommands({replace:true}));
   try {
     for(const mode of ["inline","file"]) {
       const cmd="qpdf in.pdf --json --json-stream-data="+mode+" --json-stream-prefix=stream- out.json";
@@ -10718,7 +10718,7 @@ test("qpdf counts the final JSON destination once when a stream has the same fil
   await fs.writeFile("/in.pdf",input);
   const name="out-"+ref.objectNumber,cmd="qpdf in.pdf --json --json-object="+ref.objectNumber+
     " --json-stream-data=file --json-stream-prefix=out- "+name;
-  const js=new Shell({fs,cwd:"/"}).use(agentCommands()).use(qpdfCommands({replace:true}));
+  const js=new Shell({fs: fs.fuse,cwd:"/"}).use(agentCommands()).use(qpdfCommands({replace:true}));
   try {
     const first=await js.exec(cmd);assert.equal(first.exitCode,0,first.stderr);
     const expected=await fs.readFile("/"+name);
@@ -10745,7 +10745,7 @@ test("qpdf JSON validates the input before report options, including stdin and p
   const files={"/prefixed.pdf":Buffer.from(body),"/bad":Buffer.from("text"),"/out":Buffer.from("prior")};
   const fs=new MemoryFileSystem(),wasm=new RustWasmBash({cwd:"/",files});
   for(const [k,v] of Object.entries(files))await fs.writeFile(k,v);
-  const js=new Shell({fs,cwd:"/"}).use(agentCommands()).use(qpdfCommands({replace:true}));
+  const js=new Shell({fs: fs.fuse,cwd:"/"}).use(agentCommands()).use(qpdfCommands({replace:true}));
   try {
     for(const cmd of ["qpdf --json","qpdf missing --json=1 --json-key=qpdf out","qpdf bad --json --json-stream-data=file",
       "cat bad | qpdf - --json out","qpdf prefixed.pdf --json=2"]) {
@@ -10784,7 +10784,7 @@ test("qpdf recovers missing cross-references from object bodies, including packe
   };
   const fs=new MemoryFileSystem(),wasm=new RustWasmBash({cwd:"/",files});
   for(const [name,bytes] of Object.entries(files))await fs.writeFile(name,bytes);
-  const js=new Shell({fs,cwd:"/"}).use(agentCommands()).use(qpdfCommands({replace:true}));
+  const js=new Shell({fs: fs.fuse,cwd:"/"}).use(agentCommands()).use(qpdfCommands({replace:true}));
   try {
     for(const name of Object.keys(files))for(const args of ["--check","--json --json-key=pages","--show-xref","--show-pages","--pages . 2,1 -- -","-"]) {
       const cmd="qpdf "+name+" "+args;
@@ -10809,7 +10809,7 @@ test("qpdf inspects and saves catalogs without an indirect page tree",async()=>{
   for(const [name,pages] of Object.entries({empty:"",dangling:"/Pages 12 0 R",inline:"/Pages << /Type /Pages /Kids [<< /Type /Page /MediaBox [0 0 10 20] >>] >>"})){
     files["/"+name]=Buffer.from("%PDF-1.4\n1 0 obj << /Type /Catalog "+pages+" >> endobj\n");
   }
-  const fs=new MemoryFileSystem(),js=new Shell({fs,cwd:"/"}).use(agentCommands()).use(qpdfCommands({replace:true}));
+  const fs=new MemoryFileSystem(),js=new Shell({fs: fs.fuse,cwd:"/"}).use(agentCommands()).use(qpdfCommands({replace:true}));
   const rs=new RustWasmBash({cwd:"/",files});
   try{
     for(const [path,bytes] of Object.entries(files)){
@@ -10839,7 +10839,7 @@ test("qpdf refuses to replace output when a damaged PDF has no recoverable catal
   const files={"/truncated.pdf":bytes,"/out.json":Buffer.from("original")};
   const fs=new MemoryFileSystem(),wasm=new RustWasmBash({cwd:"/",files});
   for(const [name,data] of Object.entries(files))await fs.writeFile(name,data);
-  const js=new Shell({fs,cwd:"/"}).use(agentCommands()).use(qpdfCommands({replace:true}));
+  const js=new Shell({fs: fs.fuse,cwd:"/"}).use(agentCommands()).use(qpdfCommands({replace:true}));
   try {
     for(const cmd of ["qpdf truncated.pdf --json --json-key=pages out.json",
       "cat truncated.pdf | qpdf - --json=1 --json-key=qpdf out.json",
@@ -10862,7 +10862,7 @@ test("qpdf encryption predicates inspect the input bytes before parsing the docu
     "/plain.pdf":doc.save(),"/boundary":Buffer.concat([Buffer.alloc(65533,32),Buffer.from("/Encrypt")]),"/noise":Buffer.from("not a pdf")};
   const fs=new MemoryFileSystem(),wasm=new RustWasmBash({cwd:"/",files});
   for(const [name,data] of Object.entries(files))await fs.writeFile(name,data);
-  const js=new Shell({fs,cwd:"/"}).use(agentCommands()).use(qpdfCommands({replace:true}));
+  const js=new Shell({fs: fs.fuse,cwd:"/"}).use(agentCommands()).use(qpdfCommands({replace:true}));
   try {
     for(const flag of ["--is-encrypted","--requires-password"])for(const input of ["locked.pdf","plain.pdf","boundary","noise","missing","-"]) {
       const cmd=(input==="-"?"cat boundary | ":"")+"qpdf "+input+" "+flag;
@@ -10883,7 +10883,7 @@ test("qpdf authenticates standard PDF passwords and decrypts strings and streams
   const files={"/damaged":locked.subarray(0,Buffer.from(locked).lastIndexOf("startxref")),"/locked":locked,"/empty":empty,"/out":Buffer.from("prior")};
   const fs=new MemoryFileSystem(),wasm=new RustWasmBash({cwd:"/",files});
   for(const [name,data] of Object.entries(files))await fs.writeFile(name,data);
-  const js=new Shell({fs,cwd:"/"}).use(agentCommands()).use(qpdfCommands({replace:true}));
+  const js=new Shell({fs: fs.fuse,cwd:"/"}).use(agentCommands()).use(qpdfCommands({replace:true}));
   try {
     for(const cmd of ["qpdf damaged --json out","qpdf damaged --password=öwner --json --json-stream-data=inline",
       "qpdf damaged --password=réader --requires-password","qpdf locked --password=réader --requires-password","qpdf locked --password=öwner --requires-password",
@@ -10908,7 +10908,7 @@ test("qpdf rewrites, decrypts and selects pages with each input's password",asyn
     "/b.pdf":doc.save({encrypt:{revision:3,userPassword:"second",ownerPassword:"owner2"}}),"/out.pdf":Buffer.from("original")};
   const fs=new MemoryFileSystem(),wasm=new RustWasmBash({cwd:"/",files});
   for(const [name,bytes] of Object.entries(files))await fs.writeFile(name,bytes);
-  const js=new Shell({fs,cwd:"/"}).use(agentCommands()).use(qpdfCommands({replace:true}));
+  const js=new Shell({fs: fs.fuse,cwd:"/"}).use(agentCommands()).use(qpdfCommands({replace:true}));
   try {
     for(const cmd of ["qpdf a.pdf --password=bad --decrypt out.pdf","qpdf a.pdf --password=owner out.pdf",
       "qpdf a.pdf --password=reader --object-streams=generate --decrypt out.pdf",
@@ -10933,7 +10933,7 @@ test("qpdf opens AES-256 PDFs with user and owner passwords and preserves output
   const input=doc.save({encrypt:{revision:6,userPassword:"réader",ownerPassword:"öwner"}});
   const files={"/aes.pdf":input,"/out":Buffer.from("prior")},fs=new MemoryFileSystem(),wasm=new RustWasmBash({cwd:"/",files});
   for(const [k,v] of Object.entries(files))await fs.writeFile(k,v);
-  const js=new Shell({fs,cwd:"/"}).use(agentCommands()).use(qpdfCommands({replace:true}));
+  const js=new Shell({fs: fs.fuse,cwd:"/"}).use(agentCommands()).use(qpdfCommands({replace:true}));
   try {
     for(const args of ["--password=réader --requires-password","--password=bad --decrypt out","--json out",
       "--password=öwner --show-encryption","--password=réader --json --json-stream-data=inline",
@@ -10976,7 +10976,7 @@ test("qpdf consumes explicit Crypt filters in order and retains the remaining fi
   }
   const fs = new MemoryFileSystem(), rust = new RustWasmBash({cwd:"/",files});
   for (const [path, bytes] of Object.entries(files)) await fs.writeFile(path, bytes);
-  const js = new Shell({cwd:"/",fs}).use(agentCommands()).use(qpdfCommands({replace:true}));
+  const js = new Shell({cwd:"/",fs: fs.fuse}).use(agentCommands()).use(qpdfCommands({replace:true}));
   try {
     for (const path of Object.keys(files)) for (const args of ["--show-object="+id+" --filtered-stream-data",
       "--show-object="+id+" --raw-stream-data","--show-object="+id,"--json --json-stream-data=inline","--decrypt out"]) {
@@ -11007,7 +11007,7 @@ test("qpdf accepts Unicode passwords from independent revision 5 and 6 writers",
   const { qpdfCommands } = await import("@poe-platform/safe-bash/commands/qpdf");
   const { PdfDocument } = await import("@poe-code/pdf-ast");
   const fs = new MemoryFileSystem(), rust = new RustWasmBash({cwd:"/"});
-  const js = new Shell({cwd:"/",fs}).use(agentCommands()).use(qpdfCommands({replace:true}));
+  const js = new Shell({cwd:"/",fs: fs.fuse}).use(agentCommands()).use(qpdfCommands({replace:true}));
   const doc = PdfDocument.create();
   doc.addPage();
   const password = "Ｆ\u00ad\u200b\u1100\u1161\u11a8A\u0315\u030a\u0301", canonical = "F 각Ǻ\u0315";
@@ -11031,7 +11031,7 @@ test("qpdf inspects encryption without disclosing unauthenticated linearized PDF
   const {Shell,MemoryFileSystem,agentCommands} = await import("@poe-platform/safe-bash");
   const {qpdfCommands} = await import("@poe-platform/safe-bash/commands/qpdf");
   const fs = new MemoryFileSystem(), rust = new RustWasmBash({cwd:"/"});
-  const js = new Shell({fs,cwd:"/"}).use(agentCommands()).use(qpdfCommands({replace:true}));
+  const js = new Shell({fs: fs.fuse,cwd:"/"}).use(agentCommands()).use(qpdfCommands({replace:true}));
   try {
     for (const name of ["issue19484_1", "issue19484_2"]) {
       const bytes = await readFile(new URL("../../pdf-ast/src/fixtures/pdfjs-"+name+".pdf", import.meta.url));
@@ -11121,7 +11121,7 @@ test("wkhtmltopdf writes heading fonts, nested outlines and page destinations as
   const fs=new MemoryFileSystem(), files={"/a.html":Buffer.from("<h1>Private</h1><p>First paragraph</p><h2>Nested</h2><h2>Sibling</h2>"),
     "/b.html":Buffer.from("<p>Another page</p><h1>Second</h1>")}, rust=new RustWasmBash({cwd:"/",files});
   for(const [name,data] of Object.entries(files)) await fs.writeFile(name,data);
-  const js=new Shell({cwd:"/",fs}).use(agentCommands()).use(wkhtmltopdfCommands({replace:true}));
+  const js=new Shell({cwd:"/",fs: fs.fuse}).use(agentCommands()).use(wkhtmltopdfCommands({replace:true}));
   try {
     for(const opts of ["","--no-outline","--copies 2"]){
       const cmd="wkhtmltopdf "+opts+" a.html b.html out";
@@ -11144,7 +11144,7 @@ test("qpdf writes and repairs fixed-width linearization offsets across edits",as
   const files={"/in":doc.save(),"/note":Buffer.from("note"),"/old":await readFile(new URL("../../pdf-ast/src/fixtures/pdfjs-issue19484_1.pdf",import.meta.url))};
   const fs=new MemoryFileSystem(),rust=new RustWasmBash({cwd:"/",files});
   for(const [p,b] of Object.entries(files))await fs.writeFile(p,b);
-  const js=new Shell({fs,cwd:"/"}).use(agentCommands()).use(qpdfCommands({replace:true}));
+  const js=new Shell({fs: fs.fuse,cwd:"/"}).use(agentCommands()).use(qpdfCommands({replace:true}));
   try {
     for(const [src,args] of [["in","--linearize --add-attachment note --"],["out","--linearize"]]){
       const dest=src==="out"?"again":"out",cmd="qpdf "+src+" "+args+" "+dest;
@@ -11170,7 +11170,7 @@ test("pdftk cat and shuffle copy selected objects, bookmarks and attachments int
   const {pdftkCommands}=await import("@poe-platform/safe-bash/commands/pdftk");
   const {PdfDocument}=await import("@poe-code/pdf-ast");
   const fs=new MemoryFileSystem(),rust=new RustWasmBash({cwd:"/",files:{"/a.html":Buffer.from("<title>First</title><h1>Chapter A</h1>"),"/note":Buffer.from("attached")}});
-  const js=new Shell({cwd:"/",fs}).use(agentCommands()).use(pdftkCommands({replace:true}));
+  const js=new Shell({cwd:"/",fs: fs.fuse}).use(agentCommands()).use(pdftkCommands({replace:true}));
   try {
     const b=PdfDocument.create(); b.addPage().drawText("Second",{x:10,y:20});
     await rust.fs.writeFile("/b",b.save());
@@ -11200,7 +11200,7 @@ test("pdftk protects copied PDFs with distinct credentials and honors allow perm
   const doc=PdfDocument.create();doc.addPage().drawText("secret page",{x:10,y:30});
   const data=doc.save(),rust=new RustWasmBash({cwd:"/",files:{"/in":data}}),fs=new MemoryFileSystem();
   await fs.writeFile("/in",data);
-  const js=new Shell({cwd:"/",fs}).use(agentCommands()).use(pdftkCommands({replace:true}));
+  const js=new Shell({cwd:"/",fs: fs.fuse}).use(agentCommands()).use(pdftkCommands({replace:true}));
   try {
     for(const cmd of ["pdftk in output out user_pw reader owner_pw owner",
       "pdftk in cat 1right owner_pw owner allow Printing CopyContents output out user_pw reader",
@@ -11234,7 +11234,7 @@ test("pdftk burst writes standalone page graphs and the source document report",
   const input=doc.save({encrypt:{userPassword:"reader",ownerPassword:"owner"}});
   const rust=new RustWasmBash({cwd:"/",files:{"/in":input}}),fs=new MemoryFileSystem();
   await fs.writeFile("/in",input);
-  const js=new Shell({cwd:"/",fs}).use(agentCommands()).use(pdftkCommands({replace:true}));
+  const js=new Shell({cwd:"/",fs: fs.fuse}).use(agentCommands()).use(pdftkCommands({replace:true}));
   try {
     for(const [pattern,outputs] of [["page_%%_%02d",["page_%_01","page_%_02"]],["same",["same"]],["-",[]]]){
       const cmd="pdftk in input_pw reader burst output "+pattern;
@@ -11252,7 +11252,7 @@ test("pdftk unpacks authenticated attachments using only the last payload for ea
   const {pdftkCommands}=await import("@poe-platform/safe-bash/commands/pdftk");
   const doc=PdfDocument.create();doc.addPage();
   const rust=new RustWasmBash({cwd:"/",files:{"/in":doc.save(),"/one":Uint8Array.of(4),"/two":Uint8Array.of(2,0,255)}}),fs=new MemoryFileSystem();
-  const js=new Shell({cwd:"/",fs}).use(agentCommands()).use(pdftkCommands({replace:true}));
+  const js=new Shell({cwd:"/",fs: fs.fuse}).use(agentCommands()).use(pdftkCommands({replace:true}));
   try {
     const cmd="qpdf in --add-attachment one --filename=../nested/leaf.bin --key=a -- --add-attachment two --filename=../nested/leaf.bin --key=b -- --encrypt reader owner 256 -- secured";
     const secured=await rust.exec(cmd);assert.equal(secured.exitCode,0,secured.stderr);
@@ -11281,7 +11281,7 @@ test("pdftk update_info edits existing PDF objects and preserves unrelated metad
   for(const s of ["first","second"])doc.addPage().drawText(s,{x:20,y:30});
   const data=Buffer.from("InfoBegin\nInfoKey: Title\nInfoValue: &#321;ab\nInfoBegin\nInfoKey: Project Code\nInfoValue: preserved\nPageMediaBegin\nPageMediaNumber: 2\nPageMediaRotation: -80\nPageMediaDimensions: 111 222\nPageMediaRect: 10 20 310 420\nPageMediaCropBox: 4 6 100 120\nPageLabelBegin\nPageLabelPrefix: Appendix\nPageLabelNumStyle: UppercaseRomanNumerals\nBookmarkBegin\nBookmarkTitle: Last\nBookmarkPageNumber: 2\nPdfID0: 112233\n");
   const fs=new MemoryFileSystem(),rust=new RustWasmBash({cwd:"/",files:{"/base":doc.save(),"/info":data,"/note":Buffer.from("attachment bytes")}});
-  const js=new Shell({cwd:"/",fs}).use(agentCommands()).use(pdftkCommands({replace:true}));
+  const js=new Shell({cwd:"/",fs: fs.fuse}).use(agentCommands()).use(pdftkCommands({replace:true}));
   try{
     const q=await rust.exec("qpdf base --add-attachment note -- in");assert.equal(q.exitCode,0,q.stderr);
     await fs.writeFile("/in",await rust.fs.readFile("/in"));await fs.writeFile("/info",data);
@@ -11310,7 +11310,7 @@ test("pdftk rotate applies only the final matching rotation and keeps every orig
   for(const [i,r] of [0,90,180,270].entries()){const p=doc.addPage();p.setRotation(r);p.drawText("page"+i,{x:10,y:15});}
   const small=PdfDocument.create();small.addPage();small.addPage();
   const files={"/in":doc.save(),"/two":small.save()},fs=new MemoryFileSystem(),rust=new RustWasmBash({cwd:"/",files});
-  const js=new Shell({cwd:"/",fs}).use(agentCommands()).use(pdftkCommands({replace:true}));
+  const js=new Shell({cwd:"/",fs: fs.fuse}).use(agentCommands()).use(pdftkCommands({replace:true}));
   for(const [p,b] of Object.entries(files))await fs.writeFile(p,b);
   try {
     for(const [mode,ranges] of [["rotate","X1-ENDRIGHTeven X2left Yr1east X99L"],["rotate","Ywestodd Xendright Xend"],["rotate","XrEnd-E"],["cat","Xend-r2L X1-99eVeN Yrightodd"],["shuffle","Xr2-rEndL Y99S"]]){
@@ -11336,7 +11336,7 @@ test("pdftk reads inherited form values, widget states and choice options from e
   dictSet(cos.resolveDict(cos.rootRef),"AcroForm",d({Fields:cosArray([parent,choice,button])}));
   const file=doc.save({encrypt:{userPassword:"reader",ownerPassword:"owner"}});
   const fs=new MemoryFileSystem(),rust=new RustWasmBash({cwd:"/",files:{"/in":file}});
-  await fs.writeFile("/in",file);const js=new Shell({cwd:"/",fs}).use(agentCommands()).use(pdftkCommands({replace:true}));
+  await fs.writeFile("/in",file);const js=new Shell({cwd:"/",fs: fs.fuse}).use(agentCommands()).use(pdftkCommands({replace:true}));
   try{
     for(const op of ["dump_data_fields","dump_data_fields_utf8"]){
       const cmd="pdftk in input_pw reader "+op;
@@ -11366,7 +11366,7 @@ test("pdftk annotation reports retain destinations, action order, and text encod
   dictSet(action,"Next",a([d({S:k("URI"),URI:s("résumé")}),d({S:k("GoToR"),F:d({UF:s("file.pdf")}),D:a([n(4),k("Fit")])}),ref]));
   dictSet(page.pageDict,"Annots",a([d({Subtype:k("Link"),A:ref,Rect:a([1,2,3,4].map(x=>n(x))),Contents:s("café"),Open:cosBool(true),F:n(4),C:a([n(1),n(0),n(1)])}),d({Dest:a([page.ref,k("Fit")])})]));
   const files={"/in":doc.save()},fs=new MemoryFileSystem(),rust=new RustWasmBash({cwd:"/",files});
-  await fs.writeFile("/in",files["/in"]);const js=new Shell({cwd:"/",fs}).use(agentCommands()).use(pdftkCommands({replace:true}));
+  await fs.writeFile("/in",files["/in"]);const js=new Shell({cwd:"/",fs: fs.fuse}).use(agentCommands()).use(pdftkCommands({replace:true}));
   try{
     for(const op of ["dump_data_annots","dump_data_annots_utf8"]){
       const cmd="pdftk in "+op;
@@ -11394,7 +11394,7 @@ test("pdftk appends attachments to existing name trees and selected page annotat
   dictSet(inline.cos.resolveDict(dictGet(inline.cos.resolveDict(inline.cos.rootRef),"Pages")), "Kids", cosArray([embedded.pageDict]));
   const files = {"/inline":serializeCosDocument({objects:[...inline.cos.objects.values()],rootRef:inline.cos.rootRef,infoRef:inline.cos.infoRef}), "/in": doc.save(), "/blank": blank.save(), "/secret": doc.save({encrypt:{userPassword:"reader",ownerPassword:"owner"}}), "/data": Uint8Array.of(0, 255, 42)};
   const fs = new MemoryFileSystem(), rust = new RustWasmBash({cwd: "/", files});
-  const js = new Shell({cwd: "/", fs}).use(agentCommands()).use(pdftkCommands({replace:true}));
+  const js = new Shell({cwd: "/", fs: fs.fuse}).use(agentCommands()).use(pdftkCommands({replace:true}));
   for (const [p,b] of Object.entries(files)) await fs.writeFile(p,b);
   try {
     for (const cmd of ["pdftk inline attach_files data to_page 1 output out", "pdftk in attach_files data data to_page end output out", "pdftk blank attach_files data output out", "pdftk blank attach_files absent output out", "pdftk in attach_files - to_page 2 output out < data", "pdftk in attach_files data to_page 99 output out compress", "pdftk secret input_pw reader attach_files data to_page 0 output out uncompress"]) {
@@ -11421,7 +11421,7 @@ test("pdftk output flags edit the form owner and catalog without replacing the d
   const {PdfDocument, cosDict, cosString, cosBool, dictSet} = await import("@poe-code/pdf-ast");
   const {Shell, MemoryFileSystem, agentCommands} = await import("@poe-platform/safe-bash");
   const {pdftkCommands} = await import("@poe-platform/safe-bash/commands/pdftk");
-  const fs = new MemoryFileSystem(), js = new Shell({cwd:"/",fs}).use(agentCommands()).use(pdftkCommands({replace:true})), rust = new RustWasmBash({cwd:"/"});
+  const fs = new MemoryFileSystem(), js = new Shell({cwd:"/",fs: fs.fuse}).use(agentCommands()).use(pdftkCommands({replace:true})), rust = new RustWasmBash({cwd:"/"});
   try {
     for (const direct of [false,true]) {
       const doc=PdfDocument.create(); doc.addPage().drawText("retain",{x:15,y:42});
@@ -11448,7 +11448,7 @@ test("pdftk separates output options from operands and defaults to binary stdout
   const {pdftkCommands}=await import("@poe-platform/safe-bash/commands/pdftk");
   const d=PdfDocument.create(); d.addPage().drawText("first",{x:20,y:30}); d.addPage();
   const bytes=d.save(),secret=d.save({encrypt:{userPassword:"Key",ownerPassword:"owner"}});
-  const fs=new MemoryFileSystem(),js=new Shell({cwd:"/",fs}).use(agentCommands()).use(pdftkCommands({replace:true})),rust=new RustWasmBash({cwd:"/"});
+  const fs=new MemoryFileSystem(),js=new Shell({cwd:"/",fs: fs.fuse}).use(agentCommands()).use(pdftkCommands({replace:true})),rust=new RustWasmBash({cwd:"/"});
   try {
     for(const f of [fs,rust.fs]) {await f.writeFile("/In",bytes);await f.writeFile("/Secret",secret);await f.writeFile("/Note",Buffer.from("InfoBegin\nInfoKey: Title\nInfoValue: sample\n"));}
     for(const [cmd,target] of [["pdftk In",null],["pdftk In CaT",null],["pdftk A=In SHUFFLE OUTPUT old A2 OUTPUT Result A1","Result"],["pdftk Secret InPuT_Pw Key ROTATE 2east",null],["pdftk In UPDATE_INFO < Note",null],["pdftk In attach_files output Result Note TO_PAGE 1","Result"],["pdftk In Dump_Data OUTPUT old OUTPUT Report","Report"]]) {
@@ -11466,7 +11466,7 @@ test("pdftk keeps the selected input trailer ID across assembly and metadata edi
   const {PdfDocument,cosArray,cosHexString,serializeCosDocument}=await import("@poe-code/pdf-ast");
   const {Shell,MemoryFileSystem,agentCommands}=await import("@poe-platform/safe-bash");
   const {pdftkCommands}=await import("@poe-platform/safe-bash/commands/pdftk");
-  const fs=new MemoryFileSystem(),js=new Shell({cwd:"/",fs}).use(agentCommands()).use(pdftkCommands({replace:true})),rs=new RustWasmBash({cwd:"/"});
+  const fs=new MemoryFileSystem(),js=new Shell({cwd:"/",fs: fs.fuse}).use(agentCommands()).use(pdftkCommands({replace:true})),rs=new RustWasmBash({cwd:"/"});
   try{
     for(const [path,num] of [["One",0x10],["Two",0x20],["None",null]]){
       const d=PdfDocument.create();d.addPage().drawText(path,{x:10,y:25});
@@ -11489,7 +11489,7 @@ test("pdftk composites stamp and background streams, resources and page transfor
   const {PdfDocument,cosDict,cosName,cosArray,cosString,cosNumber,dictSet,dictGet}=await import("@poe-code/pdf-ast");
   const {Shell,MemoryFileSystem,agentCommands}=await import("@poe-platform/safe-bash");
   const {pdftkCommands}=await import("@poe-platform/safe-bash/commands/pdftk");
-  const fs=new MemoryFileSystem(),js=new Shell({cwd:"/",fs}).use(agentCommands()).use(pdftkCommands({replace:true})),rs=new RustWasmBash({cwd:"/"});
+  const fs=new MemoryFileSystem(),js=new Shell({cwd:"/",fs: fs.fuse}).use(agentCommands()).use(pdftkCommands({replace:true})),rs=new RustWasmBash({cwd:"/"});
   const dst=PdfDocument.create(),src=PdfDocument.create();
   dst.setTitle("Keep the title");
   for(const [i,r] of [0,90,180,270].entries()){
@@ -11538,7 +11538,7 @@ test("qpdf flattens rotations into content and maps page boxes and annotation re
   annotations.items.push(first.ref);
   dictSet(doc.getPage(2).pageDict,"Contents",dictGet(doc.getPage(1).pageDict,"Contents"));
   const last=doc.getPage(3).pageDict;dictSet(last,"Contents",a([dictGet(last,"Contents"),dictGet(doc.getPage(0).pageDict,"Contents")]));
-  const input=doc.save(),fs=new MemoryFileSystem(),js=new Shell({fs,cwd:"/"}).use(agentCommands()).use(qpdfCommands({replace:true})),rs=new RustWasmBash({cwd:"/",files:{"/in":input}});
+  const input=doc.save(),fs=new MemoryFileSystem(),js=new Shell({fs: fs.fuse,cwd:"/"}).use(agentCommands()).use(qpdfCommands({replace:true})),rs=new RustWasmBash({cwd:"/",files:{"/in":input}});
   try{
     await fs.writeFile("/in",input);
     for(const flags of ["","--rotate=+90:1","--object-streams=generate","--linearize","--split-pages=2","--pages . 2-4 --"]){
@@ -11562,7 +11562,7 @@ test("qpdf overlays and underlays preserve the PDF and compose selected pages in
   dictSet(d.getPage(1).pageDict,"Contents",dictGet(d.getPage(0).pageDict,"Contents"));
   for(let i=0;i<2;i++)s.addPage([110,115]).drawText("Layer "+i,{x:12,y:35});
   const files={"/bad":Buffer.from("broken PDF"),"/in":d.save(),"/src":s.save(),"/secret":s.save({encrypt:{userPassword:"pass",ownerPassword:"owner"}})};
-  const fs=new MemoryFileSystem(),js=new Shell({fs,cwd:"/"}).use(agentCommands()).use(qpdfCommands({replace:true})),rs=new RustWasmBash({cwd:"/",files});
+  const fs=new MemoryFileSystem(),js=new Shell({fs: fs.fuse,cwd:"/"}).use(agentCommands()).use(qpdfCommands({replace:true})),rs=new RustWasmBash({cwd:"/",files});
   try{
     for(const [p,b] of Object.entries(files))await fs.writeFile(p,b);
     for(const flags of ["--overlay src --","--underlay=src --from=2 --repeat=1 --to=4,2,1 --","--overlay src --to=3,1,3 -- --underlay secret --password=pass --from=2-1 --","--rotate=+90:1 --overlay src -- --flatten-rotation","--pages . 3,1 -- --overlay=- -- --object-streams=generate"]){
@@ -11597,7 +11597,7 @@ test("pdfunite flattens nested bookmarks and remaps destinations in repeated inp
   dictSet(root,"Outlines",cosDict({First:cosDict({Title:cosString("First"),Dest:cosArray([a.ref,cosName("Fit")]),First:child})}));
   dictSet(root,"Dests",cosDict({last:cosArray([b.ref,cosName("Fit")])}));
   dictSet(root,"PageLabels",cosDict({Nums:cosArray([cosNumber(0),cosDict({S:cosName("r")})])}));
-  const input=d.save(),fs=new MemoryFileSystem(),js=new Shell({fs,cwd:"/"}).use(agentCommands()).use(pdfuniteCommands({replace:true})),rs=new RustWasmBash({cwd:"/",files:{"/in":input}});
+  const input=d.save(),fs=new MemoryFileSystem(),js=new Shell({fs: fs.fuse,cwd:"/"}).use(agentCommands()).use(pdfuniteCommands({replace:true})),rs=new RustWasmBash({cwd:"/",files:{"/in":input}});
   try {
     await fs.writeFile("/in",input);
     for(const sh of [js,rs]){const r=await sh.exec("pdfunite in in merged");assert.equal(r.exitCode,0,r.stderr);}
@@ -11615,7 +11615,7 @@ test("qpdf replaces page labels while retaining the existing document",async()=>
   for(let i=0;i<3;i++)doc.addPage().drawText("Page "+i,{x:15,y:25});
   dictSet(doc.cos.resolveDict(doc.cos.rootRef),"PageLabels",doc.cos.allocateObject(cosDict({Nums:cosArray([])})));
   const files={"/in":doc.save(),"/secret":doc.save({encrypt:{userPassword:"pass",ownerPassword:"owner"}}),"/attachment":Buffer.from("example")};
-  const fs=new MemoryFileSystem(),js=new Shell({fs,cwd:"/"}).use(agentCommands()).use(qpdfCommands({replace:true})),rs=new RustWasmBash({cwd:"/",files});
+  const fs=new MemoryFileSystem(),js=new Shell({fs: fs.fuse,cwd:"/"}).use(agentCommands()).use(qpdfCommands({replace:true})),rs=new RustWasmBash({cwd:"/",files});
   try {
     for(const [k,b] of Object.entries(files))await fs.writeFile(k,b);
     for(const [args,outputs] of [
@@ -11657,7 +11657,7 @@ test("pdftk fill_form updates field values, widget appearances and new fields ac
   dictSet(page.pageDict,"Annots",cosArray([widget,button]));
   dictSet(d.cos.resolveDict(d.cos.rootRef),"AcroForm",alloc(cosDict({Fields:alloc(cosArray([name,choice,button])),DA:cosString("/Helv 12 Tf 0.1 0.2 0.3 rg")})));
   const files={"/in":d.save(),"/plain":Buffer.from("name=discard\nname=Zoë (A)\nchoice=x\ncheck=Yes\nnew: value"),"/xml":Buffer.from('<xfdf><fields><field name="name"><value>A&amp;B</value><value>C</value></field></fields></xfdf>'),"/fdf":Buffer.from('%FDF-1.2\n1 0 obj << /FDF << /Fields [2 0 R] >> >> endobj\n2 0 obj << /T (group) /Kids [3 0 R] >> endobj\n3 0 obj << /T (check) /V /Yes >> endobj'),"/report":Buffer.from("FieldName: name\nFieldValue: Andr&#233;"),"/secret":d.save({encrypt:{userPassword:"pass",ownerPassword:"owner"}})};
-  const fs=new MemoryFileSystem(),js=new Shell({fs,cwd:"/"}).use(agentCommands()).use(pdftkCommands({replace:true})),rs=new RustWasmBash({cwd:"/",files});
+  const fs=new MemoryFileSystem(),js=new Shell({fs: fs.fuse,cwd:"/"}).use(agentCommands()).use(pdftkCommands({replace:true})),rs=new RustWasmBash({cwd:"/",files});
   try{
     for(const [k,b] of Object.entries(files))await fs.writeFile(k,b);
     for(const cmd of ["pdftk in fill_form plain output out","pdftk in fill_form - output out compress need_appearances < xml","pdftk in fill_form fdf output out","pdftk secret input_pw pass fill_form report output out replacement_font /Courier uncompress","pdftk in fill_form absent output out"]){
@@ -11682,7 +11682,7 @@ test("pdftk flattens existing and filled widgets while preserving links and rema
   dictSet(p.pageDict,"Annots",alloc(cosArray([box,cosDict({Subtype:cosName("Link")})])));
   dictSet(d.cos.resolveDict(d.cos.rootRef),"AcroForm",alloc(cosDict({Fields:cosArray([box,field])})));
   const files={"/in":d.save(),"/data":Buffer.from("name=Filled (value)\nextra=Added")};
-  const fs=new MemoryFileSystem(),js=new Shell({fs,cwd:"/"}).use(agentCommands()).use(pdftkCommands({replace:true})),rs=new RustWasmBash({cwd:"/",files});
+  const fs=new MemoryFileSystem(),js=new Shell({fs: fs.fuse,cwd:"/"}).use(agentCommands()).use(pdftkCommands({replace:true})),rs=new RustWasmBash({cwd:"/",files});
   try{
     for(const [path,b] of Object.entries(files))await fs.writeFile(path,b);
     for(const [args,target] of [["flatten output out","out"],["output out flatten uncompress","out"],["fill_form data output out flatten compress","out"],["cat 2 1 output out flatten","out"],["stamp in output out flatten","out"],["burst output page-%d.pdf flatten","page-1.pdf"]]){
@@ -11707,7 +11707,7 @@ test("qpdf generates missing form appearances and respects existing or forced ap
     dictSet(d.cos.resolveDict(d.cos.rootRef),"AcroForm",alloc(cosDict({DA:cosString("/Cour 10 Tf 0.4 g"),Fields:cosArray([text,choice,button]),NeedAppearances:cosBool(force)})));
     dictSet(p.pageDict,"Annots",cosArray([text,button]));return d.save();
   }
-  const files={"/in":form(false),"/force":form(true),"/note":Buffer.from("file")},fs=new MemoryFileSystem(),js=new Shell({fs,cwd:"/"}).use(agentCommands()).use(qpdfCommands({replace:true})),rs=new RustWasmBash({cwd:"/",files});
+  const files={"/in":form(false),"/force":form(true),"/note":Buffer.from("file")},fs=new MemoryFileSystem(),js=new Shell({fs: fs.fuse,cwd:"/"}).use(agentCommands()).use(qpdfCommands({replace:true})),rs=new RustWasmBash({cwd:"/",files});
   try{
     for(const [path,b] of Object.entries(files))await fs.writeFile(path,b);
     for(const args of ["in out","force out","in --warning-exit-0 --unused-option out","force --set-page-labels=1:D --force-version=1.0 out","force --linearize --no-linearize --min-version=9.0 out","in --remove-acroform out","force --object-streams=generate out","force --linearize --set-page-labels 1:r -- --add-attachment note -- out","in --overlay force -- --split-pages p-%d.pdf"]){
@@ -11732,7 +11732,7 @@ test("qpdf flattens annotations with shared content, appearance resources and vi
   for(const flag of [0,2,4,32,36])items.push(alloc(cosDict({Contents:cosString("flag "+flag),F:cosNumber(flag)})));
   for(const subtype of ["Link","Popup"])items.push(alloc(cosDict({Subtype:cosName(subtype),F:cosNumber(2)})));
   dictSet(page.dict,"Annots",alloc(cosArray(items)));
-  const input=doc.save(),fs=new MemoryFileSystem(),js=new Shell({fs,cwd:"/"}).use(agentCommands()).use(qpdfCommands({replace:true})),rs=new RustWasmBash({cwd:"/",files:{"/in":input}});
+  const input=doc.save(),fs=new MemoryFileSystem(),js=new Shell({fs: fs.fuse,cwd:"/"}).use(agentCommands()).use(qpdfCommands({replace:true})),rs=new RustWasmBash({cwd:"/",files:{"/in":input}});
   try{
     await fs.writeFile("/in",input);
     for(const flags of ["--flatten-annotations","--flatten-annotations=print","--flatten-annotations=screen","--flatten-rotation --flatten-annotations","--overlay in -- --flatten-annotations=all --generate-appearances","--split-pages --flatten-annotations","--qdf --flatten-annotations","--normalize-content=y --overlay in -- --flatten-annotations"]){
@@ -11754,7 +11754,7 @@ test("qpdf prunes unused resources and follows names in patterns, forms and anno
   p.setRawContentStream("/P scn % /K#65ep\n");p.setRotation(90);
   dictSet(p.dict,"Annots",cosArray([cosDict({AP:cosDict({N:stream("/Comment 10 Tf")})})]));
   dictSet(p.dict,"Resources",alloc(cosDict({Pattern:cosDict({P:stream("/Form Do")}),XObject:alloc(cosDict({Form:stream("/Hidden 10 Tf"),Unused:stream("/UnusedFont 9 Tf")})),Font:cosDict({Hidden:font,Comment:font,Keep:font,UnusedFont:font})})));
-  const input=d.save(),fs=new MemoryFileSystem(),js=new Shell({fs,cwd:"/"}).use(agentCommands()).use(qpdfCommands({replace:true})),rs=new RustWasmBash({cwd:"/",files:{"/in":input}});
+  const input=d.save(),fs=new MemoryFileSystem(),js=new Shell({fs: fs.fuse,cwd:"/"}).use(agentCommands()).use(qpdfCommands({replace:true})),rs=new RustWasmBash({cwd:"/",files:{"/in":input}});
   try{
     await fs.writeFile("/in",input);
     for(const flags of ["","=no","=auto --flatten-rotation","=yes --normalize-content=y","=yes --overlay in --","=yes --overlay in -- --normalize-content=y","=yes --split-pages","=invalid"]){
@@ -11775,7 +11775,7 @@ test("qpdf externalizes inline images above the size threshold without splitting
   const d=PdfDocument.create(),a=d.addPage(),b=d.addPage();
   a.setRawContentStream(Buffer.concat([Buffer.from("q BI /W 8 /H 1 /BPC 8 /CS /G ID "),Buffer.from([0,32,69,73,32,1,2,3]),Buffer.from(" EI Q\nBI /F /AHx /W 1 /H 1 ID 00> EI")]));
   dictSet(b.dict,"Contents",dictGet(a.dict,"Contents"));dictSet(a.getResourcesDict(),"XObject",cosDict({ImExt1:cosDict({})}));
-  const input=d.save(),fs=new MemoryFileSystem(),js=new Shell({fs,cwd:"/"}).use(agentCommands()).use(qpdfCommands({replace:true})),rs=new RustWasmBash({cwd:"/",files:{"/in":input}});
+  const input=d.save(),fs=new MemoryFileSystem(),js=new Shell({fs: fs.fuse,cwd:"/"}).use(agentCommands()).use(qpdfCommands({replace:true})),rs=new RustWasmBash({cwd:"/",files:{"/in":input}});
   try{
     await fs.writeFile("/in",input);
     for(const flags of ["--ii-min-bytes=-0tail","--ii-min-bytes=\ufeff1","--ii-min-bytes=\u00851","--ii-min-bytes=1 --ii-min-bytes="+"9".repeat(310),"--ii-min-bytes=9007199254740991","--ii-min-bytes=3","--ii-min-bytes=8 --remove-unreferenced-resources","--ii-min-bytes=1 --stream-data=uncompress --normalize-content=n","--ii-min-bytes=2 --qdf --split-pages",""]){
@@ -11808,7 +11808,7 @@ test("qpdf imports and updates JSON object graphs without losing streams or unre
   const {Shell,MemoryFileSystem,agentCommands}=await import("@poe-platform/safe-bash");
   const {qpdfCommands}=await import("@poe-platform/safe-bash/commands/qpdf");
   const d=PdfDocument.create();d.addPage([200,400]).drawText("Round trip",{x:10,y:12});
-  const fs=new MemoryFileSystem(),js=new Shell({fs,cwd:"/"}).use(agentCommands()).use(qpdfCommands({replace:true}));
+  const fs=new MemoryFileSystem(),js=new Shell({fs: fs.fuse,cwd:"/"}).use(agentCommands()).use(qpdfCommands({replace:true}));
   await fs.writeFile("/in",d.save());
   const exported=await js.exec("qpdf in --json=2 --json-stream-data=inline");assert.equal(exported.exitCode,0);
   const json=objects=>Buffer.from(JSON.stringify({objects}));
@@ -11847,7 +11847,7 @@ test("qpdf reads each argument-file line literally, once, before parsing options
   const d=PdfDocument.create();d.addPage();const file="é space.pdf";
   const files={["/"+file]:d.save()};
   Object.assign(files,{"/args":Buffer.from("\ufeff"+"\n".repeat(65532)+file+"\r\n\n"),"/show":Buffer.from("--show-npages\r"),"/write":Buffer.from("out file.pdf\r\n"),"/nested":Buffer.from("@args\n--show-npages"),"/version":Buffer.from("--help\n--version"),"/bad":Buffer.from("--normalize-content=invalid\n--version")});
-  const fs=new MemoryFileSystem(),js=new Shell({fs,cwd:"/"}).use(agentCommands()).use(qpdfCommands({replace:true})),rs=new RustWasmBash({cwd:"/",files});
+  const fs=new MemoryFileSystem(),js=new Shell({fs: fs.fuse,cwd:"/"}).use(agentCommands()).use(qpdfCommands({replace:true})),rs=new RustWasmBash({cwd:"/",files});
   try{
     for(const [p,b] of Object.entries(files))await fs.writeFile(p,b);
     for(const cmd of ["qpdf @args @show","qpdf @args @write","qpdf @nested","qpdf --help @missing","qpdf @version","qpdf @bad","qpdf --help=foo"]){
@@ -11869,7 +11869,7 @@ test("wkhtmltopdf applies page dimensions, margins and DPI to PDF layout",async(
   const {Shell,MemoryFileSystem,agentCommands}=await import("@poe-platform/safe-bash");
   const {wkhtmltopdfCommands}=await import("@poe-platform/safe-bash/commands/wkhtmltopdf");
   const files={"/in":Buffer.from("<h1>Layout</h1>"+"<p>A paragraph with enough words to wrap on a narrow page.</p>".repeat(8))};
-  const fs=new MemoryFileSystem(),js=new Shell({cwd:"/",fs}).use(agentCommands()).use(wkhtmltopdfCommands({replace:true}));
+  const fs=new MemoryFileSystem(),js=new Shell({cwd:"/",fs: fs.fuse}).use(agentCommands()).use(wkhtmltopdfCommands({replace:true}));
   const rs=new RustWasmBash({cwd:"/",files});await fs.writeFile("/in",files["/in"]);
   try{
     for(const args of ["--page-width 3in --page-height 100pt -T 1cm -B 0 --margin-left 2mm -R 0.01m","-s B4 -O landscape","-s executive","-s Ledger","--page-width 288px -d 144 --page-height 12pc","--page-width 0 --page-height 13didot -s A8","-T 1pt -B 2pt -L 3pt -R 4pt","-s wrong","-O sideways","-T 4pt","--page-width 1e2cm","--page-height -1","--dpi 0","--copies 0","--copies 2147483648","--copies 1.5","in -L 10 out","in -g out","--page-width"]){
@@ -11887,7 +11887,7 @@ test("wkhtmltopdf writes URI annotations for visible links in headings and parag
   const {Shell,MemoryFileSystem,agentCommands}=await import("@poe-platform/safe-bash");
   const {wkhtmltopdfCommands}=await import("@poe-platform/safe-bash/commands/wkhtmltopdf");
   const files={"/a":Buffer.from('<article><h2 id="h">Visit <a href="/first">here</a></h2><section><p data-x=">">Read <a href=" relative?q=(one)&amp;b=2 "><em>more</em></a> and <a href="#last">again</a></p><script>hidden</script><p><a href="empty"> </a>Plain<br>text</p></section></article>'),"/b":Buffer.from('<p><a href="https://test/雪">Unicode destination</a></p>')};
-  const fs=new MemoryFileSystem(),js=new Shell({cwd:"/",fs}).use(agentCommands()).use(wkhtmltopdfCommands({replace:true})),rs=new RustWasmBash({cwd:"/",files});
+  const fs=new MemoryFileSystem(),js=new Shell({cwd:"/",fs: fs.fuse}).use(agentCommands()).use(wkhtmltopdfCommands({replace:true})),rs=new RustWasmBash({cwd:"/",files});
   try{
     for(const [p,b] of Object.entries(files))await fs.writeFile(p,b);
     for(const args of ["a b","--disable-external-links a b","a --disable-external-links b","--disable-external-links a b --enable-external-links","--page-width 100pt --copies 2 a b","--page-height 100pt --copies 2 a b","--page-height 100pt --copies 2 --no-collate a b"]){
@@ -11918,7 +11918,7 @@ test("PDF URL inspection follows actions; text and HTML use the annotation recta
   const annot=(rect,fields)=>cosDict({Subtype:cosName("Link"),Rect:cosArray(rect.map(n=>cosNumber(n))),...fields});
   dictSet(p.dict,"Annots",cosArray([annot([90,65,0,30],{A:ref}),annot([0,130,90,165],{Dest:cosArray([q.ref,cosName("Fit")])}),cosDict({A:cosDict({URI:cosString("no rectangle")})})]));
   q.addLinkAnnotation({uri:"next page",rect:[0,0,10,10]});
-  const bytes=d.save(),fs=new MemoryFileSystem(),js=new Shell({cwd:"/",fs}).use(agentCommands()).use(pdfinfoCommands({replace:true})).use(pdftotextCommands({replace:true})),rs=new RustWasmBash({cwd:"/",files:{"/in":bytes}});
+  const bytes=d.save(),fs=new MemoryFileSystem(),js=new Shell({cwd:"/",fs: fs.fuse}).use(agentCommands()).use(pdfinfoCommands({replace:true})).use(pdftotextCommands({replace:true})),rs=new RustWasmBash({cwd:"/",files:{"/in":bytes}});
   try{
     await fs.writeFile("/in",bytes);
     for(const cmd of ["pdfinfo -url in","pdfinfo -url -f 2 in","pdftotext -urls -f 1 -l 1 in -","pdftohtml -xml -stdout in","pdftohtml -stdout in"]){
@@ -11935,7 +11935,7 @@ test("pdftotext orders logical lines, preserves block boundaries and optionally 
   const {pdftotextCommands}=await import("@poe-platform/safe-bash/commands/pdftotext");
   const d=PdfDocument.create(),p=d.addPage();
   for(const [text,x,y,size] of [["column two",400,140,12],["column two end",400,110,12],["paragraph",10,36,12],["word",10,124,12],["multi-",10,140,12],["Heading",10,155,18],["other column",110,110,12],["separate",10,48,12]])p.drawText(text,{x,y,size});
-  const bytes=d.save(),fs=new MemoryFileSystem(),js=new Shell({cwd:"/",fs}).use(agentCommands()).use(pdftotextCommands({replace:true})),rs=new RustWasmBash({cwd:"/",files:{"/in":bytes}});
+  const bytes=d.save(),fs=new MemoryFileSystem(),js=new Shell({cwd:"/",fs: fs.fuse}).use(agentCommands()).use(pdftotextCommands({replace:true})),rs=new RustWasmBash({cwd:"/",files:{"/in":bytes}});
   try{
     await fs.writeFile("/in",bytes);
     for(const flags of ["","-colspacing 10","-remove-hyphens no","-remove-hyphens no -remove-hyphens -nopgbrk","-raw"]){
@@ -11950,7 +11950,7 @@ test("wkhtmltopdf draws code blocks, quote bars and horizontal rules on physical
   const {Shell,MemoryFileSystem,agentCommands}=await import("@poe-platform/safe-bash");
   const {wkhtmltopdfCommands}=await import("@poe-platform/safe-bash/commands/wkhtmltopdf");
   const files={"/code":Buffer.from('<pre>A &lt; B\n\n  x(1) <code>+ y</code><br>next</pre>'),"/quote":Buffer.from('<blockquote><p>Quoted <b>words</b> wrap on a narrow sheet.</p><p>Second line with a <a href="/quote">link</a>.</p></blockquote>'),"/rule":Buffer.from('<hr><hr>'),"/blank":Buffer.from('<div></div>'),"/intro":Buffer.from('<h1>Intro</h1><p><a href="/intro">Contents</a></p><hr><blockquote>Example</blockquote><pre>test</pre><p>End</p>')};
-  const fs=new MemoryFileSystem(),js=new Shell({cwd:"/",fs}).use(agentCommands()).use(wkhtmltopdfCommands({replace:true})),rs=new RustWasmBash({cwd:"/",files});
+  const fs=new MemoryFileSystem(),js=new Shell({cwd:"/",fs: fs.fuse}).use(agentCommands()).use(wkhtmltopdfCommands({replace:true})),rs=new RustWasmBash({cwd:"/",files});
   try{
     for(const [path,bytes] of Object.entries(files))await fs.writeFile(path,bytes);
     for(const args of ["code","quote","rule","blank","intro","-g intro","--grayscale code quote rule","--page-width 120pt --page-height 100pt --copies 2 --no-collate intro code quote rule"]){
@@ -11966,7 +11966,7 @@ test("wkhtmltopdf preserves nested list order, continuation indentation and defi
   const {Shell,MemoryFileSystem,agentCommands}=await import("@poe-platform/safe-bash");
   const {wkhtmltopdfCommands}=await import("@poe-platform/safe-bash/commands/wkhtmltopdf");
   const files={"/ordered":Buffer.from('<h2>Steps</h2><ol><li>Start<ul><li>Indented <b>item</b> with enough words to wrap twice on a narrow page</li></ul>continue here</li><li><ol><li>nested</li></ol></li><li></li></ol><p>End</p>'),"/definitions":Buffer.from('<dl><dt>Term</dt><dd>First definition</dd><dd>Another definition</dd><dt>New</dt><dd>Last definition</dd><dt>Unused</dt></dl><dl><dt>A<dd>B<dt>C<dd>D</dl><hr><ul><li>One</li><li><a href="/hidden">Two</a></li></ul>')};
-  const fs=new MemoryFileSystem(),js=new Shell({cwd:"/",fs}).use(agentCommands()).use(wkhtmltopdfCommands({replace:true})),rs=new RustWasmBash({cwd:"/",files});
+  const fs=new MemoryFileSystem(),js=new Shell({cwd:"/",fs: fs.fuse}).use(agentCommands()).use(wkhtmltopdfCommands({replace:true})),rs=new RustWasmBash({cwd:"/",files});
   try{
     for(const [path,bytes] of Object.entries(files))await fs.writeFile(path,bytes);
     for(const args of ["ordered","definitions","--page-width 132pt --page-height 110pt --copies 2 --no-collate ordered definitions"]){
@@ -11984,7 +11984,7 @@ test("wkhtmltopdf draws table rows, column spans and multiline cells across page
   const table='<table><thead><tr><th colspan="2">Parts</th><td>Qty</td></tr></thead><tbody><tr><td>A<br>  B</td><td colspan="2"><b>€</b>\t(C)</td></tr><tr><td></td><td colspan="0">Second</td></tr><tr></tr></tbody></table>';
   const files={"/table":Buffer.from('<h2>Inventory</h2>'+table+'<p>End</p>'),"/nested":Buffer.from('<ol><li>Before'+table+'After</li></ol><table><tr><td>A<table><tr><td>inner</td></tr></table>B</td></tr></table>')};
   files["/spans"]=Buffer.from(["0x2","2.5","Inf","Infinity","1e999"].map(n=>'<table><tr><td colspan="'+n+'">Wide</td><td>End</td></tr><tr><td>A</td></tr></table>').join(""));
-  const fs=new MemoryFileSystem(),js=new Shell({cwd:"/",fs}).use(agentCommands()).use(wkhtmltopdfCommands({replace:true})),rs=new RustWasmBash({cwd:"/",files});
+  const fs=new MemoryFileSystem(),js=new Shell({cwd:"/",fs: fs.fuse}).use(agentCommands()).use(wkhtmltopdfCommands({replace:true})),rs=new RustWasmBash({cwd:"/",files});
   try{
     for(const [path,bytes] of Object.entries(files))await fs.writeFile(path,bytes);
     for(const args of ["table","nested","spans","-g --page-height 115pt --copies 2 --no-collate table nested"]){
@@ -12000,7 +12000,7 @@ test("HTML table parsing closes cells and inserts implicit row groups in source 
   const {Shell,MemoryFileSystem,agentCommands}=await import("@poe-platform/safe-bash");
   const {wkhtmltopdfCommands}=await import("@poe-platform/safe-bash/commands/wkhtmltopdf");
   const html=Buffer.from('<table><thead><tr><th>A<th>B<tbody><tr><td>1<td>2<tr><td>3<td>4</tbody><tr><td>5<td>6<tfoot><tr><td>7<td>8</tfoot><tr><td>9<td>10</table><p>After</p>');
-  const fs=new MemoryFileSystem(),js=new Shell({cwd:"/",fs}).use(agentCommands()).use(wkhtmltopdfCommands({replace:true})),rs=new RustWasmBash({cwd:"/",files:{"/in":html}});
+  const fs=new MemoryFileSystem(),js=new Shell({cwd:"/",fs: fs.fuse}).use(agentCommands()).use(wkhtmltopdfCommands({replace:true})),rs=new RustWasmBash({cwd:"/",files:{"/in":html}});
   try{
     await fs.writeFile("/in",html);
     for(const cmd of ["htmlq 'table > *' < in","htmlq -t 'tbody > tr > td' < in","htmlq p < in","wkhtmltopdf in -"]){
@@ -12015,7 +12015,7 @@ test("wkhtmltopdf draws inline SVG rectangles and labels in order and reserves t
   const {Shell,MemoryFileSystem,agentCommands}=await import("@poe-platform/safe-bash");
   const {wkhtmltopdfCommands}=await import("@poe-platform/safe-bash/commands/wkhtmltopdf");
   const files={"/chart":Buffer.from('<h2>Chart</h2><p><a href="/key">Legend</a></p><svg width="200" height="64"><g><rect x="2" y="4" width="73.5" height="18"/><text x="8" y="16">Part <tspan>A</tspan></text></g><rect x="0x4" y="24"/><text y="39"> B &amp; C </text><circle r="15"/></svg><p>After diagram</p>'),"/empty":Buffer.from('<svg height="61"><circle r="15"/></svg><p>After empty figure</p>')};
-  const fs=new MemoryFileSystem(),js=new Shell({cwd:"/",fs}).use(agentCommands()).use(wkhtmltopdfCommands({replace:true})),rs=new RustWasmBash({cwd:"/",files});
+  const fs=new MemoryFileSystem(),js=new Shell({cwd:"/",fs: fs.fuse}).use(agentCommands()).use(wkhtmltopdfCommands({replace:true})),rs=new RustWasmBash({cwd:"/",files});
   try{
     for(const [path,bytes] of Object.entries(files))await fs.writeFile(path,bytes);
     for(const args of ["chart","-g chart","--page-height 110pt --copies 2 --no-collate chart empty"]){
@@ -12042,7 +12042,7 @@ test("wkhtmltopdf embeds opaque and transparent PNG pixels with per-page image r
   const {wkhtmltopdfCommands}=await import("@poe-platform/safe-bash/commands/wkhtmltopdf");
   const image=(alpha)=>Buffer.from(encodePng({width:2,height:1,data:Uint8Array.from([255,64,0,255,0,128,255,alpha])})).toString("base64");
   const html=Buffer.from('<img src="data:image/png;base64,'+image(128)+'" width="40" height="20"/><p><a href="/caption">Caption</a></p><img src="data:image/png;base64,'+image(255)+'"/><h2>Heading</h2><img src="missing.png"/><img src="data:image/png;base64,invalid"/>');
-  const fs=new MemoryFileSystem(),js=new Shell({cwd:"/",fs}).use(agentCommands()).use(wkhtmltopdfCommands({replace:true})),rs=new RustWasmBash({cwd:"/",files:{"/in":html}});
+  const fs=new MemoryFileSystem(),js=new Shell({cwd:"/",fs: fs.fuse}).use(agentCommands()).use(wkhtmltopdfCommands({replace:true})),rs=new RustWasmBash({cwd:"/",files:{"/in":html}});
   try{
     await fs.writeFile("/in",html);
     for(const args of ["","-g","--page-height 100pt --copies 2 --no-collate"]){
@@ -12065,7 +12065,7 @@ test("pdftohtml publishes painted PDF images and inlines the same pixels in HTML
   const {pdftotextCommands}=await import("@poe-platform/safe-bash/commands/pdftotext");
   const doc=PdfDocument.create(),p=doc.addPage(),q=doc.addPage(),image=doc.embedPng(encodePng({width:13,height:10,data:Uint8Array.from({length:520},(_,i)=> i%4===3?(i<200?128:255):i*71)}));
   for(const page of [p,q,p])page.drawImage(image,{x:10,y:15,width:28,height:20});
-  const bytes=doc.save(),fs=new MemoryFileSystem(),js=new Shell({cwd:"/",fs}).use(agentCommands()).use(pdftotextCommands({replace:true})),rs=new RustWasmBash({cwd:"/",files:{"/in":bytes}});
+  const bytes=doc.save(),fs=new MemoryFileSystem(),js=new Shell({cwd:"/",fs: fs.fuse}).use(agentCommands()).use(pdftotextCommands({replace:true})),rs=new RustWasmBash({cwd:"/",files:{"/in":bytes}});
   try{
     await fs.mkdir("/tmp",{recursive:true});await fs.writeFile("/in",bytes);
     for(const args of ["-i -stdout","-stdout","-dataurls -stdout","-xml -f 2 -dataurls -stdout","-fmt png","-fmt jpg","-fmt jpg -dataurls -stdout"]){
@@ -12081,7 +12081,7 @@ test("pdftohtml preserves nested outline destinations and sibling order in HTML 
   const {Shell,MemoryFileSystem,agentCommands}=await import("@poe-platform/safe-bash");
   const {wkhtmltopdfCommands}=await import("@poe-platform/safe-bash/commands/wkhtmltopdf");
   const {pdftotextCommands}=await import("@poe-platform/safe-bash/commands/pdftotext");
-  const fs=new MemoryFileSystem(),js=new Shell({cwd:"/",fs}).use(agentCommands()).use(wkhtmltopdfCommands({replace:true})).use(pdftotextCommands({replace:true}));
+  const fs=new MemoryFileSystem(),js=new Shell({cwd:"/",fs: fs.fuse}).use(agentCommands()).use(wkhtmltopdfCommands({replace:true})).use(pdftotextCommands({replace:true}));
   await fs.mkdir("/tmp",{recursive:true});await fs.writeFile("/a",Buffer.from("<h1>A &amp; B</h1><h2>Section</h2><h3>Nested</h3><h3>Sibling</h3>"));await fs.writeFile("/b",Buffer.from("<h2>Continued</h2><h1>End</h1>"));
   const generated=await js.exec("wkhtmltopdf a b in");assert.equal(generated.exitCode,0,generated.stderr);
   const rs=new RustWasmBash({cwd:"/",files:{"/in":await fs.readFile("/in")}});
@@ -12102,7 +12102,7 @@ test("wkhtmltopdf paginates at block page breaks and preserves intentional blank
     "/literal":'<p>Examples: page-break-before, page-break-after</p><p>Tail</p>',
     "/empty":'<hr class="page-break" style="page-break-after:always"/>'
   };
-  const fs=new MemoryFileSystem(),js=new Shell({cwd:"/",fs}).use(agentCommands()).use(wkhtmltopdfCommands({replace:true})),rs=new RustWasmBash({cwd:"/"});
+  const fs=new MemoryFileSystem(),js=new Shell({cwd:"/",fs: fs.fuse}).use(agentCommands()).use(wkhtmltopdfCommands({replace:true})),rs=new RustWasmBash({cwd:"/"});
   try{
     for(const [path,html] of Object.entries(files))for(const f of [fs,rs.fs])await f.writeFile(path,Buffer.from(html));
     for(const args of [...Object.keys(files),"--copies 2 --no-collate blank styles classes"]){
@@ -12117,7 +12117,7 @@ test("wkhtmltopdf numbers headers and footers after laying out physical sheets",
   const {Shell, MemoryFileSystem, agentCommands} = await import("@poe-platform/safe-bash");
   const {wkhtmltopdfCommands} = await import("@poe-platform/safe-bash/commands/wkhtmltopdf");
   const fs = new MemoryFileSystem();
-  const js = new Shell({cwd: "/", fs}).use(agentCommands()).use(wkhtmltopdfCommands({replace: true}));
+  const js = new Shell({cwd: "/", fs: fs.fuse}).use(agentCommands()).use(wkhtmltopdfCommands({replace: true}));
   const rs = new RustWasmBash({cwd: "/"});
   try {
     for (const f of [fs, rs.fs]) {
@@ -12145,7 +12145,7 @@ test("wkhtmltopdf numbers headers and footers after laying out physical sheets",
 test("tar writes interoperable PAX metadata and refuses unrepresentable USTAR entries", async () => {
   const {Shell, MemoryFileSystem, agentCommands} = await import("@poe-platform/safe-bash");
   const {tarCommands} = await import("@poe-platform/safe-bash/commands/tar");
-  const fs = new MemoryFileSystem(), js = new Shell({cwd: "/", fs}).use(agentCommands()).use(tarCommands({replace: true}));
+  const fs = new MemoryFileSystem(), js = new Shell({cwd: "/", fs: fs.fuse}).use(agentCommands()).use(tarCommands({replace: true}));
   const rs = new RustWasmBash({cwd: "/"});
   const long = "é".repeat(70) + "\nleaf";
   try {
@@ -12178,7 +12178,7 @@ test("tar writes interoperable PAX metadata and refuses unrepresentable USTAR en
 test("tar leaves archives untouched when a source cannot be read", async () => {
   const {Shell, MemoryFileSystem, agentCommands} = await import("@poe-platform/safe-bash");
   const {tarCommands} = await import("@poe-platform/safe-bash/commands/tar");
-  const fs = new MemoryFileSystem(), js = new Shell({cwd: "/", fs}).use(agentCommands()).use(tarCommands({replace: true}));
+  const fs = new MemoryFileSystem(), js = new Shell({cwd: "/", fs: fs.fuse}).use(agentCommands()).use(tarCommands({replace: true}));
   const rs = new RustWasmBash({cwd: "/"});
   try {
     for (const f of [fs, rs.fs]) {
@@ -12204,7 +12204,7 @@ test("tar refuses explicit archive aliases and omits them from recursive inputs"
   const {Shell, MemoryFileSystem, agentCommands} = await import("@poe-platform/safe-bash");
   const {tarCommands} = await import("@poe-platform/safe-bash/commands/tar");
   for (const args of ["-cf dir/out dir/out", "-czf dir/out alias", "-chf dir/out link", "-cf link file", "-cf dir file", "-cf dir/out dir", "--format=ustar --mtime=@0 -cf dir/out link", "-rf dir/out file", "--delete -f dir/out file", "-rf dir/out alias", "-uf dir/out alias", "-Af dir/out alias"]) {
-    const fs = new MemoryFileSystem(), js = new Shell({cwd: "/", fs}).use(agentCommands()).use(tarCommands({replace: true}));
+    const fs = new MemoryFileSystem(), js = new Shell({cwd: "/", fs: fs.fuse}).use(agentCommands()).use(tarCommands({replace: true}));
     const rs = new RustWasmBash({cwd: "/"});
     try {
       await fs.writeFile("/file", Buffer.from("seed"));
@@ -12234,7 +12234,7 @@ test("tar refuses explicit archive aliases and omits them from recursive inputs"
 test("tar never rewrites a compressed archive during mutation", async () => {
   const {Shell, MemoryFileSystem, agentCommands} = await import("@poe-platform/safe-bash");
   const {tarCommands} = await import("@poe-platform/safe-bash/commands/tar");
-  const fs = new MemoryFileSystem(), js = new Shell({cwd: "/", fs}).use(agentCommands()).use(tarCommands({replace: true}));
+  const fs = new MemoryFileSystem(), js = new Shell({cwd: "/", fs: fs.fuse}).use(agentCommands()).use(tarCommands({replace: true}));
   const rs = new RustWasmBash({cwd: "/"});
   try {
     await fs.writeFile("/input", Buffer.from("contents"));
@@ -12262,7 +12262,7 @@ test("tar never rewrites a compressed archive during mutation", async () => {
 test("tar validates raw mutation records and preserves untouched member bytes", async () => {
   const {Shell, MemoryFileSystem, agentCommands} = await import("@poe-platform/safe-bash");
   const {tarCommands} = await import("@poe-platform/safe-bash/commands/tar");
-  const fs = new MemoryFileSystem(), js = new Shell({cwd: "/", fs}).use(agentCommands()).use(tarCommands({replace: true}));
+  const fs = new MemoryFileSystem(), js = new Shell({cwd: "/", fs: fs.fuse}).use(agentCommands()).use(tarCommands({replace: true}));
   const rs = new RustWasmBash({cwd: "/"});
   try {
     for (const f of [fs, rs.fs]) {
@@ -12336,7 +12336,7 @@ test("tar validates raw mutation records and preserves untouched member bytes", 
 test("tar update uses the newest archived mtime and preserves a no-op archive", async () => {
   const {Shell, MemoryFileSystem, agentCommands} = await import("@poe-platform/safe-bash");
   const {tarCommands} = await import("@poe-platform/safe-bash/commands/tar");
-  const fs = new MemoryFileSystem(), js = new Shell({cwd: "/", fs}).use(agentCommands()).use(tarCommands({replace: true}));
+  const fs = new MemoryFileSystem(), js = new Shell({cwd: "/", fs: fs.fuse}).use(agentCommands()).use(tarCommands({replace: true}));
   const rs = new RustWasmBash({cwd: "/"});
   try {
     await fs.writeFile("/f", Buffer.from("old"));
@@ -12365,7 +12365,7 @@ test("tar update uses the newest archived mtime and preserves a no-op archive", 
 test("tar append and update apply creation metadata to new entries and list only additions", async () => {
   const {Shell, MemoryFileSystem, agentCommands} = await import("@poe-platform/safe-bash");
   const {tarCommands} = await import("@poe-platform/safe-bash/commands/tar");
-  const fs = new MemoryFileSystem(), js = new Shell({cwd: "/", fs}).use(agentCommands()).use(tarCommands({replace: true}));
+  const fs = new MemoryFileSystem(), js = new Shell({cwd: "/", fs: fs.fuse}).use(agentCommands()).use(tarCommands({replace: true}));
   const rs = new RustWasmBash({cwd: "/"});
   try {
     const file = "/a b";
@@ -12391,7 +12391,7 @@ test("tar append and update apply creation metadata to new entries and list only
 test("tar reads valid members up to the first damaged header, body, or end record", async () => {
   const {Shell, MemoryFileSystem, agentCommands} = await import("@poe-platform/safe-bash");
   const {tarCommands} = await import("@poe-platform/safe-bash/commands/tar");
-  const fs = new MemoryFileSystem(), js = new Shell({cwd: "/", fs}).use(agentCommands()).use(tarCommands({replace: true}));
+  const fs = new MemoryFileSystem(), js = new Shell({cwd: "/", fs: fs.fuse}).use(agentCommands()).use(tarCommands({replace: true}));
   const rs = new RustWasmBash({cwd: "/"});
   try {
     for (const [name, value] of [["a", "one"], ["b", "two"]]) await fs.writeFile("/" + name, Buffer.from(value));
@@ -12428,7 +12428,7 @@ test("tar reads valid members up to the first damaged header, body, or end recor
 test("tar reads global and local PAX fields and GNU long names in member order", async () => {
   const {Shell, MemoryFileSystem, agentCommands} = await import("@poe-platform/safe-bash");
   const {tarCommands} = await import("@poe-platform/safe-bash/commands/tar");
-  const fs = new MemoryFileSystem(), js = new Shell({cwd: "/", fs}).use(agentCommands()).use(tarCommands({replace: true}));
+  const fs = new MemoryFileSystem(), js = new Shell({cwd: "/", fs: fs.fuse}).use(agentCommands()).use(tarCommands({replace: true}));
   const rs = new RustWasmBash({cwd: "/"});
   try {
     await fs.writeFile("/f", Buffer.from("abc"));
@@ -12465,7 +12465,7 @@ test("tar reads global and local PAX fields and GNU long names in member order",
 test("tar confines member paths to real extraction directories", async () => {
   const {Shell, MemoryFileSystem, agentCommands} = await import("@poe-platform/safe-bash");
   const {tarCommands} = await import("@poe-platform/safe-bash/commands/tar");
-  const fs = new MemoryFileSystem(), js = new Shell({cwd: "/", fs}).use(agentCommands()).use(tarCommands({replace: true}));
+  const fs = new MemoryFileSystem(), js = new Shell({cwd: "/", fs: fs.fuse}).use(agentCommands()).use(tarCommands({replace: true}));
   const rs = new RustWasmBash({cwd: "/"});
   try {
     await fs.writeFile("/f", Buffer.from("member"));
@@ -12509,7 +12509,7 @@ test("tar verifies symlink targets against the extraction root before changing t
   const {Shell, MemoryFileSystem, agentCommands} = await import("@poe-platform/safe-bash");
   const {tarCommands} = await import("@poe-platform/safe-bash/commands/tar");
   for (const [target, allowed] of [["../ok", true], ["dangling", true], ["local/f", true], ["../../escape", false], ["/absolute", false], ["inner/../file", false], ["alias/f", false], ["loop", false]]) {
-    const fs = new MemoryFileSystem(), js = new Shell({cwd: "/", fs}).use(agentCommands()).use(tarCommands({replace: true}));
+    const fs = new MemoryFileSystem(), js = new Shell({cwd: "/", fs: fs.fuse}).use(agentCommands()).use(tarCommands({replace: true}));
     const rs = new RustWasmBash({cwd: "/"});
     try {
       await fs.mkdir("/src/sub", {recursive: true});
@@ -12540,7 +12540,7 @@ test("tar verifies symlink targets against the extraction root before changing t
 test("tar recreates hard links only to files published earlier in this extraction", async () => {
   const {Shell, MemoryFileSystem, agentCommands} = await import("@poe-platform/safe-bash");
   const {tarCommands} = await import("@poe-platform/safe-bash/commands/tar");
-  const fs = new MemoryFileSystem(), js = new Shell({cwd: "/", fs}).use(agentCommands()).use(tarCommands({replace: true}));
+  const fs = new MemoryFileSystem(), js = new Shell({cwd: "/", fs: fs.fuse}).use(agentCommands()).use(tarCommands({replace: true}));
   const rs = new RustWasmBash({cwd: "/"});
   try {
     await fs.mkdir("/src", {recursive: true});
@@ -12594,7 +12594,7 @@ test("tar recreates hard links only to files published earlier in this extractio
 test("tar creation binds hard links to the earliest still-live archive name", async () => {
   const {Shell, MemoryFileSystem, agentCommands} = await import("@poe-platform/safe-bash");
   const {tarCommands} = await import("@poe-platform/safe-bash/commands/tar");
-  const fs = new MemoryFileSystem(), js = new Shell({cwd: "/", fs}).use(agentCommands()).use(tarCommands({replace: true}));
+  const fs = new MemoryFileSystem(), js = new Shell({cwd: "/", fs: fs.fuse}).use(agentCommands()).use(tarCommands({replace: true}));
   const rs = new RustWasmBash({cwd: "/"});
   try {
     for (const f of [fs, rs.fs]) {
@@ -12638,7 +12638,7 @@ test("tar creation binds hard links to the earliest still-live archive name", as
 test("tar refuses hard-linked symlinks unless dereferenced, while ZIP stores each operand", async () => {
   const {Shell, MemoryFileSystem, agentCommands} = await import("@poe-platform/safe-bash");
   const {tarCommands} = await import("@poe-platform/safe-bash/commands/tar");
-  const fs = new MemoryFileSystem(), js = new Shell({cwd: "/", fs}).use(agentCommands()).use(tarCommands({replace: true}));
+  const fs = new MemoryFileSystem(), js = new Shell({cwd: "/", fs: fs.fuse}).use(agentCommands()).use(tarCommands({replace: true}));
   const rs = new RustWasmBash({cwd: "/"});
   try {
     for (const f of [fs, rs.fs]) {
@@ -12665,7 +12665,7 @@ test("tar refuses hard-linked symlinks unless dereferenced, while ZIP stores eac
 test("tar stores relative member names while reading the original operand path", async () => {
   const {Shell, MemoryFileSystem, agentCommands} = await import("@poe-platform/safe-bash");
   const {tarCommands} = await import("@poe-platform/safe-bash/commands/tar");
-  const fs = new MemoryFileSystem(), js = new Shell({cwd: "/", fs}).use(agentCommands()).use(tarCommands({replace: true}));
+  const fs = new MemoryFileSystem(), js = new Shell({cwd: "/", fs: fs.fuse}).use(agentCommands()).use(tarCommands({replace: true}));
   const rs = new RustWasmBash({cwd: "/"});
   try {
     for (const f of [fs, rs.fs]) {
@@ -12697,7 +12697,7 @@ test("tar stores relative member names while reading the original operand path",
 test("tar --exclude-caches skips contents only for directories bearing the cache signature", async () => {
   const {Shell, MemoryFileSystem, agentCommands} = await import("@poe-platform/safe-bash");
   const {tarCommands} = await import("@poe-platform/safe-bash/commands/tar");
-  const fs = new MemoryFileSystem(), js = new Shell({cwd: "/", fs}).use(agentCommands()).use(tarCommands({replace: true}));
+  const fs = new MemoryFileSystem(), js = new Shell({cwd: "/", fs: fs.fuse}).use(agentCommands()).use(tarCommands({replace: true}));
   const rs = new RustWasmBash({cwd: "/"});
   try {
     const signature = "Signature: 8a477f597d28d172789f06886806bc55";
@@ -12727,7 +12727,7 @@ test("tar --exclude-caches skips contents only for directories bearing the cache
 test("tar pads newly written archives to the requested record size before compression", async () => {
   const {Shell, MemoryFileSystem, agentCommands} = await import("@poe-platform/safe-bash");
   const {tarCommands} = await import("@poe-platform/safe-bash/commands/tar");
-  const fs = new MemoryFileSystem(), js = new Shell({cwd: "/", fs}).use(agentCommands()).use(tarCommands({replace: true}));
+  const fs = new MemoryFileSystem(), js = new Shell({cwd: "/", fs: fs.fuse}).use(agentCommands()).use(tarCommands({replace: true}));
   const rs = new RustWasmBash({cwd: "/"});
   try {
     for (const f of [fs, rs.fs]) {
@@ -12759,7 +12759,7 @@ test("tar pads newly written archives to the requested record size before compre
 test("tar compares filesystem metadata and hard-link identity as well as file contents", async () => {
   const {Shell, MemoryFileSystem, agentCommands} = await import("@poe-platform/safe-bash");
   const {tarCommands} = await import("@poe-platform/safe-bash/commands/tar");
-  const fs = new MemoryFileSystem(), js = new Shell({cwd: "/", fs}).use(agentCommands()).use(tarCommands({replace: true}));
+  const fs = new MemoryFileSystem(), js = new Shell({cwd: "/", fs: fs.fuse}).use(agentCommands()).use(tarCommands({replace: true}));
   const rs = new RustWasmBash({cwd: "/"});
   try {
     await fs.mkdir("/src/d", {recursive: true});
@@ -12795,7 +12795,7 @@ test("tar compares filesystem metadata and hard-link identity as well as file co
 test("tar restores file permissions and PAX times, honoring touch and permission overrides", async () => {
   const {Shell, MemoryFileSystem, agentCommands} = await import("@poe-platform/safe-bash");
   const {tarCommands} = await import("@poe-platform/safe-bash/commands/tar");
-  const fs = new MemoryFileSystem(), js = new Shell({cwd: "/", fs}).use(agentCommands()).use(tarCommands({replace: true}));
+  const fs = new MemoryFileSystem(), js = new Shell({cwd: "/", fs: fs.fuse}).use(agentCommands()).use(tarCommands({replace: true}));
   const rs = new RustWasmBash({cwd: "/"});
   try {
     await fs.writeFile("/member", Buffer.from("file"));
@@ -12825,7 +12825,7 @@ test("tar restores file permissions and PAX times, honoring touch and permission
 test("tar restores directory metadata at archive end or when leaving a subtree", async () => {
   const {Shell, MemoryFileSystem, agentCommands} = await import("@poe-platform/safe-bash");
   const {tarCommands} = await import("@poe-platform/safe-bash/commands/tar");
-  const fs = new MemoryFileSystem(), js = new Shell({cwd: "/", fs}).use(agentCommands()).use(tarCommands({replace: true}));
+  const fs = new MemoryFileSystem(), js = new Shell({cwd: "/", fs: fs.fuse}).use(agentCommands()).use(tarCommands({replace: true}));
   const rs = new RustWasmBash({cwd: "/"});
   try {
     await fs.mkdir("/dir/nested", {recursive: true});
@@ -12861,7 +12861,7 @@ test("tar restores directory metadata at archive end or when leaving a subtree",
 test("tar honors the last overwrite policy and finishes extracting after kept conflicts", async () => {
   const {Shell, MemoryFileSystem, agentCommands} = await import("@poe-platform/safe-bash");
   const {tarCommands} = await import("@poe-platform/safe-bash/commands/tar");
-  const fs = new MemoryFileSystem(), js = new Shell({cwd: "/", fs}).use(agentCommands()).use(tarCommands({replace: true}));
+  const fs = new MemoryFileSystem(), js = new Shell({cwd: "/", fs: fs.fuse}).use(agentCommands()).use(tarCommands({replace: true}));
   const rs = new RustWasmBash({cwd: "/"});
   try {
     for (const path of ["/a", "/b"]) await fs.writeFile(path, Buffer.from("new"));
@@ -12884,7 +12884,7 @@ test("tar honors the last overwrite policy and finishes extracting after kept co
 test("tar parses substitution expressions before publishing and preserves escaped delimiters", async () => {
   const {Shell, MemoryFileSystem, agentCommands} = await import("@poe-platform/safe-bash");
   const {tarCommands} = await import("@poe-platform/safe-bash/commands/tar");
-  const fs = new MemoryFileSystem(), js = new Shell({cwd: "/", fs}).use(agentCommands()).use(tarCommands({replace: true}));
+  const fs = new MemoryFileSystem(), js = new Shell({cwd: "/", fs: fs.fuse}).use(agentCommands()).use(tarCommands({replace: true}));
   const rs = new RustWasmBash({cwd: "/"});
   try {
     for (const f of [fs, rs.fs]) {
@@ -12919,7 +12919,7 @@ test("sed and tar distinguish literal BRE punctuation from repetition and reject
   const {Shell, MemoryFileSystem, agentCommands} = await import("@poe-platform/safe-bash");
   const {tarCommands} = await import("@poe-platform/safe-bash/commands/tar");
   const {sedCommands} = await import("@poe-platform/safe-bash/commands/sed");
-  const fs = new MemoryFileSystem(), js = new Shell({cwd: "/", fs}).use(agentCommands()).use(sedCommands({replace: true})).use(tarCommands({replace: true}));
+  const fs = new MemoryFileSystem(), js = new Shell({cwd: "/", fs: fs.fuse}).use(agentCommands()).use(sedCommands({replace: true})).use(tarCommands({replace: true}));
   const rs = new RustWasmBash({cwd: "/"});
   try {
     const name = "aa a+ a? a{2} a|b";
@@ -12956,7 +12956,7 @@ test("sed and tar distinguish literal BRE punctuation from repetition and reject
 test("tar rejects empty intermediate transformed member and link names", async () => {
   const {Shell, MemoryFileSystem, agentCommands} = await import("@poe-platform/safe-bash");
   const {tarCommands} = await import("@poe-platform/safe-bash/commands/tar");
-  const fs = new MemoryFileSystem(), js = new Shell({cwd: "/", fs}).use(agentCommands()).use(tarCommands({replace: true}));
+  const fs = new MemoryFileSystem(), js = new Shell({cwd: "/", fs: fs.fuse}).use(agentCommands()).use(tarCommands({replace: true}));
   const rs = new RustWasmBash({cwd: "/"});
   try {
     for (const f of [fs, rs.fs]) {
@@ -12987,7 +12987,7 @@ test("tar rejects empty intermediate transformed member and link names", async (
 test("whole-line searches honor anchors and preserve them as text in fixed-string mode", async () => {
   const {Shell, MemoryFileSystem, agentCommands} = await import("@poe-platform/safe-bash");
   const {sedCommands} = await import("@poe-platform/safe-bash/commands/sed");
-  const fs = new MemoryFileSystem(), js = new Shell({cwd: "/", fs}).use(agentCommands()).use(sedCommands({replace: true}));
+  const fs = new MemoryFileSystem(), js = new Shell({cwd: "/", fs: fs.fuse}).use(agentCommands()).use(sedCommands({replace: true}));
   const rs = new RustWasmBash({cwd: "/"});
   try {
     for (const f of [fs, rs.fs]) await f.writeFile("/in", Buffer.from("abc\nxabc\nabcx\n^abc$\nabc$\n\nxy\n"));
@@ -13024,7 +13024,7 @@ test("C locale regex character classes select punctuation, controls, and complem
   const {Shell, MemoryFileSystem, agentCommands} = await import("@poe-platform/safe-bash");
   const {sedCommands} = await import("@poe-platform/safe-bash/commands/sed");
   const env = {LC_ALL: "C"};
-  const fs = new MemoryFileSystem(), js = new Shell({cwd: "/", fs, env}).use(agentCommands()).use(sedCommands({replace: true}));
+  const fs = new MemoryFileSystem(), js = new Shell({cwd: "/", fs: fs.fuse, env}).use(agentCommands()).use(sedCommands({replace: true}));
   const rs = new RustWasmBash({cwd: "/", env});
   try {
     for (const f of [fs, rs.fs]) await f.writeFile("/in", Buffer.from("A1_z !\t\v=~\n"));
@@ -13048,7 +13048,7 @@ test("C locale regex character classes select punctuation, controls, and complem
 
 test("rg dotall matches digits as well as newlines", async () => {
   const {Shell, MemoryFileSystem, agentCommands} = await import("@poe-platform/safe-bash");
-  const fs = new MemoryFileSystem(), js = new Shell({cwd: "/", fs}).use(agentCommands());
+  const fs = new MemoryFileSystem(), js = new Shell({cwd: "/", fs: fs.fuse}).use(agentCommands());
   const rs = new RustWasmBash({cwd: "/"});
   try {
     for (const f of [fs, rs.fs]) await f.writeFile("/in", Buffer.from("a1b\na\nb\na.b\n"));
@@ -13065,7 +13065,7 @@ test("rg dotall matches digits as well as newlines", async () => {
 test("regex groups treat parentheses and alternatives inside brackets as characters", async () => {
   const {Shell, MemoryFileSystem, agentCommands} = await import("@poe-platform/safe-bash");
   const {sedCommands} = await import("@poe-platform/safe-bash/commands/sed");
-  const fs = new MemoryFileSystem(), js = new Shell({cwd: "/", fs}).use(agentCommands()).use(sedCommands({replace: true}));
+  const fs = new MemoryFileSystem(), js = new Shell({cwd: "/", fs: fs.fuse}).use(agentCommands()).use(sedCommands({replace: true}));
   const rs = new RustWasmBash({cwd: "/"});
   try {
     for (const [line, pat] of [
@@ -13085,7 +13085,7 @@ test("regex groups treat parentheses and alternatives inside brackets as charact
 test("grep, rg, and sed choose nonoverlapping alternatives in their dialect order", async () => {
   const {Shell, MemoryFileSystem, agentCommands} = await import("@poe-platform/safe-bash");
   const {sedCommands} = await import("@poe-platform/safe-bash/commands/sed");
-  const js = new Shell({cwd: "/", fs: new MemoryFileSystem()}).use(agentCommands()).use(sedCommands({replace: true}));
+  const js = new Shell({cwd: "/", fs: (new MemoryFileSystem()).fuse}).use(agentCommands()).use(sedCommands({replace: true}));
   const rs = new RustWasmBash({cwd: "/"});
   try {
     for (const [cmd, expected] of [
@@ -13111,7 +13111,7 @@ test("grep, rg, and sed choose nonoverlapping alternatives in their dialect orde
 
 test("grep handles overlapping repetitions when the required suffix is absent", async () => {
   const {Shell, MemoryFileSystem, agentCommands} = await import("@poe-platform/safe-bash");
-  const fs = new MemoryFileSystem(), js = new Shell({cwd: "/", fs}).use(agentCommands());
+  const fs = new MemoryFileSystem(), js = new Shell({cwd: "/", fs: fs.fuse}).use(agentCommands());
   const rs = new RustWasmBash({cwd: "/"});
   try {
     const line = "a".repeat(96);
@@ -13129,7 +13129,7 @@ test("substitutions use original capture boundaries and count eligible empty mat
   const {Shell, MemoryFileSystem, agentCommands} = await import("@poe-platform/safe-bash");
   const {sedCommands} = await import("@poe-platform/safe-bash/commands/sed");
   const {awkCommands} = await import("@poe-platform/safe-bash/commands/awk");
-  const js = new Shell({cwd: "/", fs: new MemoryFileSystem()}).use(agentCommands()).use(sedCommands({replace: true})).use(awkCommands({replace: true}));
+  const js = new Shell({cwd: "/", fs: (new MemoryFileSystem()).fuse}).use(agentCommands()).use(sedCommands({replace: true})).use(awkCommands({replace: true}));
   const rs = new RustWasmBash({cwd: "/"});
   try {
     for (const [cmd, expected] of [
@@ -13148,7 +13148,7 @@ test("substitutions use original capture boundaries and count eligible empty mat
 
 test("rg replacements use the captures selected in the original input", async () => {
   const {Shell, MemoryFileSystem, agentCommands} = await import("@poe-platform/safe-bash");
-  const js = new Shell({cwd: "/", fs: new MemoryFileSystem()}).use(agentCommands());
+  const js = new Shell({cwd: "/", fs: (new MemoryFileSystem()).fuse}).use(agentCommands());
   const rs = new RustWasmBash({cwd: "/"});
   const pattern = String.raw`'\b(a)|(a)' -r '<$1,$2>'`;
   try {
@@ -13175,7 +13175,7 @@ test("rg replacements use the captures selected in the original input", async ()
 
 test("rg multiline replacement renders each selected block once", async () => {
   const {Shell, MemoryFileSystem, agentCommands} = await import("@poe-platform/safe-bash");
-  const js = new Shell({cwd: "/", fs: new MemoryFileSystem()}).use(agentCommands());
+  const js = new Shell({cwd: "/", fs: (new MemoryFileSystem()).fuse}).use(agentCommands());
   const rs = new RustWasmBash({cwd: "/"});
   try {
     for (const [input, args, expected] of [
@@ -13201,7 +13201,7 @@ test("rg multiline replacement renders each selected block once", async () => {
 
 test("jq regex filters use original capture slots and preserve missing values", async () => {
   const {Shell, MemoryFileSystem, agentCommands} = await import("@poe-platform/safe-bash");
-  const js = new Shell({cwd: "/", fs: new MemoryFileSystem()}).use(agentCommands());
+  const js = new Shell({cwd: "/", fs: (new MemoryFileSystem()).fuse}).use(agentCommands());
   const rs = new RustWasmBash({cwd: "/"});
   try {
     for (const [input, filter, values] of [
@@ -13232,7 +13232,7 @@ test("jq regex filters use original capture slots and preserve missing values", 
 
 test("jq nonempty matching retries alternatives and empty patterns count UTF-8 boundaries", async () => {
   const {Shell, MemoryFileSystem, agentCommands} = await import("@poe-platform/safe-bash");
-  const js = new Shell({cwd: "/", fs: new MemoryFileSystem()}).use(agentCommands());
+  const js = new Shell({cwd: "/", fs: (new MemoryFileSystem()).fuse}).use(agentCommands());
   const rs = new RustWasmBash({cwd: "/"});
   try {
     for (const [filter, values] of [
@@ -13254,7 +13254,7 @@ test("jq nonempty matching retries alternatives and empty patterns count UTF-8 b
 
 test("jq regex generators consume patterns and flags only as requested", async () => {
   const {Shell, MemoryFileSystem, agentCommands} = await import("@poe-platform/safe-bash");
-  const js = new Shell({cwd: "/", fs: new MemoryFileSystem()}).use(agentCommands());
+  const js = new Shell({cwd: "/", fs: (new MemoryFileSystem()).fuse}).use(agentCommands());
   const rs = new RustWasmBash({cwd: "/"});
   try {
     for (const [filter, stdout, error = ""] of [
@@ -13281,7 +13281,7 @@ test("jq regex generators consume patterns and flags only as requested", async (
 
 test("jq regex modifiers preserve literal characters and select multiline dot behavior", async () => {
   const {Shell, MemoryFileSystem, agentCommands} = await import("@poe-platform/safe-bash");
-  const js = new Shell({cwd: "/", fs: new MemoryFileSystem()}).use(agentCommands());
+  const js = new Shell({cwd: "/", fs: (new MemoryFileSystem()).fuse}).use(agentCommands());
   const rs = new RustWasmBash({cwd: "/"});
   try {
     for (const [input, filter, expected] of [
@@ -13311,7 +13311,7 @@ test("jq regex modifiers preserve literal characters and select multiline dot be
 
 test("jq lookaround preserves assertion captures without consuming input", async () => {
   const {Shell, MemoryFileSystem, agentCommands} = await import("@poe-platform/safe-bash");
-  const js = new Shell({cwd: "/", fs: new MemoryFileSystem()}).use(agentCommands());
+  const js = new Shell({cwd: "/", fs: (new MemoryFileSystem()).fuse}).use(agentCommands());
   const rs = new RustWasmBash({cwd: "/"});
   try {
     for (const [input, filter, expected] of [
@@ -13337,7 +13337,7 @@ test("jq lookaround preserves assertion captures without consuming input", async
 
 test("jq regex filters reject malformed patterns and report parser errors through try", async () => {
   const {Shell,MemoryFileSystem,agentCommands} = await import("@poe-platform/safe-bash");
-  const js = new Shell({cwd: "/",fs:new MemoryFileSystem()}).use(agentCommands());
+  const js = new Shell({cwd: "/",fs:(new MemoryFileSystem()).fuse}).use(agentCommands());
   const rs = new RustWasmBash({cwd:"/"});
   try {
     for (const [filter, diagnostic] of [
@@ -13371,7 +13371,7 @@ test("jq regex filters reject malformed patterns and report parser errors throug
 
 test("jq bracket ranges decode escaped endpoints before comparing them", async () => {
   const {Shell,MemoryFileSystem,agentCommands} = await import("@poe-platform/safe-bash");
-  const js = new Shell({cwd:"/",fs:new MemoryFileSystem()}).use(agentCommands());
+  const js = new Shell({cwd:"/",fs:(new MemoryFileSystem()).fuse}).use(agentCommands());
   const rs = new RustWasmBash({cwd:"/"});
   try {
     for (const [input,pattern,expected] of [
@@ -13394,7 +13394,7 @@ test("jq bracket ranges decode escaped endpoints before comparing them", async (
 
 test("jq inline regex flags apply to the enclosing group and restore outer modes", async () => {
   const {Shell,MemoryFileSystem,agentCommands} = await import("@poe-platform/safe-bash");
-  const js = new Shell({cwd:"/",fs:new MemoryFileSystem()}).use(agentCommands());
+  const js = new Shell({cwd:"/",fs:(new MemoryFileSystem()).fuse}).use(agentCommands());
   const rs = new RustWasmBash({cwd:"/"});
   try {
     for (const [input,pattern,flags,expected] of [
@@ -13422,7 +13422,7 @@ test("jq inline regex flags apply to the enclosing group and restore outer modes
 
 test("deep jq regex groups compile and discard invalid patterns without exhausting the stack", async () => {
   const {Shell,MemoryFileSystem,agentCommands} = await import("@poe-platform/safe-bash");
-  const js = new Shell({cwd:"/",fs:new MemoryFileSystem()}).use(agentCommands());
+  const js = new Shell({cwd:"/",fs:(new MemoryFileSystem()).fuse}).use(agentCommands());
   const rs = new RustWasmBash({cwd:"/"});
   const nested = "(?:".repeat(6000)+"a"+")".repeat(6000);
   try {
@@ -13442,7 +13442,7 @@ test("deep jq regex groups compile and discard invalid patterns without exhausti
 
 test("jq character classes use UTF-16 range order across the surrogate interval", async () => {
   const {Shell,MemoryFileSystem,agentCommands} = await import("@poe-platform/safe-bash");
-  const js = new Shell({cwd:"/",fs:new MemoryFileSystem()}).use(agentCommands());
+  const js = new Shell({cwd:"/",fs:(new MemoryFileSystem()).fuse}).use(agentCommands());
   const rs = new RustWasmBash({cwd:"/"});
   try {
     for (const [input,pattern,expected] of [
@@ -13462,7 +13462,7 @@ test("jq character classes use UTF-16 range order across the surrogate interval"
 test("awk uses extended regex escapes consistently in rules, fields and functions", async () => {
   const {Shell,MemoryFileSystem,agentCommands} = await import("@poe-platform/safe-bash");
   const {awkCommands} = await import("@poe-platform/safe-bash/commands/awk");
-  const js = new Shell({cwd:"/",fs:new MemoryFileSystem()}).use(agentCommands()).use(awkCommands({replace:true}));
+  const js = new Shell({cwd:"/",fs:(new MemoryFileSystem()).fuse}).use(agentCommands()).use(awkCommands({replace:true}));
   const rs = new RustWasmBash({cwd:"/"});
   try {
     for (const [cmd,expected] of [
@@ -13488,7 +13488,7 @@ test("awk uses extended regex escapes consistently in rules, fields and function
 
 test("rg multiline counts, inverts and limits the selected records", async () => {
   const {Shell, MemoryFileSystem, agentCommands} = await import("@poe-platform/safe-bash");
-  const js = new Shell({cwd: "/", fs: new MemoryFileSystem()}).use(agentCommands());
+  const js = new Shell({cwd: "/", fs: (new MemoryFileSystem()).fuse}).use(agentCommands());
   const rs = new RustWasmBash({cwd: "/"});
   try {
     for (const [args, expected, code = 0] of [
@@ -13513,7 +13513,7 @@ test("rg multiline counts, inverts and limits the selected records", async () =>
 
 test("rg multiline anchors and inline flags follow the scope of each group", async () => {
   const {Shell, MemoryFileSystem, agentCommands} = await import("@poe-platform/safe-bash");
-  const js = new Shell({cwd: "/", fs: new MemoryFileSystem()}).use(agentCommands());
+  const js = new Shell({cwd: "/", fs: (new MemoryFileSystem()).fuse}).use(agentCommands());
   const rs = new RustWasmBash({cwd: "/"});
   try {
     for (const [args, expected, code = 0, stderr = ""] of [
@@ -13539,7 +13539,7 @@ test("rg multiline anchors and inline flags follow the scope of each group", asy
 
 test("rg keeps selection, columns and replacement spans through the last context record", async () => {
   const {Shell, MemoryFileSystem, agentCommands} = await import("@poe-platform/safe-bash");
-  const js = new Shell({cwd: "/", fs: new MemoryFileSystem()}).use(agentCommands());
+  const js = new Shell({cwd: "/", fs: (new MemoryFileSystem()).fuse}).use(agentCommands());
   const rs = new RustWasmBash({cwd: "/"});
   try {
     for (const [input, args, expected] of [
@@ -13565,7 +13565,7 @@ test("rg keeps selection, columns and replacement spans through the last context
 
 test("rg visits UTF-8 byte offsets for empty matches and preserves split replacement bytes", async () => {
   const {Shell, MemoryFileSystem, agentCommands} = await import("@poe-platform/safe-bash");
-  const js = new Shell({cwd:"/",fs:new MemoryFileSystem()}).use(agentCommands());
+  const js = new Shell({cwd:"/",fs:(new MemoryFileSystem()).fuse}).use(agentCommands());
   const rs = new RustWasmBash({cwd:"/"});
   try {
     for (const [cmd, bytes] of [
@@ -13590,7 +13590,7 @@ test("rg visits UTF-8 byte offsets for empty matches and preserves split replace
 
 test("rg null-data keeps record delimiters independent of count and filename output", async () => {
   const {Shell, MemoryFileSystem, agentCommands} = await import("@poe-platform/safe-bash");
-  const js = new Shell({cwd:"/",fs:new MemoryFileSystem()}).use(agentCommands());
+  const js = new Shell({cwd:"/",fs:(new MemoryFileSystem()).fuse}).use(agentCommands());
   const rs = new RustWasmBash({cwd:"/"});
   try {
     for (const [args,expected] of [
@@ -13612,7 +13612,7 @@ test("rg null-data keeps record delimiters independent of count and filename out
 
 test("rg chooses record anchors for ordinary ASCII searches in NUL-delimited batches", async () => {
   const {Shell, MemoryFileSystem, agentCommands} = await import("@poe-platform/safe-bash");
-  const js = new Shell({cwd:"/",fs:new MemoryFileSystem()}).use(agentCommands());
+  const js = new Shell({cwd:"/",fs:(new MemoryFileSystem()).fuse}).use(agentCommands());
   const rs = new RustWasmBash({cwd:"/"});
   try {
     for (const [input,args,expected] of [
@@ -13634,7 +13634,7 @@ test("rg chooses record anchors for ordinary ASCII searches in NUL-delimited bat
 
 test("rg file listing status and quiet diagnostics follow target order", async () => {
   const {Shell, MemoryFileSystem, agentCommands} = await import("@poe-platform/safe-bash");
-  const js = new Shell({cwd:"/",fs:new MemoryFileSystem()}).use(agentCommands());
+  const js = new Shell({cwd:"/",fs:(new MemoryFileSystem()).fuse}).use(agentCommands());
   const rs = new RustWasmBash({cwd:"/"});
   try {
     for (const sh of [js,rs]) await sh.exec("echo x >b; echo x >a; echo y >y; touch empty");
@@ -13660,7 +13660,7 @@ test("rg file listing status and quiet diagnostics follow target order", async (
 
 test("rg distinguishes text, explicit binary inputs and discovered binary files", async () => {
   const {Shell, MemoryFileSystem, agentCommands} = await import("@poe-platform/safe-bash");
-  const js = new Shell({cwd:"/",fs:new MemoryFileSystem()}).use(agentCommands());
+  const js = new Shell({cwd:"/",fs:(new MemoryFileSystem()).fuse}).use(agentCommands());
   const rs = new RustWasmBash({cwd:"/"});
   try {
     for (const sh of [js,rs]) await sh.exec("mkdir d; printf 'x\\0y\\nx\\n' >d/blob; echo z >d/plain");
@@ -13688,7 +13688,7 @@ test("rg searches invalid UTF-8 at its original byte offsets and writes original
   const data = Uint8Array.of(255,97,195,169,10,226,130,10);
   const fs = new MemoryFileSystem();
   await fs.writeFile("/blob",data);
-  const js = new Shell({cwd:"/",fs}).use(agentCommands());
+  const js = new Shell({cwd:"/",fs: fs.fuse}).use(agentCommands());
   const rs = new RustWasmBash({cwd:"/",files:{"/blob":data}});
   try {
     for (const [options,expected,filter] of [
@@ -13716,7 +13716,7 @@ test("rg searches invalid UTF-8 at its original byte offsets and writes original
 
 test("rg preserves carriage returns in records and applies CRLF to match and omission output", async () => {
   const {Shell,MemoryFileSystem,agentCommands} = await import("@poe-platform/safe-bash");
-  const js=new Shell({cwd:"/",fs:new MemoryFileSystem()}).use(agentCommands()), rs=new RustWasmBash({cwd:"/"});
+  const js=new Shell({cwd:"/",fs:(new MemoryFileSystem()).fuse}).use(agentCommands()), rs=new RustWasmBash({cwd:"/"});
   try {
     for (const [cmd,expected] of [
       ["rg -n x","1:ax\r\n"], ["grep -n x","1:ax\r\n"], ["rg '^ax$'",""],
@@ -14475,7 +14475,7 @@ test("grep with an option after the pattern validates batches at stdin chunk bou
 
 test("grep validates plain ASCII searches record by record and preserves earlier output", async () => {
   const {Shell,MemoryFileSystem,agentCommands} = await import("@poe-platform/safe-bash");
-  const fs=new MemoryFileSystem(), js=new Shell({cwd:"/",fs}).use(agentCommands()), rs=new RustWasmBash({cwd:"/"});
+  const fs=new MemoryFileSystem(), js=new Shell({cwd:"/",fs: fs.fuse}).use(agentCommands()), rs=new RustWasmBash({cwd:"/"});
   try {
     for (const invalid of [0,255]) {
       const data=Uint8Array.of(97,195,169,10,97,invalid,10,97,10);
@@ -14498,7 +14498,7 @@ test("grep validates plain ASCII searches record by record and preserves earlier
 
 test("rg JSON end and summary records account for each input and emitted byte", async () => {
   const {Shell,MemoryFileSystem,agentCommands} = await import("@poe-platform/safe-bash");
-  const fs=new MemoryFileSystem(), js=new Shell({cwd:"/",fs}).use(agentCommands()), rs=new RustWasmBash({cwd:"/"});
+  const fs=new MemoryFileSystem(), js=new Shell({cwd:"/",fs: fs.fuse}).use(agentCommands()), rs=new RustWasmBash({cwd:"/"});
   try {
     for (const sh of [js,rs]) await sh.exec("mkdir d; printf 'éx\nx\nz\nx' > d/a; echo z > d/b; printf 'x\\0z\\nx\n' > d/bin");
     for (const args of ["x d/a d/b", "x d/bin", "x d", "-m1 -A1 x d/a", "-m1 x d/a d/b", "-C1 -v x d/a",
@@ -14513,7 +14513,7 @@ test("rg JSON end and summary records account for each input and emitted byte", 
 
 test("rg rejects malformed regexes before searching and treats fixed patterns literally", async () => {
   const {Shell,MemoryFileSystem,agentCommands} = await import("@poe-platform/safe-bash");
-  const js=new Shell({cwd:"/",fs:new MemoryFileSystem()}).use(agentCommands()), rs=new RustWasmBash({cwd:"/"});
+  const js=new Shell({cwd:"/",fs:(new MemoryFileSystem()).fuse}).use(agentCommands()), rs=new RustWasmBash({cwd:"/"});
   try {
     for (const sh of [js,rs]) await sh.exec("printf 'x\\n(\\n' >f");
     for (const [opts,pat] of [
@@ -14533,7 +14533,7 @@ test("rg rejects malformed regexes before searching and treats fixed patterns li
 
 test("rg whole-word matching follows the matcher selected for each record batch", async () => {
   const {Shell,MemoryFileSystem,agentCommands} = await import("@poe-platform/safe-bash");
-  const fs=new MemoryFileSystem(), js=new Shell({cwd:"/",fs}).use(agentCommands()), rs=new RustWasmBash({cwd:"/"});
+  const fs=new MemoryFileSystem(), js=new Shell({cwd:"/",fs: fs.fuse}).use(agentCommands()), rs=new RustWasmBash({cwd:"/"});
   try {
     for (const [data,options] of [
       ["x.\n.\n","-w '^'"], ["x.\n.\n","-aw '^'"], ["x.\n","-w '(?i:x.)'"],
@@ -14552,7 +14552,7 @@ test("rg whole-word matching follows the matcher selected for each record batch"
 
 test("grep validates bounded regex batches before emitting matches, counts or filenames", async () => {
   const {Shell,MemoryFileSystem,agentCommands}=await import("@poe-platform/safe-bash");
-  const fs=new MemoryFileSystem(), js=new Shell({cwd:"/",fs}).use(agentCommands()), rs=new RustWasmBash({cwd:"/"});
+  const fs=new MemoryFileSystem(), js=new Shell({cwd:"/",fs: fs.fuse}).use(agentCommands()), rs=new RustWasmBash({cwd:"/"});
   try {
     for (const [file,data] of [["good",[97,10]],["bad",[97,10,255,97,10]],["nul",[97,10,0,10]]]) {
       const bytes=Uint8Array.from(data); await fs.writeFile("/"+file,bytes); rs.writeFile("/"+file,bytes);
@@ -14572,7 +14572,7 @@ test("grep validates bounded regex batches before emitting matches, counts or fi
 
 test("grep -o selects empty matches without printing them or inverted records", async () => {
   const {Shell,MemoryFileSystem,agentCommands}=await import("@poe-platform/safe-bash");
-  const js=new Shell({cwd:"/",fs:new MemoryFileSystem()}).use(agentCommands()), rs=new RustWasmBash({cwd:"/"});
+  const js=new Shell({cwd:"/",fs:(new MemoryFileSystem()).fuse}).use(agentCommands()), rs=new RustWasmBash({cwd:"/"});
   try {
     for (const args of ["-nob '^'","-ob 'a*'","-aob '^'","-o -e '' -e a","-ov a","-ovc a","-ovn '^'","-A1 -no a","-B1 -no a"]) {
       const cmd="printf 'aab\\nz\\nz\\naz\\n' | grep "+args;
@@ -14590,7 +14590,7 @@ test("grep -o selects empty matches without printing them or inverted records", 
 
 test("grep preserves bytes and precedence of pattern files and argument patterns", async () => {
   const {Shell,MemoryFileSystem,agentCommands}=await import("@poe-platform/safe-bash");
-  const fs=new MemoryFileSystem(), js=new Shell({cwd:"/",fs}).use(agentCommands()), rs=new RustWasmBash({cwd:"/"});
+  const fs=new MemoryFileSystem(), js=new Shell({cwd:"/",fs: fs.fuse}).use(agentCommands()), rs=new RustWasmBash({cwd:"/"});
   try {
     for(const [file,bytes] of [["f",[195,169,10,195,131,194,169,10,97,13,10,97,97,10]],
       ["p",[233,10]],["cr",[97,13,10]],["short",[97,10]],["empty",[]]]) {
@@ -14608,7 +14608,7 @@ test("grep preserves bytes and precedence of pattern files and argument patterns
 
 test("grep reports out-of-profile pattern bytes before opening the target", async () => {
   const {Shell,MemoryFileSystem,agentCommands}=await import("@poe-platform/safe-bash");
-  const js=new Shell({cwd:"/",fs:new MemoryFileSystem()}).use(agentCommands()), rs=new RustWasmBash({cwd:"/"});
+  const js=new Shell({cwd:"/",fs:(new MemoryFileSystem()).fuse}).use(agentCommands()), rs=new RustWasmBash({cwd:"/"});
   try {
     for(const sh of [js,rs]) await sh.exec("printf 'xé\\n' >p; echo a >f");
     for(const args of ["é absent","-xf p f","-Eo '(x)é' f","-o 'a+é' f","-Eo '\\dé' f",
@@ -14624,7 +14624,7 @@ test("grep reports out-of-profile pattern bytes before opening the target", asyn
 
 test("grep and rg apply stacked repetitions only in profiles that execute them", async () => {
   const {Shell,MemoryFileSystem,agentCommands}=await import("@poe-platform/safe-bash");
-  const js=new Shell({cwd:"/",fs:new MemoryFileSystem()}).use(agentCommands()), rs=new RustWasmBash({cwd:"/"});
+  const js=new Shell({cwd:"/",fs:(new MemoryFileSystem()).fuse}).use(agentCommands()), rs=new RustWasmBash({cwd:"/"});
   try {
     for(const sh of [js,rs]) await sh.exec("printf 'abaac\\n42\\n' >f");
     for(const cmd of [
@@ -14643,7 +14643,7 @@ test("grep and rg apply stacked repetitions only in profiles that execute them",
 
 test("grep bounded whole-word regexes report byte-sized matches inside UTF-8", async () => {
   const {Shell,MemoryFileSystem,agentCommands}=await import("@poe-platform/safe-bash");
-  const js=new Shell({cwd:"/",fs:new MemoryFileSystem()}).use(agentCommands()), rs=new RustWasmBash({cwd:"/"});
+  const js=new Shell({cwd:"/",fs:(new MemoryFileSystem()).fuse}).use(agentCommands()), rs=new RustWasmBash({cwd:"/"});
   try {
     for(const sh of [js,rs]) await sh.exec("printf 'é\\naé.\\n🦊\\n' >f");
     for(const opts of ["-wob .","-wob '[^a]'","-xwob ..","-xwob .","-xawob .","-Fwob é","-wob '\\b.'","-ob ."]) {
@@ -14656,7 +14656,7 @@ test("grep bounded whole-word regexes report byte-sized matches inside UTF-8", a
 
 test("grep option spelling and arguments match production for short and long forms", async () => {
   const { Shell, MemoryFileSystem, agentCommands } = await import("@poe-platform/safe-bash");
-  const js = new Shell({ cwd: "/", fs: new MemoryFileSystem() }).use(agentCommands());
+  const js = new Shell({ cwd: "/", fs: (new MemoryFileSystem()).fuse }).use(agentCommands());
   const rs = new RustWasmBash({ cwd: "/" });
   try {
     for (const sh of [js, rs]) await sh.exec("printf 'a\\nb\\na\\n' >f");
@@ -14677,7 +14677,7 @@ test("grep option spelling and arguments match production for short and long for
 
 test("grep walks directories, applies basename filters in order and reports filesystem errors", async () => {
   const { Shell, MemoryFileSystem, agentCommands } = await import("@poe-platform/safe-bash");
-  const js = new Shell({ cwd: "/", fs: new MemoryFileSystem() }).use(agentCommands());
+  const js = new Shell({ cwd: "/", fs: (new MemoryFileSystem()).fuse }).use(agentCommands());
   const rs = new RustWasmBash({ cwd: "/" });
   try {
     const setup = "mkdir -p d/.git d/sub; cd d; echo yes >a; cp a sub/a; cp a .git/a; cp a b; ln -s a alink; ln -s sub sublink; echo a >patterns; cp a denied; chmod 000 denied";
@@ -14702,7 +14702,7 @@ test("grep walks directories, applies basename filters in order and reports file
 
 test("rg file listing and searching use the same traversal and symlink rules", async () => {
   const { Shell, MemoryFileSystem, agentCommands } = await import("@poe-platform/safe-bash");
-  const js = new Shell({ cwd: "/", fs: new MemoryFileSystem() }).use(agentCommands());
+  const js = new Shell({ cwd: "/", fs: (new MemoryFileSystem()).fuse }).use(agentCommands());
   const rs = new RustWasmBash({ cwd: "/" });
   try {
     for (const sh of [js, rs]) await sh.exec("mkdir -p d/sub d/empty d/.git; echo a >d/file; cp d/file d/.git/f; cp d/file d/sub/f; ln -s file d/link; ln -s sub d/sublink; ln -s missing d/bad");
@@ -14726,7 +14726,7 @@ test("rg file listing and searching use the same traversal and symlink rules", a
 
 test("rg statistics count searched records and printed matches in each output mode", async () => {
   const { Shell, MemoryFileSystem, agentCommands } = await import("@poe-platform/safe-bash");
-  const js = new Shell({ cwd: "/", fs: new MemoryFileSystem() }).use(agentCommands());
+  const js = new Shell({ cwd: "/", fs: (new MemoryFileSystem()).fuse }).use(agentCommands());
   const rs = new RustWasmBash({ cwd: "/" });
   try {
     const setup = "printf 'aa\\nx\\nb\\na\\nc' >t; printf 'aa\\nx\\0b\\na\\nc' >n; printf 'x\\0a\\n' >b";
@@ -14745,7 +14745,7 @@ test("rg statistics count searched records and printed matches in each output mo
 
 test("rg groups output records across operands and only prints each heading once", async () => {
   const { Shell, MemoryFileSystem, agentCommands } = await import("@poe-platform/safe-bash");
-  const js = new Shell({ cwd: "/", fs: new MemoryFileSystem() }).use(agentCommands());
+  const js = new Shell({ cwd: "/", fs: (new MemoryFileSystem()).fuse }).use(agentCommands());
   const rs = new RustWasmBash({ cwd: "/" });
   try {
     for (const sh of [js, rs]) await sh.exec("printf 'a\\nx\\ny\\nz\\na\\nb\\n' >f; cp f g; echo x >empty");
@@ -14764,7 +14764,7 @@ test("rg groups output records across operands and only prints each heading once
 
 test("rg numeric options keep their spelling, size units and safe integer bounds", async () => {
   const { Shell, MemoryFileSystem, agentCommands } = await import("@poe-platform/safe-bash");
-  const js = new Shell({ cwd: "/", fs: new MemoryFileSystem() }).use(agentCommands());
+  const js = new Shell({ cwd: "/", fs: (new MemoryFileSystem()).fuse }).use(agentCommands());
   const rs = new RustWasmBash({ cwd: "/" });
   try {
     for (const sh of [js, rs]) await sh.exec("mkdir d; printf 'a\\nx\\na\\n' >d/file");
@@ -14783,7 +14783,7 @@ test("rg numeric options keep their spelling, size units and safe integer bounds
 
 test("op validates root flags before selecting help or version", async () => {
   const { Shell, MemoryFileSystem, agentCommands } = await import("@poe-platform/safe-bash");
-  const js = new Shell({ cwd: "/", fs: new MemoryFileSystem() }).use(agentCommands());
+  const js = new Shell({ cwd: "/", fs: (new MemoryFileSystem()).fuse }).use(agentCommands());
   const rs = new RustWasmBash({ cwd: "/" });
   try {
     for (const args of ["--unknown", "--unknown=yes", "--unknown --help", "-z", "-zv", "-z=1", "-",
@@ -14803,7 +14803,7 @@ test("op validates root flags before selecting help or version", async () => {
 test("op resolves help for catalog commands, groups and aliases without executing them", async () => {
   const { Shell, MemoryFileSystem, agentCommands } = await import("@poe-platform/safe-bash");
   const { opCatalogNodes } = await import("../../safe-bash-command-op/dist/catalog.js");
-  const js = new Shell({ cwd: "/", fs: new MemoryFileSystem() }).use(agentCommands());
+  const js = new Shell({ cwd: "/", fs: (new MemoryFileSystem()).fuse }).use(agentCommands());
   const rs = new RustWasmBash({ cwd: "/" });
   try {
     const cases = ["--help account list", "--format json --help account", "help vault missing", "help unknown",
@@ -14827,7 +14827,7 @@ test("op resolves help for catalog commands, groups and aliases without executin
 
 test("op read rejects non-ASCII scheme prefixes and op run stops on unresolved references", async () => {
   const { Shell, MemoryFileSystem, agentCommands } = await import("@poe-platform/safe-bash");
-  const js = new Shell({ cwd: "/", fs: new MemoryFileSystem() }).use(agentCommands());
+  const js = new Shell({ cwd: "/", fs: (new MemoryFileSystem()).fuse }).use(agentCommands());
   const rs = new RustWasmBash({ cwd: "/" });
   try {
     for (const cmd of ["op read '😀😀'", "op read 'op:/é'", "op --version",
@@ -14843,7 +14843,7 @@ test("op read rejects non-ASCII scheme prefixes and op run stops on unresolved r
 
 test("op masks the longest original byte match in run and snapshot child output", async () => {
   const { Shell, MemoryFileSystem, agentCommands } = await import("@poe-platform/safe-bash");
-  const js = new Shell({ cwd: "/", fs: new MemoryFileSystem() }).use(agentCommands());
+  const js = new Shell({ cwd: "/", fs: (new MemoryFileSystem()).fuse }).use(agentCommands());
   const rs = new RustWasmBash({ cwd: "/" });
   const fields = ["A=text", "B=text-end", "C=concealed", "D=é"];
   const setup = "op vault create Demo >/dev/null; op item create --vault Demo --category login --title Item " + fields.join(" ") + " >/dev/null";
@@ -14865,7 +14865,7 @@ test("op masks the longest original byte match in run and snapshot child output"
 
 test("op only sees exported variables and command assignments", async () => {
   const { Shell, MemoryFileSystem, agentCommands } = await import("@poe-platform/safe-bash");
-  const js = new Shell({ cwd: "/", fs: new MemoryFileSystem() }).use(agentCommands());
+  const js = new Shell({ cwd: "/", fs: (new MemoryFileSystem()).fuse }).use(agentCommands());
   const rs = new RustWasmBash({ cwd: "/" });
   try {
     for (const cmd of ["TOKEN=op://missing/item/field; op run -- echo ok",
@@ -14881,7 +14881,7 @@ test("op only sees exported variables and command assignments", async () => {
 
 test("op rejects explicit account and session selectors before accessing the default object store", async () => {
   const { Shell, MemoryFileSystem, agentCommands } = await import("@poe-platform/safe-bash");
-  const js = new Shell({ cwd: "/", fs: new MemoryFileSystem() }).use(agentCommands());
+  const js = new Shell({ cwd: "/", fs: (new MemoryFileSystem()).fuse }).use(agentCommands());
   const rs = new RustWasmBash({ cwd: "/" });
   try {
     for (const cmd of ["op vault create Demo >/dev/null", "op item create --vault Demo --category login --title Fixture password=sample >/dev/null",
@@ -14904,7 +14904,7 @@ test("op rejects explicit account and session selectors before accessing the def
 
 test("op resolves global and command flags against the selected catalog command", async () => {
   const { Shell, MemoryFileSystem, agentCommands } = await import("@poe-platform/safe-bash");
-  const js = new Shell({ cwd: "/", fs: new MemoryFileSystem() }).use(agentCommands());
+  const js = new Shell({ cwd: "/", fs: (new MemoryFileSystem()).fuse }).use(agentCommands());
   const rs = new RustWasmBash({ cwd: "/" });
   try {
     for (const cmd of ["op --debug account list", "op account --format json ls", "op --cache bogus --version",
@@ -14927,7 +14927,7 @@ test("op resolves global and command flags against the selected catalog command"
 
 test("op item hides sensitive field values unless the parsed output flags allow them", async () => {
   const { Shell, MemoryFileSystem, agentCommands } = await import("@poe-platform/safe-bash");
-  const js = new Shell({ cwd: "/", fs: new MemoryFileSystem() }).use(agentCommands());
+  const js = new Shell({ cwd: "/", fs: (new MemoryFileSystem()).fuse }).use(agentCommands());
   const rs = new RustWasmBash({ cwd: "/" });
   const marker = "(use 'op item get --reveal' to reveal)";
   const values = ["sample-secret", "sample-pin", "sample-otp", "visible-user"];
@@ -14950,7 +14950,7 @@ test("op item hides sensitive field values unless the parsed output flags allow 
 
 test("op confines item and document operations to the selected vault", async () => {
   const { Shell, MemoryFileSystem, agentCommands } = await import("@poe-platform/safe-bash");
-  const js = new Shell({ cwd: "/", fs: new MemoryFileSystem() }).use(agentCommands());
+  const js = new Shell({ cwd: "/", fs: (new MemoryFileSystem()).fuse }).use(agentCommands());
   const rs = new RustWasmBash({ cwd: "/" });
   try {
     for (const cmd of ["op vault create A >/dev/null; op vault create B >/dev/null",
@@ -14978,7 +14978,7 @@ test("op confines item and document operations to the selected vault", async () 
 
 test("op requires an unambiguous vault for reference reads and vault mutations", async () => {
   const { Shell, MemoryFileSystem, agentCommands } = await import("@poe-platform/safe-bash");
-  const js = new Shell({ cwd: "/", fs: new MemoryFileSystem() }).use(agentCommands());
+  const js = new Shell({ cwd: "/", fs: (new MemoryFileSystem()).fuse }).use(agentCommands());
   const rs = new RustWasmBash({ cwd: "/" });
   try {
     for (const cmd of ["op vault create Demo >/dev/null", "op item create --vault Demo --category login --title Example password=fixture >/dev/null",
@@ -14996,7 +14996,7 @@ test("op requires an unambiguous vault for reference reads and vault mutations",
 
 test("op computes OTPs for the stored field and clock using RFC 6238", async (t) => {
   const { Shell, MemoryFileSystem, agentCommands } = await import("@poe-platform/safe-bash");
-  const js = new Shell({ cwd: "/", fs: new MemoryFileSystem() }).use(agentCommands());
+  const js = new Shell({ cwd: "/", fs: (new MemoryFileSystem()).fuse }).use(agentCommands());
   const rs = new RustWasmBash({ cwd: "/" });
   const keys = {
     SHA1: "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ",
@@ -15041,7 +15041,7 @@ test("op computes OTPs for the stored field and clock using RFC 6238", async (t)
 
 test("cal and ncal select the current UTC month or the supplied epoch", async (t) => {
   const { Shell, MemoryFileSystem, agentCommands } = await import("@poe-platform/safe-bash");
-  const js = new Shell({ cwd: "/", fs: new MemoryFileSystem() }).use(agentCommands());
+  const js = new Shell({ cwd: "/", fs: (new MemoryFileSystem()).fuse }).use(agentCommands());
   const rs = new RustWasmBash({ cwd: "/" });
   t.mock.timers.enable({ apis: ["Date"], now: Date.UTC(2032, 0, 1) });
   try {
@@ -15168,7 +15168,7 @@ test("compression retains files changed while an earlier operand is suspended", 
 test("gunzip checks each member's optional header and trailer", async () => {
   const { Shell, MemoryFileSystem, agentCommands } = await import("@poe-platform/safe-bash");
   const fs = new MemoryFileSystem();
-  const js = new Shell({ cwd: "/", fs }).use(agentCommands());
+  const js = new Shell({ cwd: "/", fs: fs.fuse }).use(agentCommands());
   const rs = new RustWasmBash({ cwd: "/" });
   const valid = Buffer.from("1f8b081a0000000000036e616d65006e6f746500c78b03000000000000000000", "hex");
   const corrupt = (index) => { const b = Buffer.from(valid); b[index] ^= 1; return b; };
@@ -15190,7 +15190,7 @@ test("gunzip checks each member's optional header and trailer", async () => {
 test("gzip and bzip2 only pass unrecognized input through in supported force modes", async () => {
   const { Shell, MemoryFileSystem, agentCommands } = await import("@poe-platform/safe-bash");
   const fs = new MemoryFileSystem();
-  const js = new Shell({ cwd: "/", fs }).use(agentCommands());
+  const js = new Shell({ cwd: "/", fs: fs.fuse }).use(agentCommands());
   const rs = new RustWasmBash({ cwd: "/" });
   try {
     for (const [name, short, corrupt] of [
@@ -15271,7 +15271,7 @@ test("pr keeps the completed prefix and reports redirected input errors in order
 
 test("pr measures headers in bytes and checks the locale and timezone only for printed headers", async () => {
   const { Shell, MemoryFileSystem, agentCommands } = await import("@poe-platform/safe-bash");
-  const js = new Shell({cwd:"/",fs:new MemoryFileSystem()}).use(agentCommands());
+  const js = new Shell({cwd:"/",fs:(new MemoryFileSystem()).fuse}).use(agentCommands());
   const rs = new RustWasmBash({cwd:"/"});
   try {
     for (const [env, flags, stdin] of [
@@ -15289,7 +15289,7 @@ test("pr measures headers in bytes and checks the locale and timezone only for p
 test("pr timestamps stdin and merged pages from the clock and files from their mtime", async (t) => {
   const { Shell, MemoryFileSystem, agentCommands } = await import("@poe-platform/safe-bash");
   const fs = new MemoryFileSystem();
-  const js = new Shell({ cwd: "/", fs }).use(agentCommands());
+  const js = new Shell({ cwd: "/", fs: fs.fuse }).use(agentCommands());
   const rs = new RustWasmBash({ cwd: "/" });
   t.mock.method(Date, "now", () => Date.UTC(2032, 0, 1));
   try {
@@ -15314,7 +15314,7 @@ test("pr timestamps stdin and merged pages from the clock and files from their m
 test("bzip2 blocks with equal rotations and long shared prefixes decode in production", async () => {
   const { Shell, MemoryFileSystem, agentCommands } = await import("@poe-platform/safe-bash");
   const fs = new MemoryFileSystem();
-  const js = new Shell({ cwd: "/", fs }).use(agentCommands());
+  const js = new Shell({ cwd: "/", fs: fs.fuse }).use(agentCommands());
   const rs = new RustWasmBash({ cwd: "/" });
   try {
     for (const text of ["a", "abba".repeat(2048), "abc".repeat(8191) + "z" + "abc".repeat(8191)]) {
@@ -15334,7 +15334,7 @@ test("bzip2 blocks with equal rotations and long shared prefixes decode in produ
 test("bzip2 splits blocks by encoded run length before the level's block limit", async () => {
   const { Shell, MemoryFileSystem, agentCommands } = await import("@poe-platform/safe-bash");
   const fs = new MemoryFileSystem();
-  const js = new Shell({ cwd: "/", fs }).use(agentCommands());
+  const js = new Shell({ cwd: "/", fs: fs.fuse }).use(agentCommands());
   const rs = new RustWasmBash({ cwd: "/" });
   // A run of four equal bytes takes five bytes inside the block.
   const bytes = Buffer.alloc(96000);
@@ -15359,7 +15359,7 @@ test("bzip2 splits blocks by encoded run length before the level's block limit",
 
 test("unzstd switches codecs after each gzip member in a mixed stream", async () => {
   const { Shell, MemoryFileSystem, agentCommands } = await import("@poe-platform/safe-bash");
-  const js = new Shell({ cwd: "/", fs: new MemoryFileSystem() }).use(agentCommands());
+  const js = new Shell({ cwd: "/", fs: (new MemoryFileSystem()).fuse }).use(agentCommands());
   const rs = new RustWasmBash({ cwd: "/" });
   try {
     for (const sh of [js, rs]) {
@@ -15375,7 +15375,7 @@ test("unzstd switches codecs after each gzip member in a mixed stream", async ()
 test("zstd probes the frame header before passing through unknown input", async () => {
   const { Shell, MemoryFileSystem, agentCommands } = await import("@poe-platform/safe-bash");
   const fs = new MemoryFileSystem();
-  const js = new Shell({ cwd: "/", fs }).use(agentCommands());
+  const js = new Shell({ cwd: "/", fs: fs.fuse }).use(agentCommands());
   const rs = new RustWasmBash({ cwd: "/" });
   try {
     for (const hex of ["", "28b5", "706c61696e", "28b52ffd", "1f8b0800", "04224d18",
@@ -15395,7 +15395,7 @@ test("zstd probes the frame header before passing through unknown input", async 
 test("xz and lzma distinguish truncated headers, bad data and forced plaintext", async () => {
   const { Shell, MemoryFileSystem, agentCommands } = await import("@poe-platform/safe-bash");
   const fs = new MemoryFileSystem();
-  const js = new Shell({ cwd: "/", fs }).use(agentCommands());
+  const js = new Shell({ cwd: "/", fs: fs.fuse }).use(agentCommands());
   const rs = new RustWasmBash({ cwd: "/" });
   try {
     for (const hex of ["", "fd", "fd377a585a00", "fd377a585a000000ff12d941",
@@ -15415,7 +15415,7 @@ test("xz and lzma distinguish truncated headers, bad data and forced plaintext",
 test("xz integrity checks distinguish incomplete production blocks, indexes and footers", async () => {
   const { Shell, MemoryFileSystem, agentCommands } = await import("@poe-platform/safe-bash");
   const fs = new MemoryFileSystem();
-  const js = new Shell({ cwd: "/", fs }).use(agentCommands());
+  const js = new Shell({ cwd: "/", fs: fs.fuse }).use(agentCommands());
   const rs = new RustWasmBash({ cwd: "/" });
   try {
     const packed = await js.exec("printf 'abcdefabcdefabcdefabcdefabcdefabcdef' | xz -c");
@@ -15432,7 +15432,7 @@ test("xz integrity checks distinguish incomplete production blocks, indexes and 
 test("lzma encodes preset dictionaries, repeated matches and a streaming end marker", async () => {
   const { Shell, MemoryFileSystem, agentCommands } = await import("@poe-platform/safe-bash");
   const fs = new MemoryFileSystem();
-  const js = new Shell({ cwd: "/", fs }).use(agentCommands());
+  const js = new Shell({ cwd: "/", fs: fs.fuse }).use(agentCommands());
   const rs = new RustWasmBash({ cwd: "/" });
   try {
     for (const [level, bytes] of [
@@ -15456,7 +15456,7 @@ test("lzma encodes preset dictionaries, repeated matches and a streaming end mar
 test("xz emits compressed LZMA2 blocks and stores incompressible chunks", async () => {
   const { Shell, MemoryFileSystem, agentCommands } = await import("@poe-platform/safe-bash");
   const fs = new MemoryFileSystem();
-  const js = new Shell({ cwd: "/", fs }).use(agentCommands());
+  const js = new Shell({ cwd: "/", fs: fs.fuse }).use(agentCommands());
   const rs = new RustWasmBash({ cwd: "/" });
   try {
     const mixed = Buffer.alloc(2097152 + 8192);
@@ -15487,7 +15487,7 @@ test("xz emits compressed LZMA2 blocks and stores incompressible chunks", async 
 test("unxz reverses delta filters in block order before checking the output", async () => {
   const { Shell, MemoryFileSystem, agentCommands } = await import("@poe-platform/safe-bash");
   const fs = new MemoryFileSystem();
-  const js = new Shell({ cwd: "/", fs }).use(agentCommands());
+  const js = new Shell({ cwd: "/", fs: fs.fuse }).use(agentCommands());
   const rs = new RustWasmBash({ cwd: "/" });
   const bytes = Uint8Array.from({ length: 5000 }, (_, i) => (i * 17) ^ (i >> 3));
   try {
@@ -15507,7 +15507,7 @@ test("unxz reverses delta filters in block order before checking the output", as
 test("unxz decodes x86 and ARM64 branches at the block's declared start offset", async () => {
   const { Shell, MemoryFileSystem, agentCommands } = await import("@poe-platform/safe-bash");
   const fs = new MemoryFileSystem();
-  const js = new Shell({ cwd: "/", fs }).use(agentCommands());
+  const js = new Shell({ cwd: "/", fs: fs.fuse }).use(agentCommands());
   const rs = new RustWasmBash({ cwd: "/" });
   try {
     for (const [name, pattern, start] of [
@@ -15533,7 +15533,7 @@ test("unxz decodes x86 and ARM64 branches at the block's declared start offset",
 test("unxz reads PowerPC, ARM, Thumb, SPARC and IA-64 executable filters", async () => {
   const { Shell, MemoryFileSystem, agentCommands } = await import("@poe-platform/safe-bash");
   const fs = new MemoryFileSystem();
-  const js = new Shell({ cwd: "/", fs }).use(agentCommands());
+  const js = new Shell({ cwd: "/", fs: fs.fuse }).use(agentCommands());
   const rs = new RustWasmBash({ cwd: "/" });
   try {
     // liblzma archives with a start offset of 0xfffffff0 and a partial final instruction.
@@ -15571,7 +15571,7 @@ test("unxz restores RISC-V jumps and AUIPC pairs", async () => {
 test("unxz checks optional block sizes even when the index and checksums are valid", async () => {
   const { crc32 } = await import("node:zlib");
   const { Shell, MemoryFileSystem, agentCommands } = await import("@poe-platform/safe-bash");
-  const fs = new MemoryFileSystem(), js = new Shell({ cwd: "/", fs }).use(agentCommands());
+  const fs = new MemoryFileSystem(), js = new Shell({ cwd: "/", fs: fs.fuse }).use(agentCommands());
   const rs = new RustWasmBash({ cwd: "/" });
   const archive = Buffer.from("fd377a585a0000016922de360200210116000000742fe5a30100066578616d706c6500009f9bec6e00011b0712ebd4179042990d010000000001595a", "hex");
   try {
@@ -15592,7 +15592,7 @@ test("unxz checks optional block sizes even when the index and checksums are val
 
 test("expr counts and slices bytes or characters using LC_CTYPE, and orders strings using LC_COLLATE", async () => {
   const { Shell, MemoryFileSystem, agentCommands } = await import("@poe-platform/safe-bash");
-  const js = new Shell({ fs: new MemoryFileSystem(), cwd: "/" }).use(agentCommands());
+  const js = new Shell({ fs: (new MemoryFileSystem()).fuse, cwd: "/" }).use(agentCommands());
   const rs = new RustWasmBash({ cwd: "/" });
   try {
     for (const script of [
@@ -15615,7 +15615,7 @@ test("expr counts and slices bytes or characters using LC_CTYPE, and orders stri
 
 test("expr uses anchored basic regular expressions for match and colon", async () => {
   const { Shell, MemoryFileSystem, agentCommands } = await import("@poe-platform/safe-bash");
-  const js = new Shell({ fs: new MemoryFileSystem(), cwd: "/" }).use(agentCommands());
+  const js = new Shell({ fs: (new MemoryFileSystem()).fuse, cwd: "/" }).use(agentCommands());
   const rs = new RustWasmBash({ cwd: "/" });
   try {
     for (const [text, pattern] of [
@@ -15640,7 +15640,7 @@ test("expr uses anchored basic regular expressions for match and colon", async (
 
 test("mdq keeps the document root distinct from a list of selected blocks", async () => {
   const { Shell, MemoryFileSystem, agentCommands } = await import("@poe-platform/safe-bash");
-  const fs = new MemoryFileSystem(), js = new Shell({ fs, cwd: "/" }).use(agentCommands());
+  const fs = new MemoryFileSystem(), js = new Shell({ fs: fs.fuse, cwd: "/" }).use(agentCommands());
   const rs = new RustWasmBash({ cwd: "/" });
   try {
     for (const text of ["", "one\n\ntwo\n", "# First\n\none\n\n# Second\n\ntwo\n"]) {
@@ -15656,7 +15656,7 @@ test("mdq keeps the document root distinct from a list of selected blocks", asyn
 
 test("mdq builds sections from ATX and Setext headings, including empty titles", async () => {
   const { Shell, MemoryFileSystem, agentCommands } = await import("@poe-platform/safe-bash");
-  const fs = new MemoryFileSystem(), js = new Shell({ fs, cwd: "/" }).use(agentCommands());
+  const fs = new MemoryFileSystem(), js = new Shell({ fs: fs.fuse, cwd: "/" }).use(agentCommands());
   const rs = new RustWasmBash({ cwd: "/" });
   try {
     const input = "\uFEFF# Parent ###\r\n\r\nchild title\r\n  ---\r\n\r\ntext\r\n\r\n#\r\n\r\nSibling\r\n=====\r\n\r\n###\tA#\r\n\r\nend\r\n";
@@ -15671,7 +15671,7 @@ test("mdq builds sections from ATX and Setext headings, including empty titles",
 
 test("mdq preserves indented and fenced code without selecting headings inside it", async () => {
   const { Shell, MemoryFileSystem, agentCommands } = await import("@poe-platform/safe-bash");
-  const fs = new MemoryFileSystem(), js = new Shell({ fs, cwd: "/" }).use(agentCommands());
+  const fs = new MemoryFileSystem(), js = new Shell({ fs: fs.fuse, cwd: "/" }).use(agentCommands());
   const rs = new RustWasmBash({ cwd: "/" });
   const fence = String.fromCharCode(96).repeat(3);
   try {
@@ -15692,7 +15692,7 @@ test("mdq preserves indented and fenced code without selecting headings inside i
 
 test("mdq plain output normalizes blank lines and preserves literal block text", async () => {
   const { Shell, MemoryFileSystem, agentCommands } = await import("@poe-platform/safe-bash");
-  const fs = new MemoryFileSystem(), js = new Shell({ fs, cwd: "/" }).use(agentCommands());
+  const fs = new MemoryFileSystem(), js = new Shell({ fs: fs.fuse, cwd: "/" }).use(agentCommands());
   const rs = new RustWasmBash({ cwd: "/" });
   try {
     for (const text of ["~~~\n\n\n~~~", "~~~\n\nfirst\n\n\nsecond\n\n~~~",
@@ -15710,7 +15710,7 @@ test("mdq plain output normalizes blank lines and preserves literal block text",
 
 test("mdq retains ragged tables and normalizes column widths only for selection", async () => {
   const { Shell, MemoryFileSystem, agentCommands } = await import("@poe-platform/safe-bash");
-  const fs = new MemoryFileSystem(), js = new Shell({ fs, cwd: "/" }).use(agentCommands());
+  const fs = new MemoryFileSystem(), js = new Shell({ fs: fs.fuse, cwd: "/" }).use(agentCommands());
   const rs = new RustWasmBash({ cwd: "/" });
   try {
     for (const text of ["| é | X |\n| :- | -: |\n| αβ | 猫 | extra |\n| last |",
@@ -15729,7 +15729,7 @@ test("mdq retains ragged tables and normalizes column widths only for selection"
 
 test("mdq distinguishes thematic breaks from underlined headings and front matter", async () => {
   const { Shell, MemoryFileSystem, agentCommands } = await import("@poe-platform/safe-bash");
-  const fs = new MemoryFileSystem(), js = new Shell({ fs, cwd: "/" }).use(agentCommands());
+  const fs = new MemoryFileSystem(), js = new Shell({ fs: fs.fuse, cwd: "/" }).use(agentCommands());
   const rs = new RustWasmBash({ cwd: "/" });
   try {
     for (const text of ["---\nx: y\n...\n", "Title\n---\nfirst\n * * *\n__ _\nlast\n--\n",
@@ -15747,7 +15747,7 @@ test("mdq distinguishes thematic breaks from underlined headings and front matte
 
 test("mdq recognizes tables by their delimiter row and respects escaped pipes", async () => {
   const { Shell, MemoryFileSystem, agentCommands } = await import("@poe-platform/safe-bash");
-  const fs = new MemoryFileSystem(), js = new Shell({ fs, cwd: "/" }).use(agentCommands());
+  const fs = new MemoryFileSystem(), js = new Shell({ fs: fs.fuse, cwd: "/" }).use(agentCommands());
   const rs = new RustWasmBash({ cwd: "/" });
   try {
     for (const text of ["one | two\n:- | -:\na\\|b | c\n# next | heading",
@@ -15765,7 +15765,7 @@ test("mdq recognizes tables by their delimiter row and respects escaped pipes", 
 
 test("mdq decodes escaped punctuation in text and preserves it inside code spans", async () => {
   const { Shell, MemoryFileSystem, agentCommands } = await import("@poe-platform/safe-bash");
-  const fs = new MemoryFileSystem(), js = new Shell({ fs, cwd: "/" }).use(agentCommands());
+  const fs = new MemoryFileSystem(), js = new Shell({ fs: fs.fuse, cwd: "/" }).use(agentCommands());
   const rs = new RustWasmBash({ cwd: "/" });
   const tick = String.fromCharCode(96);
   try {
@@ -15785,7 +15785,7 @@ test("mdq decodes escaped punctuation in text and preserves it inside code spans
 
 test("mdq item selectors distinguish ordinary items from checked and unchecked tasks", async () => {
   const { Shell, MemoryFileSystem, agentCommands } = await import("@poe-platform/safe-bash");
-  const fs = new MemoryFileSystem(), js = new Shell({ fs, cwd: "/" }).use(agentCommands());
+  const fs = new MemoryFileSystem(), js = new Shell({ fs: fs.fuse, cwd: "/" }).use(agentCommands());
   const rs = new RustWasmBash({ cwd: "/" });
   try {
     const text = "- open\n- [x] closed\n- [ ] pending\n- [X] done\n- [?] unknown\n- [x]\t  tabbed\n- [x]bare\n";
@@ -15800,7 +15800,7 @@ test("mdq item selectors distinguish ordinary items from checked and unchecked t
 
 test("mdq groups list items by marker, numbers from the first item, and selects their paragraphs", async () => {
   const { Shell, MemoryFileSystem, agentCommands } = await import("@poe-platform/safe-bash");
-  const fs = new MemoryFileSystem(), js = new Shell({ fs, cwd: "/" }).use(agentCommands());
+  const fs = new MemoryFileSystem(), js = new Shell({ fs: fs.fuse, cwd: "/" }).use(agentCommands());
   const rs = new RustWasmBash({ cwd: "/" });
   try {
     for (const text of ["3. first\n9. second\n\n1. third\n- [x] task\n+ plus\n+ another",
@@ -15820,7 +15820,7 @@ test("mdq groups list items by marker, numbers from the first item, and selects 
 
 test("mdq keeps a matched subtree once and still searches its siblings", async () => {
   const { Shell, MemoryFileSystem, agentCommands } = await import("@poe-platform/safe-bash");
-  const fs = new MemoryFileSystem(), js = new Shell({ fs, cwd: "/" }).use(agentCommands());
+  const fs = new MemoryFileSystem(), js = new Shell({ fs: fs.fuse, cwd: "/" }).use(agentCommands());
   const rs = new RustWasmBash({ cwd: "/" });
   try {
     const text = "> outer\n>\n> > inside\n\nbetween\n\n> sibling\n";
@@ -15835,7 +15835,7 @@ test("mdq keeps a matched subtree once and still searches its siblings", async (
 
 test("mdq selects inline links from body content and can filter the selected link again", async () => {
   const { Shell, MemoryFileSystem, agentCommands } = await import("@poe-platform/safe-bash");
-  const fs = new MemoryFileSystem(), js = new Shell({ fs, cwd: "/" }).use(agentCommands());
+  const fs = new MemoryFileSystem(), js = new Shell({ fs: fs.fuse, cwd: "/" }).use(agentCommands());
   const rs = new RustWasmBash({ cwd: "/" });
   try {
     const tick = String.fromCharCode(96);
@@ -15853,7 +15853,7 @@ test("mdq selects inline links from body content and can filter the selected lin
 
 test("mdq keeps raw HTML blocks through their CommonMark terminators", async () => {
   const { Shell, MemoryFileSystem, agentCommands } = await import("@poe-platform/safe-bash");
-  const fs = new MemoryFileSystem(), js = new Shell({ fs, cwd: "/" }).use(agentCommands());
+  const fs = new MemoryFileSystem(), js = new Shell({ fs: fs.fuse, cwd: "/" }).use(agentCommands());
   const rs = new RustWasmBash({ cwd: "/" });
   try {
     for (const text of ["before\n<div\nclass='x'>\n# not a heading\n\n# real",
@@ -15874,7 +15874,7 @@ test("mdq keeps raw HTML blocks through their CommonMark terminators", async () 
 
 test("mdq selects HTML nodes in document order and skips literal markup", async () => {
   const { Shell, MemoryFileSystem, agentCommands } = await import("@poe-platform/safe-bash");
-  const fs = new MemoryFileSystem(), js = new Shell({ fs, cwd: "/" }).use(agentCommands());
+  const fs = new MemoryFileSystem(), js = new Shell({ fs: fs.fuse, cwd: "/" }).use(agentCommands());
   const rs = new RustWasmBash({ cwd: "/" });
   try {
     const tick = String.fromCharCode(96);
@@ -15895,7 +15895,7 @@ test("mdq selects HTML nodes in document order and skips literal markup", async 
 
 test("mdq wraps words at the requested width inside paragraphs, quotes and list items", async () => {
   const { Shell, MemoryFileSystem, agentCommands } = await import("@poe-platform/safe-bash");
-  const fs = new MemoryFileSystem(), js = new Shell({ fs, cwd: "/" }).use(agentCommands());
+  const fs = new MemoryFileSystem(), js = new Shell({ fs: fs.fuse, cwd: "/" }).use(agentCommands());
   const rs = new RustWasmBash({ cwd: "/" });
   try {
     for (const text of ["# never wrap this heading\n\nfirst word 😀 second\nnext line\n",
@@ -15914,7 +15914,7 @@ test("mdq wraps words at the requested width inside paragraphs, quotes and list 
 
 test("mdq quote selection rewrites matched children and skips code blocks", async () => {
   const { Shell, MemoryFileSystem, agentCommands } = await import("@poe-platform/safe-bash");
-  const fs = new MemoryFileSystem(), js = new Shell({ fs, cwd: "/" }).use(agentCommands());
+  const fs = new MemoryFileSystem(), js = new Shell({ fs: fs.fuse, cwd: "/" }).use(agentCommands());
   const rs = new RustWasmBash({ cwd: "/" });
   try {
     const text = "> first apple\n>\n> > second apple\n>\n> ~~~\n> codeonly apple\n> ~~~";
@@ -15929,7 +15929,7 @@ test("mdq quote selection rewrites matched children and skips code blocks", asyn
 
 test("mdq decodes Markdown character references in text and fence info, once", async () => {
   const { Shell, MemoryFileSystem, agentCommands } = await import("@poe-platform/safe-bash");
-  const fs = new MemoryFileSystem(), js = new Shell({ fs, cwd: "/" }).use(agentCommands());
+  const fs = new MemoryFileSystem(), js = new Shell({ fs: fs.fuse, cwd: "/" }).use(agentCommands());
   const rs = new RustWasmBash({ cwd: "/" });
   try {
     const tick = String.fromCharCode(96);
@@ -15959,7 +15959,7 @@ test("mdq serializes controls with JavaScript JSON string escaping", async () =>
 
 test("mdq parses link destinations and titles before matching or rendering them", async () => {
   const { Shell, MemoryFileSystem, agentCommands } = await import("@poe-platform/safe-bash");
-  const fs = new MemoryFileSystem(), js = new Shell({ fs, cwd: "/" }).use(agentCommands());
+  const fs = new MemoryFileSystem(), js = new Shell({ fs: fs.fuse, cwd: "/" }).use(agentCommands());
   const rs = new RustWasmBash({ cwd: "/" });
   try {
     const text = ["[a](<café path> 'a &amp; b')", "![b](part(one)two \"title\")",
@@ -15978,7 +15978,7 @@ test("mdq parses link destinations and titles before matching or rendering them"
 
 test("mdq numbers rendered links in order and emits their definitions at the selected position", async () => {
   const { Shell, MemoryFileSystem, agentCommands } = await import("@poe-platform/safe-bash");
-  const fs = new MemoryFileSystem(), js = new Shell({ fs, cwd: "/" }).use(agentCommands());
+  const fs = new MemoryFileSystem(), js = new Shell({ fs: fs.fuse, cwd: "/" }).use(agentCommands());
   const rs = new RustWasmBash({ cwd: "/" });
   try {
     const text = "# A [first](/one)\n\npara [second](/two 'a title') ![pic](/img)\n\n## B [third](/one)\n\nlast\n\n# C\n\n| link |\n| - |\n| [cell](/c) |";
@@ -15994,7 +15994,7 @@ test("mdq numbers rendered links in order and emits their definitions at the sel
 
 test("mdq resolves document references before selection and preserves their source styles", async () => {
   const { Shell, MemoryFileSystem, agentCommands } = await import("@poe-platform/safe-bash");
-  const fs = new MemoryFileSystem(), js = new Shell({ fs, cwd: "/" }).use(agentCommands());
+  const fs = new MemoryFileSystem(), js = new Shell({ fs: fs.fuse, cwd: "/" }).use(agentCommands());
   const rs = new RustWasmBash({ cwd: "/" });
   try {
     const text = "# See [title][Name]\n\n[one][9] [in](/i) [two][9] [NAME][] ![Name] [miss]\n\n" +
@@ -16013,7 +16013,7 @@ test("mdq resolves document references before selection and preserves their sour
 
 test("mdq keeps production definition order for mixed numeric and named reference IDs", async () => {
   const { Shell, MemoryFileSystem, agentCommands } = await import("@poe-platform/safe-bash");
-  const fs = new MemoryFileSystem(), js = new Shell({ fs, cwd: "/" }).use(agentCommands());
+  const fs = new MemoryFileSystem(), js = new Shell({ fs: fs.fuse, cwd: "/" }).use(agentCommands());
   const rs = new RustWasmBash({ cwd: "/" });
   try {
     let seed = 42;
@@ -16036,7 +16036,7 @@ test("mdq keeps production definition order for mixed numeric and named referenc
 
 test("mdq selects and renders bracketed URLs, bare URLs, domains and email addresses", async () => {
   const { Shell, MemoryFileSystem, agentCommands } = await import("@poe-platform/safe-bash");
-  const fs = new MemoryFileSystem(), js = new Shell({ fs, cwd: "/" }).use(agentCommands());
+  const fs = new MemoryFileSystem(), js = new Shell({ fs: fs.fuse, cwd: "/" }).use(agentCommands());
   const rs = new RustWasmBash({ cwd: "/" });
   try {
     const text = "<https://example.com/a_b> <me+tag@example.com> www.é.test/p.\n\n" +
@@ -16055,7 +16055,7 @@ test("mdq selects and renders bracketed URLs, bare URLs, domains and email addre
 
 test("mdq resolves emphasis delimiters around inline atoms and retains literal marks", async () => {
   const { Shell, MemoryFileSystem, agentCommands } = await import("@poe-platform/safe-bash");
-  const fs = new MemoryFileSystem(), js = new Shell({ fs, cwd: "/" }).use(agentCommands());
+  const fs = new MemoryFileSystem(), js = new Shell({ fs: fs.fuse, cwd: "/" }).use(agentCommands());
   const rs = new RustWasmBash({ cwd: "/" });
   try {
     const text = "# *heading* and __strong__\n\n" +
@@ -16073,7 +16073,7 @@ test("mdq resolves emphasis delimiters around inline atoms and retains literal m
 
 test("mdq preserves source whitespace inside multiline code and HTML and consumes Markdown line breaks", async () => {
   const { Shell, MemoryFileSystem, agentCommands } = await import("@poe-platform/safe-bash");
-  const fs = new MemoryFileSystem(), js = new Shell({ fs, cwd: "/" }).use(agentCommands());
+  const fs = new MemoryFileSystem(), js = new Shell({ fs: fs.fuse, cwd: "/" }).use(agentCommands());
   const rs = new RustWasmBash({ cwd: "/" });
   try {
     const text = ["a   \n b\t \n c", "slash\\\n  next and two\\\\\n lines", "``\nfoo\nbar  \nbaz\n``",
@@ -16089,7 +16089,7 @@ test("mdq preserves source whitespace inside multiline code and HTML and consume
 
 test("mdq pairs Markdown brackets after recognizing code, HTML and inner links", async () => {
   const { Shell, MemoryFileSystem, agentCommands } = await import("@poe-platform/safe-bash");
-  const fs = new MemoryFileSystem(), js = new Shell({ fs, cwd: "/" }).use(agentCommands());
+  const fs = new MemoryFileSystem(), js = new Shell({ fs: fs.fuse, cwd: "/" }).use(agentCommands());
   const rs = new RustWasmBash({ cwd: "/" });
   try {
     const text = ["[not a `link](/foo`)", "[foo <a data-x=\"][ref]\">", "[foo`][ref]`",
@@ -16106,7 +16106,7 @@ test("mdq pairs Markdown brackets after recognizing code, HTML and inner links",
 
 test("mdq flattens image descriptions and renders or selects images inside links", async () => {
   const { Shell, MemoryFileSystem, agentCommands } = await import("@poe-platform/safe-bash");
-  const fs = new MemoryFileSystem(), js = new Shell({ fs, cwd: "/" }).use(agentCommands());
+  const fs = new MemoryFileSystem(), js = new Shell({ fs: fs.fuse, cwd: "/" }).use(agentCommands());
   const rs = new RustWasmBash({ cwd: "/" });
   try {
     const text = ["![foo ![bar](/img)](/outer)", "![foo [bar](/url)](/o2)",
@@ -16124,7 +16124,7 @@ test("mdq flattens image descriptions and renders or selects images inside links
 
 test("mdq tracks open list items and quotes when lines continue, nest or leave a container", async () => {
   const { Shell, MemoryFileSystem, agentCommands } = await import("@poe-platform/safe-bash");
-  const fs = new MemoryFileSystem(), js = new Shell({ fs, cwd: "/" }).use(agentCommands());
+  const fs = new MemoryFileSystem(), js = new Shell({ fs: fs.fuse, cwd: "/" }).use(agentCommands());
   const rs = new RustWasmBash({ cwd: "/" });
   try {
     const text = [">>> first", "> second", "third", "", "- # A", "  body", "  - [x] child",
@@ -16151,7 +16151,7 @@ test("mdq treats caret labels with spaces as ordinary reference links", async ()
 
 test("mdq follows reachable footnotes once, resolves their bodies and places definitions", async () => {
   const { Shell, MemoryFileSystem, agentCommands } = await import("@poe-platform/safe-bash");
-  const fs = new MemoryFileSystem(), js = new Shell({ fs, cwd: "/" }).use(agentCommands());
+  const fs = new MemoryFileSystem(), js = new Shell({ fs: fs.fuse, cwd: "/" }).use(agentCommands());
   const rs = new RustWasmBash({ cwd: "/" });
   try {
     const text = "# First\n\nA[^UP] then [^a].\n\n# Next\n\nB[^up] and [^a].\n\n" +
@@ -16171,7 +16171,7 @@ test("mdq follows reachable footnotes once, resolves their bodies and places def
 
 test("mdq maps replacements on visible text back to nested emphasis ranges", async () => {
   const { Shell, MemoryFileSystem, agentCommands } = await import("@poe-platform/safe-bash");
-  const fs = new MemoryFileSystem(), js = new Shell({ fs, cwd: "/" }).use(agentCommands());
+  const fs = new MemoryFileSystem(), js = new Shell({ fs: fs.fuse, cwd: "/" }).use(agentCommands());
   const rs = new RustWasmBash({ cwd: "/" });
   try {
     for (const [src, selector] of [
@@ -16208,7 +16208,7 @@ test("mdq unquoted literals use Unicode simple case folding", async () => {
 
 test("mdq retains parsed matcher values and delimiters inside selectors", async () => {
   const { Shell, MemoryFileSystem, agentCommands } = await import("@poe-platform/safe-bash");
-  const fs = new MemoryFileSystem(), js = new Shell({ fs, cwd: "/" }).use(agentCommands());
+  const fs = new MemoryFileSystem(), js = new Shell({ fs: fs.fuse, cwd: "/" }).use(agentCommands());
   const rs = new RustWasmBash({ cwd: "/" });
   try {
     for (const [src, query] of [
@@ -16231,7 +16231,7 @@ test("mdq retains parsed matcher values and delimiters inside selectors", async 
 
 test("mdq replacements respect the visible byte ranges of inline code", async () => {
   const { Shell, MemoryFileSystem, agentCommands } = await import("@poe-platform/safe-bash");
-  const fs = new MemoryFileSystem(), js = new Shell({ fs, cwd: "/" }).use(agentCommands());
+  const fs = new MemoryFileSystem(), js = new Shell({ fs: fs.fuse, cwd: "/" }).use(agentCommands());
   const rs = new RustWasmBash({ cwd: "/" });
   try {
     for (const [src, selector] of [
@@ -16250,7 +16250,7 @@ test("mdq replacements respect the visible byte ranges of inline code", async ()
 
 test("mdq takes the first regex alternative and expands its actual captures", async () => {
   const { Shell, MemoryFileSystem, agentCommands } = await import("@poe-platform/safe-bash");
-  const fs = new MemoryFileSystem(), js = new Shell({ fs, cwd: "/" }).use(agentCommands());
+  const fs = new MemoryFileSystem(), js = new Shell({ fs: fs.fuse, cwd: "/" }).use(agentCommands());
   const rs = new RustWasmBash({ cwd: "/" });
   try {
     for (const [input, selector] of [
@@ -16270,7 +16270,7 @@ test("mdq takes the first regex alternative and expands its actual captures", as
 
 test("mdq lookaround assertions preserve their captures without consuming their text", async () => {
   const { Shell, MemoryFileSystem, agentCommands } = await import("@poe-platform/safe-bash");
-  const fs = new MemoryFileSystem(), js = new Shell({ fs, cwd: "/" }).use(agentCommands());
+  const fs = new MemoryFileSystem(), js = new Shell({ fs: fs.fuse, cwd: "/" }).use(agentCommands());
   const rs = new RustWasmBash({ cwd: "/" });
   try {
     for (const [input, selector] of [
@@ -16289,7 +16289,7 @@ test("mdq lookaround assertions preserve their captures without consuming their 
 
 test("mdq Unicode regex shorthands agree inside classes and at word boundaries", async () => {
   const { Shell, MemoryFileSystem, agentCommands } = await import("@poe-platform/safe-bash");
-  const fs = new MemoryFileSystem(), js = new Shell({ fs, cwd: "/" }).use(agentCommands());
+  const fs = new MemoryFileSystem(), js = new Shell({ fs: fs.fuse, cwd: "/" }).use(agentCommands());
   const rs = new RustWasmBash({ cwd: "/" });
   try {
     for (const [input, pattern] of [
@@ -16308,7 +16308,7 @@ test("mdq Unicode regex shorthands agree inside classes and at word boundaries",
 
 test("mdq reports regex group, class and repetition errors at their query positions", async () => {
   const { Shell, MemoryFileSystem, agentCommands } = await import("@poe-platform/safe-bash");
-  const js = new Shell({ fs: new MemoryFileSystem(), cwd: "/" }).use(agentCommands());
+  const js = new Shell({ fs: (new MemoryFileSystem()).fuse, cwd: "/" }).use(agentCommands());
   const rs = new RustWasmBash({ cwd: "/" });
   try {
     for (const query of [
@@ -16326,7 +16326,7 @@ test("mdq reports regex group, class and repetition errors at their query positi
 
 test("mdq atomic groups and possessive repeats discard only their own alternatives", async () => {
   const { Shell, MemoryFileSystem, agentCommands } = await import("@poe-platform/safe-bash");
-  const fs = new MemoryFileSystem(), js = new Shell({ fs, cwd: "/" }).use(agentCommands());
+  const fs = new MemoryFileSystem(), js = new Shell({ fs: fs.fuse, cwd: "/" }).use(agentCommands());
   const rs = new RustWasmBash({ cwd: "/" });
   try {
     for (const [input, pattern] of [
@@ -16345,7 +16345,7 @@ test("mdq atomic groups and possessive repeats discard only their own alternativ
 
 test("mdq scoped regex flags control case, anchors, whitespace and greed", async () => {
   const { Shell, MemoryFileSystem, agentCommands } = await import("@poe-platform/safe-bash");
-  const fs = new MemoryFileSystem(), js = new Shell({ fs, cwd: "/" }).use(agentCommands());
+  const fs = new MemoryFileSystem(), js = new Shell({ fs: fs.fuse, cwd: "/" }).use(agentCommands());
   const rs = new RustWasmBash({ cwd: "/" });
   try {
     for (const [input, pattern] of [
@@ -16365,7 +16365,7 @@ test("mdq scoped regex flags control case, anchors, whitespace and greed", async
 
 test("mdq resolves and validates named, numbered and relative regex references", async () => {
   const { Shell, MemoryFileSystem, agentCommands } = await import("@poe-platform/safe-bash");
-  const fs = new MemoryFileSystem(), js = new Shell({ fs, cwd: "/" }).use(agentCommands());
+  const fs = new MemoryFileSystem(), js = new Shell({ fs: fs.fuse, cwd: "/" }).use(agentCommands());
   const rs = new RustWasmBash({ cwd: "/" });
   try {
     for (const [input, pattern] of [
@@ -16386,7 +16386,7 @@ test("mdq resolves and validates named, numbered and relative regex references",
 
 test("mdq distinguishes match start, search continuation and end-of-input anchors", async () => {
   const { Shell, MemoryFileSystem, agentCommands } = await import("@poe-platform/safe-bash");
-  const fs = new MemoryFileSystem(), js = new Shell({ fs, cwd: "/" }).use(agentCommands());
+  const fs = new MemoryFileSystem(), js = new Shell({ fs: fs.fuse, cwd: "/" }).use(agentCommands());
   const rs = new RustWasmBash({ cwd: "/" });
   try {
     for (const [input, pattern] of [
@@ -16405,7 +16405,7 @@ test("mdq distinguishes match start, search continuation and end-of-input anchor
 
 test("mdq decodes regex character escapes and pinpoints invalid escapes", async () => {
   const { Shell, MemoryFileSystem, agentCommands } = await import("@poe-platform/safe-bash");
-  const fs = new MemoryFileSystem(), js = new Shell({ fs, cwd: "/" }).use(agentCommands());
+  const fs = new MemoryFileSystem(), js = new Shell({ fs: fs.fuse, cwd: "/" }).use(agentCommands());
   const rs = new RustWasmBash({ cwd: "/" });
   try {
     for (const [input, pattern] of [
@@ -16424,7 +16424,7 @@ test("mdq decodes regex character escapes and pinpoints invalid escapes", async 
 
 test("mdq resolves Unicode binary properties, categories and script aliases", async () => {
   const { Shell, MemoryFileSystem, agentCommands } = await import("@poe-platform/safe-bash");
-  const fs = new MemoryFileSystem(), js = new Shell({ fs, cwd: "/" }).use(agentCommands());
+  const fs = new MemoryFileSystem(), js = new Shell({ fs: fs.fuse, cwd: "/" }).use(agentCommands());
   const rs = new RustWasmBash({ cwd: "/" });
   try {
     for (const [input, pattern] of [
@@ -16444,7 +16444,7 @@ test("mdq resolves Unicode binary properties, categories and script aliases", as
 
 test("mdq regex conditionals select one branch and retain captures from the condition", async () => {
   const { Shell, MemoryFileSystem, agentCommands } = await import("@poe-platform/safe-bash");
-  const fs = new MemoryFileSystem(), js = new Shell({ fs, cwd: "/" }).use(agentCommands());
+  const fs = new MemoryFileSystem(), js = new Shell({ fs: fs.fuse, cwd: "/" }).use(agentCommands());
   const rs = new RustWasmBash({ cwd: "/" });
   try {
     for (const [input, pattern] of [
@@ -16464,7 +16464,7 @@ test("mdq regex conditionals select one branch and retain captures from the cond
 
 test("mdq evaluates nested regex class unions, intersections and differences", async () => {
   const { Shell, MemoryFileSystem, agentCommands } = await import("@poe-platform/safe-bash");
-  const fs = new MemoryFileSystem(), js = new Shell({ fs, cwd: "/" }).use(agentCommands());
+  const fs = new MemoryFileSystem(), js = new Shell({ fs: fs.fuse, cwd: "/" }).use(agentCommands());
   const rs = new RustWasmBash({ cwd: "/" });
   try {
     for (const vfs of [rs.fs, fs]) await vfs.writeFile("/in", Buffer.from("aAbcdef123ΣςſßİΠ猫!\n"));
@@ -16482,7 +16482,7 @@ test("mdq evaluates nested regex class unions, intersections and differences", a
 
 test("mdq ignores inline regex comments and reports unfinished or repeated ones", async () => {
   const { Shell, MemoryFileSystem, agentCommands } = await import("@poe-platform/safe-bash");
-  const js = new Shell({ fs: new MemoryFileSystem(), cwd: "/" }).use(agentCommands()), rs = new RustWasmBash();
+  const js = new Shell({ fs: (new MemoryFileSystem()).fuse, cwd: "/" }).use(agentCommands()), rs = new RustWasmBash();
   try {
     for (const pattern of ["a(?# hello)b", "a(?#)b", "(?i)a(?#x|[)b", "a(?#oops", "a(?#x)*b"]) {
       const cmd = "printf 'ab\\n' | mdq 'P: /" + pattern + "/'", a = await js.exec(cmd), b = await rs.exec(cmd);
@@ -16494,7 +16494,7 @@ test("mdq ignores inline regex comments and reports unfinished or repeated ones"
 
 test("mdq preserves inline objects across replacements and chained selectors", async () => {
   const { Shell, MemoryFileSystem, agentCommands } = await import("@poe-platform/safe-bash");
-  const fs = new MemoryFileSystem(), js = new Shell({ fs, cwd: "/" }).use(agentCommands());
+  const fs = new MemoryFileSystem(), js = new Shell({ fs: fs.fuse, cwd: "/" }).use(agentCommands());
   const rs = new RustWasmBash({ cwd: "/" });
   try {
     for (const [input, query] of [
@@ -16522,7 +16522,7 @@ test("mdq preserves inline objects across replacements and chained selectors", a
 
 test("mdq rejects invalid UTF-8 at the input being read and preserves valid Unicode bytes", async () => {
   const { Shell, MemoryFileSystem, agentCommands } = await import("@poe-platform/safe-bash");
-  const fs = new MemoryFileSystem(), js = new Shell({ fs, cwd: "/" }).use(agentCommands());
+  const fs = new MemoryFileSystem(), js = new Shell({ fs: fs.fuse, cwd: "/" }).use(agentCommands());
   const rs = new RustWasmBash({ cwd: "/" });
   try {
     for (const vfs of [rs.fs, fs]) {
@@ -16544,7 +16544,7 @@ test("mdq rejects invalid UTF-8 at the input being read and preserves valid Unic
 
 test("mdq shares the input byte limit across file operands and stdin", async () => {
   const { Shell, MemoryFileSystem, agentCommands } = await import("@poe-platform/safe-bash");
-  const fs = new MemoryFileSystem(), js = new Shell({ fs, cwd: "/" }).use(agentCommands());
+  const fs = new MemoryFileSystem(), js = new Shell({ fs: fs.fuse, cwd: "/" }).use(agentCommands());
   const rs = new RustWasmBash({ cwd: "/" });
   try {
     for (const vfs of [fs, rs.fs]) {
@@ -16576,7 +16576,7 @@ test("mdq reports invalid Markdown before compiling the selector", async () => {
 
 test("xq compiles jq functions and rejects unknown names before reading XML", async () => {
   const { Shell, MemoryFileSystem, agentCommands } = await import("@poe-platform/safe-bash");
-  const fs = new MemoryFileSystem(), js = new Shell({ fs, cwd: "/" }).use(agentCommands()), rs = new RustWasmBash({ cwd: "/" });
+  const fs = new MemoryFileSystem(), js = new Shell({ fs: fs.fuse, cwd: "/" }).use(agentCommands()), rs = new RustWasmBash({ cwd: "/" });
   try {
     for (const vfs of [fs, rs.fs]) await vfs.writeFile("/xml", Buffer.from("<doc>value</doc>"));
     for (const cmd of ["xq -n input /missing", "xq 'if false then nope else . end' /missing",
@@ -16590,7 +16590,7 @@ test("xq compiles jq functions and rejects unknown names before reading XML", as
 
 test("xq converts XML when jq requests the next source", async () => {
   const { Shell, MemoryFileSystem, agentCommands } = await import("@poe-platform/safe-bash");
-  const jsFs = new MemoryFileSystem(), js = new Shell({ fs: jsFs, cwd: "/" }).use(agentCommands());
+  const jsFs = new MemoryFileSystem(), js = new Shell({ fs: jsFs.fuse, cwd: "/" }).use(agentCommands());
   const rs = new RustWasmBash({ cwd: "/" });
   try {
     for (const fs of [jsFs, rs.fs]) {
@@ -16614,7 +16614,7 @@ test("xq converts XML when jq requests the next source", async () => {
 
 test("XML commands share strict parsing and preserve their own JSON mapping", async () => {
   const { Shell, MemoryFileSystem, agentCommands } = await import("@poe-platform/safe-bash");
-  const fs = new MemoryFileSystem(), js = new Shell({ fs, cwd: "/" }).use(agentCommands());
+  const fs = new MemoryFileSystem(), js = new Shell({ fs: fs.fuse, cwd: "/" }).use(agentCommands());
   const rs = new RustWasmBash({ cwd: "/" });
   try {
     for (const xml of [
@@ -16640,7 +16640,7 @@ test("XML commands share strict parsing and preserve their own JSON mapping", as
 
 test("xmllint recovery reports repairs and rejects malformed attributes and DTDs", async () => {
   const { Shell, MemoryFileSystem, agentCommands } = await import("@poe-platform/safe-bash");
-  const fs = new MemoryFileSystem(), js = new Shell({ fs, cwd: "/" }).use(agentCommands());
+  const fs = new MemoryFileSystem(), js = new Shell({ fs: fs.fuse, cwd: "/" }).use(agentCommands());
   const rs = new RustWasmBash({ cwd: "/" });
   try {
     for (const xml of ["<A a='1'><B>open", "<r><x></wrong>", "<r>&a;&b; &text", "<r",
@@ -16657,7 +16657,7 @@ test("xmllint recovery reports repairs and rejects malformed attributes and DTDs
 
 test("xmllint processes each operand and reads stdin only once", async () => {
   const { Shell, MemoryFileSystem, agentCommands } = await import("@poe-platform/safe-bash");
-  const fs = new MemoryFileSystem(), js = new Shell({ fs, cwd: "/" }).use(agentCommands());
+  const fs = new MemoryFileSystem(), js = new Shell({ fs: fs.fuse, cwd: "/" }).use(agentCommands());
   const rs = new RustWasmBash({ cwd: "/", forceNative: true });
   try {
     for (const store of [fs, rs.fs]) {
@@ -16688,7 +16688,7 @@ test("xmllint processes each operand and reads stdin only once", async () => {
 
 test("xmllint writes the requested document encoding and keeps XPath and canonical output UTF-8", async () => {
   const { Shell, MemoryFileSystem, agentCommands } = await import("@poe-platform/safe-bash");
-  const fs = new MemoryFileSystem(), js = new Shell({ fs, cwd: "/" }).use(agentCommands());
+  const fs = new MemoryFileSystem(), js = new Shell({ fs: fs.fuse, cwd: "/" }).use(agentCommands());
   const rs = new RustWasmBash({ cwd: "/", forceNative: true });
   try {
     for (const store of [fs, rs.fs]) {
@@ -16713,7 +16713,7 @@ test("xmllint writes the requested document encoding and keeps XPath and canonic
 
 test("xmllint preserves comments, processing instructions, and CDATA through serialization and XPath", async () => {
   const { Shell, MemoryFileSystem, agentCommands } = await import("@poe-platform/safe-bash");
-  const fs = new MemoryFileSystem(), js = new Shell({ fs, cwd: "/" }).use(agentCommands());
+  const fs = new MemoryFileSystem(), js = new Shell({ fs: fs.fuse, cwd: "/" }).use(agentCommands());
   const rs = new RustWasmBash({ cwd: "/" });
   try {
     for (const xml of [
@@ -16736,7 +16736,7 @@ test("xmllint preserves comments, processing instructions, and CDATA through ser
 
 test("xmllint returns distinct XPath nodes in document order", async () => {
   const { Shell, MemoryFileSystem, agentCommands } = await import("@poe-platform/safe-bash");
-  const fs = new MemoryFileSystem(), js = new Shell({ fs, cwd: "/" }).use(agentCommands());
+  const fs = new MemoryFileSystem(), js = new Shell({ fs: fs.fuse, cwd: "/" }).use(agentCommands());
   const rs = new RustWasmBash({ cwd: "/" });
   try {
     for (const store of [fs, rs.fs]) await store.writeFile("/doc", Buffer.from('<r><t a="x">one</t><p><t a="x">one</t></p><t a="x"><![CDATA[one]]></t></r>'));
@@ -16751,7 +16751,7 @@ test("xmllint returns distinct XPath nodes in document order", async () => {
 
 test("XPath descendant predicates use sibling positions at each parent", async () => {
   const { Shell, MemoryFileSystem, agentCommands } = await import("@poe-platform/safe-bash");
-  const fs = new MemoryFileSystem(), js = new Shell({ fs, cwd: "/" }).use(agentCommands());
+  const fs = new MemoryFileSystem(), js = new Shell({ fs: fs.fuse, cwd: "/" }).use(agentCommands());
   const rs = new RustWasmBash({ cwd: "/" });
   try {
     for (const store of [fs, rs.fs]) await store.writeFile("/doc", Buffer.from("<r><t><t>A</t></t><box><t>B</t><t>C</t></box><t>D</t></r>"));
@@ -16765,7 +16765,7 @@ test("XPath descendant predicates use sibling positions at each parent", async (
 
 test("xmllint compiles XPath paths and predicates before opening XML operands", async () => {
   const { Shell, MemoryFileSystem, agentCommands } = await import("@poe-platform/safe-bash");
-  const fs = new MemoryFileSystem(), js = new Shell({ fs, cwd: "/" }).use(agentCommands());
+  const fs = new MemoryFileSystem(), js = new Shell({ fs: fs.fuse, cwd: "/" }).use(agentCommands());
   const rs = new RustWasmBash({ cwd: "/" });
   try {
     for (const store of [fs, rs.fs]) await store.writeFile("/doc", Buffer.from('<r><a n="2"/><a n="4"/></r>'));
@@ -16786,7 +16786,7 @@ test("xmllint compiles XPath paths and predicates before opening XML operands", 
 
 test("XPath keeps query prefixes separate and preserves expanded names at each node", async () => {
   const { Shell, MemoryFileSystem, agentCommands } = await import("@poe-platform/safe-bash");
-  const fs = new MemoryFileSystem(), js = new Shell({ fs, cwd: "/" }).use(agentCommands());
+  const fs = new MemoryFileSystem(), js = new Shell({ fs: fs.fuse, cwd: "/" }).use(agentCommands());
   const rs = new RustWasmBash({ cwd: "/" });
   try {
     const xml = '<r xmlns:a="one" xmlns:b="one" xml:lang="en"><a:t id="0" b:k="1">a<![CDATA[b]]>c</a:t><b:t/><q xmlns:a="two" xmlns="one"><a:t/><t/><z:t xmlns:z="one"/></q></r>';
@@ -16805,7 +16805,7 @@ test("XPath keeps query prefixes separate and preserves expanded names at each n
 
 test("XPath comparisons preserve operand types and compare every node value", async () => {
   const { Shell, MemoryFileSystem, agentCommands } = await import("@poe-platform/safe-bash");
-  const fs = new MemoryFileSystem(), js = new Shell({ fs, cwd: "/" }).use(agentCommands());
+  const fs = new MemoryFileSystem(), js = new Shell({ fs: fs.fuse, cwd: "/" }).use(agentCommands());
   const rs = new RustWasmBash({ cwd: "/" });
   try {
     const xml = '<r><a>1</a><a>3</a><b>2</b><b>3</b><v k="attr"/><n>+2</n></r>';
@@ -16863,7 +16863,7 @@ test("XPath translate uses the first mapping for each code point and drops unmap
 
 test("xmllint canonicalizes expanded names and preserves the destination on a relative namespace URI", async () => {
   const { Shell, MemoryFileSystem, agentCommands } = await import("@poe-platform/safe-bash");
-  const fs = new MemoryFileSystem(), js = new Shell({ fs, cwd: "/" }).use(agentCommands());
+  const fs = new MemoryFileSystem(), js = new Shell({ fs: fs.fuse, cwd: "/" }).use(agentCommands());
   const rs = new RustWasmBash({ cwd: "/" });
   try {
     for (const xml of [
@@ -16885,7 +16885,7 @@ test("xmllint canonicalizes expanded names and preserves the destination on a re
 
 test("xmllint checks output permissions and path traversal before replacing file contents", async () => {
   const { Shell, MemoryFileSystem, agentCommands } = await import("@poe-platform/safe-bash");
-  const fs = new MemoryFileSystem(), js = new Shell({ fs, cwd: "/" }).use(agentCommands());
+  const fs = new MemoryFileSystem(), js = new Shell({ fs: fs.fuse, cwd: "/" }).use(agentCommands());
   const rs = new RustWasmBash({ cwd: "/" });
   try {
     for (const store of [fs, rs.fs]) {
@@ -16911,7 +16911,7 @@ test("xmllint checks output permissions and path traversal before replacing file
 
 test("xmllint walks each input path component before following dot-dot", async () => {
   const { Shell, MemoryFileSystem, agentCommands } = await import("@poe-platform/safe-bash");
-  const fs = new MemoryFileSystem(), js = new Shell({ fs, cwd: "/" }).use(agentCommands());
+  const fs = new MemoryFileSystem(), js = new Shell({ fs: fs.fuse, cwd: "/" }).use(agentCommands());
   const rs = new RustWasmBash({ cwd: "/" });
   try {
     for (const store of [fs, rs.fs]) {
@@ -17866,7 +17866,7 @@ test("mv checks the destination's no-replace capability on a supplied filesystem
   const {MemoryFileSystem, Shell, agentCommands} = await import("@poe-platform/safe-bash");
   for (const engine of ["TypeScript", "Rust"]) {
     const fs = new MemoryFileSystem();
-    const shell = engine === "Rust" ? new RustWasmBash({cwd:"/"}) : new Shell({fs,cwd:"/"}).use(agentCommands());
+    const shell = engine === "Rust" ? new RustWasmBash({cwd:"/"}) : new Shell({fs: fs.fuse,cwd:"/"}).use(agentCommands());
     try {
       await fs.writeFile("/source", Uint8Array.of(42));
       fs.capabilitiesFor = async () => ({...fs.capabilities, atomicRenameNoReplace:false});
@@ -18072,7 +18072,7 @@ test("rename checks protected device-view operands before the backing rename", a
 test("GPG public key transfer permits verification but cannot grant signing authority", async () => {
   const { MemoryFileSystem, Shell, agentCommands, gpgCommands } = await import("@poe-platform/safe-bash");
   for (const make of [() => new RustWasmBash({ forceNative: true, cwd: "/" }),
-    () => new Shell({ fs: new MemoryFileSystem(), cwd: "/" }).use(agentCommands()).use(gpgCommands({replace:true}))]) {
+    () => new Shell({ fs: (new MemoryFileSystem()).fuse, cwd: "/" }).use(agentCommands()).use(gpgCommands({replace:true}))]) {
     const owner = make(), recipient = make(), independent = make();
     try {
       assert.equal((await owner.exec("gpg --quick-generate-key signer")).exitCode, 0);
@@ -18106,7 +18106,7 @@ test("GPG public key transfer permits verification but cannot grant signing auth
 test("GPG keyring writes are private and replace the entry without updating aliases", async () => {
   const { MemoryFileSystem, Shell, agentCommands, gpgCommands } = await import("@poe-platform/safe-bash");
   const memory = new MemoryFileSystem();
-  const js = new Shell({ fs: memory, cwd: "/" }).use(agentCommands()).use(gpgCommands({replace:true}));
+  const js = new Shell({ fs: memory.fuse, cwd: "/" }).use(agentCommands()).use(gpgCommands({replace:true}));
   const wasm = new RustWasmBash({ forceNative: true, cwd: "/" });
   const dir = "/home/user/.gnupg", file = dir + "/keyring.json";
   try {
@@ -18142,7 +18142,7 @@ test("GPG rejects competing keyring replacements and cleans up its private stage
   try {
     for (const engine of ["Wasm", "TypeScript"]) {
       const fs = new MemoryFileSystem();
-      const shell = engine === "Wasm" ? rust : new Shell({fs}).use(agentCommands()).use(gpgCommands({replace:true}));
+      const shell = engine === "Wasm" ? rust : new Shell({fs: fs.fuse}).use(agentCommands()).use(gpgCommands({replace:true}));
       const run = uid => shell.exec("gpg --quick-generate-key " + uid, {fs});
       const first = await run("alpha");
       assert.equal(first.exitCode, 0, first.stderr);
@@ -18837,7 +18837,7 @@ test("Office aliases convert files through native Wasm and caller filesystems", 
   const {Shell, MemoryFileSystem, agentCommands} = await import("@poe-platform/safe-bash");
   for (const external of [false, true]) {
     const expectedFs = new MemoryFileSystem(), hostFs = new MemoryFileSystem();
-    const reference = new Shell({cwd:"/", fs:expectedFs}).use(agentCommands());
+    const reference = new Shell({cwd:"/", fs:expectedFs.fuse}).use(agentCommands());
     const bash = new RustWasmBash({cwd:"/", forceNative:true});
     const fs = external ? hostFs : bash.fs;
     try {
@@ -18880,7 +18880,7 @@ test("external invocations skip shell builtins but retain registered executables
     const registered=await sh.exec("env set; command set -- local; printf '%s' \"$1\"");
     return [results,[registered.exitCode,registered.stdout,registered.stderr]];
   };
-  const js=new Shell({cwd:"/",fs:new MemoryFileSystem()}).use(agentCommands()),rust=new RustWasmBash({cwd:"/",forceNative:true});
+  const js=new Shell({cwd:"/",fs:(new MemoryFileSystem()).fuse}).use(agentCommands()),rust=new RustWasmBash({cwd:"/",forceNative:true});
   try{
     const expected=await run(js);
     assert.deepEqual(expected[0].map(r=>r[1]),[127,127,127,127,127,0,0,1,0,0]);
@@ -18903,7 +18903,7 @@ test("zip writes available virtual owner IDs and local access timestamps", {skip
       const value=Reflect.get(target,property);
       return typeof value==="function"?value.bind(target):value;
     }});
-    const js=new Shell({fs:view,cwd:"/"}).use(archiveCommands()),rust=new RustWasmBash({cwd:"/"});
+    const js=new Shell({fs:view.fuse,cwd:"/"}).use(archiveCommands()),rust=new RustWasmBash({cwd:"/"});
     try {
       await fs.writeFile("/file",Buffer.from("payload"));
       for(const [mtime,atime] of [[1700000001,1900000123],[-1,-10],[2147483648,1700000000],[1700000000,2147483648]]) {
@@ -18922,7 +18922,7 @@ test("zip writes available virtual owner IDs and local access timestamps", {skip
 
 test("unzip restores local access timestamps for files and directories",async () => {
   const {Shell,MemoryFileSystem,archiveCommands}=await import("@poe-platform/safe-bash");
-  const fs=new MemoryFileSystem(),js=new Shell({fs,cwd:"/"}).use(archiveCommands()),rust=new RustWasmBash({cwd:"/"});
+  const fs=new MemoryFileSystem(),js=new Shell({fs: fs.fuse,cwd:"/"}).use(archiveCommands()),rust=new RustWasmBash({cwd:"/"});
   try {
     await fs.mkdir("/folder");await fs.writeFile("/folder/file",Buffer.from("hello"));
     for(const [path,atime,mtime] of [["/folder",1900000123000,1700000001000],["/folder/file",-10000,-1000]]) await fs.utimes(path,atime,mtime);
@@ -18943,7 +18943,7 @@ test("unzip restores local access timestamps for files and directories",async ()
 
 test("unzip rejects duplicate and malformed timestamp fields before replacing files",async () => {
   const {Shell,MemoryFileSystem,archiveCommands}=await import("@poe-platform/safe-bash");
-  const fs=new MemoryFileSystem(),js=new Shell({fs,cwd:"/"}).use(archiveCommands()),rust=new RustWasmBash({cwd:"/"});
+  const fs=new MemoryFileSystem(),js=new Shell({fs: fs.fuse,cwd:"/"}).use(archiveCommands()),rust=new RustWasmBash({cwd:"/"});
   try {
     await fs.writeFile("/file",Buffer.from("archive"));
     const seed=await js.exec("zip -q0 - file");
@@ -18969,7 +18969,7 @@ test("unzip rejects duplicate and malformed timestamp fields before replacing fi
 
 test("unzip reports tested selections and unmatched patterns on the correct stream",async () => {
   const {Shell,MemoryFileSystem,archiveCommands}=await import("@poe-platform/safe-bash");
-  const fs=new MemoryFileSystem(),js=new Shell({fs,cwd:"/"}).use(archiveCommands()),rust=new RustWasmBash({cwd:"/"});
+  const fs=new MemoryFileSystem(),js=new Shell({fs: fs.fuse,cwd:"/"}).use(archiveCommands()),rust=new RustWasmBash({cwd:"/"});
   try {
     const names=["hello.txt","é.txt","a".repeat(22),"a".repeat(25)];
     for (const name of names) await fs.writeFile("/"+name,Buffer.from("hello\n"));
@@ -18989,7 +18989,7 @@ test("unzip reports tested selections and unmatched patterns on the correct stre
 
 test("unzip update and freshen compare timestamps at stored precision before prompting",async () => {
   const {Shell,MemoryFileSystem,archiveCommands}=await import("@poe-platform/safe-bash");
-  const ref=new MemoryFileSystem(), js=new Shell({fs:ref,cwd:"/"}).use(archiveCommands()), rust=new RustWasmBash({cwd:"/"});
+  const ref=new MemoryFileSystem(), js=new Shell({fs:ref.fuse,cwd:"/"}).use(archiveCommands()), rust=new RustWasmBash({cwd:"/"});
   const base=1700000000000;
   try {
     await ref.mkdir("/nested");
@@ -19033,7 +19033,7 @@ test("unzip update and freshen compare timestamps at stored precision before pro
 
 test("unzip honors signed extended timestamps when listing and updating files",async () => {
   const {Shell,MemoryFileSystem,archiveCommands}=await import("@poe-platform/safe-bash");
-  const fs=new MemoryFileSystem(),js=new Shell({fs,cwd:"/"}).use(archiveCommands()),rust=new RustWasmBash({cwd:"/"});
+  const fs=new MemoryFileSystem(),js=new Shell({fs: fs.fuse,cwd:"/"}).use(archiveCommands()),rust=new RustWasmBash({cwd:"/"});
   try {
     for(const stamp of [-2147483648,-1,0,2147483647]) {
       await fs.writeFile("/file",Buffer.from("archive"));
@@ -19088,7 +19088,7 @@ test("jq handles two hundred nested user calls without losing the shell", () => 
 
 test("patsub_replacement toggles literal and expanded ampersands and restores sessions", async () => {
   const {Shell,MemoryFileSystem,agentCommands}=await import("@poe-platform/safe-bash");
-  const js=new Shell({cwd:"/",fs:new MemoryFileSystem()}).use(agentCommands()),rust=new RustWasmBash({cwd:"/",forceNative:true});
+  const js=new Shell({cwd:"/",fs:(new MemoryFileSystem()).fuse}).use(agentCommands()),rust=new RustWasmBash({cwd:"/",forceNative:true});
   try{
     const compare=async(script)=>{
       const expected=await js.exec(script),actual=await rust.exec(script);
@@ -19115,7 +19115,7 @@ test("patsub_replacement toggles literal and expanded ampersands and restores se
 
 test("globskipdots requires literal leading dots and survives session restore", async () => {
   const {Shell,MemoryFileSystem,agentCommands}=await import("@poe-platform/safe-bash");
-  const js=new Shell({cwd:"/",fs:new MemoryFileSystem()}).use(agentCommands()),rust=new RustWasmBash({cwd:"/",forceNative:true});
+  const js=new Shell({cwd:"/",fs:(new MemoryFileSystem()).fuse}).use(agentCommands()),rust=new RustWasmBash({cwd:"/",forceNative:true});
   try{
     for(const shell of [js,rust]) assert.equal((await shell.exec('mkdir -p /work/d; touch /work/d/.env /work/d/plain')).exitCode,0);
     const compare=async(script)=>{
@@ -19144,7 +19144,7 @@ test("globskipdots requires literal leading dots and survives session restore", 
 
 test("cdable_vars falls back after directory lookup and survives session restore", async () => {
   const {Shell,MemoryFileSystem,agentCommands}=await import("@poe-platform/safe-bash");
-  const js=new Shell({cwd:"/",fs:new MemoryFileSystem()}).use(agentCommands()),rust=new RustWasmBash({cwd:"/",forceNative:true});
+  const js=new Shell({cwd:"/",fs:(new MemoryFileSystem()).fuse}).use(agentCommands()),rust=new RustWasmBash({cwd:"/",forceNative:true});
   const setup='cd /work; OLDPWD=/search/link; ';
   try{
     for(const shell of [js,rust]) assert.equal((await shell.exec('mkdir -p /work/dir/child /search/link /search/only; ln -s dir/child /work/link')).exitCode,0);
@@ -19186,7 +19186,7 @@ test("cdable_vars falls back after directory lookup and survives session restore
 test("OPTIND integer attributes follow declaration, scope and session restore", async () => {
   const {Shell,MemoryFileSystem,agentCommands}=await import("@poe-platform/safe-bash");
   for(const env of [{},{OPTIND:"20"}]){
-    const js=new Shell({cwd:"/",fs:new MemoryFileSystem(),env}).use(agentCommands()),rust=new RustWasmBash({cwd:"/",forceNative:true,env});
+    const js=new Shell({cwd:"/",fs:(new MemoryFileSystem()).fuse,env}).use(agentCommands()),rust=new RustWasmBash({cwd:"/",forceNative:true,env});
     try{
       for(const script of [
         'export value=outer; f(){ local value=inner; declare -p value; }; f; declare -p value',
@@ -19222,7 +19222,7 @@ test("OPTIND integer attributes follow declaration, scope and session restore", 
 test("shift validates full-width counts and restores shift_verbose", async () => {
   const {Shell,MemoryFileSystem,agentCommands}=await import("@poe-platform/safe-bash");
   for(const env of [{},{POSIXLY_CORRECT:""}]){
-    const js=new Shell({cwd:"/",fs:new MemoryFileSystem(),env}).use(agentCommands()),rust=new RustWasmBash({cwd:"/",forceNative:true,env});
+    const js=new Shell({cwd:"/",fs:(new MemoryFileSystem()).fuse,env}).use(agentCommands()),rust=new RustWasmBash({cwd:"/",forceNative:true,env});
     try{
       for(const script of [
         'set -- one; shift 4294967296; echo "$?:$#:$1"',
@@ -19282,7 +19282,7 @@ test("sourcepath controls source lookup and survives session restore", async () 
     results.push([r.exitCode,r.stdout,r.stderr]);
     return results;
   };
-  const js=new Shell({cwd:"/",fs:new MemoryFileSystem()}).use(agentCommands()),rust=new RustWasmBash({cwd:"/",forceNative:true});
+  const js=new Shell({cwd:"/",fs:(new MemoryFileSystem()).fuse}).use(agentCommands()),rust=new RustWasmBash({cwd:"/",forceNative:true});
   try{
     const expected=await run(js);
     assert.deepEqual(expected.slice(0,4),[[0,"path:arg\n",""],[0,"local:arg\n",""],[0,"path:arg\n",""],[0,"path:arg\n",""]]);
@@ -19322,7 +19322,7 @@ test("command execution uses and updates hash entries with isolated subshells",a
     "hash -p '/a/quote\"file' 'quoted name'; hash -l; hash -d 'quoted name'; hash",
     `hash -p "/a/quote'file" "quo'ted"; hash -l; hash -z; hash -t missing absent`,
   ]) {
-    const fs=new MemoryFileSystem(),js=new Shell({fs,cwd:"/",env:{PATH:"/a:/b"}}).use(agentCommands()),rust=new RustWasmBash({cwd:"/",env:{PATH:"/a:/b"}});
+    const fs=new MemoryFileSystem(),js=new Shell({fs: fs.fuse,cwd:"/",env:{PATH:"/a:/b"}}).use(agentCommands()),rust=new RustWasmBash({cwd:"/",env:{PATH:"/a:/b"}});
     try {
       for(const view of [fs,rust.fs]) for(const directory of ["a","b"]) {
         await view.mkdir("/"+directory);
@@ -19338,7 +19338,7 @@ test("command execution uses and updates hash entries with isolated subshells",a
 test("checkhash rechecks missing and nonexecutable cached paths and survives snapshots",async () => {
   const {Shell,MemoryFileSystem,agentCommands}=await import("@poe-platform/safe-bash");
   for(const enabled of [false,true]) for(const change of ["rm /b/tool","chmod 644 /b/tool","true"]) {
-    const fs=new MemoryFileSystem(),js=new Shell({fs,cwd:"/",env:{PATH:"/a"}}).use(agentCommands()),rust=new RustWasmBash({cwd:"/",env:{PATH:"/a"}});
+    const fs=new MemoryFileSystem(),js=new Shell({fs: fs.fuse,cwd:"/",env:{PATH:"/a"}}).use(agentCommands()),rust=new RustWasmBash({cwd:"/",env:{PATH:"/a"}});
     try {
       for(const view of [fs,rust.fs]) for(const directory of ["a","b"]) {
         await view.mkdir("/"+directory);
@@ -19373,7 +19373,7 @@ test("hashall controls caching, discovery and child interpreters",async () => {
     ...["+h","+o hashall"].flatMap(option=>[`bash ${option} /script`,`bash ${option} -s`,`bash ${option} -c 'shopt -qo hashall; echo hashing:$?'`]),
   ];
   for(const source of sources) {
-    const fs=new MemoryFileSystem(),js=new Shell({fs,cwd:"/",env:{PATH:"/a"}}).use(agentCommands()),rust=new RustWasmBash({cwd:"/",env:{PATH:"/a"}});
+    const fs=new MemoryFileSystem(),js=new Shell({fs: fs.fuse,cwd:"/",env:{PATH:"/a"}}).use(agentCommands()),rust=new RustWasmBash({cwd:"/",env:{PATH:"/a"}});
     try {
       for(const view of [fs,rust.fs]) {
         for(const directory of ["a","b"]) {
@@ -19392,7 +19392,7 @@ test("hashall controls caching, discovery and child interpreters",async () => {
 
 test("hashall survives session snapshots while independent executions enable it",async () => {
   const {Shell,MemoryFileSystem,agentCommands}=await import("@poe-platform/safe-bash");
-  const js=new Shell({fs:new MemoryFileSystem()}).use(agentCommands()),rust=new RustWasmBash();
+  const js=new Shell({fs:(new MemoryFileSystem()).fuse}).use(agentCommands()),rust=new RustWasmBash();
   try {
     const states=[];
     for(const sh of [js,rust]) {
@@ -19413,7 +19413,7 @@ test("hashall survives session snapshots while independent executions enable it"
 
 test("local dash restores set options once per function on normal and early returns",async () => {
   const {Shell,MemoryFileSystem,agentCommands}=await import("@poe-platform/safe-bash");
-  const js=new Shell({fs:new MemoryFileSystem()}).use(agentCommands()),rust=new RustWasmBash();
+  const js=new Shell({fs:(new MemoryFileSystem()).fuse}).use(agentCommands()),rust=new RustWasmBash();
   try {
     const sources=[
       ...["errexit","nounset","noglob","noclobber","allexport","pipefail","braceexpand","hashall","errtrace","functrace"].flatMap(option=>
@@ -19432,7 +19432,7 @@ test("local dash restores set options once per function on normal and early retu
 
 test("local dash restores session options while unwinding exit and expansion errors",async () => {
   const {Shell,MemoryFileSystem,agentCommands}=await import("@poe-platform/safe-bash");
-  const js=new Shell({fs:new MemoryFileSystem()}).use(agentCommands()),rust=new RustWasmBash();
+  const js=new Shell({fs:(new MemoryFileSystem()).fuse}).use(agentCommands()),rust=new RustWasmBash();
   try {
     for(const body of ['set -n','set -u; echo "$missing"','set +h; exit 3']) {
       const results=[];
@@ -19487,7 +19487,7 @@ test("physical shell mode controls directory traversal and survives local scopes
     ])),
     'for setting in -P +P "-o physical" "+o physical"; do set $setting; [[ -o physical ]]; echo conditional:$?; test -o physical; echo test:$?; shopt -qo physical; echo shopt:$?; echo "$-"; shopt -po physical; done',
   ]) {
-    const fs=new MemoryFileSystem(),env={HOME:'/work/link'},js=new Shell({fs,cwd:'/work',env}).use(agentCommands()),rust=new RustWasmBash({cwd:'/work',env});
+    const fs=new MemoryFileSystem(),env={HOME:'/work/link'},js=new Shell({fs: fs.fuse,cwd:'/work',env}).use(agentCommands()),rust=new RustWasmBash({cwd:'/work',env});
     try {
       for(const view of [fs,rust.fs]) {
         await view.mkdir('/work/dir/child',{recursive:true});
@@ -19523,7 +19523,7 @@ BASH_ARGV0=; printf '<%s>\\n' "$0:$BASH_ARGV0"
 : \${BASH_ARGV0:=default}; printf '%s\\n' "$0:$BASH_ARGV0"
 unset BASH_ARGV0; BASH_ARGV0=ordinary; printf '%s\\n' "$0:$BASH_ARGV0" "$#:$1:$2"`;
   const raw=`printf '%s:' "$0" "$BASH_ARGV0"; BASH_ARGV0=$'\\xfe'; printf '%s:' "$0" "$BASH_ARGV0" "\${@:0}"; set -- next; printf '%s:' "$0" "$BASH_ARGV0" "$1"; (unset BASH_ARGV0; BASH_ARGV0=ordinary; printf '%s:' "$0" "$BASH_ARGV0"); BASH_ARGV0=tool; printf '%s:' "$0" "$BASH_ARGV0"`;
-  const fs=new MemoryFileSystem(),js=new Shell({fs}).use(agentCommands()),rust=new RustWasmBash();
+  const fs=new MemoryFileSystem(),js=new Shell({fs: fs.fuse}).use(agentCommands()),rust=new RustWasmBash();
   try {
     for(const view of [fs,rust.fs]) {
       await view.writeFile('/program',Buffer.from('#!/bin/bash\n'+source),{mode:0o755});
@@ -19541,7 +19541,7 @@ unset BASH_ARGV0; BASH_ARGV0=ordinary; printf '%s\\n' "$0:$BASH_ARGV0" "$#:$1:$2
 
 test("BASH_ARGV0 restores local and temporary bindings and resets across fresh executions",async () => {
   const {Shell,MemoryFileSystem,agentCommands}=await import("@poe-platform/safe-bash");
-  const js=new Shell({fs:new MemoryFileSystem()}).use(agentCommands()),rust=new RustWasmBash();
+  const js=new Shell({fs:(new MemoryFileSystem()).fuse}).use(agentCommands()),rust=new RustWasmBash();
   try {
     const actual=[],expected=[];
     for(const command of [
@@ -19571,7 +19571,7 @@ test("BASH_ARGV0 restores local and temporary bindings and resets across fresh e
 
 test("readonly option variables follow set and shopt across shell scopes and snapshots",async () => {
   const {Shell,MemoryFileSystem,agentCommands}=await import("@poe-platform/safe-bash");
-  const js=new Shell({fs:new MemoryFileSystem(),cwd:'/'}).use(agentCommands()),rust=new RustWasmBash({cwd:'/'});
+  const js=new Shell({fs:(new MemoryFileSystem()).fuse,cwd:'/'}).use(agentCommands()),rust=new RustWasmBash({cwd:'/'});
   try {
     const actual=[],expected=[];
     for(const source of [
@@ -19606,7 +19606,7 @@ test("readonly option variables follow set and shopt across shell scopes and sna
 
 test("option variables reject assignment and removal through shell builtins",async () => {
   const {Shell,MemoryFileSystem,agentCommands}=await import("@poe-platform/safe-bash");
-  const js=new Shell({fs:new MemoryFileSystem()}).use(agentCommands()),rust=new RustWasmBash();
+  const js=new Shell({fs:(new MemoryFileSystem()).fuse}).use(agentCommands()),rust=new RustWasmBash();
   try {
     const actual=[],expected=[];
     for(const name of ['SHELLOPTS','BASHOPTS']) for(const source of [
@@ -19624,7 +19624,7 @@ test("option variables reject assignment and removal through shell builtins",asy
 
 test("GLOBIGNORE updates dotglob through assignments, unsets and restored bindings",async () => {
   const {Shell,MemoryFileSystem,agentCommands}=await import("@poe-platform/safe-bash");
-  const js=new Shell({fs:new MemoryFileSystem(),cwd:'/'}).use(agentCommands()),rust=new RustWasmBash({cwd:'/'});
+  const js=new Shell({fs:(new MemoryFileSystem()).fuse,cwd:'/'}).use(agentCommands()),rust=new RustWasmBash({cwd:'/'});
   try {
     for(const sh of [js,rust]) assert.equal((await sh.exec('mkdir -p /work/.secret; touch /work/.hidden /work/plain /work/skip /work/.secret/deep')).exitCode,0);
     const actual=[],expected=[];
@@ -19669,7 +19669,7 @@ test("GLOBIGNORE updates dotglob through assignments, unsets and restored bindin
 
 test("named descriptors allocate, duplicate, close and honor varredir_close",async () => {
   const {Shell,MemoryFileSystem,agentCommands}=await import("@poe-platform/safe-bash");
-  const js=new Shell({fs:new MemoryFileSystem(),cwd:'/',backgroundJobs:true}).use(agentCommands()),rust=new RustWasmBash({cwd:'/'});
+  const js=new Shell({fs:(new MemoryFileSystem()).fuse,cwd:'/',backgroundJobs:true}).use(agentCommands()),rust=new RustWasmBash({cwd:'/'});
   const setup=`say() { echo "$@"; }; pass() { cat; }; status() { return "$1"; }; args() { printf '["%s"]' "$@"; }; `;
   try {
     const actual=[],expected=[];
@@ -19738,7 +19738,7 @@ test("named descriptors allocate, duplicate, close and honor varredir_close",asy
 
 test("JavaScript and Rust can exchange cold session snapshots", async () => {
   const { Shell, MemoryFileSystem, agentCommands } = await import("@poe-platform/safe-bash");
-  const js = new Shell({ fs: new MemoryFileSystem(), cwd: "/" });
+  const js = new Shell({ fs: (new MemoryFileSystem()).fuse, cwd: "/" });
   js.use(agentCommands());
   const rust = new RustWasmBash({ cwd: "/" });
   try {
@@ -19789,7 +19789,7 @@ test("WASM Bash forceNative lists metadata and preserves literal -l filenames", 
 test("native long listings match TypeScript metadata, links, timestamps and diagnostics", async () => {
   const { Shell, MemoryFileSystem, agentCommands } = await import("@poe-platform/safe-bash");
   const fs = new MemoryFileSystem();
-  const js = new Shell({ fs, cwd: "/" }).use(agentCommands());
+  const js = new Shell({ fs: fs.fuse, cwd: "/" }).use(agentCommands());
   const rust = new RustWasmBash({ cwd: "/", forceNative: true });
   try {
     for (const shell of [js, rust]) {
@@ -20480,7 +20480,7 @@ test("TTML preserves production layout, stream language and escaped WebVTT text"
   const input = "WEBVTT\n\n00:01.000 --> 00:02.500\n<v Maria>one &amp; <b>two</b>\n&lt;b&gt;literal&lt;/b&gt;\n";
   const fs = new MemoryFileSystem();
   await fs.writeFile("/input.vtt", new TextEncoder().encode(input));
-  const production = new Shell({fs, cwd:"/"}).use(ffmpegCommands());
+  const production = new Shell({fs: fs.fuse, cwd:"/"}).use(ffmpegCommands());
   const bash = new RustWasmBash({cwd:"/",forceNative:true,files:{"/input.vtt":input}});
   try {
     for (const metadata of ["", "-metadata:s:s:0 language=pl", "-metadata:s:s:0 language=und", "-metadata language=fr", "-metadata:s:s:0 'language=a&\"<b>'", "-metadata:s:s:0 language=", "-metadata:s:s:1 language=pl", "-metadata:s:a:0 language=pl"]) {
@@ -22392,7 +22392,7 @@ test("raw audio FFprobe matches production metadata and packets", async () => {
 test("ffmpeg and ffprobe list the production media registry and codecs", async () => {
   const { Shell, MemoryFileSystem } = await import("@poe-platform/safe-bash");
   const { ffmpegCommands } = await import("@poe-platform/safe-bash/commands/ffmpeg");
-  const shell = new Shell({ fs: new MemoryFileSystem(), cwd: "/" }).use(ffmpegCommands());
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse, cwd: "/" }).use(ffmpegCommands());
   const wasm = new RustWasmBash();
   try {
     for (const name of ["ffmpeg", "ffprobe"]) {
@@ -22417,7 +22417,7 @@ test("pdfdetach validates all arguments before pulling stdin", {skip: !WebAssemb
     ...['-save','-savefile','-o','-upw','-opw','-enc'].map(flag=>'- '+flag),
     ...['x','1x','1.5','', '+','-',' 1','0x1','0','-0','-1','9007199254740992'].map(value=>`-save '${value}' -`),
   ];
-  const js=new Shell({fs:new MemoryFileSystem()}).use(agentCommands()).use(pdfinfoCommands({replace:true})),rust=new RustWasmBash();
+  const js=new Shell({fs:(new MemoryFileSystem()).fuse}).use(agentCommands()).use(pdfinfoCommands({replace:true})),rust=new RustWasmBash();
   try {
     for(const command of invalid) {
       const results=[];
@@ -22439,7 +22439,7 @@ test("pdfdetach reads stdin only for an input dash and consumes it once", {skip:
   const {PdfDocument}=await import("@poe-code/pdf-ast");
   const doc=PdfDocument.create();doc.addPage([8,8]);const bytes=doc.save();
   const fs=new MemoryFileSystem();await fs.writeFile('/in.pdf',bytes);
-  const js=new Shell({fs,cwd:'/'}).use(agentCommands()).use(pdfinfoCommands({replace:true})),rust=new RustWasmBash({cwd:'/',files:{'/in.pdf':bytes}});
+  const js=new Shell({fs: fs.fuse,cwd:'/'}).use(agentCommands()).use(pdfinfoCommands({replace:true})),rust=new RustWasmBash({cwd:'/',files:{'/in.pdf':bytes}});
   try {
     for(const command of ['pdfdetach -list in.pdf','pdfdetach -list -; pdfdetach -list -']) {
       const results=[];
@@ -22462,7 +22462,7 @@ test("pdftohtml switches flowing and positioned layouts at the default zoom",asy
   const {PdfDocument}=await import("@poe-code/pdf-ast");
   const doc=PdfDocument.create();doc.addPage([200,100]).drawText("Hello",{x:10,y:20,size:12});
   const bytes=doc.save(),fs=new MemoryFileSystem();await fs.writeFile('/in.pdf',bytes);
-  const js=new Shell({fs,cwd:'/'}).use(agentCommands()).use(pdftotextCommands({replace:true})),rust=new RustWasmBash({cwd:'/',files:{'/in.pdf':bytes}});
+  const js=new Shell({fs: fs.fuse,cwd:'/'}).use(agentCommands()).use(pdftotextCommands({replace:true})),rust=new RustWasmBash({cwd:'/',files:{'/in.pdf':bytes}});
   try {
     for(const flags of ['', '-s', '-s -zoom 1', '-xml', '-xml -zoom 2']) {
       const script='pdftohtml -stdout '+flags+' in.pdf',a=await js.exec(script),b=await rust.exec(script);
@@ -22476,7 +22476,7 @@ test("exiftool prints native byte thresholds, decimal units and rounded file siz
   const { Shell, MemoryFileSystem, agentCommands } = await import("@poe-platform/safe-bash");
   const { exiftoolCommands } = await import("@poe-platform/safe-bash/commands/exiftool");
   const fs = new MemoryFileSystem(), wasm = new RustWasmBash({ cwd: "/" });
-  const shell = new Shell({ fs, cwd: "/" }).use(agentCommands()).use(exiftoolCommands({ replace: true }));
+  const shell = new Shell({ fs: fs.fuse, cwd: "/" }).use(agentCommands()).use(exiftoolCommands({ replace: true }));
   try {
     for (const size of [999, 1000, 1125, 1245, 1999, 2000, 2250, 4023, 9999, 10000, 10250, 10500, 100500, 999999, 1000000, 1999999, 2000000]) {
       for (const backend of [fs, wasm.fs]) await backend.writeFile("/f", new Uint8Array(size));
@@ -22580,7 +22580,7 @@ test("qpdf inspection preserves string bytes, sorts decoded keys and selects exa
     }
     const fs = new MemoryFileSystem();
     await fs.writeFile("/in.pdf", input);
-    const shell = new Shell({ cwd: "/", fs }).use(agentCommands()).use(qpdfCommands({ replace: true }));
+    const shell = new Shell({ cwd: "/", fs: fs.fuse }).use(agentCommands()).use(qpdfCommands({ replace: true }));
     const wasm = new RustWasmBash({ cwd: "/", files: { "/in.pdf": input } });
     try {
       for (const selector of [String(ref.objectNumber), "0", "9999", "trailer", `${generated.objectNumber},7`, `${generated.objectNumber},0`,
@@ -23012,7 +23012,7 @@ test("qpdf compresses unfiltered streams by default and honors ordered stream ov
   doc.cos.allocateObject(cosStream(new TextEncoder().encode("4142>"), { dict: cosDict({ Filter: cosName("ASCIIHexDecode") }), compress: false }));
   const input = doc.save(), fs = new MemoryFileSystem();
   await fs.writeFile("/in.pdf", input);
-  const shell = new Shell({ cwd: "/", fs }).use(agentCommands()).use(qpdfCommands({ replace: true }));
+  const shell = new Shell({ cwd: "/", fs: fs.fuse }).use(agentCommands()).use(qpdfCommands({ replace: true }));
   const wasm = new RustWasmBash({ cwd: "/", files: { "/in.pdf": input } });
   const {readFile}=await import("node:fs/promises");
   const native=JSON.parse(await readFile(new URL("../tests/fixtures/uncompressed-streams.json",import.meta.url),"utf8")).cases.compression.input;
@@ -23047,7 +23047,7 @@ test("qpdf writes QDF references, stream lengths and offsets without changing so
   const files = { "/in.pdf": input, "/packed.pdf": PdfDocument.load(input).save({ objectStreams: "generate" }) };
   const fs = new MemoryFileSystem(), wasm = new RustWasmBash({ cwd: "/", files });
   for (const [path, bytes] of Object.entries(files)) await fs.writeFile(path, bytes);
-  const shell = new Shell({ cwd: "/", fs }).use(agentCommands()).use(qpdfCommands({ replace: true }));
+  const shell = new Shell({ cwd: "/", fs: fs.fuse }).use(agentCommands()).use(qpdfCommands({ replace: true }));
   try {
     for (const [path, input] of Object.entries(files)) for (const flags of ["--qdf --normalize-content=n", "--object-streams=generate --qdf --normalize-content=n", "--qdf --normalize-content=n --compress-streams=y"]) {
       const cmd = `qpdf ${path} ${flags} out.pdf`, want = await shell.exec(cmd), got = await wasm.exec(cmd);
@@ -23124,7 +23124,7 @@ test("qpdf selects JSON sections and emits versioned objects without decoding om
   doc.cos.allocateObject(unsupported); files["/unsupported.pdf"] = doc.save();
   const fs = new MemoryFileSystem(), bash = new RustWasmBash({cwd:"/", files});
   for (const [path, bytes] of Object.entries(files)) await fs.writeFile(path, bytes);
-  const shell = new Shell({fs, cwd:"/"}).use(agentCommands()).use(qpdfCommands({replace:true}));
+  const shell = new Shell({fs: fs.fuse, cwd:"/"}).use(agentCommands()).use(qpdfCommands({replace:true}));
   try {
     for (const version of [1, 2]) for (const path of ["plain.pdf", "packed.pdf"]) {
       const objects = version === 1 ? "objects" : "qpdf";
@@ -23202,7 +23202,7 @@ test("qpdf JSON page and outline summaries resolve inherited resources, labels a
     "/native.pdf":await readFile(new URL("../../pdf-ast/src/fixtures/qpdf-shared-images.pdf", import.meta.url))};
   const fs = new MemoryFileSystem(), bash = new RustWasmBash({cwd:"/", files});
   for (const [path, bytes] of Object.entries(files)) await fs.writeFile(path, bytes);
-  const shell = new Shell({fs, cwd:"/"}).use(agentCommands()).use(qpdfCommands({replace:true}));
+  const shell = new Shell({fs: fs.fuse, cwd:"/"}).use(agentCommands()).use(qpdfCommands({replace:true}));
   try {
     for (const version of [1, 2]) for (const path of Object.keys(files)) for (const section of ["pages", "pagelabels", "outlines"]) {
       const script = `qpdf ${path} --json=${version} --json-key=${section}`;
@@ -23236,7 +23236,7 @@ test("qpdf JSON forms report page widgets with inherited values, flags and choic
     const files = {"/in.pdf":doc.save(), "/packed.pdf":doc.save({objectStreams:"generate"})};
     const fs = new MemoryFileSystem(), bash = new RustWasmBash({cwd:"/", files});
     for (const [path, bytes] of Object.entries(files)) await fs.writeFile(path, bytes);
-    const shell = new Shell({fs, cwd:"/"}).use(agentCommands()).use(qpdfCommands({replace:true}));
+    const shell = new Shell({fs: fs.fuse, cwd:"/"}).use(agentCommands()).use(qpdfCommands({replace:true}));
     try {
       for (const version of [1, 2]) for (const path of Object.keys(files)) {
         const script = `qpdf ${path} --json=${version} --json-key=acroform`;
@@ -23337,7 +23337,7 @@ test("qpdf JSON decode levels preserve raw filters and bytes or export decoded s
   const snapshots = JSON.parse(await readFile(new URL("../../safe-bash-command-qpdf/src/fixtures/json-decode-level.json", import.meta.url), "utf8"));
   const fs = new MemoryFileSystem(), bash = new RustWasmBash({cwd:"/", files:{"/in.pdf":input, "/out":"unchanged"}});
   await fs.writeFile("/in.pdf", input); await fs.writeFile("/out", Buffer.from("unchanged"));
-  const shell = new Shell({fs, cwd:"/"}).use(agentCommands()).use(qpdfCommands({replace:true}));
+  const shell = new Shell({fs: fs.fuse, cwd:"/"}).use(agentCommands()).use(qpdfCommands({replace:true}));
   try {
     for (const level of ["none", "generalized", "specialized", "all"]) for (const mode of ["none", "inline", "file"]) {
       const script = `qpdf in.pdf --json --json-key=qpdf --json-object=7 --json-object=8 --json-stream-prefix=stream- --json-stream-data=${mode} --decode-level=${level}`;
@@ -23447,7 +23447,7 @@ test("qpdf honors a dangling explicit catalog reference across inspection and ou
   const {cases:{dangling:{pdf,reports}}}=JSON.parse(await readFile(new URL("../tests/fixtures/strict-catalogs.json",import.meta.url),"utf8"));
   const input=Buffer.from(pdf,"base64"),fs=new MemoryFileSystem();
   await fs.writeFile("/in.pdf",input);await fs.writeFile("/out.pdf",Buffer.from("original"));
-  const js=new Shell({fs,cwd:"/"}).use(agentCommands()).use(qpdfCommands({replace:true}));
+  const js=new Shell({fs: fs.fuse,cwd:"/"}).use(agentCommands()).use(qpdfCommands({replace:true}));
   const rust=new RustWasmBash({cwd:"/",files:{"/in.pdf":input,"/out.pdf":"original"}});
   try {
     for(const [flags,want]of Object.entries(reports)) {
@@ -23592,7 +23592,7 @@ test("qpdf encryption predicates validate the PDF and authenticate supplied or e
     "/plain.pdf":doc.save(),"/boundary":Buffer.concat([Buffer.alloc(65533,32),Buffer.from("/Encrypt")]),"/noise":Buffer.from("not a pdf")};
   const fs=new MemoryFileSystem(),wasm=new RustWasmBash({cwd:"/",files});
   for(const [name,data] of Object.entries(files))await fs.writeFile(name,data);
-  const js=new Shell({fs,cwd:"/"}).use(agentCommands()).use(qpdfCommands({replace:true}));
+  const js=new Shell({fs: fs.fuse,cwd:"/"}).use(agentCommands()).use(qpdfCommands({replace:true}));
   try {
     for(const flag of ["--is-encrypted","--requires-password"])for(const input of ["locked.pdf","empty-password.pdf","recovered.pdf","plain.pdf","boundary","noise","missing","-"])for(const password of ["", " --password=reader", " --password=owner", " --password=wrong"]) {
       const cmd=(input==="-"?"cat locked.pdf | ":"")+"qpdf "+input+" "+flag+password;
@@ -23633,7 +23633,7 @@ test("qpdf reports incorrect input passwords consistently and preserves output",
     const files = {"/in.pdf":input, "/out.pdf":Buffer.from("prior output"), "/patch.json":Buffer.from("{}")};
     const fs = new MemoryFileSystem(), wasm = new RustWasmBash({cwd:"/", files});
     for (const [path, bytes] of Object.entries(files)) await fs.writeFile(path, bytes);
-    const shell = new Shell({fs, cwd:"/"}).use(agentCommands()).use(qpdfCommands({replace:true}));
+    const shell = new Shell({fs: fs.fuse, cwd:"/"}).use(agentCommands()).use(qpdfCommands({replace:true}));
     try {
       for (const args of ["--check", "--show-npages", "--show-pages", "--show-object=1", "--list-attachments",
         "--json out.pdf", "--decrypt out.pdf", "--split-pages part.pdf",
@@ -23661,7 +23661,7 @@ test("qpdf reports public encryption settings after a rejected password without 
     const files = {"/in.pdf":input, "/damaged.pdf":input.subarray(0, input.lastIndexOf("startxref")), "/out.pdf":Buffer.from("prior")};
     const fs = new MemoryFileSystem(), bash = new RustWasmBash({cwd:"/", files});
     for (const [path, bytes] of Object.entries(files)) await fs.writeFile(path, bytes);
-    const shell = new Shell({fs, cwd:"/"}).use(agentCommands()).use(qpdfCommands({replace:true}));
+    const shell = new Shell({fs: fs.fuse, cwd:"/"}).use(agentCommands()).use(qpdfCommands({replace:true}));
     try {
       for (const path of ["in.pdf", "damaged.pdf"]) for (const password of ["", " --password=wrong"]) {
         for (const flags of ["--show-encryption", "--show-encryption --show-xref", "--show-encryption --show-npages", "--show-encryption --check"]) {
@@ -23834,7 +23834,7 @@ test("qpdf rejects nonstandard short revision 4 keys and preserves files", async
   const {Shell,MemoryFileSystem,agentCommands} = await import("@poe-platform/safe-bash");
   const {qpdfCommands} = await import("@poe-platform/safe-bash/commands/qpdf");
   const fs = new MemoryFileSystem(), rust = new RustWasmBash({cwd:"/"});
-  const js = new Shell({fs,cwd:"/"}).use(agentCommands()).use(qpdfCommands({replace:true}));
+  const js = new Shell({fs: fs.fuse,cwd:"/"}).use(agentCommands()).use(qpdfCommands({replace:true}));
   try {
     // qpdf 12.4.2 rejects both files: V4 always authenticates with a 128-bit key.
     for (const name of ["pdfjs-issue19484_1", "pdfjs-issue19484_2"]) {
@@ -23883,7 +23883,7 @@ test("qpdf linearizes shared page resources and outlines with real hint tables",
   dictSet(root,"PageMode",cosName("UseOutlines")); files["/open.pdf"]=doc.save();
   const fs=new MemoryFileSystem(), rust=new RustWasmBash({cwd:"/",files});
   for(const [name,bytes] of Object.entries(files)) await fs.writeFile(name,bytes);
-  const js=new Shell({fs,cwd:"/"}).use(agentCommands()).use(qpdfCommands({replace:true}));
+  const js=new Shell({fs: fs.fuse,cwd:"/"}).use(agentCommands()).use(qpdfCommands({replace:true}));
   const {readFile}=await import("node:fs/promises");
   const native=JSON.parse(await readFile(new URL("../tests/fixtures/uncompressed-streams.json",import.meta.url),"utf8")).cases.linearization;
   try {
@@ -24009,7 +24009,7 @@ test("pdftotext reads simple-font Unicode character and range mappings", async (
   dictSet(page.pageDict, "Contents", doc.cos.allocateObject(cosStream(Buffer.from("BT /F1 12 Tf 20 80 Td (abcfgh) Tj ET"))));
   const input = doc.save(), fs = new MemoryFileSystem(), bash = new RustWasmBash({cwd:"/", files:{"/in":input}});
   await fs.writeFile("/in", input);
-  const shell = new Shell({fs, cwd:"/"}).use(agentCommands()).use(pdftotextCommands({replace:true}));
+  const shell = new Shell({fs: fs.fuse, cwd:"/"}).use(agentCommands()).use(pdftotextCommands({replace:true}));
   try {
     const want = await shell.exec("pdftotext in -"), got = await bash.exec("pdftotext in -");
     assert.deepEqual([want.exitCode, want.stdout, want.stderr], [0, "ABZfi😀π\n\n\f", ""]);
@@ -24033,7 +24033,7 @@ test("pdftotext validates hyphen modes and distinguishes soft hyphens from hard 
     }
     const input = doc.save(), fs = new MemoryFileSystem(), bash = new RustWasmBash({cwd:"/", files:{"/in":input, "/out":"unchanged"}});
     await fs.writeFile("/in", input); await fs.writeFile("/out", Buffer.from("unchanged"));
-    const shell = new Shell({fs, cwd:"/"}).use(agentCommands()).use(pdftotextCommands({replace:true}));
+    const shell = new Shell({fs: fs.fuse, cwd:"/"}).use(agentCommands()).use(pdftotextCommands({replace:true}));
     try {
       for (const mode of ["all", "none", "soft", "yes", "no", "auto"]) {
         const valid = ["all", "none", "soft"].includes(mode);
@@ -24066,7 +24066,7 @@ test("HTML text extraction preserves nonbreaking space entities", async () => {
 
 test("bzip2 names invalid inputs and stops after corruption outside test mode", async () => {
   const {Shell,MemoryFileSystem,agentCommands}=await import("@poe-platform/safe-bash");
-  const fs=new MemoryFileSystem(),js=new Shell({fs,cwd:"/"}).use(agentCommands()),rust=new RustWasmBash({cwd:"/",forceNative:true});
+  const fs=new MemoryFileSystem(),js=new Shell({fs: fs.fuse,cwd:"/"}).use(agentCommands()),rust=new RustWasmBash({cwd:"/",forceNative:true});
   try {
     await fs.writeFile("/source",Buffer.from("valid data\n"));
     const good=(await js.exec("bzip2 -c /source")).stdoutBytes;
@@ -24087,7 +24087,7 @@ test("bzip2 names invalid inputs and stops after corruption outside test mode", 
 
 test("zstd integrity checks report successful bytes and honor quiet diagnostics", async () => {
   const {Shell,MemoryFileSystem,agentCommands}=await import("@poe-platform/safe-bash");
-  const fs=new MemoryFileSystem(),js=new Shell({fs,cwd:"/"}).use(agentCommands()),rust=new RustWasmBash({cwd:"/",forceNative:true});
+  const fs=new MemoryFileSystem(),js=new Shell({fs: fs.fuse,cwd:"/"}).use(agentCommands()),rust=new RustWasmBash({cwd:"/",forceNative:true});
   try{
     await fs.writeFile("/source",Buffer.from("contents\n"));
     const good=(await js.exec("zstd -c /source")).stdoutBytes,bad=Buffer.from(good);
@@ -24113,7 +24113,7 @@ test("zstd integrity checks report successful bytes and honor quiet diagnostics"
 
 test("jq input reads one shared value and retains input status and location", async t => {
   const { Shell, MemoryFileSystem, agentCommands } = await import("@poe-platform/safe-bash");
-  const fs = new MemoryFileSystem(), js = new Shell({ fs, cwd: "/" }).use(agentCommands());
+  const fs = new MemoryFileSystem(), js = new Shell({ fs: fs.fuse, cwd: "/" }).use(agentCommands());
   const rs = new RustWasmBash({ cwd: "/", forceNative: true });
   try {
     for (const store of [fs, rs.fs]) {
@@ -24142,7 +24142,7 @@ test("jq input reads one shared value and retains input status and location", as
 
 test("xq reports named input errors before conversion errors and preserves lazy consumption", async t => {
   const { Shell, MemoryFileSystem, agentCommands } = await import("@poe-platform/safe-bash");
-  const fs = new MemoryFileSystem(), js = new Shell({ fs, cwd: "/" }).use(agentCommands());
+  const fs = new MemoryFileSystem(), js = new Shell({ fs: fs.fuse, cwd: "/" }).use(agentCommands());
   const rs = new RustWasmBash({ cwd: "/", forceNative: true });
   try {
     for (const store of [fs, rs.fs]) {
@@ -24271,7 +24271,7 @@ test("xq finishes XML conversion after a named reader fails and keeps early pars
         };
         const value = Reflect.get(target, key); return typeof value === "function" ? value.bind(target) : value;
       } });
-      const js = new Shell({ fs, cwd: "/" }).use(agentCommands()), rs = new RustWasmBash({ fs, cwd: "/", forceNative: true });
+      const js = new Shell({ fs: fs.fuse, cwd: "/" }).use(agentCommands()), rs = new RustWasmBash({ fs, cwd: "/", forceNative: true });
       try {
         for (const cmd of ["xq -c . broken xml", "xq -nc 'try inputs catch .' broken xml", "xq -nc 'first(inputs)' broken xml", "xq -Rc . broken"]) {
           const a = await js.exec(cmd), b = await rs.exec(cmd);
@@ -24285,7 +24285,7 @@ test("xq finishes XML conversion after a named reader fails and keeps early pars
 
 test("XPath explicit axes preserve direction, node kinds and namespace scope", async t => {
   const { Shell, MemoryFileSystem, agentCommands } = await import("@poe-platform/safe-bash");
-  const fs = new MemoryFileSystem(), js = new Shell({ fs, cwd: "/" }).use(agentCommands());
+  const fs = new MemoryFileSystem(), js = new Shell({ fs: fs.fuse, cwd: "/" }).use(agentCommands());
   const rs = new RustWasmBash({ cwd: "/", forceNative: true });
   try {
     const xml='<catalog xmlns:p="urn:p" xml:lang="en"><item id="a">First</item><!--between--><?go x?><item id="b" xmlns:q="urn:q"><sub>Second</sub><p:sub/></item><item id="c"/></catalog>';
@@ -24318,7 +24318,7 @@ test("XPath explicit axes preserve direction, node kinds and namespace scope", a
 
 test("XPath namespace nodes retain defaults, shadowing, identity and document order", async t => {
   const { Shell, MemoryFileSystem, agentCommands } = await import("@poe-platform/safe-bash");
-  const fs = new MemoryFileSystem(), js = new Shell({ fs, cwd: "/" }).use(agentCommands());
+  const fs = new MemoryFileSystem(), js = new Shell({ fs: fs.fuse, cwd: "/" }).use(agentCommands());
   const rs = new RustWasmBash({ cwd: "/", forceNative: true });
   try {
     for (const store of [fs, rs.fs]) await store.writeFile("/doc", Buffer.from('<r xmlns="urn:default" xmlns:z="urn:z" xmlns:a="urn:a"><x xmlns="" xmlns:z="urn:inner"/><y/></r>'));
@@ -24338,7 +24338,7 @@ test("XPath namespace nodes retain defaults, shadowing, identity and document or
 
 test("XPath id selects xml:id values in document order and lang inherits the nearest language", async t => {
   const { Shell, MemoryFileSystem, agentCommands } = await import("@poe-platform/safe-bash");
-  const fs = new MemoryFileSystem(), js = new Shell({ fs, cwd: "/" }).use(agentCommands());
+  const fs = new MemoryFileSystem(), js = new Shell({ fs: fs.fuse, cwd: "/" }).use(agentCommands());
   const rs = new RustWasmBash({ cwd: "/", forceNative: true });
   try {
     const xml = '<catalog xml:lang="en-US" xml:id="root"><item id="a" xml:id="first" wanted="EN">text</item><item id="b" xml:id="second" xml:lang="fr"/><item id="c"/><empty xml:lang=""/><ref>second first</ref><ref>first</ref><x xml:id="  spaced  "/><x xml:id="  "/><x xml:id="first second"/></catalog>';
@@ -24368,7 +24368,7 @@ test("XPath id selects xml:id values in document order and lang inherits the nea
 
 test("XPath grouped filters retain document order, node context and sequential positions", async t => {
   const { Shell, MemoryFileSystem, agentCommands } = await import("@poe-platform/safe-bash");
-  const fs = new MemoryFileSystem(), js = new Shell({ fs, cwd: "/" }).use(agentCommands());
+  const fs = new MemoryFileSystem(), js = new Shell({ fs: fs.fuse, cwd: "/" }).use(agentCommands());
   const rs = new RustWasmBash({ cwd: "/", forceNative: true });
   try {
     const xml = '<r xmlns:p="urn:p"><x id="a" xml:id="first"><n>10</n><n>20</n></x><x id="b" xml:id="second"><n>30</n></x></r>';
@@ -24403,7 +24403,7 @@ test("XPath grouped filters handle deep nesting without recursive evaluation", a
 
 test("XPath multiplicative operators distinguish wildcard paths and preserve numeric precedence", async () => {
   const { Shell, MemoryFileSystem, agentCommands } = await import("@poe-platform/safe-bash");
-  const fs = new MemoryFileSystem(), js = new Shell({ fs, cwd: "/" }).use(agentCommands());
+  const fs = new MemoryFileSystem(), js = new Shell({ fs: fs.fuse, cwd: "/" }).use(agentCommands());
   const rs = new RustWasmBash({ cwd: "/", forceNative: true });
   try {
     for (const store of [fs, rs.fs]) await store.writeFile("/doc", Buffer.from('<catalog><item><n>1</n><n>2</n></item><item><n>2</n></item><item><n>03</n></item></catalog>'));
@@ -24421,7 +24421,7 @@ test("XPath multiplicative operators distinguish wildcard paths and preserve num
 
 test("XPath continues path steps after attributes and text nodes", async () => {
   const { Shell, MemoryFileSystem, agentCommands } = await import("@poe-platform/safe-bash");
-  const fs = new MemoryFileSystem(), js = new Shell({ fs, cwd: "/" }).use(agentCommands());
+  const fs = new MemoryFileSystem(), js = new Shell({ fs: fs.fuse, cwd: "/" }).use(agentCommands());
   const rs = new RustWasmBash({ cwd: "/", forceNative: true });
   try {
     for (const store of [fs, rs.fs]) await store.writeFile("/doc", Buffer.from('<r><a n="2">two</a><a n="4">four</a></r>'));
@@ -24438,7 +24438,7 @@ test("XPath continues path steps after attributes and text nodes", async () => {
 
 test("XPath preserves node namespaces without registering document prefixes for queries", async () => {
   const { Shell, MemoryFileSystem, agentCommands } = await import("@poe-platform/safe-bash");
-  const fs = new MemoryFileSystem(), js = new Shell({ fs, cwd: "/" }).use(agentCommands());
+  const fs = new MemoryFileSystem(), js = new Shell({ fs: fs.fuse, cwd: "/" }).use(agentCommands());
   const rs = new RustWasmBash({ cwd: "/" });
   try {
     const xml = '<r xmlns:a="one" xmlns:b="one" xml:lang="en"><a:t id="0" b:k="1">a<![CDATA[b]]>c</a:t><b:t/><q xmlns:a="two" xmlns="one"><a:t/><t/><z:t xmlns:z="one"/></q></r>';
@@ -24459,7 +24459,7 @@ test("XPath preserves node namespaces without registering document prefixes for 
 
 test("XML commands detect UTF-16 byte order and validate encoded input and declarations", async t => {
   const { Shell, MemoryFileSystem, agentCommands } = await import("@poe-platform/safe-bash");
-  const fs = new MemoryFileSystem(), js = new Shell({ fs, cwd: "/" }).use(agentCommands());
+  const fs = new MemoryFileSystem(), js = new Shell({ fs: fs.fuse, cwd: "/" }).use(agentCommands());
   const rs = new RustWasmBash({ cwd: "/", forceNative: true });
   try {
     for (const endian of ["LE", "BE"]) {

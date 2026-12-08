@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -13,21 +14,17 @@ for (const offset of [true, false]) {
         let stderr = "";
         const filter = `${offset ? "" : "setpts=PTS+3,"}framestep=3`;
         // A short limit must stop duplication before it exhausts the frame budget.
-        const result = await createFfmpegCommand(!offset && mode === "auto" && !graph && limit.includes("0.7")
-          ? { limits: { maxFrames: 16 } } : {}).execute({
+        const result = await executeWithVolume(createFfmpegCommand(!offset && mode === "auto" && !graph && limit.includes("0.7")
+          ? { limits: { maxFrames: 16 } } : {}), {
           args: ["-v", "error", "-f", "rawvideo", "-pixel_format", "gray", "-video_size", "2x2",
             "-framerate", "6", ...(offset ? ["-itsoffset", "0.5"] : []), "-i", "/in.raw",
             ...(graph ? ["-filter_complex", `[0:v]${filter}[out]`, "-map", "[out]"] : ["-vf", filter]),
             ...(mode === "auto" ? [] : ["-fps_mode", mode]), ...limit, "-f", "rawvideo", "/out.raw"],
           cwd: "/", env: {}, signal: new AbortController().signal,
-          fs: {
-            async readFile(path: string) { return volume.readFileSync(path); },
-            async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-            async stat(path: string) { return volume.statSync(path); }
-          },
+
           stdin: (async function* () {})(), stdout: { async write() {} },
           stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-        } as never);
+        } as never, volume);
         assert.equal(result.exitCode, 0, stderr);
         const cfr = mode === "auto" || mode === "cfr";
         const padsStart = mode === "cfr" || graph;

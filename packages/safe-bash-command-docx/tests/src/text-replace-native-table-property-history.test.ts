@@ -33,7 +33,7 @@ it(`${route} refuses preserving replacement of native ${revision} table property
     expect(memory.readFileSync("/output", "utf8")).toBe("Original destination");
   } else {
     const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/out", new TextEncoder().encode("Original destination"));
-    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     try {
       const result = await shell.exec(`docx text replace /input --find 'é 日本 עברית 🌊' --with Replacement --all --view ${view} --output /out --force --json`);
       expect(result.exitCode, result.stdout + result.stderr).toBe(1);

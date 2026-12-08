@@ -44,7 +44,7 @@ for (const buckets of ["0", "-1", "NULL", "0.9", "'invalid'", "id-1"]) {
     let stdout = "", stderr = "";
     const result = await createSqlite3Command().execute({
       command: "sqlite3", ...createCommandArguments([":memory:", setup, sql]),
-      cwd: "/", env: {}, fs: createMemoryFileSystem(), signal: new AbortController().signal,
+      cwd: "/", env: {}, fs: createMemoryFileSystem().fuse!, signal: new AbortController().signal,
       stdin: { async *[Symbol.asyncIterator]() {} },
       stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
       stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }

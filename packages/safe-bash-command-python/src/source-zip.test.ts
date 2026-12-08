@@ -16,13 +16,7 @@ async function fixture(names:string[],size?:number){
  const entries=await Promise.all(names.map((name,i)=>makeZipEntry(name,size===undefined?new TextEncoder().encode(name.endsWith('/')?'':'payload-'+i):new Uint8Array(size),{modified:new Date(0),mode:i%2?0o755:0o644,directory:name.endsWith('/'),symlink:false},DEFAULT_ARCHIVE_LIMITS,signal)));
  const bytes=await writeZipArchive({entries,comment:new Uint8Array()},DEFAULT_ARCHIVE_LIMITS,signal);
  await fs.writeFile('/input.zip',bytes);
- const confined=await fs.confineExtraction(['/build']);
- const proxy=new Proxy(confined,{get(target,key){
-  if(key==='readFile')return ()=>{throw new Error('Buffered read');};
-  const owner=key==='openReadFile'||key==='confineExtraction'?fs:target,value=Reflect.get(owner,key);
-  return typeof value==='function'?value.bind(owner):value;
- }});
- const context={fs:proxy,cwd:'/',env:{},signal,command:'python',args:[],stdin:toByteSource(''),stdout:{async write(){}},stderr:{async write(){}}};
+ const context={fs:fs.fuse!,cwd:'/',env:{},signal,command:'python',args:[],stdin:toByteSource(''),stdout:{async write(){}},stderr:{async write(){}}};
  return {fs,bytes,context};
 }
 for(const name of ['/download','/misleading.tar.gz'])for(const trailing of [0,65536,65537])test(`source archive detection matches pinned pip; name=${name}; trailing=${trailing}`,{skip:!available&&!process.env.LLM_TEST_PYTHON?'Requires pinned pip==21.2.4':false},async()=>{
@@ -42,10 +36,12 @@ print(json.dumps(selected))
  const zip=JSON.parse(native.stdout)[0]==='zip';assert.equal(zip,trailing<=65536);
  await fs.writeFile(name,archive);
  let opened=0,closed=0;
- const retained=new Proxy(context.fs,{get(target,key){if(key==='openReadFile')return async(...args:Parameters<NonNullable<typeof target.openReadFile>>)=>{
-  const file=await target.openReadFile!(...args);if(args[0]!==name)return file;opened++;
-  return new Proxy(file,{get(handle,operation){if(operation==='read')return (offset:number,length:number,options:any)=>handle.read(offset,Math.min(length,4096),options);if(operation==='close')return async()=>{closed++;await handle.close();};const value=Reflect.get(handle,operation);return typeof value==='function'?value.bind(handle):value;}});
- };const value=Reflect.get(target,key);return typeof value==='function'?value.bind(target):value;}});
+ const retained=new Proxy(context.fs,{get(target,key){
+  if(key==='open')return async(...args:Parameters<typeof target.open>)=>{opened++;return target.open(...args);};
+  if(key==='read')return (...args:Parameters<typeof target.read>)=>target.read(args[0],args[1],args[2],Math.min(args[3],4096),args[4]);
+  if(key==='release')return async(...args:Parameters<typeof target.release>)=>{closed++;await target.release(...args);};
+  const value=Reflect.get(target,key);return typeof value==='function'?value.bind(target):value;
+ }});
  const extraction=extractPythonSourceArchive(name,'/build/source',Infinity,{...context,fs:retained});
  if(zip){await extraction;assert.equal(new TextDecoder().decode(await fs.readFile('/build/source/setup.py')),'payload-1');}
  else await assert.rejects(extraction);
@@ -94,7 +90,7 @@ test('large ZIP source members stream into caller storage without buffered reads
  const {fs,context}=await fixture(['project/module.py'],200000);
  let chunks=0,largest=0;
  const observed=new Proxy(context.fs,{get(target,key){
-  if(key==='writeStream')return async(path:string,source:AsyncIterable<Uint8Array>,options:any)=>target.writeStream!(path,(async function*(){for await(const bytes of source){chunks++;largest=Math.max(largest,bytes.length);yield bytes;}})(),options);
+  if(key==='publish')return async(...args:Parameters<NonNullable<typeof target.publish>>)=>target.publish!(args[0],args[1],(async function*(){for await(const bytes of args[2]){chunks++;largest=Math.max(largest,bytes.length);yield bytes;}})(),args[3]);
   const value=Reflect.get(target,key);return typeof value==='function'?value.bind(target):value;
  }});
  await extractPythonSourceZip('/input.zip','/build/source',Infinity,{...context,fs:observed});
@@ -106,11 +102,7 @@ test('invalid ZIP input retains its original failure when closing the retained i
  const {fs,context}=await fixture(['project/module.py']);await fs.writeFile('/input.zip',Uint8Array.of(1,2,3));
  const retirement=new Error('retained close failed');
  const observed=new Proxy(context.fs,{get(target,key){
-  if(key==='openReadFile')return async(...args:Parameters<NonNullable<typeof target.openReadFile>>)=>{
-   const handle=await target.openReadFile!(...args);
-   if(args[0]!=='/input.zip')return handle;
-   return {...handle,async close(){await handle.close();throw retirement;}};
-  };
+  if(key==='release')return async(...args:Parameters<typeof target.release>)=>{await target.release(...args);throw retirement;};
   const value=Reflect.get(target,key);return typeof value==='function'?value.bind(target):value;
  }});
  await assert.rejects(extractPythonSourceZip('/input.zip','/build/source',Infinity,{...context,fs:observed}),error=>error instanceof AggregateError&&error.errors.length===2&&error.errors[1]===retirement);

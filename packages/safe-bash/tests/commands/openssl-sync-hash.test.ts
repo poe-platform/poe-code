@@ -139,7 +139,7 @@ for (const args of [
 test("OpenSSL fallback preserves encoding and default password format in loop substitutions", async () => {
   const registry = new CommandRegistry();
   for (const command of [...createStandardCommands(), ...createOpensslCommands()]) registry.register(command);
-  const shell = new Shell({ fs: new MemoryFileSystem(), commands: registry });
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands: registry });
   try {
     const encoded = await shell.exec('for i in 1 2 3; do out=$(printf "hi\\n" | openssl enc -base64); done; printf "%s" "$out"');
     assert.equal(encoded.exitCode, 0);

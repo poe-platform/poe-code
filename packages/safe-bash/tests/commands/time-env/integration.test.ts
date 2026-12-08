@@ -27,7 +27,7 @@ test("sleep consumes only the option terminator and preserves duration operands"
   const fs = createMemoryFileSystem();
   const fixture = Uint8Array.from([0xfa, 0, 13, 10]);
   await fs.writeFile("/Changed sleep.bin", fixture);
-  const shell = new Shell({ fs }).use(timeEnvCommands());
+  const shell = new Shell({ fs: fs.fuse! }).use(timeEnvCommands());
   try {
     for (const operands of ["-- 0.00s", "-- 0E-3m .00h"]) {
       for (const redirect of ["", " > '/Sleep result.txt'"]) {
@@ -43,7 +43,7 @@ test("sleep consumes only the option terminator and preserves duration operands"
 
 test("Shell sleep terminator preserves zero-duration operands and empty redirection", async () => {
   const fs = createMemoryFileSystem();
-  const shell = new Shell({ fs }).use(standardCommands()).use(timeEnvCommands());
+  const shell = new Shell({ fs: fs.fuse! }).use(standardCommands()).use(timeEnvCommands());
   try {
     for (const operands of ["0.00s", "0E-3m .00h"]) {
       for (const redirect of ["", " > '/Sleep result.txt'"]) {
@@ -58,7 +58,7 @@ test("Shell sleep terminator preserves zero-duration operands and empty redirect
 
 test("Shell sleep accepts native hexadecimal and leading-whitespace operands with redirection", async () => {
   const fs = createMemoryFileSystem();
-  const shell = new Shell({ fs }).use(timeEnvCommands());
+  const shell = new Shell({ fs: fs.fuse! }).use(timeEnvCommands());
   try {
     for (const operand of ["0x0p0", "0x0p0s", "0X0P+4m", "0x0.00p-3h", " 0E-3m", "\t0.00h", " +0E0d"]) {
       for (const redirect of ["", " > '/Sleep result.txt'"]) {
@@ -76,7 +76,7 @@ test("Shell sleep accepts native hexadecimal and leading-whitespace operands wit
 test("Shell date file input works with virtual files and pipelines", async () => {
   const fs = createMemoryFileSystem();
   await fs.writeFile("/input", Buffer.from("@0\n@1\n"));
-  const shell = new Shell({ fs }).use(standardCommands()).use(timeEnvCommands());
+  const shell = new Shell({ fs: fs.fuse! }).use(standardCommands()).use(timeEnvCommands());
   for (const source of ["date --file=/input +%s", "cat /input | date -f - +%s"]) {
     const result = await shell.exec(source);
     assert.equal(result.exitCode, 0);
@@ -98,7 +98,7 @@ test("time-env definitions and plugin collision preflight are atomic", () => {
 
 test("actual Shell pipelines, virtual files, command substitutions and replaced environments", async () => {
   const fs = createMemoryFileSystem();
-  const shell = new Shell({ fs, env: { LEAK: "host-independent parent" } }).use(standardCommands()).use(timeEnvCommands({ clock: () => 1709210096123 }));
+  const shell = new Shell({ fs: fs.fuse!, env: { LEAK: "host-independent parent" } }).use(standardCommands()).use(timeEnvCommands({ clock: () => 1709210096123 }));
   try {
     const result = await shell.exec("stamp=$(date -u +%F); printf '%s\\n' \"$stamp\" > stamp; env -i A=hello EMPTY= printenv -0 A EMPTY > values; sleep .001; cat stamp; env -i A=hello printenv A | tr a-z A-Z");
     assert.equal(result.exitCode, 0, result.stderr); assert.equal(result.stderr, ""); assert.equal(result.stdout, "2024-02-29\nHELLO\n");
@@ -112,7 +112,7 @@ test("actual Shell pipelines, virtual files, command substitutions and replaced 
 test("actual shell propagates own prototype-shaped environment data through printenv", async () => {
   const env = Object.create(null) as Record<string, string>;
   env.__proto__ = "prototype data"; Object.defineProperty(env, "constructor", { value: "constructor data", enumerable: true });
-  const shell = new Shell({ fs: createMemoryFileSystem(), env }).use(timeEnvCommands());
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, env }).use(timeEnvCommands());
   try {
     const result = await shell.exec("printenv __proto__ constructor");
     assert.equal(result.exitCode, 0); assert.equal(result.stdout, "prototype data\nconstructor data\n");
@@ -120,7 +120,7 @@ test("actual shell propagates own prototype-shaped environment data through prin
 });
 
 test("sleep output is zero under a zero shared output budget; real writes still charge", async () => {
-  const shell = new Shell({ fs: createMemoryFileSystem(), env: { A: "value" } }).use(timeEnvCommands({ clock: () => 0 }));
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, env: { A: "value" } }).use(timeEnvCommands({ clock: () => 0 }));
   try {
     const result = await shell.exec("sleep 0", { limits: { maxOutputBytes: 0 } });
     assert.equal(result.exitCode, 0); assert.equal(result.stdout, "");
@@ -132,7 +132,7 @@ test("sleep output is zero under a zero shared output budget; real writes still 
 test("actual Shell cancellation stops sleep before following command and clears the timer", async () => {
   const scheduler = new Timers(), controller = new AbortController();
   const reason = new Error("cancel sleep pipeline");
-  const shell = new Shell({ fs: createMemoryFileSystem() }).use(timeEnvCommands({ scheduler }));
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(timeEnvCommands({ scheduler }));
   try {
     const execution = shell.exec("sleep 100; date +%s", { signal: controller.signal });
     for (let attempts = 0; attempts < 100 && !scheduler.pending.size; attempts++) await new Promise<void>(resolve => setImmediate(resolve));

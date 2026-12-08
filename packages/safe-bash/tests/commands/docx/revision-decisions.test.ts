@@ -27,7 +27,7 @@ async function fixture(body = `<w:p>${run("Morning tide")}</w:p>`) {
     return new Uint8Array(volume.readFileSync(path) as Uint8Array);
   };
   fs.readStream = (path, options) => ({ async *[Symbol.asyncIterator]() { yield await fs.readFile(path, options); } });
-  const shell = new Shell({ fs, cwd: "/work" }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
   return { shell, volume };
 }
 

@@ -133,7 +133,7 @@ function mergeIntent(
             ? typeof input.path !== "string" ||
               !input.path ||
               !input.fs ||
-              typeof input.fs.readFile !== "function"
+              typeof input.fs.lookup !== "function"
             : typeof input[Symbol.asyncIterator] !== "function"))
     )
   )

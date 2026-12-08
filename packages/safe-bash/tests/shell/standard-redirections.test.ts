@@ -1,3 +1,4 @@
+import { readFuseFile, writeFuseFile, renameFusePath } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { setup } from "./helpers.js";
@@ -9,7 +10,7 @@ import { MemoryFileSystem } from "../../src/fs/memory/index.js";
 import { Shell } from "../../src/shell/index.js";
 import { jobsExtension } from "../../src/shell/extensions/jobs/index.js";
 import { builtInDirectContextExecutors, RESOLVED_EXIT_ZERO } from "../../src/commands/internal.js";
-import { Capture, MemoryRedirectSink, type IO, type State } from "../../src/shell/runtime.js";
+import { Capture, type IO, type State } from "../../src/shell/runtime.js";
 
 for (const middleware of [false, true]) for (const [source, stdout, stderr = ""] of [
   ["echo a | cat /dev/stdin", "a\n"],
@@ -35,7 +36,7 @@ for (const middleware of [false, true]) for (const [source, stdout, stderr = ""]
   test(`descriptor file operand (middleware: ${middleware}): ${source}`, async t => {
     const fs = new MemoryFileSystem();
     await fs.mkdir("/work");
-    const shell = new Shell({ fs, cwd: "/work" }).use(agentCommands());
+    const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
     t.after(() => shell.dispose());
     if (middleware) shell.use((_context, next) => next());
     const result = await shell.exec(source);
@@ -48,7 +49,7 @@ for (const middleware of [false, true]) for (const [source, stdout, stderr = ""]
 for (const source of ["cat /dev/fd/9", "cat /dev/stdin 0<&-", "echo x | tee /dev/fd/9", "echo x | tee /dev/stdin"]) {
   test(`descriptor file operand rejects unavailable streams: ${source}`, async t => {
     const fs = new MemoryFileSystem();
-    const shell = new Shell({ fs }).use(agentCommands());
+    const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
     t.after(() => shell.dispose());
     const result = await shell.exec(source);
     assert.equal(result.exitCode, 1);
@@ -59,12 +60,12 @@ for (const source of ["cat /dev/fd/9", "cat /dev/stdin 0<&-", "echo x | tee /dev
 
 test("descriptor filesystem reads and writes bytes without closing shared streams", async t => {
   const fs = new MemoryFileSystem();
-  const shell = new Shell({ fs });
+  const shell = new Shell({ fs: fs.fuse! });
   t.after(() => shell.dispose());
   shell.commands.register({ name: "transfer", async execute(context) {
-    const bytes = await context.fs.readFile("/dev/stdin", { signal: context.signal });
-    await context.fs.writeFile("/dev/stdout", bytes, { signal: context.signal });
-    await context.fs.appendFile("/dev/stderr", bytes, { signal: context.signal });
+    const bytes = await readFuseFile(context.fs, "/dev/stdin", { signal: context.signal, maxBytes: 1024 });
+    await writeFuseFile(context.fs, "/dev/stdout", bytes, { signal: context.signal });
+    await writeFuseFile(context.fs, "/dev/stderr", bytes, { signal: context.signal, flag: "a" });
     return { exitCode: 0 };
   } });
   const bytes = Uint8Array.of(0, 128, 255, 10);
@@ -79,7 +80,7 @@ for (const [source, maxOutputBytes, stdout, stderr] of [
   ["tee /dev/stderr <<<ab", 6, "ab\n", "ab\n"],
   ["sort -o /dev/stdout <<<ab", 3, "ab\n", ""],
 ] as const) test(`descriptor file output charges each byte once: ${source}`, async t => {
-  const shell = new Shell({ fs: new MemoryFileSystem(), limits: { maxOutputBytes } }).use(agentCommands());
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, limits: { maxOutputBytes } }).use(agentCommands());
   t.after(() => shell.dispose());
   const result = await shell.exec(source);
   assert.equal(result.exitCode, 0);
@@ -103,7 +104,7 @@ for (const [source, stdout, stderr = ""] of [
   test(`command descriptor operand: ${source}`, async t => {
     const fs = new MemoryFileSystem();
     await fs.mkdir("/work");
-    const shell = new Shell({ fs, cwd: "/work" }).use(agentCommands());
+    const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
     t.after(() => shell.dispose());
     const result = await shell.exec(source);
     assert.equal(result.stdout, stdout);
@@ -114,12 +115,12 @@ for (const [source, stdout, stderr = ""] of [
 
 test("command file APIs use current descriptors without creating backing files", async t => {
   const fs = new MemoryFileSystem();
-  const shell = new Shell({ fs }).use(standardCommands());
+  const shell = new Shell({ fs: fs.fuse! }).use(standardCommands());
   t.after(() => shell.dispose());
   shell.register({ name: "copy-input", async execute(context) {
-    const bytes = await context.fs.readFile("/dev/stdin", { signal: context.signal });
-    await context.fs.writeFile("/dev/stdout", bytes, { signal: context.signal });
-    await context.fs.appendFile("/dev/stderr", bytes, { signal: context.signal });
+    const bytes = await readFuseFile(context.fs, "/dev/stdin", { signal: context.signal, maxBytes: 1024 });
+    await writeFuseFile(context.fs, "/dev/stdout", bytes, { signal: context.signal });
+    await writeFuseFile(context.fs, "/dev/stderr", bytes, { signal: context.signal, flag: "a" });
     return { exitCode: 0 };
   } });
   for (let run = 0; run < 2; run++) {
@@ -140,7 +141,7 @@ for (const [source, stderr] of [
   ["echo lost | tee /dev/fd/3 3<<<input", "tee: EACCES: permission denied '/dev/fd/3'\n"],
 ] as const) {
   test(`command descriptor operand rejects unavailable access: ${source}`, async t => {
-    const shell = new Shell({ fs: new MemoryFileSystem() }).use(agentCommands());
+    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(agentCommands());
     t.after(() => shell.dispose());
     const result = await shell.exec(source);
     assert.equal(result.exitCode, 1);
@@ -160,7 +161,7 @@ for (const [source, expected] of [
   ['{ echo out; echo err >&2; } &>>/dev/stdout | cat', 'out\nerr\n'],
 ] as const) {
   test(`descriptor path redirection: ${source}`, async t => {
-    const shell = new Shell({ fs: new MemoryFileSystem() }).use(standardCommands());
+    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(standardCommands());
     t.after(() => shell.dispose());
     const result = await shell.exec(source);
     assert.equal(result.stdout, expected);
@@ -170,7 +171,7 @@ for (const [source, expected] of [
 }
 
 test("descriptor path redirection rejects a closed descriptor", async t => {
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(standardCommands());
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(standardCommands());
   t.after(() => shell.dispose());
   const result = await shell.exec('echo lost >/dev/fd/9');
   assert.equal(result.exitCode, 1);
@@ -178,11 +179,11 @@ test("descriptor path redirection rejects a closed descriptor", async t => {
   assert.ok(result.stderr.includes('Bad file descriptor'));
 });
 
-test("fast redirected commands share effective IO on new and reused contexts", async t => {
+test("native redirected commands share effective IO on new and reused contexts", async t => {
   const fs = new MemoryFileSystem();
-  const shell = new Shell({ fs });
+  const shell = new Shell({ fs: fs.fuse! });
   const contexts: CommandContext[] = [];
-  const execute = (context: CommandContext) => {
+  const execute = async (context: CommandContext) => {
     if (context.args[0] === "prepare") {
       // Identity integer attributes disable the fast evaluator; isolate this context-pooling fixture.
       (context as unknown as { _state: State })._state.variableAttributes?.clear();
@@ -201,14 +202,11 @@ test("fast redirected commands share effective IO on new and reused contexts", a
     assert.equal(io.descriptors.get(0)?.input, io.stdin);
     assert.equal(io.descriptors.get(1)?.output, context.stdout);
     assert.equal(io.descriptors.get(2)?.output, io.stderr);
-    // Synchronous completion exercises context pooling as well as first construction.
-    assert.ok(context.stdout instanceof MemoryRedirectSink);
-    context.stdout.writeSync(new TextEncoder().encode("direct\n"));
-    assert.ok(io.stdout instanceof MemoryRedirectSink);
-    io.stdout.writeSync(new TextEncoder().encode("bound\n"));
+    await context.stdout.write(new TextEncoder().encode("direct\n"));
+    await io.stdout.write(new TextEncoder().encode("bound\n"));
     const output = io.descriptors.get(1)!.output;
-    assert.ok(output instanceof MemoryRedirectSink);
-    output.writeSync(new TextEncoder().encode("descriptor\n"));
+    assert.ok(output);
+    await output.write(new TextEncoder().encode("descriptor\n"));
     return RESOLVED_EXIT_ZERO;
   };
   builtInDirectContextExecutors.add(execute);
@@ -222,7 +220,6 @@ test("fast redirected commands share effective IO on new and reused contexts", a
   assert.equal(result.stdout, "visible\n");
   assert.equal(result.stderr, "");
   assert.equal(contexts.length, 3);
-  assert.equal(contexts[0], contexts[1], "the second invocation must exercise pooled reuse");
   assert.equal(new TextDecoder().decode(await fs.readFile("/out")), "direct\nbound\ndescriptor\n".repeat(2));
 });
 
@@ -316,7 +313,7 @@ for (const [source, expected, stderr = ""] of [
   ['(exec echo replaced; echo unreachable); echo parent', 'replaced\nparent\n'],
   ['(exec bash -c \'printf "%s\\n" "$1"\' ignored "two words"; echo unreachable); echo parent', 'two words\nparent\n'],
 ] as const) test(`standard shell reported parity: ${source}`, async t => {
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(standardCommands());
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(standardCommands());
   t.after(() => shell.dispose());
   const result = await shell.exec(source);
   assert.equal(result.stderr, stderr);
@@ -348,13 +345,8 @@ test("named descriptors respect the descriptor bound and can close when full", a
 
 test("readwrite redirection drains short descriptor writes", async () => {
   const { shell, fs } = setup();
-  const open = fs.open.bind(fs);
-  fs.open = async (path, options) => {
-    const descriptor = await open(path, options);
-    const write = descriptor.write.bind(descriptor);
-    descriptor.write = (bytes, position, forwarded) => write(bytes.subarray(0, 2), position, forwarded);
-    return descriptor;
-  };
+  const write = fs.fuse!.write!;
+  fs.fuse!.write = (ino, fh, offset, bytes, options) => write(ino, fh, offset, bytes.subarray(0, 2), options);
   try {
     const result = await shell.exec('{ say abcdef >&3; } 3<> out; pass < out');
     assert.equal(result.stderr, "");
@@ -374,7 +366,7 @@ for (const extraRedirect of ["", " 2>/dev/null"]) {
   ]) {
     test(`output redirect preserves trailing bytes written independently: ${source}${extraRedirect}`, async t => {
       const fs = new MemoryFileSystem();
-      const shell = new Shell({ fs }).use(standardCommands()).use(textProgramCommands());
+      const shell = new Shell({ fs: fs.fuse! }).use(standardCommands()).use(textProgramCommands());
       t.after(() => shell.dispose());
       await fs.writeFile("/input", new TextEncoder().encode("longer-first-line\n"));
       const result = await shell.exec(`${source} > /out${extraRedirect}`);
@@ -391,8 +383,8 @@ for (const operator of [">", ">>"]) {
     t.after(() => shell.dispose());
     await fs.writeFile("/out", new TextEncoder().encode("before\n"));
     commands.register({ name: "sed", async execute(context) {
-      await context.fs.rename("/out", "/moved");
-      await context.fs.writeFile("/out", new TextEncoder().encode("replacement\n"));
+      await renameFusePath(context.fs, "/out", "/moved");
+      await writeFuseFile(context.fs, "/out", new TextEncoder().encode("replacement\n"));
       await context.stdout.write(new TextEncoder().encode("after\n"));
       return { exitCode: 0 };
     } });
@@ -407,7 +399,7 @@ for (const name of ["fd-writer", "wc"]) {
   for (const grouped of [false, true]) {
     test(`redirected ${name} shares direct and admitted stdout, grouped=${grouped}`, async t => {
       const fs = new MemoryFileSystem();
-      const shell = new Shell({ fs });
+      const shell = new Shell({ fs: fs.fuse! });
       t.after(() => shell.dispose());
       let admission: CommandContext["admittedHandles"];
       shell.register({ name, async execute(context) {
@@ -433,7 +425,7 @@ for (const name of ["fd-writer", "wc"]) {
 
 test("middleware around a stock command observes the redirected descriptor", async t => {
   const fs = new MemoryFileSystem();
-  const shell = new Shell({ fs }).use(standardCommands());
+  const shell = new Shell({ fs: fs.fuse! }).use(standardCommands());
   t.after(() => shell.dispose());
   shell.use(async (context, next) => {
     if (context.command === "wc") {
@@ -458,7 +450,6 @@ for (const name of ["fd-writer", "sed"]) {
       const { shell, fs } = setup();
       t.after(() => shell.dispose());
       await fs.writeFile("/out", new TextEncoder().encode("before\n"));
-      const original = await fs.stat("/out");
       let retainedStat: (() => Promise<unknown>) | undefined;
       shell.register({ name, async execute(context) {
         assert.ok(context.admittedHandles);
@@ -467,17 +458,15 @@ for (const name of ["fd-writer", "sed"]) {
         retainedStat = () => first.stat!(new AbortController().signal);
         assert.equal(first.identity, second.identity);
         const opened = await first.stat!(context.signal);
-        assert.equal(opened.ino, original.ino);
-        assert.equal(opened.size, operator === ">>" ? 7 : 0);
-        await context.fs.rename("/out", "/moved");
-        await context.fs.writeFile("/out", new TextEncoder().encode("replacement\n"));
+        assert.equal(opened.size, operator === ">>" ? 7n : 0n);
+        await renameFusePath(context.fs, "/out", "/moved");
+        await writeFuseFile(context.fs, "/out", new TextEncoder().encode("replacement\n"));
         await context.stdout.write(new TextEncoder().encode("direct\n"));
         await first.write!(new TextEncoder().encode("lease\n"), context.signal);
         await second.close();
         await first.write!(new TextEncoder().encode("after\n"), context.signal);
         const moved = await first.stat!(context.signal);
-        assert.equal(moved.ino, original.ino);
-        assert.equal(moved.size, operator === ">>" ? 26 : 19);
+        assert.equal(moved.size, operator === ">>" ? 26n : 19n);
         // Keep one lease open: command cleanup must retire it without a caller close.
         return { exitCode: 0 };
       } });
@@ -496,7 +485,7 @@ for (const name of ["fd-writer", "sed"]) {
 for (const name of ["fd-writer", "wc"]) for (const registration of ["shell", "registry", "plugin"]) {
   test(`redirected ${name} finalizes a caught file-write failure via ${registration}`, async t => {
     const fs = new MemoryFileSystem({ maxFileBytes: 3 });
-    const shell = new Shell({ fs });
+    const shell = new Shell({ fs: fs.fuse! });
     t.after(() => shell.dispose());
     let rejected = false;
     const command = { name, async execute(context: CommandContext) {

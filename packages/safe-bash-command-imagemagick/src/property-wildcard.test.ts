@@ -15,12 +15,12 @@ for (const mode of ["buffered", "sync", "retained", "command"] as const) {
       "-set", "label", "%[not*]|%[NO?E]|%[no[t]*]|<%[zz*]>|<%[wid*]>|%[note]|%[noi*]", "/out.png"];
     if (mode === "command") {
       expect(await createMagickCommand().execute({
-        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { write: async () => {} }, stderr: { write: async () => {} }
       })).toMatchObject({ exitCode: 0 });
     } else {
-      expect(mode === "sync" ? runMagickCliSync(args, files) : await runMagickCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files))
+      expect(mode === "sync" ? runMagickCliSync(args, files) : await runMagickCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files))
         .toEqual({ exitCode: 0, stdout: "", stderr: "" });
     }
     const output = mode === "buffered" || mode === "sync" ? files.get("/out.png")! : await fs.readFile("/out.png");
@@ -28,7 +28,7 @@ for (const mode of ["buffered", "sync", "retained", "command"] as const) {
       .toBe("note=original\nnotebook=second\n|note=original\n|note=original\nnotebook=second\n|<>|<>|original|noise=literal %w\n");
     expect(await sharp(output).removeAlpha().raw().toBuffer()).toEqual(await sharp(input).removeAlpha().raw().toBuffer());
     const identify = ["identify", "-format", "%[not*]|<%[zz*]>", "/out.png"];
-    expect(await runMagickCli(identify, mode === "retained" || mode === "command" ? { filesystem: fs, cwd: "/" } : files))
+    expect(await runMagickCli(identify, mode === "retained" || mode === "command" ? { filesystem: fs.fuse!, cwd: "/" } : files))
       .toEqual({ exitCode: 0, stdout: "note=original\nnotebook=second\n|<>", stderr: "" });
   });
 }

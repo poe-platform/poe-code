@@ -1,4 +1,5 @@
-import { readBytes, type ByteSource, type FileStat } from '@poe-code/safe-fs/core';
+import type { FuseStat } from '@poe-code/safe-fs/contracts';
+import { readBytes, type ByteSource } from '@poe-code/safe-fs/core';
 import { decodeFrames, encodeFrame } from './binary.js';
 import type { Outcome } from './wire.generated.js';
 import type { ExactFileSeekHandle } from '@poe-code/safe-fs/contracts/object';
@@ -13,7 +14,7 @@ export interface ProcessContext {
     subscribe(accept: (event: { readonly name: string; readonly number: number; readonly target: 'process-group'; readonly sequence: bigint }) => Promise<{ readonly sequence: bigint }>): () => void | Promise<void>;
   } | undefined;
   stdin: ByteSource;
-  stdinInput?: { readonly stat?:FileStat; readonly position: number; read(maxBytes: number, signal: AbortSignal): Promise<IteratorResult<Uint8Array>>; seek?(position: number, signal: AbortSignal): Promise<void> };
+  stdinInput?: { readonly stat?:FuseStat; readonly position: number; read(maxBytes: number, signal: AbortSignal): Promise<IteratorResult<Uint8Array>>; seek?(position: number, signal: AbortSignal): Promise<void> };
   stdout: Sink; stderr: Sink; signal: AbortSignal;
   registerCleanup?(cleanup: () => Promise<void>): void;
   admittedHandles?: {
@@ -25,7 +26,7 @@ export interface ProcessContext {
       write?(bytes:Uint8Array,signal:AbortSignal):Promise<number>;
       seek?(position:number,signal:AbortSignal):Promise<void>;
       readonly exact?: ExactFileSeekHandle;
-      stat?(signal:AbortSignal):Promise<FileStat>;
+      stat?(signal:AbortSignal):Promise<FuseStat>;
       close():Promise<void>;
     }>;
   } | undefined;

@@ -9,7 +9,7 @@ export const binary = Uint8Array.from({ length: 2051 }, (_, index) => index % 25
 export async function fixture(options: Omit<ArchiveCommandsOptions, "replace"> = {}, fs: FileSystem = createMemoryFileSystem()) {
   await fs.mkdir("/work", { recursive: true });
   await fs.mkdir("/out", { recursive: true });
-  const shell = new Shell({ fs, cwd: "/work", limits: { maxOutputBytes: 16 * 1024 * 1024, pipeHighWaterMark: 1024 } }).use(agentCommands({ archive: options }));
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work", limits: { maxOutputBytes: 16 * 1024 * 1024, pipeHighWaterMark: 1024 } }).use(agentCommands({ archive: options }));
   return { fs, shell };
 }
 

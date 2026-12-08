@@ -6,7 +6,7 @@ Run `factor` against your Safe Bash virtual filesystem, with streaming I/O and c
 import { Shell, createMemoryFileSystem } from "@poe-platform/safe-bash";
 import { factorCommands } from "@poe-platform/safe-bash/commands/factor";
 
-const shell = new Shell({ fs: createMemoryFileSystem() });
+const shell = new Shell({ fs: createMemoryFileSystem().fuse! });
 shell.use(factorCommands());
 const result = await shell.exec("factor --help");
 ```

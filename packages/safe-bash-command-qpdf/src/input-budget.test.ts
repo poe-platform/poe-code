@@ -22,7 +22,7 @@ for (const entry of [
     const args = createCommandArguments(entry.args);
     const command = entry.create({ limits: { maxInputBytes: input.byteLength } });
     const result = await command.execute({
-      command: command.name, args: args.args, argumentValues: args, cwd: "/", env: {}, fs,
+      command: command.name, args: args.args, argumentValues: args, cwd: "/", env: {}, fs: fs.fuse!,
       stdin: (async function* () { if (entry.stdin) yield input; })(), signal: new AbortController().signal,
       stdout: { write: async () => {} }, stderr: { write: async () => {} },
     });

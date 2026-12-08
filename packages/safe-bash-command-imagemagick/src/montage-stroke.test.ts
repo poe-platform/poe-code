@@ -15,7 +15,7 @@ for (const mode of ["buffered", "retained", "sync", "magick", "montage"] as cons
       const stdout: Uint8Array[] = [];
       let stderr = "";
       const result = await command.execute({
-        command: command.name, args: argumentValues.args, argumentValues, fs, cwd: "/", env: {},
+        command: command.name, args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write(chunk) { stdout.push(chunk); } },
         stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }
@@ -25,7 +25,7 @@ for (const mode of ["buffered", "retained", "sync", "magick", "montage"] as cons
     }
     const files = new Map<string, Uint8Array>();
     const result = mode === "sync" ? runMontageCliSync(args, files)
-      : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+      : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
     expect(result).toMatchObject({ exitCode: 0, stderr: "" });
     return decodeImage(result.stdoutBytes!);
   };

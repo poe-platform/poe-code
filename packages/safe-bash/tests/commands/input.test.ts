@@ -12,7 +12,7 @@ for (const command of ["cat /big", "head /big", "tail /big", "grep x /big", "sor
     const fs = new MemoryFileSystem();
     await fs.writeFile("/big", new TextEncoder().encode("x".repeat(1024)));
     await fs.writeFile("/other", new TextEncoder().encode("x".repeat(1024)));
-    const shell = new Shell({ fs, limits: { maxInputBytes: 32 } }).use(standardCommands());
+    const shell = new Shell({ fs: fs.fuse!, limits: { maxInputBytes: 32 } }).use(standardCommands());
     try { await assert.rejects(shell.exec(command), error => error instanceof ShellLimitError && error.limit === "maxInputBytes"); }
     finally { await shell.dispose(); }
   });
@@ -22,7 +22,7 @@ test("cp counts successive retained reads and accepts the exact byte limit", asy
   const fs = new MemoryFileSystem();
   const bytes = new Uint8Array(65_537).fill(120);
   await fs.writeFile("/big", bytes);
-  const shell = new Shell({ fs, limits: { maxInputBytes: bytes.length } }).use(standardCommands());
+  const shell = new Shell({ fs: fs.fuse!, limits: { maxInputBytes: bytes.length } }).use(standardCommands());
   try {
     assert.equal((await shell.exec("cp /big /exact")).exitCode, 0);
     assert.deepEqual(await fs.readFile("/exact"), bytes);
@@ -47,7 +47,7 @@ for (const boxed of [false, true]) {
         "/scratch": new MemoryFileSystem(),
       } });
       assert.equal(fs.capabilities.streamingRead, undefined);
-      const shell = new Shell({ fs }).use(standardCommands());
+      const shell = new Shell({ fs: fs.fuse! }).use(standardCommands());
       try {
         for (const [script, expected] of [
           ["cat /data/note", "buffered\n"],
@@ -97,7 +97,7 @@ test("mounted redirected fallback forwards input limits and rejects dishonest bu
     return new Uint8Array(9);
   });
   const fs = createMountFileSystem({ root: new MemoryFileSystem(), mounts: { "/data": backend } });
-  const shell = new Shell({ fs, limits: { maxInputBytes: 8, maxOutputBytes: 1000 } }).use(standardCommands());
+  const shell = new Shell({ fs: fs.fuse!, limits: { maxInputBytes: 8, maxOutputBytes: 1000 } }).use(standardCommands());
   try {
     const result = await shell.exec("cat < /data/note");
     assert.equal(result.exitCode, 1);
@@ -267,7 +267,7 @@ for (const streaming of [false, true]) {
       Object.defineProperty(fs, "capabilities", { value: { ...fs.capabilities, open: false } });
       if (!streaming) Object.defineProperty(fs, "readStream", { value: undefined });
       await fs.writeFile("/large", new Uint8Array(size));
-      const shell = new Shell({ fs, limits: { maxInputBytes: 65_537, maxOutputBytes: 65_536 } }).use(standardCommands());
+      const shell = new Shell({ fs: fs.fuse!, limits: { maxInputBytes: 65_537, maxOutputBytes: 65_536 } }).use(standardCommands());
       try {
         const result = await shell.exec("wc -c < /large");
         if (size === 65_537) {
@@ -303,7 +303,7 @@ for (const streaming of [false, true]) {
         return new Uint8Array([1]);
       };
     }
-    const shell = new Shell({ fs, limits: { maxInputBytes: 100 } }).use(standardCommands());
+    const shell = new Shell({ fs: fs.fuse!, limits: { maxInputBytes: 100 } }).use(standardCommands());
     try {
       await assert.rejects(shell.exec("wc -c < /input", { signal: controller.signal }), error => error === reason);
       if (streaming) assert.equal(closed, true);
@@ -326,7 +326,7 @@ test("redirected input rejects oversized adapter results and counts stream chunk
       Object.defineProperty(fs, "readStream", { value: undefined });
       fs.readFile = async () => new Uint8Array(6);
     }
-    const shell = new Shell({ fs, limits: { maxInputBytes: 5 } }).use(standardCommands());
+    const shell = new Shell({ fs: fs.fuse!, limits: { maxInputBytes: 5 } }).use(standardCommands());
     try {
       const result = await shell.exec("wc -c < /input");
       assert.notEqual(result.exitCode, 0);
@@ -394,7 +394,7 @@ test("Shell cat reads required-method-only catalog and persisted-memory mounts",
   assert.equal(inputs.readStream, undefined);
   assert.equal(memory.readStream, undefined);
   assert.equal(fs.capabilities.streamingRead, undefined);
-  const shell = new Shell({ fs }).use(standardCommands());
+  const shell = new Shell({ fs: fs.fuse! }).use(standardCommands());
   try {
     const result = await shell.exec("cat /inputs/note; printf 'persisted\\n' > /memory/note; cat /memory/note");
     assert.equal(result.exitCode, 0, result.stderr);
@@ -437,7 +437,7 @@ test("a mixed mount preserves genuine streaming and closes on early consumption"
     root: new MemoryFileSystem(),
     mounts: { "/stream": { ...backend, capabilities: { retainedRead: true, streamingRead: true } }, "/buffer": await retainedBackend() },
   });
-  const shell = new Shell({ fs }).use(standardCommands());
+  const shell = new Shell({ fs: fs.fuse! }).use(standardCommands());
   try {
     const result = await shell.exec("head -c 1 /stream/note");
     assert.equal(result.stdout, "A");
@@ -461,7 +461,7 @@ for (const partial of [false, true]) {
       const fs = createMountFileSystem({ root: new MemoryFileSystem(), mounts: {
         "/data": { ...backend, capabilities: { retainedRead: true, streamingRead: true } },
       } });
-      const shell = new Shell({ fs }).use(standardCommands());
+      const shell = new Shell({ fs: fs.fuse! }).use(standardCommands());
       try {
         const result = await shell.exec("cat /data/note");
         const fallback = code === "ENOTSUP" && !partial;
@@ -548,7 +548,7 @@ test("Shell output limits still apply to buffered mounted input", async (suite) 
   const backend = await retainedBackend();
   const read = suite.mock.method(backend, "openReadFile");
   const fs = createMountFileSystem({ root: new MemoryFileSystem(), mounts: { "/data": backend } });
-  const shell = new Shell({ fs, limits: { maxOutputBytes: 3 } }).use(standardCommands());
+  const shell = new Shell({ fs: fs.fuse!, limits: { maxOutputBytes: 3 } }).use(standardCommands());
   try {
     await assert.rejects(shell.exec("cat /data/note"), ShellLimitError);
     assert.equal(read.mock.callCount(), 1);

@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -54,19 +55,15 @@ for (const [filter, expected] of [
   for (const graph of [false, true]) it(`${filter} (${graph ? "graph" : "simple"}) preserves the framestep timeline`, async () => {
     const volume = Volume.fromJSON({ "/in.y4m": input, "/out.raw": "KEEP" });
     const errors: Uint8Array[] = [];
-    const result = await createFfmpegCommand().execute({
+    const result = await executeWithVolume(createFfmpegCommand(), {
       args: ["-v", "error", "-y", "-i", "/in.y4m",
         ...(graph ? ["-filter_complex", `[0:v]${filter}[o]`, "-map", "[o]"] : ["-vf", filter]),
         "-fps_mode", "passthrough", "-pix_fmt", "yuv444p", "-f", "rawvideo", "/out.raw"],
       cwd: "/", env: {}, signal: new AbortController().signal,
-      fs: {
-        async readFile(path: string) { return volume.readFileSync(path); },
-        async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-        async stat(path: string) { return volume.statSync(path); }
-      },
+
       stdin: (async function* () {})(), stdout: { async write() {} },
       stderr: { async write(bytes: Uint8Array) { errors.push(bytes); } }
-    } as never);
+    } as never, volume);
     const stderr = Buffer.concat(errors).toString();
     assert.deepEqual(volume.readFileSync("/in.y4m"), input);
     if (expected === null) {
@@ -87,21 +84,17 @@ it("runtime disable preserves all raw frames and their original timestamps", asy
   const volume = Volume.fromJSON({ "/in.raw": input });
   const stdout: Uint8Array[] = [];
   const stderr: Uint8Array[] = [];
-  const result = await createFfmpegCommand().execute({
+  const result = await executeWithVolume(createFfmpegCommand(), {
     args: ["-hide_banner", "-loglevel", "info", "-f", "rawvideo", "-pix_fmt", "gray",
       "-s", "2x2", "-r", "6", "-i", "/in.raw", "-vf",
       "sendcmd='0.166 framestep enable 0',framestep=2,showinfo",
       "-fps_mode", "passthrough", "-pix_fmt", "gray", "-f", "rawvideo", "pipe:1"],
     cwd: "/", env: {}, signal: new AbortController().signal,
-    fs: {
-      async readFile(path: string) { return volume.readFileSync(path); },
-      async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-      async stat(path: string) { return volume.statSync(path); }
-    },
+
     stdin: (async function* () {})(),
     stdout: { async write(bytes: Uint8Array) { stdout.push(bytes); } },
     stderr: { async write(bytes: Uint8Array) { stderr.push(bytes); } }
-  } as never);
+  } as never, volume);
   const diagnostics = Buffer.concat(stderr).toString();
   assert.equal(result.exitCode, 0, diagnostics);
   assert.deepEqual(Buffer.concat(stdout), input);

@@ -1,4 +1,5 @@
-import { FsError, type FileSystem } from "@poe-code/safe-fs/contracts";
+import {readFuseDirectory} from "@poe-code/safe-fs/runtime-core";
+import { FsError, type FuseFileSystem } from "@poe-code/safe-fs/contracts";
 import { resolvePath } from "safe-bash-contracts/path";
 import { drainCooperativeSteps } from "safe-bash-contracts/yield";
 
@@ -91,13 +92,13 @@ export function* mogrifyTargets(target: string, paths: Iterable<string>): Genera
     }) : [target];
 }
 
-export async function mogrifyFileTargets(target: string, filesystem: FileSystem, cwd: string, signal: AbortSignal): Promise<string[]> {
+export async function mogrifyFileTargets(target: string, filesystem: FuseFileSystem, cwd: string, signal: AbortSignal): Promise<string[]> {
     const slash = target.lastIndexOf("/");
     const directory = target.slice(0, slash + 1), pattern = target.slice(slash + 1);
     if (!["*", "?", "[", "{"].some(token => pattern.includes(token))) return [target];
     try {
-        const entries = await filesystem.readdir(resolvePath(cwd, directory || "."), { signal });
-        return await drainCooperativeSteps(mogrifyTargets(target, entries.filter(entry => entry.type !== "directory").map(entry => directory + entry.name)), signal);
+        const entries = await readFuseDirectory(filesystem, resolvePath(cwd, directory || "."), { signal });
+        return await drainCooperativeSteps(mogrifyTargets(target, entries.filter(entry => entry.type !== "directory").map(entry => directory + new TextDecoder("utf-8",{fatal:true,ignoreBOM:true}).decode(entry.name))), signal);
     } catch (error) {
         signal.throwIfAborted();
         if (error instanceof FsError && ["ENOENT", "ENOTDIR", "EACCES", "EPERM"].includes(error.code)) return [target];

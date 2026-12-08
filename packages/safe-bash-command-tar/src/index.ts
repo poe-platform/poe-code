@@ -1,19 +1,17 @@
-import { compareIdentity } from "@poe-code/safe-fs/contracts";
+import { writeFileOutput } from "safe-bash-contracts/filesystem-output";
+import { resolveFuseParent, scopeFuseFileSystem } from "@poe-code/safe-fs/runtime-core";
 import { withArchiveInputByteBudget } from "safe-bash-io-engine/commands/archive/internal";
 
-import { transformBytes } from "@poe-code/compression";
 import { createArchive,manifest } from "./create.js";
-import { extractionInput,readArchive } from "./extract.js";
-import { applyPax,parseHeader,parsePax,type ReadEntry } from "./format.js";
-import { quoteName } from "./listing.js";
+import { readArchive } from "./extract.js";
 import { compareArchive,mutateArchive } from "./modes.js";
 import { parseOptions } from "./options.js";
 import { autodetected,compressed,recorded } from "./stream.js";
-import { readBytes,writeBytes,type ByteSource,type CommandContext,type CommandDefinition,type VirtualShellPlugin } from "safe-bash-contracts";
+import { readBytes,writeBytes,type ByteSource,type CommandDefinition,type VirtualShellPlugin } from "safe-bash-contracts";
 import { publicDiagnosticMessage } from "safe-bash-contracts/diagnostics";
 import { escapeText } from "safe-bash-contracts/escaping";
 import { encodeBytes } from "safe-bash-io-engine/byte-encoding";
-import { Budget,bounded,display,fail,invocationLimits,maybeStat,operation,publish,settings,vfsPath,type ArchiveCommandsOptions } from "safe-bash-io-engine/commands/archive/internal";
+import { Budget,bounded,display,fail,invocationLimits,fileSource,settings,vfsPath,type ArchiveCommandsOptions } from "safe-bash-io-engine/commands/archive/internal";
 import { builtInDirectContextExecutors } from "safe-bash-io-engine/internal";
 
 export { DEFAULT_ARCHIVE_LIMITS } from "safe-bash-io-engine/commands/archive/internal";
@@ -21,12 +19,15 @@ export type { ArchiveCommandsOptions,ArchiveLimits,ArchiveCommandsOptions as Tar
 
 export function createTarCommand(options: ArchiveCommandsOptions = {}): CommandDefinition {
   const configured = settings(options);
-  const def: CommandDefinition = { name: "tar", description: "Stream USTAR/PAX archives through the virtual filesystem", execute: withArchiveInputByteBudget(async (original) => {
+  const def: CommandDefinition = { name: "tar", description: "Stream USTAR/PAX archives through the virtual filesystem", execute: async (original) => {
     const limits = invocationLimits(configured, original);
     original.signal.throwIfAborted();
     const controller = new AbortController();
     const signal = AbortSignal.any([original.signal, controller.signal]);
-    const context: CommandContext = { ...original, signal };
+    const fs = scopeFuseFileSystem(original.fs, () => {}, signal);
+    const cleanup = () => { controller.abort(new Error("tar command finished")); return fs.destroy(); };
+    original.registerCleanup?.(cleanup);
+    try { return await withArchiveInputByteBudget(async context => {
     try {
       const parsed = await parseOptions(context, limits);
       if (parsed === "help") {
@@ -44,11 +45,19 @@ export function createTarCommand(options: ArchiveCommandsOptions = {}): CommandD
         let source: ByteSource = bounded(recorded(createArchive(context, prepared.entries, parsed, budget), parsed, budget), limits.maxArchiveBytes, signal, limits.chunkSize);
         if (parsed.compression) source = compressed(source, false, signal, limits, parsed.compression, parsed.compressionLevel);
         if (prepared.output) {
-          const existing = await maybeStat(context, prepared.output);
-          if (existing && existing.type !== "file") fail("output archive changed to a non-file");
-          if (existing && (!prepared.outputStat || compareIdentity(existing, prepared.outputStat) !== "same")) fail("output archive backing entry changed during preparation");
-          if (existing) await operation(context, () => context.fs.rm(prepared.output!, { signal }));
-          await publish(context, prepared.output, source);
+          if (!fs.publish) fail("filesystem does not support atomic archive publication");
+          if (prepared.outputStat && !prepared.outputStat.attr.revision) fail("filesystem lacks output archive revision");
+          const parent = await resolveFuseParent(fs, prepared.output, { signal });
+          try {
+            const counted = async function* (): ByteSource {
+              for await (const bytes of source) {
+                await writeFileOutput(context, bytes, async () => {});
+                yield bytes;
+              }
+            };
+            const published = await fs.publish(parent.ino, parent.name, counted(), { signal, expected: prepared.outputStat?.attr.revision ?? null, maxBytes: limits.maxArchiveBytes, trusted: (await fs.getattr(parent.ino)).trustedMutations === true });
+            await fs.forget(published.ino, 1);
+          } finally { await parent.forget(); }
         } else {
           for await (const chunk of readBytes(source, signal)) await writeBytes(context.stdout, chunk, signal);
         }
@@ -57,19 +66,20 @@ export function createTarCommand(options: ArchiveCommandsOptions = {}): CommandD
           return { exitCode: 2 };
         }
       } else {
-        let source = bounded(parsed.archive === "-" ? context.stdin : extractionInput(context, vfsPath(context.cwd, parsed.archive), limits), limits.maxArchiveBytes, signal, limits.chunkSize);
+        let source = bounded(parsed.archive === "-" ? context.stdin : fileSource(context, vfsPath(context.cwd, parsed.archive), limits), limits.maxArchiveBytes, signal, limits.chunkSize);
         source = parsed.compression ? compressed(source, true, signal, limits, parsed.compression) : autodetected(source, signal, limits);
         await readArchive(context, source, parsed, budget);
       }
       return { exitCode: 0 };
     } catch (error) {
-      controller.abort(error);
       original.signal.throwIfAborted();
       const message = escapeText(display((publicDiagnosticMessage(error, original.onInternalError)).slice(0, 1024)), "diagnostic");
       await writeBytes(original.stderr, encodeBytes(`tar: ${message}\n`).subarray(0, limits.maxDiagnosticBytes), original.signal);
       return { exitCode: 2 };
-    } finally { controller.abort(new Error("tar command finished")); }
-  }) };
+    }
+    })({ ...original, fs, signal });
+    } finally { await cleanup(); }
+  } };
   if (options.limits === undefined && options.zipHost === undefined) builtInDirectContextExecutors.add(def.execute);
   return def;
 }
@@ -149,307 +159,6 @@ When reading, gzip, bzip2 and xz compression is detected from archive bytes.
 Examples: tar cf archive.tar file; tar tf archive.tar; tar xf archive.tar -C directory
 `;
 
-const syncTextDecoder = new TextDecoder();
-const fatalSyncTextDecoder = new TextDecoder("utf-8", { fatal: true });
-
-export function evalSyncTar(
-  stdinBytes: Uint8Array | undefined,
-  args: readonly string[],
-  readFile?: (path: string) => Uint8Array | undefined,
-  writeFile?: (path: string, bytes: Uint8Array, mode?: number) => boolean,
-  mkdir?: (path: string, mode?: number) => boolean,
-): string | undefined {
-  if (args.length === 1 && args[0] === "--help") {
-    return TAR_HELP_TEXT;
-  }
-  if (args.length === 0) return undefined;
-  let mode: "t" | "x" | undefined;
-  let toStdout = false;
-  let verbose = false;
-  let gzip = false;
-  let wildcards = false;
-  let stripComponents = 0;
-  let targetDir = "";
-  let archive = "-";
-  const excludes: string[] = [];
-  const operands: string[] = [];
-  const globToRe = (pat: string): RegExp => {
-    let re = "^";
-    for (let idx = 0; idx < pat.length; idx++) {
-      const ch = pat[idx]!;
-      if (ch === "*") re += ".*";
-      else if (ch === "?") re += ".";
-      else if (ch === "[") {
-        const close = pat.indexOf("]", idx + 1);
-        if (close > idx + 1) {
-          re += pat.slice(idx, close + 1);
-          idx = close;
-        } else re += "\\[";
-      } else re += ch.replace(/[.+^$(){}|\\]/g, "\\$&");
-    }
-    return new RegExp(re + "$", "u");
-  };
-  let i = 0;
-  let bundledHandled = false;
-  while (i < args.length) {
-    const a = args[i]!;
-    if (i === 0 && !a.startsWith("-") && a.length > 0) {
-      bundledHandled = true;
-      for (let c = 0; c < a.length; c++) {
-        const ch = a[c]!;
-        if (ch === "t") { if (mode) return undefined; mode = "t"; }
-        else if (ch === "x") { if (mode) return undefined; mode = "x"; }
-        else if (ch === "O") toStdout = true;
-        else if (ch === "v") verbose = true;
-        else if (ch === "z") gzip = true;
-        else if (ch === "C") {
-          const next = args[++i];
-          if (!next) return undefined;
-          targetDir = next;
-        } else if (ch === "f") {
-          const next = args[++i];
-          if (!next) return undefined;
-          archive = next;
-        } else return undefined;
-      }
-      i++;
-      continue;
-    }
-    if (a === "--") {
-      operands.push(...args.slice(i + 1));
-      break;
-    }
-    if (a === "--list") { if (mode) return undefined; mode = "t"; i++; continue; }
-    if (a === "--extract" || a === "--get") { if (mode) return undefined; mode = "x"; i++; continue; }
-    if (a === "--to-stdout") { toStdout = true; i++; continue; }
-    if (a === "--verbose") { verbose = true; i++; continue; }
-    if (a === "--directory" || a.startsWith("--directory=")) {
-      const d = a === "--directory" ? args[++i] : a.slice(12);
-      if (!d) return undefined;
-      targetDir = d;
-      i++;
-      continue;
-    }
-    if (a === "--gzip" || a === "--gunzip") { gzip = true; i++; continue; }
-    if (a === "--wildcards") { wildcards = true; i++; continue; }
-    if (a === "--exclude" || a.startsWith("--exclude=")) {
-      const ex = a === "--exclude" ? args[++i] : a.slice(10);
-      if (!ex) return undefined;
-      excludes.push(ex);
-      i++;
-      continue;
-    }
-    if (a === "--strip-components" || a.startsWith("--strip-components=") || a.startsWith("--strip=")) {
-      const raw = a === "--strip-components" ? args[++i] : a.slice(a.indexOf("=") + 1);
-      const v = Number(raw);
-      if (!raw || !Number.isSafeInteger(v) || v < 0) return undefined;
-      stripComponents = v;
-      i++;
-      continue;
-    }
-    if (a.startsWith("--file=")) { archive = a.slice(7); i++; continue; }
-    if (a.startsWith("-") && a !== "-") {
-      if (a.startsWith("--")) return undefined;
-      for (let c = 1; c < a.length; c++) {
-        const ch = a[c]!;
-        if (ch === "t") { if (mode) return undefined; mode = "t"; }
-        else if (ch === "x") { if (mode) return undefined; mode = "x"; }
-        else if (ch === "O") toStdout = true;
-        else if (ch === "v") verbose = true;
-        else if (ch === "z") gzip = true;
-        else if (ch === "C") {
-          const rest = a.slice(c + 1);
-          if (rest) { targetDir = rest; break; }
-          const next = args[++i];
-          if (!next) return undefined;
-          targetDir = next;
-          break;
-        } else if (ch === "f") {
-          const rest = a.slice(c + 1);
-          if (rest) { archive = rest; break; }
-          const next = args[++i];
-          if (!next) return undefined;
-          archive = next;
-          break;
-        } else return undefined;
-      }
-      i++;
-      continue;
-    }
-    operands.push(a);
-    i++;
-  }
-  void bundledHandled;
-  if (!mode) return undefined;
-  if (targetDir && targetDir.split("/").includes("..")) return undefined;
-  if (mode === "t" && verbose) return undefined;
-  if (mode === "x" && !toStdout && (!writeFile || !mkdir)) return undefined;
-
-  let raw: Uint8Array | undefined;
-  if (archive === "-") {
-    raw = stdinBytes;
-  } else {
-    if (!readFile) return undefined;
-    raw = readFile(archive);
-  }
-  if (!raw || raw.byteLength === 0) return undefined;
-
-  try {
-    let tarBytes = raw;
-    const isGzipMagic = raw.byteLength >= 2 && raw[0] === 0x1f && raw[1] === 0x8b;
-    if (gzip || isGzipMagic) {
-      tarBytes = transformBytes(raw, { direction: "decode", format: "zlib-or-gzip" });
-    } else if (
-      (raw.byteLength >= 3 && raw[0] === 0x42 && raw[1] === 0x5a && raw[2] === 0x68) ||
-      (raw.byteLength >= 6 && raw[0] === 0xfd && raw[1] === 0x37 && raw[2] === 0x7a && raw[3] === 0x58 && raw[4] === 0x5a && raw[5] === 0x00)
-    ) {
-      return undefined;
-    }
-
-    const globalPax = new Map<string, string>();
-    let localPax = new Map<string, string>();
-    let longName: string | undefined;
-    let longLink: string | undefined;
-    const matchedOperands = new Set<number>();
-    const extractActions: { isDir: boolean; path: string; bytes: Uint8Array; mode: number }[] = [];
-    let out = "";
-    let offset = 0;
-    let sawZeroBlock = false;
-
-    while (offset + 512 <= tarBytes.byteLength) {
-      const headerSlice = tarBytes.subarray(offset, offset + 512);
-      offset += 512;
-      let allZero = true;
-      for (let k = 0; k < 512; k++) {
-        if (headerSlice[k] !== 0) { allZero = false; break; }
-      }
-      if (allZero) { sawZeroBlock = true; break; }
-
-      const header = parseHeader(headerSlice);
-      const tempEntry = applyPax(header, new Map(), new Map());
-      const payloadEnd = offset + tempEntry.size;
-      if (payloadEnd > tarBytes.byteLength) return undefined;
-      const payload = tarBytes.subarray(offset, payloadEnd);
-      offset += Math.ceil(tempEntry.size / 512) * 512;
-
-      if (header.type === "g") {
-        for (const [k, v] of parsePax(payload)) globalPax.set(k, v);
-        continue;
-      }
-      if (header.type === "x") {
-        localPax = parsePax(payload);
-        continue;
-      }
-      if (header.type === "L") {
-        const nul = payload.indexOf(0);
-        longName = fatalSyncTextDecoder.decode(nul === -1 ? payload : payload.subarray(0, nul));
-        continue;
-      }
-      if (header.type === "K") {
-        const nul = payload.indexOf(0);
-        longLink = fatalSyncTextDecoder.decode(nul === -1 ? payload : payload.subarray(0, nul));
-        continue;
-      }
-
-      const entry: ReadEntry = applyPax(header, globalPax, localPax, longName, longLink);
-      localPax = new Map();
-      longName = undefined;
-      longLink = undefined;
-
-      if (entry.name.startsWith("/")) return undefined;
-
-      const cleanEntry = entry.name.replace(/\/+$/u, "");
-      if (excludes.length > 0) {
-        const baseName = cleanEntry.slice(cleanEntry.lastIndexOf("/") + 1);
-        let isExcluded = false;
-        for (const ex of excludes) {
-          const exRe = globToRe(ex.replace(/\/+$/u, ""));
-          if (exRe.test(cleanEntry) || exRe.test(baseName)) { isExcluded = true; break; }
-        }
-        if (isExcluded) continue;
-      }
-
-      let selected = operands.length === 0;
-      if (!selected) {
-        for (let opIdx = 0; opIdx < operands.length; opIdx++) {
-          const cleanOp = operands[opIdx]!.replace(/\/+$/u, "");
-          if (wildcards && (cleanOp.includes("*") || cleanOp.includes("?") || cleanOp.includes("["))) {
-            const opRe = globToRe(cleanOp);
-            if (opRe.test(cleanEntry) || opRe.test(cleanEntry.slice(cleanEntry.lastIndexOf("/") + 1))) {
-              selected = true;
-              matchedOperands.add(opIdx);
-            }
-          } else if (cleanEntry === cleanOp || cleanEntry.startsWith(cleanOp + "/")) {
-            selected = true;
-            matchedOperands.add(opIdx);
-          }
-        }
-      }
-      if (!selected) continue;
-
-      let displayEntryName = entry.name;
-      if (stripComponents > 0) {
-        const hasTrailingSlash = displayEntryName.endsWith("/");
-        const segs = cleanEntry.split("/").filter(Boolean);
-        if (segs.length <= stripComponents) continue;
-        displayEntryName = segs.slice(stripComponents).join("/") + (hasTrailingSlash ? "/" : "");
-      }
-
-      if (mode === "t") {
-        out += `${quoteName(displayEntryName, "escape")}\n`;
-      } else if (mode === "x" && toStdout) {
-        if (verbose) return undefined;
-        if (entry.type === "0") {
-          if (payload.includes(0)) return undefined;
-          out += fatalSyncTextDecoder.decode(payload);
-        } else if (entry.type !== "5") {
-          return undefined;
-        }
-      } else if (mode === "x") {
-        const relClean = displayEntryName.replace(/\/+$/u, "");
-        if (!relClean || relClean.startsWith("/") || relClean.split("/").includes("..")) return undefined;
-        const destPath = targetDir ? `${targetDir.replace(/\/+$/u, "")}/${relClean}` : relClean;
-        if (entry.type === "5") {
-          extractActions.push({ isDir: true, path: destPath, bytes: new Uint8Array(0), mode: entry.mode || 0o755 });
-        } else if (entry.type === "0") {
-          extractActions.push({ isDir: false, path: destPath, bytes: payload.slice(), mode: entry.mode || 0o644 });
-        } else {
-          return undefined;
-        }
-        if (verbose) out += `${quoteName(displayEntryName, "escape")}\n`;
-      }
-    }
-
-    if (!sawZeroBlock && offset < tarBytes.byteLength) return undefined;
-    if (out.includes("\0")) return undefined;
-    if (operands.length > 0 && matchedOperands.size !== operands.length) {
-      return undefined;
-    }
-    if (mode === "x" && !toStdout) {
-      const normArchive = archive === "-" ? undefined : archive.replace(/^\.\/+/u, "").replace(/\/+$/u, "");
-      if (normArchive) {
-        if (targetDir && !mkdir!(targetDir.replace(/\/+$/u, "") || "/", -1)) return undefined;
-      for (const act of extractActions) {
-          if (act.path.replace(/^\.\/+/u, "").replace(/\/+$/u, "") === normArchive) {
-            return undefined;
-          }
-        }
-      }
-      for (const act of extractActions) {
-        if (act.isDir) {
-          if (!mkdir!(act.path, act.mode)) return undefined;
-        } else {
-          const slash = act.path.lastIndexOf("/");
-          if (slash > 0 && !mkdir!(act.path.slice(0, slash), 0o755)) return undefined;
-          if (!writeFile!(act.path, act.bytes, act.mode)) return undefined;
-        }
-      }
-    }
-    return out;
-  } catch {
-    return undefined;
-  }
-}
 export function createTarCommands(options: ArchiveCommandsOptions = {}): readonly CommandDefinition[] { return [createTarCommand(options)]; }
 export function tarCommands(options: ArchiveCommandsOptions = {}): VirtualShellPlugin {
   const commands = createTarCommands(options);
@@ -460,6 +169,3 @@ export function tarCommands(options: ArchiveCommandsOptions = {}): VirtualShellP
     for (const command of commands) host.commands.register(command, { replace: options.replace ?? false });
   } };
 }
-
-import { syncCommandEvaluators } from "safe-bash-contracts/runtime-control";
-syncCommandEvaluators.evalSyncTar = evalSyncTar;

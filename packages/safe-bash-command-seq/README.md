@@ -6,7 +6,7 @@ Run `seq` against your Safe Bash virtual filesystem, with streaming I/O and conf
 import { Shell, createMemoryFileSystem } from "@poe-platform/safe-bash";
 import { seqCommands } from "@poe-platform/safe-bash/commands/seq";
 
-const shell = new Shell({ fs: createMemoryFileSystem() });
+const shell = new Shell({ fs: createMemoryFileSystem().fuse! });
 shell.use(seqCommands());
 const result = await shell.exec("seq --help");
 ```

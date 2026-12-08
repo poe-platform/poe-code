@@ -1,85 +1,68 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { MemoryFileSystem } from '@poe-code/safe-fs/core';
+import { MemoryFileSystem, openFuseFile } from '@poe-code/safe-fs/core';
 import { readSqliteFile, writeSqliteFile } from './file-io.js';
 
 const signal = () => new AbortController().signal;
+async function fixture(){const fs=new MemoryFileSystem().fuse!;return {...await openFuseFile(fs,'/db',{flag:'wx',access:'readwrite'}),fs};}
 
 test('SQLite file I/O retries short transfers in bounded owned buffers', async () => {
-  const fs = new MemoryFileSystem();
-  const file = await fs.open('/db', { access: 'readwrite', creation: 'exclusive' });
-  const original = Uint8Array.from({ length: 40001 }, (_, index) => index % 251);
-  const source = original.slice();
+  const file=await fixture(),fs=file.fs;
+  const original = Uint8Array.from({ length: 40001 }, (_, index) => index % 251), source=original.slice();
   let maxWrite = 0, maxRead = 0;
-  const read = file.read.bind(file), write = file.write.bind(file);
-  file.write = async (bytes, offset, options) => {
-    maxWrite = Math.max(maxWrite, bytes.length);
-    const count = await write(bytes.subarray(0, 127), offset, options);
-    bytes.fill(255, 0, count);
-    return count;
-  };
-  file.read = async (bytes, offset, options) => {
-    maxRead = Math.max(maxRead, bytes.length);
-    return read(bytes.subarray(0, 113), offset, options);
-  };
+  const read=fs.read.bind(fs),write=fs.write!.bind(fs);
+  fs.write=async(ino,fh,offset,bytes,options)=>{maxWrite=Math.max(maxWrite,bytes.length);const count=await write(ino,fh,offset,bytes.subarray(0,127),options);bytes.fill(255,0,count);return count;};
+  fs.read=async(ino,fh,offset,size,options)=>{maxRead=Math.max(maxRead,size);return read(ino,fh,offset,Math.min(113,size),options);};
   try {
-    await writeSqliteFile(file, source, 17, signal());
-    assert.deepEqual(source, original, 'descriptor writes cannot mutate the native source');
+    await writeSqliteFile(file, source, 17n, signal());
+    assert.deepEqual(source, original);
     const target = new Uint8Array(original.length);
-    assert.equal(await readSqliteFile(file, target, 17, signal()), true);
-    assert.deepEqual(target, original);
-    assert.ok(maxRead <= 16384 && maxWrite <= 16384);
+    assert.equal(await readSqliteFile(file, target, 17n, signal()), true);
+    assert.deepEqual(target, original); assert.ok(maxRead <= 16384 && maxWrite <= 16384);
     const tail = new Uint8Array(10).fill(99);
-    assert.equal(await readSqliteFile(file, tail, 17 + original.length - 3, signal()), false);
+    assert.equal(await readSqliteFile(file, tail, BigInt(17 + original.length - 3), signal()), false);
     assert.deepEqual(tail, Uint8Array.from([...original.subarray(-3), ...new Uint8Array(7)]));
-  } finally { await file.close(); }
+  } finally { await file.release(); }
 });
 
 test('SQLite file I/O rejects invalid transfer results without retrying forever', async () => {
-  const fs = new MemoryFileSystem();
-  const file = await fs.open('/db', { access: 'readwrite', creation: 'exclusive' });
+  const file=await fixture();
   try {
-    for (const count of [-1, 0.5, 2, NaN]) {
-      file.read = async () => count;
-      await assert.rejects(readSqliteFile(file, new Uint8Array(1), 0, signal()), /SQLite file read/);
+    for (const value of [-1, NaN, new Uint8Array(2)]) {
+      file.fs.read = async () => value as Uint8Array;
+      await assert.rejects(readSqliteFile(file, new Uint8Array(1), 0n, signal()), /SQLite file read/);
     }
     for (const count of [-1, 0, 0.5, 2, NaN]) {
-      file.write = async () => count;
-      await assert.rejects(writeSqliteFile(file, new Uint8Array(1), 0, signal()), /SQLite file write/);
+      file.fs.write = async () => count;
+      await assert.rejects(writeSqliteFile(file, new Uint8Array(1), 0n, signal()), /SQLite file write/);
     }
-  } finally { await file.close(); }
+  } finally { await file.release(); }
 });
 
 test('SQLite file I/O honors cancellation between short transfers and retains caller ownership', async () => {
-  const fs = new MemoryFileSystem();
-  const file = await fs.open('/db', { access: 'readwrite', creation: 'exclusive' });
+  const file=await fixture();
   try {
-    const readAbort = new AbortController();
-    let reads = 0;
-    file.read = async () => { reads++; readAbort.abort(new Error('stop-read')); return 1; };
-    await assert.rejects(readSqliteFile(file, new Uint8Array(3), 0, readAbort.signal), /stop-read/);
-    assert.equal(reads, 1);
-    const writeAbort = new AbortController();
-    let writes = 0;
-    file.write = async () => { writes++; writeAbort.abort(new Error('stop-write')); return 1; };
-    await assert.rejects(writeSqliteFile(file, new Uint8Array(3), 0, writeAbort.signal), /stop-write/);
-    assert.equal(writes, 1);
-    assert.equal((await file.stat()).type, 'file', 'the transaction retains ownership of the descriptor');
-  } finally { await file.close(); }
+    const readAbort = new AbortController(); let reads = 0;
+    file.fs.read = async () => { reads++; readAbort.abort(new Error('stop-read')); return new Uint8Array(1); };
+    await assert.rejects(readSqliteFile(file, new Uint8Array(3), 0n, readAbort.signal), /stop-read/); assert.equal(reads, 1);
+    const writeAbort = new AbortController(); let writes = 0;
+    file.fs.write = async () => { writes++; writeAbort.abort(new Error('stop-write')); return 1; };
+    await assert.rejects(writeSqliteFile(file, new Uint8Array(3), 0n, writeAbort.signal), /stop-write/); assert.equal(writes, 1);
+    assert.equal((await file.fs.getattr(file.ino,file.fh)).type, 'file');
+  } finally { await file.release(); }
 });
 
-test('SQLite file I/O validates offset arithmetic before filesystem calls', async () => {
-  const fs = new MemoryFileSystem();
-  const file = await fs.open('/db', { access: 'readwrite', creation: 'exclusive' });
+test('SQLite file I/O validates signed native offset arithmetic before filesystem calls', async () => {
+  const file=await fixture();
   try {
-    file.read = async () => { throw new Error('unexpected read'); };
-    file.write = async () => { throw new Error('unexpected write'); };
-    for (const offset of [-1, 0.5, Infinity, Number.MAX_SAFE_INTEGER]) {
+    file.fs.read = async () => { throw new Error('unexpected read'); };
+    file.fs.write = async () => { throw new Error('unexpected write'); };
+    for (const offset of [-1n, 0x7fffffffffffffffn, 0.5 as unknown as bigint, Infinity as unknown as bigint]) {
       await assert.rejects(readSqliteFile(file, new Uint8Array(1), offset, signal()), RangeError);
       await assert.rejects(writeSqliteFile(file, new Uint8Array(1), offset, signal()), RangeError);
     }
-    assert.equal(await readSqliteFile(file, new Uint8Array(), 0, signal()), true);
-    await writeSqliteFile(file, new Uint8Array(), 0, signal());
-    await assert.rejects(readSqliteFile(file, new Uint8Array(), 0, AbortSignal.abort(new Error('stop-empty'))), /stop-empty/);
-  } finally { await file.close(); }
+    assert.equal(await readSqliteFile(file, new Uint8Array(), 0n, signal()), true);
+    await writeSqliteFile(file, new Uint8Array(), 0n, signal());
+    await assert.rejects(readSqliteFile(file, new Uint8Array(), 0n, AbortSignal.abort(new Error('stop-empty'))), /stop-empty/);
+  } finally { await file.release(); }
 });

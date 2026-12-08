@@ -1,3 +1,4 @@
+import { streamingFixture } from "../fixtures/streaming-filesystem.js";
 import { beforeAll, afterAll, describe, expect, it, vi } from "vitest";
 import { Volume } from "memfs";
 import { Shell, MemoryFileSystem } from "@poe-platform/safe-bash";
@@ -73,17 +74,11 @@ async function fixture(format: "docx" | "pptx", withImage = false) {
   const owner = new MemoryFileSystem();
   for (const path of volume.readdirSync("/") as string[]) await owner.writeFile(`/${path}`, new Uint8Array(volume.readFileSync(`/${path}`) as Buffer));
   const readPublished = owner.readFile.bind(owner);
-  const publications = [vi.spyOn(owner, "writeFile"), vi.spyOn(owner, "createStagedFile"), vi.spyOn(owner, "publishStagedFile"), vi.spyOn(owner, "writeFileConditional")];
-  const readFile = vi.fn(readPublished);
-  const readStream: MemoryFileSystem["readStream"] = path => ({ async *[Symbol.asyncIterator]() { yield await readFile(path); } });
-  // Keep the retained-read owner's methods intact; observe reads at the caller boundary.
-  const fs = new Proxy(owner, { get(target, key) {
-    if (key === "readFile") return readFile;
-    if (key === "readStream") return readStream;
-    const value = Reflect.get(target, key, target);
-    return typeof value === "function" ? value.bind(target) : value;
-  } });
-  const shell = new Shell({ fs }).use(format === "docx"
+  const core = owner.fuse!;
+  const publications = [vi.spyOn(core, "write"), vi.spyOn(core, "create"), vi.spyOn(core, "publish")];
+  const readFile = vi.spyOn(core, "read");
+  const fs = owner;
+  const shell = new Shell({ fs: core }).use(format === "docx"
     ? docxCommands({ engine: createDocxInspectionCommandEngine({ limits }) })
     : pptxCommands({ engine: createPptxCommandEngine({ context, maxArgumentBytes: 65536, maxOutputBytes: 32000000 }) }));
   return { shell, readFile, volume, publications, fs, readPublished, input: `/left.${format}`, right: `/right.${format}`, bad: `/bad.${format}`,
@@ -194,7 +189,7 @@ describe.each(["docx", "pptx"] as const)("%s common public adapter", format => {
         const args = [...command.split(" "), ...(format === "docx" && command.startsWith("diff") ? ["--scope", "package"] : []), "--json"].map(value => encoder.encode(value));
         const readInput = async (path: string) => { controller.abort(); return new Uint8Array(f.volume.readFileSync(path) as Buffer); };
         const result = format === "docx"
-          ? { ...await createDocxInspectionCommandEngine({ limits }).execute({ args, signal: controller.signal, cwd: "/", filesystem: { readFile: readInput, async *readStream(path) { yield await readInput(path); } }, stdin: { async *[Symbol.asyncIterator]() {} }, stdout: { async write(bytes) { stdout.push(bytes); } }, stderr: { async write() {} } }), stdout: new Uint8Array(Buffer.concat(stdout)) }
+          ? { ...await createDocxInspectionCommandEngine({ limits }).execute({ args, signal: controller.signal, cwd: "/", filesystem: streamingFixture({ readFile: readInput, async *readStream(path) { yield await readInput(path); } }), stdin: { async *[Symbol.asyncIterator]() {} }, stdout: { async write(bytes) { stdout.push(bytes); } }, stderr: { async write() {} } }), stdout: new Uint8Array(Buffer.concat(stdout)) }
           : await createPptxCommandEngine({ context, maxArgumentBytes: 65536, maxOutputBytes: 65536 }).execute({ args, signal: controller.signal, readInput });
         expect(result.exitCode).toBe(130);
         if (result.stdout.length) envelope(new TextDecoder().decode(result.stdout), command.startsWith("diff") ? "diff" : "inspect", false);

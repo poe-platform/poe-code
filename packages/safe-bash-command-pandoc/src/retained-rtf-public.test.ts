@@ -6,14 +6,14 @@ import {createLuaFilterCapability} from "./lua-filters.js";
 import type {ConversionOptions} from "./types.js";
 const encode = (value: string) => new TextEncoder().encode(value);
 async function parity(source: string, to: string, script?: string) {
-  const input = {bytes: encode(source)}, fs = new MemoryFileSystem();
+  const input = {bytes: encode(source)}, fs = new MemoryFileSystem(), nativeFs = fs.fuse!;
   const options: ConversionOptions = {from: "rtf", to, ...(script ? {filters: [{kind: "lua", path: "/filter.lua"}]} : {})};
   const filters = script ? createLuaFilterCapability({readStream: () => [encode(script)]}) : undefined;
   const expected = await convert([input], options, {...(filters ? {filters} : {})}).catch(error => error);
   const collect = vi.spyOn(ExecutionContext.prototype, "acquire").mockRejectedValue(new Error("Whole-input collector forbidden"));
   let text = "", actual: unknown;
   try {
-    const result = await convertToOutput([input], options, {...(filters ? {filters} : {}), workingFiles: {fs, directory: "/", cacheBytes: 16384},
+    const result = await convertToOutput([input], options, {...(filters ? {filters} : {}), workingFiles: {fs: nativeFs, directory: "/", cacheBytes: 16384},
       output: {async write(bytes) {text += new TextDecoder().decode(bytes);}, async close() {expect(await fs.readdir("/")).toEqual([]);}, async abort() {}}});
     actual = {text, diagnostics: result.diagnostics};
   } catch (error) {actual = error;}

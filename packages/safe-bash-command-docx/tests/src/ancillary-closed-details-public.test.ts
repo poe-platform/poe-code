@@ -40,7 +40,7 @@ it(`exact closed ancillary resource details; strict=${strict}; kind=${kind}; ope
   else if (route === "sdk-batch") data = (await api.executeDocumentBatch(input, batch, {}, context)).results[0]!.data;
   else {
     const fs = new MemoryFileSystem(); await fs.writeFile("/input", input);
-    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: context.limits }) }));
+    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: context.limits }) }));
     try {
       const result = await shell.exec((route === "cli" ? `docx ${operation.split(".").join(" ")} /input` : `docx batch /input --ops-json '${JSON.stringify(batch)}'`) + " --json");
       expect(result.exitCode, result.stdout + result.stderr).toBe(0);

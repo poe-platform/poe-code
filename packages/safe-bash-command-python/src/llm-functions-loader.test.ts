@@ -1,3 +1,4 @@
+import { readFuseDirectory } from "@poe-code/safe-fs/runtime-core";
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {MemoryFileSystem} from '@poe-code/safe-fs/core';
@@ -5,7 +6,7 @@ import {toByteSource, type CommandContext} from 'safe-bash-contracts';
 import {createPythonLlmToolLoader} from './llm-functions-loader.js';
 
 function context(): CommandContext {
-  return {command: 'llm', args: [], fs: new MemoryFileSystem(), cwd: '/', env: {}, signal: new AbortController().signal,
+  return {command: 'llm', args: [], fs: new MemoryFileSystem().fuse!, cwd: '/', env: {}, signal: new AbortController().signal,
     stdin: toByteSource(''), stdout: {async write() {}}, stderr: {async write() {}}} as CommandContext;
 }
 test('Python loader owns interpreter, retained outputs and terminal cleanup', async () => {
@@ -37,7 +38,7 @@ test('Python loader owns interpreter, retained outputs and terminal cleanup', as
   assert.equal(text, '3' + '😀'.repeat(4096));
   await result.source.dispose();
   await session.close(); await session.close();
-  assert.equal(terminated, 1); assert.deepEqual(await ctx.fs.readdir('/'), []);
+  assert.equal(terminated, 1); assert.deepEqual(await readFuseDirectory(ctx.fs,'/'), []);
 });
 
 test('Python tool sessions share the configured executor capacity', async () => {
@@ -77,7 +78,7 @@ test('host protocol failures reject pending tools and retire the interpreter', a
     await assert.rejects(async () => session.tools[0]!.implementation!({}, {fs: ctx.fs, cwd: '/', signal: ctx.signal, maxBytes: 2}), (error: unknown) => error === failure);
     assert.ok(failure instanceof RangeError);
   } finally {clearTimeout(timeout); await session.close();}
-  assert.deepEqual(await ctx.fs.readdir('/'), []);
+  assert.deepEqual(await readFuseDirectory(ctx.fs,'/'), []);
 });
 
 test('registered invocation cleanup retires borrowed attachment storage', async () => {
@@ -105,7 +106,7 @@ test('registered invocation cleanup retires borrowed attachment storage', async 
     assert.equal(result.attachments![1]!.url, 'https://example.com/file');
     assert.ok(cleanup);
     await cleanup();
-    assert.deepEqual(await ctx.fs.readdir('/'), []);
+    assert.deepEqual(await readFuseDirectory(ctx.fs,'/'), []);
   } finally {await session.close();}
 });
 
@@ -134,7 +135,7 @@ test('Python registry sessions expose plugin metadata and prepare toolboxes thro
     const result = await session.tools[0]!.implementation!({value: 2}, callContext);
     await result.source!.dispose();
   } finally {await session.close();}
-  assert.deepEqual(await ctx.fs.readdir('/'), []);
+  assert.deepEqual(await readFuseDirectory(ctx.fs,'/'), []);
 });
 
 test('reported initialization failure lets the interpreter return before retirement', async () => {
@@ -209,7 +210,7 @@ for (const exitCode of [0,7]) test(`explicit tool initialization exit ${exitCode
   }})});
   const ctx=context();
   await assert.rejects(load({context:ctx,definitions:['raise SystemExit(7)'],maxInputBytes:4096,maxOutputBytes:4096}),error=>error instanceof LlmPluginExit&&error.exitCode===exitCode);
-  assert.equal(retired,1);assert.deepEqual(await ctx.fs.readdir('/'),[]);
+  assert.equal(retired,1);assert.deepEqual(await readFuseDirectory(ctx.fs,'/'),[]);
 });
 
 for(const args of [['tools','--functions','raise SystemExit(7)'],['plugins'],['--functions','raise SystemExit(7)','question']])for(const exitCode of [0,7])test(`tool initialization exit ${exitCode} survives CLI ${args[0]}`,async()=>{
@@ -221,7 +222,7 @@ for(const args of [['tools','--functions','raise SystemExit(7)'],['plugins'],['-
   const command=createLlmCommand({loadTools,defaultModel:'fixture',providers:[{name:'fixture',models:[{id:'fixture'}],complete(){throw new Error('exit called model');}}]});
   const ctx=context();
   const result=await command.execute({...ctx,args,stdout:{async write(bytes){stdout+=new TextDecoder().decode(bytes);}},stderr:{async write(bytes){stderr+=new TextDecoder().decode(bytes);}}});
-  assert.equal(result.exitCode,exitCode);assert.equal(stdout,'');assert.equal(stderr,'');assert.equal(retired,1);assert.deepEqual(await ctx.fs.readdir('/'),[]);
+  assert.equal(result.exitCode,exitCode);assert.equal(stdout,'');assert.equal(stderr,'');assert.equal(retired,1);assert.deepEqual(await readFuseDirectory(ctx.fs,'/'),[]);
 });
 
 for(const prepare of [false,true])for(const asynchronous of [false,true])for(const exitCode of [0,7])test(`tool ${prepare?'preparation':'execution'} exit ${exitCode} stops ${asynchronous?'async':'sync'} CLI chain`,async()=>{
@@ -239,7 +240,7 @@ for(const prepare of [false,true])for(const asynchronous of [false,true])for(con
   const command=createLlmCommand({loadTools,defaultModel:'fixture',providers:[{name:'fixture',models:[{id:'fixture',asyncModel:{},capabilities:['messages','tools']}],async *complete(){requests++;assert.equal(requests,1);yield '';return {toolCalls:[{name:'halt',arguments:{}}]};}}]});
   const ctx=context();
   const result=await command.execute({...ctx,args:[...(asynchronous?['--async']:[]),'--functions','def halt(): pass','question'],stdout:{async write(bytes){stdout+=new TextDecoder().decode(bytes);}},stderr:{async write(bytes){stderr+=new TextDecoder().decode(bytes);}}});
-  assert.equal(result.exitCode,exitCode);assert.equal(stdout,'');assert.equal(stderr,'');assert.equal(retired,1);assert.equal(requests,1);assert.deepEqual(await ctx.fs.readdir('/'),[]);
+  assert.equal(result.exitCode,exitCode);assert.equal(stdout,'');assert.equal(stderr,'');assert.equal(retired,1);assert.equal(requests,1);assert.deepEqual(await readFuseDirectory(ctx.fs,'/'),[]);
 });
 
 test('explicit tool exit releases the pending host queue read before runtime retirement',async()=>{

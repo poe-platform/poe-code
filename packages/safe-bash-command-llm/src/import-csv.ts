@@ -1,5 +1,6 @@
+import { type FuseFileSystem } from "@poe-code/safe-fs/runtime-core";
 import { textChunkEnd } from "./python-unicode.js";
-import {FsError,type FileSystem} from 'safe-bash-contracts';
+import {FsError} from 'safe-bash-contracts';
 import {CsvBudget,CsvParser} from 'safe-bash-csv-engine';
 import {createPrivateSqliteStorage,withPrivateSqliteSession,withSqliteStatement} from 'safe-bash-sqlite-engine/storage';
 import {createLlmSpool} from './retained-spool.js';
@@ -10,7 +11,7 @@ import {sniffEmbeddingInput} from './import-csv-sniff.js';
 /** Header order and field ranges live in caller-backed SQLite. Payloads never
  * enter SQLite scalar bindings or accumulate in complete JavaScript rows. */
 export async function withCsvEmbeddingEntries<T>(options:{
- readonly fs:FileSystem;readonly directory:string;readonly signal:AbortSignal;
+ readonly fs:FuseFileSystem;readonly directory:string;readonly signal:AbortSignal;
  readonly maxFileBytes:number;readonly maxOpenFiles:number;
  readonly tabs?:boolean;readonly autoDetect?:boolean;readonly prefix?:string;readonly prepend?:string;
 },input:AsyncIterable<Uint8Array>,operation:(entries:AsyncIterable<LlmCollectionBatchEntry>)=>Promise<T>):Promise<T>{

@@ -6,7 +6,7 @@ Run `xan` against your Safe Bash virtual filesystem, with streaming I/O and conf
 import { Shell, createMemoryFileSystem } from "@poe-platform/safe-bash";
 import { xanCommands } from "@poe-platform/safe-bash/commands/xan";
 
-const shell = new Shell({ fs: createMemoryFileSystem() });
+const shell = new Shell({ fs: createMemoryFileSystem().fuse! });
 shell.use(xanCommands());
 const result = await shell.exec("xan --help");
 ```

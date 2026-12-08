@@ -1,17 +1,29 @@
+import type { FuseFileSystem } from "@poe-code/safe-fs";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { type ByteSource } from "safe-bash-contracts";
 import { MemoryFileSystem } from "@poe-code/safe-fs/core";
 import { run } from "./test-helpers.js";
 
-function programFile(source: ByteSource, signal?: AbortSignal): MemoryFileSystem {
-  const fs = new MemoryFileSystem();
-  fs.readStream = (path, options) => {
-    assert.equal(path, "/filter.jq");
-    if (signal) assert.equal(options?.signal, signal);
-    return source;
+async function programFile(source: ByteSource, signal?: AbortSignal): Promise<FuseFileSystem> {
+  const backing = new MemoryFileSystem();
+  await backing.writeFile("/filter.jq", new Uint8Array());
+  const fs = backing.fuse!;
+  const iterator = source[Symbol.asyncIterator]();
+  return { ...fs,
+    async read(_ino, _fh, _offset, _size, options) {
+      if (signal) assert.equal(options?.signal, signal);
+      for (;;) {
+        const next = await iterator.next();
+        if (next.done) return new Uint8Array();
+        if (next.value.length) return next.value;
+        options?.signal?.throwIfAborted();
+      }
+    },
+    async release(ino, fh) {
+      try { await iterator.return?.(); } finally { await fs.release(ino, fh); }
+    },
   };
-  return fs;
 }
 
 for (const kind of ["Buffer", "Uint8Array"] as const) {
@@ -32,7 +44,7 @@ for (const kind of ["Buffer", "Uint8Array"] as const) {
         }
       } finally { backing.fill(0x78); closed = true; }
     })();
-    const result = await run(["-nr", "-f", "/filter.jq"], "", {}, { fs: programFile(source) });
+    const result = await run(["-nr", "-f", "/filter.jq"], "", {}, { fs: await programFile(source) });
     assert.equal(closed, true);
     assert.equal(offset, program.length);
     assert.equal(result.exitCode, 0, result.stderr);
@@ -46,7 +58,7 @@ for (const kind of ["Buffer", "Uint8Array"] as const) {
       try { yield backing.subarray(2, 4); }
       finally { backing.fill(0x30); closed = true; }
     })();
-    const result = await run(["-nc", "-f", "/filter.jq"], "", {}, { fs: programFile(source) });
+    const result = await run(["-nc", "-f", "/filter.jq"], "", {}, { fs: await programFile(source) });
     assert.equal(closed, true);
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(result.stdout, "42\n");
@@ -57,7 +69,7 @@ test("jq -f leaves stable offset Buffer input and sentinels unchanged", async ()
   const backing = Buffer.from("prefix. + 2suffix");
   const expected = Buffer.from(backing);
   const source = (async function* (): ByteSource { yield backing.subarray(6, 11); })();
-  const result = await run(["-c", "-f", "/filter.jq"], "3", {}, { fs: programFile(source) });
+  const result = await run(["-c", "-f", "/filter.jq"], "3", {}, { fs: await programFile(source) });
   assert.equal(result.exitCode, 0, result.stderr);
   assert.equal(result.stdout, "5\n");
   assert.deepEqual(backing, expected);
@@ -68,7 +80,7 @@ test("jq -f rejects original invalid UTF-8 even when finalizer replaces it with 
   const source = (async function* (): ByteSource {
     try { yield backing; } finally { backing.set(Buffer.from('"x"')); }
   })();
-  const result = await run(["-nc", "-f", "/filter.jq"], "", {}, { fs: programFile(source) });
+  const result = await run(["-nc", "-f", "/filter.jq"], "", {}, { fs: await programFile(source) });
   assert.equal(result.exitCode, 3);
   assert.equal(result.stdout, "");
   assert.match(result.stderr, /program file is not valid UTF-8/);
@@ -82,7 +94,7 @@ test("jq -f preserves exact source-byte limit and closes rejected input", async 
       try { yield backing.subarray(0, 2); yield backing.subarray(2); }
       finally { closed = true; }
     })();
-    const result = await run(["-nc", "-f", "/filter.jq"], "", { limits: { maxSourceBytes: maximum } }, { fs: programFile(source) });
+    const result = await run(["-nc", "-f", "/filter.jq"], "", { limits: { maxSourceBytes: maximum } }, { fs: await programFile(source) });
     assert.equal(closed, true);
     assert.equal(result.exitCode, maximum === 4 ? 0 : 5, result.stderr);
     assert.equal(result.stdout, maximum === 4 ? "42\n" : "");
@@ -93,7 +105,7 @@ test("jq -f preserves exact source-byte limit and closes rejected input", async 
 test("jq -f does not relax the independent input-byte limit", async () => {
   const source = (async function* (): ByteSource { yield Buffer.from("."); })();
   const result = await run(["-c", "-f", "/filter.jq"], JSON.stringify("x".repeat(40)),
-    { limits: { maxInputBytes: 32 } }, { fs: programFile(source) });
+    { limits: { maxInputBytes: 32 } }, { fs: await programFile(source) });
   assert.equal(result.exitCode, 5);
   assert.equal(result.stdout, "");
   assert.match(result.stderr, /maxInputBytes/);
@@ -110,7 +122,7 @@ test("jq -f forwards cancellation while closing retained source storage", async 
     finally { backing.fill(0); closed = true; }
   })();
   await assert.rejects(run(["-nc", "-f", "/filter.jq"], "", {}, {
-    fs: programFile(source, controller.signal), signal: controller.signal,
+    fs: await programFile(source, controller.signal), signal: controller.signal,
     stdout: { async write() { writes++; } }, stderr: { async write() { writes++; } },
   }), error => error === reason);
   assert.equal(closed, true);

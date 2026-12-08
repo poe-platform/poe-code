@@ -14,7 +14,7 @@ for (const middleware of [false, true]) {
       for (const [path, value] of [["helper", "cwd"], ["one/helper", "one"], ["two/helper", "two"]]) {
         await fs.writeFile(`/work/${path}`, new TextEncoder().encode(`value=${value}:$1`), { mode: 0o644 });
       }
-      const shell = new Shell({ fs }).use(standardCommands());
+      const shell = new Shell({ fs: fs.fuse! }).use(standardCommands());
       t.after(() => shell.dispose());
       if (middleware) shell.use((_context, next) => next());
       const result = await shell.exec(`
@@ -42,7 +42,7 @@ for (const middleware of [false, true]) {
     await fs.mkdir("/one");
     await fs.writeFile("/helper", new TextEncoder().encode("echo cwd"));
     await fs.writeFile("/one/helper", new TextEncoder().encode("echo path"));
-    const shell = new Shell({ fs }).use(standardCommands());
+    const shell = new Shell({ fs: fs.fuse! }).use(standardCommands());
     t.after(() => shell.dispose());
     if (middleware) shell.use((_context, next) => next());
     const initial = await shell.exec(":", { onState() {} });
@@ -81,7 +81,7 @@ for (const middleware of [false, true]) {
       const fs = new MemoryFileSystem();
       await fs.writeFile("/inner", new TextEncoder().encode(inner));
       await fs.writeFile("/outer", new TextEncoder().encode(`. /inner${innerArgs}; echo "outer=<$1>"`));
-      const shell = new Shell({ fs }).use(standardCommands());
+      const shell = new Shell({ fs: fs.fuse! }).use(standardCommands());
       t.after(() => shell.dispose());
       if (middleware) shell.use((_context, next) => next());
       const result = await shell.exec(`set -- entry; . /outer${outerArgs}; echo "caller=<$1>"`);
@@ -103,7 +103,7 @@ for (const middleware of [false, true]) {
       const fs = new MemoryFileSystem();
       await fs.writeFile("/inner", new TextEncoder().encode(inner));
       await fs.writeFile("/outer", new TextEncoder().encode(`${before}; . /inner${innerArgs}; ${after}; echo "outer=<$1>"`));
-      const shell = new Shell({ fs }).use(standardCommands());
+      const shell = new Shell({ fs: fs.fuse! }).use(standardCommands());
       t.after(() => shell.dispose());
       if (middleware) shell.use((_context, next) => next());
       const result = await shell.exec('set -- entry; . /outer outer; echo "caller=<$1>"');
@@ -122,7 +122,7 @@ for (const middleware of [false, true]) {
       load() { local here=\${BASH_SOURCE[0]%/*}; . "$here/defaults.sh"; echo "$FUNCNAME:\${BASH_SOURCE[0]}:$answer"; }
       printf 'source=%s\\n' "\${BASH_SOURCE[0]}"
     `));
-    const shell = new Shell({ fs, cwd: "/work" }).use(standardCommands());
+    const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(standardCommands());
     t.after(() => shell.dispose());
     if (middleware) shell.use((_context, next) => next());
     const result = await shell.exec(`
@@ -147,7 +147,7 @@ for (const middleware of [false, true]) {
       retained() { echo "retained:\${BASH_SOURCE[*]}"; }
     `));
     await fs.writeFile("/lib/inner", new TextEncoder().encode('echo "inner:${BASH_SOURCE[*]}"; return 3'));
-    const shell = new Shell({ fs }).use(standardCommands());
+    const shell = new Shell({ fs: fs.fuse! }).use(standardCommands());
     t.after(() => shell.dispose());
     if (middleware) shell.use((_context, next) => next());
     const session = shell.createSession();
@@ -186,7 +186,7 @@ for (const middleware of [false, true]) {
       assert.equal(native.status, 0, native.stderr);
       assert.equal(native.stderr, "");
       const fs = new MemoryFileSystem();
-      const shell = new Shell({ fs, limits: maxExpansionBytes === undefined ? {} : { maxExpansionBytes } }).use(standardCommands());
+      const shell = new Shell({ fs: fs.fuse!, limits: maxExpansionBytes === undefined ? {} : { maxExpansionBytes } }).use(standardCommands());
       t.after(() => shell.dispose());
       if (middleware) shell.use((_context, next) => next());
       const result = await shell.exec(source, { stdin: input });

@@ -14,7 +14,7 @@ for (const input of [
     test(`xmllint substitution preserves XML whitespace: ${flags} ${input}`, async () => {
       const fs = new MemoryFileSystem();
       await fs.writeFile("/doc.xml", new TextEncoder().encode(input));
-      const shell = new Shell({ fs, commands: new CommandRegistry([...createStandardCommands(), ...createXmllintCommands()]) });
+      const shell = new Shell({ fs: fs.fuse!, commands: new CommandRegistry([...createStandardCommands(), ...createXmllintCommands()]) });
       try {
         const expected = `<?xml version="1.0"?>\n${input}`;
         const direct = await shell.exec(`xmllint ${flags} /doc.xml`);

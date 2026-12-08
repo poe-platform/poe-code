@@ -2,8 +2,8 @@ import { FsError } from "../contracts/errors.js";
 import type { PythonFsRequest } from "./filesystem.js";
 
 const argumentKinds = {
-  open: ["string", "object"], read: ["number", "number", "position"], write: ["number", "bytes", "position"],
-  descriptorCapabilities: ["number"], fstat: ["number"], close: ["number"], position: ["number"], ftruncate: ["number", "number"], sync: ["number", "boolean"],
+  open: ["string", "number", "optionalNumber"], read: ["number", "number", "position"], write: ["number", "bytes", "position"],
+  fileInfo: ["number"], fstat: ["number"], close: ["number"], position: ["number"], ftruncate: ["number", "number"], sync: ["number", "boolean"],
   directoryOpen: ["string"], directoryNext: ["number"],
   stat: ["string"], lstat: ["string"], readdir: ["string"], realpath: ["string"], readlink: ["string"], rm: ["string"], rmdir: ["string"], rmtree: ["string"], rmtreeSupported: ["string"],
   rename: ["string", "string"], symlink: ["string", "string"], link: ["string", "string"], mkdir: ["string", "optionalObject"],
@@ -16,7 +16,7 @@ export function parsePythonFsRequest(value: unknown, maxTransferBytes: number): 
   const args = Object.getOwnPropertyDescriptor(value, "args")?.value as unknown;
   if (typeof op !== "string" || !Object.hasOwn(argumentKinds, op)) throw new FsError("ENOTSUP");
   const kinds = argumentKinds[op as keyof typeof argumentKinds] as readonly string[];
-  if (!Array.isArray(args) || args.length > kinds.length || args.length < kinds.length - (kinds.at(-1) === "optionalObject" ? 1 : 0)) throw new FsError("EINVAL", { syscall: op });
+  if (!Array.isArray(args) || args.length > kinds.length || args.length < kinds.length - (kinds.at(-1)?.startsWith("optional") ? 1 : 0)) throw new FsError("EINVAL", { syscall: op });
   const selected: unknown[] = [];
   for (let index = 0; index < kinds.length; index++) {
     const kind = kinds[index];
@@ -36,7 +36,8 @@ export function parsePythonFsRequest(value: unknown, maxTransferBytes: number): 
       selected.push(owned);
       continue;
     }
-    if (kind === "position" ? argument !== null && typeof argument !== "number"
+    if (kind === "optionalNumber" ? argument !== undefined && typeof argument !== "number"
+      : kind === "position" ? argument !== null && typeof argument !== "number"
       : kind === "optionalObject" ? argument !== undefined && (typeof argument !== "object" || argument === null || Array.isArray(argument))
       : kind === "object" ? typeof argument !== "object" || argument === null || Array.isArray(argument)
       : typeof argument !== kind) throw new FsError("EINVAL", { syscall: op });

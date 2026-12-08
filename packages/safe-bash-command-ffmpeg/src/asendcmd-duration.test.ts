@@ -27,7 +27,7 @@ for (const complex of [false, true]) for (const source of ["c", "commands", "f",
         args: ["-v", "error", "-y", "-i", "/in.wav", ...(complex
           ? ["-filter_complex", `[0:a]${filter}[out]`, "-map", "[out]"] : ["-af", filter]),
         "-f", "s16le", "/out.pcm"],
-        command: "ffmpeg", cwd: "/", env: {}, fs, signal: new AbortController().signal,
+        command: "ffmpeg", cwd: "/", env: {}, fs: fs.fuse!, signal: new AbortController().signal,
         stdin: (async function* () {})(), stdout: { async write() {} },
         stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }
       });

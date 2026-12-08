@@ -4,20 +4,15 @@ import { createEngine } from "./engine.js";
 import type { WorkingStorage } from "./contracts.js";
 
 it("spills isolated codec stores through one bounded caller cache and revokes them at session end", async () => {
-  const fs = createMemoryFileSystem(), open = fs.open.bind(fs);
+  const fs = createMemoryFileSystem(), core = fs.fuse!;
   let written = 0, maximum = 0, closed = 0;
   vi.spyOn(fs, "readFile").mockRejectedValue(new Error("whole-file read"));
   vi.spyOn(fs, "writeFile").mockRejectedValue(new Error("whole-file write"));
-  vi.spyOn(fs, "open").mockImplementation(async (...args) => {
-    const handle = await open(...args), write = handle.write.bind(handle), close = handle.close.bind(handle);
-    vi.spyOn(handle, "write").mockImplementation(async (bytes, position, options) => {
-      written += bytes.length; maximum = Math.max(maximum, bytes.length); return write(bytes, position, options);
-    });
-    vi.spyOn(handle, "close").mockImplementation(async options => { closed++; await close(options); });
-    return handle;
-  });
+  const write=core.write!.bind(core),release=core.release.bind(core);
+  vi.spyOn(core,'write').mockImplementation(async(...args)=>{written+=args[3].length;maximum=Math.max(maximum,args[3].length);return write(...args);});
+  vi.spyOn(core,'release').mockImplementation(async(...args)=>{closed++;await release(...args);});
   let saved!: WorkingStorage;
-  const engine = createEngine({ workingFiles: { fs, directory: "/", cacheBytes: 32768 }, codecs: [{
+  const engine = createEngine({ workingFiles: { fs:core, directory: "/", cacheBytes: 32768 }, codecs: [{
     id: "store", description: "fixture", extensions: [], async read(_bytes, context) {
       const first = saved = context.createWorkingStorage!(), second = context.createWorkingStorage!();
       const size = 160 * 16384, start = first.allocate(size);
@@ -50,18 +45,12 @@ it("spills isolated codec stores through one bounded caller cache and revokes th
 });
 
 it.each(["write", "cancel"])("cleans up codec storage after %s failure", async mode => {
-  const fs = createMemoryFileSystem(), open = fs.open.bind(fs), controller = new AbortController();
+  const fs = createMemoryFileSystem(), core = fs.fuse!, controller = new AbortController();
   const failure = new Error("spill failed"); let closed = 0;
-  vi.spyOn(fs, "open").mockImplementation(async (...args) => {
-    const handle = await open(...args), close = handle.close.bind(handle);
-    vi.spyOn(handle, "write").mockImplementation(async () => {
-      if (mode === "cancel") controller.abort(failure);
-      throw failure;
-    });
-    vi.spyOn(handle, "close").mockImplementation(async options => { closed++; await close(options); });
-    return handle;
-  });
-  const engine = createEngine({ workingFiles: { fs, directory: "/", cacheBytes: 16384 }, codecs: [{
+  const release=core.release.bind(core);
+  vi.spyOn(core,'write').mockImplementation(async()=>{if(mode==='cancel')controller.abort(failure);throw failure;});
+  vi.spyOn(core,'release').mockImplementation(async(...args)=>{closed++;await release(...args);});
+  const engine = createEngine({ workingFiles: { fs:core, directory: "/", cacheBytes: 16384 }, codecs: [{
     id: "store", description: "fixture", extensions: [], async read(_bytes, context) {
       const store = context.createWorkingStorage!(), start = store.allocate(65536);
       for (let offset = 0; offset < 65536; offset += 16384) await store.write(start + offset, new Uint8Array(16384));

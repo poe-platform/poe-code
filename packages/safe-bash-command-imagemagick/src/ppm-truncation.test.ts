@@ -16,7 +16,7 @@ for (const maxval of [255, 65535]) {
                 const args = createCommandArguments(["in.dat", "out.png"]);
                 let stderr = "";
                 const result = await createMagickCommand().execute({
-                    command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs,
+                    command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
                     signal: new AbortController().signal, stdin: (async function* () {})(),
                     stdout: { async write() {} },
                     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
@@ -36,6 +36,6 @@ it.each([9, 10, 13, 32, 35])("preserves a complete P6 raster beginning with byte
     expect(Array.from(decodeImage(bytes).data)).toEqual(expected);
     const fs = new MemoryFileSystem();
     await fs.writeFile("/in.dat", bytes);
-    expect((await runMagickCli(["in.dat", "out.png"], { filesystem: fs, cwd: "/" })).exitCode).toBe(0);
+    expect((await runMagickCli(["in.dat", "out.png"], { filesystem: fs.fuse!, cwd: "/" })).exitCode).toBe(0);
     expect(Array.from(decodeImage(await fs.readFile("/out.png")).data)).toEqual(expected);
 });

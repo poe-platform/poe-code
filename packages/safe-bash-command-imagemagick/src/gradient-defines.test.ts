@@ -20,7 +20,7 @@ for (const retained of [false, true]) {
     it.each(cases)(`honors gradient:$define (retained=${retained})`, async ({ define, expected }) => {
         const files = new Map<string, Uint8Array>();
         const filesystem = new MemoryFileSystem();
-        expect(await runConvertCli(["-size", "5x3", "-define", `gradient:${define}`, "gradient:black-white", "PNG64:out.png"], retained ? { filesystem, cwd: "/" } : files))
+        expect(await runConvertCli(["-size", "5x3", "-define", `gradient:${define}`, "gradient:black-white", "PNG64:out.png"], retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files))
             .toEqual({ exitCode: 0, stdout: "", stderr: "" });
         const image = decodeImage(retained ? await filesystem.readFile("/out.png") : files.get("out.png")!);
         const actual = Array.from(image.data).filter((_, i) => i % 4 === 0);
@@ -37,7 +37,7 @@ for (const retained of [false, true]) {
     ])(`honors define precedence and reset $options (retained=${retained})`, async ({ options, expected }) => {
         const files = new Map<string, Uint8Array>();
         const filesystem = new MemoryFileSystem();
-        expect(await runConvertCli(["-size", "5x3", ...options, "gradient:black-white", "PNG64:out.png"], retained ? { filesystem, cwd: "/" } : files))
+        expect(await runConvertCli(["-size", "5x3", ...options, "gradient:black-white", "PNG64:out.png"], retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files))
             .toEqual({ exitCode: 0, stdout: "", stderr: "" });
         const image = decodeImage(retained ? await filesystem.readFile("/out.png") : files.get("out.png")!);
         expect(Array.from(image.data.slice(0, 20)).filter((_, i) => i % 4 === 0)).toEqual(expected);

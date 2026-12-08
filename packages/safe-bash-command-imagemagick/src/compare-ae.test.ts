@@ -24,7 +24,7 @@ for (const { a, b, fuzz, expected, status } of cases) {
         for (const [name, bytes] of files)
             await fs.writeFile(`/${name}`, bytes);
         const args = ["-metric", "AE", "-fuzz", fuzz, "a.png", "b.png", "null:"];
-        for (const input of [files, { filesystem: fs, cwd: "/" }])
+        for (const input of [files, { filesystem: fs.fuse!, cwd: "/" }])
             expect(await runCompareCli(args, input)).toMatchObject({ exitCode: status, stdout: "", stderr: expected });
     });
 }

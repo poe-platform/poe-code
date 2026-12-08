@@ -42,7 +42,7 @@ it(`signature inventories use canonical owner order and each owner's XML order; 
   } else {
     const fs = new MemoryFileSystem(), destination = new TextEncoder().encode("Retained destination");
     await fs.writeFile("/input", input); await fs.writeFile("/destination", destination); await fs.writeFile("/operations", new TextEncoder().encode(JSON.stringify(batch)));
-    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     try {
       const response = await shell.exec((route === "cli" ? "docx signatures list /input" : "docx batch /input --ops-file /operations") + " --json");
       expect(response.exitCode, response.stdout + response.stderr).toBe(0);

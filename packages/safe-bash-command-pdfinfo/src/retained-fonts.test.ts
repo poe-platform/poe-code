@@ -16,7 +16,7 @@ for (const flags of [[], ["-loc"], ["-locPS"], ["-subst"], ["-f", "2", "-l", "2"
     } });
     let stdout = "", stderr = "";
     const result = await createPdffontsCommand({ limits: { maxInputBytes: bytes.length } }).execute({
-      command: "pdffonts", args, cwd: "/", env: {}, fs: injected, signal: new AbortController().signal,
+      command: "pdffonts", args, cwd: "/", env: {}, fs:injected.fuse!, signal: new AbortController().signal,
       stdin: { async *[Symbol.asyncIterator]() {} },
       stdout: { async write(chunk) { stdout += new TextDecoder().decode(chunk); } },
       stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } },
@@ -32,7 +32,7 @@ it("awaits each font row sink and cancels without further output or leaked trave
   const controller = new AbortController(); const failure = new Error("cancel font output"); let writes = 0; let pending = 0;
   const { executePdffonts } = await import("./index.js");
   await assert.rejects(executePdffonts({
-    command: "pdffonts", args: ["in.pdf"], cwd: "/", env: {}, fs, signal: controller.signal,
+    command: "pdffonts", args: ["in.pdf"], cwd: "/", env: {}, fs: fs.fuse!, signal: controller.signal,
     stdin: { async *[Symbol.asyncIterator]() {} }, stderr: { async write() {} },
     stdout: { async write(bytes) {
       assert.equal(pending, 0); pending += bytes.length; writes++;
@@ -55,7 +55,7 @@ for (const [fixture, name, encoding] of [
     if (retained) {
       const fs = createMemoryFileSystem(); await fs.mkdir("/tmp"); await fs.writeFile("/in.pdf", bytes);
       const result = await createPdffontsCommand().execute({
-        command: "pdffonts", args: ["in.pdf"], cwd: "/", env: {}, fs, signal: new AbortController().signal,
+        command: "pdffonts", args: ["in.pdf"], cwd: "/", env: {}, fs: fs.fuse!, signal: new AbortController().signal,
         stdin: { async *[Symbol.asyncIterator]() {} },
         stdout: { async write(chunk) { stdout += new TextDecoder().decode(chunk); } },
         stderr: { async write(chunk) { assert.fail(new TextDecoder().decode(chunk)); } },
@@ -81,7 +81,7 @@ for (const [fixture, name] of [
     const fs = createMemoryFileSystem(); await fs.writeFile("/in.pdf", bytes);
     let stdout = "";
     const result = await createPdffontsCommand().execute({
-      command: "pdffonts", args, cwd: "/", env: {}, fs, signal: new AbortController().signal,
+      command: "pdffonts", args, cwd: "/", env: {}, fs: fs.fuse!, signal: new AbortController().signal,
       stdin: { async *[Symbol.asyncIterator]() {} },
       stdout: { async write(chunk) { stdout += new TextDecoder().decode(chunk); } },
       stderr: { async write(chunk) { assert.fail(new TextDecoder().decode(chunk)); } },

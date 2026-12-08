@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { it } from "node:test";
@@ -19,16 +20,12 @@ for (const chained of [false, true]) for (const sync of [false, true]) for (cons
         (path, bytes) => { volume.writeFileSync(path, bytes); return true; }), "");
     } else {
       let stderr = "";
-      const result = await createFfmpegCommand().execute({
+      const result = await executeWithVolume(createFfmpegCommand(), {
         args, cwd: "/", env: {}, signal: new AbortController().signal,
-        fs: {
-          async readFile(path: string) { return volume.readFileSync(path); },
-          async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-          async stat(path: string) { return volume.statSync(path); }
-        },
+
         stdin: (async function* () {})(), stdout: { async write() {} },
         stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-      } as never);
+      } as never, volume);
       assert.equal(result.exitCode, 0, stderr);
     }
     const copied = parseMkv(new Uint8Array(volume.readFileSync("/out.mkv") as Buffer));
@@ -56,16 +53,12 @@ for (const [selected, format] of [[false, "mkv"], [true, "mkv"], [false, "ogg"],
     const output = `/out.${format}`;
     const args = ["-y", "-v", "error", "-i", "/in.ogg", "-map", selected ? "0:a:1" : "0", "-c", "copy", ...(title ? ["-metadata", `title=${title}`] : []), output];
     let stderr = "";
-    const result = await createFfmpegCommand().execute({
+    const result = await executeWithVolume(createFfmpegCommand(), {
       args, cwd: "/", env: {}, signal: new AbortController().signal,
-      fs: {
-        async readFile(path: string) { return volume.readFileSync(path); },
-        async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-        async stat(path: string) { return volume.statSync(path); }
-      },
+
       stdin: (async function* () {})(), stdout: { async write() {} },
       stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-    } as never);
+    } as never, volume);
     assert.equal(result.exitCode, 0, stderr);
     const bytes = new Uint8Array(volume.readFileSync(output) as Buffer);
     const copied = format === "ogg" ? oggAst().parse(bytes) : parseMkv(bytes);

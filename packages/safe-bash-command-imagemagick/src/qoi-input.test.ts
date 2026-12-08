@@ -16,11 +16,11 @@ for (const channels of [3, 4]) for (const luma of [false, true]) for (const mode
     await fs.writeFile("/in.qoi", input);
     const args = ["/in.qoi", "/out.png"];
     if (mode === "sync") expect(runConvertCliSync(args, files)).toEqual({ exitCode: 0, stdout: "", stderr: "" });
-    else if (mode === "buffered" || mode === "retained") expect(await runConvertCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files)).toEqual({ exitCode: 0, stdout: "", stderr: "" });
+    else if (mode === "buffered" || mode === "retained") expect(await runConvertCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files)).toEqual({ exitCode: 0, stdout: "", stderr: "" });
     else {
       const argumentValues = createCommandArguments(args);
       let stderr = "";
-      const result = await createMagickCommand().execute({ command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs, signal: new AbortController().signal, stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
+      const result = await createMagickCommand().execute({ command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal, stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
       expect({ exitCode: result.exitCode, stderr }).toEqual({ exitCode: 0, stderr: "" });
     }
     const output = mode === "sync" || mode === "buffered" ? files.get("/out.png")! : await fs.readFile("/out.png");

@@ -21,12 +21,12 @@ for (const mode of ["map", "sync", "retained", "command"] as const) {
       const args = [source, ...options, operation, "/out.gif"];
       const result = mode === "command"
         ? await createMagickCommand().execute({
-          command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+          command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
           stdin: (async function* () {})(), signal: new AbortController().signal,
           stdout: { write: async () => {} }, stderr: { write: async () => {} },
         })
         : mode === "sync" ? runMagickCliSync(args, files)
-        : await runMagickCli(args, mode === "map" ? files : { filesystem: fs, cwd: "/" });
+        : await runMagickCli(args, mode === "map" ? files : { filesystem: fs.fuse!, cwd: "/" });
       expect(result).toMatchObject({ exitCode: 0 });
       const bytes = mode === "map" || mode === "sync" ? files.get("/out.gif")! : await fs.readFile("/out.gif");
       const output = decodeImage(bytes, { page: 0, coalesce: false });

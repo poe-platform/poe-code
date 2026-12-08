@@ -27,7 +27,7 @@ for (const mode of ["command", "buffered", "retained", "sync"] as const) {
         if (mode === "command") {
             let stdout = "", stderr = "";
             const status = await createMagickCommand().execute({
-                command: "magick", args: createCommandArguments(argv).args, cwd: "/", env: {}, fs: filesystem,
+                command: "magick", args: createCommandArguments(argv).args, cwd: "/", env: {}, fs: filesystem.fuse!,
                 stdin: (async function* () {})(), signal: new AbortController().signal,
                 stdout: { async write(bytes) { stdout += binary ? Buffer.from(bytes).toString("hex") : new TextDecoder().decode(bytes); } },
                 stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
@@ -35,7 +35,7 @@ for (const mode of ["command", "buffered", "retained", "sync"] as const) {
             result = { ...status, stdout, stderr };
         } else {
             result = mode === "sync" ? runMagickCliSync(argv, files)
-                : await runMagickCli(argv, mode === "retained" ? { filesystem, cwd: "/" } : files);
+                : await runMagickCli(argv, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
             if (binary) result = { exitCode: result.exitCode, stderr: result.stderr, stdout: Buffer.from(result.stdoutBytes!).toString("hex") };
         }
         expect(result).toEqual({ exitCode: 0, stdout: expected, stderr: "" });

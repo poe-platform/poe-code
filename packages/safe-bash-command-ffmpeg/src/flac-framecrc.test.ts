@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { it } from "node:test";
@@ -9,18 +10,14 @@ it("reports physical FLAC packets in stream-copy framecrc output", async () => {
     "/tone.flac": readFileSync(new URL("./fixtures/framecrc.flac", import.meta.url))
   });
   let stderr = "";
-  const result = await createFfmpegCommand().execute({
+  const result = await executeWithVolume(createFfmpegCommand(), {
     args: ["-y", "-v", "error", "-i", "/tone.flac", "-c:a", "copy", "-f", "framecrc", "/out.txt"],
     cwd: "/", env: {}, signal: new AbortController().signal,
-    fs: {
-      async readFile(path: string) { return volume.readFileSync(path); },
-      async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-      async stat(path: string) { return volume.statSync(path); }
-    },
+
     stdin: (async function* () {})(),
     stdout: { async write() {} },
     stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-  } as never);
+  } as never, volume);
   assert.equal(result.exitCode, 0, stderr);
   const output = volume.readFileSync("/out.txt", "utf8").toString();
   assert.ok(output.includes("#tb 0: 1/8000\n#media_type 0: audio\n#codec_id 0: flac\n#sample_rate 0: 8000\n#channel_layout_name 0: mono\n"));

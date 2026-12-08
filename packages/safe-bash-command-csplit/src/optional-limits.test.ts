@@ -18,7 +18,7 @@ test("csplit omitted quotas stay unlimited with an independent explicit limit", 
 
 test("csplit admits suffixes above the former path quota and preserves explicit quota", () => {
   const context = {
-    command: "csplit", args: [], cwd: "/", env: {}, fs: createMemoryFileSystem(),
+    command: "csplit", args: [], cwd: "/", env: {}, fs: createMemoryFileSystem().fuse!,
     stdin: toByteSource(""), signal: new AbortController().signal,
     stdout: { async write() {} }, stderr: { async write() {} },
   };
@@ -34,7 +34,7 @@ test("csplit output file quota remains independent and enforced", async () => {
   const fs = createMemoryFileSystem();
   const errors: Uint8Array[] = [];
   const result = await createCsplitCommand({ limits: { maxFiles: 1 } }).execute({
-    command: "csplit", args: ["-", "2"], cwd: "/", env: {}, fs,
+    command: "csplit", args: ["-", "2"], cwd: "/", env: {}, fs: fs.fuse!,
     stdin: toByteSource("a\nb\n"), signal: new AbortController().signal,
     stdout: { async write() {} }, stderr: { async write(value) { errors.push(value.slice()); } },
   });

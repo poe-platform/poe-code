@@ -21,11 +21,11 @@ it.each(["block", "dot", "edge", "white", "black"])(`${mode}: Manhattan distance
     await fs.writeFile("/in.png", input);
     const args = ["/in.png", "-morphology", "Distance", "Manhattan:1,64!", "/out.png"];
     const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { write: async () => {} }, stderr: { write: async () => {} },
     }) : mode === "sync" ? runConvertCliSync(args, files)
-        : await runConvertCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+        : await runConvertCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
     expect(result.exitCode).toBe(0);
     const output = mode === "command" || mode === "retained" ? await fs.readFile("/out.png") : files.get("/out.png")!;
     const decoded = decodeImage(output);
@@ -38,7 +38,7 @@ it.each(["Manhattan", "Manhattan:1,257", "Manhattan:1,64!"])("retains distances 
     const input = await sharp(pixels, { raw: { width, height: 1, channels: 4 } }).png().toBuffer();
     const fs = new MemoryFileSystem();
     await fs.writeFile("/in.png", input);
-    const filesystem = new Proxy(fs, { get(target, key) {
+    const filesystem = new Proxy(fs.fuse!, { get(target, key) {
         if (key === "readFile" || key === "writeFile") return () => { throw new Error("whole-file distance I/O forbidden"); };
         const value = Reflect.get(target, key, target);
         return typeof value === "function" ? value.bind(target) : value;

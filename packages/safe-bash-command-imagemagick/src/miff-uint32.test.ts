@@ -26,7 +26,7 @@ for (const depth of [16, 32]) for (const mode of ["command", "sync"]) {
         const args = ["/in.miff", ...options, `${coder}:/out`];
         let stderr = "";
         const result = mode === "sync" ? runMagickCliSync(args, files) : await createMagickCommand().execute({
-            command: "magick", args, cwd: "/", env: {}, fs, signal: new AbortController().signal,
+            command: "magick", args, cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal,
             stdin: (async function* () {})(), stdout: { async write() {} },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
         });

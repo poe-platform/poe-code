@@ -11,9 +11,9 @@ import { PatchPublication } from "./patch-publication.js";
 import { parseUnifiedReader } from "./unified.js";
 import { OutcomeStore } from "./stored-outcomes.js";
 import { patchHunk, patchHunks, PatchBodyStore, reverseStoredPatch as reversePatch, type PatchLines, type ReplayPatch as FilePatch } from "./stored-patch.js";
-import { FsError,dirname,pathOf,pipeBytes,resolvePath,writeBytes,type CommandContext } from "safe-bash-contracts";
+import { dirname,pathOf,pipeBytes,resolvePath,writeBytes,type CommandContext } from "safe-bash-contracts";
 import { publicDiagnosticMessage } from "safe-bash-contracts/diagnostics";
-import { Budget,ToolError,definition,host,inspect,integer,type DiffPatchOptions } from "safe-bash-diff-engine/shared";
+import { Budget,ToolError,definition,inspect,integer,type DiffPatchOptions } from "safe-bash-diff-engine/shared";
 
 interface PatchFlags extends BackupOptions { binary?: boolean; strip?: number; input: string; reverse: boolean; dryRun: boolean; atomic: boolean; quiet: boolean; force: boolean; backup: boolean; alwaysBackup?: boolean; forward?: boolean; output?: string; directory?: string; reject?: string; fuzz: number; ignoreWhitespace: boolean; removeEmpty: boolean; format?: PatchFormat; target?: string; posix?: boolean; verbose?: boolean; ifdef?: string; merge?: "merge" | "diff3"; setTime?: "local" | "utc"; rejectFormat?: "unified" | "context"; readOnly?: "ignore" | "warn" | "fail"; quotingStyle?: string }
 
@@ -218,17 +218,13 @@ async function unchanged(item: Prepared, budget: Budget, documents: TargetDocume
 }
 
 async function publish(item: Prepared, budget: Budget, rejects: Set<string>, publication: PatchPublication, documents: TargetDocuments): Promise<void> {
-  const context = budget.context;
   await unchanged(item, budget, documents);
   const write = async (path: string, text: IndexedDocument, append = false, createParents = true, mode?: number, mtimeMs?: number) => {
-    if (createParents) await ensureParents(path, budget);
+    if (createParents) await ensureParents(path, budget, publication);
     else if ((await inspect(budget, dirname(path)))?.type !== "directory") throw new ToolError(`reject parent does not exist: ${dirname(path)}`);
     const stat = await inspect(budget, path);
     regular(stat, path);
-    const capabilities = await host(context, async () =>
-      await context.fs.capabilitiesFor?.(path, { signal: context.signal, create: true }) ?? context.fs.capabilities);
-    if (capabilities?.atomicStagingAncestry !== true && !(publication.trusted && capabilities?.trustedOwnedStaging === true)) throw new ToolError("filesystem does not support race-safe patch publication");
-    const publicationMode = capabilities?.permissions === false ? undefined : mode ?? (stat ? stat.mode & 0o7777 : undefined);
+    const publicationMode = mode ?? (stat?.mode === undefined ? undefined : stat.mode & 0o7777);
     if (append && stat) text = await documents.concat(await documents.read(path), text);
     await publication.write(path, text.range(0, text.size), stat, publicationMode, mtimeMs);
   };
@@ -250,6 +246,7 @@ async function publish(item: Prepared, budget: Budget, rejects: Set<string>, pub
 }
 
 async function run(context: CommandContext, budget: Budget): Promise<number> {
+  const initialBudget = budget;
   const options = flags(context.args);
   const outputToStdout = options.output === "-";
   if (options.directory !== undefined) {
@@ -257,36 +254,15 @@ async function run(context: CommandContext, budget: Budget): Promise<number> {
     if ((await inspect(budget, cwd))?.type !== "directory") throw new ToolError(`not a directory: ${options.directory}`);
     context = { ...context, cwd };
     budget = new Budget(context, Object.fromEntries(Object.entries(budget.limits).filter(([, value]) => Number.isFinite(value))));
+    context = budget.context;
   }
-  let publication = new PatchPublication(context);
-  if (!options.dryRun) {
-    const fs = context.fs;
-    const capabilities = await host(context, async () => await fs.capabilitiesFor?.(context.cwd, { signal: context.signal }) ?? fs.capabilities);
-    if (capabilities.readOnly === true) throw new FsError("EROFS", { syscall: "patch", path: context.cwd });
-    const trusted = capabilities.atomicStagingAncestry !== true && capabilities.trustedOwnedStaging === true;
-    if ((trusted ? !fs.prepareDirectory || !fs.removeFileConditional || !fs.writeFileConditional : !fs.confineExtraction || capabilities.atomicStagingAncestry !== true)
-      || !fs.createStagedFile || !fs.publishStagedFile || !fs.removeStagedFile) {
-      throw new ToolError("filesystem does not support race-safe patch publication");
-    }
-    publication = new PatchPublication(context, trusted);
-    await publication.capture(`${context.cwd === "/" ? "" : context.cwd}/.patch-admission`);
-    const confined = trusted ? fs : await host(context, () => fs.confineExtraction!([context.cwd], { signal: context.signal }));
-    context = { ...context, fs: new Proxy(fs, {
-      get(target, property) {
-        if (trusted && property === "mkdir") return (path: string) => publication.mkdir(path);
-        if (property === "rmdir") return (path: string) => publication.prune(path);
-        const selected = ["mkdir", "rm"].includes(String(property)) ? confined : target;
-        const value: unknown = Reflect.get(selected, property, selected);
-        return typeof value === "function" ? value.bind(selected) : value;
-      },
-    }) };
-    budget = new Budget(context, Object.fromEntries(Object.entries(budget.limits).filter(([, value]) => Number.isFinite(value))));
-  }
+  const publication = new PatchPublication(context);
   const documents = new TargetDocuments(budget);
   const bodies = new PatchBodyStore(documents);
   const outcomeStore = new OutcomeStore(documents);
   const messages = new PagedStorage(budget.context, 16, documents.cache);
   try {
+    if (!options.dryRun && !context.fs.publish) throw new ToolError("filesystem does not support conditional patch publication");
     const empty = await documents.load({ async *[Symbol.asyncIterator]() {} });
     const output = options.output === undefined ? undefined : safeTarget(options.output, 0, true);
     if (options.output !== undefined && output === undefined) throw new ToolError("/dev/null is not an output file");
@@ -298,12 +274,7 @@ async function run(context: CommandContext, budget: Budget): Promise<number> {
       if (stat?.type !== "file") throw new ToolError("patch input must be a regular file");
     }
     const inputPath = pathOf(context, options.input);
-    const inputCapabilities = options.input === "-" ? undefined : await host(context, async () =>
-      await context.fs.capabilitiesFor?.(inputPath, { signal: context.signal }) ?? context.fs.capabilities);
-    const input = options.input === "-" ? await documents.load(budget.stdinSource())
-      : inputCapabilities?.retainedRead && context.fs.openReadFile ? await documents.read(inputPath)
-        : context.fs.readStream && inputCapabilities?.streamingRead !== false ? await documents.load(budget.streamSource(inputPath))
-          : await documents.load(targetBytes(await budget.read(inputPath)));
+    const input = options.input === "-" ? await documents.load(budget.stdinSource()) : await documents.read(inputPath);
     const progress: ParseProgress | undefined = options.atomic ? undefined : {};
     const physical = await unwrapStoredPatch(input, budget, options.binary);
     const sections = await parsePatchWith(physical, budget, options.format, explicit, {
@@ -400,8 +371,7 @@ async function run(context: CommandContext, budget: Budget): Promise<number> {
       const stat = await inspect(budget, path);
       regular(stat, path);
       if (stat && options.readOnly !== "ignore") {
-        const capabilities = await host(context, async () => await context.fs.capabilitiesFor?.(path, { signal: context.signal }) ?? context.fs.capabilities);
-        if (capabilities?.permissions !== false && !(stat.mode & 0o222)) {
+        if (stat.mode !== undefined && !(stat.mode & 0o222)) {
           const refuse = options.readOnly === "fail";
           await status(`File ${name} is read-only; ${refuse ? "refusing to patch" : "trying to patch anyway"}\n`);
           if (refuse) {
@@ -501,10 +471,10 @@ async function run(context: CommandContext, budget: Budget): Promise<number> {
         const oldTime = patchTimestamp(reversed ? sourcePatch.newHeader : sourcePatch.oldHeader, options.setTime);
         const newTime = patchTimestamp(reversed ? sourcePatch.oldHeader : sourcePatch.newHeader, options.setTime);
         if (newTime !== undefined) {
-          if (!options.force && stat && oldTime !== undefined && oldTime !== stat.mtimeMs) timeMessage = `Not setting time of file ${name} (time mismatch)\n`;
+          if (!options.force && stat && oldTime !== undefined && stat.mtimeNs !== undefined && BigInt(Math.trunc(oldTime * 1000000)) !== stat.mtimeNs) timeMessage = `Not setting time of file ${name} (time mismatch)\n`;
           else if (!options.force && mismatch) timeMessage = `Not setting time of file ${name} (contents mismatch)\n`;
           else {
-            if (!options.dryRun && !context.fs.utimes) throw new ToolError("filesystem does not support setting timestamps");
+            if (!options.dryRun && !context.fs.setattr) throw new ToolError("filesystem does not support setting timestamps");
             mtimeMs = newTime;
           }
         }
@@ -514,7 +484,7 @@ async function run(context: CommandContext, budget: Budget): Promise<number> {
         ...(outputPath === undefined ? {} : { sourcePath: path, ...(original === undefined ? {} : { sourceOriginal: original }) }),
         ...(backup === undefined ? prior?.backup === undefined ? {} : { backup: prior.backup } : { backup }),
         ...(backupPath === undefined ? {} : { backupPath }),
-        ...(prior?.backupMode !== undefined ? { backupMode: prior.backupMode } : backup !== undefined && stat ? { backupMode: stat.mode & 0o7777 } : {}),
+        ...(prior?.backupMode !== undefined ? { backupMode: prior.backupMode } : backup !== undefined && stat?.mode !== undefined ? { backupMode: stat.mode & 0o7777 } : {}),
         ...(mtimeMs === undefined ? {} : { mtimeMs }),
         ...(rejectPath === undefined ? {} : { rejectPath, reject: rejected! }), parents: remove ? pruning : [] };
       const displayName = quotePatchName(name, options.quotingStyle);
@@ -579,12 +549,18 @@ async function run(context: CommandContext, budget: Budget): Promise<number> {
         for (const parent of item.parents) parents.add(parent);
       }
     }
-    if (!options.dryRun) await pruneDirectories(parents, budget);
+    if (!options.dryRun) await pruneDirectories(parents, budget, publication);
     if (options.verbose) await status("done\n");
     await flushStatus(true);
     if (progress?.error) throw progress.error;
     return exitCode;
-  } finally { await closeDocumentResources([messages, documents, bodies, outcomeStore]); }
+  } finally {
+    try { await closeDocumentResources([messages, documents, bodies, outcomeStore]); }
+    finally {
+      try { await publication.close(); }
+      finally { if (budget !== initialBudget) await budget.close(); }
+    }
+  }
 }
 
 export function patchCommand(options: DiffPatchOptions = {}) { return definition("patch", options, run); }

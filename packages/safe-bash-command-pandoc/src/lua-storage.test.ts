@@ -5,8 +5,8 @@ import {ExecutionContext} from "./execution.js";
 import {LuaStorage} from "./lua-storage.js";
 
 async function usingHeap(run: (heap: LuaStorage, fs: MemoryFileSystem, context: ExecutionContext) => Promise<void>) {
-  const fs = new MemoryFileSystem(), context = new ExecutionContext("convert", {});
-  const storage = new PagedStorage({fs, cwd: "/", env: {}, signal: new AbortController().signal}, 1);
+  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, context = new ExecutionContext("convert", {});
+  const storage = new PagedStorage({fs: nativeFs, cwd: "/", env: {}, signal: new AbortController().signal}, 1);
   const heap = new LuaStorage(storage, units => context.cooperate(units));
   try {await run(heap, fs, context);}
   finally {await storage.close(); await context.close();}
@@ -15,7 +15,8 @@ async function usingHeap(run: (heap: LuaStorage, fs: MemoryFileSystem, context: 
 
 it("retains binary Lua strings from reused chunks without a full-payload read", async () => {
   await usingHeap(async (heap, fs) => {
-    const open = vi.spyOn(fs, "open");
+    const nativeFs = fs.fuse!;
+    const open = vi.spyOn(nativeFs, "createAnonymous");
     vi.spyOn(fs, "readFile").mockRejectedValue(new Error("Whole payload forbidden"));
     const value = await heap.string((async function* () {
       const bytes = new Uint8Array(10000);
@@ -68,7 +69,8 @@ it("compares complete string keys after hash collisions", async () => {
 
 it("spills table indexes and traverses updates/deletions without a resident key list", async () => {
   await usingHeap(async (heap, fs) => {
-    const open = vi.spyOn(fs, "open"), table = await heap.table();
+    const nativeFs = fs.fuse!;
+    const open = vi.spyOn(nativeFs, "createAnonymous"), table = await heap.table();
     for (let index = 1; index <= 500; index++) await heap.set(table, index, index * 2);
     expect(await heap.length(table)).toBe(500);
     let entry = await heap.next(table), visited = 0;
@@ -100,8 +102,8 @@ it("rejects nil and NaN writes while allowing nil and NaN lookups", async () => 
 });
 
 it("closes a source iterator when cooperative string storage fails", async () => {
-  const fs = new MemoryFileSystem(), signal = new AbortController().signal;
-  const storage = new PagedStorage({fs, cwd: "/", env: {}, signal}, 1);
+  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, signal = new AbortController().signal;
+  const storage = new PagedStorage({fs: nativeFs, cwd: "/", env: {}, signal}, 1);
   const failure = new Error("cancelled"), closed = vi.fn();
   const heap = new LuaStorage(storage, async () => {throw failure;});
   try {
@@ -132,8 +134,8 @@ it("compares long binary string keys across different source chunk boundaries", 
 });
 
 it("cooperates on empty source chunks and closes on cancellation", async () => {
-  const fs = new MemoryFileSystem(), signal = new AbortController().signal;
-  const storage = new PagedStorage({fs, cwd: "/", env: {}, signal}, 1);
+  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, signal = new AbortController().signal;
+  const storage = new PagedStorage({fs: nativeFs, cwd: "/", env: {}, signal}, 1);
   const failure = new Error("cancelled"), closed = vi.fn();
   const cooperate = vi.fn(async () => {throw failure;}), tail = vi.fn();
   const heap = new LuaStorage(storage, cooperate);
@@ -246,8 +248,8 @@ it("seeks retained string bytes across arbitrary source chunks without whole-str
 });
 
 it.each(["end","chunk"])("normalizes cancellation after a string source returns %s",async mode=>{
-  const fs=new MemoryFileSystem(),controller=new AbortController(),context=new ExecutionContext("convert",{signal:controller.signal});
-  const storage=new PagedStorage({fs,cwd:"/",env:{},signal:controller.signal},1),heap=new LuaStorage(storage,units=>context.cooperate(units));
+  const fs=new MemoryFileSystem(), nativeFs = fs.fuse!,controller=new AbortController(),context=new ExecutionContext("convert",{signal:controller.signal});
+  const storage=new PagedStorage({fs: nativeFs,cwd:"/",env:{},signal:controller.signal},1),heap=new LuaStorage(storage,units=>context.cooperate(units));
   try {
     await expect(heap.string((async function*(){
       yield Uint8Array.of(1);
@@ -259,8 +261,8 @@ it.each(["end","chunk"])("normalizes cancellation after a string source returns 
 });
 
 it("keeps small table namespaces local in backing storage", async () => {
-  const fs = new MemoryFileSystem(), context = new ExecutionContext("convert", {});
-  const storage = new PagedStorage({fs, cwd: "/", env: {}, signal: new AbortController().signal}, 64);
+  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, context = new ExecutionContext("convert", {});
+  const storage = new PagedStorage({fs: nativeFs, cwd: "/", env: {}, signal: new AbortController().signal}, 64);
   const allocate = vi.spyOn(storage, "allocate"), heap = new LuaStorage(storage, units => context.cooperate(units));
   try {
     const tables = [];
@@ -275,8 +277,8 @@ it("keeps small table namespaces local in backing storage", async () => {
 });
 
 it("keeps full table identity when storage offsets share their low bits", async () => {
-  const fs = new MemoryFileSystem(), context = new ExecutionContext("convert", {});
-  const storage = new PagedStorage({fs, cwd: "/", env: {}, signal: new AbortController().signal}, 64);
+  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, context = new ExecutionContext("convert", {});
+  const storage = new PagedStorage({fs: nativeFs, cwd: "/", env: {}, signal: new AbortController().signal}, 64);
   const heap = new LuaStorage(storage, units => context.cooperate(units));
   try {
     const first = await heap.table();
@@ -306,8 +308,8 @@ it("keeps full table identity when storage offsets share their low bits", async 
 });
 
 it("keeps sequential Lua integer keys on adjacent radix paths", async () => {
-  const fs = new MemoryFileSystem();
-  const storage = new PagedStorage({fs, cwd: "/", env: {}, signal: new AbortController().signal}, 8);
+  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!;
+  const storage = new PagedStorage({fs: nativeFs, cwd: "/", env: {}, signal: new AbortController().signal}, 8);
   const heap = new LuaStorage(storage, async () => {});
   try {
     const table = await heap.table();

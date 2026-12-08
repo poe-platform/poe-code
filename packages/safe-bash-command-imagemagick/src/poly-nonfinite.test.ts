@@ -26,11 +26,11 @@ for (const mode of ["sync", "map", "retained", "command"] as const) {
         const args = ["-set", "option:coeff", "0.5", "xc:#804020", "xc:#204080",
             "-poly", terms, "-depth", "16", "-endian", "MSB", "PNG64:/out.raw"];
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { write: async () => {} }, stderr: { write: async () => {} },
         }) : mode === "sync" ? runMagickCliSync(args, files)
-            : await runMagickCli(args, mode === "map" ? files : { filesystem: fs, cwd: "/" });
+            : await runMagickCli(args, mode === "map" ? files : { filesystem: fs.fuse!, cwd: "/" });
         expect(result, JSON.stringify(result)).toMatchObject({ exitCode: expected ? 0 : 1 });
         const output = mode === "sync" || mode === "map" ? files.get("/out.raw")! : await fs.readFile("/out.raw");
         if (expected) {

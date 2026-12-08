@@ -49,7 +49,7 @@ test("Shell exec cancellation awaits yq VFS producer teardown", { timeout: 2000 
     async next() { controller.abort(reason); return { done: false, value: new Uint8Array() }; },
     async return() { returns++; closing(); await gate; return { done: true, value: undefined }; },
   }; } });
-  const shell = new Shell({ fs });
+  const shell = new Shell({ fs: fs.fuse! });
   shell.register(createYqCommand());
   const operation = shell.exec("yq . /input.yaml", { signal: controller.signal });
   const checked = assert.rejects(operation, error => error === reason);

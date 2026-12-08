@@ -21,7 +21,7 @@ for (const retained of [false, true]) {
         const input = await sharp(pixels, { raw: { width: 9, height: 7, channels: 4 } }).png().toBuffer();
         const files = new Map([["input.png", input]]), filesystem = new MemoryFileSystem();
         await filesystem.writeFile("/input.png", input);
-        const backend = retained ? { filesystem, cwd: "/" } : files;
+        const backend = retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files;
         const args = edges === undefined ? [] : edges === "reset" ? ["-define", "trim:edges=north", "+define", "trim:edges"] : ["-define", `trim:edges=${edges}`];
         expect((await runConvertCli(["input.png", ...args, "-trim", "out.png"], backend)).exitCode).toBe(0);
         const output = decodeImage(retained ? await filesystem.readFile("/out.png") : files.get("out.png")!);

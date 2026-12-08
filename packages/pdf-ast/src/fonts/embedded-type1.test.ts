@@ -177,8 +177,8 @@ for (const [glyphName, unicode] of [
     const fs = createMemoryFileSystem();
     await fs.mkdir("/scratch");
     await fs.writeFile("/input", doc.save());
-    const source = await PdfFileSource.open(fs, "/input"),
-      index = { fs, directory: "/scratch" },
+    const source = await PdfFileSource.open(fs.fuse!, "/input"),
+      index = { fs: fs.fuse!, directory: "/scratch" },
       retained = await PdfRetainedDocument.open(source, index);
     const data = new Uint8Array(2 * 1024 * 1024);
     let end = 0;

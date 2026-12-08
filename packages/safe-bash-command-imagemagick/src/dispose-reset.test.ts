@@ -18,7 +18,7 @@ for (const mode of ["command", "buffered", "sync"] as const) {
         const result = mode === "sync" ? runMagickCliSync(args, files)
             : mode === "buffered" ? await runMagickCli(args, files)
             : await createMagickCommand().execute({
-                command: "magick", args, cwd: "/", env: {}, fs,
+                command: "magick", args, cwd: "/", env: {}, fs:fs.fuse!,
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
                 stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
@@ -33,7 +33,7 @@ for (const retained of [false, true]) {
         const files = new Map<string, Uint8Array>(), fs = new MemoryFileSystem();
         expect(runMagickCliSync(["xc:red", "in.miff"], files).exitCode).toBe(0);
         await fs.writeFile("/in.miff", files.get("in.miff")!);
-        const result = await runMogrifyCli(["-dispose", "Previous", "+dispose", "in.miff"], retained ? { filesystem: fs, cwd: "/" } : files);
+        const result = await runMogrifyCli(["-dispose", "Previous", "+dispose", "in.miff"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files);
         expect(result).toMatchObject({ exitCode: 0, stdout: "", stderr: "" });
         const output = retained ? await fs.readFile("/in.miff") : files.get("in.miff")!;
         expect(runMagickCliSync(["in.miff", "-format", "%D;", "info:"], new Map([["in.miff", output]])))

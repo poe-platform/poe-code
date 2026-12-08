@@ -18,7 +18,7 @@ Generate or check SHA-512 checksums in standard GNU or BSD `--tag` format with `
 ```ts
 import { createMemoryFileSystem, Shell, agentCommands } from "@poe-platform/safe-bash";
 
-const shell = new Shell({ fs: createMemoryFileSystem() }).use(agentCommands());
+const shell = new Shell({ fs: createMemoryFileSystem().fuse! }).use(agentCommands());
 const res = await shell.exec("printf 'abc' | sha512sum");
 ```
 

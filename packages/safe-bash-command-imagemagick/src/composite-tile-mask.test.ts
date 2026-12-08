@@ -31,12 +31,12 @@ for (const route of ["command", "retained", "buffered", "sync"] as const) {
         const chunks: Uint8Array[] = [];
         let stderr = "";
         const result = route === "command" ? await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { async write(bytes) { chunks.push(bytes.slice()); } },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
         }) : route === "sync" ? runMagickCliSync(args, files)
-            : await runMagickCli(args, route === "retained" ? { filesystem: fs, cwd: "/" } : files);
+            : await runMagickCli(args, route === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
         expect(result.exitCode).toBe(mask === "missing" ? 1 : 0);
         const diagnostic = "stderr" in result ? result.stderr : stderr;
         if (mask === "missing") expect(diagnostic).toContain("missing.pgm");

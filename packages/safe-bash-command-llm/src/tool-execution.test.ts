@@ -62,7 +62,7 @@ for (const fixture of fixtures)
             },
             { id: "id1", name: "lookup", arguments: { query: "one" } }
           ],
-          context: { fs: new MemoryFileSystem(), cwd: "/", signal: new AbortController().signal },
+          context: { fs: new MemoryFileSystem().fuse!, cwd: "/", signal: new AbortController().signal },
           beforeCall(tool, call) {
             events.push(["before", tool?.name ?? null, call.name]);
             if (fixture.mode === "cancel") throw new LlmCancelToolCall("user declined");
@@ -104,7 +104,7 @@ for (const fixture of fixtures)
   });
 
 const context = () => ({
-  fs: new MemoryFileSystem(),
+  fs: new MemoryFileSystem().fuse!,
   cwd: "/",
   signal: new AbortController().signal
 });
@@ -398,7 +398,7 @@ for (const asynchronous of [false, true]) test(`shared tool preparation precedes
   };
   const tools = ['one', 'two'].map(name => ({name, inputSchema: {}, prepare, implementation: () => {events.push(name); return {output: 'ok'};}}));
   await executeLlmToolCalls({async: asynchronous, tools,
-    calls: [{name: 'one', arguments: {}}], context: {fs: new MemoryFileSystem(), cwd: '/', signal: new AbortController().signal},
+    calls: [{name: 'one', arguments: {}}], context: {fs: new MemoryFileSystem().fuse!, cwd: '/', signal: new AbortController().signal},
     beforeCall() {events.push('approve');}}, () => {events.push('visit');});
   assert.deepEqual(events, ['prepare', 'approve', 'one', 'visit']);
 });
@@ -406,7 +406,7 @@ for (const asynchronous of [false, true]) test(`shared tool preparation precedes
 test('tool preparation failures stop a batch before approvals or calls', async () => {
   const failure = new Error('prepare failed');
   await assert.rejects(executeLlmToolCalls({tools: [{name: 'one', inputSchema: {}, prepare() {throw failure;}, implementation() {assert.fail('executed');}}],
-    calls: [{name: 'one', arguments: {}}], context: {fs: new MemoryFileSystem(), cwd: '/', signal: new AbortController().signal},
+    calls: [{name: 'one', arguments: {}}], context: {fs: new MemoryFileSystem().fuse!, cwd: '/', signal: new AbortController().signal},
     beforeCall() {assert.fail('approved');}}, () => {assert.fail('visited');}), error => error === failure);
 });
 
@@ -417,12 +417,12 @@ test('cancellation during preparation preserves identity and prevents approval',
     assert.notEqual(context.signal, controller.signal);
     controller.abort(reason);
   }, implementation() {assert.fail('executed');}}], calls: [{name: 'one', arguments: {}}],
-    context: {fs: new MemoryFileSystem(), cwd: '/', signal: controller.signal}, beforeCall() {assert.fail('approved');}}, () => {assert.fail('visited');}), error => error === reason);
+    context: {fs: new MemoryFileSystem().fuse!, cwd: '/', signal: controller.signal}, beforeCall() {assert.fail('approved');}}, () => {assert.fail('visited');}), error => error === reason);
 });
 
 for(const asynchronous of [false,true])for(const exitCode of [0,7])test(`explicit plugin exit ${exitCode} escapes ${asynchronous?'async':'sync'} tool results`,async()=>{
   const {LlmPluginExit}=await import('./loader-provider.js');
   const exit=new LlmPluginExit(exitCode),fs=new MemoryFileSystem();
-  await assert.rejects(executeLlmToolCalls({async:asynchronous,context:{fs,cwd:'/',signal:new AbortController().signal},tools:[{name:'halt',inputSchema:{},async:asynchronous,implementation(){throw exit;}}],calls:[{name:'halt',arguments:{}}]},()=>assert.fail('process exit became a tool result')),error=>error===exit);
+  await assert.rejects(executeLlmToolCalls({async:asynchronous,context:{fs: fs.fuse!,cwd:'/',signal:new AbortController().signal},tools:[{name:'halt',inputSchema:{},async:asynchronous,implementation(){throw exit;}}],calls:[{name:'halt',arguments:{}}]},()=>assert.fail('process exit became a tool result')),error=>error===exit);
   assert.deepEqual(await fs.readdir('/'),[]);
 });

@@ -22,7 +22,7 @@ for (const filter of ["agate=level_in=1", "agate=threshold=0.125", "agate=level_
         "-f", "s16le", "/out.raw"]);
       const result = await createFfmpegCommand().execute({
         command: "ffmpeg", args: argumentValues.args, argumentValues,
-        cwd: "/", env: {}, fs, signal: new AbortController().signal,
+        cwd: "/", env: {}, fs: fs.fuse!, signal: new AbortController().signal,
         stdin: (async function* () {})(), stdout: { async write() {} },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
       });

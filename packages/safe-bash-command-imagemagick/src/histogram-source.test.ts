@@ -32,7 +32,7 @@ for (const mode of ["sync", "memory", "retained", "streamed"] as const) {
         const chunks: Uint8Array[] = [];
         const args = ["in.ppm", "-colorspace", space, "-format", "%c", "histogram:info:"];
         const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args,
-            mode === "memory" ? files : { filesystem, cwd: "/", ...(mode === "streamed" ? { stdout: { async write(bytes: Uint8Array) { chunks.push(bytes.slice()); } } } : {}) });
+            mode === "memory" ? files : { filesystem:filesystem.fuse!, cwd: "/", ...(mode === "streamed" ? { stdout: { async write(bytes: Uint8Array) { chunks.push(bytes.slice()); } } } : {}) });
         expect(result.exitCode).toBe(0);
         expect(result.stderr).toBe("");
         const output = mode === "streamed" ? Buffer.concat(chunks).toString() : result.stdout;
@@ -63,7 +63,7 @@ for (const retained of [false, true]) {
         const files = new Map<string, Uint8Array>([["in.ppm", input]]);
         const filesystem = new MemoryFileSystem();
         await filesystem.writeFile("/in.ppm", input);
-        const result = retained ? await runConvertCli([...args, "-format", "%c", "histogram:info:out.txt"], { filesystem, cwd: "/" }) : runConvertCliSync([...args, "-format", "%c", "histogram:info:out.txt"], files);
+        const result = retained ? await runConvertCli([...args, "-format", "%c", "histogram:info:out.txt"], { filesystem:filesystem.fuse!, cwd: "/" }) : runConvertCliSync([...args, "-format", "%c", "histogram:info:out.txt"], files);
         expect(result).toEqual({ exitCode: 0, stdout: "", stderr: "" });
         const output = new TextDecoder().decode(retained ? await filesystem.readFile("/out.txt") : files.get("out.txt")!);
         expect(output.trim().split("\n").map(line => line.trim())).toEqual(expected);

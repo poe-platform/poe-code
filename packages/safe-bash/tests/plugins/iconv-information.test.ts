@@ -8,7 +8,7 @@ for (const flags of [["--list", "-l"], ["--help", "-?"], ["--version", "-V"], ["
   test(`iconv information succeeds without conversion: ${flags.join(", ")}`, async () => {
     const fs = createMemoryFileSystem();
     await fs.writeFile("/output", new TextEncoder().encode("preserved"));
-    const shell = new Shell({ fs, env: { LC_ALL: "unsupported" } }).use(iconvCommands());
+    const shell = new Shell({ fs: fs.fuse!, env: { LC_ALL: "unsupported" } }).use(iconvCommands());
     try {
       let previous: string | undefined;
       for (const flag of flags) {

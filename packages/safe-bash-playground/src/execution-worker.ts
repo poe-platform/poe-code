@@ -1,9 +1,10 @@
-import { Shell, browserCommands, browserLimits } from "./engine/index.js";
+import { Shell, browserCommands, browserLimits, createFilesystemClient, decodeWorkerFailure, encodeWorkerFailure } from "./engine/index.js";
 import { browserWorkerRuntime } from "./engine/workers.mjs";
-import { decodeError, remoteFileSystem } from "./execution-filesystem.js";
 import type { ExecutionMessage, PageMessage } from "./execution-protocol.js";
 
-const pending = new Map<number, { resolve(value: unknown): void; reject(error: Error): void }>();
+const pending = new Map<number, { resolve(value: unknown): void; reject(error: unknown): void }>();
+type Source = { bytes: AsyncIterable<Uint8Array>; iterator?: AsyncIterator<Uint8Array>; closed?: boolean };
+const sources = new Map<number, Source>();
 const auxiliary = new Map<number, EventTarget>();
 let nextIdentity = 0;
 let started = false;
@@ -33,8 +34,20 @@ globalThis.addEventListener("message", async (event: MessageEvent<PageMessage>) 
   if (message.kind === "fs-result") {
     const operation = pending.get(message.identity);
     pending.delete(message.identity);
-    if (message.error) operation?.reject(decodeError(message.error));
+    if (message.failed) operation?.reject(decodeWorkerFailure(message.error));
     else operation?.resolve(message.value);
+  } else if (message.kind === "source-call") {
+    try {
+      const source = sources.get(message.source);
+      if (!source) throw new Error("Unknown publication source");
+      if (source.closed) { send({ kind: "source-reply", identity: message.identity, value: { done: true, value: undefined } }); return; }
+      source.iterator ??= source.bytes[Symbol.asyncIterator]();
+      if (message.operation === "return") source.closed = true;
+      const value = message.operation === "next" ? await source.iterator.next()
+        : await source.iterator.return?.() ?? { done: true, value: undefined };
+      if (value.done) source.closed = true;
+      send({ kind: "source-reply", identity: message.identity, value });
+    } catch (error) { send({ kind: "source-reply", identity: message.identity, failed: true, error: encodeWorkerFailure(error) }); }
   } else if (message.kind === "aux-event") {
     const target = auxiliary.get(message.identity);
     if (message.event === "error") {
@@ -44,18 +57,35 @@ globalThis.addEventListener("message", async (event: MessageEvent<PageMessage>) 
     }
   } else if (message.kind === "start" && !started) {
     started = true;
-    const fs = remoteFileSystem(message.filesystem, (method, args) => {
-      if (pending.size >= 64) return Promise.reject(new Error("Filesystem request limit exceeded"));
-      return new Promise((resolve, reject) => {
-        const identity = ++nextIdentity;
-        pending.set(identity, { resolve, reject });
-        try {
-          send({ kind: "fs", identity, method, args });
-        } catch (error) {
-          pending.delete(identity);
-          reject(error);
-        }
-      });
+    const fs = createFilesystemClient(message.filesystem, async (method, args, signal, receive) => {
+      signal?.throwIfAborted();
+      const cleanup = ["forget", "release", "releasedir", "destroy", "cleanup.close"].includes(method);
+      if (!cleanup && pending.size >= 64) throw new Error("Filesystem request limit exceeded");
+      const identity = ++nextIdentity;
+      const cancel = () => send({ kind: "fs-cancel", scope: identity });
+      signal?.addEventListener("abort", cancel, { once: true });
+      try {
+        const value = await new Promise((resolve, reject) => {
+          pending.set(identity, { resolve, reject });
+          try { send({ kind: "fs", identity, method, args, ...(signal ? { scope: identity } : {}) }); }
+          catch (error) { pending.delete(identity); reject(error); }
+        });
+        receive?.(value);
+        if (!["write", "append", "publish", "publishSymlink"].includes(method)) signal?.throwIfAborted();
+        return value;
+      } catch (error) { signal?.throwIfAborted(); throw error; }
+      finally {
+        signal?.removeEventListener("abort", cancel);
+        if (signal) send({ kind: "fs-release", scope: identity });
+      }
+    }, bytes => {
+      const id = ++nextIdentity;
+      const source: Source = { bytes };
+      sources.set(id, source);
+      return { id, async close() {
+        sources.delete(id);
+        if (!source.closed) { source.closed = true; await source.iterator?.return?.(); }
+      } };
     });
     const shell = new Shell({ fs, cwd: message.cwd, env: { HOME: "/home" }, limits: browserLimits }).use(browserCommands());
     shell.register({

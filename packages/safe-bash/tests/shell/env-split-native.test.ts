@@ -10,7 +10,13 @@ test("env split imports the current TypeScript product", () => {
 
 for (const fixture of exactNativeCases) test(`env split GNU raw tuple: ${fixture.name}`, { timeout: 2000 }, async () => {
   const result = await observeCase(fixture.name);
-  assert.deepEqual(result.observed, fixture.observed);
+  if (fixture.name === "null-print") {
+    // Environment enumeration order differs between GNU on Linux and Darwin.
+    assert.equal(result.observed.status, fixture.observed.status);
+    assert.equal(result.observed.stderrHex, fixture.observed.stderrHex);
+    assert.deepEqual(Buffer.from(result.observed.stdoutHex, "hex").toString().split("\0").sort(),
+      Buffer.from(fixture.observed.stdoutHex, "hex").toString().split("\0").sort());
+  } else assert.deepEqual(result.observed, fixture.observed);
   assert.deepEqual(result.entries, [...allScenarios.find(scenario => scenario.name === fixture.name)?.directories ?? []].sort());
   const records = result.calls.filter(name => name === "rec").length;
   assert.equal(records, Buffer.from(fixture.observed.stdoutHex, "hex").toString().startsWith("argc=") ? 1 : 0);

@@ -35,12 +35,12 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
         const args = ["-size", sample.size ?? "5x1", sample.input ?? "xc:black", ...(sample.options ?? []), "-sparse-color", method, sample.points ?? "0,0 red 4,0 blue", "-depth", sample.depth ?? "8", `${sample.format ?? "rgb"}:/out.raw`];
         let stdout = "", stderr = "";
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
         }) : mode === "sync" ? runMagickCliSync(args, files)
-            : await runMagickCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+            : await runMagickCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
         const output = mode === "buffered" || mode === "sync" ? files.get("/out.raw")! : await fs.readFile("/out.raw");
         stderr = "stderr" in result && typeof result.stderr === "string" ? result.stderr : stderr;
         if (sample.error) {
@@ -59,7 +59,7 @@ it(`applies sparse-color through mogrify (retained=${retained})`, async () => {
     const input = new TextEncoder().encode("P3\n5 1\n255\n0 0 0 0 0 0 0 0 0 0 0 0 0 0 0\n");
     const filesystem = new MemoryFileSystem(), files = new Map([["/in.ppm", input]]);
     await filesystem.writeFile("/in.ppm", input);
-    const result = await runMogrifyCli(["-sparse-color", "Voronoi", "0,0 red 4,0 blue", "/in.ppm"], retained ? { filesystem, cwd: "/" } : files);
+    const result = await runMogrifyCli(["-sparse-color", "Voronoi", "0,0 red 4,0 blue", "/in.ppm"], retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
     expect(result).toEqual({ exitCode: 0, stdout: "", stderr: "" });
     const output = retained ? await filesystem.readFile("/in.ppm") : files.get("/in.ppm")!;
     const converted = new Map([["in.ppm", output]]);

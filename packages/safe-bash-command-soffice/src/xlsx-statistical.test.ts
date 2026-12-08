@@ -25,7 +25,7 @@ async function convert(input: Uint8Array, route: string, saved?: Uint8Array) {
   await fs.mkdir("/out");
   if (saved) await fs.writeFile("/out/input.pdf", saved);
   let stderr = "";
-  const result = await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs,
+  const result = await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs:fs.fuse!,
     ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""),
     stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
   assert.equal(Buffer.compare(await fs.readFile("/input.xlsx"), input), 0);

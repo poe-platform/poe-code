@@ -9,7 +9,7 @@ import { encodeWebpFromStorage } from "./webp-storage.js";
 for (const animated of [false, true]) for (const lossless of [false, true]) {
   it(`preserves XMP through buffered and paged WebP codecs (animated=${animated}, lossless=${lossless})`, async () => {
     const signal = new AbortController().signal;
-    const storage = new PagedStorage({ fs: new MemoryFileSystem(), cwd: "/", env: {}, signal }, 1);
+    const storage = new PagedStorage({ fs: new MemoryFileSystem().fuse!, cwd: "/", env: {}, signal }, 1);
     try {
       for (const length of [undefined, 0, 32, 8193]) {
         const xmp = length === undefined ? undefined : Uint8Array.from({ length }, (_, i) => i % 251);

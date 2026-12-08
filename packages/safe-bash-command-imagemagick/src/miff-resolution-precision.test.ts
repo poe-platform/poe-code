@@ -11,11 +11,11 @@ for (const mode of ["buffered", "retained", "sync", "command"] as const) {
             ...(precision === undefined ? [] : ["-precision", precision]), "-write", "/out.miff", "-format", "%x|%y|%U", "info:"];
         let stdout = "";
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args, cwd: "/", env: {}, fs: filesystem,
+            command: "magick", args, cwd: "/", env: {}, fs: filesystem.fuse!,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } }, stderr: { async write() {} }
         }) : mode === "sync" ? runConvertCliSync(args, files)
-            : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+            : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result.exitCode).toBe(0);
         expect("stdout" in result ? result.stdout : stdout).toBe("12.345678899999999|98.765432099999998|PixelsPerInch");
         const bytes = mode === "command" || mode === "retained" ? await filesystem.readFile("/out.miff") : files.get("/out.miff")!;

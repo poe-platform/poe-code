@@ -7,7 +7,7 @@ import {withImageSource,type RetainedImageInput} from "./image-source.js";
 import {renderTextToStorage} from "./codecs/text-storage.js";
 import {decodeImageToStorage} from "./codecs/source-decode.js";
 import {createStoredResource} from "./codecs/resource-storage.js";
-import {dirname,type FileSystem} from "@poe-code/safe-fs/contracts";
+import {dirname,type FuseFileSystem} from "@poe-code/safe-fs/contracts";
 import type {SharpInputOptions} from "./ast.js";
 import type {ImageByteStorage,StoredRgbaImage} from "./codecs/png-storage.js";
 import {UnsupportedStoredResource} from "./codecs/unsupported-storage.js";
@@ -15,7 +15,7 @@ export {UnsupportedStoredResource} from "./codecs/unsupported-storage.js";
 export interface JoinedImageInput {readonly inputs:readonly (Uint8Array|ArrayBuffer|string|SharpInputOptions)[];}
 export type ImageResourceInput=Uint8Array|string|JoinedImageInput|RetainedImageInput|undefined;
 /** File resources use the parent's authority and retained version checks. */
-export async function readImageResource(input:ImageResourceInput,options:SharpInputOptions|undefined,fs:FileSystem,storage:ImageByteStorage,signal:AbortSignal,loadedFiles?:ReadonlyMap<string,Uint8Array>):Promise<StoredRgbaImage> {
+export async function readImageResource(input:ImageResourceInput,options:SharpInputOptions|undefined,fs:FuseFileSystem,storage:ImageByteStorage,signal:AbortSignal,loadedFiles?:ReadonlyMap<string,Uint8Array>):Promise<StoredRgbaImage> {
  signal.throwIfAborted();
  if(typeof input==="string")input=loadedFiles?.get(input)??input;
  if(input && typeof input==="object" && "inputs" in input){

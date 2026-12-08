@@ -11,7 +11,7 @@ import { StoredTree } from "./stored-tree.js";
 
 test("event trees retain hierarchy and relevant attributes in caller storage", async () => {
   const context = (await convert("")).context;
-  const storage = new PagedStorage({ ...context, fs: new MemoryFileSystem() }, 1);
+  const storage = new PagedStorage({ ...context, fs: new MemoryFileSystem().fuse! }, 1);
   const text = new TextStore(storage), tree = new StoredTree(storage, text);
   try {
     const root = await tree.create("root");

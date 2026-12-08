@@ -18,10 +18,10 @@ for (const mode of ["buffered", "retained", "sync", "command"] as const) {
                 const args = ["in.ppm", ...setting, ...(output === "final" ? ["miff:-"] : [output, "out.miff", "null:"])];
                 const chunks: Uint8Array[] = [];
                 const result = mode === "command" ? await createMagickCommand().execute({
-                    command: "magick", args, cwd: "/", env: {}, fs, signal: new AbortController().signal,
+                    command: "magick", args, cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal,
                     stdin: (async function* () {})(), stdout: { async write(chunk) { chunks.push(typeof chunk === "string" ? Buffer.from(chunk) : chunk); } }, stderr: { async write() {} }
                 }) : mode === "sync" ? runMagickCliSync(args, files)
-                    : await runMagickCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+                    : await runMagickCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
                 expect(result.exitCode).toBe(0);
                 const bytes = output === "final" ? mode === "command" ? Buffer.concat(chunks) : "stdoutBytes" in result && result.stdoutBytes instanceof Uint8Array ? result.stdoutBytes : new Uint8Array()
                     : mode === "command" || mode === "retained" ? await fs.readFile("/out.miff") : files.get("out.miff")!;

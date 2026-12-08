@@ -10,7 +10,7 @@ import { Shell } from "../../src/shell/index.js";
 test("SSH verification in loop substitutions retains signer and namespace checks", async () => {
   const fs = new MemoryFileSystem(), registry = new CommandRegistry();
   for (const command of [...createStandardCommands(), ...createSshCommands()]) registry.register(command);
-  const shell = new Shell({ fs, commands: registry });
+  const shell = new Shell({ fs: fs.fuse!, commands: registry });
   const text = new TextEncoder();
   try {
     assert.equal((await shell.exec("ssh-keygen -q -t ed25519 -N '' -f /key")).exitCode, 0);

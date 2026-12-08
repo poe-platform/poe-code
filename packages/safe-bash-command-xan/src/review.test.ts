@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createMemoryFileSystem } from '@poe-code/safe-fs';
-import { createCommandArguments, toByteSource } from 'safe-bash-contracts';
+import { createCommandArguments, toByteSource, type FuseFileSystem } from 'safe-bash-contracts';
 import { createXanCommand, type XanLimits } from './index.js';
 
 async function run(args: string[], input: string | Uint8Array, right = '', limits: Partial<XanLimits> = {}) {
@@ -11,7 +11,7 @@ async function run(args: string[], input: string | Uint8Array, right = '', limit
   const chunks: Uint8Array[] = [];
   let stderr = '';
   const result = await createXanCommand({ limits }).execute({
-    command: 'xan', args: values.args, argumentValues: values, cwd: '/', env: {}, fs,
+    command: 'xan', args: values.args, argumentValues: values, cwd: '/', env: {}, fs: fs.fuse!,
     stdin: toByteSource(input), signal: new AbortController().signal,
     stdout: { async write(bytes) { chunks.push(bytes.slice()); } },
     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
@@ -79,17 +79,16 @@ test('search closes a suspended input when its limit is reached', async () => {
   const values = createCommandArguments(['search', '-l', '1', 'a', '/input.csv']);
   let closed = false;
   let reads = 0;
+  const memory = createMemoryFileSystem();
+  await memory.writeFile('/input.csv', new TextEncoder().encode('name\na\nb\n'));
+  const core = memory.fuse!;
+  const fs: FuseFileSystem = { ...core,
+    async read() { return new TextEncoder().encode(reads++ === 0 ? 'name\na\n' : 'b\n'); },
+    async release(...args) { closed = true; await core.release(...args); },
+  };
   const result = await createXanCommand().execute({
-    command: 'xan', args: values.args, argumentValues: values, cwd: '/', env: {},
+    command: 'xan', args: values.args, argumentValues: values, cwd: '/', env: {}, fs,
     signal: new AbortController().signal, stdin: toByteSource(''),
-    fs: Object.assign(createMemoryFileSystem(), { readStream() { return { async *[Symbol.asyncIterator]() {
-      try {
-        reads++;
-        yield new TextEncoder().encode('name\na\n');
-        reads++;
-        yield new TextEncoder().encode('b\n');
-      } finally { closed = true; }
-    } }; } }),
     stdout: { async write() {} }, stderr: { async write() {} },
   });
   assert.equal(result.exitCode, 0);
@@ -101,13 +100,15 @@ test('transform propagates sink failure and closes suspended input', async () =>
   const values = createCommandArguments(['search', 'a', '/input.csv']);
   const failure = new Error('sink failure');
   let closed = false;
+  const memory = createMemoryFileSystem();
+  await memory.writeFile('/input.csv', new TextEncoder().encode('name\na\n'));
+  const core = memory.fuse!;
+  const fs: FuseFileSystem = { ...core,
+    async release(...args) { closed = true; await core.release(...args); },
+  };
   await assert.rejects(async () => createXanCommand().execute({
-    command: 'xan', args: values.args, argumentValues: values, cwd: '/', env: {},
+    command: 'xan', args: values.args, argumentValues: values, cwd: '/', env: {}, fs,
     signal: new AbortController().signal, stdin: toByteSource(''),
-    fs: Object.assign(createMemoryFileSystem(), { readStream() { return { async *[Symbol.asyncIterator]() {
-      try { yield new TextEncoder().encode('name\na\n'); }
-      finally { closed = true; }
-    } }; } }),
     stdout: { async write() { throw failure; } }, stderr: { async write() {} },
   }), error => error === failure);
   assert.equal(closed, true);

@@ -15,12 +15,12 @@ for (const mode of ["buffered", "retained", "command"]) {
         if (mode === "command") {
             const command = createMagickCommand(), argumentValues = createCommandArguments(args);
             const result = await command.execute({ command: command.name, args: argumentValues.args, argumentValues,
-                cwd: "/", env: {}, fs: filesystem, signal: new AbortController().signal,
+                cwd: "/", env: {}, fs: filesystem.fuse!, signal: new AbortController().signal,
                 stdin: (async function* () {})(), stdout: { async write() {} },
                 stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
             expect(result.exitCode).toBe(0);
         } else {
-            const result = await runMagickCli(args, mode === "buffered" ? files : { filesystem, cwd: "/" });
+            const result = await runMagickCli(args, mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
             expect(result.exitCode).toBe(0);
             stderr = result.stderr;
         }

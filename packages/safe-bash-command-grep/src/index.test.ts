@@ -14,7 +14,7 @@ for (const name of ["grep", "egrep", "fgrep", "rgrep"]) {
       let stdout = "", stderr = "";
       const result = await command.execute({
         command: name, args: values.args, argumentValues: values, cwd: "/", env: {},
-        fs: createMemoryFileSystem(),
+        fs: createMemoryFileSystem().fuse!,
         stdin: { [Symbol.asyncIterator]() { assert.fail("version must not read stdin"); } },
         stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
@@ -38,7 +38,7 @@ for (const option of ["--color", "--colour"]) {
       let stdout = "", stderr = "";
       const result = await createGrepCommands()[0]!.execute({
         command: "grep", args: [...args], cwd: "/work", env: {},
-        fs: createMemoryFileSystem(), stdin: toByteSource(args[0] === "-e" || args[0] === "--" ? `${option}\n` : "a\nb\n"),
+        fs: createMemoryFileSystem().fuse!, stdin: toByteSource(args[0] === "-e" || args[0] === "--" ? `${option}\n` : "a\nb\n"),
         stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
         signal: new AbortController().signal,
@@ -65,7 +65,7 @@ for (const recursive of [["-r"], ["-R"], ["-d", "recurse"], []]) {
         let stdout = "", stderr = "";
         const result = await command.execute({
           command: name, args: values.args, argumentValues: values, cwd: "/work", env: {},
-          fs, stdin: toByteSource(""), stdinIsDefault: true,
+          fs: fs.fuse!, stdin: toByteSource(""), stdinIsDefault: true,
           stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
           stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
           signal: new AbortController().signal,
@@ -87,7 +87,7 @@ test("grep help works through the standalone portable factory", async () => {
  let output = "";
  const result = await createGrepCommands()[0]!.execute({
   command: "grep", args: values.args, argumentValues: values, cwd: "/", env: {},
-  fs: createMemoryFileSystem(), stdin: toByteSource(""),
+  fs: createMemoryFileSystem().fuse!, stdin: toByteSource(""),
   stdout: { async write(bytes) { output += new TextDecoder().decode(bytes); } },
   stderr: { async write(bytes) { output += new TextDecoder().decode(bytes); } },
   signal: new AbortController().signal,
@@ -111,7 +111,7 @@ test("grep reads each tenant's batched input without a global Buffer", async () 
       let stdout = "", stderr = "";
       const result = await command.execute({
         command: "grep", args: values.args, argumentValues: values, cwd: "/", env: {},
-        fs, stdin: toByteSource(""),
+        fs: fs.fuse!, stdin: toByteSource(""),
         stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
         signal: new AbortController().signal,
@@ -135,7 +135,7 @@ for (const flags of [["-n"], ["-n", "--line-buffered"]]) {
       let stdout = "", stderr = "";
       const values = createCommandArguments([...flags, "TENANT_", "/input"]);
       const result = await command.execute({
-        command: "grep", args: values.args, argumentValues: values, cwd: "/", env: {}, fs,
+        command: "grep", args: values.args, argumentValues: values, cwd: "/", env: {}, fs: fs.fuse!,
         stdin: toByteSource(""), signal: new AbortController().signal,
         stdout: { async write(bytes) { await Promise.resolve(); stdout += new TextDecoder().decode(bytes); } },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
@@ -160,7 +160,7 @@ for (const [pattern, input, expected] of [
   let stdout = "", stderr = "";
   const result = await createGrepCommands()[0]!.execute({
     command: "grep", args: ["-oP", pattern], cwd: "/work", env: {},
-    fs: createMemoryFileSystem(), stdin: toByteSource(input), stdinIsDefault: false,
+    fs: createMemoryFileSystem().fuse!, stdin: toByteSource(input), stdinIsDefault: false,
     stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
     signal: new AbortController().signal,
@@ -182,7 +182,7 @@ for (const [args, input, expected] of [
   let stdout = "", stderr = "";
   const result = await createGrepCommands()[0]!.execute({
     command: "grep", args, cwd: "/work", env: {},
-    fs: createMemoryFileSystem(), stdin: toByteSource(input), stdinIsDefault: false,
+    fs: createMemoryFileSystem().fuse!, stdin: toByteSource(input), stdinIsDefault: false,
     stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
     signal: new AbortController().signal,
@@ -208,7 +208,7 @@ for (const [args, input, expected] of [
     let stdout = "", stderr = "";
     const result = await createGrepCommands()[0]!.execute({
       command: "grep", args: values.args, argumentValues: values, cwd: "/", env: {},
-      fs, stdin: toByteSource(""), stdinIsDefault: true,
+      fs: fs.fuse!, stdin: toByteSource(""), stdinIsDefault: true,
       stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
       stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
       signal: new AbortController().signal,

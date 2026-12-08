@@ -1,4 +1,3 @@
-import { translatePythonOpenFlags } from './flags.js';
 import { writePythonStat } from './emscripten.js';
 
 export interface PythonNativeSyscallOptions {
@@ -130,7 +129,7 @@ export function createPythonNativeSyscalls(options: PythonNativeSyscallOptions):
     if (closedStdio.has(fd)) fail('EBADF');
     if (!entry && (fd < 0 || positioned || (writing ? fd === 0 : fd !== 0))) fail('EBADF');
     if (entry && (entry.flags & 3) === (writing ? 0 : 1)) fail('EBADF');
-    if (entry && !positioned && (writing ? entry.capabilities.positionedWrite && !(entry.flags & 1024) : entry.capabilities.positionedRead)) position = entry.position;
+    if (entry && !positioned && (entry.capabilities.seekable && (!writing || !(entry.flags & 1024)))) position = entry.position;
     let total = 0;
     for (let index = 0; index < count; index++) {
       const pointer = view().getUint32(vectors + index * 8, true);
@@ -190,15 +189,12 @@ export function createPythonNativeSyscalls(options: PythonNativeSyscallOptions):
         }
         if (fourth) range(fourth, 4);
         const mode = (fourth ? view().getUint32(fourth, true) : 0o666) & ~(options.getUmask?.() ?? 0);
-        const openOptions = { ...translatePythonOpenFlags(third, mode), exactMode: true };
-        const handle = await options.dispatch({op:'open', args:[path, openOptions]}) as number;
+        const handle = await options.dispatch({op:'open', args:[path, third, mode]}) as number;
         try {
           signal.throwIfAborted();
-          const capabilities = await request('descriptorCapabilities', handle);
-          if ((third & 1024) && !capabilities.position) fail('ENOTSUP');
-          const access = third & 3;
-          const seekable = (access === 1 || capabilities.positionedRead === true)
-            && (access === 0 || ((third & 1024) ? capabilities.position === true : capabilities.positionedWrite === true));
+          const capabilities = await request('fileInfo', handle);
+          if ((third & 1024) && capabilities.appendPosition !== true) fail('ENOTSUP');
+          const seekable = capabilities.seekable === true;
           return allocate({handle, path, flags: third, capabilities, seekable, position: 0, references: 1});
         } catch (error) {
           await options.dispatch({op:'close', args:[handle]}).catch(() => {});

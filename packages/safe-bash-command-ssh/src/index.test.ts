@@ -21,7 +21,7 @@ async function runCmd(
     args,
     cwd: "/",
     env: {},
-    fs,
+    fs: fs.fuse!,
     signal,
     stdin: (async function* () {
       if (stdinBytes.byteLength > 0) yield stdinBytes;
@@ -191,7 +191,7 @@ test("ssh-keygen preserves a prior backup when the filesystem refuses a hard lin
   const prior = new TextEncoder().encode("previous backup");
   await fs.writeFile("/hosts", original);
   await fs.writeFile("/hosts.old", prior);
-  t.mock.method(fs, "link", async () => { throw new Error("hard links unavailable"); });
+  t.mock.method(fs.fuse!, "link", async () => { throw new Error("hard links unavailable"); });
   const result = await runCmd(createSshKeygenCommand(), fs, ["-R", "host", "-f", "hosts"]);
   assert.notEqual(result.exitCode, 0);
   assert.equal(result.stdout, "");
@@ -313,7 +313,7 @@ for (const failWrite of [false, true]) test(`Rust SSH keys clear host seed bytes
     return array;
   });
   const fs = createMemoryFileSystem();
-  if (failWrite) t.mock.method(fs, "writeFile", async () => { throw new Error("write failed"); });
+  if (failWrite) t.mock.method(fs.fuse!, "create", async () => { throw new Error("write failed"); });
   const result = await runCmd(createSshKeygenCommand(), fs, ["-f", "/key"]);
   assert.equal(result.exitCode, failWrite ? 1 : 0, result.stderr);
   assert.ok(seed && seed.length === 32 && seed.every(byte => byte === 0));

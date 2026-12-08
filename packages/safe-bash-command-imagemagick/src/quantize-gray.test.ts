@@ -20,7 +20,7 @@ for (const retained of [false, true]) {
         ] as const) {
             const files = new Map([["in.png", bytes]]), fs = new MemoryFileSystem();
             await fs.writeFile("/in.png", bytes);
-            const result = await runConvertCli(["in.png", ...args, "out.png"], retained ? { filesystem: fs, cwd: "/" } : files);
+            const result = await runConvertCli(["in.png", ...args, "out.png"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files);
             expect(result.exitCode).toBe(0);
             expect([...decodeImage(retained ? await fs.readFile("/out.png") : files.get("out.png")!).data]).toEqual(expected);
         }
@@ -30,7 +30,7 @@ for (const retained of [false, true]) {
         const bytes = await sharp(new Uint8Array([255, 0, 0, 255, 0, 255, 0, 255, 0, 0, 255, 255, 255, 255, 255, 255]), { raw: { width: 2, height: 2, channels: 4 } }).png().toBuffer();
         const files = new Map([["in.png", bytes]]), fs = new MemoryFileSystem();
         await fs.writeFile("/in.png", bytes);
-        expect((await runConvertCli(["in.png", "-quantize", "gray", "-colors", "2", "out.png"], retained ? { filesystem: fs, cwd: "/" } : files)).exitCode).toBe(0);
+        expect((await runConvertCli(["in.png", "-quantize", "gray", "-colors", "2", "out.png"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files)).exitCode).toBe(0);
         expect([...decodeImage(retained ? await fs.readFile("/out.png") : files.get("out.png")!).data]).toEqual([0, 0, 0, 255, 255, 255, 255, 255, 0, 0, 0, 255, 255, 255, 255, 255]);
     });
 
@@ -40,7 +40,7 @@ for (const retained of [false, true]) {
         for (const colors of [2, 3]) {
             const files = new Map([["in.png", bytes]]), fs = new MemoryFileSystem();
             await fs.writeFile("/in.png", bytes);
-            const filesystem = new Proxy(fs, { get(target, key) {
+            const filesystem = new Proxy(fs.fuse!, { get(target, key) {
                 if (key === "readFile" || key === "writeFile") return () => { throw new Error("whole-file I/O forbidden"); };
                 const value = Reflect.get(target, key, target);
                 return typeof value === "function" ? value.bind(target) : value;

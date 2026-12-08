@@ -18,7 +18,7 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
         await filesystem.writeFile("/input.gif", input);
         const args = ["/input.gif", "-resize", geometry, "/output.gif"];
         const result = mode === "sync" ? runMagickCliSync(args, files)
-            : await runMagickCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+            : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result.exitCode, result.stderr).toBe(0);
         const output = decodeImage(mode === "retained" ? await filesystem.readFile("/output.gif") : files.get("/output.gif")!, { coalesce: false });
         expect(output).toMatchObject({ width, height, virtualCanvas: { width: pageWidth, height: pageHeight, x, y } });
@@ -29,7 +29,7 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
         await filesystem.writeFile("/input.gif", input);
         const args = ["/input.gif", "-crop", "2x3@", "/tile-%d.png"];
         const result = mode === "sync" ? runMagickCliSync(args, files)
-            : await runMagickCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+            : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result.exitCode, result.stderr).toBe(0);
         for (let tile = 0; tile < 6; tile++) {
             const output = decodeImage(mode === "retained" ? await filesystem.readFile(`/tile-${tile}.png`) : files.get(`/tile-${tile}.png`)!);

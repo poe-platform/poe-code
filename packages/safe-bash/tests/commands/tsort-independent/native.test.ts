@@ -25,7 +25,7 @@ for (const fixture of [
         const fs = new MemoryFileSystem();
         await fs.mkdir("/work");
         await fs.writeFile("/work/input", Buffer.from(fixture.input));
-        const shell = new Shell({ fs, cwd: "/work", env: { LC_ALL: "C" } }).use(tsortCommands());
+        const shell = new Shell({ fs: fs.fuse!, cwd: "/work", env: { LC_ALL: "C" } }).use(tsortCommands());
         shell.commands.register(printfCommand);
         const source = `value=$(${command}); status=$?; printf '%s:[%s]' "$status" "$value"; exit "$status"`;
         if (saved) await fs.writeFile("/work/order.sh", Buffer.from(source));
@@ -51,7 +51,7 @@ for (const shadowed of [false, true]) {
       await fs.writeFile("/dev/null", Buffer.from("foreign shadow must remain"));
     }
     let pulls = 0;
-    const shell = new Shell({ fs, cwd: "/work", env: { LC_ALL: "C" } }).use(tsortCommands());
+    const shell = new Shell({ fs: fs.fuse!, cwd: "/work", env: { LC_ALL: "C" } }).use(tsortCommands());
     try {
       const result = await shell.exec("tsort null-link", { stdin: { [Symbol.asyncIterator]() { return {
         async next() { pulls++; assert.fail("explicit null-device input must not consume stdin"); },
@@ -70,7 +70,7 @@ for (const fixture of nativeCases) {
     const fs = new MemoryFileSystem();
     await fs.mkdir("/work");
     for (const [name, hex] of Object.entries(fixture.files)) await fs.writeFile(`/work/${name}`, Buffer.from(hex, "hex"));
-    const shell = new Shell({ fs, cwd: "/work", env: fixture.env }).use(tsortCommands());
+    const shell = new Shell({ fs: fs.fuse!, cwd: "/work", env: fixture.env }).use(tsortCommands());
     try {
       const words = fixture.args.map(value => `'${value.split("'").join("'\\''")}'`);
       const result = await shell.exec(`tsort ${words.join(" ")}`, { stdin: Buffer.from(fixture.inputHex, "hex") });
@@ -105,7 +105,7 @@ for (const name of ["roots-before-newly-freed", "cyclic-raw-high-byte-diagnostic
     const fs = new MemoryFileSystem();
     await fs.mkdir("/work");
     await fs.writeFile("/work/order.sh", Buffer.from(script));
-    const shell = new Shell({ fs, cwd: "/work", env: { LC_ALL: "C" } }).use(tsortCommands());
+    const shell = new Shell({ fs: fs.fuse!, cwd: "/work", env: { LC_ALL: "C" } }).use(tsortCommands());
     shell.commands.register(printfCommand);
     try {
       const result = await shell.exec("sh order.sh");

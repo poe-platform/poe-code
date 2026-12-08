@@ -54,7 +54,7 @@ for (const control of ["original", "A", "B", "C", "disjoint"]) it(`prints statis
   const filesystem = new MemoryFileSystem();
   await filesystem.writeFile("/input.ods", files.get("/input.ods")!);
   const streamed = await runSofficeFileCli(["--convert-to", "pdf", "/input.ods"], {
-    filesystem, stdout: { async write() {} }, stderr: { async write(bytes) { assert.fail(new TextDecoder().decode(bytes)); } }
+    filesystem:filesystem.fuse!, stdout: { async write() {} }, stderr: { async write(bytes) { assert.fail(new TextDecoder().decode(bytes)); } }
   });
   assert.equal(streamed.exitCode, 0);
   assert.deepEqual(await filesystem.readFile("/input.pdf"), reference);
@@ -69,7 +69,7 @@ for (const route of ["bytes", "file"]) it(`rejects unsupported statistical rules
   await filesystem.writeFile("/input.ods", input); await filesystem.writeFile("/input.pdf", saved);
   let stderr = "";
   const result = route === "bytes" ? await runSofficeCli(["--convert-to", "pdf", "/input.ods"], files)
-    : await runSofficeFileCli(["--convert-to", "pdf", "/input.ods"], { filesystem,
+    : await runSofficeFileCli(["--convert-to", "pdf", "/input.ods"], { filesystem:filesystem.fuse!,
       stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
   assert.equal(result.exitCode, 1);
   assert.match("stderr" in result ? result.stderr : stderr, /conditional formatting/);

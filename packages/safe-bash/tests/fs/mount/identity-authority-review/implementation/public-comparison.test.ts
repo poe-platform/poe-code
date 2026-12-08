@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, rm, rmdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import test from "node:test";
 import { FsError } from "../../../../../src/contracts/errors.js";
-import type { EntryComparison, FileSystem } from "../../../../../src/contracts/filesystem.js";
+import type { EntryComparison, FileSystem } from "@poe-code/safe-fs/runtime-core";
 import { createMemoryFileSystem } from "../../../../../src/fs/memory/index.js";
 import { createRealFileSystem } from "../../../../../src/fs/real/index.js";
 import { createMountFileSystem } from "../../../../../src/fs/mount/index.js";

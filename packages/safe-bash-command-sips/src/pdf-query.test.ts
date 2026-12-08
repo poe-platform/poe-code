@@ -8,10 +8,11 @@ for(const query of ["identify","sips"] as const)it(`retains PDF ${query} metadat
  const bytes=await sharp(pixels,{raw:{width:257,height:257,channels:4}}).toFormat("pdf").toBuffer(),fs=new MemoryFileSystem();expect(bytes.length).toBeGreaterThan(131072);await fs.writeFile("/input.pdf",bytes);
  const run=query==="identify"?runIdentifyCli:runSipsCli,args=query==="identify"?["input.pdf"]:["-g","all","input.pdf"],expected=await run(args,new Map([["input.pdf",bytes]]));
  const Native=Uint8Array;
- const filesystem=new Proxy(fs,{get(target,key){
-  // The injected memory backend owns its file contents; the allocation bound is for the consumer.
-  if(key==="createStagedFile")return async(...args:Parameters<typeof fs.createStagedFile>)=>{const stage=await fs.createStagedFile(...args);return {...stage,writer:{...stage.writer,finish:stage.writer!.finish.bind(stage.writer),async write(...args:Parameters<NonNullable<typeof stage.writer>["write"]>){const instrumented=globalThis.Uint8Array;globalThis.Uint8Array=Native;try{return await stage.writer!.write(...args);}finally{globalThis.Uint8Array=instrumented;}}}};};
-  if(key==="readFile"||key==="writeFile")return ()=>{throw new Error("whole-file PDF I/O forbidden");};const value=Reflect.get(target,key,target);return typeof value==="function"?value.bind(target):value;}});
+ const native=fs.fuse!,filesystem=new Proxy(native,{get(target,key){
+  // Backend storage allocations are outside the consumer's allocation budget.
+  if(key==="write")return async(...args:Parameters<NonNullable<typeof native.write>>)=>{const instrumented=globalThis.Uint8Array;globalThis.Uint8Array=Native;try{return await native.write!(...args);}finally{globalThis.Uint8Array=instrumented;}};
+  const value=Reflect.get(target,key,target);return typeof value==="function"?value.bind(target):value;
+ }});
  globalThis.Uint8Array=new Proxy(Native,{construct(target,args){const value=args[0],length=typeof value==="number"?value:value?.byteLength??value?.length??0;if(length>65536)throw new Error("unbounded PDF allocation");return Reflect.construct(target,args);}});
  try{expect(await run(args,{filesystem,cwd:"/"})).toEqual(expected);}finally{globalThis.Uint8Array=Native;}
  expect((await fs.readdir("/")).map(entry=>entry.name)).toEqual(["input.pdf"]);

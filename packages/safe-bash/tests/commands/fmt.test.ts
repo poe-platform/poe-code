@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
-import { createCommandArguments, FsError, toByteSource, type ByteSource, type CommandContext, type FileSystem, type InvocationCleanup } from "../../src/contracts/index.js";
+import { createCommandArguments, FsError, toByteSource, type ByteSource, type CommandContext, type InvocationCleanup } from "../../src/contracts/index.js";
+import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
 import { shellValueFromBytes } from "../../src/contracts/value.js";
 import { fmtCommand, type FmtLimits, type FmtProfile } from "../../src/commands/fmt/index.js";
 import { fixture } from "./helpers.js";

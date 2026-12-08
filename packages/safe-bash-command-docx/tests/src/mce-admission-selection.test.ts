@@ -36,7 +36,7 @@ for (const kind of ["docx", "dotx"] as const) for (const strict of [false, true]
     else if (route === "sdk") await expect(inspectDocument(input, textContext)).rejects.toMatchObject({ code: "unsupported-profile" });
     else if (route === "shell") {
       const fs = new MemoryFileSystem(); await fs.writeFile("/input.bin", input);
-      const result = await new Shell({fs}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: textContext.limits})})).exec("docx inspect /input.bin");
+      const result = await new Shell({fs: fs.fuse!}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: textContext.limits})})).exec("docx inspect /input.bin");
       expect(result.exitCode).toBe(1); expect(result.stderr).toContain("unsupported-profile"); expect(result.stdout).toBe(""); expect(await fs.readFile("/input.bin")).toEqual(input);
     }
     else {
@@ -73,7 +73,7 @@ for (const kind of ["docx", "dotx"] as const) for (const strict of [false, true]
   expect(result.exitCode, volume.readFileSync("/err", "utf8") as string).toBe(0);
   expect(JSON.parse(volume.readFileSync("/cli", "utf8") as string)).toMatchObject({ affected: 0, data: { counts: { paragraphs: 1, runs: 1 } } });
   const fs = new MemoryFileSystem(); await fs.writeFile("/input.bin", input);
-  const shellResult = await new Shell({fs}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: textContext.limits})})).exec("docx inspect /input.bin --json");
+  const shellResult = await new Shell({fs: fs.fuse!}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: textContext.limits})})).exec("docx inspect /input.bin --json");
   expect(shellResult.exitCode, shellResult.stderr).toBe(0);
   expect(JSON.parse(shellResult.stdout)).toMatchObject({affected: 0, data: {kind, counts: {paragraphs: 1, runs: 1}}});
   expect(await fs.readFile("/input.bin")).toEqual(input);

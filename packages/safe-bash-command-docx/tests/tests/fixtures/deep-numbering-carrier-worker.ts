@@ -55,7 +55,7 @@ if (route) {
     if (dryRun) assert.equal(r.publication!.output, null);
   } else {
     const fs = new MemoryFileSystem(); await fs.writeFile("/input", seed); await fs.writeFile("/destination", new TextEncoder().encode("Retain destination"));
-    const shell = new Shell({ fs }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits, documentLimits: { xmlDepth: depth + 8, retainedBytes: 4294967296, work: 4294967296 } }) }));
+    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits, documentLimits: { xmlDepth: depth + 8, retainedBytes: 4294967296, work: 4294967296 } }) }));
     try {
       const command = route === "cli-batch" ? `docx batch /input --ops-json '${JSON.stringify({ version: 1, operations })}'` : `docx lists add /input --kind ${options.kind} --text '${options.text}'${scenario === "unused-level" ? " --paragraph 2 --level 1" : ""}`;
       const result = await shell.exec(command + (dryRun ? " --dry-run --json" : " --output -"));

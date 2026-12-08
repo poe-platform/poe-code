@@ -1,3 +1,4 @@
+import {rangeFileSystem} from '../../testing/fuse.js';
 import { expect, it, vi } from "vitest";
 import { createMemoryFileSystem } from "@poe-code/safe-fs";
 import { PdfFileSource } from "../source.js";
@@ -5,7 +6,7 @@ import { decodeRetainedSampleRows } from "./retained-samples.js";
 
 async function fixture(bytes: number[]) {
   const fs = createMemoryFileSystem(); await fs.writeFile("/input", new Uint8Array(bytes));
-  const source = await PdfFileSource.open(fs, "/input", { chunkBytes: 3, cacheBytes: 3 });
+  const source = await PdfFileSource.open(fs.fuse!, "/input", { chunkBytes: 3, cacheBytes: 3 });
   return source;
 }
 async function collect(input: AsyncIterable<Uint8Array>) { const rows = []; for await (const row of input) rows.push([...row]); return rows; }
@@ -68,18 +69,11 @@ it.each(["rgb", "gray", "cmyk", "index"] as const)("matches buffered %s conversi
 it.each([128, 4096])("converts %i generated rows with fixed working memory and backpressure", async height => {
   const width = 17; let reads = 0; let closed = false;
   const scratch = new Uint8Array(64);
-  const fs = {
-    capabilities: { retainedRead: true },
-    async openReadFile() { return {
-      stat: async () => ({ type: "file", size: width * height * 3 }), close: async () => { closed = true; },
-      async read(position: number, length: number) {
+  const fs = rangeFileSystem(()=>(width * height * 3),async (position: number,length: number)=>{
         reads++; expect(length).toBeLessThanOrEqual(64);
         for (let i = 0; i < length; i++) scratch[i] = (position + i) % 251;
         return scratch.subarray(0, length);
-      },
-    }; },
-    readFile() { throw new Error("whole read forbidden"); },
-  } as unknown as import("@poe-code/safe-fs/contracts").FileSystem;
+      },async () => { closed = true; });
   const source = await PdfFileSource.open(fs, "/generated", { chunkBytes: 64, cacheBytes: 64 });
   const rows = decodeRetainedSampleRows(source, width, height, 8, { colorSpace: "rgb", components: 3 }, { maxWorkingBytes: 170 });
   let count = 0; let first: Uint8Array | undefined;
@@ -124,7 +118,7 @@ it("shares calibrated and tint color conversion with the buffered decoder", asyn
 
 it("reads narrow sample rows in blocks instead of revalidating each row", async () => {
   const fs = createMemoryFileSystem(); await fs.writeFile("/input", new Uint8Array(300).fill(17));
-  const source = await PdfFileSource.open(fs, "/input", { chunkBytes: 64 });
+  const source = await PdfFileSource.open(fs.fuse!, "/input", { chunkBytes: 64 });
   const read = vi.spyOn(source, "read");
   try {
     const rows = await collect(decodeRetainedSampleRows(source, 1, 100, 8, { colorSpace: "rgb", components: 3 }));

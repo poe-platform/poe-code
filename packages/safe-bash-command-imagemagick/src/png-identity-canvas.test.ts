@@ -22,11 +22,11 @@ for (const mode of ["buffered", "retained", "sync", "public"] as const) {
         for (const [path, data] of files) await fs.writeFile(path, data);
         const args = ["/in.png", ...operations, "/out.png"];
         const result = mode === "public" ? await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { async write() {} }, stderr: { async write() {} }
         }) : mode === "sync" ? runConvertCliSync(args, files)
-            : await runConvertCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+            : await runConvertCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
         expect(result.exitCode).toBe(0);
         const output = mode === "public" || mode === "retained" ? await fs.readFile("/out.png") : files.get("/out.png")!;
         const decoded = decodeImage(output);

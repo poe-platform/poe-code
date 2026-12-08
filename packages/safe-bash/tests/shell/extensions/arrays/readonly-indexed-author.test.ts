@@ -58,7 +58,7 @@ test("readonly indexed metadata rejects accessors without invoking them", () => 
 
 for (const profile of profiles) {
   test(`readonly indexed default support: ${profile.name} accepts -a`, async context => {
-    const shell = new Shell({ fs: createMemoryFileSystem(), extensions: profile.extensions });
+    const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, extensions: profile.extensions });
     context.after(() => shell.dispose());
     const result = await shell.exec("readonly -a values");
     assert.equal(result.exitCode, 0);
@@ -67,7 +67,7 @@ for (const profile of profiles) {
   });
 
   test(`readonly indexed default support: ${profile.name} accepts declaration compound grammar`, async context => {
-    const shell = new Shell({ fs: createMemoryFileSystem(), extensions: profile.extensions });
+    const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, extensions: profile.extensions });
     context.after(() => shell.dispose());
     const result = await shell.exec("readonly -a values=(one two)");
     assert.equal(result.exitCode, 0);
@@ -78,7 +78,7 @@ for (const profile of profiles) {
 
 for (const head of ["readonly", "command readonly", "builtin readonly"]) {
   test(`readonly indexed captured dispatch: ${head} preserves raw values`, async context => {
-    const shell = new Shell({ fs: createMemoryFileSystem(), extensions: [arraysExtension()] });
+    const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, extensions: [arraysExtension()] });
     context.after(() => shell.dispose());
     for (const command of basicCommands()) shell.register(command);
     const result = await shell.exec(`a=(OLD TAIL); ${head} -a a=$'\\xff'; printf '<%s>' "\${a[@]}"`);
@@ -90,7 +90,7 @@ for (const head of ["readonly", "command readonly", "builtin readonly"]) {
 
 for (const head of ["command readonly", "builtin readonly"]) {
   test(`readonly indexed primary 5.3 rejects direct compound after ${head}`, async context => {
-    const shell = new Shell({ fs: createMemoryFileSystem(), extensions: [arraysExtension()] });
+    const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, extensions: [arraysExtension()] });
     context.after(() => shell.dispose());
     assert.equal((await shell.exec(`${head} -a a=(one two)`)).exitCode, 2);
   });
@@ -107,7 +107,7 @@ for (const [name, source, output] of [
   ["quoted compound accepts terminal input", `a=(OLD TAIL); readonly -a a='('; printf 'status=%s;count=%s' "$?" "\${#a[@]}"`, "status=0;count=0"],
 ] as const) {
   test(`readonly indexed primary 5.3 user namespace: ${name}`, async context => {
-    const shell = new Shell({ fs: createMemoryFileSystem(), extensions: [arraysExtension()] });
+    const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, extensions: [arraysExtension()] });
     context.after(() => shell.dispose());
     for (const command of basicCommands()) shell.register(command);
     const result = await shell.exec(source, { env: { LC_ALL: "C" } });
@@ -118,7 +118,7 @@ for (const [name, source, output] of [
 }
 
 test("readonly indexed listing preserves raw byte quoting under C", async context => {
-  const shell = new Shell({ fs: createMemoryFileSystem(), extensions: [arraysExtension()] });
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, extensions: [arraysExtension()] });
   context.after(() => shell.dispose());
   const result = await shell.exec(String.raw`a=($'\xff' $'x\ny' '"' '\\' '$value' 'ü'); readonly -a a; readonly -ap`, { env: { LC_ALL: "C" } });
   assert.equal(result.exitCode, 0, result.stderr);
@@ -127,7 +127,7 @@ test("readonly indexed listing preserves raw byte quoting under C", async contex
 });
 
 test("readonly indexed primary 5.3 listing uses native escape spelling", async context => {
-  const shell = new Shell({ fs: createMemoryFileSystem(), extensions: [arraysExtension()] });
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, extensions: [arraysExtension()] });
   context.after(() => shell.dispose());
   const result = await shell.exec(String.raw`readonly -a a=($'\e'); readonly -ap`, { env: { LC_ALL: "C" } });
   assert.equal(result.exitCode, 0, result.stderr);
@@ -140,7 +140,7 @@ for (const route of ["eval", "source", "bash", "sh", "substitution", "subshell"]
     const fs = createMemoryFileSystem();
     const declaration = String.raw`readonly -a values=($'\xff' '�' ''); printf '<%s>' ` + '"${values[@]}"';
     await fs.writeFile("/script.sh", Buffer.from(declaration));
-    const shell = new Shell({ fs, extensions: [arraysExtension()] });
+    const shell = new Shell({ fs: fs.fuse!, extensions: [arraysExtension()] });
     context.after(() => shell.dispose());
     for (const command of basicCommands()) shell.register(command);
     const quoted = "'" + declaration.split("'").join("'\\''") + "'";
@@ -154,7 +154,7 @@ for (const route of ["eval", "source", "bash", "sh", "substitution", "subshell"]
 }
 
 test("readonly indexed syntax composes with default array-key syntax", async context => {
-  const shell = new Shell({ fs: createMemoryFileSystem(), extensions: [{ name: "declarations", syntax: { indexedDeclarations: ["readonly"] }, create: () => ({ builtins: [] }) }] });
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, extensions: [{ name: "declarations", syntax: { indexedDeclarations: ["readonly"] }, create: () => ({ builtins: [] }) }] });
   context.after(() => shell.dispose());
   assert.equal((await shell.exec("readonly -a values=(one two)")).exitCode, 0);
   const result = await shell.exec('readonly -a values=(one two); : "${!values[@]}"');
@@ -163,14 +163,14 @@ test("readonly indexed syntax composes with default array-key syntax", async con
 });
 
 test("readonly indexed compound parsing consumes the shared source budget", async context => {
-  const shell = new Shell({ fs: createMemoryFileSystem(), extensions: [arraysExtension()] });
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, extensions: [arraysExtension()] });
   context.after(() => shell.dispose());
   const source = "readonly -a values='(after)'";
   await assert.rejects(shell.exec(source, { limits: { maxSourceBytes: Buffer.byteLength(source) } }), error => error instanceof ShellLimitError && error.limit === "maxSourceBytes");
 });
 
 test("readonly indexed compound quoted delimiters remain data", async context => {
-  const shell = new Shell({ fs: createMemoryFileSystem(), extensions: [arraysExtension()] });
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, extensions: [arraysExtension()] });
   context.after(() => shell.dispose());
   for (const command of basicCommands()) shell.register(command);
   const result = await shell.exec(String.raw`readonly -a a=(')' $'\n' tail); printf '<%s>' ` + '"${a[@]}"');
@@ -181,7 +181,7 @@ test("readonly indexed compound quoted delimiters remain data", async context =>
 
 for (const assignment of ["a=changed", "a+=changed", "a[1]=changed", "a=(changed)"]) {
   test(`readonly indexed named assignment rejection: ${assignment}`, async context => {
-    const shell = new Shell({ fs: createMemoryFileSystem(), extensions: [arraysExtension()] });
+    const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, extensions: [arraysExtension()] });
     context.after(() => shell.dispose());
     for (const command of basicCommands()) shell.register(command);
     const result = await shell.exec(`a=(old tail); readonly -a a; (${assignment}); printf 'status=%s;' "$?"; printf '<%s>' "\${a[@]}"`);
@@ -192,7 +192,7 @@ for (const assignment of ["a=changed", "a+=changed", "a[1]=changed", "a=(changed
 }
 
 test("readonly indexed plain declaration append preserves indexed tail", async context => {
-  const shell = new Shell({ fs: createMemoryFileSystem(), extensions: [arraysExtension()] });
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, extensions: [arraysExtension()] });
   context.after(() => shell.dispose());
   for (const command of basicCommands()) shell.register(command);
   const result = await shell.exec('a=(old tail); readonly a+=new; printf "<%s>" "${a[@]}"');
@@ -203,7 +203,7 @@ test("readonly indexed plain declaration append preserves indexed tail", async c
 
 for (const assignment of ["a=new", "a[0]=new", "a=(new)"]) {
   test(`readonly indexed primary 5.3 assignment failure terminates script: ${assignment}`, async context => {
-    const shell = new Shell({ fs: createMemoryFileSystem(), extensions: [arraysExtension()] });
+    const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, extensions: [arraysExtension()] });
     context.after(() => shell.dispose());
     for (const command of basicCommands()) shell.register(command);
     const result = await shell.exec(`a=(old); readonly -a a; ${assignment}; printf after`);
@@ -214,7 +214,7 @@ for (const assignment of ["a=new", "a[0]=new", "a=(new)"]) {
 }
 
 test("readonly indexed primary 5.3 unset member diagnostic and continuation", async context => {
-  const shell = new Shell({ fs: createMemoryFileSystem(), extensions: [arraysExtension()] });
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, extensions: [arraysExtension()] });
   context.after(() => shell.dispose());
   for (const command of basicCommands()) shell.register(command);
   const result = await shell.exec(`readonly -a a=(one two); unset 'a[0]'; printf 'status=%s' "$?"`);
@@ -225,7 +225,7 @@ test("readonly indexed primary 5.3 unset member diagnostic and continuation", as
 
 for (const reason of [false, 0, "", null]) {
   test(`readonly indexed listing preserves root cancellation ${JSON.stringify(reason)}`, async context => {
-    const shell = new Shell({ fs: createMemoryFileSystem(), extensions: [arraysExtension()] });
+    const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, extensions: [arraysExtension()] });
     context.after(() => shell.dispose());
     const controller = new AbortController();
     let observed = false;
@@ -239,7 +239,7 @@ for (const reason of [false, 0, "", null]) {
 
 test("readonly indexed declarations invalidate prepared writers on the canonical binding", async context => {
   let checked = false;
-  const shell = new Shell({ fs: createMemoryFileSystem(), extensions: [arraysExtension(), {
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, extensions: [arraysExtension(), {
     name: "inspect-binding", create: () => ({ builtins: [{ name: "inspect", async execute(command) {
       const transaction = await command.bindings.prepare("values", { kind: "indexed" });
       try {
@@ -265,7 +265,7 @@ test("readonly indexed declarations invalidate prepared writers on the canonical
 
 test("readonly indexed syntax is captured before factory mutation and retained during evaluation", async context => {
   const declarations: "readonly"[] = ["readonly"];
-  const shell = new Shell({ fs: createMemoryFileSystem(), extensions: [{
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, extensions: [{
     name: "captured-declarations", syntax: { indexedDeclarations: declarations },
     create: () => { declarations.length = 0; return { builtins: [] }; },
   }] });
@@ -278,7 +278,7 @@ test("readonly indexed syntax is captured before factory mutation and retained d
 });
 
 test("readonly indexed listing obeys the shared output budget", async context => {
-  const shell = new Shell({ fs: createMemoryFileSystem(), extensions: [arraysExtension()] });
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, extensions: [arraysExtension()] });
   context.after(() => shell.dispose());
   await assert.rejects(shell.exec("readonly -a values=(one two); readonly -ap", { limits: { maxOutputBytes: 2 } }),
     error => error instanceof ShellLimitError && error.limit === "maxOutputBytes");
@@ -289,7 +289,7 @@ for (const [name, source, output] of [
   ["later operands observe earlier direct assignments", `readonly -a values=(first) tail="$values"; printf '%s|%s' "$values" "$tail"`, "first|first"],
 ] as const) {
   test(`readonly indexed primary 5.3 expansion phase: ${name}`, async context => {
-    const shell = new Shell({ fs: createMemoryFileSystem(), extensions: [arraysExtension()] });
+    const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, extensions: [arraysExtension()] });
     context.after(() => shell.dispose());
     for (const command of basicCommands()) shell.register(command);
     const result = await shell.exec(source);
@@ -393,7 +393,7 @@ for (const entry of readonlyDiscardBoundaries) {
       const { readExtension } = await import("../../../../src/shell/extensions/read/index.js");
       extensions.push(readExtension());
     }
-    const shell = new Shell({ fs, extensions });
+    const shell = new Shell({ fs: fs.fuse!, extensions });
     context.after(() => shell.dispose());
     for (const command of basicCommands()) shell.register(command);
     const result = await shell.exec(entry.source, { env: { LC_ALL: "C" }, ...("input" in entry ? { stdin: entry.input } : {}) });
@@ -479,7 +479,7 @@ for (const entry of readonlyNestedDiscardBoundaries) {
       const { trapExtension } = await import("../../../../src/shell/extensions/trap/index.js");
       extensions.push(trapExtension());
     }
-    const shell = new Shell({ fs, extensions });
+    const shell = new Shell({ fs: fs.fuse!, extensions });
     context.after(() => shell.dispose());
     for (const command of basicCommands()) shell.register(command);
     const result = await shell.exec(entry.source, { env: { LC_ALL: "C" }, ...("input" in entry ? { stdin: entry.input } : {}) });
@@ -514,7 +514,7 @@ const readonlyDiscardOrigins = [
 
 for (const entry of readonlyDiscardOrigins) {
   test(`readonly indexed primary 5.3 discard origin: ${entry.name}`, async context => {
-    const shell = new Shell({ fs: createMemoryFileSystem(), extensions: [arraysExtension()] });
+    const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, extensions: [arraysExtension()] });
     context.after(() => shell.dispose());
     for (const command of basicCommands()) shell.register(command);
     const result = await shell.exec(entry.source, { env: { LC_ALL: "C" } });
@@ -631,7 +631,7 @@ const readonlyCommandIdentity = [
 
 for (const entry of readonlyCommandIdentity) {
   test(`readonly indexed primary 5.3 command identity lifetime: ${entry.name}`, async context => {
-    const shell = new Shell({ fs: createMemoryFileSystem(), extensions: [arraysExtension()] });
+    const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, extensions: [arraysExtension()] });
     context.after(() => shell.dispose());
     for (const command of basicCommands()) shell.register(command);
     const actual = await shell.exec(entry.source, { env: { LC_ALL: "C" } });
@@ -967,7 +967,7 @@ const readonlyAstIdentity = [
 
 for (const entry of readonlyAstIdentity) {
   test(`readonly indexed primary 5.3 AST identity transition: ${entry.name}`, async context => {
-    const shell = new Shell({ fs: createMemoryFileSystem(), extensions: [arraysExtension()] });
+    const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, extensions: [arraysExtension()] });
     context.after(() => shell.dispose());
     for (const command of basicCommands()) shell.register(command);
     const actual = await shell.exec(entry.source, { env: { LC_ALL: "C" } });
@@ -979,7 +979,7 @@ for (const entry of readonlyAstIdentity) {
 for (const transition of ["[[ yes ]]", "((1))"]) for (const reason of [false, 0, "", null]) {
   test(`readonly indexed AST identity diagnostic cancellation: ${transition} ${JSON.stringify(reason)}`, async context => {
     const controller = new AbortController();
-    const shell = new Shell({ fs: createMemoryFileSystem(), extensions: [arraysExtension()] });
+    const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, extensions: [arraysExtension()] });
     context.after(() => shell.dispose());
     for (const command of basicCommands()) shell.register(command);
     let writes = 0;
@@ -1054,7 +1054,7 @@ const readonlyAstBoundaries = [
 
 for (const entry of readonlyAstBoundaries) {
   test(`readonly indexed primary 5.3 AST identity boundary: ${entry.name}`, async context => {
-    const shell = new Shell({ fs: createMemoryFileSystem(), extensions: [arraysExtension()] });
+    const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, extensions: [arraysExtension()] });
     context.after(() => shell.dispose());
     for (const command of basicCommands()) shell.register(command);
     const actual = await shell.exec(entry.source, { env: { LC_ALL: "C" } });
@@ -1072,7 +1072,7 @@ const unsupportedConditionalOperandReference = {
 } as const;
 
 test("readonly indexed conditional arithmetic failure and downstream diagnostics match native", async context => {
-  const shell = new Shell({ fs: createMemoryFileSystem(), extensions: [arraysExtension()] });
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, extensions: [arraysExtension()] });
   context.after(() => shell.dispose());
   for (const command of basicCommands()) shell.register(command);
   const expected = unsupportedConditionalOperandReference;
@@ -1107,7 +1107,7 @@ for (const entry of readonlyReaderIsolation) {
       await fs.mkdir("/dev");
       await fs.writeFile("/dev/stdin", Buffer.from(entry.stdin));
     }
-    const shell = new Shell({ fs, extensions: [arraysExtension()] });
+    const shell = new Shell({ fs: fs.fuse!, extensions: [arraysExtension()] });
     context.after(() => shell.dispose());
     for (const command of basicCommands()) shell.register(command);
     const result = await shell.exec(entry.source, { stdin: entry.stdin, env: { LC_ALL: "C" } });

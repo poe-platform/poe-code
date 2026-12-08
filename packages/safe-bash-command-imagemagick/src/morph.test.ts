@@ -25,7 +25,7 @@ it(`matches native unequal-size morph pixels: ${mode}, count=${count}, reverse=$
     const args = [...(reverse ? ["/b.png", "/a.png"] : ["/a.png", "/b.png"]), "-morph", String(count), "/out-%d.png"];
     let stderr = "";
     const result = mode === "sync" ? runConvertCliSync(args, files) : mode === "map" ? await runConvertCli(args, files) : await createConvertCommand().execute({
-        command: "convert", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+        command: "convert", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { write: async () => {} }, stderr: { write: async bytes => { stderr += new TextDecoder().decode(bytes); } }
     });
@@ -49,7 +49,7 @@ it(`repeats a single morph source like native ImageMagick: ${mode}, count=${coun
     const files = new Map([["/red.png", input]]), fs = new MemoryFileSystem();
     await fs.writeFile("/red.png", input);
     const args = ["/red.png", "-morph", String(count), "+append", "/out.png"];
-    const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "map" ? files : { filesystem: fs, cwd: "/" });
+    const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "map" ? files : { filesystem: fs.fuse!, cwd: "/" });
     expect(result).toMatchObject({ exitCode: 0 });
     const output = decodeImage(mode === "filesystem" ? await fs.readFile("/out.png") : files.get("/out.png")!);
     expect([output.width, output.height]).toEqual([Math.max(1, count), 1]);
@@ -70,7 +70,7 @@ it(`preserves the first morph alpha unless both inputs have alpha: ${mode}, resi
     for (const [path, bytes] of files) await fs.writeFile(path, bytes);
     const args = [...(reverse ? ["/blue.png", "/red.png"] : ["/red.png", "/blue.png"]), "-morph", "1", "+append", "/out.png"];
     const result = mode === "sync" ? runConvertCliSync(args, files) : mode === "map" ? await runConvertCli(args, files) : await createConvertCommand().execute({
-        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { write: async () => {} }, stderr: { write: async () => {} }
     });
@@ -96,7 +96,7 @@ it(`respects morph channels: ${mode}, resized=${resized}, channel=${channel}, al
     const files = new Map([["/red.png", red], ["/blue.png", blue]]), fs = new MemoryFileSystem();
     for (const [path, bytes] of files) await fs.writeFile(path, bytes);
     const args = ["/red.png", "/blue.png", "-channel", channel === "reset" ? "R" : channel, ...(channel === "reset" ? ["+channel"] : []), "-morph", "1", "/out-%d.png"];
-    const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "map" ? files : { filesystem: fs, cwd: "/" });
+    const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "map" ? files : { filesystem: fs.fuse!, cwd: "/" });
     expect(result.exitCode).toBe(0);
     const middle = [channel === "R" || channel === "reset" ? 128 : 0, 0, channel === "B" || channel === "reset" ? 128 : 255, !alpha ? 255 : channel === "A" || channel === "reset" ? 128 : 191];
     for (const [frame, pixel, width] of [[0, [255, 0, 0, alpha ? 64 : 255], 1], [1, middle, resized ? 2 : 1], [2, [0, 0, 255, alpha ? 191 : 255], size]] as const) {

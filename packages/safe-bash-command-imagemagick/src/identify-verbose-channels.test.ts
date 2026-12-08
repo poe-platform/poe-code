@@ -20,18 +20,18 @@ for (const ping of [false, true]) {
         };
         verify(runIdentifyCliSync(args, files));
         verify(await runIdentifyCli(args, files));
-        verify(await runIdentifyCli(args, { filesystem: fs, cwd: "/" }));
+        verify(await runIdentifyCli(args, { filesystem: fs.fuse!, cwd: "/" }));
         const argumentValues = createCommandArguments(args);
         let stdout = "", stderr = "";
         const result = await createIdentifyCommand().execute({ command: "identify", args: argumentValues.args, argumentValues,
-            fs, cwd: "/", env: {}, signal: new AbortController().signal, stdin: (async function* () {})(),
+            fs:fs.fuse!, cwd: "/", env: {}, signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write(chunk) { stdout += new TextDecoder().decode(chunk); } },
             stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }
         });
         verify({ ...result, stdout, stderr });
         const formatArgs = [...args.slice(0, -1), "-format", "%[channels]", path];
         expect(runIdentifyCliSync(formatArgs, files)).toEqual({ exitCode: 0, stdout: fixture.channels, stderr: "" });
-        expect(await runIdentifyCli(formatArgs, { filesystem: fs, cwd: "/" })).toEqual({ exitCode: 0, stdout: fixture.channels, stderr: "" });
+        expect(await runIdentifyCli(formatArgs, { filesystem: fs.fuse!, cwd: "/" })).toEqual({ exitCode: 0, stdout: fixture.channels, stderr: "" });
         expect(bytes).toEqual(Buffer.from(original));
         expect(await fs.readFile(path)).toEqual(original);
     });
@@ -43,7 +43,7 @@ it.each(fixtures)("shares verbose channel reporting with magick info and inline 
     await fs.writeFile(path, bytes);
     for (const output of [["info:"], ["-identify", "null:"]]) {
         const args = [path, "-verbose", ...output];
-        for (const result of [runMagickCliSync(args, files), await runMagickCli(args, { filesystem: fs, cwd: "/" })]) {
+        for (const result of [runMagickCliSync(args, files), await runMagickCli(args, { filesystem: fs.fuse!, cwd: "/" })]) {
             expect(result.exitCode, result.stderr).toBe(0);
             expect(result.stdout).toContain(`  Channels: ${fixture.count}\n`);
         }

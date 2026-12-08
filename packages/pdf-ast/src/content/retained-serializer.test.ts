@@ -17,8 +17,8 @@ it.each([
   "BT [<00FF> 1.125 (hello\\\\world)] TJ ET",
 ])("serializes retained content with buffered bytes: %s", async text => {
   const fs = createMemoryFileSystem(); await fs.mkdir("/scratch");
-  const signal = new AbortController().signal, storage = { fs, directory: "/scratch" };
-  const paths = new PagedStorage({ fs, cwd: "/scratch", env: {}, signal }, 4);
+  const signal = new AbortController().signal, storage = { fs: fs.fuse!, directory: "/scratch" };
+  const paths = new PagedStorage({ fs: fs.fuse!, cwd: "/scratch", env: {}, signal }, 4);
   const input = new TextEncoder().encode(text), chunks: Uint8Array[] = [];
   try {
     const events = parseContentStreamEvents([input], storage, { pathStorage: paths, signal });
@@ -33,7 +33,7 @@ it.each([8193, 131073])("serializes %i external string bytes with bounded reads 
   let reads = 0, peakRead = 0, consumed = 0;
   const external = { async read(_at: number, count: number) { reads++; peakRead = Math.max(peakRead, count); return new Uint8Array(count).fill(40); }, allocate() { throw new Error("Unexpected allocation"); }, async write() { throw new Error("Unexpected write"); } };
   const events: PdfContentEvent[] = [{ kind: "text-object", end: true, commands: [{ kind: "show-text", token: { kind: "string", format: "literal", bytes: new Uint8Array(), storedBytes: { storage: external, position: 0, byteLength: length } } }] }];
-  const stream = serializeContentEventChunks(events, { fs, directory: "/scratch" }, { chunkBytes: 1024 });
+  const stream = serializeContentEventChunks(events, { fs: fs.fuse!, directory: "/scratch" }, { chunkBytes: 1024 });
   const prefix = Buffer.from("BT\n("), suffix = Buffer.from(") Tj\nET");
   let previous: Uint8Array | undefined, copy: Uint8Array | undefined;
   for await (const bytes of stream) {
@@ -54,21 +54,16 @@ it.each([8193, 131073])("serializes %i external string bytes with bounded reads 
 it.each(["cancel", "limit", "stop", "source-error"])("cleans serialized group state on %s", async mode => {
   const fs = createMemoryFileSystem(); await fs.mkdir("/scratch");
   const controller = new AbortController(), reason = new Error("cancel serializer"); let closed = false, opens = 0, closes = 0;
-  const guarded = new Proxy(fs, { get(owner, key) {
-    if (key === "open") return async (...args: Parameters<NonNullable<typeof fs.open>>) => {
-      const handle = await fs.open!(...args); opens++;
-      return new Proxy(handle, { get(target, property) {
-        if (property === "close") return async () => { closes++; await handle.close(); };
-        const value = Reflect.get(target, property); return typeof value === "function" ? value.bind(target) : value;
-      } });
-    };
-    const value = Reflect.get(owner, key); return typeof value === "function" ? value.bind(owner) : value;
-  } });
+  const guarded=new Proxy(fs.fuse!,{get(owner,key){
+    if(key==='createAnonymous')return async(...args:Parameters<NonNullable<typeof owner.createAnonymous>>)=>{const file=await owner.createAnonymous!(...args);opens++;return file;};
+    if(key==='release')return async(...args:Parameters<typeof owner.release>)=>{await owner.release(...args);closes++;};
+    const value=Reflect.get(owner,key);return typeof value==='function'?value.bind(owner):value;
+  }});
   async function* events(): AsyncGenerator<PdfContentEvent> {
     try { for (let i = 0; i < 5000; i++) yield { kind: "begin-group", group: { kind: "graphics-group", ops: [] } }; if (mode === "source-error") throw reason; }
     finally { closed = true; }
   }
-  const stream = serializeContentEventChunks(events(), { fs: guarded, directory: "/scratch" }, { chunkBytes: 8192, maxOutputBytes: mode === "limit" ? 8192 : Infinity, signal: controller.signal });
+  const stream = serializeContentEventChunks(events(), { fs:guarded, directory: "/scratch" }, { chunkBytes: 8192, maxOutputBytes: mode === "limit" ? 8192 : Infinity, signal: controller.signal });
   await stream.next(); expect(opens).toBeGreaterThan(0);
   if (mode === "stop") await stream.return(undefined);
   else { if (mode === "cancel") controller.abort(reason); await expect(stream.next()).rejects.toThrow(mode === "limit" ? "limit" : reason.message); }

@@ -17,11 +17,11 @@ for (const mode of ["buffered", "retained", "sync", "public"] as const) {
             }
             const args = [...files.keys(), "-rotate", angle, "/out-%d.png"];
             const result = mode === "public" ? await createImagemagickCommand().execute({
-                command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem,
+                command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem.fuse!,
                 stdin: (async function* () {})(), signal: new AbortController().signal,
                 stdout: { write: async () => {} }, stderr: { write: async () => {} },
             }) : mode === "sync" ? runConvertCliSync(args, files)
-                : await runMagickCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+                : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
             expect(result.exitCode).toBe(0);
             for (const [i, [width, height]] of sizes.entries()) {
                 const output = decodeImage(mode === "public" || mode === "retained" ? await filesystem.readFile(`/out-${i}.png`) : files.get(`/out-${i}.png`)!);

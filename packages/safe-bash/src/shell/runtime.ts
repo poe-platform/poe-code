@@ -1,13 +1,15 @@
+import { creationUmask } from "../fs/creation-mask.js";
+import { budgetedFileOutput } from "../contracts/filesystem-output-budget.js";
 import { readDirectory } from "safe-bash-io-engine/commands/directory-admission";
 import { pwdBuiltinHelp } from "./pwd-help.js";
 import { formatTime } from "./time-format.js";
-import { descriptorFileSystem, descriptorPath } from "./descriptor-filesystem.js";
+import { descriptorFileSystem, descriptorPath, sameDescriptorFile } from "./descriptor-filesystem.js";
 import { isShellIdentifier, protectedReadArrays, variableTarget } from "./variable-target.js";
 export { isShellIdentifier } from "./variable-target.js";
 import { defaultPredicateExecutors } from "../commands/predicates.js";
 import { syncCommandEvaluators } from "../commands/internal.js";
 const executionCommands = (...args: any[]) => syncCommandEvaluators.executionCommands!(...args);
-import { bytesToHex, latin1Text, byteLength as utf8ByteLength } from "../byte-encoding.js";
+import { latin1Text } from "../byte-encoding.js";
 
 import type { InternalErrorHandler } from "../contracts/command.js";
 import { PublicDiagnostic, publicDiagnosticMessage } from "../diagnostics.js";
@@ -16,9 +18,9 @@ import { captureIgnoredTrapSignals } from "./trap.js";
 import { writeDiagnostic } from "../escaping.js";
 import { cancelTurn, hasYieldCheckpoint, inheritYieldCheckpoint, monotonicNow, registerInternalYieldCheckpoint, runYieldCheckpoint, scheduleTurn, yieldTurn, type TurnHandle } from "../contracts/yield.js";
 import {
-  ACCESS_MODES, FsError, basename, composeMiddleware, createBytePipe, dirname, normalizePath, pipeBytes, resolvePath, toByteSource, validateExitCode, writeBytes, writeText, } from "../contracts/index.js";
+  ACCESS_MODES, FsError, composeMiddleware, createBytePipe, dirname, normalizePath, pipeBytes, resolvePath, toByteSource, validateExitCode, writeBytes, writeText, } from "../contracts/index.js";
 import type {
-  ByteSink, ByteSource, CommandContext, CommandDefinition, CommandInvoker, CommandRegistry, CommandResult, FileSystem, DirectoryEntry, Middleware, } from "../contracts/index.js";
+  ByteSink, ByteSource, CommandContext, CommandInvoker, CommandRegistry, CommandResult, FuseFileSystem, Middleware, } from "../contracts/index.js";
 import { concatShellValues, setEnvironmentValue, shellValueByteLength, shellValueBytes, shellValueFromBytes, shellValueText } from "../contracts/value.js";
 import type { ShellValue, ValueReservation } from "../contracts/value.js";
 import { createCommandArguments, getCommandArguments } from "../contracts/command.js";
@@ -35,8 +37,8 @@ import type { PreparedShellChild, ShellBindingReference, ShellBindingResult, She
 import { prepareBytesInput, prepareFileInput, ShellInput } from "./input.js";
 import { observeDescriptor, PipeDescriptorFrame, pipeObservation, type PipeDescriptorReference } from "./descriptors.js";
 import { SourceLineIndex } from "./source-line-index.js";
-import { isCleanAbsolutePath, isUnmodifiedMemoryFileSystem, retargetScopedFileSystem, scopeFileSystem, type MemoryRedirectHandle } from "@poe-code/safe-fs/runtime-core";
-import { evaluateArithmeticReferences, prepareArithmetic, type Arithmetic, type ArithmeticProgram, type ArithmeticReferences } from "./arithmetic.js";
+import { scopeFuseFileSystem, resolveFusePath, statFusePath, realpathFusePath, accessFusePath, readFuseFile, mkdirFusePath, type ResolvedFusePath } from "@poe-code/safe-fs/runtime-core";
+import { evaluateArithmeticReferences, prepareArithmetic, type ArithmeticProgram, type ArithmeticReferences } from "./arithmetic.js";
 import { ParseBudget } from "./parse-budget.js";
 import { BraceExpansionFailure, expandBraces, tryFastExpandBraceRange } from "./brace-expansion.js";
 import { createAliasCommand } from "safe-bash-command-alias";
@@ -54,7 +56,7 @@ import { diagnosticCommandName } from "./diagnostic-name.js";
 import { trimParameter } from "./parameter-trim.js";
 import { ownedShellSource, type OwnedShellSource } from "./source-value.js";
 import { commandText, functionDisplay, scriptText } from "./display.js";
-import { ConditionalUnsupported, evaluateConditional, type ConditionalExpression } from "./conditional.js";
+import { ConditionalUnsupported, evaluateConditional } from "./conditional.js";
 import { invocationScope, throwCleanupFailures, InvocationScope } from "./cleanup.js";
 import { bindFileOutputBudget, openFileOutput } from "../contracts/filesystem-output.js";
 import type { CommandFileDescriptor } from "../contracts/filesystem-descriptor.js";
@@ -63,8 +65,8 @@ import { defaultEchoExecutors, formatPrintf, printfCommand } from "../commands/b
 export const customRegisteredCommands = new WeakSet<object>();
 export const customRegisteredRegistries = new WeakSet<CommandRegistry>();
 export const replacedBuiltinCommands = new WeakSet<object>();
-import { builtInDirectContextExecutors, pathOf, RESOLVED_EXIT_ONE, RESOLVED_EXIT_ZERO, UsageError } from "../commands/internal.js";
-import { cloneGetoptsState, createGetoptsInput, createGetoptsState, GetoptsError, getoptsInputAllocationSize, scanGetopts, scanGetoptsSync, withGetoptsIndex } from "./getopts.js";
+import { pathOf, UsageError } from "../commands/internal.js";
+import { cloneGetoptsState, createGetoptsInput, createGetoptsState, GetoptsError, getoptsInputAllocationSize, scanGetopts, withGetoptsIndex } from "./getopts.js";
 import type { GetoptsState } from "./getopts.js";
 import {
   activateChildCancellation, admitCancellationSubscriptionCapacity, prepareChildCancellation, selectRuntimeCancellationOutcome, subscribeCancellationOwner, unsubscribeCancellationOwner, } from "./cancellation.js";
@@ -86,12 +88,12 @@ import type { Admission } from "./arrays/ledger.js";
 import { OwnedText, tryTextTokenSync, type BindingWatch, type PreparedBinding } from "./arrays/bindings.js";
 import { EreProfileLimitError, EreSyntaxError, EreUnsupportedError } from "../commands/regex-execution/ere/errors.js";
 import { EreLedger } from "../commands/regex-execution/ere/limits.js";
-import { compileEre, tryCompileEreSync } from "../commands/regex-execution/ere/syntax.js";
+import { compileEre } from "../commands/regex-execution/ere/syntax.js";
 import { matchEre } from "../commands/regex-execution/ere/matcher.js";
 import type { EreFragment } from "../commands/regex-execution/ere/types.js";
 import { PathLookup, pathTargets } from "./path-lookup.js";
 import { transformParameter } from "./parameter-transforms.js";
-import { creationFileSystem, umaskBuiltin } from "./umask.js";
+import { umaskBuiltin } from "./umask.js";
 export function hasActiveExtensions(state: State): state is State & { extensions: ShellExtensionState } {
   const ext = state.extensions;
   if (!ext) return false;
@@ -221,7 +223,7 @@ const fallbackBudgetedSinks = new WeakMap<ByteSink, { budget: Budget; write: Byt
 const fallbackSyncSinks = new WeakMap<ByteSink, (chunk: Uint8Array) => void>();
 export const budgetedSinks = {
   get(sink: ByteSink) {
-    if ( (sink instanceof BudgetedSyncSink && sink.write === BudgetedSyncSink.prototype.write) || (sink instanceof Capture && sink.budget !== undefined && sink.write === Capture.prototype.write) || (sink instanceof MemoryRedirectSink && sink.write === MemoryRedirectSink.prototype.write) || (sink instanceof BudgetedPipeStageSink && sink.write === BudgetedPipeStageSink.prototype.write)) {
+    if ( (sink instanceof BudgetedSyncSink && sink.write === BudgetedSyncSink.prototype.write) || (sink instanceof Capture && sink.budget !== undefined && sink.write === Capture.prototype.write) || (sink instanceof BudgetedPipeStageSink && sink.write === BudgetedPipeStageSink.prototype.write)) {
       return sink as { budget: Budget; write: ByteSink["write"]; file?: NonNullable<CommandContext["stdoutFile"]> };
     }
     const entry = (sink as unknown as Record<symbol, BudgetedSinkEntry | undefined>)[budgetedSinkSymbol];
@@ -233,7 +235,6 @@ export const budgetedSinks = {
 export const syncSinks = {
   get(sink: ByteSink) {
     if (sink instanceof BudgetedSyncSink && sink.write === BudgetedSyncSink.prototype.write) return (chunk: Uint8Array) => sink.writeSync(chunk);
-    if (sink instanceof MemoryRedirectSink && sink.write === MemoryRedirectSink.prototype.write) return (chunk: Uint8Array) => sink.writeSync(chunk);
     if (sink instanceof Capture && sink.write === Capture.prototype.write) return (chunk: Uint8Array) => sink.writeSync(chunk);
     const entry = (sink as unknown as Record<symbol, SyncSinkEntry | undefined>)[syncSinkSymbol];
     return entry?.self === sink ? entry.fn : fallbackSyncSinks.get(sink);
@@ -245,10 +246,10 @@ const syncResolved = Symbol.for("safe-bash.syncResolved");
 const resolvedVoid: Promise<void> = Object.defineProperty(Promise.resolve(), syncResolved, { value: true });
 export const devNullSyncSink: ByteSink = { write: () => resolvedVoid };
 syncSinks.set(devNullSyncSink, () => {});
-async function sortExpansionStrings(values: string[], work: StringWork, utf8 = false, sizes?: ReadonlyMap<string, number>): Promise<void> {
+async function sortExpansionStrings(values: string[], work: StringWork, utf8 = false, sizes?: ReadonlyMap<string, bigint>): Promise<void> {
   if (values.length <= 1) return;
   const compareSyncOrAsync = (left: string, right: string): number | Promise<number> => {
-    const sizeDifference = sizes ? sizes.get(left)! - sizes.get(right)! : 0;
+    const sizeDifference = !sizes || sizes.get(left) === sizes.get(right) ? 0 : sizes.get(left)! < sizes.get(right)! ? -1 : 1;
     if (sizeDifference) {
       const pending = stringCheckpoint(work);
       return pending ? pending.then(() => sizeDifference) : sizeDifference;
@@ -308,6 +309,7 @@ class ExecutionCleanup {
   private _controller: AbortController | undefined;
   readonly failures: unknown[] = [];
   private readonly _pending: { readonly cleanup: () => void | Promise<void>; readonly allocation: ValueScope }[] = [];
+  private readonly _finalizers: { readonly cleanup: () => void | Promise<void>; readonly allocation: ValueScope }[] = [];
   private _closed = false;
   private _drain: Promise<void> | undefined;
   private _failure: { reason: unknown } | undefined;
@@ -315,7 +317,7 @@ class ExecutionCleanup {
   get controller(): AbortController {
     return (this._controller ??= new AbortController());
   }
-  register(cleanup: () => void | Promise<void>): void {
+  register(cleanup: () => void | Promise<void>, afterResources = false): void {
     this.budget.signal.throwIfAborted();
     if (this._failure) throw this._failure.reason;
     if (this._closed) throw new TypeError("Execution cleanup enrollment is closed");
@@ -323,16 +325,16 @@ class ExecutionCleanup {
     this.budget.cpuCheckpoint();
     const allocation = this.budget.values.scope();
     try {
-      allocation.reserve(96, 1);
-      this._pending.push({ cleanup, allocation });
+      if (!afterResources) allocation.reserve(96, 1);
+      (afterResources ? this._finalizers : this._pending).push({ cleanup, allocation });
     } catch (reason) { allocation.close(); throw reason; }
   }
   abort(reason: unknown): void {
     this._failure ??= { reason };
-    if (this._pending.length || this._drain) this.controller.abort(reason);
+    if (this._pending.length || this._finalizers.length || this._drain) this.controller.abort(reason);
   }
   drain(): Promise<void> {
-    if (!this._drain && this._pending.length === 0) {
+    if (!this._drain && this._pending.length === 0 && this._finalizers.length === 0) {
       this._closed = true;
       this._drain = resolvedVoid;
       return resolvedVoid;
@@ -340,8 +342,10 @@ class ExecutionCleanup {
     return this._drain ??= Promise.resolve().then(async () => {
       const retained: ValueScope[] = [];
       try {
-        while (this._pending.length) {
-          const pending = this._pending.splice(0);
+        while (this._pending.length || this._finalizers.length) {
+          // Descriptor owners release their handles before the FUSE scopes
+          // that contain those handles retire their remaining acquisitions.
+          const pending = (this._pending.length ? this._pending : this._finalizers).splice(0);
           const results = await Promise.allSettled(pending.map(async entry => {
             let failed = false;
             try { await entry.cleanup(); }
@@ -970,7 +974,6 @@ export interface State extends DynamicVariableState {
   inherit_errexit?: boolean;
   expand_aliases?: boolean;
   aliases?: Map<string, string>;
-  processSubstitutionIds?: { next: number };
   nocaseglob?: boolean;
   nocasematch?: boolean;
   patsub_replacement?: boolean;
@@ -1036,10 +1039,7 @@ async function closeExecDescriptors(state: State): Promise<void> {
   frame.releases.clear();
   throwCleanupFailures(results.filter(result => result.status === "rejected").map(result => result.reason));
 }
-interface ProcessSubstitutionFinalizer {
-  (): Promise<void>;
-  readonly path?: string;
-}
+type ProcessSubstitutionFinalizer = () => Promise<void>;
 export interface IO {
   readonly execVersion?: number;
   readonly execFrame?: ExecDescriptorFrame;
@@ -1236,15 +1236,6 @@ interface OutputFile {
   data: Uint8Array | undefined;
   references: number;
 }
-function appendOutputBytes(current: Uint8Array, chunk: Uint8Array): Uint8Array {
-  const length = current.length + chunk.length;
-  const bytes = current.buffer.byteLength - current.byteOffset >= length
-    ? new Uint8Array(current.buffer, current.byteOffset, length)
-    : new Uint8Array(Math.max(length, current.length * 2, 64));
-  if (bytes.buffer !== current.buffer) bytes.set(current);
-  bytes.set(chunk, current.length);
-  return bytes.subarray(0, length);
-}
 type OutputCompletion = { reason: unknown } | { status: number };
 interface OutputFinalizer {
   (completion: OutputCompletion): void | Promise<void>;
@@ -1336,88 +1327,6 @@ export class BudgetedSyncSink implements ByteSink {
     }
   }
 }
-export class MemoryRedirectSink implements ByteSink {
-  declare readonly self: ByteSink;
-  declare budget: Budget;
-  declare handle: MemoryRedirectHandle;
-  declare path: string;
-  declare signal: AbortSignal;
-  declare file: NonNullable<CommandContext["stdoutFile"]>;
-  declare failedError: unknown;
-  constructor( budget: Budget, handle: MemoryRedirectHandle, path: string, signal: AbortSignal, file?: NonNullable<CommandContext["stdoutFile"]>, ) {
-    this.self = this;
-    this.budget = budget;
-    this.handle = handle;
-    this.path = path;
-    this.signal = signal;
-    this.file = file ?? Object.freeze({ path });
-  }
-  reset( budget: Budget, handle: MemoryRedirectHandle, path: string, signal: AbortSignal, file: NonNullable<CommandContext["stdoutFile"]>, ): void {
-    this.budget = budget;
-    this.handle = handle;
-    this.path = path;
-    this.signal = signal;
-    this.file = file;
-    this.failedError = undefined;
-  }
-  writeSync(chunk: Uint8Array): boolean {
-    this.signal.throwIfAborted();
-    if (!(chunk instanceof Uint8Array)) throw new TypeError("Shell output must be Uint8Array");
-    const budget = this.budget;
-    if (budget.bytes + chunk.byteLength > budget.maxOutputBytesSmi && chunk.byteLength > budget.limits.maxOutputBytes - budget.bytes) budget.fail("maxOutputBytes");
-    if (chunk.byteLength > 0) {
-      try {
-        this.handle.writeSync(chunk, this.signal);
-      } catch (error) {
-        this.failedError ??= error;
-        throw error;
-      }
-      budget.bytes += chunk.byteLength;
-    }
-    return true;
-  }
-  writeImmutableSync(immutableData: Uint8Array): boolean {
-    this.signal.throwIfAborted();
-    const len = immutableData.byteLength;
-    const budget = this.budget;
-    if (budget.bytes + len > budget.maxOutputBytesSmi && len > budget.limits.maxOutputBytes - budget.bytes) budget.fail("maxOutputBytes");
-    if (len > 0) {
-      try {
-        this.handle.writeImmutableSync(immutableData, this.signal);
-      } catch (error) {
-        this.failedError ??= error;
-        throw error;
-      }
-      budget.bytes += len;
-    }
-    return true;
-  }
-  writeRangeSync(src: Uint8Array, len: number): boolean {
-    this.signal.throwIfAborted();
-    const budget = this.budget;
-    if (budget.bytes + len > budget.maxOutputBytesSmi && len > budget.limits.maxOutputBytes - budget.bytes) budget.fail("maxOutputBytes");
-    if (len > 0) {
-      try {
-        this.handle.writeRangeSync(src, len, this.signal);
-      } catch (error) {
-        this.failedError ??= error;
-        throw error;
-      }
-      budget.bytes += len;
-    }
-    return true;
-  }
-  write(chunk: Uint8Array): Promise<void> {
-    try {
-      this.writeSync(chunk);
-      return resolvedVoid;
-    } catch (error) {
-      return Promise.reject(error);
-    }
-  }
-}
-Object.assign(MemoryRedirectSink.prototype, {
-  failedError: undefined, });
 class BudgetedPipeStageOwnedSink {
   declare readonly parent: BudgetedPipeStageSink;
   constructor(parent: BudgetedPipeStageSink) {
@@ -1534,7 +1443,6 @@ function pollIncomingPipe(this: { incoming: { _readiness?: () => "ready" | "eof"
 export function signalSink(sink: ByteSink, signal: AbortSignal): ByteSink {
   if (sink instanceof BudgetedSyncSink && sink.write === BudgetedSyncSink.prototype.write) return sink.signal === signal ? sink : new BudgetedSyncSink(sink.budget, sink.target, signal, sink.file);
   if (sink instanceof Capture && sink.budget !== undefined && sink.write === Capture.prototype.write) return sink.signal === signal ? sink : new BudgetedSyncSink(sink.budget, sink, signal);
-  if (sink instanceof MemoryRedirectSink && sink.write === MemoryRedirectSink.prototype.write) return sink.signal === signal ? sink : new MemoryRedirectSink(sink.budget, sink.handle, sink.path, signal, sink.file);
   const ownership = budgetedSinks.get(sink);
   const owned = ownership?.write === sink.write ? ownership : undefined;
   const write = owned ? owned.write.bind(sink) : (chunk: Uint8Array) => sink.write(chunk);
@@ -1669,7 +1577,7 @@ export function bindCommandIO(context: CommandContext, io?: IO, limits: ShellLim
                     await output.ownedOutput.write(owned);
                   } else await writeBytes(output, owned, combined);
                   return owned.byteLength;});
-              } } : {}), ...(rights.includes("seek") ? { seek: (position: number, caller: AbortSignal) => work(caller, combined => input!.seek!(position, combined)) } : {}), ...(rights.includes("stat") ? { stat: (caller: AbortSignal) => work(caller, combined => file!.stat({ signal: combined })) } : {}), close, };
+              } } : {}), ...(rights.includes("seek") ? { seek: (position: number, caller: AbortSignal) => work(caller, combined => input!.seek!(position, combined)) } : {}), ...(rights.includes("stat") ? { stat: (caller: AbortSignal) => work(caller, combined => file!.getattr({ signal: combined })) } : {}), close, };
             if (input) Object.defineProperty(lease, "position", { enumerable: true, get: () => input.position });
             return lease;
           }, };
@@ -2013,7 +1921,7 @@ class CdLookup {
     if (search) components.push({ start, end: value.length, bytes: bytes - startBytes });
     return { bytes, components };
   }
-  async find(fs: FileSystem, cwd: string, target: string, cdpath: string | undefined, physical: boolean): Promise<{ path: string; physicalPath: string; print?: string }> {
+  async find(fs: FuseFileSystem, cwd: string, target: string, cdpath: string | undefined, physical: boolean): Promise<{ path: string; physicalPath: string; print?: string }> {
     const targetBytes = (await this.scan(target)).bytes;
     const absolute = target.startsWith("/");
     const cwdBytes = absolute ? 0 : (await this.scan(cwd)).bytes;
@@ -2037,7 +1945,7 @@ class CdLookup {
             // Logical .. can leave a removed cwd; only validate components added by the operand.
             if (components.length > inherited) {
               const parent = `/${components.join("/")}`;
-              const stat = await fs.stat(parent, { signal: this.signal });
+              const stat = await statFusePath(fs, parent, { signal: this.signal });
               this.signal.throwIfAborted();
               if (stat.type !== "directory") throw new FsError("ENOTDIR", { path: parent });
             }
@@ -2051,15 +1959,15 @@ class CdLookup {
       if (++this.probes > this.limits.maxCdProbes) throw new PublicDiagnostic("cd: probe limit exceeded");
       await this.charge(1);
       this.signal.throwIfAborted();
-      const stat = await fs.stat(operand, { signal: this.signal });
+      const stat = await statFusePath(fs, operand, { signal: this.signal });
       this.signal.throwIfAborted();
       if (stat.type !== "directory") throw new FsError("ENOTDIR", { path });
       await this.charge(1);
       this.signal.throwIfAborted();
-      await fs.access(operand, ACCESS_MODES.X_OK, { signal: this.signal });
+      await accessFusePath(fs, operand, ACCESS_MODES.X_OK, { signal: this.signal });
       this.signal.throwIfAborted();
       await this.charge(1);
-      const physicalPath = await fs.realpath(operand, { signal: this.signal });
+      const physicalPath = await realpathFusePath(fs, operand, { signal: this.signal });
       this.signal.throwIfAborted();
       await this.scan(physicalPath);
       if (physical) path = physicalPath;
@@ -2433,32 +2341,11 @@ class InvocationCancellationOwner implements CancellationAdmissionOwner, Cancell
 Object.assign(InvocationCancellationOwner.prototype, {
   kind: "callback", active: false, _finalizedPromise: undefined, _resolveFinalized: undefined, _completed: false, _admissionOpen: true, _boundary: undefined, _boundaryClosed: false, _record: undefined, _observedOrigin: undefined, _resolveCapture: undefined, _rawPromise: undefined, _outcomeFrame: undefined, _settled: false, _queuedOrigin: false, _finish: undefined, });
 export const mapfileCallbackStates = new WeakSet<State>();
-const runtimeFileSystems = new WeakMap<FileSystem, FileSystem>();
-const reusableDefaultContextFsBySourceFs = new WeakMap<FileSystem, { scoped: FileSystem; inUseBy: Runtime | undefined }>();
-const noopFsCharge = (): void => {};
+const runtimeFileSystems = new WeakMap<FuseFileSystem, FuseFileSystem>();
 export const NEVER_ABORTED_SIGNAL = Object.freeze({
   aborted: false, reason: undefined, onabort: null, throwIfAborted(): void {}, addEventListener(): void {}, removeEventListener(): void {}, dispatchEvent(): boolean { return true; }, }) as unknown as AbortSignal;
-export function warmDefaultRuntimeContextFs(sourceFs: FileSystem, backingFs: FileSystem): void {
-  if (reusableDefaultContextFsBySourceFs.has(sourceFs)) return;
-  const created = scopeFileSystem( creationFileSystem(sourceFs, 0o022), noopFsCharge, NEVER_ABORTED_SIGNAL, noopFsCharge, { maxPathComponents: 256 }, );
-  runtimeFileSystems.set(created, sourceFs);
-  registerRuntimeBackingFileSystem(created, backingFs);
-  void created.capabilities;
-  void created.readFile;
-  void created.stat;
-  void created.lstat;
-  void created.readdir;
-  void created.realpath;
-  void created.readStream;
-  void created.openReadFile;
-  void created.writeFile;
-  void created.appendFile;
-  void created.mkdir;
-  void created.rm;
-  reusableDefaultContextFsBySourceFs.set(sourceFs, { scoped: created, inUseBy: undefined });
-}
-import { abortManagedController, combineManagedSignals, releaseCombinedSignal, createManagedControlController, getRuntimeBackingFileSystem, interruptible, isSyncResolved, registerRuntimeBackingFileSystem, toNativeAbortSignal, type ManagedControlController } from "safe-bash-contracts/runtime-control";
-export { getRuntimeBackingFileSystem, interruptible, registerRuntimeBackingFileSystem };
+import { abortManagedController, combineManagedSignals, releaseCombinedSignal, createManagedControlController, interruptible, isSyncResolved, toNativeAbortSignal, type ManagedControlController } from "safe-bash-contracts/runtime-control";
+export { interruptible };
 const emptyWords: readonly Word[] = [];
 const emptyShellValues: readonly ShellValue[] = [];
 export const emptyStrings: readonly string[] = [];
@@ -2468,7 +2355,6 @@ const emptyOutputs = new Set<OutputFinalizer>();
 export const singleStatusZero: readonly number[] = [0];
 export const singleStatusOne: readonly number[] = [1];
 const fastSharedTextEncoder = new TextEncoder();
-let _sharedEmptyMemoryFs: FileSystem | undefined;
 const fatalUtf8Decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
 let fallbackAssignmentCache: WeakMap<Word, { name: string; value: Word; append: boolean } | null> | undefined;
 const assignmentCache = {
@@ -2563,22 +2449,19 @@ export class Runtime {
   declare readonly cancellationDepth: number;
   declare readonly cancellationMaxDepth: number;
   declare readonly outcomeFrame: RuntimeOutcomeFrame | undefined;
-  declare readonly inputProfile: Pick<FileSystem, "readStream" | "capabilities">;
-  declare readonly sourceFs: FileSystem;
-  declare readonly backingFs: FileSystem;
-  declare private readonly _rawFs: FileSystem;
-  declare private _fs: FileSystem | undefined;
+  declare readonly sourceFs: FuseFileSystem;
+  declare private readonly _rawFs: FuseFileSystem;
+  private directoryReferences = new WeakMap<State, { path: string; entry: ResolvedFusePath }>();
+  private directoryFileSystem: ReturnType<typeof scopeFuseFileSystem> | undefined;
+  declare private _fs: FuseFileSystem | undefined;
   declare private _contextFsMask: number;
   declare private _contextFsSignal: AbortSignal | undefined;
-  declare private _contextFs: FileSystem | undefined;
+  declare private _contextFs: FuseFileSystem | undefined;
   declare private _redirectFsMask: number;
-  declare private _redirectFs: FileSystem | undefined;
-  declare readonly _isMemoryBackingFs: boolean;
+  declare private _redirectFs: FuseFileSystem | undefined;
   declare _fileWrites: Map<string, Promise<void>> | undefined;
   declare _outputFiles: Map<string, OutputFile> | undefined;
-  declare private _outputProcessSubstitutions: Map<string, DescriptorLifetime> | undefined;
   declare private _syncArithState: State | undefined;
-  declare private _canFastMemoryRedirect: boolean | undefined;
   declare private _syncArithRawVars: Record<string, string | undefined> | undefined;
   declare private _syncArithLine: number | undefined;
   declare _syncArithRawWriteOnly: boolean;
@@ -2595,7 +2478,7 @@ export class Runtime {
   declare _activeSyncLoopIO: IO | undefined;
   declare _syncLoopInvariantSubMap: WeakMap<Extract<WordPart, { kind: "substitution" }>, { text: string; outBytes: number; exitStatus: number; dynamic?: boolean }> | undefined;
   declare _syncLoopHasStaticInvSub: boolean;
-  constructor( fs: FileSystem, commands: CommandRegistry, middleware: readonly Middleware[], budget: Budget, signal: AbortSignal = budget.signal, fileWrites: Map<string, Promise<void>> | undefined = undefined, outputFiles: Map<string, OutputFile> | undefined = undefined, commandSignal: AbortSignal = signal, cancellation: CancellationBoundary, cancellationState: RuntimeCancellationState, cancellationOwner: CancellationAdmissionOwner | undefined, cancellationDepth: number, cancellationMaxDepth: number, outcomeFrame: RuntimeOutcomeFrame | undefined = undefined, inputProfile: Pick<FileSystem, "readStream" | "capabilities"> = fs, private readonly reuseDefaultContextFs = false, ) {
+  constructor( fs: FuseFileSystem, commands: CommandRegistry, middleware: readonly Middleware[], budget: Budget, signal: AbortSignal = budget.signal, fileWrites: Map<string, Promise<void>> | undefined = undefined, outputFiles: Map<string, OutputFile> | undefined = undefined, commandSignal: AbortSignal = signal, cancellation: CancellationBoundary, cancellationState: RuntimeCancellationState, cancellationOwner: CancellationAdmissionOwner | undefined, cancellationDepth: number, cancellationMaxDepth: number, outcomeFrame: RuntimeOutcomeFrame | undefined = undefined, ) {
     this.commands = commands;
     this.middleware = middleware;
     this.budget = budget;
@@ -2607,28 +2490,20 @@ export class Runtime {
     this.cancellationDepth = cancellationDepth;
     this.cancellationMaxDepth = cancellationMaxDepth;
     if (outcomeFrame !== undefined) this.outcomeFrame = outcomeFrame;
-    this.inputProfile = inputProfile;
-    this._rawFs = fs;
+    this._rawFs = runtimeFileSystems.get(fs) ?? fs;
     if (fileWrites !== undefined) this._fileWrites = fileWrites;
     if (outputFiles !== undefined) this._outputFiles = outputFiles;
     this._fs = undefined;
     this._contextFs = undefined;
     this._redirectFs = undefined;
-    this._canFastMemoryRedirect = undefined;
     this.sourceFs = runtimeFileSystems.get(fs) ?? fs;
-    this.backingFs = getRuntimeBackingFileSystem(this.sourceFs) ?? this.sourceFs;
-    // Raw-memory shortcuts bypass scoped pathname admission, so only enable
-    // them when the execution has no pathname-component limit.
-    this._isMemoryBackingFs = budget.limits.maxPathnameComponents === Infinity && isUnmodifiedMemoryFileSystem(this.backingFs);
     registerInternalYieldCheckpoint(signal, budget.yieldCheckpoint);
     if (commandSignal !== signal) {
       inheritYieldCheckpoint(signal, commandSignal);
       registerInternalYieldCheckpoint(commandSignal, budget.yieldCheckpoint);
     }
-    if (!this._isMemoryBackingFs) {
-      this.signal = toNativeAbortSignal(signal);
-      this.commandSignal = toNativeAbortSignal(commandSignal);
-    }
+    this.signal = toNativeAbortSignal(signal);
+    this.commandSignal = toNativeAbortSignal(commandSignal);
   }
   get fileWrites(): Map<string, Promise<void>> {
     return this._fileWrites ??= new Map();
@@ -2637,86 +2512,56 @@ export class Runtime {
     return this._outputFiles ??= new Map();
   }
   releaseAnchorResources(): void {
-    if (this._contextFs !== undefined) {
-      const reusableEntry = reusableDefaultContextFsBySourceFs.get(this.sourceFs);
-      if (reusableEntry && reusableEntry.inUseBy === this) {
-        retargetScopedFileSystem(reusableEntry.scoped, noopFsCharge, NEVER_ABORTED_SIGNAL, noopFsCharge, 256);
-        registerRuntimeBackingFileSystem(reusableEntry.scoped, this.backingFs);
-        reusableEntry.inUseBy = undefined;
-      }
-    }
-    if (this.backingFs) {
-      const emptyFs = (_sharedEmptyMemoryFs ??= Object.freeze({}) as unknown as FileSystem);
-      (this as unknown as { backingFs: FileSystem }).backingFs = emptyFs;
-      (this as unknown as { sourceFs: FileSystem }).sourceFs = emptyFs;
-      (this as unknown as { _rawFs: FileSystem })._rawFs = emptyFs;
-      (this as unknown as { inputProfile: FileSystem }).inputProfile = emptyFs;
-      this._fs = undefined;
-      this._contextFs = undefined;
-      this._redirectFs = undefined;
-    }
+    // The invocation's FUSE scope releases these retained lookup references.
+    this.directoryReferences = new WeakMap();
+    this.directoryFileSystem = undefined;
+    this._fs = undefined;
+    this._contextFs = undefined;
+    this._redirectFs = undefined;
   }
-  get fs(): FileSystem {
+  get fs(): FuseFileSystem {
     if (!this._fs) {
-      this._fs = scopeFileSystem(this._rawFs, this.budget.chargeFs, this.signal, this.budget.cleanupChargeFs, { maxPathComponents: this.budget.limits.maxPathnameComponents });
-      const native = this._fs.fuse;
-      if (native) this.budget.executionCleanup.register(() => native.destroy());
-      runtimeFileSystems.set(this._fs, this.sourceFs);
-      if (this.budget.limits.maxPathnameComponents === Infinity) registerRuntimeBackingFileSystem(this._fs, this.backingFs, this.budget.chargeFs);
+      const created = scopeFuseFileSystem(this._rawFs, this.budget.chargeFs, this.signal,
+        { maxPathComponents: this.budget.limits.maxPathnameComponents });
+      this.budget.executionCleanup.register(() => created.destroy(), true);
+      runtimeFileSystems.set(created, this.sourceFs);
+      this._fs = created;
     }
     return this._fs;
   }
-  getContextFsFor(umask: number, sig: AbortSignal, io?: IO): FileSystem {
-    if (io) {
-      const descriptors = descriptorFileSystem(creationFileSystem(this.sourceFs, umask), io, this.budget.limits.maxInputBytes, () => this.budget.fail("maxInputBytes"));
-      const created = scopeFileSystem(descriptors, this.budget.chargeFs, toNativeAbortSignal(sig), this.budget.cleanupChargeFs, { maxPathComponents: this.budget.limits.maxPathnameComponents });
-      const native = created.fuse;
-      const descriptorNative = descriptors.fuse;
-      if (native) io[invocationScope].registerFinalizer(async () => {
-        await io[invocationScope].cleanup(() => native.destroy());
-        await descriptorNative?.destroy();
-      });
-      runtimeFileSystems.set(created, this.sourceFs);
-      if (this.budget.limits.maxPathnameComponents === Infinity) registerRuntimeBackingFileSystem(created, this.backingFs, this.budget.chargeFs);
-      return created;
-    }
-    if (this._contextFs && this._contextFsMask === umask && this._contextFsSignal === sig) {
-      return this._contextFs;
-    }
-    // Retarget only root invocation views; command and child scopes must stay closed.
-    if (this.reuseDefaultContextFs && sig === this.signal && umask === 0o022 && !this._contextFs && this._isMemoryBackingFs) {
-      let entry = reusableDefaultContextFsBySourceFs.get(this.sourceFs);
-      if (!entry) {
-        warmDefaultRuntimeContextFs(this.sourceFs, this.backingFs);
-        entry = reusableDefaultContextFsBySourceFs.get(this.sourceFs);
-      }
-      if (entry && (entry.inUseBy === undefined || entry.inUseBy === this)) {
-        if (retargetScopedFileSystem(entry.scoped, this.budget.chargeFs, toNativeAbortSignal(sig), this.budget.cleanupChargeFs, this.budget.limits.maxPathnameComponents)) {
-          registerRuntimeBackingFileSystem(entry.scoped, this.backingFs, this.budget.chargeFs);
-          entry.inUseBy = this;
-          this._contextFsMask = umask;
-          this._contextFsSignal = sig;
-          this._contextFs = entry.scoped;
-          const native = entry.scoped.fuse;
-          if (native) this.budget.executionCleanup.register(() => native.destroy());
-          return entry.scoped;
-        }
-      }
-    }
-    const created = scopeFileSystem( creationFileSystem(this.sourceFs, umask), this.budget.chargeFs, toNativeAbortSignal(sig), this.budget.cleanupChargeFs, { maxPathComponents: this.budget.limits.maxPathnameComponents }, );
+  getContextFsFor(umask: number, sig: AbortSignal, io?: IO): FuseFileSystem {
+    if (!io && this._contextFs && this._contextFsMask === umask && this._contextFsSignal === sig) return this._contextFs;
+    const descriptors = io ? descriptorFileSystem(this.sourceFs, io, this.budget.limits.maxInputBytes,
+      () => this.budget.fail("maxInputBytes")) : undefined;
+    const created = scopeFuseFileSystem(descriptors ?? this.sourceFs, this.budget.chargeFs, toNativeAbortSignal(sig),
+      { creationMask: umask, maxPathComponents: this.budget.limits.maxPathnameComponents });
+    Object.defineProperty(created, creationUmask, { value: umask, enumerable: true });
+    if (descriptors) Object.defineProperty(created, budgetedFileOutput, {
+      value: (path: string) => descriptorPath(path) !== undefined, enumerable: true,
+    });
+    const cleanup = async (): Promise<void> => {
+      const failures: unknown[] = [];
+      try { await created.destroy(); } catch (error) { failures.push(error); }
+      try { await descriptors?.destroy(); } catch (error) { failures.push(error); }
+      throwCleanupFailures(failures);
+    };
+    if (io) io[invocationScope].registerFinalizer(cleanup);
+    else this.budget.executionCleanup.register(cleanup, true);
     runtimeFileSystems.set(created, this.sourceFs);
-    if (this.budget.limits.maxPathnameComponents === Infinity) registerRuntimeBackingFileSystem(created, this.backingFs, this.budget.chargeFs);
-    this._contextFsMask = umask;
-    this._contextFsSignal = sig;
-    this._contextFs = created;
-    const native = created.fuse;
-    if (native) this.budget.executionCleanup.register(() => native.destroy());
+    if (!io) {
+      this._contextFsMask = umask;
+      this._contextFsSignal = sig;
+      this._contextFs = created;
+    }
     return created;
   }
-  private getRedirectFs(umask: number): FileSystem {
+  private getRedirectFs(umask: number): FuseFileSystem {
     if (this._redirectFs && this._redirectFsMask === umask) return this._redirectFs;
+    const created = scopeFuseFileSystem(this.sourceFs, this.budget.chargeFs, this.commandSignal,
+      { creationMask: umask, maxPathComponents: this.budget.limits.maxPathnameComponents });
+    this.budget.executionCleanup.register(() => created.destroy(), true);
     this._redirectFsMask = umask;
-    return (this._redirectFs = scopeFileSystem( creationFileSystem(this.sourceFs, umask), this.budget.chargeFs, this.commandSignal, this.budget.cleanupChargeFs, { preserveDescriptorWriteReceipt: true, maxPathComponents: this.budget.limits.maxPathnameComponents }, ));
+    return this._redirectFs = created;
   }
   private async ereDiagnostic(io: IO, detail: string): Promise<void> {
     try { await this.diagnostic(io, detail); }
@@ -2923,7 +2768,7 @@ export class Runtime {
         throw error;
       }
       const frame: RuntimeOutcomeFrame = {};
-      const runtime = new Runtime( this.fs, this.commands, this.middleware, this.budget, combineManagedSignals(boundary.deliverySignal, scope.signal), this.fileWrites, this.outputFiles, boundary.deliverySignal, boundary, this.cancellationState, owner ?? this.cancellationOwner, prepared.owned ? childDepth : this.cancellationDepth, this.cancellationMaxDepth, frame, this.inputProfile, );
+      const runtime = new Runtime( this.sourceFs, this.commands, this.middleware, this.budget, combineManagedSignals(boundary.deliverySignal, scope.signal), this.fileWrites, this.outputFiles, boundary.deliverySignal, boundary, this.cancellationState, owner ?? this.cancellationOwner, prepared.owned ? childDepth : this.cancellationDepth, this.cancellationMaxDepth, frame, );
       let captured: CapturedCancellationOutcome<CommandResult>;
       const executeChild = (): Promise<CommandResult> => execute(runtime, scope);
       if (owner) captured = await owner.capture(executeChild, frame);
@@ -3044,9 +2889,6 @@ export class Runtime {
     if (!program.source.includes("$")) return this.shellArithmetic(program, state, io);
     return evaluatePositionalArithmetic(program, {
       parseBudget: this.budget.parsing, positional: state.positional, arg0: state.arg0 ?? "virtual-bash", owner: arrayStore(state)?.owner, maximumBytes: this.budget.limits.maxExpansionBytes, checkpoint: () => this.signal.throwIfAborted(), requireParameter: (name, value) => this.requireParameter(value, name, state, io), limit: () => this.budget.fail("maxExpansionBytes"), }, prepared => this.shellArithmetic(prepared, state, io));
-  }
-  get canFastMemoryRedirect(): boolean {
-    return this._canFastMemoryRedirect ??= ( this.budget.limits.maxPathnameComponents === Infinity && !this.sourceFs.capabilities.atomicTrash && !this.backingFs.capabilities.atomicTrash && !this.backingFs.capabilitiesFor && this.sourceFs.capabilities.open === true && this.sourceFs.capabilities.preferStreamingRedirection !== true && this.sourceFs.capabilities.readOnly !== true && this.sourceFs.capabilities.write !== false && this.sourceFs.capabilities.append !== false);
   }
   private get syncArithRefs(): ArithmeticReferences {
     return this._syncArithRefs ??= this.createSyncArithRefs();
@@ -4245,15 +4087,12 @@ export class Runtime {
       const readable = input !== undefined && input !== closedSource;
       if (entry?.pipe) return observeDescriptor(pipeObservation(entry.pipe.endpoint, input instanceof ShellInput ? () => input.probeRead() : undefined), scope, this.budget, this.signal);
       const file = (input instanceof ShellInput ? input.descriptor : undefined) ?? entry?.file;
-      const stat = file?.stat.bind(file);
-      const method = file?.capabilities.readObservation === true ? file.probeRead : undefined;
-      if (file?.capabilities.readObservation === true && typeof method !== "function") throw new FsError("ENOTSUP", { syscall: "probeRead" });
-      const probe = method?.bind(file);
+      const probe = file?.probeRead.bind(file);
       return observeDescriptor({ readable, async probeRead(signal) {
         signal.throwIfAborted();
         const local = input instanceof ShellInput ? input.probeRead() : undefined;
         if (!file && local) return local;
-        const timeout = local?.timeout ?? (stat && (await stat({ signal })).type === "file" ? "ignore" : "unknown");
+        const timeout = local?.timeout ?? (file && (await file.fileInfo({ signal }))?.seekable && (await file.getattr({ signal })).type === "file" ? "ignore" : "unknown");
         if (input instanceof ShellInput && input.bufferedBytes > 0) return { readiness: "ready", timeout };
         if (probe) return { readiness: await probe({ signal }), timeout };
         if (local) return local;
@@ -4437,18 +4276,12 @@ export class Runtime {
       }
     }
   }
-  tryRunCachedSyncForScript(..._args: any[]): { exitCode: number; terminated: boolean } | undefined { return undefined; }
   runUnit(script: Script, state: State, io: IO): { exitCode: number; terminated: boolean } | Promise<{ exitCode: number; terminated: boolean }> {
     if (state.noexec) return SYNC_UNIT_ZERO;
     const monitor = ensureStateMonitor(state, this.budget, io[invocationScope]);
     if (this.tryStartExtensionsSync(state)) {
       if (state.extensions?.syntax.indexedDeclarations?.includes("readonly")) io.assignmentDiagnosticContext ??= { name: undefined };
       try {
-        const ignoreErrexit = Boolean(io.execution?.ignoreErrexit);
-        if (!ignoreErrexit && script.lists.length >= 2) {
-          const fastScriptRes = this.tryRunCachedSyncForScript(script, monitor, io);
-          if (fastScriptRes !== undefined) return fastScriptRes;
-        }
         for (let listIndex = 0; listIndex < script.lists.length; listIndex++) {
           const list = script.lists[listIndex]!;
           if (list.terminator) return this.runUnitFrom(script, monitor.proxy, io, listIndex, 0, false);
@@ -4456,26 +4289,6 @@ export class Runtime {
             if (state.noexec) throw new Flow("discard", 0);
             const operator = index > 0 ? list.operators[index - 1] : undefined;
             if ((operator === "&&" && state.status !== 0) || (operator === "||" && state.status === 0)) continue;
-            const pipeline = list.pipelines[index]!;
-            const ignored = ignoreErrexit || index < list.pipelines.length - 1 || pipeline.negate;
-            const syncStatus = (pipeline as { _skipTrySync?: boolean })._skipTrySync ? undefined : this.trySyncPipeline(pipeline, state, io, ignored);
-            if (this._syncPendingReturnStatus !== undefined) {
-              const retStatus = this._syncPendingReturnStatus;
-              this._syncPendingReturnStatus = undefined;
-              throw completedExit(retStatus, "return", 1, retStatus);
-            }
-            if (syncStatus !== undefined) {
-              continue;
-            }
-            const fastUnit = this.tryFastSinglePipelineUnit(pipeline, state, io, Boolean(ignored));
-            if (fastUnit !== undefined) {
-              if (!(fastUnit instanceof Promise)) {
-                if (fastUnit.terminated) return fastUnit;
-                continue;
-              }
-              if (listIndex === script.lists.length - 1 && index === list.pipelines.length - 1) return fastUnit;
-              return this.continueRunUnitAfterFastPromise(fastUnit, script, monitor.proxy, io, listIndex, index);
-            }
             return this.runUnitFrom(script, monitor.proxy, io, listIndex, index, false);
           }
         }
@@ -4532,7 +4345,6 @@ export class Runtime {
       throw error;
     }
   }
-  tryFastSinglePipelineUnit(..._args: any[]): { exitCode: number; terminated: boolean } | Promise<{ exitCode: number; terminated: boolean }> | undefined { return undefined; }
   private async inputUnit(script: Script, state: State, io: IO, startListIndex = 0, startPipelineIndex = 0, skipFirstSync = false): Promise<number> {
     try { return await this.script(script, state, io, startListIndex, startPipelineIndex, skipFirstSync); }
     catch (error) {
@@ -4543,8 +4355,6 @@ export class Runtime {
       return error.status;
     }
   }
-  trySyncPipeline(..._args: any[]): number | undefined { return undefined; }
-  executeSyncPipelineBody(..._args: any[]): number | undefined { return undefined; }
   isPureSyncValueWord(..._args: any[]): boolean { return false; }
   async script(script: Script, state: State, io: IO, startListIndex = 0, startPipelineIndex = 0, skipFirstSync = false): Promise<number> {
     if (state.extensions?.syntax.indexedDeclarations?.includes("readonly")) io.assignmentDiagnosticContext ??= { name: undefined };
@@ -4584,21 +4394,6 @@ export class Runtime {
         if (!resumingEnteredPipeline && ((operator === "&&" && state.status !== 0) || (operator === "||" && state.status === 0))) continue;
         const pipeline = list.pipelines[index]!;
         const ignored = io.execution?.ignoreErrexit || index < list.pipelines.length - 1 || pipeline.negate;
-        const syncStatus = (skipFirstSync && listIndex === startListIndex && index === startPipelineIndex)
-          ? undefined
-          : this.trySyncPipeline(pipeline, state, io, Boolean(ignored));
-        if (this._syncPendingReturnStatus !== undefined) {
-          const retStatus = this._syncPendingReturnStatus;
-          this._syncPendingReturnStatus = undefined;
-          throw completedExit(retStatus, "return", 1, retStatus);
-        }
-        if (syncStatus !== undefined) continue;
-        const fastUnit = this.tryFastSinglePipelineUnit(pipeline, state, io, Boolean(ignored));
-        if (fastUnit !== undefined) {
-          const fastRes = fastUnit instanceof Promise ? await fastUnit : fastUnit;
-          if (fastRes.terminated) return fastRes.exitCode;
-          continue;
-        }
         let completion: Restoration | undefined;
         try { completion = stateMonitor(state)?.restoration(); }
         catch (error) {
@@ -4770,7 +4565,7 @@ export class Runtime {
           catch (error) { await owner.abandon(Promise.resolve()); throw error; }
           const signal = boundary.deliverySignal;
           const frame: RuntimeOutcomeFrame = {};
-          const runtime = new Runtime( this.sourceFs, this.commands, this.middleware, this.budget, signal, this.fileWrites, this.outputFiles, boundary.deliverySignal, boundary, this.cancellationState, owner, childDepth, this.cancellationMaxDepth, frame, this.inputProfile, );
+          const runtime = new Runtime( this.sourceFs, this.commands, this.middleware, this.budget, signal, this.fileWrites, this.outputFiles, boundary.deliverySignal, boundary, this.cancellationState, owner, childDepth, this.cancellationMaxDepth, frame, );
           let captured: CapturedCancellationOutcome<CommandResult>;
           let cleanupRefs: PipeDescriptorFrame | undefined;
           let cleanupDescFrame: PreparedDescriptorFrame | undefined;
@@ -4975,10 +4770,6 @@ export class Runtime {
   async runCommandIsolated(command: Command, state: State, io: IO, fileShortcut = false): Promise<number> {
     try {
       if (!this.tryStartExtensionsSync(state)) await this.startExtensions(state, io);
-      if (!fileShortcut && (command.kind === "arithmetic-for" || command.kind === "for" || command.kind === "while" || command.kind === "until") && (command.redirects.length === 0 || (command.kind === "while" && command.redirects.length === 1 && (command.redirects[0]!.operator === "<" || command.redirects[0]!.operator === "<<<")))) {
-        const syncLoopRes = this.executeSyncPipelineBody({ commands: [command], negate: false }, command, state, io.terminal ? { ...io, terminal: undefined } : io, Boolean(io.execution?.ignoreErrexit));
-        if (syncLoopRes !== undefined) return syncLoopRes;
-      }
       return await this.command(command, state, io, fileShortcut);
     }
     catch (error) {
@@ -5094,6 +4885,52 @@ export class Runtime {
     return status;
   }
   async executeCommand(command: Command, state: State, originalIO: IO, fileShortcut = false): Promise<number> {
+    if (this.sourceFs.getpath) {
+      // Tracking shell state did not consume command filesystem admissions in
+      // the synchronous runtime. Retain that accounting while owning native
+      // lookup lifetimes through the execution cleanup barrier.
+      if (!this.directoryFileSystem) {
+        const fs = scopeFuseFileSystem(this.sourceFs, () => {}, this.signal,
+          { maxPathComponents: this.budget.limits.maxPathnameComponents });
+        this.directoryFileSystem = fs;
+        this.budget.executionCleanup.register(() => fs.destroy(), true);
+      }
+      const directoryFs = this.directoryFileSystem;
+      const raw = stateMonitor(state)?.raw ?? state;
+      let held = this.directoryReferences.get(raw);
+      if (held && held.path !== state.cwd) {
+        await held.entry.forget();
+        this.directoryReferences.delete(raw);
+        held = undefined;
+      }
+      try {
+        if (!held) {
+          const entry = await resolveFusePath(directoryFs, state.cwd, { signal: this.signal });
+          if (entry.attr.type === "directory") {
+            held = { path: state.cwd, entry };
+            this.directoryReferences.set(raw, held);
+          } else await entry.forget();
+        }
+        if (held) {
+          const path = await directoryFs.getpath!(held.entry.ino, { signal: this.signal });
+          let decoded: string;
+          try { decoded = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(path.bytes()); }
+          catch (cause) { throw new FsError("ENOTSUP", { syscall: "getcwd", cause, message: "directory path cannot be represented as UTF-8" }); }
+          state.cwd = held.path = decoded;
+        }
+      } catch (error) {
+        this.signal.throwIfAborted();
+        // An absent initial cwd is allowed. An acquired cwd cannot silently
+        // retarget a new directory that reuses its old pathname.
+        if (!(error instanceof FsError) || error.code !== "ENOENT") throw error;
+        if (held) {
+          let replacement: ResolvedFusePath | undefined;
+          try { replacement = await resolveFusePath(directoryFs, held.path, { signal: this.signal }); }
+          catch (missing) { if (!(missing instanceof FsError) || missing.code !== "ENOENT") throw missing; }
+          if (replacement) { await replacement.forget(); throw error; }
+        }
+      }
+    }
     originalIO = this.persistentIO(state, originalIO);
     const terminal = originalIO.terminal?.target === command ? originalIO.terminal : undefined;
     if (!state._readOnlyStage) state = trackState(state, this.budget, originalIO[invocationScope]);
@@ -5259,11 +5096,11 @@ export class Runtime {
         try {
           status = await evaluateConditional(command.expression, {
             ...(state.xtrace ? { trace: async (expression: string) => this.trace(`[[ ${expression} ]]`, state, io) } : {}),
-            shellPredicates: { descriptorStat: async number => {
+            shellPredicates: { sameFile: (left, right) => sameDescriptorFile(this.fs, io, left, right, this.signal), descriptorStat: async number => {
               const descriptor = io.descriptors?.get(number);
               if (!descriptor || descriptor.closed) return undefined;
               if (!descriptor.file) throw new FsError("ENOTSUP", { message: "descriptor metadata is unavailable" });
-              return descriptor.file.stat({ signal: this.signal });
+              return descriptor.file.getattr({ signal: this.signal });
             } },
             fs: this.fs, cwd: state.cwd, signal: this.signal, predicateIdentity: io.capabilities?.predicateIdentity, reference: name => state.variableAttributes?.get(name)?.includes("n") ?? false, locale: state.variables.LC_ALL || state.variables.LC_COLLATE || state.variables.LANG || "C", characterLocale: state.variables.LC_ALL || state.variables.LC_CTYPE || state.variables.LANG || "C", ignoreCase: !!state.nocasematch, extglob: true, work: { remaining: this.budget.limits.maxExpansionBytes, signal: this.signal, exhausted: (): never => this.budget.fail("maxExpansionBytes"), allocation }, expand: async (word, pattern = false) => {
               const fast = !pattern ? this.fastValueWord(word, state, { ...io, nameExpansionContext: "conditional" }, false, false, false, false) : undefined;
@@ -5600,7 +5437,7 @@ export class Runtime {
           this.signal.throwIfAborted();
           if (!outputTracker.list?.length) throw reason;
           await writeText(io.stderr, `${io.scriptName ?? "shell"}: line ${io.diagnosticLine ?? 1}: ${message(reason, this.budget.onInternalError)}\n`);
-          for (const failure of outputTracker.list) failure.descriptor.acknowledgeCloseFailure(failure.reason);
+          for (const failure of outputTracker.list) failure.descriptor.acknowledgeReleaseFailure(failure.reason);
         }
       }
       if (error instanceof Flow || error instanceof ShellLimitError || error instanceof ShellSyntaxError) throw error;
@@ -5611,7 +5448,7 @@ export class Runtime {
         return { status: 1, diagnosticFailure };
       }
       if (errorCode(error) === "EPIPE") {
-        if (outputTracker.list) for (const failure of outputTracker.list) failure.descriptor.acknowledgeCloseFailure(failure.reason);
+        if (outputTracker.list) for (const failure of outputTracker.list) failure.descriptor.acknowledgeReleaseFailure(failure.reason);
         if (command.kind !== "simple" && command.kind !== "subshell" && command.kind !== "arithmetic" && command.kind !== "conditional") await this.errexit(141, state, io);
         return { status: 141, diagnosticFailure };
       }
@@ -5635,7 +5472,7 @@ export class Runtime {
           const namedDeclaration = error instanceof DiscardCommandFailure && error.origin === "declaration" && origin?.name !== undefined;
           const detail = diagnostic ?? `${namedDeclaration ? `${origin.name}: ` : ""}${publicMessage}`;
           await writeDiagnostic(io.stderr, `${io.scriptName ?? "shell"}: line ${line}: ${detail}\n`);
-          if (outputTracker.list) for (const failure of outputTracker.list) failure.descriptor.acknowledgeCloseFailure(failure.reason);
+          if (outputTracker.list) for (const failure of outputTracker.list) failure.descriptor.acknowledgeReleaseFailure(failure.reason);
         }
         catch (failure) { this.signal.throwIfAborted(); publicDiagnosticMessage(failure, this.budget.onInternalError); }
       }
@@ -5873,8 +5710,8 @@ export class Runtime {
         const options = { signal: this.commandSignal };
         if (redirect.operator === "<" || redirect.operator === "<>") {
           const readwrite = redirect.operator === "<>";
-          if (!readwrite) await interruptible(this.fs.access(path, 4, options), this.signal);
-          const stat = readwrite ? undefined : await interruptible(this.fs.stat(path, options), this.signal);
+          if (!readwrite) await interruptible(accessFusePath(this.fs, path, 4, options), this.signal);
+          const stat = readwrite ? undefined : await interruptible(statFusePath(this.fs, path, options), this.signal);
           if (stat?.type === "directory" && !fileShortcut) throw new PublicDiagnostic(`${target}: Is a directory`);
           const inputOwner: { input?: ShellInput } = {};
           let closing: Promise<void> | undefined;
@@ -5895,7 +5732,7 @@ export class Runtime {
           const prepared = stat?.type === "directory" ? prepareBytesInput("", this.budget)
             : await prepareFileInput({ fs: resourceFs, signal: this.commandSignal, readwrite, cleanupFailurePrioritySignal: this.budget.signal, registerCleanup: close => {
               cleanups.push(close);
-            } }, path, this.budget, this.inputProfile, stat);
+            } }, path, this.budget);
           if (!cleanups.includes(prepared.close)) cleanups.push(prepared.close);
           io[invocationScope].assertOpen();
           const input = new ShellInput(prepared.source, this.budget, this.commandSignal, prepared.options);
@@ -5903,10 +5740,10 @@ export class Runtime {
           const file = prepared.options.descriptor;
           const output = readwrite && file ? this.budget.sink({ async write(chunk) {
             // Reads can buffer ahead; writes must start at the consumed position.
-            const positioned = input.seek && file.capabilities.positionedWrite;
+            const positioned = input.seek !== undefined;
             let offset = 0;
             while (offset < chunk.length) {
-              const written = await file.write(chunk.subarray(offset), positioned ? input.position : null, options);
+              const written = await file.write(BigInt(input.position), chunk.subarray(offset), options);
               if (written === 0) throw new FsError("EIO", { path, syscall: "write" });
               if (positioned) await input.seek!(input.position + written, options.signal);
               offset += written;
@@ -5918,8 +5755,8 @@ export class Runtime {
           let flag: "a" | "wx" | "w" = append ? "a" : state.noclobber && redirect.operator !== ">|" ? "wx" : "w";
           if (flag === "wx") {
             try {
-              const entry = await resourceFs.lstat(path, options);
-              const stat = entry.type === "symlink" ? await resourceFs.stat(path, options) : entry;
+              const entry = await statFusePath(resourceFs, path, { ...options, followFinal: false });
+              const stat = entry.type === "symlink" ? await statFusePath(resourceFs, path, options) : entry;
               if (stat.type !== "file" && stat.type !== "directory") flag = "w";
             } catch (error) {
               this.signal.throwIfAborted();
@@ -5927,79 +5764,28 @@ export class Runtime {
               if (!(error instanceof FsError) || (error.code !== "ENOENT" && error.code !== "ELOOP")) throw error;
             }
           }
-          const capabilities = await this.fs.capabilitiesFor?.(path, { ...options, ...(flag === "wx" ? { creation: "exclusive" as const } : {}) }) ?? this.fs.capabilities;
-          const streaming = capabilities.preferStreamingRedirection === true && typeof this.fs.writeStream === "function"
-            && (append ? capabilities.streamingAppend ?? capabilities.streamingWrite : capabilities.streamingWrite) === true;
-          const canonical = capabilities.open === true && !streaming;
-          const random = capabilities.randomAccessWrite === true && !streaming;
-          const key = resolvePath(state.cwd, path);
-          let file!: OutputFile;
-          if (!canonical) await this.fileOperation(key, async () => {
-            file = this.outputFiles.get(key) ?? { data: undefined, references: 0 };
-            if (!random && capabilities.independentWriteStreams !== true && file.references) throw new FsError("ENOTSUP", { path, message: "Conflicting sequential output descriptors" });
-            file.references++;
-            this.outputFiles.set(key, file);});
-          let closed = false;
-          let offset = 0;
-          const incremental = async (): Promise<ByteSink> => {
-            await this.fileOperation(key, async () => {
-              if (append) await resourceFs.appendFile(path, new Uint8Array(), options);
-              else await resourceFs.writeFile(path, new Uint8Array(), { ...options, flag: "w" });
-              if (!append) file.data = new Uint8Array();});
-            return { write: (chunk) => {
-              const copy = new Uint8Array(chunk);
-              return this.fileOperation(key, async () => {
-                if (closed) throw new Error("Output descriptor is closed");
-                const current = file.data;
-                let atEOF = false;
-                if (!append && current && offset === current.length && capabilities.append === true && capabilities.stat !== false) {
-                  try {
-                    atEOF = (await interruptible(this.fs.stat(path, options), this.signal)).size === offset;
-                  } catch {
-                    this.signal.throwIfAborted();
-                  }
-                  this.signal.throwIfAborted();
-                }
-                if (append || atEOF) {
-                  const bytes = current ? appendOutputBytes(current, copy) : undefined;
-                  await resourceFs.appendFile(path, copy, options);
-                  file.data = bytes;
-                } else {
-                  const bytes = new Uint8Array(Math.max(current?.length ?? 0, offset + copy.length));
-                  if (current) bytes.set(current);
-                  bytes.set(copy, offset);
-                  await resourceFs.writeFile(path, bytes, options);
-                  file.data = bytes;
-                }
-                if (!append) offset += copy.length;});
-            } };};
           this.budget.beginPathLookupSuspension();
+          let closed = false;
           const release = (): void => {
             if (closed) return;
             closed = true;
             this.budget.endPathLookupSuspension();
-            if (canonical) return;
-            if (--file.references === 0 && this.outputFiles.get(key) === file) this.outputFiles.delete(key);};
+          };
           let target;
-          let outputScope: InvocationScope | undefined;
           const retireOutputCleanups: (() => void)[] = [];
           let outputOwner = io[invocationScope];
           while (outputOwner.parent) outputOwner = outputOwner.parent;
           try {
-            if (!canonical) outputScope = new InvocationScope(this.commandSignal, io[invocationScope].failures);
-            const context = { fs: resourceFs, signal: this.commandSignal, cleanupFailurePrioritySignal: this.budget.signal, registerCleanup: (cleanup: () => void | Promise<void>) => {
-              const retire = (canonical ? outputOwner : outputScope!).register(cleanup);
-              if (canonical) retireOutputCleanups.push(retire);
-            } };
-            if (canonical) bindFileOutputBudget(context, sink => this.budget.sink(sink, this.commandSignal), (chunk, write, preserveReceipt) => this.budget.writeCounted(chunk, write, this.commandSignal, preserveReceipt));
-            target = await openFileOutput(context, path, { flag, ...(canonical ? { descriptor: true } : {}) }, !canonical && random && flag !== "wx" ? incremental : undefined);
+            const context = { fs: resourceFs, signal: this.commandSignal, cleanupFailurePrioritySignal: this.budget.signal,
+              registerCleanup: (cleanup: () => void | Promise<void>) => { retireOutputCleanups.push(outputOwner.register(cleanup)); } };
+            bindFileOutputBudget(context, sink => this.budget.sink(sink, this.commandSignal),
+              (chunk, write, preserveReceipt) => this.budget.writeCounted(chunk, write, this.commandSignal, preserveReceipt));
+            target = await openFileOutput(context, path, { flag });
           } catch (error) {
-            try { await outputScope?.close(); }
-            finally { release(); }
+            release();
             if (flag === "wx" && error instanceof FsError && error.code === "EEXIST") throw new PublicDiagnostic(`${errorTarget}: cannot overwrite existing file`);
             throw error;
           }
-          const releaseSubstitution = this._outputProcessSubstitutions?.get(path)?.acquire();
           const finalize: OutputFinalizer = async completion => {
             try {
               if (this.commandSignal.aborted) await target.abort(this.commandSignal.reason);
@@ -6015,24 +5801,15 @@ export class Runtime {
                 }
               }
             } finally {
-              try { await outputScope?.close(); }
-              finally {
-                release();
-                await releaseSubstitution?.();
-              }
+              release();
             }};
           let completion: Parameters<OutputFinalizer>[0] | undefined;
-          const substitutionIndex = io.processSubstitutions?.findIndex(pending => pending.path === path) ?? -1;
-          const substitution = substitutionIndex < 0 ? undefined : io.processSubstitutions!.splice(substitutionIndex, 1)[0];
-          const lifetime = new DescriptorLifetime(async () => {
-            try { await finalize(completion ?? { status: 0 }); }
-            finally { await substitution?.(); }
-          });
+          const lifetime = new DescriptorLifetime(() => finalize(completion ?? { status: 0 }));
           const ownerFinalize: OutputFinalizer = value => { completion ??= value; return lifetime.release(); };
           outputs.add(Object.assign(ownerFinalize, target.descriptor ? { descriptor: target.descriptor } : {}));
-          const output = canonical ? target.sink : this.budget.sink(target.sink, this.commandSignal);
-          if (canonical) budgetedSinks.set(output, { budget: this.budget, write: output.write });
-          budgetedSinks.get(output)!.file = Object.freeze({ path, seekable: target.descriptor?.capabilities.positionedWrite ?? (!append && random) });
+          const output = target.sink;
+          budgetedSinks.set(output, { budget: this.budget, write: output.write });
+          budgetedSinks.get(output)!.file = Object.freeze({ path, seekable: (await target.descriptor.fileInfo(options))?.seekable === true });
           const binding: Descriptor = { output, lifetime, ...(target.descriptor ? { file: target.descriptor } : {}) };
           await replaceDescriptor(number, binding);
           if (bothOutput) {
@@ -6547,8 +6324,8 @@ export class Runtime {
     }
     const runtime = fastInline
       ? this
-      : new Runtime( this.sourceFs, this.commands, this.middleware, this.budget, combineManagedSignals(this.signal, scope.signal), this.fileWrites, this.outputFiles, this.commandSignal, this.cancellation, this.cancellationState, this.cancellationOwner, this.cancellationDepth, this.cancellationMaxDepth, this.outcomeFrame, this.inputProfile, );
-    try { return await runtime.dispatchScoped(name, values, state, { ...io, [invocationScope]: scope }, assignments, bypassFunctions, temporaryEnvironment, defaultPath, !fastInline || this._isMemoryBackingFs, forceBuiltin); }
+      : new Runtime( this.sourceFs, this.commands, this.middleware, this.budget, combineManagedSignals(this.signal, scope.signal), this.fileWrites, this.outputFiles, this.commandSignal, this.cancellation, this.cancellationState, this.cancellationOwner, this.cancellationDepth, this.cancellationMaxDepth, this.outcomeFrame, );
+    try { return await runtime.dispatchScoped(name, values, state, { ...io, [invocationScope]: scope }, assignments, bypassFunctions, temporaryEnvironment, defaultPath, !fastInline, forceBuiltin); }
     finally { await scope.close(); }
   }
   private async dispatchScoped(nameValue: ShellValue, values: readonly ShellValue[], state: State, io: IO, assignments: Map<string, SavedVariable>, bypassFunctions: boolean, temporaryEnvironment?: ReadonlyMap<string, SavedVariable>, defaultPath = false, signalIsScoped = false, forceBuiltin = false): Promise<number> {
@@ -6578,8 +6355,8 @@ export class Runtime {
     const runtimeFrame: RuntimeOutcomeFrame = {};
     let scopedSignal: AbortSignal | undefined = signalIsScoped ? this.signal : undefined;
     const getScopedSignal = (): AbortSignal => (scopedSignal ??= combineManagedSignals(this.signal, scope.signal));
-    let contextFs: FileSystem | undefined;
-    const getContextFs = (): FileSystem => {
+    let contextFs: FuseFileSystem | undefined;
+    const getContextFs = (): FuseFileSystem => {
       if (!contextFs) contextFs = this.getContextFsFor(state.umask ?? 0o022, getScopedSignal(), io);
       return contextFs;};
     let cachedPredicates: NonNullable<CommandContext["shellPredicates"]> | undefined;
@@ -6595,11 +6372,11 @@ export class Runtime {
             if (name === "allexport") return !!state.allexport;
             if (["errexit", "noclobber", "noglob", "noexec", "nounset", "physical", "pipefail", "xtrace"].includes(name)) return !!state[name as "nounset"];
             return shellOptions(state, true).get(name)?.enabled ?? false;
-          }, terminal: () => false, descriptorStat: async number => {
+          }, terminal: () => false, sameFile: (left, right) => sameDescriptorFile(this.fs, io, left, right, getScopedSignal()), descriptorStat: async number => {
             const descriptor = io.descriptors?.get(number);
             if (!descriptor || descriptor.closed) return undefined;
             if (!descriptor.file) throw new FsError("ENOTSUP", { message: "descriptor metadata is unavailable" });
-            return descriptor.file.stat({ signal: getScopedSignal() });
+            return descriptor.file.getattr({ signal: getScopedSignal() });
           } };
         variablePresence.set(cachedPredicates, name => this.variablePresent(state, name, io));
       }
@@ -6617,8 +6394,8 @@ export class Runtime {
         defaultPath: state.variables.PATH ?? (state.pathUnset ? undefined : defaultCommandPath),
         isExecutable: path => this.virtualExecutable(path) !== undefined,
       },
-      get shellPredicates(): NonNullable<CommandContext["shellPredicates"]> { return getShellPredicates(); }, set shellPredicates(replacement: NonNullable<CommandContext["shellPredicates"]>) { cachedPredicates = replacement; }, get fs() { return getContextFs(); }, set fs(replacement: FileSystem) { contextFs = replacement; }, signal: toNativeAbortSignal(this.commandSignal), executionScope: this.budget.executionScope, onInternalError: this.budget.onInternalError, get inputBudget(): NonNullable<CommandContext["inputBudget"]> { return getInputBudget(); }, set inputBudget(replacement: NonNullable<CommandContext["inputBudget"]>) { cachedInputBudget = replacement; }, registerCleanup: (cleanup) => { scope.register(cleanup); }, invoke: (name, args, options) => {
-        const invRuntime = new Runtime( this.sourceFs, this.commands, this.middleware, this.budget, this.signal, this.fileWrites, this.outputFiles, this.commandSignal, this.cancellation, this.cancellationState, this.cancellationOwner, this.cancellationDepth, this.cancellationMaxDepth, this.outcomeFrame, this.inputProfile, );
+      get shellPredicates(): NonNullable<CommandContext["shellPredicates"]> { return getShellPredicates(); }, set shellPredicates(replacement: NonNullable<CommandContext["shellPredicates"]>) { cachedPredicates = replacement; }, get fs() { return getContextFs(); }, set fs(replacement: FuseFileSystem) { contextFs = replacement; }, signal: toNativeAbortSignal(this.commandSignal), executionScope: this.budget.executionScope, onInternalError: this.budget.onInternalError, get inputBudget(): NonNullable<CommandContext["inputBudget"]> { return getInputBudget(); }, set inputBudget(replacement: NonNullable<CommandContext["inputBudget"]>) { cachedInputBudget = replacement; }, registerCleanup: (cleanup) => { scope.register(cleanup); }, invoke: (name, args, options) => {
+        const invRuntime = new Runtime( this.sourceFs, this.commands, this.middleware, this.budget, this.signal, this.fileWrites, this.outputFiles, this.commandSignal, this.cancellation, this.cancellationState, this.cancellationOwner, this.cancellationDepth, this.cancellationMaxDepth, this.outcomeFrame, );
         const invocation = invRuntime.invoke(name, args, options, context, state, scope);
         void invocation.catch(() => undefined);
         return invocation;
@@ -7222,8 +6999,8 @@ export class Runtime {
       if (entry.path.startsWith(".")) {
         try {
           const options = { signal: this.signal };
-          const directory = await interruptible(this.fs.realpath(pathOf(state, dirname(entry.path)), options), this.signal);
-          const cwd = await interruptible(this.fs.realpath(state.cwd, options), this.signal);
+          const directory = await interruptible(realpathFusePath(this.fs, pathOf(state, dirname(entry.path)), options), this.signal);
+          const cwd = await interruptible(realpathFusePath(this.fs, state.cwd, options), this.signal);
           if (directory === cwd) return undefined;
         } catch (error) {
           this.signal.throwIfAborted();
@@ -7257,10 +7034,7 @@ export class Runtime {
         const options = { signal: this.signal };
         if (!await interruptible(this.budget.pathLookup.isFile(this.fs, resolved, this.signal), this.signal)) continue;
         fileExists = true;
-        const capabilities = this.fs.capabilitiesFor
-          ? await interruptible(this.fs.capabilitiesFor(resolved, options), this.signal) : this.fs.capabilities;
-        if (capabilities.permissions !== true) throw new CommandFailure(`${target}: execution permissions are not supported by this filesystem`, 126);
-        await interruptible(this.fs.access(resolved, ACCESS_MODES.X_OK, options), this.signal);
+        await interruptible(accessFusePath(this.fs, resolved, ACCESS_MODES.X_OK, options), this.signal);
         matches.push(target);
         if (!all) return matches;
       } catch (error) {
@@ -7285,7 +7059,7 @@ export class Runtime {
     const exported = new Set(Object.keys(variables));
     if (variables.OLDPWD !== undefined) {
       try {
-        if (!variables.OLDPWD || (await interruptible(this.fs.stat(pathOf(state, variables.OLDPWD), { signal: this.signal }), this.signal)).type !== "directory") delete variables.OLDPWD;
+        if (!variables.OLDPWD || (await interruptible(statFusePath(this.fs, pathOf(state, variables.OLDPWD), { signal: this.signal }), this.signal)).type !== "directory") delete variables.OLDPWD;
       } catch (error) {
         this.signal.throwIfAborted();
         if (!(error instanceof FsError)) throw error;
@@ -7296,7 +7070,7 @@ export class Runtime {
     variables.PS4 ??= "+ ";
     variables.OPTERR = "1";
     const child = trackState(Object.assign(new RootShellState(state.cwd, variables, exported, forkExtensions(state.extensions, "process"), "1"), {
-      directoryFileSystem: this.fs, logicalCwd: state.logicalCwd,
+      logicalCwd: state.logicalCwd,
       umask: state.umask ?? 0o022, functions: new Map(), getopts: { cursor: createGetoptsState() }, directoryStack: { entries: [], bytes: 0 }, dotglob: false, globstar: false, positional: [], arg0: shellValueText(arg0), profile: context.command === "sh" ? "sh" : "bash", status: 0, substitutionStatus: 0, depth: state.depth + 1, loopDepth: 0, functionDepth: 0, locals: [], pipefail: false, isolated: true, errexit: false, }), this.budget, io[invocationScope]);
     for (const name of state.exportedFunctions ?? []) {
       const body = state.functions.get(name);
@@ -7493,7 +7267,7 @@ export class Runtime {
   private async shebangStage( incoming: CommandContext, state: State, io: IO, terminal: (runtime: Runtime, context: ShellCommandContext, child: State, childIO: IO) => Promise<CommandResult>, prepare?: (runtime: Runtime, context: ShellCommandContext, child: State, childIO: IO) => CommandInvoker, replacementInput?: ByteSource, existingScope?: InvocationScope, ): Promise<number> {
     const scope = existingScope ?? io[invocationScope].child();
     const ownsScope = existingScope === undefined;
-    const runtime = new Runtime( this.fs, this.commands, this.middleware, this.budget, combineManagedSignals(this.signal, scope.signal), this.fileWrites, this.outputFiles, this.commandSignal, this.cancellation, this.cancellationState, this.cancellationOwner, this.cancellationDepth, this.cancellationMaxDepth, this.outcomeFrame, this.inputProfile, );
+    const runtime = new Runtime( this.fs, this.commands, this.middleware, this.budget, combineManagedSignals(this.signal, scope.signal), this.fileWrites, this.outputFiles, this.commandSignal, this.cancellation, this.cancellationState, this.cancellationOwner, this.cancellationDepth, this.cancellationMaxDepth, this.outcomeFrame, );
     let input: ShellInput | undefined;
     try {
       const allocation = this.budget.values.scope();
@@ -7651,18 +7425,13 @@ export class Runtime {
       if (loadedSource?.path === path) source = loadedSource.source;
       else {
         const options = { signal: this.signal };
-        const stat = await interruptible(this.fs.stat(path, options), this.signal);
+        const stat = await interruptible(statFusePath(this.fs, path, options), this.signal);
         if (stat.type === "directory") throw new CommandFailure(`${target}: Is a directory`, 126);
         if (stat.type !== "file" && (direct || (stat.type !== "character" && (stat.type as string) !== "fifo"))) throw new CommandFailure(`${target}: not a regular file`, 126);
-        if (direct) {
-          const capabilities = this.fs.capabilitiesFor
-            ? await interruptible(this.fs.capabilitiesFor(path, options), this.signal) : this.fs.capabilities;
-          if (capabilities.permissions !== true) throw new CommandFailure(`${target}: execution permissions are not supported by this filesystem`, 126);
-        }
-        await interruptible(this.fs.access(path, ACCESS_MODES.R_OK | (direct ? ACCESS_MODES.X_OK : 0), options), this.signal);
+        await interruptible(accessFusePath(this.fs, path, ACCESS_MODES.R_OK | (direct ? ACCESS_MODES.X_OK : 0), options), this.signal);
         const maxBytes = this.budget.limits.maxSourceBytes - this.budget.sourceBytes;
         if (stat.size > maxBytes) this.budget.fail("maxSourceBytes");
-        const bytes = await interruptible(this.fs.readFile(path, { ...options, ...(maxBytes === Infinity ? {} : { maxBytes }) }), this.signal);
+        const bytes = await interruptible(readFuseFile(this.fs, path, { ...options, ...(maxBytes === Infinity ? {} : { maxBytes }) }), this.signal);
         this.budget.source(bytes.byteLength);
         sourceBytes = bytes;
         const newline = bytes.indexOf(10);
@@ -7856,7 +7625,7 @@ export class Runtime {
           const path = pathOf(state, candidate);
           try {
             if (!await interruptible(this.budget.pathLookup.isFile(this.fs, path, this.signal), this.signal)) continue;
-            await interruptible(this.fs.access(path, ACCESS_MODES.R_OK, options), this.signal);
+            await interruptible(accessFusePath(this.fs, path, ACCESS_MODES.R_OK, options), this.signal);
             target = candidate;
             found = true;
             break;
@@ -7878,12 +7647,12 @@ export class Runtime {
         bytes = await collectBytes(input, { ...options, ...(maxBytes === Infinity ? {} : { maxBytes }) });
       } else {
         const path = pathOf(state, target);
-        const stat = await interruptible(this.fs.stat(path, options), this.signal);
+        const stat = await interruptible(statFusePath(this.fs, path, options), this.signal);
         if (stat.type === "directory") throw new CommandFailure(`${context.command}: ${target}: is a directory`, 1);
         if (stat.type !== "file" && stat.type !== "character" && (stat.type as string) !== "fifo") throw new CommandFailure(`${target}: not a regular file`, 1);
-        await interruptible(this.fs.access(path, ACCESS_MODES.R_OK, options), this.signal);
+        await interruptible(accessFusePath(this.fs, path, ACCESS_MODES.R_OK, options), this.signal);
         if (stat.size > maxBytes) this.budget.fail("maxSourceBytes");
-        bytes = await interruptible(this.fs.readFile(path, { ...options, ...(maxBytes === Infinity ? {} : { maxBytes }) }), this.signal);
+        bytes = await interruptible(readFuseFile(this.fs, path, { ...options, ...(maxBytes === Infinity ? {} : { maxBytes }) }), this.signal);
       }
       this.budget.source(bytes.byteLength);
       source = this.sourceText(bytes, target);
@@ -9145,7 +8914,7 @@ export class Runtime {
       }
       let path = state.logicalCwd ?? state.cwd;
       if (physical) {
-        try { path = await this.fs.realpath(state.cwd, { signal: this.signal }); }
+        try { path = await realpathFusePath(this.fs, state.cwd, { signal: this.signal }); }
         catch (error) {
           this.signal.throwIfAborted();
           if (!(error instanceof FsError) || error.code !== "ENOENT") throw error;
@@ -10424,27 +10193,22 @@ export class Runtime {
     if (part.kind === "process-substitution") {
       if (state.depth >= this.budget.limits.maxSubstitutionDepth) this.budget.fail("maxSubstitutionDepth");
       this.signal.throwIfAborted();
-      const ids = state.processSubstitutionIds ??= { next: 0 };
-      const requestedDirectory = pathOf(state, state.variables.TMPDIR || "/tmp");
-      const directory = requestedDirectory === "/" ? "/tmp" : requestedDirectory;
-      await this.sourceFs.mkdir(directory, { recursive: true, signal: this.signal });
-      let tempPath = "";
-      let owned = false;
+      const descriptors = io.descriptors as Map<number, Descriptor>;
+      let descriptorNumber = 63;
+      while (descriptors.has(descriptorNumber) && descriptorNumber >= 10) descriptorNumber--;
+      if (descriptorNumber < 10) throw new PublicDiagnostic("Too many open file descriptors");
+      const descriptorPathname = `/dev/fd/${descriptorNumber}`;
       let owner = io[invocationScope];
       if (part.direction === ">") while (owner.parent) owner = owner.parent;
-      owner.register(async () => {
-        if (owned) try { await this.sourceFs.rm(tempPath, { force: true }); } catch {}});
-      while (!owned) {
-        this.budget.tick();
-        tempPath = pathOf(state, `${directory}/.procsub-${++ids.next}`);
-        try {
-          await this.sourceFs.writeFile(tempPath, new Uint8Array(0), { flag: "wx", signal: this.signal });
-          owned = true;
-        } catch (error) {
-          this.signal.throwIfAborted();
-          if (!(error instanceof FsError) || error.code !== "EEXIST") throw error;
-        }
-      }
+      const retainSubstitution = (descriptor: Descriptor): void => {
+        descriptors.set(descriptorNumber, descriptor);
+        const release = async (): Promise<void> => {
+          if (descriptors.get(descriptorNumber) === descriptor) descriptors.delete(descriptorNumber);
+          await descriptor.lifetime!.release();
+        };
+        owner.register(release);
+        io.processSubstitutions?.push(release);
+      };
       if (part.direction === "<") {
         const capture = new Capture();
         const child = await cloneState(state, this.signal);
@@ -10473,12 +10237,37 @@ export class Runtime {
         }
         const pendingCapture = lifetime.settled();
         if (pendingCapture) await pendingCapture;
-        await this.sourceFs.writeFile(tempPath, capture.takeBytes());
-        io.processSubstitutions?.push(async () => {
-          try { await this.sourceFs.rm(tempPath, { force: true }); } catch {}});
-        return tempPath;
+        const prepared = prepareBytesInput(capture.takeBytes(), this.budget);
+        const input = new ShellInput(prepared.source, this.budget, this.commandSignal, prepared.options);
+        const inputLifetime = new DescriptorLifetime(async () => {
+          try { await input.close(); } finally { await prepared.close(); }
+        });
+        retainSubstitution({ input, stdinIsDefault: false, lifetime: inputLifetime });
+        return descriptorPathname;
       }
-      await this.sourceFs.writeFile(tempPath, new Uint8Array(0));
+      const storage = scopeFuseFileSystem(this.sourceFs, this.budget.chargeFs, this.commandSignal);
+      this.budget.executionCleanup.register(() => storage.destroy(), true);
+      if (!storage.createAnonymous || !storage.write) throw new FsError("ENOTSUP", { syscall: "process substitution" });
+      let directory: ResolvedFusePath | undefined;
+      if (state.variables.TMPDIR) {
+        const requestedDirectory = pathOf(state, state.variables.TMPDIR);
+        const directoryPath = requestedDirectory === "/" ? "/tmp" : requestedDirectory;
+        await mkdirFusePath(storage, directoryPath, { recursive: true, signal: this.signal });
+        directory = await resolveFusePath(storage, directoryPath, { signal: this.signal });
+      } else {
+        try { directory = await resolveFusePath(storage, "/tmp", { signal: this.signal }); }
+        catch (error) { if (!(error instanceof FsError) || error.code !== "ENOENT") throw error; }
+      }
+      const file = await storage.createAnonymous(directory?.ino ?? storage.root, 0o600, { signal: this.signal });
+      let size = 0n;
+      const output: ByteSink = { write: async bytes => {
+        for (let offset = 0; offset < bytes.length;) {
+          const chunk = bytes.subarray(offset, offset + 16384);
+          const count = await storage.write!(file.ino, file.fh, size, chunk, { signal: this.commandSignal });
+          if (!Number.isSafeInteger(count) || count <= 0 || count > chunk.length) throw new FsError("EIO", { syscall: "write" });
+          offset += count; size += BigInt(count);
+        }
+      } };
       const child = await cloneState(state, this.signal, owner);
       child.isolated = true;
       child.commandString = false;
@@ -10495,21 +10284,22 @@ export class Runtime {
       Reflect.deleteProperty(inheritedIO, valueScope);
       const inheritedDescriptors = new PreparedDescriptorFrame(references, this.budget);
       inheritedDescriptors.acquire(inheritedIO.descriptors!);
-      const runtime = new Runtime(this.sourceFs, this.commands, this.middleware, this.budget, this.commandSignal, this.fileWrites, this.outputFiles, this.commandSignal, this.cancellation, this.cancellationState, this.cancellationOwner, this.cancellationDepth, this.cancellationMaxDepth, this.outcomeFrame, this.inputProfile);
+      const runtime = new Runtime(this.sourceFs, this.commands, this.middleware, this.budget, this.commandSignal, this.fileWrites, this.outputFiles, this.commandSignal, this.cancellation, this.cancellationState, this.cancellationOwner, this.cancellationDepth, this.cancellationMaxDepth, this.outcomeFrame);
       const substitution = new DescriptorLifetime(async () => {
-        this._outputProcessSubstitutions!.delete(tempPath);
-        let bytes: Uint8Array = new Uint8Array(0);
-        try {
-          bytes = await this.sourceFs.readFile(tempPath);
-        } catch {}
-        finally {
-          try { await this.sourceFs.rm(tempPath, { force: true }); } catch {}
-        }
-        const prepared = prepareBytesInput(bytes, this.budget);
-        const input = new ShellInput(prepared.source, this.budget, this.commandSignal, prepared.options);
+        const signal = this.commandSignal;
+        const source = (async function* () {
+          for (let position = 0n; position < size;) {
+            const maximum = Number(size - position > 16384n ? 16384n : size - position);
+            const bytes = await storage.read(file.ino, file.fh, position, maximum, { signal });
+            if (!bytes.length || bytes.length > maximum) throw new FsError("EIO", { syscall: "read" });
+            position += BigInt(bytes.length);
+            yield bytes;
+          }
+        })();
+        const input = new ShellInput(source, this.budget, signal);
         const lifetime = new DescriptorLifetime(async () => {
           try { await input.close(); }
-          finally { await prepared.close(); }});
+          finally { await storage.destroy(); }});
         const childIO = { ...inheritedIO, stdin: input };
         (childIO.descriptors as Map<number, Descriptor>).set(0, { input, stdinIsDefault: false, lifetime });
         try {
@@ -10523,13 +10313,10 @@ export class Runtime {
             stateMonitor(child)?.closeValues();
           }
         }});
-      (this._outputProcessSubstitutions ??= new Map()).set(tempPath, substitution);
-      io.processSubstitutions?.push(Object.assign(() => substitution.release(), { path: tempPath }));
-      return tempPath;
+      retainSubstitution({ output: this.budget.sink(output, this.commandSignal), lifetime: substitution });
+      return descriptorPathname;
     }
     if (part.kind === "substitution") {
-      const fastSub = this.tryFastPureSubstitution(part, state, stateMonitor(state)?.raw ?? state, io);
-      if (fastSub !== undefined) return fastSub;
       if (state.depth >= this.budget.limits.maxSubstitutionDepth) this.budget.fail("maxSubstitutionDepth");
       this.signal.throwIfAborted();
       if (part.form === "dollar-parenthesis" && state.extensions?.checkpoints.length) await this.extensionCheckpoint("source-input-read", state, io);
@@ -10966,7 +10753,6 @@ export class Runtime {
   }
   fastValueWord(_word: Word, _state: State, _io: IO, _split: boolean, _pattern: boolean, _hereDocument: boolean, _braces: boolean, _assignmentStart?: number, _overrideDiagnosticLine?: number): ShellValue | undefined { return undefined; }
   isPureArgWord(_word: Word, _rawState: State): boolean { return false; }
-  tryFastPureSubstitution(_part: Extract<WordPart, { kind: "substitution" }>, _state: State, _rawState: State, _io: IO): string | undefined { return undefined; }
   private async valueWord(word: Word, state: State, io: IO, split = true, pattern = false, hereString = false, conditionalPattern = false, regexAppend?: (text: string, literal: boolean, value: ShellValue) => void, hereDocument = false, braces = split && !pattern && !hereString && !hereDocument, assignmentStart?: number, skipFast = false): Promise<ShellValue[]> {
     if (!conditionalPattern && !regexAppend && !skipFast && io.nameExpansionContext !== "case") {
       const fast = this.fastValueWord(word, state, io, split, pattern, hereDocument, braces, assignmentStart);
@@ -11492,19 +11278,19 @@ export class Runtime {
     const key = (value.startsWith("-") || value.startsWith("+") ? value.slice(1) : value) || "name";
     const scratch = this.budget.values.scope();
     try {
-      let sizes: Map<string, number> | undefined;
+      let sizes: Map<string, bigint> | undefined;
       if (key === "size" && found.length > 1) {
         scratch.reserveBytes(found.length * 64);
         sizes = new Map();
         for (const name of found) {
           this.signal.throwIfAborted();
           try {
-            const stat = await interruptible(this.fs.stat(pathOf(state, name), { signal: this.signal }), this.signal);
+            const stat = await interruptible(statFusePath(this.fs, pathOf(state, name), { signal: this.signal }), this.signal);
             sizes.set(name, stat.size);
           } catch (error) {
             this.signal.throwIfAborted();
             if (!["ENOENT", "ENOTDIR", "EACCES", "EINVAL"].includes(errorCode(error) ?? "")) throw error;
-            sizes.set(name, 0);
+            sizes.set(name, 0n);
           }
         }
       }
@@ -11577,7 +11363,7 @@ export class Runtime {
           for (const root of candidates) {
             this.signal.throwIfAborted();
             try {
-              if ((await interruptible(this.fs.stat(pathOf(state, root.path || "."), { signal: this.signal }), this.signal)).type !== "directory") continue;
+              if ((await interruptible(statFusePath(this.fs, pathOf(state, root.path || "."), { signal: this.signal }), this.signal)).type !== "directory") continue;
             } catch (error) { if (ignored(error)) continue; throw error; }
             if (!terminal || root.path) {
               add(terminal && !wildcardPrefix && root.path !== "/" ? make(root, "", 0, root.descend, root.depth) : root);
@@ -11632,7 +11418,7 @@ export class Runtime {
         this.signal.throwIfAborted();
         try {
           const path = pathOf(state, candidate.path);
-          const stat = await interruptible(value.endsWith("/") ? this.fs.stat(path, { signal: this.signal }) : this.fs.lstat(path, { signal: this.signal }), this.signal);
+          const stat = await interruptible(value.endsWith("/") ? statFusePath(this.fs, path, { signal: this.signal }) : statFusePath(this.fs, path, { signal: this.signal, followFinal: false }), this.signal);
           if (value.endsWith("/") && stat.type !== "directory") continue;
           const slash = value.endsWith("/") && !candidate.path.endsWith("/") ? "/" : "";
           if (found.length >= this.budget.limits.maxExpansionFields) this.budget.fail("maxExpansionFields");
@@ -11663,7 +11449,6 @@ export class Runtime {
     }
     const work: StringWork = { remaining: Math.min(Number.MAX_SAFE_INTEGER, this.budget.limits.maxExpansionBytes * 4 + 1024), signal: this.signal, exhausted: (): never => this.budget.fail("maxExpansionBytes") };
     let candidates = [""];
-    let candidateTypes: DirectoryEntry["type"][] | undefined;
     let separator = "";
     let wildcardPrefix = false;
     for (const segment of pattern.split("/")) {
@@ -11673,21 +11458,17 @@ export class Runtime {
       }
       const wildcard = state.extglob ? /(?:^|[^\\])(?:\\\\)*(?:[*?[]|[?*+@!]\()/u.test(segment) : /(?:^|[^\\])(?:\\\\)*[*?[]/u.test(segment);
       const next: string[] = [];
-      let nextTypes: DirectoryEntry["type"][] | undefined;
       let candidateBytes = 0;
-      const addCandidate = (candidate: string, type?: DirectoryEntry["type"]): void => {
+      const addCandidate = (candidate: string): void => {
         const size = shellValueByteLength(candidate);
         if (size > this.budget.limits.maxExpansionBytes - candidateBytes) this.budget.fail("maxExpansionBytes");
         candidateBytes += size;
         next.push(candidate);
-        if (type !== undefined) (nextTypes ??= []).push(type);
         if (next.length > this.budget.limits.maxExpansionFields) this.budget.fail("maxExpansionFields");};
       if (segment === "." || segment === ".." || !state.nocaseglob && !wildcard) {
         const literal = segment.replace(/\\(.)/gu, "$1");
         for (const candidate of candidates) addCandidate(`${candidate}${separator}${literal}`);
-        candidateTypes = undefined;
       } else {
-        nextTypes = [];
         const scratch = this.budget.values.scope();
         work.allocation = scratch;
         try {
@@ -11705,16 +11486,15 @@ export class Runtime {
               throw error;
             }
             if (matchesDot) {
-              for (const name of [".", ".."]) if (await matchesDot(name)) addCandidate(`${candidate}${separator}${name}`, "directory");
+              for (const name of [".", ".."]) if (await matchesDot(name)) addCandidate(`${candidate}${separator}${name}`);
             }
             for (const entry of entries) {
               if (entry.name !== "." && entry.name !== ".." && (state.dotglob || !entry.name.startsWith(".") || segment.startsWith(".") || segment.startsWith("\\.")) && await matches(entry.name)) {
-                addCandidate(`${candidate}${separator}${entry.name}`, entry.type);
+                addCandidate(`${candidate}${separator}${entry.name}`);
               }
             }
           }
         } finally { scratch.close(); }
-        candidateTypes = nextTypes;
       }
       candidates = next;
       wildcardPrefix ||= wildcard;
@@ -11722,19 +11502,11 @@ export class Runtime {
     }
     const found: string[] = [];
     const wantDir = value.endsWith("/");
-    const canSkipLstat = this._isMemoryBackingFs && this.canFastMemoryRedirect;
     for (let ci = 0; ci < candidates.length; ci++) {
       const candidate = candidates[ci]!;
-      const knownType = canSkipLstat ? candidateTypes?.[ci] : undefined;
-      if (knownType !== undefined && (!wantDir || knownType !== "symlink")) {
-        this.signal.throwIfAborted();
-        this.budget.fileSystemOperation();
-        if (!wantDir || knownType === "directory") found.push(candidate + (wantDir ? "/" : ""));
-        continue;
-      }
       try {
         const path = pathOf(state, candidate);
-        const pending = wantDir ? this.fs.stat(path, { signal: this.signal }) : this.fs.lstat(path, { signal: this.signal });
+        const pending = wantDir ? statFusePath(this.fs, path, { signal: this.signal }) : statFusePath(this.fs, path, { signal: this.signal, followFinal: false });
         const stat = stateMonitor(state)?.store ? await interruptible(pending, this.signal) : await pending;
         if (!wantDir || stat.type === "directory") found.push(candidate + (wantDir ? "/" : ""));
       } catch (error) {
@@ -11794,7 +11566,7 @@ export class Runtime {
 Object.assign(Budget.prototype, {
   hasInfiniteFsOps: true, canRedirect1: true, maxSourceBytesSmi: 0x3fffffff, maxPipelineStagesSmi: 0x3fffffff, canSyncPurePipe: true, });
 Object.assign(Runtime.prototype, {
-  outcomeFrame: undefined, _fs: undefined, _contextFsMask: -1, _contextFsSignal: undefined, _contextFs: undefined, _redirectFsMask: -1, _redirectFs: undefined, _fileWrites: undefined, _outputFiles: undefined, _syncArithState: undefined, _canFastMemoryRedirect: undefined, _syncArithRawVars: undefined, _syncArithLine: undefined, _syncArithRawWriteOnly: false, _syncArithTouched: undefined, _syncArithRefs: undefined, });
+  outcomeFrame: undefined, _fs: undefined, _contextFsMask: -1, _contextFsSignal: undefined, _contextFs: undefined, _redirectFsMask: -1, _redirectFs: undefined, _fileWrites: undefined, _outputFiles: undefined, _syncArithState: undefined, _syncArithRawVars: undefined, _syncArithLine: undefined, _syncArithRawWriteOnly: false, _syncArithTouched: undefined, _syncArithRefs: undefined, });
 export class RootShellState implements State {
   declare disabledBuiltins?: Set<string>;
   shellStartedAt = Date.now();
@@ -11804,22 +11576,8 @@ export class RootShellState implements State {
   declare shift_verbose: boolean;
   declare umask: number;
   declare extensions: ShellExtensionState | undefined;
-  private _cwd = "/";
-  directoryFileSystem?: FileSystem;
-  private directoryReference: { readonly path: string } | undefined;
+  cwd = "/";
   declare logicalCwd: string | undefined;
-  get cwd(): string {
-    const self = (stateMonitor(this)?.raw ?? this) as RootShellState;
-    if (!self.directoryReference && self.directoryFileSystem?.trackDirectory) {
-      self.directoryReference = self.directoryFileSystem.trackDirectory(self._cwd);
-    }
-    return self.directoryReference?.path ?? self._cwd;
-  }
-  set cwd(path: string) {
-    if (path === (this.directoryReference?.path ?? this._cwd)) return;
-    this._cwd = path;
-    this.directoryReference = undefined;
-  }
   declare variables: Record<string, string>;
   declare readonlyVariables?: Set<string>;
   declare variableAttributes: Map<string, string>;
@@ -11828,7 +11586,6 @@ export class RootShellState implements State {
   declare directoryStack: { entries: string[]; bytes: number } | undefined;
   declare dotglob: boolean;
   declare globstar: boolean;
-  declare processSubstitutionIds: { next: number };
   declare status: number;
   declare substitutionStatus: number;
   declare lastArgument: string;
@@ -11869,7 +11626,6 @@ export class RootShellState implements State {
     this.substitutionStatus = 0;
     this.lastArgument = "";
     this.secondsOrigin = Date.now();
-    this.processSubstitutionIds = { next: 0 };
   }
   get exported(): Set<string> {
     const raw = stateMonitor(this)?.raw as RootShellState | undefined;

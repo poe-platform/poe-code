@@ -12,12 +12,12 @@ for (const mode of ["magick", "convert", "buffered", "retained", "sync"] as cons
         const args = ["xc:#405060", "xc:#506080", "xc:#203030", "+append", "-edge", radius, "-depth", "8", "rgba:/out.raw"];
         let stderr = "";
         const result = mode === "magick" || mode === "convert" ? { ...await (mode === "magick" ? createMagickCommand() : createConvertCommand()).execute({
-            command: mode, args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+            command: mode, args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { async write() {} },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
         }), stderr } : mode === "sync" ? runMagickCliSync(args, files)
-            : await runMagickCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+            : await runMagickCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
         const valid = ["1x2", "(1)", "1%", "1"].includes(radius);
         expect(result.exitCode).toBe(valid ? 0 : 1);
         expect(result.stderr).toEqual(valid ? "" : expect.stringContaining("invalid argument for option '-edge'"));

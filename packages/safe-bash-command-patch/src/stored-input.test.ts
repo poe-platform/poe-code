@@ -1,3 +1,4 @@
+import { resolveFusePath, type FuseInode } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Budget } from "safe-bash-diff-engine/shared";
@@ -6,27 +7,22 @@ import { contents, filesystem, replacement, run } from "./helpers.test.js";
 for (const input of ["./changes", "nested/../changes", "/work/nested/../changes"]) {
   for (const dryRun of [false, true]) test(`patch retains identity for dot-segment input ${input} dry=${dryRun}`, async () => {
     const fs = await filesystem({ target: "old\n", changes: replacement, "nested/sentinel": "untouched\n" });
-    const open = fs.openReadFile.bind(fs);
-    const reads: string[] = [];
-    const observed = new Proxy(fs, { get(target, property) {
-      if (property === "openReadFile") return async (...args: Parameters<typeof fs.openReadFile>) => {
-        reads.push(args[0]);
-        const handle = await open(...args);
-        return new Proxy(handle, { get(target, property) {
-          if (property === "read") return async (...args: Parameters<typeof handle.read>) => {
-            assert.ok(args[1] <= 65536);
-            return target.read(...args);
-          };
-          const value = Reflect.get(target, property, target);
-          return typeof value === "function" ? value.bind(target) : value;
-        } });
+    const core = fs.fuse!, retained = await resolveFusePath(core, "/work/changes");
+    const reads: FuseInode[] = [];
+    const observed = new Proxy(core, { get(target, property) {
+      if (property === "open") return async (...args: Parameters<typeof core.open>) => {
+        reads.push(args[0]); return target.open(...args);
+      };
+      if (property === "read") return async (...args: Parameters<typeof core.read>) => {
+        assert.ok(args[3] <= 65536); return target.read(...args);
       };
       const value = Reflect.get(target, property, target);
       return typeof value === "function" ? value.bind(target) : value;
     } });
-    const result = await run("patch", ["-i", input, ...(dryRun ? ["--dry-run"] : [])], { fs: observed });
+    const result = await run("patch", ["-i", input, ...(dryRun ? ["--dry-run"] : [])], { fs, fuse: observed });
     assert.equal(result.exitCode, 0, result.stderr);
-    assert.equal(reads[0], input.startsWith("/") ? input : `/work/${input}`);
+    assert.equal(reads[0], retained.ino);
+    await retained.forget();
     assert.equal(await contents(fs, "target"), dryRun ? "old\n" : "new\n");
     assert.equal(await contents(fs, "changes"), replacement);
     assert.equal(await contents(fs, "nested/sentinel"), "untouched\n");
@@ -48,11 +44,11 @@ for (const transport of ["plain", "mail", "crlf"]) test(`patch stages ${transpor
   t.mock.method(Budget.prototype, "read", () => { assert.fail("whole-file patch read"); });
   t.mock.method(Budget.prototype, "split", () => { assert.fail("whole-file patch split"); });
   let spills = 0, completed = false;
-  const open = fs.open.bind(fs);
-  t.mock.method(fs, "open", async (...args: Parameters<typeof fs.open>) => {
-    const handle = await open(...args);
+  const core = fs.fuse!, anonymous = core.createAnonymous!.bind(core);
+  t.mock.method(core as Required<typeof core>, "createAnonymous", async (...args: Parameters<typeof anonymous>) => {
+    const entry = await anonymous(...args);
     if (!completed) spills++;
-    return handle;
+    return entry;
   });
   const result = await run("patch", ["--quiet"], { fs, input: {
     async *[Symbol.asyncIterator]() {
@@ -80,20 +76,23 @@ for (const failure of ["write", "cancel"]) test(`staged patch input closes produ
   const controller = new AbortController();
   const reason = new Error("patch input storage stopped");
   let opened = 0, closed = 0, writes = 0, producerClosed = false;
-  const open = fs.open.bind(fs);
-  t.mock.method(fs, "open", async (...args: Parameters<typeof fs.open>) => {
-    const handle = await open(...args); opened++;
-    return new Proxy(handle, { get(target, key) {
-      if (key === "write") return async (...args: Parameters<typeof handle.write>) => {
-        assert.ok(args[0].length <= 16384); writes++;
+  const core = fs.fuse!, anonymous = core.createAnonymous!.bind(core), write = core.write!.bind(core), release = core.release.bind(core);
+  const scratch = new Set<Awaited<ReturnType<typeof anonymous>>["fh"]>();
+  t.mock.method(core as Required<typeof core>, "createAnonymous", async (...args: Parameters<typeof anonymous>) => {
+    const entry = await anonymous(...args); opened++; scratch.add(entry.fh);
+    return entry;
+  });
+  t.mock.method(core as Required<typeof core>, "write", async (...args: Parameters<typeof write>) => {
+    if (scratch.has(args[1])) {
+        assert.ok(args[3].length <= 16384); writes++;
         if (failure === "write") throw reason;
         controller.abort(reason);
-        return target.write(...args);
-      };
-      if (key === "close") return async (...args: Parameters<typeof handle.close>) => { closed++; return target.close(...args); };
-      const value = Reflect.get(target, key, target);
-      return typeof value === "function" ? value.bind(target) : value;
-    } });
+    }
+    return write(...args);
+  });
+  t.mock.method(core, "release", async (...args: Parameters<typeof release>) => {
+    if (scratch.delete(args[1])) closed++;
+    return release(...args);
   });
   try {
     const result = await run("patch", [], { fs, signal: controller.signal, input: {
@@ -114,27 +113,22 @@ for (const failure of ["write", "cancel"]) test(`staged patch input closes produ
 
 test("patch file ingestion uses retained reads and detects changes before publication", async () => {
   const fs = await filesystem({ target: "old\n", patch: replacement });
-  const open = fs.openReadFile.bind(fs);
+  const core = fs.fuse!, retained = await resolveFusePath(core, "/work/patch");
   let reads = 0;
-  const observed = new Proxy(fs, { get(target, key) {
-    if (key === "readFile") return () => { assert.fail("whole-file input read"); };
-    if (key === "openReadFile") return async (...args: Parameters<typeof fs.openReadFile>) => {
-    const handle = await open(...args);
-    if (args[0] !== "/work/patch") return handle;
-    return new Proxy(handle, { get(target, key) {
-      if (key === "read") return async (...args: Parameters<typeof handle.read>) => {
-        const bytes = await target.read(...args); reads++;
+  const observed = new Proxy(core, { get(target, key) {
+    if (key === "read") return async (...args: Parameters<typeof core.read>) => {
+      const bytes = await target.read(...args);
+      if (args[0] === retained.ino) {
+        reads++;
         await fs.writeFile("/work/patch", new TextEncoder().encode(replacement + "\n"));
-        return bytes;
-      };
-      const value = Reflect.get(target, key, target);
-      return typeof value === "function" ? value.bind(target) : value;
-    } });
+      }
+      return bytes;
     };
     const value = Reflect.get(target, key, target);
     return typeof value === "function" ? value.bind(target) : value;
   } });
-  const result = await run("patch", ["-i", "patch"], { fs: observed });
+  const result = await run("patch", ["-i", "patch"], { fs, fuse: observed });
+  await retained.forget();
   assert.equal(result.exitCode, 2); assert.match(result.stderr, /input changed/u); assert.equal(reads, 1);
   assert.equal(await contents(fs, "target"), "old\n");
 });

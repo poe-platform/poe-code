@@ -11,7 +11,7 @@ it.each([
 ])("applies Affine control pairs %s", async (points, reference) => {
     for (const retained of [false, true]) for (const operator of ["-distort", "+distort"]) {
         const files = new Map<string, Uint8Array>(), filesystem = new MemoryFileSystem();
-        const backend = retained ? { filesystem, cwd: "/" } : files;
+        const backend = retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files;
         for (const [args, path] of [[points, "/out.png"], [reference, "/reference.png"]]) {
             const result = await runMagickCli(["-size", "15x13", "gradient:red-blue", operator, "Affine", args!, path!], backend);
             expect(result.exitCode).toBe(0);

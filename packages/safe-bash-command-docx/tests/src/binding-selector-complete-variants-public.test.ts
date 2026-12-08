@@ -95,7 +95,7 @@ it(`complete binding selector ${scenario.name}; strict=${strict}; kind=${kind}; 
     if (scenario.error) await expect(pending).rejects.toMatchObject({ code: scenario.error }); else await pending;
   } else {
     const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); const retained = new TextEncoder().encode("Retained forced destination"); await fs.writeFile("/output", retained);
-    const shell = new Shell({ fs }).use(docxCommands({ engine: product.createDocxInspectionCommandEngine({ limits: context.limits }) }));
+    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: product.createDocxInspectionCommandEngine({ limits: context.limits }) }));
     try {
       const command = route.endsWith("batch") ? `docx batch /input --ops-json ${quote(JSON.stringify(operations))}` : `docx controls bind /input --all --binding target --value-json ${quote(JSON.stringify(value))}`;
       const response = await shell.exec(command + " --output /output --force --json"); expect(response.exitCode, response.stdout + response.stderr).toBe(scenario.error ? scenario.error === "usage" ? 2 : 1 : 0);

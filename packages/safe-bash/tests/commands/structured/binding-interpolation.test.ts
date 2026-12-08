@@ -72,7 +72,7 @@ test('bindings do not escape parentheses', async () => {
 });
 
 test('reported jq commands work through shell quoting and pipelines', async () => {
-  const shell = new Shell({fs:new MemoryFileSystem()}).use(standardCommands()).use(structuredCommands());
+  const shell = new Shell({fs: (new MemoryFileSystem()).fuse!}).use(standardCommands()).use(structuredCommands());
   for (const [command, output] of [
     [String.raw`printf '%s\n' '{"a":10,"b":5}' | jq -c '.a as $x | .b + $x'`, '15\n'],
     [String.raw`printf '%s\n' '{"name":"k","val":42}' | jq -r '"\(.name)=\(.val)"'`, 'k=42\n'],

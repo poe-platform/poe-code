@@ -20,8 +20,8 @@ for (const alpha of [false, true]) {
     }
     const args = ["/dst.png", "/src.png", "-compose", "HardMix", "-composite", "/out.png"];
     const result = route === "sync" ? runConvertCliSync(args, files)
-      : route === "composite" ? await runCompositeCli(["-compose", "HardMix", "/src.png", "/dst.png", "/out.png"], { filesystem: fs, cwd: "/" })
-      : await runConvertCli(args, route === "retained" ? { filesystem: fs, cwd: "/" } : files);
+      : route === "composite" ? await runCompositeCli(["-compose", "HardMix", "/src.png", "/dst.png", "/out.png"], { filesystem: fs.fuse!, cwd: "/" })
+      : await runConvertCli(args, route === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
     expect(result).toMatchObject({ exitCode: 0 });
     const output = decodeImage(route === "retained" || route === "composite" ? await fs.readFile("/out.png") : files.get("/out.png")!);
     // ImageMagick 7 reference pixels, including the inclusive sum=255 threshold.

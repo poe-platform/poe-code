@@ -22,7 +22,7 @@ for (const mode of ["sync", "public"] as const) {
             const command = createMagickCommand(), argumentValues = createCommandArguments(args);
             let stdout = "", stderr = "";
             result = { ...await command.execute({ command: command.name, args: argumentValues.args, argumentValues,
-                cwd: "/", env: {}, fs, signal: new AbortController().signal, stdin: (async function* () {})(),
+                cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
                 stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
             }), stdout, stderr };

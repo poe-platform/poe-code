@@ -20,11 +20,11 @@ it(`${mode}: ${direction} retains orientation (${single ? "single" : "multiple"}
             autoOrient ? "%wx%h" : "%[orientation]", "info:/out"];
         let stderr = "";
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, fs, cwd: "/", env: {},
+            command: "magick", args: createCommandArguments(args).args, fs:fs.fuse!, cwd: "/", env: {},
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
         }) : mode === "sync" ? runMagickCliSync(args, files)
-            : await runMagickCli(args, mode === "map" ? files : { filesystem: fs, cwd: "/" });
+            : await runMagickCli(args, mode === "map" ? files : { filesystem: fs.fuse!, cwd: "/" });
         expect(result.exitCode).toBe(0);
         expect(stderr).toBe("");
         const output = mode === "map" || mode === "sync" ? files.get("/out")! : await fs.readFile("/out");

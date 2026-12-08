@@ -16,7 +16,7 @@ for (const metric of [undefined, "RMSE", "PAE", "PSNR", "AE"]) {
                 const args = [...(metric ? ["-metric", metric] : []), "-fuzz", fuzz,
                     "-compose", "Src", "-highlight-color", "red", "-lowlight-color", "white", "a.png", "b.png", "diff.png"];
                 const result = mode === "sync" ? runCompareCliSync(args, files)
-                    : await runCompareCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+                    : await runCompareCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
                 const tolerated = fuzz !== "1%";
                 expect(result).toMatchObject({
                     exitCode: metric === "AE" && tolerated ? 0 : 1,

@@ -11,7 +11,7 @@ for (const args of [["--version"], ["--v"], ["--ver"], ["-V"], ["-iV"], ["--vers
     let stdout = "", stderr = "";
     const result = await createZgrepCommand().execute({
       command: "zgrep", args: values.args, argumentValues: values, cwd: "/", env: {},
-      fs: createMemoryFileSystem(),
+      fs: createMemoryFileSystem().fuse!,
       stdin: { [Symbol.asyncIterator]() { assert.fail("version must not read stdin"); } },
       stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
       stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
@@ -27,7 +27,7 @@ for (const args of [["-e", "--version"], ["--", "--version"], ["--version=yes"]]
     let stdout = "", stderr = "";
     const result = await createZgrepCommand().execute({
       command: "zgrep", args: values.args, argumentValues: values, cwd: "/", env: {},
-      fs: createMemoryFileSystem(), stdin: toByteSource("--version\nother\n"),
+      fs: createMemoryFileSystem().fuse!, stdin: toByteSource("--version\nother\n"),
       stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
       stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
       signal: new AbortController().signal,
@@ -48,7 +48,7 @@ for (const maxDecodedBytes of [100, 2]) test(`zgrep reads gzip files with a ${ma
   const args = createCommandArguments(["hi", "a.gz"]);
   let stdout = "", stderr = "";
   const result = await createZgrepCommand({ maxDecodedBytes }).execute({
-    command: "zgrep", args: args.args, argumentValues: args, fs, cwd: "/", env: {},
+    command: "zgrep", args: args.args, argumentValues: args, fs: fs.fuse!, cwd: "/", env: {},
     stdin: toByteSource(""), signal: new AbortController().signal,
     stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },

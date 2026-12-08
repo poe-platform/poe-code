@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -12,16 +13,12 @@ it("encodes little-endian G.726 AU matching native FFmpeg and decoded PCM", asyn
   volume.writeFileSync("/source.raw", input);
   const run = async (args: string[]) => {
     let stderr = "";
-    const result = await createFfmpegCommand().execute({
+    const result = await executeWithVolume(createFfmpegCommand(), {
       args, cwd: "/", env: {}, signal: new AbortController().signal,
-      fs: {
-        async readFile(path: string) { return volume.readFileSync(path); },
-        async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-        async stat(path: string) { return volume.statSync(path); }
-      },
+
       stdin: (async function* () {})(), stdout: { async write() {} },
       stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-    } as never);
+    } as never, volume);
     assert.equal(result.exitCode, 0, stderr);
   };
   await run(["-v", "error", "-y", "-f", "s16le", "-ar", "8000", "-ac", "1", "-i", "/source.raw", "-c:a", "g726le", "-b:a", "32000", "-f", "au", "/out.au"]);

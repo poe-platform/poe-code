@@ -17,11 +17,11 @@ for (const extension of ["png", "jpg", "tiff"]) {
       const path = `/output.${extension}`, args = ["/input", ...(flop ? ["-flop"] : []), path];
       if (mode === "command") {
         const result = await createMagickCommand().execute({ command: "magick", args: createCommandArguments(args).args,
-          cwd: "/", env: {}, fs, stdin: (async function* () {})(), signal: new AbortController().signal,
+          cwd: "/", env: {}, fs:fs.fuse!, stdin: (async function* () {})(), signal: new AbortController().signal,
           stdout: { write: async () => {} }, stderr: { write: async () => {} } });
         expect(result).toMatchObject({ exitCode: 0 });
       } else {
-        expect(await runConvertCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files)).toEqual({ exitCode: 0, stdout: "", stderr: "" });
+        expect(await runConvertCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files)).toEqual({ exitCode: 0, stdout: "", stderr: "" });
       }
       const output = mode === "buffered" ? files.get(path)! : await fs.readFile(path);
       const inspect = (input: Uint8Array) => spawnSync(magick, ["identify", "-quiet", "-format", "%x,%y,%U", "-"], { input, encoding: "utf8" });

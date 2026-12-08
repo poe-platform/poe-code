@@ -3,7 +3,8 @@ import test from "node:test";
 import { setImmediate } from "node:timers/promises";
 import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
 import { Shell } from "../../../src/shell/shell.js";
-import { FsError, toByteSource, type ByteSource, type CommandContext, type FileSystem } from "../../../src/contracts/index.js";
+import { FsError, toByteSource, type ByteSource, type CommandContext } from "../../../src/contracts/index.js";
+import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
 import { createTsortCommand, createTsortCommands, tsortCommands, type TsortCommandsOptions, type TsortLimits } from "../../../src/commands/tsort/index.js";
 
 async function run(args: string[] = [], input = "a b", options: TsortCommandsOptions = {}, overrides: Partial<CommandContext> = {}) {
@@ -24,7 +25,7 @@ function deferred() {
 
 test("factories expose one command and preserve explicit replacement", async () => {
   assert.deepEqual(createTsortCommands().map(command => command.name), ["tsort"]);
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(tsortCommands());
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(tsortCommands());
   try {
     await shell.exec(":");
     assert.throws(() => tsortCommands().setup({ commands: shell.commands, use() {}, registerFileSystem() {} }));
@@ -94,7 +95,7 @@ test("cycle diagnostics stop at the cumulative stderr bound", async () => {
 });
 
 test("actual Shell stdout budget charges node bytes exactly once", async () => {
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(tsortCommands());
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(tsortCommands());
   try {
     const result = await shell.exec("tsort", { stdin: "a b", limits: { maxOutputBytes: 4 } });
     assert.equal(result.exitCode, 0);
@@ -103,7 +104,7 @@ test("actual Shell stdout budget charges node bytes exactly once", async () => {
 });
 
 test("virtual null input reaches EOF without reading stdin", async () => {
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(tsortCommands());
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(tsortCommands());
   try {
     const result = await shell.exec("tsort /dev/null", { stdin: { [Symbol.asyncIterator]() { return {
       async next() { assert.fail("stdin read for explicit null input"); },
@@ -232,7 +233,7 @@ test("BOM filenames remain distinct from unprefixed filenames", async () => {
 test("invalid raw UTF8 argv cannot hit the replacement filename", async () => {
   const fs = new MemoryFileSystem();
   await fs.writeFile("/�", Buffer.from("wrong wrong"));
-  const shell = new Shell({ fs }).use(tsortCommands());
+  const shell = new Shell({ fs: fs.fuse! }).use(tsortCommands());
   try {
     const result = await shell.exec("tsort $'\\xff'");
     assert.equal(result.exitCode, 1);
@@ -325,7 +326,7 @@ for (const reason of [false, 0, "", null]) {
   test(`actual Shell owned stdout drains before caller ${JSON.stringify(reason)}`, async () => {
     const entered = deferred(), gate = deferred();
     const caller = new AbortController();
-    const shell = new Shell({ fs: new MemoryFileSystem() }).use(tsortCommands());
+    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(tsortCommands());
     let settled = false, writes = 0;
     const execution = shell.exec("tsort", { stdin: "a b", signal: caller.signal, stdout: {
       async write() { assert.fail("opaque output route"); },

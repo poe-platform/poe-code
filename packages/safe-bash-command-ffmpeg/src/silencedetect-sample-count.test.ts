@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -12,19 +13,15 @@ for (const duration of ["0.57", "0", "0.0624", "0.56", "0.0625"]) {
     const volume = Volume.fromJSON({ "/in.wav": Buffer.from(input) });
     const chunks: Buffer[] = [];
     let stderr = "";
-    const result = await createFfmpegCommand().execute({
+    const result = await executeWithVolume(createFfmpegCommand(), {
       args: ["-hide_banner", "-nostats", "-loglevel", "info", "-i", "/in.wav",
         "-af", `silencedetect=d=${duration}`, "-f", "s16le", "-"],
       cwd: "/", env: {}, signal: new AbortController().signal,
-      fs: {
-        async readFile(path: string) { return volume.readFileSync(path); },
-        async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-        async stat(path: string) { return volume.statSync(path); }
-      },
+
       stdin: (async function* () {})(),
       stdout: { async write(bytes: Uint8Array) { chunks.push(Buffer.from(bytes)); } },
       stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-    } as never);
+    } as never, volume);
     assert.equal(result.exitCode, 0, stderr);
     const expectedPcm = Buffer.alloc(samples.length * 2);
     samples.forEach((value, index) => expectedPcm.writeInt16LE(value, index * 2));

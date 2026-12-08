@@ -18,7 +18,7 @@ async function outputs(input: Uint8Array, args: string[], output: string) {
   const argumentValues = createCommandArguments(args);
   let stderr = "";
   const result = await createPdftohtmlCommand().execute({
-    command: "pdftohtml", args: argumentValues.args, argumentValues, cwd: "/", env: { TMPDIR: "/scratch" }, fs,
+    command: "pdftohtml", args: argumentValues.args, argumentValues, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs.fuse!,
     signal: new AbortController().signal, stdin: (async function* () {})(),
     stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
   });

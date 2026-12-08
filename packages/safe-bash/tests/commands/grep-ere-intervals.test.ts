@@ -5,7 +5,7 @@ import { Shell, agentCommands, createMemoryFileSystem } from "../../src/index.js
 test("grep -E accepts literal braces and omitted lower interval bounds in a script", async () => {
   const fs = createMemoryFileSystem();
   await fs.mkdir("/work");
-  const shell = new Shell({ fs, cwd: "/work" }).use(agentCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
   try {
     const result = await shell.exec(`printf '{"key": 1}\\n' | grep -E '{"key"'; echo $?; printf 'a{\\n' | grep -E 'a{'; echo $?; printf 'ab\\n' | grep -E 'a{,2}b'; echo $?`);
     assert.equal(result.stdout, '{"key": 1}\n0\na{\n0\nab\n0\n');
@@ -26,7 +26,7 @@ for (const [pattern, input, output] of [
   ["^a{2,3}b$", "ab\naab\naaab\naaaab\n", "aab\naaab\n"],
   ["a\\{,2\\}b", "a{,2}b\nab\n", "a{,2}b\n"],
 ] as const) test(`grep -E interval syntax: ${pattern}`, async () => {
-  const shell = new Shell({ fs: createMemoryFileSystem() }).use(agentCommands());
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(agentCommands());
   try {
     const result = await shell.exec(`grep -E '${pattern}'`, { stdin: input });
     assert.equal(result.exitCode, 0, result.stderr);
@@ -36,7 +36,7 @@ for (const [pattern, input, output] of [
 });
 
 for (const pattern of ["a{}", "a{2,1}", "a{,1001}"]) test(`grep -E rejects invalid repetition bounds: ${pattern}`, async () => {
-  const shell = new Shell({ fs: createMemoryFileSystem() }).use(agentCommands());
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(agentCommands());
   try {
     const result = await shell.exec(`grep -E '${pattern}'`, { stdin: "a\n" });
     assert.equal(result.exitCode, 2);

@@ -19,12 +19,12 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
             ...(grouped ? [")"] : []), "-depth", "8", "rgb:-"];
         let stdout = "", stderr = "";
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(argv).args, cwd: "/", env: {}, fs,
+            command: "magick", args: createCommandArguments(argv).args, cwd: "/", env: {}, fs:fs.fuse!,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write(bytes) { stdout += Buffer.from(bytes).toString("hex"); } },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
         }) : mode === "sync" ? runMagickCliSync(argv, files)
-            : await runMagickCli(argv, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+            : await runMagickCli(argv, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
         expect.soft(result.exitCode).toBe(option === "+sketch" ? 1 : 0);
         expect.soft("stderr" in result ? result.stderr : stderr).toBe(option === "+sketch"
             ? `magick: option deprecated, unable to execute '+sketch' at CLI arg ${grouped ? 5 : 4}\n` : "");

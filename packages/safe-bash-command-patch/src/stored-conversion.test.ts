@@ -39,24 +39,28 @@ for (const failure of ["write", "cancel"]) test(`converted patch storage cleans 
   const fs = await filesystem({ target: "old\n" });
   const controller = new AbortController(), reason = new Error("conversion stopped");
   let inputComplete = false, opened = 0, closed = 0, failed = false;
-  const open = fs.open.bind(fs);
-  t.mock.method(fs, "open", async (...args: Parameters<typeof fs.open>) => {
-    const handle = await open(...args); opened++;
-    const conversion = inputComplete;
-    return new Proxy(handle, { get(target, key) {
-      if (key === "write") return async (...args: Parameters<typeof handle.write>) => {
-        assert.ok(args[0].length <= 16384);
-        if (conversion && !failed) {
+  const core = fs.fuse!, anonymous = core.createAnonymous!.bind(core), write = core.write!.bind(core), release = core.release.bind(core);
+  const scratch = new Set<Awaited<ReturnType<typeof anonymous>>["fh"]>();
+  const conversions = new Set<Awaited<ReturnType<typeof anonymous>>["fh"]>();
+  t.mock.method(core as Required<typeof core>, "createAnonymous", async (...args: Parameters<typeof anonymous>) => {
+    const entry = await anonymous(...args); opened++; scratch.add(entry.fh);
+    if (inputComplete) conversions.add(entry.fh);
+    return entry;
+  });
+  t.mock.method(core as Required<typeof core>, "write", async (...args: Parameters<typeof write>) => {
+    if (scratch.has(args[1])) {
+        assert.ok(args[3].length <= 16384);
+        if (conversions.has(args[1]) && !failed) {
           failed = true;
           if (failure === "write") throw reason;
           controller.abort(reason);
         }
-        return target.write(...args);
-      };
-      if (key === "close") return async (...args: Parameters<typeof handle.close>) => { closed++; return target.close(...args); };
-      const value = Reflect.get(target, key, target);
-      return typeof value === "function" ? value.bind(target) : value;
-    } });
+    }
+    return write(...args);
+  });
+  t.mock.method(core, "release", async (...args: Parameters<typeof release>) => {
+    if (scratch.delete(args[1])) closed++;
+    return release(...args);
   });
   try {
     const result = await run("patch", ["target"], { fs, signal: controller.signal, input: {

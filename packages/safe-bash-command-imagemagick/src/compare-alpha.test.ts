@@ -32,13 +32,13 @@ for (const mode of ["sync", "buffered", "retained", "compare", "magick"] as cons
                 const argumentValues = createCommandArguments([...(mode === "magick" ? ["compare"] : []), ...args]);
                 let stdout = "", stderr = "";
                 result = { ...await command.execute({ command: command.name, args: argumentValues.args, argumentValues,
-                    cwd: "/", env: {}, fs: filesystem, signal: new AbortController().signal,
+                    cwd: "/", env: {}, fs: filesystem.fuse!, signal: new AbortController().signal,
                     stdin: (async function* () {})(),
                     stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
                     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
                 }), stdout, stderr };
             } else result = mode === "sync" ? runCompareCliSync(args, files)
-                : await runCompareCli(args, mode === "buffered" ? files : { filesystem, cwd: "/" });
+                : await runCompareCli(args, mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
             expect({ ...result, stderr: result.stderr.trim() }).toEqual({
                 exitCode: metric === "0 (0)" ? 0 : 1, stdout: "", stderr: metric
             });
@@ -56,7 +56,7 @@ for (const options of [["-alpha"], ["-alpha", "bogus"]]) {
         const stderr = options.length === 1 ? "compare: missing an argument for option '-alpha'\n"
             : "compare: Unsupported alpha mode: bogus\n";
         for (const result of [runCompareCliSync(args, files), await runCompareCli(args, files),
-            await runCompareCli(args, { filesystem, cwd: "/" })]) {
+            await runCompareCli(args, { filesystem:filesystem.fuse!, cwd: "/" })]) {
             expect(result).toEqual({ exitCode: 2, stdout: "", stderr });
         }
         expect(files.get("diff.png")).toEqual(keep);

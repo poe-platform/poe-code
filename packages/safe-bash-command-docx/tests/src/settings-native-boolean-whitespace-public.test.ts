@@ -36,7 +36,7 @@ it(`native settings boolean whitespace ${JSON.stringify(state.raw)}; strict=${st
     data = route.endsWith("batch") ? (await api.executeDocumentBatch(input, { version: 1, operations }, { dryRun: true }, context)).results[0]!.data as source.SettingsResourceListData : await api.inspectDocumentSettings(input, {}, context, "resource");
   } else {
     const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/ops", new TextEncoder().encode(JSON.stringify({ version: 1, operations })));
-    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: context.limits }) }));
+    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: context.limits }) }));
     try {
       const response = await shell.exec((route.endsWith("batch") ? "docx batch /input --ops-file /ops --dry-run" : "docx settings list /input") + " --json");
       expect(response.exitCode, response.stdout + response.stderr).toBe(0);

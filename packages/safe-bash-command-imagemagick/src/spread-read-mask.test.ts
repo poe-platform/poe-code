@@ -24,7 +24,7 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
             const argumentValues = createCommandArguments(argv), chunks: Uint8Array[] = [];
             let stderr = "";
             const result = await createMagickCommand().execute({
-                command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: { MAGICK_THREAD_LIMIT: "1" }, fs,
+                command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: { MAGICK_THREAD_LIMIT: "1" }, fs:fs.fuse!,
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write(bytes) { chunks.push(bytes); } },
                 stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
@@ -34,7 +34,7 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
             expect(Buffer.concat(chunks).toString(raw ? "hex" : "utf8")).toBe(expected);
         } else {
             const result = mode === "sync" ? runConvertCliSync(argv, files)
-                : await runConvertCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+                : await runConvertCli(argv, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
             expect(result.exitCode).toBe(0);
             expect(result.stderr).toBe("");
             expect(raw ? Buffer.from(result.stdoutBytes!).toString("hex") : result.stdout).toBe(expected);

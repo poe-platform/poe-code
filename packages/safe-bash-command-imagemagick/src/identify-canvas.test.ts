@@ -23,14 +23,14 @@ it.each([
   const output = { exitCode: 0, stdout: `${expected}|%W,%H,%O`, stderr: "" };
   const files = new Map([["/page.png", bytes]]);
   expect(runIdentifyCliSync(args, files)).toEqual(output);
-  for (const input of [files, { filesystem: fs, cwd: "/" }]) {
+  for (const input of [files, { filesystem: fs.fuse!, cwd: "/" }]) {
     expect(await runIdentifyCli(args, input)).toEqual(output);
   }
   for (const command of [createIdentifyCommand(), createMagickCommand()]) {
     const argumentValues = createCommandArguments(command.name === "magick" ? ["identify", ...args] : args);
     let stdout = "", stderr = "";
     const result = await command.execute({
-      command: command.name, args: argumentValues.args, argumentValues, fs, cwd: "/", env: {},
+      command: command.name, args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
       signal: new AbortController().signal, stdin: (async function* () {})(),
       stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
       stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }

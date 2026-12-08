@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { MemoryFileSystem } from '@poe-code/safe-fs/core';
+import { MemoryFileSystem, statFusePath, type FuseInode } from '@poe-code/safe-fs/core';
 import { transactSqlite } from './sqlite-transaction.js';
 import { withSqliteStatement } from './sqlite-statement.js';
 
@@ -9,14 +9,14 @@ const limits = { maxFileBytes: 1048576, maxIndexBytes: 1048576, maxOpenFiles: 8 
 
 test('canonical transactions persist native rows and clean private storage', async () => {
   const fs = new MemoryFileSystem();
-  const options = { fs, path: '/embeddings.db', signal, ...limits };
+  const options = { fs: fs.fuse!, path: '/embeddings.db', signal, ...limits };
   const first = await transactSqlite(options, async session => {
     await session.execute("CREATE TABLE sample(value TEXT); INSERT INTO sample VALUES ('one');");
     return 17;
   });
   assert.equal(first.value, 17);
   assert.deepEqual(first.cleanupErrors, []);
-  assert.deepEqual(await fs.stat('/embeddings.db'), first.committed);
+  assert.deepEqual(await statFusePath(fs.fuse!, '/embeddings.db'), first.committed);
   const second = await transactSqlite(options, async session => withSqliteStatement(session.module,
     { ...session, signal, sql: 'SELECT value FROM sample' }, async statement => {
       const rows = [];
@@ -29,7 +29,7 @@ test('canonical transactions persist native rows and clean private storage', asy
 
 test('callback failure leaves the canonical database unchanged', async () => {
   const fs = new MemoryFileSystem();
-  const options = { fs, path: '/embeddings.db', signal, ...limits };
+  const options = { fs: fs.fuse!, path: '/embeddings.db', signal, ...limits };
   await transactSqlite(options, async session => session.execute('CREATE TABLE sample(value);'));
   const original = await fs.readFile('/embeddings.db');
   await assert.rejects(transactSqlite(options, async session => {
@@ -42,7 +42,7 @@ test('callback failure leaves the canonical database unchanged', async () => {
 
 for (const suffix of ['', '-wal', '-journal', '-shm']) test(`concurrent canonical ${suffix || 'database'} changes reject publication`, async () => {
   const fs = new MemoryFileSystem();
-  const options = { fs, path: '/embeddings.db', signal, ...limits };
+  const options = { fs: fs.fuse!, path: '/embeddings.db', signal, ...limits };
   await transactSqlite(options, async session => session.execute('CREATE TABLE sample(value);'));
   const original = await fs.readFile('/embeddings.db');
   await assert.rejects(transactSqlite(options, async session => {
@@ -57,7 +57,7 @@ for (const suffix of ['', '-wal', '-journal', '-shm']) test(`concurrent canonica
 test('cancellation before commit preserves canonical data and retires private resources', async () => {
   const fs = new MemoryFileSystem();
   const controller = new AbortController();
-  const options = { fs, path: '/embeddings.db', signal: controller.signal, ...limits };
+  const options = { fs: fs.fuse!, path: '/embeddings.db', signal: controller.signal, ...limits };
   await assert.rejects(transactSqlite(options, async session => {
     await session.execute('CREATE TABLE sample(value);');
     controller.abort(new Error('cancel transaction'));
@@ -71,7 +71,7 @@ test('native WAL fixtures retain committed rows and WAL mode after canonical pub
     const fs = new MemoryFileSystem();
     await fs.writeFile('/embeddings.db', Buffer.from(fixture.database, 'base64'));
     await fs.writeFile('/embeddings.db-wal', Buffer.from(variant.wal, 'base64'));
-    const options = { fs, path: '/embeddings.db', signal, ...limits };
+    const options = { fs: fs.fuse!, path: '/embeddings.db', signal, ...limits };
     for (let pass = 0; pass < 2; pass++) {
       const result = await transactSqlite(options, async session => withSqliteStatement(session.module,
         { ...session, signal, sql: 'SELECT id, content FROM schemas ORDER BY id' }, async statement => {
@@ -89,7 +89,7 @@ test('native WAL fixtures retain committed rows and WAL mode after canonical pub
 test('oversized snapshots fail without changing canonical bytes', async () => {
   const fs = new MemoryFileSystem();
   await fs.writeFile('/embeddings.db', new Uint8Array(2048));
-  await assert.rejects(transactSqlite({ fs, path: '/embeddings.db', signal, ...limits, maxFileBytes: 1024 }, async () => {}), { code: 'EFBIG' });
+  await assert.rejects(transactSqlite({ fs: fs.fuse!, path: '/embeddings.db', signal, ...limits, maxFileBytes: 1024 }, async () => {}), { code: 'EFBIG' });
   assert.deepEqual(await fs.readFile('/embeddings.db'), new Uint8Array(2048));
   assert.deepEqual((await fs.readdir('/')).map(entry => entry.name), ['embeddings.db']);
 });
@@ -100,7 +100,7 @@ test('native hot rollback journals recover the last committed rows', async () =>
   await fs.mkdir('/private');
   let database!: Uint8Array;
   let journal!: Uint8Array;
-  await withPrivateSqliteSession({ fs, directory: '/private', path: '/private/database', signal, ...limits }, async session => {
+  await withPrivateSqliteSession({ fs: fs.fuse!, directory: '/private', path: '/private/database', signal, ...limits }, async session => {
     await session.execute("PRAGMA page_size=512; PRAGMA cache_size=2; CREATE TABLE sample(value); WITH RECURSIVE n(x) AS (VALUES(1) UNION ALL SELECT x+1 FROM n WHERE x<100) INSERT INTO sample SELECT zeroblob(1000) FROM n;");
     await session.execute("BEGIN IMMEDIATE; UPDATE sample SET value=zeroblob(1100);");
     database = await fs.readFile('/private/database');
@@ -110,7 +110,7 @@ test('native hot rollback journals recover the last committed rows', async () =>
   });
   await fs.writeFile('/embeddings.db', database);
   await fs.writeFile('/embeddings.db-journal', journal);
-  const result = await transactSqlite({ fs, path: '/embeddings.db', signal, ...limits }, async session => withSqliteStatement(session.module,
+  const result = await transactSqlite({ fs: fs.fuse!, path: '/embeddings.db', signal, ...limits }, async session => withSqliteStatement(session.module,
     { ...session, signal, sql: 'SELECT COUNT(*), SUM(length(value)) FROM sample' }, async statement => {
       const rows = [];
       for await (const row of statement.rows([], ['integer', 'integer'])) rows.push(row);
@@ -123,34 +123,24 @@ test('native hot rollback journals recover the last committed rows', async () =>
 test('a committed receipt survives cleanup failure and late cancellation', async () => {
   const fs = new MemoryFileSystem();
   const controller = new AbortController();
-  let sabotage = false;
-  const view = new Proxy(fs, { get(target, key) {
-    if (key === 'publishStagedFileSet') return async (...args: Parameters<typeof fs.publishStagedFileSet>) => {
-      const receipt = await target.publishStagedFileSet(...args);
-      sabotage = true;
-      controller.abort(new Error('cancel after commit'));
-      return receipt;
+  let committedInode: FuseInode | undefined;
+  const core=fs.fuse!;
+  const view = new Proxy(core, {get(target,key){
+    if(key==='publish')return async(...args:Parameters<NonNullable<typeof core.publish>>)=>{
+      const receipt=await core.publish!(...args);committedInode=receipt.ino;
+      controller.abort(new Error('cancel after commit'));return receipt;
     };
-    if (key === 'createStagedFile') return async (...args: Parameters<typeof fs.createStagedFile>) => {
-      const staging = await target.createStagedFile(...args);
-      if (args[1] === 'database') {
-        const remove = staging.cleanup!.remove.bind(staging.cleanup);
-        return { ...staging, cleanup: { ...staging.cleanup!, async remove() {
-          await remove();
-          if (sabotage) throw new Error('cleanup report failed');
-        } } };
-      }
-      return staging;
+    if(key==='forget')return async(...args:Parameters<typeof core.forget>)=>{
+      await core.forget(...args);if(args[0]===committedInode){committedInode=undefined;throw new Error('cleanup report failed');}
     };
-    const value: unknown = Reflect.get(target, key);
-    return typeof value === 'function' ? value.bind(target) : value;
-  } });
+    const value:unknown=Reflect.get(target,key);return typeof value==='function'?value.bind(target):value;
+  }});
   const result = await transactSqlite({ fs: view, path: '/embeddings.db', signal: controller.signal, ...limits }, async session => {
     await session.execute('CREATE TABLE sample(value);');
     return 'committed';
   });
   assert.equal(result.value, 'committed');
-  assert.deepEqual(result.committed, await fs.stat('/embeddings.db'));
+  assert.deepEqual(result.committed, await statFusePath(fs.fuse!, '/embeddings.db'));
   assert.equal(result.cleanupErrors.length, 1);
   assert.deepEqual((await fs.readdir('/')).map(entry => entry.name), ['embeddings.db']);
 });

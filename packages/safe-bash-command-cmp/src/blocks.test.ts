@@ -13,18 +13,12 @@ test("GNU comparison blocks are independent of retained producer fragments", asy
       const fs = createMemoryFileSystem();
       await fs.writeFile("/left", left);
       await fs.writeFile("/right", right);
-      fs.readStream = path => (async function* () {
-        const bytes = path === "/left" ? left : right;
-        const reusable = Buffer.alloc(chunkSize);
-        try {
-          for (let offset = 0; offset < bytes.length; offset += chunkSize) {
-            const size = Math.min(chunkSize, bytes.length - offset);
-            reusable.set(bytes.subarray(offset, offset + size));
-            yield reusable.subarray(0, size);
-          }
-        } finally { reusable.fill(255); }
-      })();
-      const result = await run(["-ln" + count, "left", "right"], left, right, { fs }, { comparisonBlockBytes: 4 });
+      const core=fs.fuse!, reusable=Buffer.alloc(chunkSize);
+      const observed={...core,async read(...args:Parameters<typeof core.read>){
+        const bytes=await core.read(args[0],args[1],args[2],Math.min(args[3],chunkSize),args[4]);
+        reusable.fill(255);reusable.set(bytes);return reusable.subarray(0,bytes.length);
+      }};
+      const result = await run(["-ln" + count, "left", "right"], left, right, { fs: observed }, { comparisonBlockBytes: 4 });
       assert.equal(result.exitCode, exitCode, JSON.stringify({ chunkSize, differentAt, count }));
       assert.equal(result.stdout, `${differentAt! + 1} 141 142\n`);
       assert.equal(result.stderr, "");
@@ -49,10 +43,13 @@ test("full-block read errors precede an already visible leading difference", asy
   for (const args of [["left", "-"], ["-s", "left", "-"], ["-l", "left", "-"]]) {
     const fs = createMemoryFileSystem();
     await fs.writeFile("/left", Buffer.from("aa"));
-    fs.readStream = () => (async function* () { yield Buffer.from("a"); throw new FsError("EIO"); })();
+    const core=fs.fuse!;
+    const observed={...core,async read(...args:Parameters<typeof core.read>){
+      if(args[2]>0n)throw new FsError("EIO");return core.read(args[0],args[1],args[2],1,args[4]);
+    }};
     let stdinReads = 0;
     const stdin: ByteSource = { [Symbol.asyncIterator]() { stdinReads++; throw new Error("left block must finish first"); } };
-    assert.deepEqual(await run(args, undefined, Buffer.from("bb"), { fs, stdin }), {
+    assert.deepEqual(await run(args, undefined, Buffer.from("bb"), { fs:observed, stdin }), {
       exitCode: 2, stdout: "", stderr: "cmp: left: Input/output error\n",
     });
     assert.equal(stdinReads, 0);
@@ -63,11 +60,11 @@ test("previous verbose output survives a read failure in a later block", async (
   const fs = createMemoryFileSystem();
   await fs.writeFile("/left", Buffer.from("aaaaaa"));
   await fs.writeFile("/right", Buffer.from("baaaaa"));
-  fs.readStream = path => (async function* () {
-    yield Buffer.from(path === "/left" ? "aaaa" : "baaa");
-    throw new FsError("EIO");
-  })();
-  assert.deepEqual(await run(["-l", "left", "right"], undefined, undefined, { fs }, { comparisonBlockBytes: 4 }), {
+  const core=fs.fuse!;
+  const observed={...core,async read(...args:Parameters<typeof core.read>){
+    if(args[2]>=4n)throw new FsError("EIO");return core.read(args[0],args[1],args[2],Math.min(args[3],4),args[4]);
+  }};
+  assert.deepEqual(await run(["-l", "left", "right"], undefined, undefined, { fs:observed }, { comparisonBlockBytes: 4 }), {
     exitCode: 2, stdout: "1 141 142\n", stderr: "cmp: left: Input/output error\n",
   });
 });
@@ -79,7 +76,7 @@ test("comparison profile size is validated independently of producer chunk limit
   const fs = createMemoryFileSystem();
   await fs.writeFile("/left", Buffer.from("aaaaa"));
   await fs.writeFile("/right", Buffer.from("baaaa"));
-  const result = await run(["-l", "left", "right"], undefined, undefined, { fs }, {
+  const result = await run(["-l", "left", "right"], undefined, undefined, { fs:fs.fuse! }, {
     comparisonBlockBytes: 4, limits: { maxChunkBytes: 1 },
   });
   assert.equal(result.exitCode, 0);

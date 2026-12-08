@@ -6,7 +6,7 @@ import { standardCommands } from "../../src/commands/index.js";
 
 test("repeated writes into a removed directory charge each command once", async context => {
   const fs = new MemoryFileSystem();
-  const shell = new Shell({ fs, cwd: "/", limits: { maxCommands: 4 } }).use(standardCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/", limits: { maxCommands: 4 } }).use(standardCommands());
   context.after(() => shell.dispose());
   const source = "mkdir -p /work/b\necho item_0 > /work/b/f_0.txt\necho item_1 > /work/b/f_1.txt\nrm -rf /work/b";
   for (let run = 0; run < 6; run++) {
@@ -20,7 +20,7 @@ test("repeated writes into a removed directory charge each command once", async 
 
 test("command exhaustion before removal preserves preceding mkdir and writes", async context => {
   const fs = new MemoryFileSystem();
-  const shell = new Shell({ fs, cwd: "/" }).use(standardCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/" }).use(standardCommands());
   context.after(() => shell.dispose());
   const source = "mkdir -p /work/a /work/b\necho first > /work/a/one\necho secret > /work/b/f1.txt\necho last > /work/a/two\nrm -rf /work/b";
   for (let run = 0; run < 4; run++) {

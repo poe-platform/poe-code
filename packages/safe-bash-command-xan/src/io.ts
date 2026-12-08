@@ -1,5 +1,6 @@
 import type { CommandContext } from "safe-bash-contracts/command";
-import type { FileStat } from "safe-bash-contracts/filesystem";
+import { readFuseFileStream, statFusePath, type FuseStat } from "safe-bash-contracts/filesystem";
+import { openFileOutput } from "safe-bash-contracts/filesystem-output";
 import { FsError } from "safe-bash-contracts/errors";
 import type { ByteSource } from "safe-bash-contracts/io";
 import { createOutputOperation, type OutputOperation } from "safe-bash-contracts/output";
@@ -86,8 +87,7 @@ export class InputScope {
         return { next: () => iterator.next() };
       } };
     } else {
-      if (!this.context.fs.readStream) throw new FsError("ENOTSUP", { path, message: "xan requires streaming input" });
-      source = this.manage(this.context.fs.readStream(resolvePath(this.context.cwd, path), { signal: this.signal }));
+      source = this.manage(readFuseFileStream(this.context.fs, resolvePath(this.context.cwd, path), { signal: this.signal }));
     }
     this.budget.hold(32);
     const scanner = new Scanner(source, args.delimiter ?? inferDelimiter(path), args.command, this.budget, this.signal);
@@ -98,10 +98,9 @@ export class InputScope {
   async expression(path: string): Promise<string> {
     if (this.closed) throw new Error("xan input admission closed");
     if (!path || path.includes("\0")) throw new XanError("invalid expression path");
-    if (!this.context.fs.readStream) throw new FsError("ENOTSUP", { path, message: "xan requires streaming input" });
     const bytes = new Bytes(this.budget);
     this.own(() => bytes.free());
-    const source = this.manage(this.context.fs.readStream(resolvePath(this.context.cwd, path), { signal: this.signal }));
+    const source = this.manage(readFuseFileStream(this.context.fs, resolvePath(this.context.cwd, path), { signal: this.signal }));
     for await (const chunk of source) {
       this.budget.add("maxChunks", 1);
       this.budget.bound("maxChunkBytes", chunk.length);
@@ -121,25 +120,25 @@ export async function preflight(context: CommandContext, args: Arguments, budget
   if (!args.output) return undefined;
   const fs = context.fs;
   const options = { signal: budget.signal };
-  const inputs: { path: string; stat: FileStat }[] = [];
+  const inputs: { path: string; stat: FuseStat }[] = [];
   for (const input of args.inputs) {
     if (input === "-") continue;
     const path = resolvePath(context.cwd, input);
     if (path === args.output) throw new FsError("EINVAL", { path, message: "input and output are the same file" });
-    await observe(() => fs.lstat(path, options), budget.signal);
-    const stat = await observe(() => fs.stat(path, options), budget.signal);
+    await observe(() => statFusePath(fs, path, { ...options, followFinal: false }), budget.signal);
+    const stat = await observe(() => statFusePath(fs, path, options), budget.signal);
     if (stat.type !== "file") throw new FsError("EINVAL", { path, message: "input must be a regular file" });
     inputs.push({ path, stat });
   }
-  let entry: FileStat;
-  try { entry = await observe(() => fs.lstat(args.output!, options), budget.signal); }
+  let entry: FuseStat;
+  try { entry = await observe(() => statFusePath(fs, args.output!, { ...options, followFinal: false }), budget.signal); }
   catch (error) {
     budget.check();
     if (error instanceof FsError && error.code === "ENOENT") return { path: args.output, flag: "wx" };
     throw error;
   }
-  let destination: FileStat;
-  try { destination = await observe(() => fs.stat(args.output!, options), budget.signal); }
+  let destination: FuseStat;
+  try { destination = await observe(() => statFusePath(fs, args.output!, options), budget.signal); }
   catch (error) {
     budget.check();
     if (entry.type === "symlink" && error instanceof FsError && error.code === "ENOENT") throw new FsError("ENOTSUP", { path: args.output, message: "dangling output symlink is unsupported" });
@@ -148,7 +147,7 @@ export async function preflight(context: CommandContext, args: Arguments, budget
   if (destination.type !== "file") throw new FsError("EINVAL", { path: args.output, message: "output must be a regular file" });
   if (args.inputs.includes("-")) throw new FsError("ENOTSUP", { path: args.output, message: "cannot prove borrowed stdin distinct from existing output" });
   for (const input of inputs) {
-    const relation = await observe(() => compareObservedEntries(fs, input.path, input.stat, fs, args.output!, destination, options), budget.signal);
+    const relation = await observe(() => compareObservedEntries(fs, input.path, fs, args.output!, options), budget.signal);
     if (relation !== "distinct") throw new FsError(relation === "same" ? "EINVAL" : "ENOTSUP", { path: args.output, message: relation === "same" ? "input and output are the same file" : "input/output identity is unknown" });
   }
   return { path: args.output, flag: "w" };
@@ -189,39 +188,15 @@ export async function publish(context: CommandContext, destination: Destination 
     }
     return;
   }
-  const options = { signal: operation.signal, flag: destination.flag };
-  if (context.fs.writeStream) {
-    await observe(() => context.fs.writeStream!(destination.path, source, options), operation.signal);
-    budget.check(); return;
-  }
-  const parts: Uint8Array[] = [];
-  let size = 0;
-  let result: Uint8Array | undefined;
+  const output = await openFileOutput({ ...context, signal: operation.signal }, destination.path, { flag: destination.flag });
   try {
     for await (const chunk of source) {
-      budget.hold(chunk.length + 32);
-      let admitted = false;
-      try {
-        const copy = new Uint8Array(chunk.length);
-        for (let offset = 0; offset < chunk.length; offset += 4096) {
-          const fragment = chunk.subarray(offset, offset + 4096);
-          budget.work(fragment.length); copy.set(fragment, offset); { const c = budget.checkpoint(); if (c) await c; }
-        }
-        parts.push(copy); size += chunk.length; admitted = true;
-      } finally { if (!admitted) budget.release(chunk.length + 32); }
+      await output.sink.write(chunk);
+      budget.check();
     }
-    budget.hold(size); result = new Uint8Array(size);
-    let offset = 0;
-    for (const part of parts) {
-      for (let begin = 0; begin < part.length; begin += 4096) {
-        const fragment = part.subarray(begin, begin + 4096);
-        budget.work(fragment.length); result.set(fragment, offset); offset += fragment.length; { const c = budget.checkpoint(); if (c) await c; }
-      }
-    }
-    await observe(() => context.fs.writeFile(destination.path, result!, options), operation.signal);
-    budget.check();
-  } finally {
-    for (const part of parts) budget.release(part.length + 32);
-    if (result) budget.release(result.length);
+    await output.finish();
+  } catch (error) {
+    await output.abort(error).catch(() => {});
+    throw error;
   }
 }

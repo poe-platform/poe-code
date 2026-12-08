@@ -15,7 +15,7 @@ for (const unit of [false, true]) for (const route of ["file", "stdin", "explici
         "-of", writer, "-show_entries", "packet=pts,pts_time,dts_time,duration,duration_time,size,pos", route === "stdin" ? "-" : "/input.wav"];
       let output = "", error = "";
       const result = await createFfprobeCommand().execute({
-        command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs,
+        command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs:fs.fuse!,
         signal: new AbortController().signal,
         stdin: { async *[Symbol.asyncIterator]() { yield bytes; } },
         stdout: { async write(chunk) { output += new TextDecoder().decode(chunk); } },

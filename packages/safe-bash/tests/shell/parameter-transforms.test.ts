@@ -216,7 +216,7 @@ test("case modification preserves nounset failures", async () => {
 
 test("default Shell supports the reported case expansions in virtual scripts", async () => {
   const fs = new MemoryFileSystem();
-  const shell = new Shell({ fs, commands: new CommandRegistry(basicCommands()), env: { LC_ALL: "C" } });
+  const shell = new Shell({ fs: fs.fuse!, commands: new CommandRegistry(basicCommands()), env: { LC_ALL: "C" } });
   try {
     const source = 'x=ab; printf "%s\\n" "${x^^}"; x=AB; printf "%s\\n" "${x,,}"';
     const inline = await shell.exec(source);
@@ -393,7 +393,7 @@ for (const [input, expected] of [
 });
 
 for (const locale of ["C", "C.UTF-8"]) test(`escape transforms use ${locale} Unicode rules and skip oversized wide values`, async () => {
-  const shell = new Shell({ fs: new MemoryFileSystem(), commands: new CommandRegistry(basicCommands()), env: { LC_ALL: locale } });
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands: new CommandRegistry(basicCommands()), env: { LC_ALL: locale } });
   try {
     const result = await shell.exec('value=\'\\uE9|\\U200000|\\ud800|a\\U80000000tail\'; printf %s "${value@E}"');
     assert.equal(result.exitCode, 0);

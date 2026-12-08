@@ -23,11 +23,11 @@ for (const mode of ["command", "buffered", "retained", "streamed", "sync"] as co
         };
         const argumentValues = createCommandArguments(argv);
         const result = mode === "command" ? await createMogrifyCommand().execute({
-            command: "mogrify", args: argumentValues.args, argumentValues, fs, cwd: "/", env: {},
+            command: "mogrify", args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
             signal: new AbortController().signal, stdin: (async function* () {})(), ...sinks
         }) : mode === "sync" ? runMagickCliSync(["mogrify", ...argv], files)
             : await runMogrifyCli(argv, mode === "buffered" ? files : {
-                filesystem: fs, cwd: "/", ...(mode === "streamed" ? sinks : {})
+                filesystem: fs.fuse!, cwd: "/", ...(mode === "streamed" ? sinks : {})
             });
         if ("stdout" in result) stdout += result.stdout;
         if ("stderr" in result) stderr += result.stderr;

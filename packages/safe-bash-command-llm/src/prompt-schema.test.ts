@@ -23,7 +23,7 @@ for (const streamed of [false, true]) test('prompt schema inputs reach ' + (stre
   const command = createLlmCommand({providers: [provider], defaultModel: 'fixture'});
   const run = async (args: string[]) => {
     let stdout = '', stderr = '';
-    const result = await command.execute({command: 'llm', args, fs, cwd: '/', env: {LLM_USER_PATH: '/settings'}, signal: new AbortController().signal,
+    const result = await command.execute({command: 'llm', args, fs: fs.fuse!, cwd: '/', env: {LLM_USER_PATH: '/settings'}, signal: new AbortController().signal,
       stdin: toByteSource(''), stdout: {async write(chunk) {stdout += new TextDecoder().decode(chunk);}}, stderr: {async write(chunk) {stderr += new TextDecoder().decode(chunk);}}});
     return {...result, stdout, stderr};
   };

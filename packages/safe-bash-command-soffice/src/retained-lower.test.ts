@@ -6,7 +6,7 @@ import { retainLower } from "./retained-lower.js";
 
 for (const width of [1, 7, 16384]) it(`preserves native Unicode lowercase across ${width}-byte chunks`, async () => {
   const fs = new MemoryFileSystem(), signal = new AbortController().signal;
-  const storage = new PagedStorage({fs, cwd: "/", env: {}, signal});
+  const storage = new PagedStorage({fs:fs.fuse!, cwd: "/", env: {}, signal});
   const samples = ["ΟΣ", "ΣΣ", "AΣA", "AΣ'", "AΣ'B", "Σ", "İ", "AΣ" + "'".repeat(17000), "AΣ" + "\u0301".repeat(17000) + "B"];
   for (const char of ["ª", "º", "\u0345", "\u200d", "\u02b0", ":", ".", "-", "🙂", "ᾈ", "𐐀"]) samples.push("AΣ" + char, "AΣ" + char + "B", char + "Σ", "A" + char + "Σ");
   try {

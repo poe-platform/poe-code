@@ -19,7 +19,7 @@ async function execute(request) {
             const { docxCommands } = await import('@poe-platform/safe-bash/commands/docx');
             const fs = new MemoryFileSystem();
             await fs.writeFile('/input', input);
-            const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits, documentLimits: { xmlDepth: 8192, retainedBytes: 2 ** 31, work: 2 ** 31 } }) }));
+            const shell = new Shell({ fs: fs.fuse }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits, documentLimits: { xmlDepth: 8192, retainedBytes: 2 ** 31, work: 2 ** 31 } }) }));
             try {
                 const command = request.route === 'cli' ? "docx text replace /input --find Coast --with Shore --all --track-changes --author '' --timestamp 2026-01-02T03:04:06Z --output /output --json" : 'docx batch /input --ops-json ' + JSON.stringify(JSON.stringify(ops)) + ' --output /output --json';
                 const result = await shell.exec(command);

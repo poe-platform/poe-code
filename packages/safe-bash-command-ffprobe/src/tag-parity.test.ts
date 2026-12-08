@@ -22,7 +22,7 @@ const entries: [string, string][] = [["9999", "numeric last"], ["ZZZZ", "first"]
 const roundtrip = (text: string) => new TextDecoder().decode(new TextEncoder().encode(text));
 
 it("preserves every writer, field selection, numeric order and duplicate-tag semantics", async () => {
-  const bytes = input(entries), fs = new MemoryFileSystem(), context = { fs, cwd: "/", env: {}, signal: new AbortController().signal };
+  const bytes = input(entries), fs = new MemoryFileSystem(), context = { fs:fs.fuse!, cwd: "/", env: {}, signal: new AbortController().signal };
   const source = { size: bytes.length, async read(offset: number, length: number) { return bytes.slice(offset, offset + length); } }, tags = new SourceAudioTags(source, context);
   try {
     const audio = await probeWavSource(source, { onTag: span => tags.add(span) });
@@ -41,7 +41,8 @@ it("retains a large tag index with ordered updates in caller backing", async () 
   const many: [string, string][] = Array.from({ length: 1500 }, (_, i) => ["k" + i.toString(36).padStart(3, "0"), "value " + i]);
   many.push(["k000", "updated"], ["k074", "changed"]);
   const bytes = input(many), base = new MemoryFileSystem(); let opened = 0;
-  const fs = new Proxy(base, { get(target, key) { if (key === "open") return async (...args: Parameters<typeof base.open>) => { opened++; return base.open(...args); }; const value = Reflect.get(target, key, target); return typeof value === "function" ? value.bind(target) : value; } });
+  const core = base.fuse!;
+  const fs = new Proxy(core, { get(target, key) { if (key === "createAnonymous") return async (...args: Parameters<NonNullable<typeof core.createAnonymous>>) => { opened++; return target.createAnonymous!(...args); }; const value = Reflect.get(target, key, target); return typeof value === "function" ? value.bind(target) : value; } });
   const source = { size: bytes.length, async read(offset: number, length: number) { return bytes.slice(offset, offset + length); } };
   const tags = new SourceAudioTags(source, { fs, cwd: "/", env: {}, signal: new AbortController().signal });
   try {

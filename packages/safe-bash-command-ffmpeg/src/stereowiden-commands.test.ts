@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -28,17 +29,15 @@ for (const graph of [false, true]) {
     it(`applies stereowiden feedback commands for ${filter} (${graph ? "graph" : "simple"})`, async () => {
       const fs = Volume.fromJSON({ "/in.wav": input });
       let stderr = "";
-      const result = await createFfmpegCommand().execute({
+      const result = await executeWithVolume(createFfmpegCommand(), {
         args: ["-v", "error", "-y", "-i", "/in.wav", ...(graph
           ? ["-filter_complex", `[0:a]${filter}[out]`, "-map", "[out]"]
           : ["-af", filter]), "-f", "s16le", "/out.pcm"],
         cwd: "/", env: {}, signal: new AbortController().signal,
-        fs: { async readFile(path: string) { return fs.readFileSync(path); },
-          async writeFile(path: string, bytes: Uint8Array) { fs.writeFileSync(path, bytes); },
-          async stat(path: string) { return fs.statSync(path); } },
+
         stdin: (async function* () {})(), stdout: { async write() {} },
         stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-      } as never);
+      } as never, fs);
       assert.equal(result.exitCode, 0, stderr);
       const expected = Buffer.alloc(1536 * 4);
       for (const [frame, left, right] of impulses) {
@@ -82,17 +81,15 @@ for (const graph of [false, true]) {
       const fs = Volume.fromJSON({ "/in.raw": pcm, "/out": "KEEP" });
       let stderr = "";
       const chain = `asetnsamples=n=8:p=0,${filter}`;
-      const result = await createFfmpegCommand().execute({
+      const result = await executeWithVolume(createFfmpegCommand(), {
         args: ["-v", "error", "-y", "-f", "s16le", "-ar", "8000", "-ac", "2", "-i", "/in.raw", ...(graph
           ? ["-filter_complex", `[0:a]${chain}[out]`, "-map", "[out]"]
           : ["-af", chain]), "-f", "s16le", "/out"],
         cwd: "/", env: {}, signal: new AbortController().signal,
-        fs: { async readFile(path: string) { return fs.readFileSync(path); },
-          async writeFile(path: string, bytes: Uint8Array) { fs.writeFileSync(path, bytes); },
-          async stat(path: string) { return fs.statSync(path); } },
+
         stdin: (async function* () {})(), stdout: { async write() {} },
         stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-      } as never);
+      } as never, fs);
       assert.equal(result.exitCode, 0, stderr);
       const output = fs.readFileSync("/out");
       assert.equal(output.length, 288);

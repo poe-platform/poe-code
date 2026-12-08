@@ -2,6 +2,10 @@ import { createAgentCommands, createWorkerRegexProvider } from "virtual:safe-bas
 import type { ShellLimits, VirtualShellPlugin } from "@poe-platform/safe-bash";
 
 export {
+  createFilesystemHost,
+  createFilesystemClient,
+  encodeWorkerFailure,
+  decodeWorkerFailure,
   Shell,
   createMemoryFileSystem,
   resolvePath,
@@ -11,7 +15,6 @@ export {
   FsError
 } from "virtual:safe-bash-kernel";
 export type {
-  FileSystem,
   ShellResult,
   ShellOptions,
   CommandDefinition,
@@ -50,3 +53,6 @@ export function browserCommands(): VirtualShellPlugin {
     }
   };
 }
+
+export type { FilesystemData } from "@poe-platform/safe-bash/worker-filesystem";
+export type { FuseFileSystem } from "@poe-code/safe-fs/core";

@@ -15,7 +15,7 @@ test("large file enumeration settles through sparse filters and early consumers"
       if (name.endsWith("-needle")) expected.push(name.slice(1));
     }
   }
-  const shell = new Shell({ fs }).use(agentCommands());
+  const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
   try {
     for (const [command, output] of [
       ['rg --files out | rg needle | head -n 12', expected.join("\n") + "\n"],
@@ -31,7 +31,7 @@ test("large file enumeration settles through sparse filters and early consumers"
   } finally {
     await shell.dispose();
   }
-  const bounded = new Shell({ fs }).use(agentCommands()).use(searchCommands({ maxFiles: 1000, replace: true }));
+  const bounded = new Shell({ fs: fs.fuse! }).use(agentCommands()).use(searchCommands({ maxFiles: 1000, replace: true }));
   try {
     const result = await bounded.exec('set -o pipefail; rg --files out | rg needle | head -n 12');
     assert.notEqual(result.exitCode, 0);

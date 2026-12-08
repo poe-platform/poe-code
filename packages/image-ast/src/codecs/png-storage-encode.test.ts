@@ -7,7 +7,7 @@ import {encodePngFromStorage, type StoredRgbaImage} from "./png-storage.js";
 
 it("encodes caller-backed wide rows through bounded chunks with independent zlib decoding", async () => {
   const signal = new AbortController().signal;
-  const storage = new PagedStorage({fs: new MemoryFileSystem(), cwd:"/", env:{}, signal},1);
+  const storage = new PagedStorage({fs: new MemoryFileSystem().fuse!, cwd:"/", env:{}, signal},1);
   const width = 2051, height = 3, position = storage.allocate(width * height * 4);
   try {
     for(let offset=0;offset<width*height*4;offset+=4) await storage.write(position+offset,Uint8Array.of(12,34,56,78));

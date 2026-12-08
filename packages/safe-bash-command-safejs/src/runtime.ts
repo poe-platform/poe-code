@@ -1,3 +1,4 @@
+import { readFuseFileStream } from "@poe-code/safe-fs/runtime-core";
 import { byteLength, encodeBytes } from "safe-bash-io-engine/byte-encoding";
 import { PublicDiagnostic, publicDiagnosticMessage } from "safe-bash-contracts/diagnostics";
 import { toByteSource, writeBytes, type CommandDefinition } from "safe-bash-contracts";
@@ -16,7 +17,7 @@ export interface SafeJsCommandDialect {
   readonly invocation: (args: readonly string[]) => Invocation;
   readonly transformSource?: (source: string, selected: Invocation) => string;
   readonly prepare?: (source: string, selected: Invocation, modules: Record<string, SafeJsModule>, lifecycle: {
-    readonly fs: import("safe-bash-contracts/filesystem").FileSystem;
+    readonly fs: import("safe-bash-contracts/filesystem").FuseFileSystem;
     readonly signal: AbortSignal;
     readonly fail: (error: unknown) => void;
     readonly sourceBytes: number;
@@ -118,11 +119,7 @@ export function createSafeJsCommands<Budget = unknown>(options: SafeJsCommandsOp
       let filename = parsed.file;
       if (source === undefined) {
         if (!fromStdin) filename = pathOf(context, parsed.file);
-        const capabilities = fromStdin ? undefined : await withSignal(signal, async () =>
-          await context.fs.capabilitiesFor?.(filename, { signal }) ?? context.fs.capabilities);
-        const bytes = fromStdin ? context.stdin : context.fs.readStream && capabilities?.streamingRead !== false
-          ? context.fs.readStream(filename, { signal, chunkSize: 65536 })
-          : toByteSource(await withSignal(signal, () => context.fs.readFile(filename, { signal, ...Number.isFinite(limits.maxSourceBytes) ? { maxBytes: limits.maxSourceBytes } : {} })));
+        const bytes = fromStdin ? context.stdin : readFuseFileStream(context.fs, filename, { signal, chunkSize: 65536 });
         const reader = new GuestInput(bytes, limits.maxSourceBytes, signal, fail, "maxSourceBytes");
         try { source = await reader.readText(); } finally { await reader.close(); }
       } else if (byteLength(source) > limits.maxSourceBytes) throw new SafeJsCommandLimitError("maxSourceBytes");
@@ -171,11 +168,7 @@ export function createSafeJsCommands<Budget = unknown>(options: SafeJsCommandsOp
         const modules = { fs: makeSafeJsFsModule(runtime.makeFsModule, context.fs, { cwd: context.cwd, signal }), stdio, command };
         const prepared = await dialect.prepare?.(source, { ...parsed, file: filename }, modules, { fs: context.fs, signal, fail, sourceBytes,
           async readSource(path, maxBytes = limits.maxSourceBytes) {
-            const capabilities = await withSignal(signal, async () =>
-              await context.fs.capabilitiesFor?.(path, { signal }) ?? context.fs.capabilities);
-            const reader = new GuestInput(context.fs.readStream && capabilities?.streamingRead !== false
-              ? context.fs.readStream(path, { signal, chunkSize: 65536 })
-              : toByteSource(await withSignal(signal, () => context.fs.readFile(path, { signal, ...Number.isFinite(maxBytes) ? { maxBytes } : {} }))),
+            const reader = new GuestInput(readFuseFileStream(context.fs, path, { signal, chunkSize: 65536 }),
               maxBytes, signal, fail, "maxSourceBytes");
             try { return await reader.readText(); } finally { await reader.close(); }
           },

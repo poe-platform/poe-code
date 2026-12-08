@@ -13,12 +13,12 @@ it.each([[], ["-verbose"], ["-verbose", "+verbose"]])(`final conversion summary 
     let stderr = "";
     const args = createCommandArguments(argv);
     const result = mode === "public" ? await createMagickCommand().execute({
-        command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs,
+        command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write(chunk) { chunks.push(chunk.slice()); } },
         stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } },
     }) : mode === "sync" ? runMagickCliSync(argv, files)
-        : await runMagickCli(argv, mode === "map" ? files : { filesystem: fs, cwd: "/" });
+        : await runMagickCli(argv, mode === "map" ? files : { filesystem: fs.fuse!, cwd: "/" });
     if ("stderr" in result) stderr += result.stderr;
     if ("stdoutBytes" in result && result.stdoutBytes instanceof Uint8Array) chunks.push(result.stdoutBytes);
     else if ("stdout" in result && typeof result.stdout === "string") chunks.push(new TextEncoder().encode(result.stdout));

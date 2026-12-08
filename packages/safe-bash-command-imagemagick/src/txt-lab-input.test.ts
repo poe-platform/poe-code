@@ -44,7 +44,7 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
     const files = new Map([["/native.txt", bytes]]), filesystem = new MemoryFileSystem();
     await filesystem.writeFile("/native.txt", bytes);
     const run = (args: string[]) => mode === "sync" ? runConvertCliSync(args, files)
-      : runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+      : runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
     expect(await run(["/native.txt", "-format", "%[colorspace]", "info:"])).toMatchObject({ exitCode: 0, stderr: "", stdout: fixture.space });
     expect(await run(["txt:/native.txt", "-colorspace", "sRGB", "-depth", "8", "rgba:/out"]))
       .toMatchObject({ exitCode: 0, stderr: "" });

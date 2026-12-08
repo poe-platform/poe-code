@@ -27,9 +27,9 @@ it.each(
         }
     await fs.mkdir("/scratch");
     await fs.writeFile("/input", bytes);
-    const source = await PdfFileSource.open(fs, "/input"),
+    const source = await PdfFileSource.open(fs.fuse!, "/input"),
       backing = new PagedStorage(
-        { fs, cwd: "/scratch", env: {}, signal: new AbortController().signal },
+        { fs:fs.fuse!, cwd: "/scratch", env: {}, signal: new AbortController().signal },
         2
       );
     let allocated = 0;
@@ -64,7 +64,7 @@ it("preserves plane backing failures and cancellation without taking ownership",
   const bytes = new Uint8Array(readFileSync(new URL("../fixtures/rgb-tiled.jp2", import.meta.url))),
     fs = createMemoryFileSystem();
   await fs.writeFile("/input", bytes);
-  const source = await PdfFileSource.open(fs, "/input"),
+  const source = await PdfFileSource.open(fs.fuse!, "/input"),
     failure = { reason: "plane backend failed" };
   try {
     await expect(
@@ -125,9 +125,9 @@ it("cancels a suspended caller-backed row when closed", async () => {
     fs = createMemoryFileSystem();
   await fs.mkdir("/scratch");
   await fs.writeFile("/input", bytes);
-  const source = await PdfFileSource.open(fs, "/input"),
+  const source = await PdfFileSource.open(fs.fuse!, "/input"),
     backing = new PagedStorage(
-      { fs, cwd: "/scratch", env: {}, signal: new AbortController().signal },
+      { fs:fs.fuse!, cwd: "/scratch", env: {}, signal: new AbortController().signal },
       2
     );
   let release: (() => void) | undefined,
@@ -185,8 +185,8 @@ it("keeps small codeblock and wavelet working sets out of scalar backing-store r
     fs = createMemoryFileSystem();
   await fs.mkdir("/scratch");
   await fs.writeFile("/input", bytes);
-  const source = await PdfFileSource.open(fs, "/input"),
-    storage = new PagedStorage({fs, cwd: "/scratch", env: {}, signal: new AbortController().signal}, 2);
+  const source = await PdfFileSource.open(fs.fuse!, "/input"),
+    storage = new PagedStorage({fs:fs.fuse!, cwd: "/scratch", env: {}, signal: new AbortController().signal}, 2);
   try {
     const image = await PdfRetainedJpx.open(source, {coefficientStorage: storage});
     try {

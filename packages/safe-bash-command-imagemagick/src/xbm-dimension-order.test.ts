@@ -16,13 +16,13 @@ for (const mode of ["sync", "buffered", "retained", "command"] as const) {
     const arguments_ = createCommandArguments(args);
     const result = mode === "command" ? {
       ...await createMagickCommand().execute({
-        command: "magick", args: arguments_.args, argumentValues: arguments_, cwd: "/", env: {}, fs: filesystem,
+        command: "magick", args: arguments_.args, argumentValues: arguments_, cwd: "/", env: {}, fs: filesystem.fuse!,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write(bytes) { stdout.push(bytes.slice()); } },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
       }), stdout: "", stdoutBytes: Buffer.concat(stdout), stderr
     } : mode === "sync" ? runConvertCliSync(args, files)
-      : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+      : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
     expect(result.exitCode).toBe(order === "width-first" ? 0 : 1);
     expect(Buffer.from(result.stdoutBytes ?? result.stdout).toString("hex")).toBe(order === "width-first" ? "00ffffffffffff0000ff00ffffffffffffff" : "");
     if (order === "width-first") expect(result.stderr).toBe("");

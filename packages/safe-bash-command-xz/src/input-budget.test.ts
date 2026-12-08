@@ -1,3 +1,4 @@
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { chunks, run } from "../tests/helpers.js";
@@ -7,19 +8,19 @@ for (const args of [["-c"], ["-qqc"], ["-dc", "/input.xz"], ["-qqdc", "/input.xz
   test(`XZ enforces host input budget: ${args.join(" ")}`, async () => {
     const plain = Buffer.from("bounded input".repeat(50));
     const encoded = await run("xz", ["-0c"], chunks(plain));
-    await encoded.fs.writeFile("/input", plain);
-    if (args.includes("/input.xz")) await encoded.fs.writeFile("/input.xz", encoded.stdout);
+    await writeFuseFile(encoded.fs, "/input", plain);
+    if (args.includes("/input.xz")) await writeFuseFile(encoded.fs, "/input.xz", encoded.stdout);
     const failure = new Error("host input exceeded");
     await assert.rejects(run("xz", args, chunks(plain), {
       fs: encoded.fs, inputBudget: { maxBytes: 8, check(total) { if (total > 8) throw failure; } },
     }), error => error === failure);
-    assert.deepEqual(Buffer.from(await encoded.fs.readFile("/input")), plain);
+    assert.deepEqual(Buffer.from(await readFuseFile(encoded.fs, "/input")), plain);
   });
 }
 
 test("XZ counts stdin and retained file reads cumulatively without double charging", async () => {
   const initial = await run("xz", ["-c"], chunks());
-  await initial.fs.writeFile("/input", Buffer.from("abc"));
+  await writeFuseFile(initial.fs, "/input", Buffer.from("abc"));
   let total = 0;
   const result = await run("xz", ["-c", "/input", "-"], chunks(Buffer.from("de")), {
     fs: initial.fs, inputBudget: { maxBytes: 5, check(value) { total = value; assert.ok(value <= 5); } },

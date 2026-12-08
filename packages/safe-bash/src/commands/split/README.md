@@ -14,7 +14,7 @@ explicit plugin installation. Aggregate replacement is a top-level option:
 ```ts
 import { agentCommands, createMemoryFileSystem, Shell } from "virtual-bash";
 
-const shell = new Shell({ fs: createMemoryFileSystem() }).use(agentCommands({
+const shell = new Shell({ fs: createMemoryFileSystem().fuse! }).use(agentCommands({
   split: { limits: { maxFiles: 128 } },
 }));
 ```

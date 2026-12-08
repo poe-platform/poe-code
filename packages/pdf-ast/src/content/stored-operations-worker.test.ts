@@ -13,23 +13,25 @@ beforeAll(async () => {
       resolveDir: fileURLToPath(new URL("../../../../", import.meta.url)),
       sourcefile: "stored-captures-worker.ts",
       contents: `
+ import {anonymousFileSystem,rangeFileSystem} from './packages/pdf-ast/testing/fuse.ts';
  import {PdfRetainedDocument} from './packages/pdf-ast/src/retained-document.ts';
  import {PdfFileSource} from './packages/pdf-ast/src/source.ts';
  import {renderOperationStreamWindow} from './packages/pdf-ast/src/render/raster.ts';
  export default {async fetch(request,env){const {size}=await request.json();let id=0,opened=0,closed=0,removed=0,maxAllocation=0,reads=0;
- const scope={},files=new Map([['/input',{id:'input',size}]]);
- const stat=(file,type='file')=>({type,size:file.size,mode:420,mtimeMs:1,ctimeMs:1,atimeMs:1,identityScope:scope,opaqueIdentity:file.id,opaqueVersion:'1'}),parent=stat({id:'root',size:0},'directory');
- const fs={capabilities:{retainedRead:true,retainedStagingWrite:true,retainedStagingCleanup:true},async stat(){return parent;},async capabilitiesFor(){return this.capabilities;},
- async openReadFile(path){const file=files.get(path);if(!file)throw new Error('missing retained source');opened++;return {async stat(){return stat(file);},async read(position,length){if(length>65536)throw new Error('large request');reads++;const response=await env.BACKING.fetch('https://backing/'+file.id+'?position='+position+'&length='+length);return new Uint8Array(await response.arrayBuffer());},async close(){closed++;}};},
- async createStagedFile(path,name){const file={id:String(++id),size:0},filePath=path+'/'+name;files.set(filePath,file);return {parent:{path:'/',stat:parent},directory:{path,stat:parent},file:{path:filePath,stat:stat(file)},writer:{async write(chunk){if(chunk.length>65536)throw new Error('large write');await env.BACKING.fetch('https://backing/'+file.id+'?position='+file.size,{method:'PUT',body:chunk});file.size+=chunk.length;},async finish(){return stat(file);}},cleanup:{async remove(){files.delete(filePath);removed++;await env.BACKING.fetch('https://backing/'+file.id,{method:'DELETE'});},async close(){}}};},
- readFile(){throw new Error('whole input');},writeFile(){throw new Error('whole output');}};
+ const files=new Map();
+ const fs=anonymousFileSystem({
+ create(){const file={id:String(++id),size:0};files.set(file.id,file);opened++;return file;},size:file=>file.size,
+ async write(file,position,chunk){if(chunk.length>65536)throw Error('large write');await env.BACKING.fetch('https://backing/'+file.id+'?position='+position,{method:'PUT',body:chunk});file.size=Math.max(file.size,position+chunk.length);},
+ async read(file,position,length){if(length>65536)throw Error('large request');reads++;return new Uint8Array(await(await env.BACKING.fetch('https://backing/'+file.id+'?position='+position+'&length='+length)).arrayBuffer());},
+ async release(file){closed++;removed++;files.delete(file.id);await env.BACKING.fetch('https://backing/'+file.id,{method:'DELETE'});}
+ });
 
  const Native=Uint8Array,push=Array.prototype.push;
  globalThis.Uint8Array=new Proxy(Native,{construct(target,args){const length=typeof args[0]==='number'?args[0]:args[0]?.byteLength??args[0]?.length??0;maxAllocation=Math.max(maxAllocation,length);if(length>8192)throw Error('unbounded capture bytes '+length+' '+new Error().stack);return Reflect.construct(target,args);}});
  Array.prototype.push=function(...items){if(this.length+items.length>8&&items.some(item=>item&&typeof item==='object'&&'value' in item&&['path','glyph','image','group'].includes(item.kind)))throw Error('collected operations');return Reflect.apply(push,this,items);};
  let source,document;
  try{let end=0;const storage={allocate(n){const at=end;end+=n;return at;},async read(at,n){if(n>4096)throw Error('large record read');return new Uint8Array(await(await env.BACKING.fetch('https://backing/pixels?position='+at+'&length='+n)).arrayBuffer());},async write(at,b){if(b.length>4096)throw Error('large record write');await env.BACKING.fetch('https://backing/pixels?position='+at,{method:'PUT',body:b});}};
- const index={fs,directory:'/'};source=await PdfFileSource.open(fs,'/input',{chunkBytes:256,cacheBytes:256});document=await PdfRetainedDocument.open(source,index,{chunkBytes:256,xref:{index:{chunkBytes:4096,cacheBytes:4096}}});
+ const index={fs,directory:'/'};const inputFs=rangeFileSystem(()=>size,async(position,length)=>{if(length>65536)throw Error('large input read');reads++;return new Uint8Array(await(await env.BACKING.fetch('https://backing/input?position='+position+'&length='+length)).arrayBuffer());},async()=>{closed++;});opened++;source=await PdfFileSource.open(inputFs,'/input',{chunkBytes:256,cacheBytes:256});document=await PdfRetainedDocument.open(source,index,{chunkBytes:256,xref:{index:{chunkBytes:4096,cacheBytes:4096}}});
  const page=(await document.pages().next()).value;
  const image=await renderOperationStreamWindow({width:4,height:4},async function*(){for await(const event of page.evaluateSteps(index,{imageStorage:storage,chunkBytes:256}))if(!event.captured)yield event.operation;},{x:1,y:1,width:1,height:1},{scale:1,transparent:true});
  await document.close();document=undefined;await source.close();source=undefined;
@@ -136,7 +138,7 @@ it.each(["group", "mask"])("evaluates growing %s captures in a Worker with exter
         expect(result.maxAllocation).toBeLessThanOrEqual(8192);
         expect(result.reads).toBeGreaterThan(8);
         expect(result.opened).toBe(result.closed);
-        expect(result.files).toBe(1);
+        expect(result.files).toBe(0);
         expect(result.nodeGlobals).toBe(false);
         expect([...backing.keys()]).toEqual(["/input"]);
       }

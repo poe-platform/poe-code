@@ -14,7 +14,7 @@ for (const [rotation, expected] of [["+90:2-3", [0, 180, 90]], ["0:2", [0, 0, 0]
     await fs.writeFile("/in.pdf", input);
     const carrier = createCommandArguments([`--rotate=${rotation}`, `--object-streams=${mode}`, "in.pdf", "out.pdf"]);
     const stderr: Uint8Array[] = [];
-    const result = await createQpdfCommand().execute({ command: "qpdf", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs, signal: new AbortController().signal,
+    const result = await createQpdfCommand().execute({ command: "qpdf", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs.fuse!, signal: new AbortController().signal,
       stdin: (async function* (): AsyncGenerator<Uint8Array> {})(), stdout: { async write() {} }, stderr: { async write(bytes: Uint8Array) { stderr.push(bytes); } } });
     assert.equal(result.exitCode, 0);
     assert.equal(Buffer.concat(stderr).toString(), "");

@@ -12,7 +12,7 @@ for (const retained of [false, true]) {
     const display = document.getPage(page).evaluateDisplayList();
     if (!retained) return formatExtractedPageText(extractPageFromDisplayList(display, { mode: 'logical' }));
     const fs = createMemoryFileSystem(); await fs.mkdir('/scratch');
-    const index = await PdfRawTextIndex.create(display.glyphs, { fs, directory: '/scratch' }, { mode: 'logical', pageWidth: display.width });
+    const index = await PdfRawTextIndex.create(display.glyphs, { fs: fs.fuse!, directory: '/scratch' }, { mode: 'logical', pageWidth: display.width });
     let text = '';
     try { for await (const chunk of streamLogicalTextChunks(index)) text += new TextDecoder().decode(chunk); }
     finally { await index.close(); }

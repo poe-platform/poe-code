@@ -8,7 +8,7 @@ import { type CommandContext, createCommandArguments, shellValueFromBytes } from
 function fixture(args: string[] = [], input = "abcdef") {
   let diagnostic = "";
   const context: CommandContext = {
-    command: "pathchk", args, cwd: "/", env: {}, fs: createMemoryFileSystem(),
+    command: "pathchk", args, cwd: "/", env: {}, fs: createMemoryFileSystem().fuse!,
     stdin: { async *[Symbol.asyncIterator]() { yield new TextEncoder().encode(input); } },
     stdout: { async write() {} },
     stderr: { async write(chunk) { diagnostic += new TextDecoder().decode(chunk); } },
@@ -22,7 +22,7 @@ test("pathchk propagates cancellation from filesystem calls", async () => {
   const controller = new AbortController();
   const reason = new Error("cancelled");
   const context = { ...run.context, signal: controller.signal };
-  context.fs.stat = async () => { controller.abort(reason); throw reason; };
+  context.fs.lookup = async () => { controller.abort(reason); throw reason; };
   await assert.rejects(async () => createPathchkCommand().execute(context), (error: unknown) => error === reason);
 });
 

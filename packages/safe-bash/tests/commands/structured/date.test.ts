@@ -10,7 +10,7 @@ const native = JSON.parse(readFileSync(new URL("./date-native.json", import.meta
 };
 for (const row of native.cases) {
   test(`jq native ${row.filter}: ${row.stdin.trim()}`, async () => {
-    const shell = new Shell({ fs: createMemoryFileSystem() }).use(agentCommands());
+    const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(agentCommands());
     try {
       const result = await shell.exec(`jq -c '${row.filter}'`, { stdin: row.stdin });
       assert.deepEqual({ exitCode: result.exitCode, stdout: result.stdout, stderr: result.stderr }, row.expected);

@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -33,21 +34,17 @@ for (const [options, valid] of [
       const chunks: Uint8Array[] = [];
       let stderr = "";
       const filter = options ? `lagfun=${options}` : "lagfun";
-      const result = await createFfmpegCommand().execute({
+      const result = await executeWithVolume(createFfmpegCommand(), {
         args: ["-v", "error", "-y", "-f", "rawvideo", "-pixel_format", "gray",
           "-video_size", "2x2", "-framerate", "1", "-i", "/in.raw",
           ...(graph ? ["-filter_complex", `[0:v]${filter}[out]`, "-map", "[out]"] : ["-vf", filter]),
           "-pix_fmt", "gray", "-f", "rawvideo", valid ? "pipe:1" : "/out.raw"],
         cwd: "/", env: {}, signal: new AbortController().signal,
-        fs: {
-          async readFile(path: string) { return volume.readFileSync(path); },
-          async stat(path: string) { return volume.statSync(path); },
-          async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); }
-        },
+
         stdin: (async function* () {})(),
         stdout: { async write(bytes: Uint8Array) { chunks.push(bytes); } },
         stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-      } as never);
+      } as never, volume);
       if (valid) {
         assert.equal(result.exitCode, 0, stderr);
         assert.equal(stderr, "");

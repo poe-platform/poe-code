@@ -3,7 +3,8 @@ import test from "node:test";
 import { setImmediate } from "node:timers/promises";
 import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
 import { Shell } from "../../../src/shell/shell.js";
-import { type ByteSource, type FileSystem } from "../../../src/contracts/index.js";
+import { type ByteSource } from "../../../src/contracts/index.js";
+import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
 import { createIconvCommand, createIconvCommands, iconvCommands, type IconvLimits } from "../../../src/commands/iconv/index.js";
 import { run } from "./helpers.js";
 
@@ -18,7 +19,7 @@ test("factories and actual Shell VFS redirection preserve raw bytes", async () =
   assert.deepEqual(createIconvCommands().map(command => command.name), ["iconv"]);
   const fs = new MemoryFileSystem();
   await fs.writeFile("/input", Uint8Array.of(0, 0x80, 0xe9, 0xff));
-  const shell = new Shell({ fs });
+  const shell = new Shell({ fs: fs.fuse! });
   try {
     shell.commands.register(createIconvCommand());
     assert.throws(() => iconvCommands().setup({ commands: shell.commands, use() {}, registerFileSystem() {} }));
@@ -35,7 +36,7 @@ for (const limit of ["maxArguments", "maxArgumentBytes", "maxInputBytes", "maxBu
 });
 
 test("actual Shell owned output drains before cancellation settles", async () => {
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(iconvCommands());
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(iconvCommands());
   const entered = deferred(), gate = deferred(), caller = new AbortController();
   let writes = 0, settled = false;
   const execution = shell.exec("iconv -f UTF-8 -t UTF-16LE", { stdin: Uint8Array.of(65), signal: caller.signal, stdout: {

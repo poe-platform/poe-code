@@ -27,7 +27,7 @@ print(json.dumps(request.unpacked_source_directory))
   await send({op:'text',text:JSON.stringify(result)});await send({op:'done'});return 0;
  }})}});
  try{
-  const receipt=await environment.prepare({fs,cwd:'/',signal:new AbortController().signal,requirements:[requirement],env:{},stdout:{async write(){}},stderr:{async write(){}}});
+  const receipt=await environment.prepare({fs:fs.fuse!,cwd:'/',signal:new AbortController().signal,requirements:[requirement],env:{},stdout:{async write(){}},stderr:{async write(){}}});
   await environment.finish(receipt);assert.equal(inspected,true);
   assert.ok((await fs.readdir('/builds')).every(entry=>!entry.name.startsWith('.python-')));
  }finally{await environment.dispose();}
@@ -37,7 +37,7 @@ for(const link of ['../outside','linked'])test('source subdirectories cannot esc
  const fs=new MemoryFileSystem();await fs.mkdir('/source');await fs.mkdir('/outside');await fs.mkdir('/builds');await fs.symlink('/outside','/source/linked');let runs=0;
  const environment=createPythonSourcePackageEnvironment({}, {directory:'/builds',python:{createExecutor:()=>{runs++;throw new Error('must not run backend');}}});
  try{
-  await assert.rejects(environment.prepare({fs,cwd:'/',signal:new AbortController().signal,requirements:['file:///source#subdirectory='+link],env:{},stdout:{async write(){}},stderr:{async write(){}}}),/subdirectory escapes/);
+  await assert.rejects(environment.prepare({fs:fs.fuse!,cwd:'/',signal:new AbortController().signal,requirements:['file:///source#subdirectory='+link],env:{},stdout:{async write(){}},stderr:{async write(){}}}),/subdirectory escapes/);
   assert.equal(runs,0);assert.deepEqual(await fs.readdir('/builds'),[]);assert.deepEqual(await fs.readdir('/outside'),[]);
  }finally{await environment.dispose();}
 });

@@ -11,7 +11,7 @@ async function run(args: string[], bytes: Uint8Array) {
   await fs.writeFile("/work/t", new TextEncoder().encode("a1\n"));
   let stdout = "", stderr = "";
   const result = await createGrepCommands()[0]!.execute({
-    command: "grep", args, cwd: "/work", env: {}, fs,
+    command: "grep", args, cwd: "/work", env: {}, fs: fs.fuse!,
     stdin: toByteSource(bytes), signal: new AbortController().signal,
     stdout: { async write(chunk) { stdout += new TextDecoder().decode(chunk); } },
     stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } },

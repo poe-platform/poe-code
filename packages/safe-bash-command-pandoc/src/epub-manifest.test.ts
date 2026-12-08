@@ -4,9 +4,9 @@ import {PagedStorage} from "safe-bash-io-engine/storage";
 import {EpubManifest, type ManifestItem} from "./epub-manifest.js";
 
 it("shares manifest records between ID and path indexes and preserves ordered UTF-16 fields", async () => {
-  const fs = new MemoryFileSystem(), storage = new PagedStorage({fs, cwd: "/", env: {}, signal: new AbortController().signal}, 1);
+  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, storage = new PagedStorage({fs: nativeFs, cwd: "/", env: {}, signal: new AbortController().signal}, 1);
   const manifest = new EpubManifest(storage, async () => {});
-  const open = vi.spyOn(fs, "open"), read = vi.spyOn(storage, "read");
+  const open = vi.spyOn(nativeFs, "createAnonymous"), read = vi.spyOn(storage, "read");
   vi.spyOn(fs, "readFile").mockRejectedValue(new Error("Whole-file read forbidden"));
   try {
     const expected: ManifestItem[] = [];

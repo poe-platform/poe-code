@@ -1,6 +1,6 @@
 import { validateArchiveNamespace } from "./archive-namespace.js";
 import { compareInventoryNames } from "./pack-inventory.js";
-import { resolvePath, type FileSystem, type FileStat } from "@poe-code/safe-fs/core";
+import { resolvePath, resolveFusePath, toByteSource, type FuseFileSystem, type FuseEntry, type FuseAncestorBinding } from "@poe-code/safe-fs/core";
 import { archiveSettings, CancellationError, ResourceLimitError, InvalidContainerError, type ArchiveContext } from "./archive.js";
 import { readDocumentArchive } from "./admission.js";
 import { validateDocxInvocation } from "./invocation.js";
@@ -29,7 +29,7 @@ export class ArchiveExtractionError extends Error {
 export async function extractDocumentArchive(
   input: Uint8Array,
   options: DocxOperationArguments<"extract">,
-  context: ArchiveContext & { readonly filesystem: FileSystem }
+  context: ArchiveContext & { readonly filesystem: FuseFileSystem }
 ): Promise<ArchiveExtractionData> {
   const host = archiveSettings(context);
   const invocation = validateDocxInvocation({ operation: "extract", inputs: ["-"], options }, host.budget);
@@ -72,39 +72,30 @@ export async function extractDocumentArchive(
   budget.check("diagnosticBytes", new TextEncoder().encode(`docx: unsupported-publication: ${failureMessage}\n`).length);
   budget.charge("retainedBytes", receiptSize * 12);
   budget.charge("work", receiptSize * 12);
-  const parents = new Map<string, FileStat>();
-  const capabilities = async (path: string) => {
-    const caps = fs.capabilitiesFor ? await fs.capabilitiesFor(path, { create: true, signal }) : fs.capabilities;
-    if (caps.readOnly || !caps.write || !caps.mkdir || !caps.explicitDirectories || !caps.atomicFileMutation || !caps.atomicDirectoryMetadata || !fs.prepareDirectory || !fs.writeFileConditional)
-      throw new Error("Destination lacks safe exclusive publication capabilities.");
-  };
-  const verifyDirectory = async (path: string) => {
-    const stat = await fs.lstat(path, { signal });
-    if (stat.type !== "directory" || await fs.realpath(path, { signal }) !== path) throw new Error("Destination directory aliases are not supported.");
-    await fs.access(path, 3, { signal });
-    return stat;
-  };
+  const parents = new Map<string, {entry:FuseEntry;ancestors:readonly FuseAncestorBinding[]}>();
+  const cleanups:(()=>Promise<void>)[]=[];
+  let extractionFailure:ArchiveExtractionError|undefined;
   try {
-    await capabilities(outputDir);
-    const outer = outputDir.slice(0, outputDir.lastIndexOf("/")) || "/";
-    const outerStat = await verifyDirectory(outer);
-    try { await fs.lstat(outputDir, { signal }); throw new PublicationError("conflict", "Destination already exists."); }
-    catch (error) { if (!error || typeof error !== "object" || !("code" in error) || error.code !== "ENOENT") throw error; }
-    // A rejected provider operation may still have created new output.
-    possiblePartialOutput = true;
-    parents.set(outputDir, await fs.prepareDirectory!(outputDir, { parent: outerStat, expected: null, mode: 0o700, signal }));
-    await verifyDirectory(outputDir);
-    const prepareParents = async (segments: readonly string[]): Promise<string> => {
-      let parentPath = outputDir;
-      for (const segment of segments) {
-        const ancestor = parentPath;
-        parentPath += "/" + segment;
-        if (!parents.has(parentPath)) {
-          await capabilities(parentPath);
-          parents.set(parentPath, await fs.prepareDirectory!(parentPath, { parent: parents.get(ancestor)!, expected: null, mode: 0o700, signal }));
-          await verifyDirectory(parentPath);
-        }
-      }
+    if(!fs.mkdir||!fs.publish)throw new Error('Destination lacks exclusive native publication.');
+    const outer=outputDir.slice(0,outputDir.lastIndexOf('/'))||'/';
+    const root=await resolveFusePath(fs,outer,{signal,followFinal:false});cleanups.push(()=>root.forget());
+    if(root.attr.type!=='directory'||new TextDecoder('utf-8',{fatal:true}).decode(root.canonicalPath.bytes())!==outer)throw new Error('Destination directory aliases are not supported.');
+    await fs.access(root.ino,3,{signal});
+    parents.set(outer,{entry:root,ancestors:root.ancestors});
+    const createDirectory=async(path:string,parentPath:string)=>{
+      const parent=parents.get(parentPath)!,name=new TextEncoder().encode(path.slice(parentPath==='/'?1:parentPath.length+1));
+      const created=await fs.mkdir!(parent.entry.ino,name,0o700,{expected:null,ancestors:parent.ancestors,signal});
+      cleanups.push(()=>fs.forget(created.ino,1));
+      parents.set(path,{entry:created,ancestors:[...parent.ancestors,{parent:parent.entry.ino,name,ino:created.ino}]});
+    };
+    const name=new TextEncoder().encode(outputDir.slice(outer==='/'?1:outer.length+1));
+    try {const existing=await fs.lookup(root.ino,name,{signal});await fs.forget(existing.ino,1);throw new PublicationError('conflict','Destination already exists.');}
+    catch(error){signal.throwIfAborted();if(!error||typeof error!=='object'||!('code'in error)||error.code!=='ENOENT')throw error;}
+    possiblePartialOutput=true;
+    await createDirectory(outputDir,outer);
+    const prepareParents=async(segments:readonly string[]):Promise<string>=>{
+      let parentPath=outputDir;
+      for(const segment of segments){const ancestor=parentPath;parentPath+='/'+segment;if(!parents.has(parentPath))await createDirectory(parentPath,ancestor);}
       return parentPath;
     };
     for (const directory of directories) {
@@ -114,15 +105,21 @@ export async function extractDocumentArchive(
     for (const file of [...files, { path: "manifest.json", bytes: manifestBytes, published: false }]) {
       await budget.checkpoint(file.bytes.length + 1);
       const parentPath = await prepareParents(file.path.split("/").slice(0, -1));
-      const path = outputDir + "/" + file.path;
-      await capabilities(path);
-      await fs.writeFileConditional!(path, file.bytes, { parent: parents.get(parentPath)!, expected: null, signal });
+      const parent=parents.get(parentPath)!,name=new TextEncoder().encode(file.path.split('/').at(-1)!);
+      const receipt=await fs.publish!(parent.entry.ino,name,toByteSource(file.bytes),{expected:null,ancestors:parent.ancestors,signal});
       file.published = true;
       if (file.path === "manifest.json") manifestPublished = true;
+      await fs.forget(receipt.ino,1);
     }
     signal.throwIfAborted();
     return data(true);
   } catch (error) {
-    throw new ArchiveExtractionError(error, data(false), signal.aborted || error instanceof CancellationError);
+    extractionFailure=new ArchiveExtractionError(error, data(false), signal.aborted || error instanceof CancellationError);
+    throw extractionFailure;
+  } finally {
+    await Promise.allSettled(cleanups.reverse().map(close=>close())).then(results=>{
+      const errors=results.flatMap(result=>result.status==='rejected'?[result.reason]:[]);
+      if(errors.length)throw new ArchiveExtractionError(new AggregateError([...(extractionFailure?[extractionFailure]:[]),...errors],'Archive extraction cleanup failed'),data(false),signal.aborted);
+    });
   }
 }

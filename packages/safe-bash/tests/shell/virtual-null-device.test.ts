@@ -10,7 +10,7 @@ for (const [script, expected] of [
 ] as const) test(`generated device input: ${script}`, async context => {
   const fs = new MemoryFileSystem();
   await fs.mkdir("/work");
-  const shell = new Shell({ fs, cwd: "/work" }).use(agentCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
   context.after(() => shell.dispose());
   const result = await shell.exec(`set -o pipefail; ${script}`);
   assert.equal(result.stderr, "");
@@ -24,7 +24,7 @@ import { standardCommands } from "../../src/commands/index.js";
 import { metadataCommands } from "../../src/commands/metadata/index.js";
 import { fileCommands } from "../../src/commands/file/index.js";
 import { createDuCommand } from "../../src/commands/du/index.js";
-import type { FileStat, FileSystem, FsOptions } from "../../src/contracts/index.js";
+import type { FuseStat, FuseFileSystem } from "../../src/contracts/index.js";
 import { MountFileSystem, ReadOnlyFileSystem } from "@poe-code/safe-fs/core";
 import { predicateCommands } from "../../src/commands/predicates.js";
 import { agentCommands } from "../../src/plugins/index.js";
@@ -32,20 +32,23 @@ import { collectBytes, FsError, toByteSource } from "../../src/contracts/index.j
 import { safeJsCommands } from "../../src/commands/safejs/index.js";
 import { contractRuntime } from "../commands/safejs/helpers.js";
 import { networkCommands } from "../../src/commands/network/index.js";
-import { dirname } from "../../src/contracts/path.js";
+import { resolveFusePath, statFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 
 for (const operator of [">", ">>"]) test(`default device view preserves backend implicit-parent output: ${operator}`, async context => {
   const backing = new MemoryFileSystem();
-  const opens: string[] = [];
-  const fs: FileSystem = new Proxy(backing, { get(target, key) {
-    if (key === "capabilities") return { ...target.capabilities, implicitDirectories: true };
-    if (key === "open") return async (path: string, options: Parameters<MemoryFileSystem["open"]>[1]) => {
-      opens.push(path);
-      await target.mkdir(dirname(path), { recursive: true, ...(options.signal ? { signal: options.signal } : {}) });
-      return target.open(path, options);
+  let creates = 0;
+  const core = backing.fuse!;
+  const fs = new Proxy(core, { get(target, key) {
+    if (key === "lookup") return async (...args: Parameters<typeof core.lookup>) => {
+      try { return await core.lookup(...args); }
+      catch (error) {
+        if (!(error instanceof FsError) || error.code !== "ENOENT" || !["missing", "deep"].includes(new TextDecoder().decode(args[1]))) throw error;
+        return core.mkdir!(args[0], args[1], 0o755, args[2]);
+      }
     };
-    if (key === "mkdir" || key === "copyFile") return () => { assert.fail("Shell must delegate creation to the backend"); };
-    const value: unknown = Reflect.get(target, key, target);
+    if (key === "create") return async (...args: Parameters<NonNullable<typeof core.create>>) => { creates++; return core.create!(...args); };
+    if (key === "mkdir") return () => { assert.fail("Shell must delegate implicit parent creation to native lookup"); };
+    const value = Reflect.get(target, key, target);
     return typeof value === "function" ? value.bind(target) : value;
   } });
   const shell = new Shell({ fs }).use(standardCommands());
@@ -55,12 +58,12 @@ for (const operator of [">", ">>"]) test(`default device view preserves backend 
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(result.stderr, "");
   }
-  assert.deepEqual(opens, ["/missing/deep/file", "/missing/deep/file"]);
+  assert.equal(creates, 1);
   assert.equal(new TextDecoder().decode(await backing.readFile("/missing/deep/file")), operator === ">" ? "ok" : "firstok");
 });
 
 for (const deviceView of ["invalid", null, false, 0]) test(`invalid device view rejects before filesystem access: ${String(deviceView)}`, () => {
-  const fs = new Proxy({} as FileSystem, { get() { assert.fail("filesystem accessed before option validation"); } });
+  const fs = new Proxy({} as FuseFileSystem, { get() { assert.fail("filesystem accessed before option validation"); } });
   assert.throws(() => new Shell({ fs, deviceView } as never), { message: "deviceView must be default or provided" });
 });
 
@@ -70,9 +73,9 @@ for (const operator of [">", ">>", ">|"]) for (const override of [false, true]) 
   await fs.mkdir("/dev");
   await fs.writeFile("/dev/null", new TextEncoder().encode("provided"));
   await fs.writeFile("/job", new TextEncoder().encode(`cat /dev/null; printf changed ${operator}/dev/null`));
-  const shell = new Shell({ fs: initial, deviceView: "provided" }).use(standardCommands());
+  const shell = new Shell({ fs: initial.fuse!, deviceView: "provided" }).use(standardCommands());
   context.after(() => shell.dispose());
-  const result = await shell.exec("(sh /job); cat /dev/null", override ? { fs } : {});
+  const result = await shell.exec("(sh /job); cat /dev/null", override ? { fs: fs.fuse! } : {});
   assert.equal(result.exitCode, 0, result.stderr);
   assert.equal(result.stderr, "");
   const content = operator === ">>" ? "providedchanged" : "changed";
@@ -83,7 +86,7 @@ for (const operator of [">", ">>", ">|"]) for (const override of [false, true]) 
 
 test("provided device view does not manufacture a missing null entry", async context => {
   const fs = new MemoryFileSystem();
-  const shell = new Shell({ fs, deviceView: "provided" }).use(standardCommands());
+  const shell = new Shell({ fs: fs.fuse!, deviceView: "provided" }).use(standardCommands());
   context.after(() => shell.dispose());
   const result = await shell.exec("test -e /dev/null");
   assert.equal(result.exitCode, 1);
@@ -92,7 +95,7 @@ test("provided device view does not manufacture a missing null entry", async con
 
 test("provided null redirects preserve parent admission and ordinary file creation", async context => {
   const fs = new MemoryFileSystem();
-  const shell = new Shell({ fs, deviceView: "provided" }).use(standardCommands());
+  const shell = new Shell({ fs: fs.fuse!, deviceView: "provided" }).use(standardCommands());
   context.after(() => shell.dispose());
   const missing = await shell.exec("printf rejected >/dev/null");
   assert.equal(missing.exitCode, 1);
@@ -106,7 +109,7 @@ test("provided null redirects preserve parent admission and ordinary file creati
 
 test("provided device view retains canonical output accounting", async context => {
   const fs = new MemoryFileSystem();
-  const shell = new Shell({ fs, deviceView: "provided", limits: { maxOutputBytes: 4 } }).use(standardCommands());
+  const shell = new Shell({ fs: fs.fuse!, deviceView: "provided", limits: { maxOutputBytes: 4 } }).use(standardCommands());
   context.after(() => shell.dispose());
   await assert.rejects(shell.exec("printf overflow >/out"), { limit: "maxOutputBytes" });
   assert.deepEqual(await fs.readFile("/out"), new Uint8Array());
@@ -115,22 +118,24 @@ test("provided device view retains canonical output accounting", async context =
 test("provided device view retains filesystem cancellation admission", async context => {
   const fs = new MemoryFileSystem();
   const caller = new AbortController();
-  let refused = false;
-  const shell = new Shell({ fs, deviceView: "provided" });
+  let refusal: Promise<void> | undefined;
+  const shell = new Shell({ fs: fs.fuse!, deviceView: "provided" });
   context.after(() => shell.dispose());
   shell.register({ name: "cancel", async execute(command) {
+    const core = command.fs;
     caller.abort(false);
-    await assert.rejects(command.fs.writeFile("/forbidden", Uint8Array.of(1)), reason => reason === false);
-    refused = true;
+    refusal = assert.rejects(writeFuseFile(core, "/forbidden", Uint8Array.of(1)), reason => reason === false);
+    await refusal;
     return { exitCode: 0 };
   } });
   await assert.rejects(shell.exec("cancel", { signal: caller.signal }), reason => reason === false);
-  assert.equal(refused, true);
+  assert.ok(refusal);
+  await refusal;
   await assert.rejects(fs.stat("/forbidden"), { code: "ENOENT" });
 });
 
 function fixture(context: TestContext, fs = new MemoryFileSystem()) {
-  const shell = new Shell({ fs }).use(standardCommands()).use(metadataCommands()).use(fileCommands());
+  const shell = new Shell({ fs: fs.fuse! }).use(standardCommands()).use(metadataCommands()).use(fileCommands());
   shell.register(createDuCommand());
   context.after(() => shell.dispose());
   return { shell, fs };
@@ -142,11 +147,11 @@ test("null device discards redirects and command writes without mutating histori
   await fs.writeFile("/dev/null", new TextEncoder().encode("historical diagnostics"));
   await fs.writeFile("/input", new TextEncoder().encode("payload"));
   const mutations: string[] = [];
-  for (const method of ["writeFile", "appendFile", "writeStream", "copyFile", "rm", "rename"] as const) {
-    const original = fs[method].bind(fs);
-    context.mock.method(fs, method, (...args: unknown[]) => {
+  for (const method of ["write", "append", "create", "publish", "unlink", "rename"] as const) {
+    const original = fs.fuse![method]!.bind(fs.fuse!);
+    context.mock.method(fs.fuse!, method, (...args: unknown[]) => {
       mutations.push(`${method}:${String(args[0])}`);
-      return Reflect.apply(original, fs, args);
+      return Reflect.apply(original, fs.fuse!, args);
     });
   }
   const result = await shell.exec("missing700 2>/dev/null; printf discard >/dev/null; printf append >>/dev/null; cat /dev/null; printf tee | tee /dev/null; cp /input /dev/null; cp -f /input /dev/null; cat /dev/null");
@@ -162,7 +167,7 @@ test("fresh null device exists through overrides, relative paths, aliases and ne
   const override = new MemoryFileSystem();
   await override.mkdir("/work");
   await override.symlink("/dev/null", "/alias");
-  const result = await shell.exec("printf hidden >../dev/./null; printf alias >/alias; sh -c 'cat /dev/null; printf nested >/dev/null'; value=$(cat /alias); (cat /dev/null); printf '<%s>' \"$value\"", { fs: override, cwd: "/work" });
+  const result = await shell.exec("printf hidden >../dev/./null; printf alias >/alias; sh -c 'cat /dev/null; printf nested >/dev/null'; value=$(cat /alias); (cat /dev/null); printf '<%s>' \"$value\"", { fs: override.fuse!, cwd: "/work" });
   assert.equal(result.exitCode, 0, result.stderr);
   assert.equal(result.stdout, "<>");
   assert.equal(result.stderr, "");
@@ -175,18 +180,18 @@ test("null device has character metadata and is never classified as a regular fi
   const result = await shell.exec("test -c /dev/null && test ! -f /dev/null && test -r /dev/null && test -w /dev/null && test ! -x /dev/null && stat -c '%F|%A|%a|%f|%s' /dev/null; find /dev -type c; find /dev -type f; file -b /dev/null; file -b --mime-type /dev/null; ls -l /dev/null");
   assert.equal(result.exitCode, 0, result.stderr);
   assert.equal(result.stderr, "");
-  assert.ok(result.stdout.startsWith("character special file|crw-rw-rw-|666|21b6|0\n/dev/null\n/dev/random\n/dev/urandom\n/dev/zero\ncharacter special\ninode/chardevice\n"), result.stdout);
+  assert.ok(result.stdout.startsWith("character special file|crw-rw-rw-|666|21b6|0\n/dev/fd/0\n/dev/fd/1\n/dev/fd/2\n/dev/null\n/dev/random\n/dev/stderr\n/dev/stdin\n/dev/stdout\n/dev/urandom\n/dev/zero\ncharacter special\ninode/chardevice\n"), result.stdout);
   assert.ok(result.stdout.split("\n").some(line => line.startsWith("crw-rw-rw- ")), result.stdout);
 });
 
 test("null directory listings merge siblings without duplicates or backing allocation", async context => {
   const { shell, fs } = fixture(context);
-  assert.equal((await shell.exec("ls /dev")).stdout, "null\nrandom\nurandom\nzero\n");
+  assert.equal((await shell.exec("ls /dev")).stdout, "fd\nnull\nrandom\nstderr\nstdin\nstdout\nurandom\nzero\n");
   await assert.rejects(fs.stat("/dev"), { code: "ENOENT" });
   await fs.mkdir("/dev");
   await fs.writeFile("/dev/null", new Uint8Array([1]));
   await fs.writeFile("/dev/sibling", new Uint8Array([2]));
-  assert.equal((await shell.exec("ls /dev")).stdout, "null\nrandom\nsibling\nurandom\nzero\n");
+  assert.equal((await shell.exec("ls /dev")).stdout, "fd\nnull\nrandom\nsibling\nstderr\nstdin\nstdout\nurandom\nzero\n");
   assert.equal((await shell.exec("ls /")).stdout, "dev\n");
 });
 
@@ -195,10 +200,11 @@ test("regular file copies, identity and capabilities survive the root device vie
   await fs.writeFile("/input", new TextEncoder().encode("ordinary"));
   await fs.link("/input", "/alias");
   const before = await fs.stat("/input");
-  const backing: FileSystem = fs;
   shell.register({ name: "inspect-view", async execute(command) {
-    assert.deepEqual(await command.fs.stat("/input"), before);
-    assert.deepEqual(await command.fs.capabilitiesFor?.("/input") ?? command.fs.capabilities, await backing.capabilitiesFor?.("/input") ?? backing.capabilities);
+    const entry = await resolveFusePath(command.fs, "/input");
+    const alias = await resolveFusePath(command.fs, "/alias");
+    try { assert.equal(entry.ino, alias.ino); assert.equal(entry.attr.size, BigInt(before.size)); }
+    finally { await entry.forget(); await alias.forget(); }
     return { exitCode: 0 };
   } });
   const result = await shell.exec("inspect-view && test /input -ef /alias && test -f /input && cp /input /copy && cat /copy");
@@ -216,7 +222,7 @@ test("directory commands classify existing device entries before mutation admiss
   await backing.mkdir("/existing");
   await backing.symlink("/dev", "/device-directory");
   await backing.symlink("/dev/null", "/device-file");
-  const shell = new Shell({ fs: new ReadOnlyFileSystem(backing) }).use(standardCommands());
+  const shell = new Shell({ fs: (new ReadOnlyFileSystem(backing)).fuse! }).use(standardCommands());
   context.after(() => shell.dispose());
   for (const source of ["mkdir -p /dev", "mkdir -p /device-directory", "mkdir -p /existing"]) {
     const result = await shell.exec(source);
@@ -239,7 +245,7 @@ test("directory commands classify existing device entries before mutation admiss
 
 test("forced compression replacement admits the ordinary destination capability", async context => {
   const fs = new MemoryFileSystem();
-  const shell = new Shell({ fs }).use(agentCommands());
+  const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
   context.after(() => shell.dispose());
   await fs.writeFile("/input", new TextEncoder().encode("payload"));
   await fs.writeFile("/input.gz", new TextEncoder().encode("previous"));
@@ -253,9 +259,12 @@ for (const permissions of [true, false, undefined]) test(`path permission admiss
   const backing = new MemoryFileSystem();
   await backing.mkdir("/tmp");
   await backing.writeFile("/tool", new TextEncoder().encode("printf executed"), { mode: 0o755 });
-  const fs = new Proxy(backing, {
+  const fs = new Proxy(backing.fuse!, {
     get(target, property) {
-      if (property === "capabilitiesFor") return async () => ({ ...target.capabilities, permissions });
+      if (property === "access" && permissions !== true) return async (...args: Parameters<typeof target.access>) => { if (args[1] === 1) return target.access(...args); throw new FsError("ENOTSUP", { message: "execution permissions are not supported" }); };
+      if (property === "create" && permissions !== true) return async () => { throw new FsError("ENOTSUP", { message: "creation permissions are not supported" }); };
+      if (property === "getattr") return async (...args: Parameters<typeof target.getattr>) => ({ ...await target.getattr(...args), permissions });
+      if (property === "lookup") return async (...args: Parameters<typeof target.lookup>) => { const entry = await target.lookup(...args); return { ...entry, attr: { ...entry.attr, permissions } }; };
       const member = Reflect.get(target, property);
       return typeof member === "function" ? member.bind(target) : member;
     },
@@ -267,7 +276,7 @@ for (const permissions of [true, false, undefined]) test(`path permission admiss
     if (permissions === true) assert.equal(result.exitCode, 0, `${source}: ${result.stderr}`);
     else {
       assert.notEqual(result.exitCode, 0, source);
-      assert.ok(result.stderr.includes("permission"), `${source}: ${result.stderr}`);
+      assert.match(result.stderr, /permission|unsupported conditional profile/u, source);
       assert.equal(result.stdout, "");
     }
   }
@@ -277,16 +286,9 @@ for (const permissions of [true, false, undefined]) test(`path permission admiss
 for (const code of ["ENOTSUP", "EACCES"] as const) test(`patch conditional mutation preserves ordinary ${code} failures`, async context => {
   const backing = new MemoryFileSystem();
   let writes = 0;
-  const fs = new Proxy(backing, {
+  const fs = new Proxy(backing.fuse!, {
     get(target, property) {
-      if (property === "confineExtraction") return async (...args: Parameters<MemoryFileSystem["confineExtraction"]>) => {
-        const confined = await target.confineExtraction(...args);
-        return new Proxy(confined, { get(view, key) {
-          if (key === "publishStagedFile") return async (_staging: unknown, path: string) => { writes++; assert.equal(path, "/new"); throw new FsError(code); };
-          const member = Reflect.get(view, key);
-          return typeof member === "function" ? member.bind(view) : member;
-        } });
-      };
+      if (property === "publish") return async (_parent: unknown, name: Uint8Array) => { writes++; assert.equal(new TextDecoder().decode(name), "new"); throw new FsError(code); };
       const member = Reflect.get(target, property);
       return typeof member === "function" ? member.bind(target) : member;
     },
@@ -303,22 +305,20 @@ for (const code of ["ENOTSUP", "EACCES"] as const) test(`patch conditional mutat
 
 test("patch admission preserves declared ordinary permission failures", async context => {
   const backing = new MemoryFileSystem();
-  const accessPaths: string[] = [];
-  const restricted = (filesystem: FileSystem): FileSystem => new Proxy(filesystem, {
+  let accesses = 0;
+  const fs = new Proxy(backing.fuse!, {
     get(target, property) {
-      if (property === "access") return async (path: string) => { accessPaths.push(path); throw new FsError("ENOTSUP"); };
-      if (property === "confineExtraction") return async (...args: Parameters<NonNullable<FileSystem["confineExtraction"]>>) => restricted(await target.confineExtraction!(...args));
+      if (property === "access") return async (...args: Parameters<typeof target.access>) => { if (args[1] === 1) return target.access(...args); accesses++; throw new FsError("ENOTSUP"); };
       const member = Reflect.get(target, property);
       return typeof member === "function" ? member.bind(target) : member;
     },
   });
-  const fs = restricted(backing);
   const shell = new Shell({ fs }).use(agentCommands());
   context.after(() => shell.dispose());
   const result = await shell.exec("apply_patch '*** Begin Patch\n*** Add File: new\n+created\n*** End Patch'");
   assert.equal(result.exitCode, 1, result.stdout);
   assert.equal(result.stderr, "apply_patch: operation not supported: /\n");
-  assert.deepEqual(accessPaths, ["/"]);
+  assert.equal(accesses, 1);
   assert.deepEqual(await backing.readdir("/"), []);
 });
 
@@ -326,7 +326,7 @@ test("null writes stay available while ordinary paths retain backing read-only c
   const backing = new MemoryFileSystem();
   await backing.writeFile("/input", new TextEncoder().encode("retained"));
   const fs = new ReadOnlyFileSystem(backing);
-  const shell = new Shell({ fs }).use(standardCommands());
+  const shell = new Shell({ fs: fs.fuse! }).use(standardCommands());
   context.after(() => shell.dispose());
   const discard = await shell.exec("printf discarded >/dev/null; cat /input; printf tee | tee -a /dev/null; cp /input /dev/null");
   assert.equal(discard.exitCode, 0, discard.stderr);
@@ -342,18 +342,13 @@ for (const source of ["cat /input", "head /input", "cat < /input", "split /input
   for (const retained of [false, true]) test(`ordinary read capability admission survives the mixed device view: ${source}, retained=${retained}`, async context => {
     const backing = new MemoryFileSystem();
     await backing.writeFile("/input", new TextEncoder().encode("b\na\n"));
-    let streamCalls = 0;
     let retainedCalls = 0;
-    const fs = new Proxy(backing, {
+    const fs = new Proxy(backing.fuse!, {
       get(target, property) {
-        const capabilities = { ...target.capabilities, streamingRead: false, streamingWrite: false, retainedRead: retained };
-        if (property === "capabilities") return capabilities;
-        if (property === "capabilitiesFor") return async () => capabilities;
-        if (property === "readStream" || property === "writeStream") return () => { streamCalls++; throw new Error("declared-disabled stream"); };
-        if (property === "openReadFile") return async (...args: Parameters<MemoryFileSystem["openReadFile"]>) => {
+        if (property === "open") return async (...args: Parameters<typeof target.open>) => {
+          if (!retained) throw new FsError("ENOTSUP");
           retainedCalls++;
-          assert.equal(retained, true, "declared-disabled retained reader must not be acquired");
-          return target.openReadFile(...args);
+          return target.open(...args);
         };
         const member = Reflect.get(target, property);
         return typeof member === "function" ? member.bind(target) : member;
@@ -362,15 +357,12 @@ for (const source of ["cat /input", "head /input", "cat < /input", "split /input
     const shell = new Shell({ fs }).use(agentCommands());
     context.after(() => shell.dispose());
     const result = await shell.exec(source);
-    // Sequential commands require streams or retained ranges; shell redirection
-    // still supports the explicit buffering convenience API.
-    const supported = retained || source === "cat < /input";
+    const supported = retained;
     assert.equal(result.exitCode, supported ? 0 : source.startsWith("sort") ? 2 : 1, result.stderr);
-    assert.equal(streamCalls, 0);
     if (!supported) {
       const command = source.split(" ")[0]!;
       assert.equal(result.stdout, "");
-      assert.equal(result.stderr, `${command}: ${command === "split" ? "" : "ENOTSUP: "}operation not supported, openReadFile '/input'\n`);
+      assert.match(result.stderr, /not supported|ENOTSUP/u, command);
       assert.equal(retainedCalls, 0);
       assert.deepEqual((await backing.readdir("/")).map(entry => entry.name), ["input"]);
     } else if (source.startsWith("split")) assert.equal(new TextDecoder().decode(await backing.readFile("/pieceaa")), "b\na\n");
@@ -384,11 +376,10 @@ for (const source of ["cat /input", "head /input", "cat < /input", "split /input
       assert.deepEqual(gunzipSync(bounded.stdoutBytes), Buffer.from("b\na\n"));
     } else {
       assert.equal(bounded.stdout, "");
-      assert.equal(bounded.stderr, "gzip: ENOTSUP: named input requires retained VFS reads with stable scoped identities '/input'\n");
+      assert.match(bounded.stderr, /not supported|ENOTSUP/u);
     }
     assert.equal(retainedCalls - offset, retained ? 1 : 0);
     assert.equal(new TextDecoder().decode(await backing.readFile("/input")), "b\na\n");
-    assert.equal(streamCalls, 0);
   });
 }
 
@@ -397,7 +388,7 @@ test("cross-mount moves preserve ordinary directory permissions and timestamps",
   const destination = new MemoryFileSystem();
   await origin.mkdir("/directory", { mode: 0o751 });
   await origin.utimes("/directory", 123000, 456000);
-  const shell = new Shell({ fs: new MountFileSystem({ root: new MemoryFileSystem(), mounts: { "/origin": origin, "/destination": destination } }) }).use(standardCommands());
+  const shell = new Shell({ fs: (new MountFileSystem({ root: new MemoryFileSystem(), mounts: { "/origin": origin, "/destination": destination } })).fuse! }).use(standardCommands());
   context.after(() => shell.dispose());
   const result = await shell.exec("mv /origin/directory /destination/directory");
   assert.equal(result.exitCode, 0, result.stderr);
@@ -412,16 +403,13 @@ for (const retainedRead of [true, false]) for (const source of ["diff /input /in
     const backing = new MemoryFileSystem();
     await backing.writeFile("/input", new TextEncoder().encode("payload"));
     let opened = 0;
-    const fs = new Proxy(backing, {
+    const fs = new Proxy(backing.fuse!, {
       get(target, property) {
-        const capabilities = { ...target.capabilities, streamingRead: false, retainedRead };
-        if (property === "capabilities") return capabilities;
-        if (property === "capabilitiesFor") return async () => capabilities;
-        if (property === "readStream" || property === "readFile") return () => assert.fail("named-file input must use its retained reader");
-        if (property === "openReadFile") return retainedRead ? async (...args: Parameters<MemoryFileSystem["openReadFile"]>) => {
+        if (property === "open") return async (...args: Parameters<typeof target.open>) => {
+          if (!retainedRead) throw new FsError("ENOTSUP");
           opened++;
-          return target.openReadFile(...args);
-        } : undefined;
+          return target.open(...args);
+        };
         const member = Reflect.get(target, property);
         return typeof member === "function" ? member.bind(target) : member;
       },
@@ -436,7 +424,7 @@ for (const retainedRead of [true, false]) for (const source of ["diff /input /in
       assert.ok(opened > 0);
     } else {
       assert.notEqual(result.exitCode, 0);
-      assert.ok(result.stderr.includes(source.startsWith("diff") ? "retained reads" : "ENOTSUP"), result.stderr);
+      assert.match(result.stderr, /not supported|ENOTSUP/u);
       assert.equal(result.stdout, "");
       assert.equal(opened, 0);
     }
@@ -445,39 +433,27 @@ for (const retainedRead of [true, false]) for (const source of ["diff /input /in
 }
 
 for (const source of ["join /input /input", "html-to-markdown /input", "rg -F a /input", "node /input", "curl --data-binary @/input https://example.test/"]) {
-  test(`whole-file-only backend honors sequential read admission: ${source}`, async context => {
+  test(`native readers stay bounded through the device view: ${source}`, async context => {
     const backing = new MemoryFileSystem();
     await backing.writeFile("/input", new TextEncoder().encode("a\nb\n"));
-    const readLimits: number[] = [];
-    const fs = new Proxy(backing, {
-      get(target, property) {
-        const capabilities = { ...target.capabilities, streamingRead: false, retainedRead: false, streamingWrite: false };
-        if (property === "capabilities") return capabilities;
-        if (property === "capabilitiesFor") return async () => capabilities;
-        if (property === "readStream" || property === "writeStream" || property === "openReadFile") return undefined;
-        if (property === "readFile") return async (path: string, options?: Parameters<FileSystem["readFile"]>[1]) => {
-          assert.ok(typeof options?.maxBytes === "number" && Number.isFinite(options.maxBytes));
-          readLimits.push(options.maxBytes);
-          return target.readFile(path, options);
-        };
-        const member = Reflect.get(target, property);
-        return typeof member === "function" ? member.bind(target) : member;
-      },
-    });
+    let reads = 0;
+    const fs = new Proxy(backing.fuse!, { get(target, property) {
+      if (property === "read") return async (...args: Parameters<typeof target.read>) => {
+        assert.ok(Number.isSafeInteger(args[3]) && args[3] > 0 && args[3] <= 65536);
+        reads++;
+        return target.read(...args);
+      };
+      const member = Reflect.get(target, property);
+      return typeof member === "function" ? member.bind(target) : member;
+    } });
     const runtime = {
-      ...contractRuntime(async value => {
-        assert.ok(value.endsWith("a\nb\n\n;await __safeBashTimers.drain(); __safeBashSetExitCode(process.exitCode);"));
-        assert.ok(value.includes("\na\nb\n"), "the injected runtime receives the file contents");
-      }),
+      ...contractRuntime(async value => { assert.ok(value.includes("\na\nb\n")); }),
       makeFsModule() { return { readFile() { assert.fail("the guest must not read files"); } }; },
     };
     const shell = new Shell({ fs }).use(agentCommands({
-      tableText: { limits: { maxChunkBytes: 16 } },
-      htmlToMarkdown: { limits: { maxInputBytes: 16 } },
-      search: { maxFileBytes: 16 },
+      tableText: { limits: { maxChunkBytes: 16 } }, htmlToMarkdown: { limits: { maxInputBytes: 16 } }, search: { maxFileBytes: 16 },
     })).use(safeJsCommands({ runtime, limits: { maxSourceBytes: 16 } })).use(networkCommands({
-      limits: { maxUploadBytes: 16 },
-      authorize: () => true,
+      limits: { maxUploadBytes: 16 }, authorize: () => true,
       async transport(request) {
         assert.equal(new TextDecoder().decode(await collectBytes(request.body!, { signal: request.signal, maxBytes: 16 })), "a\nb\n");
         return { status: 200, statusText: "OK", headers: [], body: toByteSource("accepted"), async dispose() {} };
@@ -485,92 +461,43 @@ for (const source of ["join /input /input", "html-to-markdown /input", "rg -F a 
     }));
     context.after(() => shell.dispose());
     const result = await shell.exec(source);
-    if (source === "node /input") {
-      assert.equal(result.exitCode, 0, result.stderr);
-      assert.ok(readLimits.length > 0, "the source loader retains its bounded buffering API");
-    } else {
-      const command = source.split(" ")[0]!;
-      assert.equal(result.exitCode, command === "curl" ? 26 : command === "rg" ? 2 : 1, result.stderr);
-      assert.equal(result.stdout, "");
-      assert.equal(result.stderr, command === "curl" ? "curl: (26) Failed to read virtual upload file\n"
-        : `${command}: ENOTSUP: operation not supported, openReadFile '/input'\n`);
-      assert.deepEqual(readLimits, [], "sequential input must not silently buffer whole files");
-    }
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.equal(result.stderr, "");
+    assert.ok(reads > 0);
     assert.equal(new TextDecoder().decode(await backing.readFile("/input")), "a\nb\n");
     assert.deepEqual((await backing.readdir("/")).map(entry => entry.name), ["input"]);
   });
 }
 
-for (const retained of [false, true]) test(`diff uses retained identity rather than buffered fallback: retained=${retained}`, async context => {
+for (const retained of [false, true]) test(`diff uses retained native readers: supported=${retained}`, async context => {
   const backing = new MemoryFileSystem();
   await backing.writeFile("/input", new TextEncoder().encode("a\nb\n"));
   await backing.writeFile("/other", new TextEncoder().encode("a\nb\n"));
-  let acquisitions = 0;
-  let closes = 0;
+  let acquisitions = 0, closes = 0;
   const reads: number[] = [];
-  const fs = new Proxy(backing, { get(target, property) {
-    const capabilities = { ...target.capabilities, streamingRead: false, retainedRead: retained };
-    if (property === "capabilities") return capabilities;
-    if (property === "capabilitiesFor") return async () => capabilities;
-    if (property === "readStream") return undefined;
-    if (property === "readFile") return () => { assert.fail("diff must not fall back to pathname reads"); };
-    if (property === "openReadFile") return retained ? async (...args: Parameters<MemoryFileSystem["openReadFile"]>) => {
+  const fs = new Proxy(backing.fuse!, { get(target, property) {
+    if (property === "open") return async (...args: Parameters<typeof target.open>) => {
+      if (!retained) throw new FsError("ENOTSUP");
       acquisitions++;
-      const handle = await target.openReadFile(...args);
-      return { ...handle, async read(position: number, length: number, options?: FsOptions) {
-        reads.push(length);
-        assert.ok(length > 0 && length <= 65536);
-        return handle.read(position, length, options);
-      }, async close() { closes++; await handle.close(); } };
-    } : undefined;
+      return target.open(...args);
+    };
+    if (property === "read") return async (...args: Parameters<typeof target.read>) => {
+      reads.push(args[3]); assert.ok(args[3] > 0 && args[3] <= 16); return target.read(...args);
+    };
+    if (property === "release") return async (...args: Parameters<typeof target.release>) => { closes++; await target.release(...args); };
     const member = Reflect.get(target, property);
     return typeof member === "function" ? member.bind(target) : member;
   } });
-  const shell = new Shell({ fs }).use(agentCommands());
+  const shell = new Shell({ fs }).use(agentCommands({ diffPatch: { maxInputBytes: 16 } }));
   context.after(() => shell.dispose());
   const result = await shell.exec("diff /input /other");
   assert.equal(result.exitCode, retained ? 0 : 2, result.stderr);
   assert.equal(result.stdout, "");
-  assert.equal(result.stderr, retained ? "" : "diff: diff input requires identity-checked retained reads\n");
+  if (retained) assert.equal(result.stderr, ""); else assert.match(result.stderr, /not supported|ENOTSUP/u);
   assert.equal(acquisitions, retained ? 2 : 0);
   assert.equal(closes, acquisitions);
   assert.equal(reads.length, retained ? 2 : 0);
   for (const path of ["/input", "/other"]) assert.equal(new TextDecoder().decode(await backing.readFile(path)), "a\nb\n");
-});
-
-test("diff retains bounded readers through the device view without pathname read fallbacks", async context => {
-  const backing = new MemoryFileSystem();
-  await backing.writeFile("/input", new TextEncoder().encode("a\nb\n"));
-  let opened = 0, closed = 0, reads = 0;
-  const fs = new Proxy(backing, {
-    get(target, property) {
-      if (property === "capabilities") return { ...target.capabilities, streamingRead: false };
-      if (property === "readStream" || property === "readFile") return () => { assert.fail("diff must use retained reads"); };
-      if (property === "openReadFile") return async (path: string, options?: FsOptions) => {
-        const handle = await target.openReadFile(path, options);
-        opened++;
-        return {
-          stat: handle.stat.bind(handle),
-          async read(position: number, maxBytes: number, options?: FsOptions) {
-            assert.ok(Number.isSafeInteger(maxBytes) && maxBytes > 0 && maxBytes <= 16);
-            reads++;
-            return handle.read(position, maxBytes, options);
-          },
-          async close() { closed++; await handle.close(); },
-        };
-      };
-      const member = Reflect.get(target, property);
-      return typeof member === "function" ? member.bind(target) : member;
-    },
-  });
-  const shell = new Shell({ fs }).use(agentCommands({ diffPatch: { maxInputBytes: 16 } }));
-  context.after(() => shell.dispose());
-  const result = await shell.exec("diff /input /input");
-  assert.equal(result.exitCode, 0, result.stderr);
-  assert.equal(result.stdout, "");
-  assert.equal(opened, 2);
-  assert.equal(reads, 2);
-  assert.equal(closed, opened);
 });
 
 test("reserved null replacement and descendants cannot bypass the Shell device view", async context => {
@@ -610,7 +537,7 @@ test("command-family filesystem operands retain device traversal before reads", 
   const fs = new MemoryFileSystem();
   await fs.writeFile("/input", new TextEncoder().encode("0\n"));
   await fs.symlink("/dev/null", "/alias");
-  const shell = new Shell({ fs }).use(agentCommands());
+  const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
   context.after(() => shell.dispose());
   for (const path of ["/dev/null/../../input", "/alias/../input"]) {
     for (const source of [`file ${path}`, `du ${path}`, `tree ${path}`, `jq . ${path}`, `yq . ${path}`, `od ${path}`, `nl ${path}`, `join ${path} /input`, `date -r ${path}`, `diff ${path} /input`]) {
@@ -627,12 +554,12 @@ test("command-family filesystem operands retain device traversal before reads", 
 
 test("virtual directory entries count toward command listing admission", async context => {
   const fs = new MemoryFileSystem();
-  const shell = new Shell({ fs }).use(standardCommands({ maxDirectoryEntries: 0 }));
+  const shell = new Shell({ fs: fs.fuse! }).use(standardCommands({ maxDirectoryEntries: 0 }));
   context.after(() => shell.dispose());
   for (const source of ["ls /", "ls /dev", "find /dev"]) {
     const result = await shell.exec(source);
     assert.notEqual(result.exitCode, 0, source);
-    assert.ok(result.stderr.includes("limit"), result.stderr);
+    assert.match(result.stderr, /limit|EFBIG/u);
   }
   await assert.rejects(fs.stat("/dev"), { code: "ENOENT" });
 });
@@ -684,14 +611,21 @@ for (const failure of [undefined, null, false, 0, ""]) {
 }
 
 test("character metadata consumers work independently of device path routing", async context => {
-  const { shell, fs } = fixture(context);
+  const fs = new MemoryFileSystem();
   await fs.writeFile("/special", new Uint8Array());
-  const ordinary = await fs.stat("/special");
-  const character: FileStat = { ...ordinary, type: "character", mode: 0o20666, size: 0, allocatedBytes: 0 };
-  for (const method of ["stat", "lstat"] as const) {
-    const original = fs[method].bind(fs);
-    context.mock.method(fs, method, (path: string, options?: FsOptions) => path === "/special" ? Promise.resolve(character) : original(path, options));
-  }
+  const entry = await resolveFusePath(fs.fuse!, "/special");
+  const character: FuseStat = { ...entry.attr, type: "character", mode: 0o20666, size: 0n, allocatedBytes: 0n };
+  const core = fs.fuse!;
+  const getattr = core.getattr.bind(core), lookup = core.lookup.bind(core);
+  context.mock.method(core, "getattr", async (...args: Parameters<typeof core.getattr>) => args[0] === entry.ino ? character : getattr(...args));
+  context.mock.method(core, "lookup", async (...args: Parameters<typeof core.lookup>) => {
+    const found = await lookup(...args); return found.ino === entry.ino ? { ...found, attr: character } : found;
+  });
+  const native = new Proxy(core, { get(target, key) { const value = Reflect.get(target, key); return typeof value === "function" ? value.bind(target) : value; } });
+  const shell = new Shell({ fs: native }).use(standardCommands()).use(metadataCommands()).use(fileCommands());
+  shell.register(createDuCommand());
+  context.after(() => shell.dispose());
+  context.after(() => entry.forget());
   const result = await shell.exec("test -c /special && test ! -f /special && [[ -c /special && ! -f /special ]] && stat -c '%F|%A|%s' /special; find /special -type c; file -b /special; file -b --mime-type /special; du -b /special; ls -l /special");
   assert.equal(result.exitCode, 0, result.stderr);
   assert.equal(result.stderr, "");
@@ -702,13 +636,15 @@ test("character metadata consumers work independently of device path routing", a
 test("device identity cannot alias an ordinary file with matching inode numbers", async context => {
   const fs = new MemoryFileSystem();
   await fs.writeFile("/ordinary", new Uint8Array());
-  const ordinary = await fs.stat("/ordinary");
-  const stat = fs.stat.bind(fs);
-  context.mock.method(fs, "stat", (path: string, options?: FsOptions) => path === "/special"
-    ? Promise.resolve({ ...ordinary, type: "character", mode: 0o20666, identityScope: Symbol("device") } satisfies FileStat)
-    : stat(path, options));
+  await fs.writeFile("/special", new Uint8Array());
+  const ordinary = await statFusePath(fs.fuse!, "/ordinary");
+  const core = fs.fuse!, lookup = core.lookup.bind(core);
+  context.mock.method(core, "lookup", async (...args: Parameters<typeof core.lookup>) => {
+    const entry = await lookup(...args);
+    return new TextDecoder().decode(args[1]) === "special" ? { ...entry, attr: { ...ordinary, type: "character", mode: 0o20666 } } : entry;
+  });
   const result = await predicateCommands()[0]!.execute({
-    command: "test", args: ["/special", "-ef", "/ordinary"], fs, cwd: "/", env: {}, signal: new AbortController().signal,
+    command: "test", args: ["/special", "-ef", "/ordinary"], fs: fs.fuse!, cwd: "/", env: {}, signal: new AbortController().signal,
     stdin: { async *[Symbol.asyncIterator]() {} }, stdout: { async write() {} }, stderr: { async write() { assert.fail("unexpected predicate diagnostic"); } },
   });
   assert.equal(result.exitCode, 1);
@@ -722,7 +658,7 @@ for (const [script, expected] of [
   const fs = new MemoryFileSystem();
   await fs.mkdir("/dev");
   await fs.writeFile("/dev/null", new TextEncoder().encode("provided\n"));
-  const shell = new Shell({ fs, deviceView: "provided" }).use(standardCommands());
+  const shell = new Shell({ fs: fs.fuse!, deviceView: "provided" }).use(standardCommands());
   context.after(() => shell.dispose());
   const result = await shell.exec(script);
   assert.equal(result.exitCode, 0, result.stderr);

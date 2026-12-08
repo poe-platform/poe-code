@@ -24,12 +24,12 @@ for (const mode of ["magick", "montage", "retained", "buffered", "sync"] as cons
     const command = mode === "magick" ? createMagickCommand() : createMontageCommand();
     const argumentValues = createCommandArguments(mode === "magick" ? ["montage", ...args] : args);
     const result = mode === "magick" || mode === "montage" ? await command.execute({
-      command: command.name, args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs,
+      command: command.name, args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
       signal: new AbortController().signal, stdin: (async function* () {})(),
       stdout: { async write(bytes) { chunks.push(bytes.slice()); } },
       stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
     }) : mode === "sync" ? runMontageCliSync(args, files)
-      : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+      : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
     expect("stderr" in result ? result.stderr : stderr).toBe("");
     expect(result.exitCode).toBe(0);
     const output = target !== "gif:-"
@@ -52,7 +52,7 @@ for (const mode of ["retained", "buffered", "sync"] as const) {
     await fs.writeFile("/sheet.gif", original);
     const args = ["xc:red", ...options];
     const result = mode === "sync" ? runMontageCliSync(args, files)
-      : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+      : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
     expect(result).toEqual({ exitCode: 1, stdout: "", stderr: `montage: ${error}\n` });
     expect(mode === "retained" ? await fs.readFile("/sheet.gif") : files.get("/sheet.gif")).toEqual(original);
   });

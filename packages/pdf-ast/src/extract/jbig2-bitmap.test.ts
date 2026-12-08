@@ -11,7 +11,7 @@ it.each([8193,32769].flatMap(height=>[false,true].map(fill=>({height,fill}))))("
  expect(bytes[4]!&63).toBe(48);new DataView(bytes.buffer).setUint32(15,height);if(fill)bytes[27]=bytes[27]!|4;
  const expected=new Jbig2Image().parseChunks([{data:bytes,start:0,end:bytes.length}])!;
  const fs=createMemoryFileSystem();await fs.mkdir("/scratch");await fs.writeFile("/input",bytes);
- const source=await PdfFileSource.open(fs,"/input"),storage=new PagedStorage({fs,cwd:"/scratch",env:{},signal:new AbortController().signal},2);
+ const source=await PdfFileSource.open(fs.fuse!,"/input"),storage=new PagedStorage({fs:fs.fuse!,cwd:"/scratch",env:{},signal:new AbortController().signal},2);
  const allocations:number[]=[];const Native=Uint8ClampedArray;
  vi.stubGlobal("Uint8ClampedArray",new Proxy(Native,{construct(target,args){if(typeof args[0]==="number"&&args[0]>65536)throw Error("resident JBIG2 bitmap");return Reflect.construct(target,args);}}));
  try{
@@ -29,7 +29,7 @@ it.each([8193,32769].flatMap(height=>[false,true].map(fill=>({height,fill}))))("
 it("cancels a suspended backed bitmap read on close and keeps backing caller-owned",async()=>{
  const bytes=new Uint8Array(readFileSync(new URL("../fixtures/jbig2-generic-stream.bin",import.meta.url))),fs=createMemoryFileSystem();
  await fs.mkdir("/scratch");await fs.writeFile("/input",bytes);
- const source=await PdfFileSource.open(fs,"/input"),storage=new PagedStorage({fs,cwd:"/scratch",env:{},signal:new AbortController().signal},2);
+ const source=await PdfFileSource.open(fs.fuse!,"/input"),storage=new PagedStorage({fs:fs.fuse!,cwd:"/scratch",env:{},signal:new AbortController().signal},2);
  let pause=false,entered!:()=>void,release!:()=>void;
  const waiting=new Promise<void>(resolve=>{entered=resolve;});
  try{
@@ -55,7 +55,7 @@ it.each([0,2])("streams MMR regions with destination offset and operator %s",asy
  const expected=new Jbig2Image().parseChunks([{data:bytes,start:0,end:bytes.length}])!;
  expect(expected.some(value=>value!==255)).toBe(true);
  const fs=createMemoryFileSystem();await fs.mkdir("/scratch");await fs.writeFile("/input",bytes);
- const source=await PdfFileSource.open(fs,"/input"),storage=new PagedStorage({fs,cwd:"/scratch",env:{},signal:new AbortController().signal},2);
+ const source=await PdfFileSource.open(fs.fuse!,"/input"),storage=new PagedStorage({fs:fs.fuse!,cwd:"/scratch",env:{},signal:new AbortController().signal},2);
  try{
   const image=await PdfRetainedJbig2.open(source,80,40,{bitmapStorage:storage});
   try{let y=0;for await(const row of image.rows()){
@@ -78,7 +78,7 @@ it.each([0,1,2,3].flatMap(template=>[false,true].map(prediction=>({template,pred
  for(let i=59+adaptive.length;i<bytes.length;i++)bytes[i]=(i*37+81)%255;
  const expected=new Jbig2Image().parseChunks([{data:bytes,start:0,end:bytes.length}])!;
  const fs=createMemoryFileSystem();await fs.mkdir("/scratch");await fs.writeFile("/input",bytes);
- const source=await PdfFileSource.open(fs,"/input"),storage=new PagedStorage({fs,cwd:"/scratch",env:{},signal:new AbortController().signal},2);
+ const source=await PdfFileSource.open(fs.fuse!,"/input"),storage=new PagedStorage({fs:fs.fuse!,cwd:"/scratch",env:{},signal:new AbortController().signal},2);
  try{
   const image=await PdfRetainedJbig2.open(source,80,520,{bitmapStorage:storage,maxWorkingBytes:262144});
   try{let y=0;for await(const row of image.rows()){
@@ -98,7 +98,7 @@ it.each([false,true].flatMap(transposed=>[0,2].flatMap(operator=>[0,1].map(fill=
  view.setUint16(59,(transposed?64:0)|(operator<<7)|(fill<<9));
  const expected=new Jbig2Image().parseChunks([{data:globals,start:0,end:globals.length},{data:bytes,start:0,end:bytes.length}])!;
  const fs=createMemoryFileSystem();await fs.mkdir("/scratch");await fs.writeFile("/input",bytes);await fs.writeFile("/globals",globals);
- const source=await PdfFileSource.open(fs,"/input"),globalSource=await PdfFileSource.open(fs,"/globals"),storage=new PagedStorage({fs,cwd:"/scratch",env:{},signal:new AbortController().signal},2);
+ const source=await PdfFileSource.open(fs.fuse!,"/input"),globalSource=await PdfFileSource.open(fs.fuse!,"/globals"),storage=new PagedStorage({fs:fs.fuse!,cwd:"/scratch",env:{},signal:new AbortController().signal},2);
  const borrowed=new Uint8Array(4096);
  try{
   const image=await PdfRetainedJbig2.open(source,80,520,{globals:globalSource,bitmapStorage:{
@@ -121,7 +121,7 @@ it("rejects a forward adaptive coding row after switching to a retained row wind
  bytes[60]=3;
  expect(()=>new Jbig2Image().parseChunks([{data:bytes,start:0,end:bytes.length}])).toThrow();
  const fs=createMemoryFileSystem();await fs.mkdir("/scratch");await fs.writeFile("/input",bytes);
- const source=await PdfFileSource.open(fs,"/input"),storage=new PagedStorage({fs,cwd:"/scratch",env:{},signal:new AbortController().signal},2);
+ const source=await PdfFileSource.open(fs.fuse!,"/input"),storage=new PagedStorage({fs:fs.fuse!,cwd:"/scratch",env:{},signal:new AbortController().signal},2);
  try{await expect(PdfRetainedJbig2.open(source,64,32,{bitmapStorage:storage})).rejects.toThrow();}
  finally{await storage.close();await source.close();expect(await fs.readdir("/scratch")).toEqual([]);}
 });
@@ -131,7 +131,7 @@ it("renders retained arithmetic symbols within a 576 KiB working allowance",asyn
   globals=new Uint8Array(readFileSync(new URL("../fixtures/jbig2-symbols.sym",import.meta.url)));
  const expected=new Jbig2Image().parseChunks([{data:globals,start:0,end:globals.length},{data:bytes,start:0,end:bytes.length}])!;
  const fs=createMemoryFileSystem();await fs.mkdir("/scratch");await fs.writeFile("/input",bytes);await fs.writeFile("/globals",globals);
- const source=await PdfFileSource.open(fs,"/input"),globalSource=await PdfFileSource.open(fs,"/globals"),storage=new PagedStorage({fs,cwd:"/scratch",env:{},signal:new AbortController().signal},2);
+ const source=await PdfFileSource.open(fs.fuse!,"/input"),globalSource=await PdfFileSource.open(fs.fuse!,"/globals"),storage=new PagedStorage({fs:fs.fuse!,cwd:"/scratch",env:{},signal:new AbortController().signal},2);
  try{const image=await PdfRetainedJbig2.open(source,64,32,{globals:globalSource,bitmapStorage:storage,maxWorkingBytes:576*1024});
   try{let y=0;for await(const row of image.rows()){
    for(let x=0;x<64;x++)expect(row[x*4]).toBe(expected[y*8+(x>>3)]!>>(7-(x&7))&1?0:255);

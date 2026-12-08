@@ -13,7 +13,7 @@ for (const retained of [false, true]) {
     }
     let output = "";
     await convertToOutput([input], {from, to: "json"}, {
-      workingFiles: {fs: new MemoryFileSystem(), directory: "/", cacheBytes: 16384},
+      workingFiles: {fs: new MemoryFileSystem().fuse!, directory: "/", cacheBytes: 16384},
       output: {async write(bytes) {output += new TextDecoder().decode(bytes);}, async close() {}, async abort() {}}
     });
     return JSON.parse(output).blocks[0].c;
@@ -90,7 +90,7 @@ it("preserves citations through retained Markdown output", async () => {
     if (json.kind !== "text") throw new Error("Expected text");
     let output = "";
     const result = await convertToOutput([{bytes: new TextEncoder().encode(json.text)}], {from: "json", to: "markdown"}, {
-      workingFiles: {fs: new MemoryFileSystem(), directory: "/", cacheBytes: 16384},
+      workingFiles: {fs: new MemoryFileSystem().fuse!, directory: "/", cacheBytes: 16384},
       output: {async write(bytes) {output += new TextDecoder().decode(bytes);}, async close() {}, async abort() {}}
     });
     const expected = await convert([{bytes: new TextEncoder().encode(json.text)}], {from: "json", to: "markdown"}, {});

@@ -61,7 +61,7 @@ for (const name of ["Title", "Author", "Producer"]) {
           } else {
             let stderr = "";
             const result = await createExiftoolCommand().execute({ command: "exiftool", args: route === "typed" ? typed.args : args,
-              ...(route === "typed" ? { argumentValues: typed } : {}), fs, cwd: "/", env: {}, signal: new AbortController().signal,
+              ...(route === "typed" ? { argumentValues: typed } : {}), fs: fs.fuse!, cwd: "/", env: {}, signal: new AbortController().signal,
               stdin: (async function* () {})(), stdout: { async write() {} },
               stderr: { async write(bytes) { stderr += decoder.decode(bytes); } } });
             assert.equal(result.exitCode, 1, stderr);
@@ -92,7 +92,7 @@ test("PDF Title/Author/Producer writes without XMP still roundtrip through every
         await fs.writeFile("/input.pdf", edited);
       } else {
         const result = await createExiftoolCommand().execute({ command: "exiftool", args: route === "typed" ? typed.args : args,
-          ...(route === "typed" ? { argumentValues: typed } : {}), fs, cwd: "/", env: {}, signal: new AbortController().signal,
+          ...(route === "typed" ? { argumentValues: typed } : {}), fs: fs.fuse!, cwd: "/", env: {}, signal: new AbortController().signal,
           stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write() {} } });
         assert.equal(result.exitCode, 0);
       }

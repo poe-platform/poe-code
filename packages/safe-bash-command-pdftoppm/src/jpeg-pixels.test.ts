@@ -29,7 +29,7 @@ for (const retained of [false, true]) it.each([
     const fs = createMemoryFileSystem();
     await fs.writeFile("/in.pdf", input);
     const args = createCommandArguments(argv);
-    const result = await createPdftoppmCommand().execute({ command: "pdftoppm", args: args.args, argumentValues: args, cwd: "/", env: { TMPDIR: "/scratch" }, fs, stdin: (async function* () {})(), signal: new AbortController().signal, stdout: { write: async () => {} }, stderr: { write: async () => {} } });
+    const result = await createPdftoppmCommand().execute({ command: "pdftoppm", args: args.args, argumentValues: args, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs.fuse!, stdin: (async function* () {})(), signal: new AbortController().signal, stdout: { write: async () => {} }, stderr: { write: async () => {} } });
     expect(result.exitCode).toBe(0);
     return fs.readFile(`/out.${extension}`);
   }

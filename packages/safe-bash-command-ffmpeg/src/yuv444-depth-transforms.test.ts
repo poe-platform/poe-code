@@ -1,3 +1,4 @@
+import { executeWithVolume, observeFiles } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -34,24 +35,20 @@ for (const depth of [10, 16]) {
           const volume = Volume.fromJSON({ "/in.y4m": input, [`/out.${container}`]: "KEEP" });
           const reads: Uint8Array[] = [];
           let stderr = "";
-          const result = await createFfmpegCommand().execute({
+          const result = await executeWithVolume(createFfmpegCommand(), {
             args: ["-v", "error", "-y", "-i", "/in.y4m", "-vf", filter,
               "-fps_mode", "passthrough", "-pix_fmt", `yuv444p${depth}le`,
               ...(container === "raw" ? ["-f", "rawvideo"] : []), `/out.${container}`],
             cwd: "/", env: {}, signal: new AbortController().signal,
-            fs: {
-              async readFile(path: string) {
-                const bytes = volume.readFileSync(path) as Buffer;
+
+            stdin: (async function* () {})(), stdout: { async write() {} },
+            stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
+          } as never, volume, memory => observeFiles(memory, { read(_path, input) {
+                const bytes = Buffer.from(input);
                 const data = type === "Buffer" ? bytes : Uint8Array.from(bytes);
                 reads.push(data);
                 return data;
-              },
-              async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-              async stat(path: string) { return volume.statSync(path); }
-            },
-            stdin: (async function* () {})(), stdout: { async write() {} },
-            stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-          } as never);
+              } }));
           assert.equal(result.exitCode, 0, stderr);
           const output = volume.readFileSync(`/out.${container}`) as Buffer;
           let actual = output;

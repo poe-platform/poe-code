@@ -22,7 +22,7 @@ for (const [index, item] of reference.cases.entries()) test(`in2csv fixed user r
   for (const [path, contents] of Object.entries(item.files)) files.set("/" + path, new TextEncoder().encode(contents));
   if ("binaries" in item) for (const [path, contents] of Object.entries(item.binaries!)) files.set("/" + path, Uint8Array.from(Buffer.from(contents, "base64")));
   for (const [path, contents] of files) await fs.writeFile(path, contents);
-  const shell = new Shell({ fs, env: { PYTHONIOENCODING: "utf-8" } }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: fs.fuse!, env: { PYTHONIOENCODING: "utf-8" } }).use(csvkitCommands(options));
   try {
     const command = "in2csv " + item.argv.map(arg => "'" + arg.replaceAll("'", "'\\''") + "'").join(" ");
     const result = await shell.exec(command, { stdin: "stdinBase64" in item ? Buffer.from(item.stdinBase64!, "base64") : item.stdin });

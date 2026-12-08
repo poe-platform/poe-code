@@ -17,7 +17,7 @@ async function run(filter: string, level = "error", count = 8, channels = 1, gra
   const chunks: Uint8Array[] = [];
   let stderr = "";
   const result = await createFfmpegCommand().execute({
-    command: "ffmpeg", cwd: "/", env: {}, fs, signal: new AbortController().signal,
+    command: "ffmpeg", cwd: "/", env: {}, fs: fs.fuse!, signal: new AbortController().signal,
     args: ["-hide_banner", "-nostats", "-loglevel", level, "-i", "/in.wav",
       ...(graph ? ["-filter_complex", `[0:a]${filter}[out]`, "-map", "[out]"] : ["-af", filter]),
       "-c:a", "pcm_s16le", "-f", "s16le", "pipe:1"],

@@ -34,13 +34,13 @@ for (const mode of ["buffered", "retained", "sync", "identify", "magick"]) {
         for (const [path, bytes] of files) await fs.writeFile(`/${path}`, bytes);
         let result;
         if (mode === "sync") result = runIdentifyCliSync(args, files);
-        else if (mode === "buffered" || mode === "retained") result = await runIdentifyCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+        else if (mode === "buffered" || mode === "retained") result = await runIdentifyCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
         else {
             const command = mode === "magick" ? createMagickCommand() : createIdentifyCommand();
             const argumentValues = createCommandArguments([...(mode === "magick" ? ["identify"] : []), ...args]);
             let output = "", errors = "";
             const status = await command.execute({
-                command: command.name, args: argumentValues.args, argumentValues, fs, cwd: "/", env: {},
+                command: command.name, args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write(bytes) { output += new TextDecoder().decode(bytes); } },
                 stderr: { async write(bytes) { errors += new TextDecoder().decode(bytes); } }

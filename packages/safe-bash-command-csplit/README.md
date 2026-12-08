@@ -8,7 +8,7 @@ import { Shell, createMemoryFileSystem } from "@poe-platform/safe-bash";
 import { csplitCommands } from "@poe-platform/safe-bash/commands/csplit";
 
 const fs = createMemoryFileSystem();
-const shell = new Shell({ fs }).use(csplitCommands({ limits: { maxFiles: 16 } }));
+const shell = new Shell({ fs: fs.fuse }).use(csplitCommands({ limits: { maxFiles: 16 } }));
 try {
   await shell.exec("csplit -f part - 2", { stdin: "first\nsecond\nthird\n" });
   // /part00 contains first\n; /part01 contains second\nthird\n.
@@ -23,7 +23,8 @@ boundary lines; `-z` elides empty outputs; `-s` suppresses byte counts.
 `-f`, `-n` and `-b` control prefixes, digits and suffix formats. `-k` keeps
 created outputs when splitting fails; otherwise the command cleans them up.
 
-The supplied filesystem must support atomic file mutation. Node and portable
+The supplied FUSE filesystem must support guarded creation with owned cleanup,
+so failed runs remove only their own outputs. Node and portable
 browser/workerd exports use the same virtual filesystem contract; commands do
 not access host files. Regex execution uses the bounded engine or an explicitly
 injected `regexExecutor` provider.

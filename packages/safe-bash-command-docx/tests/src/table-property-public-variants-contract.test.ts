@@ -85,7 +85,7 @@ it(`${route} independently executes ${boundary.label}; ${kind}; strict=${strict}
     const fs = new MemoryFileSystem(), destination = new TextEncoder().encode("Original destination");
     await fs.writeFile("/input", bytes); await fs.writeFile("/out", destination);
     await fs.writeFile("/ops", new TextEncoder().encode(JSON.stringify({ version: 1, operations })));
-    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     try {
       const result = await shell.exec(`docx batch /input --ops-file /ops --json${write ? " --output /out --force" : ""}`);
       if (write && invalidOriginal) {

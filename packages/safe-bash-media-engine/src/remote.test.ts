@@ -24,7 +24,7 @@ it('allows the host to answer a canonical file request through invocation-scoped
     await expect(binding.respond({ ...result, callbackId: control.callbackId })).rejects.toThrow('another operation');
     await binding.respond(result);
   });
-  const shell = new Shell({ fs: new MemoryFileSystem(), env: {} }).use(createRemoteMediaCommands({
+  const shell = new Shell({ fs: new MemoryFileSystem().fuse!, env: {} }).use(createRemoteMediaCommands({
     service: 'https://media.test', authToken: 'fixture', buildDigest: fixtureDigest,
     resource: { namespaceId: 'work', logicalRoot: '/', rights: ['read', 'metadata'], grantId: 'g', profile: 'live' },
     grants: [grant], onControl,
@@ -51,7 +51,7 @@ it.each([false, true])('owns provider cleanup before command settlement (shell r
       return { exitCode: 17 };
     },
   });
-  const shell = new PublicShell({ fs: new PublicMemoryFileSystem(), env: {} }).use(createRemoteMediaCommands({
+  const shell = new PublicShell({ fs: new PublicMemoryFileSystem().fuse!, env: {} }).use(createRemoteMediaCommands({
     service: 'https://media.test', authToken: 'fixture', buildDigest: fixtureDigest,
     resource: { namespaceId: 'work', logicalRoot: '/', rights: ['read'], grantId: 'g', profile: 'live' },
     provider: { module: new URL('../fixtures/native-provider.ts', import.meta.url).href },
@@ -87,7 +87,7 @@ it('registered retirement releases a blocked provider dependency before waiting 
       return { exitCode: 42 };
     },
   });
-  const shell = new PublicShell({ fs: new PublicMemoryFileSystem(), env: {} }).use(createRemoteMediaCommands({
+  const shell = new PublicShell({ fs: new PublicMemoryFileSystem().fuse!, env: {} }).use(createRemoteMediaCommands({
     service: 'https://media.test', authToken: 'fixture', buildDigest: fixtureDigest,
     resource: { namespaceId: 'work', logicalRoot: '/', rights: ['read'], grantId: 'g', profile: 'live' },
     provider: { module: new URL('../fixtures/native-provider.ts', import.meta.url).href },
@@ -121,7 +121,7 @@ it('attempts every provider cleanup and rejects incomplete retirement before all
       return { exitCode: 42 };
     },
   });
-  const shell = new PublicShell({ fs: new PublicMemoryFileSystem(), env: {}, onInternalError(error) { errors.push(error); } }).use(createRemoteMediaCommands({
+  const shell = new PublicShell({ fs: new PublicMemoryFileSystem().fuse!, env: {}, onInternalError(error) { errors.push(error); } }).use(createRemoteMediaCommands({
     service: 'https://media.test', authToken: 'fixture', buildDigest: fixtureDigest,
     resource: { namespaceId: 'work', logicalRoot: '/', rights: ['read'], grantId: 'g', profile: 'live' },
     provider: { module: new URL('../fixtures/native-provider.ts', import.meta.url).href },
@@ -144,7 +144,7 @@ it.each((['stdin', 'descriptor'] as const).flatMap(route => ['EOF', 'span'].map(
     : { done: false, value: fragment }).mockResolvedValue({ done: true, value: undefined });
   const close = vi.fn(async () => {});
   const received = vi.fn();
-  const shell = new Shell({ fs: new MemoryFileSystem(), env: {}, onInternalError(cause) { errors.push(cause); } }).use(createRemoteMediaCommands({
+  const shell = new Shell({ fs: new MemoryFileSystem().fuse!, env: {}, onInternalError(cause) { errors.push(cause); } }).use(createRemoteMediaCommands({
     service: 'https://media.test', authToken: 'fixture', buildDigest: fixtureDigest,
     resource: { namespaceId: 'work', logicalRoot: '/', rights: ['read'], grantId: 'g', profile: 'live' },
     ...(route === 'descriptor' ? {
@@ -169,7 +169,7 @@ it.each((['stdin', 'descriptor'] as const).flatMap(route => ['EOF', 'span'].map(
 
 it('keeps concurrent job input, output and control admission independent', async () => {
   const errors: unknown[] = [];
-  const shell = new Shell({ fs: new MemoryFileSystem(), env: {}, onInternalError(error) { errors.push(error); } }).use(createRemoteMediaCommands({
+  const shell = new Shell({ fs: new MemoryFileSystem().fuse!, env: {}, onInternalError(error) { errors.push(error); } }).use(createRemoteMediaCommands({
     service: 'https://media.test', authToken: 'fixture', buildDigest: fixtureDigest,
     resource: { namespaceId: 'work', logicalRoot: '/', rights: ['read'], grantId: 'g', profile: 'live' },
     fetch: createTransport({ output: Uint8Array.of(0, 255) }),
@@ -201,7 +201,7 @@ it('preserves a lost native stdin END receipt after an explicit successful exit'
     }
     return response;
   };
-  const shell = new Shell({ fs: new MemoryFileSystem(), env: {}, onInternalError(error) { errors.push(error); } }).use(createRemoteMediaCommands({
+  const shell = new Shell({ fs: new MemoryFileSystem().fuse!, env: {}, onInternalError(error) { errors.push(error); } }).use(createRemoteMediaCommands({
     service: 'https://media.test', authToken: 'fixture', buildDigest: fixtureDigest,
     resource: { namespaceId: 'work', logicalRoot: '/', rights: ['read'], grantId: 'g', profile: 'live' }, fetch,
   }));
@@ -221,7 +221,7 @@ it('retains an accepted descriptor prefix without admitting another partial writ
   const accepted: number[] = [];
   const write = vi.fn(async (bytes: Uint8Array) => { entered(); await pending; accepted.push(bytes[0]); return 1; });
   const close = vi.fn(async () => {});
-  const shell = new Shell({ fs: new MemoryFileSystem(), env: {} }).use(createRemoteMediaCommands({
+  const shell = new Shell({ fs: new MemoryFileSystem().fuse!, env: {} }).use(createRemoteMediaCommands({
     service: 'https://media.test', authToken: 'fixture', buildDigest: fixtureDigest,
     resource: { namespaceId: 'work', logicalRoot: '/', rights: ['read'], grantId: 'g', profile: 'live' },
     grants: [{ grantId: 'extra-output', namespaceId: 'work', handleId: 'extra-output', operations: ['write'], maxBytes: '8192', maxOperations: 8, expiresAt: new Date(Date.now() + 60000).toISOString() }],
@@ -244,7 +244,7 @@ it.each(['ffmpeg', 'ffprobe'] as const)('retains %s advisory discovery in the au
   const fixture = await import('../fixtures/native-provider.js');
   const execute = vi.fn(async (_request: MediaEngineRequest) => ({ exitCode: 17 }));
   const factory = vi.spyOn(fixture, 'createMediaProvider').mockReturnValue({ fetch: createTransport(), execute });
-  const shell = new PublicShell({ fs: new PublicMemoryFileSystem(), env: {} }).use(createRemoteMediaCommands({
+  const shell = new PublicShell({ fs: new PublicMemoryFileSystem().fuse!, env: {} }).use(createRemoteMediaCommands({
     service: 'https://media.test', authToken: 'fixture', buildDigest: fixtureDigest,
     resource: { namespaceId: 'work', logicalRoot: '/', rights: ['read'], grantId: 'g', profile: 'live' },
     provider: { module: new URL('../fixtures/native-provider.ts', import.meta.url).href },
@@ -265,7 +265,7 @@ it.each(['ffmpeg', 'ffprobe'] as const)('retains %s advisory discovery in the au
 
 it('delivers remote bytes through the shell owned-output capability',async()=>{
   const write=vi.fn(async()=>{});const borrowed=vi.fn(async()=>{throw new Error('Borrowed write is unavailable');});
-  const shell=new Shell({fs:new MemoryFileSystem(),env:{}}).use(createRemoteMediaCommands({
+  const shell=new Shell({fs:new MemoryFileSystem().fuse!,env:{}}).use(createRemoteMediaCommands({
     service:'https://media.test',authToken:'fixture',buildDigest:fixtureDigest,
     resource:{namespaceId:'work',logicalRoot:'/',rights:['read'],grantId:'g',profile:'live'},
     fetch:createTransport({output:Uint8Array.of(0,255)}),
@@ -292,7 +292,7 @@ it('drains owned delivery and its credit before registered cleanup cancels the j
   let cleanup!:()=>void|Promise<void>;const borrowed=vi.fn(async()=>{throw new Error('Unowned output path');});
   const write=vi.fn(async()=>{entered();await pending;events.push('accepted');});
   const errors:unknown[]=[];
-  const shell=new Shell({fs:new MemoryFileSystem(),env:{},onInternalError(cause){errors.push(cause);}}).use(createRemoteMediaCommands({
+  const shell=new Shell({fs:new MemoryFileSystem().fuse!,env:{},onInternalError(cause){errors.push(cause);}}).use(createRemoteMediaCommands({
     service:'https://media.test',authToken:'fixture',buildDigest:fixtureDigest,
     resource:{namespaceId:'work',logicalRoot:'/',rights:['read'],grantId:'g',profile:'live'},fetch,
   }));
@@ -323,7 +323,7 @@ it.each([
   { outcome: { kind: 'exited', exitCode: 42 }, expected: 42, calls: 0 },
 ] as const)('uses the supplied shell signal convention only for signal-only termination ($outcome.kind)', async ({ outcome, expected, calls }) => {
   const fetch=createTransport({outcome});const signalStatus=vi.fn(()=>130);
-  const shell=new Shell({fs:new MemoryFileSystem(),env:{}}).use(createRemoteMediaCommands({
+  const shell=new Shell({fs:new MemoryFileSystem().fuse!,env:{}}).use(createRemoteMediaCommands({
     service:'https://media.test',authToken:'fixture',buildDigest:fixtureDigest,
     resource:{namespaceId:'work',logicalRoot:'/',rights:['read'],grantId:'g',profile:'live'},fetch,signalStatus,
   }));
@@ -338,7 +338,7 @@ it('keeps output available when signal termination has no qualified shell projec
   const { Shell, MemoryFileSystem } = await import('@poe-platform/safe-bash');
   const output=Uint8Array.of(0,255);const errors:unknown[]=[];
   const fetch=createTransport({output,outcome:{kind:'signaled',signal:'SIGTERM',signalNumber:15}});
-  const shell=new Shell({fs:new MemoryFileSystem(),env:{},onInternalError(cause){errors.push(cause);}}).use(createRemoteMediaCommands({
+  const shell=new Shell({fs:new MemoryFileSystem().fuse!,env:{},onInternalError(cause){errors.push(cause);}}).use(createRemoteMediaCommands({
     service:'https://media.test',authToken:'fixture',buildDigest:fixtureDigest,
     resource:{namespaceId:'work',logicalRoot:'/',rights:['read'],grantId:'g',profile:'live'},fetch,
   }));
@@ -352,7 +352,7 @@ it('refuses an explicit pipe binding for seekable redirected stdin before sessio
   const { Shell, MemoryFileSystem } = await import('@poe-platform/safe-bash');
   const fs=new MemoryFileSystem();await fs.writeFile('/input',Uint8Array.of(0,255));
   const fetch=vi.fn(createTransport());const errors: unknown[]=[];
-  const shell=new Shell({fs,env:{},onInternalError(cause){errors.push(cause);}}).use(createRemoteMediaCommands({
+  const shell=new Shell({fs:fs.fuse!,env:{},onInternalError(cause){errors.push(cause);}}).use(createRemoteMediaCommands({
     service:'https://media.test',authToken:'fixture',buildDigest:fixtureDigest,
     resource:{namespaceId:'work',logicalRoot:'/',rights:['read'],grantId:'g',profile:'live'},
     stdin:{kind:'stream',seekable:false},fetch,
@@ -372,7 +372,7 @@ it('uploads the borrowed stdinInput cursor, including no-data fragments, without
     .mockResolvedValueOnce({ done: false, value: Uint8Array.of(0, 255, 113, 10) })
     .mockResolvedValue({ done: true, value: undefined });
   const onProgress = vi.fn();const errors: unknown[] = [];
-  const shell = new Shell({ fs: new MemoryFileSystem(), env: {}, onInternalError(cause) { errors.push(cause); } }).use(createRemoteMediaCommands({
+  const shell = new Shell({ fs: new MemoryFileSystem().fuse!, env: {}, onInternalError(cause) { errors.push(cause); } }).use(createRemoteMediaCommands({
     service: 'https://media.test', authToken: 'fixture', buildDigest: fixtureDigest,
     resource: { namespaceId: 'work', logicalRoot: '/', rights: ['read'], grantId: 'g', profile: 'live' },
     fetch: createTransport(), onProgress,
@@ -396,7 +396,7 @@ it('supplies the provider the same owned resource binding as remote admission', 
     return { fetch: createTransport(), async execute() { return { exitCode: 0 }; } };
   });
   const resource = { namespaceId: 'work', logicalRoot: '/', rights: ['read'] as ('read' | 'write')[], grantId: 'g', profile: 'live' as const };
-  const shell = new Shell({ fs: new MemoryFileSystem(), env: {} }).use(createRemoteMediaCommands({
+  const shell = new Shell({ fs: new MemoryFileSystem().fuse!, env: {} }).use(createRemoteMediaCommands({
     service: 'https://media.test', authToken: 'fixture', buildDigest: fixtureDigest, resource,
     provider: { module: new URL('../fixtures/native-provider.ts', import.meta.url).href },
   }));
@@ -417,7 +417,7 @@ it('preserves a failed output sink cause when remote cleanup also fails', async 
     if (init?.method === 'DELETE') throw new Error('remote cleanup unreachable');
     return transport(input, init);
   };
-  const shell = new Shell({ fs: new MemoryFileSystem(), env: {}, onInternalError(error) { errors.push(error); } })
+  const shell = new Shell({ fs: new MemoryFileSystem().fuse!, env: {}, onInternalError(error) { errors.push(error); } })
     .use(createRemoteMediaCommands({ service: 'https://media.test', authToken: 'fixture', buildDigest: fixtureDigest,
       resource: { namespaceId: 'work', logicalRoot: '/', rights: ['read'], grantId: 'g', profile: 'live' }, fetch,
       grants: [{ grantId: 'extra-output', namespaceId: 'work', handleId: 'extra-output', operations: ['write'], maxBytes: '8192', maxOperations: 8, expiresAt: new Date(Date.now() + 60000).toISOString() }],
@@ -450,7 +450,7 @@ it('awaits host transfer events before settling native output', async () => {
   let entered!: () => void;
   const ready = new Promise<void>(resolve => { entered = resolve; });
   let settled = false;
-  const shell = new PublicShell({ fs: new PublicMemoryFileSystem(), env: {} }).use(createRemoteMediaCommands({
+  const shell = new PublicShell({ fs: new PublicMemoryFileSystem().fuse!, env: {} }).use(createRemoteMediaCommands({
     service: 'https://media.test', authToken: 'fixture', buildDigest: fixtureDigest,
     resource: { namespaceId: 'work', logicalRoot: '/', rights: ['read'], grantId: 'g', profile: 'live' },
     fetch: createTransport(), async onProgress(event) { if (event.direction === 'download') { entered(); await pending; } },
@@ -468,7 +468,7 @@ it('rejects duplicate native fd mappings before acquiring leases or opening sess
   const acquire = vi.fn(async () => ({ async write(bytes: Uint8Array) { return bytes.length; }, async close() {} }));
   const fetch = vi.fn(createTransport());
   const descriptor = { fd: 3, handleId: 'output', openDescriptionId: 'output', grantId: 'output', rights: ['write' as const], seekable: false };
-  const shell = new Shell({ fs: new MemoryFileSystem(), env: {} }).use(createRemoteMediaCommands({
+  const shell = new Shell({ fs: new MemoryFileSystem().fuse!, env: {} }).use(createRemoteMediaCommands({
     service: 'https://media.test', authToken: 'fixture', buildDigest: fixtureDigest,
     resource: { namespaceId: 'work', logicalRoot: '/', rights: ['read'], grantId: 'host-issued', profile: 'live' },
     descriptors: [descriptor, descriptor], fetch,
@@ -490,7 +490,7 @@ it('sends admitted descriptor input and EOF on the shared ordered input lane', a
     if (read > 2) return { done: true as const, value: undefined };
     return { done: false as const, value: Uint8Array.of(0, 255, 10) };
   }, close }));
-  const shell = new Shell({ fs: new MemoryFileSystem(), env: {} }).use(createRemoteMediaCommands({
+  const shell = new Shell({ fs: new MemoryFileSystem().fuse!, env: {} }).use(createRemoteMediaCommands({
     service: 'https://media.test', authToken: 'fixture', buildDigest: fixtureDigest,
     resource: { namespaceId: 'work', logicalRoot: '/', rights: ['read'], grantId: 'host-issued', profile: 'live' },
     grants: [{ grantId: 'extra-output', namespaceId: 'work', handleId: 'extra-output', operations: ['read'], maxBytes: '8192', maxOperations: 8, expiresAt: new Date(Date.now() + 60000).toISOString() }],
@@ -514,7 +514,7 @@ it('bounds extra descriptor reads by the shell contract when transport credit is
     return {done:true as const,value:undefined};
   });
   const close=vi.fn(async()=>{});const errors:unknown[]=[];
-  const shell=new Shell({fs:new MemoryFileSystem(),env:{},onInternalError(cause){errors.push(cause);}}).use(createRemoteMediaCommands({
+  const shell=new Shell({fs:new MemoryFileSystem().fuse!,env:{},onInternalError(cause){errors.push(cause);}}).use(createRemoteMediaCommands({
     service:'https://media.test',authToken:'fixture',buildDigest:fixtureDigest,
     resource:{namespaceId:'work',logicalRoot:'/',rights:['read'],grantId:'g',profile:'live'},
     grants:[{grantId:'extra-output',namespaceId:'work',handleId:'extra-output',operations:['read'],maxBytes:'8192',maxOperations:8,expiresAt:new Date(Date.now()+60000).toISOString()}],
@@ -535,7 +535,7 @@ it('maps configured fd output through an admitted lease and drains partial write
     async write(bytes: Uint8Array) { output.push(bytes[0]); return 1; }, close,
   }));
   const errors: unknown[] = [];
-  const shell = new Shell({ fs: new MemoryFileSystem(), env: {}, onInternalError(error) { errors.push(error); } }).use(createRemoteMediaCommands({
+  const shell = new Shell({ fs: new MemoryFileSystem().fuse!, env: {}, onInternalError(error) { errors.push(error); } }).use(createRemoteMediaCommands({
     service: 'https://media.test', authToken: 'fixture', buildDigest: fixtureDigest,
     resource: { namespaceId: 'work', logicalRoot: '/', rights: ['read', 'write'], grantId: 'host-issued', profile: 'live' },
     grants: [{ grantId: 'extra-output', namespaceId: 'work', handleId: 'extra-output', operations: ['write'], maxBytes: '8192', maxOperations: 8, expiresAt: new Date(Date.now() + 60000).toISOString() }],
@@ -559,7 +559,7 @@ it('drains large transport frames through bounded partial descriptor writes', as
     const count=Math.min(bytes.length,32768);received.push(bytes.slice(0,count));return count;
   });
   const close=vi.fn(async()=>{});const errors:unknown[]=[];
-  const shell=new Shell({fs:new MemoryFileSystem(),env:{},onInternalError(cause){errors.push(cause);}}).use(createRemoteMediaCommands({
+  const shell=new Shell({fs:new MemoryFileSystem().fuse!,env:{},onInternalError(cause){errors.push(cause);}}).use(createRemoteMediaCommands({
     service:'https://media.test',authToken:'fixture',buildDigest:fixtureDigest,
     resource:{namespaceId:'work',logicalRoot:'/',rights:['read','write'],grantId:'g',profile:'live'},
     grants:[{grantId:'extra-output',namespaceId:'work',handleId:'extra-output',operations:['write'],maxBytes:'70000',maxOperations:8,expiresAt:new Date(Date.now()+60000).toISOString()}],
@@ -585,7 +585,7 @@ it('forwards admitted process-group signals and drains unsubscription before ret
   let release!: () => void;
   const input = new Promise<void>(resolve => { release = resolve; });
   const unsubscribe = vi.fn(async () => {}); const onSignal = vi.fn();
-  const shell = new Shell({ fs: new MemoryFileSystem(), env: {} }).use(createRemoteMediaCommands({
+  const shell = new Shell({ fs: new MemoryFileSystem().fuse!, env: {} }).use(createRemoteMediaCommands({
     service: 'https://media.test', authToken: 'fixture', buildDigest: fixtureDigest,
     resource: { namespaceId: 'work', logicalRoot: '/', rights: ['read'], grantId: 'host-issued', profile: 'live' },
     fetch: createTransport({ onSignal }),
@@ -608,8 +608,12 @@ it('delivers an admitted extra output channel to its host sink without closing b
   const { Shell, MemoryFileSystem } = await import('@poe-platform/safe-bash');
   const bytes = Uint8Array.of(0, 255, 10);
   const write = vi.fn(async () => {}); const close = vi.fn(); const errors: unknown[] = [];
-  const onOutputChannel = vi.fn(async () => ({ write, close }));
-  const shell = new Shell({ fs: new MemoryFileSystem(), env: {}, onInternalError(error) { errors.push(error); } }).use(createRemoteMediaCommands({
+  const onOutputChannel = vi.fn(async (channel, request) => {
+    expect(channel).toMatchObject({ channelId: 4, resourceId: 'extra-output', direction: 'write' });
+    expect(request.fs).toBeDefined();
+    return { write, close };
+  });
+  const shell = new Shell({ fs: new MemoryFileSystem().fuse!, env: {}, onInternalError(error) { errors.push(error); } }).use(createRemoteMediaCommands({
     service: 'https://media.test', authToken: 'fixture', buildDigest: fixtureDigest,
     resource: { namespaceId: 'work', logicalRoot: '/', rights: ['read', 'write'], grantId: 'host-issued', profile: 'live' },
     grants: [{ grantId: 'extra-output', namespaceId: 'work', handleId: 'extra-output', operations: ['write'], maxBytes: '8192', maxOperations: 8, expiresAt: new Date(Date.now() + 60000).toISOString() }],
@@ -619,7 +623,7 @@ it('delivers an admitted extra output channel to its host sink without closing b
     const result = await shell.exec('ffmpeg -version');
     expect(errors).toEqual([]);
     expect(result.exitCode).toBe(0);
-    expect(onOutputChannel).toHaveBeenCalledWith(expect.objectContaining({ channelId: 4, resourceId: 'extra-output', direction: 'write' }), expect.objectContaining({ fs: expect.anything() }));
+    expect(onOutputChannel).toHaveBeenCalledOnce();
     expect(write).toHaveBeenCalledExactlyOnceWith(bytes);
     expect(close).not.toHaveBeenCalled();
     expect(result.stdout).toBe('fixture media output\n');
@@ -646,7 +650,7 @@ it('refuses a backend without byte argv before opening a native session', async 
     return response;
   });
   const errors: unknown[] = [];
-  const shell = new Shell({ fs: new MemoryFileSystem(), env: {}, onInternalError(error) { errors.push(error); } })
+  const shell = new Shell({ fs: new MemoryFileSystem().fuse!, env: {}, onInternalError(error) { errors.push(error); } })
     .use(createRemoteMediaCommands({ service: 'https://media.test', authToken: 'fixture', buildDigest: fixtureDigest,
       resource: { namespaceId: 'work', logicalRoot: '/', rights: ['read'], grantId: 'g', profile: 'live' }, fetch }));
   try {
@@ -676,7 +680,7 @@ it.each([
   }
   return response;
  });
- const shell=new Shell({fs:new MemoryFileSystem(),env:{},onInternalError(cause){errors.push(cause);}}).use(createRemoteMediaCommands({
+ const shell=new Shell({fs:new MemoryFileSystem().fuse!,env:{},onInternalError(cause){errors.push(cause);}}).use(createRemoteMediaCommands({
   service:'https://media.test',authToken:'fixture',buildDigest:fixtureDigest,
   resource:{namespaceId:'work',logicalRoot:'/',rights:['read'],grantId:'g',profile:'live'},fetch,
  }));
@@ -695,7 +699,7 @@ it('runs native byte argv through the actual remote protocol with progress outsi
   const { Shell, MemoryFileSystem } = await import('@poe-platform/safe-bash');
   const output = Uint8Array.of(0, 255, 10);
   const observe = vi.fn(); const onProgress = vi.fn(); const errors: unknown[] = [];
-  const shell = new Shell({ fs: new MemoryFileSystem(), env: { NATIVE: 'value' }, onInternalError(error) { errors.push(error); } }).use(createRemoteMediaCommands({ service: 'https://media.test', authToken: 'fixture', buildDigest: fixtureDigest, resource: { namespaceId: 'work', logicalRoot: '/', rights: ['read', 'write'], grantId: 'host-issued', profile: 'live' }, fetch: createTransport({ observe, output }), onProgress }));
+  const shell = new Shell({ fs: new MemoryFileSystem().fuse!, env: { NATIVE: 'value' }, onInternalError(error) { errors.push(error); } }).use(createRemoteMediaCommands({ service: 'https://media.test', authToken: 'fixture', buildDigest: fixtureDigest, resource: { namespaceId: 'work', logicalRoot: '/', rights: ['read', 'write'], grantId: 'host-issued', profile: 'live' }, fetch: createTransport({ observe, output }), onProgress }));
   const result = await shell.exec("ffmpeg -i pipe:0 -f null -", { stdin: Uint8Array.of(1, 2, 3) });
   expect(errors).toEqual([]);
   expect(result.exitCode).toBe(0);
@@ -712,7 +716,7 @@ it('allows an explicitly configured provider to retain seekable backend descript
   const fs = new MemoryFileSystem();
   await fs.writeFile('/input', Uint8Array.of(0, 255, 10));
   const errors: unknown[] = [];
-  const shell = new Shell({ fs, env: {}, onInternalError(error) { errors.push(error); } }).use(createRemoteMediaCommands({ service: 'https://media.test', authToken: 'fixture', buildDigest: fixtureDigest, resource: { namespaceId: 'work', logicalRoot: '/', rights: ['read'], grantId: 'host-issued', profile: 'live' }, provider: { module: new URL('../fixtures/native-provider.ts', import.meta.url).href } }));
+  const shell = new Shell({ fs: fs.fuse!, env: {}, onInternalError(error) { errors.push(error); } }).use(createRemoteMediaCommands({ service: 'https://media.test', authToken: 'fixture', buildDigest: fixtureDigest, resource: { namespaceId: 'work', logicalRoot: '/', rights: ['read'], grantId: 'host-issued', profile: 'live' }, provider: { module: new URL('../fixtures/native-provider.ts', import.meta.url).href } }));
   const result = await shell.exec('ffmpeg -i pipe:0 < /input');
   expect(errors).toEqual([]);
   expect(result.stdoutBytes).toEqual(Uint8Array.of(0, 255, 10));
@@ -726,7 +730,7 @@ it('stops pending stdin after native version exits without waiting for EOF', asy
     next() { return new Promise<IteratorResult<Uint8Array>>(resolve => { release = () => resolve({ done: true, value: undefined }); }); },
     async return() { release?.(); return { done: true as const, value: undefined }; },
   }; } };
-  const shell = new Shell({ fs: new MemoryFileSystem(), env: {} }).use(createRemoteMediaCommands({ service: 'https://media.test', authToken: 'fixture', buildDigest: fixtureDigest, resource: { namespaceId: 'work', logicalRoot: '/', rights: ['read'], grantId: 'host-issued', profile: 'live' }, fetch: createTransport() }));
+  const shell = new Shell({ fs: new MemoryFileSystem().fuse!, env: {} }).use(createRemoteMediaCommands({ service: 'https://media.test', authToken: 'fixture', buildDigest: fixtureDigest, resource: { namespaceId: 'work', logicalRoot: '/', rights: ['read'], grantId: 'host-issued', profile: 'live' }, fetch: createTransport() }));
   const execution = shell.exec('ffmpeg -version', { stdin: source });
   let outcome: Awaited<typeof execution> | undefined;
   void execution.then(result => { outcome = result; });
@@ -744,7 +748,7 @@ it.each(['ffmpeg -help', 'ffmpeg -version', 'ffmpeg -formats', 'ffprobe -help', 
   const plugin = createRemoteMediaCommands({ service: 'https://media.test', authToken: 'secret', buildDigest: 'sha256:' + 'a'.repeat(64), resource: { namespaceId: 'work', logicalRoot: '/', rights: ['read'], grantId: 'g', profile: 'live' }, fetch });
   const { Shell, MemoryFileSystem } = await import('@poe-platform/safe-bash');
   const errors: unknown[] = [];
-  const shell = new Shell({ fs: new MemoryFileSystem(), env: {}, onInternalError(error) { errors.push(error); } }).use(plugin);
+  const shell = new Shell({ fs: new MemoryFileSystem().fuse!, env: {}, onInternalError(error) { errors.push(error); } }).use(plugin);
   const result = await shell.exec(command);
   expect(result.exitCode).not.toBe(0);
   expect(result.stdout).toBe('');
@@ -763,7 +767,7 @@ it.each(['grammarRevision', 'sourceRevision', 'executables'] as const)('rejects 
     return Response.json(capabilities);
   });
   const errors: unknown[] = [];
-  const shell = new Shell({ fs: new MemoryFileSystem(), env: {}, onInternalError(error) { errors.push(error); } })
+  const shell = new Shell({ fs: new MemoryFileSystem().fuse!, env: {}, onInternalError(error) { errors.push(error); } })
     .use(createRemoteMediaCommands({ service: 'https://media.test', authToken: 'fixture', buildDigest: fixtureDigest,
       resource: { namespaceId: 'work', logicalRoot: '/', rights: ['read'], grantId: 'g', profile: 'live' }, fetch }));
   try {
@@ -779,7 +783,7 @@ it.each(['ffmpeg -help', 'ffprobe -version', 'identify -list format'])('returns 
   const { Shell, MemoryFileSystem } = await import('@poe-platform/safe-bash');
   const output = Uint8Array.of(255, 0, 13, 10);
   const fetch = vi.fn(createTransport({ output }));
-  const shell = new Shell({ fs: new MemoryFileSystem(), env: {} })
+  const shell = new Shell({ fs: new MemoryFileSystem().fuse!, env: {} })
     .use(createRemoteMediaCommands({ service: 'https://media.test', authToken: 'fixture', buildDigest: fixtureDigest,
       resource: { namespaceId: 'work', logicalRoot: '/', rights: ['read'], grantId: 'g', profile: 'live' }, fetch }));
   try {
@@ -809,7 +813,7 @@ it('rechecks the pinned build after successful help instead of serving cached na
     return Response.json(capabilities);
   };
   const errors: unknown[] = [];
-  const shell = new Shell({ fs: new MemoryFileSystem(), env: {}, onInternalError(error) { errors.push(error); } })
+  const shell = new Shell({ fs: new MemoryFileSystem().fuse!, env: {}, onInternalError(error) { errors.push(error); } })
     .use(createRemoteMediaCommands({ service: 'https://media.test', authToken: 'fixture', buildDigest: fixtureDigest,
       resource: { namespaceId: 'work', logicalRoot: '/', rights: ['read'], grantId: 'g', profile: 'live' }, fetch }));
   try {

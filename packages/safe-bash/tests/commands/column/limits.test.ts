@@ -167,7 +167,7 @@ test("hidden fields still count toward configured field limits", async () => {
 });
 
 test("Worker shell rejects tiny fields at column admission before stdout rejection", async () => {
-  const instance = new Shell({ fs: createMemoryFileSystem(), limits: { ...cloudflareWorkerLimits, maxOutputBytes: 1024 } })
+  const instance = new Shell({ fs: (createMemoryFileSystem()).fuse!, limits: { ...cloudflareWorkerLimits, maxOutputBytes: 1024 } })
     .use(columnCommands({ limits: { maxFields: 1000 } }));
   try {
     const result = await instance.exec("column -t -s,", { stdin: ",".repeat(125_000) });

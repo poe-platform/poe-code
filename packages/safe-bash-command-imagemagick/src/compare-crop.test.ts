@@ -35,7 +35,7 @@ for (const mode of ["sync", "async", "magick", "retained"] as const) {
             const argv = ["-metric", "RMSE", ...args, "diff.png"];
             const result = mode === "sync" ? runCompareCliSync(argv, files)
                 : mode === "magick" ? await runMagickCli(["compare", ...argv], files)
-                : await runCompareCli(argv, mode === "retained" ? { filesystem, cwd: "/" } : files);
+                : await runCompareCli(argv, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
             expect({ ...result, stderr: result.stderr.trim() }, args.join(" ")).toEqual({ exitCode: metric === "0 (0)" ? 0 : 1, stdout: "", stderr: metric });
             const output = mode === "retained" ? await filesystem.readFile("/diff.png") : files.get("diff.png")!;
             expect(await sharp(output).metadata()).toMatchObject({ width, height: 2 });
@@ -55,7 +55,7 @@ for (const options of [["-crop"], ["-crop", "bogus"], ["-gravity"], ["-gravity",
         expect(files.get("diff.png")).toEqual(keep);
         const filesystem = new MemoryFileSystem();
         for (const [name, data] of files) await filesystem.writeFile(`/${name}`, data);
-        expect((await runCompareCli(args, { filesystem, cwd: "/" })).exitCode).toBe(2);
+        expect((await runCompareCli(args, { filesystem:filesystem.fuse!, cwd: "/" })).exitCode).toBe(2);
         expect(await filesystem.readFile("/diff.png")).toEqual(keep);
     });
 }
@@ -67,7 +67,7 @@ it("applies gravity crops through the public magick command", async () => {
     for (const gravity of ["West", "East"]) {
         const args = createCommandArguments(["compare", "-metric", "RMSE", "-gravity", gravity, "-crop", "2x2+0+0", "a.pgm", "b.pgm", "diff.png"]);
         let stderr = "";
-        const result = await createMagickCommand().execute({ command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs, signal: new AbortController().signal,
+        const result = await createMagickCommand().execute({ command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal,
             stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
         expect(result).toEqual({ exitCode: gravity === "West" ? 0 : 1 });
         expect(stderr).toBe(gravity === "West" ? "0 (0)" : "32767.5 (0.5)");

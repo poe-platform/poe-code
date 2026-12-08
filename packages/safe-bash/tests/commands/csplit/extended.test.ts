@@ -9,7 +9,7 @@ for (const fixture of extendedCases) test(`GNU 8.30 exact capture: ${fixture.nam
   const fs = new MemoryFileSystem();
   await fs.mkdir("/work");
   await fs.writeFile("/work/input", new TextEncoder().encode(fixture.input));
-  const shell = new Shell({ fs, cwd: "/work", env: { LC_ALL: "C" } }).use(csplitCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work", env: { LC_ALL: "C" } }).use(csplitCommands());
   try {
     const args = fixture.args.map(value => `'${value.split("'").join("'\\''")}'`).join(" ");
     const result = await shell.exec(`csplit ${args} < input`);

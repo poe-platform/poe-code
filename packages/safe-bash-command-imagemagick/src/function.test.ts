@@ -22,7 +22,7 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
     await filesystem.writeFile("/in.png", bytes);
     const args = ["/in.png", ...channel, "-function", "Polynomial", "0.5,0.2", "/out.png"];
     const result = mode === "sync" ? runConvertCliSync(args, files)
-      : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+      : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
     expect(result).toMatchObject({ exitCode: 0 });
     const output = decodeImage(mode === "retained" ? await filesystem.readFile("/out.png") : files.get("/out.png")!);
     expect([...output.data]).toEqual(expected);

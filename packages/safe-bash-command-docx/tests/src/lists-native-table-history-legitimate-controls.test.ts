@@ -27,7 +27,7 @@ it(`${route} retains legitimate list ${action} with ${mode} native ${history} st
     expect(result.changed).toBe(mode !== "unchanged");
   } else {
     const fs = new MemoryFileSystem(); await fs.writeFile("/input", input);
-    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     try {
       const flags = action === "add" ? "--kind decimal --text 'New item' --start 5" : action === "restart" ? "--restart true --start 5" : `--level ${mode === "unchanged" ? 0 : 1}`;
       const selector = mode === "outside" ? `--select '${outside.token}'` : "--table 1 --cell A1 --paragraph 1";

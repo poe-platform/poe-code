@@ -15,7 +15,7 @@ for (const [input, expected] of [
     let output = "", errors = "";
     const context: CommandContext = {
       ...createCommandArguments(["--c14n11"]), command: "xmllint", cwd: "/", env: {},
-      fs: createMemoryFileSystem(), signal: new AbortController().signal, stdin: toByteSource(input),
+      fs: createMemoryFileSystem().fuse!, signal: new AbortController().signal, stdin: toByteSource(input),
       stdout: { async write(bytes) { output += new TextDecoder().decode(bytes); } },
       stderr: { async write(bytes) { errors += new TextDecoder().decode(bytes); } },
     };

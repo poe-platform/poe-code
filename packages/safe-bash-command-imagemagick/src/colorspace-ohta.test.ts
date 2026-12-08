@@ -33,7 +33,7 @@ for (const mode of ["command", "buffered", "sync"] as const) {
         for (const [path, bytes] of files) await fs.writeFile(path, bytes);
         let stderr = "";
         const result = mode === "sync" ? runConvertCliSync(test.args, files) : mode === "buffered" ? await runConvertCli(test.args, files) : await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(test.args).args, cwd: "/", env: {}, fs,
+            command: "magick", args: createCommandArguments(test.args).args, cwd: "/", env: {}, fs:fs.fuse!,
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { write: async () => {} },
             stderr: { write: async chunk => { stderr += typeof chunk === "string" ? chunk : new TextDecoder().decode(chunk); } },

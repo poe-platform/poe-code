@@ -8,7 +8,7 @@ const picture = new Uint8Array([255,216,...segment(219,[0,...Array<number>(64).f
 const image = (url: string) => ({t: "Image", c: [["", [], []], [], [url, ""]]});
 
 it.each(["html5", "rtf", "odt"].flatMap(to => ["file", "data", "search", "intrinsic", "removed"].map(kind => ({to, kind}))))("retains $to $kind resource reference budgets", async ({to, kind}) => {
-  const fs = new MemoryFileSystem(); await fs.mkdir("/spill"); await fs.mkdir("/images"); await fs.writeFile("/images/p x.jpg", picture);
+  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!; await fs.mkdir("/spill"); await fs.mkdir("/images"); await fs.writeFile("/images/p x.jpg", picture);
   const urls = kind === "data" ? Array<string>(2).fill("data:image/jpeg;base64," + btoa(String.fromCharCode(...picture))) : ["p%20x.jpg?one", "p%20x.jpg#two", "p%20x.jpg?one"];
   const input = {base: "/images", bytes: new TextEncoder().encode(["intrinsic", "removed"].includes(kind) ? String.raw`{\rtf1{\pict\jpegblip ` + [...picture].map(byte => byte.toString(16).padStart(2, "0")).join("") + "}}" : JSON.stringify({"pandoc-api-version": [1,23,1,2], meta: {}, blocks: [{t: "Para", c: urls.map(image)}]}))};
   const options = {from: ["intrinsic", "removed"].includes(kind) ? "rtf" : "json", to, ...(kind === "removed" ? {filters: [{kind: "lua" as const, path: "/filter.lua"}]} : {}), ...(to === "html5" ? {embedResources: true} : {}), ...(kind === "search" ? {resourcePath: ["/missing", "/images"]} : {})};
@@ -33,7 +33,7 @@ it.each(["html5", "rtf", "odt"].flatMap(to => ["file", "data", "search", "intrin
     const acquire = vi.spyOn(ExecutionContext.prototype, "acquire").mockRejectedValue(new Error("Whole input forbidden"));
     const readFile = vi.spyOn(fs, "readFile").mockRejectedValue(new Error("Whole file forbidden"));
     try {
-      const actual = await convertToOutput([input], options, {...capabilities, workingFiles: {fs, directory: "/spill"}, output: {
+      const actual = await convertToOutput([input], options, {...capabilities, workingFiles: {fs: nativeFs, directory: "/spill"}, output: {
         async write(chunk) {bytes.push(...chunk);}, async close() {}, async abort() {}
       }}).catch(error => error);
       expect(acquire.mock.calls.length, String(references)).toBe(0); expect(readFile).not.toHaveBeenCalled();
@@ -56,7 +56,7 @@ it.each(["html5", "rtf", "odt"].flatMap(to => ["file", "data", "search", "intrin
 });
 
 it.each(["html5", "rtf", "odt"].flatMap(to => ["file", "data", "png", "collision", "search", "resolver", ...(to === "html5" ? ["intrinsic"] : [])].map(kind => ({to, kind}))))("retains $to $kind resource byte budgets", async ({to, kind}) => {
-  const fs = new MemoryFileSystem(); await fs.mkdir("/spill"); await fs.mkdir("/images"); await fs.mkdir("/other");
+  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!; await fs.mkdir("/spill"); await fs.mkdir("/images"); await fs.mkdir("/other");
   const bytes = kind === "png" ? Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAAAAAA6fptVAAAADUlEQVR4AQECAP3/AIAAggCBw24l4AAAAABJRU5ErkJggg=="), c => c.charCodeAt(0)) : picture;
   await fs.writeFile("/images/p x.jpg", bytes); await fs.writeFile("/other/p x.jpg", bytes);
   const urls = kind === "data" ? Array<string>(2).fill("data:image/jpeg;base64," + btoa(String.fromCharCode(...bytes))) : kind === "collision" ? ["images/p%20x.jpg?one", "other/p%20x.jpg", "images/p%20x.jpg#two"] : ["p%20x.jpg?one", "p%20x.jpg#two", "p%20x.jpg?one"];
@@ -79,7 +79,7 @@ it.each(["html5", "rtf", "odt"].flatMap(to => ["file", "data", "png", "collision
     const acquire = vi.spyOn(ExecutionContext.prototype, "acquire").mockRejectedValue(new Error("Whole input forbidden"));
     const readFile = vi.spyOn(fs, "readFile").mockRejectedValue(new Error("Whole file forbidden"));
     try {
-      const actual = await convertToOutput([input], options, {...capabilities, workingFiles: {fs, directory: "/spill"}, output: sink(actualBytes)}).catch(error => error);
+      const actual = await convertToOutput([input], options, {...capabilities, workingFiles: {fs: nativeFs, directory: "/spill"}, output: sink(actualBytes)}).catch(error => error);
       expect(acquire).not.toHaveBeenCalled(); expect(readFile).not.toHaveBeenCalled();
       if (expected instanceof Error) expect(actual, String(retainedBytes)).toMatchObject({code: (expected as {code?: string}).code, message: expected.message, location: (expected as {location?: string}).location});
       else {expect(actual).not.toBeInstanceOf(Error); expect(actual.diagnostics).toEqual(expected.diagnostics);}

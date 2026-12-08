@@ -10,7 +10,7 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
   const files = new Map([["input.png", bytes]]), fs = new MemoryFileSystem();
   await fs.writeFile("/input.png", bytes);
   const args = ["input.png", "-define", "connected-components:sort=x", ...(reset ? ["+define", "connected-components:sort"] : []), "-define", "connected-components:verbose=true", "-connected-components", "4", "out.png"];
-  const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+  const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
   expect(result.exitCode).toBe(0);
   expect(result.stderr).toBe("");
   const rows = result.stdout.trim().split("\n").slice(1).map(row => row.trim().split(": ")[1]);

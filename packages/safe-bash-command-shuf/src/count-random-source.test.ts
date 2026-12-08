@@ -10,7 +10,7 @@ async function shuffle(args: string[], input = "") {
   await fs.writeFile("/random", new Uint8Array());
   let stdout = "", stderr = "";
   const result = await createShufCommand().execute({
-    command: "shuf", args, cwd: "/", env: { LC_ALL: "C" }, fs,
+    command: "shuf", args, cwd: "/", env: { LC_ALL: "C" }, fs: fs.fuse!,
     stdin: toByteSource(input), signal: new AbortController().signal,
     stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },

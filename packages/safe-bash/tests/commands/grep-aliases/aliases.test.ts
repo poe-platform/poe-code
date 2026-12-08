@@ -9,7 +9,7 @@ import { Shell } from "../../../src/shell/index.js";
 import { run } from "./helpers.js";
 
 test("standalone plugin pipes grep aliases without registered grep", async () => {
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(grepAliasCommands());
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(grepAliasCommands());
   try {
     const result = await shell.exec("egrep 'cat|dog' | fgrep 'cat'", { stdin: "cat\ndog\nno\n" });
     assert.equal(result.exitCode, 0);
@@ -24,7 +24,7 @@ test("rgrep searches cwd by default and preserves explicit stdin through shell p
   const fs = new MemoryFileSystem();
   await fs.mkdir("/src/nested", { recursive: true });
   await fs.writeFile("/src/nested/a.ts", Buffer.from("Needle\nneedle\n"));
-  const shell = new Shell({ fs, cwd: "/src" }).use(grepAliasCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/src" }).use(grepAliasCommands());
   try {
     const recursive = await shell.exec("rgrep -n -i --include='*.ts' needle", { stdin: "unrelated\n" });
     assert.equal(recursive.exitCode, 0, recursive.stderr);
@@ -42,7 +42,7 @@ test("literal invoke argv, middleware, VFS and parent state survive aliases", as
   const fs = new MemoryFileSystem();
   const pattern = "$(touch /escape); * [x]";
   await fs.writeFile("/a b", Buffer.from(`${pattern}\nno\n`));
-  const shell = new Shell({ fs }).use(grepAliasCommands());
+  const shell = new Shell({ fs: fs.fuse! }).use(grepAliasCommands());
   const visits: string[] = [];
   shell.use(async (context, next) => { visits.push(context.command); return next(); });
   shell.register({ name: "literal", async execute(context) {

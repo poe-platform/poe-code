@@ -15,7 +15,7 @@ for (const mode of ["buffered", "command"] as const) {
       const args = ["/in.png", "-set", "artifact:thing", "runtime-only", "-write", "/intermediate.png",
         ...(expandLabel ? ["-set", "label", "%[artifact:thing]"] : []), "/out.png"];
       const result = mode === "buffered" ? runConvertCliSync(args, files) : await createMagickCommand().execute({
-        command: "magick", args: createCommandArguments(args).args, fs, cwd: "/", env: {},
+        command: "magick", args: createCommandArguments(args).args, fs:fs.fuse!, cwd: "/", env: {},
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { write: async () => {} }, stderr: { write: async () => {} }
       });

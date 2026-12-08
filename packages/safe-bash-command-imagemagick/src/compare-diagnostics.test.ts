@@ -17,7 +17,7 @@ for (const entry of ["sync", "async", "filesystem", "magick"] as const) {
                 const args = [...options, "a.png", "b.png", "o.png"];
                 const result = entry === "sync" ? runCompareCliSync(args, files)
                     : entry === "magick" ? await runMagickCli(["compare", ...args], files)
-                    : await runCompareCli(args, entry === "filesystem" ? { filesystem, cwd: "/" } : files);
+                    : await runCompareCli(args, entry === "filesystem" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
                 expect(result.exitCode).toBe(identical ? 0 : 1);
                 expect(result.stdout).toBe("");
                 if (options.length === 0) expectedStderr = result.stderr;
@@ -60,7 +60,7 @@ for (const entry of ["sync", "async", "filesystem", "magick"] as const) {
             const args = ["-verbose", "-metric", metric, "xc:red", "xc:blue", "null:"];
             const result = entry === "sync" ? runCompareCliSync(args, new Map())
                 : entry === "magick" ? await runMagickCli(["compare", ...args], new Map())
-                : await runCompareCli(args, entry === "filesystem" ? { filesystem: new MemoryFileSystem(), cwd: "/" } : new Map());
+                : await runCompareCli(args, entry === "filesystem" ? { filesystem: (new MemoryFileSystem()).fuse!, cwd: "/" } : new Map());
             expect(result.stderr).toContain("    red: 65535 (1)\n    green: 0 (0)\n    blue: 65535 (1)\n");
             expect(result.stderr).not.toContain("alpha:");
         });

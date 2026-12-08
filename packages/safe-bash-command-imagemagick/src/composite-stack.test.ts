@@ -15,7 +15,7 @@ for (const route of ["sync", "buffered", "retained"] as const) {
       for (const [path, bytes] of files) await filesystem.writeFile(path, bytes);
       const args = ["/in.png", "-composite", "/out.png"];
       const result = route === "sync" ? runMagickCliSync(args, files)
-        : await runMagickCli(args, route === "retained" ? { filesystem, cwd: "/" } : files);
+        : await runMagickCli(args, route === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
       expect(result.exitCode).toBe(1);
       expect(result.stderr).toContain("image sequence is required");
       if (route === "retained") {
@@ -30,7 +30,7 @@ for (const route of ["sync", "buffered", "retained"] as const) {
     const filesystem = new MemoryFileSystem();
     const args = ["-size", "1x1", "xc:blue", "xc:red", "-composite", "/out.png"];
     const result = route === "sync" ? runMagickCliSync(args, files)
-      : await runMagickCli(args, route === "retained" ? { filesystem, cwd: "/" } : files);
+      : await runMagickCli(args, route === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
     expect(result.exitCode, result.stderr).toBe(0);
     const output = route === "retained" ? await filesystem.readFile("/out.png") : files.get("/out.png")!;
     expect([...decodeImage(output).data]).toEqual([255, 0, 0, 255]);

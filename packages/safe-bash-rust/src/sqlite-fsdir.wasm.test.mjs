@@ -22,7 +22,7 @@ for (const runtime of ["TypeScript", "Rust"]) test(`${runtime} public shell fsdi
   if (runtime === "Rust") shell = new RustWasmBash({cwd: "/", forceNative: true});
   else {
     const {Shell, agentCommands, createMemoryFileSystem} = await import("@poe-platform/safe-bash");
-    shell = new Shell({fs: createMemoryFileSystem()}).use(agentCommands());
+    shell = new Shell({fs: createMemoryFileSystem().fuse}).use(agentCommands());
   }
   try {
     const setup = await shell.exec("mkdir -p /work/data/sub; printf 'abc\\n' > /work/data/row.txt; printf '\\000\\377\\200' > /work/data/sub/bin; touch /work/data/empty; ln -s row.txt /work/data/link; ln -s . /work/data/loop; ln -s absent /work/data/dangling");

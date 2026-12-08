@@ -1,7 +1,7 @@
-import { PythonFileSystem, PythonStatTranslator, type FileStat } from '@poe-code/safe-fs/core';
+import { PythonFileSystem, PythonStatTranslator, type FuseEntry } from '@poe-code/safe-fs/core';
 import type { CommandContext, CommandDefinition, VirtualShellPlugin } from "safe-bash-contracts";
 import { validateExitCode } from "safe-bash-contracts/command";
-import { openCommandFile } from "safe-bash-contracts/filesystem-descriptor";
+import { writeFileOutputCounted } from "safe-bash-contracts/filesystem-output-budget";
 import { encodePythonReply } from './reply.js';
 import { parsePythonInvocation, PythonInvocationError } from './invocation.js';
 import { parsePythonInstallation, pythonInstallationHelp, PythonInstallationError } from './installation.js';
@@ -141,11 +141,10 @@ export function createPythonExecutorCommands(options: PythonCommandsOptions): re
     const signal = AbortSignal.any([context.signal, controller.signal]);
     inheritYieldCheckpoint(context.signal, signal);
     // The service is the single registered owner of descriptors and late acquisition.
-    const fileContext = { ...context, descriptorCleanup: "caller" as const };
     const metadata = new PythonStatTranslator();
     const service = new PythonFileSystem(context.fs, { cwd: context.cwd, signal, maxTransferBytes, ...maxOpenFiles === undefined ? {} : { maxOpenFiles },
       ...options.maxDirectoryEntries === undefined ? {} : { maxDirectoryEntries: options.maxDirectoryEntries },
-      open: (path, settings) => openCommandFile(fileContext, path, settings) });
+      write: (bytes, perform) => writeFileOutputCounted(context, bytes, perform) });
     let hostBridge: ReturnType<typeof createPythonHostBridge> | undefined;
     let stdoutOperation: OutputOperation | undefined;
     let stderrOperation: OutputOperation | undefined;
@@ -249,7 +248,7 @@ export function createPythonExecutorCommands(options: PythonCommandsOptions): re
         }
         const value = await service.dispatch(request);
         return request.op === 'stat' || request.op === 'lstat' || request.op === 'fstat'
-          ? metadata.translate(value as FileStat) : value;
+          ? metadata.translate(value as FuseEntry) : value;
       };
       if (options.createCapabilities) {
         const capabilityInput = { async *[Symbol.asyncIterator]() {
@@ -475,3 +474,5 @@ export type { PythonLlmPackageAsset } from './llm-packages.js';
 export { publishPythonBuildWheel, type PythonBuiltWheel } from './build-wheel.js';
 
 export { createPythonSourcePackageEnvironment, type PythonSourceBuildOptions } from './source-environment.js';
+
+export type {PythonSourceArchiveContext,PythonSourceArchiveMetadata} from './source-zip.js';

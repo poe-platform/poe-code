@@ -19,7 +19,7 @@ for (const mode of ["sync", "buffered", "retained"] as const) {
         await filesystem.writeFile("/in.png", input);
         const args = ["/in.png", "-write", "/default.bmp", "-intent", intent, "-write", "/selected.bmp", "+intent", "-write", "/reset.bmp", "-intent", intent, "/final.bmp"];
         const result = mode === "sync" ? runConvertCliSync(args, files)
-            : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+            : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result).toMatchObject({ exitCode: 0, stderr: "" });
         for (const [path, value] of [["/default.bmp", 4], ["/selected.bmp", expected], ["/reset.bmp", 4], ["/final.bmp", expected]] as const) {
             const output = mode === "retained" ? await filesystem.readFile(path) : files.get(path)!;

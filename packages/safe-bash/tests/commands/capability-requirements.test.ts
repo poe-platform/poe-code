@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import type { FileSystem, FileSystemCapabilities } from "../../src/contracts/filesystem.js";
+import { MemoryFileSystem } from "@poe-code/safe-fs";
+import type { FileSystem, FileSystemCapabilities } from "@poe-code/safe-fs/runtime-core";
 import { evaluateCommandSupport } from "../../src/contracts/command-requirements.js";
 import { filesystemCommands } from "../../src/commands/filesystem.js";
 import { fixture, run } from "./helpers.js";
@@ -15,7 +16,7 @@ for (const existing of [false, true]) test(`cross-mount move without backend ren
     "/target": restricted(target, { rename: false }),
   } });
   const definition = filesystemCommands().find(command => command.name === "mv")!;
-  assert.equal(evaluateCommandSupport(definition, fs.capabilities).status, "partial");
+  assert.equal(evaluateCommandSupport(definition, fs.fuse!).status, "partial");
   const result = await run("mv", ["/source/work/source", "/target/work/target"], { fs });
   assert.equal(result.exitCode, 0, result.stderr);
   assert.equal(new TextDecoder().decode(await target.readFile("/work/target")), "payload");
@@ -144,30 +145,30 @@ test("capability evaluation and admission are shared public browser and root API
   assert.equal(Reflect.get(root, "assertCommandRequirements"), Reflect.get(browser, "assertCommandRequirements"));
 });
 
-test("command help distinguishes modes and unknown declarations without probing methods", () => {
+test("command help distinguishes missing operations from dynamic inode support", () => {
+  const fs = new MemoryFileSystem().fuse!;
   const command = filesystemCommands().find(command => command.name === "touch")!;
-  const support = evaluateCommandSupport(command, { stat: true, exclusiveCreate: true, timestamps: false });
+  const restricted = new Proxy(fs, { get(target, key) { return key === "setattr" ? undefined : Reflect.get(target, key); } });
+  const support = evaluateCommandSupport(command, restricted);
   assert.equal(support.status, "partial");
-  assert.equal(support.modes.find(mode => mode.id === "create")?.status, "supported");
+  assert.equal(support.modes.find(mode => mode.id === "create")?.status, "unknown");
   assert.equal(support.modes.find(mode => mode.id === "existing")?.status, "unsupported");
-  assert.equal(evaluateCommandSupport(command, {}).status, "partial");
-  assert.equal(evaluateCommandSupport(filesystemCommands().find(command => command.name === "mkdir")!, {
-    explicitDirectories: false, mkdir: false, recursiveMkdir: false,
-  }).status, "unsupported");
-  assert.equal(evaluateCommandSupport({ name: "custom", execute: () => ({ exitCode: 0 }) }, {}).status, "partial");
-  assert.deepEqual(evaluateCommandSupport({ filesystemRequirements: [] }, {}), { status: "supported", declared: true, modes: [] });
+  const noMkdir = new Proxy(fs, { get(target, key) { return key === "mkdir" ? undefined : Reflect.get(target, key); } });
+  assert.equal(evaluateCommandSupport(filesystemCommands().find(command => command.name === "mkdir")!, noMkdir).status, "unsupported");
+  assert.equal(evaluateCommandSupport({ name: "custom", execute: () => ({ exitCode: 0 }) }, fs).status, "partial");
+  assert.deepEqual(evaluateCommandSupport({ filesystemRequirements: [] }, fs), { status: "supported", declared: true, modes: [] });
 });
 
 test("default pure and optional-file commands retain honest capability help", () => {
   const commands = new Map(browser.createAgentCommands().map(command => [command.name, command]));
   for (const name of ["true", "false", "echo", "pwd", "basename", "dirname", "printf", "mkdir", "touch", "cp", "mv", "rm", "rmdir", "ln", "readlink", "realpath", "ls", "cat", "head", "tail", "wc", "tee", "tr", "sort", "uniq", "cut", "test", "["]) {
     const command = commands.get(name)!;
-    assert.equal(evaluateCommandSupport(command, {}).declared, true, command.name);
+    assert.equal(evaluateCommandSupport(command, new MemoryFileSystem().fuse!).declared, true, command.name);
     if (["echo", "printf", "true", "false", "basename", "dirname", "tr"].includes(command.name)) {
-      assert.equal(evaluateCommandSupport(command, {}).status, "supported", command.name);
+      assert.equal(evaluateCommandSupport(command, new MemoryFileSystem().fuse!).status, "supported", command.name);
     }
     if (["cat", "cut", "sort", "uniq", "head", "tail", "wc"].includes(command.name)) {
-      const support = evaluateCommandSupport(command, { read: false, streamingRead: false, retainedRead: false, write: false, streamingWrite: false });
+      const support = evaluateCommandSupport(command, new Proxy(new MemoryFileSystem().fuse!, { get(target, key) { return key === "read" || key === "write" ? undefined : Reflect.get(target, key); } }));
       assert.equal(support.status, "partial", command.name);
       assert.equal(support.modes.find(mode => mode.id === "stdin")?.status, "supported", command.name);
       assert.equal(support.modes.find(mode => mode.id === "file")?.status, "unsupported", command.name);
@@ -225,7 +226,7 @@ test("predicate capability lookup preserves ordinary missing-path results", asyn
 test("every portable filesystem-family command exposes requirements, including inspection", () => {
   const expected = ["cp", "ln", "ls", "mkdir", "mv", "readlink", "realpath", "rm", "rmdir", "touch"];
   assert.deepEqual(filesystemCommands().map(command => command.name).sort(), expected);
-  for (const command of filesystemCommands()) assert.equal(evaluateCommandSupport(command, {}).declared, true, command.name);
+  for (const command of filesystemCommands()) assert.equal(evaluateCommandSupport(command, new MemoryFileSystem().fuse!).declared, true, command.name);
 });
 
 test("inspection commands honor known unsupported listing and canonicalization", async () => {

@@ -1,7 +1,7 @@
+import {rangeFileSystem,trackAnonymousFiles} from '../../testing/fuse.js';
 import { PagedStorage } from "@poe-code/safe-fs/storage";
 import { serializeCosDocument } from "../cos/writer.js";
 import { expect, it, vi } from "vitest";
-import type { FileSystem } from "@poe-code/safe-fs/contracts";
 import { createMemoryFileSystem } from "@poe-code/safe-fs";
 import { cosArray, cosDict, cosName, cosNumber, cosRef, cosString, dictGet, dictSet } from "../ast.js";
 import { PdfDocument } from "../document.js";
@@ -59,16 +59,14 @@ async function fixture(options: { nameTreeDepth?: number; backedAnnots?: "inline
   const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); 
   const bytes = serializeCosDocument({ rootRef: original.cos.rootRef, objects: [...original.cos.objects.values()] });
   const readFile = vi.fn(async () => { throw new Error("whole reads forbidden"); });
-  const input = { capabilities: { retainedRead: true }, readFile, openReadFile: async () => ({
-    stat: async () => ({ type: "file", size: bytes.length }),
-    read: async (position: number, length: number) => bytes.slice(position, position + length), close: async () => {},
-  }) } as unknown as FileSystem;
+  const input = rangeFileSystem(()=>(bytes.length),async (position: number, length: number) => bytes.slice(position, position + length),async () => {});
   const source = await PdfFileSource.open(input, "/input", { chunkBytes: 32, cacheBytes: 64 });
-  const backing = (options.backedKids||options.backedAnnots) ? new PagedStorage({fs,cwd:"/scratch",env:{},signal:options.signal ?? new AbortController().signal},2) : undefined;
-  const document = await PdfRetainedDocument.open(source, { fs, directory: "/scratch" }, { ...(options.nameTreeDepth ? {maxPageTreeDepth:Infinity} : {}), ...(backing ? {valueArrays:{arrayStorage:backing,storedArrayKeys:[...(options.backedKids?["Kids"]:[]),...(options.backedAnnots?["Annots"]:[])]}} : {}), ...(options.signal ? { signal: options.signal } : {}), ...(options.maxTraversalStagingBytes !== undefined ? { maxTraversalStagingBytes: options.maxTraversalStagingBytes } : {}) });
+  const backing = (options.backedKids||options.backedAnnots) ? new PagedStorage({fs:fs.fuse!,cwd:"/scratch",env:{},signal:options.signal ?? new AbortController().signal},2) : undefined;
+  const live=trackAnonymousFiles(fs.fuse!);
+  const document = await PdfRetainedDocument.open(source, { fs: fs.fuse!, directory: "/scratch" }, { ...(options.nameTreeDepth ? {maxPageTreeDepth:Infinity} : {}), ...(backing ? {valueArrays:{arrayStorage:backing,storedArrayKeys:[...(options.backedKids?["Kids"]:[]),...(options.backedAnnots?["Annots"]:[])]}} : {}), ...(options.signal ? { signal: options.signal } : {}), ...(options.maxTraversalStagingBytes !== undefined ? { maxTraversalStagingBytes: options.maxTraversalStagingBytes } : {}) });
   const page = (await document.pages().next()).value!;
-  return { document, page, expected, fs, readFile, second, backing, namedRoot:dictGet(original.cos.resolveDict(dictGet(catalog,"Names"))!,"Dests"), async close() {
-    await document.close(); await source.close(); await backing?.close(); expect(await fs.readdir("/scratch")).toEqual([]);
+  return { document, page, expected, fs, live, readFile, second, backing, namedRoot:dictGet(original.cos.resolveDict(dictGet(catalog,"Names"))!,"Dests"), async close() {
+    await document.close(); await source.close(); await backing?.close(); expect(live.size).toBe(0); expect(await fs.readdir("/scratch")).toEqual([]);
   } };
 }
 it("streams annotations with external, direct, named and legacy destinations", async () => {
@@ -98,16 +96,16 @@ it("preserves malformed annotation fallback and skips invalid rectangles", async
   await f.close();
 });
 it("closes destination page traversal before yielding and after a traversal failure", async () => {
-  const f = await fixture(); const before = await f.fs.readdir("/scratch"); const work = f.page.annotations();
+  const f = await fixture(); const before = [...f.live]; const work = f.page.annotations();
   await work.next(); expect((await work.next()).value?.uri).toBe("#page2");
-  expect(await f.fs.readdir("/scratch")).toEqual(before);
+  expect([...f.live]).toEqual(before);
   const lookup = f.document.lookup.bind(f.document); const rejection = { reason: "destination page read" };
   vi.spyOn(f.document, "lookup").mockImplementation(async node => {
     if (node?.kind === "ref" && node.objectNumber === f.second.pageRef.objectNumber) throw rejection;
     return lookup(node);
   });
   await expect(work.next()).rejects.toBe(rejection);
-  expect(await f.fs.readdir("/scratch")).toEqual(before); await f.close();
+  expect([...f.live]).toEqual(before); await f.close();
 });
 it("skips a cyclic name-tree branch and continues to later matching entries", async () => {
   const f = await fixture({ cycle: true }); const work = f.page.annotations();
@@ -127,34 +125,34 @@ it("preserves destination numbering through malformed page-tree leaves", async (
 });
 
 it("spills exact destination traversal membership to caller storage and cleans it", async () => {
-  const f = await fixture({ extraPages: 160 }); const before = await f.fs.readdir("/scratch");
+  const f = await fixture({ extraPages: 160 }); const before = [...f.live];
   const work = f.page.annotations(); await work.next();
   const lookup = f.document.lookup.bind(f.document); let sawSpill = false;
   vi.spyOn(f.document, "lookup").mockImplementation(async node => {
-    if ((await f.fs.readdir("/scratch")).length > before.length) sawSpill = true;
+    if (f.live.size > before.length) sawSpill = true;
     return lookup(node);
   });
   expect((await work.next()).value?.uri).toBe("#page162"); expect(sawSpill).toBe(true);
-  expect(await f.fs.readdir("/scratch")).toEqual(before); await work.return(); await f.close();
+  expect([...f.live]).toEqual(before); await work.return(); await f.close();
 });
 
 it("rejects destination spill before exceeding the caller's traversal budget", async () => {
   const f = await fixture({ extraPages: 160, maxTraversalStagingBytes: 0 });
-  const work = f.page.annotations(); await work.next(); const before = await f.fs.readdir("/scratch");
+  const work = f.page.annotations(); await work.next(); const before = [...f.live];
   await expect(work.next()).rejects.toThrow("limit");
-  expect(await f.fs.readdir("/scratch")).toEqual(before); await f.close();
+  expect([...f.live]).toEqual(before); await f.close();
 });
 it("preserves cancellation during spilled destination traversal and removes its scratch", async () => {
   const controller = new AbortController(); const rejection = { reason: "cancel annotations" };
   const f = await fixture({ extraPages: 160, signal: controller.signal });
-  const work = f.page.annotations(); await work.next(); const before = await f.fs.readdir("/scratch");
+  const work = f.page.annotations(); await work.next(); const before = [...f.live];
   const lookup = f.document.lookup.bind(f.document);
   vi.spyOn(f.document, "lookup").mockImplementation(async node => {
-    if ((await f.fs.readdir("/scratch")).length > before.length) controller.abort(rejection);
+    if (f.live.size > before.length) controller.abort(rejection);
     return lookup(node);
   });
   await expect(work.next()).rejects.toBe(rejection);
-  expect(await f.fs.readdir("/scratch")).toEqual(before); await f.close();
+  expect([...f.live]).toEqual(before); await f.close();
 });
 
 it.each(["inline","indirect"] as const)("preserves pages and destination numbering with %s backed Kids",async backedKids=>{
@@ -214,14 +212,16 @@ it("bounds generator and identity state in a deep named destination tree", async
 it("cleans named destination indexes after misses and backing failure", async () => {
   const f=await fixture({backedKids:"inline",nameTreeDepth:128});
   try {
-    const before=await f.fs.readdir("/scratch");
     expect(await f.document.annotationNamedDestination(f.namedRoot,"missing")).toBeUndefined();
+    // The caller-owned array backing spills lazily; only it and the xref remain.
+    expect(f.live.size).toBe(2);
+    const before=[...f.live];
     expect(await f.document.annotationNamedDestination(f.namedRoot,"named")).toMatchObject({kind:"array"});
-    expect(await f.fs.readdir("/scratch")).toEqual(before);
+    expect([...f.live]).toEqual(before);
     const failure=new Error("name backing failed"),create=vi.spyOn(f.backing!,"write").mockRejectedValue(failure);
     try{await expect(f.document.annotationNamedDestination(f.namedRoot,"named")).rejects.toBe(failure);}
     finally{create.mockRestore();}
-    expect(await f.fs.readdir("/scratch")).toEqual(before);
+    expect([...f.live]).toEqual(before);
   }finally{await f.close();}
 });
 

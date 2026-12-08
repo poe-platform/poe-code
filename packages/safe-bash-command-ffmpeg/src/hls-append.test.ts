@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -16,19 +17,14 @@ for (const type of ["fmp4", "mpegts"]) {
       const saved = new Map<string, Buffer>();
       for (let run = 0; run < 3; run++) {
         let stderr = "";
-        const result = await createFfmpegCommand().execute({
+        const result = await executeWithVolume(createFfmpegCommand(), {
           args: ["-y", "-i", "/in.mp4", "-c", "copy", "-hls_time", "1", "-hls_segment_type", type,
             "-hls_flags", "append_list", ...(size === undefined ? [] : ["-hls_list_size", size]), "/out.m3u8", ...(size === "7" ? ["-c", "copy", "/other-output.mp4"] : [])],
           cwd: "/", env: {}, signal: new AbortController().signal,
-          fs: {
-            async readFile(path: string) { return volume.readFileSync(path); },
-            async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-            async stat(path: string) { return volume.statSync(path); },
-            async mkdir(path: string) { volume.mkdirSync(path, { recursive: true }); }
-          },
+
           stdin: (async function* () {})(), stdout: { async write() {} },
           stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-        } as never);
+        } as never, volume);
         assert.equal(result.exitCode, 0, stderr);
         for (const [path, bytes] of saved) assert.deepEqual(volume.readFileSync(path), bytes, path);
         const count = (run + 1) * 5;

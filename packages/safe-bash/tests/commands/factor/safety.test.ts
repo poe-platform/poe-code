@@ -26,7 +26,7 @@ function deferred() {
 
 test("public factories register exactly one factor and preserve replacement policy", async () => {
   assert.deepEqual(createFactorCommands().map(command => command.name), ["factor"]);
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(factorCommands());
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(factorCommands());
   try {
     await shell.exec(":");
     assert.throws(() => factorCommands().setup({ commands: shell.commands, use() {}, registerFileSystem() {} }));
@@ -107,7 +107,7 @@ test("malformed JavaScript Unicode and NUL argv reject rather than repair", asyn
 });
 
 test("actual Shell preserves raw invalid argv bytes in diagnostics", async () => {
-  const shell = new Shell({ fs: new MemoryFileSystem(), env: { LC_ALL: "C" } }).use(factorCommands());
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, env: { LC_ALL: "C" } }).use(factorCommands());
   try {
     const result = await shell.exec("factor $'\\xff' 12");
     assert.equal(result.exitCode, 1);
@@ -168,7 +168,7 @@ for (const [input, sizes] of [["0 ".repeat(166) + "100", [511]], ["0 ".repeat(16
 }
 
 test("owned stdout charges actual output exactly once", async () => {
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(factorCommands());
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(factorCommands());
   try {
     const result = await shell.exec("factor 12", { limits: { maxOutputBytes: 10 } });
     assert.equal(result.exitCode, 0);
@@ -179,7 +179,7 @@ test("owned stdout charges actual output exactly once", async () => {
 test("saved VFS script and pipeline use actual Shell dispatch", async () => {
   const fs = new MemoryFileSystem();
   await fs.writeFile("/factor.sh", Buffer.from("printf '12 18' | factor\n"));
-  const shell = new Shell({ fs }).use(factorCommands());
+  const shell = new Shell({ fs: fs.fuse! }).use(factorCommands());
   shell.commands.register(printfCommand);
   try {
     const result = await shell.exec("sh /factor.sh");
@@ -276,7 +276,7 @@ for (const destination of ["stdout", "stderr"] as const) for (const reason of [f
   test(`actual Shell held owned ${destination} drains before ${JSON.stringify(reason)}`, async () => {
     const entered = deferred(), gate = deferred();
     const caller = new AbortController();
-    const shell = new Shell({ fs: new MemoryFileSystem() }).use(factorCommands());
+    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(factorCommands());
     let settled = false, completed = false, writes = 0;
     const sink = {
       async write() { assert.fail("unexpected opaque route"); },

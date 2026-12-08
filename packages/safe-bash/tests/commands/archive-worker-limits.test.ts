@@ -4,7 +4,7 @@ import { Shell, ShellLimitError, cloudflareWorkerLimits } from "../../src/shell/
 import { archiveCommands, type ArchiveCommandsOptions } from "../../src/commands/archive/index.js";
 import { agentCommands } from "../../src/plugins/index.js";
 import { createMemoryFileSystem } from "../../src/fs/memory/index.js";
-import type { FileSystem } from "../../src/contracts/index.js";
+import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
 
 async function streamingArchive(t: TestContext, size: number, actualSize = size, backingSize = 64 * 1024) {
   const memory = createMemoryFileSystem();
@@ -34,7 +34,7 @@ async function streamingArchive(t: TestContext, size: number, actualSize = size,
     const member = Reflect.get(target, key);
     return typeof member === "function" ? member.bind(target) : member;
   } });
-  const shell = new Shell({ fs, limits: cloudflareWorkerLimits });
+  const shell = new Shell({ fs: fs.fuse!, limits: cloudflareWorkerLimits });
   t.after(() => shell.dispose());
   return { fs, shell, observed };
 }
@@ -207,7 +207,7 @@ test("an independent archive ceiling preserves the registered stream chunk size"
 test("Worker archive profile preserves valid zip, unzip and tar workflows", async t => {
   const fs = createMemoryFileSystem();
   await fs.writeFile("/source", Buffer.from("archive payload\n"));
-  const shell = new Shell({ fs, limits: cloudflareWorkerLimits }).use(archiveCommands());
+  const shell = new Shell({ fs: fs.fuse!, limits: cloudflareWorkerLimits }).use(archiveCommands());
   t.after(() => shell.dispose());
   for (const source of ["zip -q -0 /input.zip /source", "unzip -t /input.zip", "tar -cf /input.tar /source", "tar -tf /input.tar"]) {
     const result = await shell.exec(source);

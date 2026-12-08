@@ -21,7 +21,7 @@ assert.equal(reference.oracle.sha256, "a0cfc1af0ff50f6b6e67c638979e2604f1c276c90
 assert.equal(reference.records.length, 12);
 
 function setup(locale: string): Shell {
-  const shell = new Shell({ fs: createMemoryFileSystem(), env: { LC_ALL: locale } });
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, env: { LC_ALL: locale } });
   for (const command of basicCommands()) shell.register(command);
   return shell;
 }

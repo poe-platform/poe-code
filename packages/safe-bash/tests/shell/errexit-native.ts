@@ -13,7 +13,7 @@ export async function virtualErrexit(fixture: ErrexitCase, mode: "bash" | "sh"):
   const fs = new MemoryFileSystem();
   await fs.mkdir("/work");
   for (const [name, file] of Object.entries(fixture.files ?? {})) await fs.writeFile(`/work/${name}`, Buffer.from(file.text), { mode: file.mode ?? 0o644 });
-  const shell = new Shell({ fs, commands: new CommandRegistry(createStandardCommands()), cwd: "/work", env: { PATH: "", LC_ALL: "C", LANG: "C", TZ: "UTC" } });
+  const shell = new Shell({ fs: fs.fuse!, commands: new CommandRegistry(createStandardCommands()), cwd: "/work", env: { PATH: "", LC_ALL: "C", LANG: "C", TZ: "UTC" } });
   const args = fixture.args ?? ["-c", fixture.source!, "shell"];
   const result = await shell.exec([mode, ...args].map(quote).join(" "), { stdin: fixture.stdin ?? "" });
   const entries = await fs.readdir("/work");

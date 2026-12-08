@@ -24,9 +24,9 @@ test("PATH cache accounting does not invoke Node byte counting", async context =
   context.mock.method(Buffer, "byteLength", () => { throw new Error("Node byte counting unavailable"); });
   const lookup = new PathLookup();
   const signal = new AbortController().signal;
-  assert.equal(await lookup.isFile(fs, "/é", signal), true);
+  assert.equal(await lookup.isFile(fs.fuse!, "/é", signal), true);
   await fs.unlink("/é");
-  assert.equal(await lookup.isFile(fs, "/é", signal), true);
+  assert.equal(await lookup.isFile(fs.fuse!, "/é", signal), true);
   lookup.invalidateSync();
-  assert.equal(await lookup.isFile(fs, "/é", signal), false);
+  assert.equal(await lookup.isFile(fs.fuse!, "/é", signal), false);
 });

@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { it } from "node:test";
@@ -20,17 +21,13 @@ async function run(format: string, target: string, input = rgb, options: Paramet
     "-f", target === "pipe:1" ? "image2pipe" : "image2", target];
   // The synchronous evaluator must defer options it cannot encode faithfully.
   assert.equal(evalSyncFfmpeg(args, undefined, () => input, () => { assert.fail("unexpected synchronous write"); }), undefined);
-  const result = await createFfmpegCommand(options).execute({
+  const result = await executeWithVolume(createFfmpegCommand(options), {
     args, cwd: "/", env: {}, signal: new AbortController().signal,
-    fs: {
-      async readFile(path: string) { return volume.readFileSync(path); },
-      async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-      async stat(path: string) { return volume.statSync(path); }
-    },
+
     stdin: (async function* () {})(),
     stdout: { async write(bytes: Uint8Array) { stdout.push(bytes); } },
     stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-  } as never);
+  } as never, volume);
   const bytes = target === "pipe:1" ? Buffer.concat(stdout) : volume.readFileSync(target.replace("%d", "1")) as Buffer;
   return { ...result, stderr, bytes };
 }

@@ -19,7 +19,7 @@ for (const fixture of fixtures) for (const mode of ["command", "sync"] as const)
             : ["-colorspace", "sRGB", ...(output === "raw" ? ["-depth", "8", "rgba:out"] : ["PNG64:out"])])];
         let stdout = "", stderr = "";
         const result = mode === "sync" ? runMagickCliSync(args, files) : await createMagickCommand().execute({
-            command: "magick", args, cwd: "/", env: {}, fs,
+            command: "magick", args, cwd: "/", env: {}, fs:fs.fuse!,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
@@ -43,7 +43,7 @@ it("rejects truncated CMYKA MIFF without replacing the destination", async () =>
     await fs.writeFile("/out", new TextEncoder().encode("KEEP"));
     let stderr = "";
     const result = await createMagickCommand().execute({
-        command: "magick", args: ["in.miff", "-colorspace", "sRGB", "rgba:out"], cwd: "/", env: {}, fs,
+        command: "magick", args: ["in.miff", "-colorspace", "sRGB", "rgba:out"], cwd: "/", env: {}, fs:fs.fuse!,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
     });

@@ -13,7 +13,7 @@ for (const sample of [
 ]) it(`human protection state uses readable labels; strict=${strict}; kind=${kind}; line=${sample.line}`, async () => {
   const input = await textFixture("<w:p/>", { settings: { kind: "settings", xml: `<w:settings xmlns:w="${w}">${sample.xml}</w:settings>` } }, strict, { kind });
   const memory = Volume.fromJSON({ "/input": Buffer.from(input) }), fs = new MemoryFileSystem(); await fs.writeFile("/input", input);
-  const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+  const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
   try { const result = await shell.exec("docx settings list /input"); expect(result.exitCode, result.stderr).toBe(0); expect(result.stdout).toContain(sample.line); expect(result.stdout).not.toContain("protection["); expect(result.stdout).not.toContain("secret-"); expect(await fs.readFile("/input")).toEqual(input); } finally { await shell.dispose(); }
   expect(new Uint8Array(memory.readFileSync("/input") as Buffer)).toEqual(input);
 });

@@ -29,6 +29,7 @@
   "devDependencies": {
     "safe-bash-contracts": "*",
     "safe-bash-csv-engine": "*",
-    "safe-bash-command-csvkit": "*"
+    "safe-bash-command-csvkit": "*",
+    "@poe-code/safe-fs": "*"
   }
 }

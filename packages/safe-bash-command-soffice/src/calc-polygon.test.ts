@@ -22,7 +22,7 @@ for (const route of ["async", "command"]) for (const point of ["6506,1079", "400
     const args = ["--headless", "--convert-to", "pdf", "--outdir", "/out", "/input.ods"];
     let stderr = "";
     const result = route === "async" ? await runSofficeCli(args, files) : await createSofficeCommand().execute({
-      command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args),
+      command: "soffice", cwd: "/", env: {}, fs:fs.fuse!, ...createCommandArguments(args),
       signal: new AbortController().signal, stdin: toByteSource(""), stdout: { async write() {} },
       stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
     });
@@ -38,7 +38,7 @@ for (const route of ["async", "command"]) for (const point of ["6506,1079", "400
     await fs.mkdir("/out", { recursive: true });
     await fs.writeFile("/out/input.pdf", previous);
     const retry = route === "async" ? await runSofficeCli(args, files) : await createSofficeCommand().execute({
-      command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args),
+      command: "soffice", cwd: "/", env: {}, fs:fs.fuse!, ...createCommandArguments(args),
       signal: new AbortController().signal, stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write() {} }
     });
     assert.notEqual(retry.exitCode, 0);

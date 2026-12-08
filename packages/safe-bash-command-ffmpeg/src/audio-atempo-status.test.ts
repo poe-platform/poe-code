@@ -22,7 +22,7 @@ for (const [argument, status] of [
           args: ["-v", "error", "-y", "-f", "s16le", "-ar", "8000", "-ac", "1", "-i", "/in.raw",
             ...(graph ? ["-filter_complex", `[0:a]${filter}[o]`, "-map", "[o]"] : ["-af", filter]),
             "-f", "s16le", "/out"],
-          command: "ffmpeg", cwd: "/", env: {}, fs, signal: new AbortController().signal,
+          command: "ffmpeg", cwd: "/", env: {}, fs: fs.fuse!, signal: new AbortController().signal,
           stdin: (async function* () {})(), stdout: { async write() {} },
           stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }
         });

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import type { EntryComparison, FileStat, FileSystem, FsOptions } from "../../../../../src/contracts/filesystem.js";
+import type { FsOptions } from "../../../../../src/contracts/filesystem.js";
+import type { EntryComparison, FileStat, FileSystem } from "@poe-code/safe-fs/runtime-core";
 import { createMemoryFileSystem } from "../../../../../src/fs/memory/index.js";
 
 export const bytes = (value: string): Uint8Array => new TextEncoder().encode(value);

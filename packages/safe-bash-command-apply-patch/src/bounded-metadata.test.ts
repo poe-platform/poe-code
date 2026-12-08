@@ -12,9 +12,9 @@ import { settings } from "./options.js";
 for (const kind of ["add", "update"] as const) test(`patch ${kind} descriptors spill instead of retaining line and hunk arrays`, async t => {
   const fs = createMemoryFileSystem();
   let opens = 0;
-  const open = fs.open.bind(fs);
-  t.mock.method(fs, "open", async (...args: Parameters<typeof fs.open>) => { opens++; return open(...args); });
-  const context: CommandContext = { command: "apply_patch", args: [], cwd: "/", env: {}, fs,
+  const core = fs.fuse!, open = core.createAnonymous!.bind(core);
+  t.mock.method(core as Required<typeof core>, "createAnonymous", async (...args: Parameters<NonNullable<typeof core.createAnonymous>>) => { opens++; return open(...args); });
+  const context: CommandContext = { command: "apply_patch", args: [], cwd: "/", env: {}, fs: fs.fuse!,
     signal: new AbortController().signal, stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write() {} } };
   const work = new Work(context, settings({}));
   const document = new IndexedDocument(work);
@@ -53,24 +53,20 @@ for (const failure of ["write", "cancel"] as const) test(`metadata spill ${failu
   const controller = new AbortController();
   await fs.writeFile("/existing", new TextEncoder().encode("unchanged\n"));
   let writes = 0, opens = 0, closes = 0;
-  const open = fs.open.bind(fs);
-  t.mock.method(fs, "open", async (...args: Parameters<typeof fs.open>) => {
-    const descriptor = await open(...args); opens++;
-    return new Proxy(descriptor, { get(target, key) {
-      if (key === "write") return async () => {
-        writes++;
-        const error = new Error("metadata spill failed");
-        if (failure === "cancel") controller.abort(error);
-        throw error;
-      };
-      if (key === "close") return async (...args: Parameters<typeof descriptor.close>) => { closes++; await descriptor.close(...args); };
-      const value = Reflect.get(target, key, target);
-      return typeof value === "function" ? value.bind(target) : value;
-    } });
+  const core = fs.fuse!, open = core.createAnonymous!.bind(core), release = core.release.bind(core);
+  t.mock.method(core as Required<typeof core>, "createAnonymous", async (...args: Parameters<NonNullable<typeof core.createAnonymous>>) => {
+    opens++; return open(...args);
   });
+  t.mock.method(core as Required<typeof core>, "write", async () => {
+    writes++;
+    const error = new Error("metadata spill failed");
+    if (failure === "cancel") controller.abort(error);
+    throw error;
+  });
+  t.mock.method(core, "release", async (...args: Parameters<typeof core.release>) => { closes++; await release(...args); });
   const block = new TextEncoder().encode("+x\n".repeat(512));
   await assert.rejects(Promise.resolve(createApplyPatchCommand().execute({
-    command: "apply_patch", args: [], cwd: "/", env: {}, fs, signal: controller.signal,
+    command: "apply_patch", args: [], cwd: "/", env: {}, fs: fs.fuse!, signal: controller.signal,
     stdin: { async *[Symbol.asyncIterator]() {
       yield new TextEncoder().encode("*** Begin Patch\n*** Add File: /new\n");
       for (let index = 0; index < 12; index++) yield block;
@@ -94,7 +90,7 @@ test("matching replays a spilled context pattern without collecting its lines", 
   const block = encoder.encode(" same\n".repeat(512));
   let error = "";
   const result = await createApplyPatchCommand().execute({
-    command: "apply_patch", args: [], cwd: "/", env: {}, fs, signal: new AbortController().signal,
+    command: "apply_patch", args: [], cwd: "/", env: {}, fs: fs.fuse!, signal: new AbortController().signal,
     stdin: { async *[Symbol.asyncIterator]() {
       yield encoder.encode("*** Begin Patch\n*** Update File: /file\n@@\n");
       for (let index = 0; index < 8; index++) yield block;

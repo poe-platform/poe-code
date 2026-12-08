@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { it } from "node:test";
@@ -12,18 +13,14 @@ async function mix(command: string, mixer = "amix", channels = 1) {
       channels: Array.from({ length: channels }, (_, channel) => new Float64Array(length).fill((level + channel * 100) / 32768)) }));
   }
   const errors: Uint8Array[] = [];
-  const result = await createFfmpegCommand().execute({
+  const result = await executeWithVolume(createFfmpegCommand(), {
     args: ["-v", "error", "-y", "-i", "/a.wav", "-i", "/b.wav", "-filter_complex",
       `[0:a]asendcmd=c='${command}'[x];[x][1:a]${mixer}[o]`, "-map", "[o]", "-f", "s16le", "/out.pcm"],
     cwd: "/", env: {}, signal: new AbortController().signal,
-    fs: {
-      async readFile(path: string) { return volume.readFileSync(path); },
-      async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-      async stat(path: string) { return volume.statSync(path); }
-    },
+
     stdin: (async function* () {})(), stdout: { async write() {} },
     stderr: { async write(bytes: Uint8Array) { errors.push(bytes); } }
-  } as never);
+  } as never, volume);
   assert.equal(result.exitCode, 0, Buffer.concat(errors).toString());
   const output = volume.readFileSync("/out.pcm") as Buffer;
   assert.equal(output.length, 4096 * channels);

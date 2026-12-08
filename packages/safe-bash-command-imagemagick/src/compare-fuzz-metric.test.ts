@@ -29,7 +29,7 @@ for (const fixture of cases) {
         const args = ["-metric", "FuZz", "-fuzz", fixture.fuzz, "a.png", "b.png", "null:"];
         const result = await runCompareCli(args, files);
         expect(result.exitCode).toBeLessThan(2);
-        expect(await runCompareCli(args, { filesystem, cwd: "/" })).toEqual(result);
+        expect(await runCompareCli(args, { filesystem:filesystem.fuse!, cwd: "/" })).toEqual(result);
         expect(runCompareCliSync(args, files)).toEqual(result);
         if (fixture.expected !== undefined) {
             expect(result.stderr.trim()).toBe(fixture.expected);

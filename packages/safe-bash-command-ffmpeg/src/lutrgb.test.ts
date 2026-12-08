@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -23,19 +24,15 @@ for (const [filter, expected] of [
     const volume = Volume.fromJSON({ "/out.raw": "preserved" });
     volume.writeFileSync("/in.raw", Buffer.from(input, "hex"));
     const errors: Uint8Array[] = [];
-    const result = await createFfmpegCommand().execute({
+    const result = await executeWithVolume(createFfmpegCommand(), {
       args: ["-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgba",
         "-s", "2x2", "-r", "1", "-i", "/in.raw",
         "-vf", filter, "-pix_fmt", "rgba", "-f", "rawvideo", "/out.raw"],
       cwd: "/", env: {}, signal: new AbortController().signal,
-      fs: {
-        async readFile(path: string) { return volume.readFileSync(path); },
-        async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-        async stat(path: string) { return volume.statSync(path); }
-      },
+
       stdin: (async function* () {})(), stdout: { async write() {} },
       stderr: { async write(bytes: Uint8Array) { errors.push(bytes); } }
-    } as never);
+    } as never, volume);
     if (expected === null) {
       assert.notEqual(result.exitCode, 0);
       assert.ok(Buffer.concat(errors).toString().includes("lutrgb:"));
@@ -70,20 +67,16 @@ for (const [filter, expected] of [
     const volume = Volume.fromJSON({ "/in.raw": Buffer.from(timelineInput, "hex") });
     const output: Uint8Array[] = [];
     const errors: Uint8Array[] = [];
-    const result = await createFfmpegCommand().execute({
+    const result = await executeWithVolume(createFfmpegCommand(), {
       args: ["-hide_banner", "-loglevel", "error", "-f", "rawvideo", "-pixel_format", "rgb24",
         "-video_size", "4x2", "-framerate", "1", "-i", "/in.raw", "-vf", filter,
         "-frames:v", "2", "-pix_fmt", "rgb24", "-f", "rawvideo", "pipe:1"],
       cwd: "/", env: {}, signal: new AbortController().signal,
-      fs: {
-        async readFile(path: string) { return volume.readFileSync(path); },
-        async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-        async stat(path: string) { return volume.statSync(path); }
-      },
+
       stdin: (async function* () {})(),
       stdout: { async write(bytes: Uint8Array) { output.push(bytes); } },
       stderr: { async write(bytes: Uint8Array) { errors.push(bytes); } }
-    } as never);
+    } as never, volume);
     if (expected === null) {
       assert.notEqual(result.exitCode, 0);
       assert.match(Buffer.concat(errors).toString(), /lutrgb/);

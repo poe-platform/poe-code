@@ -18,10 +18,10 @@ it.each([[false, "3x3:0,0,0,0,1,0,0,0,0"], [true, "3x3:0,0,0,0,1,0,0,0,0"], [tru
     await fs.writeFile("/in.png", input);
     const args = ["/in.png", ...(channel ? ["-channel", channel] : []), "-morphology", `Thinning:${iterations}`, kernel, "/out.png"];
     const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { write: async () => {} }, stderr: { write: async () => {} },
-    }) : await runConvertCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+    }) : await runConvertCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
     expect(result).toMatchObject({ exitCode: 0 });
     const output = decodeImage(mode === "buffered" ? files.get("/out.png")! : await fs.readFile("/out.png"));
     const expected = new Uint8Array(pixels.length);

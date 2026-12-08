@@ -1,4 +1,4 @@
-import { readFileStream } from "safe-bash-contracts/filesystem";
+import { readFuseFileStream } from "safe-bash-contracts/filesystem";
 import { yieldTurn } from "safe-bash-contracts/yield";
 import { commandRuntimeIdentity, getCommandArguments, type CommandContext, type CommandDefinition } from 'safe-bash-contracts/command';
 import { FsError } from 'safe-bash-contracts/errors';
@@ -200,7 +200,7 @@ async function executeFold(context: CommandContext, configuration: FoldCommandOp
         if (file === '-') source = context.stdin;
         else {
           const path = file.startsWith('/') ? file : `${context.cwd}/${file}`;
-          source = readFileStream(context.fs, path, { signal, chunkSize: Math.max(1, Math.min(65536, limits.inputBytes - engine.accounting().inputBytes, limits.retainedBytes - (foldLineBytes + 4) - argumentRetention)) });
+          source = readFuseFileStream(context.fs, path, { signal, chunkSize: Math.max(1, Math.min(65536, limits.inputBytes - engine.accounting().inputBytes, limits.retainedBytes - (foldLineBytes + 4) - argumentRetention)) });
         }
       } catch (error) { await fileError(file, error); continue; }
       let producer: AsyncIterator<Uint8Array>;

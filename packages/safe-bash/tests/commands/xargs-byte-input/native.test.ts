@@ -31,7 +31,7 @@ for (const control of ["\r", "\v", "\f"]) for (const option of ["", "-L1", "-0"]
     const fs = new MemoryFileSystem();
     const bytes = new TextEncoder().encode(input);
     await fs.writeFile("/input", bytes);
-    const shell = new Shell({ fs, env: { LC_ALL: "C" } }).use(agentCommands());
+    const shell = new Shell({ fs: fs.fuse!, env: { LC_ALL: "C" } }).use(agentCommands());
     try {
       const stdin = (async function* () { for (const byte of bytes) yield Uint8Array.of(byte); })();
       const command = `xargs ${option} ${source === "argument file" ? "-a /input" : ""} printf '[%s]'`;
@@ -45,7 +45,7 @@ for (const control of ["\r", "\v", "\f"]) for (const option of ["", "-L1", "-0"]
 
 for (const fixture of cases) for (const fragmented of [false, true]) {
   test(`GNU byte oracle ${fixture.name}, fragmented=${fragmented}`, async () => {
-    const shell = new Shell({ fs: new MemoryFileSystem(), env: { LC_ALL: "C" } }).use(agentCommands());
+    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, env: { LC_ALL: "C" } }).use(agentCommands());
     const bytes = Buffer.from(fixture.input, "hex");
     const stdin = (async function* () {
       if (fragmented) for (const byte of bytes) yield Uint8Array.of(byte);

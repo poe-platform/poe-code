@@ -21,7 +21,7 @@ for (const [argument, identifier] of [
     let stdout = '', stderr = '';
     const result = await createSqlite3Command().execute({
       command: 'sqlite3', ...createCommandArguments([':memory:']),
-      fs: createMemoryFileSystem(), cwd: '/', env: {}, signal: new AbortController().signal,
+      fs: createMemoryFileSystem().fuse!, cwd: '/', env: {}, signal: new AbortController().signal,
       stdin: {async *[Symbol.asyncIterator]() { yield new TextEncoder().encode(input); }},
       stdout: {async write(bytes) { stdout += new TextDecoder().decode(bytes); }},
       stderr: {async write(bytes) { stderr += new TextDecoder().decode(bytes); }}

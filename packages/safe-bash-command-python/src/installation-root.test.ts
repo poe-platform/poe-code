@@ -5,7 +5,7 @@ import {createPythonPackageEnvironment} from './provisioning.js';
 
 test('extracted package roots survive manifest publication and retire after invocation',async()=>{
  const fs=new MemoryFileSystem();await fs.mkdir('/work');
- const context={fs,cwd:'/work',signal:new AbortController().signal};
+ const context={fs:fs.fuse!,cwd:'/work',signal:new AbortController().signal};
  const environment=createPythonPackageEnvironment(),start=await environment.prepare(context);
  const root=await environment.dispatch('package-root',[start.session],context) as string;
  assert.ok(root.startsWith('/work/.python-install-'));
@@ -20,7 +20,7 @@ test('extracted package roots survive manifest publication and retire after invo
 
 test('extracted package root cleanup refuses a substituted directory',async()=>{
  const fs=new MemoryFileSystem();await fs.mkdir('/work');
- const context={fs,cwd:'/work',signal:new AbortController().signal};
+ const context={fs:fs.fuse!,cwd:'/work',signal:new AbortController().signal};
  const environment=createPythonPackageEnvironment(),start=await environment.prepare(context);
  const root=await environment.dispatch('package-root',[start.session],context) as string;
  await fs.rename(root,root+'-original');await fs.mkdir(root);await fs.writeFile(root+'/keep',new Uint8Array([42]));
@@ -33,9 +33,9 @@ test('cancellation after directory acquisition still retires the owned root',asy
  const {PythonInstallationRoot}=await import('./installation-root.js');
  const backend=new MemoryFileSystem();await backend.mkdir('/work');
  const controller=new AbortController(),reason=new Error('cancel installation');
- const fs=new Proxy(backend,{get(target,key){
-  if(key==='prepareDirectory')return async(...args:Parameters<MemoryFileSystem['prepareDirectory']>)=>{
-   const identity=await target.prepareDirectory(...args);controller.abort(reason);return identity;
+ const fs=new Proxy(backend.fuse!,{get(target,key){
+  if(key==='mkdir')return async(...args:Parameters<NonNullable<typeof target.mkdir>>)=>{
+   const identity=await target.mkdir!(...args);controller.abort(reason);return identity;
   };
   const value=Reflect.get(target,key);return typeof value==='function'?value.bind(target):value;
  }});
@@ -52,9 +52,9 @@ test('closing during directory acquisition waits for and removes only its owned 
  let acquired!:()=>void,release!:()=>void;
  const ready=new Promise<void>(resolve=>{acquired=resolve;});
  const gate=new Promise<void>(resolve=>{release=resolve;});
- const fs=new Proxy(backend,{get(target,key){
-  if(key==='prepareDirectory')return async(...args:Parameters<MemoryFileSystem['prepareDirectory']>)=>{
-   const identity=await target.prepareDirectory(...args);acquired();await gate;return identity;
+ const fs=new Proxy(backend.fuse!,{get(target,key){
+  if(key==='mkdir')return async(...args:Parameters<NonNullable<typeof target.mkdir>>)=>{
+   const identity=await target.mkdir!(...args);acquired();await gate;return identity;
   };
   const value=Reflect.get(target,key);return typeof value==='function'?value.bind(target):value;
  }});
@@ -66,28 +66,32 @@ test('closing during directory acquisition waits for and removes only its owned 
  await assert.rejects(backend.stat(path),{code:'ENOENT'});
 });
 
-for(const operation of ['package-root','package-index'])for(const retirement of [false,true])test(`storage admission preserves ownership across awaits; operation=${operation}; retire=${retirement}`,async()=>{
+for(const retirement of [false,true])test(`root acquisition preserves ownership across awaits; retire=${retirement}`,async()=>{
  const backend=new MemoryFileSystem();await backend.mkdir('/cache');
  let entered!:()=>void,release!:()=>void;
  const ready=new Promise<void>(resolve=>{entered=resolve;}),gate=new Promise<void>(resolve=>{release=resolve;});
- const fs=new Proxy(backend,{get(target,key){
-  if(key==='capabilitiesFor')return async(path:string)=>{
-   if(path==='/cache'){entered();await gate;}
-   return target.capabilities;
-  };
+ const fs=new Proxy(backend.fuse!,{get(target,key){
+  if(key==='mkdir')return async(...args:Parameters<NonNullable<typeof target.mkdir>>)=>{const entry=await target.mkdir!(...args);entered();await gate;return entry;};
   const value=Reflect.get(target,key);return typeof value==='function'?value.bind(target):value;
  }});
  const context={fs,cwd:'/',signal:new AbortController().signal};
  const environment=createPythonPackageEnvironment({cacheDirectory:'/cache'}),start=await environment.prepare(context);
- const open=()=>environment.dispatch(operation,[start.session,...operation==='package-index'?['start']:[]],context);
+ const open=()=>environment.dispatch('package-root',[start.session],context);
  const first=open();await ready;
  if(retirement){
-  await environment.finish(start);release();await assert.rejects(first,/session is closed/);
+  const finishing=environment.finish(start),rejected=assert.rejects(first,/session is closed/);
+  release();await finishing;await rejected;
  }else{
-  const second=open();release();
-  if(operation==='package-root')assert.equal(await first,await second);
-  else{await first;await assert.rejects(second,/already open/);}
-  await environment.finish(start);
+  const second=open();release();assert.equal(await first,await second);await environment.finish(start);
  }
  await environment.dispose();assert.deepEqual(await backend.readdir('/cache'),[]);
+});
+
+test('parallel package index acquisition admits a single index without path capability probes',async()=>{
+ const backend=new MemoryFileSystem(),context={fs:backend.fuse!,cwd:'/',signal:new AbortController().signal};
+ const environment=createPythonPackageEnvironment(),start=await environment.prepare(context);
+ try{
+  const first=environment.dispatch('package-index',[start.session,'start'],context);
+  await assert.rejects(environment.dispatch('package-index',[start.session,'start'],context),/already open/);await first;
+ }finally{await environment.finish(start);await environment.dispose();}
 });

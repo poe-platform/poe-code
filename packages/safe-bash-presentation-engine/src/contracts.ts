@@ -1,4 +1,4 @@
-import type { ByteSource, FileSystem } from "@poe-code/safe-fs/core";
+import type { ByteSource, FuseFileSystem } from "@poe-code/safe-fs/core";
 import type { ByteSink as ShellByteSink } from "safe-bash-contracts";
 export type { ByteSource } from "@poe-code/safe-fs/core";
 
@@ -7,7 +7,7 @@ export interface ByteSink extends ShellByteSink {
   close?(): Promise<void>;
 }
 
-export type VfsCapability = Pick<FileSystem, "readFile" | "readStream">;
+export type VfsCapability = FuseFileSystem;
 
 export interface VfsPath {
   readonly path: string;

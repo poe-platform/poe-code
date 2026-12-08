@@ -41,14 +41,14 @@ it.each(cases)(`orients JPEG montage tiles via ${mode}: $inputs $options`, async
     const stdout: Uint8Array[] = [];
     let stderr = "";
     const result = await command.execute({ command: command.name, args: argumentValues.args, argumentValues,
-      fs, cwd: "/", env: {}, signal: new AbortController().signal, stdin: (async function* () {})(),
+      fs:fs.fuse!, cwd: "/", env: {}, signal: new AbortController().signal, stdin: (async function* () {})(),
       stdout: { async write(bytes) { stdout.push(bytes); } },
       stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
     expect({ exitCode: result.exitCode, stderr }).toEqual({ exitCode: 0, stderr: "" });
     output = Buffer.concat(stdout);
   } else {
     const result = mode === "sync" ? runMontageCliSync(args, files)
-      : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+      : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
     expect(result).toMatchObject({ exitCode: 0, stderr: "" });
     output = result.stdoutBytes!;
   }

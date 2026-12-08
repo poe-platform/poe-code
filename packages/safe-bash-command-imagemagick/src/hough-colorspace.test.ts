@@ -10,12 +10,12 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
         const args = ["-size", "3x2", "xc:black", "-colorspace", colorspace, "-background", "black", "-hough-lines", "1x1+3", "-depth", "8", "-write", "rgba:/pixels", "-format", "%[colorspace] %[fx:r] %[fx:g] %[fx:b]", "info:/report"];
         let stderr = "";
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { async write() {} },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
         }) : mode === "sync" ? runConvertCliSync(args, files)
-            : await runConvertCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+            : await runConvertCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
         expect(result.exitCode).toBe(0);
         expect("stderr" in result ? result.stderr : stderr).toBe("");
         const read = async (path: string) => mode === "command" || mode === "retained" ? fs.readFile(path) : files.get(path)!;

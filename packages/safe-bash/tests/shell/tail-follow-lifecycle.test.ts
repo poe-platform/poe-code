@@ -5,7 +5,7 @@ import { standardCommands } from "../../src/commands/index.js";
 import { agentCommands } from "../../src/index.js";
 import { setup } from "./helpers.js";
 import { tailFollowScheduler } from "../../src/commands/tail-follow.js";
-import { FsError, type ByteSource, type FileSystem } from "../../src/contracts/index.js";
+import { FsError, type ByteSource } from "../../src/contracts/index.js";
 import { ShellLimitError } from "../../src/shell/types.js";
 
 const encode = (text: string) => new TextEncoder().encode(text);
@@ -41,14 +41,6 @@ class Clock {
       timer.callback();
     }
   }
-}
-
-function composition(fs: FileSystem, open: NonNullable<FileSystem["openReadFile"]>): FileSystem {
-  return new Proxy(fs, { get(target, key) {
-    if (key === "openReadFile") return open;
-    const value: unknown = Reflect.get(target, key, target);
-    return typeof value === "function" ? value.bind(target) : value;
-  } });
 }
 
 function fixture() {
@@ -146,10 +138,7 @@ test("Shell retains the original shared CPU checkpoint through follow reads", as
   await fs.writeFile("/log", encode(""));
   let reads = 0;
   let closed = 0;
-  const bound = composition(fs, async (...args) => {
-    const handle = await fs.openReadFile!(...args);
-    return { stat: options => handle.stat(options), async read(...input) { reads++; now += 3; return handle.read(...input); }, async close() { closed++; await handle.close(); } };
-  });
+  const core=fs.fuse!,bound={...core,async read(...args:Parameters<typeof core.read>){reads++;now+=3;return core.read(...args);},async release(...args:Parameters<typeof core.release>){closed++;await core.release(...args);}};
   const controller = new AbortController();
   const running = shell.exec("spend; tail -f -n0 /log", { fs: bound, signal: controller.signal, limits: { maxCpuMs: 5 } });
   let settled = false;
@@ -176,10 +165,7 @@ test("Shell wall-clock cancellation drains held close without an idle timeout", 
   const release = deferred();
   let closing = false;
   let settled = false;
-  const bound = composition(fs, async (...args) => {
-    const handle = await fs.openReadFile!(...args);
-    return { stat: options => handle.stat(options), read: (...input) => handle.read(...input), async close() { closing = true; await release.promise; await handle.close(); } };
-  });
+  const core=fs.fuse!,bound={...core,async release(...args:Parameters<typeof core.release>){closing = true; await release.promise; await core.release(...args);}};
   const running = shell.exec("tail -f /log", { fs: bound, limits: { maxWallClockMs: 50 } });
   void running.then(() => { settled = true; }, () => { settled = true; });
   const observed = assert.rejects(running, error => error instanceof ShellLimitError && error.limit === "maxWallClockMs");
@@ -267,10 +253,7 @@ test("Shell pipe consumer closure cancels owned follow output and joins its hand
   await fs.writeFile("/log", new Uint8Array(131073).fill(65));
   let closed = 0;
   let reads = 0;
-  const bound = composition(fs, async (...args) => {
-    const handle = await fs.openReadFile!(...args);
-    return { stat: options => handle.stat(options), async read(...input) { reads++; return handle.read(...input); }, async close() { closed++; await handle.close(); } };
-  });
+  const core=fs.fuse!,bound={...core,async read(...args:Parameters<typeof core.read>){reads++;return core.read(...args);},async release(...args:Parameters<typeof core.release>){closed++;await core.release(...args);}};
   try {
     const result = await shell.exec("tail -f -c +1 /log | head -c1", { fs: bound, limits: { pipeHighWaterMark: 1 } });
     assert.equal(result.exitCode, 0, result.stderr);
@@ -286,10 +269,7 @@ for (const failure of [undefined, null, false, 0, ""]) test(`Shell sole retained
   const { shell, fs } = fixture();
   await fs.writeFile("/log", encode(""));
   let closed = 0;
-  const bound = composition(fs, async (...args) => {
-    const handle = await fs.openReadFile!(...args);
-    return { stat: options => handle.stat(options), read: (...input) => handle.read(...input), async close() { closed++; await handle.close(); throw failure; } };
-  });
+  const core=fs.fuse!,bound={...core,async release(...args:Parameters<typeof core.release>){closed++; await core.release(...args); throw failure;}};
   try {
     await assert.rejects(shell.exec("tail -f --max-idle=0 /log", { fs: bound }), error => Object.is(error, failure));
     assert.equal(closed, 1);
@@ -305,12 +285,10 @@ for (const reason of [undefined, null, false, 0, ""]) test(`Shell late open and 
   let opened = 0;
   let closing = 0;
   let settled = false;
-  const bound = composition(fs, async path => {
-    opened++;
-    await acquired.promise;
-    const handle = await fs.openReadFile!(path);
-    return { stat: options => handle.stat(options), read: (...input) => handle.read(...input), async close() { closing++; await release.promise; await handle.close(); throw "secondary"; } };
-  });
+  const core=fs.fuse!,bound={...core,
+    async open(...args:Parameters<typeof core.open>){const fh=await core.open(...args);opened++;await acquired.promise;return fh;},
+    async release(...args:Parameters<typeof core.release>){closing++;await release.promise;await core.release(...args);throw "secondary";},
+  };
   const running = shell.exec("tail -F /log", { fs: bound, signal: controller.signal });
   void running.then(() => { settled = true; }, () => { settled = true; });
   const observed = assert.rejects(running, error => Object.is(error, controller.signal.reason));
@@ -335,10 +313,7 @@ test("Shell output budget failure drains every reader and keeps its fatal reason
   const release = deferred();
   let closing = 0;
   let settled = false;
-  const bound = composition(fs, async (...args) => {
-    const handle = await fs.openReadFile!(...args);
-    return { stat: options => handle.stat(options), read: (...input) => handle.read(...input), async close() { closing++; await release.promise; await handle.close(); throw false; } };
-  });
+  const core=fs.fuse!,bound={...core,async release(...args:Parameters<typeof core.release>){closing++; await release.promise; await core.release(...args); throw false;}};
   const running = shell.exec("tail -q -f --max-idle=0 /one /two", { fs: bound, limits: { maxOutputBytes: 3 } });
   void running.then(() => { settled = true; }, () => { settled = true; });
   const observed = assert.rejects(running, error => error instanceof ShellLimitError && error.limit === "maxOutputBytes");
@@ -381,7 +356,8 @@ test("Shell explicit stdin idle flushes suffix and drains iterator return", asyn
 test("Shell retains ordinary VFS diagnostics instead of retrying operational errors", async () => {
   const { shell, fs } = fixture();
   let opened = 0;
-  const bound = composition(fs, async () => { opened++; throw new FsError("EIO", { path: "/log" }); });
+  await fs.writeFile("/log", encode(""));
+  const bound={...fs.fuse!,async open(){opened++;throw new FsError("EIO",{path:"/log"});}};
   try {
     const result = await shell.exec("tail -F --max-idle=0 /log", { fs: bound });
     assert.equal(result.exitCode, 1);

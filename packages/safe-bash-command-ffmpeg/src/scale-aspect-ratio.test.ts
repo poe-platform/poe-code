@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -14,17 +15,13 @@ for (const [mode, width, height] of [
     const volume = Volume.fromJSON({});
     volume.writeFileSync("/in.png", input);
     const errors: Uint8Array[] = [];
-    const run = (filter: string, output: string) => createFfmpegCommand().execute({
+    const run = (filter: string, output: string) => executeWithVolume(createFfmpegCommand(), {
       args: ["-y", "-i", "/in.png", "-vf", filter, "-frames:v", "1", output],
       cwd: "/", env: {}, signal: new AbortController().signal,
-      fs: {
-        async readFile(path: string) { return volume.readFileSync(path); },
-        async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-        async stat(path: string) { return volume.statSync(path); }
-      },
+
       stdin: (async function* () {})(), stdout: { async write() {} },
       stderr: { async write(bytes: Uint8Array) { errors.push(bytes); } }
-    } as never);
+    } as never, volume);
     const filter = `scale=10:10${mode === undefined ? "" : `:force_original_aspect_ratio=${mode}`}`;
     assert.equal((await run(filter, "/out.png")).exitCode, 0, Buffer.concat(errors).toString());
     const output = decodeImage(volume.readFileSync("/out.png") as Buffer);

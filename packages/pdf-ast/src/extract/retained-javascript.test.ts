@@ -13,7 +13,7 @@ async function fixture(count = 1, password = "", stream = true) {
   dictSet(page.pageDict,"AA",cosDict({O:action("page()")}));
   const field=original.cos.allocateObject(cosDict({Subtype:cosName("Widget"),T:cosString("field"),A:action("field()"),AA:cosDict({K:action("key()")})}));dictSet(page.pageDict,"Annots",cosArray([field]));dictSet(root,"AcroForm",cosDict({Fields:cosArray([field])}));
   const fs=createMemoryFileSystem();await fs.mkdir("/scratch");await fs.writeFile("/input",original.save(password?{encrypt:{revision:3,userPassword:password}}:undefined));
-  const source=await PdfFileSource.open(fs,"/input",{chunkBytes:64,cacheBytes:128});const document=await PdfRetainedDocument.open(source,{fs,directory:"/scratch"},{chunkBytes:64,cacheBytes:128,password});
+  const source=await PdfFileSource.open(fs.fuse!,"/input",{chunkBytes:64,cacheBytes:128});const document=await PdfRetainedDocument.open(source,{fs:fs.fuse!,directory:"/scratch"},{chunkBytes:64,cacheBytes:128,password});
   return {fs,source,document,async close(){await document.close();await source.close();expect(await fs.readdir("/scratch")).toEqual([]);}};
 }
 it.each(["","secret"])("streams ordered JavaScript actions, deduplicates cycles and decrypts (%s)",async password=>{

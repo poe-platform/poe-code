@@ -19,7 +19,7 @@ import { Shell, createMemoryFileSystem } from "@poe-platform/safe-bash";
 import { splitCommands } from "@poe-platform/safe-bash/commands/split";
 
 const fs = createMemoryFileSystem();
-const shell = new Shell({ fs }).use(splitCommands({
+const shell = new Shell({ fs: fs.fuse! }).use(splitCommands({
   limits: { maxFiles: 10, maxInputBytes: 65536, maxOutputBytes: 65536 },
 }));
 try {

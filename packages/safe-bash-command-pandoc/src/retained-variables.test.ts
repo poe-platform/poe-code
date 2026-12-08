@@ -9,11 +9,11 @@ async function compare(variables: MetadataObject, template: string | null = "$va
   const options = {from: "json", to: "html", variables, ...(template === null ? {} : {template: input(template)}), ...extra};
   const document = options.from === "csv" ? input("Title\nBody") : source;
   const expected = await convert([document], options, {}).catch(error => error);
-  const fs = new MemoryFileSystem(); let output = "";
+  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!; let output = "";
   const acquire = vi.spyOn(ExecutionContext.prototype, "acquire").mockRejectedValue(new Error("Whole input forbidden"));
   const read = vi.spyOn(fs, "readFile").mockRejectedValue(new Error("Whole file forbidden"));
   try {
-    const run = convertToOutput([document], options, {workingFiles: {fs, directory: "/", cacheBytes: 16384}, output: {
+    const run = convertToOutput([document], options, {workingFiles: {fs: nativeFs, directory: "/", cacheBytes: 16384}, output: {
       async write(bytes) {expect(bytes.length).toBeLessThanOrEqual(16384); output += new TextDecoder().decode(bytes); await Promise.resolve();}, async close() {}, async abort() {}
     }});
     if (expected.kind === "text") {const actual = await run; expect(expected).toMatchObject({text: output, diagnostics: actual.diagnostics});}
@@ -54,27 +54,33 @@ it("retains user bindings that shadow inherited methods", async () => {
   await compare({toString: ["first", "second"]}, "$for(toString)$$toString$:$endfor$");
 });
 it.each(["storage-error", "retire-error", "cancel", "sink-error", "success"])("cleans variable owners on %s", async mode => {
-  const fs = new MemoryFileSystem(), controller = new AbortController(), open = fs.open.bind(fs);
+  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, controller = new AbortController(), open = nativeFs.createAnonymous!.bind(nativeFs);
   let live = 0, opened = 0, transferred = 0, emitted = false, failed = false;
-  vi.spyOn(fs, "open").mockImplementation(async (...args) => {
-    const handle = await open(...args), close = handle.close.bind(handle), write = handle.write.bind(handle), ordinal = ++opened; live++;
-    vi.spyOn(handle, "write").mockImplementation(async (...args) => {
-      transferred = Math.max(transferred, args[0].length);
+  const ordinals = new WeakMap<object, number>();
+  const nativeClose = nativeFs.release.bind(nativeFs);
+  const nativeWrite = nativeFs.write!.bind(nativeFs);
+  vi.spyOn(nativeFs, "createAnonymous").mockImplementation(async (...args) => {
+    const handle = await open(...args);
+    live++;
+    ordinals.set(handle.fh, ++opened);
+    return handle;
+  });
+  vi.spyOn(nativeFs, "write").mockImplementation(async (...args) => {
+      transferred = Math.max(transferred, args[3].length);
       if (!failed && mode === "storage-error") {failed = true; throw new Error("Variable storage failed");}
-      const result = await write(...args);
+      const result = await nativeWrite(...args);
       if (mode === "cancel") controller.abort();
       return result;
     });
-    vi.spyOn(handle, "close").mockImplementation(async (...args) => {
-      try {await close(...args);} finally {live--;}
+  vi.spyOn(nativeFs, "release").mockImplementation(async (...args) => { const ordinal = ordinals.get(args[1])!;
+      try {await nativeClose(...args);} finally {live--;}
       if (mode === "retire-error" && ordinal === 1 && emitted) throw new Error("Variable retirement failed");
-    }); return handle;
-  });
+    });
   const next = vi.fn(async () => ({done: true as const, value: undefined}));
   const close = vi.fn(async () => {}), abort = vi.fn(async () => {});
   const document = mode === "storage-error" || mode === "cancel" ? {chunks: {[Symbol.asyncIterator]() {return {next};}}} : source;
   const run = convertToOutput([document], {from: "json", to: "html", variables: {value: ["x".repeat(65536), ["😀"]]}, template: input("$for(value)$[$value$]$endfor$:$body$")}, {
-    signal: controller.signal, limits: {outputBytes: 100000}, workingFiles: {fs, directory: "/", cacheBytes: 16384}, output: {
+    signal: controller.signal, limits: {outputBytes: 100000}, workingFiles: {fs: nativeFs, directory: "/", cacheBytes: 16384}, output: {
       async write(bytes) {emitted = true; expect(bytes.length).toBeLessThanOrEqual(16384); if (mode === "sink-error") throw new Error("Destination failed"); await Promise.resolve();}, close, abort
     }
   });
@@ -85,13 +91,13 @@ it.each(["storage-error", "retire-error", "cancel", "sink-error", "success"])("c
 });
 it("rejects cyclic option graphs without exhausting the JavaScript stack", async () => {
   const variables: Record<string, MetadataObject[string]> = {}; variables.self = variables;
-  const fs = new MemoryFileSystem();
-  await expect(convertToOutput([source], {from: "json", to: "html", variables, template: input("$body$")}, {workingFiles: {fs, directory: "/", cacheBytes: 16384}, output: {async write() {}, async close() {}, async abort() {}}})).rejects.toMatchObject({code: "E_OPTION", message: "Invalid JSON metadata value"});
+  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!;
+  await expect(convertToOutput([source], {from: "json", to: "html", variables, template: input("$body$")}, {workingFiles: {fs: nativeFs, directory: "/", cacheBytes: 16384}, output: {async write() {}, async close() {}, async abort() {}}})).rejects.toMatchObject({code: "E_OPTION", message: "Invalid JSON metadata value"});
   expect(await fs.readdir("/")).toEqual([]);
 });
 it.each([200000, 100])("preflights variable output with limit %i", async outputBytes => {
-  const fs = new MemoryFileSystem(), write = vi.fn(async () => {}), close = vi.fn(async () => {});
-  const run = convertToOutput([source], {from: "json", to: "html", variables: {value: "x".repeat(65536)}, template: input("$value$")}, {limits: {outputBytes}, workingFiles: {fs, directory: "/", cacheBytes: 16384}, output: {write, close, async abort() {}}});
+  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, write = vi.fn(async () => {}), close = vi.fn(async () => {});
+  const run = convertToOutput([source], {from: "json", to: "html", variables: {value: "x".repeat(65536)}, template: input("$value$")}, {limits: {outputBytes}, workingFiles: {fs: nativeFs, directory: "/", cacheBytes: 16384}, output: {write, close, async abort() {}}});
   if (outputBytes > 100) {await run; expect(write).toHaveBeenCalled(); expect(close).toHaveBeenCalledOnce();}
   else {await expect(run).rejects.toMatchObject({code: "E_LIMIT"}); expect(write).not.toHaveBeenCalled(); expect(close).not.toHaveBeenCalled();}
   expect(await fs.readdir("/")).toEqual([]);
@@ -99,13 +105,13 @@ it.each([200000, 100])("preflights variable output with limit %i", async outputB
 
 it("uses the retained variable path for CLI -V and --variable-json", async () => {
   const {createPandocCommand} = await import("./command.js");
-  const fs = new MemoryFileSystem(); await fs.writeFile("/document.json", source.bytes);
+  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!; await fs.writeFile("/document.json", source.bytes);
   await fs.writeFile("/template.html", input("<h1>$title$</h1>\n$for(items)$[$items$]$endfor$\n$body$").bytes);
   const acquire = vi.spyOn(ExecutionContext.prototype, "acquire").mockRejectedValue(new Error("Whole input forbidden"));
   const read = vi.spyOn(fs, "readFile").mockRejectedValue(new Error("Whole file forbidden"));
   let output = "", error = "";
   try {
-    expect(await createPandocCommand().execute({command: "pandoc", args: ["-f", "json", "-t", "html", "--template=/template.html", "-Vtitle=Report", "--variable-json=items:[1,2]", "/document.json"], cwd: "/", env: {}, fs,
+    expect(await createPandocCommand().execute({command: "pandoc", args: ["-f", "json", "-t", "html", "--template=/template.html", "-Vtitle=Report", "--variable-json=items:[1,2]", "/document.json"], cwd: "/", env: {}, fs: nativeFs,
       signal: new AbortController().signal, stdin: (async function* () {})(), stdout: {async write(bytes) {output += new TextDecoder().decode(bytes);}}, stderr: {async write(bytes) {error += new TextDecoder().decode(bytes);}}
     })).toEqual({exitCode: 0});
     expect(error).toBe(""); expect(output).toBe("<h1>Report</h1>\n[1][2]\n<p>Body</p>\n");

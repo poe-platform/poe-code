@@ -34,7 +34,7 @@ async function setup(bytes: Uint8Array, script = "") {
   fs.realpath = async path => String(volume.realpathSync(path));
   fs.readFile = async (path, options) => { options?.signal?.throwIfAborted(); return new Uint8Array(volume.readFileSync(path) as Buffer); };
   fs.readStream = (path, options) => ({ async *[Symbol.asyncIterator]() { yield await fs.readFile(path, options); } });
-  return { volume, shell: new Shell({ fs, cwd: "/work" }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) })) };
+  return { volume, shell: new Shell({ fs: fs.fuse!, cwd: "/work" }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) })) };
 }
 test("docx inventories relationally declared custom XML metadata through a quoted VFS script", async () => {
   const bytes = await input(), { shell, volume } = await setup(bytes, "docx custom-xml list 'form with spaces.docx' --json\n");

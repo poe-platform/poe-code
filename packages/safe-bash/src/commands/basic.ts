@@ -1,9 +1,10 @@
+import { realpathFusePath } from "@poe-code/safe-fs/runtime-core";
 import { pwdBuiltinHelp } from "../shell/pwd-help.js";
 import { gnuInformationSync } from "safe-bash-io-engine/gnu-information";
 import { concatBytes, equalBytes } from "../byte-encoding.js";
 import { writeDiagnostic } from "../escaping.js";
 import { FsError, getCommandArguments, type CommandContext, type CommandDefinition, type CommandHandler, type CommandResult } from "../contracts/index.js";
-import { define, escapeBytes, output, requireOperands, UsageError } from "./internal.js";
+import { define, escapeBytes, output, UsageError } from "./internal.js";
 import { assertCommandRequirements } from "../contracts/command-requirements.js";
 import { pwdRequirements } from "./portable-requirements.js";
 
@@ -106,11 +107,9 @@ export function basicCommands(): CommandDefinition[] {
       if (external && ignored) await writeDiagnostic(context.stderr, `${name}: ignoring non-option arguments\n`, context.signal);
       const requiredMode = external ? "physical" : mode;
       assertCommandRequirements(context, pwdRequirements, [requiredMode]);
-      if (requiredMode === "physical" && context.fs.capabilitiesFor) assertCommandRequirements(context, pwdRequirements, [requiredMode],
-        await context.fs.capabilitiesFor(context.cwd, { signal: context.signal }));
       let directory = context.cwd;
       if (requiredMode === "physical") {
-        try { directory = await context.fs.realpath(context.cwd, { signal: context.signal }); }
+        try { directory = await realpathFusePath(context.fs, context.cwd, { signal: context.signal }); }
         catch (error) {
           context.signal.throwIfAborted();
           if (!(error instanceof FsError) || error.code !== "ENOENT") throw error;
@@ -125,7 +124,7 @@ export function basicCommands(): CommandDefinition[] {
         const logical = context.env.PWD;
         if (logical?.startsWith("/") && !logical.split("/").some(component => component === "." || component === "..")) {
           try {
-            if (await context.fs.realpath(logical, { signal: context.signal }) === directory) directory = logical;
+            if (await realpathFusePath(context.fs, logical, { signal: context.signal }) === directory) directory = logical;
           } catch (error) {
             context.signal.throwIfAborted();
             if (!(error instanceof FsError) || !["ENOENT", "ENOTDIR", "EACCES", "ELOOP"].includes(error.code)) throw error;

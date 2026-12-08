@@ -12,7 +12,7 @@ for (const [key, expected] of [
   test(`Mike yq array has preserves key type: ${key}`, async context => {
     const fs = createMemoryFileSystem();
     await fs.writeFile("/input.yaml", Buffer.from("[owned, second, third]\n"));
-    const shell = new Shell({ fs }).use(mikeYqCommands());
+    const shell = new Shell({ fs: fs.fuse! }).use(mikeYqCommands());
     context.after(() => shell.dispose());
     const result = await shell.exec(`yq 'has(${key})' input.yaml`);
     assert.equal(result.exitCode, 0, result.stderr);
@@ -23,7 +23,7 @@ for (const [key, expected] of [
 
 test("Mike yq array has uses YAML node types through fields and aliases", async context => {
   const fs = createMemoryFileSystem();
-  const shell = new Shell({ fs }).use(mikeYqCommands());
+  const shell = new Shell({ fs: fs.fuse! }).use(mikeYqCommands());
   context.after(() => shell.dispose());
   for (const [key, expected] of [
     ["1", "true\n"], ["'1'", "false\n"], ["1.0", "false\n"],
@@ -39,7 +39,7 @@ test("Mike yq array has uses YAML node types through fields and aliases", async 
 
 test("Mike yq has preserves mapping keys and negative integer policy", async context => {
   const fs = createMemoryFileSystem();
-  const shell = new Shell({ fs }).use(mikeYqCommands());
+  const shell = new Shell({ fs: fs.fuse! }).use(mikeYqCommands());
   context.after(() => shell.dispose());
   for (const [input, expression, expected] of [
     ["[]\n", "has(-2)", "false\n"],

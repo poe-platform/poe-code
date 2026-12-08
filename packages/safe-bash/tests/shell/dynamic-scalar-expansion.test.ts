@@ -9,7 +9,7 @@ for (const maxExpansionBytes of [undefined, 65536]) {
   test(`dynamic directory and function parameters with expansion budget ${maxExpansionBytes}`, async context => {
     const fs = createMemoryFileSystem();
     await fs.mkdir("/tmp", { recursive: true });
-    const shell = new Shell({ fs, cwd: "/tmp", limits: maxExpansionBytes === undefined ? {} : { maxExpansionBytes } });
+    const shell = new Shell({ fs: fs.fuse!, cwd: "/tmp", limits: maxExpansionBytes === undefined ? {} : { maxExpansionBytes } });
     for (const command of basicCommands()) shell.register(command);
     context.after(() => shell.dispose());
     const source = `
@@ -35,7 +35,7 @@ for (const maxExpansionBytes of [undefined, 65536]) {
 
   for (const [ifs, separator] of [["IFS=:", ":"], ["IFS=''", ""], ["IFS=$'\\xff'", "\xff"]]) {
     test(`scalar member operators and positional separators: ${ifs}, budget ${maxExpansionBytes}`, async context => {
-      const shell = new Shell({ fs: createMemoryFileSystem(), env: { LC_ALL: "C" }, limits: maxExpansionBytes === undefined ? {} : { maxExpansionBytes } });
+      const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, env: { LC_ALL: "C" }, limits: maxExpansionBytes === undefined ? {} : { maxExpansionBytes } });
       for (const command of basicCommands()) shell.register(command);
       context.after(() => shell.dispose());
       const result = await shell.exec(`
@@ -70,7 +70,7 @@ for (const maxExpansionBytes of [undefined, 65536]) {
     ["caller operators", 'g() { echo "<${FUNCNAME[1]:-missing}>:<${FUNCNAME[1]-missing}>"; set -- ${FUNCNAME[1]:+"a" "b"}; echo "$#:<$1><$2>"; set -- ${FUNCNAME[1]+"a" "b"}; echo "$#:<$1><$2>"; echo "<${FUNCNAME[5]:-missing}>"; }; f() { g; }; f', "<f>:<f>\n2:<a><b>\n2:<a><b>\n<missing>\n"],
   ] as const) {
     test(`FUNCNAME ${name}, budget ${maxExpansionBytes}`, async context => {
-      const shell = new Shell({ fs: createMemoryFileSystem(), limits: maxExpansionBytes === undefined ? {} : { maxExpansionBytes } });
+      const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, limits: maxExpansionBytes === undefined ? {} : { maxExpansionBytes } });
       for (const command of basicCommands()) shell.register(command);
       context.after(() => shell.dispose());
       const result = await shell.exec(source);

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { isFsError, type FileSystem } from "../../../src/contracts/index.js";
+import { isFsError } from "../../../src/contracts/index.js";
+import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
 import { standardCommands } from "../../../src/commands/index.js";
 import { Shell } from "../../../src/shell/index.js";
 import { diffPatchCommands } from "../../../src/commands/diff-patch/index.js";

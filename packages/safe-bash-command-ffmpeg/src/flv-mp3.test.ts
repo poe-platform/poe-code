@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { it } from "node:test";
@@ -10,13 +11,12 @@ it("maps and copies MP3 audio from native FLV", async () => {
   const volume = Volume.fromJSON({ "/in.flv": Buffer.from(input) });
   const args = ["-y", "-v", "error", "-i", "/in.flv", "-map", "0:a", "-c", "copy", "/out.flv"];
   let stderr = "";
-  const result = await createFfmpegCommand().execute({
+  const result = await executeWithVolume(createFfmpegCommand(), {
     command: "ffmpeg", args, cwd: "/", env: {}, signal: new AbortController().signal,
-    fs: volume.promises as never,
     stdin: (async function* () {})() as never,
     stdout: { async write() {} } as never,
     stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } } as never
-  });
+  }, volume);
   assert.equal(result.exitCode, 0, stderr);
   const output = parseFlv(new Uint8Array(volume.readFileSync("/out.flv") as Uint8Array));
   assert.equal(output.tracks.length, 1);

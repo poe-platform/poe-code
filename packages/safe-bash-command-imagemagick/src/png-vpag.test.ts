@@ -21,7 +21,7 @@ for (const [pageWidth, pageHeight] of [[128, 96], [0, 0], [0, 96], [128, 0]]) {
       await fs.writeFile("/input.png", source);
       const args = ["/input.png", ...(operation === "flatten" ? ["-background", "white", "-flatten"] : []), "/out.png"];
       const result = mode === "command" ? await createMagickCommand().execute({ command: "magick",
-        args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+        args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { write: async () => {} }, stderr: { write: async () => {} } })
         : mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, files);
@@ -44,7 +44,7 @@ for (const [pageWidth, pageHeight] of [[128, 96], [0, 0], [0, 96], [128, 0]]) {
         ...(output === "format" || output === "ping" ? ["-format", "%[page]|%g|%W|%H"] : output === "verbose" ? ["-verbose"] : []), "/input.png"];
       let stdout = "", stderr = "";
       const result = mode === "command" ? await createIdentifyCommand().execute({ command: "identify",
-        args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+        args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { write: async bytes => { stdout += new TextDecoder().decode(bytes); } },
         stderr: { write: async bytes => { stderr += new TextDecoder().decode(bytes); } } })
@@ -85,7 +85,7 @@ for (const mode of ["command", "async", "sync"] as const) {
     const args = ["/input.png", ...(operation === "repage" ? ["+repage"] : operation === "explicit" ? ["-page", "100x80"] : []),
       ...(operation === "copy" ? [] : ["-background", "white", "-flatten"]), "/out.png"];
     const result = mode === "command" ? await createMagickCommand().execute({ command: "magick",
-      args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+      args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
       stdin: (async function* () {})(), signal: new AbortController().signal,
       stdout: { write: async () => {} }, stderr: { write: async () => {} } })
       : mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, files);
@@ -132,7 +132,7 @@ for (const mode of ["command", "async", "sync"] as const) {
       const result = mode === "command"
         ? await (convert ? createMagickCommand() : createIdentifyCommand()).execute({
           command: convert ? "magick" : "identify", args: createCommandArguments(args).args,
-          cwd: "/", env: {}, fs, stdin: (async function* () {})(), signal: new AbortController().signal,
+          cwd: "/", env: {}, fs:fs.fuse!, stdin: (async function* () {})(), signal: new AbortController().signal,
           stdout: { write: async () => {} },
           stderr: { write: async bytes => { stderr += new TextDecoder().decode(bytes); } }
         })

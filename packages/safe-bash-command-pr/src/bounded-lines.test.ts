@@ -20,7 +20,7 @@ for (const failure of ["none", "sink", "cancel"] as const) {
     } };
     let stderr = "";
     const result = await Promise.resolve(createPrCommand().execute({
-      command: "pr", args: ["-f", "-h", "diff"], cwd: "/", env: {}, fs: createMemoryFileSystem(),
+      command: "pr", args: ["-f", "-h", "diff"], cwd: "/", env: {}, fs: createMemoryFileSystem().fuse!,
       stdin, signal: controller.signal,
       stdout: { async write(bytes) {
         assert.ok(bytes.length <= 24576, `unbounded rendered chunk: ${bytes.length}`);

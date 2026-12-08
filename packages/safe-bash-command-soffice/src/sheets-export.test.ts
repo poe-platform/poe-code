@@ -19,7 +19,7 @@ for (const cached of [false, true]) for (const mode of ["command", "async"]) {
       await fs.writeFile("/input.ods", input);
       let stderr = "";
       const result = await createSofficeCommand().execute({
-        command: "soffice", cwd: "/", env: {}, fs,
+        command: "soffice", cwd: "/", env: {}, fs:fs.fuse!,
         ...createCommandArguments(args), signal: new AbortController().signal,
         stdin: toByteSource(""), stdout: { async write() {} },
         stderr: { async write(bytes) { stderr += decode(bytes); } }

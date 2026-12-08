@@ -1,3 +1,4 @@
+import { observeAnonymousFiles } from "../tests/fixtures/native-storage.js";
 import { expect, it } from 'vitest';
 import { createMemoryFileSystem } from '@poe-code/safe-fs';
 import { parseXmlPart } from './xml.js';
@@ -45,7 +46,7 @@ for (const input of cases) it(`matches existing compatibility admission and visi
   const opaque = [{ namespace: p, localName: 'ext' }, { namespace: 'urn:future', localName: 'opaque' }];
   const part = parseXmlPart(new TextEncoder().encode(input)); let expected, errorCode;
   try { expected = interpretCompatibility(part, [p], opaque); } catch (error) { errorCode = (error as { code: string }).code; }
-  const fs = createMemoryFileSystem(), settings = { workingStorage: { fs, directory: '/', cacheBytes: 16384 } }, doc = await openRetainedXmlDocument(literal(input), settings);
+  const fs = createMemoryFileSystem(), settings = { workingStorage: { fs: fs.fuse!, directory: '/', cacheBytes: 16384 } }, doc = await openRetainedXmlDocument(literal(input), settings);
   let actual; try { actual = await openRetainedCompatibility(doc, [p], settings, opaque); } catch (error) { expect((error as { code: string }).code).toBe(errorCode); }
   if (actual) {
     expect(errorCode).toBeUndefined(); expect(actual.dialect).toBe(expected!.dialect);
@@ -64,12 +65,12 @@ for (const input of cases) it(`matches existing compatibility admission and visi
   await doc.close(); expect(await fs.readdir('/')).toEqual([]);
 });
 it('spills large compatibility tokens and deep view indexes through bounded caller writes', async () => {
-  const fs = createMemoryFileSystem(), open = fs.open!.bind(fs); let written = 0, pending = 0, peak = 0;
-  fs.readFile = async () => { throw new Error('whole-file reads forbidden'); };
-  fs.open = async (...args) => { const handle = await open(...args); return new Proxy(handle, { get(target, key) {
-    if (key === 'write') return async (...parameters: Parameters<typeof handle.write>) => { const size = parameters[0].length; written += size; pending += size; peak = Math.max(peak, pending); try { await Promise.resolve(); return await handle.write(...parameters); } finally { pending -= size; } };
+  const fs = createMemoryFileSystem(); let written = 0, pending = 0, peak = 0;
+
+  observeAnonymousFiles(fs.fuse!, handle => {  return new Proxy(handle, { get(target, key) {
+    if (key === 'write') return async (...parameters: Parameters<typeof handle.write>) => { const size = parameters[3].length; written += size; pending += size; peak = Math.max(peak, pending); try { await Promise.resolve(); return await handle.write(...parameters); } finally { pending -= size; } };
     const value = Reflect.get(target, key, target); return typeof value === 'function' ? value.bind(target) : value;
-  } }); };
+  } }); });
   const source = (async function* () {
     const chunk = new Uint8Array(4096).fill(97);
     yield* literal(`<p:sld xmlns:p="${p}" xmlns:mc="${mc}" xmlns:`); for (let n = 0; n < 8; n++) yield chunk;
@@ -79,7 +80,7 @@ it('spills large compatibility tokens and deep view indexes through bounded call
     for (let n = 0; n < 512; n++) yield* literal('<p:child>'); yield* literal('<p:leaf/>'); for (let n = 0; n < 512; n++) yield* literal('</p:child>');
     yield* literal('</'); for (let n = 0; n < 8; n++) yield chunk; yield* literal(':wrapper></p:sld>');
   })();
-  const settings = { workingStorage: { fs, directory: '/', cacheBytes: 16384 } }, doc = await openRetainedXmlDocument(source, settings), before = written;
+  const settings = { workingStorage: { fs: fs.fuse!, directory: '/', cacheBytes: 16384 } }, doc = await openRetainedXmlDocument(source, settings), before = written;
   const view = await openRetainedCompatibility(doc, [p], settings); expect(written).toBeGreaterThan(before + 16384); expect(peak).toBeLessThanOrEqual(16384);
   let node = doc.root, count = 0;
   for (;;) { const iterator = view.children(node), next = await iterator.next(); await iterator.return(undefined); if (next.done) break; node = next.value; count++; await Promise.resolve(); }
@@ -88,7 +89,7 @@ it('spills large compatibility tokens and deep view indexes through bounded call
   expect(await text(doc.namespace(doc.root))).toBe(p); await doc.close(); expect(await fs.readdir('/')).toEqual([]);
 });
 it('snapshots options while allowing asynchronous expansion of selected opaque containers', async () => {
-  const fs = createMemoryFileSystem(), settings = { workingStorage: { fs, directory: '/' } }, doc = await openRetainedXmlDocument(literal(wrap('<p:box><p:visible/></p:box><p:box><x:unknown/></p:box>')), settings);
+  const fs = createMemoryFileSystem(), settings = { workingStorage: { fs: fs.fuse!, directory: '/' } }, doc = await openRetainedXmlDocument(literal(wrap('<p:box><p:visible/></p:box><p:box><x:unknown/></p:box>')), settings);
   const supported = [p], opaque = [{ namespace: p, localName: 'box' }]; let calls = 0;
   const view = await openRetainedCompatibility(doc, supported, settings, opaque, async () => { supported.splice(0); opaque[0]!.localName = 'changed'; await Promise.resolve(); return ++calls === 1; });
   const children = []; for await (const child of view.children(doc.root)) children.push(child);
@@ -98,7 +99,7 @@ it('snapshots options while allowing asynchronous expansion of selected opaque c
   await view.close(); await doc.close(); expect(await fs.readdir('/')).toEqual([]);
 });
 it('retires compatibility storage on cancellation without taking ownership of the XML document', async () => {
-  const fs = createMemoryFileSystem(), settings = { workingStorage: { fs, directory: '/', cacheBytes: 16384 } }, controller = new AbortController();
+  const fs = createMemoryFileSystem(), settings = { workingStorage: { fs: fs.fuse!, directory: '/', cacheBytes: 16384 } }, controller = new AbortController();
   const doc = await openRetainedXmlDocument(literal(wrap('<p:child/>'.repeat(512) + '<p:box/>')), settings);
   const files = await fs.readdir('/');
   await expect(openRetainedCompatibility(doc, [p], { ...settings, signal: controller.signal }, [{ namespace: p, localName: 'box' }], async () => { controller.abort(); return true; })).rejects.toMatchObject({ code: 'cancelled' });
@@ -106,13 +107,13 @@ it('retires compatibility storage on cancellation without taking ownership of th
   await doc.close(); expect(await fs.readdir('/')).toEqual([]);
 });
 it('preserves the primary profile error when retiring spilled compatibility storage fails', async () => {
-  const fs = createMemoryFileSystem(), settings = { workingStorage: { fs, directory: '/', cacheBytes: 16384 } };
+  const fs = createMemoryFileSystem(), settings = { workingStorage: { fs: fs.fuse!, directory: '/', cacheBytes: 16384 } };
   const doc = await openRetainedXmlDocument(literal(wrap('<p:child/>'.repeat(512) + '<x:required/>')), settings), files = await fs.readdir('/');
-  const open = fs.open!.bind(fs); let retired = 0;
-  fs.open = async (...args) => { const handle = await open(...args); return new Proxy(handle, { get(target, key) {
-    if (key === 'close') return async (...parameters: Parameters<typeof handle.close>) => { await handle.close(...parameters).catch(() => {}); retired++; throw new Error('cleanup failed'); };
+   let retired = 0;
+  observeAnonymousFiles(fs.fuse!, handle => {  return new Proxy(handle, { get(target, key) {
+    if (key === "release") return async (...parameters: Parameters<typeof handle.release>) => { await handle.release(...parameters).catch(() => {}); retired++; throw new Error('cleanup failed'); };
     const value = Reflect.get(target, key, target); return typeof value === 'function' ? value.bind(target) : value;
-  } }); };
+  } }); });
   await expect(openRetainedCompatibility(doc, [p], settings)).rejects.toMatchObject({ code: 'unsupported-profile' });
   expect(retired).toBeGreaterThan(0); expect(await fs.readdir('/')).toEqual(files);
   await doc.close(); expect(await fs.readdir('/')).toEqual([]);

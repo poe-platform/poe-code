@@ -24,7 +24,7 @@ for (const depth of [8, 16]) {
                 }
                 const args = ["/input.png", "-vignette", geometry, "/output.png"];
                 const result = mode === "sync" ? runMagickCliSync(args, files)
-                    : await runMagickCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+                    : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
                 expect(result.exitCode, geometry + result.stderr).toBe(invalid ? 1 : 0);
                 if (invalid) {
                     expect(result.stderr).toContain("non-conforming drawing primitive definition 'ellipse'");

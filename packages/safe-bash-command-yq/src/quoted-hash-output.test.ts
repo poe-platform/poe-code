@@ -12,7 +12,7 @@ test("yq in-place edits preserve hashes in string values and keys", async () => 
     let stderr = "";
     const result = await createYqCommand().execute({
       command: "yq", ...createCommandArguments(["-i", ".revision += 1", "/report.yaml"]),
-      cwd: "/", env: {}, fs, stdin: toByteSource(""), signal: new AbortController().signal,
+      cwd: "/", env: {}, fs: fs.fuse, stdin: toByteSource(""), signal: new AbortController().signal,
       stdout: {async write() { assert.fail("in-place edit wrote to stdout"); }},
       stderr: {async write(bytes) { stderr += new TextDecoder().decode(bytes); }},
     });

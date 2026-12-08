@@ -61,7 +61,7 @@ it(`finite binding boundary ${scenario.name}; strict=${strict}; kind=${kind}; co
     if (scenario.error) await expect(pending).rejects.toMatchObject({ code: scenario.error }); else await pending;
   } else {
     const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); const retained = new TextEncoder().encode("Retained forced destination"); await fs.writeFile("/output", retained);
-    const shell = new Shell({ fs }).use(docxCommands({ engine: product.createDocxInspectionCommandEngine({ limits: context.limits }) }));
+    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: product.createDocxInspectionCommandEngine({ limits: context.limits }) }));
     try {
       if (value === Number.MAX_VALUE) {
         const rounded = route.endsWith("batch") ? `docx batch /input --ops-json ${quote(JSON.stringify(operations))}` : `docx controls bind /input --all --binding target --value-json ${quote(JSON.stringify(value))}`;

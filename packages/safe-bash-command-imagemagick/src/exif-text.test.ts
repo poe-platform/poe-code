@@ -43,12 +43,12 @@ for (const mode of ["command", "alias", "retained", "buffered", "sync"] as const
         const argumentValues = createCommandArguments(mode === "alias" ? args.slice(1) : args);
         let stdout = "", stderr = "";
         const result = mode === "command" || mode === "alias" ? await (mode === "alias" ? createIdentifyCommand() : createMagickCommand()).execute({
-          command: mode === "alias" ? "identify" : "magick", args: argumentValues.args, argumentValues, fs, cwd: "/", env: {},
+          command: mode === "alias" ? "identify" : "magick", args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
           signal: new AbortController().signal, stdin: (async function* () {})(),
           stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
           stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
         }) : mode === "sync" ? runMagickCliSync(args, new Map([["/tags.jpg", bytes]]))
-          : await runMagickCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : new Map([["/tags.jpg", bytes]]));
+          : await runMagickCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : new Map([["/tags.jpg", bytes]]));
         expect({ ...result, stdout: "stdout" in result ? result.stdout : stdout, stderr: "stderr" in result ? result.stderr : stderr })
           .toEqual({ exitCode: 0, stdout: values ? `${values[1]}|${values[2]}|${values[3]}|${values[0]}|6|exif:Artist=${values[3]}\n` : "grid maker|grid model|grid author|grid desc|6|exif:Artist=grid author\n", stderr: "" });
         expect(await fs.readFile("/tags.jpg")).toEqual(bytes);
@@ -65,7 +65,7 @@ for (const input of ["jpeg", "png"] as const) {
       const files = new Map([["/input", bytes]]), fs = new MemoryFileSystem();
       await fs.writeFile("/input", bytes);
       const run = (args: string[]) => mode === "sync" ? runMagickCliSync(args, files)
-        : runMagickCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+        : runMagickCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
       const query = "%[profiles]|%[EXIF:Orientation]|%[EXIF:Artist]|%[EXIF:ImageDescription]";
       expect(await run(["/input", "-quiet", "-format", query, "info:"]))
         .toEqual({ exitCode: 0, stdout: "exif|6|grid author|grid desc", stderr: "" });

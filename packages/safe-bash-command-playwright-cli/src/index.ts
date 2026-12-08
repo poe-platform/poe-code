@@ -1,6 +1,7 @@
+import { mkdirFusePath, statFusePath, readFuseDirectory, readFuseFile, writeFuseFile } from "safe-bash-contracts/filesystem";
 import { PlaywrightCheckpointError, createPlaywrightController, type PlaywrightControllerOptions } from './playwright/index.js';
 import type { VirtualShellPlugin } from 'safe-bash-contracts/plugin';
-import { dirname, resolvePath } from '@poe-code/safe-fs/runtime-core';
+import { dirname, resolvePath, resolveFusePath, resolveFusePublicationTarget, scopeFuseFileSystem, FsError, type FusePublicationTarget, type FuseAncestorBinding } from '@poe-code/safe-fs/runtime-core';
 import { writeBytes } from 'safe-bash-contracts/io';
 import { isPlaywrightResourceLimitError } from './playwright/resource-limit.js';
 import { PlaywrightReportedError, serializePlaywrightResult } from './playwright/response.js';
@@ -34,6 +35,10 @@ export function createPlaywrightCli(options: PlaywrightCliOptions = {}) {
         name: 'playwright-cli',
         description: 'Playwright commands selected and implemented by injected client abilities',
         async execute(context) {
+          const fs = scopeFuseFileSystem(context.fs, () => {}, context.signal);
+          const retained = new Map<string, { target: FusePublicationTarget; ancestors: readonly FuseAncestorBinding[] }>();
+          context.registerCleanup?.(() => fs.destroy());
+          let failed = false;
           try {
             await controller.run({
               args: context.args,
@@ -43,39 +48,53 @@ export function createPlaywrightCli(options: PlaywrightCliOptions = {}) {
               workspace: {
                 cwd: context.cwd,
                 ...(context.env.HOME ? { home: context.env.HOME } : {}),
-                async mkdir(filename) { await context.fs.mkdir(resolvePath(context.cwd, filename), { recursive: true, signal: context.signal }); },
+                async mkdir(filename) { await mkdirFusePath(fs, resolvePath(context.cwd, filename), { recursive: true, signal: context.signal }); },
                 async exists(filename) {
-                  try { await context.fs.stat(resolvePath(context.cwd, filename), { signal: context.signal }); return true; }
+                  try { await statFusePath(fs, resolvePath(context.cwd, filename), { signal: context.signal }); return true; }
                   catch (error) { if (error && typeof error === 'object' && Reflect.get(error, 'code') === 'ENOENT') return false; throw error; }
                 },
                 async listFiles(directory, maxEntries) {
-                  const pending = [resolvePath(context.cwd, directory)];
+                  const base = resolvePath(context.cwd, directory);
+                  let root;
+                  try { root = await resolveFusePath(fs, base, { signal: context.signal }); }
+                  catch (error) { if (error instanceof FsError && error.code === 'ENOENT') return []; throw error; }
+                  const pending = ['/'];
                   const files: { filename: string; size: number; mtimeMs: number }[] = [];
                   let visited = 0;
                   while (pending.length) {
                     const path = pending.pop()!;
                     let entries;
-                    try { entries = await context.fs.readdir(path, { signal: context.signal, maxEntries: maxEntries - visited }); }
+                    try { entries = await readFuseDirectory(fs, path, { root: root.ino, signal: context.signal, maxEntries: maxEntries - visited }); }
                     catch (error) { if (error && typeof error === 'object' && Reflect.get(error, 'code') === 'ENOENT') continue; throw error; }
                     visited += entries.length;
                     if (visited > maxEntries) throw new Error('Playwright output directory entry limit exceeded');
                     for (const entry of entries) {
-                      const filename = resolvePath(path, entry.name);
+                      const filename = resolvePath(path, new TextDecoder("utf-8", { fatal: true }).decode(entry.name));
                       if (entry.type === 'directory') pending.push(filename);
                       else if (entry.type === 'file') {
-                        const stat = await context.fs.stat(filename, { signal: context.signal });
-                        if (stat.type === 'file') files.push({ filename, size: stat.size, mtimeMs: stat.mtimeMs });
+                        const target = await resolveFusePublicationTarget(fs, filename, { root: root.ino, followFinal: false, signal: context.signal });
+                        const stat = target.entry?.attr;
+                        if (stat?.type !== 'file') continue;
+                        if (!stat.revision || stat.mtimeNs === undefined) throw new FsError('ENOTSUP');
+                        if (stat.size > BigInt(Number.MAX_SAFE_INTEGER)) throw new Error('Playwright artifact size exceeds supported range');
+                        const output = resolvePath(base, filename.slice(1));
+                        retained.set(output, { target, ancestors: [...root.ancestors, ...target.ancestors] });
+                        files.push({ filename: output, size: Number(stat.size), mtimeMs: Number(stat.mtimeNs / 1_000_000n) });
                       }
                     }
                   }
                   return files;
                 },
-                async removeFile(filename) { await context.fs.rm(filename, { signal: context.signal }); },
+                async removeFile(filename) {
+                  const entry = retained.get(filename);
+                  if (!entry || !fs.unlink) throw new FsError('ENOTSUP');
+                  await fs.unlink(entry.target.parent, entry.target.name, { expected: entry.target.entry!.attr.revision!, ancestors: entry.ancestors, signal: context.signal });
+                },
               },
               readArtifact: async (filename, maxBytes) => {
                 context.signal.throwIfAborted();
                 const path = resolvePath(context.cwd, filename);
-                const bytes = await context.fs.readFile(path, { signal: context.signal, ...(Number.isFinite(maxBytes) ? { maxBytes } : {}) });
+                const bytes = await readFuseFile(fs, path, { signal: context.signal, ...(Number.isFinite(maxBytes) ? { maxBytes } : {}) });
                 if (bytes.byteLength > maxBytes) throw new Error('Artifact byte limit exceeded');
                 return bytes;
               },
@@ -84,14 +103,15 @@ export function createPlaywrightCli(options: PlaywrightCliOptions = {}) {
                 if (filename === undefined) await writeBytes(context.stdout, bytes, context.signal);
                 else {
                   const path = resolvePath(context.cwd, filename);
-                  await context.fs.mkdir(dirname(path), { recursive: true, signal: context.signal });
-                  await context.fs.writeFile(path, bytes, { signal: context.signal });
+                  await mkdirFusePath(fs, dirname(path), { recursive: true, signal: context.signal });
+                  await writeFuseFile(fs, path, bytes, { signal: context.signal });
                 }
               },
               write: text => writeBytes(context.stdout, new TextEncoder().encode(text), context.signal),
             });
             return { exitCode: 0 };
           } catch (error) {
+            failed = true;
             context.signal.throwIfAborted();
             if (error instanceof PlaywrightCheckpointError) {
               await writeBytes(context.stderr, new TextEncoder().encode(`playwright-cli: ${error.message}\n`), context.signal);
@@ -117,6 +137,8 @@ export function createPlaywrightCli(options: PlaywrightCliOptions = {}) {
             }
             await writeBytes(context.stderr, new TextEncoder().encode(`playwright-cli: ${errorMessage(error)}\n`), context.signal);
             return { exitCode: 1 };
+          } finally {
+            await fs.destroy().catch(error => { if (!failed) throw error; });
           }
         },
       }, { replace: replace ?? false });

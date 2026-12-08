@@ -1,3 +1,4 @@
+import { observeAnonymousFiles } from "../tests/fixtures/native-storage.js";
 import { expect, it } from 'vitest';
 import { createMemoryFileSystem } from '@poe-code/safe-fs';
 import { openRetainedProperties } from './retained-properties.js';
@@ -18,7 +19,7 @@ for (const strict of [false, true]) for (const name of [undefined, 'title', 'Cus
   if (strict) for (const [path, text] of Object.entries(volume.toJSON())) volume.writeFileSync(path, text!.split('http://schemas.openxmlformats.org/presentationml/2006/main').join('http://purl.oclc.org/ooxml/presentationml/main').split('http://schemas.openxmlformats.org/drawingml/2006/main').join('http://purl.oclc.org/ooxml/drawingml/main').split('http://schemas.openxmlformats.org/officeDocument/2006/relationships').join('http://purl.oclc.org/ooxml/officeDocument/relationships'));
   const reader = read(volume), bytes = storedArchive(Object.entries(volume.toJSON()).map(([path, text]) => ({ name: path.slice(6), bytes: new TextEncoder().encode(text!) })));
   const fs = createMemoryFileSystem(), query = name === undefined ? {} : { name }, expected = await readProperties(bytes, query, resourceContext({}));
-  const view = await openRetainedProperties({ async *parts() { yield* reader.names; }, async has(part) { return reader.has(part); }, async byteLength(part) { return reader.get(part).length; }, async *read(part) { yield reader.get(part); } }, 'f'.repeat(64), query, { workingStorage: { fs, directory: '/', cacheBytes: 16384 } });
+  const view = await openRetainedProperties({ async *parts() { yield* reader.names; }, async has(part) { return reader.has(part); }, async byteLength(part) { return reader.get(part).length; }, async *read(part) { yield reader.get(part); } }, 'f'.repeat(64), query, { workingStorage: { fs: fs.fuse!, directory: '/', cacheBytes: 16384 } });
   expect(JSON.parse(await collect(streamJson(view.records())))).toEqual(expected);
   expect(JSON.parse(await collect(streamJson(view.records())))).toEqual(expected);
   await view.close(); await expect(view.records().next()).rejects.toMatchObject({ code: 'invalid-handle' }); expect(await fs.readdir('/')).toEqual([]);
@@ -26,12 +27,12 @@ for (const strict of [false, true]) for (const name of [undefined, 'title', 'Cus
 
 for (const mode of ['success', 'cancel', 'source']) it(`retains long metadata scalars with spill and cleanup: ${mode}`, async () => {
   const long = 'Text😀'.repeat(6000), volume = fixture({ '_rels/.rels': rels([['doc', 'officeDocument', 'main.xml'], ['custom', 'custom-properties', 'custom.xml']]), 'custom.xml': `<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/custom-properties" xmlns:vt="http://schemas.openxmlformats.org/officeDocument/2006/docPropsVTypes"><property name="${long}"><vt:lpwstr>${long}</vt:lpwstr></property><property name="number"><vt:r8>${'0'.repeat(20000)}-0</vt:r8></property></Properties>` });
-  const reader = read(volume), fs = createMemoryFileSystem(), open = fs.open!.bind(fs), controller = new AbortController(); let writes = 0, peak = 0;
-  fs.readFile = async () => { throw new Error('whole-file read forbidden'); };
-  fs.open = async (...args) => { const handle = await open(...args); return new Proxy(handle, { get(target, key) { if (key === 'write') return async (...parameters: Parameters<typeof handle.write>) => { writes += parameters[0].length; peak = Math.max(peak, parameters[0].length); await Promise.resolve(); return handle.write(...parameters); }; const value = Reflect.get(target, key, target); return typeof value === 'function' ? value.bind(target) : value; } }); };
+  const reader = read(volume), fs = createMemoryFileSystem(), controller = new AbortController(); let writes = 0, peak = 0;
+
+  observeAnonymousFiles(fs.fuse!, handle => {  return new Proxy(handle, { get(target, key) { if (key === 'write') return async (...parameters: Parameters<typeof handle.write>) => { writes += parameters[3].length; peak = Math.max(peak, parameters[3].length); await Promise.resolve(); return handle.write(...parameters); }; const value = Reflect.get(target, key, target); return typeof value === 'function' ? value.bind(target) : value; } }); });
   let customReads = 0;
   const archive = { async *parts() { yield* reader.names; }, async has(part: string) { return reader.has(part); }, async byteLength(part: string) { return reader.get(part).length; }, async *read(part: string) { if (part === '/custom.xml') customReads++; const input = reader.get(part), reused = new Uint8Array(16384); for (let p = 0; p < input.length; p += reused.length) { if (part === '/custom.xml' && customReads > 1) { if (mode === 'source') throw new Error('source failure'); if (mode === 'cancel') controller.abort(); } const size = Math.min(reused.length, input.length - p); reused.set(input.subarray(p, p + size)); yield reused.subarray(0, size); reused.fill(255); } } };
-  const pending = openRetainedProperties(archive, 'f'.repeat(64), {}, { workingStorage: { fs, directory: '/', cacheBytes: 16384 }, signal: controller.signal });
+  const pending = openRetainedProperties(archive, 'f'.repeat(64), {}, { workingStorage: { fs: fs.fuse!, directory: '/', cacheBytes: 16384 }, signal: controller.signal });
   if (mode !== 'success') await expect(pending).rejects.toMatchObject({ code: mode === 'cancel' ? 'cancelled' : 'io-failure' });
   else { const view = await pending; try { const records = JSON.parse(await collect(streamJson(view.records()))); expect(records[0]).toMatchObject({ name: long, value: long }); expect(records[1].value).toBe(null); expect(writes).toBeGreaterThan(65536); expect(peak).toBeLessThanOrEqual(16384); } finally { await view.close(); } }
   expect(await fs.readdir('/')).toEqual([]);

@@ -19,7 +19,7 @@ for (const retained of [false, true]) for (const lossless of [false, true]) for 
     const result = await runConvertCli([
       "/in.png", ...(animated ? ["/in.png"] : []), "-define", `webp:lossless=${lossless}`,
       "-density", String(density), "-write", "/copy.webp", "/out.webp"
-    ], retained ? { filesystem, cwd: "/" } : files);
+    ], retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
     expect(result).toMatchObject({ exitCode: 0 });
     for (const path of ["/copy.webp", "/out.webp"]) {
       const output = retained ? await filesystem.readFile(path) : files.get(path)!;
@@ -39,7 +39,7 @@ for (const retained of [false, true]) for (const lossless of [false, true]) for 
       }
     }
     expect(await runConvertCli(["/in.png", "-strip", "-define", `webp:lossless=${lossless}`, "/stripped.webp"],
-      retained ? { filesystem, cwd: "/" } : files)).toMatchObject({ exitCode: 0 });
+      retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files)).toMatchObject({ exitCode: 0 });
     const stripped = retained ? await filesystem.readFile("/stripped.webp") : files.get("/stripped.webp")!;
     const metadata = spawnSync(magick, ["identify", "-format", "%[profiles]", "webp:-"], { input: stripped });
     expect(metadata.status).toBe(0);

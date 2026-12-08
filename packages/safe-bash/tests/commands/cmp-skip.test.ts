@@ -14,7 +14,7 @@ import { fixture } from "./helpers.js";
 for (const retainedOnly of [false, true]) test(`cmp unequal shared regular-file skips preserve the admitted cursor, retainedOnly=${retainedOnly}`, async () => {
   const fs = await fixture({ left: new Uint8Array(100).fill(1) });
   if (retainedOnly) Object.defineProperty(fs, "capabilities", { value: { ...fs.capabilities, open: false } });
-  const shell = new Shell({ fs, cwd: "/work", env: { LC_ALL: "C" } });
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work", env: { LC_ALL: "C" } });
   const comparator = cmpCommand();
   let position = -1;
   shell.register({ ...comparator, name: "compare", async execute(context) {
@@ -44,7 +44,7 @@ for (const [name, script, expected] of [
 ] as const)
   test(`cmp GNU zero-limit prefix consumption: ${name}`, async () => {
     const shell = new Shell({
-      fs: await fixture({ left: Uint8Array.of(1, 2, 128, 255), right: Uint8Array.of(1) }),
+      fs: (await fixture({ left: Uint8Array.of(1, 2, 128, 255), right: Uint8Array.of(1) })).fuse!,
       cwd: "/work",
       env: { LC_ALL: "C" }
     }).use(standardCommands());
@@ -120,7 +120,7 @@ for (const script of [
   "cat left | { cmp -n0 -n8 -i2:0 - right; cat; }"
 ])
   test(`cmp zero-limit skip preserves EOF and repeated minimum: ${script}`, async () => {
-    const shell = new Shell({ fs: await fixture({ left: "abcd", right: "a" }), cwd: "/work" }).use(
+    const shell = new Shell({ fs: (await fixture({ left: "abcd", right: "a" })).fuse!, cwd: "/work" }).use(
       standardCommands()
     );
     try {
@@ -136,7 +136,7 @@ for (const script of [
 
 for (const silent of [false, true])
   test(`cmp opens both operands before zero-limit discard: silent=${silent}`, async () => {
-    const shell = new Shell({ fs: await fixture({ left: "abcd" }), cwd: "/work" }).use(
+    const shell = new Shell({ fs: (await fixture({ left: "abcd" })).fuse!, cwd: "/work" }).use(
       standardCommands()
     );
     try {
@@ -155,7 +155,7 @@ for (const silent of [false, true])
   });
 
 test("cmp same-identity stdin shortcuts precede prefix reads", async () => {
-  const shell = new Shell({ fs: await fixture({ left: "abcd" }), cwd: "/work" }).use(
+  const shell = new Shell({ fs: (await fixture({ left: "abcd" })).fuse!, cwd: "/work" }).use(
     standardCommands()
   );
   try {
@@ -184,7 +184,7 @@ for (const silent of [false, true])
         };
       }
     };
-    const shell = new Shell({ fs: await fixture({ right: "a" }), cwd: "/work" }).use(
+    const shell = new Shell({ fs: (await fixture({ right: "a" })).fuse!, cwd: "/work" }).use(
       standardCommands()
     );
     try {

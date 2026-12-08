@@ -269,8 +269,8 @@ test('two shells borrow the same factory without disposing its provider or termi
     };
   }, { dispose() { providerDisposals++; } });
   const environment = createPythonPackageEnvironment();
-  const first = new Shell({ fs: new MemoryFileSystem() }).use(pythonCommands({ createExecutor, environment }));
-  const second = new Shell({ fs: new MemoryFileSystem() }).use(pythonCommands({ createExecutor, environment }));
+  const first = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(pythonCommands({ createExecutor, environment }));
+  const second = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(pythonCommands({ createExecutor, environment }));
   const firstRun = Promise.allSettled([first.exec('python -c pass')]);
   const secondRun = second.exec('python3 -c pass');
   try {

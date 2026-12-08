@@ -17,7 +17,7 @@ it(`matches native zero-dimension raise: ${geometry}, ${raised}, ${depth}-bit, $
     await filesystem.writeFile("/input.png", input);
     const args = ["/input.png", raised ? "-raise" : "+raise", geometry, "/out.png"];
     const result = mode === "sync" ? runMagickCliSync(args, files)
-        : await runMagickCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+        : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
     expect(result.exitCode, result.stderr).toBe(0);
     const output = decodeImage(mode === "retained" ? await filesystem.readFile("/out.png") : files.get("/out.png")!);
     // Native ImageMagick Q16: center, top, left, right, bottom shades.

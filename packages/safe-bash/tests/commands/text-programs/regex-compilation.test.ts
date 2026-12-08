@@ -114,7 +114,7 @@ test("sed compilation yields to the shell CPU limit within an admitted repeat", 
   let now = 0;
   let emitted = 0;
   context.mock.method(performance, "now", () => now);
-  const shell = new Shell({ fs: createMemoryFileSystem() }).use(textProgramCommands({ maxBufferBytes: 64 }));
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(textProgramCommands({ maxBufferBytes: 64 }));
   const push = Array.prototype.push;
   Array.prototype.push = function (this: unknown[], ...items: unknown[]) {
     for (const item of items) {

@@ -34,7 +34,7 @@ for (const gamma of [0.8, 0.454545, undefined]) {
             let stdout = "", stderr = "";
             const args = ["in.miff", "-format", "%[gamma]", "info:"];
             const result = mode === "sync" ? runMagickCliSync(args, new Map([["in.miff", input]])) : await createMagickCommand().execute({
-                command: "magick", args, cwd: "/", env: {}, fs,
+                command: "magick", args, cwd: "/", env: {}, fs:fs.fuse!,
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
                 stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
@@ -50,7 +50,7 @@ for (const gamma of [0.8, 0.454545, undefined]) {
             await fs.writeFile(path, new TextEncoder().encode("KEEP"));
             let stderr = "";
             const result = await createMagickCommand().execute({
-                command: "magick", args: ["in.miff", "-depth", "8", output], cwd: "/", env: {}, fs,
+                command: "magick", args: ["in.miff", "-depth", "8", output], cwd: "/", env: {}, fs:fs.fuse!,
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
             });
@@ -72,7 +72,7 @@ it("reads each selected MIFF frame's gamma independently", async () => {
         await fs.writeFile("/in.miff", input);
         let stdout = "";
         const result = await createMagickCommand().execute({
-            command: "magick", args: [`in.miff[${page}]`, "-format", "%[gamma]", "info:"], cwd: "/", env: {}, fs,
+            command: "magick", args: [`in.miff[${page}]`, "-format", "%[gamma]", "info:"], cwd: "/", env: {}, fs:fs.fuse!,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } }, stderr: { async write() {} }
         });

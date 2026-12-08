@@ -15,7 +15,7 @@ for (const mode of ["command", "sync"] as const) {
         const chunks: Uint8Array[] = [];
         let stderr = "";
         const result = mode === "sync" ? runMagickCliSync(args, new Map()) : await createMagickCommand().execute({
-            command: "magick", args, cwd: "/", env: {}, fs: new MemoryFileSystem(),
+            command: "magick", args, cwd: "/", env: {}, fs: (new MemoryFileSystem()).fuse!,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write(chunk) { chunks.push(chunk.slice()); } },
             stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } },

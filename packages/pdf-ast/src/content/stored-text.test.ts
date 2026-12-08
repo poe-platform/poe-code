@@ -59,8 +59,8 @@ it.each(["simple", "cid-even", "cid-odd", "cmap", "unicode", "array", "differenc
     const fs = createMemoryFileSystem();
     await fs.mkdir("/scratch");
     await fs.writeFile("/input", original.save());
-    const source = await PdfFileSource.open(fs, "/input", { chunkBytes: 256, cacheBytes: 512 });
-    const storage = { fs, directory: "/scratch" };
+    const source = await PdfFileSource.open(fs.fuse!, "/input", { chunkBytes: 256, cacheBytes: 512 });
+    const storage = { fs: fs.fuse!, directory: "/scratch" };
     const document = await PdfRetainedDocument.open(source, storage);
     const retainedPage = (await document.pages().next()).value!;
     const data = new Uint8Array(2 * 1024 * 1024);

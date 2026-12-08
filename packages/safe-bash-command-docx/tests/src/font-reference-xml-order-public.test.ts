@@ -20,7 +20,7 @@ it(`font resources retain owner-local XML relationship order; strict=${strict}; 
   else if (route === "sdk-batch") data = (await api.executeDocumentBatch(input, batch, { dryRun: true }, context)).results[0]!.data;
   else {
     const fs = new MemoryFileSystem(); await fs.writeFile("/input", input);
-    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     try {
       const response = await shell.exec((route === "cli" ? "docx fonts list /input" : `docx batch /input --ops-json '${JSON.stringify(batch)}' --dry-run`) + " --json");
       expect(response.exitCode, response.stdout + response.stderr).toBe(0); const result = JSON.parse(response.stdout); data = route === "cli" ? result.data : result.data.results[0].data;

@@ -91,7 +91,7 @@ async function setup(context: TestContext, keys: readonly string[] = [], marker?
   const optional = await import(new URL("../../dist/optional.js", import.meta.url).href) as Optional;
   const extensions = [optional.jobsExtension(), ...(withTrap ? [optional.trapExtension()] : [])];
   const fs = createMemoryFileSystem();
-  const shell = new published.Shell({ fs, extensions, limits: { maxWallClockMs: 2000, maxOutputBytes: 65536 } }).use(published.agentCommands());
+  const shell = new published.Shell({ fs: fs.fuse!, extensions, limits: { maxWallClockMs: 2000, maxOutputBytes: 65536 } }).use(published.agentCommands());
   const controller = gates(keys, marker);
   context.after(async () => {
     controller.close();

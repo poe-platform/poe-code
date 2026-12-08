@@ -43,7 +43,7 @@ for (const format of ["bzip2", "xz", "zstd"] as const) {
         const chunks: Uint8Array[] = [];
         const options = parseOptions(format, file ? ["-k", "/input"] : ["-c"]);
         const command: CommandContext = {
-          command: format, args: [], cwd: "/", env: {}, fs,
+          command: format, args: [], cwd: "/", env: {}, fs: fs.fuse!,
           signal: new AbortController().signal,
           stdin: (async function* () { yield plain; })(),
           stdout: { async write(bytes) { chunks.push(new Uint8Array(bytes)); } },

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {MemoryFileSystem,MountFileSystem} from '@poe-code/safe-fs/core';
+import {MemoryFileSystem,MountFileSystem,ReadOnlyFileSystem} from '@poe-code/safe-fs/core';
 import {createPythonPackageEnvironment} from './provisioning.js';
 
 test('installed local wheels retain independent caller-backed bytes without the artifact cache',async()=>{
@@ -8,7 +8,7 @@ test('installed local wheels retain independent caller-backed bytes without the 
  await fs.mkdir('/work');
  const original='/work/fixture-1.0-py3-none-any.whl',bytes=new Uint8Array(131079).fill(42);
  await fs.writeFile(original,bytes);
- const context={fs,cwd:'/work',signal:new AbortController().signal};
+ const context={fs:fs.fuse!,cwd:'/work',signal:new AbortController().signal};
  const environment=createPythonPackageEnvironment({noCache:true,cacheDirectory:'/work/cache'});
  const start=await environment.prepare(context);
  try{
@@ -37,12 +37,9 @@ test('finishing an installation drains an admitted snapshot read before retiring
  const environment=createPythonPackageEnvironment({noCache:true});
  let entered!:()=>void,release!:()=>void,blocked=false,closed=false;
  const active=new Promise<void>(resolve=>{entered=resolve;}),gate=new Promise<void>(resolve=>{release=resolve;});
- const open=fs.openReadFile.bind(fs);
- const observed=new Proxy(fs,{get(target,key){
- if(key==='openReadFile')return async(...args:Parameters<typeof open>)=>{
-  const file=await open(...args);
-  return {...file,async read(...values:Parameters<typeof file.read>){if(blocked){entered();await gate;}return file.read(...values);},async close(){closed=true;await file.close();}};
- };
+ const observed=new Proxy(fs.fuse!,{get(target,key){
+ if(key==='read')return async(...args:Parameters<typeof target.read>)=>{if(blocked){entered();await gate;}return target.read(...args);};
+ if(key==='release')return async(...args:Parameters<typeof target.release>)=>{closed=true;await target.release(...args);};
  const value=Reflect.get(target,key);return typeof value==='function'?value.bind(target):value;
  }});
  const context={fs:observed,cwd:'/work',signal:new AbortController().signal};
@@ -61,21 +58,16 @@ test('finishing an installation drains an admitted snapshot read before retiring
  assert.equal(premature,false);assert.equal(closed,true);
 });
 
-for(const mounted of [false,true])test('legacy read-only staging adapters preserve their existing local wheel path; mounted='+mounted,async()=>{
+for(const mounted of [false,true])test('readonly canonical wheels refuse durable installation without changing caller storage; mounted='+mounted,async()=>{
  const backing=new MemoryFileSystem();await backing.mkdir('/work');
  await backing.writeFile('/work/fixture-1.0-py3-none-any.whl',Uint8Array.of(7));
- const fs=new Proxy(backing,{get(target,key){
-  if(key==='capabilitiesFor')return async()=>({...target.capabilities,atomicFileStaging:false});
-  const value=Reflect.get(target,key);return typeof value==='function'?value.bind(target):value;
- }});
- const context={fs:mounted?new MountFileSystem({root:fs}):fs,cwd:'/work',signal:new AbortController().signal};
+ const readonly=new ReadOnlyFileSystem(backing),fs=mounted?new MountFileSystem({root:readonly}).fuse!:readonly.fuse!;
+ const context={fs,cwd:'/work',signal:new AbortController().signal};
  const environment=createPythonPackageEnvironment({noCache:true}),start=await environment.prepare(context);
  try{
   const url='file:///work/fixture-1.0-py3-none-any.whl';
   const opened=await environment.dispatch('package-open',[start.session,url],context) as {key:string};
-  const receipt=await environment.dispatch('package-retain',[start.session,opened.key],context) as {url:string;token:string};
-  assert.equal(receipt.url,url);
-  assert.deepEqual(await environment.dispatch('package-read-retained',[start.session,receipt.token,0,1],context),[7]);
+  await assert.rejects(environment.dispatch('package-retain',[start.session,opened.key],context),{code:'EROFS'});
   assert.deepEqual((await backing.readdir('/work')).map(entry=>entry.name),['fixture-1.0-py3-none-any.whl']);
  }finally{await environment.finish(start);await environment.dispose();}
 });

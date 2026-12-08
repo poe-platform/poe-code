@@ -10,10 +10,10 @@ it.each([
   String.raw`{\rtf1\trowd\cellx100\cellx200\intbl A\cell B\cell\row}`
 ])("retains RTF semantic state without acquiring a complete input: %s", async source => {
   const input = {bytes: encoder.encode(source)}, options = {from: "rtf", to: "plain"};
-  const expected = await convert([input], options, {}), fs = new MemoryFileSystem(); let text = "";
+  const expected = await convert([input], options, {}), fs = new MemoryFileSystem(), nativeFs = fs.fuse!; let text = "";
   const acquire = vi.spyOn(ExecutionContext.prototype, "acquire").mockRejectedValue(new Error("Whole input forbidden"));
   try {
-    await convertToOutput([input], options, {workingFiles: {fs, directory: "/", cacheBytes: 16384}, output: {async write(bytes) {text += new TextDecoder().decode(bytes);}, async close() {}, async abort() {}}});
+    await convertToOutput([input], options, {workingFiles: {fs: nativeFs, directory: "/", cacheBytes: 16384}, output: {async write(bytes) {text += new TextDecoder().decode(bytes);}, async close() {}, async abort() {}}});
     expect(expected).toMatchObject({text}); expect(acquire).not.toHaveBeenCalled();
   } finally {acquire.mockRestore();}
   expect(await fs.readdir("/")).toEqual([]);
@@ -103,10 +103,10 @@ const syntaxCases = [
 it.each(syntaxCases.flatMap(source => ["json", "plain"].map(to => ({source, to}))))("preserves RTF conversion or diagnostics: $to $source", async ({source, to}) => {
   const input = {bytes: Uint8Array.from(source, char => char.charCodeAt(0))}, options = {from: "rtf", to};
   const expected = await convert([input], options, {}).catch(error => error);
-  const fs = new MemoryFileSystem(); let text = "";
+  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!; let text = "";
   const acquire = vi.spyOn(ExecutionContext.prototype, "acquire").mockRejectedValue(new Error("Whole input forbidden"));
   try {
-    const actual = await convertToOutput([input], options, {workingFiles: {fs, directory: "/", cacheBytes: 16384}, output: {async write(bytes) {text += new TextDecoder().decode(bytes);}, async close() {}, async abort() {}}}).catch(error => error);
+    const actual = await convertToOutput([input], options, {workingFiles: {fs: nativeFs, directory: "/", cacheBytes: 16384}, output: {async write(bytes) {text += new TextDecoder().decode(bytes);}, async close() {}, async abort() {}}}).catch(error => error);
     if (expected instanceof Error) {const failure = expected as Error & {code: string; location?: string}; expect(actual).toMatchObject({code: failure.code, message: failure.message, location: failure.location});}
     else {expect(actual).not.toBeInstanceOf(Error); expect(expected).toMatchObject({text, diagnostics: actual.diagnostics});}
     expect(acquire).not.toHaveBeenCalled();
@@ -118,11 +118,11 @@ it.each(["json", "html", "plain", "commonmark", "gfm", "rst", "latex", "rtf", "o
   const png = Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAAAAAA6fptVAAAADUlEQVR4AQECAP3/AIAAggCBw24l4AAAAABJRU5ErkJggg=="), c => c.charCodeAt(0));
   const input = {bytes: encoder.encode("{\\rtf1 Before {\\pict\\pngblip " + Array.from(png, byte => byte.toString(16).padStart(2, "0")).join("") + "} after}")};
   const options = {from: "rtf", to};
-  const expected = await convert([input], options, {}).catch(error => error), fs = new MemoryFileSystem(), parts: Uint8Array[] = [];
+  const expected = await convert([input], options, {}).catch(error => error), fs = new MemoryFileSystem(), nativeFs = fs.fuse!, parts: Uint8Array[] = [];
   const read = vi.spyOn(fs, "readFile").mockRejectedValue(new Error("Whole file forbidden"));
   const acquire = vi.spyOn(ExecutionContext.prototype, "acquire").mockRejectedValue(new Error("Whole input forbidden"));
   try {
-    const actual = await convertToOutput([input], options, {workingFiles: {fs, directory: "/", cacheBytes: 16384}, output: {async write(bytes) {parts.push(bytes.slice());}, async close() {}, async abort() {}}}).catch(error => error);
+    const actual = await convertToOutput([input], options, {workingFiles: {fs: nativeFs, directory: "/", cacheBytes: 16384}, output: {async write(bytes) {parts.push(bytes.slice());}, async close() {}, async abort() {}}}).catch(error => error);
     if (to !== "json") expect(expected).not.toBeInstanceOf(Error);
     if (expected instanceof Error) expect(actual).toMatchObject({message: expected.message});
     else {
@@ -135,13 +135,17 @@ it.each(["json", "html", "plain", "commonmark", "gfm", "rst", "latex", "rtf", "o
   expect(await fs.readdir("/")).toEqual([]);
 });
 it.each(["success", "source-error", "cancel", "sink-error"])("bounds RTF source and semantic storage with reused chunks: %s", async mode => {
-  const fs = new MemoryFileSystem(), controller = new AbortController(), open = fs.open.bind(fs); let writes = 0, live = 0, peak = 0, finalized = 0, pending = 0, output = 0;
+  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, controller = new AbortController(), open = nativeFs.createAnonymous!.bind(nativeFs); let writes = 0, live = 0, peak = 0, finalized = 0, pending = 0, output = 0;
   vi.spyOn(fs, "readFile").mockRejectedValue(new Error("Whole file forbidden"));
-  vi.spyOn(fs, "open").mockImplementation(async (...args) => {
-    const handle = await open(...args), write = handle.write.bind(handle), close = handle.close.bind(handle); peak = Math.max(peak, ++live);
-    vi.spyOn(handle, "write").mockImplementation(async (...args) => {expect(args[0].length).toBeLessThanOrEqual(16384); writes++; return write(...args);});
-    vi.spyOn(handle, "close").mockImplementation(async (...args) => {try {return await close(...args);} finally {live--;}}); return handle;
+  const nativeWrite = nativeFs.write!.bind(nativeFs);
+  const nativeClose = nativeFs.release.bind(nativeFs);
+  vi.spyOn(nativeFs, "createAnonymous").mockImplementation(async (...args) => {
+    const handle = await open(...args);
+    peak = Math.max(peak, ++live);
+    return handle;
   });
+  vi.spyOn(nativeFs, "write").mockImplementation(async (...args) => {expect(args[3].length).toBeLessThanOrEqual(16384); writes++; return nativeWrite(...args);});
+  vi.spyOn(nativeFs, "release").mockImplementation(async (...args) => {try {return await nativeClose(...args);} finally {live--;}});
   const chunks = async function* () {
     try {yield encoder.encode("{\\rtf1 "); const reused = new Uint8Array(8192);
       for (let i = 0; i < 16; i++) {reused.fill(97 + i % 2); yield reused; if (i === 8 && mode === "source-error") throw new Error("Producer failed"); if (i === 8 && mode === "cancel") controller.abort();}
@@ -149,7 +153,7 @@ it.each(["success", "source-error", "cancel", "sink-error"])("bounds RTF source 
     } finally {finalized++;}
   };
   const close = vi.fn(async () => {}), abort = vi.fn(async () => {});
-  const operation = convertToOutput([{chunks: chunks()}], {from: "rtf", to: "plain"}, {signal: controller.signal, workingFiles: {fs, directory: "/", cacheBytes: 16384}, output: {
+  const operation = convertToOutput([{chunks: chunks()}], {from: "rtf", to: "plain"}, {signal: controller.signal, workingFiles: {fs: nativeFs, directory: "/", cacheBytes: 16384}, output: {
     async write(bytes) {expect(++pending).toBe(1); expect(bytes.length).toBeLessThanOrEqual(16384); if (mode === "sink-error") throw new Error("Sink failed"); output += bytes.length; await Promise.resolve(); pending--;}, close, abort
   }});
   if (mode === "success") {await operation; expect(output).toBeGreaterThanOrEqual(131072); expect(close).toHaveBeenCalledOnce();}
@@ -159,13 +163,13 @@ it.each(["success", "source-error", "cancel", "sink-error"])("bounds RTF source 
 it.each([String.raw`{\rtf1\row}`, String.raw`{\rtf1\u?}`, String.raw`{\rtf1`, String.raw`{\rtf1\ansicpg99 x}`])("preserves named-source diagnostics: %s", async source => {
   const input = {bytes: encoder.encode(source), base: "/docs", source: "/docs/source.rtf"};
   const expected = await convert([input], {from: "rtf", to: "plain"}, {}).catch(error => error);
-  const fs = new MemoryFileSystem();
-  await expect(convertToOutput([input], {from: "rtf", to: "plain"}, {workingFiles: {fs, directory: "/", cacheBytes: 16384}, output: {async write() {}, async close() {}, async abort() {}}})).rejects.toMatchObject({code: expected.code, message: expected.message, location: expected.location});
+  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!;
+  await expect(convertToOutput([input], {from: "rtf", to: "plain"}, {workingFiles: {fs: nativeFs, directory: "/", cacheBytes: 16384}, output: {async write() {}, async close() {}, async abort() {}}})).rejects.toMatchObject({code: expected.code, message: expected.message, location: expected.location});
   expect(await fs.readdir("/")).toEqual([]);
 });
 it.each(["json", "lua"] as const)("retains RTF metadata/filter ordering with a real %s protocol", async kind => {
   const input = {bytes: encoder.encode(String.raw`{\rtf1\outlinelevel0 before\par text}`)};
-  const fs = new MemoryFileSystem();
+  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!;
   const {createLuaFilterCapability} = await import("./lua-filters.js");
   const make = () => kind === "lua" ? createLuaFilterCapability({readStream: async function* () {yield encoder.encode("function Str(el) el.text=string.upper(el.text); return el end");}}) : {
     async apply(document: import("./types.js").Document) {return document;},
@@ -174,7 +178,7 @@ it.each(["json", "lua"] as const)("retains RTF metadata/filter ordering with a r
   const options = {from: "rtf", to: "json", metadataJson: [{title: "option"}], shiftHeadingLevelBy: 1, filters: [{kind, path: "/filter"}]};
   const expected = await convert([input], options, {filters: make()});
   let text = ""; const filters = make(); vi.spyOn(filters, "apply").mockRejectedValue(new Error("Resident filter forbidden"));
-  await convertToOutput([input], options, {filters, workingFiles: {fs, directory: "/", cacheBytes: 16384}, output: {async write(bytes) {text += new TextDecoder().decode(bytes);}, async close() {}, async abort() {}}});
+  await convertToOutput([input], options, {filters, workingFiles: {fs: nativeFs, directory: "/", cacheBytes: 16384}, output: {async write(bytes) {text += new TextDecoder().decode(bytes);}, async close() {}, async abort() {}}});
   expect(expected).toMatchObject({text}); expect(await fs.readdir("/")).toEqual([]);
 });
 it.each(["identity", "delete", "replace"])("preserves embedded RTF resources through Lua image %s", async mode => {
@@ -185,8 +189,8 @@ it.each(["identity", "delete", "replace"])("preserves embedded RTF resources thr
   const make = () => createLuaFilterCapability({readStream: async function* () {yield encoder.encode(script);}});
   const options = {from: "rtf", to: "rtf", filters: [{kind: "lua" as const, path: "/filter"}]};
   const expected = await convert([input], options, {filters: make()}).catch(error => error);
-  const fs = new MemoryFileSystem(); let text = "";
-  const actual = await convertToOutput([input], options, {filters: make(), workingFiles: {fs, directory: "/", cacheBytes: 16384}, output: {async write(bytes) {text += new TextDecoder().decode(bytes);}, async close() {}, async abort() {}}}).catch(error => error);
+  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!; let text = "";
+  const actual = await convertToOutput([input], options, {filters: make(), workingFiles: {fs: nativeFs, directory: "/", cacheBytes: 16384}, output: {async write(bytes) {text += new TextDecoder().decode(bytes);}, async close() {}, async abort() {}}}).catch(error => error);
   if (mode !== "delete") expect(expected).not.toBeInstanceOf(Error);
   if (expected instanceof Error) expect(actual).toMatchObject({message: expected.message});
   else {expect(actual).not.toBeInstanceOf(Error); expect(expected).toMatchObject({text});}
@@ -196,8 +200,8 @@ it("preserves JSON-filter rejection of relative RTF image targets before invocat
   const input = {bytes: encoder.encode(String.raw`{\rtf1{\pict\pngblip 89504e470d0a1a0a}}`)};
   const filters = {apply: vi.fn(async (document: import("./types.js").Document) => document), applyJsonStream: vi.fn(async () => {})};
   const options = {from: "rtf", to: "plain", filters: [{kind: "json" as const, path: "/filter"}]};
-  const fs = new MemoryFileSystem();
-  await expect(convertToOutput([input], options, {filters, workingFiles: {fs, directory: "/", cacheBytes: 16384}, output: {async write() {}, async close() {}, async abort() {}}})).rejects.toMatchObject({code: "E_UNSUPPORTED_FEATURE", message: "JSON filters cannot preserve relative image source directories"});
+  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!;
+  await expect(convertToOutput([input], options, {filters, workingFiles: {fs: nativeFs, directory: "/", cacheBytes: 16384}, output: {async write() {}, async close() {}, async abort() {}}})).rejects.toMatchObject({code: "E_UNSUPPORTED_FEATURE", message: "JSON filters cannot preserve relative image source directories"});
   expect(filters.applyJsonStream).not.toHaveBeenCalled(); expect(filters.apply).not.toHaveBeenCalled();
   expect(await fs.readdir("/")).toEqual([]);
 });
@@ -211,10 +215,10 @@ it.each([...syntaxCases,
   const options = {from: "rtf", to: "json"};
   for (const references of [...Array.from({length: 129}, (_, index) => index), 256]) {
     const expected = await convert([input], options, {limits: {references}}).catch(error => error);
-    const fs = new MemoryFileSystem(); let text = "";
+    const fs = new MemoryFileSystem(), nativeFs = fs.fuse!; let text = "";
     const acquire = vi.spyOn(ExecutionContext.prototype, "acquire").mockRejectedValue(new Error("Whole input forbidden"));
     try {
-      const actual = await convertToOutput([input], options, {limits: {references}, workingFiles: {fs, directory: "/", cacheBytes: 16384}, output: {
+      const actual = await convertToOutput([input], options, {limits: {references}, workingFiles: {fs: nativeFs, directory: "/", cacheBytes: 16384}, output: {
         async write(bytes) {text += new TextDecoder().decode(bytes);}, async close() {}, async abort() {}
       }}).catch(error => error);
       expect(acquire.mock.calls.length, `references=${references}`).toBe(0);

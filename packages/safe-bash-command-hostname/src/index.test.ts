@@ -14,7 +14,7 @@ async function runHostname(args: string[], env: Record<string, string> = {}) {
     args: createCommandArguments(args).args,
     cwd: "/",
     env,
-    fs,
+    fs: fs.fuse!,
     stdin: createBytePipe().readable,
     stdout: stdoutPipe.writable,
     stderr: stderrPipe.writable,

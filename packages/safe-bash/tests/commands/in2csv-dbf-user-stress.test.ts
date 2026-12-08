@@ -32,7 +32,7 @@ for (const item of cases) {
     const fs = new MemoryFileSystem(); const input = dbf(item.type, Uint8Array.from(item.value));
     const memo = new Uint8Array(518); memo.set(new TextEncoder().encode('hello\x1a'), 512);
     await fs.writeFile('/input.dbf', input); await fs.writeFile('/input.dbt', memo);
-    const shell = new Shell({ fs }).use(csvkitCommands(options));
+    const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands(options));
     try {
       const result = await shell.exec('in2csv -f dbf /input.dbf');
       assert.deepEqual({ stdout: result.stdout, stderr: result.stderr, status: result.exitCode }, { stdout: item.stdout, stderr: item.stderr, status: item.status });

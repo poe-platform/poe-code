@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { it } from "node:test";
@@ -10,18 +11,14 @@ async function checksum(input: string, options: string[], target = "-"): Promise
   volume.writeFileSync("/alac.m4a", readFileSync(new URL("./fixtures/extradata-alac.m4a", import.meta.url)));
   volume.writeFileSync("/pcm.wav", encodeWav({ sampleRate: 48000, channels: [new Float64Array(32)] }));
   let stdout = "", stderr = "";
-  const result = await createFfmpegCommand().execute({
+  const result = await executeWithVolume(createFfmpegCommand(), {
     args: ["-v", "error", "-i", input, ...options, target],
     cwd: "/", env: {}, signal: new AbortController().signal,
-    fs: {
-      async readFile(path: string) { return volume.readFileSync(path); },
-      async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-      async stat(path: string) { return volume.statSync(path); }
-    },
+
     stdin: (async function* () {})(),
     stdout: { async write(bytes: Uint8Array) { stdout += new TextDecoder().decode(bytes); } },
     stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-  } as never);
+  } as never, volume);
   assert.equal(result.exitCode, 0, stderr);
   return target === "-" ? stdout : volume.readFileSync(target, "utf8").toString();
 }

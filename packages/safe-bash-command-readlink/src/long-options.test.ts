@@ -16,7 +16,7 @@ async function run(args: string[], env: Record<string, string> = {}) {
  let stderr = "";
  const result = await createReadlinkCommand().execute({
   command: "readlink", args: values.args, argumentValues: values, cwd: "/", env,
-  fs, stdin: toByteSource(""),
+  fs: fs.fuse!, stdin: toByteSource(""),
   stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
   stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
   signal: new AbortController().signal,

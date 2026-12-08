@@ -19,7 +19,7 @@ async function runScenario(scenario: string | undefined): Promise<void> {
   const fs = createMemoryFileSystem();
   await fs.mkdir("/work");
   await fs.mkdir("/other");
-  const shell = new Shell({ fs, cwd: "/work", env: { PUBLIC: "parent value", A: "ancestor", PATH: "" } }).use(agentCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work", env: { PUBLIC: "parent value", A: "ancestor", PATH: "" } }).use(agentCommands());
   const calls: string[] = [];
   let entered = 0;
   shell.use(async (context, next) => { calls.push(context.command); return next(); });

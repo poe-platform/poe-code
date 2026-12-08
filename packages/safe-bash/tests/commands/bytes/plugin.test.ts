@@ -21,7 +21,7 @@ for (const flag of ["-l", "--list"]) {
   test(`gzip ${flag} exposes uncompressed size and pipeline success`, async () => {
     const fs = createMemoryFileSystem();
     await fs.mkdir("/work");
-    const shell = new Shell({ fs, cwd: "/work" }).use(baseAgentCommands());
+    const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(baseAgentCommands());
     try {
       const result = await shell.exec(`echo hello > f; gzip f; gzip ${flag} f.gz | awk '{print $2, $4}'; echo \${PIPESTATUS[0]}`);
       assert.equal(result.stdout, "uncompressed uncompressed_name\n6 f\n0\n");
@@ -52,7 +52,7 @@ function host(commands: CommandRegistry): PluginHost {
 
 function setup(): { fs: ReturnType<typeof createMemoryFileSystem>; shell: Shell } {
   const fs = createMemoryFileSystem();
-  const shell = new Shell({ fs, limits: { pipeHighWaterMark: 7 } }).use(byteCommands());
+  const shell = new Shell({ fs: fs.fuse!, limits: { pipeHighWaterMark: 7 } }).use(byteCommands());
   return { fs, shell };
 }
 
@@ -81,7 +81,7 @@ for (const [name, createPlugin] of [
     const fs = createMemoryFileSystem();
     await fs.writeFile("/input", new TextEncoder().encode("abcdef"));
     await fs.writeFile("/output", new TextEncoder().encode("keep"));
-    const shell = new Shell({ fs }).use(createPlugin({
+    const shell = new Shell({ fs: fs.fuse! }).use(createPlugin({
       maxBlockBytes: 2, maxBufferBytes: 2, maxTransferBytes: 4, maxReadOperations: 2,
     }));
     try {
@@ -175,7 +175,7 @@ test("replacement plugin also installs into an empty registry", async () => {
 });
 
 test("Shell registration remains opt-in and waits for plugin setup", async () => {
-  const shell = new Shell({ fs: createMemoryFileSystem() });
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! });
   assert.equal(shell.commands.has("base64"), false);
   assert.equal((await shell.exec("base64")).exitCode, 127);
   const result = await shell.use(byteCommands()).exec("base64", { stdin: "abc" });

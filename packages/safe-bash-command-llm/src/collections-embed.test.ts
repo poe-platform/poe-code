@@ -7,7 +7,7 @@ import {createLlmService} from './service.js';
 
 test('collection embeddings deduplicate before the provider and replace IDs with float32 stored content',async()=>{
  const fs=new MemoryFileSystem(),signal=new AbortController().signal;
- const options={fs,path:'/embeddings.db',signal,maxFileBytes:1048576,maxIndexBytes:1048576,maxOpenFiles:8,now:()=>new Date('2026-10-02T00:00:00Z')};
+ const options={fs: fs.fuse!,path:'/embeddings.db',signal,maxFileBytes:1048576,maxIndexBytes:1048576,maxOpenFiles:8,now:()=>new Date('2026-10-02T00:00:00Z')};
  let calls=0,disposed=0;
  const service=createLlmService({providers:[{name:'test',models:[{id:'e',capabilities:['embed']}],async *complete(){},async embedSources(request){
   calls++;for await(const chunk of request.inputs[0]!.bytes)assert.ok(chunk.length<=16384);
@@ -30,7 +30,7 @@ test('collection embeddings deduplicate before the provider and replace IDs with
 
 test('binary retained content exceeds scalar binding budget and dedup remains collection-local',async()=>{
  const fs=new MemoryFileSystem(),signal=new AbortController().signal;
- const options={fs,path:'/embeddings.db',signal,maxFileBytes:2097152,maxIndexBytes:1048576,maxOpenFiles:8,now:()=>new Date(0)};
+ const options={fs: fs.fuse!,path:'/embeddings.db',signal,maxFileBytes:2097152,maxIndexBytes:1048576,maxOpenFiles:8,now:()=>new Date(0)};
  let calls=0;
  const service=createLlmService({providers:[{name:'test',models:[{id:'e',capabilities:['embed','embed-binary']}],async *complete(){},async embedSources(request){
   calls++;let size=0;for await(const chunk of request.inputs[0]!.bytes){assert.ok(chunk.length<=16384);size+=chunk.length;}assert.equal(size,131073);
@@ -54,7 +54,7 @@ test('binary retained content exceeds scalar binding budget and dedup remains co
 test('embedding input failures and provider failures never publish and always dispose',async()=>{
  for(const failureKind of ['limit','utf8','provider','missing'] as const){
   const fs=new MemoryFileSystem(),signal=new AbortController().signal;
-  const options={fs,path:'/embeddings.db',signal,maxFileBytes:1048576,maxIndexBytes:1048576,maxOpenFiles:8,now:()=>new Date(0)};
+  const options={fs: fs.fuse!,path:'/embeddings.db',signal,maxFileBytes:1048576,maxIndexBytes:1048576,maxOpenFiles:8,now:()=>new Date(0)};
   let disposed=0,calls=0;
   const service=createLlmService({providers:[{name:'test',models:[{id:'e',capabilities:['embed']}],async *complete(){},async embedSources(){calls++;throw new Error('provider failed');}}]});
   await assert.rejects(withLlmCollections(options,async catalog=>{
@@ -70,7 +70,7 @@ test('cancellation interrupts a stalled embedding source and preserves the reaso
  const fs=new MemoryFileSystem(),controller=new AbortController(),signal=controller.signal;
  const reason=new Error('cancel input');let disposed=0;
  const service=createLlmService({providers:[]});
- await assert.rejects(withLlmCollections({fs,path:'/embeddings.db',signal,maxFileBytes:1048576,maxIndexBytes:1048576,maxOpenFiles:8,now:()=>new Date(0)},async catalog=>{
+ await assert.rejects(withLlmCollections({fs: fs.fuse!,path:'/embeddings.db',signal,maxFileBytes:1048576,maxIndexBytes:1048576,maxOpenFiles:8,now:()=>new Date(0)},async catalog=>{
   await catalog.collection('a',{model:'e'});
   await catalog.embed('a','one',{service,directory:'/',maxInputBytes:100,input:{bytes:{[Symbol.asyncIterator](){return {next(){controller.abort(reason);return new Promise(()=>{});}};}},async dispose(){disposed++;}}});
  }),error=>error===reason);

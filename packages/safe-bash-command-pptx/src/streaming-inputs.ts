@@ -1,7 +1,7 @@
 import { RetainedInputCatalog } from "./retained-input-catalog.js";
 import { PagedStorage, PagedStorageCache } from "@poe-code/safe-fs/storage";
-import { FsError, writeBytes, type ByteSink, type ByteSource, type CommandContext, type FileStat } from "safe-bash-contracts";
-import { compareCopyIdentity } from "safe-bash-contracts/filesystem-identity";
+import { FsError, writeBytes, type ByteSink, type ByteSource, type CommandContext } from "safe-bash-contracts";
+import { resolveFusePath, scopeFuseFileSystem, type FuseEntry } from "@poe-code/safe-fs/runtime-core";
 import { pathOf } from "safe-bash-io-engine/internal";
 import type { PackageWorkingStorage } from "safe-bash-presentation-engine/retained-package";
 
@@ -21,19 +21,14 @@ export interface PptxStreamingIO {
   openInput(path: string, maxBytes: number): Promise<PptxRetainedInput>;
 }
 
-export function sameRetainedIdentity(before: FileStat, after: FileStat): boolean {
-  if (before.opaqueIdentity !== undefined || after.opaqueIdentity !== undefined) {
-    const scope = before.identityScope;
-    return ((typeof scope === "object" && scope !== null) || typeof scope === "symbol")
-      && scope === after.identityScope && typeof before.opaqueIdentity === "string"
-      && before.opaqueIdentity.length > 0 && before.opaqueIdentity.length <= 4096
-      && before.opaqueIdentity === after.opaqueIdentity;
-  }
-  return compareCopyIdentity(before, after) === "same";
+export function sameRetainedIdentity(before: FuseEntry, after: FuseEntry): boolean {
+  return before.ino === after.ino;
 }
 
 export function createPptxInputSession(context: CommandContext) {
-  const { fs, signal } = context;
+  const { signal } = context;
+  const fs = scopeFuseFileSystem(context.fs, () => {}, signal);
+  const observations = new Map<string, { entry: FuseEntry; identity: FuseEntry }>();
   const directory = pathOf(context, context.env.TMPDIR || context.cwd);
   const workingStorage = Object.freeze({ fs, directory });
   const cache = new PagedStorageCache(64);
@@ -47,7 +42,7 @@ export function createPptxInputSession(context: CommandContext) {
   const check = () => { signal.throwIfAborted(); if (closed) throw new FsError("EBADF"); };
   const close = () => {
     closed = true;
-    return closing ??= pending.then(async () => { const results = await Promise.allSettled([storage.close(), metadata.close()]); for (const result of results) if (result.status === "rejected") throw result.reason; sources.clear(); });
+    return closing ??= pending.then(async () => { const results = await Promise.allSettled([storage.close(), metadata.close()]); results.push(...await Promise.allSettled([fs.destroy()])); sources.clear(); observations.clear(); for (const result of results) if (result.status === "rejected") throw result.reason; });
   };
   context.registerCleanup?.(close);
   function source(start: number, size: number): PptxRetainedInput {
@@ -83,7 +78,7 @@ export function createPptxInputSession(context: CommandContext) {
           if (cached) { if (cached.size > maxBytes) throw new FsError("EFBIG"); return remember(resolved, cached); }
           const saved = await catalog.get(resolved);
           if (saved) { if (saved.size > maxBytes) throw new FsError("EFBIG"); return remember(resolved, source(saved.start, saved.size)); }
-          let sourceStart = 0, entryObservation: FileStat | undefined, retainedIdentity: FileStat | undefined;
+          let sourceStart = 0;
           let retained: PptxRetainedInput;
           if (path === "-") {
             const start = storage.allocate(0);
@@ -102,86 +97,32 @@ export function createPptxInputSession(context: CommandContext) {
             check();
             sourceStart = start; retained = source(start, size);
           } else {
-            const capabilities = await fs.capabilitiesFor?.(resolved, { signal }) ?? fs.capabilities;
-            check();
-            if (!fs.openReadFile || capabilities.retainedRead !== true) {
-              // Preserve stream-only and buffered convenience backends. A real
-              // stream is copied straight into caller pages, never collected.
-              let entry: FileStat | undefined;
-              try { entry = await fs.lstat(resolved, { signal }); } catch { check(); }
-              const start = storage.allocate(0); let size = 0, streamed = false;
-              const consume = async (chunks: ByteSource) => {
-                for await (const chunk of chunks) {
-                  check(); if (!(chunk instanceof Uint8Array)) throw new FsError("EIO");
-                  if (chunk.length > maxBytes - size || !Number.isSafeInteger(size + chunk.length)) throw new FsError("EFBIG");
-                  for (let offset = 0; offset < chunk.length; offset += 16384) {
-                    check(); const owned = new Uint8Array(chunk.subarray(offset, offset + 16384));
-                    await storage.append(owned); size += owned.length;
-                  }
-                }
+            const entry = await resolveFusePath(fs, resolved, { signal, followFinal: false });
+            const identity = await resolveFusePath(fs, resolved, { signal });
+            const observed = identity.attr;
+            if (observed.type !== "file" || observed.size < 0n || observed.size > BigInt(Number.MAX_SAFE_INTEGER)) throw new FsError("EINVAL");
+            if (observed.revision === undefined) throw new FsError("ENOTSUP");
+            if (maxBytes !== Infinity && observed.size > BigInt(maxBytes)) throw new FsError("EFBIG");
+            const size = Number(observed.size), start = storage.allocate(size);
+            const fh = await fs.open(identity.ino, { access: "read", signal });
+            let failed = false;
+            try {
+              for (let offset = 0; offset < size;) {
                 check();
-              };
-              if (fs.readStream && capabilities.streamingRead !== false) {
-                try { await consume(fs.readStream(resolved, { signal, chunkSize: 16384 })); streamed = true; }
-                catch (error) { check(); if (size || !(error instanceof FsError) || error.code !== "ENOTSUP") throw error; }
+                const maximum = Math.min(16384, size - offset);
+                const bytes = await fs.read(identity.ino, fh, BigInt(offset), maximum, { signal });
+                if (!bytes.length) throw new FsError("EAGAIN");
+                await storage.write(start + offset, bytes);
+                offset += bytes.length;
               }
-              if (!streamed) {
-                if (capabilities.read === false) throw new FsError("ENOTSUP");
-                const bytes = await fs.readFile(resolved, { maxBytes, signal }); check();
-                await consume((async function* () { yield bytes; })());
-              }
-              if (entry) {
-                const after = await fs.lstat(resolved, { signal }); check();
-                if (sameRetainedIdentity(entry, entry) && (!sameRetainedIdentity(entry, after) || entry.revision !== after.revision
-                  || entry.opaqueVersion !== after.opaqueVersion || entry.size !== after.size || entry.mode !== after.mode
-                  || entry.nlink !== after.nlink || entry.mtimeMs !== after.mtimeMs || entry.ctimeMs !== after.ctimeMs)) throw new FsError("EAGAIN");
-                entryObservation = entry;
-              }
+              const after = await fs.getattr(identity.ino, fh, { signal });
+              if (after.revision !== observed.revision || after.size !== observed.size) throw new FsError("EAGAIN");
+              observations.set(resolved, { entry, identity });
               sourceStart = start; retained = source(start, size);
-            } else {
-              const entry = await fs.lstat(resolved, { signal });
-              check();
-              const handle = await fs.openReadFile(resolved, { signal });
-              let failure: { error: unknown } | undefined;
-              let observed: FileStat | undefined;
-              let captured: PptxRetainedInput | undefined;
-              try {
-                check(); observed = await handle.stat({ signal }); check();
-                if (observed.type !== "file" || !Number.isSafeInteger(observed.size) || observed.size < 0) throw new FsError("EINVAL");
-                if ((observed.revision === undefined && (typeof observed.opaqueVersion !== "string" || !observed.opaqueVersion.length)) || !sameRetainedIdentity(observed, observed)) throw new FsError("ENOTSUP");
-                if (observed.size > maxBytes) throw new FsError("EFBIG");
-                const start = storage.allocate(observed.size);
-                for (let offset = 0; offset < observed.size;) {
-                  check();
-                  const maximum = Math.min(16384, observed.size - offset);
-                  const chunk = await handle.read(offset, maximum, { signal });
-                  check();
-                  if (!(chunk instanceof Uint8Array) || chunk.length > maximum) throw new FsError("EIO");
-                  if (!chunk.length) throw new FsError("EAGAIN");
-                  await storage.write(start + offset, new Uint8Array(chunk));
-                  offset += chunk.length;
-                }
-                const extra = await handle.read(observed.size, 1, { signal });
-                check();
-                if (!(extra instanceof Uint8Array)) throw new FsError("EIO");
-                if (extra.length) throw new FsError("EAGAIN");
-                const after = await handle.stat({ signal });
-                check();
-                if (!sameRetainedIdentity(observed, after) || observed.revision !== after.revision
-                  || observed.opaqueVersion !== after.opaqueVersion
-                  || observed.size !== after.size || observed.mode !== after.mode || observed.nlink !== after.nlink
-                  || observed.mtimeMs !== after.mtimeMs || observed.ctimeMs !== after.ctimeMs) throw new FsError("EAGAIN");
-                sourceStart = start; captured = source(start, observed.size);
-              } catch (error) { failure = { error }; }
-              try { await handle.close(); } catch (error) { failure ??= { error }; }
-              check();
-              if (failure) throw failure.error;
-              retained = captured!;
-              entryObservation = entry;
-              retainedIdentity = observed!;
-            }
+            } catch (error) { failed = true; throw error; }
+            finally { await fs.release(identity.ino, fh).catch(error => { if (!failed) throw error; }); }
           }
-          await catalog.put(resolved, { start: sourceStart, size: retained.size, ...(entryObservation ? { entry: entryObservation } : {}), ...(retainedIdentity ? { identity: retainedIdentity } : {}) });
+          await catalog.put(resolved, { start: sourceStart, size: retained.size });
           return remember(resolved, retained);
         } catch (error) {
           signal.throwIfAborted();
@@ -194,7 +135,7 @@ export function createPptxInputSession(context: CommandContext) {
     }
   });
   return { io, close,
-    async snapshot(path: string, peer: FileStat) { check(); return (await catalog.get(path, peer))?.entry; },
-    async *observations(peer: FileStat) { check(); for await (const [path, record] of catalog.entries(peer)) { check(); if (record.entry) yield { path, entry: record.entry, identity: record.identity }; } check(); }
+    snapshot(path: string) { check(); return observations.get(path)?.entry; },
+    *observations() { check(); for (const [path, observation] of observations) { check(); yield { path, ...observation }; } }
   };
 }

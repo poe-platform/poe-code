@@ -14,7 +14,7 @@ it.each([
   await fs.writeFile("/input.html", new TextEncoder().encode(html));
   const diagnostics: Uint8Array[] = [];
   const result = await createSsconvertCommand({ formats: [htmlFormat, csvFormat] }).execute({
-    command: "ssconvert", cwd: "/", env: {}, fs,
+    command: "ssconvert", cwd: "/", env: {}, fs: fs.fuse!,
     ...createCommandArguments(["-I", "Gnumeric_html:html", "-T", "Gnumeric_stf:stf_csv", "/input.html", "/output.csv"]),
     signal: new AbortController().signal, stdin: toByteSource(""),
     stdout: { async write() {} }, stderr: { async write(bytes: Uint8Array) { diagnostics.push(bytes); } }

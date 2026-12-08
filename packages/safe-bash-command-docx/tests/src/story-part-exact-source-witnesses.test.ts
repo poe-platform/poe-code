@@ -62,7 +62,7 @@ it(`${route} independently executes exact story part witness R${c.row}; owner=${
     await result.save(sink);
   } else {
     const fs = new MemoryFileSystem(); await fs.mkdir("/work"); await fs.mkdir("/foo"); await fs.writeFile("/input", input); await fs.writeFile("/out", enc("Original destination")); await fs.writeFile("/work/image.png", rasterPng()); await fs.writeFile("/foo/bar.png", rasterPng());
-    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: context.limits }) }));
+    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: context.limits }) }));
     try {
       const creating = ["image", "inline", "style", "style-id"].includes(c.action), response = await shell.exec(`docx batch /input --ops-json '${JSON.stringify({ version: 1, operations })}' ${creating ? "--output /out --force" : ""} --json`);
       expect(response.exitCode, response.stdout + response.stderr).toBe(0); const value = JSON.parse(response.stdout).data.results.at(-1).data;

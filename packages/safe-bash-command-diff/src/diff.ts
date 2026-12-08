@@ -1,3 +1,4 @@
+import { readlinkFusePath } from "@poe-code/safe-fs/runtime-core";
 import { customFormat } from "./custom-format.js";
 import { StoredExclusions } from "./stored-exclusions.js";
 import { directoryMatches } from "./stored-directory.js";
@@ -9,10 +10,10 @@ import { contextual,normal,type Edit } from "./diff-format.js";
 import { flags,type DiffFlags } from "./diff-options.js";
 import { expandTabs,ifdef,quoteDiffArgument,quoteDiffName,script,sideBySide } from "./diff-output.js";
 import { createPrCommand } from "safe-bash-command-pr";
-import { basename,createCommandArguments,isFsError,writeBytes,type CommandContext,type FileStat } from "safe-bash-contracts";
+import { basename,createCommandArguments,isFsError,writeBytes,type CommandContext } from "safe-bash-contracts";
 import { publicDiagnosticMessage } from "safe-bash-contracts/diagnostics";
 import { writeDiagnostic } from "safe-bash-contracts/escaping";
-import { Budget,ToolError,definition,host,inspect,sameIdentity,type DiffPatchOptions } from "safe-bash-diff-engine/shared";
+import { Budget,ToolError,definition,host,inspect,type DiffPatchOptions } from "safe-bash-diff-engine/shared";
 import { decodeBytes,encodeBytes } from "safe-bash-io-engine/byte-encoding";
 import { pathOf } from "safe-bash-io-engine/internal";
 
@@ -162,12 +163,12 @@ async function runStored(context: CommandContext, budget: Budget, storage: Paged
   const pairs = options.fromFile !== undefined ? options.files.map(right => ({ left: options.fromFile!, right }))
     : options.toFile !== undefined ? options.files.map(left => ({ left, right: options.toFile! }))
     : [{ left: options.files[0]!, right: options.files[1]! }];
-  type DirectoryIdentity = FileStat | string;
+  type DirectoryIdentity = string;
   interface Pair { left: string; right: string; nested: boolean; leftParents: DirectoryIdentity[]; rightParents: DirectoryIdentity[]; leftEntry?: boolean; rightEntry?: boolean }
   const pending: Pair[] = pairs.reverse().map(pair => ({ ...pair, nested: false, leftParents: [], rightParents: [] }));
   while (pending.length) {
     // Previous pair sources are retired; only the current pair needs receipts.
-    budget.inspected.clear();
+    await budget.clearInspected();
     encoding = "utf8";
     inspectionFailed = false;
     budget.file();
@@ -211,18 +212,17 @@ async function runStored(context: CommandContext, budget: Budget, storage: Paged
     const comparable = (type: string) => type === "file" || streamType(type);
     if (leftStat && rightStat && leftStat.type !== rightStat.type
       && (pair.nested || !comparable(leftStat.type) || !comparable(rightStat.type))) {
-      const typeName = (stat: { type: string; size?: number }) => stat.type === "symlink" ? "symbolic link"
-        : stat.type === "file" ? stat.size === 0 ? "regular empty file" : "regular file"
+      const typeName = (stat: { type: string; size?: bigint }) => stat.type === "symlink" ? "symbolic link"
+        : stat.type === "file" ? stat.size === 0n ? "regular empty file" : "regular file"
         : stat.type === "character" ? "character special file" : stat.type;
       await append(`File ${left} is a ${typeName(leftStat)} while file ${right} is a ${typeName(rightStat)}\n`);
       different = true;
       continue;
     }
     if (leftStat?.type === "symlink" || rightStat?.type === "symlink") {
-      if (!context.fs.readlink) throw new ToolError("filesystem cannot read symbolic links");
-      const readlink = context.fs.readlink.bind(context.fs);
-      const oldTarget = await host(context, () => readlink(pathOf(context, left), { signal: context.signal }));
-      const newTarget = await host(context, () => readlink(pathOf(context, right), { signal: context.signal }));
+
+      const oldTarget = await host(context, () => readlinkFusePath(context.fs, pathOf(context, left), { signal: context.signal }));
+      const newTarget = await host(context, () => readlinkFusePath(context.fs, pathOf(context, right), { signal: context.signal }));
       if (!budget.equal(oldTarget, newTarget)) {
         await append(`Symbolic links ${left} and ${right} differ\n`);
         different = true;
@@ -231,12 +231,11 @@ async function runStored(context: CommandContext, budget: Budget, storage: Paged
     }
     if (leftStat?.type === "directory" || rightStat?.type === "directory") {
       if (pair.nested && !options.recursive) { await append(`Common subdirectories: ${left} and ${right}\n`); continue; }
-      const leftIdentity = leftStat?.type !== "directory" ? undefined : sameIdentity(leftStat, leftStat) ? leftStat
-        : await host(context, () => context.fs.realpath(pathOf(context, left), { signal: context.signal }));
-      const rightIdentity = rightStat?.type !== "directory" ? undefined : sameIdentity(rightStat, rightStat) ? rightStat
-        : await host(context, () => context.fs.realpath(pathOf(context, right), { signal: context.signal }));
-      const isLoop = (identity: DirectoryIdentity | undefined, parents: DirectoryIdentity[]) => identity !== undefined
-        && parents.some(parent => typeof identity === "string" ? parent === identity : typeof parent !== "string" && sameIdentity(identity, parent));
+      const leftIdentity = leftStat?.type !== "directory" ? undefined :
+        new TextDecoder("utf-8", { fatal: true }).decode(budget.inspected.get("/" + pathOf(context, left).split("/").filter(Boolean).join("/"))!.canonicalPath.bytes());
+      const rightIdentity = rightStat?.type !== "directory" ? undefined :
+        new TextDecoder("utf-8", { fatal: true }).decode(budget.inspected.get("/" + pathOf(context, right).split("/").filter(Boolean).join("/"))!.canonicalPath.bytes());
+      const isLoop = (identity: DirectoryIdentity | undefined, parents: DirectoryIdentity[]) => identity !== undefined && parents.includes(identity);
       const cycle = isLoop(leftIdentity, pair.leftParents) ? left : isLoop(rightIdentity, pair.rightParents) ? right : undefined;
       if (cycle !== undefined) {
         await writeDiagnostic(context.stderr, `diff: ${cycle}: recursive directory loop\n`, context.signal);
@@ -263,19 +262,13 @@ async function runStored(context: CommandContext, budget: Budget, storage: Paged
       } else if (options.reportSame) await append(`Files ${options.labels[0] ?? left} and ${options.labels[1] ?? right} are identical\n`);
       continue;
     }
-    const canIndex = async (path: string, stat: { type: string } | undefined) => {
-      if (!stat || stat.type === "file") return true;
-      if (pair.nested || !streamType(stat.type) || !context.fs.readStream) return false;
-      const capabilities = await host(context, async () =>
-        await context.fs.capabilitiesFor?.(pathOf(context, path), { signal: context.signal }) ?? context.fs.capabilities);
-      return capabilities.streamingRead !== false;
-    };
+    const canIndex = (stat: { type: string } | undefined) => !stat || stat.type === "file" || !pair.nested && streamType(stat.type);
     let storedPatterns = true;
     for (const pattern of [...options.ignorePatterns, ...options.functions]) {
       if (!await pattern.supportsStoredTest(budget)) { storedPatterns = false; break; }
     }
     if (storedPatterns
-      && await canIndex(left, leftStat) && await canIndex(right, rightStat)) {
+      && canIndex(leftStat) && canIndex(rightStat)) {
       const result = await indexedDiff(budget, options, left, right, pair.nested, appendBytes, {
         left: !leftStat ? undefined : isStdin(left) ? "-" : streamType(leftStat.type) ? { stream: pathOf(context, left) } : pathOf(context, left),
         right: !rightStat ? undefined : isStdin(right) ? "-" : streamType(rightStat.type) ? { stream: pathOf(context, right) } : pathOf(context, right),

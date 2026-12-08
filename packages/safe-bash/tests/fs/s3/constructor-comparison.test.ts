@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { standardCommands } from "../../../src/commands/index.js";
 import { FsError } from "../../../src/contracts/errors.js";
-import type { EntryComparison, FileSystem, FsOptions } from "../../../src/contracts/filesystem.js";
+import type { FsOptions } from "../../../src/contracts/filesystem.js";
+import type { EntryComparison, FileSystem } from "@poe-code/safe-fs/runtime-core";
 import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
 import { MountFileSystem } from "../../../src/fs/mount/index.js";
 import { ReadOnlyFileSystem } from "../../../src/fs/readonly/index.js";
@@ -77,7 +78,7 @@ for (const command of ["cp", "mv"] as const) test(`constructor authority does no
     { receiver: second, path: "/target", peer: first, peerPath: "/nested/source", signal: controller.signal },
   ]);
   metadataOnly(example.service, offset);
-  const shell = new Shell({ fs: filesystem }).use(standardCommands());
+  const shell = new Shell({ fs: filesystem.fuse! }).use(standardCommands());
   try {
     const result = await shell.exec(`${command} /first/nested/source /second/target`);
     assert.equal(result.exitCode, 1);

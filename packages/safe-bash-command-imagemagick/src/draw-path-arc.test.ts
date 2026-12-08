@@ -26,7 +26,7 @@ it.each([
     const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
     const result = mode === "map" ? await runConvertCli(args, new Map()) : await createMagickCommand().execute({
         command: "magick", args: createCommandArguments(args).args,
-        cwd: "/", env: {}, fs: new MemoryFileSystem(),
+        cwd: "/", env: {}, fs: (new MemoryFileSystem()).fuse!,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { write: async bytes => { stdout.push(bytes); } },
         stderr: { write: async bytes => { stderr.push(bytes); } },

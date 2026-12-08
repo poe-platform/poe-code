@@ -224,7 +224,7 @@ for (const registry of ["custom", "agent"] as const) for (const [source, options
     let fs: MemoryFileSystem;
     if (registry === "agent") {
       fs = new MemoryFileSystem();
-      shell = new Shell({ fs }).use(agentCommands());
+      shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
     } else {
       const fixture = setup();
       ({ shell, fs } = fixture);

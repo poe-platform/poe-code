@@ -22,7 +22,7 @@ for (const [extension, input] of Object.entries(fixtures)) {
           const filesystem = new MemoryFileSystem();
           await filesystem.writeFile(path, input);
           let stderr = "";
-          const result = await runSofficeFileCli(args, { filesystem, stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
+          const result = await runSofficeFileCli(args, { filesystem:filesystem.fuse!, stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
           assert.equal(result.exitCode, 0, stderr);
           files.set("/input.csv", await filesystem.readFile("/input.csv"));
         } else {
@@ -41,7 +41,7 @@ for (const token of ["1", "12", "65535"]) test(`retained CSV encodes long quoted
   const filesystem = new MemoryFileSystem();
   await filesystem.writeFile("/input.xlsx", input);
   const result = await runSofficeFileCli(["--convert-to", `csv:Text - txt - csv (StarCalc):59,34,${token},1,,0,true`, "/input.xlsx"], {
-    filesystem, stdout: { async write() {} }, stderr: { async write() {} }
+    filesystem:filesystem.fuse!, stdout: { async write() {} }, stderr: { async write() {} }
   });
   assert.equal(result.exitCode, 0);
   const output = '"' + text + '";"tail"\n';

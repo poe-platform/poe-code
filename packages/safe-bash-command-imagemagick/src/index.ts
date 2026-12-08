@@ -1,3 +1,5 @@
+import type { FuseDirectoryCreation, FuseFileSystem } from "@poe-code/safe-fs/contracts";
+import {statFusePath,readFuseFile,writeFuseFile,resolveFusePublicationTarget,scopeFuseFileSystem} from "@poe-code/safe-fs/runtime-core";
 import { X11_NAMED_COLORS } from "./named-colors.js";
 import type { PagedStorage } from "@poe-code/safe-fs/storage";
 import { identifyVerboseDetails, identifyVerboseFormat } from "./identify-verbose.js";
@@ -18397,7 +18399,6 @@ async function tryConvertFiles(argv: readonly string[], input: ConvertFileInput,
     }
 }
 async function tryConvertFilesResult(argv: readonly string[], input: ConvertFileInput, stdinBytes: Uint8Array | undefined, signal: AbortSignal, analysis: ReturnType<typeof createConvertAnalysis>): Promise<ImageMagickCliResult | undefined> {
-    if (!input.filesystem.capabilities || !input.filesystem.open || !input.filesystem.removeFileConditional) return;
     const outSpec = argv.at(-1) ?? "";
     const optionArgs = argv.slice(0, argv.indexOf("--") < 0 ? argv.length : argv.indexOf("--"));
     if (!outSpec || argv.length <= 2 && argv[0] === "-list" || optionArgs.some(token => ["--help", "-help", "-h", "--version", "-version"].includes(token))) {
@@ -18421,7 +18422,7 @@ async function tryConvertFilesResult(argv: readonly string[], input: ConvertFile
     try {
     if (finalOption && outSpec !== "-exit") {
         let exists = false;
-        try { exists = (await input.filesystem.stat(resolvePath(input.cwd, outSpec), { signal })).type === "file"; }
+        try { exists = (await statFusePath(input.filesystem, resolvePath(input.cwd, outSpec), { signal })).type === "file"; }
         catch (error) {
             signal.throwIfAborted();
             if (!(error instanceof FsError) || error.code !== "ENOENT") throw error;
@@ -22110,7 +22111,7 @@ async function writeStoredConvertOutput(stack: StoredImageStack, state: MagickSt
         let result: ImageMagickCliResult = { exitCode: 0, stdout: "", stderr: "", ...(stdoutBytes ? { stdoutBytes } : {}) };
         if (state.verbose && !intermediate) {
             const path = formatAdjoinedOutputPath(output.path, stack.length, state.scene ?? 0, state.filenameLiteral);
-            const size = path === "-" ? undefined : (await input.filesystem.stat(resolvePath(input.cwd, path), { signal })).size;
+            const size = path === "-" ? undefined : Number((await statFusePath(input.filesystem, resolvePath(input.cwd, path), { signal })).size);
             for (let index = 0; index < stack.length; index++) {
                 result = appendConversionSummary(result, conversionSummary((await stack.get(index))!, path, state.inputDepth, size));
             }
@@ -22448,10 +22449,11 @@ export async function runMogrifyCli(argv: readonly string[], files: Map<string, 
         for (const name of await mogrifyFileTargets(plan.target, files.filesystem, files.cwd, active)) {
             const args = plan.args(name);
             let current = 0;
-            let staging: string | undefined;
+            const native = scopeFuseFileSystem(files.filesystem, () => {}, active);
+            let staging: FuseDirectoryCreation | undefined;
             try {
                 let exists = false;
-                try { exists = (await files.filesystem.stat(resolvePath(files.cwd, name), { signal: active })).type === "file"; }
+                try { exists = (await statFusePath(files.filesystem, resolvePath(files.cwd, name), { signal: active })).type === "file"; }
                 catch (error) {
                     active.throwIfAborted();
                     if (!(error instanceof FsError) || !["ENOENT", "ENOTDIR", "EISDIR", "EACCES", "EPERM"].includes(error.code)) throw error;
@@ -22468,13 +22470,35 @@ export async function runMogrifyCli(argv: readonly string[], files: Map<string, 
                     combined.stderr += report.stdout + report.stderr;
                 }
                 const target = resolvePath(files.cwd, name);
-                const replaceLink = resolvePath(files.cwd, args.at(-1)!) === target && (await files.filesystem.lstat(target, { signal: active })).type === "symlink";
-                // Encode beside the link, then replace its directory entry only on success.
-                staging = replaceLink ? `${target.slice(0, target.lastIndexOf("/"))}/.mogrify-${crypto.randomUUID()}` : undefined;
-                if (staging) await files.filesystem.mkdir(staging, { signal: active, mode: 0o700 });
-                const output = staging ? `${staging}/${target.slice(target.lastIndexOf("/") + 1)}` : undefined;
+                const destination = await resolveFusePublicationTarget(native, target, { signal: active, followFinal: false });
+                const replaceLink = resolvePath(files.cwd, args.at(-1)!) === target && destination.entry?.attr.type === "symlink";
+                let output: string | undefined;
+                let conversionFs = native;
+                if (replaceLink) {
+                    if (!native.mkdir || !native.publish || !destination.entry?.attr.revision) throw new FsError("ENOTSUP");
+                    const stageName = new TextEncoder().encode(`.mogrify-${crypto.randomUUID()}`);
+                    staging = await native.mkdir(destination.parent, stageName, 0o700, {
+                        signal: active, ownCleanup: true, ancestors: destination.ancestors,
+                    });
+                    if (!staging.cleanup) throw new FsError("EIO", { message: "Missing staging cleanup ownership" });
+                    const directory = staging.ino;
+                    output = `${target.slice(0, target.lastIndexOf("/"))}/${new TextDecoder().decode(stageName)}/${target.slice(target.lastIndexOf("/") + 1)}`;
+                    // Each conversion walk must enter the directory we created.
+                    // A replaced stage path never redirects output authority.
+                    conversionFs = new Proxy(Object.create(native) as FuseFileSystem, { get(_target, key) {
+                        if (key === "lookup") return async (...args: Parameters<FuseFileSystem["lookup"]>) => {
+                            const entry = await native.lookup(...args);
+                            if (args[0] === destination.parent && args[1].length === stageName.length && args[1].every((byte, index) => byte === stageName[index]) && entry.ino !== directory) {
+                                await native.forget(entry.ino, 1); throw new FsError("EAGAIN");
+                            }
+                            return entry;
+                        };
+                        const value = Reflect.get(native, key, native);
+                        return typeof value === "function" ? value.bind(native) : value;
+                    } });
+                }
                 const conversionArgs = output ? [...args.slice(0, -1), output] : args;
-                const result = await runConversionCli(conversionArgs, { ...conversionInput, inputBudget: { check(total) { files.inputBudget?.check(accounted + total); current = total; } } }, undefined, active);
+                const result = await runConversionCli(conversionArgs, { ...conversionInput, filesystem: conversionFs, inputBudget: { check(total) { files.inputBudget?.check(accounted + total); current = total; } } }, undefined, active);
                 combined.stdout += result.stdout;
                 if (files.stderr) await writeIdentifyText(files.stderr, result.stderr, active);
                 else combined.stderr += result.stderr;
@@ -22483,7 +22507,21 @@ export async function runMogrifyCli(argv: readonly string[], files: Map<string, 
                     if (result.exitCode === 11) return combined;
                     continue;
                 }
-                if (output) await files.filesystem.rename(output, target, { signal: active });
+                if (staging) {
+                    const entry = await native.lookup(staging.ino, destination.name, { signal: active });
+                    if (entry.attr.type !== "file") throw new FsError("EINVAL");
+                    const fh = await native.open(entry.ino, { access: "read", signal: active });
+                    const source = (async function* () {
+                        for (let offset = 0n;;) {
+                            const bytes = await native.read(entry.ino, fh, offset, 65536, { signal: active });
+                            if (!bytes.length) break;
+                            offset += BigInt(bytes.length); yield bytes;
+                        }
+                    })();
+                    await native.publish!(destination.parent, destination.name, source, {
+                        expected: destination.entry!.attr.revision!, ancestors: destination.ancestors, signal: active,
+                    });
+                }
                 if (plan.identify || plan.verbose) {
                     const report = await runIdentifyCli([args.at(-1)!], { filesystem: files.filesystem, cwd: files.cwd, ...(files.stdout ? { stdout: files.stdout } : {}), ...(errorSink ? { stderr: errorSink } : {}) }, undefined, active);
                     combined.stdout += report.stdout;
@@ -22499,7 +22537,8 @@ export async function runMogrifyCli(argv: readonly string[], files: Map<string, 
                 else combined.stderr += stderr;
             } finally {
                 accounted += current;
-                if (staging) await files.filesystem.rm(staging, { recursive: true, force: true });
+                try { await staging?.cleanup?.remove(); }
+                finally { await native.destroy(); }
             }
         }
     }
@@ -26310,7 +26349,7 @@ async function runBufferedImageFiles(argv: readonly string[], input: ConvertFile
       for (const path of await mogrifyFileTargets(candidate, context.fs, context.cwd, signal)) {
           let bytes: Uint8Array;
           try {
-            bytes = await context.fs.readFile(resolvePath(context.cwd, path), {
+            bytes = await readFuseFile(context.fs, resolvePath(context.cwd, path), {
               signal: signal
             });
           } catch (error) {
@@ -26357,7 +26396,7 @@ async function runBufferedImageFiles(argv: readonly string[], input: ConvertFile
       if (existingSnap.get(key) !== val) {
         const abs = resolvePath(context.cwd, key);
         try {
-          await writeFileOutput(context, val, data => context.fs.writeFile(abs, data, { signal: signal }));
+          await writeFileOutput(context, val, data => writeFuseFile(context.fs, abs, data, { signal: signal }));
         } catch (error) {
           signal.throwIfAborted();
           if (error instanceof FsError && ["ENOENT", "ENOTDIR"].includes(error.code))

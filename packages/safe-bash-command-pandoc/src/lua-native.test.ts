@@ -19,8 +19,8 @@ import {LuaCompiler} from "./lua-compiler.js";
 
 async function execute(source: string,options: {string?:boolean;pages?:number;table?:boolean;signal?: AbortSignal; beforeRun?():void;
   native?(heap: LuaStorage,prototype: number,args: LuaArguments,context: LuaNativeContext):ReturnType<LuaNative>}={}):Promise<unknown[]> {
-  const fs=new MemoryFileSystem(), execution=new ExecutionContext("convert",options.signal?{signal:options.signal}:{});
-  const storage=new PagedStorage({fs,cwd:"/",env:{},signal:options.signal ?? new AbortController().signal},options.pages ?? (options.table?64:1));
+  const fs=new MemoryFileSystem(), nativeFs = fs.fuse!, execution=new ExecutionContext("convert",options.signal?{signal:options.signal}:{});
+  const storage=new PagedStorage({fs: nativeFs,cwd:"/",env:{},signal:options.signal ?? new AbortController().signal},options.pages ?? (options.table?64:1));
   const cooperate=(units?:number)=>execution.cooperate(units), heap=new LuaStorage(storage,cooperate), program=new LuaProgram(storage,heap,cooperate);
   const syntax=new LuaSyntax(heap), lexer=new LuaLexer((async function*(){yield new TextEncoder().encode(source);})(),heap,cooperate);
   try {

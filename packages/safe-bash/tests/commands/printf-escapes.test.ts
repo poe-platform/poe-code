@@ -8,7 +8,7 @@ import { MemoryFileSystem } from "../../src/fs/memory/index.js";
 import { Shell } from "../../src/shell/index.js";
 
 async function run(command: string, args: string[], options: { env?: Record<string, string> } = {}) {
-  const shell = new Shell({ fs: new MemoryFileSystem(), commands: new CommandRegistry(basicCommands()), env: options.env ?? {} });
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands: new CommandRegistry(basicCommands()), env: options.env ?? {} });
   try {
     return await shell.exec([command, ...args].map(value => "'" + value.split("'").join("'\\''") + "'").join(" "));
   } finally { await shell.dispose(); }
@@ -20,7 +20,7 @@ for (const [script, stdout, stderr, exitCode] of [
   ["printf '[%5%]' ''", "[", "printf: `%': invalid format character\n", 1],
   ["printf '%(%Y)T:%s' 0 end", "1970:end", "", 0],
 ] as const) for (const middleware of [false, true]) test(`printf conversion diagnostics: ${script}; middleware=${middleware}`, async t => {
-  const shell = new Shell({ fs: new MemoryFileSystem(), commands: new CommandRegistry(basicCommands()), env: { LC_ALL: "C", TZ: "UTC" } });
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands: new CommandRegistry(basicCommands()), env: { LC_ALL: "C", TZ: "UTC" } });
   t.after(() => shell.dispose());
   if (middleware) shell.use((_context, next) => next());
   const result = await shell.exec(script);
@@ -47,7 +47,7 @@ for (const raw of [false, true]) for (const entry of [
 
 test("literal-format escape modes agree through optimized and middleware Shell routes", async () => {
   for (const middleware of [false, true]) {
-    const shell = new Shell({ fs: new MemoryFileSystem(), commands: new CommandRegistry(basicCommands()) });
+    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands: new CommandRegistry(basicCommands()) });
     if (middleware) shell.use((_context, next) => next());
     try {
       const format = "\\'|\\\"|\\?|one\\ctwo:%s\\n";
@@ -85,7 +85,7 @@ test("printf warns on missing hexadecimal digits while preserving Bash output an
 
 test("printf hexadecimal warnings preserve redirected bytes and immediate status", async () => {
   const fs = new MemoryFileSystem();
-  const shell = new Shell({ fs, commands: new CommandRegistry(basicCommands()) });
+  const shell = new Shell({ fs: fs.fuse!, commands: new CommandRegistry(basicCommands()) });
   try {
     const result = await shell.exec("printf '%b:END\\n' 'Owned\\xGtail' > /selected.bin; result=$?; printf 'STATUS:%s\\n' \"$result\"; exit \"$result\"");
     assert.equal(result.exitCode, 0);
@@ -101,7 +101,7 @@ test("printf hexadecimal warnings preserve redirected bytes and immediate status
 test("printf converts owned bytes without decoding character or quote output", async () => {
   for (const locale of ["C", "C.UTF-8"]) {
     const fs = new MemoryFileSystem();
-    const shell = new Shell({ fs, commands: new CommandRegistry([...basicCommands(), ...streamCommands()]), env: { LC_ALL: locale } });
+    const shell = new Shell({ fs: fs.fuse!, commands: new CommandRegistry([...basicCommands(), ...streamCommands()]), env: { LC_ALL: locale } });
     try {
       for (const [escape, first, unicode] of [["\\u03a9", 206, 937], ["\\U0001f433", 240, 128051], ["\\xfe", 254, 254]] as const) {
         // Unicode escapes in the source shell are independent of printf's locale.
@@ -130,7 +130,7 @@ test("printf converts owned bytes without decoding character or quote output", a
 });
 
 test("printf normalizes signed integer zero outside loops", async t => {
-  const shell = new Shell({ fs: new MemoryFileSystem(), commands: new CommandRegistry(basicCommands()) });
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands: new CommandRegistry(basicCommands()) });
   t.after(() => shell.dispose());
   const result = await shell.exec('printf "[%d][%i][%.0d][%.0i][%04d]\\n" "-0" "-0" "-0" "-0" "-0"');
   assert.equal(result.exitCode, 0, result.stderr);

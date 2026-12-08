@@ -15,7 +15,7 @@ const cases = [
   "'a\r\n  b'", '"a\r\n  b"', '"a\\\r\n  b"', "'😀''value'",
 ];
 async function fixture(token: string, run: (source: RetainedSourceText, output: BackedText, storage: PagedStorage, fs: MemoryFileSystem) => Promise<void>) {
-  const fs = new MemoryFileSystem(), owner = {fs, cwd: "/", env: {}, signal: new AbortController().signal};
+  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, owner = {fs: nativeFs, cwd: "/", env: {}, signal: new AbortController().signal};
   const input = new PagedStorage(owner, 1), storage = new PagedStorage(owner, 1);
   const source = new RetainedSourceText(input, async () => {}), output = new BackedText(storage, async () => {});
   await source.append([token]);

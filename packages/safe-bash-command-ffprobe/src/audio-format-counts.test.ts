@@ -20,7 +20,7 @@ for (const fixture of ["s16.wav", "tone.flac", "cbr.mp3"]) {
         const result = await createFfprobeCommand().execute({
           command: "ffprobe",
           ...createCommandArguments(["-v", "quiet", ...selection, "-of", "json", "-i", mode === "stdin" ? "-" : `/input.${fixture}`]),
-          cwd: "/", env: {}, fs, signal: new AbortController().signal,
+          cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal,
           stdin: { async *[Symbol.asyncIterator]() { yield bytes; } },
           stdout: { async write(chunk) { output += new TextDecoder().decode(chunk); } },
           stderr: { async write(chunk) { diagnostic += new TextDecoder().decode(chunk); } }

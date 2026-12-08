@@ -19,7 +19,7 @@ for (const mode of ["sync", "buffered", "retained", "command", "stdin"] as const
                 let stderr = "";
                 const stdout: Uint8Array[] = [];
                 const status = await createMagickCommand().execute({
-                    command: "magick", args, cwd: "/", env: {}, fs: filesystem,
+                    command: "magick", args, cwd: "/", env: {}, fs: filesystem.fuse!,
                     signal: new AbortController().signal,
                     stdin: (async function* () { if (mode === "stdin") yield bytes; })(),
                     stdout: { async write(chunk) { stdout.push(chunk); } },
@@ -28,7 +28,7 @@ for (const mode of ["sync", "buffered", "retained", "command", "stdin"] as const
                 expect(stdout).toEqual([]);
                 result = { ...status, stderr };
             } else result = mode === "sync" ? runMagickCliSync(args, files)
-                : await runMagickCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+                : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
             const output = ["retained", "command", "stdin"].includes(mode) ? await filesystem.readFile("/out.png") : files.get("/out.png")!;
             if (resolution === "-Y 2 +X 3") {
                 expect(result).toMatchObject({ exitCode: 0, stderr: "" });

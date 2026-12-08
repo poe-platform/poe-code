@@ -4,531 +4,195 @@ import { Shell } from "../../src/shell/index.js";
 import { createMemoryFileSystem, MemoryFileSystem } from "../../src/fs/memory/index.js";
 import { agentCommands } from "../../src/index.js";
 import { CommandRegistry, FsError } from "../../src/contracts/index.js";
-import { creationFileSystem } from "../../src/shell/umask.js";
-import { createDeviceFileSystem, createMountFileSystem, createReadOnlyFileSystem, scopeFileSystem, type CapabilityQueryOptions, type FileSystem, type FileSystemCapabilities, type OpenFileOptions, type WriteFileOptions } from "@poe-code/safe-fs/core";
-import { MockS3Client, S3FileSystem } from "../../src/fs/s3/index.js";
+import { scopeFuseFileSystem, createDeviceFuseFileSystem, openFuseFile, writeFuseFile, readFuseFile,
+  mkdirFusePath, resolveFusePath, resolveFuseParent, type FuseFileSystem } from "@poe-code/safe-fs/runtime-core";
+import { createMountFuseFileSystem } from "@poe-code/safe-fs/core";
 
-const legacyWrites = [
-  { name: "writeFile", write: (fs: FileSystem, path: string, options?: WriteFileOptions) => fs.writeFile(path, new Uint8Array([1]), options) },
-  { name: "appendFile", write: (fs: FileSystem, path: string, options?: WriteFileOptions) => fs.appendFile(path, new Uint8Array([1]), options) },
-  { name: "writeStream", write: (fs: FileSystem, path: string, options?: WriteFileOptions) => fs.writeStream!(path, { async *[Symbol.asyncIterator]() { yield new Uint8Array([1]); } }, options) },
-];
+const encode = (value: string) => new TextEncoder().encode(value);
 
-for (const operation of legacyWrites) {
-  test(`legacy ${operation.name} uses generic mode capability queries`, async () => {
+for (const flag of ["w", "a", "wx", "ax"] as const) {
+  test(`creation mask supplies defaults and preserves explicit modes: ${flag}`, async context => {
     const backing = createMemoryFileSystem();
-    const queries: unknown[] = [];
-    const fs = new Proxy(backing, { get(target, key) {
-      if (key === "capabilitiesFor") return async (path: string, options: object) => {
-        queries.push(path);
-        assert.equal(Object.hasOwn(options, "create"), false);
-        return target.capabilities;
-      };
-      const member: unknown = Reflect.get(target, key, target);
-      return typeof member === "function" ? member.bind(target) : member;
-    } });
-    await operation.write(creationFileSystem(fs, 0o077), "/new");
-    assert.deepEqual(queries, ["/new"]);
-    assert.equal((await backing.stat("/new")).mode & 0o777, 0o600);
-    assert.deepEqual(await backing.readFile("/new"), new Uint8Array([1]));
-  });
-
-  test(`legacy ${operation.name} preserves missing-target mount and device modes`, async () => {
-    const backing = createMemoryFileSystem();
-    const mounted = createMountFileSystem({ root: createMemoryFileSystem(), mounts: { "/data": backing } });
-    const fs = createDeviceFileSystem(mounted);
-    await operation.write(creationFileSystem(fs, 0o077), "/data/new");
-    assert.equal((await backing.stat("/new")).mode & 0o777, 0o600);
-    assert.deepEqual(await fs.readFile("/data/new"), new Uint8Array([1]));
-    await assert.rejects(operation.write(creationFileSystem(fs, 0o077), "/dev/null/child"), { code: "ENOTDIR" });
-    await assert.rejects(backing.stat("/child"), { code: "ENOENT" });
-  });
-
-  for (const permissions of [false, undefined]) {
-    test(`legacy ${operation.name} retains mode capability refusal/unknown: ${permissions}`, async () => {
-      const backing = createMemoryFileSystem();
-      const modes: unknown[] = [];
-      const fs = new Proxy(backing, { get(target, key) {
-        if (key === "capabilitiesFor") return async () => {
-          const capabilities: FileSystemCapabilities = Object.fromEntries(Object.entries(target.capabilities).filter(([name]) => name !== "permissions"));
-          return permissions === undefined ? capabilities : { ...capabilities, permissions };
-        };
-        const member: unknown = Reflect.get(target, key, target);
-        if (key === operation.name) return (...args: unknown[]) => {
-          modes.push((args[2] as WriteFileOptions | undefined)?.mode);
-          return Reflect.apply(member as (...args: unknown[]) => unknown, target, args);
-        };
-        return typeof member === "function" ? member.bind(target) : member;
-      } });
-      await operation.write(creationFileSystem(fs, 0o077), "/new");
-      assert.deepEqual(modes, [permissions === false ? undefined : 0o600]);
-    });
-  }
-
-  test(`legacy ${operation.name} preserves explicit mode without querying`, async () => {
-    const backing = createMemoryFileSystem();
-    const fs = new Proxy(backing, { get(target, key) {
-      if (key === "capabilitiesFor") return async () => { assert.fail("explicit mode must not query"); };
-      const member: unknown = Reflect.get(target, key, target);
-      return typeof member === "function" ? member.bind(target) : member;
-    } });
-    await operation.write(creationFileSystem(fs, 0o077), "/new", { mode: 0o640 });
-    assert.equal((await backing.stat("/new")).mode & 0o777, 0o640);
-  });
-
-  test(`legacy ${operation.name} propagates query errors and falsey cancellation`, async () => {
-    const backing = createMemoryFileSystem();
-    for (const reason of [new FsError("EACCES"), null, false, 0, "", Number.NaN]) {
-      const controller = new AbortController();
-      const fs = new Proxy(backing, { get(target, key) {
-        if (key === "capabilitiesFor") return async () => {
-          if (reason instanceof FsError) throw reason;
-          controller.abort(reason);
-          return target.capabilities;
-        };
-        if (key === operation.name) return async () => { assert.fail("failed/aborted query must not write"); };
-        const member: unknown = Reflect.get(target, key, target);
-        return typeof member === "function" ? member.bind(target) : member;
-      } });
-      try {
-        await operation.write(creationFileSystem(fs, 0o077), "/new", { signal: controller.signal });
-        assert.fail("expected query failure");
-      } catch (error) { assert.ok(Object.is(error, reason)); }
-      await assert.rejects(backing.stat("/new"), { code: "ENOENT" });
-    }
-  });
-}
-
-for (const operation of legacyWrites.filter(operation => operation.name !== "appendFile")) for (const flag of ["wx", "ax"] as const) {
-  test(`exclusive legacy mode hints carry acquisition intent: ${operation.name}/${flag}`, async () => {
-    for (const permissions of [false, undefined]) {
-      const backing = createMemoryFileSystem();
-      const options: WriteFileOptions = { flag };
-      let forwarded: WriteFileOptions | undefined;
-      const fs = new Proxy(backing, { get(target, key) {
-        if (key === "capabilitiesFor") return async (path: string, query: CapabilityQueryOptions) => {
-          assert.equal(path, "/new");
-          assert.equal(query.creation, "exclusive");
-          assert.equal(Object.hasOwn(query, "create"), false);
-          assert.notEqual(query, options);
-          const capabilities: FileSystemCapabilities = Object.fromEntries(Object.entries(target.capabilities).filter(([name]) => name !== "permissions"));
-          return permissions === undefined ? capabilities : { ...capabilities, permissions };
-        };
-        const member: unknown = Reflect.get(target, key, target);
-        if (key === operation.name) return (...args: unknown[]) => {
-          forwarded = args[2] as WriteFileOptions;
-          return Reflect.apply(member as (...args: unknown[]) => unknown, target, args);
-        };
-        return typeof member === "function" ? member.bind(target) : member;
-      } });
-      await operation.write(creationFileSystem(fs, 0o077), "/new", options);
-      assert.equal(forwarded?.mode, permissions === false ? undefined : 0o600);
-      assert.equal(forwarded === options, permissions === false);
-      assert.deepEqual(options, { flag });
-      assert.deepEqual(await backing.readFile("/new"), new Uint8Array([1]));
-    }
-  });
-}
-
-for (const options of [
-  { access: "read" }, { access: "read", creation: "never" },
-  { access: "write", creation: "never" }, { access: "readwrite" },
-] as const) {
-  test(`noncreating open delegates untouched options: ${JSON.stringify(options)}`, async () => {
-    const backing = createMemoryFileSystem();
-    await backing.writeFile("/file", new Uint8Array([1]));
-    let queries = 0;
-    const opens: OpenFileOptions[] = [];
-    const fs = new Proxy(backing, { get(target, key) {
-      if (key === "capabilitiesFor") return async () => { queries++; return target.capabilities; };
-      if (key === "open") return async (path: string, forwarded: OpenFileOptions) => { opens.push(forwarded); return target.open(path, forwarded); };
-      const member: unknown = Reflect.get(target, key, target);
-      return typeof member === "function" ? member.bind(target) : member;
-    } });
-    const descriptor = await creationFileSystem(fs, 0o077).open!("/file", options);
-    await descriptor.close();
-    assert.equal(queries, 0);
-    assert.deepEqual(opens, [options]);
-    assert.equal(opens[0], options);
-    assert.equal((await backing.stat("/file")).mode & 0o777, 0o666);
-  });
-}
-
-for (const creation of ["ifMissing", "exclusive"] as const) {
-  test(`creating open queries generic permission hints and masks mode: ${creation}`, async () => {
-    const backing = createMemoryFileSystem();
-    const queries: unknown[] = [];
-    const opens: OpenFileOptions[] = [];
-    const options: OpenFileOptions = { access: "write", creation };
-    const fs = new Proxy(backing, { get(target, key) {
-      if (key === "capabilitiesFor") return async (path: string, forwarded: object) => {
-        queries.push(path);
-        assert.equal(Object.hasOwn(forwarded, "create"), false);
-        assert.equal(forwarded, options);
-        return target.capabilities;
-      };
-      if (key === "open") return async (path: string, forwarded: OpenFileOptions) => { opens.push(forwarded); return target.open(path, forwarded); };
-      const member: unknown = Reflect.get(target, key, target);
-      return typeof member === "function" ? member.bind(target) : member;
-    } });
-    const descriptor = await creationFileSystem(fs, 0o077).open!("/new", options);
-    await descriptor.close();
-    assert.deepEqual(queries, ["/new"]);
-    assert.deepEqual(opens, [{ ...options, mode: 0o600 }]);
-    assert.notEqual(opens[0], options);
-    assert.equal(Object.hasOwn(options, "mode"), false);
-    assert.equal((await backing.stat("/new")).mode & 0o777, 0o600);
-  });
-
-  for (const permissions of [false, undefined]) {
-    test(`creating open preserves permissionless and unknown hints: ${creation}/${permissions}`, async () => {
-      const backing = createMemoryFileSystem();
-      const options: OpenFileOptions = { access: "write", creation };
-      const opens: OpenFileOptions[] = [];
-      const fs = new Proxy(backing, { get(target, key) {
-        if (key === "capabilitiesFor") return async () => {
-          const capabilities: FileSystemCapabilities = Object.fromEntries(Object.entries(target.capabilities).filter(([name]) => name !== "permissions"));
-          return permissions === undefined ? capabilities : { ...capabilities, permissions };
-        };
-        if (key === "open") return async (path: string, forwarded: OpenFileOptions) => { opens.push(forwarded); return target.open(path, forwarded); };
-        const member: unknown = Reflect.get(target, key, target);
-        return typeof member === "function" ? member.bind(target) : member;
-      } });
-      const descriptor = await creationFileSystem(fs, 0o077).open!("/new", options);
-      await descriptor.close();
-      assert.equal(opens[0]!.mode, permissions === false ? undefined : 0o600);
-      assert.equal(opens[0] === options, permissions === false);
-      assert.equal(Object.hasOwn(options, "mode"), false);
-    });
-  }
-
-  test(`creating open preserves explicit caller options without querying: ${creation}`, async () => {
-    const backing = createMemoryFileSystem();
-    const options: OpenFileOptions = { access: "write", creation, mode: 0o640 };
-    const fs = new Proxy(backing, { get(target, key) {
-      if (key === "capabilitiesFor") return async () => { assert.fail("explicit mode must not query"); };
-      if (key === "open") return async (path: string, forwarded: OpenFileOptions) => { assert.equal(forwarded, options); return target.open(path, forwarded); };
-      const member: unknown = Reflect.get(target, key, target);
-      return typeof member === "function" ? member.bind(target) : member;
-    } });
-    const descriptor = await creationFileSystem(fs, 0o077).open!("/new", options);
-    await descriptor.close();
-    assert.equal((await backing.stat("/new")).mode & 0o777, 0o640);
-  });
-
-  test(`creating open propagates query errors and falsey cancellations: ${creation}`, async () => {
-    const backing = createMemoryFileSystem();
-    for (const reason of [new FsError("EACCES"), null, false, 0, "", Number.NaN]) {
-      const controller = new AbortController();
-      const fs = new Proxy(backing, { get(target, key) {
-        if (key === "capabilitiesFor") return async () => {
-          if (reason instanceof FsError) throw reason;
-          controller.abort(reason);
-          return target.capabilities;
-        };
-        if (key === "open") return async () => { assert.fail("failed/aborted query must not acquire"); };
-        const member: unknown = Reflect.get(target, key, target);
-        return typeof member === "function" ? member.bind(target) : member;
-      } });
-      try {
-        await creationFileSystem(fs, 0o077).open!("/new", { access: "write", creation, signal: controller.signal });
-        assert.fail("expected query failure");
-      } catch (error) { assert.ok(Object.is(error, reason)); }
-      await assert.rejects(backing.stat("/new"), { code: "ENOENT" });
-    }
-    for (const reason of [null, false, 0, "", Number.NaN]) {
-      const controller = new AbortController();
-      controller.abort(reason);
-      const fs = new Proxy(backing, { get(target, key) {
-        if (key === "capabilitiesFor" || key === "open") return async () => { assert.fail("pre-abort must not query/acquire"); };
-        const member: unknown = Reflect.get(target, key, target);
-        return typeof member === "function" ? member.bind(target) : member;
-      } });
-      try {
-        await creationFileSystem(fs, 0o077).open!("/new", { access: "write", creation, signal: controller.signal });
-        assert.fail("expected pre-abort");
-      } catch (error) { assert.ok(Object.is(error, reason)); }
-    }
-  });
-
-  for (const fixture of [
-    { name: "missing final", path: "/new", backend: () => createMemoryFileSystem() },
-    { name: "mounted missing final", path: "/data/new", backend: () => createMountFileSystem({ root: createMemoryFileSystem(), mounts: { "/data": createMemoryFileSystem() } }) },
-    { name: "missing parent", path: "/missing/new", backend: () => createMemoryFileSystem(), error: "ENOENT" },
-    { name: "mounted missing parent", path: "/data/missing/new", backend: () => createMountFileSystem({ root: createMemoryFileSystem(), mounts: { "/data": createMemoryFileSystem() } }), error: "ENOENT" },
-    { name: "readonly backend", path: "/new", backend: () => createReadOnlyFileSystem(createMemoryFileSystem()), error: "EROFS" },
-    { name: "mounted readonly backend", path: "/data/new", backend: () => createMountFileSystem({ root: createMemoryFileSystem(), mounts: { "/data": createReadOnlyFileSystem(createMemoryFileSystem()) } }), error: "EROFS" },
-    { name: "null device", path: "/dev/null", backend: () => createMemoryFileSystem(), ...(creation === "exclusive" ? { error: "EEXIST" } : {}) },
-    { name: "null device child", path: "/dev/null/child", backend: () => createMemoryFileSystem(), error: "ENOTDIR" },
-    { name: "device directory", path: "/dev", backend: () => createMemoryFileSystem(), error: "ENOTSUP" },
-  ]) {
-    test(`creating open retains actual backend authority: ${creation}/${fixture.name}`, async () => {
-      const backing = fixture.backend();
-      const fs = createDeviceFileSystem(backing);
-      if (fixture.error) {
-        await assert.rejects(creationFileSystem(fs, 0o077).open!(fixture.path, { access: "write", creation }), { code: fixture.error });
-        if (fixture.name.includes("missing parent") || fixture.name.includes("readonly")) await assert.rejects(backing.stat(fixture.path), { code: "ENOENT" });
+    const core = scopeFuseFileSystem(backing.fuse!, () => {}, new AbortController().signal, { creationMask: 0o077 });
+    context.after(() => core.destroy());
+    for (const mode of [undefined, 0o640, 0o755]) {
+      const options = { flag, ...(mode === undefined ? {} : { mode }) };
+      const path = `/file-${mode}`;
+      await writeFuseFile(core, path, Uint8Array.of(1), options);
+      assert.equal((await backing.stat(path)).mode & 0o777, mode ?? 0o600);
+      assert.deepEqual(options, { flag, ...(mode === undefined ? {} : { mode }) });
+      await backing.chmod(path, 0o644);
+      if (flag === "wx" || flag === "ax") {
+        await assert.rejects(writeFuseFile(core, path, Uint8Array.of(2), options), { code: "EEXIST" });
+        assert.deepEqual(await backing.readFile(path), Uint8Array.of(1));
       } else {
-        const descriptor = await creationFileSystem(fs, 0o077).open!(fixture.path, { access: "write", creation });
-        const stat = await descriptor.stat();
-        await descriptor.write(new Uint8Array([1]), null);
-        await descriptor.close();
-        if (fixture.name === "null device") {
-          assert.equal(stat.type, "character");
-          assert.equal(stat.mode & 0o777, 0o666);
-          assert.deepEqual(await fs.readFile(fixture.path), new Uint8Array());
-        } else {
-          assert.equal(stat.mode & 0o777, 0o600);
-          assert.deepEqual(await fs.readFile(fixture.path), new Uint8Array([1]));
+        await writeFuseFile(core, path, Uint8Array.of(2), options);
+        assert.deepEqual(await backing.readFile(path), flag === "a" ? Uint8Array.of(1, 2) : Uint8Array.of(2));
+      }
+      assert.equal((await backing.stat(path)).mode & 0o777, 0o644);
+    }
+  });
+}
+
+for (const access of ["read", "write", "readwrite"] as const) {
+  test(`noncreating ${access} handles preserve existing file modes`, async context => {
+    const backing = createMemoryFileSystem();
+    await backing.writeFile("/file", Uint8Array.of(1), { mode: 0o644 });
+    const core = scopeFuseFileSystem(backing.fuse!, () => {}, new AbortController().signal, { creationMask: 0o077 });
+    context.after(() => core.destroy());
+    const file = await openFuseFile(core, "/file", { flag: "r", access });
+    assert.equal(file.attr.mode! & 0o777, 0o644);
+    await file.release();
+    assert.deepEqual(await backing.readFile("/file"), Uint8Array.of(1));
+  });
+}
+
+for (const flag of ["w", "wx"] as const) {
+  for (const row of [
+    { path: "/new" }, { path: "/data/new" },
+    { path: "/missing/new", error: "ENOENT" },
+    { path: "/data/missing/new", error: "ENOENT" },
+    { path: "/readonly/new", error: "EROFS" },
+    { path: "/dev/null", ...(flag === "wx" ? { error: "EEXIST" } : {}) },
+    { path: "/dev/null/child", error: "ENOTDIR" },
+  ]) {
+    test(`scoped creation retains mount and device authority: ${flag}/${row.path}`, async context => {
+      const backing = createMemoryFileSystem();
+      const data = createMemoryFileSystem();
+      const mounted = createMountFuseFileSystem([
+        { path: "/", core: backing.fuse!, readOnly: false },
+        { path: "/data", core: data.fuse!, readOnly: false },
+        { path: "/readonly", core: createMemoryFileSystem().fuse!, readOnly: true },
+      ]);
+      const devices = createDeviceFuseFileSystem(mounted);
+      const core = scopeFuseFileSystem(devices, () => {}, new AbortController().signal, { creationMask: 0o077 });
+      context.after(async () => { await core.destroy(); await devices.destroy(); await mounted.destroy(); });
+      if (row.error) await assert.rejects(writeFuseFile(core, row.path, Uint8Array.of(1), { flag }), { code: row.error });
+      else {
+        await writeFuseFile(core, row.path, Uint8Array.of(1), { flag });
+        assert.deepEqual(await readFuseFile(core, row.path, { maxBytes: 16 }), row.path === "/dev/null" ? new Uint8Array() : Uint8Array.of(1));
+        if (row.path !== "/dev/null") {
+          const file = await openFuseFile(core, row.path, { flag: "r" });
+          assert.equal(file.attr.mode! & 0o777, 0o600);
+          await file.release();
         }
       }
     });
   }
 }
 
-for (const exclusive of [false, true]) {
-  test(`Shell retains caller creating-open preflight and mode: exclusive=${exclusive}`, async context => {
-    const backing = createMemoryFileSystem();
-    const metadata = context.mock.method(backing, "stat");
-    const queries: { create?: boolean }[] = [];
-    const fs = new Proxy(backing, { get(target, key) {
-      if (key === "capabilitiesFor") return async (_path: string, options: { create?: boolean }) => { queries.push(options); return target.capabilities; };
-      const member: unknown = Reflect.get(target, key, target);
-      return typeof member === "function" ? member.bind(target) : member;
-    } });
-    const shell = new Shell({ fs }).use(agentCommands());
-    try {
-      const result = await shell.exec(`umask 077; ${exclusive ? "set -C; " : ""}printf x >/new`);
-      assert.equal(result.exitCode, 0, result.stderr);
-      assert.equal(result.stdout, "");
-      assert.equal(result.stderr, "");
-      assert.deepEqual(metadata.mock.calls.map(call => call.arguments[0]), exclusive ? [] : ["/"]);
-      assert.equal(queries.filter(options => options.create === true).length, exclusive ? 0 : 1);
-      assert.equal((await backing.stat("/new")).mode & 0o777, 0o600);
-      assert.deepEqual(await backing.readFile("/new"), new Uint8Array([120]));
-    } finally { await shell.dispose(); }
+for (const flag of ["r", "w", "wx"] as const) {
+  test(`scoped ${flag} acquisition preserves failures and falsey cancellation`, async () => {
+    for (const reason of [new FsError("EACCES"), null, false, 0, "", Number.NaN]) {
+      for (const preAbort of [false, true]) {
+        const backing = createMemoryFileSystem();
+        const controller = new AbortController();
+        if (preAbort) controller.abort(reason);
+        let creates = 0;
+        const host: FuseFileSystem = { ...backing.fuse!,
+          async lookup() {
+            assert.equal(preAbort, false, "pre-abort must not reach the backend");
+            if (reason instanceof FsError) throw reason;
+            controller.abort(reason);
+            throw reason;
+          },
+          async create() { creates++; throw new Error("refused lookup cannot create"); },
+        };
+        const core = scopeFuseFileSystem(host, () => {}, controller.signal, { creationMask: 0o077 });
+        try { await assert.rejects(openFuseFile(core, "/new", { flag }), error => Object.is(error, reason)); }
+        finally { await core.destroy(); }
+        assert.equal(creates, 0);
+        await assert.rejects(backing.stat("/new"), { code: "ENOENT" });
+      }
+    }
   });
 }
-
-for (const fixture of [
-  { source: ": >/dev", stderr: "shell: line 1: /dev: Permission denied\n", exitCode: 1 },
-  { source: "set -C; : >/dev", stderr: "shell: line 1: ENOTSUP: exclusive creation is not supported, write '/dev'\n", exitCode: 1 },
-  { source: ": >/dev/null", stderr: "", exitCode: 0 },
-  { source: "set -C; : >/dev/null", stderr: "", exitCode: 0 },
-  { source: ": >/dev/null/child", stderr: "shell: line 1: /dev/null/child: Not a directory\n", exitCode: 1 },
-  { source: "set -C; : >/dev/null/child", stderr: "shell: line 1: /dev/null/child: Not a directory\n", exitCode: 1 },
-]) {
-  test(`Shell preserves device diagnostic ordering: ${fixture.source}`, async () => {
-    const shell = new Shell({ fs: createMemoryFileSystem() });
-    try {
-      const result = await shell.exec(fixture.source);
-      assert.equal(result.exitCode, fixture.exitCode);
-      assert.equal(result.stdout, "");
-      assert.equal(result.stderr, fixture.stderr);
-    } finally { await shell.dispose(); }
-  });
-}
-
-test("noncreating open preserves falsey pre-abort without querying or opening", async () => {
-  const backing = createMemoryFileSystem();
-  for (const reason of [null, false, 0, "", Number.NaN]) {
-    const controller = new AbortController();
-    controller.abort(reason);
-    const fs = new Proxy(backing, { get(target, key) {
-      if (key === "capabilitiesFor" || key === "open") return async () => { assert.fail("aborted open must not call host"); };
-      const member: unknown = Reflect.get(target, key, target);
-      return typeof member === "function" ? member.bind(target) : member;
-    } });
-    try { await creationFileSystem(fs, 0o077).open!("/file", { access: "read", signal: controller.signal }); assert.fail("expected cancellation"); }
-    catch (error) { assert.ok(Object.is(error, reason)); }
-  }
-});
 
 for (const mode of [0o755, 0o711]) for (const symlink of [false, true]) {
-  test(`umask preserves existing implicit recursive mkdir options: ${mode.toString(8)}/${symlink}`, async () => {
+  test(`recursive mkdir preserves existing modes: ${mode.toString(8)}/${symlink}`, async context => {
     const backing = createMemoryFileSystem();
     await backing.mkdir("/existing", { mode });
     if (symlink) await backing.symlink("/existing", "/alias");
-    const calls: { path: string; mode?: number; recursive?: boolean }[] = [];
-    const fs = new Proxy(backing, {
-      get(target, key) {
-        if (key === "capabilities") return { ...target.capabilities, implicitDirectories: true };
-        if (key === "capabilitiesFor") return undefined;
-        if (key === "mkdir") return async (path: string, options: { mode?: number; recursive?: boolean }) => {
-          calls.push({ path, ...options });
-          return target.mkdir(path, options);
-        };
-        const member: unknown = Reflect.get(target, key, target);
-        return typeof member === "function" ? member.bind(target) : member;
-      },
-    });
-    const shell = new Shell({ fs }).use(agentCommands());
-    try {
-      const path = symlink ? "/alias" : "/existing";
-      const result = await shell.exec(`umask 077; mkdir -pv -m700 ${path}`);
-      assert.equal(result.exitCode, 0, result.stderr);
-      assert.equal(result.stdout, "");
-      assert.equal(result.stderr, "");
-      assert.equal(calls.length, 1);
-      assert.equal(calls[0]!.path, path);
-      assert.equal(calls[0]!.recursive, true);
-      assert.equal(calls[0]!.mode, undefined);
-      assert.equal((await backing.stat("/existing")).mode & 0o777, mode);
-    } finally { await shell.dispose(); }
+    const core = scopeFuseFileSystem(backing.fuse!, () => {}, new AbortController().signal, { creationMask: 0o077 });
+    context.after(() => core.destroy());
+    await mkdirFusePath(core, symlink ? "/alias" : "/existing", { recursive: true, mode: 0o700 });
+    assert.equal((await backing.stat("/existing")).mode & 0o777, mode);
+    await mkdirFusePath(core, "/new/child", { recursive: true, mode: 0o700 });
+    assert.equal((await backing.stat("/new/child")).mode & 0o777, 0o700);
+    await mkdirFusePath(core, "/explicit", { mode: 0o755 });
+    assert.equal((await backing.stat("/explicit")).mode & 0o777, 0o755);
   });
 }
 
-test("umask recursive mkdir admits missing paths only for typed ENOENT", async () => {
+test("recursive mkdir only treats typed ENOENT as absence", async context => {
   const backing = createMemoryFileSystem();
-  await creationFileSystem(backing, 0o077).mkdir("/new", { recursive: true });
-  assert.equal((await backing.stat("/new")).mode & 0o777, 0o700);
-  for (const reason of [new FsError("EACCES", { path: "/blocked" }), { code: "ENOENT" }]) {
-    let calls = 0;
-    const fs = new Proxy(backing, {
-      get(target, key) {
-        if (key === "stat") return async () => { throw reason; };
-        if (key === "mkdir") return async () => { calls++; };
-        const member: unknown = Reflect.get(target, key, target);
-        return typeof member === "function" ? member.bind(target) : member;
-      },
-    });
-    await assert.rejects(creationFileSystem(fs, 0o077).mkdir("/blocked", { recursive: true }), error => error === reason);
-    assert.equal(calls, 0);
+  for (const reason of [new FsError("EACCES"), { code: "ENOENT" }]) {
+    let creates = 0;
+    const core = scopeFuseFileSystem({ ...backing.fuse!,
+      async lookup() { throw reason; },
+      async mkdir() { creates++; throw new Error("refused lookup cannot create"); },
+    }, () => {}, new AbortController().signal, { creationMask: 0o077 });
+    context.after(() => core.destroy());
+    await assert.rejects(mkdirFusePath(core, "/blocked", { recursive: true, mode: 0o700 }), error => reason instanceof FsError ? error instanceof FsError && error.code === reason.code : error === reason);
+    assert.equal(creates, 0);
   }
 });
 
-test("umask recursive mkdir propagates falsey cancellation after existence lookup", async () => {
+test("recursive mkdir preserves falsey cancellation after a successful lookup", async () => {
   const backing = createMemoryFileSystem();
   await backing.mkdir("/existing", { mode: 0o711 });
   for (const reason of [null, false, 0, "", Number.NaN]) {
     const controller = new AbortController();
-    let calls = 0;
-    const fs = new Proxy(backing, {
-      get(target, key) {
-        if (key === "stat") return async (...args: Parameters<typeof target.stat>) => {
-          const result = await target.stat(...args);
-          controller.abort(reason);
-          return result;
-        };
-        if (key === "mkdir") return async () => { calls++; };
-        const member: unknown = Reflect.get(target, key, target);
-        return typeof member === "function" ? member.bind(target) : member;
+    const host = backing.fuse!;
+    let creates = 0;
+    const core = scopeFuseFileSystem({ ...host,
+      async lookup(...args) {
+        const entry = await host.lookup(...args);
+        controller.abort(reason);
+        return entry;
       },
-    });
+      async mkdir() { creates++; throw new Error("cancelled lookup cannot create"); },
+    }, () => {}, controller.signal, { creationMask: 0o077 });
     try {
-      await creationFileSystem(fs, 0o077).mkdir("/existing", { recursive: true, signal: controller.signal });
-      assert.fail("expected caller cancellation");
-    } catch (error) { assert.ok(Object.is(error, reason)); }
-    assert.equal(calls, 0);
+      await assert.rejects(mkdirFusePath(core, "/existing", { recursive: true, mode: 0o700 }), error => Object.is(error, reason));
+    } finally { await core.destroy(); }
+    assert.equal(creates, 0);
+    assert.equal((await backing.stat("/existing")).mode & 0o777, 0o711);
   }
 });
 
-for (const pathOverride of [false, true]) {
-  test(`umask omits implicit modes for permissionless adapters: path override=${pathOverride}`, async () => {
-    const backing = createMemoryFileSystem();
-    const modes: unknown[] = [];
-    const fs = new Proxy(backing, {
-      get(target, key) {
-        if (key === "capabilities") return { ...target.capabilities, permissions: pathOverride };
-        if (key === "capabilitiesFor") return async () => ({ ...target.capabilities, permissions: false });
-        const member: unknown = Reflect.get(target, key, target);
-        if (typeof member !== "function") return member;
-        if (["writeFile", "appendFile", "mkdir", "open"].includes(String(key))) return (...args: unknown[]) => {
-          const index = key === "writeFile" || key === "appendFile" ? 2 : 1;
-          const options = args[index] as { mode?: number } | undefined;
-          modes.push(options?.mode);
-          assert.equal(options?.mode, undefined, `${String(key)} must not imply permissions`);
-          return Reflect.apply(member, target, args);
-        };
-        return member.bind(target);
-      },
-    });
-    const shell = new Shell({ fs }).use(agentCommands());
-    try {
-      const result = await shell.exec("umask 077; touch file; mkdir dir; echo hi >redirect; echo hi >>append");
-      assert.equal(result.exitCode, 0, result.stderr);
-      assert.equal(result.stderr, "");
-      assert.equal(new TextDecoder().decode(await backing.readFile("/redirect")), "hi\n");
-      assert.ok(modes.length >= 4);
-    } finally { await shell.dispose(); }
-  });
-}
-
-test("umask preserves explicit creation modes on permissionless adapters", async () => {
+test("creation scopes retain final-symlink acquisition policy without changing existing modes", async context => {
   const backing = createMemoryFileSystem();
-  const fs = new Proxy(backing, {
-    get(target, key) {
-      if (key === "capabilities") return { ...target.capabilities, permissions: false };
-      if (key === "capabilitiesFor") return async () => ({ ...target.capabilities, permissions: false });
-      const member: unknown = Reflect.get(target, key, target);
-      return typeof member === "function" ? member.bind(target) : member;
-    },
-  });
-  await creationFileSystem(fs, 0o077).mkdir("/explicit", { mode: 0o755 });
-  assert.equal((await backing.stat("/explicit")).mode & 0o777, 0o755);
+  await backing.writeFile("/file", Uint8Array.of(1), { mode: 0o644 });
+  await backing.symlink("file", "/alias");
+  const core = scopeFuseFileSystem(backing.fuse!, () => {}, new AbortController().signal, { creationMask: 0o077 });
+  context.after(() => core.destroy());
+  await assert.rejects(openFuseFile(core, "/alias", { flag: "w", noFollow: true }), { code: "ELOOP" });
+  await assert.rejects(openFuseFile(core, "/alias", { flag: "wx" }), { code: "EEXIST" });
+  assert.deepEqual(await backing.readFile("/file"), Uint8Array.of(1));
+  await writeFuseFile(core, "/alias", Uint8Array.of(2));
+  assert.deepEqual(await backing.readFile("/file"), Uint8Array.of(2));
+  assert.equal((await backing.stat("/file")).mode & 0o777, 0o644);
 });
 
-test("umask creation views preserve known comparison peers and leave unknown peers opaque", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/source", new Uint8Array([1]));
-  await fs.writeFile("/target", new Uint8Array([2]));
-  const compare = fs.compareEntry.bind(fs);
-  const peers: unknown[] = [];
-  fs.compareEntry = async (path, peer, peerPath, options) => {
-    peers.push(peer);
-    return compare(path, peer, peerPath, options);
-  };
-  const first = creationFileSystem(fs, 0o077);
-  const second = creationFileSystem(fs, 0o022);
-  assert.equal(await first.compareEntry!("/source", second, "/target"), "distinct");
-  assert.equal(await first.compareEntry!("/source", first, "/source"), "same");
-  const opaquePeer = createMemoryFileSystem();
-  await opaquePeer.writeFile("/target", new Uint8Array([3]));
-  assert.equal(await first.compareEntry!("/source", opaquePeer, "/target"), "distinct");
-  assert.equal(peers.length, 3);
-  assert.equal(peers[0], second);
-  assert.equal(peers[1], first);
-  assert.equal(peers[2], opaquePeer);
-});
-
-test("umask views preserve provider authority in both directions through nested scoped views", async () => {
-  const fs = new S3FileSystem({ transport: new MockS3Client({ buckets: ["bucket"] }), bucket: "bucket" });
-  await fs.writeFile("/source", new Uint8Array([1]));
-  await fs.writeFile("/target", new Uint8Array([2]));
-  assert.equal((await fs.stat("/source")).identityScope, undefined);
-  const first = creationFileSystem(fs, 0o022);
-  const nested = creationFileSystem(first, 0o077);
-  const controller = new AbortController();
-  let operations = 0;
-  const scoped = scopeFileSystem(nested, () => { operations++; }, controller.signal);
-  for (const view of [first, nested, scoped]) {
-    assert.equal(await view.compareEntry!("/source", view, "/target"), "distinct");
-    assert.equal(await fs.compareEntry("/source", view, "/target"), "distinct");
-    assert.equal(await view.compareEntry!("/source", fs, "/source"), "same");
-    assert.equal(await fs.compareEntry("/source", view, "/source"), "same");
-  }
-  assert.ok(operations > 0);
-  const opaque = new Proxy(fs, {
-    get(target, key) {
-      const member: unknown = Reflect.get(target, key, target);
-      return typeof member === "function" ? member.bind(target) : member;
-    },
-  });
-  assert.equal(await first.compareEntry!("/source", opaque, "/target"), "unknown");
-  assert.equal(await fs.compareEntry("/source", opaque, "/source"), "unknown");
-});
-
-test("umask comparison forwarding preserves cancellation reason identity", async () => {
-  const fs = createMemoryFileSystem();
-  fs.compareEntry = async (_path, _peer, _peerPath, options) => {
-    options?.signal?.throwIfAborted();
-    return "unknown";
-  };
-  const view = creationFileSystem(fs, 0o022);
+test("nested creation scopes preserve revision authority and caller cancellation", async context => {
+  const backing = createMemoryFileSystem();
+  await backing.writeFile("/file", Uint8Array.of(1));
+  const outer = scopeFuseFileSystem(backing.fuse!, () => {}, new AbortController().signal, { creationMask: 0o022 });
+  const inner = scopeFuseFileSystem(outer, () => {}, new AbortController().signal, { creationMask: 0o077 });
+  context.after(async () => { await inner.destroy(); await outer.destroy(); });
+  const before = await resolveFusePath(inner, "/file");
+  const updated = await inner.publish!(inner.root, encode("file"), (async function* () { yield Uint8Array.of(2); })(),
+    { expected: before.attr.revision!, mode: before.attr.mode! & 0o7777 });
+  await inner.forget(updated.ino, 1);
+  await before.forget();
+  assert.deepEqual(await backing.readFile("/file"), Uint8Array.of(2));
+  await assert.rejects(inner.publish!(inner.root, encode("file"), (async function* () { yield Uint8Array.of(3); })(),
+    { expected: before.attr.revision! }), { code: "EAGAIN" });
   for (const reason of [null, false, 0, "", NaN]) {
     const controller = new AbortController();
     controller.abort(reason);
-    await assert.rejects(view.compareEntry!("/source", view, "/target", { signal: controller.signal }), error => Object.is(error, reason));
+    await assert.rejects(inner.getattr(inner.root, undefined, { signal: controller.signal }), error => Object.is(error, reason));
   }
 });
 
@@ -536,7 +200,7 @@ import { spawnSync } from "node:child_process";
 
 test("umask masks new files, directories and redirects without changing existing modes", async () => {
   const fs = createMemoryFileSystem();
-  const shell = new Shell({ fs }).use(agentCommands());
+  const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
   const result = await shell.exec("umask 077; touch file; mkdir dir; echo hi >redirect; echo hi >>append; umask");
   assert.equal(result.stderr, "");
   assert.equal(result.stdout, "0077\n");
@@ -548,7 +212,7 @@ test("umask masks new files, directories and redirects without changing existing
 });
 
 test("umask is inherited by children and isolated between executions", async () => {
-  const shell = new Shell({ fs: createMemoryFileSystem() }).use(agentCommands());
+  const shell = new Shell({ fs: createMemoryFileSystem().fuse! }).use(agentCommands());
   const result = await shell.exec("umask 077; (umask; umask 022); umask; sh -c 'umask'; echo \"$(umask)\"");
   assert.equal(result.stderr, "");
   assert.equal(result.stdout, "0077\n0077\n0077\n0077\n");
@@ -556,7 +220,7 @@ test("umask is inherited by children and isolated between executions", async () 
 });
 
 test("umask supports symbolic modes and reusable output, and rejects invalid input", async () => {
-  const shell = new Shell({ fs: createMemoryFileSystem() }).use(agentCommands());
+  const shell = new Shell({ fs: createMemoryFileSystem().fuse! }).use(agentCommands());
   const result = await shell.exec("umask 077; umask -S; umask -p; umask u=rwx,g=rx,o=; umask");
   assert.equal(result.stderr, "");
   assert.equal(result.stdout, "u=rwx,g=,o=\numask 0077\n0027\n");
@@ -570,7 +234,7 @@ for (const [commands, mask, fileMode, directoryMode] of [
 ] as const) {
   test(`umask copies permissions from the start of each invocation: ${commands}`, async () => {
     const fs = createMemoryFileSystem();
-    const shell = new Shell({ fs }).use(agentCommands());
+    const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
     const result = await shell.exec(`umask 077; ${commands}; echo status:$?; umask; : > f; mkdir d`);
     assert.equal(result.exitCode, 0);
     assert.equal(result.stderr, "");
@@ -580,31 +244,13 @@ for (const [commands, mask, fileMode, directoryMode] of [
   });
 }
 
-test("umask reaches sequential-only redirect adapters and respects explicit mkdir modes", async () => {
-  const fs = createMemoryFileSystem();
-  const sequential = new Proxy(fs, {
-    get(target, key) {
-      if (key === "capabilities") return { ...target.capabilities, open: false, randomAccessWrite: false };
-      if (key === "capabilitiesFor" || key === "open") return undefined;
-      const value = Reflect.get(target, key, target);
-      return typeof value === "function" ? value.bind(target) : value;
-    },
-  });
-  const shell = new Shell({ fs: sequential }).use(agentCommands());
-  const result = await shell.exec("umask 077; echo hi >out; echo hi >>app; mkdir -m 755 explicit");
-  assert.equal(result.stderr, "");
-  assert.equal((await fs.stat("/out")).mode & 0o777, 0o600);
-  assert.equal((await fs.stat("/app")).mode & 0o777, 0o600);
-  assert.equal((await fs.stat("/explicit")).mode & 0o777, 0o755);
-});
-
 test("literal command invocation inherits the mask without affecting concurrent executions", async () => {
   const fs = createMemoryFileSystem();
   const commands = new CommandRegistry();
   commands.register({ name: "child", async execute(context) {
     return context.invoke!("sh", ["-c", "touch child-file; umask 022"]);
   } });
-  const shell = new Shell({ fs, commands }).use(agentCommands());
+  const shell = new Shell({ fs: fs.fuse!, commands }).use(agentCommands());
   const results = await Promise.all([
     shell.exec("umask 077; child; touch private-file; umask"),
     shell.exec("umask 002; touch shared-file; umask"),
@@ -618,7 +264,7 @@ test("literal command invocation inherits the mask without affecting concurrent 
 test("umask controls new files, directories and redirections without changing existing modes", async () => {
   const fs = new MemoryFileSystem();
   await fs.writeFile("/existing", new Uint8Array(), { mode: 0o640 });
-  const shell = new Shell({ fs }).use(agentCommands());
+  const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
   try {
     const result = await shell.exec("umask 077; umask; touch created; mkdir directory; echo data > redirected; echo more >> appended; echo replace > existing; stat -c %a created directory redirected appended existing");
     assert.equal(result.stderr, "");
@@ -629,7 +275,7 @@ test("umask controls new files, directories and redirections without changing ex
 
 test("umask is inherited by children and reset between concurrent invocations", async () => {
   const fs = new MemoryFileSystem();
-  const shell = new Shell({ fs }).use(agentCommands());
+  const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
   try {
     const result = await shell.exec("umask 077; (umask 027; umask); echo $(umask); bash -c 'umask; umask 002'; umask; umask 002 | cat; umask; f() { umask 007; }; f; umask");
     assert.equal(result.stderr, "");
@@ -643,7 +289,7 @@ test("umask is inherited by children and reset between concurrent invocations", 
 });
 
 test("umask supports symbolic forms and printable output; invalid masks preserve state", async () => {
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(agentCommands());
+  const shell = new Shell({ fs: new MemoryFileSystem().fuse! }).use(agentCommands());
   try {
     const result = await shell.exec("umask 077; umask -S; umask -p; umask u=rwx,g=rx,o=; umask; umask g+w,o+r; umask; umask 089; echo $?; umask");
     assert.equal(result.stdout, "u=rwx,g=,o=\numask 0077\n0027\n0003\n1\n0003\n");
@@ -660,7 +306,7 @@ for (const row of [
 ]) {
   test(`umask a+X accepts conditional execute with initial mask ${row.initial}`, async () => {
     const fs = new MemoryFileSystem();
-    const shell = new Shell({ fs }).use(agentCommands());
+    const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
     try {
       const result = await shell.exec(`umask ${row.initial}; umask a+X; echo status:$?; umask; : > f; mkdir d`);
       assert.equal(result.exitCode, 0);
@@ -673,7 +319,7 @@ for (const row of [
 }
 
 test("umask conditional execute uses permissions before the entire symbolic expression", async () => {
-  const shell = new Shell({ fs: new MemoryFileSystem() });
+  const shell = new Shell({ fs: new MemoryFileSystem().fuse! });
   try {
     for (const [initial, operand, expected] of [
       ["077", "a-X", "0177"],
@@ -709,7 +355,7 @@ for (const row of [
 ]) {
   test(`umask accepts symbolic special bits in ${row.operand} under errexit`, async () => {
     const fs = new MemoryFileSystem();
-    const shell = new Shell({ fs }).use(agentCommands());
+    const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
     try {
       const result = await shell.exec(`set -e; umask 077; umask ${row.operand}; echo status:$?; umask; : > f; mkdir d`);
       assert.equal(result.exitCode, 0, result.stderr);
@@ -722,7 +368,7 @@ for (const row of [
 }
 
 test("umask rejects invalid permissions after special bits without changing the mask", async () => {
-  const shell = new Shell({ fs: new MemoryFileSystem() });
+  const shell = new Shell({ fs: new MemoryFileSystem().fuse! });
   try {
     const result = await shell.exec('umask 077; umask a+r,a+stq; status=$?; umask; exit "$status"');
     assert.equal(result.exitCode, 1);
@@ -732,7 +378,7 @@ test("umask rejects invalid permissions after special bits without changing the 
 });
 
 test("umask output and symbolic operations agree with Bash", async () => {
-  const shell = new Shell({ fs: new MemoryFileSystem() });
+  const shell = new Shell({ fs: new MemoryFileSystem().fuse! });
   try {
     for (const source of [
       "umask 022; umask; umask -S; umask -p; umask -pS",
@@ -767,7 +413,7 @@ for (const row of [
   { operand: "777777777777777777777777777777777777777777777777777777777777777", mask: "0022", status: 1 },
 ]) {
   test(`numeric umask ${row.operand} enforces the permission-bit range and preserves prior state`, async () => {
-    const shell = new Shell({ fs: new MemoryFileSystem() });
+    const shell = new Shell({ fs: new MemoryFileSystem().fuse! });
     try {
       const result = await shell.exec(`umask 022; umask ${row.operand}; status=$?; umask; exit "$status"`);
       assert.equal(result.exitCode, row.status);
@@ -779,7 +425,7 @@ for (const row of [
 
 test("nested SDK invocations inherit masks without changing the caller", async () => {
   const fs = new MemoryFileSystem();
-  const shell = new Shell({ fs }).use(agentCommands());
+  const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
   shell.commands.register({ name: "child", async execute(context) {
     assert.ok(context.invoke);
     await context.invoke("touch", ["nested"]);
@@ -808,7 +454,7 @@ for (const [operand, mask, fileMode, directoryMode] of [
 ] as const) {
   test(`umask uses the last permission copy source: ${operand}`, async () => {
     const fs = new MemoryFileSystem();
-    const shell = new Shell({ fs }).use(agentCommands());
+    const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
     try {
       const result = await shell.exec(`umask 077; umask ${operand}; echo status:$?; umask; : > f; mkdir d`);
       assert.equal(result.exitCode, 0);
@@ -821,7 +467,7 @@ for (const [operand, mask, fileMode, directoryMode] of [
 }
 
 test("umask retains symbolic permission copies and multiple operations", async () => {
-  const shell = new Shell({ fs: new MemoryFileSystem() });
+  const shell = new Shell({ fs: new MemoryFileSystem().fuse! });
   try {
     const result = await shell.exec("umask 027; umask u=g,g=o,o=u; umask; umask u+rw-w+rx,g=r; umask");
     assert.equal(result.exitCode, 0, result.stderr);
@@ -833,7 +479,7 @@ test("umask retains symbolic permission copies and multiple operations", async (
 test("chmod, mktemp, truncate, and mkdir -m honor shell umask and symbolic modes", async () => {
   const fs = new MemoryFileSystem();
   await fs.mkdir("/work");
-  const shell = new Shell({ fs, cwd: "/work" }).use(agentCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
   try {
     const r1 = await shell.exec("mkdir -m u=rwx,go=rx symdir && stat -c %a symdir");
     assert.equal(r1.exitCode, 0, r1.stderr);
@@ -863,41 +509,50 @@ test("chmod, mktemp, truncate, and mkdir -m honor shell umask and symbolic modes
   }
 });
 
+
 for (const mask of [0o077, 0o027, 0o002]) {
-  test(`conditional file creation applies umask ${mask.toString(8)} without changing existing modes`, async () => {
+  test(`conditional publication applies default mask ${mask.toString(8)} and preserves explicit modes`, async context => {
     const backing = createMemoryFileSystem();
-    const fs = creationFileSystem(backing, mask);
-    for (const append of [false, true]) {
-      const path = `/new-${append}`;
-      const options = { parent: await fs.stat("/"), expected: null, append };
-      const created = await fs.writeFileConditional!(path, Uint8Array.of(1), options);
-      assert.equal(created.mode & 0o777, 0o666 & ~mask);
-      assert.equal(Object.hasOwn(options, "mode"), false);
-      await backing.chmod(path, 0o640);
-      const expected = await fs.stat(path);
-      await fs.writeFileConditional!(path, Uint8Array.of(2), { parent: await fs.stat("/"), expected, append });
-      assert.equal((await backing.stat(path)).mode & 0o777, 0o640);
-      assert.deepEqual([...await backing.readFile(path)], append ? [1, 2] : [2]);
-      await assert.rejects(fs.writeFileConditional!(path, Uint8Array.of(3), { ...options, parent: await fs.stat("/") }), { code: "EAGAIN" });
-      assert.equal((await backing.stat(path)).mode & 0o777, 0o640);
-    }
-    await fs.writeFileConditional!("/explicit", Uint8Array.of(1), { parent: await fs.stat("/"), expected: null, mode: 0o644 });
-    assert.equal((await backing.stat("/explicit")).mode & 0o777, 0o644);
+    const core = scopeFuseFileSystem(backing.fuse!, () => {}, new AbortController().signal, { creationMask: mask });
+    context.after(() => core.destroy());
+    const created = await core.publish!(core.root, encode("new"), (async function* () { yield Uint8Array.of(1); })(), { expected: null });
+    assert.equal(created.attr.mode! & 0o777, 0o666 & ~mask);
+    await core.forget(created.ino, 1);
+    await backing.chmod("/new", 0o640);
+    const existing = await core.lookup(core.root, encode("new"));
+    const updated = await core.publish!(core.root, encode("new"), (async function* () { yield Uint8Array.of(2); })(),
+      { expected: existing.attr.revision!, mode: existing.attr.mode! & 0o7777 });
+    await core.forget(updated.ino, 1);
+    await core.forget(existing.ino, 1);
+    assert.equal((await backing.stat("/new")).mode & 0o777, 0o640);
+    assert.deepEqual(await backing.readFile("/new"), Uint8Array.of(2));
+    await assert.rejects(core.publish!(core.root, encode("new"), (async function* () { yield Uint8Array.of(3); })(),
+      { expected: existing.attr.revision! }), { code: "EAGAIN" });
+    assert.deepEqual(await backing.readFile("/new"), Uint8Array.of(2));
+    const explicit = await core.publish!(core.root, encode("explicit"), (async function* () { yield Uint8Array.of(1); })(),
+      { expected: null, mode: 0o644 });
+    assert.equal(explicit.attr.mode! & 0o777, 0o644);
+    await core.forget(explicit.ino, 1);
   });
 }
 
-test("custom commands apply the shell umask to conditional creation on mounted filesystems", async () => {
+test("custom commands apply shell umask to conditional publication on mounted filesystems", async context => {
   const backing = createMemoryFileSystem();
-  const fs = createMountFileSystem({ root: createMemoryFileSystem(), mounts: { "/data": backing } });
-  const shell = new Shell({ fs }).use({ name: "conditional-writer", setup(host) {
-    host.commands.register({ name: "conditional-writer", async execute(context) {
-      await context.fs.writeFileConditional!("/data/new", Uint8Array.of(1), { expected: null, parent: await context.fs.stat("/data") });
-      return { exitCode: 0 };
-    } });
+  const mounted = createMountFuseFileSystem([
+    { path: "/", core: createMemoryFileSystem().fuse!, readOnly: false },
+    { path: "/data", core: backing.fuse!, readOnly: false },
+  ]);
+  const shell = new Shell({ fs: mounted });
+  context.after(async () => { await shell.dispose(); await mounted.destroy(); });
+  shell.commands.register({ name: "conditional-writer", async execute(command) {
+    const parent = await resolveFuseParent(command.fs, "/data/new");
+    try {
+      const file = await command.fs.publish!(parent.ino, parent.name, (async function* () { yield Uint8Array.of(1); })(), { expected: null });
+      await command.fs.forget(file.ino, 1);
+    } finally { await parent.forget(); }
+    return { exitCode: 0 };
   } });
-  try {
-    const result = await shell.exec("umask 077; conditional-writer");
-    assert.equal(result.exitCode, 0, result.stderr);
-    assert.equal((await backing.stat("/new")).mode & 0o777, 0o600);
-  } finally { await shell.dispose(); }
+  const result = await shell.exec("umask 077; conditional-writer");
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.equal((await backing.stat("/new")).mode & 0o777, 0o600);
 });

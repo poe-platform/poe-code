@@ -13,7 +13,7 @@ import { RealFileSystem, createRealFileSystem, createNodeFsBridge, makeSafeJsFsM
 test("portable root and explicit Node entry expose shell, filesystem, command, and SafeJS APIs", async () => {
   const fs = createMemoryFileSystem();
   assert.ok(fs instanceof MemoryFileSystem);
-  const shell = new Shell({ fs, commands: new CommandRegistry(createStandardCommands()) });
+  const shell = new Shell({ fs: fs.fuse!, commands: new CommandRegistry(createStandardCommands()) });
   try {
     assert.equal((await shell.exec("printf root-exports")).stdout, "root-exports");
     for (const exported of [RealFileSystem, createRealFileSystem, standardCommands,

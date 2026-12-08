@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -22,18 +23,13 @@ for (const entry of cases) {
     })) });
     const volume = Volume.fromJSON({ "/in.mp4": Buffer.from(input) });
     let stderr = "";
-    const result = await createFfmpegCommand().execute({
+    const result = await executeWithVolume(createFfmpegCommand(), {
       args: ["-y", "-i", "/in.mp4", "-c", "copy", "-hls_time", "2", "-hls_init_time", "1", "-hls_segment_type", "fmp4", ...entry.args, "/out.m3u8"],
       cwd: "/", env: {}, signal: new AbortController().signal,
-      fs: {
-        async readFile(path: string) { return volume.readFileSync(path); },
-        async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-        async stat(path: string) { return volume.statSync(path); },
-        async mkdir(path: string) { volume.mkdirSync(path, { recursive: true }); }
-      },
+
       stdin: (async function* () {})(), stdout: { async write() {} },
       stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-    } as never);
+    } as never, volume);
     assert.equal(result.exitCode, 0, stderr);
     const lines = String(volume.readFileSync("/out.m3u8")).trim().split("\n");
     const size = entry.args.includes("event") || entry.args.includes("0") && entry.args.includes("-hls_list_size") ? 0 : entry.args.includes("-hls_list_size") ? 2 : 5;

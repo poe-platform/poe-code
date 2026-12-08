@@ -27,11 +27,11 @@ for (const mode of ["buffered", "sync", "retained", "compare", "magick"] as cons
     const command = mode === "magick" ? createMagickCommand() : createCompareCommand();
     const result = mode === "compare" || mode === "magick" ? await command.execute({
       command: command.name, args: createCommandArguments([...(mode === "magick" ? ["compare"] : []), ...args]).args,
-      cwd: "/", env: {}, fs: filesystem, stdin: (async function* () {})(), signal: new AbortController().signal,
+      cwd: "/", env: {}, fs: filesystem.fuse!, stdin: (async function* () {})(), signal: new AbortController().signal,
       stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
       stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
     }) : mode === "sync" ? runCompareCliSync(args, files)
-      : await runCompareCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+      : await runCompareCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
     return { exitCode: result.exitCode, stdout: "stdout" in result && typeof result.stdout === "string" ? result.stdout : stdout,
       stderr: "stderr" in result && typeof result.stderr === "string" ? result.stderr : stderr,
       output: mode === "buffered" || mode === "sync" ? files.get("diff.png")! : await filesystem.readFile("/diff.png"), original };

@@ -14,7 +14,7 @@ for (const [width, height] of [[2, 2], [3, 1], [2, 3], [1026, 1]] as const) {
             const filesystem = new MemoryFileSystem();
             for (const [name, bytes] of files)
                 await filesystem.writeFile(`/${name}`, bytes);
-            for (const input of [files, { filesystem, cwd: "/" }]) {
+            for (const input of [files, { filesystem:filesystem.fuse!, cwd: "/" }]) {
                 const result = await runCompareCli(["-metric", metric, "a.png", "b.png", "diff.png"], input);
                 expect(result).toMatchObject({ exitCode: 0, stderr: "0 (0)" });
                 const output = input === files ? files.get("diff.png")! : await filesystem.readFile("/diff.png");

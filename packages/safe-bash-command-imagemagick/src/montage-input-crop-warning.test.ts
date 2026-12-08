@@ -23,7 +23,7 @@ for (const test of [
             const argumentValues = createCommandArguments(mode === "magick" ? ["montage", ...args] : args);
             const chunks: Uint8Array[] = [];
             exitCode = (await command.execute({
-                command: command.name, args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem,
+                command: command.name, args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem.fuse!,
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write(chunk) { chunks.push(new Uint8Array(chunk)); } }, stderr: sink
             })).exitCode;
@@ -31,7 +31,7 @@ for (const test of [
         } else {
             const result = mode === "sync" ? runMontageCliSync(args, files)
                 : await runMontageCli(args, mode === "buffered" ? files : {
-                    filesystem, cwd: "/", ...(mode === "stream" ? { stderr: sink } : {})
+                    filesystem:filesystem.fuse!, cwd: "/", ...(mode === "stream" ? { stderr: sink } : {})
                 });
             ({ exitCode, stdoutBytes: bytes } = result);
             stderr += result.stderr;

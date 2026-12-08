@@ -28,9 +28,9 @@ it.each(["named", "named-fl", "differences", "unicode-fi", "unicode-zx"])("extra
   expect(renderDisplayListToBitmap(display, { dpi: 72 }).data).toEqual(renderDisplayListToBitmap(reference, { dpi: 72 }).data);
 
   const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/input.pdf", bytes);
-  const storage = { fs, directory: "/scratch" }, source = await PdfFileSource.open(fs, "/input.pdf");
+  const storage = { fs: fs.fuse!, directory: "/scratch" }, source = await PdfFileSource.open(fs.fuse!, "/input.pdf");
   const retained = await PdfRetainedDocument.open(source, storage);
-  const backing = new PagedStorage({ fs, cwd: "/scratch", env: {}, signal: new AbortController().signal }, 2);
+  const backing = new PagedStorage({ fs: fs.fuse!, cwd: "/scratch", env: {}, signal: new AbortController().signal }, 2);
   try {
     const retainedPage = (await retained.pages().next()).value!;
     let i = 0;

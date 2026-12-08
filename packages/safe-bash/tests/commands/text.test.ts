@@ -2,14 +2,15 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { textCommands } from "../../src/commands/text.js";
 import { Shell } from "../../src/shell/index.js";
-import { CommandRegistry, FsError, toByteSource, type CommandContext, type FileSystem } from "../../src/contracts/index.js";
+import { CommandRegistry, FsError, toByteSource, type CommandContext } from "../../src/contracts/index.js";
+import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
 import { registerYieldCheckpoint, scheduleTurn } from "../../src/contracts/yield.js";
 import { createStandardCommands } from "../../src/commands/index.js";
 import { agentCommands } from "../../src/plugins/index.js";
 import { chunks, fixture, run } from "./helpers.js";
 
 test("sed and awk apply successive quantifiers greedily", async () => {
-  const shell = new Shell({ fs: await fixture(), cwd: "/work" }).use(agentCommands());
+  const shell = new Shell({ fs: (await fixture()).fuse!, cwd: "/work" }).use(agentCommands());
   try {
     const result = await shell.exec(String.raw`printf 'aab\n' | sed -E 's/a+?/X/'; echo "rc=$?"; printf 'a "b" c\n' | sed -E 's/".*?"/Q/'; echo "rc=$?"; printf 'aab\n' | sed 's/a\+\?/X/'; echo "rc=$?"; printf 'aaaa\n' | sed -E 's/a{1,2}{2}/X/'; echo "rc=$?"; awk 'BEGIN { s = "x \"a\" y"; gsub(/".*?"/, "Q", s); print s }'; echo "rc=$?"; awk 'BEGIN { print match("aaa", /a+?/), RLENGTH }'; echo "rc=$?"; echo 'aab' | awk '{ sub(/a*?b/, "X"); print }'; echo "rc=$?"`);
     assert.equal(result.stdout, "Xb\nrc=0\na Q c\nrc=0\nXb\nrc=0\nX\nrc=0\nx Q y\nrc=0\n1 3\nrc=0\nX\nrc=0\n");
@@ -23,7 +24,7 @@ for (const source of ["stdin", "file"] as const) {
     test(`cut returns GNU failure status for ${args} from ${source}`, async () => {
       const input = "left:right\nlast:field";
       const fs = await fixture({ input });
-      const shell = new Shell({ fs, commands: new CommandRegistry(textCommands()) });
+      const shell = new Shell({ fs: fs.fuse!, commands: new CommandRegistry(textCommands()) });
       try {
         const result = await shell.exec(`LC_ALL=C cut ${args}${source === "file" ? " /work/input" : ""}`, { stdin: input });
         assert.equal(result.stdout, "");
@@ -62,7 +63,7 @@ function sortProbe(args: readonly string[], stdin: string, signal: AbortSignal, 
   const stdout: Uint8Array[] = [];
   const stderr: Uint8Array[] = [];
   const context: CommandContext = {
-    command: "sort", args, cwd: "/work", env: {}, fs, signal, stdin: toByteSource(stdin),
+    command: "sort", args, cwd: "/work", env: {}, fs: fs.fuse!, signal, stdin: toByteSource(stdin),
     stdout: { async write(bytes) { stdout.push(new Uint8Array(bytes)); } },
     stderr: { async write(bytes) { stderr.push(new Uint8Array(bytes)); } },
   };
@@ -105,8 +106,7 @@ test("uniq preserves file-output errors when stdout is already closed", async ()
   const failure = new FsError("EPIPE", { message: "file output failure" });
   consumer.abort(failure);
   const fs = await fixture();
-  Object.defineProperty(fs, "writeStream", { value: undefined });
-  fs.writeFile = async () => { throw failure; };
+  fs.fuse!.write = async () => { throw failure; };
   const probe = sortProbe(["-", "out.txt"], "a\na\nb\n", new AbortController().signal, fs);
   const result = await textCommands().find(command => command.name === "uniq")!.execute({
     ...probe.context, command: "uniq",
@@ -429,14 +429,14 @@ test("uniq stops options at the first operand when POSIXLY_CORRECT is present", 
   for (const setting of ["1", ""]) {
     for (const destination of ["-c", "--group", "--all-repeated", "--"]) {
       const fs = await fixture({ in: input });
-      const result = await run("uniq", ["in", destination], { fs, env: { POSIXLY_CORRECT: setting }, commands: textCommands() });
+      const result = await run("uniq", ["in", destination], { fs: fs, env: { POSIXLY_CORRECT: setting }, commands: textCommands() });
       assert.equal(result.exitCode, 0);
       assert.equal(result.stdout, "");
       assert.equal(result.stderr, "");
       assert.equal(new TextDecoder().decode(await fs.readFile(`/work/${destination}`)), output);
     }
     const fs = await fixture({ in: input, out: "KEEP" });
-    const result = await run("uniq", ["in", "out", "-c"], { fs, env: { POSIXLY_CORRECT: setting }, commands: textCommands() });
+    const result = await run("uniq", ["in", "out", "-c"], { fs: fs, env: { POSIXLY_CORRECT: setting }, commands: textCommands() });
     assert.equal(result.exitCode, 1);
     assert.equal(result.stdout, "");
     assert.equal(new TextDecoder().decode(await fs.readFile("/work/out")), "KEEP");
@@ -447,7 +447,7 @@ test("uniq stops options at the first operand when POSIXLY_CORRECT is present", 
     [["-c", "in"], { POSIXLY_CORRECT: "1" }],
     [["-f", "1", "-c", "in"], { POSIXLY_CORRECT: "1" }],
   ] as const) {
-    const result = await run("uniq", args, { fs: await fixture({ in: input }), env, commands: textCommands() });
+    const result = await run("uniq", args, { fs: (await fixture({ in: input })), env, commands: textCommands() });
     assert.equal(result.exitCode, 0);
     assert.equal(result.stderr, "");
     assert.equal(result.stdout, args.some(argument => argument === "-f") ? "      2 A x\n      1 C y\n" : counts);
@@ -458,7 +458,7 @@ for (const args of [["in", "-"], ["-", "-"], ["in"], ["in", "./-"], ["-", "./-"]
   test(`uniq distinguishes stdout from a literal dash output file: ${args.join(" ")}`, async () => {
     const stdin = "A x\nB x\nC y";
     const fs = await fixture({ in: stdin, out: "KEEP", "-": "DASH", "+1": "named\n" });
-    const result = await run("uniq", args, { fs, stdin, commands: textCommands(), env: { LC_ALL: "C" } });
+    const result = await run("uniq", args, { fs: fs, stdin, commands: textCommands(), env: { LC_ALL: "C" } });
     const output = args[0] === "./-" ? "DASH\n" : "A x\nB x\nC y\n";
     const writesFile = args[1] === "./-";
     assert.equal(result.exitCode, 0, result.stderr);
@@ -564,8 +564,8 @@ test("uniq refuses aliased output before opening a writer", async () => {
     await fs.symlink(".", "/work/alias");
     await fs.link("/work/input", "/work/hard");
     let writes = 0;
-    const writeStream = fs.writeStream.bind(fs);
-    fs.writeStream = async (...args) => { writes++; return writeStream(...args); };
+    const core = fs.fuse!, open = core.open;
+    core.open = async (...args) => { writes++; return open(...args); };
     const result = await run("uniq", [source!, destination!], { fs });
     assert.equal(Buffer.from(await fs.readFile("/work/input")).toString(), contents, `${source} -> ${destination}`);
     assert.equal(writes, 0);
@@ -583,45 +583,32 @@ test("uniq uses the last all-repeated option including bundled short flags", asy
   assert.equal((await run("uniq", ["-D", "--all-repeated=separate"], { stdin: "x\nx\ny\ny\n" })).stdout, "x\nx\n\ny\ny\n");
 });
 
-test("uniq refuses uncertain existing output identity without destroying a hidden hard link", async () => {
+test("uniq rejects retained aliases without display metadata identity", async () => {
   const contents = "x\nx\ny\n";
   const fs = await fixture({ input: contents });
   await fs.link("/work/input", "/work/alias");
-  const stat = fs.stat.bind(fs);
-  fs.stat = async (...args) => {
-    const result = { ...await stat(...args) };
-    delete result.identityScope;
-    return result;
+  const core = fs.fuse!, lookup = core.lookup;
+  core.lookup = async (...args) => {
+    const entry = await lookup(...args);
+    const { identityDomain: ignoredDomain, dev: ignoredDevice, ino: ignoredDisplayInode, ...attr } = entry.attr;
+    return { ...entry, attr };
   };
-  fs.compareEntry = async () => "unknown";
   const result = await run("uniq", ["input", "alias"], { fs });
   assert.equal(Buffer.from(await fs.readFile("/work/input")).toString(), contents);
   assert.equal(result.exitCode, 1);
-  assert.ok(result.stderr.includes("cannot determine whether input and output are distinct files"));
+  assert.equal(result.stderr, "uniq: input and output must be different files\n");
 });
 
-test("uniq uses provider entry comparison when stat identity is unavailable", async () => {
-  for (const comparison of ["same", "distinct"] as const) {
-    const fs = await fixture({ input: "x\nx\ny\n", output: "old\n" });
-    const stat = fs.stat.bind(fs);
-    fs.stat = async (...args) => {
-      const result = { ...await stat(...args) };
-      delete result.identityScope;
-      return result;
-    };
-    let compared = false;
-    fs.compareEntry = async (path, peer, peerPath) => {
-      assert.equal(path, "/work/input");
-      assert.equal(peer, fs);
-      assert.equal(peerPath, "/work/output");
-      compared = true;
-      return comparison;
-    };
-    const result = await run("uniq", ["input", "output"], { fs });
-    assert.equal(compared, true);
-    assert.equal(result.exitCode, comparison === "same" ? 1 : 0, result.stderr);
-    assert.equal(Buffer.from(await fs.readFile("/work/output")).toString(), comparison === "same" ? "old\n" : "x\ny\n");
-  }
+test("uniq compares retained inode authority when display identities coincide", async () => {
+  const fs = await fixture({ input: "x\nx\ny\n", output: "old\n" });
+  const core = fs.fuse!, lookup = core.lookup;
+  core.lookup = async (...args) => {
+    const entry = await lookup(...args);
+    return { ...entry, attr: { ...entry.attr, dev: 1n, ino: 1n } };
+  };
+  const result = await run("uniq", ["input", "output"], { fs });
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.equal(Buffer.from(await fs.readFile("/work/output")).toString(), "x\ny\n");
 });
 
 test("cut supports overlapping/open ranges, complement, literal fields and UTF-8 characters", async () => {
@@ -707,7 +694,7 @@ test("cut character selection preserves raw bytes in C and POSIX locales", async
       assert.deepEqual(result.stdoutBytes, Buffer.from([255, 10, 195, 10]));
     }
     const fs = await fixture({ input: stdin });
-    assert.deepEqual((await run("cut", ["-c", "1", "input"], { fs, env })).stdoutBytes, Buffer.from([255, 10, 195, 10]));
+    assert.deepEqual((await run("cut", ["-c", "1", "input"], { fs: fs, env })).stdoutBytes, Buffer.from([255, 10, 195, 10]));
   }
 });
 
@@ -725,7 +712,7 @@ function cutProbe(args: readonly string[], stdin: CommandContext["stdin"], signa
   const stdout: Uint8Array[] = [];
   const stderr: Uint8Array[] = [];
   const context: CommandContext = {
-    command: "cut", args, cwd: "/work", env: {}, fs, signal, stdin,
+    command: "cut", args, cwd: "/work", env: {}, fs: fs.fuse!, signal, stdin,
     stdout: { async write(bytes) { stdout.push(new Uint8Array(bytes)); } },
     stderr: { async write(bytes) { stderr.push(new Uint8Array(bytes)); } },
   };

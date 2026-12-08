@@ -23,7 +23,7 @@ test("FUSE writes retain the opened inode across forget, rename, unlink and repl
   await fs.unlink("/moved");
   await fs.writeFile("/file", bytes("replacement"));
   assert.equal(await core.write!(entry.ino, fh, 0n, bytes("new")), 3);
-  assert.equal(await core.append!(entry.ino, fh, bytes("!")), 1);
+  assert.deepEqual(await core.append!(entry.ino, fh, bytes("!")), { count: 1, position: 9n });
   await core.setattr!(entry.ino, { size: 4n }, fh);
   assert.equal(text(await core.read(entry.ino, fh, 0n, 32)), "newg");
   assert.equal(text(await fs.readFile("/file")), "replacement");
@@ -48,7 +48,7 @@ test("FUSE handles capture access and refuse wrong-owner writes without effects"
   await assert.rejects(core.read(entry.ino, writer, 0n, 1), code("EBADF"));
   await assert.rejects(core.write!(other.ino, writer, 0n, bytes("x")), code("EBADF"));
   await fs.chmod("/file", 0);
-  assert.equal(await core.append!(entry.ino, writer, bytes("c")), 1);
+  assert.deepEqual(await core.append!(entry.ino, writer, bytes("c")), { count: 1, position: 2n });
   assert.equal(text(await core.read(entry.ino, reader, 0n, 10)), "ac");
   await core.destroy();
 });
@@ -85,7 +85,7 @@ for (const wrapper of ["scope", "mount", "readonly"] as const) {
       await core.release(entry.ino, fh);
     } else {
       const fh = await core.open(entry.ino, { access: "readwrite" });
-      assert.equal(await core.append!(entry.ino, fh, bytes("b")), 1);
+      assert.deepEqual(await core.append!(entry.ino, fh, bytes("b")), { count: 1, position: 2n });
       await core.setattr!(entry.ino, { size: 1n }, fh);
       assert.equal(await core.write!(entry.ino, fh, 0n, bytes("c")), 1);
       await core.flush!(entry.ino, fh);

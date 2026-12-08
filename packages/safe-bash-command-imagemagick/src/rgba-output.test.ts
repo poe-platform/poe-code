@@ -19,7 +19,7 @@ for (const [coder, hex] of Object.entries(cases)) {
             const fs = new MemoryFileSystem(), files = new Map([["in.png", new Uint8Array(input)]]);
             await fs.writeFile("/in.png", input);
             const args = ["in.png", target];
-            const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+            const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
             expect(result.exitCode, result.stderr).toBe(0);
             const path = target.includes(":") ? target.slice(target.indexOf(":") + 1) : target;
             const bytes = path === "-" ? result.stdoutBytes : mode === "retained" ? await fs.readFile("/" + path) : files.get(path);
@@ -30,7 +30,7 @@ for (const [coder, hex] of Object.entries(cases)) {
             const fs = new MemoryFileSystem(), files = new Map([["in.png", new Uint8Array(input)]]);
             await fs.writeFile("/in.png", input);
             const args = ["in.png", "-write", `${coder}:out.bin`, "null:"];
-            const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+            const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
             expect(result.exitCode, result.stderr).toBe(0);
             expect(Buffer.from(mode === "retained" ? await fs.readFile("/out.bin") : files.get("out.bin")!).toString("hex")).toBe(hex);
         });
@@ -41,7 +41,7 @@ it("streams raw bytes through the command stdout", async () => {
     const chunks: Uint8Array[] = [], errors: Uint8Array[] = [];
     const result = await createMagickCommand().execute({
         command: "magick", args: createCommandArguments(["in.png", "rgba:-"]).args,
-        cwd: "/", env: {}, fs, stdin: (async function* () {})(), signal: new AbortController().signal,
+        cwd: "/", env: {}, fs:fs.fuse!, stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { async write(bytes) { chunks.push(bytes.slice()); } }, stderr: { async write(bytes) { errors.push(bytes); } }
     });
     expect(Buffer.concat(errors).toString()).toBe(""); expect(result.exitCode).toBe(0);
@@ -55,7 +55,7 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
         const files = new Map([["in.png", new Uint8Array(png)]]), fs = new MemoryFileSystem();
         await fs.writeFile("/in.png", png);
         const args = ["in.png", `${coder}:-`];
-        const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+        const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
         expect(result.exitCode, result.stderr).toBe(0);
         expect(Buffer.from(result.stdoutBytes!)).toEqual(expected);
     });

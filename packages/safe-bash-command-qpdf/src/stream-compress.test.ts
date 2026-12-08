@@ -22,7 +22,7 @@ for (const encoded of [false, true]) for (const path of ["buffered", "sync", "re
     if (path === "retained") {
       const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/in.pdf", source);
       const carrier = createCommandArguments(args);
-      const result = await createQpdfCommand().execute({ command: "qpdf", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs,
+      const result = await createQpdfCommand().execute({ command: "qpdf", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs.fuse!,
         signal: new AbortController().signal, stdin: (async function* () {})(), stdout: { async write() { assert.fail("stdout"); } }, stderr: { async write() { assert.fail("stderr"); } } });
       assert.equal(result.exitCode, 0);
       for (const name of split ? ["out-01-05.pdf", "out-06-10.pdf"] : ["out.pdf"]) files.set(name, await fs.readFile(`/${name}`));

@@ -23,7 +23,7 @@ for (const strict of [false, true]) for (const leaf of ["noBreakHyphen", "softHy
    else await editDocumentParagraphs(input, action === "paragraph" ? { operation: "paragraphs.set", options: { paragraph: 1, text: "Changed", output: "-" } } : { operation: "runs.add", options: { select, text: "X", output: "-" } }, context);
   } else {
    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input);
-   const shell = new Shell({ fs }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+   const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
    try {
     const command = action === "range" ? `text replace /input --select '${select}' --find '${character}' --with X --all` : action === "format" ? `runs set /input --select '${select}' --italic true` : action === "paragraph" ? "paragraphs set /input --paragraph 1 --text Changed" : `runs add /input --select '${select}' --text X`;
     const result = await shell.exec("docx " + command + " --output - > /out");

@@ -19,7 +19,7 @@ async function runGpg(
     args,
     cwd: "/",
     env: {},
-    fs,
+    fs: fs.fuse!,
     signal: new AbortController().signal,
     stdin: (async function* () {
       if (stdinBytes.byteLength > 0) yield stdinBytes;
@@ -78,8 +78,8 @@ for (const args of [
   await fs.writeFile("/payload", new TextEncoder().encode("message"));
   const before = await fs.readdir("/");
   let reads = 0;
-  const readFile = fs.readFile.bind(fs);
-  fs.readFile = (...parameters) => { reads++; return readFile(...parameters); };
+  const readFile = fs.fuse!.read;
+  fs.fuse!.read = (...parameters) => { reads++; return readFile(...parameters); };
   const result = await runGpg(fs, args);
   assert.deepEqual(result, { exitCode: 2, stdout: "", stderr: "gpg: unknown option: --unknown-nonexistent-flag\n" });
   assert.equal(reads, 0);

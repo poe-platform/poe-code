@@ -16,7 +16,7 @@ it.each([false, true])('replays scalar Gnumeric cells and axes without resident 
   const expected = await gnumeric.readGnumeric(bytes, context);
   const fs = createMemoryFileSystem(), borrowed = new Uint8Array(257);
   let captured: WorkbookSource | undefined;
-  const engine = createEngine({ workingFiles: { fs, directory: '/', cacheBytes: 16384 }, codecs: [{ id: 'fixture', description: 'fixture', extensions: [],
+  const engine = createEngine({ workingFiles: { fs: fs.fuse!, directory: '/', cacheBytes: 16384 }, codecs: [{ id: 'fixture', description: 'fixture', extensions: [],
     async readSource(source, ctx) {
       const push = Array.prototype.push, set = Map.prototype.set;
       Map.prototype.set = function(key: unknown, value: unknown) {
@@ -58,7 +58,7 @@ it.each([false, true])('replays scalar Gnumeric cells and axes without resident 
 it.each(['<g:Cell Row="0" Col="0">=1+2</g:Cell>', '<g:Cell Row="0" Col="0" ExprID="1"/>'])('declines formula/shared-expression inputs before diagnostics: %s', async cell => {
   const bytes = new TextEncoder().encode(xml('<g:Odd/>' + cell)), fs = createMemoryFileSystem();
   let diagnostics = 0;
-  const engine = createEngine({ workingFiles: { fs, directory: '/' }, codecs: [{ id: 'fixture', description: 'fixture', extensions: [],
+  const engine = createEngine({ workingFiles: { fs: fs.fuse!, directory: '/' }, codecs: [{ id: 'fixture', description: 'fixture', extensions: [],
     async readSource(source, ctx) {
       expect(await gnumeric.readGnumericWorkbookSource(source, { ...ctx, async diagnostic() { diagnostics++; } })).toBeUndefined();
       expect(diagnostics).toBe(0);
@@ -74,7 +74,7 @@ it('converts through the registered source to a slow CSV sink without array read
   const { default: format } = await import('./providers/xml.js');
   const { csvFormat } = await import('@poe-code/spreadsheet-format-csv');
   const bytes = new TextEncoder().encode(xml(Array.from({ length: 500 }, (_, row) => `<g:Cell Row="${row}" Col="0" ValueType="40">${row}</g:Cell>`).join('')));
-  const fs = createMemoryFileSystem(), engine = createEngine({ workingFiles: { fs, directory: '/', cacheBytes: 16384 }, formats: [csvFormat,
+  const fs = createMemoryFileSystem(), engine = createEngine({ workingFiles: { fs: fs.fuse!, directory: '/', cacheBytes: 16384 }, formats: [csvFormat,
     { ...format, services: format.services.map(service => service.direction === 'read' ? { ...service, readSource() { throw new Error('array input'); }, read() { throw new Error('buffered input'); } } : service) }
   ] });
   let output = '', pending = 0;
@@ -92,7 +92,7 @@ it.each(['write', 'read', 'cancel', 'read-close'])('cleans up caller-backed deco
   const fs = createMemoryFileSystem(), controller = new AbortController(), failure = new Error('backing failed'), closeFailure = new Error('close failed');
   let reads = 0, writes = 0, pending = 0;
   const borrowed = new Uint8Array(16384);
-  const engine = createEngine({ workingFiles: { fs, directory: '/', cacheBytes: 16384 }, codecs: [{ id: 'fixture', description: 'fixture', extensions: [],
+  const engine = createEngine({ workingFiles: { fs: fs.fuse!, directory: '/', cacheBytes: 16384 }, codecs: [{ id: 'fixture', description: 'fixture', extensions: [],
     async readSource(_source, ctx) {
       const values = createGnumericValueStorage({ ...ctx, createWorkingStorage() {
         const store = ctx.createWorkingStorage!();
@@ -126,7 +126,7 @@ it('preserves styled multi-sheet metadata, sparse coordinates and literal equals
     '<g:Rows DefaultSizePts="22"><g:RowInfo No="1" Unit="30" Hidden="1"/></g:Rows><g:Cells><g:Cell Row="16777215" Col="16383" ValueType="40">42</g:Cell><g:Cell Row="1" Col="2" ValueType="60">=literal</g:Cell><g:Cell Row="0" Col="0" ValueType="50">#DIV/0!</g:Cell><g:Cell Row="1" Col="2" ValueType="60"><g:Content>last😀</g:Content></g:Cell></g:Cells></g:Sheet>' +
     '<g:Sheet><g:Name>Second</g:Name><g:Cells><g:Cell Row="0" Col="0" ValueType="20">TRUE</g:Cell><g:Cell Row="2" Col="1" ValueType="10"/></g:Cells></g:Sheet></g:Sheets></g:Workbook>';
   const bytes = new TextEncoder().encode(text), expected = await gnumeric.readGnumeric(bytes, context), fs = createMemoryFileSystem();
-  const engine = createEngine({ workingFiles: { fs, directory: '/', cacheBytes: 16384 }, codecs: [{ id: 'fixture', description: 'fixture', extensions: [], async readSource(source, ctx) {
+  const engine = createEngine({ workingFiles: { fs: fs.fuse!, directory: '/', cacheBytes: 16384 }, codecs: [{ id: 'fixture', description: 'fixture', extensions: [], async readSource(source, ctx) {
     const replay = (await gnumeric.readGnumericWorkbookSource(source, ctx))!;
     expect(replay.metadata).toEqual({ ...expected, sheets: expected.sheets.map(sheet => ({ ...sheet, cells: [], rows: [], columns: [] })) });
     for (const sheet of expected.sheets) {
@@ -148,7 +148,7 @@ it('serializes concurrent replays through borrowed storage responses and erases 
   const { createGnumericValueStorage } = await import('./gnumeric-value-storage.js');
   const fs = createMemoryFileSystem(), borrowed = new Uint8Array(16384), outputs = new Set<Uint8Array>();
   let pending = 0;
-  const engine = createEngine({ workingFiles: { fs, directory: '/', cacheBytes: 16384 }, codecs: [{ id: 'fixture', description: 'fixture', extensions: [], async readSource(_source, ctx) {
+  const engine = createEngine({ workingFiles: { fs: fs.fuse!, directory: '/', cacheBytes: 16384 }, codecs: [{ id: 'fixture', description: 'fixture', extensions: [], async readSource(_source, ctx) {
     const values = createGnumericValueStorage({ ...ctx, createWorkingStorage() {
       const store = ctx.createWorkingStorage!();
       return { ...store, async write(position, bytes) { expect(++pending).toBe(1); expect(bytes.length).toBeLessThanOrEqual(16384); outputs.add(bytes);
@@ -180,7 +180,7 @@ it.each([
   const bytes = new TextEncoder().encode('<g:Workbook xmlns:g="http://www.gnumeric.org/v10.dtd"><g:Sheets><g:Sheet><g:Name>Data</g:Name>' + sections + '</g:Sheet></g:Sheets></g:Workbook>');
   const expectedDiagnostics: unknown[] = [], actualDiagnostics: unknown[] = [];
   const expected = await gnumeric.readGnumeric(bytes, { ...context, async diagnostic(event) { expectedDiagnostics.push(event); } });
-  const fs = createMemoryFileSystem(), engine = createEngine({ workingFiles: { fs, directory: '/', cacheBytes: 16384 }, codecs: [{ id: 'fixture', description: 'fixture', extensions: [], async readSource(source, ctx) {
+  const fs = createMemoryFileSystem(), engine = createEngine({ workingFiles: { fs: fs.fuse!, directory: '/', cacheBytes: 16384 }, codecs: [{ id: 'fixture', description: 'fixture', extensions: [], async readSource(source, ctx) {
     const replay = await gnumeric.readGnumericWorkbookSource(source, { ...ctx, async diagnostic(event) { actualDiagnostics.push(event); } });
     expect(replay!.metadata).toEqual({ ...expected, sheets: expected.sheets.map(sheet => ({ ...sheet, cells: [], rows: [], columns: [] })) });
       for (const kind of ["rows", "columns"] as const) {
@@ -202,7 +202,7 @@ it.each(["read", "cancel", "early-return"])("retires stored source axes after %s
   const fs = createMemoryFileSystem(), controller = new AbortController(), failure = new Error("axis backing failed");
   let replaying = false, reads = 0;
   const borrowed = new Uint8Array(16384);
-  const engine = createEngine({ workingFiles: { fs, directory: "/", cacheBytes: 16384 }, codecs: [{
+  const engine = createEngine({ workingFiles: { fs: fs.fuse!, directory: "/", cacheBytes: 16384 }, codecs: [{
     id: "fixture", description: "fixture", extensions: [], async readSource(source, ctx) {
       const replay = (await gnumeric.readGnumericWorkbookSource(source, { ...ctx, createWorkingStorage() {
         const storage = ctx.createWorkingStorage!();

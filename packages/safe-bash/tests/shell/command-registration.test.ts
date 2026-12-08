@@ -8,7 +8,7 @@ import { whichCommands } from "../../src/commands/which/index.js";
 import { standardCommands } from "../../src/commands/index.js";
 
 test("exec resolves registered commands with their own argument carrier", async context => {
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(standardCommands());
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(standardCommands());
   context.after(() => shell.dispose());
   const result = await shell.exec("exec printf '%s' hello");
   assert.equal(result.exitCode, 0, result.stderr);
@@ -17,7 +17,7 @@ test("exec resolves registered commands with their own argument carrier", async 
 
 for (const search of [searchCommands, grepCommands]) {
   test(`${search.name} does not grant unrelated command capabilities`, async context => {
-    const shell = new Shell({ fs: new MemoryFileSystem() }).use(search()).use(whichCommands());
+    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(search()).use(whichCommands());
     context.after(() => shell.dispose());
     for (const name of ["sqlite3", "bc", "fd", "sponge", "less"]) {
       assert.equal(shell.commands.has(name), false);

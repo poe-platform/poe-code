@@ -62,7 +62,7 @@ for (const runtime of ["TypeScript", "Rust"]) for (const entry of cases) {
     const fs = createMemoryFileSystem();
     await fs.mkdir("/dev/fd", {recursive: true});
     for (const path of ["/dev/stdin", "/dev/fd/0", "/dev/fd/3", "/dev/fd/9", "/dev/fd/4294967295", "/dev/fd/4294967296"]) await fs.writeFile(path, new TextEncoder().encode("echo WRONG"));
-    const shell = runtime === "TypeScript" ? new Shell({fs}).use(agentCommands()) : new RustWasmBash({fs, cwd: "/", forceNative: true});
+    const shell = runtime === "TypeScript" ? new Shell({fs: fs.fuse}).use(agentCommands()) : new RustWasmBash({fs, cwd: "/", forceNative: true});
     try {
       const r = await shell.exec(entry.source, {stdin: entry.stdin});
       assert.deepEqual({stdout:r.stdout,stderr:r.stderr,exitCode:r.exitCode},{stdout:entry.stdout,stderr:entry.stderr,exitCode:entry.exitCode});
@@ -73,7 +73,7 @@ for (const runtime of ["TypeScript", "Rust"]) for (const entry of cases) {
 for (const runtime of ["TypeScript", "Rust"]) {
   test(`${runtime} sourced input retains its source-byte limit`, {skip: !WebAssembly.Suspending}, async () => {
     const {Shell, createMemoryFileSystem, agentCommands} = await import("@poe-platform/safe-bash");
-    const shell = runtime === "TypeScript" ? new Shell({fs: createMemoryFileSystem()}).use(agentCommands())
+    const shell = runtime === "TypeScript" ? new Shell({fs: createMemoryFileSystem().fuse}).use(agentCommands())
       : new RustWasmBash({cwd: "/", forceNative: true});
     try {
       await assert.rejects(shell.exec("source /dev/stdin", {stdin: "#".repeat(128), limits: {maxSourceBytes: 64}}), {name: "ShellLimitError", limit: "maxSourceBytes"});

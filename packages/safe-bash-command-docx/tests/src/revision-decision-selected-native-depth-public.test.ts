@@ -53,7 +53,7 @@ it(`revision decision retains selected admitted native property depth; strict=${
   } else {
     const fs = new MemoryFileSystem(), destination = new TextEncoder().encode("Retained forced destination");
     await fs.writeFile("/input", input); await fs.writeFile("/output", destination); await fs.writeFile("/ops", new TextEncoder().encode(JSON.stringify(batch)));
-    const shell = new Shell({ fs }).use(docxCommands({ engine: product.createDocxInspectionCommandEngine({ limits, documentLimits }) }));
+    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: product.createDocxInspectionCommandEngine({ limits, documentLimits }) }));
     try {
       const response = await shell.exec((route.endsWith("batch") ? "docx batch /input --ops-file /ops" : `docx revisions ${action} /input --revision 1`) + " --output /output --force --json");
       expect(Buffer.compare(Buffer.from(await fs.readFile("/input")), Buffer.from(original))).toBe(0);

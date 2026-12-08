@@ -31,7 +31,7 @@ for (const [version, part, abbreviation, subtitle, conformance] of [
         const fs = createMemoryFileSystem(); await fs.writeFile("/in.pdf", bytes);
         let stdout = "", stderr = "";
         const outcome = await createPdfinfoCommand().execute({
-          command: "pdfinfo", args: ["in.pdf"], cwd: "/", env: {}, fs,
+          command: "pdfinfo", args: ["in.pdf"], cwd: "/", env: {}, fs: fs.fuse!,
           signal: new AbortController().signal,
           stdin: { async *[Symbol.asyncIterator]() {} },
           stdout: { async write(chunk) { stdout += new TextDecoder().decode(chunk); } },

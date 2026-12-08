@@ -15,7 +15,7 @@ for (const [epoch, expected] of [
     let stdout = "", stderr = "";
     const result = await createDateCommand().execute({
       command: "date", args: values.args, argumentValues: values, cwd: "/work",
-      env: { TZ: "CET-1CEST" }, fs: createMemoryFileSystem(), stdin: toByteSource(""),
+      env: { TZ: "CET-1CEST" }, fs: createMemoryFileSystem().fuse!, stdin: toByteSource(""),
       stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
       stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
       signal: new AbortController().signal,

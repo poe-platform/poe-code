@@ -9,7 +9,7 @@ it("bounds adapter reads before the backend materializes an oversized file", asy
   await adapter.writeFile("/large", new Uint8Array(4096));
   const read = vi.spyOn(adapter.fuse, "read");
   await expect(run('import {readFile} from "fs"; return await readFile("/large", "utf8");', {
-    modules: { fs: makeFsModule({ adapter }) }, budget: new Budget({ stringLength: 128, dataSize: 65536 })
+    modules: { fs: makeFsModule({ adapter: adapter.fuse! }) }, budget: new Budget({ stringLength: 128, dataSize: 65536 })
   })).rejects.toThrow("EFBIG");
   expect(read).not.toHaveBeenCalled();
 });
@@ -22,7 +22,7 @@ it("reserves host memory across parallel reads and releases it after failure", a
     await new Promise<void>(resolve => { releases.push(resolve); });
     throw new Error("read failed");
   });
-  const fs = makeFsModule({ adapter, hostReadMemoryLimit: 40 });
+  const fs = makeFsModule({ adapter: adapter.fuse!, hostReadMemoryLimit: 40 });
   const reads = Array.from({ length: 4 }, () => fs.readFile("/a", "utf8"));
   const settled = Promise.allSettled(reads);
   await vi.waitFor(() => expect(read).toHaveBeenCalledTimes(4));
@@ -39,7 +39,7 @@ it("caps rooted hex reads using the remaining guest data allowance", async () =>
   await adapter.writeFile("/root/large", new Uint8Array(65536));
   const read = vi.spyOn(adapter.fuse, "read");
   await expect(run('import {readFile} from "fs"; return await readFile("/root/large", "hex");', {
-    modules: { fs: makeFsModule({ adapter, root: "/root" }) },
+    modules: { fs: makeFsModule({ adapter: adapter.fuse!, root: "/root" }) },
     budget: new Budget({ stringLength: 100000, dataSize: 32768 })
   })).rejects.toThrow("EFBIG");
   expect(read).not.toHaveBeenCalled();
@@ -49,7 +49,7 @@ it("admits small encoded reads", async () => {
   const adapter = createMemoryFileSystem();
   await adapter.writeFile("/a", new Uint8Array([65, 66]));
   expect(await run('import {readFile} from "fs"; return await readFile("/a", "hex");', {
-    modules: { fs: makeFsModule({ adapter }) }, budget: new Budget({ stringLength: 128, dataSize: 65536 })
+    modules: { fs: makeFsModule({ adapter: adapter.fuse! }) }, budget: new Budget({ stringLength: 128, dataSize: 65536 })
   })).toMatchObject({ ok: true, returnValue: "4142" });
 });
 
@@ -62,18 +62,19 @@ it("isolates module reservations while cancelled backend reads remain pending", 
     await new Promise<void>(resolve => { releases.push(resolve); });
     return new Uint8Array();
   });
-  const fs = makeFsModule({ adapter, signal: controller.signal, hostReadMemoryLimit: 40 });
-  const independent = makeFsModule({ adapter, hostReadMemoryLimit: 40 });
+  const fs = makeFsModule({ adapter: adapter.fuse!, signal: controller.signal, hostReadMemoryLimit: 40 });
+  const independent = makeFsModule({ adapter: adapter.fuse!, hostReadMemoryLimit: 40 });
   const cancelled = Promise.allSettled(Array.from({ length: 4 }, () => fs.readFile("/a", "utf8")));
   try {
     await vi.waitFor(() => expect(read).toHaveBeenCalledTimes(4));
     controller.abort();
-    expect((await cancelled).every(result => result.status === "rejected")).toBe(true);
+
     read.mockRestore();
     expect(await independent.readFile("/b", "utf8")).toBe("A");
     expect(releases).toHaveLength(4);
   } finally {
     releases.forEach(release => release());
   }
+  expect((await cancelled).every(result => result.status === "rejected")).toBe(true);
   await vi.waitFor(async () => expect(await independent.readFile("/c", "utf8")).toBe("A"));
 });

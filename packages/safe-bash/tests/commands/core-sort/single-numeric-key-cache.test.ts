@@ -62,7 +62,7 @@ for (const delimiter of [10, 0]) test(`single numeric key owns reused Buffer vie
     for (let offset = 0; offset < bytes.length; offset += view.length) { view.set(bytes.subarray(offset, offset + view.length)); yield view; }
     backing.fill(0);
   })();
-  const shell = new Shell({ fs }).use(standardCommands());
+  const shell = new Shell({ fs: fs.fuse! }).use(standardCommands());
   try {
     const result = await shell.exec(`sort ${delimiter === 0 ? "-z" : ""} -t: -k2,2n -o /output /input`);
     assert.equal(result.exitCode, 0); assert.equal(result.stderr, ""); assert.equal(result.stdout, "");
@@ -106,7 +106,7 @@ test("single numeric key respects cancellation during backpressured output", asy
 });
 
 test("single numeric key descriptors never cross invocations", async () => {
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(standardCommands());
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(standardCommands());
   try {
     for (const stdin of ["a 2\nb 1\n", "a 4\nb 3\n", "a 2\nb 1\n"]) {
       const result = await shell.exec("sort -k2,2n", { stdin });

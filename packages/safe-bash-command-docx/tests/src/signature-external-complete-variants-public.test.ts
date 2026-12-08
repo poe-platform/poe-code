@@ -54,7 +54,7 @@ it(`external signature exact declaration ${scenario}; strict=${strict}; kind=${k
     expect(stripped).toMatchObject({ changed: signed, removedParts: [], removedContentTypes: [], removedRelationships: signed ? list.relationships : [] });
   } else {
     const fs = new MemoryFileSystem(), retained = encode("Retained forced destination"); await fs.writeFile("/input", input); await fs.writeFile("/output", retained);
-    const shell = new Shell({ fs }).use(docxCommands({ engine: product.createDocxInspectionCommandEngine({ limits: context.limits }) }));
+    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: product.createDocxInspectionCommandEngine({ limits: context.limits }) }));
     try {
       const read = await shell.exec("docx signatures list /input --json"); expect(read.exitCode, read.stdout + read.stderr).toBe(0); expect(JSON.parse(read.stdout).data).toEqual(list);
       const ordinary = await shell.exec("docx text replace /input --find Original --with Changed --first --output /output --force --json");

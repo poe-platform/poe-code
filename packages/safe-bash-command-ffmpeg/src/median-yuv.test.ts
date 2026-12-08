@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { it } from "node:test";
@@ -21,17 +22,16 @@ async function run(format: string, filter: string, input = fixture(format)) {
   const volume = Volume.fromJSON({ "/in.raw": input });
   const chunks: Buffer[] = [];
   let stderr = "";
-  const result = await createFfmpegCommand().execute({
+  const result = await executeWithVolume(createFfmpegCommand(), {
     args: ["-hide_banner", "-nostats", "-v", "error", "-f", "rawvideo", "-pixel_format", format,
       "-video_size", "8x6", "-framerate", "4", "-i", "/in.raw", "-vf", filter,
       "-fps_mode", "passthrough", "-pix_fmt", format, "-bitexact", "-f", "rawvideo", "pipe:1"],
     cwd: "/", env: {}, signal: new AbortController().signal,
-    fs: { async readFile(path: string) { return volume.readFileSync(path); },
-      async stat(path: string) { return volume.statSync(path); } },
+
     stdin: (async function* () {})(),
     stdout: { async write(data: Uint8Array) { chunks.push(Buffer.from(data)); } },
     stderr: { async write(data: Uint8Array) { stderr += new TextDecoder().decode(data); } }
-  } as never);
+  } as never, volume);
   assert.equal(result.exitCode, 0, stderr);
   return Buffer.concat(chunks);
 }

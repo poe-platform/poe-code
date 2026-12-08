@@ -12,7 +12,7 @@ for (const command of ['rg --files /dir/input', 'rg -c -i hello /dir/input']) {
     await fs.mkdir('/dir');
     await fs.writeFile('/dir/input', new TextEncoder().encode('hello\n'));
     await fs.chmod('/dir', 0o444);
-    const shell = new Shell({ fs }).use(agentCommands());
+    const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
     try {
       const result = await shell.exec(command);
       assert.equal(result.exitCode, 2);
@@ -28,7 +28,7 @@ for (const sorted of [false, true]) test(`rg charges every directory, sorted ins
   for (const name of sorted ? ['a', 'z'] : ['z', 'a']) {
     await fs.writeFile(`/dir/sub/${name}.txt`, new Uint8Array());
   }
-  const shell = new Shell({ fs }).use(agentCommands());
+  const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
   try {
     await assert.rejects(shell.exec('rg --files /dir', { limits: { maxFileSystemOperations: 1 } }),
       { name: 'ShellLimitError', limit: 'maxFileSystemOperations' });
@@ -43,7 +43,7 @@ for (const middleware of [false, true]) for (const command of ['find /dir', 'fin
     const fs = createMemoryFileSystem();
     await fs.mkdir('/dir/sub', { recursive: true });
     await fs.writeFile('/dir/sub/a.txt', new TextEncoder().encode('hello\n'));
-    const shell = new Shell({ fs }).use(agentCommands());
+    const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
     if (middleware) shell.use((_context, next) => next());
     try {
       await assert.rejects(shell.exec(command, { limits: { maxFileSystemOperations: 0 } }),
@@ -62,7 +62,7 @@ for (const [command, content, expected] of [
   test(`${command} reads ${content.length} bytes with one filesystem operation`, async () => {
     const fs = createMemoryFileSystem();
     await fs.writeFile('/input', new TextEncoder().encode(content));
-    const shell = new Shell({ fs }).use(agentCommands());
+    const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
     try {
       for (let attempt = 0; attempt < 2; attempt++) {
         const result = await shell.exec(command, { limits: { maxFileSystemOperations: 1 } });
@@ -88,7 +88,7 @@ for (const size of [65535, 65536, 65537]) {
 for (const command of ["grep hello /work/input", "grep -i hello /work/input", "rg hello /work/input", "rg -c hello /work/input", "rg -l hello /work/input"]) {
   test(`${command} enforces the filesystem operation budget`, async () => {
     const fs = await fixture({ input: "hello\n" });
-    const shell = new Shell({ fs }).use(agentCommands());
+    const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
     assert.equal((await shell.exec(command)).exitCode, 0);
     try {
       const result = await shell.exec(command, { limits: { maxFileSystemOperations: 0 } });
@@ -106,7 +106,7 @@ for (const profile of ["default", "cloudflare"] as const) {
     await fs.writeFile("/input", Buffer.from("2\n3\n"));
     await fs.mkdir("/search");
     await fs.writeFile("/search/input", Buffer.from("2\n3\n"));
-    const shell = new Shell({ fs, cwd: "/" }).use(agentCommands());
+    const shell = new Shell({ fs: fs.fuse!, cwd: "/" }).use(agentCommands());
     const options = profile === "cloudflare" ? { limits: cloudflareWorkerLimits } : {};
     try {
       for (const [command, expected] of [

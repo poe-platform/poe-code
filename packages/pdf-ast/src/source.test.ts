@@ -1,25 +1,27 @@
 import { describe, expect, it, vi } from "vitest";
-import type { FileReadHandle, FileSystem } from "@poe-code/safe-fs/contracts";
+import { FsError, type FuseFileSystem, type FuseInode, type FuseFileHandle, type FuseStat } from "@poe-code/safe-fs/contracts";
 import { PdfFileSource } from "./source.js";
 
 // This backend generates ranges. It never stores a file-sized payload or spool.
 function generatedFile(size = 2 ** 30, shortRead = Infinity) {
   const scratch = new Uint8Array(32);
-  const read = vi.fn(async (offset: number, length: number) => {
-    const count = Math.min(length, shortRead, size - offset, scratch.length);
+  const root = {} as FuseInode, ino = {} as FuseInode, fh = {} as FuseFileHandle;
+  const attr = (inode: FuseInode): FuseStat => ({ type: inode === root ? "directory" : "file", size: BigInt(size),
+    mode: 0o600, uid: 0, gid: 0, nlink: 1n, atimeNs: 0n, mtimeNs: 0n, ctimeNs: 0n });
+  const read = vi.fn(async (_ino: FuseInode, _fh: FuseFileHandle, position: bigint, length: number, _options?: { signal?: AbortSignal }) => {
+    const offset = Number(position), count = Math.min(length, shortRead, size - offset, scratch.length);
     for (let i = 0; i < count; i++) scratch[i] = (offset + i) % 251;
     return scratch.subarray(0, count);
   });
   const close = vi.fn(async () => {});
-  const handle = {
-    stat: vi.fn(async () => ({ type: "file", size })), read, close,
-  } as unknown as FileReadHandle;
-  const fs = {
-    capabilities: { retainedRead: true },
-    openReadFile: vi.fn(async () => handle),
-    readFile: vi.fn(() => { throw new Error("whole-file read forbidden"); }),
-  } as unknown as FileSystem;
-  return { fs, handle, read, close };
+  const fs: FuseFileSystem = {
+    access: async () => {}, readlink: async () => { throw new FsError("EINVAL"); },
+    root, lookup: async () => ({ ino, attr: attr(ino) }), forget: async () => {},
+    getattr: vi.fn(async inode => attr(inode)), open: vi.fn(async () => fh), read, release: close,
+    opendir: async () => { throw new FsError("ENOTSUP"); }, readdir: async () => { throw new FsError("ENOTSUP"); },
+    releasedir: async () => {}, destroy: async () => { throw new Error("Borrowed core destroyed"); },
+  };
+  return { fs, fh, read, close };
 }
 
 const options = { chunkBytes: 16, cacheBytes: 32 };
@@ -30,8 +32,8 @@ describe("retained PDF ranges", () => {
     const source = await PdfFileSource.open(backend.fs, "/large.pdf", { ...options, signal: controller.signal });
     try {
       for (let at = 0; at < 128; at += 16) await source.read(at, 16, controller.signal);
-      for (const call of vi.mocked(backend.handle.read).mock.calls) {
-        expect(call[2]?.signal).toBe(controller.signal);
+      for (const call of vi.mocked(backend.read).mock.calls) {
+        expect(call[4]?.signal).toBe(controller.signal);
       }
       const failure = new Error("cancel shared signal"); controller.abort(failure);
       await expect(source.read(0, 1, controller.signal)).rejects.toBe(failure);
@@ -64,8 +66,7 @@ describe("retained PDF ranges", () => {
     expect(backend.read).toHaveBeenCalledTimes(3);
     await source.read(16, 4);
     expect(backend.read).toHaveBeenCalledTimes(4);
-    expect(backend.read.mock.calls.every(([, bytes]) => bytes <= 16)).toBe(true);
-    expect(backend.fs.readFile).not.toHaveBeenCalled();
+    expect(backend.read.mock.calls.every(([, , , bytes]) => bytes <= 16)).toBe(true);
     await source.close();
     await source.close();
     expect(backend.close).toHaveBeenCalledTimes(1);
@@ -156,32 +157,29 @@ describe("retained PDF ranges", () => {
   it("keeps the acquired identity when the pathname is replaced", async () => {
     const backend = generatedFile(64);
     const source = await PdfFileSource.open(backend.fs, "/file.pdf", options);
-    vi.mocked(backend.fs.openReadFile!).mockRejectedValue(new Error("replacement must not be opened"));
+    vi.mocked(backend.fs.open!).mockRejectedValue(new Error("replacement must not be opened"));
     expect(await source.read(40, 4)).toEqual(new Uint8Array([40, 41, 42, 43]));
-    expect(backend.fs.openReadFile).toHaveBeenCalledTimes(1);
+    expect(backend.fs.open).toHaveBeenCalledTimes(1);
     await source.close();
   });
 
-  it("checks target capabilities and never falls back to whole-file reads", async () => {
+  it("propagates a core refusal without falling back to whole-file reads", async () => {
     const backend = generatedFile();
-    const fs = { ...backend.fs, capabilitiesFor: vi.fn(async () => ({ retainedRead: false })) };
-    await expect(PdfFileSource.open(fs, "/unsupported.pdf", options))
-      .rejects.toMatchObject({ code: "E_CAPABILITY" });
-    expect(backend.fs.openReadFile).not.toHaveBeenCalled();
-    expect(backend.fs.readFile).not.toHaveBeenCalled();
+    vi.mocked(backend.fs.open).mockRejectedValue(new FsError("ENOTSUP"));
+    await expect(PdfFileSource.open(backend.fs, "/unsupported.pdf", options)).rejects.toMatchObject({ code: "ENOTSUP" });
+    expect(backend.read).not.toHaveBeenCalled();
   });
 
   it("closes an acquired handle when cancellation occurs during open", async () => {
     const backend = generatedFile();
     const controller = new AbortController();
     const failure = new Error("cancelled acquisition");
-    vi.mocked(backend.fs.openReadFile!).mockImplementationOnce(async () => {
+    vi.mocked(backend.fs.open!).mockImplementationOnce(async () => {
       controller.abort(failure);
-      return backend.handle;
+      return backend.fh;
     });
     await expect(PdfFileSource.open(backend.fs, "/file.pdf", { ...options, signal: controller.signal }))
       .rejects.toBe(failure);
-    expect(backend.handle.stat).not.toHaveBeenCalled();
     expect(backend.close).toHaveBeenCalledTimes(1);
   });
 
@@ -224,15 +222,12 @@ describe("retained PDF ranges", () => {
   });
 });
 
-it("queries creation capabilities for the prospective staging entry rather than its existing parent",async()=>{
+it("spools through anonymous core storage without namespace entries", async () => {
  const {createMemoryFileSystem}=await import("@poe-code/safe-fs");
- const {FsError}=await import("@poe-code/safe-fs/contracts");
  const memory=createMemoryFileSystem();await memory.mkdir("/scratch");
- const queries:string[]=[];
- const fs=new Proxy(memory,{get(target,key){if(key==="capabilitiesFor")return async(path:string,options?:{create?:boolean})=>{if(options?.create){queries.push(path);if(path==="/scratch")throw new FsError("EISDIR",{path});}return memory.capabilities;};const value=Reflect.get(target,key,target);return typeof value==="function"?value.bind(target):value;}});
- const source=await PdfFileSource.fromStream(fs,"/scratch",[Uint8Array.of(1,2,3)]);
- try{expect(await source.read(0,3)).toEqual(Uint8Array.of(1,2,3));expect(queries[0]?.startsWith("/scratch/.pdf-")).toBe(true);}finally{await source.close();}
- expect(await memory.readdir("/scratch")).toEqual([]);
+ const source=await PdfFileSource.fromStream(memory.fuse!,"/scratch",[Uint8Array.of(1,2,3)]);
+ try { expect(await source.read(0,3)).toEqual(Uint8Array.of(1,2,3)); expect(await memory.readdir("/scratch")).toEqual([]); }
+ finally { await source.close(); }
 });
 
 it("releases queued range caches while retaining the same read handle and owned results", async () => {
@@ -244,7 +239,7 @@ it("releases queued range caches while retaining the same read handle and owned 
   await released;
   expect(await first).toEqual(await second);
   expect(backend.read).toHaveBeenCalledTimes(2);
-  expect(backend.fs.openReadFile).toHaveBeenCalledTimes(1);
+  expect(backend.fs.open).toHaveBeenCalledTimes(1);
   expect(backend.close).not.toHaveBeenCalled();
   await source.close();
   await expect(source.releaseCache()).rejects.toMatchObject({ code: "E_CAPABILITY" });

@@ -13,7 +13,7 @@ async function compare(a: Uint8Array, b: Uint8Array, args = ["a.pdf", "b.pdf"], 
   await fs.writeFile("/a.pdf", a); await fs.writeFile("/b.pdf", b);
   let stdout = ""; let stderr = "";
   const result = await createDiffpdfCommand(options).execute({ command: "diffpdf", args: createCommandArguments(args).args,
-    cwd: "/", env: {}, fs, signal, stdin: (async function* () {})(),
+    cwd: "/", env: {}, fs: fs.fuse!, signal, stdin: (async function* () {})(),
     stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
   return { ...result, stdout, stderr };
@@ -78,13 +78,13 @@ test("both aliases work through Shell and registration preflights collisions", a
   const { Shell } = await import(source);
   const fs = createMemoryFileSystem();
   await fs.writeFile("/a.pdf", pdf("Old")); await fs.writeFile("/b.pdf", pdf("New"));
-  const shell = new Shell({ fs, cwd: "/" }).use(diffpdfCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/" }).use(diffpdfCommands());
   try {
     for (const name of ["diffpdf", "pdfdiff"]) {
       expect(await shell.exec(`${name} a.pdf b.pdf`)).toMatchObject({ exitCode: 1, stdout: "Page 1 differs (text)\n" });
     }
   } finally { await shell.dispose(); }
-  const collision = new Shell({ fs, cwd: "/" });
+  const collision = new Shell({ fs: fs.fuse!, cwd: "/" });
   collision.commands.register({ ...createDiffpdfCommand(), name: "pdfdiff" });
   try {
     expect(() => diffpdfCommands().setup(collision)).toThrow("already registered: pdfdiff");
@@ -100,7 +100,7 @@ test("detects text and layout differences independently", async () => {
   const run = async (args: string[]) => {
     let stdout = "";
     const result = await createDiffpdfCommand().execute({ command: "diffpdf", args: createCommandArguments(args).args,
-      cwd: "/", env: {}, fs, signal: new AbortController().signal, stdin: (async function* () {})(),
+      cwd: "/", env: {}, fs: fs.fuse!, signal: new AbortController().signal, stdin: (async function* () {})(),
       stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } }, stderr: { async write() {} } });
     return { ...result, stdout };
   };

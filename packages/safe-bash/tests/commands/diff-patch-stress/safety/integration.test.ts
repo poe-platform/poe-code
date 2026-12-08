@@ -122,7 +122,7 @@ test("Shell hardlink alias rejection does not truncate the alias or input", asyn
 for (const dryRun of [false, true]) test(`Shell patch preserves readonly admission and dry-run semantics: dryRun=${dryRun}`, async context => {
   const backing = await memory();
   const before = await snapshot(backing);
-  const shell = new Shell({ fs: new ReadOnlyFileSystem(backing), cwd }).use(diffPatchCommands());
+  const shell = new Shell({ fs: (new ReadOnlyFileSystem(backing)).fuse!, cwd }).use(diffPatchCommands());
   context.after(() => shell.dispose());
   const result = await shell.exec(dryRun ? "patch --dry-run" : "patch", { stdin: replacement() });
   assert.equal(result.exitCode, dryRun ? 0 : 2, result.stderr);

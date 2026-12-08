@@ -51,7 +51,7 @@ it(`verified modern utility synchronization remains supported; strict=${strict};
   } else {
     const fs = new MemoryFileSystem(), destination = new TextEncoder().encode("Retained destination");
     await fs.writeFile("/input", input); await fs.writeFile("/output", destination);
-    const shell = new Shell({ fs }).use(docxCommands({ engine: product.createDocxInspectionCommandEngine({ limits: context.limits }) }));
+    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: product.createDocxInspectionCommandEngine({ limits: context.limits }) }));
     try {
       const response = await shell.exec(`docx comments ${action === "set-reply" ? "set" : "remove"} /input --comment ${rejected ? 1 : 2}${action === "set-reply" ? ' --text "Updated 海🌊"' : ""} --output /output --force --json`);
       expect(response.exitCode, response.stdout + response.stderr).toBe(rejected ? 1 : 0);

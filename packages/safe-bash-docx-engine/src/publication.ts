@@ -1,6 +1,6 @@
 import { parseMediaType } from "./media-type.js";
 import { documentPartRole, signatureContentTypes, signatureRelationshipTypes } from "./document-part-roles.js";
-import { dirname, basename, type FileStat, type FileSystem } from "@poe-code/safe-fs/core";
+import { resolveFusePublicationTarget, statFusePath, toByteSource, type FusePublicationTarget, type FuseStat, type FuseFileSystem } from "@poe-code/safe-fs/core";
 import { documentSession, archiveSettings, CancellationError, InputTypeError, ResourceLimitError, type ArchiveContext, type DocumentArchive } from "./archive.js";
 import type { ArchiveSink, ArchiveWriteOptions } from "./archive-write.js";
 import { DocumentPackage } from "./package.js";
@@ -51,7 +51,7 @@ function sinkMethod<T>(sink: object, key: string): T | undefined {
   return undefined;
 }
 
-export interface PublicationInput { readonly path: string; readonly stat: FileStat }
+export interface PublicationInput { readonly path: string; readonly stat: FuseStat }
 export interface PublicationOptions {
   readonly input?: PublicationInput;
   readonly output?: string;
@@ -65,7 +65,7 @@ export interface PublicationOptions {
 export const publicationGenerationGuard = Symbol("publication-generation-guard");
 export interface PublicationContext extends ArchiveContext {
   readonly [publicationGenerationGuard]?: () => (() => void);
-  readonly filesystem?: FileSystem;
+  readonly filesystem?: FuseFileSystem;
   readonly stdout?: ArchiveSink | ByteSink;
   readonly encoding: ArchiveWriteOptions;
 }
@@ -102,10 +102,11 @@ function pathValue(path: string): void {
     || path.slice(1).split("/").some(part => !part || part === "." || part === ".."))
     throw new InputTypeError("Publication requires a normalized absolute VFS path.");
 }
-function identity(stat: FileStat, file: boolean): void {
-  if (!stat.identityScope || !Number.isSafeInteger(stat.ino) || !Number.isSafeInteger(stat.dev)
-    || (file && (!Number.isSafeInteger(stat.revision) || stat.revision! < 0)))
-    throw new PublicationError("unsupported-publication", "Publication requires scoped identity and file revision guarantees.");
+/** Display identity is used only to refuse aliases; native revisions and retained
+ * entry bindings authorize every publication. Missing display data fails closed. */
+export function comparePublicationIdentity(left: FuseStat, right: FuseStat): 'same' | 'distinct' | 'unknown' {
+  if (!left.identityDomain || !right.identityDomain || left.dev === undefined || right.dev === undefined || left.ino === undefined || right.ino === undefined) return 'unknown';
+  return left.identityDomain === right.identityDomain && left.dev === right.dev && left.ino === right.ino ? 'same' : 'distinct';
 }
 function cancelled(signal: AbortSignal): void {
   if (signal.aborted) throw new CancellationError("Document publication cancelled.", { cause: signal.reason });
@@ -125,82 +126,55 @@ function failure(error: unknown, published: readonly PublishedFile[], signal: Ab
   if (previous?.cleanupError !== undefined) result.cleanupError = previous.cleanupError;
   return result;
 }
-interface Destination { path: string; parent: FileStat; expected: FileStat | null }
-async function destination(fs: FileSystem, path: string, options: PublicationOptions, signal: AbortSignal): Promise<Destination> {
-  pathValue(path);
-  cancelled(signal);
-  const capabilities = fs.capabilitiesFor ? await fs.capabilitiesFor(path, { signal, create: true }) : fs.capabilities;
-  if (capabilities.readOnly === true || capabilities.write === false)
-    throw new PermissionError("Destination is not writable.");
-  if (capabilities.atomicFileStaging !== true || !fs.createStagedFile || !fs.publishStagedFile || !fs.removeStagedFile)
-    throw new PublicationError("unsupported-publication", "Destination lacks atomic owned staging.");
-  const parent = await fs.lstat(dirname(path), { signal });
-  if (parent.type !== "directory") throw new PublicationError("unsupported-publication", "Destination parent must be an identified directory.");
-  identity(parent, false);
-  let expected: FileStat | null = null;
-  try { expected = await fs.lstat(path, { signal }); }
-  catch (error) { if (!(error && typeof error === "object" && "code" in error && error.code === "ENOENT")) throw error; }
-  if (expected) {
-    if (expected.type !== "file") throw new PublicationError("conflict", "Destination must be a regular file.");
-    identity(expected, true);
-    if (!options.inPlace && !options.force) throw new PublicationError("conflict", "Existing output requires force.");
-  }
-  if (options.input && !options.inPlace) {
-    pathValue(options.input.path);
-    // A proven absent final entry is exclusively created; existing entries need adapter alias evidence.
-    if (path === options.input.path) throw new PublicationError("conflict", "Input replacement requires in-place intent.");
-    if (expected) {
-      // The input pathname may now name another file; retain the admitted identity too.
-      const admitted = options.input.stat;
-      if (admitted.type === "file" && admitted.identityScope === expected.identityScope
-        && admitted.ino === expected.ino && admitted.dev === expected.dev)
-        throw new PublicationError("conflict", "Input replacement requires in-place intent.");
-      const comparison = await fs.compareEntry?.(path, fs, options.input.path, { signal }) ?? "unknown";
-      if (comparison === "same") throw new PublicationError("conflict", "Input replacement requires in-place intent.");
-      if (admitted.type !== "file")
-        throw new PublicationError("unsupported-publication", "Input alias checks require an admitted regular file identity.");
-      identity(admitted, false);
-      if (comparison !== "distinct") throw new PublicationError("unsupported-publication", "Input alias identity is unknown.");
-    }
-  }
-  if (options.inPlace) {
-    const input = options.input!;
-    identity(input.stat, true);
-    if (input.stat.type !== "file") throw new PublicationError("conflict", "In-place input must be a regular file.");
-    if (!expected || (["identityScope", "ino", "dev", "type", "revision", "size", "mode", "nlink", "mtimeMs", "ctimeMs"] as const)
-      .some(field => expected![field] !== input.stat[field]))
-      throw new PublicationError("conflict", "Input changed since admission.");
-    expected = { ...input.stat };
-  }
-  cancelled(signal);
-  return { path, parent, expected };
-}
-let stagingSequence = 0;
-async function publish(fs: FileSystem, target: Destination, bytes: Uint8Array, signal: AbortSignal, published: PublishedFile[], guard?: () => (() => void)): Promise<void> {
-  cancelled(signal);
-  // Staging acquisition is exclusive; a collision refuses without guessing ownership.
-  const directory = `${dirname(target.path) === "/" ? "" : dirname(target.path)}/.docx-stage-${++stagingSequence}`;
-  const stage = await fs.createStagedFile!(directory, basename(target.path), { type: "file", data: bytes }, { parent: target.parent, signal });
-  let error: unknown;
-  let failed = false;
+interface Destination extends FusePublicationTarget { readonly path:string; readonly expected:FuseStat|null }
+async function destination(fs: FuseFileSystem, path: string, options: PublicationOptions, signal: AbortSignal): Promise<Destination> {
+  pathValue(path); cancelled(signal);
+  if (!fs.publish) throw new PublicationError('unsupported-publication','Destination lacks atomic conditional publication.');
+  const target = await resolveFusePublicationTarget(fs, path, {signal, followFinal:false});
   try {
-    cancelled(signal);
-    const release = guard?.();
-    try { await fs.publishStagedFile!(stage, target.path, { parent: target.parent, destination: target.expected, signal }); }
-    finally { release?.(); }
-    // The adapter receipt wins over cancellation arriving after commit.
-    published.push({ path: target.path, bytes: bytes.length });
-  } catch (cause) { failed = true; error = cause; }
-  try { await fs.removeStagedFile!(stage); }
-  catch (cause) {
-    if (failed) {
-      const result = failure(error, published, signal);
-      result.cleanupError = cause;
-      throw result;
+    for(const binding of target.ancestors){
+      if(binding.ino!==target.entry?.ino&&(await fs.getattr(binding.ino,undefined,{signal})).type==='symlink')throw new PublicationError('unsupported-publication','Destination directory aliases are not supported.');
     }
-    failed = true; error = cause;
-  }
-  if (failed) throw error;
+    await fs.access(target.parent,3,{signal});
+    if((await fs.getattr(target.parent,undefined,{signal})).atomicPublication!==true)throw new PublicationError('unsupported-publication','Destination does not admit atomic publication.');
+    const expected=target.entry?.attr ?? null;
+    if (expected) {
+      if(expected.type!=='file')throw new PublicationError('conflict','Destination must be a regular file.');
+      if(!expected.revision)throw new PublicationError('unsupported-publication','Destination lacks a native revision receipt.');
+      if(!options.inPlace&&!options.force)throw new PublicationError('conflict','Existing output requires force.');
+    }
+    if(options.input&&!options.inPlace){
+      pathValue(options.input.path);
+      if(path===options.input.path)throw new PublicationError('conflict','Input replacement requires in-place intent.');
+      if(expected){
+        const admitted=options.input.stat,current=await statFusePath(fs,options.input.path,{signal,followFinal:false});
+        if(admitted.type!=='file'||!admitted.revision){
+          if(current.type==='symlink'&&comparePublicationIdentity(expected,await statFusePath(fs,options.input.path,{signal}))==='same')
+            throw new PublicationError('conflict','Input replacement requires in-place intent.');
+          throw new PublicationError('unsupported-publication','Input requires an admitted regular-file revision.');
+        }
+        if(current.revision!==admitted.revision)throw new PublicationError('conflict','Input changed since admission.');
+        const comparison=comparePublicationIdentity(expected,admitted);
+        if(comparison==='same')throw new PublicationError('conflict','Input replacement requires in-place intent.');
+        if(comparison!=='distinct')throw new PublicationError('unsupported-publication','Input alias identity is unknown.');
+      }
+    }
+    if(options.inPlace){
+      const input=options.input!;
+      if(input.stat.type!=='file'||!input.stat.revision)throw new PublicationError('unsupported-publication','In-place input requires a regular-file revision.');
+      if(!expected||(['type','revision','size','mode','nlink','mtimeNs','ctimeNs'] as const).some(field=>expected[field]!==input.stat[field]))throw new PublicationError('conflict','Input changed since admission.');
+    }
+    cancelled(signal); return {...target,path,expected};
+  }catch(error){await target.forget();throw error;}
+}
+async function publish(fs:FuseFileSystem,target:Destination,bytes:Uint8Array,signal:AbortSignal,published:PublishedFile[],guard?:()=>()=>void):Promise<void>{
+  cancelled(signal);
+  const release=guard?.();
+  try{
+    const receipt=await fs.publish!(target.parent,target.name,toByteSource(bytes),{expected:target.expected?.revision??null,ancestors:target.ancestors,signal});
+    published.push({path:target.path,bytes:bytes.length});
+    await fs.forget(receipt.ino,1);
+  }finally{release?.();}
 }
 
 export function assertDocumentEditable(archive: DocumentArchive, { limits, budget }: ReturnType<typeof archiveSettings>, controlSource?: DocumentArchive): void {
@@ -367,6 +341,8 @@ export async function publishDocumentArchive(archive: DocumentArchive, options: 
     try { target = await destination(context.filesystem, path, options, signal); }
     catch (error) { if (error instanceof InputTypeError) throw error; throw failure(error, published, signal); }
   }
+  let publicationFailure:unknown;
+  try {
   if (output === "-" && !dryRun && !context.stdout) throw new InputTypeError("Binary output requires an explicit stdout sink.");
   if (dryRun) return { published };
   if (!original) budget.charge("retainedBytes", size);
@@ -423,9 +399,17 @@ export async function publishDocumentArchive(archive: DocumentArchive, options: 
   try { await publish(context.filesystem!, target!, bytes, signal, published, context[publicationGenerationGuard]); }
   catch (error) { throw failure(error, published, signal); }
   return { published, archiveSha256 };
+  } catch(error) { publicationFailure=error;throw error; }
+  finally {
+    await target?.forget().catch(error=>{
+      if(publicationFailure instanceof PublicationError||publicationFailure instanceof PublicationCancellationError)publicationFailure.cleanupError=error;
+      else if(publicationFailure===undefined)throw failure(error,published,signal);
+      else throw new AggregateError([publicationFailure,error],'Document publication cleanup failed');
+    });
+  }
 }
 
-export async function publishDocumentFiles(files: readonly PublicationFile[], options: ExtractionPublicationOptions, context: ArchiveContext & { readonly filesystem: FileSystem }): Promise<PublicationResult> {
+export async function publishDocumentFiles(files: readonly PublicationFile[], options: ExtractionPublicationOptions, context: ArchiveContext & { readonly filesystem: FuseFileSystem }): Promise<PublicationResult> {
   options = ownedOptions(options, ["input", "force", "dryRun", "allowPartialOutput"]);
   context = { ...context };
   const { signal, limits, budget } = archiveSettings(context);
@@ -445,14 +429,15 @@ export async function publishDocumentFiles(files: readonly PublicationFile[], op
     return { path: file.path, bytes: new Uint8Array(file.bytes) };
   });
   const published: PublishedFile[] = [];
+  const targets: Destination[] = [];
+  let publicationFailure:unknown;
   try {
-    const targets: Destination[] = [];
     for (const file of owned) {
       targets.push(await destination(context.filesystem, file.path, options, signal));
       for (const other of targets.slice(0, -1)) {
         const current = targets[targets.length - 1]!;
         if (current.expected && other.expected) {
-          const comparison = await context.filesystem.compareEntry?.(file.path, context.filesystem, other.path, { signal });
+          const comparison = comparePublicationIdentity(current.expected, other.expected);
           if (comparison !== "distinct") throw new PublicationError("unsupported-publication", "Extraction destination identities must be distinct.");
         }
       }
@@ -460,6 +445,17 @@ export async function publishDocumentFiles(files: readonly PublicationFile[], op
     if (!options.dryRun) for (let index = 0; index < owned.length; index++) {
       await publish(context.filesystem, targets[index]!, owned[index]!.bytes, signal, published);
     }
-  } catch (error) { if (error instanceof InputTypeError) throw error; throw failure(error, published, signal); }
+  } catch (error) { publicationFailure=error instanceof InputTypeError?error:failure(error,published,signal);throw publicationFailure; }
+  finally {
+    await Promise.allSettled(targets.map(target=>target.forget())).then(settled=>{
+    const errors=settled.flatMap(result=>result.status==='rejected'?[result.reason]:[]);
+    if(errors.length){
+      const error=errors.length===1?errors[0]:new AggregateError(errors,'Document publication cleanup failed');
+      if(publicationFailure instanceof PublicationError||publicationFailure instanceof PublicationCancellationError)publicationFailure.cleanupError=error;
+      else if(publicationFailure===undefined)throw failure(error,published,signal);
+      else throw new AggregateError([publicationFailure,error],'Document publication cleanup failed');
+    }
+    });
+  }
   return { published };
 }

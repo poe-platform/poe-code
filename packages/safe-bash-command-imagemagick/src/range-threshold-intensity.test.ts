@@ -31,11 +31,11 @@ for (const mode of ["magick", "buffered", "retained", "sync"] as const) {
         const argv = ["/in.png", "-seed", "17", ...settings, "-range-threshold", "10,30,60,90%", "PNG32:/out.png"];
         const argumentValues = createCommandArguments(argv);
         const result = mode === "magick" ? await createMagickCommand().execute({
-            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs,
+            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write() {} }, stderr: { async write() {} }
         }) : mode === "sync" ? runConvertCliSync(argv, files)
-            : await runConvertCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+            : await runConvertCli(argv, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
         expect(result.exitCode).toBe(0);
         const output = decodeImage(mode === "magick" || mode === "retained" ? await fs.readFile("/out.png") : files.get("/out.png")!);
         expect(createHash("sha256").update(output.data).digest("hex")).toBe(expected);

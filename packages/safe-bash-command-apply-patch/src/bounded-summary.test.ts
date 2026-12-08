@@ -17,7 +17,7 @@ for (const mode of ["success", "quota", "sink"] as const) test(`large success su
   const decoder = new TextDecoder();
   const failure = new Error("sink failed");
   const result = Promise.resolve(createApplyPatchCommand(mode === "quota" ? { limits: { maxOutputBytes: expectedBytes.length - 1 } } : {}).execute({
-    command: "apply_patch", args: [], cwd: "/", env: {}, fs, signal: new AbortController().signal,
+    command: "apply_patch", args: [], cwd: "/", env: {}, fs: fs.fuse!, signal: new AbortController().signal,
     stdin: { async *[Symbol.asyncIterator]() {
       const encoder = new TextEncoder();
       yield encoder.encode("*** Begin Patch\n");

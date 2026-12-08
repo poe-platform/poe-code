@@ -15,7 +15,7 @@ for (const mode of ["buffered", "sync", "command"] as const) {
             const args = createCommandArguments(argv);
             let stderr = "";
             const result = mode === "command" ? await createMagickCommand().execute({ command: "magick", args: args.args,
-                argumentValues: args, cwd: "/", env: {}, fs, signal: new AbortController().signal,
+                argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal,
                 stdin: (async function* () {})(), stdout: { async write() {} },
                 stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } } })
                 : mode === "sync" ? runConvertCliSync(argv, files) : await runConvertCli(argv, files);

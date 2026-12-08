@@ -16,7 +16,7 @@ for (const [input, format, expected] of [
     let stdout = "", stderr = "";
     const result = await createDateCommand().execute({
       command: "date", args: values.args, argumentValues: values, cwd: "/", env: {},
-      fs: createMemoryFileSystem(), stdin: toByteSource(""), signal: new AbortController().signal,
+      fs: createMemoryFileSystem().fuse!, stdin: toByteSource(""), signal: new AbortController().signal,
       stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
       stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
     });

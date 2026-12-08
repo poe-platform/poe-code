@@ -33,7 +33,7 @@ for (const setting of ["define", "option", "expression"] as const) for (const mo
         await filesystem.writeFile("/in.png", input);
         const args = ["/in.png", "-filter", filter, ...defines.flatMap(value => setting === "define" ? ["-define", value] : ["-set", "option:" + value.split("=")[0]!, setting === "expression" ? `%[fx:${value.split("=")[1]}]` : value.split("=")[1]!]), "-resize", vertical ? `1x${target}!` : `${target}x1!`, "/out.png"];
         const result = mode === "sync" ? runConvertCliSync(args, files)
-            : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+            : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result.exitCode, result.stderr).toBe(0);
         const output = decodeImage(mode === "retained" ? await filesystem.readFile("/out.png") : files.get("/out.png")!);
         expect([...output.data]).toEqual(expected.flatMap(value => [value, value, value, 255]));
@@ -49,7 +49,7 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
         await filesystem.writeFile("/in.png", input);
         const args = ["/in.png", "-filter", "Lanczos", "-define", `filter:${define}`, "-resize", "27x1!", "-write", "/changed.png", "+delete", "/in.png", "+define", `filter:${define.split("=")[0]}`, "-resize", "27x1!", "/out.png"];
         const result = mode === "sync" ? runConvertCliSync(args, files)
-            : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+            : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result.exitCode, result.stderr).toBe(0);
         const output = decodeImage(mode === "retained" ? await filesystem.readFile("/out.png") : files.get("/out.png")!);
         const changed = decodeImage(mode === "retained" ? await filesystem.readFile("/changed.png") : files.get("/changed.png")!);

@@ -1,10 +1,90 @@
-import { FsError, normalizePath, type FileSystem, type FileSystemCapabilities, type FsOptions } from "../contracts/index.js";
-import { collectBytes, pipeBytes, readBytes, writeBytes } from "../contracts/io.js";
-import { budgetedFileOutput } from "../contracts/filesystem-output-budget.js";
-import { createDeviceFuseFileSystem, registerEntryView, type FuseDescriptorSource } from "@poe-code/safe-fs/runtime-core";
+import { FsError, type FuseAttributes, type FuseFileSystem, type FsOptions } from "../contracts/index.js";
+import { readBytes, writeBytes } from "../contracts/io.js";
+import { createDeviceFuseFileSystem, resolveFusePath, type FuseDescriptorSource } from "@poe-code/safe-fs/runtime-core";
 import type { Descriptor, IO } from "./runtime.js";
 import { ShellInput } from "./input.js";
 import { yieldTurn } from "../contracts/yield.js";
+import type { AdmittedHandles, DescriptorRight } from "../contracts/command.js";
+
+function admittedSource(handles: AdmittedHandles, fd: number, maxInputBytes: number, failInputLimit: () => never): FuseDescriptorSource {
+  const identity = {};
+  let turn = Promise.resolve();
+  const source: FuseDescriptorSource = {
+    identity,
+    async getattr(options) {
+      const signal = options?.signal ?? new AbortController().signal;
+      const lease = await handles.acquire(fd, ["stat"], signal);
+      try { if (!lease.stat) throw new FsError("ENOTSUP"); return await lease.stat(signal); }
+      finally { await lease.close(); }
+    },
+    async access(mask, options) {
+      if (mask & 1) throw new FsError("EACCES");
+      const rights: DescriptorRight[] = [];
+      if (mask & 4) rights.push("read");
+      if (mask & 2) rights.push("write");
+      const lease = await handles.acquire(fd, rights.length ? rights : ["stat"], options?.signal ?? new AbortController().signal);
+      await lease.close();
+    },
+    async open(options = {}) {
+      const controller = new AbortController();
+      const signal = options.signal ? AbortSignal.any([options.signal, controller.signal]) : controller.signal;
+      const stat = await source.getattr({ signal });
+      const seekable = stat.type === "file";
+      const rights: DescriptorRight[] = ["stat"];
+      if (options.access !== "write") rights.push("read");
+      if (options.access !== undefined && options.access !== "read") rights.push("write");
+      if (seekable) rights.push("seek");
+      const lease = await handles.acquire(fd, rights, signal);
+      let position = BigInt(lease.position ?? 0);
+      let received = 0;
+      let closing: Promise<void> | undefined;
+      const run = <T>(offset: bigint, caller: FsOptions | undefined, action: (signal: AbortSignal) => Promise<T>): Promise<T> => {
+        if (closing) return Promise.reject(new FsError("EBADF"));
+        const operation = turn.then(async () => {
+          const combined = caller?.signal ? AbortSignal.any([signal, caller.signal]) : signal;
+          combined.throwIfAborted();
+          if (offset < 0n || offset > BigInt(Number.MAX_SAFE_INTEGER)) throw new FsError("EINVAL");
+          if (seekable) {
+            if (!lease.seek) throw new FsError("ENOTSUP");
+            await lease.seek(Number(offset), combined);
+          } else if (offset !== position) throw new FsError("ESPIPE");
+          return action(combined);
+        });
+        turn = operation.then(() => {}, () => {});
+        return operation;
+      };
+      return {
+        async fileInfo() { return { seekable }; },
+        async seekEnd(caller) { if (!lease.stat) throw new FsError("ENOTSUP"); return (await lease.stat(caller?.signal ?? signal)).size; },
+        read(offset, size, caller) { return run(offset, caller, async combined => {
+          if (!lease.read) throw new FsError("EBADF");
+          const result = await lease.read(size, combined);
+          const bytes = result.done ? new Uint8Array() : result.value;
+          if (!(bytes instanceof Uint8Array) || bytes.length > size) throw new FsError("EIO");
+          if (bytes.length > maxInputBytes - received) failInputLimit();
+          received += bytes.length;
+          position = offset + BigInt(bytes.length);
+          return bytes;
+        }); },
+        write(offset, bytes, caller) { return run(offset, caller, async combined => {
+          if (!lease.write) throw new FsError("EBADF");
+          const count = await lease.write(bytes, combined);
+          if (!Number.isSafeInteger(count) || count < 0 || count > bytes.length) throw new FsError("EIO");
+          position = offset + BigInt(count);
+          return count;
+        }); },
+        release() {
+          if (!closing) {
+            controller.abort(new FsError("EBADF"));
+            closing = turn.then(() => lease.close());
+          }
+          return closing;
+        },
+      };
+    },
+  };
+  return source;
+}
 
 export function descriptorPath(target: string): number | undefined {
   if (target === "/dev/stdin") return 0;
@@ -14,93 +94,47 @@ export function descriptorPath(target: string): number | undefined {
   return name.length > 0 && [...name].every(character => character >= "0" && character <= "9") ? Number(name) : undefined;
 }
 
+/** Compare borrowed descriptor inodes and retained pathname entries in one view. */
+export async function sameDescriptorFile(fs: FuseFileSystem, io: Pick<IO, "descriptors">, left: string, right: string, signal: AbortSignal): Promise<boolean> {
+  const retained: Awaited<ReturnType<typeof resolveFusePath>>[] = [];
+  const inode = async (path: string) => {
+    const number = descriptorPath(path);
+    if (number !== undefined) {
+      const descriptor = io.descriptors?.get(number);
+      return descriptor?.closed ? undefined : descriptor?.file?.ino;
+    }
+    const entry = await resolveFusePath(fs, path, { signal });
+    retained.push(entry);
+    return entry.ino;
+  };
+  try {
+    const first = await inode(left);
+    const second = await inode(right);
+    return first !== undefined && first === second;
+  } finally {
+    for (const entry of retained) await entry.forget();
+  }
+}
+
 /** File operands borrow the invocation's streams; closing an operand must not close its descriptor. */
-export function descriptorFileSystem(fs: FileSystem, io: Pick<IO, "stdin" | "stdout" | "stderr" | "descriptors">, maxInputBytes: number, failInputLimit: () => never): FileSystem {
+export function descriptorFileSystem(fs: FuseFileSystem, io: Pick<IO, "stdin" | "stdout" | "stderr" | "descriptors" | "admittedHandles">, maxInputBytes: number, failInputLimit: () => never): FuseFileSystem {
   const defaults: readonly Descriptor[] = [{ input: io.stdin }, { output: io.stdout }, { output: io.stderr }];
   const descriptorNumber = (number: number): Descriptor | undefined => {
     const entry = io.descriptors ? io.descriptors.get(number) : defaults[number];
     return entry?.closed ? undefined : entry;
   };
-  const descriptor = (path: string, options?: FsOptions): Descriptor | undefined => {
-    options?.signal?.throwIfAborted();
-    const number = descriptorPath(normalizePath(path));
-    if (number === undefined) return undefined;
-    const entry = descriptorNumber(number);
-    if (!entry || entry.closed) throw new FsError("ENOENT", { path });
-    return entry;
-  };
-  const input = (entry: Descriptor, path: string) => {
-    if (!entry.input) throw new FsError("EBADF", { path, syscall: "read" });
-    return entry.input;
-  };
-  const output = (entry: Descriptor, path: string, flag?: string) => {
-    if (flag === "wx" || flag === "ax") throw new FsError("EEXIST", { path });
-    if (!entry.output) throw new FsError("EBADF", { path, syscall: "write" });
-    return entry.output;
-  };
-  const capabilities: FileSystemCapabilities = {
-    readOnly: false, read: true, write: true, append: true, stat: true, access: true, realpath: true,
-    streamingRead: true, streamingWrite: true, streamingAppend: true, descriptorWriteStream: true,
-    exclusiveCreate: true, open: false, retainedRead: false, retainedResize: false,
-  };
-  const overrides: Partial<FileSystem> = {
-    async capabilitiesFor(path, options) {
-      return descriptor(path, options) ? capabilities : await fs.capabilitiesFor?.(path, options) ?? fs.capabilities;
-    },
-    async readFile(path, options) {
-      const entry = descriptor(path, options);
-      if (!entry) return fs.readFile(path, options);
-      return collectBytes(input(entry, path), { ...options, maxBytes: Math.min(options?.maxBytes ?? Infinity, maxInputBytes) });
-    },
-    readStream(path, options) {
-      const entry = descriptor(path, options);
-      if (!entry) {
-        if (fs.readStream) return fs.readStream(path, options);
-        throw new FsError("ENOTSUP", { path, syscall: "readStream" });
-      }
-      if (options?.start || options?.endExclusive !== undefined) throw new FsError("ESPIPE", { path, syscall: "readStream" });
-      return readBytes(input(entry, path), options?.signal);
-    },
-    async writeFile(path, bytes, options) {
-      const entry = descriptor(path, options);
-      if (!entry) return fs.writeFile(path, bytes, options);
-      await writeBytes(output(entry, path, options?.flag), bytes, options?.signal);
-    },
-    async appendFile(path, bytes, options) {
-      const entry = descriptor(path, options);
-      if (!entry) return fs.appendFile(path, bytes, options);
-      await writeBytes(output(entry, path), bytes, options?.signal);
-    },
-    async writeStream(path, source, options) {
-      const entry = descriptor(path, options);
-      if (!entry) {
-        if (fs.writeStream) return fs.writeStream(path, source, options);
-        throw new FsError("ENOTSUP", { path, syscall: "writeStream" });
-      }
-      await pipeBytes(source, output(entry, path, options?.flag), options?.signal);
-    },
-    async stat(path, options) {
-      const entry = descriptor(path, options);
-      if (!entry) return fs.stat(path, options);
-      if (entry.file) return entry.file.stat(options);
-      return { type: "character", size: 0, mode: 0o020600, mtimeMs: 0, atimeMs: 0, ctimeMs: 0 };
-    },
-    async access(path, mode = 0, options) {
-      const entry = descriptor(path, options);
-      if (!entry) return fs.access(path, mode, options);
-      if (mode & 1 || mode & 4 && !entry.input || mode & 2 && !entry.output) throw new FsError("EACCES", { path });
-    },
-    async realpath(path, options) {
-      return descriptor(path, options) ? normalizePath(path) : fs.realpath(path, options);
-    },
-  };
   const sources = new WeakMap<Descriptor, FuseDescriptorSource>();
-  const backing = fs.fuse;
-  const fuse = backing && createDeviceFuseFileSystem(backing, {
+  const admitted = new Map<number, FuseDescriptorSource>();
+  return createDeviceFuseFileSystem(fs, {
     keys: () => io.descriptors ? io.descriptors.keys() : defaults.keys(),
     get(number) {
     const entry = descriptorNumber(number);
-    if (!entry) return undefined;
+    if (!entry) {
+      if (!io.admittedHandles) return undefined;
+      let source = admitted.get(number);
+      if (!source) { source = admittedSource(io.admittedHandles, number, maxInputBytes, failInputLimit); admitted.set(number, source); }
+      return source;
+    }
     const existing = sources.get(entry);
     if (existing) return existing;
     const check = (options?: FsOptions): void => {
@@ -112,12 +146,7 @@ export function descriptorFileSystem(fs: FileSystem, io: Pick<IO, "stdin" | "std
       async getattr(options) {
         check(options);
         if (!entry.file) return { type: "character", size: 0n, mode: 0o020600 };
-        const stat = await entry.file.stat(options);
-        check(options);
-        if (!Number.isSafeInteger(stat.size) || stat.size < 0) throw new FsError("EINVAL");
-        return { type: stat.type, size: BigInt(stat.size), mode: stat.mode,
-          ...(stat.uid === undefined ? {} : { uid: stat.uid }),
-          ...(stat.gid === undefined ? {} : { gid: stat.gid }) };
+        return entry.file.getattr(options);
       },
       async access(mask, options) {
         check(options);
@@ -137,6 +166,19 @@ export function descriptorFileSystem(fs: FileSystem, io: Pick<IO, "stdin" | "std
         let turn = Promise.resolve();
         let closing: Promise<void> | undefined;
         return {
+          async setattr(changes: FuseAttributes, options?: FsOptions) {
+            check(options);
+            signal.throwIfAborted();
+            if (!entry.file) throw new FsError("ENOTSUP");
+            return entry.file.setattr(changes, options);
+          },
+          async fileInfo(options) { check(options); return { seekable: false, appendPosition: (await entry.file?.fileInfo(options))?.appendPosition ?? false }; },
+          async probeRead(options) {
+            check(options);
+            signal.throwIfAborted();
+            const readiness = entry.input instanceof ShellInput ? entry.input.probeRead().readiness : "unknown";
+            return readiness;
+          },
           read(offset, size, readOptions = {}) {
             const reading = turn.then(async () => {
               check(readOptions);
@@ -184,6 +226,38 @@ export function descriptorFileSystem(fs: FileSystem, io: Pick<IO, "stdin" | "std
             turn = reading.then(() => {}, () => {});
             return reading;
           },
+          write(offset, bytes, writeOptions = {}) {
+            const writing = turn.then(async () => {
+              check(writeOptions);
+              signal.throwIfAborted();
+              if (closing || !entry.output) throw new FsError("EBADF");
+              if (offset !== position) throw new FsError("ESPIPE");
+              const combined = writeOptions.signal ? AbortSignal.any([signal, writeOptions.signal]) : signal;
+              await writeBytes(entry.output, bytes, combined);
+              position += BigInt(bytes.byteLength);
+              return bytes.byteLength;
+            });
+            turn = writing.then(() => {}, () => {});
+            return writing;
+          },
+          append(bytes, writeOptions = {}) {
+            const writing = turn.then(async () => {
+              check(writeOptions);
+              signal.throwIfAborted();
+              if (closing || !entry.output) throw new FsError("EBADF");
+              const combined = writeOptions.signal ? AbortSignal.any([signal, writeOptions.signal]) : signal;
+              if (entry.file) {
+                const receipt = await entry.file.append(bytes, { signal: combined });
+                position = receipt.position ?? position + BigInt(receipt.count);
+                return receipt;
+              }
+              await writeBytes(entry.output, bytes, combined);
+              position += BigInt(bytes.byteLength);
+              return { count: bytes.byteLength };
+            });
+            turn = writing.then(() => {}, () => {});
+            return writing;
+          },
           release() {
             return closing ??= (async () => {
               controller.abort(new FsError("EBADF"));
@@ -199,35 +273,4 @@ export function descriptorFileSystem(fs: FileSystem, io: Pick<IO, "stdin" | "std
     return source;
     },
   });
-  const methods = new Map<PropertyKey, { raw: unknown; bound: unknown }>();
-  const view = new Proxy(Object.create(fs) as FileSystem, {
-    set(_target, key, value) {
-      methods.delete(key);
-      return Reflect.set(fs, key, value, fs);
-    },
-    get(_target, key) {
-      if (key === "fuse") return fuse;
-      if (key === budgetedFileOutput) return (path: string) => descriptorPath(normalizePath(path)) !== undefined;
-      if (Object.hasOwn(overrides, key)) {
-        const override = Reflect.get(overrides, key);
-        if (typeof override !== "function") return override;
-        const cached = methods.get(key);
-        if (cached) return cached.bound;
-        const bound = (...args: unknown[]) => Reflect.apply(override, overrides, args);
-        methods.set(key, { raw: undefined, bound });
-        return bound;
-      }
-      const value: unknown = Reflect.get(fs, key, fs);
-      if (typeof value !== "function") return value;
-      const cached = methods.get(key);
-      if (cached && cached.raw === value) return cached.bound;
-      const bound = value.bind(fs);
-      methods.set(key, { raw: value, bound });
-      return bound;
-    },
-  });
-  registerEntryView(view, async (path, options) => descriptor(path, options)
-    ? { filesystem: view, path, stat: await overrides.stat!(path, options) }
-    : { filesystem: fs, path });
-  return view;
 }

@@ -45,7 +45,7 @@ for (const mode of ["convert", "recalc", "merge"] as const) it.each([
     const args = mode === "merge" ? ["--merge-to=output.xlsx", "input.xlsx", "second.xlsx"]
       : [...(mode === "recalc" ? ["--recalc"] : []), "input.xlsx", "output.xlsx"];
     const result = await createSsconvertCommand({ formats: [xlsxFormat] }).execute({
-      command: "ssconvert", cwd: "/", env: {}, fs, ...createCommandArguments(args), signal: context.signal,
+      command: "ssconvert", cwd: "/", env: {}, fs: fs.fuse!, ...createCommandArguments(args), signal: context.signal,
       stdin: toByteSource(""), stdout: { async write() {} },
       stderr: { async write(bytes) { errors.push(new TextDecoder().decode(bytes)); } }, registerCleanup(cleanup) { cleanups.push(cleanup); }
     });

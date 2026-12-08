@@ -6,27 +6,26 @@ import { createMediaCommand } from './plugin.js';
 const bytes = (value: string) => new TextEncoder().encode(value);
 
 it.each(['list', 'script'])('streams large %s discovery on the exact caller filesystem', async kind => {
-  const fs = createMemoryFileSystem();
+  const volume = createMemoryFileSystem();
+  const fs = volume.fuse!;
   const signal = new AbortController().signal;
-  const readFile = vi.spyOn(fs, 'readFile').mockRejectedValue(Error('payload-wide read'));
-  const writeFile = vi.spyOn(fs, 'writeFile').mockRejectedValue(Error('private spool'));
-  let outstanding = 0, maximum = 0, closed = 0;
-  const stream = vi.spyOn(fs, 'readStream').mockImplementation(async function* (path, options) {
-    expect(path).toBe('/work/input');
+  await volume.mkdir('/work');
+  await volume.writeFile('/work/input', new Uint8Array());
+  const write = vi.spyOn(fs, 'write');
+  let maximum = 0;
+  const chunk = new Uint8Array(65536).fill(32);
+  if (kind === 'script') { chunk[0] = 35; chunk[chunk.length - 1] = 10; }
+  const read = vi.spyOn(fs, 'read').mockImplementation(async (_ino, _fh, offset, length, options) => {
     expect(options?.signal).toBe(signal);
-    expect(options?.chunkSize).toBe(65536);
-    const chunk = new Uint8Array(65536).fill(32);
-    if (kind === 'script') { chunk[0] = 35; chunk[chunk.length - 1] = 10; }
-    try {
-      // Eight MiB of generated input, one reusable chunk, no in-memory file.
-      for (let index = 0; index < 128; index++) {
-        outstanding += chunk.length; maximum = Math.max(maximum, outstanding);
-        yield chunk;
-        outstanding -= chunk.length;
-      }
-      yield bytes(kind === 'script' ? 'large.png -write out.png' : 'large.png');
-    } finally { closed++; }
+    expect(length).toBe(65536);
+    maximum = Math.max(maximum, length);
+    // Eight MiB of generated input, one reusable chunk, no in-memory file.
+    if (offset < 128n * 65536n) return chunk;
+    if (offset === 128n * 65536n) return bytes(kind === 'script' ? 'large.png -write out.png' : 'large.png');
+    return new Uint8Array();
   });
+  const open = vi.spyOn(fs, 'open');
+  const release = vi.spyOn(fs, 'release');
   const execute = vi.fn(async (request) => {
     // A slow remote consumer still receives the original authority/descriptors.
     await new Promise(resolve => setTimeout(resolve, 1));
@@ -45,46 +44,48 @@ it.each(['list', 'script'])('streams large %s discovery on the exact caller file
   };
   expect(await createMediaCommand({ engine: { execute } }, 'magick').execute(context)).toEqual({ exitCode: 0 });
   expect(execute).toHaveBeenCalledOnce();
-  expect(stream).toHaveBeenCalledOnce();
+  expect(open).toHaveBeenCalledOnce();
+  expect(read).toHaveBeenCalled();
   expect(maximum).toBe(65536);
-  expect(outstanding).toBe(0);
-  expect(closed).toBe(1);
-  expect(readFile).not.toHaveBeenCalled();
-  expect(writeFile).not.toHaveBeenCalled();
+  expect(release).toHaveBeenCalledOnce();
+  expect(write).not.toHaveBeenCalled();
 });
 
 it.each(['abort', 'error', 'nul'])('closes discovery streams on %s and preserves remote authority', async failure => {
-  const fs = createMemoryFileSystem();
+  const volume = createMemoryFileSystem();
+  const fs = volume.fuse!;
   const controller = new AbortController();
-  let closed = 0;
-  vi.spyOn(fs, 'readFile').mockRejectedValue(Error('buffered fallback'));
-  vi.spyOn(fs, 'readStream').mockImplementation(async function* () {
-    try {
-      yield bytes(failure === 'nul' ? 'image.png\0' : 'image.png ');
-      if (failure === 'abort') controller.abort(Error('cancelled'));
-      throw Error('read failure');
-    } finally { closed++; }
+  await volume.writeFile('/input', new Uint8Array());
+  const release = vi.spyOn(fs, 'release');
+  vi.spyOn(fs, 'read').mockImplementation(async (_ino, _fh, offset) => {
+    if (offset === 0n) return bytes(failure === 'nul' ? 'image.png\0' : 'image.png ');
+    if (failure === 'abort') controller.abort(Error('cancelled'));
+    throw Error('read failure');
   });
   const execute = vi.fn(async request => {
     expect(request.fs).toBe(fs);
     expect(request.signal).toBe(controller.signal);
-    expect(closed).toBe(1);
+    expect(release).toHaveBeenCalledOnce();
     return { exitCode: controller.signal.aborted ? 130 : 0 };
   });
   const context: CommandContext = { command: 'magick', args: ['@input', 'out.png'], cwd: '/', env: {}, fs,
     signal: controller.signal, stdin: toByteSource(''), stdout: { async write() {} }, stderr: { async write() {} } };
   await createMediaCommand({ engine: { execute } }, 'magick').execute(context);
   expect(execute).toHaveBeenCalledOnce();
-  expect(fs.readFile).not.toHaveBeenCalled();
+  expect(release).toHaveBeenCalledOnce();
 });
 
 it('does not read a large media payload during discovery', async () => {
-  const fs = createMemoryFileSystem();
-  const stat = await fs.stat('/');
-  vi.spyOn(fs, 'stat').mockResolvedValue({ ...stat, type: 'file', size: 2 ** 40 });
-  vi.spyOn(fs, 'access').mockResolvedValue(undefined);
-  const read = vi.spyOn(fs, 'readFile');
-  const stream = vi.spyOn(fs, 'readStream');
+  const volume = createMemoryFileSystem();
+  const fs = volume.fuse!;
+  await volume.writeFile('/large.png', new Uint8Array());
+  const getattr = fs.getattr.bind(fs);
+  vi.spyOn(fs, 'getattr').mockImplementation(async (...args) => {
+    const attr = await getattr(...args);
+    return attr.type === 'file' ? { ...attr, size: 2n ** 40n } : attr;
+  });
+  const read = vi.spyOn(fs, 'read');
+  const open = vi.spyOn(fs, 'open');
   const context: CommandContext = { command: 'magick', args: ['large.png', 'out.png'], cwd: '/', env: {}, fs,
     signal: new AbortController().signal, stdin: toByteSource(''), stdout: { async write() {} }, stderr: { async write() {} } };
   await createMediaCommand({ engine: { async execute(request) {
@@ -93,5 +94,5 @@ it('does not read a large media payload during discovery', async () => {
     return { exitCode: 0 };
   } } }, 'magick').execute(context);
   expect(read).not.toHaveBeenCalled();
-  expect(stream).not.toHaveBeenCalled();
+  expect(open).not.toHaveBeenCalled();
 });

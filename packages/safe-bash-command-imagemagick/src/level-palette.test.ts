@@ -24,11 +24,11 @@ for (const mode of ["command", "buffered", "retained", "sync"] as const) {
                 await filesystem.writeFile("/in.png", input);
                 const args = ["/in.png", ...operations, ...(cycle ? ["-cycle", "1"] : []), "-depth", "8", "rgba:/out"];
                 const result = mode === "command" ? await createMagickCommand().execute({
-                    command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem,
+                    command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem.fuse!,
                     stdin: (async function* () {})(), signal: new AbortController().signal,
                     stdout: { async write() {} }, stderr: { async write() {} },
                 }) : mode === "sync" ? runConvertCliSync(args, files)
-                    : await runConvertCli(args, mode === "buffered" ? files : { filesystem, cwd: "/" });
+                    : await runConvertCli(args, mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
                 expect(result.exitCode).toBe(0);
                 const output = mode === "buffered" || mode === "sync" ? files.get("/out")! : await filesystem.readFile("/out");
                 const ordered = cycle ? [...colors].reverse() : colors;
@@ -50,7 +50,7 @@ for (const retained of [false, true]) {
         const files = new Map<string, Uint8Array>([["/in.png", alphaPng]]);
         const filesystem = new MemoryFileSystem();
         await filesystem.writeFile("/in.png", alphaPng);
-        const result = await runConvertCli(["/in.png", ...operations, "-cycle", "1", "-depth", "8", "rgba:/out"], retained ? { filesystem, cwd: "/" } : files);
+        const result = await runConvertCli(["/in.png", ...operations, "-cycle", "1", "-depth", "8", "rgba:/out"], retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result.exitCode).toBe(0);
         const output = retained ? await filesystem.readFile("/out") : files.get("/out")!;
         expect(Buffer.from(output).toString("hex")).toBe(expected);

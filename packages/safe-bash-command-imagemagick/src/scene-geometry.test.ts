@@ -21,10 +21,10 @@ describe.each(["command", "retained", "buffered", "sync"] as const)("scene geome
     const argumentValues = createCommandArguments(args);
     const sink = { async write() {} };
     const result = mode === "command" ? await createMagickCommand().execute({
-      command: "magick", args: argumentValues.args, argumentValues, fs, cwd: "/", env: {},
+      command: "magick", args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
       signal: new AbortController().signal, stdin: (async function* () {})(), stdout: sink, stderr: sink
     }) : mode === "sync" ? runMagickCliSync(args, files)
-      : await runMagickCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+      : await runMagickCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
     expect(result.exitCode).toBe(names.length ? 0 : 1);
     expect(mode === "command" || mode === "retained"
       ? (await fs.readdir("/")).map(entry => entry.name).sort() : [...files.keys()].sort()).toEqual(names);

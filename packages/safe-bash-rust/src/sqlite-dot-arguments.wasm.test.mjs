@@ -7,7 +7,7 @@ for (const runtime of ["TypeScript", "Rust"]) test(`${runtime} sqlite boolean do
   if (runtime === "Rust") shell = new RustWasmBash({cwd: "/", forceNative: true});
   else {
     const {Shell, agentCommands, createMemoryFileSystem} = await import("@poe-platform/safe-bash");
-    shell = new Shell({fs: createMemoryFileSystem()}).use(agentCommands());
+    shell = new Shell({fs: createMemoryFileSystem().fuse}).use(agentCommands());
   }
   try {
     for (const command of [".headers", ".bail"]) for (const prior of ["on", "off"]) for (const argument of ["", "on off", "\"on\"off", "'on' off"]) {

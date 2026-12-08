@@ -7,7 +7,7 @@ import { Shell, createMemoryFileSystem } from "@poe-platform/safe-bash";
 import { rgCommands } from "@poe-platform/safe-bash/commands/rg";
 
 const fs = createMemoryFileSystem();
-const shell = new Shell({ fs });
+const shell = new Shell({ fs: fs.fuse! });
 shell.use(rgCommands());
 await fs.writeFile("/notes.txt", new TextEncoder().encode("hello world\n"));
 const result = await shell.exec("rg hello /notes.txt");

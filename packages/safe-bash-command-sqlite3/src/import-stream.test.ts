@@ -1,25 +1,24 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createMemoryFileSystem } from "@poe-code/safe-fs";
-import { createCommandArguments, type ByteSource } from "safe-bash-contracts";
+import { createCommandArguments } from "safe-bash-contracts";
 import { createSqlite3Command, evalSyncSqlite3, type Sqlite3CommandsOptions } from "./index.js";
 
 async function importFile(content: string, script: string[], options: Sqlite3CommandsOptions = {}) {
   const fs = createMemoryFileSystem(), bytes = new TextEncoder().encode(content);
   await fs.writeFile("/input", bytes);
   let returned = 0, stdout = "", stderr = "";
-  const filesystem = new Proxy(fs, { get(target, key) {
-    if (key === "readFile") return () => { throw new Error("whole-file import forbidden"); };
-    if (key === "readStream") return (): ByteSource => ({ async *[Symbol.asyncIterator]() {
-      try { for (let i = 0; i < bytes.length; i += 7) yield bytes.subarray(i, i + 7); }
-      finally { returned++; }
-    } });
-    const value = Reflect.get(target, key, target); return typeof value === "function" ? value.bind(target) : value;
+  const core=fs.fuse!,input=await core.lookup(core.root,new TextEncoder().encode('input'));
+  const filesystem = new Proxy(core, { get(target, key) {
+    if (key === 'read') return (ino:typeof input.ino,fh:Parameters<typeof core.read>[1],offset:bigint,count:number,options:Parameters<typeof core.read>[4]) => core.read(ino,fh,offset,ino===input.ino?Math.min(7,count):count,options);
+    if (key === 'release') return async(...args:Parameters<typeof core.release>)=>{await core.release(...args);if(args[0]===input.ino)returned++;};
+    const value = Reflect.get(target, key, target); return typeof value === 'function' ? value.bind(target) : value;
   } });
   const result = await createSqlite3Command(options).execute({ command: "sqlite3", ...createCommandArguments([":memory:", ...script]),
     cwd: "/", env: {}, fs: filesystem, signal: new AbortController().signal,
     stdin: { async *[Symbol.asyncIterator]() {} }, stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
+  await core.forget(input.ino,1);
   assert.equal(returned, 1);
   assert.deepEqual((await fs.readdir("/")).map(entry => entry.name), ["input"]);
   return { code: result.exitCode, stdout, stderr };

@@ -11,7 +11,7 @@ for (const mode of ["sync", "buffered", "retained"] as const) {
             const filesystem = new MemoryFileSystem();
             await filesystem.writeFile("/in.pfm", input);
             const args = ["/in.pfm", ...(output === "info:" ? ["-format", "%[fx:p{0,0}.r],%[fx:p{1,0}.r],%[fx:p{2,0}.r]"] : []), output];
-            const result = mode === "sync" ? runMagickCliSync(args, files) : await runMagickCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+            const result = mode === "sync" ? runMagickCliSync(args, files) : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
             expect(result).toMatchObject({ exitCode: 0, stderr: "" });
             if (output === "info:") expect(result.stdout).toBe("-0.25,0.125,1.5");
             else expect(Buffer.from(result.stdoutBytes!).toString("hex")).toBe(output === "pfm:-"

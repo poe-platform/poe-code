@@ -25,9 +25,9 @@ it.each(["AllOn", "AnyOn", "AllOff", "AnyOff"])("evaluates retained marked prope
     if (property === "readFile") return readFile;
     const value = Reflect.get(target, property); return typeof value === "function" ? value.bind(target) : value;
   } });
-  const source = await PdfFileSource.open(guarded, "/input", { chunkBytes: 64, cacheBytes: 128 });
-  const backing = new PagedStorage({fs:guarded,cwd:"/scratch",env:{},signal:new AbortController().signal});
-  const doc = await PdfRetainedDocument.open(source, { fs: guarded, directory: "/scratch" }, { chunkBytes: 64, cacheBytes: 128, valueArrays:{dictionaryStorage:backing,storedDictionaryKeys:["Properties"]} });
+  const source = await PdfFileSource.open(guarded.fuse!, "/input", { chunkBytes: 64, cacheBytes: 128 });
+  const backing = new PagedStorage({fs:guarded.fuse!,cwd:"/scratch",env:{},signal:new AbortController().signal});
+  const doc = await PdfRetainedDocument.open(source, { fs:guarded.fuse!, directory: "/scratch" }, { chunkBytes: 64, cacheBytes: 128, valueArrays:{dictionaryStorage:backing,storedDictionaryKeys:["Properties"]} });
   const work = evaluateContentSteps({ pageIndex: 0, width: 100, height: 100, resourcesDict: resources });
   const input = nodes[Symbol.iterator](); const actualOperations = [];
   try {
@@ -80,8 +80,8 @@ it.each(["AllOn", "AnyOn", "AllOff", "AnyOff"].flatMap(policy => [false,true].fl
     dictSet(page.pageDict,"Annots",cosArray([cosDict({Subtype:cosName("Stamp"),Rect:rect,OC:membership,AP:cosDict({N:appearance})})]));
   } else page.setRawContentStream("/OC /Layer BDC 0 0 10 10 re f EMC");
   const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/input", original.save());
-  const signal = new AbortController().signal, storage = {fs, directory:"/scratch"}, backing = new PagedStorage({fs,cwd:"/scratch",env:{},signal},4);
-  const source = await PdfFileSource.open(fs,"/input"), doc = await PdfRetainedDocument.open(source,storage,{valueArrays:{arrayStorage:backing,storedArrayKeys:["ON","OFF","OCGs"]}});
+  const signal = new AbortController().signal, storage = {fs:fs.fuse!, directory:"/scratch"}, backing = new PagedStorage({fs:fs.fuse!,cwd:"/scratch",env:{},signal},4);
+  const source = await PdfFileSource.open(fs.fuse!,"/input"), doc = await PdfRetainedDocument.open(source,storage,{valueArrays:{arrayStorage:backing,storedArrayKeys:["ON","OFF","OCGs"]}});
   try {
     const retained = (await doc.pages().next()).value!; let paths = 0;
     for await (const event of retained.evaluateSteps(storage,{imageStorage:backing})) if(event.operation.kind === "path") paths++;
@@ -99,9 +99,9 @@ it("does not reread the layer selection list for every membership entry", async 
   dictSet(original.cos.resolveDict(original.cos.rootRef)!,"OCProperties",cosDict({D:cosDict({BaseState:cosName("OFF"),ON:cosArray(refs)})}));
   dictSet(page.pageDict,"Resources",cosDict({Properties:cosDict({Layer:membership})}));page.setRawContentStream("/OC /Layer BDC 0 0 10 10 re f EMC");
   const fs=createMemoryFileSystem();await fs.mkdir("/scratch");await fs.writeFile("/input",original.save());
-  const storage={fs,directory:"/scratch"},signal=new AbortController().signal,backing=new PagedStorage({fs,cwd:"/scratch",env:{},signal},4);
+  const storage={fs:fs.fuse!,directory:"/scratch"},signal=new AbortController().signal,backing=new PagedStorage({fs:fs.fuse!,cwd:"/scratch",env:{},signal},4);
   const read=vi.spyOn(backing,"read");
-  const source=await PdfFileSource.open(fs,"/input"),doc=await PdfRetainedDocument.open(source,storage,{valueArrays:{arrayStorage:backing,storedArrayKeys:["ON","OFF","OCGs"]}});
+  const source=await PdfFileSource.open(fs.fuse!,"/input"),doc=await PdfRetainedDocument.open(source,storage,{valueArrays:{arrayStorage:backing,storedArrayKeys:["ON","OFF","OCGs"]}});
   try{const retained=(await doc.pages().next()).value!;let paths=0;
     for await(const event of retained.evaluateSteps(storage))if(event.operation.kind==="path")paths++;
     expect(paths).toBe(1);expect(read.mock.calls.length).toBeLessThan(128*8);

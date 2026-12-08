@@ -42,30 +42,6 @@ export class Reader {
       : readBytes(source, budget.context.signal)[Symbol.asyncIterator]();
   }
 
-  static fromMemoryView(chunk: Uint8Array, budget: Budget, retention: Pick<AwkRetention, "admit" | "replace" | "release">): Reader {
-    // Validate admission before retaining invocation references.
-    budget.step();
-    const length = chunk.byteLength;
-    if (length > budget.maxBufferBytes) throw new ProgramError("text buffer limit exceeded");
-    let batch: ReturnType<typeof getCachedLatin1Batch>;
-    if (length > 0) {
-      retention.admit(0, length);
-      try { batch = getCachedLatin1Batch(chunk); }
-      catch (error) { retention.release(length); throw error; }
-    }
-    const reader = new Reader(undefined, budget, retention);
-    reader.ended = true;
-    if (length > 0) {
-      reader.blocks[0] = chunk;
-      reader.blockStrings[0] = batch?.text;
-      reader.blockEnds[0] = batch?.ends;
-      reader.blocksLen = 1;
-      reader.buffered = length;
-      reader.ownedBytes = length;
-    }
-    return reader;
-  }
-
   get isEnded(): boolean {
     return this.ended && this.buffered === 0;
   }

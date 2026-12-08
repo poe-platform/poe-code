@@ -42,7 +42,7 @@ it.each(modes)("preserves application trailer references through buffered and st
 });
 it.each(modes.slice(0, -1))("preserves retained application trailer references: %j", async options => {
   const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/input", fixture());
-  const storage = { fs, directory: "/scratch" }, source = await PdfFileSource.open(fs, "/input");
+  const storage = { fs: fs.fuse!, directory: "/scratch" }, source = await PdfFileSource.open(fs.fuse!, "/input");
   const doc = await PdfRetainedDocument.open(source, storage);
   try {
     const chunks = []; for await (const bytes of saveRetainedDocumentChunks(doc, storage, options)) chunks.push(bytes);

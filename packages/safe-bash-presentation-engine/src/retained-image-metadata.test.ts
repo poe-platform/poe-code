@@ -72,7 +72,7 @@ for (const [type, bytes] of [
     let opens = 0,
       finished = false,
       writes = 0;
-    const guarded = new Proxy(fs, {
+    const guarded = new Proxy(fs.fuse!, {
       get(target, key) {
         if (key === "readFile" || key === "writeFile")
           return () => {
@@ -83,7 +83,7 @@ for (const [type, bytes] of [
           return () => {
             throw new Error("sequential formats must not spool");
           };
-        if (key === "open")
+        if (key === "createAnonymous")
           return (...args: unknown[]) => {
             writes++;
             return value.apply(target, args);
@@ -147,7 +147,7 @@ for (const type of ["image/png", "image/tiff"])
         },
         "/image",
         type,
-        { signal: controller.signal, workingStorage: { fs, directory: "/", cacheBytes: 16384 } }
+        { signal: controller.signal, workingStorage: { fs: fs.fuse!, directory: "/", cacheBytes: 16384 } }
       );
       await expect(promise).rejects.toMatchObject({
         code: mode === "cancel" ? "cancelled" : mode === "source" ? "io-failure" : "invalid-archive"
@@ -168,7 +168,7 @@ for (const size of [1024 * 1024, 4 * 1024 * 1024])
     let yielded = 0,
       live = 0;
     const fs = createMemoryFileSystem(),
-      forbidden = new Proxy(fs, {
+      forbidden = new Proxy(fs.fuse!, {
         get() {
           throw new Error("unexpected spool");
         }
@@ -224,43 +224,24 @@ for (const mode of ["slow", "write", "read", "close"] as const)
       maximum = 0,
       closed = 0,
       written = 0;
-    const wrapped = new Proxy(fs, {
+    const wrapped = new Proxy(fs.fuse!, {
       get(target, key) {
-        if (key === "open")
-          return async (...args: Parameters<NonNullable<typeof fs.open>>) => {
-            const descriptor = await target.open!(...args);
-            return new Proxy(descriptor, {
-              get(handle, method) {
-                const value = Reflect.get(handle, method);
-                if (method === "read" || method === "write")
-                  return async (...args: unknown[]) => {
-                    const buffer = args[0] as Uint8Array;
-                    expect(buffer.length).toBeLessThanOrEqual(16384);
-                    maximum = Math.max(maximum, ++outstanding);
-                    try {
-                      await Promise.resolve();
-                      if (method === mode) throw new Error("injected backing failure");
-                      if (method === "write") written += buffer.length;
-                      return await value.apply(handle, args);
-                    } finally {
-                      outstanding--;
-                    }
-                  };
-                if (method === "close")
-                  return async () => {
-                    closed++;
-                    await handle.close();
-                    if (mode === "close") throw new Error("close failed");
-                  };
-                return typeof value === "function" ? value.bind(handle) : value;
-              }
-            });
-          };
-        if (key === "readFile" || key === "writeFile")
-          return () => {
-            throw new Error("whole-file IO forbidden");
-          };
-        const value = Reflect.get(target, key);
+        const value = Reflect.get(target, key, target);
+        if (key === "read" || key === "write") return async (...args: unknown[]) => {
+          const size = key === "read" ? args[3] as number : (args[3] as Uint8Array).length;
+          expect(size).toBeLessThanOrEqual(16384);
+          maximum = Math.max(maximum, ++outstanding);
+          try {
+            await Promise.resolve();
+            if (key === mode) throw new Error("injected backing failure");
+            if (key === "write") written += size;
+            return await value.apply(target, args);
+          } finally { outstanding--; }
+        };
+        if (key === "release") return async (...args: unknown[]) => {
+          closed++; await value.apply(target, args);
+          if (mode === "close") throw new Error("close failed");
+        };
         return typeof value === "function" ? value.bind(target) : value;
       }
     });

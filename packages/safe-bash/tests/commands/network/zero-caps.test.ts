@@ -86,7 +86,7 @@ async function fixture(mode: Mode, limits: Partial<NetworkLimits>, replies: read
     },
   };
   const command = mode === "direct" ? createCurlCommand(options) : undefined;
-  const shell = mode === "shell" ? new Shell({ fs, cwd: "/work" }).use(networkCommands(options)) : undefined;
+  const shell = mode === "shell" ? new Shell({ fs: fs.fuse!, cwd: "/work" }).use(networkCommands(options)) : undefined;
   return {
     fs, state, controller, reason, options,
     async run(args: readonly string[]) {
@@ -126,7 +126,7 @@ for (const input of ["file", "stdin"] as const) {
         const bytes = Uint8Array.of(65, 254, 0, 10);
         await fs.writeFile("/upload", bytes);
         const uploads: Uint8Array[] = [];
-        const shell = new Shell({ fs }).use(networkCommands({
+        const shell = new Shell({ fs: fs.fuse! }).use(networkCommands({
           authorize: () => true,
           async transport(request) {
             assert.ok(request.body);
@@ -158,7 +158,7 @@ function construct(limits: Partial<NetworkLimits>): void {
   const options = { authorize: () => true, transport: async () => { throw new Error("construction must not send"); }, limits };
   assert.equal(createCurlCommand(options).name, "curl");
   assert.equal(rootCreateCurlCommand(options).name, "curl");
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(networkCommands(options));
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(networkCommands(options));
   void shell.dispose();
 }
 
@@ -179,7 +179,7 @@ for (const name of ["maxRedirects", "maxRetries"] as const) {
     const options = { authorize: () => true, limits: { [name]: value } as Partial<NetworkLimits> };
     const expected = { name: "RangeError", message: `Invalid network limit: ${name}` };
     assert.throws(() => createCurlCommand(options), expected);
-    assert.throws(() => new Shell({ fs: new MemoryFileSystem() }).use(networkCommands(options)), expected);
+    assert.throws(() => new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(networkCommands(options)), expected);
   });
 }
 

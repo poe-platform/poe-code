@@ -44,7 +44,7 @@ test("regex capture output preserves partial C bytes and waits for backpressure"
 });
 
 test("actual Shell expr plugin evaluates regex in pipelines and redirections", async () => {
-  const shell = new Shell({ fs: createMemoryFileSystem() }).use(standardCommands());
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(standardCommands());
   shell.use(exprCommands({ regexExecutor: createNodeRegexProvider() }));
   try {
     const capture = await shell.exec("expr '/tmp/report.txt' : '.*/\\(.*\\)' > /name; cat /name");

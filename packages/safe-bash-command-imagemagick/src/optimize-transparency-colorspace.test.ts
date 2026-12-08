@@ -12,12 +12,12 @@ for (const mode of ["command", "buffered", "retained", "sync"] as const) {
             "-layers", "OptimizeTransparency", "-colorspace", "sRGB", "-depth", "8", "rgba:-"];
         const args = createCommandArguments(argv);
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs,
+            command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write(bytes) { stdout.push(bytes.slice()); } },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
         }) : mode === "sync" ? runConvertCliSync(argv, new Map())
-            : await runConvertCli(argv, mode === "buffered" ? new Map() : { filesystem: fs, cwd: "/" });
+            : await runConvertCli(argv, mode === "buffered" ? new Map() : { filesystem: fs.fuse!, cwd: "/" });
         expect(result.exitCode).toBe(0);
         expect("stderr" in result ? result.stderr : stderr).toBe("");
         const output = mode === "command" ? Buffer.concat(stdout)

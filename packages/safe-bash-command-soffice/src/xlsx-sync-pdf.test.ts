@@ -31,7 +31,7 @@ for (const fixture of ["secondary-axis", "primary-axis"]) {
     await fs.mkdir("/out");
     for (const [path, bytes] of files) await fs.writeFile(path, bytes);
     const result = route === "async" ? await runSofficeCli(args, files) : await createSofficeCommand().execute({
-      command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args), signal: new AbortController().signal,
+      command: "soffice", cwd: "/", env: {}, fs:fs.fuse!, ...createCommandArguments(args), signal: new AbortController().signal,
       stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write() {} }
     });
     const output = route === "async" ? files.get("/out/input.pdf")! : await fs.readFile("/out/input.pdf");

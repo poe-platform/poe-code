@@ -4,7 +4,8 @@ import { setImmediate } from "node:timers/promises";
 import { Shell } from "../../../src/shell/shell.js";
 import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
 import { prCommands } from "../../../src/commands/pr/index.js";
-import { type ByteSink, type ByteSource, type FileSystem } from "../../../src/contracts/index.js";
+import { type ByteSink, type ByteSource } from "../../../src/contracts/index.js";
+import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
 import { nativeCases } from "./native-cases.js";
 
 function deferred() {
@@ -32,7 +33,7 @@ test("pr whole-file fallback supports unlimited defaults and explicit byte caps"
       assert.equal(options?.signal?.aborted, false);
       return original(path, options);
     };
-    const shell = new Shell({ fs }).use(prCommands({ limits }));
+    const shell = new Shell({ fs: fs.fuse! }).use(prCommands({ limits }));
     try {
       const result = await shell.exec("pr -t input");
       assert.equal(result.exitCode, admitted ? 0 : 1, result.stderr);
@@ -66,7 +67,7 @@ for (const reason of [false, 0, "", null, "dispose"] as const) {
         return await original(path, options);
       } finally { completed = true; }
     };
-    const shell = new Shell({ fs }).use(prCommands());
+    const shell = new Shell({ fs: fs.fuse! }).use(prCommands());
     const execution = shell.exec("pr -t input", { signal: caller.signal });
     void execution.then(() => { settled = true; }, () => { settled = true; });
     let disposal: Promise<void> | undefined;
@@ -151,7 +152,7 @@ for (const phase of ["reader next", "reader capability", "owned stdout"] as cons
           },
         },
       };
-      const shell = new Shell({ fs, env: { LC_ALL: "C", TZ: "UTC" } }).use(prCommands());
+      const shell = new Shell({ fs: fs.fuse!, env: { LC_ALL: "C", TZ: "UTC" } }).use(prCommands());
       shell.use(async (context, next) => { commandSignal = context.signal; return next(); });
       const execution = shell.exec("pr -t input", { signal: caller.signal, stdout: sink });
       void execution.then(() => { settled = true; }, () => { settled = true; });
@@ -200,7 +201,7 @@ for (const reason of [false, 0, "", null]) {
       async return() { returned++; return { done: true, value: undefined }; },
     }; } };
     const failures: unknown[] = [];
-    const shell = new Shell({ fs, env: { LC_ALL: "C", TZ: "UTC" }, onInternalError(error) { failures.push(error); } }).use(prCommands());
+    const shell = new Shell({ fs: fs.fuse!, env: { LC_ALL: "C", TZ: "UTC" }, onInternalError(error) { failures.push(error); } }).use(prCommands());
     const execution = shell.exec("pr -t", { stdin: source, stdout: {
       async write() { assert.fail("closed output must not receive bytes"); },
       ownedOutput: { consumerClosed: consumer.signal, async write() { assert.fail("closed output must not receive owned bytes"); } },
@@ -234,7 +235,7 @@ test("pr owns reused input bytes while buffering downward columns", async () => 
       for (const byte of input) { shared[0] = byte; yield shared; shared[0] = 88; }
     } finally { shared[0] = 89; }
   } };
-  const shell = new Shell({ fs: new MemoryFileSystem(), env: { LC_ALL: "C", TZ: "UTC" } }).use(prCommands());
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, env: { LC_ALL: "C", TZ: "UTC" } }).use(prCommands());
   try {
     const result = await shell.exec("pr -t -3 -l2 -w14", { stdin: source });
     assert.equal(result.exitCode, 0, result.stderr);
@@ -250,7 +251,7 @@ test("pr input failure waits for iterator cleanup before returning diagnostics",
     async next() { throw failure; },
     async return() { returned++; entered.resolve(); await gate.promise; return { done: true, value: undefined }; },
   }; } };
-  const shell = new Shell({ fs: new MemoryFileSystem(), env: { LC_ALL: "C", TZ: "UTC" } }).use(prCommands());
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, env: { LC_ALL: "C", TZ: "UTC" } }).use(prCommands());
   const execution = shell.exec("pr -t", { stdin: source });
   void execution.then(() => { settled = true; }, () => { settled = true; });
   try {
@@ -281,7 +282,7 @@ for (const phase of ["readStream", "iterator"] as const) {
           };
         } };
       };
-      const shell = new Shell({ fs }).use(prCommands());
+      const shell = new Shell({ fs: fs.fuse! }).use(prCommands());
       const execution = shell.exec("pr -t input", { signal: caller.signal });
       void execution.then(() => { settled = true; }, () => { settled = true; });
       try {

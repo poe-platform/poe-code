@@ -50,7 +50,7 @@ for (const route of ["sync", "async", "file"]) for (const date1904 of [false, tr
       if (route === "file") {
         const fs = new MemoryFileSystem();
         await fs.writeFile("/types.xlsx", bytes);
-        const result = await runSofficeFileCli(args, { filesystem: fs, stdout: { async write() {} }, stderr: { async write() {} } });
+        const result = await runSofficeFileCli(args, { filesystem:fs.fuse!, stdout: { async write() {} }, stderr: { async write() {} } });
         assert.equal(result.exitCode, 0);
         output = await fs.readFile("/types.csv");
       } else {

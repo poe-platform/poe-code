@@ -25,7 +25,7 @@ it("preserves XLSX 12-hour time values and display when converting to ODS", asyn
   const cleanups: (() => void | Promise<void>)[] = [], errors: string[] = [];
   try {
     const result = await createSsconvertCommand({ formats: [xlsxFormat, odsFormat] }).execute({
-      command: "ssconvert", cwd: "/", env: {}, fs, ...createCommandArguments(["in.xlsx", "out.ods"]),
+      command: "ssconvert", cwd: "/", env: {}, fs: fs.fuse!, ...createCommandArguments(["in.xlsx", "out.ods"]),
       signal: context.signal, stdin: toByteSource(""), stdout: { async write() {} },
       stderr: { async write(chunk) { errors.push(new TextDecoder().decode(chunk)); } },
       registerCleanup(cleanup) { cleanups.push(cleanup); }

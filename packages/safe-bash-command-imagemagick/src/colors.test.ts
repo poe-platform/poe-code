@@ -17,7 +17,7 @@ for (const retained of [false, true]) for (const dither of [[], ["+dither"], ["-
             const bytes = await sharp(Uint8Array.from(source), { raw: { width: 2, height: 2, channels: 4 } }).png().toBuffer();
             const files = new Map([["in.png", bytes]]), fs = new MemoryFileSystem();
             await fs.writeFile("/in.png", bytes);
-            const result = await runConvertCli(["in.png", ...dither, "-colors", "2", "out.png"], retained ? { filesystem: fs, cwd: "/" } : files);
+            const result = await runConvertCli(["in.png", ...dither, "-colors", "2", "out.png"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files);
             expect(result.exitCode).toBe(0);
             expect([...decodeImage(retained ? await fs.readFile("/out.png") : files.get("out.png")!).data]).toEqual(expected);
         }
@@ -35,7 +35,7 @@ for (const retained of [false, true]) {
                 for (const colors of [1, 2, 3, 8]) {
                     const files = new Map([["in.png", bytes]]), fs = new MemoryFileSystem();
                     await fs.writeFile("/in.png", bytes);
-                    const filesystem = new Proxy(fs, { get(target, key) {
+                    const filesystem = new Proxy(fs.fuse!, { get(target, key) {
                         if (key === "readFile" || key === "writeFile") return () => { throw new Error("whole-file I/O forbidden"); };
                         const value = Reflect.get(target, key, target);
                         return typeof value === "function" ? value.bind(target) : value;
@@ -61,7 +61,7 @@ it("quantizes alpha together with RGB and preserves an already-small palette wit
     for (const retained of [false, true]) for (const colors of [1, 3]) {
         const files = new Map([["in.png", bytes]]), fs = new MemoryFileSystem();
         await fs.writeFile("/in.png", bytes);
-        expect((await runConvertCli(["in.png", "+dither", "-colors", String(colors), "out.png"], retained ? { filesystem: fs, cwd: "/" } : files)).exitCode).toBe(0);
+        expect((await runConvertCli(["in.png", "+dither", "-colors", String(colors), "out.png"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files)).exitCode).toBe(0);
         const pixels = decodeImage(retained ? await fs.readFile("/out.png") : files.get("out.png")!).data;
         expect([...pixels]).toEqual(colors === 3 ? [...source] : Array(3).fill([10, 20, 30, 213]).flat());
     }

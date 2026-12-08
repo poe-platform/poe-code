@@ -27,7 +27,7 @@ for (const mode of ["buffered", "sync", "retained"] as const) {
         const fs = createMemoryFileSystem();
         await fs.mkdir("/tmp"); await fs.writeFile("/in.pdf", files.get("in.pdf")!);
         const args = createCommandArguments(argv);
-        const result = await createPdfimagesCommand().execute({ command: "pdfimages", args: args.args, argumentValues: args, cwd: "/", env: {}, fs,
+        const result = await createPdfimagesCommand().execute({ command: "pdfimages", args: args.args, argumentValues: args, cwd: "/", env: {}, fs: fs.fuse!,
           stdin: (async function* () {})(), signal: new AbortController().signal,
           stdout: { write: async () => {} }, stderr: { write: async () => {} },
         });

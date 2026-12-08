@@ -13,7 +13,7 @@ for (const retained of [false, true]) {
       files.set(name, bytes); await fs.writeFile("/" + name, bytes); args.push(name);
     }
     args.push("-loop", "0", "preview.gif");
-    expect(await runMagickCli(args, retained ? { filesystem: fs, cwd: "/" } : files)).toMatchObject({ exitCode: 0 });
+    expect(await runMagickCli(args, retained ? { filesystem: fs.fuse!, cwd: "/" } : files)).toMatchObject({ exitCode: 0 });
     const bytes = retained ? await fs.readFile("/preview.gif") : files.get("preview.gif")!;
     expect(await sharp(bytes, { animated: true }).metadata()).toMatchObject({ pages: 6, delay: [1000, 1000, 1000, 1000, 1000, 1000], loop: 0 });
   });
@@ -21,7 +21,7 @@ for (const retained of [false, true]) {
     const files = new Map<string, Uint8Array>(), fs = new MemoryFileSystem();
     const bytes = await sharp({ create: { width: 8, height: 6, channels: 3, background: "red" } }).png().toBuffer();
     files.set("in.png", bytes); await fs.writeFile("/in.png", bytes);
-    expect(await runMontageCli(["-thumbnail", "4x3", "-tile", "1x1", "in.png", "out.png"], retained ? { filesystem: fs, cwd: "/" } : files)).toMatchObject({ exitCode: 0 });
+    expect(await runMontageCli(["-thumbnail", "4x3", "-tile", "1x1", "in.png", "out.png"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files)).toMatchObject({ exitCode: 0 });
     expect(decodeImage(retained ? await fs.readFile("/out.png") : files.get("out.png")!)).toMatchObject({ width: 128, height: 126 });
   });
 }

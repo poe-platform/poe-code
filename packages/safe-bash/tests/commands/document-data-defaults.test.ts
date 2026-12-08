@@ -17,7 +17,7 @@ test('document and data commands work without injected codecs or runtimes', asyn
   await fs.writeFile('/latin.csv', Uint8Array.from([110,97,109,101,10,99,97,102,233,10]));
   await fs.writeFile('/data.xml', new TextEncoder().encode('<root><item>one</item><item>two</item></root>'));
   await fs.writeFile('/bytes', new TextEncoder().encode('abcdef'));
-  const shell = new Shell({fs}).use(csvkitCommands()).use(hexdumpCommands()).use(xanCommands()).use(xmllintCommands());
+  const shell = new Shell({fs: fs.fuse!}).use(csvkitCommands()).use(hexdumpCommands()).use(xanCommands()).use(xmllintCommands());
   try {
     for (const [command, expected] of [
       ['csvcut -e latin1 /latin.csv', 'name\ncafé\n'],

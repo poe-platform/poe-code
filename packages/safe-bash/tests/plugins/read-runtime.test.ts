@@ -19,7 +19,7 @@ async function setup(options: { arrays?: boolean; devices?: boolean; nonTerminal
   const extension = optional.readExtension(options.nonTerminalInput === undefined ? {} : { nonTerminalInput: options.nonTerminalInput });
   const root = filesystem.createMemoryFileSystem();
   const fs = options.devices ? filesystem.createMountFileSystem({ root, mounts: { "/dev": optional.createDeviceFileSystem() } }) : root;
-  const shell = new published.Shell({ fs, extensions: [extension, ...(options.arrays ? [optional.arraysExtension()] : [])] }).use(published.agentCommands());
+  const shell = new published.Shell({ fs: fs.fuse!, extensions: [extension, ...(options.arrays ? [optional.arraysExtension()] : [])] }).use(published.agentCommands());
   return { published, extension, shell, fs };
 }
 
@@ -49,7 +49,7 @@ describe("compiled optional read", { skip: selected === undefined ? "Requires cu
   test("default public shell retains core read without exporting the extension", async context => {
     const published = await import("poe-code/safe-bash");
     const { createMemoryFileSystem } = await import("poe-code/safe-fs");
-    const shell = new published.Shell({ fs: createMemoryFileSystem() }).use(published.agentCommands());
+    const shell = new published.Shell({ fs: (createMemoryFileSystem()).fuse! }).use(published.agentCommands());
     context.after(() => shell.dispose());
     assert.equal((published as unknown as Record<string, unknown>).readExtension, undefined);
     const result = await shell.exec('read -r value; printf "<%s>" "$value"', { stdin: "one two\n" });

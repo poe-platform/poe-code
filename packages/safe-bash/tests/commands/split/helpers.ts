@@ -1,15 +1,16 @@
 import { createMemoryFileSystem } from "../../../src/fs/memory/index.js";
-import { type ByteSource, type CommandContext, type FileSystem, toByteSource } from "../../../src/contracts/index.js";
+import { type ByteSource, type CommandContext, type FuseFileSystem, toByteSource } from "../../../src/contracts/index.js";
+import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
 import { createSplitCommands, type SplitCommandsOptions } from "../../../src/commands/split/index.js";
 
-export async function run(args: readonly string[], input: string | Uint8Array | ByteSource = "", options: SplitCommandsOptions = {}, overrides: Partial<CommandContext> = {}) {
+export async function run(args: readonly string[], input: string | Uint8Array | ByteSource = "", options: SplitCommandsOptions = {}, overrides: Omit<Partial<CommandContext>, "fs"> & { fs?: FileSystem } = {}) {
   const fs = overrides.fs ?? createMemoryFileSystem();
   const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
   const context: CommandContext = {
     command: "split", args, stdin: typeof input === "string" || input instanceof Uint8Array ? toByteSource(input) : input,
     stdinIsDefault: false, stdout: { async write(chunk) { stdout.push(new Uint8Array(chunk)); } },
     stderr: { async write(chunk) { stderr.push(new Uint8Array(chunk)); } },
-    fs, cwd: "/", env: { LC_ALL: "C" }, signal: new AbortController().signal, ...overrides,
+    cwd: "/", env: { LC_ALL: "C" }, signal: new AbortController().signal, ...overrides, fs: fs.fuse!,
   };
   const result = await createSplitCommands(options)[0]!.execute(context);
   return { ...result, stdout: Buffer.concat(stdout).toString(), stderr: Buffer.concat(stderr).toString(), fs };
@@ -38,12 +39,10 @@ export function chunks(input: Uint8Array, size: number, reuse = false): ByteSour
   })();
 }
 
-export function wrapped(fs: FileSystem, overrides: Omit<Partial<FileSystem>, "readStream" | "openReadFile"> & {
-  readStream?: FileSystem["readStream"];
-  openReadFile?: FileSystem["openReadFile"];
-}): FileSystem {
+export function wrapped(fs: FileSystem, overrides: Partial<FuseFileSystem>): FileSystem {
+  const core = { ...fs.fuse!, ...overrides };
   return new Proxy(fs, { get(target, key) {
-    if (Object.hasOwn(overrides, key)) return Reflect.get(overrides, key);
+    if (key === "fuse") return core;
     const value = Reflect.get(target, key);
     return typeof value === "function" ? value.bind(target) : value;
   } });

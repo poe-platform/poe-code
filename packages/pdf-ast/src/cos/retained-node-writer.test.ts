@@ -9,7 +9,7 @@ import { PdfMutableObjectStore } from "./mutable-object-store.js";
 
 it.each(["literal", "hex"] as const)("serializes backed containers and %s strings with byte parity", async format => {
   const fs = createMemoryFileSystem(); await fs.mkdir("/scratch");
-  const backing = new PagedStorage({ fs, cwd: "/scratch", env: {}, signal: new AbortController().signal }, 4), store = new PdfMutableObjectStore({ fs, directory: "/scratch" });
+  const backing = new PagedStorage({ fs: fs.fuse!, cwd: "/scratch", env: {}, signal: new AbortController().signal }, 4), store = new PdfMutableObjectStore({ fs: fs.fuse!, directory: "/scratch" });
   const bytes = Uint8Array.from({ length: 32768 }, (_, i) => i % 256), position = backing.allocate(bytes.length); await backing.write(position, bytes);
   const string: PdfCosNode = { kind: "string", format, bytes: new Uint8Array(), storedBytes: { storage: backing, position, byteLength: bytes.length } };
   const arrayPosition = await appendStoredRecord(backing, string, -1);
@@ -40,7 +40,7 @@ it("rejects limits before reading backing and preserves cancellation", async () 
 });
 
 it("keeps the old mutable value when a borrowed backing read fails", async () => {
-  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); const store = new PdfMutableObjectStore({ fs, directory: "/scratch" });
+  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); const store = new PdfMutableObjectStore({ fs: fs.fuse!, directory: "/scratch" });
   const reason = new Error("backing read failed");
   const storage = { allocate: () => 0, write: async () => {}, read: async () => { throw reason; } };
   try {

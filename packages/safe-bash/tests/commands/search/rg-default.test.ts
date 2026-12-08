@@ -7,7 +7,7 @@ import { MemoryFileSystem, Shell, agentCommands } from "../../../src/index.js";
 test("default agent rg searches ordinary patterns in virtual files", async () => {
   const fs = new MemoryFileSystem();
   await fs.writeFile("/input", Buffer.from("alpha\nbeta\n"));
-  const shell = new Shell({ fs }).use(agentCommands());
+  const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
   try {
     const result = await shell.exec("rg alpha /input");
     assert.equal(result.exitCode, 0, result.stderr);
@@ -18,7 +18,7 @@ test("default agent rg searches ordinary patterns in virtual files", async () =>
 });
 
 test("rg help describes Unicode word selection", async () => {
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(agentCommands());
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(agentCommands());
   try {
     const result = await shell.exec("rg --help");
     assert.equal(result.exitCode, 0);
@@ -70,7 +70,7 @@ for (const [command, input, output, code = 0] of [
   ["rg -r '$word' '(?<word>alpha)' -", "alpha\n", "alpha\n"],
 ] as const) {
   test(`default rg retains oracle bytes: ${command}`, async () => {
-    const shell = new Shell({ fs: new MemoryFileSystem() }).use(agentCommands());
+    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(agentCommands());
     try {
       const result = await shell.exec(command, { stdin: input });
       assert.equal(result.exitCode, code, result.stderr);
@@ -90,7 +90,7 @@ for (const [command, input, output, code = 0] of [
 test("shell rg capture replacements agree in pipelines, substitutions and loops", async () => {
   const fs = new MemoryFileSystem();
   await fs.writeFile("/input", new TextEncoder().encode("alpha\n"));
-  const shell = new Shell({ fs }).use(agentCommands());
+  const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
   try {
     for (const script of [
       "cat /input | rg '(?<word>alpha)' -r '$word'",
@@ -125,7 +125,7 @@ for (const [flags, expected] of [
     await fs.writeFile("/work/dir/b.skip", Buffer.from("alpha\n"));
     await fs.writeFile("/work/dir/sub/last", Buffer.from("beta\n"));
     await fs.writeFile("/work/exclude", Buffer.from("*.skip\n"));
-    const shell = new Shell({ fs, cwd: "/work" }).use(agentCommands());
+    const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
     try {
       const result = await shell.exec(`rg ${flags} -F alpha dir`);
       assert.equal(result.exitCode, expected ? 0 : 1, result.stderr);
@@ -141,7 +141,7 @@ test("default rg applies dot-ignore rules and explicit files bypass size filteri
   await fs.writeFile("/dir/keep", Buffer.from("alpha\n"));
   await fs.writeFile("/dir/drop", Buffer.from("alpha\n"));
   await fs.writeFile("/dir/.ignore", Buffer.from("drop\n"));
-  const shell = new Shell({ fs }).use(agentCommands());
+  const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
   try {
     const result = await shell.exec("rg alpha /dir");
     assert.equal(result.exitCode, 0, result.stderr);
@@ -154,7 +154,7 @@ test("default rg applies dot-ignore rules and explicit files bypass size filteri
 });
 
 test("rg rejects unsupported profiles and malformed new options before input", async () => {
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(agentCommands());
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(agentCommands());
   try {
     for (const command of ["rg --max-filesize=1T alpha -", "rg --threads=-1 alpha -"]) {
       let consumed = false;
@@ -168,7 +168,7 @@ test("rg rejects unsupported profiles and malformed new options before input", a
 });
 
 test("default rg validates unsupported and malformed regex before reading files", async () => {
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(agentCommands());
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(agentCommands());
   try {
     for (const pattern of ["[", "(?=a)", "(a)\\1"]) {
       const result = await shell.exec(`rg '${pattern}' /missing`);
@@ -181,7 +181,7 @@ test("default rg validates unsupported and malformed regex before reading files"
 });
 
 test("default rg JSON reports regex matches with original UTF-8 byte offsets", async () => {
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(agentCommands());
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(agentCommands());
   try {
     const result = await shell.exec("rg --json 'a+' -", { stdin: "éaaa aa\n" });
     assert.equal(result.exitCode, 0, result.stderr);
@@ -195,7 +195,7 @@ test("default rg JSON reports regex matches with original UTF-8 byte offsets", a
 });
 
 test("rg regex enumeration retains provider limits and recovers after an error", async () => {
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(agentCommands({
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(agentCommands({
     regexExecutor: createBoundedRegexProvider({ maxMatchesPerLine: 1 }),
   }));
   try {

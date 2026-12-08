@@ -15,7 +15,7 @@ for (const fixture of ["h264-b-frames.mp4", "aac-external.mp4"]) {
       const args = ["-v", "error", ...(selected ? ["-show_entries", `stream_disposition=${Object.keys(disposition).join(",")}`] : ["-show_streams"]), "-of", "json", "/clip.mp4"];
       let output = "", diagnostic = "";
       const result = await createFfprobeCommand().execute({
-        command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs,
+        command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs:fs.fuse!,
         signal: new AbortController().signal,
         stdin: { async *[Symbol.asyncIterator]() {} },
         stdout: { async write(chunk) { output += new TextDecoder().decode(chunk); } },
@@ -48,7 +48,7 @@ for (const mode of ["file", "stdin", "sync"]) {
       const fs = new MemoryFileSystem();
       await fs.writeFile("/clip.mp4", bytes);
       const result = await createFfprobeCommand().execute({
-        command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs,
+        command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs:fs.fuse!,
         signal: new AbortController().signal,
         stdin: { async *[Symbol.asyncIterator]() { yield bytes; } },
         stdout: { async write(chunk) { output += new TextDecoder().decode(chunk); } },

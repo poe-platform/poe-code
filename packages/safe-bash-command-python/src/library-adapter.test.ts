@@ -22,7 +22,7 @@ test('public Python client preserves host error contracts across buffered and st
       yield 'ok';
     },
   }] });
-  const capability = createPythonLlmCapability({ fs: new MemoryFileSystem(), cwd: '/' }, service);
+  const capability = createPythonLlmCapability({ fs: new MemoryFileSystem().fuse!, cwd: '/' }, service);
   const host = createPythonHostBridge({ llm: capability }, { signal: new AbortController().signal });
   const globals = new Map<string, unknown>();
   let source: unknown;

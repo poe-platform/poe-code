@@ -11,7 +11,7 @@ it.each(cases)("matches native charcoal %s in buffered and retained paths", asyn
     await fs.writeFile("/input.png", input);
     const args = ["input.png", "-charcoal", geometry, "out.png"];
     expect((await runConvertCli(args, files)).exitCode).toBe(0);
-    expect((await runConvertCli(args, { filesystem: fs, cwd: "/" })).exitCode).toBe(0);
+    expect((await runConvertCli(args, { filesystem: fs.fuse!, cwd: "/" })).exitCode).toBe(0);
     const actual = decodeImage(files.get("out.png")!);
     expect(decodeImage(await fs.readFile("/out.png"))).toEqual(actual);
     for (let i = 0; i < expected.length; i++) {
@@ -46,7 +46,7 @@ it.each(alphaCases)(`matches native %s charcoal %s x %s %s (retained=${retained}
     const input = encodeImage({ width, height, data, format: "png", space: "srgb", channels: 4, depth: "uchar", density: 72, hasAlpha: true }, { format: "png" }).data;
     const files = new Map([["input.png", input]]), fs = new MemoryFileSystem();
     await fs.writeFile("/input.png", input);
-    expect(await runConvertCli(["input.png", "-charcoal", geometry, "out.png"], retained ? { filesystem: fs, cwd: "/" } : files)).toMatchObject({ exitCode: 0 });
+    expect(await runConvertCli(["input.png", "-charcoal", geometry, "out.png"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files)).toMatchObject({ exitCode: 0 });
     const actual = decodeImage(retained ? await fs.readFile("/out.png") : files.get("out.png")!);
     for (let i = 0; i < expected.length; i++) {
         for (let c = 0; c < 3; c++) expect(Math.abs(actual.data[i * 4 + c]! - expected[i]!)).toBeLessThanOrEqual(1);

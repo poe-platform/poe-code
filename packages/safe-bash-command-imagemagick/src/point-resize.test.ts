@@ -13,7 +13,7 @@ for (const alpha of [false, true]) for (const mode of ["public", "buffered", "sy
     const argumentValues = createCommandArguments(args);
     const context = {
         command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {},
-        signal: new AbortController().signal, fs,
+        signal: new AbortController().signal, fs:fs.fuse!,
         stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write() {} }, registerCleanup() {}
     } as unknown as CommandContext;
     const files = new Map([["/input.png", await fs.readFile("/input.png")]]);

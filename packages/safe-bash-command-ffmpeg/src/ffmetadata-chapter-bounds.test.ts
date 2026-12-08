@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -21,16 +22,12 @@ for (const sync of [false, true]) {
         assert.equal(result, start > 100 ? undefined : "");
       } else {
         let stderr = "";
-        const result = await createFfmpegCommand().execute({
+        const result = await executeWithVolume(createFfmpegCommand(), {
           args, cwd: "/", env: {}, signal: new AbortController().signal,
-          fs: {
-            async readFile(path: string) { return volume.readFileSync(path); },
-            async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-            async stat(path: string) { return volume.statSync(path); }
-          },
+
           stdin: (async function* () {})(), stdout: { async write() {} },
           stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-        } as never);
+        } as never, volume);
         assert.equal(result.exitCode, start > 100 ? 244 : 0, stderr);
         if (start > 100) assert.ok(stderr.includes("Chapter end time 100 before start 500"), stderr);
       }
@@ -47,14 +44,14 @@ for (const end of [2, 3]) {
     const volume = Volume.fromJSON({ "/a.meta": input });
     let stdout = "";
     let stderr = "";
-    const result = await createFfmpegCommand().execute({
+    const result = await executeWithVolume(createFfmpegCommand(), {
       args: ["-v", "error", "-i", "a.meta", "-bitexact", "-f", "ffmetadata", "pipe:1"],
       cwd: "/", env: {}, signal: new AbortController().signal,
-      fs: { async readFile(path: string) { return volume.readFileSync(path); } },
+
       stdin: (async function* () {})(),
       stdout: { async write(bytes: Uint8Array) { stdout += new TextDecoder().decode(bytes); } },
       stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-    } as never);
+    } as never, volume);
     assert.equal(result.exitCode, end < 3 ? 244 : 0, stderr);
     assert.equal(stdout, end < 3 ? "" : input);
     if (end < 3) assert.ok(stderr.includes("Chapter end time 2 before start 3"), stderr);

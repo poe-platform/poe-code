@@ -23,7 +23,7 @@ it(`native revision integer identity is retained or decided; strict=${strict}; k
   } else if (route === "sdk-batch") await api.executeDocumentBatch(input, { version: 1, operations: [{ operation, arguments: options }] }, { output: "-" }, context);
   else {
     const fs = new MemoryFileSystem(); await fs.writeFile("/input", input);
-    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     try {
       const response = await shell.exec((route === "cli-batch" ? `docx batch /input --ops-json '${JSON.stringify({ version: 1, operations: [{ operation, arguments: options }] })}'` : action === "retain-and-track" ? 'docx text replace /input --find Coast --with Shore --all --track-changes --author Current --timestamp 2026-03-04T05:06:07Z' : `docx revisions ${action} /input --revision 1`) + " --output /output --json");
       expect(response.exitCode, response.stdout + response.stderr).toBe(0); memory.writeFileSync("/output", await fs.readFile("/output"));

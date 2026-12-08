@@ -33,7 +33,7 @@ for (const route of ["sync", "async", "command"] as const) {
       if (route === "async") return runIdentifyCli(args, files);
       const argumentValues = createCommandArguments(args);
       let stdout = "", stderr = "";
-      const result = await createIdentifyCommand().execute({ command: "identify", args: argumentValues.args, argumentValues, fs, cwd: "/", env: {}, signal: new AbortController().signal, stdin: (async function* () {})(), stdout: { async write(data) { stdout += new TextDecoder().decode(data); } }, stderr: { async write(data) { stderr += new TextDecoder().decode(data); } } });
+      const result = await createIdentifyCommand().execute({ command: "identify", args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {}, signal: new AbortController().signal, stdin: (async function* () {})(), stdout: { async write(data) { stdout += new TextDecoder().decode(data); } }, stderr: { async write(data) { stderr += new TextDecoder().decode(data); } } });
       return { ...result, stdout, stderr };
     };
     const rejected = ["crc", "length", "late", "alpha"].includes(variant);
@@ -87,8 +87,8 @@ for (const { name, bytes, intent } of inputs) {
       let stderr = "";
       const argumentValues = createCommandArguments(args);
       const result = route === "sync" ? runMagickCliSync(args, files)
-        : route === "async" || route === "retained" ? await runMagickCli(args, route === "retained" ? { filesystem: fs, cwd: "/" } : files)
-        : await createMagickCommand().execute({ command: "magick", args: argumentValues.args, argumentValues, fs, cwd: "/", env: {}, signal: new AbortController().signal, stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write(data) { stderr += new TextDecoder().decode(data); } } });
+        : route === "async" || route === "retained" ? await runMagickCli(args, route === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files)
+        : await createMagickCommand().execute({ command: "magick", args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {}, signal: new AbortController().signal, stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write(data) { stderr += new TextDecoder().decode(data); } } });
       expect(result.exitCode, "stderr" in result ? result.stderr : stderr).toBe(0);
       const output = decodeImage(route === "command" || route === "retained" ? await fs.readFile("/output.miff") : files.get("/output.miff")!);
       const input = decodePngImage(bytes);
@@ -96,8 +96,8 @@ for (const { name, bytes, intent } of inputs) {
       let stdout = "";
       const identifyArguments = createCommandArguments(identifyArgs);
       const identified = route === "sync" ? runIdentifyCliSync(identifyArgs, files)
-        : route === "async" || route === "retained" ? await runIdentifyCli(identifyArgs, route === "retained" ? { filesystem: fs, cwd: "/" } : files)
-        : await createIdentifyCommand().execute({ command: "identify", args: identifyArguments.args, argumentValues: identifyArguments, fs, cwd: "/", env: {}, signal: new AbortController().signal, stdin: (async function* () {})(), stdout: { async write(data) { stdout += new TextDecoder().decode(data); } }, stderr: { async write() {} } });
+        : route === "async" || route === "retained" ? await runIdentifyCli(identifyArgs, route === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files)
+        : await createIdentifyCommand().execute({ command: "identify", args: identifyArguments.args, argumentValues: identifyArguments, fs:fs.fuse!, cwd: "/", env: {}, signal: new AbortController().signal, stdin: (async function* () {})(), stdout: { async write(data) { stdout += new TextDecoder().decode(data); } }, stderr: { async write() {} } });
       expect(identified.exitCode).toBe(0);
       const verbose = "stdout" in identified ? identified.stdout : stdout;
       expect(verbose).toContain(`Rendering intent: ${intent}\n`);

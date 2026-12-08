@@ -44,7 +44,7 @@ it(`comment anchor requires nonempty logical run content; strict=${strict}; kind
     else await expect(pending).rejects.toMatchObject({ code: "unsupported-edit", operationIndex: 2 });
   } else {
     const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); const retained = new TextEncoder().encode("Retained destination"); await fs.writeFile("/destination", retained); await fs.writeFile("/operations", new TextEncoder().encode(JSON.stringify({ version: 1, operations })));
-    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: context.limits }) }));
+    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: context.limits }) }));
     try {
       const result = await shell.exec("docx batch /input --ops-file /operations --timestamp 2026-03-04T05:06:07Z --output /destination --force --json");
       expect(result.exitCode, result.stdout + result.stderr).toBe(sample.accepted ? 0 : 1);

@@ -1,3 +1,4 @@
+import type {FuseFileSystem} from "@poe-code/safe-fs/contracts";
 import { expect, it } from "vitest";
 import { createMemoryFileSystem } from "@poe-code/safe-fs";
 import { PdfDocument, cosDict, cosName, cosString, cosArray, cosNumber, cosStream, dictSet } from "@poe-code/pdf-ast";
@@ -10,7 +11,7 @@ it.each([[], ["output", "part_%03d.pdf"], ["output", "part_%%_%d_%d.pdf"], ["out
   const input = doc.save(), args = ["in.pdf", "burst", ...flags];
   const files = new Map([["in.pdf", input]]), expected = await runPdftkCli(args, files);
   const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/in.pdf", input);
-  const guarded = new Proxy(fs, { get(owner, key) { if (key === "readFile" || key === "writeFile") return () => { throw new Error("whole-file I/O forbidden"); }; const value = Reflect.get(owner, key); return typeof value === "function" ? value.bind(owner) : value; } });
+  const guarded = new Proxy(fs.fuse!, { get(owner, key) { if (key === "readFile" || key === "writeFile") return () => { throw new Error("whole-file I/O forbidden"); }; const value = Reflect.get(owner, key); return typeof value === "function" ? value.bind(owner) : value; } });
   const carrier = createCommandArguments(args); let stderr = "";
   const result = await createPdftkCommand().execute({ command: "pdftk", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs: guarded, signal: new AbortController().signal, stdin: (async function* () {})(), stdout: { async write() { throw new Error("unexpected stdout"); } }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
   expect(result.exitCode).toBe(expected.exitCode); expect(stderr).toBe(expected.stderr);
@@ -30,7 +31,7 @@ it.each(["stdin", "encrypted", "empty", "overwrite", "report", "forms", "nested"
   const args = [mode === "stdin" ? "-" : "in.pdf", ...(mode === "encrypted" ? ["input_pw", "secret"] : []), "burst", ...(mode === "overwrite" ? ["output", "in.pdf"] : mode === "report" ? ["output", "doc_data.txt"] : mode === "nested" ? ["output", "result/page_%04d.pdf"] : [])];
   const files = new Map([[mode === "stdin" ? "-" : "in.pdf", input]]), expected = await runPdftkCli(args, files);
   const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.mkdir("/result"); await fs.writeFile("/in.pdf", input);
-  const guarded = new Proxy(fs, { get(owner, key) { if (key === "readFile" || key === "writeFile") return () => { throw new Error("whole-file I/O forbidden"); }; const value = Reflect.get(owner, key); return typeof value === "function" ? value.bind(owner) : value; } });
+  const guarded = new Proxy(fs.fuse!, { get(owner, key) { if (key === "readFile" || key === "writeFile") return () => { throw new Error("whole-file I/O forbidden"); }; const value = Reflect.get(owner, key); return typeof value === "function" ? value.bind(owner) : value; } });
   const carrier = createCommandArguments(args); let stderr = "";
   const result = await createPdftkCommand({ limits: { maxInputBytes: input.length } }).execute({ command: "pdftk", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs: guarded, signal: new AbortController().signal,
     stdin: (async function* () { const buffer = new Uint8Array(97); for (let offset = 0; offset < input.length; offset += buffer.length) { const length = Math.min(buffer.length, input.length - offset); buffer.set(input.subarray(offset, offset + length)); yield buffer.subarray(0, length); } })(),
@@ -44,11 +45,9 @@ it.each(["write", "cancel", "publish"])("cleans burst backing and preserves dest
   const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); const doc = PdfDocument.create(); doc.addPage().drawText("page", { x: 10, y: 20 });
   await fs.writeFile("/in.pdf", doc.save()); await fs.writeFile("/pg_0001.pdf", Uint8Array.of(7));
   const reason = new Error("burst failed"), controller = new AbortController();
-  const guarded = new Proxy(fs, { get(owner, key) {
-    if (mode === "publish" && key === "publishStagedFile") return async () => { throw reason; };
-    if (key === "createStagedFile" && mode !== "publish") return async (...args: Parameters<NonNullable<typeof fs.createStagedFile>>) => {
-      const file = await fs.createStagedFile!(...args); return { ...file, writer: { ...file.writer!, write: async () => { if (mode === "cancel") controller.abort(reason); throw reason; } } };
-    };
+  const guarded = new Proxy(fs.fuse!, { get(owner, key) {
+    if (mode === "publish" && key === "publish") return async () => { throw reason; };
+    if(key === "write" && mode !== "publish")return async()=>{ if (mode === "cancel") controller.abort(reason); throw reason; };
     const value = Reflect.get(owner, key); return typeof value === "function" ? value.bind(owner) : value;
   } });
   const args = createCommandArguments(["in.pdf", "burst"]);
@@ -66,17 +65,14 @@ it.each([4, 8])("streams %i generated pages into a slow sink with bounded writes
   }
   const input = doc.save(); await fs.writeFile("/in.pdf", input);
   let outstanding = 0, writes = 0, publications = 0;
-  const guarded = new Proxy(fs, { get(owner, key) {
+  const guarded = new Proxy(fs.fuse!, { get(owner, key) {
     if (key === "readFile" || key === "writeFile") return () => { throw new Error("whole-file I/O forbidden"); };
-    if (key === "createStagedFile") return async (...args: Parameters<NonNullable<typeof fs.createStagedFile>>) => {
-      const file = await fs.createStagedFile!(...args), writer = file.writer!;
-      return { ...file, writer: { ...writer, async write(bytes: Uint8Array, options: Parameters<typeof writer.write>[1]) {
+    if(key === "write")return async(...nativeArgs:Parameters<NonNullable<FuseFileSystem["write"]>>)=>{const bytes=nativeArgs[3];
         expect(outstanding).toBe(0); expect(bytes.buffer.byteLength).toBeLessThanOrEqual(65536);
         outstanding += bytes.length; writes++;
-        try { await Promise.resolve(); return await writer.write(bytes, options); } finally { outstanding -= bytes.length; }
-      } } };
-    };
-    if (key === "publishStagedFile") return async (...args: Parameters<NonNullable<typeof fs.publishStagedFile>>) => { publications++; return fs.publishStagedFile!(...args); };
+        try { await Promise.resolve(); return await owner.write!(...nativeArgs); } finally { outstanding -= bytes.length; }
+      };
+    if (key === "publish") return async (...args: Parameters<NonNullable<FuseFileSystem["publish"]>>) => { publications++; return owner.publish!(...args); };
     const value = Reflect.get(owner, key); return typeof value === "function" ? value.bind(owner) : value;
   } });
   const args = createCommandArguments(["in.pdf", "burst"]);

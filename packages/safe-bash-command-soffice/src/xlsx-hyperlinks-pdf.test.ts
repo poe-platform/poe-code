@@ -25,8 +25,8 @@ for (const route of ["bytes", "file", "command"]) it(`prints XLSX hyperlinks wit
       await filesystem.writeFile("/input.xlsx", bytes);
       let stderr = "";
       const io = { stdout: { async write() {} }, stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } } };
-      const result = route === "file" ? await runSofficeFileCli(args, { filesystem, ...io }) :
-        await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs: filesystem,
+      const result = route === "file" ? await runSofficeFileCli(args, { filesystem:filesystem.fuse!, ...io }) :
+        await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs:filesystem.fuse!,
           ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""), ...io });
       assert.equal(result.exitCode, 0, stderr);
       output = await filesystem.readFile("/out/input.pdf");

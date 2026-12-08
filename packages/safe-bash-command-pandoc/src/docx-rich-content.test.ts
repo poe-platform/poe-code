@@ -26,12 +26,12 @@ it.each(["Strikeout", "Superscript", "Subscript", "Underline"] as const)("preser
   expect((await readDocument({bytes: result.bytes}, {from: "docx"}, context)).blocks).toEqual(blocks);
 });
 it("resolves local images through the CLI and preserves output when an image limit is exceeded", async () => {
-  const fs = createMemoryFileSystem();
+  const fs = createMemoryFileSystem(), nativeFs = fs.fuse!;
   await fs.mkdir("/work");
   await fs.writeFile("/work/input.md", new TextEncoder().encode("Before ![fruit](fruit.jpg) after."));
   await fs.writeFile("/work/fruit.jpg", new Uint8Array(jpeg({width: 2, height: 1, data: Buffer.alloc(8, 255)}, 80).data));
   const errors: string[] = [];
-  const execution = {command: "pandoc", args: ["input.md", "-o", "output.docx"], cwd: "/work", env: {}, fs,
+  const execution = {command: "pandoc", args: ["input.md", "-o", "output.docx"], cwd: "/work", env: {}, fs: nativeFs,
     signal: new AbortController().signal, stdin: toByteSource(""), stdout: {async write() {}},
     stderr: {async write(bytes: Uint8Array) {errors.push(new TextDecoder().decode(bytes));}}};
   expect(await createPandocCommand().execute(execution), errors.join("")).toMatchObject({exitCode: 0});
@@ -160,7 +160,7 @@ Metrics from source [@arch2026].
       args,
       cwd: "/work",
       env: {},
-      fs: fsMem,
+      fs: fsMem.fuse!,
       signal: new AbortController().signal,
       stdin: toByteSource(""),
       stdout: { async write() {} },

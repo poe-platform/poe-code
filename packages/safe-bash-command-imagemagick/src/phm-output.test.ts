@@ -14,7 +14,7 @@ for (const sync of [false, true]) for (const destination of ["out.phm", "PHM:out
         const filesystem = new MemoryFileSystem();
         await filesystem.writeFile("/input", input);
         const args = ["input", ...(write ? ["-write", destination, "null:"] : [destination])];
-        const result = sync ? runMagickCliSync(args, files) : await runMagickCli(args, { filesystem, cwd: "/" });
+        const result = sync ? runMagickCliSync(args, files) : await runMagickCli(args, { filesystem:filesystem.fuse!, cwd: "/" });
         expect(result.stderr).toBe("");
         expect(result.exitCode).toBe(0);
         const path = destination === "out.phm" ? "out.phm" : "out.bin";
@@ -36,7 +36,7 @@ for (const sync of [false, true]) it(`preserves 16-bit grayscale precision in PH
     const filesystem = new MemoryFileSystem();
     await filesystem.writeFile("/input", input);
     const args = ["input", "phm:-"];
-    const result = sync ? runMagickCliSync(args, files) : await runMagickCli(args, { filesystem, cwd: "/" });
+    const result = sync ? runMagickCliSync(args, files) : await runMagickCli(args, { filesystem:filesystem.fuse!, cwd: "/" });
     expect(result.exitCode).toBe(0);
     const output = Buffer.from(result.stdoutBytes!);
     expect(output.subarray(0, 11).toString()).toBe("Ph\n1 2\n1.0\n");
@@ -55,7 +55,7 @@ for (const sync of [false, true]) for (const inputEndian of ["MSB", "LSB"]) for 
         const filesystem = new MemoryFileSystem();
         await filesystem.writeFile("/in.pfm", input);
         const args = ["in.pfm", ...(endian ? ["-endian", endian] : []), "phm:-"];
-        const result = sync ? runMagickCliSync(args, files) : await runMagickCli(args, { filesystem, cwd: "/" });
+        const result = sync ? runMagickCliSync(args, files) : await runMagickCli(args, { filesystem:filesystem.fuse!, cwd: "/" });
         expect(result.stderr).toBe("");
         expect(result.exitCode).toBe(0);
         expect(Buffer.from(result.stdoutBytes!).toString("hex")).toBe((endian ?? inputEndian) === "LSB"

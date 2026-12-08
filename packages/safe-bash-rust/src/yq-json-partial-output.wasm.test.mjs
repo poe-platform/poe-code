@@ -7,7 +7,7 @@ for (const runtime of ["TypeScript", "Rust"]) test(`${runtime} preserves yq JSON
   if (runtime === "Rust") shell = new RustWasmBash({ cwd: "/", forceNative: true });
   else {
     const { Shell, agentCommands, createMemoryFileSystem } = await import("@poe-platform/safe-bash");
-    shell = new Shell({ fs: createMemoryFileSystem() }).use(agentCommands());
+    shell = new Shell({ fs: createMemoryFileSystem().fuse }).use(agentCommands());
   }
   try {
     for (const input of ["1\n[0x10]\n", '1\n{"bad":', "1\n2\n[0x10]\n"]) {

@@ -46,7 +46,7 @@ it(`${route} rejects an incomplete alternate SVG/raster association edit; ${enco
     expect(volume.readFileSync("/output")).toHaveLength(0);
   } else {
     const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/ops", enc(JSON.stringify({version: 1, operations}))); await fs.writeFile("/replacement", replacement); await fs.writeFile("/output", enc("sentinel"));
-    const result = await new Shell({fs}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: svgContext.limits})})).exec(route === "shell" ? "docx batch /input --ops-file /ops --output /output --force --json" : "docx xml set /input --part /word/document.xml --file /replacement --output /output --force --json");
+    const result = await new Shell({fs: fs.fuse!}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: svgContext.limits})})).exec(route === "shell" ? "docx batch /input --ops-file /ops --output /output --force --json" : "docx xml set /input --part /word/document.xml --file /replacement --output /output --force --json");
     expect(result.exitCode, result.stdout + result.stderr).toBe(1); expect(JSON.parse(result.stdout)).toMatchObject({ok: false, data: null, affected: 0, errors: [{code: "unsupported-edit"}]});
     expect(await fs.readFile("/input")).toEqual(input); expect(await fs.readFile("/output")).toEqual(enc("sentinel"));
   }

@@ -16,7 +16,7 @@ for (const mode of ["buffered", "command", "sync"] as const) {
         const argumentValues = createCommandArguments(args);
         let stderr = "";
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: argumentValues.args, argumentValues, fs: filesystem, cwd: "/", env: {},
+            command: "magick", args: argumentValues.args, argumentValues, fs: filesystem.fuse!, cwd: "/", env: {},
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write() {} }, stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } },
         }) : mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, files);
@@ -40,7 +40,7 @@ for (const mode of ["buffered", "command", "sync"] as const) {
         const filesystem = new MemoryFileSystem();
         const args = ["-size", "1x1", "xc:#1964dc", "-modulate", value, "-depth", "8", "rgba:out.rgba"];
         const result = mode === "sync" ? runConvertCliSync(args, files)
-            : await runConvertCli(args, mode === "command" ? { filesystem, cwd: "/" } : files);
+            : await runConvertCli(args, mode === "command" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result.exitCode).toBe(0);
         const output = mode === "command" ? await filesystem.readFile("/out.rgba") : files.get("out.rgba")!;
         expect([...output]).toEqual([...rgb, 255]);

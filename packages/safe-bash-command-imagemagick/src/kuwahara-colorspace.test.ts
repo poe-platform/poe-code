@@ -24,11 +24,11 @@ for (const fixture of [
     const args = ["/in.ppm", "-colorspace", fixture.space, ...(fixture.options ?? []), ...(fixture.filter ? ["-kuwahara", "1x1"] : []), "+channel", "+region", "-depth", "8", `${fixture.format}:${mode === "command" ? "-" : "/out.raw"}`];
     let stdout = "", stderr = "";
     const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { write: async chunk => { stdout += Buffer.from(chunk).toString("hex"); } }, stderr: { write: async chunk => { stderr += new TextDecoder().decode(chunk); } },
     }) : mode === "sync" ? runMagickCliSync(args, files)
-        : await runMagickCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+        : await runMagickCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
     expect(result).toMatchObject({ exitCode: 0 });
     expect("stderr" in result ? result.stderr : stderr).toBe("");
     const output = mode === "command" ? stdout : Buffer.from(mode === "retained" ? await fs.readFile("/out.raw") : files.get("/out.raw")!).toString("hex");

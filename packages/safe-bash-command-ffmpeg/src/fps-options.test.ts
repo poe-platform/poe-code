@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -17,19 +18,15 @@ for (const [filter, exitCode, expected] of [
   it(`matches native fps option resolution for ${filter}`, async () => {
     const volume = Volume.fromJSON({ "/in.gray": Buffer.from(source), "/out": "KEEP" });
     let stderr = "";
-    const result = await createFfmpegCommand().execute({
+    const result = await executeWithVolume(createFfmpegCommand(), {
       args: ["-v", "error", "-y", "-f", "rawvideo", "-pixel_format", "gray",
         "-video_size", "1x1", "-framerate", "5", "-i", "/in.gray", "-vf", filter,
         "-fps_mode", "passthrough", "-pix_fmt", "gray", "-f", "rawvideo", "/out"],
       cwd: "/", env: {}, signal: new AbortController().signal,
-      fs: {
-        async readFile(path: string) { return volume.readFileSync(path); },
-        async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-        async stat(path: string) { return volume.statSync(path); }
-      },
+
       stdin: (async function* () {})(), stdout: { async write() {} },
       stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-    } as never);
+    } as never, volume);
     assert.equal(result.exitCode, exitCode, stderr);
     assert.deepEqual(volume.readFileSync("/out"), Buffer.from(expected));
     assert.deepEqual(volume.readFileSync("/in.gray"), Buffer.from(source));

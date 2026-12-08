@@ -10,12 +10,12 @@ for (const publicCommand of [false, true]) {
       const bytes = new TextEncoder().encode(markdown);
       let output = "";
       if (publicCommand) {
-        const fs = new MemoryFileSystem();
+        const fs = new MemoryFileSystem(), nativeFs = fs.fuse!;
         await fs.writeFile("/input.md", bytes);
         let errors = "";
         const result = await createPandocCommand().execute({
           command: "pandoc", args: ["-f", "markdown", "-t", "html5", "/input.md"],
-          fs, cwd: "/", env: {}, signal: new AbortController().signal,
+          fs: nativeFs, cwd: "/", env: {}, signal: new AbortController().signal,
           stdin: (async function* () {})(),
           stdout: {async write(chunk) {output += new TextDecoder().decode(chunk);}},
           stderr: {async write(chunk) {errors += new TextDecoder().decode(chunk);}}

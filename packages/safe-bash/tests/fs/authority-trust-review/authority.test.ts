@@ -6,7 +6,7 @@ import test from "node:test";
 import { setImmediate as nextTurn } from "node:timers/promises";
 import { standardCommands } from "../../../src/commands/index.js";
 import { FsError } from "../../../src/contracts/errors.js";
-import type { FileStat,FileSystem } from "../../../src/contracts/filesystem.js";
+import type { FileStat, FileSystem } from "@poe-code/safe-fs/runtime-core";
 import { createMemoryFileSystem } from "../../../src/fs/memory/index.js";
 import { createMountFileSystem } from "../../../src/fs/mount/index.js";
 import { createReadOnlyFileSystem } from "../../../src/fs/readonly/index.js";
@@ -81,7 +81,7 @@ test("01 faithful opaque S3 readonly source preserves Shell admission and direct
   const other = s3(store).fs;
   const mount = mounted(createReadOnlyFileSystem(fs), other);
   const offset = store.requests.length;
-  const shell = new Shell({ fs: mount }).use(standardCommands());
+  const shell = new Shell({ fs: mount.fuse! }).use(standardCommands());
   let result;
   try { result = await shell.exec("cp /left/source /right/target"); }
   finally { await shell.dispose(); }
@@ -103,7 +103,7 @@ test("02 faithful opaque DAV instances preserve Shell admission and direct-copy 
   await seed(fs);
   const mount = mounted(fs, dav(store).fs);
   const offset = store.requests.length;
-  const shell = new Shell({ fs: mount }).use(standardCommands());
+  const shell = new Shell({ fs: mount.fuse! }).use(standardCommands());
   let result;
   try { result = await shell.exec("cp /left/source /right/target"); }
   finally { await shell.dispose(); }

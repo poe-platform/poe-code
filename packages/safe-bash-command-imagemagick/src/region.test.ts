@@ -20,8 +20,8 @@ for (const mode of ["buffered", "retained", "sync", "mogrify"] as const) {
         const options = ["-region", geometry, ...operations];
         const args = ["/input.png", ...options, "/out.png"];
         const result = mode === "sync" ? runConvertCliSync(args, files)
-            : mode === "mogrify" ? await runMogrifyCli([...options, "/input.png"], { filesystem, cwd: "/" })
-            : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+            : mode === "mogrify" ? await runMogrifyCli([...options, "/input.png"], { filesystem:filesystem.fuse!, cwd: "/" })
+            : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result).toMatchObject({ exitCode: 0, stderr: "" });
         const output = mode === "mogrify" ? await filesystem.readFile("/input.png") : mode === "retained" ? await filesystem.readFile("/out.png") : files.get("/out.png")!;
         expect([...decodeImage(output).data]).toEqual(expected);
@@ -31,7 +31,7 @@ for (const mode of ["buffered", "retained", "sync", "mogrify"] as const) {
 it("keeps region placement across retained frame-cache and chunk boundaries", async () => {
     const filesystem = new MemoryFileSystem();
     const args = ["-size", "4098x2", "xc:red", "-gravity", "southeast", "-region", "1x1+1+0", "-duplicate", "33", "-negate", "+region", "-delete", "0-32", "-depth", "8", "rgba:/out.rgba"];
-    expect(await runConvertCli(args, { filesystem, cwd: "/" })).toMatchObject({ exitCode: 0, stderr: "" });
+    expect(await runConvertCli(args, { filesystem:filesystem.fuse!, cwd: "/" })).toMatchObject({ exitCode: 0, stderr: "" });
     const output = await filesystem.readFile("/out.rgba");
     expect(output.length).toBe(4098 * 2 * 4);
     const expected = new Uint8Array(output.length);
@@ -45,7 +45,7 @@ it("supports region through the public magick command", async () => {
     const args = createCommandArguments(["xc:red", "-alpha", "on", "xc:blue", "-alpha", "on", "+append", "-channel", "RGB", "-region", "1x1+1+0", "-negate", "+region", "/out.png"]);
     let stderr = "";
     expect(await createMagickCommand().execute({
-        command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs: filesystem,
+        command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs: filesystem.fuse!,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write() {} }, stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } },
     })).toMatchObject({ exitCode: 0 });

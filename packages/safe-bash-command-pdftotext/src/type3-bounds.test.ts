@@ -28,7 +28,7 @@ for (const mode of ["-bbox", "-bbox-layout"]) {
       const fs = createMemoryFileSystem(); await fs.writeFile("/input.pdf", input);
       const carrier = createCommandArguments(args), stdout: Uint8Array[] = [];
       const result = await createPdftotextCommand().execute({
-        command: "pdftotext", args: carrier.args, argumentValues: carrier, cwd: "/", env: {}, fs,
+        command: "pdftotext", args: carrier.args, argumentValues: carrier, cwd: "/", env: {}, fs: fs.fuse!,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { async write(bytes: Uint8Array) { stdout.push(bytes.slice()); } },
         stderr: { async write(bytes: Uint8Array) { assert.fail(new TextDecoder().decode(bytes)); } }

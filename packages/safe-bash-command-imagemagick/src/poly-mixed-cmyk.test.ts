@@ -20,12 +20,12 @@ for (const width of [1, 513]) {
                 "(", "xc:#cc8040", ...(second ? ["-colorspace", "CMYK"] : []), ")", "-poly", "1,1",
                 ...(report ? ["-format", "%[colorspace]", "info:-"] : ["+channel", "-colorspace", "sRGB", "-depth", "8", "rgb:-"])];
             const result = mode === "command" ? await createMagickCommand().execute({
-                command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+                command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
                 stdin: (async function* () {})(), signal: new AbortController().signal,
                 stdout: { async write(bytes) { stdout.push(bytes.slice()); } },
                 stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
             }) : mode === "sync" ? runMagickCliSync(args, files)
-                : await runMagickCli(args, mode === "map" ? files : { filesystem: fs, cwd: "/" });
+                : await runMagickCli(args, mode === "map" ? files : { filesystem: fs.fuse!, cwd: "/" });
             expect(result.exitCode).toBe(0);
             expect("stderr" in result ? result.stderr : stderr).toBe("");
             const output = mode === "command" ? Buffer.concat(stdout)

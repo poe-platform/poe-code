@@ -17,7 +17,7 @@ for (const fixture of fixtures) it(`preserves both JavaScript stamp routes: ${fi
   let stdout = "", stderr = "";
   const carrier = createCommandArguments(fixture.args);
   const result = await createPdftkCommand().execute({
-    command: "pdftk", args: carrier.args, argumentValues: carrier, cwd: "/", env: {TMPDIR: "/scratch"}, fs,
+    command: "pdftk", args: carrier.args, argumentValues: carrier, cwd: "/", env: {TMPDIR: "/scratch"}, fs:fs.fuse!,
     signal: new AbortController().signal, stdin: (async function* (): AsyncGenerator<Uint8Array> {})(),
     stdout: {async write(bytes) {stdout += new TextDecoder().decode(bytes);}},
     stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}}

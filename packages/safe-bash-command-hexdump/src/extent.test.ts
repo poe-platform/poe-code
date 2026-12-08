@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import type { ByteSource, FileSystem } from "safe-bash-contracts";
+import type { ByteSource } from "safe-bash-contracts";
 import { MemoryFileSystem } from "@poe-code/safe-fs";
 import { run } from "./test-helpers.js";
 
@@ -46,17 +46,17 @@ for (const reason of [false, 0, "", null]) {
   });
 }
 
-test("buffered fallback uses actual extent before snapshot retention", async () => {
-  const fs: FileSystem = new MemoryFileSystem();
+test("native reads charge actual extent before retaining input", async () => {
+  const fs = new MemoryFileSystem();
   await fs.writeFile("/file", Uint8Array.of(65));
-  fs.capabilitiesFor = async () => ({ ...fs.capabilities, streamingRead: false });
   const chunk = Uint8Array.of(65, 66, 67, 68);
   let lengths = 0;
   Object.defineProperty(chunk, "length", { get() { lengths++; return 1; } });
-  fs.readFile = async () => chunk;
-  const result = await run(["-C", "file"], undefined, { limits: { maxInputBytes: 1 } }, { fs });
+  let supplied = false;
+  fs.fuse!.read = async () => supplied ? new Uint8Array() : (supplied = true, chunk);
+  const result = await run(["-C", "file"], undefined, { limits: { maxInputBytes: 1 } }, { fs: fs.fuse! });
   assert.deepEqual({ exitCode: result.exitCode, stdout: result.stdout, lengths }, { exitCode: 1, stdout: "", lengths: 0 });
-  assert.match(Buffer.from(result.stderr, "hex").toString(), /buffered input bytes limit exceeded/);
+  assert.match(Buffer.from(result.stderr, "hex").toString(), /input bytes limit exceeded/);
 });
 
 for (const kind of ["Uint8Array", "Buffer"] as const) {

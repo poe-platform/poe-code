@@ -10,7 +10,7 @@ import { settingsFixture } from '../tests/fixtures/settings.js';
 async function collect(source: AsyncIterable<Uint8Array>) { const chunks = []; for await (const bytes of source) chunks.push(Buffer.from(bytes)); return Buffer.concat(chunks).toString(); }
 for (const mode of ['plain', 'strict', 'namespace', 'rebound', 'absent', 'large-numeric', 'safe-numeric', 'unsafe-numeric', 'numeric', 'numbering', 'duplicate', 'loop', 'modes', 'wrong-type', 'wrong-root']) it(`preserves settings SDK parity: ${mode}`, async () => {
   const { bytes } = settingsFixture(mode), context = resourceContext({}), fingerprint = (await readSelectionIndex(bytes, context)).fingerprint, fs = createMemoryFileSystem();
-  const settings = { workingStorage: { fs, directory: '/', cacheBytes: 16384 } };
+  const settings = { workingStorage: { fs: fs.fuse!, directory: '/', cacheBytes: 16384 } };
   const archive = await openPackageArchive({ size: bytes.length, async read(p, n) { return bytes.subarray(p, p + n); } }, settings);
   try {
     const expected = await readPresentationSettings(bytes, context).then(value => ({ value }), error => ({ error }));

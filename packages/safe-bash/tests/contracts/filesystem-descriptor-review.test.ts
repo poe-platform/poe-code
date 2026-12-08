@@ -239,7 +239,7 @@ test("review: admitted queued work drains on close while cancellation suppresses
 for (const limit of [5, 6]) {
   test(`review: nested Shell invocations share counted files, stdout, and stderr at limit ${limit}`, async context => {
     const fs = createMemoryFileSystem();
-    const shell = new Shell({ fs, limits: { maxOutputBytes: limit } });
+    const shell = new Shell({ fs: fs.fuse!, limits: { maxOutputBytes: limit } });
     context.after(() => shell.dispose());
     shell.register({ name: "review-leaf", async execute(command) {
       const descriptor = await openCommandFile(command, command.args[0]!, { access: "write", creation: "exclusive" });
@@ -279,7 +279,7 @@ test("review: actual Shell root cancellation wins over falsey writer and close f
     descriptor.close = async () => { closes++; await close(); throw undefined; };
     return descriptor;
   };
-  const shell = new Shell({ fs, limits: { maxOutputBytes: 3 } });
+  const shell = new Shell({ fs: fs.fuse!, limits: { maxOutputBytes: 3 } });
   shell.register({ name: "review-cancel", async execute(command) {
     const descriptor = await openCommandFile(command, "/out", { access: "write", creation: "exclusive" });
     await descriptor.write(Uint8Array.of(255, 0, 128), null);

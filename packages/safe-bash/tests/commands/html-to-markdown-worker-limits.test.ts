@@ -16,7 +16,7 @@ for (const route of ["stdin", "file", "pipeline", "substitution"] as const) {
     const fs = createMemoryFileSystem();
     await fs.writeFile("/input.html", bytes);
     for (const maxInputBytes of [bytes.length, bytes.length - 1]) {
-      const shell = new Shell({ fs, limits: { maxInputBytes } }).use(agentCommands());
+      const shell = new Shell({ fs: fs.fuse!, limits: { maxInputBytes } }).use(agentCommands());
       t.after(() => shell.dispose());
       const command = route === "stdin" ? "html-to-markdown"
         : route === "file" ? "html-to-markdown /input.html"
@@ -39,7 +39,7 @@ for (const plugin of [htmlToMarkdownCommands, agentCommands]) {
   test(`Worker ${plugin.name} bounds large zero-output trees despite a small output cap`, async t => {
     const fs = createMemoryFileSystem();
     await fs.writeFile("/empty.html", Buffer.from("<p></p>".repeat(120_000)));
-    const shell = new Shell({ fs, limits: { ...cloudflareWorkerLimits, maxOutputBytes: 1024 } }).use(plugin());
+    const shell = new Shell({ fs: fs.fuse!, limits: { ...cloudflareWorkerLimits, maxOutputBytes: 1024 } }).use(plugin());
     t.after(() => shell.dispose());
     const result = await shell.exec("html-to-markdown /empty.html");
     assert.equal(result.exitCode, 1);
@@ -63,7 +63,7 @@ test("node accounting rejects before retaining the next element or text node", a
 test("Worker ceilings cannot be raised by registration and ordinary HTML still converts", async t => {
   const fs = createMemoryFileSystem();
   await fs.writeFile("/input.html", Buffer.from("<div>".repeat(65)));
-  const shell = new Shell({ fs, limits: cloudflareWorkerLimits }).use(htmlToMarkdownCommands({ limits: { maxDepth: Infinity } }));
+  const shell = new Shell({ fs: fs.fuse!, limits: cloudflareWorkerLimits }).use(htmlToMarkdownCommands({ limits: { maxDepth: Infinity } }));
   t.after(() => shell.dispose());
   const rejected = await shell.exec("html-to-markdown /input.html");
   assert.equal(rejected.exitCode, 1);
@@ -75,7 +75,7 @@ test("Worker ceilings cannot be raised by registration and ordinary HTML still c
 test("invocation profiles preserve tighter registration ceilings", async t => {
   const fs = createMemoryFileSystem();
   await fs.writeFile("/input.html", Buffer.from("<p></p>".repeat(3)));
-  const shell = new Shell({ fs, limits: cloudflareWorkerLimits }).use(htmlToMarkdownCommands({ limits: { maxNodes: 2 } }));
+  const shell = new Shell({ fs: fs.fuse!, limits: cloudflareWorkerLimits }).use(htmlToMarkdownCommands({ limits: { maxNodes: 2 } }));
   t.after(() => shell.dispose());
   const result = await shell.exec("html-to-markdown /input.html", { limits: { commandLimits: { htmlToMarkdown: { maxTokens: 100 } } } });
   assert.equal(result.exitCode, 1);
@@ -85,7 +85,7 @@ test("invocation profiles preserve tighter registration ceilings", async t => {
 test("Worker token ceiling bounds zero-output comments", async t => {
   const fs = createMemoryFileSystem();
   await fs.writeFile("/input.html", Buffer.from("<!--x-->".repeat(30_001)));
-  const shell = new Shell({ fs, limits: cloudflareWorkerLimits }).use(htmlToMarkdownCommands());
+  const shell = new Shell({ fs: fs.fuse!, limits: cloudflareWorkerLimits }).use(htmlToMarkdownCommands());
   t.after(() => shell.dispose());
   const result = await shell.exec("html-to-markdown /input.html");
   assert.equal(result.exitCode, 1);

@@ -27,7 +27,7 @@ function setup(change: (session: DatabaseSession, effects: string[]) => Database
   }, effects);
   const provider: DatabaseProvider = { schemes: ["sqlite"], profile: "user-stress", connect: connect ?? (async () => { effects.push("connect"); return session; }) };
   const fs = new MemoryFileSystem();
-  const shell = new Shell({ fs }).use(csvkitCommands({
+  const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands({
     codecs: [utf8Codec], databases: [provider],
     locale: { profile: "C", timezone: "UTC", formatNumber: () => { throw new Error("unqualified locale"); } },
     clock: { now: () => 0 },

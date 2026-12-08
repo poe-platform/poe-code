@@ -10,7 +10,7 @@ async function run(source: string, args: string[] = [], options: RsvgConvertComm
   const fs = createMemoryFileSystem(); const chunks: Uint8Array[] = []; let stderr = "";
   await fs.writeFile("/-drawing.svg", new TextEncoder().encode(source));
   const result = await createRsvgConvertCommand(options).execute({ command: "rsvg-convert", args: createCommandArguments(args).args,
-    cwd: "/", env: {}, fs, signal, stdin: toByteSource(source),
+    cwd: "/", env: {}, fs:fs.fuse!, signal, stdin: toByteSource(source),
     stdout: { async write(bytes) { chunks.push(bytes.slice()); } }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
   return { ...result, chunks, stderr, fs };
 }
@@ -65,7 +65,7 @@ test("rejects malformed SVG, limits, and preserves cancellation identity", async
 test.each(["pdf", "png"])("converts SVG stdin into %s output", async format => {
   const fs = createMemoryFileSystem(); let output = new Uint8Array();
   const result = await createRsvgConvertCommand().execute({ command: "rsvg-convert", args: createCommandArguments(["-f", format]).args,
-    cwd: "/", env: {}, fs, signal: new AbortController().signal,
+    cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal,
     stdin: toByteSource('<svg xmlns="http://www.w3.org/2000/svg" width="96" height="48"><rect width="96" height="48" fill="blue"/></svg>'),
     stdout: { async write(bytes) { output = new Uint8Array([...output, ...bytes]); } }, stderr: { async write() {} } });
   expect(result.exitCode).toBe(0);

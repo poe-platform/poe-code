@@ -80,7 +80,7 @@ function setup(context: TestContext, options: {
   }
   const owner: { shell?: Shell } = {};
   context.after(async () => { if (owner.shell) await bounded(owner.shell.dispose(), "shell disposal"); });
-  const shell = new Shell({ fs: createMemoryFileSystem(), ...(options.limits ? { limits: options.limits } : {}), extensions: [{
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, ...(options.limits ? { limits: options.limits } : {}), extensions: [{
     name: "foreground-checkpoint-contract",
     create: () => instance("parent"),
   }] });
@@ -145,7 +145,7 @@ for (const withPositionals of [false, true]) test(`the four forms need neither a
   const { shell, observed } = setup(context, { omitCheckpoint: true });
   const owner: { shell?: Shell } = {};
   context.after(async () => { if (owner.shell) await bounded(owner.shell.dispose(), "plain shell disposal"); });
-  const plain = new Shell({ fs: createMemoryFileSystem() });
+  const plain = new Shell({ fs: (createMemoryFileSystem()).fuse! });
   owner.shell = plain;
   for (const scenario of [{ source: ":", children: 0, emptyCopies: 0 }, ...foreground]) {
     const source = withPositionals ? `set -- retained; ${scenario.source.replaceAll(":", 'case "$1" in retained) : ;; *) exit 42 ;; esac')}` : scenario.source;

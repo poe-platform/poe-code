@@ -29,14 +29,14 @@ for (const filter of ["default", "Mitchell", "Lanczos"] as const) {
         if (mode === "command") {
             let stdout = "", stderr = "";
             const status = await createMagickCommand().execute({
-                command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem,
+                command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem.fuse!,
                 stdin: (async function* () {})(), signal: new AbortController().signal,
                 stdout: { async write(data) { stdout += new TextDecoder().decode(data); } },
                 stderr: { async write(data) { stderr += new TextDecoder().decode(data); } },
             });
             result = { ...status, stdout, stderr };
         } else result = mode === "sync" ? runMagickCliSync(args, files)
-            : await runMagickCli(args, mode === "stored" ? { filesystem, cwd: "/" } : files);
+            : await runMagickCli(args, mode === "stored" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result).toMatchObject({ exitCode: 0, stdout: "2x1|2x1+0+0", stderr: "" });
         const output = mode === "stored" || mode === "command" ? await filesystem.readFile("/out.raw") : files.get("/out.raw")!;
         expect(Buffer.from(output).toString("hex")).toBe(filter === "default" ? pixels : filter === "Mitchell" ? "1d29" : "1c2a");

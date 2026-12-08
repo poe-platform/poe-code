@@ -32,7 +32,7 @@ printf '%(%F %T %z %Z)T\\n' 0`;
     assert.equal(oracle.stderr, '');
     assert.equal(oracle.stdout, `0:<${expected}>\n${expected}\n`);
     const hostTimeZone = process.env.TZ;
-    const shell = new Shell({ fs: new MemoryFileSystem() }).use(agentCommands());
+    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(agentCommands());
     try {
       const result = await shell.exec(script);
       assert.equal(result.exitCode, 0, result.stderr);
@@ -49,7 +49,7 @@ printf '%(%F %T %z %Z)T\\n' 0`;
 
 test('public agent configuration injects a default timezone without changing the host', async () => {
   const hostTimeZone = process.env.TZ;
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(agentCommands({
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(agentCommands({
     timeEnv: { clock: () => Date.UTC(2026, 8, 16, 19, 40, 48), defaultTimeZone: 'America/New_York' },
   }));
   try {
@@ -64,8 +64,8 @@ test('public agent configuration injects a default timezone without changing the
 
 test('virtual shell TZ overrides the configured default and stays isolated between shells', async () => {
   const options = { timeEnv: { clock: () => 0, defaultTimeZone: 'America/New_York' } };
-  const east = new Shell({ fs: new MemoryFileSystem(), env: { TZ: 'Asia/Tokyo' } }).use(agentCommands(options));
-  const west = new Shell({ fs: new MemoryFileSystem() }).use(agentCommands(options));
+  const east = new Shell({ fs: (new MemoryFileSystem()).fuse!, env: { TZ: 'Asia/Tokyo' } }).use(agentCommands(options));
+  const west = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(agentCommands(options));
   try {
     const [eastern, western] = await Promise.all([east.exec('date +"%F %T %z"'), west.exec('date +"%F %T %z"')]);
     assert.equal(eastern.stdout, '1970-01-01 09:00:00 +0900\n');

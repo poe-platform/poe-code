@@ -38,7 +38,7 @@ for (const entry of cases) {
       await fs.mkdir("/dev");
       await fs.writeFile("/dev/stdin", new TextEncoder().encode(entry.stdin));
     }
-    const shell = new Shell({fs, extensions: entry.name === "exit-trap" ? [trapExtension()] : []});
+    const shell = new Shell({fs: fs.fuse!, extensions: entry.name === "exit-trap" ? [trapExtension()] : []});
     context.after(() => shell.dispose());
     for (const command of basicCommands()) shell.register(command);
     const result = await shell.exec(entry.source, {stdin: entry.stdin, env: {LC_ALL: "C"}});

@@ -1,4 +1,4 @@
-import type { FileStat } from "../../../../src/contracts/index.js";
+import type { FileStat } from "@poe-code/safe-fs/runtime-core";
 
 export const legacyStat: FileStat = {
   type: "file",

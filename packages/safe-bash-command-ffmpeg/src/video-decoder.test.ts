@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -19,16 +20,12 @@ async function run(args: string[], sync = false) {
   const result = sync ? evalSyncFfmpeg(args, undefined,
     path => volume.existsSync(path) ? volume.readFileSync(path) as Buffer : undefined,
     (path, bytes) => { volume.writeFileSync(path, bytes); return true; })
-    : await createFfmpegCommand().execute({
+    : await executeWithVolume(createFfmpegCommand(), {
       args, cwd: "/", env: {}, signal: new AbortController().signal,
-      fs: {
-        async readFile(path: string) { return volume.readFileSync(path); },
-        async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-        async stat(path: string) { return volume.statSync(path); }
-      },
+
       stdin: (async function* () { yield stream; })(), stdout: { async write() {} },
       stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-    } as never);
+    } as never, volume);
   return { volume, result, stderr };
 }
 

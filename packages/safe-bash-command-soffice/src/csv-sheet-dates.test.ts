@@ -34,7 +34,7 @@ for (const explicit of [false, true]) for (const date1904 of [false, true]) for 
           const fs = new MemoryFileSystem();
           for (const [path, data] of files) await fs.writeFile(path, data);
           let stderr = "";
-          const result = await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs,
+          const result = await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs:fs.fuse!,
             ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""),
             stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
           assert.equal(result.exitCode, 0, stderr);

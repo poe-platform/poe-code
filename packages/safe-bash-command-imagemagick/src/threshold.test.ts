@@ -18,7 +18,7 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
         await filesystem.writeFile("/in.png", input);
         const args = ["in.png", "-threshold", "50%", "out.png"];
         const result = mode === "sync" ? runConvertCliSync(args, files)
-            : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+            : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result).toMatchObject({ exitCode: 0, stderr: "" });
         const output = mode === "retained" ? await filesystem.readFile("/out.png") : files.get("out.png")!;
         expect([...decodeImage(output).data]).toEqual([expected, expected, expected, 255]);
@@ -39,7 +39,7 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
         const args = ["in.png", "-channel", channel, "-threshold", "50%", "out.png"];
         const result = mode === "sync"
             ? runConvertCliSync(args, files)
-            : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+            : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result).toMatchObject({ exitCode: 0 });
         const output = mode === "retained" ? await filesystem.readFile("/out.png") : files.get("out.png")!;
         expect([...decodeImage(output).data]).toEqual(expected);
@@ -64,7 +64,7 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
         const args = ["-size", "1x1", "xc:#804020", operator, threshold, "out.png"];
         const result = mode === "sync"
             ? runConvertCliSync(args, files)
-            : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+            : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result).toMatchObject({ exitCode: 0 });
         const output = mode === "retained" ? await filesystem.readFile("/out.png") : files.get("out.png")!;
         expect([...decodeImage(output).data]).toEqual(expected);
@@ -98,13 +98,13 @@ for (const mode of ["buffered", "retained", "sync", "convert", "magick"] as cons
             const argumentValues = createCommandArguments(args);
             const context = {
                 command: mode, args: argumentValues.args, argumentValues, cwd: "/", env: {},
-                signal: new AbortController().signal, fs: filesystem,
+                signal: new AbortController().signal, fs: filesystem.fuse!,
                 stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write() {} }, registerCleanup() {}
             } as unknown as CommandContext;
             result = await (mode === "magick" ? createMagickCommand() : createConvertCommand()).execute(context);
         } else {
             result = mode === "sync" ? runConvertCliSync(args, files)
-                : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+                : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         }
         expect(result.exitCode).toBe(0);
         const output = mode === "buffered" || mode === "sync" ? files.get("/out.png")! : await filesystem.readFile("/out.png");

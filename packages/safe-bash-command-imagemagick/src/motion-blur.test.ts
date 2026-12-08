@@ -17,7 +17,7 @@ it.each([
     const files = new Map([["input.png", input]]), fs = new MemoryFileSystem();
     await fs.writeFile("/input.png", input);
     const args = mogrify ? ["-motion-blur", geometry, "input.png"] : ["input.png", "-motion-blur", geometry, "out.png"];
-    const result = await (mogrify ? runMogrifyCli : runConvertCli)(args, retained ? { filesystem: fs, cwd: "/" } : files);
+    const result = await (mogrify ? runMogrifyCli : runConvertCli)(args, retained ? { filesystem: fs.fuse!, cwd: "/" } : files);
     expect(result.exitCode, result.stderr).toBe(0);
     const name = mogrify ? "input.png" : "out.png";
     const bytes = retained ? await fs.readFile(`/${name}`) : files.get(name)!;
@@ -40,7 +40,7 @@ it.each([
     const input = await sharp(pixels, { raw: { width: 3, height: 1, channels: 4 } }).png().toBuffer();
     const files = new Map([["input.png", input]]), fs = new MemoryFileSystem();
     await fs.writeFile("/input.png", input);
-    const filesystem = new Proxy(fs, { get(target, key) {
+    const filesystem = new Proxy(fs.fuse!, { get(target, key) {
         if (key === "readFile" || key === "writeFile") return () => { throw new Error("whole-file motion blur I/O forbidden"); };
         const value = Reflect.get(target, key, target);
         return typeof value === "function" ? value.bind(target) : value;
@@ -55,7 +55,7 @@ it(`rejects oversized motion kernels without replacing output (retained=${retain
     const files = new Map([["input.png", input], ["out.png", input]]), fs = new MemoryFileSystem();
     await fs.writeFile("/input.png", input);
     await fs.writeFile("/out.png", input);
-    const result = await runConvertCli(["input.png", "-motion-blur", "5000x1", "out.png"], retained ? { filesystem: fs, cwd: "/" } : files);
+    const result = await runConvertCli(["input.png", "-motion-blur", "5000x1", "out.png"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files);
     expect(result.exitCode).toBe(1);
     expect(result.stderr).toContain("limit");
     expect(Array.from(retained ? await fs.readFile("/out.png") : files.get("out.png")!)).toEqual(Array.from(input));
@@ -78,7 +78,7 @@ it.each([
     const argumentValues = createCommandArguments(argv);
     let stderr = "";
     const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: argumentValues.args, argumentValues, fs, cwd: "/", env: {},
+        command: "magick", args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
     }) : mode === "sync" ? runConvertCliSync(argv, files) : await runConvertCli(argv, files);

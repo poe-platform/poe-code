@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { it } from "node:test";
@@ -24,7 +25,7 @@ for (const [layout, time, freq] of [
           volume.writeFileSync(`/${name}.raw`, pcm);
         }
         const output: Uint8Array[] = [], errors: Uint8Array[] = [];
-        const result = await createFfmpegCommand().execute({
+        const result = await executeWithVolume(createFfmpegCommand(), {
           args: ["-v", "error",
             "-f", "s16le", "-ar", "8000", "-ch_layout", "stereo", "-i", "/a.raw",
             "-f", "s16le", "-ar", "8000", "-ch_layout", layout, "-i", "/b.raw",
@@ -32,15 +33,11 @@ for (const [layout, time, freq] of [
             "-filter_complex", `[1:a]aformat=${format}[ir];[0:a][ir][2:a]headphone=map=FL|FR:type=${type}[o]`,
             "-map", "[o]", "-f", "s16le", "pipe:1"],
           cwd: "/", env: {}, signal: new AbortController().signal,
-          fs: {
-            async readFile(path: string) { return volume.readFileSync(path); },
-            async writeFile(path: string, data: Uint8Array) { volume.writeFileSync(path, data); },
-            async stat(path: string) { return volume.statSync(path); }
-          },
+
           stdin: (async function* () {})(),
           stdout: { async write(data: Uint8Array) { output.push(data); } },
           stderr: { async write(data: Uint8Array) { errors.push(data); } }
-        } as never);
+        } as never, volume);
         assert.equal(result.exitCode, 0, Buffer.concat(errors).toString());
         assert.equal(Buffer.concat(errors).toString(), "");
         const pcm = Buffer.concat(output);

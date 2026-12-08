@@ -23,7 +23,7 @@ for (const mode of ["buffered", "retained", "command"]) {
         const bytes: number[] = [];
         let stderr = "";
         const result = await createMagickCommand().execute({
-          command: "magick", args: createCommandArguments(test.args).args, cwd: "/", env: {}, fs,
+          command: "magick", args: createCommandArguments(test.args).args, cwd: "/", env: {}, fs:fs.fuse!,
           stdin: (async function* () {})(), signal: new AbortController().signal,
           stdout: { write: async chunk => { bytes.push(...chunk); } },
           stderr: { write: async chunk => { stderr += new TextDecoder().decode(chunk); } },
@@ -32,7 +32,7 @@ for (const mode of ["buffered", "retained", "command"]) {
         expect(stderr).toBe(test.stderr);
         expect(bytes).toEqual(test.bytes);
       } else {
-        const result = await runMagickCli(test.args, mode === "retained" ? { filesystem: fs, cwd: "/" } : new Map());
+        const result = await runMagickCli(test.args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : new Map());
         expect(result.exitCode).toBe(0);
         expect(result.stderr).toBe(test.stderr);
         expect([...(result.stdoutBytes ?? new TextEncoder().encode(result.stdout))]).toEqual(test.bytes);

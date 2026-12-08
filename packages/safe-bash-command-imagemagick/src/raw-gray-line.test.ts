@@ -26,7 +26,7 @@ for (const mode of ["command", "sync"] as const) {
                 for (const [path, bytes] of files) await fs.writeFile(path, bytes);
                 const args = createCommandArguments(argv);
                 ({ exitCode } = await createMagickCommand().execute({
-                    command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs,
+                    command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
                     signal: new AbortController().signal, stdin: (async function* () {})(),
                     stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
                 }));

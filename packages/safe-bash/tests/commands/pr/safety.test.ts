@@ -18,7 +18,7 @@ async function run(args: string[], input = "a\nb\n", options: PrCommandsOptions 
 
 test("public factories register one command and preserve replacement policy", async () => {
   assert.deepEqual(createPrCommands().map(command => command.name), ["pr"]);
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(prCommands());
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(prCommands());
   try {
     await shell.exec(":");
     assert.throws(() => prCommands().setup({ commands: shell.commands, use() {}, registerFileSystem() {} }));
@@ -80,7 +80,7 @@ test("diagnostic refusal preserves already admitted stdout", async () => {
 test("invalid UTF8 paths never alias replacement-character paths", async () => {
   const fs = new MemoryFileSystem();
   await fs.writeFile("/�", Buffer.from("wrong\n"));
-  const shell = new Shell({ fs }).use(prCommands());
+  const shell = new Shell({ fs: fs.fuse! }).use(prCommands());
   try {
     const result = await shell.exec("pr -t $'\\xff'");
     assert.equal(result.exitCode, 1);

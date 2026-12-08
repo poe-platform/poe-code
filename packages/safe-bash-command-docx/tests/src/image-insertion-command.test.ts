@@ -24,7 +24,7 @@ it("rejects unsupported command operation without media reads", async () => {
 
 it("refuses a media readFile-only capability before acquisition", async () => {
   let reads = 0;
-  const request = { cwd: "/work", signal: textContext.signal, stdin: { async *[Symbol.asyncIterator]() {} }, filesystem: { async readFile() { reads++; return rasterPng(); } }, stdout: { async write() {} } } as unknown as DocxInspectionCommandRequest;
+  const request = { cwd: "/work", signal: textContext.signal, stdin: { async *[Symbol.asyncIterator]() {} }, filesystem: streamingFixture({ async readFile() { reads++; return rasterPng(); } }), stdout: { async write() {} } } as unknown as DocxInspectionCommandRequest;
   const invocation = parseDocxArguments(["images", "add", "input.docx", "--paragraph", "1", "--file", "pixel.png", "--dry-run"].map(value => new TextEncoder().encode(value)));
   await expect(executeImageInsertionCommand(invocation, await textFixture(paragraph("Garden")), undefined, request, textContext)).rejects.toThrow("stream");
   expect(reads).toBe(0);
@@ -32,7 +32,7 @@ it("refuses a media readFile-only capability before acquisition", async () => {
 
 it("treats an explicit SDK command VFS dash as a literal path rather than stdin", async () => {
   const paths: string[] = []; let stdinReads = 0;
-  const request = { cwd: "/work", signal: textContext.signal, stdin: { async *[Symbol.asyncIterator]() { stdinReads++; yield new Uint8Array([0]); } }, filesystem: { readStream(path: string) { paths.push(path); return { async *[Symbol.asyncIterator]() { yield rasterPng(); } }; } }, stdout: { async write() {} } } as unknown as DocxInspectionCommandRequest;
+  const request = { cwd: "/work", signal: textContext.signal, stdin: { async *[Symbol.asyncIterator]() { stdinReads++; yield new Uint8Array([0]); } }, filesystem: streamingFixture({ readStream(path: string) { paths.push(path); return { async *[Symbol.asyncIterator]() { yield rasterPng(); } }; } }), stdout: { async write() {} } } as unknown as DocxInspectionCommandRequest;
   const invocation = validateDocxInvocation({ operation: "images.add", inputs: ["input.docx"], options: { paragraph: 1, file: { kind: "vfs", path: "-", capability: "command" }, dryRun: true } });
   await expect(executeImageInsertionCommand(invocation, await textFixture(paragraph("Garden")), undefined, request, textContext)).resolves.toBeInstanceOf(Uint8Array);
   expect(paths).toEqual(["/work/-"]); expect(stdinReads).toBe(0);
@@ -49,7 +49,7 @@ it("runs the existing SDK byte inputs with an explicit SVG and GIF fallback", as
 
 it("reserves only the CLI file dash for SVG stdin and streams its explicit fallback", async () => {
   const paths: string[] = []; let stdinReads = 0;
-  const request = { cwd: "/work", signal: textContext.signal, stdin: { async *[Symbol.asyncIterator]() { stdinReads++; yield staticSvg; } }, filesystem: { readStream(path: string) { paths.push(path); return { async *[Symbol.asyncIterator]() { yield rasterPng(); } }; } }, stdout: { async write() {} } } as unknown as DocxInspectionCommandRequest;
+  const request = { cwd: "/work", signal: textContext.signal, stdin: { async *[Symbol.asyncIterator]() { stdinReads++; yield staticSvg; } }, filesystem: streamingFixture({ readStream(path: string) { paths.push(path); return { async *[Symbol.asyncIterator]() { yield rasterPng(); } }; } }), stdout: { async write() {} } } as unknown as DocxInspectionCommandRequest;
   const invocation = parseDocxArguments(["images", "add", "input.docx", "--paragraph", "1", "--file", "-", "--fallback", "pixel.png", "--dry-run"].map(value => new TextEncoder().encode(value)));
   await executeImageInsertionCommand(invocation, await textFixture(paragraph("Garden")), undefined, request, textContext);
   expect(paths).toEqual(["/work/pixel.png"]); expect(stdinReads).toBe(1);
@@ -57,14 +57,14 @@ it("reserves only the CLI file dash for SVG stdin and streams its explicit fallb
 
 it("keeps an SDK fallback VFS dash literal while a supplied SVG remains byte-owned", async () => {
   const paths: string[] = []; let stdinReads = 0;
-  const request = { cwd: "/work", signal: textContext.signal, stdin: { async *[Symbol.asyncIterator]() { stdinReads++; yield new Uint8Array([0]); } }, filesystem: { readStream(path: string) { paths.push(path); return { async *[Symbol.asyncIterator]() { yield rasterPng(); } }; } }, stdout: { async write() {} } } as unknown as DocxInspectionCommandRequest;
+  const request = { cwd: "/work", signal: textContext.signal, stdin: { async *[Symbol.asyncIterator]() { stdinReads++; yield new Uint8Array([0]); } }, filesystem: streamingFixture({ readStream(path: string) { paths.push(path); return { async *[Symbol.asyncIterator]() { yield rasterPng(); } }; } }), stdout: { async write() {} } } as unknown as DocxInspectionCommandRequest;
   const invocation = validateDocxInvocation({ operation: "images.add", inputs: ["input.docx"], options: { paragraph: 1, file: svgBinary(), fallback: { kind: "vfs", path: "-", capability: "command" }, dryRun: true } });
   await executeImageInsertionCommand(invocation, await textFixture(paragraph("Garden")), undefined, request, textContext);
   expect(paths).toEqual(["/work/-"]); expect(stdinReads).toBe(0);
 });
 it("bounds streamed media and closes its producer before any publication", async () => {
   const png = rasterPng(); let closed = 0, writes = 0, fileReads = 0;
-  const request = { cwd: "/work", signal: textContext.signal, stdin: { async *[Symbol.asyncIterator]() {} }, filesystem: { async readFile() { fileReads++; return png; }, readStream() { return { async *[Symbol.asyncIterator]() { try { yield png; } finally { closed++; } } }; } }, stdout: { async write() { writes++; } } } as unknown as DocxInspectionCommandRequest;
+  const request = { cwd: "/work", signal: textContext.signal, stdin: { async *[Symbol.asyncIterator]() {} }, filesystem: streamingFixture({ async readFile() { fileReads++; return png; }, readStream() { return { async *[Symbol.asyncIterator]() { try { yield png; } finally { closed++; } } }; } }), stdout: { async write() { writes++; } } } as unknown as DocxInspectionCommandRequest;
   const invocation = validateDocxInvocation({ operation: "images.add", inputs: ["input.docx"], options: { paragraph: 1, file: { kind: "vfs", path: "pixel.png", capability: "command" }, output: "-", limit: [{ name: "embeddedMediaBytes", value: png.length - 1 }] } });
   await expect(executeImageInsertionCommand(invocation, await textFixture(paragraph("Garden")), undefined, request, textContext)).rejects.toBeInstanceOf(ResourceLimitError);
   expect(closed).toBe(1); expect(writes).toBe(0); expect(fileReads).toBe(0);

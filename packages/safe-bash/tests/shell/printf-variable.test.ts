@@ -28,7 +28,7 @@ for (const script of [
     assert.ifError(oracle.error);
     assert.equal(oracle.signal, null);
     assert.equal(oracle.status, 2);
-    const shell = new BrowserShell({ fs: new BrowserMemoryFileSystem(), env: { LC_ALL: "C" } }).use(standardCommands());
+    const shell = new BrowserShell({ fs: (new BrowserMemoryFileSystem()).fuse!, env: { LC_ALL: "C" } }).use(standardCommands());
     try {
       const result = await shell.exec(script);
       assert.equal(result.exitCode, oracle.status);
@@ -41,7 +41,7 @@ for (const script of [
 for (const prefix of ["", "builtin ", "command "]) {
   for (const readonly of [false, true]) {
     test(`${prefix}printf -v stops the script on malformed subscript arithmetic, readonly=${readonly}`, async context => {
-      const shell = new BrowserShell({ fs: new BrowserMemoryFileSystem() }).use(standardCommands());
+      const shell = new BrowserShell({ fs: (new BrowserMemoryFileSystem()).fuse! }).use(standardCommands());
       context.after(() => shell.dispose());
       const result = await shell.exec(`a=(old); ${readonly ? "readonly -a a; " : ""}${prefix}printf -v 'a[1+]' 'ok%n' n; printf 'continued:%s' "$?"`);
       assert.equal(result.exitCode, 1);
@@ -51,7 +51,7 @@ for (const prefix of ["", "builtin ", "command "]) {
   }
   for (const [subscript, status] of [["", 2], ["-2", 1]] as const) {
     test(`${prefix}printf -v keeps subscript ${JSON.stringify(subscript)} recoverable`, async context => {
-      const shell = new BrowserShell({ fs: new BrowserMemoryFileSystem() }).use(standardCommands());
+      const shell = new BrowserShell({ fs: (new BrowserMemoryFileSystem()).fuse! }).use(standardCommands());
       context.after(() => shell.dispose());
       const result = await shell.exec(`a=(old); ${prefix}printf -v 'a[${subscript}]' 'ok%n' n; printf 'continued:%s:%s' "$?" "\${a[0]}"`);
       assert.equal(result.exitCode, 0);
@@ -100,7 +100,7 @@ for (const prefix of ["", "builtin ", "command "]) {
     ["'%d' bad", 1, "0"],
   ] as const) {
     test(`${prefix}printf ${args} distinguishes invocation and formatting errors`, async () => {
-      const shell = new BrowserShell({ fs: new BrowserMemoryFileSystem(), env: { LC_ALL: "C" } }).use(standardCommands());
+      const shell = new BrowserShell({ fs: (new BrowserMemoryFileSystem()).fuse!, env: { LC_ALL: "C" } }).use(standardCommands());
       try {
         const result = await shell.exec(`${prefix}printf ${args}`);
         assert.equal(result.exitCode, exitCode, result.stderr);

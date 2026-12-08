@@ -15,7 +15,7 @@ for (const [mode, escaped, expected] of [["raw", "\\200\\377", "80ff"], ["ASCII 
     const cap = Buffer.byteLength(entry) + Buffer.byteLength(script) + evaluatedLength * 2 - Number(exhausted);
     await fs.writeFile("/review.sh", Buffer.from(script));
     const captured: string[] = [];
-    const shell = new Shell({ fs, env: { LC_ALL: "C" } });
+    const shell = new Shell({ fs: fs.fuse!, env: { LC_ALL: "C" } });
     shell.commands.register({ name: "capture", async execute(context) {
       captured.push(Buffer.from(shellValueBytes(getCommandArguments(context).values[0]!)).toString("hex"));
       return { exitCode: 0 };
@@ -32,7 +32,7 @@ for (const [mode, escaped, expected] of [["raw", "\\200\\377", "80ff"], ["ASCII 
 test("generated eval source consumes the shared parse quota before command admission", async () => {
   const fs = new MemoryFileSystem();
   await fs.writeFile("/review.sh", Buffer.from('code=$(payload); eval "$code"\n'));
-  const shell = new Shell({ fs });
+  const shell = new Shell({ fs: fs.fuse! });
   let payloads = 0;
   let captures = 0;
   shell.commands.register({ name: "payload", async execute(context) {
@@ -54,7 +54,7 @@ for (const phase of ["eval", "trim"] as const) for (const reason of [false, 0, "
     const script = phase === "eval" ? 'code=$(payload); eval "$code"\n' : 'value=$(payload); ready; capture "${value%?}"\n';
     await fs.writeFile("/review.sh", Buffer.from(script));
     const caller = new AbortController();
-    const shell = new Shell({ fs, env: { LC_ALL: "C" } });
+    const shell = new Shell({ fs: fs.fuse!, env: { LC_ALL: "C" } });
     let captures = 0;
     let ready = false;
     shell.commands.register({ name: "payload", async execute(context) {

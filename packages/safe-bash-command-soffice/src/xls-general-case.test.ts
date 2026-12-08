@@ -27,8 +27,8 @@ for (const route of ["map", "file", "command"]) test(`fits XLS General case vari
     const args = ["--headless", "--convert-to", "pdf", "--outdir", "/out", "/input.xls"];
     let stderr = "";
     const sinks = { stdout: { async write() {} }, stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } } };
-    const result = route === "map" ? await runSofficeCli(args, files) : route === "file" ? await runSofficeFileCli(args, { filesystem: fs, ...sinks }) :
-      await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args),
+    const result = route === "map" ? await runSofficeCli(args, files) : route === "file" ? await runSofficeFileCli(args, { filesystem:fs.fuse!, ...sinks }) :
+      await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs:fs.fuse!, ...createCommandArguments(args),
         signal: new AbortController().signal, stdin: toByteSource(""), ...sinks });
     assert.equal(result.exitCode, 0);
     assert.equal("stderr" in result ? result.stderr : stderr, "");

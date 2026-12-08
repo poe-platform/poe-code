@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
@@ -33,17 +34,13 @@ for (const { name, maps, options, order, defaults, marked = false } of [
     volume.writeFileSync("/in.mkv", bytes);
     const outputOptions = [...maps.flatMap(map => ["-map", map]), "-c", "copy", ...options];
     const errors: Uint8Array[] = [];
-    const result = await createFfmpegCommand().execute({
+    const result = await executeWithVolume(createFfmpegCommand(), {
       args: ["-i", "/in.mkv", ...outputOptions, "/out.mkv"],
       cwd: "/", env: {}, signal: new AbortController().signal,
-      fs: {
-        async readFile(path: string) { return volume.readFileSync(path); },
-        async writeFile(path: string, data: Uint8Array) { volume.writeFileSync(path, data); },
-        async stat(path: string) { return volume.statSync(path); }
-      },
+
       stdin: (async function* () {})(), stdout: { async write() {} },
       stderr: { async write(data: Uint8Array) { errors.push(data); } }
-    } as never);
+    } as never, volume);
     assert.equal(result.exitCode, 0, Buffer.concat(errors).toString());
     const output = volume.readFileSync("/out.mkv") as Buffer;
     const actual = parseMkv(output).tracks;

@@ -7,10 +7,10 @@ import fixtures from "./fixtures/emphasis.json" with {type: "json"};
 
 for (const mode of ["standalone", "command"] as const) {
   async function run(source: string, to: string) {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input.md", new TextEncoder().encode(source));
+    const fs = new MemoryFileSystem(), nativeFs = fs.fuse!; await fs.writeFile("/input.md", new TextEncoder().encode(source));
     const args = ["-f", "markdown", "-t", to, "/input.md"];
     let stdout = "", stderr = "";
-    const context = {cwd: "/", fs, signal: new AbortController().signal,
+    const context = {cwd: "/", fs: nativeFs, signal: new AbortController().signal,
       stdin: (async function* () {})(), stdout: {async write(bytes: Uint8Array) {stdout += new TextDecoder().decode(bytes);}},
       stderr: {async write(bytes: Uint8Array) {stderr += new TextDecoder().decode(bytes);}},
     };

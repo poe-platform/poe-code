@@ -137,7 +137,7 @@ for (const scenario of [
     const fs = createMemoryFileSystem();
     await fs.writeFile("/input.yaml", Buffer.from("a: 1\n"), { mode: 0o640 });
     const original = await fs.stat("/input.yaml");
-    const shell = new Shell({ fs, limits: { maxOutputBytes: scenario.limit } });
+    const shell = new Shell({ fs: fs.fuse!, limits: { maxOutputBytes: scenario.limit } });
     context.after(() => shell.dispose());
     shell.use(mikeYqCommands({ replace: true }));
     shell.register({ name: "review-stdout", async execute(command) {
@@ -194,7 +194,7 @@ for (const code of ["EXDEV", "EIO", "ENOENT"] as const) {
 test("review: ordinary Shell stdout is not double charged by yq family accounting", async context => {
   const fs = createMemoryFileSystem();
   await fs.writeFile("/input.yaml", Buffer.from("a: 1\n"));
-  const shell = new Shell({ fs, limits: { maxOutputBytes: 5 } });
+  const shell = new Shell({ fs: fs.fuse!, limits: { maxOutputBytes: 5 } });
   context.after(() => shell.dispose());
   shell.use(mikeYqCommands({ replace: true }));
   const result = await shell.exec("yq . /input.yaml");
@@ -250,7 +250,7 @@ test("diagnostics obey node/output quotas and await owned stderr writes", async 
 test("Shell diagnostic flags read virtual files and remain local to the invocation", async () => {
   const fs = createMemoryFileSystem();
   await fs.writeFile("/changed.yaml", Buffer.from('changed: &ChangedAnchor "ChangedMarker"\n'));
-  const shell = new Shell({ fs }).use(mikeYqCommands());
+  const shell = new Shell({ fs: fs.fuse! }).use(mikeYqCommands());
   try {
     const selected = await shell.exec("yq -v .changed /changed.yaml");
     assert.equal(selected.exitCode, 0, selected.stderr);

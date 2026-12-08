@@ -20,7 +20,7 @@ for (const route of ["command", "async", "sync"]) {
         await fs.mkdir("/scratch");
         for (const [name, bytes] of files) await fs.writeFile(`/${name}`, bytes);
         const carrier = createCommandArguments(args);
-        const result = await createPdftkCommand().execute({ command: "pdftk", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs,
+        const result = await createPdftkCommand().execute({ command: "pdftk", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs.fuse!,
           signal: new AbortController().signal, stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write() {} } });
         exitCode = result.exitCode;
         if (exitCode === 0) output = await fs.readFile("/out.pdf");

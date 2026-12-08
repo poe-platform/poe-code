@@ -10,7 +10,7 @@ import { Shell } from "../../../../src/shell/shell.js";
 
 function setup(execute: (command: ShellExtensionContext) => Promise<number>) {
   const fs = createMemoryFileSystem();
-  const shell = new Shell({ fs, extensions: [{ name: "borrow-bridge", create: () => ({ builtins: [{ name: "consume", execute }] }) }] });
+  const shell = new Shell({ fs: fs.fuse!, extensions: [{ name: "borrow-bridge", create: () => ({ builtins: [{ name: "consume", execute }] }) }] });
   for (const command of basicCommands()) shell.register(command);
   return { fs, shell };
 }

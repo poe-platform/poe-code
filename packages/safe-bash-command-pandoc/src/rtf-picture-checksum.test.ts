@@ -34,8 +34,8 @@ function png(split: number): Uint8Array {
 
 for (const retained of [false, true]) {
   const inspect = async (bytes: Uint8Array, context: ExecutionContext) => {
-    const fs = new MemoryFileSystem();
-    const storage = new PagedStorage({fs, cwd: "/", env: {}, signal: context.signal ?? new AbortController().signal}, 1);
+    const fs = new MemoryFileSystem(), nativeFs = fs.fuse!;
+    const storage = new PagedStorage({fs: nativeFs, cwd: "/", env: {}, signal: context.signal ?? new AbortController().signal}, 1);
     const scratch = new Uint8Array(16384);
     try {
       return retained ? await inspectRetainedRtfPicture({size: bytes.length, async read(offset, length) {

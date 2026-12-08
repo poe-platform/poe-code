@@ -67,7 +67,7 @@ for (const [name, command, input, stdout] of [
     const fs = new MemoryFileSystem();
     const bytes = new TextEncoder().encode(input);
     await fs.writeFile("/source.csv", bytes);
-    const shell = new Shell({ fs }).use(csvkitCommands(options));
+    const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands(options));
     try {
       const result = await shell.exec(`${command} source.csv`);
       assert.deepEqual({ stdout: result.stdout, stderr: result.stderr, status: result.exitCode }, {
@@ -80,7 +80,7 @@ for (const [name, command, input, stdout] of [
 }
 
 test("csvkit temporal stress: mixing naive and aware DateTime refuses sorting before output", async () => {
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands(options));
   try {
     const result = await shell.exec("csvsort -y0", {
       stdin: "d\n2024-01-01T01:02:03\n2024-01-01T01:02:03Z\n"
@@ -100,7 +100,7 @@ for (const [name, input, stdout] of [
 ] as const) {
   test(`csvkit temporal stress: default SQL schema for ${name}`, async () => {
     const fs = new MemoryFileSystem();
-    const shell = new Shell({ fs }).use(csvkitCommands(options));
+    const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands(options));
     try {
       const result = await shell.exec("csvsql -y0", { stdin: input });
       assert.deepEqual({ stdout: result.stdout, stderr: result.stderr, status: result.exitCode }, {

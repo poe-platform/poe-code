@@ -33,12 +33,12 @@ it(`preserves APNG ${variant} display frames and timing after coalescing (${mode
   const args = createCommandArguments(argv);
   let stderr = "";
   const result = mode === "command" ? await createMagickCommand().execute({
-    command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs,
+    command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
     stdin: (async function* () {})(), signal: new AbortController().signal,
     stdout: { async write() {} },
     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
   }) : mode === "sync" ? runMagickCliSync(argv, files)
-    : await runMagickCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+    : await runMagickCli(argv, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
   expect(result.exitCode).toBe(0);
   expect("stderr" in result ? result.stderr : stderr).toBe("");
   const output = mode === "command" || mode === "retained" ? await fs.readFile("/out.gif") : files.get("out.gif")!;

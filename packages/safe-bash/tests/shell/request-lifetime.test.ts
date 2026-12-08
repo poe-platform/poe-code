@@ -20,8 +20,8 @@ test("concurrent shells retain their own results across asynchronous root cleanu
     enter();
     return released.then(() => close.call(this));
   });
-  const first = new Shell({ fs: createMemoryFileSystem() }).use(standardCommands());
-  const second = new Shell({ fs: createMemoryFileSystem() }).use(standardCommands());
+  const first = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(standardCommands());
+  const second = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(standardCommands());
   const pending = first.exec("echo first; echo first-error >&2; exit 7");
   try {
     await entered;
@@ -46,7 +46,7 @@ for (const source of ["mkdir /d1", "find / -size 0", "rm -rf /d1", "mkdir /d1 | 
   test(`host filesystem receives native signals: ${source}`, async () => {
     const backing = createMemoryFileSystem();
     let checked = 0;
-    const fs = new Proxy(backing, {
+    const fs = new Proxy(backing.fuse!, {
       get(target, property) {
         const member = Reflect.get(target, property, target);
         if (typeof member !== "function") return member;
@@ -73,7 +73,7 @@ for (const source of ["mkdir /d1", "find / -size 0", "rm -rf /d1", "mkdir /d1 | 
 
 async function completedRequest(source: string, captureState: boolean, memory: boolean): Promise<WeakRef<object>[]> {
   const backing = createMemoryFileSystem();
-  const fs = memory ? backing : new Proxy(backing, {
+  const fs = memory ? backing.fuse! : new Proxy(backing.fuse!, {
     get(target, property) {
       const member = Reflect.get(target, property, target);
       return typeof member === "function" ? member.bind(target) : member;
@@ -109,9 +109,9 @@ test("fast pipeline native host signal propagates caller cancellation", async ()
   let admit!: () => void;
   const admitted = new Promise<void>(resolve => { admit = resolve; });
   let hostSignal: AbortSignal | undefined;
-  const fs = new Proxy(backing, {
+  const fs = new Proxy(backing.fuse!, {
     get(target, property) {
-      if (property === "mkdir") return async (_path: string, options: { signal: AbortSignal }) => {
+      if (property === "mkdir") return async (_ino: unknown, _name: Uint8Array, _mode: number, options: { signal: AbortSignal }) => {
         hostSignal = options.signal;
         AbortSignal.prototype.throwIfAborted.call(hostSignal);
         admit();
@@ -142,7 +142,7 @@ for (const kind of ["overlay", "mount", "readonly"] as const) {
         : kind === "mount" ? createMountFileSystem({ root: backing }) : createReadOnlyFileSystem(backing);
       const controller = new AbortController();
       const references: WeakRef<object>[] = [new WeakRef(fs)];
-      const shell = new Shell({ fs, env: { SECRET: "synthetic-secret" } }).use(standardCommands()).use(textProgramCommands());
+      const shell = new Shell({ fs: fs.fuse!, env: { SECRET: "synthetic-secret" } }).use(standardCommands()).use(textProgramCommands());
       const stdin = {
         async *[Symbol.asyncIterator]() {
           yield new TextEncoder().encode("private input\n");

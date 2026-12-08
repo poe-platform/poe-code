@@ -1,3 +1,4 @@
+import { executeWithVolume, observeFiles } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -27,16 +28,12 @@ for (const sync of [false, true]) {
         }
       } else {
         let stderr = "";
-        const result = await createFfmpegCommand().execute({
+        const result = await executeWithVolume(createFfmpegCommand(), {
           args, cwd: "/", env: {}, signal: new AbortController().signal,
-          fs: {
-            async readFile(path: string) { return volume.readFileSync(path); },
-            async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-            async stat(path: string) { return volume.statSync(path); }
-          },
+
           stdin: (async function* () {})(), stdout: { async write() {} },
           stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-        } as never);
+        } as never, volume);
         assert.equal(result.exitCode, expected === undefined ? 234 : 0, stderr);
         if (expected === undefined) assert.ok(stderr.includes(`${format} muxer supports only codec pcm_${format} for type audio`), stderr);
         else assert.equal(stderr, "");
@@ -55,18 +52,14 @@ for (const [target, overwrite, exitCode] of [
   it(`does not write rejected AU copy output to ${target} with ${overwrite}`, async () => {
     const volume = Volume.fromJSON({ "/in.au": input, "/out.raw": "KEEP" });
     let stderr = "";
-    const result = await createFfmpegCommand().execute({
+    const result = await executeWithVolume(createFfmpegCommand(), {
       args: ["-v", "error", overwrite, "-i", "/in.au", "-c:a", "copy", "-f", "s16le", target],
       cwd: "/", env: {}, signal: new AbortController().signal,
-      fs: {
-        async readFile(path: string) { return volume.readFileSync(path); },
-        async writeFile() { assert.fail("rejected output must not write a file"); },
-        async stat(path: string) { return volume.statSync(path); }
-      },
+
       stdin: (async function* () {})(),
       stdout: { async write() { assert.fail("rejected output must not write stdout"); } },
       stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-    } as never);
+    } as never, volume, memory => observeFiles(memory, { create() { assert.fail("rejected output must not write a file"); } }));
     assert.equal(result.exitCode, exitCode, stderr);
     assert.ok(stderr.includes(overwrite === "-n" ? "already exists" : "s16le muxer supports only codec pcm_s16le"), stderr);
     assert.equal(volume.readFileSync("/out.raw", "utf8"), "KEEP");

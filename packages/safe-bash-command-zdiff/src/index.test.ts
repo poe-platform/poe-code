@@ -13,7 +13,7 @@ for (const maxDecodedBytes of [100, 2]) test(`zdiff reads gzip files with a ${ma
   const args = createCommandArguments(["a.gz", "a"]);
   let stdout = "", stderr = "";
   const result = await createZdiffCommand({ maxDecodedBytes }).execute({
-    command: "zdiff", args: args.args, argumentValues: args, fs, cwd: "/", env: {},
+    command: "zdiff", args: args.args, argumentValues: args, fs: fs.fuse!, cwd: "/", env: {},
     stdin: toByteSource(""), signal: new AbortController().signal,
     stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },

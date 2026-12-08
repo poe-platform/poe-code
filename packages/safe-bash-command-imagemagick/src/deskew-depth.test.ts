@@ -21,7 +21,7 @@ it.each(["buffered", "retained", "sync", "mogrify"])(`preserves 16-bit deskew re
     const args = ["/input.png", "-deskew", threshold, "png:-"];
     const result = mode === "mogrify" ? await runMogrifyCli(["-deskew", threshold, "/input.png"], files)
         : mode === "sync" ? runConvertCliSync(args, files)
-        : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+        : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
     expect(result.exitCode, result.stderr).toBe(0);
     const actual = decodeImage(mode === "mogrify" ? files.get("/input.png")! : result.stdoutBytes!);
     expect(actual.data16).toBeDefined();

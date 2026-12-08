@@ -22,7 +22,7 @@ Unused regex validation is skipped too, except with `-L` without `-q`.
 ```ts
 import { Shell, agentCommands, createMemoryFileSystem } from "@poe-platform/safe-bash";
 
-const shell = new Shell({ fs: createMemoryFileSystem() }).use(agentCommands());
+const shell = new Shell({ fs: createMemoryFileSystem().fuse! }).use(agentCommands());
 try {
   const result = await shell.exec("printf 'alpha\\nbeta\\n' | grep -n alpha");
   console.log(result.stdout); // 1:alpha

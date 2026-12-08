@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {Shell} from "../../src/shell/index.js";
-import {FsError, type FileSystem} from "../../src/contracts/index.js";
+import { FsError } from "../../src/contracts/index.js";
+import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
 import {pandocCommands} from "../../src/commands/pandoc/index.js";
 import {fixture} from "./pandoc-fixture.js";
 import {convert} from "safe-bash-command-pandoc";
@@ -81,7 +82,7 @@ test("pandoc actual command waits for a gated sink and never succeeds after reje
 
 test("pandoc rejects capped adversarial declarations before output publication", async () => {
   const {fs, volume, shell: initial} = fixture();
-  const shell = new Shell({fs, cwd: "/work"}).use(pandocCommands({limits: {work: 512, depth: 4}}));
+  const shell = new Shell({fs: fs.fuse!, cwd: "/work"}).use(pandocCommands({limits: {work: 512, depth: 4}}));
   const cases = [
     ["commonmark", "[".repeat(1024) + "missing" + "]".repeat(1024)],
     ["html", '<p title="' + "&amp;".repeat(512) + '">x</p>'],

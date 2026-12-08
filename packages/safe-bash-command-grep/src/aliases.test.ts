@@ -27,7 +27,7 @@ for (const { args, output, code = 0 } of cases) {
     const values = createCommandArguments(args);
     let stdout = "", stderr = "";
     const result = await command.execute({
-      command: "rgrep", args: values.args, argumentValues: values, fs, cwd: "/", env: {},
+      command: "rgrep", args: values.args, argumentValues: values, fs: fs.fuse!, cwd: "/", env: {},
       stdin: toByteSource("needle stdin\nother\n"), stdinIsDefault: false,
       stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
       stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },

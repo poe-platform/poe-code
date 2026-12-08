@@ -1,4 +1,4 @@
-import { FsError, type CommandContext, type FileStat } from "safe-bash-contracts";
+import { FsError, type CommandContext, type FuseStat, type FuseEntry, type FuseInode } from "safe-bash-contracts";
 import { options, UsageError, value } from "safe-bash-io-engine/internal";
 import { matchBackupMode, normalizeBackupSuffix, type CopyBackup } from "safe-bash-io-engine/commands/copy-backup";
 import type { CopyAttribute } from "./copy-preserve.js";
@@ -76,8 +76,8 @@ export function copyOptions(context: CommandContext) {
     if (mode !== "none") backup = { mode, suffix: normalizeBackupSuffix(value(parsed, "S") ?? context.env.SIMPLE_BACKUP_SUFFIX) };
   }
   if (backup && parsed.flags.has("n")) throw new UsageError("options --backup and --no-clobber are mutually exclusive");
-  const copiedLinks = new Map<object | symbol, Map<string, { path: string; stat?: FileStat }>>();
-  const sourceMetadata = new Map<string, FileStat>();
-  const copiedTargets = new Map<string, FileStat>();
+  const copiedLinks = new Map<FuseInode, { path: string; entry?: FuseEntry }>();
+  const sourceMetadata = new Map<string, FuseStat>();
+  const copiedTargets = new Map<string, FuseEntry>();
   return { ...parsed, backup, preserve, update, copiedLinks, sourceMetadata, copiedTargets };
 }

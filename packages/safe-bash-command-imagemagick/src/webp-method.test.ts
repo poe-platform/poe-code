@@ -17,7 +17,7 @@ for (const retained of [false, true]) {
       const payloads: Uint8Array[] = [];
       const decoded: Uint8Array[] = [];
       for (const defines of [["-define", "webp:method=0"], ["-define", "webp:method=6"], [], ["-define", "webp:method=0", "+define", "webp:method"]]) {
-        const result = await runConvertCli(["/in.png", ...defines, ...(write ? ["-write", "/out.webp", "null:"] : ["/out.webp"])], retained ? { filesystem, cwd: "/" } : files);
+        const result = await runConvertCli(["/in.png", ...defines, ...(write ? ["-write", "/out.webp", "null:"] : ["/out.webp"])], retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result).toMatchObject({ exitCode: 0 });
         const output = retained ? await filesystem.readFile("/out.webp") : files.get("/out.webp")!;
         let vp8: Uint8Array | undefined;

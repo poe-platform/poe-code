@@ -37,7 +37,7 @@ it(`${route} changes native ${owner} ${action} via direct utility; ${carrier} ${
   } else {
     const fs = new MemoryFileSystem(); await fs.writeFile("/input", input);
     const command = owner === "style" ? "styles set /input --name Coast" : action === "alignment" ? "paragraphs set /input --paragraph 1" : "runs set /input --paragraph 1 --run 1";
-    const result = await new Shell({fs}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: textContext.limits})})).exec(`docx ${command} --${action} ${action === "alignment" ? "LEFT" : "false"} --output - > /output`);
+    const result = await new Shell({fs: fs.fuse!}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: textContext.limits})})).exec(`docx ${command} --${action} ${action === "alignment" ? "LEFT" : "false"} --output - > /output`);
     expect(result.exitCode, result.stdout + result.stderr).toBe(0); volume.writeFileSync("/output", await fs.readFile("/output")); expect(await fs.readFile("/input")).toEqual(input);
   }
   const output = new Uint8Array(volume.readFileSync("/output") as Buffer), saved = readPackage(output);

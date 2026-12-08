@@ -519,9 +519,9 @@ it.each([
   const source = input(value);
   const expected = await convert([source], {from: "json", to: "json"}, {});
   let text = "";
-  const fs = new MemoryFileSystem();
+  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!;
   await convertToOutput([source], {from: "json", to: "json"}, {
-    workingFiles: {fs, directory: "/", cacheBytes: 16384},
+    workingFiles: {fs: nativeFs, directory: "/", cacheBytes: 16384},
     output: {async write(bytes) {text += new TextDecoder().decode(bytes);}, async close() {}, async abort() {}}
   });
   expect(expected).toMatchObject({text});

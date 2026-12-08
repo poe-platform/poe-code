@@ -14,7 +14,7 @@ it.each([false, true])("stages Gnumeric cell XML without retaining a cell subtre
   const bytes = gzip ? new Uint8Array(gzipSync(xml)) : new TextEncoder().encode(xml), expected = await readGnumeric(bytes, context);
   const fs = createMemoryFileSystem(), reused = new Uint8Array(257);
   let inspecting = false;
-  const engine = createEngine({ workingFiles: { fs, directory: "/", cacheBytes: 16384 }, codecs: [{ id: "fixture", description: "fixture", extensions: [],
+  const engine = createEngine({ workingFiles: { fs: fs.fuse!, directory: "/", cacheBytes: 16384 }, codecs: [{ id: "fixture", description: "fixture", extensions: [],
     async readSource(source, ctx) { const result = await readGnumeric(source, ctx); inspecting = true; try { expect(result).toEqual(expected); } finally { inspecting = false; } return result; }
   }] });
   const push = Array.prototype.push;
@@ -41,7 +41,7 @@ it.each(cases)("preserves staged XML semantics and diagnostic order for %s", asy
   const expected = await readGnumeric(bytes, { ...context, async diagnostic(event) { expectedDiagnostics.push(event); } });
   const fs = createMemoryFileSystem(); let reads = 0, writes = 0, pending = 0;
   const borrowed = new Uint8Array(16384);
-  const engine = createEngine({ workingFiles: { fs, directory: "/", cacheBytes: 16384 }, codecs: [{ id: "fixture", description: "fixture", extensions: [],
+  const engine = createEngine({ workingFiles: { fs: fs.fuse!, directory: "/", cacheBytes: 16384 }, codecs: [{ id: "fixture", description: "fixture", extensions: [],
     async readSource(source, ctx) {
       const result = await readGnumeric(source, { ...ctx, async diagnostic(event) { actualDiagnostics.push(event); }, createWorkingStorage() {
         const store = ctx.createWorkingStorage!();
@@ -61,7 +61,7 @@ it.each(cases)("preserves staged XML semantics and diagnostic order for %s", asy
 it.each(['bytes', 'range'])('captures %s before storage acquisition callbacks', async kind => {
   const bytes = new TextEncoder().encode('<g:Workbook xmlns:g="http://www.gnumeric.org/v10.dtd"><g:Sheets><g:Sheet><g:Name>Data</g:Name><g:Cells><g:Cell Row="0" Col="0" ValueType="40">42</g:Cell></g:Cells></g:Sheet></g:Sheets></g:Workbook>');
   const source = { size: bytes.length, async read(position: number, count: number) { return bytes.subarray(position, position + count); } };
-  const fs = createMemoryFileSystem(), engine = createEngine({ workingFiles: { fs, directory: '/' }, codecs: [{ id: 'fixture', description: 'fixture', extensions: [],
+  const fs = createMemoryFileSystem(), engine = createEngine({ workingFiles: { fs: fs.fuse!, directory: '/' }, codecs: [{ id: 'fixture', description: 'fixture', extensions: [],
     async readSource(_source, ctx) {
       const result = await readGnumeric(kind === 'bytes' ? bytes : source, { ...ctx, createWorkingStorage() {
         if (kind === 'bytes') bytes.fill(0); else { source.size = 0; source.read = async () => { throw new Error('replaced reader'); }; }
@@ -77,7 +77,7 @@ it.each(['bytes', 'range'])('captures %s before storage acquisition callbacks', 
 it.each(['acquire', 'write', 'read', 'cancel', 'read-and-close'])('retires staged cells after %s failure', async mode => {
   const bytes = new TextEncoder().encode('<g:Workbook xmlns:g="http://www.gnumeric.org/v10.dtd"><g:Sheets><g:Sheet><g:Name>Data</g:Name><g:Cells>' + '<g:Cell Row="0" Col="0" ValueType="60">value</g:Cell>'.repeat(100) + '</g:Cells></g:Sheet></g:Sheets></g:Workbook>');
   const fs = createMemoryFileSystem(), controller = new AbortController(), failure = new Error('staging failed'), closeFailure = new Error('staging cleanup failed');
-  const engine = createEngine({ workingFiles: { fs, directory: '/' }, codecs: [{ id: 'fixture', description: 'fixture', extensions: [],
+  const engine = createEngine({ workingFiles: { fs: fs.fuse!, directory: '/' }, codecs: [{ id: 'fixture', description: 'fixture', extensions: [],
     async readSource(source, ctx) {
       return readGnumeric(source, { ...ctx, createWorkingStorage() {
         if (mode === 'acquire') throw failure;
@@ -105,7 +105,7 @@ it('registers XML storage cleanup before acquisition and erases borrowed staging
   expect(() => createGnumericCellStorage({ ...context, own(close) { void close(); }, createWorkingStorage() { acquired = true; throw new Error('acquired'); } }, () => true)).toThrow('closed');
   expect(acquired).toBe(false);
   const fs = createMemoryFileSystem(), borrowed: Uint8Array[] = [];
-  const engine = createEngine({ workingFiles: { fs, directory: '/' }, codecs: [{ id: 'fixture', description: 'fixture', extensions: [],
+  const engine = createEngine({ workingFiles: { fs: fs.fuse!, directory: '/' }, codecs: [{ id: 'fixture', description: 'fixture', extensions: [],
     async readSource(_source, ctx) {
       const source = createGnumericCellStorage({ ...ctx, createWorkingStorage() {
         const store = ctx.createWorkingStorage!(); return { ...store, async write(position, bytes) { borrowed.push(bytes); await store.write(position, bytes); } };

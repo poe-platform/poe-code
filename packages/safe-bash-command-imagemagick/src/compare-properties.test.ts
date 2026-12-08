@@ -28,10 +28,10 @@ for (const mode of ["sync", "buffered", "retained", "compare", "magick"] as cons
     const command = mode === "magick" ? createMagickCommand() : createCompareCommand();
     const result = mode === "compare" || mode === "magick" ? await command.execute({
       command: command.name, args: createCommandArguments([...(mode === "magick" ? ["compare"] : []), ...args]).args,
-      cwd: "/", env: {}, fs, stdin: (async function* () {})(), signal: new AbortController().signal,
+      cwd: "/", env: {}, fs:fs.fuse!, stdin: (async function* () {})(), signal: new AbortController().signal,
       stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
     }) : mode === "sync" ? runCompareCliSync(args, files)
-      : await runCompareCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+      : await runCompareCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
     expect(result.exitCode).toBe(different ? 1 : 0);
     expect(("stderr" in result ? result.stderr as string : stderr).trim()).toBe(different ? "10564.6 (0.161206)" : "0 (0)");
     const output = mode === "sync" || mode === "buffered" ? files.get("diff.png")! : await fs.readFile("/diff.png");

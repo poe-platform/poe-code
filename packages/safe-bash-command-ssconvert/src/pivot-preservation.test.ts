@@ -12,7 +12,7 @@ it("keeps regional sales refreshable through ordinary ssconvert XLSX conversion"
   await fs.writeFile("/regions.xlsx", new Uint8Array(await readFile(new URL("../../xlsx-ast/src/fixtures/regional-sales-pivot.xlsx", import.meta.url))));
   try {
     const result = await createSsconvertCommand({ formats: [xlsxFormat] }).execute({
-      command: "ssconvert", cwd: "/", env: {}, fs,
+      command: "ssconvert", cwd: "/", env: {}, fs: fs.fuse!,
       ...createCommandArguments(["regions.xlsx", "saved.xlsx"]), signal: new AbortController().signal,
       stdin: toByteSource(""), stdout: { async write() {} },
       stderr: { async write(bytes) { errors.push(new TextDecoder().decode(bytes)); } },

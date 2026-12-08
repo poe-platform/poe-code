@@ -1,3 +1,5 @@
+import { resolveFuseParent, resolveFusePath, type FuseRevision } from "safe-bash-contracts/filesystem";
+import { statFusePath, readFuseFile, mkdirFusePath, writeFuseFile } from "safe-bash-contracts/filesystem";
 import { deriveEd25519PublicKey, verifyEd25519 } from "safe-bash-checksum-engine/ed25519";
 import { RustAes } from "safe-bash-checksum-engine/aes";
 import { RustHash } from "safe-bash-checksum-engine/hash";
@@ -7,6 +9,7 @@ import {
   commandRuntimeIdentity,
   getCommandArguments,
   readBytes,
+  toByteSource,
   writeText,
   type ByteSource,
   type CommandContext,
@@ -272,12 +275,12 @@ const KEYRING_PATH = "/home/user/.gnupg/keyring.json";
 async function loadKeyring(context: CommandContext): Promise<StoredGpgKey[]> {
   const { fs, signal } = context;
   try {
-    if ((await fs.lstat(KEYRING_PATH, {signal})).type !== "file") throw new PublicDiagnostic("keyring is not a regular file");
+    if ((await statFusePath(fs, KEYRING_PATH, {...({signal}), followFinal: false})).type !== "file") throw new PublicDiagnostic("keyring is not a regular file");
   } catch (error) {
     if (error instanceof FsError && error.code === "ENOENT") return [];
     throw error;
   }
-  const raw = await fs.readFile(KEYRING_PATH, {signal});
+  const raw = await readFuseFile(fs, KEYRING_PATH, {signal});
   try {
     const keys = JSON.parse(textDecoder.decode(raw)) as StoredGpgKey[];
     if (Array.isArray(keys) && keys.every(key => typeof key?.uid === "string" && typeof key.keyIdHex === "string" && typeof key.pubHex === "string")) return keys;
@@ -288,26 +291,30 @@ async function loadKeyring(context: CommandContext): Promise<StoredGpgKey[]> {
 async function saveKeyring(context: CommandContext, keys: StoredGpgKey[], previous: number): Promise<void> {
   const { fs, signal } = context;
   const dir = "/home/user/.gnupg";
-  await fs.mkdir(dir, { recursive: true, mode: 0o700, signal });
-  const caps = await fs.capabilitiesFor?.(KEYRING_PATH, {create:true, stagingResolution:true, signal}) ?? fs.capabilities;
-  if (!caps.permissions || !caps.atomicFileStaging || !caps.retainedStagingCleanup || !caps.guardedStagingPublication ||
-      !fs.prepareStagingResolution || !fs.createStagedFile || !fs.publishStagedFile) throw new PublicDiagnostic("private keyring publication is unsupported");
-  const target = await fs.prepareStagingResolution(KEYRING_PATH, {signal});
-  if (target.path !== KEYRING_PATH || target.destination && target.destination.type !== "file") throw new PublicDiagnostic("invalid keyring path");
-  if (JSON.stringify(await loadKeyring(context)) !== JSON.stringify(keys.slice(0, previous))) throw new PublicDiagnostic("keyring changed during update");
-  const bytes = textEncoder.encode(JSON.stringify(keys, null, 2));
-  await writeFileOutput(context, bytes, async data => {
-    const stage = await fs.createStagedFile!(dir + "/.gpg-" + crypto.randomUUID(), "keyring", {type:"file", data}, {
-      mode:0o600, parent:target.parent, retainCleanup:true, signal,
-    });
+  await mkdirFusePath(fs, dir, { recursive: true, mode: 0o700, signal });
+  const target = await resolveFuseParent(fs, KEYRING_PATH, {signal});
+  try {
+    if (target.attr.permissions !== true || !fs.publish) throw new PublicDiagnostic("private keyring publication is unsupported");
+    let expected: FuseRevision | null = null;
     try {
-      await fs.publishStagedFile!(stage, KEYRING_PATH, {
-        parent:target.parent, destination:target.destination, ancestors:target.ancestors, commitGuard:target.validate, signal,
-      });
-    } finally {
-      try { await stage.cleanup!.remove(); } finally { await stage.cleanup!.close(); }
+      const entry = await resolveFusePath(fs, "keyring.json", {root:target.ino, followFinal:false, signal});
+      try {
+        if (entry.attr.type !== "file" || !entry.attr.revision) throw new PublicDiagnostic("invalid keyring path");
+        expected = entry.attr.revision;
+      } finally { await entry.forget(); }
+    } catch (error) {
+      signal.throwIfAborted();
+      if (!(error instanceof FsError && error.code === "ENOENT")) throw error;
     }
-  });
+    if (JSON.stringify(await loadKeyring(context)) !== JSON.stringify(keys.slice(0, previous))) throw new PublicDiagnostic("keyring changed during update");
+    const bytes = textEncoder.encode(JSON.stringify(keys, null, 2));
+    await writeFileOutput(context, bytes, async data => {
+      const entry = await fs.publish!(target.ino, target.name, toByteSource(data), {
+        expected, mode:0o600, ancestors:target.ancestors, signal,
+      });
+      await fs.forget(entry.ino, 1);
+    });
+  } finally { await target.forget(); }
 }
 
 async function matchesSelectors(key: StoredGpgKey, queries: readonly string[], fingerprint?: string) {
@@ -375,7 +382,7 @@ async function collectSourceBytes(source: ByteSource, maxBytes: number, signal: 
 
 async function readLimitedFile(context: CommandContext, path: string, maxBytes: number): Promise<Uint8Array> {
   try {
-    const bytes = await context.fs.readFile(path, { ...(maxBytes === Infinity ? {} : { maxBytes }), signal: context.signal });
+    const bytes = await readFuseFile(context.fs, path, { ...(maxBytes === Infinity ? {} : { maxBytes }), signal: context.signal });
     if (bytes.byteLength > maxBytes) {
       throw new PublicDiagnostic(`input exceeds maximum buffered size of ${maxBytes} bytes`);
     }
@@ -522,7 +529,7 @@ export function createGpgCommand(options: GpgCommandsOptions = {}): CommandDefin
           const targetOut = outFile ?? (positionals[0] && positionals[0] !== "-" ? `${positionals[0]}${armor ? ".asc" : ".gpg"}` : undefined);
           if (targetOut && targetOut !== "-") {
             await writeFileOutput(context, encrypted, data =>
-              context.fs.writeFile(pathPosix.resolve(context.cwd, targetOut), data, { signal: context.signal }),
+              writeFuseFile(context.fs, pathPosix.resolve(context.cwd, targetOut), data, { signal: context.signal }),
             );
           } else {
             await context.stdout.write(encrypted);
@@ -538,7 +545,7 @@ export function createGpgCommand(options: GpgCommandsOptions = {}): CommandDefin
           const decrypted = await decryptSymmetric(payload, secret, context.signal);
           if (outFile && outFile !== "-") {
             await writeFileOutput(context, decrypted, data =>
-              context.fs.writeFile(pathPosix.resolve(context.cwd, outFile!), data, { signal: context.signal }),
+              writeFuseFile(context.fs, pathPosix.resolve(context.cwd, outFile!), data, { signal: context.signal }),
             );
           } else {
             await context.stdout.write(decrypted);
@@ -596,7 +603,7 @@ export function createGpgCommand(options: GpgCommandsOptions = {}): CommandDefin
           const bytes = armor ? textEncoder.encode(armorPacket("PUBLIC KEY BLOCK", raw)) : raw;
           if (outFile && outFile !== "-") {
             await writeFileOutput(context, bytes, data =>
-              context.fs.writeFile(pathPosix.resolve(context.cwd, outFile!), data, { signal: context.signal }));
+              writeFuseFile(context.fs, pathPosix.resolve(context.cwd, outFile!), data, { signal: context.signal }));
           } else {
             await context.stdout.write(bytes);
           }
@@ -650,7 +657,7 @@ export function createGpgCommand(options: GpgCommandsOptions = {}): CommandDefin
             const mode = 0o666 & ~(typeof mask === "number" ? mask : 0o022);
             try {
               await writeFileOutput(context, signature, data =>
-                context.fs.writeFile(pathPosix.resolve(context.cwd, dest), data, { signal: context.signal, mode, flag: overwrite ? "w" : "wx" }));
+                writeFuseFile(context.fs, pathPosix.resolve(context.cwd, dest), data, { signal: context.signal, mode, flag: overwrite ? "w" : "wx" }));
             } catch (e) {
               if (e instanceof FsError && e.code === "EEXIST") throw new PublicDiagnostic("signing failed: File exists");
               throw e;

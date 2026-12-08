@@ -1,17 +1,12 @@
+import type {FuseFileSystem} from "@poe-code/safe-fs/contracts";
 import { expect, it } from "vitest";
 import { createMemoryFileSystem } from "@poe-code/safe-fs";
 import { retainedInfoUpdates } from "./retained-info-updates.js";
 
 it.each(["bookmark", "label", "info", "key"])("spills a %s line before its producer reaches the delimiter", async kind => {
   const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); let writes = 0;
-  const guarded = new Proxy(fs, { get(owner, key) {
-    if (key === "open") return async (...args: Parameters<NonNullable<typeof fs.open>>) => {
-      const handle = await fs.open!(...args);
-      return new Proxy(handle, { get(target, property) {
-        if (property === "write") return async (...args: Parameters<NonNullable<typeof handle.write>>) => { writes++; return handle.write!(...args); };
-        const value = Reflect.get(target, property); return typeof value === "function" ? value.bind(target) : value;
-      } });
-    };
+  const guarded = new Proxy(fs.fuse!, { get(owner, key) {
+    if (key === "write") return async (...nativeArgs: Parameters<NonNullable<FuseFileSystem["write"]>>) => { writes++; return owner.write!(...nativeArgs); };
     const value = Reflect.get(owner, key); return typeof value === "function" ? value.bind(owner) : value;
   } });
   async function* chunks() {
@@ -35,7 +30,7 @@ it.each(["bookmark", "label", "info", "key"])("spills a %s line before its produ
 it("retains decoded page label prefixes as repeatable streams", async () => {
   const fs = createMemoryFileSystem(); await fs.mkdir("/scratch");
   async function* chunks() { yield new TextEncoder().encode("PageLabelBegin\nPageLabelPrefix: A&#x1F600; \nPageLabelNewIndex: 2\n"); }
-  for await (const update of retainedInfoUpdates(chunks(), new AbortController().signal, { fs, directory: "/scratch" })) {
+  for await (const update of retainedInfoUpdates(chunks(), new AbortController().signal, { fs:fs.fuse!, directory: "/scratch" })) {
     expect(update.kind).toBe("label"); if (update.kind !== "label") throw new Error("expected label");
     expect(typeof update.prefix).toBe("function");
     if (typeof update.prefix !== "function") throw new Error("prefix was collected");
@@ -47,7 +42,7 @@ it("retains decoded page label prefixes as repeatable streams", async () => {
 it("rejects invalid entities even in overwritten prefixes and cleans backing", async () => {
   const fs = createMemoryFileSystem(); await fs.mkdir("/scratch");
   async function* chunks() { yield new TextEncoder().encode("PageLabelBegin\nPageLabelPrefix: &#1114112;\nPageLabelPrefix: valid\n"); }
-  await expect((async () => { for await (const update of retainedInfoUpdates(chunks(), new AbortController().signal, { fs, directory: "/scratch" })) void update; })()).rejects.toThrow(RangeError);
+  await expect((async () => { for await (const update of retainedInfoUpdates(chunks(), new AbortController().signal, { fs:fs.fuse!, directory: "/scratch" })) void update; })()).rejects.toThrow(RangeError);
   expect(await fs.readdir("/scratch")).toEqual([]);
 });
 
@@ -59,7 +54,7 @@ it("preserves integer defaults, clamping and decimal suffix rules with retained 
     yield new TextEncoder().encode("2suffix\nBookmarkPageNumber: +99999999999999999999999999\nPageLabelBegin\nPageLabelStart: -3\nPageLabelNewIndex: 0x12\nPageMediaBegin\nPageMediaNumber: 1suffix\nPageMediaRotation: -090tail\n");
   }
   const records: unknown[] = [];
-  for await (const update of retainedInfoUpdates(chunks(), new AbortController().signal, { fs, directory: "/scratch" })) {
+  for await (const update of retainedInfoUpdates(chunks(), new AbortController().signal, { fs:fs.fuse!, directory: "/scratch" })) {
     if (update.kind === "bookmark") records.push({ ...update, title: "chapter" });
     else records.push(update);
   }
@@ -78,7 +73,7 @@ it("retains large geometry spellings and preserves rectangle versus dimension va
     for (let i = 0; i < 32; i++) yield new Uint8Array(4096).fill(48);
     yield new TextEncoder().encode("e-131072 2 invalid\nPageMediaRect: 0 0 3 4\nPageMediaRect: 0 0 5 6 invalid\nPageMediaCropBox: 0 0 0x10 0b10\n");
   }
-  const records = []; for await (const update of retainedInfoUpdates(chunks(), new AbortController().signal, { fs, directory: "/scratch" })) records.push(update);
+  const records = []; for await (const update of retainedInfoUpdates(chunks(), new AbortController().signal, { fs:fs.fuse!, directory: "/scratch" })) records.push(update);
   expect(records).toEqual([
     { kind: "page", pageNumber: 1, property: "media", values: [0, 0, 3, 4] },
     { kind: "page", pageNumber: 1, property: "dimensions", values: [1, 2] },
@@ -91,7 +86,7 @@ it("streams decoded info values and consumes only the first value in a stanza", 
   const fs = createMemoryFileSystem(); await fs.mkdir("/scratch");
   async function* chunks() { yield new TextEncoder().encode("InfoBegin\nInfoKey: Title\nInfoValue: value&#x1F600;\nInfoValue: &#1114112;\n"); }
   let count = 0;
-  for await (const update of retainedInfoUpdates(chunks(), new AbortController().signal, { fs, directory: "/scratch" })) {
+  for await (const update of retainedInfoUpdates(chunks(), new AbortController().signal, { fs:fs.fuse!, directory: "/scratch" })) {
     if (update.kind !== "info") throw new Error("expected info");
     expect(typeof update.value).toBe("function"); if (typeof update.value !== "function") throw new Error("value was collected");
     let value = ""; for await (const part of update.value()) value += part; expect(value).toBe("value😀"); count++;
@@ -102,7 +97,7 @@ it("streams decoded info values and consumes only the first value in a stanza", 
 it("retains decoded metadata keys as streams", async () => {
   const fs = createMemoryFileSystem(); await fs.mkdir("/scratch");
   async function* chunks() { yield new TextEncoder().encode("InfoBegin\nInfoKey: Custom&#x1F600;\nInfoValue: value\n"); }
-  for await (const update of retainedInfoUpdates(chunks(), new AbortController().signal, { fs, directory: "/scratch" })) {
+  for await (const update of retainedInfoUpdates(chunks(), new AbortController().signal, { fs:fs.fuse!, directory: "/scratch" })) {
     if (update.kind !== "info") throw new Error("expected info");
     expect(typeof update.key).toBe("function"); if (typeof update.key !== "function") throw new Error("key was collected");
     let key = ""; for await (const part of update.key()) key += part; expect(key).toBe("Custom😀");
@@ -113,9 +108,9 @@ it("retains decoded metadata keys as streams", async () => {
 it("rejects invalid entities in overwritten keys but ignores an empty key value", async () => {
   const fs = createMemoryFileSystem(); await fs.mkdir("/scratch");
   async function* invalid() { yield new TextEncoder().encode("InfoBegin\nInfoKey: &#1114112;\nInfoKey: Title\nInfoValue: value\n"); }
-  await expect((async () => { for await (const update of retainedInfoUpdates(invalid(), new AbortController().signal, { fs, directory: "/scratch" })) void update; })()).rejects.toThrow(RangeError);
+  await expect((async () => { for await (const update of retainedInfoUpdates(invalid(), new AbortController().signal, { fs:fs.fuse!, directory: "/scratch" })) void update; })()).rejects.toThrow(RangeError);
   async function* empty() { yield new TextEncoder().encode("InfoBegin\nInfoKey: \nInfoValue: &#1114112;\n"); }
-  const updates = []; for await (const update of retainedInfoUpdates(empty(), new AbortController().signal, { fs, directory: "/scratch" })) updates.push(update);
+  const updates = []; for await (const update of retainedInfoUpdates(empty(), new AbortController().signal, { fs:fs.fuse!, directory: "/scratch" })) updates.push(update);
   expect(updates).toEqual([]); expect(await fs.readdir("/scratch")).toEqual([]);
 });
 
@@ -127,7 +122,7 @@ it("preserves exact style matching, whitespace and overwritten oversized styles"
     yield new TextEncoder().encode("\nPageLabelBegin\nPageLabelNumStyle: \tLowercaseRomanNumerals \r\nPageLabelBegin\nPageLabelNumStyle: invalid\nPageLabelNumStyle: DecimalArabicNumerals\n");
   }
   const styles = [];
-  for await (const update of retainedInfoUpdates(chunks(), new AbortController().signal, { fs, directory: "/scratch" })) {
+  for await (const update of retainedInfoUpdates(chunks(), new AbortController().signal, { fs:fs.fuse!, directory: "/scratch" })) {
     if (update.kind === "label") styles.push(update.style);
   }
   expect(styles).toEqual([undefined, "r", "D"]);

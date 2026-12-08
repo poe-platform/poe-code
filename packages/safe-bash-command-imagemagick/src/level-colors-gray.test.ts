@@ -26,12 +26,12 @@ for (const mode of ["buffered", "sync", "retained", "magick", "convert"] as cons
         let stdout = "", stderr = "";
         const binary = output.at(-1) === "rgba:-";
         const result: ImageMagickCliResult = mode === "magick" || mode === "convert" ? { ...await (mode === "magick" ? createMagickCommand() : createConvertCommand()).execute({
-            command: mode, args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+            command: mode, args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write(bytes) { stdout += Buffer.from(bytes).toString(binary ? "hex" : "utf8"); } },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
         }), stdout, stderr } : mode === "sync" ? runMagickCliSync(args, new Map())
-            : await runMagickCli(args, mode === "buffered" ? new Map() : { filesystem: fs, cwd: "/" });
+            : await runMagickCli(args, mode === "buffered" ? new Map() : { filesystem: fs.fuse!, cwd: "/" });
         expect(result.exitCode).toBe(0);
         expect(result.stderr).toBe("");
         const actual = binary && mode !== "magick" && mode !== "convert"

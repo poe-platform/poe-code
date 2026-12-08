@@ -22,7 +22,7 @@ for (const execution of ["buffered", "retained", "sync"] as const) {
         await filesystem.writeFile("/in.png", input);
         const args = ["in.png", "-grayscale", method, "PNG32:out.png"];
         const result = execution === "sync" ? runConvertCliSync(args, files)
-            : await runConvertCli(args, execution === "retained" ? { filesystem, cwd: "/" } : files);
+            : await runConvertCli(args, execution === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result).toEqual({ exitCode: 0, stdout: "", stderr: "" });
         const output = execution === "retained" ? await filesystem.readFile("/out.png") : files.get("out.png")!;
         expect([...decodeImage(output).data]).toEqual(gray.flatMap((value, i) => [value, value, value, i === 3 ? 128 : 255]));
@@ -37,7 +37,7 @@ for (const execution of ["buffered", "retained", "sync"] as const) {
             const input = fromColor ? ["-size", "1x1", "xc:srgba(40,100,180,0.5)", "-grayscale", "Mean"] : ["in.png"];
             const args = [...input, "-grayscale", method, "PNG32:out.png"];
             const result = execution === "sync" ? runConvertCliSync(args, files)
-                : await runConvertCli(args, execution === "retained" ? { filesystem, cwd: "/" } : files);
+                : await runConvertCli(args, execution === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
             expect(result).toEqual({ exitCode: 0, stdout: "", stderr: "" });
             const output = execution === "retained" ? await filesystem.readFile("/out.png") : files.get("out.png")!;
             expect([...decodeImage(output).data]).toEqual(fromColor ? [107, 107, 107, 128] : [...decodeImage(gray).data]);
@@ -48,7 +48,7 @@ for (const execution of ["buffered", "retained", "sync"] as const) {
         const files = new Map<string, Uint8Array>(), filesystem = new MemoryFileSystem();
         const args = ["-size", "1x1", "xc:red", "-grayscale", method, "out.png"];
         const result = execution === "sync" ? runConvertCliSync(args, files)
-            : await runConvertCli(args, execution === "retained" ? { filesystem, cwd: "/" } : files);
+            : await runConvertCli(args, execution === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result.exitCode).toBe(1);
         expect(result.stderr).toContain("unsupported grayscale");
         expect(files.has("out.png")).toBe(false);

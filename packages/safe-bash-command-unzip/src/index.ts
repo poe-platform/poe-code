@@ -1,4 +1,3 @@
-import { evalSyncUnzip } from "./sync.js";
 import type { CommandDefinition,VirtualShellPlugin } from "safe-bash-contracts";
 import { builtInDirectContextExecutors } from "safe-bash-contracts/runtime-control";
 import type { ArchiveCommandsOptions } from "safe-bash-io-engine/commands/archive/internal";
@@ -9,7 +8,6 @@ export function createUnzipCommand(options: ArchiveCommandsOptions = {}): Comman
  return command;
 }
 export type { ArchiveCommandsOptions,ArchiveCommandsOptions as UnzipCommandsOptions,ArchiveLimits as UnzipLimits } from "safe-bash-io-engine/commands/archive/internal";
-export * from "./sync.js";
 
 export function createUnzipCommands(options: ArchiveCommandsOptions = {}): readonly CommandDefinition[] { return [createUnzipCommand(options)]; }
 export function unzipCommands(options: ArchiveCommandsOptions = {}): VirtualShellPlugin {
@@ -21,6 +19,3 @@ export function unzipCommands(options: ArchiveCommandsOptions = {}): VirtualShel
     for (const command of commands) host.commands.register(command, { replace: options.replace ?? false });
   } };
 }
-
-import { syncCommandEvaluators } from "safe-bash-contracts/runtime-control";
-syncCommandEvaluators.evalSyncUnzip = evalSyncUnzip;

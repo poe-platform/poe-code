@@ -15,7 +15,7 @@ for (const runtime of ["TypeScript", "Rust"]) for (const [index, loop] of loops.
       test(`${runtime} loop ${index} ${command} ${redirect} preserves redirection effects at ${maxOutputBytes} bytes`, {skip: !WebAssembly.Suspending}, async () => {
         const {Shell, createMemoryFileSystem, agentCommands} = await import("@poe-platform/safe-bash");
         const fs = createMemoryFileSystem();
-        const shell = runtime === "TypeScript" ? new Shell({fs}).use(agentCommands())
+        const shell = runtime === "TypeScript" ? new Shell({fs: fs.fuse}).use(agentCommands())
           : new RustWasmBash({fs, cwd: "/", forceNative: true});
         try {
           const result = shell.exec(loop(`${command} ${redirect} /out`), {limits: {maxOutputBytes}});

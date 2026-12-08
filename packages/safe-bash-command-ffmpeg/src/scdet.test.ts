@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { it } from "node:test";
@@ -13,18 +14,14 @@ const input = Buffer.concat([Buffer.from("YUV4MPEG2 W2 H2 F4:1 Ip A1:1 C444\n"),
 async function run(filter: string, level = "info", clip = input, format = "yuv444p", graph = false) {
   const volume = Volume.fromJSON({ "/in.y4m": clip, "/o.raw": "KEEP", "/stats.log": "KEEP" });
   let stderr = "";
-  const result = await createFfmpegCommand().execute({
+  const result = await executeWithVolume(createFfmpegCommand(), {
     args: ["-hide_banner", "-nostats", "-v", level, "-y", "-i", "/in.y4m",
       ...(graph ? ["-filter_complex", `[0:v]${filter}[out]`, "-map", "[out]"] : ["-vf", filter]),
       "-fps_mode", "passthrough", "-pix_fmt", format, "-f", "rawvideo", "/o.raw"],
     cwd: "/", env: {}, signal: new AbortController().signal,
-    fs: {
-      async readFile(path: string) { return volume.readFileSync(path); },
-      async writeFile(path: string, data: Uint8Array) { volume.writeFileSync(path, data); },
-      async stat(path: string) { return volume.statSync(path); }
-    }, stdin: (async function* () {})(), stdout: { async write() {} },
+     stdin: (async function* () {})(), stdout: { async write() {} },
     stderr: { async write(data: Uint8Array) { stderr += new TextDecoder().decode(data); } }
-  } as never);
+  } as never, volume);
   assert.deepEqual(volume.readFileSync("/in.y4m"), clip);
   assert.equal(volume.readFileSync("/stats.log", "utf8"), "KEEP");
   return { ...result, stderr, output: volume.readFileSync("/o.raw") as Buffer };

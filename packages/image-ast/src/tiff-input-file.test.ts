@@ -20,7 +20,7 @@ function fixture(compression:number):Uint8Array {
 }
 it.each([1,8,32946,32773,5])("decodes TIFF compression %s through retained caller storage",async compression=>{
  const fs=new MemoryFileSystem(),bytes=fixture(compression);await fs.writeFile("/in",bytes);
- const guarded=new Proxy(fs,{get(target,key){if(key==="readFile"||key==="writeFile")return()=>{throw new Error("whole-file I/O forbidden");};const value=Reflect.get(target,key,target);return typeof value==="function"?value.bind(target):value;}});
+ const guarded=new Proxy(fs.fuse!,{get(target,key){if(key==="readFile"||key==="writeFile")return()=>{throw new Error("whole-file I/O forbidden");};const value=Reflect.get(target,key,target);return typeof value==="function"?value.bind(target):value;}});
  const pipeline=(image:ReturnType<typeof sharp>)=>image.resize(19,13).flip().rotate(17).png();
  const expected=pipeline(sharp(bytes)).toBufferWithObjectSync(),info=await pipeline(sharp("/in",{filesystem:guarded})).toFile("/out");
  const actual=await fs.readFile("/out");expect(info).toEqual({...expected.info,size:actual.length});expect(Buffer.compare(sharp(actual).raw().toBufferSync(),sharp(expected.data).raw().toBufferSync())).toBe(0);expect(sharp(actual).metadataSync()).toEqual({...sharp(expected.data).metadataSync(),size:actual.length});
@@ -31,7 +31,7 @@ import {decodeTiffToStorage} from "./codecs/tiff-input-storage.js";
 import {decodeTiffImage} from "./codecs/netpbm.js";
 import {PagedStorage} from "@poe-code/safe-fs/storage";
 it.each([1,8,32946,32773,5])("matches TIFF decoder pixels and metadata for %s",async compression=>{
- const bytes=fixture(compression),fs=new MemoryFileSystem(),signal=new AbortController().signal,storage=new PagedStorage({fs,cwd:"/",env:{},signal});
+ const bytes=fixture(compression),fs=new MemoryFileSystem(),signal=new AbortController().signal,storage=new PagedStorage({fs: fs.fuse!,cwd:"/",env:{},signal});
  try {const image=await decodeTiffToStorage({size:bytes.length,async read(at,length){return bytes.subarray(at,at+length);}},storage,signal),{data,...metadata}=decodeTiffImage(bytes),{position,...actual}=image;
  expect(actual).toEqual(metadata);expect(Buffer.compare(await storage.read(position,data.length),data)).toBe(0);
  }finally{await storage.close();}

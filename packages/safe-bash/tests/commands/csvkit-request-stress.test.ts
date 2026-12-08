@@ -58,7 +58,7 @@ test("request stress: csvformat frozen case 9 preserves native numeric float ser
   const capture = reference.cases[9]!;
   assert.equal(capture.command, "csvformat");
   assert.deepEqual(capture.argv, ["-u", "2"]);
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(csvkitCommands(bindings));
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands(bindings));
   try {
     const result = await shell.exec("csvformat -u 2", { stdin: capture.stdin });
     assert.deepEqual({ status: result.exitCode, stdout: result.stdout, stderr: result.stderr }, {
@@ -76,7 +76,7 @@ test("request stress: string-only typed quoting modes execute from immutable VFS
     const script = new TextEncoder().encode(`csvformat -u ${mode} /data.csv > /formatted.csv 2> /errors.txt\n`);
     await fs.writeFile("/data.csv", input);
     await fs.writeFile("/check.sh", script);
-    const shell = new Shell({ fs }).use(csvkitCommands(bindings));
+    const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands(bindings));
     try {
       const result = await shell.exec("sh /check.sh");
       assert.deepEqual({ stdout: result.stdoutBytes, stderr: result.stderrBytes, status: result.exitCode }, {
@@ -92,7 +92,7 @@ test("request stress: string-only typed quoting modes execute from immutable VFS
 });
 
 test("request stress: quoted expansion and piped raw data keep BOM, NUL and multibyte bytes", async () => {
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(csvkitCommands(bindings));
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands(bindings));
   try {
     const result = await shell.exec("column='na me'; csvcut --add-bom -c \"$column\",amount | csvgrep -c \"$column\" -m 'A' | csvsort -I -y 0 -c amount | csvformat -T", {
       stdin: "\ufeffna me,amount,extra\nA😀\0,02,z\nB,01,x\nAé,01,y\n"

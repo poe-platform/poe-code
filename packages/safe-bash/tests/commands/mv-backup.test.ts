@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { fixture, run } from "./helpers.js";
-import { FsError, type FileSystem } from "../../src/contracts/index.js";
+import { FsError } from "../../src/contracts/index.js";
+import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
 
 for (const [args, backup] of [
   [["--backup=numbered"], "output.~1~"],

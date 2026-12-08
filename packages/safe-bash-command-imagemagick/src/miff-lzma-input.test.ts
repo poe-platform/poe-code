@@ -22,7 +22,7 @@ for (const mode of ["command", "sync"] as const) for (const compression of ["Non
         const args = ["in.miff", ...options, `${coder}:out.bin`];
         let stderr = "";
         const result = mode === "sync" ? runMagickCliSync(args, files) : await createMagickCommand().execute({
-            command: "magick", args, cwd: "/", env: {}, fs,
+            command: "magick", args, cwd: "/", env: {}, fs:fs.fuse!,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
         });
@@ -42,7 +42,7 @@ for (const mode of ["command", "sync"] as const) it.each(["truncated", "corrupt"
     for (const [path, data] of files) await fs.writeFile(`/${path}`, data);
     const args = ["in.miff", "PNG64:out.png"];
     const result = mode === "sync" ? runMagickCliSync(args, files) : await createMagickCommand().execute({
-        command: "magick", args, cwd: "/", env: {}, fs,
+        command: "magick", args, cwd: "/", env: {}, fs:fs.fuse!,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write() {} }, stderr: { async write() {} }
     });

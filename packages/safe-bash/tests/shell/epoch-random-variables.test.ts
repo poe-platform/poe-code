@@ -6,7 +6,7 @@ for (const limits of [{}, { maxExpansionBytes: 65536 }]) {
   test(`epoch and entropy variables are set, budget ${limits.maxExpansionBytes}`, async context => {
     const fs = createMemoryFileSystem();
     await fs.mkdir("/work");
-    const shell = new Shell({ fs, cwd: "/work", limits }).use(agentCommands());
+    const shell = new Shell({ fs: fs.fuse!, cwd: "/work", limits }).use(agentCommands());
     context.after(() => shell.dispose());
     const result = await shell.exec('echo "${EPOCHSECONDS:+set}|${EPOCHREALTIME:+set}|${SRANDOM:+set}"');
     assert.equal(result.stdout, "set|set|set\n");
@@ -22,7 +22,7 @@ for (const limits of [{}, { maxExpansionBytes: 65536 }]) {
       sample[0] = random;
       return sample;
     });
-    const shell = new Shell({ fs: createMemoryFileSystem(), limits }).use(agentCommands());
+    const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, limits }).use(agentCommands());
     shell.register({ name: "advance", async execute() { now += 1001; random = 0xffffffff; return { exitCode: 0 }; } });
     context.after(() => shell.dispose());
     const result = await shell.exec(`
@@ -61,7 +61,7 @@ for (const limits of [{}, { maxExpansionBytes: 65536 }]) {
       return sample;
     });
     const fs = createMemoryFileSystem();
-    const shell = new Shell({ fs, limits }).use(agentCommands());
+    const shell = new Shell({ fs: fs.fuse!, limits }).use(agentCommands());
     context.after(() => shell.dispose());
     await fs.writeFile("/script", new TextEncoder().encode(`
       echo "$((EPOCHSECONDS + 1))"
@@ -78,7 +78,7 @@ for (const limits of [{}, { maxExpansionBytes: 65536 }]) {
   });
 
   test(`unsetting epoch and entropy variables removes special behavior, budget ${limits.maxExpansionBytes}`, async context => {
-    const shell = new Shell({ fs: createMemoryFileSystem(), limits }).use(agentCommands());
+    const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, limits }).use(agentCommands());
     context.after(() => shell.dispose());
     const result = await shell.exec(`
       (unset EPOCHSECONDS EPOCHREALTIME SRANDOM; echo "\${EPOCHSECONDS-unset}|\${EPOCHREALTIME-unset}|\${SRANDOM-unset}")

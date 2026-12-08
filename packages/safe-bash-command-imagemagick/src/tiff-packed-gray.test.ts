@@ -9,7 +9,7 @@ for (const retained of [false, true]) {
         const input = readFileSync(new URL("../../image-ast/src/fixtures/tiff/hopper2I.tif", import.meta.url));
         const filesystem = new MemoryFileSystem(), files = new Map<string, Uint8Array>([["/in.tif", input]]);
         await filesystem.writeFile("/in.tif", input);
-        const io = retained ? {filesystem, cwd: "/"} : files;
+        const io = retained ? {filesystem:filesystem.fuse!, cwd: "/"} : files;
         const identified = await runIdentifyCli(["-format", "%m %wx%h %z %[colorspace] %k", "/in.tif"], io);
         expect(identified.exitCode, identified.stderr).toBe(0);
         expect(identified.stdout).toBe("TIFF 128x128 2 Gray 4");

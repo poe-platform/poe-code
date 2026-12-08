@@ -9,7 +9,7 @@ import { pptxCommands } from "../../../src/commands/pptx/index.js";
 test("default pythonCommands() supports --version and renders DOCX/PPTX via render_docx.py and render_slides.py", async () => {
   const fs = new MemoryFileSystem();
   await fs.mkdir("/work", { recursive: true });
-  const shell = new Shell({ fs, cwd: "/work" })
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" })
     .use(pythonCommands())
     .use(docxCommands({ replace: true }))
     .use(pptxCommands({ replace: true }));

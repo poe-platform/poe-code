@@ -10,10 +10,11 @@ import { XmlBudget, resolveXmlQueryLimits } from "./limits.js";
 
 for (const recover of [false, true]) test(`namespace declarations emit bounded value fragments (recover=${recover})`, async () => {
   const fs = createMemoryFileSystem(), signal = new AbortController().signal;
+  const core = fs.fuse!;
   const uri = "urn:" + "é😀".repeat(1000), input = '<r xmlns:p="' + uri + '"/>';
   const budget = new XmlBudget(resolveXmlQueryLimits(), signal, async () => {});
   let actual = "", count = 0;
-  await parseStoredXml([input], { fs, cwd: "/", env: {}, signal }, budget, recover ? () => {} : undefined, async event => {
+  await parseStoredXml([input], { fs: core, cwd: "/", env: {}, signal }, budget, recover ? () => {} : undefined, async event => {
     if (event.type !== "attribute") return;
     assert.ok(event.attribute.value.length <= 512, `namespace fragment size ${event.attribute.value.length}`);
     actual += event.attribute.value; count++; await Promise.resolve();
@@ -24,12 +25,13 @@ for (const recover of [false, true]) test(`namespace declarations emit bounded v
 
 for (const mode of ["c14n", "exc-c14n"] as const) test(`canonical ${mode} replays namespace references without buffered map values`, async t => {
   const fs = createMemoryFileSystem(), signal = new AbortController().signal;
+  const core = fs.fuse!;
   const uri = "urn:" + "x".repeat(5000);
   const input = `<r xmlns:p="${uri}"><p:x/><x xmlns:p="urn:other"><p:y/></x><p:z/></r>`;
   const budget = new XmlBudget(resolveXmlQueryLimits(), signal, async () => {});
   let expected = "";
   for await (const part of serializeDocument(parseXml(input), mode, budget, true)) expected += part;
-  const document = await StoredXmlDocument.parse([input], { fs, cwd: "/", env: {}, signal }, budget, 1);
+  const document = await StoredXmlDocument.parse([input], { fs: core, cwd: "/", env: {}, signal }, budget, 1);
   const iterator = StoredStringMap.prototype[Symbol.asyncIterator];
   try {
     t.mock.method(StoredStringMap.prototype, "get", async () => { throw new Error("buffered map lookup during canonical output"); });
@@ -43,11 +45,12 @@ for (const mode of ["c14n", "exc-c14n"] as const) test(`canonical ${mode} replay
 
 for (const uri of ["", ":bad", "relative", "1:bad", "a b:c", "a".repeat(5000) + ":valid", "a".repeat(5000)]) test(`streamed canonical namespace validation preserves ${uri.slice(0, 20) || "empty"}`, async () => {
   const input = `<r xmlns="${uri}"/>`, fs = createMemoryFileSystem(), signal = new AbortController().signal;
+  const core = fs.fuse!;
   const budget = new XmlBudget(resolveXmlQueryLimits(), signal, async () => {});
   let expected = "", failure: Error | undefined;
   try { for await (const part of serializeDocument(parseXml(input), "c14n", budget, true)) expected += part; }
   catch (error) { assert.ok(error instanceof Error); failure = error; }
-  const document = await StoredXmlDocument.parse([input], { fs, cwd: "/", env: {}, signal }, budget, 1);
+  const document = await StoredXmlDocument.parse([input], { fs: core, cwd: "/", env: {}, signal }, budget, 1);
   try {
     const consume = async () => { let actual = ""; for await (const part of serializeDocument(document, "c14n", budget, true)) actual += part; return actual; };
     if (failure) await assert.rejects(consume(), error => error instanceof Error && error.message === failure.message);
@@ -60,6 +63,7 @@ for (const recover of [false, true]) test(`stored namespace metadata stays backe
   const { StoredXPath } = await import("./stored-evaluate.js");
   const { parseQuery } = await import("./query.js");
   const fs = createMemoryFileSystem(), signal = new AbortController().signal;
+  const core = fs.fuse!;
   const uri = "urn:" + "x".repeat(12000);
   const input = `<p:r xmlns:p="${uri}" xmlns:q="urn:other" p:a="1" q:a="2"><p:x/></p:r>`;
   const budget = new XmlBudget(resolveXmlQueryLimits(), signal, async () => {});
@@ -69,7 +73,7 @@ for (const recover of [false, true]) test(`stored namespace metadata stays backe
     expected.set(mode, value);
   }
   t.mock.method(StoredStringMap.prototype, "get", async () => { throw new Error("buffered namespace metadata lookup"); });
-  const document = await StoredXmlDocument.parse([input], { fs, cwd: "/", env: {}, signal }, budget, 1, recover ? () => {} : undefined);
+  const document = await StoredXmlDocument.parse([input], { fs: core, cwd: "/", env: {}, signal }, budget, 1, recover ? () => {} : undefined);
   try {
     assert.ok(JSON.stringify(await document.metadata(document.root)).length < 1024);
     for (const mode of ["format", "c14n", "exc-c14n"] as const) {
@@ -92,6 +96,7 @@ for (const recover of [false, true]) test(`stored namespace metadata stays backe
 
 for (const recover of [false, true]) for (const outcome of ["read", "write", "abort"]) test(`namespace metadata copy cleans up on ${outcome} (recover=${recover})`, async t => {
   const fs = createMemoryFileSystem(), controller = new AbortController(), failure = new Error("namespace copy stopped");
+  const core = fs.fuse!;
   let copying = false, fragments = 0, opened = 0, closed = 0, sourceClosed = false;
   const valueParts = StoredStringMap.prototype.valueParts;
   t.mock.method(StoredStringMap.prototype, "valueParts", async function* (this: StoredStringMap, reference: number) {
@@ -103,24 +108,28 @@ for (const recover of [false, true]) for (const outcome of ["read", "write", "ab
       }
     } finally { copying = false; }
   });
-  const injected = new Proxy(fs, { get(target, key) {
-    if (key === "readFile") return () => assert.fail("no payload-wide namespace read");
-    if (key === "open") return async (...args: Parameters<typeof fs.open>) => {
-      const handle = await fs.open(...args); opened++;
-      return new Proxy(handle, { get(descriptor, member) {
-        if (member === "read" || member === "write") return async (...values: Parameters<typeof handle.read>) => {
-          assert.ok(values[0].byteLength <= 16384);
-          if (copying && fragments >= 3 && member === outcome) throw failure;
-          return member === "read" ? handle.read(...values) : handle.write(...values);
-        };
-        if (member === "close") return async () => { closed++; return handle.close(); };
-        const value = Reflect.get(descriptor, member, descriptor);
-        return typeof value === "function" ? value.bind(descriptor) : value;
-      } });
-    };
-    const value = Reflect.get(target, key, target);
-    return typeof value === "function" ? value.bind(target) : value;
-  } });
+  const injected = {
+    ...core,
+    async createAnonymous(...args: Parameters<NonNullable<typeof core.createAnonymous>>) {
+      const created = await core.createAnonymous!(...args);
+      opened++;
+      return created;
+    },
+    async read(...values: Parameters<typeof core.read>) {
+      assert.ok(values[3] <= 16384);
+      if (copying && fragments >= 3 && "read" === outcome) throw failure;
+      return core.read(...values);
+    },
+    async write(...values: Parameters<NonNullable<typeof core.write>>) {
+      assert.ok(values[3].byteLength <= 16384);
+      if (copying && fragments >= 3 && "write" === outcome) throw failure;
+      return core.write!(...values);
+    },
+    async release(...args: Parameters<typeof core.release>) {
+      closed++;
+      return core.release(...args);
+    }
+  };
   const source = (function* () {
     try { yield '<p:r xmlns:p="urn:'; const piece = "x".repeat(4096); for (let i = 0; i < 80; i++) yield piece; yield '"/>'; }
     finally { sourceClosed = true; }

@@ -17,7 +17,7 @@ Report POSIX and UTF-8 locale environment settings (`LANG`, `LC_ALL`, `LC_CTYPE`
 ```ts
 import { createMemoryFileSystem, Shell, agentCommands } from "@poe-platform/safe-bash";
 
-const shell = new Shell({ fs: createMemoryFileSystem() }).use(agentCommands());
+const shell = new Shell({ fs: createMemoryFileSystem().fuse! }).use(agentCommands());
 const res = await shell.exec("locale charmap"); // "UTF-8\n"
 ```
 

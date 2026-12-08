@@ -14,7 +14,7 @@ for (const palette of [false, true]) it(`emits YAML through the public command (
         const command = createMagickCommand(), argumentValues = createCommandArguments([...args, ...(output === "rgb:-" ? ["-depth", "8"] : []), output]);
         const chunks: Uint8Array[] = [], errors: Uint8Array[] = [];
         const result = await command.execute({ command: command.name, args: argumentValues.args, argumentValues,
-            cwd: "/", env: {}, fs, signal: new AbortController().signal,
+            cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal,
             stdin: (async function* () {})(), stdout: { async write(bytes) { chunks.push(bytes); } }, stderr: { async write(bytes) { errors.push(bytes); } } });
         expect(result.exitCode).toBe(0);
         expect(Buffer.concat(errors).toString()).toBe("");
@@ -35,7 +35,7 @@ for (const mode of ["sync", "map", "retained"]) {
     it.each(["yaml:report.yaml", "YAML:report.yaml", "report.yaml", "yaml:-", "yaml:"])(`writes YAML descriptions (${mode}, %s)`, async destination => {
         const files = new Map<string, Uint8Array>(), fs = new MemoryFileSystem();
         const args = ["-size", "3x2", "xc:red", "-format", "%wx%h", "-depth", "8", destination];
-        const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "map" ? files : { filesystem: fs, cwd: "/" });
+        const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "map" ? files : { filesystem: fs.fuse!, cwd: "/" });
         expect(result.exitCode, result.stderr).toBe(0);
         expect(result.stderr).toBe("");
         const stdout = destination === "yaml:-" || destination === "yaml:";
@@ -50,7 +50,7 @@ for (const mode of ["sync", "map", "retained"]) {
         const files = new Map<string, Uint8Array>(), fs = new MemoryFileSystem();
         const comment = 'a "quote", slash \\ and newline\n雪';
         const args = ["-size", "2x1", "xc:red", "-size", "1x1", "xc:blue", "-set", "comment", comment.replaceAll("\\", "\\\\"), "-depth", "8", write, "yaml:report.yaml", "-negate", "rgb:end.raw"];
-        const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "map" ? files : { filesystem: fs, cwd: "/" });
+        const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "map" ? files : { filesystem: fs.fuse!, cwd: "/" });
         expect(result).toEqual({ exitCode: 0, stdout: "", stderr: "" });
         const text = new TextDecoder().decode(mode === "retained" ? await fs.readFile("/report.yaml") : files.get("report.yaml"));
         const documents = parseAllDocuments(text);
@@ -67,7 +67,7 @@ it("streams intermediate and final YAML in bounded chunks", async () => {
     const fs = new MemoryFileSystem(), chunks: Uint8Array[] = [];
     const comment = "雪".repeat(5000);
     const result = await runConvertCli(["-size", "2x1", "xc:red", "-set", "comment", comment, "-write", "yaml:-", "-colorspace", "Gray", "yaml:-"], {
-        filesystem: fs, cwd: "/", stdout: { async write(bytes) { expect(bytes.length).toBeLessThanOrEqual(4096); chunks.push(bytes); } }
+        filesystem: fs.fuse!, cwd: "/", stdout: { async write(bytes) { expect(bytes.length).toBeLessThanOrEqual(4096); chunks.push(bytes); } }
     });
     expect(result).toEqual({ exitCode: 0, stdout: "", stderr: "" });
     const documents = parseAllDocuments(Buffer.concat(chunks).toString());

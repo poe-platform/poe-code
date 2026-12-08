@@ -12,7 +12,7 @@ for (const kind of ["file", "symlink"]) test(`archive root check rejects leaf ${
   if (kind === "file") await fs.writeFile("/out", new Uint8Array());
   else await fs.symlink!("/target", "/out");
   const context: CommandContext = {
-    command: "tar", args: ["-xf", "-"], cwd: "/out", env: {}, fs,
+    command: "tar", args: ["-xf", "-"], cwd: "/out", env: {}, fs: fs.fuse!,
     stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write() {} },
     signal: new AbortController().signal,
   };

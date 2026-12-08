@@ -30,7 +30,7 @@ for (const mode of ["buffered", "retained", "sync", "command"] as const) {
         const command = route === "identify" ? createIdentifyCommand() : createMagickCommand();
         const status = await command.execute({
           command: route === "identify" ? "identify" : "magick", args: argumentValues.args, argumentValues,
-          fs: filesystem, cwd: "/", env: {}, signal: new AbortController().signal,
+          fs: filesystem.fuse!, cwd: "/", env: {}, signal: new AbortController().signal,
           stdin: (async function* () {})(), registerCleanup() {},
           stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
           stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
@@ -39,7 +39,7 @@ for (const mode of ["buffered", "retained", "sync", "command"] as const) {
       } else {
         const argv = route === "identify" ? args : magickArgs;
         result = mode === "sync" ? (route === "identify" ? runIdentifyCliSync : runMagickCliSync)(argv, files)
-          : await (route === "identify" ? runIdentifyCli : runMagickCli)(argv, mode === "retained" ? { filesystem, cwd: "/" } : files);
+          : await (route === "identify" ? runIdentifyCli : runMagickCli)(argv, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
       }
       expect(result).toEqual({ exitCode: 0, stdout: expected, stderr: "" });
     });

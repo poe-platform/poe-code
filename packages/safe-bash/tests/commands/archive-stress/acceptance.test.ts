@@ -184,7 +184,7 @@ test("A11 concatenated gzip members split inside a PAX header decode as one virt
 test("A12 virtual recompression pipeline preserves several deterministic files under tiny pipes", { timeout: 10000 }, async () => {
   const fs = await fixture();
   for (const [name, size] of [["alpha", 131101], ["beta", 37], ["empty", 0]] as const) await fs.writeFile(`/input/${name}`, pattern(size));
-  const shell = new Shell({ fs, cwd: "/input", limits: { pipeHighWaterMark: 31, maxOutputBytes: 1024 * 1024 } }).use(byteCommands()).use(archiveCommands({ limits: { chunkSize: 512 } }));
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/input", limits: { pipeHighWaterMark: 31, maxOutputBytes: 1024 * 1024 } }).use(byteCommands()).use(archiveCommands({ limits: { chunkSize: 512 } }));
   try {
     const result = await deadline(shell.exec("tar -czf - alpha beta empty | gunzip | gzip | tar -xzf - -C /output", { signal: AbortSignal.timeout(5000) }), 6500);
     success(result);

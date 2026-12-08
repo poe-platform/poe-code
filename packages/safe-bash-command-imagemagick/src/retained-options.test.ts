@@ -8,7 +8,7 @@ it(`retains conversion options ${options.join(" ")}`, async () => {
     const fs = new MemoryFileSystem(), bytes = await sharp(Uint8Array.from({ length: 19 * 13 * 4 }, (_, i) => i * 73 % 256), { raw: { width: 19, height: 13, channels: 4 } }).png().toBuffer();
     await fs.writeFile("/input", bytes);
     const files = new Map([["input", bytes]]), args = ["input", "+clone", ...options, "out.png"];
-    const filesystem = new Proxy(fs, { get(target, key) {
+    const filesystem = new Proxy(fs.fuse!, { get(target, key) {
         if (key === "readFile" || key === "writeFile") return () => { throw new Error("whole-file conversion forbidden"); };
         const value = Reflect.get(target, key, target); return typeof value === "function" ? value.bind(target) : value;
     } });
@@ -24,7 +24,7 @@ for (const args of [[], ["--help", "input"], ["input", "--version"], ["input", "
 it(`keeps query/missing-input semantics without whole-file I/O: ${args.join(" ")}`, async () => {
     const fs = new MemoryFileSystem(), bytes = Uint8Array.of(1, 2, 3);
     await fs.writeFile("/input", bytes);
-    const filesystem = new Proxy(fs, { get(target, key) {
+    const filesystem = new Proxy(fs.fuse!, { get(target, key) {
         if (key === "readFile" || key === "writeFile") return () => { throw new Error("whole-file query I/O forbidden"); };
         const value = Reflect.get(target, key, target); return typeof value === "function" ? value.bind(target) : value;
     } });
@@ -35,7 +35,7 @@ it(`keeps query/missing-input semantics without whole-file I/O: ${args.join(" ")
 it.each([true, false])("matches native ImageMagick raised-border pixels with raised=%s", async raised => {
     const fs = new MemoryFileSystem(), source = Uint8Array.from({ length: 36 }, (_, i) => i % 4 === 3 ? 255 : 128), bytes = await sharp(source, { raw: { width: 3, height: 3, channels: 4 } }).removeAlpha().png().toBuffer();
     await fs.writeFile("/input", bytes);
-    expect((await runConvertCli(["input", raised ? "-raise" : "+raise", "1x1", "out.png"], { filesystem: fs, cwd: "/" })).exitCode).toBe(0);
+    expect((await runConvertCli(["input", raised ? "-raise" : "+raise", "1x1", "out.png"], { filesystem: fs.fuse!, cwd: "/" })).exitCode).toBe(0);
     const files = new Map([["input", bytes]]);
     expect((await runConvertCli(["input", raised ? "-raise" : "+raise", "1x1", "out.png"], files)).exitCode).toBe(0);
     expect(decodeImage(files.get("out.png")!)).toEqual(decodeImage(await fs.readFile("/out.png")));
@@ -47,7 +47,7 @@ it("preserves wide image transforms across bounded spans", async () => {
     const fs = new MemoryFileSystem(), bytes = await sharp(Uint8Array.from({ length: 12001 * 3 * 4 }, (_, i) => i * 73 % 256), { raw: { width: 12001, height: 3, channels: 4 } }).png().toBuffer();
     await fs.writeFile("/input", bytes);
     const args = ["input", "-raise", "2x1", "-transpose", "+raise", "1", "-transverse", "out.png"], files = new Map([["input", bytes]]);
-    expect(await runConvertCli(args, { filesystem: fs, cwd: "/" })).toEqual(await runConvertCli(args, files));
+    expect(await runConvertCli(args, { filesystem: fs.fuse!, cwd: "/" })).toEqual(await runConvertCli(args, files));
     expect(decodeImage(await fs.readFile("/out.png"))).toEqual(decodeImage(files.get("out.png")!));
 });
 

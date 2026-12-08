@@ -20,17 +20,17 @@ for (const mode of ["buffered", "retained", "sync", "command"] as const) {
       const arguments_ = createCommandArguments(args);
       let stderr = "";
       const executed = await createMagickCommand().execute({
-        command: "magick", args: arguments_.args, argumentValues: arguments_, cwd: "/", env: {}, fs: filesystem,
+        command: "magick", args: arguments_.args, argumentValues: arguments_, cwd: "/", env: {}, fs: filesystem.fuse!,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write() {} }, stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } },
       });
       result = { exitCode: executed.exitCode, stderr };
-    } else result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+    } else result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
     expect(result).toMatchObject({ exitCode: 0, stderr: "" });
     expect(Array.from((mode === "retained" || mode === "command") ? await filesystem.readFile("/out.raw") : files.get("/out.raw")!)).toEqual(fixture.expected);
     if (fixture.count === 2) {
       const infoArgs = ["/in.txt", "-format", "%[channels]|%z|%[pixel:p{0,0}]", "info:"];
-      const info = mode === "sync" ? runConvertCliSync(infoArgs, files) : await runConvertCli(infoArgs, (mode === "retained" || mode === "command") ? { filesystem, cwd: "/" } : files);
+      const info = mode === "sync" ? runConvertCliSync(infoArgs, files) : await runConvertCli(infoArgs, (mode === "retained" || mode === "command") ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
       expect(info).toMatchObject({ exitCode: 0, stdout: "srgb  5.2|8|srgb(35,69,103)", stderr: "" });
     }
   });

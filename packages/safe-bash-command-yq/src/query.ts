@@ -1,3 +1,4 @@
+import { readFuseFileStream } from "safe-bash-contracts/filesystem";
 import { utf8ByteLength, utf8Encoder } from "safe-bash-query-engine/bytes";
 import { escapeText } from "safe-bash-query-engine/escaping";
 import { pathOf } from "safe-bash-query-engine/path";
@@ -10,7 +11,6 @@ import {
   type ByteSource,
   type CommandContext,
   type CommandDefinition,
-  type FileSystemCapabilities,
   type InvocationCleanup,
   type OutputOperation,
   type VirtualShellPlugin,
@@ -462,48 +462,8 @@ async function sourceFrames(
   const path = pathOf(context, sourceName);
   await session.ownedWork.charge();
   owner.assertOpen(context.signal);
-  let capabilities: FileSystemCapabilities;
-  try {
-    capabilities = context.fs.capabilitiesFor
-      ? await interruptible(() => context.fs.capabilitiesFor!(path, { signal: context.signal }), context.signal)
-      : context.fs.capabilities;
-  } catch (failure) {
-    if (context.signal.aborted) throw context.signal.reason;
-    if (failure instanceof FsError) throw new YqError("vfs", "VFS_INPUT_OPEN", 2, sourceName);
-    throw failure;
-  }
-  owner.assertOpen(context.signal);
-  if (context.fs.readStream && capabilities.streamingRead !== false) {
-    let source: ByteSource;
-    try { source = context.fs.readStream(path, { signal: context.signal }); }
-    catch (failure) {
-      if (context.signal.aborted) throw context.signal.reason;
-      if (failure instanceof FsError) throw new YqError("vfs", "VFS_INPUT_OPEN", 2, sourceName);
-      throw failure;
-    }
-    return collectSource(context, owner, session, sourceName, source, true, inputFormat);
-  }
-  let bytes: Uint8Array;
-  try {
-    bytes = await context.fs.readFile(path, { signal: context.signal, ...(Number.isFinite(inputFormat === "toml" ? yqCaps.maxDocumentBytes : yqCaps.maxInputBytes) ? { maxBytes: inputFormat === "toml" ? yqCaps.maxDocumentBytes : yqCaps.maxInputBytes } : {}) });
-  } catch (failure) {
-    if (context.signal.aborted) throw context.signal.reason;
-    if (inputFormat === "toml" && failure instanceof FsError && failure.code === "EFBIG") throw new YqError("limit", "LIMIT_MAX_DOCUMENT_BYTES", 5);
-    if (failure instanceof FsError) throw new YqError("vfs", "VFS_INPUT_READ", 2, sourceName);
-    throw failure;
-  }
-  owner.assertOpen(context.signal);
-  context.inputBudget?.check(owner.inputBytes += bytes.byteLength);
-  session.ownedWork.admitInputBytes(bytes.byteLength);
-  if (inputFormat === "toml") {
-    if (bytes.byteLength > yqCaps.maxDocumentBytes) throw new YqError("limit", "LIMIT_MAX_DOCUMENT_BYTES", 5);
-    return [{ bytes: new Uint8Array(bytes), rawBytes: bytes.byteLength, lineOffset: 0 }];
-  }
-  const framer = new RawDocumentFramer();
-  framer.admit(bytes);
-  const owned = new Uint8Array(bytes);
-  owner.assertOpen(context.signal);
-  return framer.finish(owned);
+  return collectSource(context, owner, session, sourceName,
+    readFuseFileStream(context.fs, path, { signal: context.signal }), true, inputFormat);
 }
 
 function decodeDocument(bytes: Uint8Array, inputFormat: "yaml" | "toml"): string {

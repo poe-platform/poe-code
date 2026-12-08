@@ -22,7 +22,7 @@ for (const mode of ["sync", "buffered", "retained"] as const) {
         await filesystem.writeFile("/alpha.pgm", input);
         const args = ["/alpha.pgm", ...(write ? ["-write", output, "null:"] : [output])];
         const result = mode === "sync" ? runConvertCliSync(args, files)
-            : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+            : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result.exitCode, result.stderr).toBe(0);
         const bytes = path === "-" ? result.stdoutBytes! : mode === "retained" ? await filesystem.readFile(path) : files.get(path)!;
         expect(new TextDecoder().decode(bytes)).toBe(`#define ${name}_width 8\n#define ${name}_height 1\nstatic char ${name}_bits[] = {\n  0x55, };\n`);
@@ -34,7 +34,7 @@ for (const mode of ["sync", "buffered", "retained"] as const) {
         await filesystem.writeFile("/alpha.pgm", input);
         const args = ["/alpha.pgm", "/.xbm"];
         const result = mode === "sync" ? runConvertCliSync(args, files)
-            : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+            : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result).toMatchObject({ exitCode: 0, stderr: "" });
         const bytes = mode === "retained" ? await filesystem.readFile("/.xbm") : files.get("/.xbm")!;
         expect(bytes).toEqual(input);
@@ -51,7 +51,7 @@ for (const [name, sync, asyncRun, args, path] of [
         const files = new Map([["/alpha.pgm", input]]), filesystem = new MemoryFileSystem();
         await filesystem.writeFile("/alpha.pgm", input);
         const result = mode === "sync" ? sync([...args], files)
-            : await asyncRun([...args], mode === "retained" ? { filesystem, cwd: "/" } : files);
+            : await asyncRun([...args], mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result.exitCode, result.stderr).toBe(0);
         const bytes = mode === "retained" ? await filesystem.readFile(path) : files.get(path)!;
         expect(new TextDecoder().decode(bytes)).toContain(`static char ${name === "mogrify" ? "alpha" : "app_icon"}_bits[]`);

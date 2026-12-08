@@ -58,7 +58,7 @@ it.each(samples)(`${route} imports admitted $ext image metadata from ${source}; 
     expect(data.results[8]!.data).toBe(expectedSuffix); expect(data.results[9]!.data).toEqual({ kind: "bytes", base64: Buffer.from(sample.blob).toString("base64") });
   } else {
     const fs = new MemoryFileSystem(); await fs.mkdir("/images"); await fs.writeFile("/input", input); await fs.writeFile(path, sample.blob); await fs.writeFile("/ops", enc(JSON.stringify({ version: 1, operations })));
-    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: context.limits }) }));
+    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: context.limits }) }));
     try {
       const result = await shell.exec("docx batch /input --ops-file /ops --output /output --json"); expect(result.exitCode, result.stdout + result.stderr).toBe(0);
       const data = JSON.parse(result.stdout); for (const index of [3, 5, 7, 10]) expect(data.data.results[index].data, operations[index]!.operation).toBe(filename);

@@ -10,7 +10,7 @@ async function list(args: string[], name = "a b", env: Record<string, string> = 
   await fs.writeFile(`/data/${name}`, new Uint8Array());
   let stdout = "", stderr = "";
   const context: CommandContext = {
-    command: "ls", args, cwd: "/data", env, fs,
+    command: "ls", args, cwd: "/data", env, fs: fs.fuse!,
     stdin: toByteSource(""), signal: new AbortController().signal,
     stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },

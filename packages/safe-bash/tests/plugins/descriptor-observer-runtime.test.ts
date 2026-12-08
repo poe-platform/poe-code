@@ -9,7 +9,7 @@ describe("compiled descriptor observation", { skip: selected === undefined ? "Re
     const published = await import("poe-code/safe-bash");
     const { createMemoryFileSystem } = await import("poe-code/safe-fs");
     const fs = createMemoryFileSystem();
-    const shell = new published.Shell({ fs, extensions: [{
+    const shell = new published.Shell({ fs: fs.fuse!, extensions: [{
       name: "descriptor-observer", runtimeIdentity: published.commandRuntimeIdentity,
       create: () => ({ builtins: [{ name: "inspectfd", async execute(invocation) {
         const observer = invocation.input.observe(1);
@@ -38,7 +38,7 @@ describe("compiled descriptor observation", { skip: selected === undefined ? "Re
     const published = await import("poe-code/safe-bash");
     const { createMemoryFileSystem } = await import("poe-code/safe-fs");
     const fs = createMemoryFileSystem();
-    const shell = new published.Shell({ fs, extensions: [{
+    const shell = new published.Shell({ fs: fs.fuse!, extensions: [{
       name: "descriptor-observer", runtimeIdentity: published.commandRuntimeIdentity,
       create: () => ({ builtins: [{ name: "inspectfd", async execute(invocation) {
         const observer = invocation.input.observe(4);
@@ -63,7 +63,7 @@ describe("compiled descriptor observation", { skip: selected === undefined ? "Re
     const { createMemoryFileSystem } = await import("poe-code/safe-fs");
     const fs = createMemoryFileSystem();
     await fs.writeFile("/input", Uint8Array.of(255, 0, 97, 10));
-    const shell = new published.Shell({ fs, extensions: [{
+    const shell = new published.Shell({ fs: fs.fuse!, extensions: [{
       name: "descriptor-observer", runtimeIdentity: published.commandRuntimeIdentity,
       create: () => ({ builtins: [{ name: "inspectfd", async execute(invocation) {
         const observer = invocation.input.observe(3);
@@ -90,7 +90,7 @@ describe("compiled descriptor observation", { skip: selected === undefined ? "Re
     const published = await import("poe-code/safe-bash");
     const { createMemoryFileSystem } = await import("poe-code/safe-fs");
     let pulls = 0;
-    const shell = new published.Shell({ fs: createMemoryFileSystem(), extensions: [{
+    const shell = new published.Shell({ fs: (createMemoryFileSystem()).fuse!, extensions: [{
       name: "descriptor-observer", runtimeIdentity: published.commandRuntimeIdentity,
       create: () => ({ builtins: [{ name: "inspectfd", async execute(invocation) {
         for (const descriptor of [0, 1]) {
@@ -115,7 +115,7 @@ describe("compiled descriptor observation", { skip: selected === undefined ? "Re
     const published = await import("poe-code/safe-bash");
     const { createMemoryFileSystem } = await import("poe-code/safe-fs");
     const fs = createMemoryFileSystem();
-    const shell = new published.Shell({ fs, extensions: [{
+    const shell = new published.Shell({ fs: fs.fuse!, extensions: [{
       name: "descriptor-observer", runtimeIdentity: published.commandRuntimeIdentity,
       create: () => ({ builtins: [{ name: "inspectfd", async execute(invocation) {
         const observer = invocation.input.observe(1);

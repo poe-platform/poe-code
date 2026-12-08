@@ -16,7 +16,7 @@ test("sponge observes timer cancellation with frozen clocks and empty input chun
   t.after(() => clearTimeout(timer));
   const result = createSpongeCommand().execute({
     command: "sponge", args: createCommandArguments([]).args, cwd: "/", env: {},
-    fs: createMemoryFileSystem(), signal: controller.signal,
+    fs: createMemoryFileSystem().fuse!, signal: controller.signal,
     stdin: (async function* () { for (let i = 0; i < 10000; i++) yield new Uint8Array(); })(),
     stdout: { write: async () => {} }, stderr: { write: async () => {} },
   });

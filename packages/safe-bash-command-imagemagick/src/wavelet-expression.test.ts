@@ -25,11 +25,11 @@ for (const mode of ["command", "buffered", "sync", "mogrify", "retained-mogrify"
             const argumentValues = createCommandArguments(argv);
             let stderr = "";
             const result = mode === "command" ? await createMagickCommand().execute({
-                command: "magick", args: argumentValues.args, argumentValues, fs, cwd: "/", env: {},
+                command: "magick", args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
             }) : mode.startsWith("sync") ? (mogrify ? runMogrifyCliSync : runConvertCliSync)(argv, files)
-                : await (mogrify ? runMogrifyCli : runConvertCli)(argv, retained ? { filesystem: fs, cwd: "/" } : files);
+                : await (mogrify ? runMogrifyCli : runConvertCli)(argv, retained ? { filesystem: fs.fuse!, cwd: "/" } : files);
             expect(result.exitCode, stderr).toBe(0);
             const path = mogrify ? "/input.png" : "/output.png";
             outputs.push(decodeImage(retained ? await fs.readFile(path) : files.get(path)!).data);

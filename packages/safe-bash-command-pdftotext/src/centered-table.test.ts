@@ -35,7 +35,7 @@ for (const variant of ["original", "aligned", "untagged"]) for (const physical o
     const fs = createMemoryFileSystem(); await fs.writeFile("/input.pdf", bytes);
     const chunks: Uint8Array[] = [];
     const result = await createPdftotextCommand().execute({
-      command: "pdftotext", args: args.args, argumentValues: args, cwd: "/", env: { TMPDIR: "/scratch" }, fs,
+      command: "pdftotext", args: args.args, argumentValues: args, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs.fuse!,
       stdin: (async function* () {})(), signal: new AbortController().signal,
       stdout: { async write(chunk) { chunks.push(chunk.slice()); } },
       stderr: { async write(chunk) { assert.fail(new TextDecoder().decode(chunk)); } },

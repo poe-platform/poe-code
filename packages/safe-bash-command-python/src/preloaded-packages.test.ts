@@ -7,13 +7,13 @@ import {pythonPackageProgramGzip} from './package-program.generated.js';
 
 for(const retirement of ['commit','finish','abort','dispose'])test('preloaded package snapshot spills independently of wheel indexes and retires on '+retirement,async()=>{
  const fs=new MemoryFileSystem(),controller=new AbortController();
- const environment=createPythonPackageEnvironment(),context={fs,cwd:'/',signal:controller.signal},start=await environment.prepare(context);
+ const environment=createPythonPackageEnvironment(),context={fs:fs.fuse!,cwd:'/',signal:controller.signal},start=await environment.prepare(context);
  const call=(operation:string,...args:unknown[])=>environment.dispatch('package-index',[start.session,operation,...args],context);
  try{
   await call('names-start');
   for(let i=0;i<130;i++)await call('names-add','host-'+i);
   await call('names-add','host-0');await call('names-seal');
-  assert.ok((await fs.readdir('/')).some(item=>item.name.startsWith('.zip-metadata-')));
+  assert.deepEqual(await fs.readdir('/'),[],'scratch remains anonymous during use');
   await call('start');await call('append','new-package','0','payload');await call('seal','1');await call('close');
   assert.equal(await call('names-has','host-0'),true);
   assert.equal(await call('names-has','host-129'),true);
@@ -26,7 +26,7 @@ for(const retirement of ['commit','finish','abort','dispose'])test('preloaded pa
 });
 
 test('preloaded package snapshot rejects mutation after sealing',async()=>{
- const fs=new MemoryFileSystem(),context={fs,cwd:'/',signal:new AbortController().signal},environment=createPythonPackageEnvironment(),start=await environment.prepare(context);
+ const fs=new MemoryFileSystem(),context={fs:fs.fuse!,cwd:'/',signal:new AbortController().signal},environment=createPythonPackageEnvironment(),start=await environment.prepare(context);
  try{
   await environment.dispatch('package-index',[start.session,'names-start'],context);
   await environment.dispatch('package-index',[start.session,'names-seal'],context);

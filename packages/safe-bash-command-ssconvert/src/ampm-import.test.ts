@@ -23,7 +23,7 @@ it.each(["csv", "html"])("converts %s AM/PM times to numeric XLSX cells with tim
   try {
     const errors: string[] = [];
     const result = await createSsconvertCommand({ formats: [csvFormat, htmlFormat, xlsxFormat] }).execute({
-      command: "ssconvert", cwd: "/", env: {}, fs,
+      command: "ssconvert", cwd: "/", env: {}, fs: fs.fuse!,
       ...createCommandArguments([`times.${extension}`, "times.xlsx"]),
       signal: context.signal, stdin: toByteSource(""), stdout: { async write() {} },
       stderr: { async write(bytes) { errors.push(new TextDecoder().decode(bytes)); } },

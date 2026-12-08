@@ -12,7 +12,7 @@ test("Oleo coordinate boundaries survive virtual conversion, XML checkpoint and 
   const volume = Volume.fromJSON({ "/input.oleo": 'C;r1x;c2;K99\nC;r1;c3;K7;E1+2\n', "/keep": "untouched" });
   for (const path of ["/input.oleo", "/keep"])
     await fs.writeFile(path, new Uint8Array(volume.readFileSync(path) as Uint8Array));
-  const shell = new Shell({ fs }).use(ssconvertCommands({ codecs: [],
+  const shell = new Shell({ fs: fs.fuse! }).use(ssconvertCommands({ codecs: [],
     environment: { env: {}, locale: "C", timezone: "UTC" },
     limits: { inputBytes: 100000, outputBytes: 100000, cells: 100, sheets: 3, operations: 1000 } }));
   try {

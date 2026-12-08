@@ -5,10 +5,20 @@ import { Shell } from "../../src/shell/shell.js";
 import { createLsCommands } from "safe-bash-command-ls";
 import { createFindDefinitions } from "safe-bash-command-find/find";
 import type { CommandDefinition } from "safe-bash-contracts";
+test("Shell accepts the shared inode filesystem without a legacy path adapter", async () => {
+  const backing = new MemoryFileSystem();
+  await backing.mkdir("/work");
+  const shell = new Shell({ fs: backing.fuse!, cwd: "/work" });
+  try {
+    const result = await shell.exec(": > note");
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.deepEqual(await backing.readFile("/work/note"), new Uint8Array());
+  } finally { await shell.dispose(); }
+});
 async function run(command: string, args: string[], options: { fs: MemoryFileSystem; commands: readonly CommandDefinition[] }) {
   const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
   const definition = options.commands.find(entry => entry.name === command)!;
-  const result = await definition.execute({ command, args, fs: options.fs, cwd: "/work", env: {},
+  const result = await definition.execute({ command, args, fs: options.fs.fuse!, cwd: "/work", env: {},
     signal: new AbortController().signal, stdin: (async function* () {})(),
     stdout: { async write(bytes) { stdout.push(bytes.slice()); } },
     stderr: { async write(bytes) { stderr.push(bytes.slice()); } },
@@ -36,7 +46,7 @@ test("find and empty predicates use native directory admission",async()=>{
 });
 for(const script of ["echo dir/*","shopt -s globstar; echo **/*"]){
  test(`native Shell glob enumeration: ${script}`,async()=>{
-  const shell=new Shell({fs:await fixture(),cwd:"/work",deviceView:"provided"});
+  const shell=new Shell({fs:(await fixture()).fuse!,cwd:"/work",deviceView:"provided"});
   shell.commands.register({name:"echo",async execute(context){await context.stdout.write(new TextEncoder().encode(context.args.join(" ")+"\n"));return {exitCode:0};}});
   try{const result=await shell.exec(script);assert.equal(result.exitCode,0,result.stderr);assert.equal(result.stdout,script.includes("globstar")?"dir dir/a dir/b empty\n":"dir/a dir/b\n");}
   finally{await shell.dispose();}
@@ -51,17 +61,14 @@ for (const flags of [["-1"],["-1F"],["-1","--file-type"]]) test(`ls preserves sp
  const result=await run("ls",[...flags,"dir"],{fs,commands:createLsCommands()});
  assert.equal(result.exitCode,0,result.stderr);assert.equal(result.stdout,flags.length>1||flags[0]==="-1F"?"pipe|\nsocket=\n":"pipe\nsocket\n");
 });
-for (const args of [["dir"],["dir","-name","*"]]) test(`find native directory authority survives registered memory shortcut: ${args.join(" ")}`,async()=>{
- const {registerRuntimeBackingFileSystem}=await import("safe-bash-contracts/runtime-control");
+for (const args of [["dir"],["dir","-name","*"]]) test(`find native directory authority denies enumeration: ${args.join(" ")}`,async()=>{
  const {FsError}=await import("safe-bash-contracts");
  const fs=await fixture(),core=fs.fuse!;
  let denied=0,stdout="",stderr="";
  Object.defineProperty(fs,"fuse",{value:{...core,async readdir(){denied++;throw new FsError("EACCES");}}});
- registerRuntimeBackingFileSystem(fs,fs,()=>{});
- const context={command:"find",args,fs,cwd:"/work",env:{},signal:new AbortController().signal,stdin:(async function*(){})(),
+ const context={command:"find",args,fs:fs.fuse!,cwd:"/work",env:{},signal:new AbortController().signal,stdin:(async function*(){})(),
   stdout:{async write(bytes:Uint8Array){stdout+=new TextDecoder().decode(bytes);}},
   stderr:{async write(bytes:Uint8Array){stderr+=new TextDecoder().decode(bytes);}},
-  _hasInfiniteFsOpsLimit:true,_fastMemoryBackingFs:fs,_chargeFastFsOp(){},
  };
  const result=await createFindDefinitions(async()=>({exitCode:0}))[0]!.execute(context);
  assert.equal(result.exitCode,1,stderr);assert.ok(denied>0);assert.ok(!stdout.includes("dir/a"));

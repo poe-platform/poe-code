@@ -5,7 +5,7 @@ import {RustWasmBash} from "./index.js";
 for (const runtime of ["TypeScript", "Rust"]) test(`${runtime} ssh-keygen reports removed host line and retains backup`, {skip: !WebAssembly.Suspending}, async () => {
   const {Shell, createMemoryFileSystem, agentCommands} = await import("@poe-platform/safe-bash");
   const fs = createMemoryFileSystem();
-  const shell = runtime === "TypeScript" ? new Shell({fs}).use(agentCommands())
+  const shell = runtime === "TypeScript" ? new Shell({fs: fs.fuse}).use(agentCommands())
     : new RustWasmBash({fs, cwd: "/", forceNative: true});
   const original = "oldhost.local ssh-ed25519 AAAAC3\nother.local ssh-ed25519 AAAAC3\n";
   try {

@@ -1,3 +1,4 @@
+import {statFusePath} from "@poe-code/safe-fs/core";
 import { readDocumentArchive } from "./admission.js";
 import { InputTypeError } from "./archive.js";
 import { createDocumentArchive } from "./create.js";
@@ -26,7 +27,7 @@ export async function admitDocumentModel(
       const path = record.path as string, filesystem = resolver.filesystem;
       // Own the path and capability before the first external suspension.
       input = { path, capability: record.capability } as DocumentModelInput;
-      source = { path, ...(filesystem ? { filesystem, input: { path, stat: { ...await filesystem.lstat(path, { signal: settings.signal }) } } } : {}) };
+      source = { path, ...(filesystem ? { filesystem, input: { path, stat: { ...await statFusePath(filesystem, path, { signal: settings.signal, followFinal:false }) } } } : {}) };
     }
   }
   const archive =
@@ -44,8 +45,8 @@ export async function admitDocumentModel(
           settings
         );
   if (source?.input && source.filesystem) {
-    const current = await source.filesystem.lstat(source.path, { signal: settings.signal });
-    if ((["identityScope", "ino", "dev", "type", "revision", "size", "mode", "nlink", "mtimeMs", "ctimeMs"] as const)
+    const current = await statFusePath(source.filesystem, source.path, { signal: settings.signal, followFinal:false });
+    if ((["type", "revision", "size", "mode", "nlink", "mtimeNs", "ctimeNs"] as const)
       .some(key => current[key] !== source.input!.stat[key]))
       throw new PublicationError("conflict", "Input changed during admission.");
   }

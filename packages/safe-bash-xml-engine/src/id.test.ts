@@ -25,7 +25,8 @@ for (const [source, expected] of [
   const query = await parseQuery(source, budget);
   assert.equal(await evaluateScalar(query, parseXml(input), budget), expected);
   const fs = createMemoryFileSystem();
-  const document = await StoredXmlDocument.parse([input], { fs, cwd: '/', env: {}, signal }, budget, 1);
+  const core = fs.fuse!;
+  const document = await StoredXmlDocument.parse([input], { fs: core, cwd: '/', env: {}, signal }, budget, 1);
   try { assert.equal(await new StoredXPath(document, budget).scalar(query), expected); }
   finally { await document.close(); }
   assert.deepEqual(await fs.readdir('/'), []);
@@ -33,13 +34,14 @@ for (const [source, expected] of [
 
 test('ID selections retain document order beyond the page cache and enforce result limits', async () => {
   const signal = new AbortController().signal, fs = createMemoryFileSystem();
+  const core = fs.fuse!;
   const input = '<r>' + Array.from({ length: 150 }, (_, i) => `<x xml:id="id${i}"/>`).join('') + '</r>';
   const ids = Array.from({ length: 150 }, (_, i) => `id${149 - i}`).join(' ');
   const budget = new XmlBudget(resolveXmlQueryLimits(), signal, async () => {});
   const query = await parseQuery(`id("${ids}")`, budget);
   const tree = await evaluate(query, parseXml(input), budget);
   assert.equal(tree.length, 150);
-  const document = await StoredXmlDocument.parse([input], { fs, cwd: '/', env: {}, signal }, budget, 1);
+  const document = await StoredXmlDocument.parse([input], { fs: core, cwd: '/', env: {}, signal }, budget, 1);
   try {
     const selected = await new StoredXPath(document, budget).select(query);
     const actual: string[] = [];

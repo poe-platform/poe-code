@@ -47,7 +47,7 @@ it(`executes returned owner and complete single-run annotation source R${row}; s
   } else if (route === "sdk") { const batch = await api.applyStyleModelBatch(input, { version: 1, operations }, context); observe(batch.results.map(item => item.value)); await batch.save(sink); }
   else {
     const fs = new MemoryFileSystem(), destination = encode("Retained destination"); await fs.writeFile("/input", input); await fs.writeFile("/output", destination); await fs.writeFile("/operations", encode(JSON.stringify({ version: 1, operations })));
-    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: context.limits }) }));
+    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: context.limits }) }));
     try { const response = await shell.exec("docx batch /input --ops-file /operations --output /output --force --json"); expect(response.exitCode, response.stdout + response.stderr).toBe(0); observe(JSON.parse(response.stdout).data.results.map((item: { data: unknown }) => item.data)); expect(await fs.readFile("/input")).toEqual(original); memory.writeFileSync("/output", await fs.readFile("/output")); } finally { await shell.dispose(); }
   }
   const saved = readPackage(new Uint8Array(memory.readFileSync("/output") as Buffer)); assertPackageLinks(saved);

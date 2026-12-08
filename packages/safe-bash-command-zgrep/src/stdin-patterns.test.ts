@@ -12,7 +12,7 @@ async function run(args: string[], stdin: string | ByteSource, options: ZgrepCom
   await fs.writeFile("/patterns", Buffer.from("miss\n"));
   let stdout = "", stderr = "";
   const result = await createZgrepCommand(options).execute({
-    command: "zgrep", ...createCommandArguments(args), cwd: "/", env: {}, fs,
+    command: "zgrep", ...createCommandArguments(args), cwd: "/", env: {}, fs: fs.fuse!,
     stdin: typeof stdin === "string" ? toByteSource(stdin) : stdin,
     signal: new AbortController().signal,
     stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },

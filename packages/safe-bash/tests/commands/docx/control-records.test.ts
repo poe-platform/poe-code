@@ -17,7 +17,7 @@ async function setup(input: Uint8Array, script: string) {
   fs.realpath = async path => String(volume.realpathSync(path));
   fs.readFile = async (path, options) => { options?.signal?.throwIfAborted(); return new Uint8Array(volume.readFileSync(path) as Buffer); };
   fs.readStream = (path, options) => ({ async *[Symbol.asyncIterator]() { yield await fs.readFile(path, options); } });
-  return { volume, shell: new Shell({ fs, cwd: "/work" }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) })) };
+  return { volume, shell: new Shell({ fs: fs.fuse!, cwd: "/work" }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) })) };
 }
 test("docx repeats native block controls through a VFS script and explicit JSON file", async () => {
   const region = '<w:sdt><w:sdtPr><v:repeatingSection xmlns:v="http://schemas.microsoft.com/office/word/2012/wordml"/></w:sdtPr><w:sdtContent><w:sdt><w:sdtPr><v:repeatingSectionItem xmlns:v="http://schemas.microsoft.com/office/word/2012/wordml"/></w:sdtPr><w:sdtContent><w:p>' + scalar("bay") + '</w:p></w:sdtContent></w:sdt></w:sdtContent></w:sdt>';

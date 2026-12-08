@@ -14,7 +14,7 @@ for (const type of [13, 4]) for (const mode of ["sync", "buffered", "retained"] 
     view.setUint16(232, type, true); view.setUint16(244, type, true);
     const files = new Map([["/in.tif", bytes]]), filesystem = new MemoryFileSystem();
     await filesystem.writeFile("/in.tif", bytes);
-    const run = (args: string[]) => mode === "sync" ? runMagickCliSync(args, files) : runMagickCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+    const run = (args: string[]) => mode === "sync" ? runMagickCliSync(args, files) : runMagickCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
     for (const ping of [false, true]) {
       expect(await run(["identify", ...(ping ? ["-ping"] : []), "-format", format, "/in.tif"]))
         .toMatchObject({ exitCode: 0, stderr: "", stdout: expected });

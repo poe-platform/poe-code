@@ -15,7 +15,7 @@ for (const fixture of fixtures) for (const mode of ["sync", "command"] as const)
         const args = ["in.miff", ...(flop ? ["-flop"] : []), ...(fixture.depth === 8 ? ["-depth", "8", "rgba:out"] : ["PNG64:out"])];
         let stderr = "";
         const result = mode === "sync" ? runMagickCliSync(args, files) : await createMagickCommand().execute({
-            command: "magick", args, cwd: "/", env: {}, fs,
+            command: "magick", args, cwd: "/", env: {}, fs:fs.fuse!,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
         });
@@ -45,7 +45,7 @@ for (const kind of ["truncated", "oversized packet", "empty packet", "invalid zl
         await fs.writeFile("/out.png", Buffer.from("KEEP"));
         const args = ["in.miff", "PNG64:out.png"];
         const result = await createMagickCommand().execute({
-            command: "magick", args, cwd: "/", env: {}, fs,
+            command: "magick", args, cwd: "/", env: {}, fs:fs.fuse!,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write() {} }, stderr: { async write() {} }
         });
@@ -66,7 +66,7 @@ for (const compression of ["None", "Zip", "LZW"]) for (const mode of ["sync", "c
         await fs.writeFile("/in.miff", input);
         const args = ["in.miff[1]", "PNG64:out.png"];
         const result = mode === "sync" ? runMagickCliSync(args, files) : await createMagickCommand().execute({
-            command: "magick", args, cwd: "/", env: {}, fs,
+            command: "magick", args, cwd: "/", env: {}, fs:fs.fuse!,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write() {} }, stderr: { async write() {} }
         });

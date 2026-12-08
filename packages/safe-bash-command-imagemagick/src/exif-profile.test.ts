@@ -42,7 +42,7 @@ for (const little of [false, true]) for (const input of ["jpeg", "png"] as const
       await fs.writeFile("/input", fixture);
       const path = `/output.${output}`;
       const options = operation === "orient" ? ["-auto-orient"] : operation === "strip" ? ["-strip"] : operation === "remove" ? ["+profile", "exif"] : operation === "remove-all" ? ["+profile", "*"] : [];
-      expect(await runConvertCli(["/input", ...options, path], mode === "buffered" ? files : { filesystem: fs, cwd: "/" })).toEqual({ exitCode: 0, stdout: "", stderr: "" });
+      expect(await runConvertCli(["/input", ...options, path], mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" })).toEqual({ exitCode: 0, stdout: "", stderr: "" });
       const bytes = mode === "buffered" ? files.get(path)! : await fs.readFile(path);
       expect(decodeImage(bytes).data).toEqual(new Uint8Array(24).fill(255));
       expect(await fs.readFile("/input")).toEqual(fixture);

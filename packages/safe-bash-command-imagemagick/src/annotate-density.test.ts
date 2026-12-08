@@ -11,7 +11,7 @@ for (const mode of ["sync", "buffered", "retained", "montage", "montage-retained
         const files = new Map<string, Uint8Array>();
         const fs = new MemoryFileSystem();
         const result = mode === "sync" ? runConvertCliSync(args, files)
-          : await (mode.startsWith("montage") ? runMontageCli : runConvertCli)(args, mode.endsWith("retained") ? { filesystem: fs, cwd: "/" } : files);
+          : await (mode.startsWith("montage") ? runMontageCli : runConvertCli)(args, mode.endsWith("retained") ? { filesystem: fs.fuse!, cwd: "/" } : files);
         expect(result).toMatchObject({ exitCode: 0, stderr: "" });
         return decodeImage(mode.endsWith("retained") ? await fs.readFile("/out.png") : files.get("out.png")!).data;
       };

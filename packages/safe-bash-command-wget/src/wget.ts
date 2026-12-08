@@ -1,3 +1,4 @@
+import { readFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { createTransferCommand } from "safe-bash-network-engine/transfer";
 import { getCommandArguments,type CommandContext,type CommandDefinition } from "safe-bash-contracts";
 import { shellValueByteLength,shellValueBytes } from "safe-bash-contracts/value";
@@ -174,7 +175,7 @@ async function parseWget(context: CommandContext, limits: NetworkLimits): Promis
   if (!result.help && !result.version) {
     if (inputFile !== undefined) {
       let bytes: Uint8Array;
-      try { bytes = inputFile === "-" ? await collectBytes(context.stdin, { signal: context.signal, maxBytes: limits.maxBufferBytes }) : await context.fs.readFile(pathOf(context, inputFile), { signal: context.signal, ...(Number.isFinite(limits.maxBufferBytes) ? { maxBytes: limits.maxBufferBytes } : {}) }); }
+      try { bytes = inputFile === "-" ? await collectBytes(context.stdin, { signal: context.signal, maxBytes: limits.maxBufferBytes }) : await readFuseFile(context.fs, pathOf(context, inputFile), { signal: context.signal, ...(Number.isFinite(limits.maxBufferBytes) ? { maxBytes: limits.maxBufferBytes } : {}) }); }
       catch { context.signal.throwIfAborted(); throw new CurlError(26, "Failed reading virtual URL input file"); }
       let text: string;
       try { text = new TextDecoder("utf-8", { fatal: true }).decode(bytes); }

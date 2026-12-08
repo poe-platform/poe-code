@@ -53,7 +53,7 @@ for (const create of [createPdftoppmCommand, createPdftocairoCommand]) test(`${c
   await fs.writeFile("/in.pdf", input);
   const command = create(), argv = ["-png", "-r", "72", "-singlefile", "/in.pdf", "/out"];
   const argumentValues = createCommandArguments(argv);
-  const result = await command.execute({ command: command.name, args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs,
+  const result = await command.execute({ command: command.name, args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: fs.fuse!,
     signal: new AbortController().signal, stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write() {} } });
   expect(result.exitCode).toBe(0);
   const files = new Map([["/in.pdf", input]]);

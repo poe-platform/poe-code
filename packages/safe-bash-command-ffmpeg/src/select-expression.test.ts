@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -20,19 +21,15 @@ for (const [expression, count] of [
     const volume = Volume.fromJSON({ "/out_1.png": "existing output" });
     const before = volume.toJSON();
     const errors: Uint8Array[] = [];
-    const result = await createFfmpegCommand().execute({
+    const result = await executeWithVolume(createFfmpegCommand(), {
       args: ["-y", "-v", "error", "-f", "lavfi", "-i", "color=c=red:s=16x16:r=1:d=4",
         "-vf", `select='${expression}'`, "-fps_mode", "passthrough", "/out_%d.png"],
       cwd: "/", env: {}, signal: new AbortController().signal,
-      fs: {
-        async readFile(path: string) { return volume.readFileSync(path); },
-        async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-        async stat(path: string) { return volume.statSync(path); }
-      },
+
       stdin: (async function* () {})(),
       stdout: { async write() {} },
       stderr: { async write(bytes: Uint8Array) { errors.push(bytes); } }
-    } as never);
+    } as never, volume);
     const stderr = Buffer.concat(errors).toString();
     if (count === null) {
       assert.notEqual(result.exitCode, 0, stderr);
@@ -69,19 +66,15 @@ for (const [filter, expected] of [
       }, { format: "png" }).data);
     }
     const errors: Uint8Array[] = [];
-    const result = await createFfmpegCommand().execute({
+    const result = await executeWithVolume(createFfmpegCommand(), {
       args: ["-framerate", "10", "-i", "/f%d.png", "-vf", filter,
         "-fps_mode", "passthrough", "/o%02d.png"],
       cwd: "/", env: {}, signal: new AbortController().signal,
-      fs: {
-        async readFile(path: string) { return volume.readFileSync(path); },
-        async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-        async stat(path: string) { return volume.statSync(path); }
-      },
+
       stdin: (async function* () {})(),
       stdout: { async write() {} },
       stderr: { async write(bytes: Uint8Array) { errors.push(bytes); } }
-    } as never);
+    } as never, volume);
     assert.equal(result.exitCode, 0, Buffer.concat(errors).toString());
     const values = Object.keys(volume.toJSON()).filter(path => path.startsWith("/o")).sort()
       .map(path => decodeImage(volume.readFileSync(path) as Buffer).data[0]);

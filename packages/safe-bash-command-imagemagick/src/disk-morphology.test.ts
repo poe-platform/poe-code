@@ -27,7 +27,7 @@ it.each(cases.flatMap(([method, kernel, grid]) => [false, true].map(retained => 
         const input = await sharp(pixels, { raw: { width: 5, height: 5, channels: 4 } }).png().toBuffer();
         const files = new Map([["in.png", input]]), fs = new MemoryFileSystem();
         await fs.writeFile("/in.png", input);
-        expect(await runConvertCli(["in.png", "-morphology", method, kernel, "out.png"], retained ? { filesystem: fs, cwd: "/" } : files)).toMatchObject({ exitCode: 0 });
+        expect(await runConvertCli(["in.png", "-morphology", method, kernel, "out.png"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files)).toMatchObject({ exitCode: 0 });
         const output = decodeImage(retained ? await fs.readFile("/out.png") : files.get("out.png")!);
         const expected = [...grid.split("/").join("")].flatMap(pixel => pixel === "#" ? [255, 255, 255] : [0, 0, 0]);
         expect([...output.data].filter((_, i) => i % 4 !== 3)).toEqual(expected);

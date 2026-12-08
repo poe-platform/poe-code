@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createHash } from "node:crypto";
-import { FsError, type FileSystem } from "../../../../src/contracts/index.js";
+import { FsError } from "../../../../src/contracts/index.js";
 import { standardCommands } from "../../../../src/commands/index.js";
 import { Shell } from "../../../../src/shell/index.js";
 import { chunks, encoder, fixture, overrideFs, registry, run } from "./helpers.js";
@@ -186,7 +186,7 @@ for (const [name, [empty, abc]] of Object.entries(vectors)) {
   test(`${name}: tagged manifests reject mismatched labels, widths and malformed names before VFS reads`, async () => {
     const algorithm = name.slice(0, -3).toUpperCase();
     const fs = await fixture({ data: "abc" });
-    const guarded = overrideFs(fs, { readStream() { assert.fail("malformed manifest acquired a file"); } });
+    const guarded = overrideFs(fs, { async open() { assert.fail("malformed manifest acquired a file"); } });
     for (const entry of [
       `OTHER (data) = ${abc}`, `${algorithm.toLowerCase()} (data) = ${abc}`,
       `${algorithm}  (data) = ${abc}`, `${algorithm} (data) = ${abc.slice(1)}`,
@@ -208,7 +208,7 @@ for (const [name, [empty, abc]] of Object.entries(vectors)) {
 
   test(`${name}: invalid tag/check/text combinations fail before input acquisition`, async () => {
     const fs = await fixture();
-    fs.readStream = () => { assert.fail("invalid flags acquired a file"); };
+    fs.fuse!.open = async () => { assert.fail("invalid flags acquired a file"); };
     const stdin = { [Symbol.asyncIterator]() { assert.fail("invalid flags acquired stdin"); } };
     for (const flags of [["--tag", "-c"], ["-c", "--tag"], ["--tag", "-t"], ["-t", "--tag"], ["--tag", "-t", "--tag"], ["--tag", "--text", "-z"]]) {
       const result = await run(name, [...flags, "missing"], { fs, stdin });
@@ -245,7 +245,7 @@ test("cksum binary and tag options preserve CRC bytes and tagged hash output", a
     assert.deepEqual(await run("cksum", ["-a", "sha256", ...flags], { stdin: "abc" }),
       { exitCode: 0, stdout: `SHA256 (-) = ${abcSha}\n`, stderr: "" });
   }
-  const shell = new Shell({ fs, commands: registry, cwd: "/work" });
+  const shell = new Shell({ fs: fs.fuse!, commands: registry, cwd: "/work" });
   try {
     assert.deepEqual(await shell.exec("cksum -bz --tag -- input"),
       { exitCode: 0, stdout: "1112837078 4 input\0", stdoutBytes: encoder.encode("1112837078 4 input\0"), stderr: "", stderrBytes: new Uint8Array() });
@@ -324,17 +324,10 @@ test("manifest paths are cwd-relative, errors aggregate and input dash is unambi
   assert.equal((await run("sha256sum", ["absent", "data"], { fs })).stdout, `${abcSha}  data\n`);
 });
 
-test("stream capability is mandatory; malformed names never reach VFS", async () => {
+test("malformed names never reach native filesystem lookup", async () => {
   const fs = await fixture();
   let reads = 0;
-  const overrides: Partial<FileSystem> = { async readFile() { reads++; throw new Error("must not buffer"); } };
-  Object.defineProperty(overrides, "readStream", { value: undefined });
-  const noStream = overrideFs(fs, overrides);
-  const result = await run("sha256sum", ["data"], { fs: noStream });
-  assert.equal(result.exitCode, 1);
-  assert.match(result.stderr, /ENOTSUP/u);
-  assert.equal(reads, 0);
-  const guarded = overrideFs(fs, { readStream() { reads++; throw new Error("must not access"); } });
+  const guarded = overrideFs(fs, { async lookup() { reads++; throw new Error("must not access"); } });
   for (const filename of ["bad\0name", "\ud800", "x".repeat(16385)]) {
     assert.equal((await run("sha256sum", [filename], { fs: guarded })).exitCode, 1);
   }
@@ -351,14 +344,14 @@ test("VFS permissions/read failures propagate, ignore-missing only skips ENOENT,
   assert.match(result.stdout, /data: OK/u);
   assert.deepEqual(await fs.readFile("/work/data"), before);
   assert.deepEqual((await fs.readdir("/work")).map(entry => entry.name).sort(), ["data", "denied", "list"]);
-  const failing = overrideFs(fs, { async *readStream() { yield Uint8Array.of(1); throw new FsError("EIO"); } });
+  const failing = overrideFs(fs, { async read(_ino, _fh, position) { if (position === 0n) return Uint8Array.of(1); throw new FsError("EIO"); } });
   assert.match((await run("sha256sum", ["data"], { fs: failing })).stderr, /EIO/u);
   assert.equal((await run("sha256sum", ["."], { fs })).exitCode, 1);
 });
 
 test("manual Shell registration: streaming checksum pipelines and VFS redirection", async () => {
   const fs = await fixture({ data: "abc" });
-  const shell = new Shell({ fs, commands: registry, cwd: "/work" });
+  const shell = new Shell({ fs: fs.fuse!, commands: registry, cwd: "/work" });
   const checked = await shell.exec("sha256sum data | sha256sum -c");
   assert.equal(checked.exitCode, 0, checked.stderr);
   assert.equal(checked.stdout, "data: OK\n");
@@ -369,7 +362,7 @@ test("manual Shell registration: streaming checksum pipelines and VFS redirectio
 
 test("checksums issue 1041: cksum -c flags whitespace-only and indented # lines, md5sum rejects -t --tag, and cksum --tag --untagged honors last flag", async () => {
   const fs = await fixture({ f: "hello\n" });
-  const shell = new Shell({ fs, commands: registry, cwd: "/work" });
+  const shell = new Shell({ fs: fs.fuse!, commands: registry, cwd: "/work" });
   const sum = (await shell.exec("cksum -a sha256 f")).stdout.trim();
   await fs.writeFile("/work/m", new TextEncoder().encode(`${sum}\n   # indented\n   \n`));
 
@@ -390,7 +383,7 @@ test("checksums issue 1041: cksum -c flags whitespace-only and indented # lines,
 
 test("checksum substitutions preserve filenames and mixed inherited stdin", async () => {
   const fs = await fixture({ "f.txt": "hello\n" });
-  const shell = new Shell({ fs, commands: registry, cwd: "/work" }).use(standardCommands());
+  const shell = new Shell({ fs: fs.fuse!, commands: registry, cwd: "/work" }).use(standardCommands());
   for (const name of ["md5sum", "sha1sum", "sha224sum", "sha256sum", "sha384sum", "sha512sum", "cksum"]) {
     for (const options of ["", "--tag", "--binary"]) {
       if (name === "cksum" && options === "--binary") continue;

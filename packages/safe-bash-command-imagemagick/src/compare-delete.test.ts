@@ -45,12 +45,12 @@ for (const mode of ["sync", "buffered", "retained", "compare", "magick"] as cons
             const argumentValues = createCommandArguments([...(mode === "magick" ? ["compare"] : []), ...args]);
             const result = mode === "compare" || mode === "magick" ? { ...await command.execute({
                 command: command.name, args: argumentValues.args, argumentValues,
-                cwd: "/", env: {}, fs: filesystem, signal: new AbortController().signal,
+                cwd: "/", env: {}, fs: filesystem.fuse!, signal: new AbortController().signal,
                 stdin: (async function* () {})(),
                 stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
                 stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
             }), stdout, stderr } : mode === "sync" ? runCompareCliSync(args, files)
-                : await runCompareCli(args, mode === "buffered" ? files : { filesystem, cwd: "/" });
+                : await runCompareCli(args, mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
             expect(result.exitCode, result.stderr).toBe(fixture.differs ? 1 : 0);
             expect(result.stderr.trim()).toBe(fixture.differs ? "7753.66 (0.118313)" : "0 (0)");
             expect(result.stdout).toBe("");
@@ -75,7 +75,7 @@ for (const retained of [false, true]) {
             const original = new TextEncoder().encode("KEEP");
             const files = new Map([["a.ppm", a], ["b.ppm", b], ["diff.ppm", original]]), filesystem = new MemoryFileSystem();
             for (const [name, bytes] of files) await filesystem.writeFile(`/${name}`, bytes);
-            const result = await runCompareCli([...inputs, "diff.ppm"], retained ? { filesystem, cwd: "/" } : files);
+            const result = await runCompareCli([...inputs, "diff.ppm"], retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
             expect(result.exitCode).toBe(2);
             expect(retained ? await filesystem.readFile("/diff.ppm") : files.get("diff.ppm")).toEqual(original);
         });

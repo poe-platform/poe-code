@@ -21,7 +21,7 @@ for (const mode of ["buffered", "retained", "sync", "mogrify", "public"] as cons
         if (mode === "public") {
             const argumentValues = createCommandArguments(args);
             let stderr = "";
-            const filesystem = new Proxy(fs, { get(target, key) {
+            const filesystem = new Proxy(fs.fuse!, { get(target, key) {
                 if (key === "readFile" || key === "writeFile") return () => { throw new Error("Whole-file CLAHE I/O forbidden"); };
                 const value = Reflect.get(target, key, target);
                 return typeof value === "function" ? value.bind(target) : value;
@@ -32,7 +32,7 @@ for (const mode of ["buffered", "retained", "sync", "mogrify", "public"] as cons
             expect(stderr).toBe("");
         } else result = mode === "sync" ? runConvertCliSync(args, files)
             : mode === "mogrify" ? await runMogrifyCli(["-clahe", "8x8+32+3", "input.png"], files)
-            : await runConvertCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+            : await runConvertCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
         expect(result.exitCode).toBe(0);
         const output = decodeImage(mode === "retained" || mode === "public" ? await fs.readFile("/out.png") : files.get(mode === "mogrify" ? "input.png" : "out.png")!);
         expect([output.width, output.height]).toEqual([16, 16]);
@@ -46,7 +46,7 @@ for (const retained of [false, true]) it.each(["", "bogus", "8x8+32+Infinity", "
     const files = new Map([["input.png", input], ["out.png", input]]), fs = new MemoryFileSystem();
     await fs.writeFile("/input.png", input);
     await fs.writeFile("/out.png", input);
-    const result = await runConvertCli(["input.png", "-clahe", geometry, "out.png"], retained ? { filesystem: fs, cwd: "/" } : files);
+    const result = await runConvertCli(["input.png", "-clahe", geometry, "out.png"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files);
     expect(result.exitCode).toBe(1);
     expect(result.stderr.toLowerCase()).toContain("clahe");
     expect(retained ? await fs.readFile("/out.png") : files.get("out.png")).toEqual(input);
@@ -57,7 +57,7 @@ for (const fixture of fixtures) for (const retained of [false, true]) {
     it.each(fixture.cases)(`matches native color CLAHE at ${fixture.width}x${fixture.height}, depth ${fixture.depth} (retained=${retained}): $options`, async ({ options, hash }) => {
         const input = Buffer.from(fixture.input, "base64"), files = new Map([["input.png", input]]), fs = new MemoryFileSystem();
         await fs.writeFile("/input.png", input);
-        const result = await runConvertCli(["input.png", ...options, `PNG${fixture.depth === 16 ? 64 : 32}:out.png`], retained ? { filesystem: fs, cwd: "/" } : files);
+        const result = await runConvertCli(["input.png", ...options, `PNG${fixture.depth === 16 ? 64 : 32}:out.png`], retained ? { filesystem: fs.fuse!, cwd: "/" } : files);
         expect(result.exitCode, result.stderr).toBe(0);
         const output = decodeImage(retained ? await fs.readFile("/out.png") : files.get("out.png")!);
         expect([output.width, output.height]).toEqual([fixture.width, fixture.height]);
@@ -86,14 +86,14 @@ for (const mode of ["buffered", "retained", "sync", "public"] as const) {
         if (mode === "public") {
             const argumentValues = createCommandArguments(args);
             const result = await createMagickCommand().execute({
-                command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs,
+                command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write() {} }, stderr: { async write(chunk) { stderr += Buffer.from(chunk); } },
             });
             exitCode = result.exitCode;
         } else {
             const result = mode === "sync" ? runMagickCliSync(args, files)
-                : await runMagickCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+                : await runMagickCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
             exitCode = result.exitCode;
             stderr = result.stderr;
         }

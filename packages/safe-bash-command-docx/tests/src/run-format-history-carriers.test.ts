@@ -27,7 +27,7 @@ for (const strict of [false, true]) for (const carrier of ["choice", "fallback",
    const result = formatDocumentRuns(input, { paragraph: 1, run: 1, bold: true, output: "-" }, { ...textContext, encoding: { order: "input", compression: "store" }, stdout: { async write(bytes) { memory.appendFileSync("/out", bytes); } } });
    if (active) await expect(result).rejects.toMatchObject({ code: "unsupported-edit" }); else expect((await result).changed).toBe(true);
   } else {
-   const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); const shell = new Shell({ fs }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+   const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
    try { const result = await shell.exec("docx runs set /input --paragraph 1 --run 1 --bold true --output - > /out"); expect(result.exitCode, result.stdout + result.stderr).toBe(active ? 1 : 0); if (active) expect(result.stderr).toContain("unsupported-edit"); expect(await fs.readFile("/input")).toEqual(input); memory.writeFileSync("/out", await fs.readFile("/out")); } finally { await shell.dispose(); }
   }
   expect(input).toEqual(original);

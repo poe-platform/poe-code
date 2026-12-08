@@ -22,12 +22,12 @@ for (const mode of ["sync", "map", "filesystem", "command"] as const) {
     const argv = [...before, "/in.webp", ...after, "-define", "webp:lossless=true", "-write", "/out.webp", "-format", "%T;", "info:"];
     let stdout = "";
     const result = mode === "command" ? await createMagickCommand().execute({
-      command: "magick", args: createCommandArguments(argv).args, cwd: "/", env: {}, fs,
+      command: "magick", args: createCommandArguments(argv).args, cwd: "/", env: {}, fs:fs.fuse!,
       stdin: (async function* () {})(), signal: new AbortController().signal,
       stdout: { write: async chunk => { stdout += new TextDecoder().decode(chunk); } },
       stderr: { write: async () => {} },
     }) : mode === "sync" ? runConvertCliSync(argv, files)
-      : await runConvertCli(argv, mode === "map" ? files : { filesystem: fs, cwd: "/" });
+      : await runConvertCli(argv, mode === "map" ? files : { filesystem: fs.fuse!, cwd: "/" });
     expect(result).toMatchObject({ exitCode: 0 });
     expect("stdout" in result ? result.stdout : stdout).toBe(ticks);
     const output = mode === "sync" || mode === "map" ? files.get("/out.webp")! : await fs.readFile("/out.webp");

@@ -1,14 +1,11 @@
 import { latin1Bytes, latin1Text } from "safe-bash-io-engine/byte-encoding";
 import { shellValueByteLength } from "safe-bash-contracts/value";
 import { PublicDiagnostic } from "safe-bash-contracts/public-diagnostic";
-import { tryReadMemoryFileViewSync } from "@poe-code/safe-fs/core";
-import { assertCommandRequirements } from "safe-bash-contracts/command-requirements";
 import { hasYieldCheckpoint, yieldTurn } from "safe-bash-contracts/yield";
-import { chargeRuntimeFileSystemOperation, getRuntimeBackingFileSystem } from "safe-bash-contracts/runtime-control";
 import { EreLedger } from "safe-bash-regex-engine/ere/limits";
 import { validateUtf8 } from "safe-bash-regex-engine/utf8";
 import { FsError, type ByteSource, type CommandDefinition } from "safe-bash-contracts";
-import { builtInDirectContextExecutors, RETURN_EXIT_ONE, RETURN_EXIT_TWO, RETURN_EXIT_ZERO, bufferLimit as internalBufferLimit, diagnostic, encoder, input, integer, lines, options as parseOptions, output, outputRange, pathOf, RESOLVED_EXIT_ONE, RESOLVED_EXIT_ZERO, UsageError, value, type Line } from "safe-bash-io-engine/internal";
+import { builtInDirectContextExecutors, bufferLimit as internalBufferLimit, diagnostic, encoder, input, integer, lines, options as parseOptions, output, UsageError, value, type Line } from "safe-bash-io-engine/internal";
 import { RecordBuffer } from "safe-bash-io-engine/record-buffer";
 import { RegexExecutor, RegexExecutionError, withRegexSession } from "safe-bash-regex-engine/execution/portable";
 import { inProcessRegexProviders, trustedInputRows, type GrepDescriptor } from "safe-bash-regex-engine/execution/protocol";
@@ -17,7 +14,6 @@ import { SearchError } from "safe-bash-search-engine/options";
 import { grepRequirements, requiredFileInput } from "safe-bash-io-engine/commands/search/requirements";
 import { grepFiles } from "./grep-files.js";
 
-const SINGLE_FILE_OPERAND: readonly string[] = ["file"];
 
 export interface GrepLimits {
   readonly maxPatterns?: number | undefined;
@@ -254,102 +250,6 @@ function tryFastGrepAscii(
   fileArg: string | undefined,
   anchoredStart: boolean,
 ): Promise<{ exitCode: number }> {
-  if (fileArg !== undefined && fileArg !== "-") {
-    const fastBacking = (context as { _fastMemoryBackingFs?: import("safe-bash-contracts").FileSystem })._fastMemoryBackingFs;
-    const path = pathOf(context, fileArg);
-    const backing = fastBacking ?? getRuntimeBackingFileSystem(context.fs) ?? context.fs;
-    if (
-      !context.fs.fuse && backing !== undefined &&
-      backing.capabilitiesFor === undefined &&
-      path !== "/dev" &&
-      !path.startsWith("/dev/") &&
-      (fastBacking !== undefined || (context.fs.capabilities.streamingRead !== false && context.fs.capabilities.read !== false)) &&
-      Object.getPrototypeOf(backing)?.constructor?.name === "MemoryFileSystem" &&
-      !Object.prototype.hasOwnProperty.call(backing, "readStream") &&
-      !Object.prototype.hasOwnProperty.call(backing, "readFile")
-    ) {
-      try {
-        assertCommandRequirements(context, grepRequirements, SINGLE_FILE_OPERAND, fastBacking?.capabilities);
-        const maxFileBytes = Number.isFinite(limits.maxFileBytes) ? limits.maxFileBytes : undefined;
-        const raw = tryReadMemoryFileViewSync(backing, path, maxFileBytes, context.signal, false, () => {
-          if (fastBacking !== undefined) (context as unknown as { _chargeFastFsOp(): void })._chargeFastFsOp();
-          else chargeRuntimeFileSystemOperation(context.fs);
-        });
-        if (raw !== undefined) context.inputBudget?.check(raw.byteLength);
-        if (raw !== undefined && raw.length < 65536 && !hasNulOrNonAscii(raw, 0, raw.length)) {
-          const literalStart = anchoredStart ? 1 : 0;
-          const litLen = pat.length - literalStart;
-          const firstByte = pat.charCodeAt(literalStart);
-          const lineLimit = Math.min(internalBufferLimit, limits.maxLineBytes ?? Infinity);
-          const outBuffer = new Uint8Array(64 * 1024);
-          let outUsed = 0;
-          let anySelected = false;
-          let linesScanned = 0;
-          let lineStart = 0;
-          let exceededLines = false;
-          while (lineStart < raw.length) {
-            if ((linesScanned & 63) === 0) context.signal.throwIfAborted();
-            if ((++linesScanned & 4095) === 0) {
-              exceededLines = true;
-              break;
-            }
-            let lineEnd = raw.indexOf(10, lineStart);
-            if (lineEnd < 0) lineEnd = raw.length;
-            const lineLen = lineEnd - lineStart;
-            if (lineLen > lineLimit) {
-              throw new FsError("EFBIG", { message: "line buffer limit exceeded" });
-            }
-            const maxPos = lineEnd - litLen;
-            let matched = false;
-            if (anchoredStart) {
-              if (lineStart <= maxPos && raw[lineStart] === firstByte) {
-                let equal = true;
-                for (let offset = 1; equal && offset < litLen; offset++) {
-                  equal = raw[lineStart + offset] === pat.charCodeAt(literalStart + offset);
-                }
-                matched = equal;
-              }
-            } else {
-              let pos = lineStart;
-              while (pos <= maxPos) {
-                const index = raw.indexOf(firstByte, pos);
-                if (index < 0 || index > maxPos) break;
-                let equal = true;
-                for (let offset = 1; equal && offset < litLen; offset++) {
-                  equal = raw[index + offset] === pat.charCodeAt(literalStart + offset);
-                }
-                if (equal) { matched = true; break; }
-                pos = index + 1;
-              }
-            }
-            if (matched) {
-              anySelected = true;
-              for (let i = lineStart; i < lineEnd; i++) {
-                outBuffer[outUsed++] = raw[i]!;
-              }
-              outBuffer[outUsed++] = 10;
-            }
-            lineStart = lineEnd + 1;
-          }
-          if (!exceededLines) {
-            if (!outUsed) {
-              return anySelected ? RESOLVED_EXIT_ZERO : RESOLVED_EXIT_ONE;
-            }
-            const pending = outputRange(context, outBuffer, outUsed);
-            if (isSyncResolved(pending)) {
-              return anySelected ? RESOLVED_EXIT_ZERO : RESOLVED_EXIT_ONE;
-            }
-            return pending.then(anySelected ? RETURN_EXIT_ZERO : RETURN_EXIT_ONE);
-          }
-        }
-        if (raw !== undefined) return tryFastGrepAsciiAsync(context, limits, pat, fileArg, anchoredStart, raw);
-      } catch (error) {
-        context.signal.throwIfAborted();
-        if (error instanceof RegexExecutionError) return Promise.reject(error);
-        return diagnostic(context, error).then(RETURN_EXIT_TWO);
-      }
-    }
-  }
   return tryFastGrepAsciiAsync(context, limits, pat, fileArg, anchoredStart);
 }
 
@@ -359,7 +259,6 @@ async function tryFastGrepAsciiAsync(
   pat: string,
   fileArg: string | undefined,
   anchoredStart: boolean,
-  admittedBytes?: Uint8Array,
 ): Promise<{ exitCode: number }> {
   const literalStart = anchoredStart ? 1 : 0;
   const litLen = pat.length - literalStart;
@@ -377,88 +276,6 @@ async function tryFastGrepAsciiAsync(
     return isSyncResolved(pending) ? undefined : pending;
   };
   try {
-    if (fileArg !== undefined && fileArg !== "-") {
-      const path = pathOf(context, fileArg);
-      const backing = getRuntimeBackingFileSystem(context.fs) ?? context.fs;
-      if (
-        !context.fs.fuse && backing !== undefined &&
-        backing.capabilitiesFor === undefined &&
-        path !== "/dev" &&
-        !path.startsWith("/dev/") &&
-        context.fs.capabilities.streamingRead !== false &&
-        context.fs.capabilities.read !== false &&
-        Object.getPrototypeOf(backing)?.constructor?.name === "MemoryFileSystem" &&
-        !Object.prototype.hasOwnProperty.call(backing, "readStream") &&
-        !Object.prototype.hasOwnProperty.call(backing, "readFile")
-      ) {
-        assertCommandRequirements(context, grepRequirements, ["file"]);
-        const maxFileBytes = Number.isFinite(limits.maxFileBytes) ? limits.maxFileBytes : undefined;
-        const raw = admittedBytes ?? tryReadMemoryFileViewSync(backing, path, maxFileBytes, context.signal, false,
-          () => chargeRuntimeFileSystemOperation(context.fs));
-        if (admittedBytes === undefined && raw !== undefined) context.inputBudget?.check(raw.byteLength);
-        if (raw !== undefined) {
-          const lineLimit = Math.min(internalBufferLimit, limits.maxLineBytes ?? Infinity);
-          let lineStart = 0;
-          while (lineStart < raw.length) {
-            context.signal.throwIfAborted();
-            if ((++linesScanned & 4095) === 0) await yieldTurn(context.signal);
-            let lineEnd = raw.indexOf(10, lineStart);
-            if (lineEnd < 0) lineEnd = raw.length;
-            const lineLen = lineEnd - lineStart;
-            if (lineLen > lineLimit) {
-              throw new FsError("EFBIG", { message: "line buffer limit exceeded" });
-            }
-            if (hasNulOrNonAscii(raw, lineStart, lineEnd)) {
-              subjectLedger ??= new EreLedger({ maxExpansionBytes: Infinity, maxExpansionFields: Infinity });
-              if (await isBinarySubject(raw.subarray(lineStart, lineEnd), subjectLedger, context.signal)) break;
-            }
-            const maxPos = lineEnd - litLen;
-            let matched = false;
-            if (anchoredStart) {
-              if (lineStart <= maxPos && raw[lineStart] === firstByte) {
-                let equal = true;
-                for (let offset = 1; equal && offset < litLen; offset++) {
-                  equal = raw[lineStart + offset] === pat.charCodeAt(literalStart + offset);
-                }
-                matched = equal;
-              }
-            } else {
-              let pos = lineStart;
-              while (pos <= maxPos) {
-                const index = raw.indexOf(firstByte, pos);
-                if (index < 0 || index > maxPos) break;
-                let equal = true;
-                for (let offset = 1; equal && offset < litLen; offset++) {
-                  equal = raw[index + offset] === pat.charCodeAt(literalStart + offset);
-                }
-                if (equal) { matched = true; break; }
-                pos = index + 1;
-              }
-            }
-            if (matched) {
-              anySelected = true;
-              if (outUsed + lineLen + 1 > outBuffer.length) {
-                const pending = flush();
-                if (pending) await pending;
-              }
-              if (lineLen + 1 > outBuffer.length) {
-                await output(context, new Uint8Array(raw.subarray(lineStart, lineEnd)));
-                await output(context, NEWLINE_BYTES);
-              } else {
-                for (let i = lineStart; i < lineEnd; i++) {
-                  outBuffer[outUsed++] = raw[i]!;
-                }
-                outBuffer[outUsed++] = 10;
-              }
-            }
-            lineStart = lineEnd + 1;
-          }
-          const pending = flush();
-          if (pending) await pending;
-          return { exitCode: anySelected ? 0 : 1 };
-        }
-      }
-    }
     const source = fileArg === undefined || fileArg === "-"
       ? input(context)
       : requiredFileInput(context, grepRequirements, "file", fileArg, limits.maxFileBytes ?? Infinity);
@@ -667,7 +484,8 @@ Print lines matching PATTERN. With no FILE, or FILE -, read standard input.
 
 Exit status: 0 when a line is selected, 1 when none is selected, 2 on error.
 Regular expression support depends on the configured regex executor.
-The default bounded matcher rejects BRE groups, intervals, backreferences and escape extensions.
+The default bounded matcher supports BRE groups, intervals and escaped operators.
+BRE backreferences and character-class escape extensions remain unsupported.
 Use extended alternation: grep -E 'Remove upvote|Upvoted'
 For literal alternatives: grep -F -e 'Remove upvote' -e 'Upvoted'
 If an action succeeded but filtering failed, retry only the read-only verification;

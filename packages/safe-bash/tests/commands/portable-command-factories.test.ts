@@ -32,7 +32,7 @@ for (const [csv, sheet] of [[csvkit.csvkitCommands, ssconvert.ssconvertCommands]
     await fs.writeFile("/input.csv", new TextEncoder().encode("name,value\nAda,2\n"), { signal });
     await fs.writeFile("/input.csv.gz", gzipSync("name,value\nAda,2\n"), { signal });
     await fs.writeFile("/input.xml", new TextEncoder().encode("<root><item/></root>"), { signal });
-    const shell = new Shell({ fs }).use(csv()).use(sheet()).use({ name: "xml", setup(host) { host.commands.register(createXmllintCommand()); } });
+    const shell = new Shell({ fs: fs.fuse! }).use(csv()).use(sheet()).use({ name: "xml", setup(host) { host.commands.register(createXmllintCommand()); } });
     try {
       const cut = await shell.exec("csvcut -c name /input.csv");
       assert.equal(cut.exitCode, 0, cut.stderr); assert.equal(cut.stdout, "name\nAda\n");
@@ -60,7 +60,7 @@ for (const [entry, api] of [["core", core], ["index", publicApi]] as const) {
   test(`${entry} exposes portable command factories with zero-argument defaults`, async () => {
     const descriptor = Object.getOwnPropertyDescriptor(globalThis, "Buffer")!;
     Reflect.deleteProperty(globalThis, "Buffer");
-    const shell = new api.Shell({ fs: new api.MemoryFileSystem() });
+    const shell = new api.Shell({ fs: (new api.MemoryFileSystem()).fuse! });
     try {
       const htmlOptions: core.HtmlqCommandsOptions & publicApi.HtmlqCommandsOptions = {};
       for (const [factory, name] of [

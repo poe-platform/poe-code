@@ -43,7 +43,7 @@ for (const args of [[], ["--atomic"]]) test(`multiple GNU patch targets share bo
 test("asymmetric patch matching rejects at the GNU boundary within 10,000 work units", async () => {
   const fs = await filesystem();
   const context: CommandContext = {
-    command: "patch", args: [], cwd: "/work", env: {}, fs,
+    command: "patch", args: [], cwd: "/work", env: {}, fs: fs.fuse!,
     signal: new AbortController().signal, stdin: toByteSource(""),
     stdout: { async write() {} }, stderr: { async write() {} },
   };
@@ -75,25 +75,28 @@ for (const args of [[], ["--atomic"], ["--dry-run"], ["-D", "FEATURE"], ["--merg
       return read.call(this, path, ...args);
     });
     let opens = 0, closed = 0, writes = 0;
-    const observed = new Proxy(fs, { get(target, key) {
-      if (key === "openReadFile") return async (...args: Parameters<typeof fs.openReadFile>) => {
-        opens++; const handle = await target.openReadFile(...args);
-        return { ...handle,
-          async read(...args: Parameters<typeof handle.read>) { assert.ok(args[1] <= 65536); return handle.read(...args); },
-          async close() { closed++; await handle.close(); },
-        };
+    const core = fs.fuse!, handles = new Set();
+    const observed = new Proxy(core, { get(target, key) {
+      if (key === "open") return async (...args: Parameters<typeof core.open>) => {
+        const handle = await target.open(...args); opens++; handles.add(handle); return handle;
       };
-      if (key === "createStagedFile") return async (...args: Parameters<typeof fs.createStagedFile>) => {
-        if (args[2].type === "file") assert.ok(args[2].data.length <= 16384);
-        const result = await target.createStagedFile(...args);
-        return { ...result, writer: { ...result.writer!, async write(...args: Parameters<NonNullable<typeof result.writer>["write"]>) {
-          writes++; assert.ok(args[0].length <= 16384); await Promise.resolve(); await result.writer!.write(...args);
-        } } };
+      if (key === "read") return async (...args: Parameters<typeof core.read>) => {
+        assert.ok(args[3] <= 65536); return target.read(...args);
+      };
+      if (key === "release") return async (...args: Parameters<typeof core.release>) => {
+        if (handles.delete(args[1])) closed++; return target.release(...args);
+      };
+      if (key === "publish") return async (...args: Parameters<NonNullable<typeof core.publish>>) => {
+        const source = args[2];
+        args[2] = { async *[Symbol.asyncIterator]() {
+          for await (const chunk of source) { writes++; assert.ok(chunk.length <= 16384); await Promise.resolve(); yield chunk; }
+        } };
+        return target.publish!(...args);
       };
       const value: unknown = Reflect.get(target, key, target);
       return typeof value === "function" ? value.bind(target) : value;
     } });
-    const result = await run("patch", args, { fs: observed, input: "--- target\n+++ target\n@@ -2 +2 @@\n-old\n+new\n" });
+    const result = await run("patch", args, { fs, fuse: observed, input: "--- target\n+++ target\n@@ -2 +2 @@\n-old\n+new\n" });
     assert.equal(result.exitCode, 0, result.stderr);
     assert.ok(opens > 0); assert.equal(closed, opens);
     assert.equal(writes > 0, !args.includes("--dry-run"));
@@ -118,56 +121,46 @@ for (const failure of ["none", "spill", "write", "finish", "publish", "cancel"] 
     const reason = new Error("injected target failure");
     let storage = 0, storageClosed = 0, reads = 0, readsClosed = 0;
     let writes = 0, outstanding = 0, maximum = 0, publications = 0;
-    const observed = new Proxy(fs, { get(target, key) {
-      if (key === "readFile") return () => assert.fail("payload-wide readFile");
-      if (key === "open") return async (...args: Parameters<typeof fs.open>) => {
-        storage++;
-        const handle = await target.open(...args);
-        return new Proxy(handle, { get(target, key) {
-          if (key === "write") return async (...args: Parameters<typeof handle.write>) => {
-            assert.ok(args[0].length <= 16384);
-            if (failure === "spill") throw reason;
-            return target.write(...args);
-          };
-          if (key === "close") return async (...args: Parameters<typeof handle.close>) => { storageClosed++; await target.close(...args); };
-          const value: unknown = Reflect.get(target, key, target);
-          return typeof value === "function" ? value.bind(target) : value;
-        } });
+    const core = fs.fuse!, scratch = new Set(), handles = new Set();
+    const observed = new Proxy(core, { get(target, key) {
+      if (key === "createAnonymous") return async (...args: Parameters<NonNullable<typeof core.createAnonymous>>) => {
+        const entry = await target.createAnonymous!(...args); storage++; scratch.add(entry.fh); return entry;
       };
-      if (key === "openReadFile") return async (...args: Parameters<typeof fs.openReadFile>) => {
-        reads++;
-        const handle = await target.openReadFile(...args);
-        return { ...handle, async close() { readsClosed++; await handle.close(); } };
+      if (key === "write") return async (...args: Parameters<NonNullable<typeof core.write>>) => {
+        if (scratch.has(args[1])) { assert.ok(args[3].length <= 16384); if (failure === "spill") throw reason; }
+        return target.write!(...args);
       };
-      if (key === "createStagedFile") return async (...args: Parameters<typeof fs.createStagedFile>) => {
-        assert.equal(args[2].type === "file" ? args[2].data.length : -1, 0);
-        const staging = await target.createStagedFile(...args);
-        return { ...staging, writer: { ...staging.writer!,
-          async write(...args: Parameters<NonNullable<typeof staging.writer>["write"]>) {
-            outstanding += args[0].length; maximum = Math.max(maximum, outstanding);
+      if (key === "open") return async (...args: Parameters<typeof core.open>) => {
+        const handle = await target.open(...args); reads++; handles.add(handle); return handle;
+      };
+      if (key === "release") return async (...args: Parameters<typeof core.release>) => {
+        if (scratch.delete(args[1])) storageClosed++;
+        if (handles.delete(args[1])) readsClosed++;
+        return target.release(...args);
+      };
+      if (key === "publish") return async (...args: Parameters<NonNullable<typeof core.publish>>) => {
+        if (failure === "publish") throw reason;
+        const source = args[2];
+        args[2] = { async *[Symbol.asyncIterator]() {
+          for await (const chunk of source) {
+            outstanding += chunk.length; maximum = Math.max(maximum, outstanding);
             try {
               await Promise.resolve();
               if (++writes === 3) {
                 if (failure === "write") throw reason;
                 if (failure === "cancel") controller.abort(reason);
               }
-              await staging.writer!.write(...args);
-            } finally { outstanding -= args[0].length; }
-          },
-          async finish(...args: Parameters<NonNullable<typeof staging.writer>["finish"]>) {
-            if (failure === "finish") throw reason;
-            return staging.writer!.finish(...args);
-          },
+              yield chunk;
+            } finally { outstanding -= chunk.length; }
+          }
+          if (failure === "finish") throw reason;
         } };
-      };
-      if (key === "publishStagedFile") return async (...args: Parameters<typeof fs.publishStagedFile>) => {
-        if (failure === "publish") throw reason;
-        publications++; return target.publishStagedFile(...args);
+        const result = await target.publish!(...args); publications++; return result;
       };
       const value: unknown = Reflect.get(target, key, target);
       return typeof value === "function" ? value.bind(target) : value;
     } });
-    const operation = run("patch", [], { fs: observed, signal: controller.signal,
+    const operation = run("patch", [], { fs, fuse: observed, signal: controller.signal,
       input: "--- target\n+++ target\n@@ -2 +2 @@\n-old\n+new\n" });
     if (failure === "cancel") await assert.rejects(operation, error => error === reason);
     else assert.equal((await operation).exitCode, failure === "none" ? 0 : 2);

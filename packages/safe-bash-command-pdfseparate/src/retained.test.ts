@@ -1,3 +1,4 @@
+import type {FuseFileSystem} from "@poe-code/safe-fs/contracts";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { createMemoryFileSystem } from "@poe-code/safe-fs";
@@ -8,13 +9,11 @@ function pdf() { const doc = PdfDocument.create(); doc.setTitle("Separate pages"
 async function fixture(input: Uint8Array, args: string[]) {
   const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/in.pdf", input);
   let reads = 0, writes = 0, published = 0; const stderr: Uint8Array[] = [];
-  const guarded = new Proxy(Object.create(fs) as typeof fs, { get(_target, key) {
-    if (key === "capabilities") return { ...fs.capabilities, synchronousStagingResolution: false, guardedStagingPublication: false };
-    if (key === "prepareStagingResolution") return async () => { throw Error("synchronous staging resolution unavailable"); };
+  const guarded = new Proxy(fs.fuse!, { get(_target, key) {
     if (key === "readFile") return async () => { reads++; throw new Error("whole reads forbidden"); };
     if (key === "writeFile") return async () => { writes++; throw new Error("whole writes forbidden"); };
-    if (key === "publishStagedFile") return async (...args: Parameters<NonNullable<typeof fs.publishStagedFile>>) => { published++; return fs.publishStagedFile!(...args); };
-    const value = Reflect.get(fs, key); return typeof value === "function" ? value.bind(fs) : value;
+    if (key === "publish") return async (...args: Parameters<NonNullable<FuseFileSystem["publish"]>>) => { const result=await fs.fuse!.publish!(...args);published++;return result; };
+    const value = Reflect.get(fs.fuse!, key); return typeof value === "function" ? value.bind(fs.fuse!) : value;
   } });
   const carrier = createCommandArguments(args), controller = new AbortController();
   const context = { command: "pdfseparate", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs: guarded, signal: controller.signal,
@@ -63,11 +62,7 @@ it("cleans scratch after cancellation during retained extraction", async () => {
   const f = await fixture(pdf(), ["in.pdf", "out-%d.pdf"]), reason = new Error("cancel copy");
   const base = f.context.fs;
   const fs = new Proxy(base, { get(target, key) {
-    if (key === "createStagedFile") return async (...args: Parameters<NonNullable<typeof base.createStagedFile>>) => {
-      const staged = await base.createStagedFile!(...args);
-      if (args[1] === "bytes") f.controller.abort(reason);
-      return staged;
-    };
+    if(key==='write')return async(...args:Parameters<NonNullable<typeof base.write>>)=>{const count=await base.write!(...args);f.controller.abort(reason);return count;};
     const value = Reflect.get(target, key); return typeof value === "function" ? value.bind(target) : value;
   } });
   const timer = setTimeout(() => f.controller.abort(reason), 0);
@@ -79,9 +74,8 @@ it("leaves an existing output intact when its staged writer fails", async () => 
   const f = await fixture(pdf(), ["-f", "1", "-l", "1", "in.pdf", "out.pdf"]); await f.fs.writeFile("/out.pdf", new TextEncoder().encode("original"));
   const base = f.context.fs, failure = new Error("write failure");
   const fs = new Proxy(base, { get(target, key) {
-    if (key === "createStagedFile") return async (...args: Parameters<NonNullable<typeof base.createStagedFile>>) => {
-      const staged = await base.createStagedFile!(...args); if (args[1] !== "output") return staged;
-      return { ...staged, writer: { ...staged.writer!, write: async () => { throw failure; } } };
+    if(key==='publish')return async(...args:Parameters<NonNullable<typeof base.publish>>)=>{
+      const source=args[2];return base.publish!(args[0],args[1],(async function*(){for await(const bytes of source){yield bytes;throw failure;}})(),args[3]);
     };
     const value = Reflect.get(target, key); return typeof value === "function" ? value.bind(target) : value;
   } });
@@ -93,14 +87,11 @@ it("awaits bounded output chunks with a slow retained writer", async () => {
   const f = await fixture(doc.save(), ["in.pdf", "out-%d.pdf"]), base = f.context.fs;
   let outstanding = 0, peak = 0, writes = 0;
   const fs = new Proxy(base, { get(target, key) {
-    if (key === "createStagedFile") return async (...args: Parameters<NonNullable<typeof base.createStagedFile>>) => {
-      const staged = await base.createStagedFile!(...args); if (args[1] !== "output") return staged;
-      const writer = staged.writer!;
-      return { ...staged, writer: { ...writer, write: async (bytes: Uint8Array, options: Parameters<typeof writer.write>[1]) => {
-        outstanding += bytes.length; peak = Math.max(peak, outstanding); writes++; assert.ok(bytes.length <= 65536);
-        await new Promise<void>(resolve => setTimeout(resolve, 0));
-        try { return await writer.write(bytes, options); } finally { outstanding -= bytes.length; }
-      }, finish: writer.finish.bind(writer) } };
+    if(key==='publish')return async(...args:Parameters<NonNullable<typeof base.publish>>)=>{
+      const source=args[2];return base.publish!(args[0],args[1],(async function*(){for await(const bytes of source){
+        assert.equal(outstanding,0);outstanding+=bytes.length;peak=Math.max(peak,outstanding);writes++;assert.ok(bytes.length<=65536);
+        await new Promise<void>(resolve=>setTimeout(resolve,0));try{yield bytes;}finally{outstanding-=bytes.length;}
+      }})(),args[3]);
     };
     const value = Reflect.get(target, key); return typeof value === "function" ? value.bind(target) : value;
   } });

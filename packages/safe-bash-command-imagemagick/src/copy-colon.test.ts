@@ -20,11 +20,11 @@ it.each([
     const args = ["-set", "option:src", "2x1", "-set", "option:dst", "+2+1", "in.ppm", "-copy", geometry, offset, "-format", "%w %h", `${format}:out`];
     let stderr = "";
     const result = mode === "command"
-        ? await createMagickCommand().execute({ command: "magick", args, cwd: "/", env: {}, fs,
+        ? await createMagickCommand().execute({ command: "magick", args, cwd: "/", env: {}, fs:fs.fuse!,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } })
         : mode === "sync" ? runMagickCliSync(args, files)
-        : await runMagickCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+        : await runMagickCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
     expect(result.exitCode, "stderr" in result && typeof result.stderr === "string" ? result.stderr : stderr).toBe(exitCode);
     const output = mode === "sync" || mode === "buffered" ? files.get("out")! : await fs.readFile("/out");
     if (exitCode !== 0) expect(new TextDecoder().decode(output)).toBe("KEEP");

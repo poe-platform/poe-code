@@ -18,7 +18,7 @@ for (const mode of ["buffered", "sync", "retained"]) it.each(cases)(`${mode}: $n
     const fs = new MemoryFileSystem();
     await fs.writeFile("/in.ppm", ppm);
     const result = mode === "sync" ? runConvertCliSync(args, files)
-        : await runConvertCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+        : await runConvertCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
     expect(result.exitCode, result.stderr).toBe(0);
     const output = Buffer.from(mode === "retained" ? await fs.readFile("/out") : files.get("/out")!);
     expect(output.toString(text === undefined ? "hex" : "utf8")).toBe(text ?? hex);

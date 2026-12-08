@@ -25,15 +25,10 @@ for (const [name, html, expected] of renderCases) test(`stored parser: ${name}`,
 });
 
 test("unfinished large tokens spill before a closing bracket arrives", async () => {
-  const context = (await convert("")).context, original = context.fs.open!.bind(context.fs);
+  const context = (await convert("")).context, create = context.fs.createAnonymous!.bind(context.fs), release = context.fs.release.bind(context.fs);
   let opened = 0, closed = 0;
-  context.fs.open = async (path, options) => {
-    opened++;
-    const fd = await original(path, options);
-    return { ...fd, capabilities: fd.capabilities, stat: fd.stat.bind(fd), read: fd.read.bind(fd), write: fd.write.bind(fd), truncate: fd.truncate.bind(fd), sync: fd.sync.bind(fd),
-      async close(options) { closed++; return fd.close(options); },
-    };
-  };
+  context.fs.createAnonymous = async (...args) => { opened++; return create(...args); };
+  context.fs.release = async (...args) => { closed++; return release(...args); };
   const storage = new PagedStorage(context, 1), text = new TextStore(storage), tree = new StoredTree(storage, text);
   try {
     const root = await tree.create("root"), parser = new StoredParser(new Budget(context, settings({})), storage, tree, root);

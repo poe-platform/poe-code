@@ -18,14 +18,14 @@ it.each(fixtures)(`${mode} GIF statistics ${options}: $name`, async ({ name, bas
         const command = createIdentifyCommand(), argumentValues = createCommandArguments(args);
         let stdout = "", stderr = "";
         const status = await command.execute({
-            command: command.name, args: argumentValues.args, argumentValues, fs: filesystem, cwd: "/", env: {},
+            command: command.name, args: argumentValues.args, argumentValues, fs: filesystem.fuse!, cwd: "/", env: {},
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write(chunk) { stdout += new TextDecoder().decode(chunk); } },
             stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }
         });
         result = { ...status, stdout, stderr };
     } else result = mode === "sync" ? runIdentifyCliSync(args, files)
-        : await runIdentifyCli(args, mode === "buffered" ? files : { filesystem, cwd: "/" });
+        : await runIdentifyCli(args, mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
     const alpha = name === "transparent";
     expect(result).toEqual({ exitCode: 0, stderr: "", stdout:
         `${ping ? "Bilevel|1|0" : `${alpha ? "PaletteAlpha|253|36546.1" : "Palette|253|26903.5"}`}|${alpha ? "False|srgba 5.0" : "True|srgb  4.0"}${ping ? `|1|1|0|0|0|0|0|0|0|0|0|${alpha ? "1" : "8"}` : ""}` });
@@ -43,7 +43,7 @@ it(`does not decode a GIF raster for ping statistics (${mode})`, async () => {
     for (const ping of [true, false]) {
         const args = [...(ping ? ["-ping"] : []), "-format", "%[type]|%k|%[mean]|%[opaque]", "/input.gif"];
         const result = mode === "sync" ? runIdentifyCliSync(args, files)
-            : await runIdentifyCli(args, mode === "buffered" ? files : { filesystem, cwd: "/" });
+            : await runIdentifyCli(args, mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
         if (ping) expect(result).toEqual({ exitCode: 0, stdout: "Bilevel|1|0|True", stderr: "" });
         else expect(result.exitCode).toBe(1);
     }

@@ -27,7 +27,7 @@ for (const route of ["command", "async", "sync"]) {
         for (const [path, bytes] of files) await fs.writeFile("/" + path, bytes);
         const carrier = createCommandArguments(args);
         const result = await createPdftohtmlCommand().execute({
-          command: "pdftohtml", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs,
+          command: "pdftohtml", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs.fuse!,
           stdin: (async function* () {})(), signal: new AbortController().signal,
           stdout: { async write(bytes: Uint8Array) { assert.equal(bytes.length, 0); } },
           stderr: { async write(bytes: Uint8Array) { assert.fail(new TextDecoder().decode(bytes)); } }

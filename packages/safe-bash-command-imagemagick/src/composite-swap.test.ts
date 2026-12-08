@@ -28,12 +28,12 @@ it.each([
     let stdout = "", stderr = "";
     const command = route === "magick" || route === "composite";
     const result = command ? await (route === "magick" ? createMagickCommand() : createCompositeCommand()).execute({
-        command: route, args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem,
+        command: route, args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem.fuse!,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
     }) : route === "sync" ? runCompositeCliSync(argv, files)
-        : await runCompositeCli(argv, route === "retained" ? { filesystem, cwd: "/" } : files);
+        : await runCompositeCli(argv, route === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
     expect({ exitCode: result.exitCode, stdout: "stdout" in result ? result.stdout : stdout,
         stderr: "stderr" in result ? result.stderr : stderr }).toEqual({ exitCode: 0, stdout: "", stderr: "" });
     for (const [path, expected] of [["/out.raw", hex], ["/side.raw", "4b454550"]]) {

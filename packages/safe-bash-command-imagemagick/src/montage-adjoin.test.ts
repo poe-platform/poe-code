@@ -16,7 +16,7 @@ it(`writes montage ${extension} pages with ${switches.join(" ")} (pattern=${patt
     const argumentValues = createCommandArguments(["montage", ...args]);
     let stdout = "", stderr = "";
     const context: CommandContext = {
-      command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs,
+      command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
       signal: new AbortController().signal, stdin: (async function* () {})(),
       stdout: { async write(chunk) { stdout += chunk; } }, stderr: { async write(chunk) { stderr += chunk; } }, registerCleanup() {}
     };
@@ -24,7 +24,7 @@ it(`writes montage ${extension} pages with ${switches.join(" ")} (pattern=${patt
     expect({ stdout, stderr }).toEqual({ stdout: "", stderr: "" });
   } else {
     const result = mode === "sync" ? runMontageCliSync(args, files)
-      : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+      : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
     expect(result).toMatchObject({ exitCode: 0, stdout: "", stderr: "" });
   }
   const split = pattern || switches.at(-1) === "+adjoin" || extension === "png";

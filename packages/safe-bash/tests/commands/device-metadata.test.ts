@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import type { DirectoryEntry, FileStat, FsOptions, ReadDirectoryOptions } from "../../src/contracts/index.js";
-import type { FileStat as SharedFileStat } from "../../../safe-fs/src/contracts/filesystem.js";
+import type { DirectoryEntry, FsOptions, ReadDirectoryOptions } from "../../src/contracts/index.js";
+import type { FileStat } from "@poe-code/safe-fs/runtime-core";
+import type { FileStat as SharedFileStat } from "@poe-code/safe-fs/runtime-core";
 import { MemoryFileSystem } from "../../src/fs/memory/index.js";
 import { Shell } from "../../src/shell/shell.js";
 import { filesystemCommands } from "../../src/commands/filesystem.js";

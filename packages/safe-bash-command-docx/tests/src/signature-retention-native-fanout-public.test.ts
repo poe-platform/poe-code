@@ -31,7 +31,7 @@ it(`signature stripping retains admitted opaque relationship fanout; strict=${st
     expect(result).toMatchObject({ changed: true, removedRelationships: expect.arrayContaining([expect.objectContaining({ owner: "/", id: "seal" })]) });
   } else {
     const fs = new MemoryFileSystem(), destination = encode("Retained destination"); await fs.writeFile("/input", input); await fs.writeFile("/destination", destination); await fs.writeFile("/operations", encode(JSON.stringify(batch)));
-    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits, documentLimits }) }));
+    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits, documentLimits }) }));
     try {
       const result = await shell.exec((route === "cli" ? "docx signatures remove /input" : "docx batch /input --ops-file /operations") + " --output /destination --force --json");
       expect(await fs.readFile("/input")).toEqual(input); if (result.exitCode !== 0) expect(await fs.readFile("/destination")).toEqual(destination);

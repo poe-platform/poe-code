@@ -15,7 +15,7 @@ for (const target of ["/input.wav", "-"]) {
       let stdout = "", stderr = "";
       const args = ["-v", "error", "-of", "json", "-show_entries", entries, target];
       await createFfprobeCommand().execute({
-        command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs,
+        command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs:fs.fuse!,
         signal: new AbortController().signal,
         stdin: { async *[Symbol.asyncIterator]() { yield bytes; } },
         stdout: { async write(chunk) { stdout += new TextDecoder().decode(chunk); } },

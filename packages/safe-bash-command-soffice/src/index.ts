@@ -1,3 +1,4 @@
+import {readFuseFile,writeFuseFile,mkdirFusePath,statFusePath} from "@poe-code/safe-fs/runtime-core";
 import { applyPdfFilter } from "./pdf-filter.js";
 import { decodeXlsxString } from "@poe-code/spreadsheet-engine/codecs/xlsx-strings";
 import type { CellValue } from "@poe-code/spreadsheet-engine";
@@ -15,7 +16,7 @@ import { docxMetadata, docxDocumentPrefix, docxDocumentSuffix } from "./docx-par
 import { tryRetainedTextConversion } from "./retained-conversion.js";
 import { rtfTextSteps } from "./rtf-text.js";
 import { catRetainedText } from "./retained-text.js";
-import type { FileSystem } from "@poe-code/safe-fs/contracts";
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
 import type { ByteSink } from "safe-bash-contracts/io";
 import { parseHtmlBlocks, escapeHtmlText, type DocBlock } from "./html.js";
 import { parseMarkdownTableRows } from "./text-table.js";
@@ -1133,7 +1134,7 @@ function* runSofficeSteps(
           const chunks: Uint8Array[] = [];
           outputs.push({ name, chunks });
           return { async write(bytes) { chunks.push(bytes.slice()); } };
-        }, { fs: new MemoryFileSystem(), directory: "/" });
+        }, { fs: new MemoryFileSystem().fuse!, directory: "/" });
         stdout += `convert ${inputPath} -> ${outPath} using filter : ${filterName}\n`;
         for (const { name, chunks } of outputs) {
           const path = resolvePath(cwd, outdir, `${stem}-${name}.csv`);
@@ -1338,13 +1339,13 @@ export async function runSofficeCli(
   if (!("exitCode" in parsed) && parsed.inputs.length && parsed.inputs.some(input => input.toLowerCase().endsWith(".docx")) &&
       !(parsed.convertSpec?.startsWith("csv:") && starCalcCsvOptions(parsed.convertSpec.split(":").slice(2).join(":")).sheet !== 0) &&
       (parsed.convertSpec || parsed.inputs.every(input => input.toLowerCase().endsWith(".docx")))) {
-    const fs = new MemoryFileSystem();
+    const fs = new MemoryFileSystem().fuse!;
     for (const [path, bytes] of files) {
       const absolute = resolvePath(cwd, path);
-      await fs.mkdir(absolute.slice(0, absolute.lastIndexOf("/")) || "/", { recursive: true });
-      await fs.writeFile(absolute, bytes);
+      await mkdirFusePath(fs, absolute.slice(0, absolute.lastIndexOf("/")) || "/", { recursive: true });
+      await writeFuseFile(fs, absolute, bytes);
     }
-    await fs.mkdir(resolvePath(cwd), { recursive: true });
+    await mkdirFusePath(fs, resolvePath(cwd), { recursive: true });
     let stdout = "", stderr = "";
     const context = { fs, cwd, env: {}, signal,
       stdout: { async write(bytes: Uint8Array) { stdout += new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes); } },
@@ -1358,7 +1359,7 @@ export async function runSofficeCli(
         for (const input of parsed.inputs) {
           const basename = input.split("/").at(-1)!, dot = basename.lastIndexOf(".");
           const path = resolvePath(cwd, parsed.outdir, `${dot >= 0 && dot < basename.length - 1 ? basename.slice(0, dot) : basename}.${format}`);
-          if (await fs.stat(path).catch(() => undefined)) files.set(path, await fs.readFile(path));
+          if (await statFusePath(fs,path).catch(() => undefined)) files.set(path, await readFuseFile(fs,path));
         }
       }
       return { exitCode: result.exitCode, stdout, stderr: "stderr" in result ? result.stderr : stderr };
@@ -1380,7 +1381,7 @@ export async function runSofficeCli(
 }
 
 export interface SofficeFileOptions {
-  readonly filesystem: FileSystem;
+  readonly filesystem: FuseFileSystem;
   readonly cwd?: string;
   readonly env?: Readonly<Record<string, string | undefined>>;
   readonly signal?: AbortSignal;
@@ -1408,7 +1409,7 @@ export async function runSofficeFileCli(argv: readonly string[], options: Soffic
     const vfsFiles = new Map<string, Uint8Array>();
     const parsed = parseSofficeArguments(argv, context.cwd);
     const structured = [".pdf", ".html", ".htm", ".xls"];
-    if ((context.fs.readStream || context.fs.openReadFile) && !("exitCode" in parsed) && parsed.catMode && !parsed.convertSpec && parsed.inputs.length &&
+    if (!("exitCode" in parsed) && parsed.catMode && !parsed.convertSpec && parsed.inputs.length &&
         parsed.inputs.every(path => !structured.some(extension => path.toLowerCase().endsWith(extension)))) {
       const stdout = invocation.child(context.stdout);
       const result = await catRetainedText(parsed.inputs, { ...context, signal: invocation.signal }, stdout.output, limits, chargeOutput);
@@ -1426,7 +1427,7 @@ export async function runSofficeFileCli(argv: readonly string[], options: Soffic
       if (vfsFiles.has(abs)) continue;
       let bytes: Uint8Array;
       try {
-        bytes = await context.fs.readFile(abs, { signal: invocation.signal });
+        bytes = await readFuseFile(context.fs, abs, { signal: invocation.signal });
       } catch {
         invocation.signal.throwIfAborted();
         // The runner reports unreadable source operands consistently for both APIs.
@@ -1456,11 +1457,11 @@ export async function runSofficeFileCli(argv: readonly string[], options: Soffic
         const abs = resolvePath(context.cwd, fileKey);
         const parentDir = abs.slice(0, abs.lastIndexOf("/")) || "/";
         try {
-          await context.fs.mkdir(parentDir, { recursive: true, signal: invocation.signal });
+          await mkdirFusePath(context.fs, parentDir, { recursive: true, signal: invocation.signal });
         } catch {
           // Directory may already exist
         }
-        await writeFileOutput(context, fileBytes, data => context.fs.writeFile(abs, data, { signal: invocation.signal }));
+        await writeFileOutput(context, fileBytes, data => writeFuseFile(context.fs, abs, data, { signal: invocation.signal }));
       }
     }
 

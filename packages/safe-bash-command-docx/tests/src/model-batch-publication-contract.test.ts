@@ -43,11 +43,11 @@ it(`${route} reports exact model XML batch ${mode} effects and publication; ${ki
   const options = mode === "read" ? {} : mode === "dry-run" ? { dryRun: true } : { output: "/output", force: true };
   let data: Awaited<ReturnType<typeof executeDocumentBatch>>;
   if (route === "sdk") {
-    const pending = executeDocumentBatch(input, batch, options, { ...textContext, filesystem: fs, encoding: {order: "input", compression: "store"} });
+    const pending = executeDocumentBatch(input, batch, options, { ...textContext, filesystem: fs.fuse!, encoding: {order: "input", compression: "store"} });
     if (failed) { await expect(pending).rejects.toMatchObject(mode === "late-failure" ? {operationIndex: 4} : {code: "usage", exitCode: 2}); }
     else data = await pending;
   } else {
-    const shell = new Shell({fs}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: textContext.limits})}));
+    const shell = new Shell({fs: fs.fuse!}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: textContext.limits})}));
     const result = await shell.exec(`docx batch /input --ops-file /ops --json ${mode === "read" ? "" : mode === "dry-run" ? "--dry-run" : "--output /output --force"}`);
     expect(result.exitCode, result.stdout + result.stderr).toBe(failed ? mode === "read-output" ? 2 : 1 : 0);
     const envelope = JSON.parse(result.stdout);
@@ -100,9 +100,9 @@ it(`${route} reports and publishes the paragraph tab-stop getter's required crea
   expect(expected.get("word/document.xml")).not.toEqual(readPackage(input).get("word/document.xml"));
   const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/ops", enc(JSON.stringify(batch)));
   let result: Awaited<ReturnType<typeof executeDocumentBatch>>;
-  if (route === "sdk") result = await executeDocumentBatch(input, batch, {output: "/output"}, {...textContext, filesystem: fs, encoding: {order: "input", compression: "store"}});
+  if (route === "sdk") result = await executeDocumentBatch(input, batch, {output: "/output"}, {...textContext, filesystem: fs.fuse!, encoding: {order: "input", compression: "store"}});
   else {
-    const shell = new Shell({fs}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: textContext.limits})}));
+    const shell = new Shell({fs: fs.fuse!}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: textContext.limits})}));
     const output = await shell.exec("docx batch /input --ops-file /ops --output /output --json"); expect(output.exitCode, output.stdout + output.stderr).toBe(0); result = JSON.parse(output.stdout).data;
   }
   expect(result.publication).toMatchObject({changed: true, dryRun: false});

@@ -23,7 +23,7 @@ for (const [geometry, columns, rows, width = 7, height = 5] of [
         async function execute(output: string) {
             const args = createCommandArguments(["png:-", "-crop", geometry, "-format", "%wx%h%X%Y\\n", output]);
             let stdout = "", stderr = "";
-            const result = await command.execute({ command: command.name, args: args.args, argumentValues: args, cwd: "/", env: {}, fs, signal: new AbortController().signal, stdin: (async function* () { yield bytes; })(), stdout: { async write(chunk) { stdout += new TextDecoder().decode(chunk); } }, stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } } });
+            const result = await command.execute({ command: command.name, args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal, stdin: (async function* () { yield bytes; })(), stdout: { async write(chunk) { stdout += new TextDecoder().decode(chunk); } }, stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } } });
             expect(result.exitCode).toBe(0);
             expect(stderr).toBe("");
             return stdout;

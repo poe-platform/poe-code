@@ -19,12 +19,12 @@ for (const mode of ["command", "buffered", "retained", "sync"] as const) {
             ...(options === null ? [] : [...options, "-lat", "3x1", "+channel"]), "-depth", "8", "cmyka:out"];
         let stdout = "", stderr = "";
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(argv).args, cwd: "/", env: {}, fs,
+            command: "magick", args: createCommandArguments(argv).args, cwd: "/", env: {}, fs:fs.fuse!,
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
         }) : mode === "sync" ? runConvertCliSync(argv, files)
-            : await runConvertCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+            : await runConvertCli(argv, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
         expect(result.exitCode).toBe(0);
         expect("stdout" in result ? result.stdout : stdout).toBe("");
         expect("stderr" in result ? result.stderr : stderr).toBe("");
@@ -42,7 +42,7 @@ for (const mode of ["sync", "retained"] as const) {
         await fs.writeFile("/input", input);
         const argv = ["-size", "3x1", "-depth", "16", "-endian", "MSB", "cmyka:input",
             "-channel", "K", "-lat", "3x1", "+channel", ...(format === "rgba" ? ["-colorspace", "sRGB"] : []), `${format}:out`];
-        const result = mode === "sync" ? runConvertCliSync(argv, files) : await runConvertCli(argv, { filesystem: fs, cwd: "/" });
+        const result = mode === "sync" ? runConvertCliSync(argv, files) : await runConvertCli(argv, { filesystem: fs.fuse!, cwd: "/" });
         expect(result).toMatchObject({ exitCode: 0, stderr: "" });
         const output = mode === "sync" ? files.get("out")! : await fs.readFile("/out");
         const view = new DataView(output.buffer, output.byteOffset, output.byteLength);

@@ -94,7 +94,7 @@ const chains:Record<string,(image:ReturnType<typeof sharp>)=>ReturnType<typeof s
 it.each(Object.entries(chains))("matches public PNG pixels and output metadata for %s",async(_name,chain)=>{
   const {image}=fixture(),fs=new MemoryFileSystem();
   const input=await sharp(image.data,{raw:{width:image.width,height:image.height,channels:4}}).png().toBuffer();await fs.writeFile("/in.png",input);
-  const guarded=new Proxy(fs,{get(target,key){if(key==="readFile" || key==="writeFile")return()=>{throw new Error("whole-file I/O forbidden");};const value=Reflect.get(target,key,target);return typeof value==="function"?value.bind(target):value;}});
+  const guarded=new Proxy(fs.fuse!,{get(target,key){if(key==="readFile" || key==="writeFile")return()=>{throw new Error("whole-file I/O forbidden");};const value=Reflect.get(target,key,target);return typeof value==="function"?value.bind(target):value;}});
   const expected=await chain(sharp(input)).png().toBuffer({resolveWithObject:true});
   const actual=await chain(sharp("/in.png",{filesystem:guarded})).png().toFile("/out.png");
   const output=await fs.readFile("/out.png");

@@ -14,7 +14,7 @@ for (const retained of [false, true]) {
       input[11] = index;
       const files = new Map([["/in.gif", input]]), filesystem = new MemoryFileSystem();
       await filesystem.writeFile("/in.gif", input);
-      const result = await runMagickCli(["/in.gif", ...(explicit ? ["-background", "#505050"] : []), "+repage", operation, operation === "-extent" ? "5x3" : "1x1+0+0", "/out.png"], retained ? { filesystem, cwd: "/" } : files);
+      const result = await runMagickCli(["/in.gif", ...(explicit ? ["-background", "#505050"] : []), "+repage", operation, operation === "-extent" ? "5x3" : "1x1+0+0", "/out.png"], retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
       expect(result).toMatchObject({ exitCode: 0 });
       const image = decodeImage(retained ? await filesystem.readFile("/out.png") : files.get("/out.png")!);
       const fill = explicit ? 80 : 40;
@@ -37,7 +37,7 @@ for (const retained of [false, true]) {
       await filesystem.writeFile("/in.gif", transparentGif);
       const result = await runMagickCli([
         "/in.gif", ...(background ? ["-background", background] : []), ...operation, "-write", "/out.gif", "-format", "%[pixel:p{0,0}]", "info:"
-      ], retained ? { filesystem, cwd: "/" } : files);
+      ], retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
       expect(result).toMatchObject({ exitCode: 0, stderr: "" });
       const output = retained ? await filesystem.readFile("/out.gif") : files.get("/out.gif")!;
       expect(result.stdout).toBe(background === "red" ? "srgba(255,0,0,1)" : "srgba(0,0,0,0)");

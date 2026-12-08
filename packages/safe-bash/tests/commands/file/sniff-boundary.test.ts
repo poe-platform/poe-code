@@ -10,7 +10,7 @@ for (const size of [65535, 65536, 65537, 131072, 262143]) {
   test(`complete ${size}-byte JSON is recognized through Shell`, async () => {
     const fs = createMemoryFileSystem();
     await fs.writeFile("/input", Buffer.from(`{"value":"${"x".repeat(size - 12)}"}`));
-    const shell = new Shell({ fs });
+    const shell = new Shell({ fs: fs.fuse! });
     shell.use(fileCommands());
     try {
       for (const [flags, expected] of [["-bi", "application/json; charset=us-ascii\n"], ["-b --mime-type", "application/json\n"]]) {

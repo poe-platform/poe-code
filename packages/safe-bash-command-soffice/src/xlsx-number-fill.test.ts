@@ -14,7 +14,7 @@ async function convert(input: Uint8Array) {
     const args = ["--convert-to", "pdf", "--outdir", "/out", "/input.xlsx"];
     let stderr = "";
     const result = route === "bytes" ? await runSofficeCli(args, files) : await createSofficeCommand().execute({
-      command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args),
+      command: "soffice", cwd: "/", env: {}, fs:fs.fuse!, ...createCommandArguments(args),
       signal: new AbortController().signal, stdin: toByteSource(""), stdout: { async write() {} },
       stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
     });

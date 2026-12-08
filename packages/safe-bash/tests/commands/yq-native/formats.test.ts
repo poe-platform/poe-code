@@ -72,7 +72,7 @@ for (const backend of ["memory", "s3"] as const) {
   test(`format conversion reads the configured ${backend} filesystem`, async () => {
     const fs = backend === "memory" ? createMemoryFileSystem() : new S3FileSystem({ transport: new MockS3Client({ buckets: ["bucket"] }), bucket: "bucket" });
     const output = createMemoryFileSystem();
-    const shell = new Shell({ fs: createMountFileSystem({ root: output, mounts: { "/input": fs } }) }).use(mikeYqCommands());
+    const shell = new Shell({ fs: (createMountFileSystem({ root: output, mounts: { "/input": fs } })).fuse! }).use(mikeYqCommands());
     try {
       for (const [format, , input, expected] of inputs) {
         await fs.writeFile("/data", Buffer.from(input));
@@ -95,7 +95,7 @@ for (const existing of [false, true]) {
     await fs.writeFile("/data", Buffer.from(mapping));
     if (existing) await fs.writeFile("/result.csv", Buffer.from("preserve destination\n"));
     const entries = await fs.readdir("/");
-    const shell = new Shell({ fs }).use(mikeYqCommands());
+    const shell = new Shell({ fs: fs.fuse! }).use(mikeYqCommands());
     try {
       const result = await shell.exec(`yq -o csv --split-exp '"result"' '[.]' /data`);
       assert.equal(result.exitCode, 1);
@@ -130,7 +130,7 @@ for (const [limits, diagnostic] of [
 test("properties rejects a near-document-limit virtual file with an ordinary depth diagnostic", async () => {
   const fs = createMemoryFileSystem();
   await fs.writeFile("/payload", Buffer.from("x.".repeat(500000) + "last=ok\n"));
-  const shell = new Shell({ fs }).use(mikeYqCommands({ limits: { maxDocumentBytes: 1048576, maxParserNodes: 4096, maxDepth: 128 } }));
+  const shell = new Shell({ fs: fs.fuse! }).use(mikeYqCommands({ limits: { maxDocumentBytes: 1048576, maxParserNodes: 4096, maxDepth: 128 } }));
   try {
     const result = await shell.exec("yq -p=props -o=json . /payload");
     assert.equal(result.exitCode, 1);

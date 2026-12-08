@@ -16,7 +16,7 @@ for (const mode of ["sync", "map", "retained"] as const) {
             const files = new Map([["/in.ppm", input], ["/lut.cube", cube(invert)]]), filesystem = new MemoryFileSystem();
             for (const [path, bytes] of files) await filesystem.writeFile(path, bytes);
             const args = ["/in.ppm", "CUBE:/lut.cube", "-hald-clut", "-depth", "8", "rgb:/out"];
-            const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "map" ? files : { filesystem, cwd: "/" });
+            const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "map" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
             expect(result).toMatchObject({ exitCode: 0, stderr: "" });
             expect(Array.from(mode === "retained" ? await filesystem.readFile("/out") : files.get("/out")!))
                 .toEqual(invert ? [0, 255, 255, 255, 255, 0, 0, 255, 255] : [255, 0, 0, 0, 0, 255, 255, 0, 0]);
@@ -29,7 +29,7 @@ for (const mode of ["sync", "map", "retained"] as const) {
         const bytes = new TextEncoder().encode(new TextDecoder().decode(cube(true, 12)).replaceAll("\n", "\r\n").replaceAll(" ", "\t").trimEnd());
         const files = new Map<string, Uint8Array>(), filesystem = new MemoryFileSystem();
         const args = ["xc:#4080c0", "cube:-", "-hald-clut", "-depth", "16", "-endian", "MSB", "rgb:/out"];
-        const result = mode === "sync" ? runConvertCliSync(args, files, bytes) : await runConvertCli(args, mode === "map" ? files : { filesystem, cwd: "/" }, bytes);
+        const result = mode === "sync" ? runConvertCliSync(args, files, bytes) : await runConvertCli(args, mode === "map" ? files : { filesystem:filesystem.fuse!, cwd: "/" }, bytes);
         expect(result).toMatchObject({ exitCode: 0, stderr: "" });
         expect(Array.from(mode === "retained" ? await filesystem.readFile("/out") : files.get("/out")!))
             .toEqual([191, 191, 127, 127, 63, 63]);
@@ -44,7 +44,7 @@ for (const mode of ["sync", "map", "retained"] as const) {
         const files = new Map([["/lut", bytes], ["/out", original]]), filesystem = new MemoryFileSystem();
         for (const [path, data] of files) await filesystem.writeFile(path, data);
         const args = ["xc:red", "CUBE:/lut", "-hald-clut", "rgb:/out"];
-        const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "map" ? files : { filesystem, cwd: "/" });
+        const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "map" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
         expect(result.exitCode).toBe(1);
         expect(result.stderr).toContain("CUBE");
         expect(mode === "retained" ? await filesystem.readFile("/out") : files.get("/out")).toEqual(original);

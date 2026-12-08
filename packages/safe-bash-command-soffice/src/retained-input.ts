@@ -1,12 +1,13 @@
-import { readFileStream, resolvePath } from "@poe-code/safe-fs/core";
+import {readFuseFileStream} from "@poe-code/safe-fs/runtime-core";
+import { resolvePath } from "@poe-code/safe-fs/core";
 import { PagedStorage } from "@poe-code/safe-fs/storage";
-import type { FileSystem } from "@poe-code/safe-fs/contracts";
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
 import { yieldTurn } from "safe-bash-contracts/yield";
 import type { SofficeLimits } from "./index.js";
 
 export interface SofficeSnapshot { readonly position: number; readonly size: number }
 export interface RetainedSofficeContext {
-  readonly fs: FileSystem; readonly cwd: string; readonly env: Readonly<Record<string, string | undefined>>;
+  readonly fs: FuseFileSystem; readonly cwd: string; readonly env: Readonly<Record<string, string | undefined>>;
   readonly signal: AbortSignal; readonly inputBudget?: { check(bytes: number): void };
 }
 
@@ -21,7 +22,7 @@ export async function withSofficeInputs<T>(inputs: readonly string[], context: R
     for (const input of inputs) {
       const path = resolvePath(cwd, input);
       if (sources.has(path)) continue;
-      const position = storage.allocate(0), stream = readFileStream(fs, path, { signal, chunkSize: 16384 });
+      const position = storage.allocate(0), stream = readFuseFileStream(fs, path, { signal, chunkSize: 16384 });
       let size = 0, missing = false, readFailed = true;
       try {
         for (;;) {

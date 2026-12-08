@@ -23,7 +23,7 @@ it.each(cases)(`${mode}: $name`, async fixture => {
     let exitCode: number;
     if (mode === "command") {
         const result = await createMagickCommand().execute({
-            command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs,
+            command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write(bytes) { stdout += fixture.hex ? Buffer.from(bytes).toString("hex") : new TextDecoder().decode(bytes); } },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
@@ -31,7 +31,7 @@ it.each(cases)(`${mode}: $name`, async fixture => {
         exitCode = result.exitCode;
     } else {
         const result = mode === "sync" ? runMagickCliSync(argv, files)
-            : await runMagickCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+            : await runMagickCli(argv, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
         stdout = fixture.hex ? Buffer.from(result.stdoutBytes ?? []).toString("hex") : result.stdout;
         stderr = result.stderr;
         exitCode = result.exitCode;

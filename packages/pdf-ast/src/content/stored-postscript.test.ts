@@ -7,7 +7,7 @@ import {cosStream,cosDict,cosNumber,cosArray} from "../ast.js";
 import {PdfDocument} from "../document.js";
 
 async function evaluate(text:string,signal?:AbortSignal){
- const fs=createMemoryFileSystem(),storage=new PagedStorage({fs,cwd:"/",env:{},signal:signal??new AbortController().signal},2),bytes=new TextEncoder().encode(text);
+ const fs=createMemoryFileSystem(),storage=new PagedStorage({fs:fs.fuse!,cwd:"/",env:{},signal:signal??new AbortController().signal},2),bytes=new TextEncoder().encode(text);
  const stream=cosStream(cosDict({FunctionType:cosNumber(4),Domain:cosArray([]),Range:cosArray([cosNumber(-1e308),cosNumber(1e308)])}),bytes),doc=PdfDocument.create().cos;
  try{
   const source=await compileStoredPostScript({size:bytes.length,async read(at,length){expect(length).toBeLessThanOrEqual(4096);return bytes.slice(at,at+length);}},storage,()=>{},signal);

@@ -30,11 +30,11 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
             ]);
             let stderr = "";
             const result = mode === "command" ? await createMagickCommand().execute({
-                command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs,
+                command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
             }) : mode === "sync" ? runMagickCliSync(argumentValues.args, files)
-                : await runMagickCli(argumentValues.args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+                : await runMagickCli(argumentValues.args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
             if ("stderr" in result && typeof result.stderr === "string") stderr = result.stderr;
             const output = mode === "command" || mode === "retained" ? await fs.readFile("/out") : files.get("/out")!;
             const pixels = mode === "command" || mode === "retained" ? await fs.readFile("/out.png") : files.get("/out.png")!;
@@ -64,7 +64,7 @@ for (const mode of ["retained", "buffered", "sync"] as const) {
         const files = new Map<string, Uint8Array>(), filesystem = new MemoryFileSystem();
         const args = ["-size", "4x3", "xc:red", "-size", "8x5", "xc:blue", operation, "%[fx:w/2]x1!", "-format", "%wx%h;", "info:"];
         const result = mode === "sync" ? runMagickCliSync(args, files)
-            : await runMagickCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+            : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result).toMatchObject({ exitCode: 0, stderr: "", stdout: "2x1;4x1;" });
     });
 }

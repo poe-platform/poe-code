@@ -27,14 +27,14 @@ for (const mode of ["sync", "map", "retained", "command"] as const) {
             let stdout = "", stderr = "";
             const status = await createMagickCommand().execute({
                 command: "magick", args: argumentValues.args, argumentValues,
-                fs: filesystem, cwd: "/", env: {}, signal: new AbortController().signal,
+                fs: filesystem.fuse!, cwd: "/", env: {}, signal: new AbortController().signal,
                 stdin: (async function* () {})(),
                 stdout: { async write(chunk) { stdout += new TextDecoder().decode(chunk); } },
                 stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }
             });
             result = { ...status, stdout, stderr };
         } else result = mode === "sync" ? runMagickCliSync(args, files)
-            : await runMagickCli(args, mode === "map" ? files : { filesystem, cwd: "/" });
+            : await runMagickCli(args, mode === "map" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
         expect(result).toEqual({
             exitCode: 0, stdout: output,
             stderr: background ? "" : trim ? "magick: geometry does not contain image 'white'\n" : "magick: geometry does not contain image\n"

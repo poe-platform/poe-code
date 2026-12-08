@@ -15,7 +15,7 @@ for (const retained of [false, true]) for (const format of ["csv", "html"]) {
     if (retained) {
       const filesystem = new MemoryFileSystem();
       await filesystem.writeFile("/gaps.xlsx", bytes);
-      const result = await runSofficeFileCli(args, { filesystem, stdout: { async write() {} }, stderr: { async write() {} } });
+      const result = await runSofficeFileCli(args, { filesystem:filesystem.fuse!, stdout: { async write() {} }, stderr: { async write() {} } });
       assert.equal(result.exitCode, 0);
       output = await filesystem.readFile(`/gaps.${format}`);
     } else {

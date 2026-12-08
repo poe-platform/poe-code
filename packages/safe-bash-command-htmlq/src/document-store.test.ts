@@ -6,28 +6,21 @@ import { DocumentStore, StoredSequence } from "./document-store.js";
 
 async function fixture() {
   const fs = createMemoryFileSystem();
+  const core = fs.fuse!;
   await fs.mkdir("/scratch");
   let reads = 0, writes = 0;
-  const guarded = new Proxy(fs, { get(target, key) {
-    if (key === "readFile" || key === "writeFile") return () => { throw new Error("Whole-file I/O"); };
-    if (key === "open") return async (...args: Parameters<typeof fs.open>) => {
-      const handle = await fs.open(...args);
-      return new Proxy(handle, { get(target, key) {
-        if (key === "read") return async (...args: Parameters<NonNullable<typeof handle.read>>) => {
-          reads++; assert.ok(args[0].byteLength <= 16384);
-          return handle.read!(...args);
-        };
-        if (key === "write") return async (...args: Parameters<NonNullable<typeof handle.write>>) => {
-          writes++; assert.ok(args[0].byteLength <= 16384);
-          return handle.write!(...args);
-        };
-        const value: unknown = Reflect.get(target, key);
-        return typeof value === "function" ? value.bind(target) : value;
-      } });
-    };
-    const value: unknown = Reflect.get(target, key);
-    return typeof value === "function" ? value.bind(target) : value;
-  } });
+  const guarded = { ...core,
+async read(...args: Parameters<NonNullable<typeof core.read>>) {
+    reads++;
+    assert.ok(args[3] <= 16384);
+    return core.read!(...args);
+},
+async write(...args: Parameters<NonNullable<typeof core.write>>) {
+    writes++;
+    assert.ok(args[3].byteLength <= 16384);
+    return core.write!(...args);
+},
+};
   const cache = new PagedStorageCache(2);
   const storage = new PagedStorage({ fs: guarded, cwd: "/scratch", env: {}, signal: new AbortController().signal }, 2, cache);
   return { storage, tree: new DocumentStore(storage), fs, cache, io: () => ({ reads, writes }) };

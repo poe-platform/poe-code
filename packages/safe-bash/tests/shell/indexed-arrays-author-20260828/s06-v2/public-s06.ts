@@ -3,7 +3,7 @@ import { Shell, MemoryFileSystem } from "virtual-bash";
 import { cases, script } from "./cases.js";
 
 for (const entry of cases) {
-  const shell = new Shell({ fs: new MemoryFileSystem() });
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! });
   const calls: string[][] = [];
   const statuses: string[][] = [];
   shell.register({ name: "__array_value", execute(context) { calls.push([...context.args]); return { exitCode: 0 }; } });

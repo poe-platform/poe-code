@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
 import { Shell } from "../../../src/shell/shell.js";
-import { toByteSource, type CommandContext, type FileSystem } from "../../../src/contracts/index.js";
+import { toByteSource, type CommandContext } from "../../../src/contracts/index.js";
+import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
 import { createPrCommand, prCommands, type PrLimits } from "../../../src/commands/pr/index.js";
 
 const nativeCases = [
@@ -17,7 +18,7 @@ for (const fixture of nativeCases) test(`native pr device bytes: ${fixture.name}
   const fs = new MemoryFileSystem();
   await fs.mkdir("/work");
   await fs.symlink("/dev/null", "/work/null-link");
-  const shell = new Shell({ fs, cwd: "/work", env: { LC_ALL: "C", TZ: "UTC" } }).use(prCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work", env: { LC_ALL: "C", TZ: "UTC" } }).use(prCommands());
   try {
     const result = await shell.exec(`pr ${fixture.args.map(argument => `'${argument}'`).join(" ")}`, { stdin: Buffer.from("616c7068610a626574610a", "hex") });
     assert.deepEqual({ status: result.exitCode, stdoutHex: Buffer.from(result.stdoutBytes).toString("hex"), stderrHex: Buffer.from(result.stderrBytes).toString("hex") }, {
@@ -34,7 +35,7 @@ for (const name of ["/dev/null", "null-link"]) test(`null input ignores stdin an
   await fs.mkdir("/dev");
   await fs.writeFile("/dev/null", Buffer.from("shadow must remain"));
   await fs.symlink("/dev/null", "/work/null-link");
-  const shell = new Shell({ fs, cwd: "/work", env: { LC_ALL: "C", TZ: "UTC" } }).use(prCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work", env: { LC_ALL: "C", TZ: "UTC" } }).use(prCommands());
   try {
     const result = await shell.exec(`pr -t ${name}`, { stdin: { [Symbol.asyncIterator]() { return {
       async next() { assert.fail("stdin must not be read for null input"); },
@@ -104,7 +105,7 @@ for (const reason of [false, 0, "", null]) test(`character acquisition cancellat
 });
 
 test("pr rejects directory operands", async () => {
-  const shell = new Shell({ fs: new MemoryFileSystem(), env: { LC_ALL: "C", TZ: "UTC" } }).use(prCommands());
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, env: { LC_ALL: "C", TZ: "UTC" } }).use(prCommands());
   try {
     const result = await shell.exec("pr -t .");
     assert.deepEqual({ status: result.exitCode, stdout: result.stdout, stderr: result.stderr }, { status: 1, stdout: "", stderr: "pr: .: Is a directory\n" });

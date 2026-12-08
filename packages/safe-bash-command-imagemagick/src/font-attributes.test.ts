@@ -15,7 +15,7 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
             const args = ["-size", "200x60", "xc:white", "-font", "/font.ttf", "-pointsize", "24", ...options,
                 "-annotate", "+20+40", "Hello", "/out.png"];
             const result = mode === "sync" ? runMagickCliSync(args, files)
-                : await runMagickCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+                : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
             expect(result.exitCode, result.stderr).toBe(0);
             return decodeImage(mode === "retained" ? await filesystem.readFile("/out.png") : files.get("/out.png")!);
         };
@@ -31,7 +31,7 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
         await filesystem.writeFile("/out.png", files.get("/out.png")!);
         const args = ["xc:white", option, "/out.png"];
         const result = mode === "sync" ? runMagickCliSync(args, files)
-            : await runMagickCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+            : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result.exitCode).not.toBe(0);
         expect(result.stderr).toContain(`missing argument for ${option}`);
         expect(new TextDecoder().decode(mode === "retained" ? await filesystem.readFile("/out.png") : files.get("/out.png")!)).toBe("KEEP");

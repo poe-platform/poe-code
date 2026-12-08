@@ -27,10 +27,10 @@ it.each(Object.entries(sources).flatMap(([from, source]) => ["none", "typed", "r
 
 async function compare(inputs: InputSource[], options: ConversionOptions, text: number, filters?: FilterCapability) {
   const expected = await convert(inputs, options, {limits: {text}, ...(filters ? {filters} : {})}).catch(error => error);
-  const fs = new MemoryFileSystem(); let output = "";
+  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!; let output = "";
   const acquire = vi.spyOn(ExecutionContext.prototype, "acquire").mockRejectedValue(new Error("Whole input forbidden"));
   try {
-    const actual = await convertToOutput(inputs, options, {limits: {text}, ...(filters ? {filters} : {}), workingFiles: {fs, directory: "/", cacheBytes: 16384},
+    const actual = await convertToOutput(inputs, options, {limits: {text}, ...(filters ? {filters} : {}), workingFiles: {fs: nativeFs, directory: "/", cacheBytes: 16384},
       output: {async write(bytes) {output += new TextDecoder().decode(bytes);}, async close() {}, async abort() {}}}).catch(error => error);
     expect(acquire, `text=${text}`).not.toHaveBeenCalled();
     if (expected instanceof Error) expect(actual, `text=${text}`).toMatchObject({code: (expected as Error & {code: string}).code, message: expected.message, location: (expected as Error & {location?: string}).location});

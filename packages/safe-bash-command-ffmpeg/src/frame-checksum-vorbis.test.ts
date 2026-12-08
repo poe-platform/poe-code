@@ -14,7 +14,7 @@ for (const format of ["framemd5", "framehash", "framecrc"]) {
         let stdout = "", stderr = "";
         const result = await createFfmpegCommand().execute({
           args: ["-v", "error", "-i", "/in.ogg", ...(codec ? ["-c:a", codec] : []), ...args],
-          command: "ffmpeg", cwd: "/", env: {}, fs, signal: new AbortController().signal,
+          command: "ffmpeg", cwd: "/", env: {}, fs: fs.fuse!, signal: new AbortController().signal,
           stdin: (async function* () {})(),
           stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
           stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }

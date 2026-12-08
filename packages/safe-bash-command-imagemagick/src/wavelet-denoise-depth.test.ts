@@ -14,11 +14,11 @@ for (const mode of ["command", "buffered", "retained", "sync"] as const) {
             const args = ["/input.ppm", ...(threshold === undefined ? [] : ["-wavelet-denoise", threshold]), "-endian", "MSB", "-depth", String(depth), "rgb:/output.rgb"];
             let stderr = "";
             const result = mode === "command" ? await createMagickCommand().execute({
-                command: "magick", args, cwd: "/", env: {}, fs, signal: new AbortController().signal,
+                command: "magick", args, cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal,
                 stdin: (async function* () {})(), stdout: { async write() {} },
                 stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
             }) : mode === "sync" ? runConvertCliSync(args, files)
-                : await runConvertCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+                : await runConvertCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
             expect(result.exitCode, stderr).toBe(0);
             const output = mode === "command" || mode === "retained" ? await fs.readFile("/output.rgb") : files.get("/output.rgb")!;
             // ImageMagick Q16-HDRI, complete row-major RGB output including zero/no-op controls.
@@ -41,11 +41,11 @@ for (const depth of [8, 16]) {
                 : ["/input.png", "-wavelet-denoise", threshold, `PNG${depth * 4}:/output.png`];
             let stderr = "";
             const result = mode === "command" ? await createMagickCommand().execute({
-                command: "magick", args, cwd: "/", env: {}, fs, signal: new AbortController().signal,
+                command: "magick", args, cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal,
                 stdin: (async function* () {})(), stdout: { async write() {} },
                 stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
             }) : mode.startsWith("sync") ? (mogrify ? runMogrifyCliSync : runConvertCliSync)(args, files)
-                : await (mogrify ? runMogrifyCli : runConvertCli)(args, mode.startsWith("retained") ? { filesystem: fs, cwd: "/" } : files);
+                : await (mogrify ? runMogrifyCli : runConvertCli)(args, mode.startsWith("retained") ? { filesystem: fs.fuse!, cwd: "/" } : files);
             expect(result.exitCode, stderr).toBe(0);
             const destination = mogrify ? "/input.png" : "/output.png";
             const output = decodeImage(mode === "command" || mode.startsWith("retained") ? await fs.readFile(destination) : files.get(destination)!);

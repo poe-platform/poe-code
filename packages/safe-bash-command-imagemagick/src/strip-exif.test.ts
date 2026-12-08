@@ -15,7 +15,7 @@ for (const input of ["jpeg", "png"] as const) {
       const keep = operation === "keep" || operation === "resize";
       const options = thumbnail ? ["-thumbnail", operation === "thumbnail-same" ? "100%" : "50%"] : operation === "resize" ? ["-resize", "50%"] : operation === "strip-orient" ? ["-strip", "-auto-orient"] : orient ? ["-auto-orient", "-strip"] : operation === "strip" ? ["-strip"] : [];
       const args = ["/input", ...options, path];
-      expect(mode === "sync" ? runMagickCliSync(args, files) : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" })).toEqual({ exitCode: 0, stdout: "", stderr: "" });
+      expect(mode === "sync" ? runMagickCliSync(args, files) : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" })).toEqual({ exitCode: 0, stdout: "", stderr: "" });
       const bytes = mode !== "retained" ? files.get(path)! : await fs.readFile(path);
       // Inspect the encoded profile marker independently of the decoder's metadata handling.
       expect(new TextDecoder("latin1").decode(bytes).includes(output === "jpeg" ? "Exif\0\0" : "eXIf")).toBe(keep);

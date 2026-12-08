@@ -10,7 +10,7 @@ for (const runtime of ["TypeScript", "Rust"]) {
         const { Shell, agentCommands, createMemoryFileSystem } = await import("@poe-platform/safe-bash");
         const fs = createMemoryFileSystem();
         const shell = runtime === "TypeScript"
-          ? new Shell({ fs }).use(agentCommands())
+          ? new Shell({ fs: fs.fuse }).use(agentCommands())
           : new RustWasmBash({ fs, forceNative: true });
         try {
           await fs.writeFile("/document.xml", new TextEncoder().encode(xml));

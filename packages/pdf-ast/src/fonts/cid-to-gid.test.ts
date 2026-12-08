@@ -275,7 +275,7 @@ it("renders a distant CID through caller-backed map ranges without materializing
  const mapping=new Uint8Array(131073);mapping[80001]=1;mapping[131072]=1;let input!:Uint8Array;
  const expected=evaluate(40000,cosStream(mapping),{onDocument(doc){input=doc.save();}}),bitmap=renderDisplayListToBitmap(expected,{scale:0.5});
  const fs=createMemoryFileSystem();await fs.mkdir("/scratch");await fs.writeFile("/input",input);
- const storage={fs,directory:"/scratch"},source=await PdfFileSource.open(fs,"/input"),doc=await PdfRetainedDocument.open(source,storage),page=(await doc.pages().next()).value!,backing=new PagedStorage({fs,cwd:"/scratch",env:{},signal:new AbortController().signal},2);
+ const storage={fs:fs.fuse!,directory:"/scratch"},source=await PdfFileSource.open(fs.fuse!,"/input"),doc=await PdfRetainedDocument.open(source,storage),page=(await doc.pages().next()).value!,backing=new PagedStorage({fs:fs.fuse!,cwd:"/scratch",env:{},signal:new AbortController().signal},2);
  try{
   const operations=async function*(){for await(const event of page.evaluateSteps(storage,{imageStorage:backing,onAllocation(bytes){if(bytes>65536)throw Error("whole CID map allocation "+bytes);}}))if(!event.captured)yield event.operation;};
   expect(await renderOperationStreamWindow(expected,operations,{x:0,y:0,width:bitmap.width,height:bitmap.height},{scale:0.5})).toEqual(bitmap);
@@ -328,9 +328,9 @@ it.each([false, true])("keeps empty mapped TrueType glyphs blank (retained=%s)",
     if (!retained) bitmap = renderDisplayListToBitmap(display, { scale: 1, transparent: true });
     else {
       const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/input", bytes);
-      const resources = { fs, directory: "/scratch" }, source = await PdfFileSource.open(fs, "/input");
+      const resources = { fs: fs.fuse!, directory: "/scratch" }, source = await PdfFileSource.open(fs.fuse!, "/input");
       const doc = await PdfRetainedDocument.open(source, resources);
-      const backing = new PagedStorage({ fs, cwd: "/scratch", env: {}, signal: new AbortController().signal }, 2);
+      const backing = new PagedStorage({ fs: fs.fuse!, cwd: "/scratch", env: {}, signal: new AbortController().signal }, 2);
       try {
         const page = (await doc.pages().next()).value!;
         bitmap = await renderOperationStreamWindow(display, async function* () {
@@ -390,9 +390,9 @@ for (const format of [0, 6]) for (const encoding of ["subset", "MacRomanEncoding
     expect(display.glyphs[1]!.advanceWidth).toBeCloseTo(28);
     const bitmap = renderDisplayListToBitmap(display, { scale: 1 });
     const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/input", doc.save());
-    const storage = { fs, directory: "/scratch" }, source = await PdfFileSource.open(fs, "/input");
+    const storage = { fs: fs.fuse!, directory: "/scratch" }, source = await PdfFileSource.open(fs.fuse!, "/input");
     const retained = await PdfRetainedDocument.open(source, storage);
-    const backing = new PagedStorage({ fs, cwd: "/scratch", env: {}, signal: new AbortController().signal }, 2);
+    const backing = new PagedStorage({ fs: fs.fuse!, cwd: "/scratch", env: {}, signal: new AbortController().signal }, 2);
     try {
       const retainedPage = (await retained.pages().next()).value!;
       const operations = async function* () {

@@ -39,9 +39,9 @@ it.each(["docx", "pdf"] as const)("preserves encoded destinations from retained 
     files["one.xhtml"] = page(cases.map(([fragment], index) => `<p><a href="two.xhtml#${resolved ? `control${index}` : fragment}">Link${index}</a></p>`).join(""));
     files["two.xhtml"] = page(ids.map((id, index) => `<p id="${id}">${index < 2 ? `Target${index}` : `<span id="control${index - 2}">Target${index}</span>`}</p>`).join(""));
     files["nav.xhtml"] = page('<nav epub:type="toc"><a href="one.xhtml">Links</a><a href="two.xhtml">Targets</a></nav>');
-    const fs = new MemoryFileSystem();
+    const fs = new MemoryFileSystem(), nativeFs = fs.fuse!;
     const chunks: Uint8Array[] = [];
-    await convertToOutput([{chunks: [await archive(files)], source: "book.epub"}], {from: "epub", to: "json"}, {yield: async () => {}, workingFiles: {fs, directory: "/", cacheBytes: 16384}, output: {write: async bytes => {chunks.push(bytes.slice());}, close: async () => {}, abort: async () => {}}});
+    await convertToOutput([{chunks: [await archive(files)], source: "book.epub"}], {from: "epub", to: "json"}, {yield: async () => {}, workingFiles: {fs: nativeFs, directory: "/", cacheBytes: 16384}, output: {write: async bytes => {chunks.push(bytes.slice());}, close: async () => {}, abort: async () => {}}});
     expect(await fs.readdir("/")).toEqual([]);
     const output = await convert([{bytes: Buffer.concat(chunks)}], {from: "json", to}, {yield: async () => {}});
     if (output.kind !== "binary") throw Error("Expected binary document");
@@ -98,9 +98,9 @@ const variants: [string, (files: Record<string, string>) => void][] = [
 ];
 it.each(variants)("preserves buffered EPUB semantics for %s", async (_label, change) => {
   const files = parts(); change(files); const bytes = await archive(files);
-  const fs = new MemoryFileSystem(), owner = {fs, cwd: "/", env: {}, signal: new AbortController().signal};
+  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, owner = {fs: nativeFs, cwd: "/", env: {}, signal: new AbortController().signal};
   const storage = new PagedStorage(owner, 1), wire = new PagedStorage(owner, 1);
-  const ctx = new ExecutionContext("read", {workingFiles: {fs, directory: "/", cacheBytes: 16384}, yield: async () => {}});
+  const ctx = new ExecutionContext("read", {workingFiles: {fs: nativeFs, directory: "/", cacheBytes: 16384}, yield: async () => {}});
   const reference = new ExecutionContext("read", {yield: async () => {}});
   vi.spyOn(fs, "readFile").mockRejectedValue(new Error("Whole reads forbidden"));
   let book: Awaited<ReturnType<typeof readRetainedEpubBook>> | undefined;
@@ -129,8 +129,8 @@ it("preserves public EPUB parse-error attribution without publishing output", as
   const files = parts(); delete files["one.xhtml"];
   const bytes = await archive(files), input = {bytes, base: "/books", source: "book.epub"};
   const expected = await convert([input], {from: "epub", to: "plain"}, {yield: async () => {}}).then(() => {throw new Error("Expected malformed book failure");}, error => error);
-  const fs = new MemoryFileSystem(), write = vi.fn(), close = vi.fn(), abort = vi.fn();
-  await expect(convertToOutput([input], {from: "epub", to: "plain"}, {yield: async () => {}, workingFiles: {fs, directory: "/", cacheBytes: 16384}, output: {write, close, abort}})).rejects.toMatchObject({code: expected.code, message: expected.message, location: expected.location, format: expected.format});
+  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, write = vi.fn(), close = vi.fn(), abort = vi.fn();
+  await expect(convertToOutput([input], {from: "epub", to: "plain"}, {yield: async () => {}, workingFiles: {fs: nativeFs, directory: "/", cacheBytes: 16384}, output: {write, close, abort}})).rejects.toMatchObject({code: expected.code, message: expected.message, location: expected.location, format: expected.format});
   expect(write).not.toHaveBeenCalled(); expect(close).not.toHaveBeenCalled(); expect(abort).not.toHaveBeenCalled(); expect(await fs.readdir("/")).toEqual([]);
 });
 
@@ -138,11 +138,11 @@ it.each(["xmlNodes", "xmlDepth", "attributes", "text", "nodes", "depth", "refere
   const bytes = await archive(parts()), input = {...(streamed ? {chunks: [bytes]} : {bytes}), source: "book.epub"};
   const options = {from: "epub", to: "plain"}, limits = {[key]: limit};
   const referenceFs = new MemoryFileSystem();
-  const expected = await convert([input], options, {limits, workingFiles: {fs: referenceFs, directory: "/", cacheBytes: 16384}, yield: async () => {}}).then(value => ({value}), error => ({error}));
-  const fs = new MemoryFileSystem(), write = vi.fn(), close = vi.fn(), abort = vi.fn();
+  const expected = await convert([input], options, {limits, workingFiles: {fs: referenceFs.fuse!, directory: "/", cacheBytes: 16384}, yield: async () => {}}).then(value => ({value}), error => ({error}));
+  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, write = vi.fn(), close = vi.fn(), abort = vi.fn();
   const buffered = vi.spyOn(epubXml, "parseEpubXml").mockRejectedValue(new Error("Buffered XML forbidden"));
   try {
-    const result = await convertToOutput([input], options, {limits, yield: async () => {}, workingFiles: {fs, directory: "/", cacheBytes: 16384}, output: {write, close, abort}}).then(value => ({value}), error => ({error}));
+    const result = await convertToOutput([input], options, {limits, yield: async () => {}, workingFiles: {fs: nativeFs, directory: "/", cacheBytes: 16384}, output: {write, close, abort}}).then(value => ({value}), error => ({error}));
     expect(buffered).not.toHaveBeenCalled();
     if ("error" in expected) {
       expect(result).toHaveProperty("error");
@@ -167,9 +167,9 @@ it("scans long EPUB control token lists without resident token arrays", async ()
     if (this.includes("ignored-epub-control-")) throw new Error("Resident control tokens forbidden");
     return split.call(this, separator, limit);
   });
-  const fs = new MemoryFileSystem(); let output = "";
+  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!; let output = "";
   try {
-    const actual = await convertToOutput([{bytes}], options, {yield: async () => {}, workingFiles: {fs, directory: "/", cacheBytes: 16384}, output: {async write(bytes) {output += new TextDecoder().decode(bytes);}, async close() {}, async abort() {}}});
+    const actual = await convertToOutput([{bytes}], options, {yield: async () => {}, workingFiles: {fs: nativeFs, directory: "/", cacheBytes: 16384}, output: {async write(bytes) {output += new TextDecoder().decode(bytes);}, async close() {}, async abort() {}}});
     expect(expected.kind).toBe("text"); if (expected.kind === "text") expect(output).toBe(expected.text);
     expect(actual.diagnostics).toEqual(expected.diagnostics);
   } finally {guard.mockRestore(); expect(await fs.readdir("/")).toEqual([]);}
@@ -179,10 +179,10 @@ it.each(["buffered", "retained"])("validates EPUB fallback chains with linear ma
   const files = parts(), count = 96;
   const items = Array.from({length: count}, (_, i) => '<item id="fallback-' + i + '" href="fallback-' + i + '.bin" media-type="application/octet-stream" fallback="' + (i + 1 < count ? "fallback-" + (i + 1) : "one") + '"/>').join("");
   files["book.opf"] = files["book.opf"]!.replace("<manifest>", "<manifest>" + items);
-  const bytes = await archive(files), fs = new MemoryFileSystem();
+  const bytes = await archive(files), fs = new MemoryFileSystem(), nativeFs = fs.fuse!;
   const get = vi.spyOn(EpubManifest.prototype, "get");
   const options = {from: "epub", to: "plain"};
-  const context = {yield: async () => {}, workingFiles: {fs, directory: "/", cacheBytes: 16384}};
+  const context = {yield: async () => {}, workingFiles: {fs: nativeFs, directory: "/", cacheBytes: 16384}};
   try {
     if (mode === "buffered") await convert([{bytes}], options, context);
     else await convertToOutput([{bytes}], options, {...context, output: {async write() {}, async close() {}, async abort() {}}});

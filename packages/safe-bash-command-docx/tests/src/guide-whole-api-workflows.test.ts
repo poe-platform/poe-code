@@ -1,3 +1,4 @@
+import { streamingFixture } from "../fixtures/streaming-filesystem.js";
 import { streamVolume } from "../../../safe-bash-docx-engine/tests/fixtures/stream-volume.js";
 import { expect, it } from "vitest";
 import { Volume } from "memfs";
@@ -690,11 +691,11 @@ it.each(workflows)(
         args: args.map((arg) => new TextEncoder().encode(arg)),
         cwd: "/",
         signal: new AbortController().signal,
-        filesystem: {
+        filesystem: streamingFixture({
           readStream(path: string) {  return streamVolume(volume, path); }, async readFile(path) {
             return new Uint8Array(volume.readFileSync(path) as Buffer);
           }
-        },
+        }),
         stdin: {
           async *[Symbol.asyncIterator]() {
             if (workflow.name === "open-stream") yield input;

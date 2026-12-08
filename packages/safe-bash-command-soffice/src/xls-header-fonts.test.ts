@@ -29,7 +29,7 @@ for (const size of [12, 18]) it(`preserves XLS header/footer fonts through PDF a
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(result.stderr, "");
     let stderr = "";
-    const retained = await runSofficeFileCli(args, { filesystem, stdout: { async write() {} },
+    const retained = await runSofficeFileCli(args, { filesystem:filesystem.fuse!, stdout: { async write() {} },
       stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
     assert.equal(retained.exitCode, 0, stderr);
     assert.equal(stderr, "");

@@ -7,7 +7,7 @@ import {createYqCommand} from "./index.js";
 async function run(args: string[], input: string, fs = createMemoryFileSystem()) {
   let stdout = "", stderr = "";
   const result = await createYqCommand().execute({
-    command: "yq", ...createCommandArguments(args), cwd: "/", env: {}, fs,
+    command: "yq", ...createCommandArguments(args), cwd: "/", env: {}, fs: fs.fuse,
     stdin: toByteSource(input), signal: new AbortController().signal,
     stdout: {async write(bytes) {stdout += new TextDecoder().decode(bytes);}},
     stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}},

@@ -12,7 +12,7 @@ for (const depth of [8, 16]) for (const alpha of [false, true]) for (const mode 
         const filesystem = new MemoryFileSystem();
         await filesystem.writeFile("/in.png", png);
         const args = ["in.png", "-colorspace", "CMYK", "-depth", String(depth), "out.pam"];
-        const result = mode === "sync" ? runMagickCliSync(args, files) : await runMagickCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+        const result = mode === "sync" ? runMagickCliSync(args, files) : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result.stderr).toBe("");
         expect(result.exitCode).toBe(0);
         const output = mode === "retained" ? await filesystem.readFile("/out.pam") : files.get("out.pam")!;

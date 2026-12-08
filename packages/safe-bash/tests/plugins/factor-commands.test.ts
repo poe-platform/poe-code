@@ -8,7 +8,7 @@ for (const [command, stdin, stdout] of [
   ["factor --exponents", "72\t97\n", "72: 2^3 3^2\n97: 97\n"],
   ["factor --exp 72", "", "72: 2^3 3^2\n"],
 ] as const) test(`factor exponent output: ${command}`, async () => {
-  const shell = new entry.Shell({ fs: entry.createMemoryFileSystem() }).use(entry.agentCommands());
+  const shell = new entry.Shell({ fs: (entry.createMemoryFileSystem()).fuse! }).use(entry.agentCommands());
   try {
     const result = await shell.exec(command, { stdin });
     assert.deepEqual({ status: result.exitCode, stdout: result.stdout, stderr: result.stderr }, {
@@ -21,7 +21,7 @@ for (const [command, stderr] of [
   ["factor --exponents=yes 72", "factor: option '--exponents' doesn't allow an argument\nTry 'factor --help' for more information.\n"],
   ["factor -- --exponents", "factor: '--exponents' is not a valid positive integer\n"],
 ] as const) test(`factor exponent option validation: ${command}`, async () => {
-  const shell = new entry.Shell({ fs: entry.createMemoryFileSystem() }).use(entry.agentCommands());
+  const shell = new entry.Shell({ fs: (entry.createMemoryFileSystem()).fuse! }).use(entry.agentCommands());
   try {
     const result = await shell.exec(command);
     assert.deepEqual({ status: result.exitCode, stdout: result.stdout, stderr: result.stderr }, {
@@ -42,7 +42,7 @@ test("a saved factor script preserves canonical argument and stdin output", asyn
   await fs.mkdir("/work");
   await fs.writeFile("/work/numbers", new TextEncoder().encode("12\t+00018\n0 1\n"));
   await fs.writeFile("/work/workflow.sh", new TextEncoder().encode("factor 12 +00018 0 1 > arguments && factor < numbers > stream && cat arguments stream\n"));
-  const shell = new entry.Shell({ fs, cwd: "/work", env: { LC_ALL: "C" } }).use(entry.agentCommands());
+  const shell = new entry.Shell({ fs: fs.fuse!, cwd: "/work", env: { LC_ALL: "C" } }).use(entry.agentCommands());
   try {
     const expected = "12: 2 2 3\n18: 2 3 3\n0:\n1:\n";
     const result = await shell.exec("sh workflow.sh");
@@ -54,7 +54,7 @@ test("a saved factor script preserves canonical argument and stdin output", asyn
 });
 
 test("factor diagnoses invalid operands while retaining later valid output", async () => {
-  const shell = new entry.Shell({ fs: entry.createMemoryFileSystem(), env: { LC_ALL: "C" } }).use(entry.agentCommands());
+  const shell = new entry.Shell({ fs: (entry.createMemoryFileSystem()).fuse!, env: { LC_ALL: "C" } }).use(entry.agentCommands());
   try {
     const result = await shell.exec("factor 12 invalid 18");
     assert.deepEqual({ status: result.exitCode, stdout: result.stdout, stderr: result.stderr }, {
@@ -66,7 +66,7 @@ test("factor diagnoses invalid operands while retaining later valid output", asy
 test("the aggregate forwards the factor cap without consulting nested replacement", async () => {
   const options = { limits: { maxValue: 20 } };
   Object.defineProperty(options, "replace", { enumerable: true, get() { throw new Error("Unexpected nested replace"); } });
-  const shell = new entry.Shell({ fs: entry.createMemoryFileSystem(), env: { LC_ALL: "C" } })
+  const shell = new entry.Shell({ fs: (entry.createMemoryFileSystem()).fuse!, env: { LC_ALL: "C" } })
     .use(entry.agentCommands({ factor: options }));
   try {
     const result = await shell.exec("factor 18 21 20");

@@ -141,7 +141,7 @@ for (const [name, source] of cases) {
   for (const invocation of ["inline", "script"] as const) {
     test(`dynamic arithmetic ${name}: ${invocation}`, nativeComparison, async context => {
       const fs = new MemoryFileSystem();
-      const shell = new Shell({ fs });
+      const shell = new Shell({ fs: fs.fuse! });
       for (const command of basicCommands()) shell.commands.register(command);
       context.after(() => shell.dispose());
       const native = spawnSync(bashExecutable, ["--noprofile", "--norc", "-c", source], { encoding: "utf8", env: { LC_ALL: "C" } });

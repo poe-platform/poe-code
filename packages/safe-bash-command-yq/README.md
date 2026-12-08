@@ -44,7 +44,7 @@ optional `yaml@2.9.0` peer.
 import { Shell, createMemoryFileSystem, standardCommands } from "@poe-platform/safe-bash";
 import { yqCommands } from "@poe-platform/safe-bash/commands/yq";
 
-const shell = new Shell({ fs: createMemoryFileSystem() });
+const shell = new Shell({ fs: createMemoryFileSystem().fuse! });
 shell.use(standardCommands()).use(yqCommands());
 await shell.exec("printf 'name: example\\n' | yq '.name'");
 await shell.dispose();

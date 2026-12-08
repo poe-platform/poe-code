@@ -28,7 +28,7 @@ for (const [options, valid] of [
     let stderr = "";
     const result = await createFfmpegCommand().execute({
       command: "ffmpeg", args: argumentValues.args, argumentValues,
-      cwd: "/", env: {}, fs, signal: new AbortController().signal,
+      cwd: "/", env: {}, fs: fs.fuse!, signal: new AbortController().signal,
       stdin: (async function* () {})(),
       stdout: { async write(bytes) { output.push(bytes); } },
       stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }

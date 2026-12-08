@@ -37,7 +37,7 @@ for (const entry of [
 });
 
 function shell() {
-  return new Shell({ fs: new MemoryFileSystem() }).use({ name: "basic", setup(host) {
+  return new Shell({ fs: (new MemoryFileSystem()).fuse! }).use({ name: "basic", setup(host) {
     for (const command of [...basicCommands(), ...streamCommands()]) host.commands.register(command);
   } }).use(unameCommands()).use(nprocCommands()).use(hostnameCommands()).use(idCommands()).use(whoamiCommands()).use(fmtCommands()).use(nlCommands());
 }

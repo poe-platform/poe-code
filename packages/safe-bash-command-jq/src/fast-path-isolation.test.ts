@@ -9,9 +9,7 @@ async function run(command: CommandDefinition, fs: ReturnType<typeof createMemor
   const values = createCommandArguments(args);
   let stdout = "", stderr = "", charges = 0;
   const result = await command.execute({
-    command: command.name, args: values.args, argumentValues: values, cwd: "/", env, fs,
-    _fastMemoryBackingFs: fs, _hasInfiniteFsOpsLimit: true,
-    _chargeFastFsOp() { charges++; },
+    command: command.name, args: values.args, argumentValues: values, cwd: "/", env, fs: { ...fs.fuse!, async read(...args) { charges++; return fs.fuse!.read(...args); } },
     stdin: toByteSource(input), signal: new AbortController().signal,
     stdout: {
       _scratch4k: new Uint8Array(4096),
@@ -39,7 +37,7 @@ for (const nested of [false, true]) for (const condition of [".active == true", 
       assert.equal(result.exitCode, 0, result.stderr);
       assert.equal(result.stderr, "");
       assert.equal(result.stdout, expected);
-      if (!nested) assert.equal(result.charges, fromFile ? 1 : 0, "flat file input must exercise synchronous execution");
+      assert.equal(result.charges > 0, fromFile, "file input must use the supplied core");
     }
   }
 });
@@ -130,11 +128,11 @@ for (const separateCommand of [false, true]) test(`select/project output survive
     assert.equal(projected.exitCode, 0, projected.stderr);
     assert.equal(projected.stderr, "");
     assert.equal(projected.stdout, expected);
-    assert.equal(projected.charges, 1, "projection must exercise synchronous file execution");
+    assert.ok(projected.charges > 0, "projection must use the supplied core");
     const identity = await run(separateCommand ? createJqCommand() : command, fs, ["-c", ".", "/other.ndjson"]);
     assert.equal(identity.exitCode, 0, identity.stderr);
     assert.equal(identity.stderr, "");
     assert.equal(identity.stdout, other);
-    assert.equal(identity.charges, 1, "intervening query must exercise synchronous file execution");
+    assert.ok(identity.charges > 0, "intervening query must use the supplied core");
   }
 });

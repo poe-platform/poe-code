@@ -17,7 +17,7 @@ for (const strict of [false, true]) for (const carrier of ["choice", "fallback",
   if (route === "model") { const doc = await api.Document(input, textContext); if (text) doc.paragraphs[0]!.text = text; else doc.paragraphs[0]!.clear(); await doc.save(context.stdout); }
   else if (route === "sdk") await api.editDocumentParagraphs(input, { operation: "paragraphs.set", options: { ...options, output: "-" } }, context);
   else if (route === "sdk-batch") await api.executeDocumentBatch(input, batch, { output: "-" }, context);
-  else { const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+  else { const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
    try { const path = route === "shell-batch" ? `batch /input --ops-json '${JSON.stringify(batch)}'` : `paragraphs set /input --paragraph 1 --text '${text}'`; const result = await shell.exec(`docx ${path} --output - > /out`); expect(result.exitCode, result.stdout + result.stderr).toBe(0); expect(await fs.readFile("/input")).toEqual(input); memory.writeFileSync("/out", await fs.readFile("/out")); } finally { await shell.dispose(); }
   }
   const output = new Uint8Array(memory.readFileSync("/out") as Buffer), before = readPackage(input), after = readPackage(output); assertPackageLinks(after); for (const [name, bytes] of before) if (name !== "word/document.xml") expect(after.get(name), name).toEqual(bytes);

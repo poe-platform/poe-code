@@ -21,7 +21,7 @@ for (const resource of ["paragraphs", "runs"] as const) for (const route of ["sd
     if (route === "sdk") data = await sdk(resource)(input, { paragraph: 1, ...(resource === "runs" ? { run: 1 } : {}) }, textContext);
     else {
       const fs = new MemoryFileSystem(); await fs.writeFile("/source", input);
-      const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+      const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
       try { const result = await shell.exec(`docx ${resource} get /source --paragraph 1${resource === "runs" ? " --run 1" : ""} --json`); expect(result.exitCode, result.stdout + result.stderr).toBe(0); const envelope = JSON.parse(result.stdout); data = envelope.data; expect(envelope).toMatchObject({ affected: 0, errors: [], locations: [data.item.location] }); expect(await fs.readFile("/source")).toEqual(input); }
       finally { await shell.dispose(); }
     }
@@ -44,7 +44,7 @@ for (const resource of ["paragraphs", "runs"] as const) for (const route of ["sd
       { options: { select: stale }, code: "stale-selection" }
     ];
     const fs = new MemoryFileSystem(); await fs.writeFile("/source", input);
-    const shell = route === "shell" ? new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) })) : undefined;
+    const shell = route === "shell" ? new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) })) : undefined;
     try { for (const entry of cases) {
       if (!shell) await expect(sdk(resource)(input, entry.options, textContext)).rejects.toMatchObject({ code: entry.code });
       else { const flags = Object.entries(entry.options).map(([key, value]) => `--${key} ${value}`).join(" "); const result = await shell.exec(`docx ${resource} get /source ${flags} --json`); expect(result.exitCode, result.stdout + result.stderr).toBe(entry.code === "usage" ? 2 : 1); expect(JSON.parse(result.stdout)).toMatchObject({ data: null, affected: 0, errors: [{ code: entry.code }] }); }
@@ -69,7 +69,7 @@ it(`${route} keeps the selected ${resource} native result handle live across an 
     const memory = Volume.fromJSON({ "/output": "" }); await batch.save({ async write(bytes) { memory.appendFileSync("/output", bytes); } }); output = new Uint8Array(memory.readFileSync("/output") as Buffer);
   } else {
     const fs = new MemoryFileSystem(); await fs.writeFile("/source", input); await fs.writeFile("/ops", enc(JSON.stringify({ version: 1, operations })));
-    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     try { const result = await shell.exec("docx batch /source --ops-file /ops --output /output --json"); expect(result.exitCode, result.stdout + result.stderr).toBe(0); results = JSON.parse(result.stdout).data.results; output = await fs.readFile("/output"); expect(await fs.readFile("/source")).toEqual(input); } finally { await shell.dispose(); }
   }
   expect(results[0]).toMatchObject({ data: { item: { text: "Harbor before", location: { value: { generation: 0 } } } }, affected: 0 });

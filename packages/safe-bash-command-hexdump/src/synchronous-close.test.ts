@@ -15,7 +15,7 @@ function fixture() {
   const signal = new AbortController().signal;
   let close: InvocationCleanup | undefined;
   const context: { -readonly [Key in keyof CommandContext]: CommandContext[Key] } = {
-    command: 'hexdump', args: [], cwd: '/', env: {}, fs: new MemoryFileSystem(), signal,
+    command: 'hexdump', args: [], cwd: '/', env: {}, fs: new MemoryFileSystem().fuse!, signal,
     stdin: { async *[Symbol.asyncIterator]() {} }, stdout: { async write() {} }, stderr: { async write() {} },
     registerCleanup(cleanup) { assert.equal(this, context); close = cleanup; },
   };

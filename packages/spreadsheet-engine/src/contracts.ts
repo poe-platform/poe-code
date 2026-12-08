@@ -12,7 +12,7 @@ export interface RangeSource {
   read(position: number, maxBytes: number, options?: { readonly signal?: AbortSignal }): Promise<Uint8Array>;
 }
 export interface WorkingFiles {
-  readonly fs: import("@poe-code/safe-fs/core").FileSystem;
+  readonly fs: import("@poe-code/safe-fs/core").FuseFileSystem;
   readonly directory: string;
   /** Resident page cache; positive multiple of 16 KiB, defaults to 1 MiB. */
   readonly cacheBytes?: number;

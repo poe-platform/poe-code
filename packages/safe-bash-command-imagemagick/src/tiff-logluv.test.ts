@@ -8,7 +8,7 @@ const fixtures: { name: string; base64: string; width: number; height: number; r
 async function command(args: string[], filesystem: MemoryFileSystem) {
     let stdout = "", stderr = "";
     const result = await createMagickCommand().execute({
-        command: "magick", args, cwd: "/", env: {}, fs: filesystem,
+        command: "magick", args, cwd: "/", env: {}, fs: filesystem.fuse!,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
@@ -25,7 +25,7 @@ for (const mode of ["sync", "buffered", "retained", "command"] as const) {
         const input = Buffer.from(fixture.base64, "base64"), files = new Map([["/in.tif", input as Uint8Array]]);
         const filesystem = new MemoryFileSystem();
         await filesystem.writeFile("/in.tif", input);
-        const run = (args: string[]) => mode === "command" ? command(args, filesystem) : mode === "sync" ? runMagickCliSync(args, files) : runMagickCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+        const run = (args: string[]) => mode === "command" ? command(args, filesystem) : mode === "sync" ? runMagickCliSync(args, files) : runMagickCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(await run(["identify", "-format", "%wx%h %C", "/in.tif"])).toMatchObject({ exitCode: 0, stdout: `${fixture.width}x${fixture.height} RLE`, stderr: "" });
         expect(await run(["/in.tif", "/out.png"])).toMatchObject({ exitCode: 0, stderr: "" });
         const output = decodeImage((mode === "retained" || mode === "command") ? await filesystem.readFile("/out.png") : files.get("/out.png")!);
@@ -43,7 +43,7 @@ for (const mode of ["sync", "buffered", "retained", "command"] as const) {
         await filesystem.writeFile("/in.tif", input);
         await filesystem.writeFile("/out.png", keep);
         const args = ["/in.tif", "/out.png"];
-        const result = mode === "command" ? await command(args, filesystem) : mode === "sync" ? runMagickCliSync(args, files) : await runMagickCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+        const result = mode === "command" ? await command(args, filesystem) : mode === "sync" ? runMagickCliSync(args, files) : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result.exitCode).toBe(1);
         expect(result.stderr).toContain("SGILog");
         expect((mode === "retained" || mode === "command") ? await filesystem.readFile("/out.png") : files.get("/out.png")).toEqual(keep);

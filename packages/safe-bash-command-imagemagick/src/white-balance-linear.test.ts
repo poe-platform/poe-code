@@ -23,7 +23,7 @@ for (const mode of ["sync", "buffered", "retained", "command"] as const) {
             const files = new Map<string, Uint8Array>([["input.png", input]]);
             const fs = new MemoryFileSystem();
             await fs.writeFile("/input.png", input);
-            const filesystem = new Proxy(fs, { get(target, key) {
+            const filesystem = new Proxy(fs.fuse!, { get(target, key) {
                 if (key === "readFile" || key === "writeFile") return () => { throw new Error("Whole-file white balance forbidden"); };
                 const value = Reflect.get(target, key, target);
                 return typeof value === "function" ? value.bind(target) : value;

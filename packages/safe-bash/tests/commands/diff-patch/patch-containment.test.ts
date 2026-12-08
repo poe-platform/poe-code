@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import type { FileSystem } from "../../../src/contracts/index.js";
+import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
 import { filesystem, run } from "./helpers.js";
 import { Shell } from "../../../src/shell/index.js";
 import { diffPatchCommands } from "../../../src/commands/diff-patch/index.js";
-import { creationFileSystem } from "../../../src/shell/umask.js";
+import { scopeFuseFileSystem, resolveFusePath } from "@poe-code/safe-fs/runtime-core";
 import { deferred, drain, snapshot } from "../diff-patch-stress/safety/helpers.js";
 
 for (const atomic of [false, true]) {
@@ -115,21 +115,22 @@ test("patch refuses mutation without atomic ancestry support but permits dry-run
 
 test("staged patch creation honors the shell umask", async () => {
   const fs = await filesystem();
-  const result = await new Shell({ fs, cwd: "/work" }).use(diffPatchCommands()).exec("umask 077; patch", {
+  const result = await new Shell({ fs: fs.fuse!, cwd: "/work" }).use(diffPatchCommands()).exec("umask 077; patch", {
     stdin: "--- /dev/null\n+++ target\n@@ -0,0 +1 @@\n+new\n",
   });
   assert.equal(result.exitCode, 0, result.stderr);
   assert.equal((await fs.stat("/work/target")).mode & 0o777, 0o600);
 });
 
-test("staging symlinks preserves their default mode", async () => {
+test("symlink creation preserves its default mode through an umask scope", async context => {
   const fs = await filesystem();
-  const view = creationFileSystem(fs, 0o077);
-  const staging = await view.createStagedFile!("/work/staging", "entry", { type: "symlink", target: "target" }, {
-    parent: await fs.stat("/work"),
-  });
-  assert.equal(staging.file.stat.mode & 0o777, 0o777);
-  await fs.removeStagedFile(staging);
+  const core = scopeFuseFileSystem(fs.fuse!, () => {}, new AbortController().signal, { creationMask: 0o077 });
+  context.after(() => core.destroy());
+  const parent = await resolveFusePath(core, "/work");
+  const entry = await core.symlink!(parent.ino, new TextEncoder().encode("entry"), new TextEncoder().encode("target"));
+  assert.equal(entry.attr.mode! & 0o777, 0o777);
+  await core.forget(entry.ino, 1);
+  await parent.forget();
 });
 
 for (const output of ["target.orig", "target.rej", "result"]) {

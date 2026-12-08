@@ -50,7 +50,7 @@ it.each([writeGnumericStream, writeCompressedGnumericStream])("exports Gnumeric 
 
 it.each(["Gnumeric_XmlIO:sax", "Gnumeric_XmlIO:sax:0", "Gnumeric_Excel:xlsx", "Gnumeric_Excel:xlsx2", "Gnumeric_OpenCalc:openoffice", "Gnumeric_OpenCalc:odf"])("streams axes through the registered %s exporter with caller storage", async id => {
   const fs = createMemoryFileSystem();
-  const engine = createEngine({ workingFiles: { fs, directory: "/", cacheBytes: 16384 }, formats: [xmlFormat, xlsxFormat, odsFormat], codecs: [{
+  const engine = createEngine({ workingFiles: { fs: fs.fuse!, directory: "/", cacheBytes: 16384 }, formats: [xmlFormat, xlsxFormat, odsFormat], codecs: [{
     id: "fixture", description: "fixture", extensions: [], async readSource() { throw new Error("buffered reader"); },
     async readWorkbookSource() { return source; }
   }] });

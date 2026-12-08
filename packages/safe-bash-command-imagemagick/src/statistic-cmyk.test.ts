@@ -19,7 +19,7 @@ it.each([
     const argumentValues = createCommandArguments(argv), output: Uint8Array[] = [];
     let stderr = "";
     const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: argumentValues.args, argumentValues, fs: new MemoryFileSystem(), cwd: "/", env: {},
+        command: "magick", args: argumentValues.args, argumentValues, fs: (new MemoryFileSystem()).fuse!, cwd: "/", env: {},
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write(bytes) { output.push(bytes.slice()); } },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
@@ -44,7 +44,7 @@ it(`applies ${statistic} independently to CMYK ${channel}`, async () => {
         const argumentValues = createCommandArguments([...order, "-depth", "16", "-endian", "MSB", "gray:-"]);
         const output: Uint8Array[] = [];
         const result = await createMagickCommand().execute({
-            command: "magick", args: argumentValues.args, argumentValues, fs: new MemoryFileSystem(), cwd: "/", env: {},
+            command: "magick", args: argumentValues.args, argumentValues, fs: (new MemoryFileSystem()).fuse!, cwd: "/", env: {},
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write(bytes) { output.push(bytes.slice()); } }, stderr: { async write() {} }
         });
@@ -66,7 +66,7 @@ it.each([
     ]);
     const output: Uint8Array[] = [];
     const result = await createMagickCommand().execute({
-        command: "magick", args: argumentValues.args, argumentValues, fs: new MemoryFileSystem(), cwd: "/", env: {},
+        command: "magick", args: argumentValues.args, argumentValues, fs: (new MemoryFileSystem()).fuse!, cwd: "/", env: {},
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write(bytes) { output.push(bytes.slice()); } }, stderr: { async write() {} }
     });

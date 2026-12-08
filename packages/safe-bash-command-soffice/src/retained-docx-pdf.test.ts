@@ -15,12 +15,9 @@ for (const kind of ['png', 'jpeg', 'invalid'] as const) it(`retains DOCX PDF hea
   });
   await fs.writeFile('/input.docx', bytes);
   const args = ['--convert-to','pdf','/input.docx'], files = new Map([['/input.docx',bytes]]), expected = await runSofficeCli(args, files);
-  const filesystem = new Proxy(fs, {get(target, key) {
-    if (key === 'readFile' || key === 'writeFile') return () => {throw new Error('Whole-file I/O forbidden');};
-    const value = Reflect.get(target,key,target); return typeof value === 'function' ? value.bind(target) : value;
-  }});
+  const filesystem = fs;
   let stdout = '', stderr = '';
-  const result = await runSofficeFileCli(args, {filesystem,stdout:{async write(bytes){stdout+=new TextDecoder().decode(bytes);}},stderr:{async write(bytes){stderr+=new TextDecoder().decode(bytes);}}});
+  const result = await runSofficeFileCli(args, {filesystem:filesystem.fuse!,stdout:{async write(bytes){stdout+=new TextDecoder().decode(bytes);}},stderr:{async write(bytes){stderr+=new TextDecoder().decode(bytes);}}});
   assert.deepEqual({...result,stdout,stderr},expected);
   if (expected.exitCode !== 0) {
     assert.equal(files.has('/input.pdf'), false);
@@ -45,7 +42,7 @@ it("preserves DOCX inline fonts across words and wrapped lines through the publi
   await fs.writeFile("/input.docx", createStoredZipArchive({
     "word/document.xml": new TextEncoder().encode('<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p>' + runs.map(([properties, text]) => `<w:r><w:rPr>${properties}</w:rPr><w:t xml:space="preserve">${text}</w:t></w:r>`).join("") + '</w:p></w:body></w:document>')
   }));
-  const result = await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs,
+  const result = await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs:fs.fuse!,
     ...createCommandArguments(["--headless", "--convert-to", "pdf", "/input.docx"]),
     signal: new AbortController().signal, stdin: toByteSource(""), stdout: { async write() {} },
     stderr: { async write(bytes) { assert.fail(new TextDecoder().decode(bytes)); } }

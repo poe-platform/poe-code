@@ -22,11 +22,11 @@ for (const [defines, warning] of [
         let stderr = "";
         const argumentValues = createCommandArguments(args);
         const result = mode === "public" ? await createMagickCommand().execute({
-            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem,
+            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem.fuse!,
             signal: new AbortController().signal, stdin: (async function* () {})(), stdout: { async write() {} },
             stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }
         }) : mode === "sync" ? runMagickCliSync(args, files)
-            : await runMagickCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+            : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         if ("stderr" in result) stderr = result.stderr;
         const output = mode === "retained" || mode === "public" ? await filesystem.readFile("/output.png") : files.get("/output.png")!;
         expect(decodeImage(output).width).toBe(32);
@@ -46,14 +46,14 @@ for (const options of [
     ["-define", "png:bit-depth=9", "+define", "png:bit-depth"],
     ["-define", "png:color-type=7", "-define", "png:color-type=3"]
 ]) it(`validates definitions at write time (${retained}, ${options})`, async () => {
-    const result = await runMagickCli(["xc:red", "-regard-warnings", ...options, "png:-"], retained ? { filesystem: new MemoryFileSystem(), cwd: "/" } : new Map());
+    const result = await runMagickCli(["xc:red", "-regard-warnings", ...options, "png:-"], retained ? { filesystem: (new MemoryFileSystem()).fuse!, cwd: "/" } : new Map());
     expect(result.exitCode).toBe(0);
     expect(result.stderr).toBe("");
     expect(decodeImage(result.stdoutBytes!).width).toBe(1);
 });
 
 for (const retained of [false, true]) it(`ignores PNG definitions for other output formats (${retained})`, async () => {
-    const result = await runMagickCli(["xc:red", "-regard-warnings", "-define", "png:bit-depth=9", "-define", "png:color-type=7", "ppm:-"], retained ? { filesystem: new MemoryFileSystem(), cwd: "/" } : new Map());
+    const result = await runMagickCli(["xc:red", "-regard-warnings", "-define", "png:bit-depth=9", "-define", "png:color-type=7", "ppm:-"], retained ? { filesystem: (new MemoryFileSystem()).fuse!, cwd: "/" } : new Map());
     expect(result.exitCode).toBe(0);
     expect(result.stderr).toBe("");
 });

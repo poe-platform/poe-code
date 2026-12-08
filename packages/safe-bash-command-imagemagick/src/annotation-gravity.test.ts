@@ -8,7 +8,7 @@ it.each(["south", "southeast", "east"])("keeps positive %s annotation offsets in
   const bytes = await sharp({ create: { width: 120, height: 80, channels: 3, background: "white" } }).png().toBuffer();
   const files = new Map([["input.png", bytes]]), fs = new MemoryFileSystem();
   await fs.writeFile("/input.png", bytes);
-  const result = await runConvertCli(["input.png", "-fill", "red", "-pointsize", "18", "-gravity", gravity, "-annotate", "+10+10", "AB", "out.png"], mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+  const result = await runConvertCli(["input.png", "-fill", "red", "-pointsize", "18", "-gravity", gravity, "-annotate", "+10+10", "AB", "out.png"], mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
   expect(result).toMatchObject({ exitCode: 0, stderr: "" });
   const image = decodeImage(mode === "buffered" ? files.get("out.png")! : await fs.readFile("/out.png"));
   const xs: number[] = [], ys: number[] = [];

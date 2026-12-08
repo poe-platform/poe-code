@@ -9,7 +9,7 @@ async function fixture(files: Record<string, string>, run: (shell: Shell, fs: Me
     await fs.mkdir('/work/' + path.split('/').slice(0, -1).join('/'), { recursive: true });
     await fs.writeFile('/work/' + path, new TextEncoder().encode(text));
   }
-  const shell = new Shell({ fs, cwd: '/work' }).use(agentCommands({ muscleMemory: true }));
+  const shell = new Shell({ fs: fs.fuse!, cwd: '/work' }).use(agentCommands({ muscleMemory: true }));
   try { await run(shell, fs); } finally { await shell.dispose(); }
 }
 

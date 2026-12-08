@@ -27,7 +27,7 @@ BT 0 100 Td ${matrix} 50 40 Tm [<01>5<05>] TJ ET`);
         expect(formatExtractedPageText(page, { mode }).trimStart().startsWith("\u202bבנימין\u202c")).toBe(true);
       }
       const fs = createMemoryFileSystem(); await fs.mkdir("/scratch");
-      const index = await PdfRawTextIndex.create(display.glyphs, { fs, directory: "/scratch" }, { mode, pageWidth: display.width });
+      const index = await PdfRawTextIndex.create(display.glyphs, { fs: fs.fuse!, directory: "/scratch" }, { mode, pageWidth: display.width });
       try {
         const bounds: number[] = [];
         for await (const block of index.blocks()) for await (const line of block.lines()) bounds.push(line.bbox[1]);

@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -17,16 +18,12 @@ for (const sync of [false, true]) {
           (path, bytes) => { volume.writeFileSync(path, bytes); return true; }), "");
       } else {
         let stderr = "";
-        const result = await createFfmpegCommand().execute({
+        const result = await executeWithVolume(createFfmpegCommand(), {
           args, cwd: "/", env: {}, signal: new AbortController().signal,
-          fs: {
-            async readFile(path: string) { return volume.readFileSync(path); },
-            async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-            async stat(path: string) { return volume.statSync(path); }
-          },
+
           stdin: (async function* () {})(), stdout: { async write() {} },
           stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-        } as never);
+        } as never, volume);
         assert.equal(result.exitCode, 0, stderr);
       }
       assert.equal(volume.readFileSync(target, "utf8"),
@@ -48,17 +45,14 @@ for (const [paragraphs, caption] of [
       const volume = Volume.fromJSON({ "/in.smi": `<SAMI>\n<BODY>\n<SYNC Start=1000>${paragraphs}\n<SYNC Start=3000><P>done\n</BODY>\n</SAMI>\n` });
       let stdout = "";
       let stderr = "";
-      const result = await createFfmpegCommand().execute({
+      const result = await executeWithVolume(createFfmpegCommand(), {
         args: ["-v", "error", "-f", "sami", "-i", "in.smi", "-f", format, "pipe:1"],
         cwd: "/", env: {}, signal: new AbortController().signal,
-        fs: {
-          async readFile(path: string) { return volume.readFileSync(path); },
-          async stat(path: string) { return volume.statSync(path); }
-        },
+
         stdin: (async function* () {})(),
         stdout: { async write(bytes: Uint8Array) { stdout += new TextDecoder().decode(bytes); } },
         stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-      } as never);
+      } as never, volume);
       assert.equal(result.exitCode, 0);
       assert.equal(stderr, "");
       assert.equal(stdout, format === "srt"
@@ -90,17 +84,13 @@ for (const sync of [false, true]) {
         } else {
           const stdout: Uint8Array[] = [];
           const stderr: Uint8Array[] = [];
-          const result = await createFfmpegCommand().execute({
+          const result = await executeWithVolume(createFfmpegCommand(), {
             args, cwd: "/", env: {}, signal: new AbortController().signal,
-            fs: {
-              async readFile(path: string) { return volume.readFileSync(path); },
-              async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-              async stat(path: string) { return volume.statSync(path); }
-            },
+
             stdin: (async function* () {})(),
             stdout: { async write(bytes: Uint8Array) { stdout.push(bytes); } },
             stderr: { async write(bytes: Uint8Array) { stderr.push(bytes); } }
-          } as never);
+          } as never, volume);
           assert.equal(result.exitCode, 0);
           assert.deepEqual(Buffer.concat(stderr), Buffer.alloc(0));
           assert.deepEqual(Buffer.concat(stdout), expected);

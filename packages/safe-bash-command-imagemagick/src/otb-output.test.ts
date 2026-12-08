@@ -20,13 +20,13 @@ for (const width of [11, 259]) {
           const argumentValues = createCommandArguments(args);
           let stderr = "";
           const result = await createMagickCommand().execute({
-            command: "magick", args: argumentValues.args, argumentValues, env: {}, cwd: "/", fs,
+            command: "magick", args: argumentValues.args, argumentValues, env: {}, cwd: "/", fs:fs.fuse!,
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
           });
           expect({ exitCode: result.exitCode, stderr }).toEqual({ exitCode: 0, stderr: "" });
         } else {
-          expect(mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files))
+          expect(mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files))
             .toEqual({ exitCode: 0, stdout: "", stderr: "" });
         }
         const path = output.startsWith("OTB:") ? output.slice(4) : output;
@@ -41,7 +41,7 @@ for (const width of [11, 259]) {
       const fs = new MemoryFileSystem();
       await fs.writeFile("/in.pbm", input);
       const args = ["/in.pbm", "/out.otb"];
-      const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+      const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
       expect(result).toEqual({ exitCode: 0, stdout: "", stderr: "" });
       expect(Buffer.from(mode === "retained" ? await fs.readFile("/out.otb") : files.get("/out.otb")!)).toEqual(expected);
     });

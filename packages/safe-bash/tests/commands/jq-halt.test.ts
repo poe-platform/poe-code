@@ -7,7 +7,7 @@ import { structuredCommands } from "../../src/commands/structured/index.js";
 import { Shell } from "../../src/shell/index.js";
 
 test("halt_error preserves the requested status and raw stderr through the public API", async () => {
-  const shell = new Shell({ fs: createMemoryFileSystem() }).use(agentCommands());
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(agentCommands());
   try {
     const result = await shell.exec("jq -c 'halt_error(7)'", { stdin: '"bad"\n' });
     assert.deepEqual({ exitCode: result.exitCode, stdout: result.stdout, stderr: result.stderr },
@@ -46,7 +46,7 @@ for (const [program, stdin, flag] of vectors) {
     assert.ifError(native.error);
     assert.equal(native.signal, null);
     assert.notEqual(native.status, null);
-    const shell = new Shell({ fs: createMemoryFileSystem() }).use(agentCommands());
+    const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(agentCommands());
     try {
       const actual = await shell.exec(`jq -c ${flag ?? ""} '${program}'`, { stdin });
       assert.deepEqual({ exitCode: actual.exitCode, stdout: actual.stdout, stderr: actual.stderr },
@@ -57,7 +57,7 @@ for (const [program, stdin, flag] of vectors) {
 
 for (const stdin of ['"long text"', '[1,2,3]']) {
   test(`halt stderr obeys output budget: ${stdin}`, async () => {
-    const shell = new Shell({ fs: createMemoryFileSystem() }).use(structuredCommands({ limits: { maxOutputBytes: 3 } }));
+    const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(structuredCommands({ limits: { maxOutputBytes: 3 } }));
     try {
       const result = await shell.exec("jq -c 'try halt_error(7) catch 0'", { stdin });
       assert.equal(result.exitCode, 5);

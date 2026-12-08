@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { it } from "node:test";
@@ -11,18 +12,13 @@ for (const singleFile of [false, true]) {
     const volume = Volume.fromJSON({});
     volume.writeFileSync("/vp9.webm", input);
     let stderr = "";
-    const result = await createFfmpegCommand().execute({
+    const result = await executeWithVolume(createFfmpegCommand(), {
       args: ["-v", "error", "-y", "-i", "vp9.webm", "-map", "0", "-c", "copy", "-f", "dash", "-seg_duration", "1", ...(singleFile ? ["-single_file", "1"] : []), "out.mpd"],
       cwd: "/", env: {}, signal: new AbortController().signal,
-      fs: {
-        async readFile(path: string) { return volume.readFileSync(path); },
-        async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-        async mkdir(path: string) { volume.mkdirSync(path, { recursive: true }); },
-        async stat(path: string) { return volume.statSync(path); }
-      },
+
       stdin: (async function* () {})(), stdout: { async write() {} },
       stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-    } as never);
+    } as never, volume);
     assert.equal(result.exitCode, 0, stderr);
     const manifest = volume.readFileSync("/out.mpd", "utf8") as string;
     assert.ok(manifest.includes('mimeType="video/webm"'));

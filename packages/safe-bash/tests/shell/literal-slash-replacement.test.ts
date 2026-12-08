@@ -14,7 +14,7 @@ for (const [source, stdout] of [
   ['t=/a/b; echo "${t/#//x}" "${t/%//x}"', "/x/a/b /a/b/x\n"],
 ] as const) {
   test(`literal slash replacement: ${source}`, async () => {
-    const shell = new Shell({ fs: createMemoryFileSystem(), cwd: "/work" }).use(agentCommands());
+    const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, cwd: "/work" }).use(agentCommands());
     try {
       const result = await shell.exec(source);
       assert.equal(result.exitCode, 0, result.stderr);

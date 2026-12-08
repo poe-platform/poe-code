@@ -18,7 +18,7 @@ for (const selected of [false, true]) {
         ...(selected ? ["-show_entries", "frame=pts_time,duration,duration_time,width,height"] : []),
         "-of", "json", "/input.gif"
       ]),
-      cwd: "/", env: {}, fs, signal: new AbortController().signal,
+      cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal,
       stdin: { async *[Symbol.asyncIterator]() {} },
       stdout: { async write(bytes) { output += new TextDecoder().decode(bytes); } },
       stderr: { async write(bytes) { diagnostic += new TextDecoder().decode(bytes); } }

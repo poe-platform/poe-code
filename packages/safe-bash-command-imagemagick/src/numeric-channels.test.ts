@@ -19,11 +19,11 @@ it.each([
   const args = ["input.png", "-channel", channels, "-function", "Polynomial", "0.8", "+channel", "out.png"];
   const argumentValues = createCommandArguments(args);
   const result = mode === "command" ? await createMagickCommand().execute({
-    command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem,
+    command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem.fuse!,
     stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write() {} },
     signal: new AbortController().signal, registerCleanup() {},
   }) : mode === "sync" ? runConvertCliSync(args, files)
-    : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+    : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
   expect(result.exitCode).toBe(0);
   const output = mode === "retained" || mode === "command" ? await filesystem.readFile("/out.png") : files.get("out.png")!;
   expect([...decodeImage(output).data]).toEqual(pixels.map((value, index) => selected.some(channel => channel === index % 4) ? 204 : value));

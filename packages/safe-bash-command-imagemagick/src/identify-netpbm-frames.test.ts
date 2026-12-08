@@ -22,13 +22,13 @@ for (const route of ["sync", "map", "sdk", "identify", "magick", "info"] as cons
         else {
             const filesystem = new MemoryFileSystem();
             await filesystem.writeFile("/in.pgm", pgm);
-            if (route === "sdk") result = await runIdentifyCli(args, { filesystem, cwd: "/" });
+            if (route === "sdk") result = await runIdentifyCli(args, { filesystem:filesystem.fuse!, cwd: "/" });
             else {
                 const command = route === "identify" ? createIdentifyCommand() : createMagickCommand();
                 const argumentValues = createCommandArguments(route === "info" ? [...options, input, "-format", format, "info:"] : route === "magick" ? ["identify", ...args] : args);
                 let stdout = "", stderr = "";
                 const status = await command.execute({ command: command.name, args: argumentValues.args, argumentValues,
-                    fs: filesystem, cwd: "/", env: {}, signal: new AbortController().signal, stdin: (async function* () {})(),
+                    fs: filesystem.fuse!, cwd: "/", env: {}, signal: new AbortController().signal, stdin: (async function* () {})(),
                     stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
                     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
                 result = { ...status, stdout, stderr };

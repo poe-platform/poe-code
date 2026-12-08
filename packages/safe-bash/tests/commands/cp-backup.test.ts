@@ -14,7 +14,7 @@ for (const [command, backup] of [
 ] as const) {
   test(command, async () => {
     const fs = await fixture({ input: "new\n", output: "old\n" });
-    const shell = new Shell({ fs, cwd: "/work" }).use(agentCommands());
+    const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
     const result = await shell.exec(command);
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(result.stdout, "");
@@ -27,7 +27,7 @@ for (const [command, backup] of [
 
 test("numbered and existing backups advance beyond the highest existing number", async () => {
   const fs = await fixture({ input: "new", output: "old", "output.~2~": "previous" });
-  const shell = new Shell({ fs, cwd: "/work" }).use(agentCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
   assert.equal((await shell.exec("cp --backup=existing input output")).exitCode, 0);
   assert.equal(new TextDecoder().decode(await fs.readFile("/work/output.~3~")), "old");
   assert.equal(new TextDecoder().decode(await fs.readFile("/work/output.~2~")), "previous");
@@ -38,7 +38,7 @@ test("numbered and existing backups advance beyond the highest existing number",
 test("recursive copies back up replaced leaves and preserve destination symlinks", async () => {
   const fs = await fixture({ "source/file": "new", "target/source/file": "old", referent: "linked" });
   await fs.symlink("referent", "/work/link");
-  const shell = new Shell({ fs, cwd: "/work" }).use(agentCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
   assert.equal((await shell.exec("cp -Rb source target")).exitCode, 0);
   assert.equal(new TextDecoder().decode(await fs.readFile("/work/target/source/file~")), "old");
   assert.equal((await shell.exec("cp -b source/file link")).exitCode, 0);
@@ -49,7 +49,7 @@ test("recursive copies back up replaced leaves and preserve destination symlinks
 
 test("backup validation and same-file errors leave files unchanged", async () => {
   const fs = await fixture({ input: "new", output: "old" });
-  const shell = new Shell({ fs, cwd: "/work" }).use(agentCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
   for (const command of ["cp --backup=invalid input output", "cp -bn input output", "cp -b input input", "cp -b -S input output"]) {
     assert.notEqual((await shell.exec(command)).exitCode, 0, command);
     assert.equal(new TextDecoder().decode(await fs.readFile("/work/input")), "new");
@@ -60,14 +60,14 @@ test("backup validation and same-file errors leave files unchanged", async () =>
 
 test("disabled backups and missing destinations do not create backup files", async () => {
   const fs = await fixture({ input: "new", output: "old" });
-  const shell = new Shell({ fs, cwd: "/work" }).use(agentCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
   assert.equal((await shell.exec("cp --backup=none input output; cp -b input missing")).exitCode, 0);
   assert.deepEqual((await fs.readdir("/work")).map(entry => entry.name).sort(), ["input", "missing", "output"]);
 });
 
 test("backup defaults use exported shell settings and simple backups replace previous backups", async () => {
   const fs = await fixture({ input: "new", output: "old", "output.saved": "previous" });
-  const shell = new Shell({ fs, cwd: "/work" }).use(agentCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
   assert.equal((await shell.exec("VERSION_CONTROL=simple SIMPLE_BACKUP_SUFFIX=.saved cp -b input output")).exitCode, 0);
   assert.equal(new TextDecoder().decode(await fs.readFile("/work/output.saved")), "old");
   assert.equal((await shell.exec("VERSION_CONTROL=numbered cp --backup input output")).exitCode, 0);
@@ -76,7 +76,7 @@ test("backup defaults use exported shell settings and simple backups replace pre
 
 test("backup suffix cannot overwrite the source", async () => {
   const fs = await fixture({ output: "old", "output.saved": "new" });
-  const shell = new Shell({ fs, cwd: "/work" }).use(agentCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
   const result = await shell.exec("cp -b -S .saved output.saved output");
   assert.equal(result.exitCode, 1);
   assert.equal(new TextDecoder().decode(await fs.readFile("/work/output.saved")), "new");
@@ -101,7 +101,7 @@ test("backup rename refusal is admitted before modifying any destination", async
 
 test("cp, mv, and ln enable backups with -S alone, normalize empty/slash suffixes, and match control prefixes", async () => {
   const fs = await fixture({ src: "new\n", cp1: "old\n", cp2: "old\n", mv_src: "new\n", mv1: "old\n", ln1: "old\n" });
-  const shell = new Shell({ fs, cwd: "/work" }).use(agentCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
   assert.equal((await shell.exec("cp -S .bak src cp1")).exitCode, 0);
   assert.equal(new TextDecoder().decode(await fs.readFile("/work/cp1.bak")), "old\n");
   assert.equal((await shell.exec("cp -b -S a/b src cp2")).exitCode, 0);

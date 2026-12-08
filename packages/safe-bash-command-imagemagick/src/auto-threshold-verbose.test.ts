@@ -19,12 +19,12 @@ for (const mode of ["buffered", "retained", "sync", "command"] as const) {
             let stdout = "", stderr = "";
             const argumentValues = createCommandArguments(argv);
             const result = mode === "command" ? { ...await createMagickCommand().execute({
-                command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs,
+                command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
                 stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
             }), stdout, stderr } : mode === "sync" ? runConvertCliSync(argv, files)
-                : await runConvertCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+                : await runConvertCli(argv, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
             expect(result).toMatchObject({
                 exitCode: 0, stderr: "",
                 stdout: `${["true", "yes", "1"].includes(verbose ?? "") ? threshold + "\n" : ""}${output === "info:" ? "mask=" + threshold : ""}`,

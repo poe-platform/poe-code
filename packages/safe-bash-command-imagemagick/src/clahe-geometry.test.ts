@@ -13,7 +13,7 @@ for (const mode of ["public", "sync"] as const) {
         if (mode === "public") {
             const argumentValues = createCommandArguments(args);
             result = await createMagickCommand().execute({ command: "magick", args: argumentValues.args, argumentValues,
-                cwd: "/", env: {}, fs, signal: new AbortController().signal, stdin: (async function* () {})(),
+                cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write() {} }, stderr: { async write(chunk) { stderr += Buffer.from(chunk); } } });
         } else {
             result = runConvertCliSync(args, files);

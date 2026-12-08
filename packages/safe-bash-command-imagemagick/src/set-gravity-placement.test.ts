@@ -39,7 +39,7 @@ for (const mode of ["public", "buffered", "sync"] as const) {
                 const argumentValues = createCommandArguments(args);
                 let stderr = "";
                 const context = {
-                    command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs,
+                    command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
                     signal: new AbortController().signal, stdin: (async function* () {})(),
                     stdout: { async write() {} }, stderr: { async write(value: string | Uint8Array) { stderr += typeof value === "string" ? value : new TextDecoder().decode(value); } }, registerCleanup() {}
                 } as unknown as CommandContext;

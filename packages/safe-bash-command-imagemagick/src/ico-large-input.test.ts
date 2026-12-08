@@ -40,7 +40,7 @@ it.each(["sync", "buffered", "retained"] as const)("reads native ICO bitmap dime
         const files = new Map([["input.ico", bytes]]), fs = new MemoryFileSystem();
         await fs.writeFile("/input.ico", bytes);
         const args = ["input.ico", "-format", "%wx%h:%[pixel:p{0,0}]", output];
-        const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+        const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
         expect(result, `${fixture.width}x${fixture.height} ${output}`).toMatchObject({ exitCode: 0, stderr: "", stdout: output === "info:" ? fixture.expected : "" });
         if (output === "out.png") {
             const image = decodeImage(mode === "retained" ? await fs.readFile("/out.png") : files.get("out.png")!);

@@ -36,7 +36,7 @@ describe.each(["ModulusAdd", "Add"])("%s", mode => {
           expect(reference.status).toBe(0);
           expect(Array.from(decodeImage(reference.stdout).data)).toEqual(expected);
         }
-        const input = retained ? { filesystem: fs, cwd: "/" } : files;
+        const input = retained ? { filesystem: fs.fuse!, cwd: "/" } : files;
         const result = composite
           ? await runCompositeCli(["-compose", mode, "/overlay.png", "/base.png", "/out.png"], input)
           : await runMagickCli(["/base.png", "/overlay.png", "-compose", mode, "-composite", "/out.png"], input);

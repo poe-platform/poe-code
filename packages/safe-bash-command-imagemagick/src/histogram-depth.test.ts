@@ -12,7 +12,7 @@ for (const retained of [false, true]) {
             data16: Uint16Array.from(samples), data: Uint8Array.from(samples, value => Math.round(value / 257)) }, { format: "png" }).data;
         const filesystem = new MemoryFileSystem(), files = new Map([["q.png", bytes]]);
         await filesystem.writeFile("/q.png", bytes);
-        const input = retained ? { filesystem, cwd: "/" } : files;
+        const input = retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files;
         expect(await runIdentifyCli(["-format", "%k", "q.png"], input)).toEqual({ exitCode: 0, stdout: "3", stderr: "" });
         const args = ["q.png", "-format", "%c"];
         const result = await runConvertCli([...args, "histogram:info:-"], input);
@@ -29,7 +29,7 @@ for (const retained of [false, true]) {
         expect(new TextDecoder().decode(retained ? await filesystem.readFile("/out.txt") : files.get("out.txt"))).toBe(result.stdout);
         if (retained) {
             const chunks: Uint8Array[] = [];
-            expect(await runConvertCli([...args, "histogram:info:-"], { filesystem, cwd: "/", stdout: { async write(bytes) { chunks.push(bytes.slice()); } } })).toEqual({ exitCode: 0, stdout: "", stderr: "" });
+            expect(await runConvertCli([...args, "histogram:info:-"], { filesystem:filesystem.fuse!, cwd: "/", stdout: { async write(bytes) { chunks.push(bytes.slice()); } } })).toEqual({ exitCode: 0, stdout: "", stderr: "" });
             expect(new TextDecoder().decode(Buffer.concat(chunks))).toBe(result.stdout);
         }
     });
@@ -47,7 +47,7 @@ for (const retained of [false, true]) {
         const bytes = new TextEncoder().encode("P3\n3 1\n255\n255 0 0 255 0 0 255 0 0\n");
         const filesystem = new MemoryFileSystem();
         await filesystem.writeFile("/red.ppm", bytes);
-        expect(await runConvertCli(["-size", "3x1", input, ...options, "-format", "%c", "histogram:info:"], retained ? { filesystem, cwd: "/" } : new Map([["red.ppm", bytes]]))).toEqual({
+        expect(await runConvertCli(["-size", "3x1", input, ...options, "-format", "%c", "histogram:info:"], retained ? { filesystem:filesystem.fuse!, cwd: "/" } : new Map([["red.ppm", bytes]]))).toEqual({
             exitCode: 0, stdout: `             3: (${samples}) #${hex} red\n`, stderr: ""
         });
     });

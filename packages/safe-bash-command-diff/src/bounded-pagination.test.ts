@@ -1,7 +1,8 @@
+import type { FuseFileHandle } from "@poe-code/safe-fs";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
-import { toByteSource, type FileSystem } from "safe-bash-contracts";
+import { type FuseFileSystem, createMemoryFileSystem } from "@poe-code/safe-fs";
+import { toByteSource } from "safe-bash-contracts";
 import { createPrCommand } from "safe-bash-command-pr";
 import { Budget as PrBudget } from "safe-bash-command-pr/internal";
 import { createDiffCommand } from "./index.js";
@@ -11,21 +12,24 @@ for (const failure of ["none", "storage", "sink", "cancel"] as const) test(`pagi
   await fs.writeFile("/empty", new Uint8Array());
   const controller = new AbortController();
   let opened = 0, closed = 0, writes = 0, total = 0, outstanding = 0, peak = 0, largest = 0;
-  const view = new Proxy(fs, { get(target, key) {
-    if (key === "readFile") return () => assert.fail("whole file read");
-    if (key === "open") return async (...args: Parameters<NonNullable<FileSystem["open"]>>) => {
-      const ordinal = ++opened;
-      const handle = await target.open(...args);
-      return new Proxy(handle, { get(descriptor, method) {
-        if (method === "write" && ordinal === 3 && failure === "storage") return async () => { throw new Error("pagination storage failed"); };
-        if (method === "close") return async () => { closed++; await descriptor.close(); };
-        const value = Reflect.get(descriptor, method, descriptor);
-        return typeof value === "function" ? value.bind(descriptor) : value;
-      } });
-    };
-    const value = Reflect.get(target, key, target);
-    return typeof value === "function" ? value.bind(target) : value;
-  } });
+  const core = fs.fuse!;
+  const anonymous = new Map<FuseFileHandle, number>();
+  const view: FuseFileSystem = {
+    ...core,
+    async createAnonymous(...args) {
+      const entry = await core.createAnonymous!(...args);
+      anonymous.set(entry.fh, ++opened);
+      return entry;
+    },
+    async write(...args) {
+      if (anonymous.get(args[1]) === 3 && failure === "storage") throw new Error("pagination storage failed");
+      return core.write!(...args);
+    },
+    async release(...args) {
+      if (anonymous.delete(args[1])) closed++;
+      await core.release(...args);
+    },
+  };
   const chunk = new Uint8Array(81).fill(120); chunk[80] = 10;
   const input = { async *[Symbol.asyncIterator]() { for (let index = 0; index < 8192; index++) yield chunk; } };
   let stderr = "";
@@ -68,7 +72,7 @@ test("pagination preserves formatter bytes and the diff exit status", async t =>
   await fs.writeFile("/empty", new Uint8Array());
   let expected = "", actual = "";
   const context = {
-    cwd: "/", env: {}, fs, signal: new AbortController().signal,
+    cwd: "/", env: {}, fs: fs.fuse!, signal: new AbortController().signal,
     stderr: { async write() { assert.fail("unexpected diagnostic"); } },
   };
   const formatted = await createPrCommand().execute({
@@ -100,7 +104,7 @@ test("pagination keeps the transitive formatter bounded for long lines", async t
   const chunk = new Uint8Array(16384).fill(120);
   const stdin = { async *[Symbol.asyncIterator]() { for (let index = 0; index < 8; index++) yield chunk; } };
   const result = await createDiffCommand().execute({
-    command: "diff", args: ["-l", "/empty", "-"], cwd: "/", env: {}, fs,
+    command: "diff", args: ["-l", "/empty", "-"], cwd: "/", env: {}, fs: fs.fuse!,
     stdin, signal: new AbortController().signal,
     stdout: { async write(bytes) { assert.ok(bytes.length <= 16384); total += bytes.length; } },
     stderr: { async write() { assert.fail("unexpected diagnostic"); } },

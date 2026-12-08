@@ -26,7 +26,7 @@ for (const mode of ["sync", "buffered", "public"] as const) {
             const args = createCommandArguments(argv);
             let stderr = "";
             const result = mode === "public" ? await createMagickCommand().execute({
-                command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs,
+                command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
             }) : mode === "sync" ? runConvertCliSync(argv, files) : await runConvertCli(argv, files);
@@ -55,7 +55,7 @@ for (const mode of ["sync", "buffered", "public"] as const) {
         const files = new Map([["/in.ppm", input]]), filesystem = new MemoryFileSystem();
         await filesystem.writeFile("/in.ppm", input);
         const args = ["/in.ppm", "-compress", "Zip", "-define", "tiff:predictor=1", "-write", "/plain.tif", "+define", "tiff:predictor", "/predicted.tif"];
-        const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "public" ? { filesystem, cwd: "/" } : files);
+        const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "public" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result.exitCode).toBe(0);
         for (const [path, predictor] of [["/plain.tif", 1], ["/predicted.tif", 2]] as const) {
             const bytes = mode === "public" ? await filesystem.readFile(path) : files.get(path)!;
@@ -70,7 +70,7 @@ it.each(["Zip", "LZW"])("writes predicted TIFF to public stdout (%s)", async com
     const args = createCommandArguments(["/in.ppm", "-compress", compression, "-define", "tiff:predictor=2", "tiff:-"]);
     let stderr = "";
     const result = await createMagickCommand().execute({
-        command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs,
+        command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write(bytes) { chunks.push(bytes.slice()); } },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }

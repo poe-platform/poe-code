@@ -52,7 +52,7 @@ async function setup(source?: string) {
     await fs.mkdir("/dev/fd", { recursive: true });
     await fs.writeFile("/dev/fd/3", Buffer.from(source));
   }
-  const shell = new Shell({ fs, extensions: [{ name: "function-origin-review", create: () => ({ builtins: [{
+  const shell = new Shell({ fs: fs.fuse!, extensions: [{ name: "function-origin-review", create: () => ({ builtins: [{
     name: "origin_eval",
     execute(context) { return context.evaluate(context.argumentValues[0]!); },
   }] }) }] });

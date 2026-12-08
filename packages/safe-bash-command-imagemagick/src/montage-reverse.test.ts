@@ -22,8 +22,8 @@ for (const mode of ["sync", "buffered", "retained", "magick"] as const) {
     }
     const argv = ["-geometry", "+0+0", "-tile", `${order.length}x1`, ...args, "png:-"];
     const result = mode === "sync" ? runMontageCliSync(argv, files)
-      : mode === "magick" ? await runMagickCli(["montage", ...argv], { filesystem: fs, cwd: "/" })
-      : await runMontageCli(argv, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+      : mode === "magick" ? await runMagickCli(["montage", ...argv], { filesystem: fs.fuse!, cwd: "/" })
+      : await runMontageCli(argv, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
     expect(result).toMatchObject({ exitCode: 0, stderr: "" });
     const image = decodeImage(result.stdoutBytes!);
     expect([image.width, image.height]).toEqual([order.length * 2, 1]);
@@ -42,8 +42,8 @@ for (const mode of ["sync", "buffered", "retained", "magick"] as const) {
     ]) {
       const argv = ["-geometry", "+0+0", "-tile", "2x1", ...args, "png:-"];
       const result = mode === "sync" ? runMontageCliSync(argv, files)
-        : mode === "magick" ? await runMagickCli(["montage", ...argv], { filesystem: fs, cwd: "/" })
-        : await runMontageCli(argv, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+        : mode === "magick" ? await runMagickCli(["montage", ...argv], { filesystem: fs.fuse!, cwd: "/" })
+        : await runMontageCli(argv, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
       expect(result).toMatchObject({ exitCode: 0, stderr: "" });
       outputs.push(decodeImage(result.stdoutBytes!));
     }

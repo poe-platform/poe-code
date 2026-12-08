@@ -7,7 +7,7 @@ import { Runtime } from "../../../../src/shell/runtime.js";
 async function fixture(options: Partial<ShellOptions> = {}) {
   const fs = new MemoryFileSystem();
   for (const directory of ["/dev", "/c/a", "/a", "/b", "/old", "/borrowed", "/search/target", "/c/+1", "/c/-dash"]) await fs.mkdir(directory, { recursive: true });
-  const shell = new Shell({ fs, cwd: "/c", env: { HOME: "/home", OLDPWD: "/old", PATH: "" }, limits: { maxCdPathBytes: 65536, maxDirectoryStackEntries: 4096 }, ...options }).use(standardCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/c", env: { HOME: "/home", OLDPWD: "/old", PATH: "" }, limits: { maxCdPathBytes: 65536, maxDirectoryStackEntries: 4096 }, ...options }).use(standardCommands());
   return { fs, shell };
 }
 

@@ -16,7 +16,7 @@ for (const mode of ["buffered", "retained", "retained-symlink", "sync"] as const
         const argv = ["mogrify", "-negate", "/b.png", "-format", format, target];
         const retained = mode.startsWith("retained");
         const result = mode === "sync" ? runMagickCliSync(argv, files)
-            : await runMagickCli(argv, retained ? { filesystem, cwd: "/" } : files);
+            : await runMagickCli(argv, retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result.exitCode).toBe(valid ? 0 : 1);
         if (!valid) expect(result.stderr).toContain(format);
         const read = async (path: string) => retained ? filesystem.readFile(path) : files.get(path)!;

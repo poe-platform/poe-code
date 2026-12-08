@@ -14,7 +14,7 @@ test("shuf permutes -e and -i ranges", async () => {
     args: createCommandArguments(["-i", "1-5", "-n", "3"]).args,
     cwd: "/",
     env: {},
-    fs: createMemoryFileSystem(),
+    fs: createMemoryFileSystem().fuse!,
     stdin: createBytePipe().readable,
     stdout: out.writable,
     stderr: createBytePipe().writable,
@@ -41,7 +41,7 @@ test("range sampling preserves a displaced value below the GNU sparse threshold"
   const result = await createShufCommand().execute({
     command: "shuf",
     args: createCommandArguments(["--random-source=/random", "-i0-131070", "-n2"]).args,
-    cwd: "/", env: {}, fs, stdin: createBytePipe().readable,
+    cwd: "/", env: {}, fs: fs.fuse!, stdin: createBytePipe().readable,
     stdout: { async write(bytes) { chunks.push(bytes.slice()); } },
     stderr: { async write() { assert.fail("unexpected diagnostic"); } },
     signal: new AbortController().signal,
@@ -53,7 +53,7 @@ test("range sampling preserves a displaced value below the GNU sparse threshold"
 test("shuf owns retained output chunks across flushes", async () => {
   const chunks: Uint8Array[] = [];
   const result = await createShufCommand().execute({
-    command: "shuf", args: ["-i", "1-10000"], cwd: "/", env: {}, fs: createMemoryFileSystem(),
+    command: "shuf", args: ["-i", "1-10000"], cwd: "/", env: {}, fs: createMemoryFileSystem().fuse!,
     stdin: createBytePipe().readable, stdout: { async write(bytes) { chunks.push(bytes); } },
     stderr: { async write() { assert.fail("unexpected diagnostic"); } }, signal: new AbortController().signal,
   });
@@ -69,7 +69,7 @@ test("shuf yields to queued cancellation before any output", async () => {
   const pending = setImmediate(() => controller.abort(reason));
   try {
     await assert.rejects(async () => createShufCommand().execute({
-      command: "shuf", args: ["-i", "1-10"], cwd: "/", env: {}, fs: createMemoryFileSystem(),
+      command: "shuf", args: ["-i", "1-10"], cwd: "/", env: {}, fs: createMemoryFileSystem().fuse!,
       stdin: createBytePipe().readable, stdout: { async write(bytes) { chunks.push(bytes); } },
       stderr: { async write() { assert.fail("unexpected diagnostic"); } }, signal: controller.signal,
     }), error => error === reason);
@@ -83,7 +83,7 @@ test("shuf enforces nested input and sample limits during execution", async () =
     assert.equal(builtInDirectContextExecutors.has(command.execute), false);
     let stderr = "";
     const result = await command.execute({
-      command: "shuf", args: ["-e", "aa", "bb"], cwd: "/", env: {}, fs: createMemoryFileSystem(),
+      command: "shuf", args: ["-e", "aa", "bb"], cwd: "/", env: {}, fs: createMemoryFileSystem().fuse!,
       stdin: createBytePipe().readable, stdout: { async write() {} },
       stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }, signal: new AbortController().signal,
     });

@@ -39,7 +39,7 @@ async function execute(request) {
       await fs.writeFile("/input", input);
       await fs.writeFile("/output", retained);
       await fs.writeFile("/ops", new TextEncoder().encode(JSON.stringify(batch)));
-      const shell = new Shell({ fs }).use(
+      const shell = new Shell({ fs: fs.fuse }).use(
         docxCommands({
           engine: api.createDocxInspectionCommandEngine({
             limits: request.limits,

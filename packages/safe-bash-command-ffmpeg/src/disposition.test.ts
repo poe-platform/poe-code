@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { it } from "node:test";
@@ -30,17 +31,13 @@ it("preserves MP4 audio defaults and the cleared-disposition fallback, verified 
       path => volume.existsSync(path) ? new Uint8Array(volume.readFileSync(path) as Uint8Array) : undefined,
       (path, data) => { volume.writeFileSync(path, data); return true; }), undefined);
     const errors: Uint8Array[] = [];
-    const result = await createFfmpegCommand().execute({
+    const result = await executeWithVolume(createFfmpegCommand(), {
       args, cwd: "/", env: {}, signal: new AbortController().signal,
-      fs: {
-        async readFile(path: string) { return volume.readFileSync(path); },
-        async writeFile(path: string, data: Uint8Array) { volume.writeFileSync(path, data); },
-        async stat(path: string) { return volume.statSync(path); }
-      },
+
       stdin: (async function* () {})(),
       stdout: { async write() {} },
       stderr: { async write(data: Uint8Array) { errors.push(data); } }
-    } as never);
+    } as never, volume);
     assert.equal(result.exitCode, 0, Buffer.concat(errors).toString());
     const output = volume.readFileSync("/out.mp4") as Buffer;
     const probe = spawnSync("ffprobe", ["-v", "error", "-show_entries", "stream=index:stream_disposition=default", "-of", "json", "pipe:0"], { input: output });

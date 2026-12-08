@@ -1,4 +1,5 @@
-import type { ByteSink, ByteSource, CommandContext, FileSystem, VirtualShellPlugin, ShellCapabilities } from "@poe-platform/safe-bash";
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
+import type { ByteSink, ByteSource, CommandContext, VirtualShellPlugin, ShellCapabilities } from "@poe-platform/safe-bash";
 import { type AnySchema, type Static } from "./schema.js";
 import type { Group } from "./index.js";
 import type { HumanInLoopRuntime } from "./human-in-loop.js";
@@ -10,7 +11,7 @@ export interface ToolcraftInvocation<TServices extends object = Record<string, n
     inputBudget?: CommandContext["inputBudget"];
     cwd: string;
     env: Readonly<Record<string, string>>;
-    fs: FileSystem;
+    fs: FuseFileSystem;
     stdin: ByteSource;
     stdout: ByteSink;
     stderr: ByteSink;

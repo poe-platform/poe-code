@@ -17,7 +17,7 @@ for (const [name, source, expected] of [
   ["tr unbounded repeat", "for ((i=1;i<=2;i++)); do r=$(echo abc | tr abc '[x*]'); done; echo \"r=[$r]\"", "r=[xxx]\n"],
   ["tr counted repeat", "for ((i=1;i<=2;i++)); do r=$(echo abc | tr abc '[x*3]'); done; echo \"r=[$r]\"", "r=[xxx]\n"],
 ] as const) for (const loop of ["arithmetic", "words"]) test(`loop expansion regression: ${name} (${loop})`, async context => {
-  const shell = new Shell({ fs: new MemoryFileSystem() });
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! });
   for (const command of [...basicCommands(), ...streamCommands()]) shell.commands.register(command);
   context.after(() => shell.dispose());
   const script = loop === "arithmetic" ? source : source

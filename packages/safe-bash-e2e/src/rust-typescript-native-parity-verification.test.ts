@@ -1,3 +1,4 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import zlib from "node:zlib";
@@ -184,7 +185,7 @@ describe("Rust <-> TypeScript 100% native parity verification across all 5 repor
     try {
       await withE2EHarness({ plugins: [{ name: "write-record", setup(host) {
         host.commands.register({ name: "write-record", async execute(ctx) {
-          await ctx.fs.writeFile("/workspace/record", new TextEncoder().encode("from plugin"));
+          await writeFuseFile(ctx.fs, "/workspace/record", new TextEncoder().encode("from plugin"));
           return { exitCode: 0 };
         } });
       } }] }, async h => {

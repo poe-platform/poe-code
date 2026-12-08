@@ -14,7 +14,7 @@ for (const retained of [false, true]) {
       ]);
       const files = new Map([["input.gif", input]]), filesystem = new MemoryFileSystem();
       await filesystem.writeFile("/input.gif", input);
-      expect(await runConvertCli(["input.gif", "out.gif"], retained ? { filesystem, cwd: "/" } : files))
+      expect(await runConvertCli(["input.gif", "out.gif"], retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files))
         .toMatchObject({ exitCode: 0 });
       const bytes = retained ? await filesystem.readFile("/out.gif") : files.get("out.gif")!;
       expect(new TextDecoder().decode(bytes.subarray(0, 6))).toBe("GIF89a");

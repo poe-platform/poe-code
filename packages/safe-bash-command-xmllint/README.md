@@ -7,7 +7,7 @@ XML, or select nodes and scalar values with bounded XPath queries.
 import { Shell, createMemoryFileSystem } from '@poe-platform/safe-bash';
 import { xmlCommands } from '@poe-platform/safe-bash/commands/xml';
 
-const shell = new Shell({ fs: createMemoryFileSystem() }).use(xmlCommands());
+const shell = new Shell({ fs: createMemoryFileSystem().fuse! }).use(xmlCommands());
 const result = await shell.exec("xmllint --xpath 'count(/root/item)'", {
   stdin: new TextEncoder().encode('<root><item/><item/></root>')
 });

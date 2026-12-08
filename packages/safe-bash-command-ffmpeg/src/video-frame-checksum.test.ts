@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { it } from "node:test";
@@ -15,18 +16,14 @@ for (const format of ["framemd5", "framehash", "framecrc"]) {
       const volume = Volume.fromJSON({});
       volume.writeFileSync("/in.y4m", input);
       const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
-      const result = await createFfmpegCommand().execute({
+      const result = await executeWithVolume(createFfmpegCommand(), {
         args: ["-v", "error", "-i", "/in.y4m", "-f", format, target],
         cwd: "/", env: {}, signal: new AbortController().signal,
-        fs: {
-          async readFile(path: string) { return volume.readFileSync(path); },
-          async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-          async stat(path: string) { return volume.statSync(path); }
-        },
+
         stdin: (async function* () {})(),
         stdout: { async write(bytes: Uint8Array) { stdout.push(bytes); } },
         stderr: { async write(bytes: Uint8Array) { stderr.push(bytes); } }
-      } as never);
+      } as never, volume);
       assert.equal(result.exitCode, 0, Buffer.concat(stderr).toString());
       const output = target === "-" ? Buffer.concat(stdout).toString() : volume.readFileSync(target, "utf8") as string;
       for (const header of ["#tb 0: 1/2", "#media_type 0: video", "#codec_id 0: rawvideo", "#dimensions 0: 2x2", "#sar 0: 1/1"]) {

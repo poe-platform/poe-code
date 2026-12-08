@@ -32,7 +32,7 @@ describe.each(["buffered", "retained", "sync"] as const)("sips %s resize dimensi
     if (route === "retained") await fs.writeFile("/input.png", input);
 
     const result = route === "retained"
-      ? await runSipsCli(argv, { filesystem: fs, cwd: "/" })
+      ? await runSipsCli(argv, { filesystem:fs.fuse!, cwd: "/" })
       : route === "sync" ? runSipsCliSync(argv, files) : await runSipsCli(argv, files);
     expect(result).toEqual({ exitCode: 0, stdout: "/input.png\n  /output.png\n", stderr: "" });
     const output = route === "retained" ? await fs.readFile("/output.png") : files.get("/output.png")!;

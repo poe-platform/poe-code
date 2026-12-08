@@ -11,13 +11,11 @@ for (const [fixture, audioPackets, videoFrames] of [
     const bytes = readFileSync(new URL(`../../mp4-ast/src/fixtures/${fixture}`, import.meta.url));
     const base = new MemoryFileSystem();
     await base.writeFile('/input.mp4', bytes);
-    const capabilities = { ...base.capabilities, retainedRead: false, streamingRead: true };
-    const fs = route === 'stream' ? new Proxy(base, { get(target, key) {
-      if (key === 'capabilities') return capabilities;
-      if (key === 'capabilitiesFor') return async () => capabilities;
+    const fs = route === 'stream' ? new Proxy(base.fuse!, { get(target, key) {
+            if (key === 'fileInfo') return async (...args: Parameters<NonNullable<typeof target.fileInfo>>) => ({ ...await target.fileInfo!(...args), seekable: false });
       const value = Reflect.get(target, key, target);
       return typeof value === 'function' ? value.bind(target) : value;
-    } }) : base;
+    } }) : base.fuse!;
     let output = '', diagnostic = '';
     const result = await createFfprobeCommand().execute({
       command: 'ffprobe', ...createCommandArguments([
@@ -49,13 +47,11 @@ for (const route of ['file', 'stdin', 'stream']) it(`reports AAC priming packet 
   const bytes = readFileSync(new URL('../../mp4-ast/src/fixtures/packet-positions-interleaved.mp4', import.meta.url));
   const base = new MemoryFileSystem();
   await base.writeFile('/input.mp4', bytes);
-  const capabilities = { ...base.capabilities, retainedRead: false, streamingRead: true };
-  const fs = route === 'stream' ? new Proxy(base, { get(target, key) {
-    if (key === 'capabilities') return capabilities;
-    if (key === 'capabilitiesFor') return async () => capabilities;
+  const fs = route === 'stream' ? new Proxy(base.fuse!, { get(target, key) {
+        if (key === 'fileInfo') return async (...args: Parameters<NonNullable<typeof target.fileInfo>>) => ({ ...await target.fileInfo!(...args), seekable: false });
     const value = Reflect.get(target, key, target);
     return typeof value === 'function' ? value.bind(target) : value;
-  } }) : base;
+  } }) : base.fuse!;
   let output = '';
   const result = await createFfprobeCommand().execute({
     command: 'ffprobe', ...createCommandArguments([

@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -19,18 +20,14 @@ for (const graph of [false, true]) {
       const fs = Volume.fromJSON({});
       fs.writeFileSync("/in.wav", input);
       let stderr = "";
-      const result = await createFfmpegCommand().execute({
+      const result = await executeWithVolume(createFfmpegCommand(), {
         args: ["-v", "info", "-i", "/in.wav", ...(graph
           ? ["-filter_complex", `[0:a]${filter}[out]`, "-map", "[out]"] : ["-af", filter]), "-c:a", "pcm_s16le", "-f", "s16le", "/out.pcm"],
         cwd: "/", env: {}, signal: new AbortController().signal,
-        fs: {
-          async readFile(p: string) { return fs.readFileSync(p); },
-          async writeFile(p: string, b: Uint8Array) { fs.writeFileSync(p, b); },
-          async stat(p: string) { return fs.statSync(p); }
-        },
+
         stdin: (async function* () {})(), stdout: { async write() {} },
         stderr: { async write(b: Uint8Array) { stderr += new TextDecoder().decode(b); } }
-      } as never);
+      } as never, fs);
       assert.equal(result.exitCode, 0, stderr);
       assert.deepEqual(stderr.trim().split("\n"), checksums.map((checksum, n) =>
         `[ashowinfo] n:${n} pts:${n * 512} pts_time:${n * 0.064} fmt:${format} channels:2 chlayout:stereo rate:8000 nb_samples:${n === 2 ? 76 : 512} checksum:${checksum} plane_checksums: [ ${checksum} ]`));

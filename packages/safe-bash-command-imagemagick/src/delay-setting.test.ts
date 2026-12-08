@@ -24,7 +24,7 @@ for (const retained of [false, true]) {
         .gif({ pageHeight: 3, delay: [100, 200], loop: 0 }).toBuffer();
       const files = new Map([["in.gif", input]]), fs = new MemoryFileSystem();
       await fs.writeFile("/in.gif", input);
-      expect(await runConvertCli([...args, "out.gif"], retained ? { filesystem: fs, cwd: "/" } : files))
+      expect(await runConvertCli([...args, "out.gif"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files))
         .toMatchObject({ exitCode: 0 });
       const output = retained ? await fs.readFile("/out.gif") : files.get("out.gif")!;
       expect((await sharp(output, { animated: true }).metadata()).delay).toEqual(delays);

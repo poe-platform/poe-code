@@ -9,7 +9,7 @@ for (const fixture of ["payload: null\n", "changed: Independent\n", "payload: []
     test(`Mike yq rejects index ${index} on ${fixture.trim()}`, async context => {
       const fs = createMemoryFileSystem();
       await fs.writeFile("/changed.yaml", Buffer.from(fixture));
-      const shell = new Shell({ fs }).use(mikeYqCommands());
+      const shell = new Shell({ fs: fs.fuse! }).use(mikeYqCommands());
       context.after(() => shell.dispose());
       const result = await shell.exec(`yq '.payload[${index}]' changed.yaml`);
       assert.equal(result.exitCode, 1);
@@ -30,7 +30,7 @@ for (const [fixture, index, expected] of [
   ['payload: {"-1": mapped}\n', -1, "mapped\n"],
 ] as const) {
   test(`Mike yq preserves index ${index} on ${fixture.trim()}`, async context => {
-    const shell = new Shell({ fs: createMemoryFileSystem() }).use(mikeYqCommands());
+    const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(mikeYqCommands());
     context.after(() => shell.dispose());
     const result = await shell.exec(`yq '.payload[${index}]'`, { stdin: fixture });
     assert.equal(result.exitCode, 0, result.stderr);

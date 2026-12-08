@@ -44,12 +44,12 @@ it.each(cases)(`preserves generated motion-blur precision: $name (${mode})`, asy
     const args = ["in.pam", ...operations, "rgba:out"];
     let stdout = "", stderr = "";
     const result = mode === "magick" || mode === "convert" ? await (mode === "magick" ? createMagickCommand() : createConvertCommand()).execute({
-        command: mode, args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+        command: mode, args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
     }) : mode === "sync" ? runMagickCliSync(args, files)
-        : await runMagickCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+        : await runMagickCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
     expect(result.exitCode).toBe(0);
     expect("stdout" in result ? result.stdout : stdout).toBe("");
     expect("stderr" in result ? result.stderr : stderr).toBe("");

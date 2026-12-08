@@ -31,7 +31,7 @@ it.each(fixtures)("reports native verbose statistics for $name through every rou
         verify(runIdentifyCliSync(args, files).stdout);
         const metrics = ["-format", "%[min]|%[max]|%[mean]|%[median]", "/input.png"];
         if (expectedMetrics) expect(runIdentifyCliSync(metrics, files).stdout).toBe(expectedMetrics);
-        for (const input of [new Map([["/input.png", bytes]]), { filesystem: fs, cwd: "/" }]) {
+        for (const input of [new Map([["/input.png", bytes]]), { filesystem: fs.fuse!, cwd: "/" }]) {
             const result = await runIdentifyCli(args, input);
             expect(result.exitCode, result.stderr).toBe(0);
             expect(result.stderr).toBe("");
@@ -46,7 +46,7 @@ it.each(fixtures)("reports native verbose statistics for $name through every rou
         }
         const argumentValues = createCommandArguments(["identify", ...args]);
         let stdout = "";
-        const result = await createMagickCommand().execute({ command: "magick", args: argumentValues.args, argumentValues, fs, cwd: "/", env: {}, signal: new AbortController().signal, stdin: (async function* () {})(), stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } }, stderr: { async write() {} } });
+        const result = await createMagickCommand().execute({ command: "magick", args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {}, signal: new AbortController().signal, stdin: (async function* () {})(), stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } }, stderr: { async write() {} } });
         expect(result.exitCode).toBe(0);
         verify(stdout);
     }
@@ -56,7 +56,7 @@ it.each(fixtures)("reports native verbose statistics for $name through every rou
 it("honors verbose precision without changing formatted or ordinary identify output", async () => {
     const bytes = Buffer.from(fixtures[0]!.png, "base64"), fs = new MemoryFileSystem();
     await fs.writeFile("/input.png", bytes);
-    for (const input of [new Map([["/input.png", bytes]]), { filesystem: fs, cwd: "/" }]) {
+    for (const input of [new Map([["/input.png", bytes]]), { filesystem: fs.fuse!, cwd: "/" }]) {
         expect((await runIdentifyCli(["-precision", "3", "-verbose", "/input.png"], input)).stdout).toContain("      mean: 4.61e+03 (0.0703)\n");
         expect((await runIdentifyCli(["-verbose", "-format", "%w", "/input.png"], input)).stdout).toBe("2");
         expect((await runIdentifyCli(["/input.png"], input)).stdout).not.toContain("statistics:");
@@ -80,7 +80,7 @@ it.each([
     };
     const args = ["-verbose", "/input.tiff"];
     verify(runIdentifyCliSync(args, files).stdout);
-    for (const input of [files, { filesystem: fs, cwd: "/" }]) {
+    for (const input of [files, { filesystem: fs.fuse!, cwd: "/" }]) {
         const result = await runIdentifyCli(args, input);
         expect(result).toMatchObject({ exitCode: 0, stderr: "" });
         verify(result.stdout);
@@ -90,7 +90,7 @@ it.each([
     }
     const argumentValues = createCommandArguments(["identify", ...args]);
     let stdout = "";
-    const result = await createMagickCommand().execute({ command: "magick", args: argumentValues.args, argumentValues, fs, cwd: "/", env: {}, signal: new AbortController().signal, stdin: (async function* () {})(), stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } }, stderr: { async write() {} } });
+    const result = await createMagickCommand().execute({ command: "magick", args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {}, signal: new AbortController().signal, stdin: (async function* () {})(), stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } }, stderr: { async write() {} } });
     expect(result.exitCode).toBe(0);
     verify(stdout);
 });
@@ -109,14 +109,14 @@ for (const name of ["inherited-float-format-gray8", "gray8-without-float-format"
     const sync = runMagickCliSync(args, files);
     expect(sync).toMatchObject({ exitCode: 0, stderr: "" });
     verify(sync.stdout);
-    for (const input of [files, { filesystem: fs, cwd: "/" }]) {
+    for (const input of [files, { filesystem: fs.fuse!, cwd: "/" }]) {
         const result = await runMagickCli(args, input);
         expect(result).toMatchObject({ exitCode: 0, stderr: "" });
         verify(result.stdout);
     }
     const argumentValues = createCommandArguments(args);
     let stdout = "";
-    const result = await createMagickCommand().execute({ command: "magick", args: argumentValues.args, argumentValues, fs, cwd: "/", env: {}, signal: new AbortController().signal, stdin: (async function* () {})(), stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } }, stderr: { async write() {} } });
+    const result = await createMagickCommand().execute({ command: "magick", args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {}, signal: new AbortController().signal, stdin: (async function* () {})(), stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } }, stderr: { async write() {} } });
     expect(result.exitCode).toBe(0);
     verify(stdout);
 });

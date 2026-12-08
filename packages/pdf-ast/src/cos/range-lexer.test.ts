@@ -1,5 +1,5 @@
+import {rangeFileSystem} from '../../testing/fuse.js';
 import { describe, expect, it, vi } from "vitest";
-import type { FileReadHandle, FileSystem } from "@poe-code/safe-fs/contracts";
 import { PdfFileSource } from "../source.js";
 import { CosByteLexer, CosRangeLexer, type CosToken } from "./lexer.js";
 
@@ -11,9 +11,7 @@ function backend(size: number, byteAt: (offset: number) => number, chunkBytes = 
     return scratch.subarray(0, count);
   });
   const close = vi.fn(async () => {});
-  const handle = { stat: async () => ({ type: "file", size }), read, close } as unknown as FileReadHandle;
-  const fs = { capabilities: { retainedRead: true }, openReadFile: async () => handle,
-    readFile: vi.fn(() => { throw new Error("whole-file read forbidden"); }) } as unknown as FileSystem;
+  const fs = rangeFileSystem(()=>(size),read,close);
   return { fs, read, close, chunkBytes };
 }
 
@@ -62,7 +60,7 @@ describe("retained range COS lexer", () => {
     range.offset = 0;
     expect(await range.nextToken()).toEqual(retained[0]);
     expect(file.read.mock.calls.every(([, length]) => length <= 7)).toBe(true);
-    expect(file.fs.readFile).not.toHaveBeenCalled();
+
     expect(file.close).not.toHaveBeenCalled();
     await source.close();
   });

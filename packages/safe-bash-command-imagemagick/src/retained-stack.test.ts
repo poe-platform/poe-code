@@ -56,7 +56,7 @@ it.each(pipelines.map(args => ({ args })))("retains stack $args", async ({ args 
     }
     expect((await runConvertCli(["-size", "7x5", "xc:red", "xc:blue", "animated.gif"], files)).exitCode).toBe(0);
     for (const [path, bytes] of files) await fs.writeFile("/" + path, bytes);
-    const filesystem = new Proxy(fs, { get(target, key) {
+    const filesystem = new Proxy(fs.fuse!, { get(target, key) {
         if (key === "readFile" || key === "writeFile") return () => { throw new Error("whole-file stack I/O forbidden"); };
         const value = Reflect.get(target, key, target);
         return typeof value === "function" ? value.bind(target) : value;
@@ -72,7 +72,7 @@ it.each(pipelines.map(args => ({ args })))("retains stack $args", async ({ args 
 
 it("restores evicted frame metadata and caller-backed delays across nested stacks", async () => {
     const fs = new MemoryFileSystem(), signal = new AbortController().signal;
-    const storage = new PagedStorage({ fs, cwd: "/", env: {}, signal }, 1);
+    const storage = new PagedStorage({ fs:fs.fuse!, cwd: "/", env: {}, signal }, 1);
     const stack = new StoredImageStack(storage, signal), nested = new StoredImageStack(storage, signal, stack);
     try {
         for (let i = 0; i < 70; i++) {
@@ -99,7 +99,7 @@ it("publishes completed intermediate writes when the final stack is empty", asyn
     const args = ["-size", "3x2", "xc:red", "-write", "middle.png", "+delete", "out.png"];
     const expected = await runConvertCli(args, files);
     expect(expected.exitCode).toBe(1);
-    expect(await runConvertCli(args, { filesystem: fs, cwd: "/" })).toEqual(expected);
+    expect(await runConvertCli(args, { filesystem: fs.fuse!, cwd: "/" })).toEqual(expected);
     expect(decodeImage(await fs.readFile("/middle.png"))).toEqual(decodeImage(files.get("middle.png")!));
     expect((await fs.readdir("/")).map(entry => entry.name)).toEqual(["middle.png"]);
 });

@@ -17,7 +17,7 @@ for (const [compress, decompress, suffix] of [
     const lower = new MemoryFileSystem();
     await lower.writeFile("/doc.md", content);
     const fs = new OverlayFileSystem({ lower, upper: new MemoryFileSystem() });
-    const shell = new Shell({ fs, cwd: "/", commands: new CommandRegistry(createCompressionCommands()) });
+    const shell = new Shell({ fs: fs.fuse!, cwd: "/", commands: new CommandRegistry(createCompressionCommands()) });
     try {
       const compressed = await shell.exec(`${compress} -k /doc.md`);
       assert.equal(compressed.exitCode, 0, compressed.stderr);
@@ -42,7 +42,7 @@ for (const [compress, decompress, suffix] of [
 test("csvkit default locale formats csvstat counts and numeric statistics", async () => {
   const fs = new MemoryFileSystem();
   await fs.writeFile("/data.csv", new TextEncoder().encode("name,score\nalice,95\nbob,82\n"));
-  const shell = new Shell({ fs, cwd: "/", commands: new CommandRegistry() });
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/", commands: new CommandRegistry() });
   shell.use(csvkitCommands());
   try {
     const result = await shell.exec("csvstat /data.csv");
@@ -59,7 +59,7 @@ for (const options of [undefined, {}]) {
     const fs = new MemoryFileSystem();
     await fs.writeFile("/test.xml", new TextEncoder().encode('<root><item id="1">alpha</item></root>\n'));
     const command = options ? createXmllintCommand(options) : createXmllintCommand();
-    const shell = new Shell({ fs, cwd: "/", commands: new CommandRegistry([command]) });
+    const shell = new Shell({ fs: fs.fuse!, cwd: "/", commands: new CommandRegistry([command]) });
     try {
       const result = await shell.exec('xmllint --xpath "//item/text()" /test.xml');
       assert.equal(result.exitCode, 0, result.stderr);

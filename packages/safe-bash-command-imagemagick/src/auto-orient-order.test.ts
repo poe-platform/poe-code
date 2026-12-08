@@ -16,10 +16,10 @@ for (const mode of ["buffered", "retained", "command"]) {
     const args = [...(beforeInput ? ["-auto-orient", "/input.png"] : ["/input.png", "-auto-orient"]), "/output.png"];
     let stderr = "";
     const result = mode === "command" ? await createMagickCommand().execute({
-      command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+      command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
       stdin: (async function* () {})(), signal: new AbortController().signal,
       stdout: { write: async () => {} }, stderr: { write: async bytes => { stderr += new TextDecoder().decode(bytes); } }
-    }) : await runMagickCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+    }) : await runMagickCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
     expect(result.exitCode).toBe(beforeInput ? 1 : 0);
     const output = mode === "buffered" ? files.get("/output.png")! : await fs.readFile("/output.png");
     if (beforeInput) {

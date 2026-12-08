@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -26,20 +27,16 @@ for (const [option, expected] of [
       "/out.raw": "KEEP"
     });
     let stderr = "";
-    const result = await createFfmpegCommand().execute({
+    const result = await executeWithVolume(createFfmpegCommand(), {
       args: ["-hide_banner", "-nostats", "-v", "error", "-y", "-f", "rawvideo",
         "-pixel_format", "gray", "-video_size", "1x1", "-framerate", "4", "-i", "/in.raw",
         "-vf", `thumbnail=${option},showinfo`, "-fps_mode", "passthrough",
         "-pix_fmt", "gray", "-f", "rawvideo", "/out.raw"],
       cwd: "/", env: {}, signal: new AbortController().signal,
-      fs: {
-        async readFile(path: string) { return volume.readFileSync(path); },
-        async writeFile(path: string, data: Uint8Array) { volume.writeFileSync(path, data); },
-        async stat(path: string) { return volume.statSync(path); }
-      },
+
       stdin: (async function* () {})(), stdout: { async write() {} },
       stderr: { async write(data: Uint8Array) { stderr += new TextDecoder().decode(data); } }
-    } as never);
+    } as never, volume);
     assert.equal(result.exitCode, typeof expected === "number" ? expected : 0, stderr);
     assert.deepEqual(volume.readFileSync("/out.raw"),
       typeof expected === "number" ? Buffer.from("KEEP") : Buffer.from(expected));

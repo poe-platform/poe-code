@@ -106,7 +106,7 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
         const args = ["-font", "/font.ttf", "-pointsize", "24", ...options, text,
             "-depth", "8", "-write", "rgba:/pixels", "-format", "%wx%h", "info:/out"];
         const result = mode === "sync" ? runMagickCliSync(args, files)
-            : await runMagickCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+            : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result.exitCode, result.stderr).toBe(0);
         const output = mode === "retained" ? await filesystem.readFile("/out") : files.get("/out")!;
         const pixels = mode === "retained" ? await filesystem.readFile("/pixels") : files.get("/pixels")!;
@@ -123,7 +123,7 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
                 const args = ["-size", "120x100", "xc:white", "-pointsize", "12", ...settings,
                     "-annotate", "+10+20", "a b\nc d", "-depth", "8", "rgba:/out"];
                 const result = mode === "sync" ? runMagickCliSync(args, files)
-                    : await runMagickCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+                    : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
                 expect(result.exitCode, result.stderr).toBe(0);
                 return mode === "retained" ? filesystem.readFile("/out") : files.get("/out")!;
             };
@@ -137,7 +137,7 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
             await filesystem.writeFile("/out", keep);
             const args = ["xc:white", `-${option}`, ...values, "/out"];
             const result = mode === "sync" ? runMagickCliSync(args, files)
-                : await runMagickCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+                : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
             expect(result.exitCode).not.toBe(0);
             expect(mode === "retained" ? await filesystem.readFile("/out") : files.get("/out")).toEqual(keep);
         });
@@ -167,7 +167,7 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
         const args = ["-size", "160x100", "xc:white", "-font", "/font.ttf", "-pointsize", "24", `-${option}`, "10",
             "-annotate", "+10+30", text, "-depth", "8", "rgba:/out"];
         const result = mode === "sync" ? runMagickCliSync(args, files)
-            : await runMagickCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+            : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result.exitCode, result.stderr).toBe(0);
         const pixels = mode === "retained" ? await filesystem.readFile("/out") : files.get("/out")!;
         expect(createHash("sha256").update(pixels).digest("hex")).toBe(hash);

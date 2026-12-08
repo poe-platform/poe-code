@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { TestContext } from "node:test";
-import type { FileSystem } from "../../../../src/contracts/filesystem.js";
+import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
 import { Shell } from "../../../../src/shell/shell.js";
 import { MemoryFileSystem } from "../../../../src/fs/memory/index.js";
 import { basicCommands } from "../../../../src/commands/basic.js";
@@ -118,7 +118,7 @@ async function runWait(context: TestContext, scenario: Scenario): Promise<void> 
       else Reflect.deleteProperty(signal, "addEventListener");
     }
   });
-  owner.shell = new Shell({ fs: filesystem, extensions: [jobsExtension(), trapExtension({ signalNames, signalHost: {
+  owner.shell = new Shell({ fs: filesystem.fuse!, extensions: [jobsExtension(), trapExtension({ signalNames, signalHost: {
     subscribe(deliver) {
       const entry = { deliver, closed: 0 };
       subscriptions.push(entry);

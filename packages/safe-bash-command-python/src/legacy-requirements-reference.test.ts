@@ -14,7 +14,7 @@ test('legacy setup requirements use genuine setuptools discovery and retain nati
    const send=(value:any)=>start.host!.request({version:1,operation:'call',capability:'python_build',value});
    await send({op:'text',text:'[]'});await send({op:'done'});return 0;
   }})});
-  await hook({hook:'get_requires_for_legacy_wheel',source:'/source'} as any,{fs:new MemoryFileSystem(),cwd:'/',env:{},signal:new AbortController().signal,maxBytes:4096,stdout:{async write(){}},stderr:{async write(){}}});
+  await hook({hook:'get_requires_for_legacy_wheel',source:'/source'} as any,{fs:new MemoryFileSystem().fuse!,cwd:'/',env:{},signal:new AbortController().signal,maxBytes:4096,stdout:{async write(){}},stderr:{async write(){}}});
  }finally{await environment.dispose();}
  const result=spawnSync(python,['-B','-c',String.raw`
 import contextlib,io,json,sys,types

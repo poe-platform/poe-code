@@ -1,7 +1,5 @@
-import type { ReadStreamOptions } from "safe-bash-contracts/filesystem";
-
 /** Resolve input protocol options before normalizing the local filename. */
-export function resolveInputPath(cwd: string, input: string): { path: string } & ReadStreamOptions {
+export function resolveInputPath(cwd: string, input: string): { path: string; start?: number; endExclusive?: number } {
   if (!input.startsWith("subfile:") && !input.startsWith("subfile,")) return { path: resolvePath(cwd, input) };
   let start = 0, end = 0;
   if (input.startsWith("subfile:")) input = input.slice(8);

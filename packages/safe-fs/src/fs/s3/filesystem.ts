@@ -1,5 +1,7 @@
 import { posixPath as posix } from "../../contracts/portable-path.js";
 import { compareKeys } from "./key-order.js";
+import { createS3FuseFileSystem } from "./fuse.js";
+import type { FuseFileSystem } from "../../contracts/fuse.js";
 import { FsError, isFsError } from "../../contracts/errors.js";
 import { composeAbortSignals } from "../../contracts/abort.js";
 import type { ErrnoCode } from "../../contracts/errors.js";
@@ -120,6 +122,7 @@ function isWellFormed(value: string): boolean {
 }
 
 export class S3FileSystem implements FileSystem {
+  readonly fuse: FuseFileSystem;
   async open(path: string, options: OpenFileOptions): Promise<FileDescriptor> {
     options.signal?.throwIfAborted();
     throw new FsError("ENOTSUP", { syscall: "open", path });
@@ -202,6 +205,7 @@ export class S3FileSystem implements FileSystem {
     registerS3EntryOwner(this, path => this.path(path), () => this.transport === transport
       && this.bucket === bucket && this.prefix === registeredPrefix, s3Comparison, options.compareEntry);
     registerEntryAuthority(this, compareOwnedS3Entries);
+    this.fuse = createS3FuseFileSystem(options, controls => this.admitRequest(controls, "fuse", ""));
   }
 
   async compareEntry(path: string, peer: FileSystem, peerPath: string, options: FsOptions = {}): Promise<EntryComparison> {
@@ -241,7 +245,7 @@ export class S3FileSystem implements FileSystem {
     return options.signal === undefined ? {} : { abortSignal: options.signal };
   }
 
-  private async call<Result>(syscall: string, path: string, options: FsOptions, action: () => Promise<Result>, precondition?: ErrnoCode): Promise<Result> {
+  private admitRequest(options: FsOptions, syscall: string, path: string): void {
     this.checkAbort(options, syscall, path);
     chargeScopedTransportCall(options);
     this.checkAbort(options, syscall, path);
@@ -253,6 +257,10 @@ export class S3FileSystem implements FileSystem {
       fail("EFBIG", syscall, path, "S3 transport request budget exceeded");
     }
     this.requests++;
+  }
+
+  private async call<Result>(syscall: string, path: string, options: FsOptions, action: () => Promise<Result>, precondition?: ErrnoCode): Promise<Result> {
+    this.admitRequest(options, syscall, path);
     let onAbort: (() => void) | undefined;
     try {
       const pending = action();

@@ -24,7 +24,7 @@ for (const retained of [false, true]) {
         files.set(path, bytes);
         await fs.writeFile(path, bytes);
       }
-      const input = retained ? { filesystem: fs, cwd: "/" } : files;
+      const input = retained ? { filesystem: fs.fuse!, cwd: "/" } : files;
       const result = composite
         ? await runCompositeCli(["-compose", "Plus", "/overlay.png", "/base.png", "/out.png"], input)
         : await runMagickCli(["/base.png", "/overlay.png", "-compose", "Plus", "-composite", "/out.png"], input);

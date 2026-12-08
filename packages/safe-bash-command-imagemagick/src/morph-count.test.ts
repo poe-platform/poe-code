@@ -24,10 +24,10 @@ it(`matches native morph frame counts and pixels: ${mode}, count=${count}`, asyn
     for (const [path, bytes] of files) await fs.writeFile(path, bytes);
     const args = ["/red.png", "/blue.png", "-morph", count, "+append", "/out.png"];
     const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { write: async () => {} }, stderr: { write: async () => {} },
-    }) : mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "map" ? files : { filesystem: fs, cwd: "/" });
+    }) : mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "map" ? files : { filesystem: fs.fuse!, cwd: "/" });
     expect(result).toMatchObject({ exitCode: 0 });
     const output = decodeImage((mode === "filesystem" || mode === "command") ? await fs.readFile("/out.png") : files.get("/out.png")!);
     // ImageMagick 7.1.2 Q16-HDRI reads the leading decimal integer, ignoring geometry suffixes.

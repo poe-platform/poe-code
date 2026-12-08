@@ -15,7 +15,7 @@ for (const mode of ["retained", "async", "sync"] as const) {
       if (mode === "retained") {
         const fs = new MemoryFileSystem();
         await fs.writeFile("/input.png", source);
-        await sharp("/input.png", { filesystem: fs }).gif().toFile("/output.gif");
+        await sharp("/input.png", { filesystem: fs.fuse! }).gif().toFile("/output.gif");
         bytes = await fs.readFile("/output.gif");
         expect(await fs.readFile("/input.png")).toEqual(before);
       } else {
@@ -50,7 +50,7 @@ for (const mode of ["retained", "async", "sync"] as const) {
       await fs.writeFile("/input.png", source);
       const files = new Map([["/input.png", source as Uint8Array]]);
       const args = ["/input.png", ...(width === 255 ? ["-crop", "255x1+0+0", "+repage"] : []), "/output.gif"];
-      const result = mode === "retained" ? await runConvertCli(args, { filesystem: fs, cwd: "/" })
+      const result = mode === "retained" ? await runConvertCli(args, { filesystem: fs.fuse!, cwd: "/" })
         : mode === "async" ? await runConvertCli(args, files) : runConvertCliSync(args, files);
       expect(result.exitCode).toBe(0);
       expect(result.stderr).toBe("");

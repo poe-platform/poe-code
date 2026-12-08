@@ -23,10 +23,10 @@ for (const mode of ["buffered", "retained", "command"]) {
         const files = new Map([["in.gif", bytes]]);
         const args = ["in.gif", ...edit, "out.gif"];
         const result = mode === "command" ? await createMagickCommand().execute({
-          command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+          command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
           stdin: (async function* () {})(), signal: new AbortController().signal,
           stdout: { write: async () => {} }, stderr: { write: async () => {} }
-        }) : await runConvertCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+        }) : await runConvertCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
         expect(result).toMatchObject({ exitCode: 0 });
         const output = mode === "buffered" ? files.get("out.gif")! : await fs.readFile("/out.gif");
         const actual = spawnSync(magick, ["identify", "-format", "%c;", "-"], { input: output });

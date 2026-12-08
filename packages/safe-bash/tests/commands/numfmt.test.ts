@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
-import { CommandRegistry, createCommandArguments, FsError, toByteSource, type ByteSource, type CommandContext, type FileSystem, type InvocationCleanup } from "../../src/contracts/index.js";
+import { CommandRegistry, createCommandArguments, FsError, toByteSource, type ByteSource, type CommandContext, type InvocationCleanup } from "../../src/contracts/index.js";
+import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
 import { shellValueFromBytes } from "../../src/contracts/value.js";
 import { numfmtCommand } from "../../src/commands/numfmt.js";
 import { MemoryFileSystem } from "../../src/fs/memory/index.js";
@@ -62,7 +63,7 @@ test("numfmt unit separator preserves invalid-input diagnostics and required arg
 });
 
 test("numfmt unit separator through Shell operands", async () => {
-  const shell = new Shell({ fs: new MemoryFileSystem(), commands: new CommandRegistry([numfmtCommand()]), env: { LC_ALL: "C" } });
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands: new CommandRegistry([numfmtCommand()]), env: { LC_ALL: "C" } });
   try {
     const result = await shell.exec("numfmt --from=auto --to=iec-i --unit-separator='·' '2·Ki'");
     assert.equal(result.exitCode, 0);
@@ -430,7 +431,7 @@ for (const publicShell of [false, true]) test(`numfmt default output exceeds the
   const stdout = { async write(chunk: Uint8Array) { stdoutBytes += chunk.length; } };
   const stderr = { async write(chunk: Uint8Array) { stderrBytes += chunk.length; } };
   const fs = new MemoryFileSystem();
-  const shell = publicShell ? new Shell({ fs, commands: new CommandRegistry([numfmtCommand()]), env: { LC_ALL: "C" } }) : undefined;
+  const shell = publicShell ? new Shell({ fs: fs.fuse!, commands: new CommandRegistry([numfmtCommand()]), env: { LC_ALL: "C" } }) : undefined;
   try {
     const result = shell ? await shell.exec("numfmt --invalid=warn", { stdin, stdout, stderr })
       : await numfmtCommand().execute({ command: "numfmt", args: ["--invalid=warn"], cwd: "/", env: { LC_ALL: "C" }, fs, stdin, stdout, stderr, signal: new AbortController().signal });

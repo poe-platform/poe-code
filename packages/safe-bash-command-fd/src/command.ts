@@ -1,10 +1,10 @@
-import { getRuntimeBackingFileSystem } from 'safe-bash-contracts/runtime-control';
 import { FdUsageError } from './errors.js';
 import { assertCommandRequirements } from 'safe-bash-contracts/command-requirements';
 import { fdTemplate, formatFdPath } from './templates.js';
 export { formatFdPath } from './templates.js';
 import { commandRuntimeIdentity, getCommandArguments, writeBytes, FsError, type CommandHandler, type CommandContext, type CommandDefinition, type CommandResult } from 'safe-bash-contracts';
-import { resolvePath, posixPath, FsError as CoreFsError, type FileStat } from '@poe-code/safe-fs/core';
+import { resolvePath, posixPath, FsError as CoreFsError, type FuseStat } from '@poe-code/safe-fs/core';
+import { statFusePath, realpathFusePath, readFuseFile, readFuseDirectory, iterateFuseDirectory } from '@poe-code/safe-fs/runtime-core';
 const isFsErrorInstance = (error: unknown): error is FsError => error instanceof FsError || error instanceof CoreFsError;
 import { parseFdArguments, type FdArguments } from './arguments.js';
 
@@ -27,18 +27,19 @@ export interface FdMatcher {
 export type FdMatchingScope = (context: CommandContext, run: (matcher: FdMatcher) => Promise<CommandResult>) => Promise<CommandResult>;
 const sharedEncoder = new TextEncoder();
 const ignoreDecoder = new TextDecoder("utf-8");
+const pathDecoder = new TextDecoder("utf-8", { fatal: true });
 const requirements = [
-  {id:'metadata',description:'Inspect search entries',capabilities:['stat']},
-  {id:'directory',description:'Traverse directories and detect symlink loops',capabilities:['readdir','realpath']},
-  {id:'ignore',description:'Read virtual ignore files',capabilities:['read']},
+  {id:'metadata',description:'Inspect search entries',operations: ["getattr"]},
+  {id:'directory',description:'Traverse directories and detect symlink loops',operations: ["opendir","readdir","releasedir","lookup","readlink"]},
+  {id:'ignore',description:'Read virtual ignore files',operations: ["open","read","release"]},
 ] as const;
 interface Rule { base: string; pattern: string; include: boolean; priority: number }
 function rootPrefixNeeded(path: string): boolean { return !path.startsWith('./') && !path.startsWith('../'); }
-function sizeFilter(source: string): (size: number) => boolean {
+function sizeFilter(source: string): (size: bigint) => boolean {
   const parsed=/^([+-]?)(\d+)(b|[kmgt]i?b?)$/iu.exec(source);
   if (!parsed) throw new FdUsageError(`invalid size '${source}'`);
   const unit=(parsed[3] ?? 'b').toLowerCase(); const power='bkmgt'.indexOf(unit[0]!);
-  const value=Number(parsed[2]) * (unit.includes('i') ? 1024 : 1000)**power;
+  const value=BigInt(parsed[2]!) * (unit.includes('i') ? 1024n : 1000n)**BigInt(power);
   return size => parsed[1]==='+' ? size>=value : parsed[1]==='-' ? size<=value : size===value;
 }
 function timestamp(source: string, now: number): number {
@@ -74,23 +75,6 @@ export function createFdCommandWithMatcher(scope: FdMatchingScope, options: FdCo
 async function find(context: CommandContext, a: FdArguments, matcher: FdMatcher, maximum: number,maxIgnoreFileBytes: number,maxDepth: number,execute?: CommandHandler): Promise<CommandResult> {
   const signal=context.signal, fs=context.fs, io={signal};
   const sizes=a.sizes.map(sizeFilter), now=Date.now(), within=a.within===undefined ? -Infinity : timestamp(a.within,now), before=a.before===undefined ? Infinity : timestamp(a.before,now);
-  const hasCapabilitiesFor = typeof fs.capabilitiesFor === "function";
-  const checkedModes = new Set<string>();
-  const admit=async(path: string,modes: readonly string[]) => {
-    const key = modes.length === 1 ? modes[0]! : modes.join(",");
-    if (!checkedModes.has(key)) {
-      assertCommandRequirements(context,requirements,modes);
-      checkedModes.add(key);
-    }
-    if (hasCapabilitiesFor) {
-      const capabilities=await fs.capabilitiesFor!(path,io);
-      signal.throwIfAborted();
-      if (capabilities) assertCommandRequirements(context,requirements,modes,capabilities);
-    } else {
-      signal.throwIfAborted();
-    }
-  };
-  const backing = getRuntimeBackingFileSystem(fs);
   const matches: string[]=[]; let visited=0, found=0, failed=false, executionFailed=false;
   let emitPending = "";
   const flushEmit = async () => {
@@ -121,8 +105,8 @@ async function find(context: CommandContext, a: FdArguments, matcher: FdMatcher,
     executionFailed ||= result.exitCode!==0;
   };
   const readRules = async (path: string, base: string, priority: number): Promise<Rule[]> => {
-    await admit(path,['ignore']);
-    const text=ignoreDecoder.decode(await fs.readFile(path,{signal,...(Number.isFinite(maxIgnoreFileBytes) ? {maxBytes:maxIgnoreFileBytes} : {})}));
+    assertCommandRequirements(context,requirements,['ignore']);
+    const text=ignoreDecoder.decode(await readFuseFile(fs,path,{signal,...(Number.isFinite(maxIgnoreFileBytes) ? {maxBytes:maxIgnoreFileBytes} : {})}));
     // Replacement characters cannot be compiled by the ignore matcher. Drop
     // malformed lines while preserving valid rules from the same file.
     const validLines=text.split('\n').filter(line=>!line.includes('\uFFFD')).join('\n');
@@ -138,8 +122,8 @@ async function find(context: CommandContext, a: FdArguments, matcher: FdMatcher,
       if (present) root=present.has('.git');
       else {
         const marker=posixPath.join(dir,'.git');
-        await admit(marker,['metadata']);
-        try { await fs.lstat(marker,io); root=true; }
+        assertCommandRequirements(context,requirements,['metadata']);
+        try { await statFusePath(fs,marker,{...io,followFinal:false}); root=true; }
         catch(error) { signal.throwIfAborted(); if (!(isFsErrorInstance(error) && error.code==='ENOENT')) throw error; }
       }
     }
@@ -163,46 +147,52 @@ async function find(context: CommandContext, a: FdArguments, matcher: FdMatcher,
     for (const rule of rules) if (rule.priority>=priority && await matcher.glob(rule.pattern,path.slice(rule.base==='/' ? 1 : rule.base.length+1),directory,true)) { ignored=!rule.include; priority=rule.priority; }
     return !ignored;
   };
-  const selected=async(path: string,name: string,stat: FileStat,depth: number): Promise<boolean> => {
+  const selected=async(path: string,name: string,stat: FuseStat,depth: number): Promise<boolean> => {
     if (depth<a.minDepth || depth>a.maxDepth) return false;
     const ordinary=a.types.filter(t=>t!=='empty' && t!=='executable');
-    if ((ordinary.length || a.types.includes('executable')) && !ordinary.includes(stat.type) && !(a.types.includes('executable') && stat.type==='file' && (stat.mode&0o111))) return false;
-    if (a.types.includes('empty') && !(stat.type==='file' ? stat.size===0 : stat.type==='directory' && (await fs.readdir(path,io)).length===0)) return false;
+    if (a.types.includes('executable') && stat.type==='file' && stat.mode===undefined) throw new FsError('ENOTSUP',{path,syscall:'getattr',message:'executable mode is unavailable'});
+    if ((ordinary.length || a.types.includes('executable')) && !ordinary.includes(stat.type) && !(a.types.includes('executable') && stat.type==='file' && stat.mode!==undefined && (stat.mode&0o111))) return false;
+    if (a.types.includes('empty')) {
+      if (stat.type==='file') { if (stat.size!==0n) return false; }
+      else if (stat.type==='directory') {
+        for await (const entry of iterateFuseDirectory(fs,path,io)) { void entry; return false; }
+      } else return false;
+    }
     if (a.extensions.length && !a.extensions.some(e=>name.length>e.length+1 && name.toLowerCase().endsWith('.'+e.toLowerCase()))) return false;
     if (sizes.length && (stat.type!=='file' || !sizes.every(filter=>filter(stat.size)))) return false;
-    if (stat.mtimeMs<=within || stat.mtimeMs>=before) return false;
+    if (a.within!==undefined || a.before!==undefined) {
+      if (stat.mtimeNs===undefined) throw new FsError('ENOTSUP',{path,syscall:'getattr',message:'modification time is unavailable'});
+      if (Number.isFinite(within) && stat.mtimeNs<=BigInt(Math.trunc(within*1e6)) || Number.isFinite(before) && stat.mtimeNs>=BigInt(Math.trunc(before*1e6))) return false;
+    }
     for (const pattern of a.patterns) if (pattern && !await matcher.pattern(pattern,a.fullPath ? path : name,a.mode,a.caseMode)) return false;
     return true;
   };
   const walk=async(dir: string,label: string,depth: number,rules: Rule[],repository: boolean,ancestors: Set<string>,prefixCwd: boolean,searchRoot: string): Promise<boolean> => {
     signal.throwIfAborted(); if (depth > maxDepth) throw new Error('traversal depth limit exceeded'); if (depth>=a.maxDepth) return false;
-    await admit(dir,['metadata','directory']);
-    const canonical=await fs.realpath(dir,io);
+    assertCommandRequirements(context,requirements,['metadata','directory']);
+    const canonical=await realpathFusePath(fs,dir,io);
     if (ancestors.has(canonical)) throw new Error(`filesystem loop at '${label}'`);
     ancestors.add(canonical);
     try {
-      const entries=await fs.readdir(dir,{signal,...(Number.isFinite(maximum) ? {maxEntries:maximum-visited} : {})});
+      const nativeEntries=await readFuseDirectory(fs,dir,{signal,...(Number.isFinite(maximum) ? {maxEntries:maximum-visited} : {})}).catch(error=>{
+        signal.throwIfAborted();
+        if (isFsErrorInstance(error) && error.code==='EFBIG' && Number.isFinite(maximum)) throw new FsError('EFBIG',{syscall:'readdir',path:dir,cause:error,message:'filesystem entry limit exceeded'});
+        throw error;
+      });
+      const entries=nativeEntries.map(entry=>({...entry,name:pathDecoder.decode(entry.name)}));
       const [local,inRepo]=await load(dir,rules,repository,new Set(entries.map(e => e.name)));
       entries.sort((l,r)=>l.name<r.name ? -1 : l.name>r.name ? 1 : 0);
       for (const entry of entries) {
         signal.throwIfAborted();
-        if (canonical === '/' && entry.name === 'dev' && backing) {
-          try { await backing.lstat('/dev', io); }
-          catch (error) {
-            signal.throwIfAborted();
-            if (isFsErrorInstance(error) && error.code === 'ENOENT') continue;
-            throw error;
-          }
-        }
         if (++visited>maximum) throw new Error('filesystem entry limit exceeded');
         if ((visited&1023)===0) { await new Promise<void>(resolve=>setTimeout(resolve,0)); signal.throwIfAborted(); }
         const path=posixPath.join(dir,entry.name), display=label ? label+(label.endsWith('/') ? '' : '/')+entry.name : entry.name;
         try {
-        await admit(path,['metadata']);
-        let stat=await fs.lstat(path,io);
+        assertCommandRequirements(context,requirements,['metadata']);
+        let stat=await statFusePath(fs,path,{...io,followFinal:false});
         if (stat.type==='symlink' && a.follow) {
-          try { stat=await fs.stat(path,io); } catch(error) { signal.throwIfAborted(); if (!(isFsErrorInstance(error) && error.code==='ENOENT')) throw error; }
-          if (stat.type==='directory' && ancestors.has(await fs.realpath(path,io))) continue;
+          try { stat=await statFusePath(fs,path,io); } catch(error) { signal.throwIfAborted(); if (!(isFsErrorInstance(error) && error.code==='ENOENT')) throw error; }
+          if (stat.type==='directory' && ancestors.has(await realpathFusePath(fs,path,io))) continue;
         }
         const directory=stat.type==='directory';
         if (!await accepted(path,entry.name,directory,local,searchRoot)) continue;
@@ -230,8 +220,8 @@ async function find(context: CommandContext, a: FdArguments, matcher: FdMatcher,
   for (const root of a.roots) {
     try {
       const path=resolvePath(context.cwd,root);
-      await admit(path,['metadata']);
-      if ((await fs.stat(path,io)).type!=='directory') throw new Error(`search path '${root}' is not a directory`);
+      assertCommandRequirements(context,requirements,['metadata']);
+      if ((await statFusePath(fs,path,io)).type!=='directory') throw new Error(`search path '${root}' is not a directory`);
       let inherited: Rule[]=[...customRules];
       let repository=false;
       if (a.ignore && (a.ignoreParent || (a.requireGit && a.ignoreVcs))) {

@@ -17,7 +17,7 @@ it(`archive XML editor uses the native relationship profile; ${kind} strict=${st
   const input = new Uint8Array(memory.readFileSync("/input") as Buffer), archive = await readDocumentArchive(input, textContext);
   expect([...((await Document(input, textContext)).part.rels.keys())]).toEqual(["audit"]);
   const fs = new MemoryFileSystem(); await fs.writeFile("/input", input);
-  const shell = new Shell({fs}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: textContext.limits})}));
+  const shell = new Shell({fs: fs.fuse!}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: textContext.limits})}));
   const result = await shell.exec("docx inspect /input --json"); expect(result.exitCode, result.stderr).toBe(0);
   expect(JSON.parse(result.stdout).data.relationships.filter((edge: {owner: string}) => edge.owner === "/word/document.xml").map((edge: {id: string}) => edge.id)).toEqual(["audit"]);
   const editor = new DocumentArchiveEditor(archive), relationshipXml = editor.xml("word/_rels/document.xml.rels");

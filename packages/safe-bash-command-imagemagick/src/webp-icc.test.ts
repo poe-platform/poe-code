@@ -15,7 +15,7 @@ for (const kind of ["lossless", "lossy", "png"] as const) {
         const files = new Map([["/input", input]]);
         const fs = new MemoryFileSystem();
         await fs.writeFile("/input", input);
-        const context = mode === "buffered" ? files : { filesystem: fs, cwd: "/" };
+        const context = mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" };
         expect(await runIdentifyCli(["-format", "%[profiles]", "/input"], context))
           .toEqual({ exitCode: 0, stdout: "icc", stderr: "" });
         expect(await runConvertCli(["/input", ...options, "/output.png"], context))

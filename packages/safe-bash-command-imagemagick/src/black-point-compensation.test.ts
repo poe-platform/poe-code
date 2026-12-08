@@ -13,7 +13,7 @@ for (const retained of [false, true]) {
     const files = new Map<string, Uint8Array>([["/in.ppm", pixels], ["/srgb.icc", srgb], ["/cmyk.icc", cmyk]]);
     const fs = new MemoryFileSystem();
     for (const [path, bytes] of files) await fs.writeFile(path, bytes);
-    const result = await runConvertCli(["/in.ppm", ...options, "-depth", depth, output], retained ? { filesystem: fs, cwd: "/" } : files);
+    const result = await runConvertCli(["/in.ppm", ...options, "-depth", depth, output], retained ? { filesystem: fs.fuse!, cwd: "/" } : files);
     expect(result).toEqual({ exitCode: 0, stdout: "", stderr: "" });
     return retained ? await fs.readFile("/out.raw") : files.get("/out.raw")!;
   }
@@ -52,7 +52,7 @@ for (const retained of [false, true]) {
     const files = new Map<string, Uint8Array>([["/in.ppm", input], ["/srgb.icc", srgb], ["/cmyk.icc", cmyk]]);
     const fs = new MemoryFileSystem();
     for (const [path, bytes] of files) await fs.writeFile(path, bytes);
-    expect(await runConvertCli(["/in.ppm", "-depth", "8", "-intent", "relative", "-black-point-compensation", "-profile", "/srgb.icc", "-profile", "/cmyk.icc", "-write", "cmyk:/on.raw", "+black-point-compensation", "cmyk:/off.raw"], retained ? { filesystem: fs, cwd: "/" } : files))
+    expect(await runConvertCli(["/in.ppm", "-depth", "8", "-intent", "relative", "-black-point-compensation", "-profile", "/srgb.icc", "-profile", "/cmyk.icc", "-write", "cmyk:/on.raw", "+black-point-compensation", "cmyk:/off.raw"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files))
       .toEqual({ exitCode: 0, stdout: "", stderr: "" });
     for (const path of ["/on.raw", "/off.raw"]) expect(retained ? await fs.readFile(path) : files.get(path))
       .toEqual(new Uint8Array(Buffer.from("00ffff00d942ff20e0c40000", "hex")));
@@ -70,7 +70,7 @@ for (const retained of [false, true]) {
     const files = new Map<string, Uint8Array>([["/in.ppm", input], ["/srgb.icc", srgb], ["/bad.icc", invalid], ["/out.png", Uint8Array.of(42)]]);
     const fs = new MemoryFileSystem();
     for (const [path, bytes] of files) await fs.writeFile(path, bytes);
-    const result = await runConvertCli(["/in.ppm", "-black-point-compensation", "-profile", "/srgb.icc", "-profile", "/bad.icc", "/out.png"], retained ? { filesystem: fs, cwd: "/" } : files);
+    const result = await runConvertCli(["/in.ppm", "-black-point-compensation", "-profile", "/srgb.icc", "-profile", "/bad.icc", "/out.png"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files);
     expect(result.exitCode).toBe(1);
     expect(retained ? await fs.readFile("/out.png") : files.get("/out.png")).toEqual(Uint8Array.of(42));
   });
@@ -81,7 +81,7 @@ for (const retained of [false, true]) {
     const fs = new MemoryFileSystem();
     for (const [path, bytes] of files) await fs.writeFile(path, bytes);
     const group = before ? ["-black-point-compensation", "/in.ppm"] : ["/in.ppm", "-black-point-compensation"];
-    expect(await runConvertCli(["-respect-parentheses", "(", ...group, ")", "-intent", "relative", "-profile", "/srgb.icc", "-profile", "/cmyk.icc", "-depth", "8", "cmyk:/out.raw"], retained ? { filesystem: fs, cwd: "/" } : files))
+    expect(await runConvertCli(["-respect-parentheses", "(", ...group, ")", "-intent", "relative", "-profile", "/srgb.icc", "-profile", "/cmyk.icc", "-depth", "8", "cmyk:/out.raw"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files))
       .toEqual({ exitCode: 0, stdout: "", stderr: "" });
     expect(retained ? await fs.readFile("/out.raw") : files.get("/out.raw"))
       .toEqual(new Uint8Array(Buffer.from("00ffff00d942ff20e0c40000", "hex")));
@@ -97,7 +97,7 @@ it.each(["sync", "command"])("honors compensation through the public %s entry po
   for (const [path, bytes] of files) await fs.writeFile(path, bytes);
   let stderr = "";
   const result = mode === "sync" ? runMagickCliSync(args, files) : await createMagickCommand().execute({
-    command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+    command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
     stdin: (async function* () {})(), signal: new AbortController().signal,
     stdout: { write: async () => {} }, stderr: { write: async bytes => { stderr += new TextDecoder().decode(bytes); } }
   });

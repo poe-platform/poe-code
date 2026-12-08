@@ -34,7 +34,7 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
         const args = ["input.png", ...channels, operator, "50%", "out.png"];
         const result = mode === "sync"
             ? runConvertCliSync(args, files)
-            : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+            : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result).toMatchObject({ exitCode: 0 });
         const output = mode === "retained" ? await filesystem.readFile("/out.png") : files.get("out.png")!;
         expect([...decodeImage(output).data]).toEqual(expected);
@@ -58,7 +58,7 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
             await filesystem.writeFile("/input.png", input);
             const args = ["input.png", "-channel", "RGBA", operator, threshold, "out.png"];
             const result = mode === "sync" ? runConvertCliSync(args, files)
-                : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+                : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
             expect(result).toMatchObject({ exitCode: 0 });
             const output = mode === "retained" ? await filesystem.readFile("/out.png") : files.get("out.png")!;
             expect([...decodeImage(output).data]).toEqual(expected);
@@ -85,7 +85,7 @@ it.each([
         stdin: (async function* () { yield png; })(),
         stdout: { async write(bytes: Uint8Array) { output.push(bytes); } },
         stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } },
-        registerCleanup() {}, fs: new MemoryFileSystem(),
+        registerCleanup() {}, fs: (new MemoryFileSystem()).fuse!,
     } as unknown as CommandContext;
     expect((await createMagickCommand().execute(context)).exitCode).toBe(0);
     expect(stderr).toBe("");
@@ -106,10 +106,10 @@ for (const mode of ["command", "buffered", "retained", "sync"] as const) {
                 ? await createMagickCommand().execute({
                     command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, signal: new AbortController().signal,
                     stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write() {} },
-                    registerCleanup() {}, fs: filesystem,
+                    registerCleanup() {}, fs: filesystem.fuse!,
                 } as unknown as CommandContext)
                 : mode === "sync" ? runConvertCliSync(argv, files)
-                : await runConvertCli(argv, mode === "retained" ? { filesystem, cwd: "/" } : files);
+                : await runConvertCli(argv, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
             expect(result.exitCode).toBe(0);
             const output = mode === "command" || mode === "retained" ? await filesystem.readFile("/out.png") : files.get("out.png")!;
             expect([...decodeImage(output).data]).toEqual(operator === "-black-threshold"
@@ -131,10 +131,10 @@ for (const mode of ["command", "buffered", "retained", "sync"] as const) {
                     ? await createMagickCommand().execute({
                         command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, signal: new AbortController().signal,
                         stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write() {} },
-                        registerCleanup() {}, fs: filesystem,
+                        registerCleanup() {}, fs: filesystem.fuse!,
                     } as unknown as CommandContext)
                     : mode === "sync" ? runConvertCliSync(argv, files)
-                    : await runConvertCli(argv, mode === "retained" ? { filesystem, cwd: "/" } : files);
+                    : await runConvertCli(argv, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
                 expect(result.exitCode).toBe(0);
                 const output = mode === "command" || mode === "retained" ? await filesystem.readFile("/out.png") : files.get("out.png")!;
                 const red = operator === "-black-threshold" ? (width === 8 ? 0 : 75) : (width === 4 ? 255 : 75);

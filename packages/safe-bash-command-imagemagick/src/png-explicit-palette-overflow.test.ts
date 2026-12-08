@@ -24,7 +24,7 @@ for (const mode of ["async", "sync", "retained"] as const) {
     for (const [path, bytes] of files) await fs.writeFile(path, bytes);
     const args = ["/input.png", "-define", "png:color-type=3", "/output.png"];
     const result = mode === "sync" ? runConvertCliSync(args, files)
-      : await runConvertCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+      : await runConvertCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
     expect(result.exitCode).toBe(1);
     expect(result.stderr).toContain("Cannot write PNG8 or color-type 3; colormap is NULL");
     if (mode === "retained") {
@@ -43,7 +43,7 @@ for (const mode of ["async", "sync", "retained"] as const) {
     await fs.writeFile("/input.png", source);
     const args = ["/input.png", ...(png8 ? [] : ["-colors", "256", "-define", "png:color-type=3"]), png8 ? "PNG8:-" : "png:-"];
     const result = mode === "sync" ? runConvertCliSync(args, files)
-      : await runConvertCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+      : await runConvertCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
     expect(result.exitCode).toBe(0);
     expect(result.stderr).toBe("");
     expect(result.stdoutBytes![25]).toBe(3);
@@ -69,7 +69,7 @@ for (const mode of ["async", "sync", "retained"] as const) {
     const args = ["/input.png", ...(control === "alpha off" ? ["-alpha", "off"] : []),
       ...(control === "ordinary PNG" ? [] : ["-define", "png:color-type=3"]), "png:-"];
     const result = mode === "sync" ? runConvertCliSync(args, files)
-      : await runConvertCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+      : await runConvertCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
     expect(result.exitCode).toBe(0);
     expect(result.stderr).toBe("");
     const expected = decodeImage(input).data;

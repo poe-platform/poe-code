@@ -52,7 +52,7 @@ it("preserves Photoshop metadata and pixels when decoding into caller storage", 
   expect(buffered.xmp?.length).toBe(6118);
   expect(buffered.photoshop?.length).toBeGreaterThan(2048);
   expect(await readPngMetadataFromSource(source(native), signal)).toEqual(buffered);
-  const storage = new PagedStorage({ fs: new MemoryFileSystem(), cwd: "/", env: {}, signal }, 1);
+  const storage = new PagedStorage({ fs: new MemoryFileSystem().fuse!, cwd: "/", env: {}, signal }, 1);
   try {
     const stored = await decodePngToStorage(source(native), storage, signal);
     const decoded = decodePngImage(native);

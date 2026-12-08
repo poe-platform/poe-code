@@ -25,7 +25,7 @@ test('requirement file continuations and comments match native pip preprocessing
   const fs=new MemoryFileSystem();await fs.writeFile('/requirements.txt',new TextEncoder().encode(source));
   const environment=createPythonPackageEnvironment();
   try {
-   const prepared=await environment.prepare({fs,cwd:'/',requirementFiles:['requirements.txt'],signal:new AbortController().signal});
+   const prepared=await environment.prepare({fs:fs.fuse!,cwd:'/',requirementFiles:['requirements.txt'],signal:new AbortController().signal});
    assert.deepEqual(prepared.requested,expected[index],JSON.stringify(source));
    await environment.finish(prepared);
   }finally{await environment.dispose();}
@@ -44,9 +44,9 @@ test('requirements expand only caller environment values using native pip substi
   const fs=new MemoryFileSystem();await fs.writeFile('/requirements.txt',new TextEncoder().encode(source));
   const environment=createPythonPackageEnvironment();
   try{
-   const prepared=await environment.prepare({fs,cwd:'/',env,requirementFiles:['requirements.txt'],signal:new AbortController().signal});
+   const prepared=await environment.prepare({fs:fs.fuse!,cwd:'/',env,requirementFiles:['requirements.txt'],signal:new AbortController().signal});
    assert.deepEqual(prepared.requested,expected[index],source);await environment.finish(prepared);
-   const isolated=await environment.prepare({fs,cwd:'/',requirementFiles:['requirements.txt'],signal:new AbortController().signal});
+   const isolated=await environment.prepare({fs:fs.fuse!,cwd:'/',requirementFiles:['requirements.txt'],signal:new AbortController().signal});
    if(source==='alpha==${VERSION}')assert.deepEqual(isolated.requested,[source]);
    await environment.finish(isolated);
   }finally{await environment.dispose();}

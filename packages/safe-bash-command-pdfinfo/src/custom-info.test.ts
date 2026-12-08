@@ -29,7 +29,7 @@ for (const empty of [false, true]) {
       const fs = createMemoryFileSystem(); await fs.writeFile("/in.pdf", bytes);
       let stdout = "", stderr = "";
       const result = await createPdfinfoCommand().execute({
-        command: "pdfinfo", args: [...flags, "in.pdf"], cwd: "/", env: { TZ: "UTC" }, fs,
+        command: "pdfinfo", args: [...flags, "in.pdf"], cwd: "/", env: { TZ: "UTC" }, fs:fs.fuse!,
         signal: new AbortController().signal,
         stdin: { async *[Symbol.asyncIterator]() {} },
         stdout: { async write(chunk) { stdout += new TextDecoder().decode(chunk); } },

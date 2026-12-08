@@ -16,7 +16,7 @@ const options: CsvkitCommandsOptions = {
 async function check(command: string, stdin: string, stdout: string, stderr = "", status = 0): Promise<void> {
   const fs = new MemoryFileSystem();
   await fs.writeFile("/untouched.csv", new TextEncoder().encode("sentinel\n"));
-  const shell = new Shell({ fs }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands(options));
   try {
     const result = await shell.exec(command, { stdin });
     assert.deepEqual({ status: result.exitCode, stdout: result.stdout, stderr: result.stderr }, { status, stdout, stderr });
@@ -85,7 +85,7 @@ test("csvjson stress: GeoJSON streaming retains earlier features when a later ro
 });
 
 test("csvjson stress: reusable stdin views are owned before advancing the producer", async () => {
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands(options));
   let returned = 0;
   const stdin = { async *[Symbol.asyncIterator]() {
     const storage = new Uint8Array(64);
@@ -108,7 +108,7 @@ test("csvjson stress: reusable stdin views are owned before advancing the produc
 });
 
 test("csvjson stress: raw row output awaits sink backpressure", async () => {
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands(options));
   let entered!: () => void;
   const writing = new Promise<void>(resolve => { entered = resolve; });
   let release!: () => void;
@@ -134,7 +134,7 @@ test("csvjson stress: raw row output awaits sink backpressure", async () => {
 
 test("csvjson stress: raw streaming refuses a bulk-only injected codec", async () => {
   let decoded = 0;
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(csvkitCommands({
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands({
     ...options,
     codecs: [{
       names: utf8Codec.names,
@@ -152,7 +152,7 @@ test("csvjson stress: raw streaming refuses a bulk-only injected codec", async (
 });
 
 test("csvjson stress: cancellation during raw row backpressure closes stdin once", async () => {
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands(options));
   const controller = new AbortController();
   let entered!: () => void;
   const writing = new Promise<void>(resolve => { entered = resolve; });

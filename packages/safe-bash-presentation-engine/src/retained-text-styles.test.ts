@@ -1,3 +1,4 @@
+import { observeAnonymousFiles } from "../tests/fixtures/native-storage.js";
 import { expect, it } from 'vitest';
 import { createMemoryFileSystem } from '@poe-code/safe-fs';
 import { parseXmlPart } from './xml.js';
@@ -32,7 +33,7 @@ for (const run of [
   const files = fixture(run), fs = createMemoryFileSystem();
   const input = Object.fromEntries(Object.entries(files).map(([key, source]) => [key, { part: `/${key}.xml`, source: () => literal(source) }]));
   const expected = resolveTextStyles(Object.fromEntries(Object.entries(files).map(([key, source]) => [key, { part: `/${key}.xml`, root: parseXmlPart(new TextEncoder().encode(source), { maxBytes: 100000, maxNodes: 1000, maxDepth: 30 }).root }])) as unknown as TextStyleContext);
-  const session = await openRetainedTextStyles(input as unknown as Parameters<typeof openRetainedTextStyles>[0], { workingStorage: { fs, directory: '/', cacheBytes: 16384 } });
+  const session = await openRetainedTextStyles(input as unknown as Parameters<typeof openRetainedTextStyles>[0], { workingStorage: { fs: fs.fuse!, directory: '/', cacheBytes: 16384 } });
   const actual = []; for await (const record of session.records()) actual.push(await materialize(record));
   expect(actual).toEqual(expected); await session.close(); expect(await fs.readdir('/')).toEqual([]);
 });
@@ -48,7 +49,7 @@ async function parity(files: Files) {
   buffered.themeOverrides = overrides;
   let expected, failure;
   try { expected = resolveTextStyles(buffered as unknown as TextStyleContext); } catch (error) { failure = error; }
-  const opening = openRetainedTextStyles(input as unknown as Parameters<typeof openRetainedTextStyles>[0], { workingStorage: { fs, directory: '/', cacheBytes: 16384 } });
+  const opening = openRetainedTextStyles(input as unknown as Parameters<typeof openRetainedTextStyles>[0], { workingStorage: { fs: fs.fuse!, directory: '/', cacheBytes: 16384 } });
   if (failure) await expect(opening).rejects.toMatchObject({ code: (failure as { code: string }).code });
   else {
     const session = await opening, actual = [];
@@ -88,20 +89,20 @@ it('resolves strict namespaces with the same precedence', async () => {
 });
 
 for (const mode of ['success', 'read', 'write', 'cancel', 'source'] as const) it(`spills long style scalars, numeric tokens and provenance with owned cleanup: ${mode}`, async () => {
-  const fs = createMemoryFileSystem(), open = fs.open!.bind(fs), controller = new AbortController();
+  const fs = createMemoryFileSystem(), controller = new AbortController();
   let handles = 0, written = 0, pending = 0, peak = 0;
-  fs.readFile = async () => { throw new Error('payload-wide read forbidden'); };
-  fs.open = async (...args) => { const handle = await open(...args); handles++; return new Proxy(handle, { get(target, key) {
+
+  observeAnonymousFiles(fs.fuse!, handle => {  handles++; return new Proxy(handle, { get(target, key) {
     if (key === 'read' && mode === 'read') return async () => { throw new Error('injected read failure'); };
     if (key === 'write') return async (...parameters: Parameters<typeof handle.write>) => {
       if (mode === 'write') throw new Error('injected write failure');
       if (mode === 'cancel') controller.abort();
-      const length = parameters[0].length; written += length; pending += length; peak = Math.max(peak, pending);
+      const length = parameters[3].length; written += length; pending += length; peak = Math.max(peak, pending);
       try { await Promise.resolve(); return await handle.write(...parameters); } finally { pending -= length; }
     };
-    if (key === 'close') return async (...parameters: Parameters<typeof handle.close>) => { handles--; return handle.close(...parameters); };
+    if (key === "release") return async (...parameters: Parameters<typeof handle.release>) => { handles--; return handle.release(...parameters); };
     const value = Reflect.get(target, key, target); return typeof value === 'function' ? value.bind(target) : value;
-  } }); };
+  } }); });
   const encode = (text: string) => new TextEncoder().encode(text);
   async function* slide() {
     const chunk = new Uint8Array(4096);
@@ -113,7 +114,7 @@ for (const mode of ['success', 'read', 'write', 'cancel', 'source'] as const) it
     yield encode('"><a:latin typeface="'); yield* repeated(102);
     yield encode('"/></a:rPr><a:t>text</a:t></a:r></a:p></p:txBody></p:sp></p:spTree></p:cSld></p:sld>');
   }
-  const opening = openRetainedTextStyles({ slide: { part: '/slide.xml', source: slide } }, { signal: controller.signal, workingStorage: { fs, directory: '/', cacheBytes: 16384 } });
+  const opening = openRetainedTextStyles({ slide: { part: '/slide.xml', source: slide } }, { signal: controller.signal, workingStorage: { fs: fs.fuse!, directory: '/', cacheBytes: 16384 } });
   if (mode !== 'success') await expect(opening).rejects.toMatchObject({ code: mode === 'cancel' ? 'cancelled' : 'io-failure' });
   else {
     const session = await opening, next = await session.records().next();
@@ -133,25 +134,25 @@ for (const mode of ['success', 'read', 'write', 'cancel', 'source'] as const) it
 });
 
 it('spills shape traversal frames and list links separately from XML payload storage', async () => {
-  const fs = createMemoryFileSystem(), open = fs.open!.bind(fs); let spilledStores = 0, outstanding = 0, peak = 0;
-  fs.readFile = async () => { throw new Error('payload-wide read forbidden'); };
-  fs.open = async (...args) => {
-    const handle = await open(...args); let wrote = false;
+  const fs = createMemoryFileSystem(); let spilledStores = 0, outstanding = 0, peak = 0;
+
+  observeAnonymousFiles(fs.fuse!, handle => {
+     let wrote = false;
     return new Proxy(handle, { get(target, key) {
       if (key === 'write') return async (...parameters: Parameters<typeof handle.write>) => {
         if (!wrote) { wrote = true; spilledStores++; }
-        const length = parameters[0].length; outstanding += length; peak = Math.max(peak, outstanding);
+        const length = parameters[3].length; outstanding += length; peak = Math.max(peak, outstanding);
         try { return await handle.write(...parameters); } finally { outstanding -= length; }
       };
       const value = Reflect.get(target, key, target); return typeof value === 'function' ? value.bind(target) : value;
     } });
-  };
+  });
   async function* slide() {
     yield* literal(`<p:sld xmlns:p="${p}" xmlns:a="${a}"><p:cSld><p:spTree>`);
     for (let n = 0; n < 1024; n++) yield* literal(`<p:sp><p:nvSpPr><p:cNvPr id="${n}"/></p:nvSpPr>${n === 1023 ? '<p:txBody><a:p><a:endParaRPr lang="last"/></a:p></p:txBody>' : ''}</p:sp>`);
     yield* literal('</p:spTree></p:cSld></p:sld>');
   }
-  const session = await openRetainedTextStyles({ slide: { part: '/slide.xml', source: slide } }, { workingStorage: { fs, directory: '/', cacheBytes: 16384 } });
+  const session = await openRetainedTextStyles({ slide: { part: '/slide.xml', source: slide } }, { workingStorage: { fs: fs.fuse!, directory: '/', cacheBytes: 16384 } });
   const records = []; for await (const record of session.records()) records.push(await materialize(record));
   expect(records).toHaveLength(1); expect(records[0]).toMatchObject({ shapeId: '1023', properties: { language: { value: 'last' } } });
   expect(spilledStores).toBeGreaterThanOrEqual(2); expect(peak).toBeLessThanOrEqual(16384);

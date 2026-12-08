@@ -25,12 +25,12 @@ for (const route of ["command", "buffered", "retained", "sync"] as const) {
         const chunks: Uint8Array[] = [];
         const argumentValues = createCommandArguments(argv);
         const result = route === "command" ? await createMagickCommand().execute({
-            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs,
+            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { async write(data) { chunks.push(typeof data === "string" ? new TextEncoder().encode(data) : data); } },
             stderr: { async write() {} },
         }) : route === "sync" ? runMagickCliSync(argv, files)
-            : await runMagickCli(argv, route === "retained" ? { filesystem: fs, cwd: "/" } : files);
+            : await runMagickCli(argv, route === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
         expect(result.exitCode).toBe(0);
         const output = route === "command" ? Buffer.concat(chunks)
             : "stdoutBytes" in result && result.stdoutBytes instanceof Uint8Array ? result.stdoutBytes : new Uint8Array();

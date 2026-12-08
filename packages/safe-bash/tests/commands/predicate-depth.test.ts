@@ -77,7 +77,7 @@ for (const command of ["test", "["]) {
   });
 
   test(`${command} reports 3000 parentheses through Shell without a host stack diagnostic`, async () => {
-    const shell = new Shell({ fs: await fixture(), commands: new CommandRegistry([...basicCommands(), ...predicateCommands()]) });
+    const shell = new Shell({ fs: (await fixture()).fuse!, commands: new CommandRegistry([...basicCommands(), ...predicateCommands()]) });
     try {
       const result = await shell.exec(`${command} ${"\\( ".repeat(3000)}value = value${" \\)".repeat(3000)}${suffix.length ? " ]" : ""}; echo rc=$?`);
       assert.equal(result.exitCode, 0);

@@ -17,10 +17,10 @@ it.each(samples.map((text, index) => ({text, index})))("retains MediaWiki source
   const input = {bytes: new TextEncoder().encode(text)};
   const options = {from: "mediawiki", to: "json"};
   const expected = await convert([input], options, {});
-  const fs = new MemoryFileSystem(); let actual = "";
+  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!; let actual = "";
   const acquire = vi.spyOn(ExecutionContext.prototype, "acquire").mockRejectedValue(new Error("Whole source forbidden"));
   try {
-    await convertToOutput([input], options, {workingFiles: {fs, directory: "/", cacheBytes: 16384}, output: {
+    await convertToOutput([input], options, {workingFiles: {fs: nativeFs, directory: "/", cacheBytes: 16384}, output: {
       async write(bytes) {actual += new TextDecoder().decode(bytes);}, async close() {}, async abort() {}
     }});
     expect(acquire).not.toHaveBeenCalled();
@@ -37,8 +37,8 @@ it.each([
 ].map((text, index) => ({text, index})))("preserves MediaWiki syntax edge $index", async ({text}) => {
   const input = {bytes: new TextEncoder().encode(text)}, options = {from: "mediawiki", to: "json"};
   const expected = await convert([input], options, {});
-  const fs = new MemoryFileSystem(); let actual = "";
-  await convertToOutput([input], options, {workingFiles: {fs, directory: "/"}, output: {async write(bytes) {actual += new TextDecoder().decode(bytes);}, async close() {}, async abort() {}}});
+  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!; let actual = "";
+  await convertToOutput([input], options, {workingFiles: {fs: nativeFs, directory: "/"}, output: {async write(bytes) {actual += new TextDecoder().decode(bytes);}, async close() {}, async abort() {}}});
   expect(actual, text).toBe(expected.kind === "text" ? expected.text : undefined);
   expect(await fs.readdir("/")).toEqual([]);
 });
@@ -55,9 +55,9 @@ it.each(["json", "plain", "html5", "rst", "commonmark", "gfm", "latex", "rtf", "
     const values = [...boundaries];
     for (const limit of values.filter((_, i) => i % Math.ceil(values.length / 24) === 0 || i >= values.length - 4)) {
       if (limit < 0) continue;
-      const fs = new MemoryFileSystem(), expectedBytes: number[] = [], actualBytes: number[] = [], limits = {[budget]: limit};
+      const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, expectedBytes: number[] = [], actualBytes: number[] = [], limits = {[budget]: limit};
       const expected = await convert(inputs, options, {limits, output: sink(expectedBytes)}).catch(error => error);
-      const actual = await convertToOutput(inputs, options, {limits, workingFiles: {fs, directory: "/"}, output: sink(actualBytes)}).catch(error => error);
+      const actual = await convertToOutput(inputs, options, {limits, workingFiles: {fs: nativeFs, directory: "/"}, output: sink(actualBytes)}).catch(error => error);
       if (expected instanceof Error) expect(actual, `${budget}=${limit}`).toMatchObject({code: (expected as {code?: string}).code, message: expected.message, location: (expected as {location?: string}).location});
       else {expect(actual, `${budget}=${limit}`).not.toBeInstanceOf(Error); expect(actual.diagnostics).toEqual(expected.diagnostics);}
       expect(actualBytes).toEqual(expectedBytes); expect(await fs.readdir("/")).toEqual([]);
@@ -73,8 +73,8 @@ it.each(["nodes", "text", "depth", "attributes", "tableCells"] as const)("preser
     const inputs = multiple ? [input, {...input, source: "second.wiki"}] : [input];
     const options = {from: "mediawiki", to: "json", fileScope}, limits = {[budget]: limit};
     const expected = await convert(inputs, options, {limits}).catch(error => error);
-    const fs = new MemoryFileSystem(); let text = "";
-    const actual = await convertToOutput(inputs, options, {limits, workingFiles: {fs, directory: "/"}, output: {async write(bytes) {text += new TextDecoder().decode(bytes);}, async close() {}, async abort() {}}}).catch(error => error);
+    const fs = new MemoryFileSystem(), nativeFs = fs.fuse!; let text = "";
+    const actual = await convertToOutput(inputs, options, {limits, workingFiles: {fs: nativeFs, directory: "/"}, output: {async write(bytes) {text += new TextDecoder().decode(bytes);}, async close() {}, async abort() {}}}).catch(error => error);
     if (expected instanceof Error) expect(actual, `${budget}=${limit} scope=${fileScope}`).toMatchObject({code: (expected as {code?: string}).code, message: expected.message, location: (expected as {location?: string}).location});
     else {expect(actual).not.toBeInstanceOf(Error); expect(text).toBe(expected.text);}
     expect(await fs.readdir("/")).toEqual([]);
@@ -82,9 +82,9 @@ it.each(["nodes", "text", "depth", "attributes", "tableCells"] as const)("preser
 });
 
 it.each(["source", "cancel", "sink"].flatMap(mode => [false, true].map(fileScope => ({mode, fileScope}))))("cleans MediaWiki storage after $mode failure scope=$fileScope", async ({mode, fileScope}) => {
-  const fs = new MemoryFileSystem(), controller = new AbortController(); let returned = false, writes = 0;
+  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, controller = new AbortController(); let returned = false, writes = 0;
   const input = {chunks: (async function* () {try {yield new TextEncoder().encode("body"); if (mode === "source") throw new Error("Source failed"); if (mode === "cancel") controller.abort();} finally {returned = true;}})()};
-  await expect(convertToOutput(fileScope ? [{bytes: new TextEncoder().encode("first")}, input] : [input], {from: "mediawiki", to: "plain", fileScope}, {signal: controller.signal, workingFiles: {fs, directory: "/"}, output: {async write() {writes++; throw new Error("Sink failed");}, async close() {}, async abort() {}}})).rejects.toMatchObject({code: mode === "cancel" ? "E_CANCELLED" : "E_IO"});
+  await expect(convertToOutput(fileScope ? [{bytes: new TextEncoder().encode("first")}, input] : [input], {from: "mediawiki", to: "plain", fileScope}, {signal: controller.signal, workingFiles: {fs: nativeFs, directory: "/"}, output: {async write() {writes++; throw new Error("Sink failed");}, async close() {}, async abort() {}}})).rejects.toMatchObject({code: mode === "cancel" ? "E_CANCELLED" : "E_IO"});
   expect(returned).toBe(true); expect(writes).toBe(mode === "sink" ? 1 : 0); expect(await fs.readdir("/")).toEqual([]);
 });
 
@@ -96,8 +96,8 @@ it("matches mixed MediaWiki token and line boundaries", async () => {
     for (let i = 0; i < 12; i++) {state = (Math.imul(state, 1664525) + 1013904223) >>> 0; text += tokens[state % tokens.length];}
     const input = {bytes: new TextEncoder().encode(text)}, options = {from: "mediawiki", to: "json"};
     const expected = await convert([input], options, {}).catch(error => error);
-    const fs = new MemoryFileSystem(); let output = "";
-    const actual = await convertToOutput([input], options, {workingFiles: {fs, directory: "/"}, output: {async write(bytes) {output += new TextDecoder().decode(bytes);}, async close() {}, async abort() {}}}).catch(error => error);
+    const fs = new MemoryFileSystem(), nativeFs = fs.fuse!; let output = "";
+    const actual = await convertToOutput([input], options, {workingFiles: {fs: nativeFs, directory: "/"}, output: {async write(bytes) {output += new TextDecoder().decode(bytes);}, async close() {}, async abort() {}}}).catch(error => error);
     if (expected instanceof Error) expect(actual, text).toMatchObject({code: (expected as {code?: string}).code, message: expected.message});
     else {expect(actual, text).not.toBeInstanceOf(Error); expect(output, text).toBe(expected.text);}
     expect(await fs.readdir("/")).toEqual([]);
@@ -108,10 +108,10 @@ it("retains joined MediaWiki operands without whole-source acquisition", async (
   const inputs = ["== First ==", "", "second\n", "[[page|third]]"].map((text, i) => ({bytes: new TextEncoder().encode(text), source: `part-${i}.wiki`}));
   const options = {from: "mediawiki", to: "json"};
   const expected = await convert(inputs, options, {});
-  const fs = new MemoryFileSystem(); let actual = "";
+  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!; let actual = "";
   const acquire = vi.spyOn(ExecutionContext.prototype, "acquire").mockRejectedValue(new Error("Whole source forbidden"));
   try {
-    await convertToOutput(inputs, options, {workingFiles: {fs, directory: "/", cacheBytes: 16384}, output: {async write(bytes) {actual += new TextDecoder().decode(bytes);}, async close() {}, async abort() {}}});
+    await convertToOutput(inputs, options, {workingFiles: {fs: nativeFs, directory: "/", cacheBytes: 16384}, output: {async write(bytes) {actual += new TextDecoder().decode(bytes);}, async close() {}, async abort() {}}});
     expect(acquire).not.toHaveBeenCalled();
     expect(actual).toBe(expected.kind === "text" ? expected.text : undefined);
   } finally {acquire.mockRestore();}
@@ -119,9 +119,9 @@ it("retains joined MediaWiki operands without whole-source acquisition", async (
 });
 
 it.each([false, true])("acquires later operands before MediaWiki reader failures scope=%s", async fileScope => {
-  const fs = new MemoryFileSystem(); let pulled = false;
+  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!; let pulled = false;
   const inputs = [{bytes: new TextEncoder().encode("== Heading ==")}, {chunks: (async function* () {pulled = true; throw new Error("Later source failed"); yield new Uint8Array();})()}];
-  await expect(convertToOutput(inputs, {from: "mediawiki", to: "json", fileScope}, {limits: {nodes: 0}, workingFiles: {fs, directory: "/"}, output: {async write() {}, async close() {}, async abort() {}}})).rejects.toMatchObject({code: "E_IO", message: "Capability failed"});
+  await expect(convertToOutput(inputs, {from: "mediawiki", to: "json", fileScope}, {limits: {nodes: 0}, workingFiles: {fs: nativeFs, directory: "/"}, output: {async write() {}, async close() {}, async abort() {}}})).rejects.toMatchObject({code: "E_IO", message: "Capability failed"});
   expect(pulled).toBe(true); expect(await fs.readdir("/")).toEqual([]);
 });
 
@@ -129,8 +129,8 @@ it("preserves native quotas for two large joined operands", async () => {
   const inputs = Array.from({length: 2}, () => ({bytes: new TextEncoder().encode("x".repeat(60000))}));
   const options = {from: "mediawiki", to: "plain"}, limits = {retainedBytes: 64000000, text: 6000000, references: 10000, nodes: 1000, depth: 64};
   const expected = await convert(inputs, options, {limits});
-  const fs = new MemoryFileSystem(); let text = "";
-  await convertToOutput(inputs, options, {limits, workingFiles: {fs, directory: "/", cacheBytes: 16384}, output: {async write(bytes) {text += new TextDecoder().decode(bytes);}, async close() {}, async abort() {}}});
+  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!; let text = "";
+  await convertToOutput(inputs, options, {limits, workingFiles: {fs: nativeFs, directory: "/", cacheBytes: 16384}, output: {async write(bytes) {text += new TextDecoder().decode(bytes);}, async close() {}, async abort() {}}});
   expect(text).toBe(expected.kind === "text" ? expected.text : undefined);
   expect(await fs.readdir("/")).toEqual([]);
 });
@@ -138,10 +138,10 @@ it("preserves native quotas for two large joined operands", async () => {
 it("retains file-scope MediaWiki operands as separate documents", async () => {
   const inputs = ["<pre>\nfirst", "second\n</pre>"].map(text => ({bytes: new TextEncoder().encode(text)}));
   const options = {from: "mediawiki", to: "json", fileScope: true};
-  const expected = await convert(inputs, options, {}), fs = new MemoryFileSystem(); let actual = "";
+  const expected = await convert(inputs, options, {}), fs = new MemoryFileSystem(), nativeFs = fs.fuse!; let actual = "";
   const acquire = vi.spyOn(ExecutionContext.prototype, "acquire").mockRejectedValue(new Error("Whole source forbidden"));
   try {
-    await convertToOutput(inputs, options, {workingFiles: {fs, directory: "/", cacheBytes: 16384}, output: {async write(bytes) {actual += new TextDecoder().decode(bytes);}, async close() {}, async abort() {}}});
+    await convertToOutput(inputs, options, {workingFiles: {fs: nativeFs, directory: "/", cacheBytes: 16384}, output: {async write(bytes) {actual += new TextDecoder().decode(bytes);}, async close() {}, async abort() {}}});
     expect(acquire).not.toHaveBeenCalled(); expect(actual).toBe(expected.kind === "text" ? expected.text : undefined);
   } finally {acquire.mockRestore();}
   expect(await fs.readdir("/")).toEqual([]);

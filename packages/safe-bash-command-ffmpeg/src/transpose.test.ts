@@ -1,3 +1,4 @@
+import { executeWithVolume, observeFiles } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -31,17 +32,13 @@ for (const [width, height, orders] of [
             format: "png", space: "srgb", depth: "uchar", density: 72, hasAlpha: false
           }, { format: "png" }).data);
           const errors: Uint8Array[] = [];
-          const result = await createFfmpegCommand().execute({
+          const result = await executeWithVolume(createFfmpegCommand(), {
             args: ["-i", "/in.png", "-vf", `transpose=${options}`, "-frames:v", "1", "/out.png"],
             cwd: "/", env: {}, signal: new AbortController().signal,
-            fs: {
-              async readFile(path: string) { return volume.readFileSync(path); },
-              async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-              async stat(path: string) { return volume.statSync(path); }
-            },
+
             stdin: (async function* () {})(), stdout: { async write() {} },
             stderr: { async write(bytes: Uint8Array) { errors.push(bytes); } }
-          } as never);
+          } as never, volume);
           assert.equal(result.exitCode, 0, Buffer.concat(errors).toString());
           const output = decodeImage(volume.readFileSync("/out.png") as Buffer);
           assert.equal(output.width, height);
@@ -86,23 +83,19 @@ for (const [size, input, orders] of [
         const volume = Volume.fromJSON({ "/in.raw": Buffer.from(input, "hex") });
         const reads: Uint8Array[] = [];
         const errors: Uint8Array[] = [];
-        const result = await createFfmpegCommand().execute({
+        const result = await executeWithVolume(createFfmpegCommand(), {
           args: ["-v", "error", "-f", "rawvideo", "-pix_fmt", "yuv420p", "-s", size, "-r", "1",
             "-i", "/in.raw", "-vf", filter, "-pix_fmt", "yuv420p", "-f", "rawvideo", "/out.raw"],
           cwd: "/", env: {}, signal: new AbortController().signal,
-          fs: {
-            async readFile(path: string) {
-              const bytes = volume.readFileSync(path) as Buffer;
+
+          stdin: (async function* () {})(), stdout: { async write() {} },
+          stderr: { async write(bytes: Uint8Array) { errors.push(bytes); } }
+        } as never, volume, memory => observeFiles(memory, { read(_path, input) {
+              const bytes = Buffer.from(input);
               const data = type === "Buffer" ? bytes : Uint8Array.from(bytes);
               reads.push(data);
               return data;
-            },
-            async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-            async stat(path: string) { return volume.statSync(path); }
-          },
-          stdin: (async function* () {})(), stdout: { async write() {} },
-          stderr: { async write(bytes: Uint8Array) { errors.push(bytes); } }
-        } as never);
+            } }));
         assert.equal(result.exitCode, 0, Buffer.concat(errors).toString());
         assert.equal((volume.readFileSync("/out.raw") as Buffer).toString("hex"), expected);
         assert.ok(reads.length > 0);
@@ -125,17 +118,13 @@ for (const [chroma, input, rotated] of [
       ]);
       const volume = Volume.fromJSON({ "/in.y4m": inputBytes });
       const errors: Uint8Array[] = [];
-      const result = await createFfmpegCommand().execute({
+      const result = await executeWithVolume(createFfmpegCommand(), {
         args: ["-v", "error", "-i", "/in.y4m", "-vf", "transpose=clock", "/out.y4m"],
         cwd: "/", env: {}, signal: new AbortController().signal,
-        fs: {
-          async readFile(path: string) { return volume.readFileSync(path); },
-          async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-          async stat(path: string) { return volume.statSync(path); }
-        },
+
         stdin: (async function* () {})(), stdout: { async write() {} },
         stderr: { async write(bytes: Uint8Array) { errors.push(bytes); } }
-      } as never);
+      } as never, volume);
       assert.equal(result.exitCode, 0, Buffer.concat(errors).toString());
       const output = volume.readFileSync("/out.y4m") as Buffer;
       const header = output.subarray(0, output.indexOf(10)).toString().split(" ");

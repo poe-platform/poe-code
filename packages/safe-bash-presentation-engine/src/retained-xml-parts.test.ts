@@ -1,3 +1,4 @@
+import { observeAnonymousFiles } from "../tests/fixtures/native-storage.js";
 import { expect, it } from 'vitest';
 import { createMemoryFileSystem } from '@poe-code/safe-fs';
 import { getXmlPart, openRetainedXmlPart } from './xml-parts.js';
@@ -23,29 +24,29 @@ for (const [i, source] of examples.entries()) for (const pretty of [false, true]
   const archive = archiveOf(bytes), entries = []; for await (const name of archive.parts()) entries.push({ name: name.slice(1), bytes: await collect(archive.read(name)) });
   const context = { ...resourceContext({}), validationLimits }, fs = createMemoryFileSystem();
   const expected = await getXmlPart(storedArchive(entries), '/note.xml', { ...context, validationLimits: context.validationLimits! }, { pretty });
-  const result = await openRetainedXmlPart(archive, '/note.xml', { ...context, workingStorage: { fs, directory: '/', cacheBytes: 16384 } }, { pretty });
+  const result = await openRetainedXmlPart(archive, '/note.xml', { ...context, workingStorage: { fs: fs.fuse!, directory: '/', cacheBytes: 16384 } }, { pretty });
   expect((await collect(result.xml())).toString()).toBe(expected.xml); expect(await collect(result.bytes())).toEqual(Buffer.from(expected.bytes));
   await result.close(); await result.close(); await expect(collect(result.xml())).rejects.toMatchObject({ code: 'invalid-handle' }); expect(await fs.readdir('/')).toEqual([]);
 });
 for (const type of ['application/octet-stream', 'APPLICATION/XML; charset=utf-8', 'text/xml', 'application/custom+xml', 'application/' + 'x'.repeat(20000) + '+xml']) it(`admits XML content types without collecting arbitrary values: ${type.slice(0, 32)}`, async () => {
   const fs = createMemoryFileSystem(), context = { ...resourceContext({}), validationLimits };
-  const pending = openRetainedXmlPart(archiveOf(encode('<root/>'), type), '/note.xml', { ...context, workingStorage: { fs, directory: '/', cacheBytes: 16384 } });
+  const pending = openRetainedXmlPart(archiveOf(encode('<root/>'), type), '/note.xml', { ...context, workingStorage: { fs: fs.fuse!, directory: '/', cacheBytes: 16384 } });
   if (type === 'application/octet-stream') await expect(pending).rejects.toMatchObject({ code: 'unsupported-profile' }); else await (await pending).close();
   expect(await fs.readdir('/')).toEqual([]);
 });
 for (const source of ['<root><bad></root>', '<root>&absent;</root>', '<root a="1" a="2"/>', '<root xmlns:x="urn:x"><y:bad/></root>']) it(`rejects invalid XML before returning a handle: ${source}`, async () => {
-  const fs = createMemoryFileSystem(); await expect(openRetainedXmlPart(archiveOf(encode(source)), '/note.xml', { ...{ ...resourceContext({}), validationLimits }, workingStorage: { fs, directory: '/', cacheBytes: 16384 } })).rejects.toMatchObject({ code: 'invalid-xml' }); expect(await fs.readdir('/')).toEqual([]);
+  const fs = createMemoryFileSystem(); await expect(openRetainedXmlPart(archiveOf(encode(source)), '/note.xml', { ...{ ...resourceContext({}), validationLimits }, workingStorage: { fs: fs.fuse!, directory: '/', cacheBytes: 16384 } })).rejects.toMatchObject({ code: 'invalid-xml' }); expect(await fs.readdir('/')).toEqual([]);
 });
 
 for (const mode of ['write', 'read', 'cancel'] as const) it(`retires caller storage on XML admission failure: ${mode}`, async () => {
-  const fs = createMemoryFileSystem(), open = fs.open!.bind(fs), controller = new AbortController(); let handles = 0;
-  fs.open = async (...args) => { const handle = await open(...args); handles++; return new Proxy(handle, { get(target, key) {
+  const fs = createMemoryFileSystem(), controller = new AbortController(); let handles = 0;
+  observeAnonymousFiles(fs.fuse!, handle => {  handles++; return new Proxy(handle, { get(target, key) {
     if (key === 'write') return async (...parameters: Parameters<typeof handle.write>) => { if (mode === 'write') throw new Error('injected write'); if (mode === 'cancel') controller.abort(); return handle.write(...parameters); };
     if (key === 'read' && mode === 'read') return async () => { throw new Error('injected read'); };
-    if (key === 'close') return async () => { handles--; return handle.close(); };
+    if (key === "release") return async (...parameters: Parameters<typeof handle.release>) => { handles--; return handle.release(...parameters); };
     const value = Reflect.get(target, key, target); return typeof value === 'function' ? value.bind(target) : value;
-  } }); };
-  await expect(openRetainedXmlPart(archiveOf(encode('<root>' + '<node/>'.repeat(2000) + '</root>')), '/note.xml', { ...{ ...resourceContext({}), validationLimits }, workingStorage: { fs, directory: '/', cacheBytes: 16384 }, signal: controller.signal }, { pretty: true })).rejects.toBeDefined();
+  } }); });
+  await expect(openRetainedXmlPart(archiveOf(encode('<root>' + '<node/>'.repeat(2000) + '</root>')), '/note.xml', { ...{ ...resourceContext({}), validationLimits }, workingStorage: { fs: fs.fuse!, directory: '/', cacheBytes: 16384 }, signal: controller.signal }, { pretty: true })).rejects.toBeDefined();
   expect(handles).toBe(0); expect(await fs.readdir('/')).toEqual([]);
 });
 it('uses explicit XML operation limits independently of generic XML limits', async () => {
@@ -53,6 +54,6 @@ it('uses explicit XML operation limits independently of generic XML limits', asy
   const entries = []; for await (const name of archive.parts()) entries.push({ name: name.slice(1), bytes: await collect(archive.read(name)) });
   const context = { ...resourceContext({ xmlLimits: { maxBytes: 1, maxNodes: 1, maxDepth: 1 } }), validationLimits };
   const expected = await getXmlPart(storedArchive(entries), '/note.xml', context);
-  const result = await openRetainedXmlPart(archive, '/note.xml', { ...context, workingStorage: { fs, directory: '/', cacheBytes: 16384 } });
+  const result = await openRetainedXmlPart(archive, '/note.xml', { ...context, workingStorage: { fs: fs.fuse!, directory: '/', cacheBytes: 16384 } });
   expect((await collect(result.xml())).toString()).toBe(expected.xml); await result.close(); expect(await fs.readdir('/')).toEqual([]);
 });

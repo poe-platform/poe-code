@@ -14,7 +14,7 @@ const loops = [
 
 function fixture() {
   const fs = new MemoryFileSystem();
-  const shell = new Shell({ fs });
+  const shell = new Shell({ fs: fs.fuse! });
   for (const command of basicCommands()) shell.commands.register(command);
   return { shell, fs };
 }

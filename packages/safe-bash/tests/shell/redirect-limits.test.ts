@@ -33,22 +33,19 @@ test("synchronous null redirects count Unicode output bytes without a host Buffe
   } finally { Reflect.set(globalThis, "Buffer", hostBuffer); }
 });
 
-for (const streaming of [true, false]) {
-  for (const command of ["sort -o /out /input", "uniq /input /out"]) {
-    test(`${command} shares the output budget (streaming=${streaming})`, async t => {
-      const fs = new MemoryFileSystem();
-      await fs.writeFile("/input", new TextEncoder().encode("a\nb\n"));
-      if (!streaming) Object.defineProperty(fs, "writeStream", { value: undefined });
-      const shell = new Shell({ fs }).use(standardCommands());
-      t.after(() => shell.dispose());
-      assert.equal((await shell.exec(command, { limits: { maxOutputBytes: 4 } })).exitCode, 0);
-      assert.equal(new TextDecoder().decode(await fs.readFile("/out")), "a\nb\n");
-      await assert.rejects(shell.exec(command, { limits: { maxOutputBytes: 3 } }),
-        error => error instanceof ShellLimitError && error.limit === "maxOutputBytes");
-      await assert.rejects(shell.exec(`printf x; ${command}`, { limits: { maxOutputBytes: 4 } }),
-        error => error instanceof ShellLimitError && error.limit === "maxOutputBytes");
-    });
-  }
+for (const command of ["sort -o /out /input", "uniq /input /out"]) {
+  test(`${command} shares the output budget`, async t => {
+    const fs = new MemoryFileSystem();
+    await fs.writeFile("/input", new TextEncoder().encode("a\nb\n"));
+    const shell = new Shell({ fs: fs.fuse! }).use(standardCommands());
+    t.after(() => shell.dispose());
+    assert.equal((await shell.exec(command, { limits: { maxOutputBytes: 4 } })).exitCode, 0);
+    assert.equal(new TextDecoder().decode(await fs.readFile("/out")), "a\nb\n");
+    await assert.rejects(shell.exec(command, { limits: { maxOutputBytes: 3 } }),
+      error => error instanceof ShellLimitError && error.limit === "maxOutputBytes");
+    await assert.rejects(shell.exec(`printf x; ${command}`, { limits: { maxOutputBytes: 4 } }),
+      error => error instanceof ShellLimitError && error.limit === "maxOutputBytes");
+  });
 }
 
 for (const name of ["fd-writer", "wc"]) {
@@ -74,12 +71,14 @@ for (const options of ["--parents", "-p"]) {
     const fs = new MemoryFileSystem();
     await fs.mkdir("/work");
     await fs.writeFile("/work/file", new TextEncoder().encode("preserved"));
-    const shell = new Shell({ fs, limits: { maxFileSystemOperations: 5 } }).use(standardCommands());
+    const mkdir = t.mock.method(fs.fuse!, "mkdir");
+    const shell = new Shell({ fs: fs.fuse!, limits: { maxFileSystemOperations: 64 } }).use(standardCommands());
     t.after(() => shell.dispose());
     const result = await shell.exec(`mkdir ${options} /work/one /work/two /work/three /work/file`);
     assert.equal(result.exitCode, 1);
     assert.equal(result.stdout, "");
     assert.equal(result.stderr, "mkdir: EEXIST: file already exists, mkdir '/work/file'\n");
+    assert.deepEqual(mkdir.mock.calls.map(call => new TextDecoder().decode(call.arguments[1])), ["one", "two", "three"]);
     for (const name of ["one", "two", "three"]) assert.equal((await fs.stat(`/work/${name}`)).type, "directory");
     assert.equal(new TextDecoder().decode(await fs.readFile("/work/file")), "preserved");
   });
@@ -93,12 +92,14 @@ for (const options of ["--recursive --force", "-rf"]) {
     await fs.mkdir("/sealed");
     await fs.writeFile("/sealed/keep", new TextEncoder().encode("preserved"));
     await fs.chmod!("/sealed", 0o555);
-    const shell = new Shell({ fs, limits: { maxFileSystemOperations: 4 } }).use(standardCommands());
+    const unlink = t.mock.method(fs.fuse!, "unlink");
+    const shell = new Shell({ fs: fs.fuse!, limits: { maxFileSystemOperations: 64 } }).use(standardCommands());
     t.after(() => shell.dispose());
     const result = await shell.exec(`rm ${options} /one /two /sealed/keep`);
     assert.equal(result.exitCode, 1);
     assert.equal(result.stdout, "");
     assert.match(result.stderr, /[Pp]ermission denied/u);
+    assert.deepEqual(unlink.mock.calls.map(call => new TextDecoder().decode(call.arguments[1])), ["one", "two", "keep"]);
     for (const path of ["/one", "/two"]) await assert.rejects(fs.stat(path), { code: "ENOENT" });
     assert.equal(new TextDecoder().decode(await fs.readFile("/sealed/keep")), "preserved");
   });
@@ -108,7 +109,7 @@ for (const prefix of ["command ", ""]) {
   test(`${prefix}head redirect enforces the finite filesystem operation budget`, async t => {
     const fs = new MemoryFileSystem();
     await fs.writeFile("/input", new TextEncoder().encode("first\nsecond\n"));
-    const shell = new Shell({ fs, limits: { maxFileSystemOperations: 5 } }).use(standardCommands());
+    const shell = new Shell({ fs: fs.fuse!, limits: { maxFileSystemOperations: 5 } }).use(standardCommands());
     t.after(() => shell.dispose());
     await assert.rejects(shell.exec(`${prefix}head -n 1 /input > /out`), error => error instanceof ShellLimitError && error.limit === "maxFileSystemOperations");
     assert.equal((await fs.stat("/out")).size, 0);
@@ -165,12 +166,12 @@ test("zero redirect capacity rejects memory output before truncating or creating
 test("exact redirect capacity counts operations even when the descriptor and target repeat", async t => {
   const { shell, fs } = fixture(t, { maxRedirects: 2 });
   await fs.writeFile("/input", new Uint8Array());
-  const access = t.mock.method(fs, "access");
+  const open = t.mock.method(fs.fuse!, "open");
   assert.equal((await shell.exec(": 3<input 3<input")).exitCode, 0);
-  assert.equal(access.mock.callCount(), 2);
-  access.mock.resetCalls();
+  assert.equal(open.mock.callCount(), 2);
+  open.mock.resetCalls();
   await assert.rejects(shell.exec(": 3<input 3<input 3<input"), redirectLimit);
-  assert.equal(access.mock.callCount(), 0);
+  assert.equal(open.mock.callCount(), 0);
 });
 
 test("explicit Worker profile admits 64 redirects and rejects 65", async t => {
@@ -195,11 +196,11 @@ for (const redirects of ["3<$(target) 4<input", ">$(target) >out", "<<<$(target)
     let expanded = 0, executed = 0;
     commands.register({ name: "target", async execute({ stdout }) { expanded++; await stdout.write(new TextEncoder().encode("input")); return { exitCode: 0 }; } });
     commands.register({ name: "body", execute() { executed++; return { exitCode: 0 }; } });
-    const access = t.mock.method(fs, "access"), stat = t.mock.method(fs, "stat"), write = t.mock.method(fs, "writeFile"), read = t.mock.method(fs, "readFile");
+    const open = t.mock.method(fs.fuse!, "open"), create = t.mock.method(fs.fuse!, "create"), write = t.mock.method(fs.fuse!, "write"), read = t.mock.method(fs.fuse!, "read");
     await assert.rejects(shell.exec(`body ${redirects}`), redirectLimit);
     assert.equal(expanded, 0);
     assert.equal(executed, 0);
-    for (const operation of [access, stat, write, read]) assert.equal(operation.mock.callCount(), 0);
+    for (const operation of [open, create, write, read]) assert.equal(operation.mock.callCount(), 0);
   });
 }
 
@@ -274,77 +275,75 @@ test("below-cap redirects preserve left-to-right effects and stop after the firs
   await assert.rejects(fs.stat("/never"), { code: "ENOENT" });
 });
 
-test("below-cap buffered inputs retain eager timing and independent byte allowances", async t => {
+test("below-cap inputs acquire independent handles without reading before consumption", async t => {
   const { shell, fs } = fixture(t, { maxRedirects: 3, maxInputBytes: 8 });
   await fs.writeFile("/input", new Uint8Array(8));
-  Object.defineProperty(fs, "open", { value: undefined });
-  Object.defineProperty(fs, "capabilities", { value: { ...fs.capabilities, open: false } });
-  Object.defineProperty(fs, "readStream", { value: undefined });
-  const read = t.mock.method(fs, "readFile");
+  const open = t.mock.method(fs.fuse!, "open");
+  const read = t.mock.method(fs.fuse!, "read");
   assert.equal((await shell.exec(": 3<input 3<input 3<input")).exitCode, 0);
-  assert.equal(read.mock.callCount(), 3);
-  assert.deepEqual(read.mock.calls.map(call => call.arguments[1]?.maxBytes), [8, 8, 8]);
-  read.mock.resetCalls();
-  assert.equal((await shell.exec(": 3<input 3<input", { limits: { maxInputBytes: 7 } })).exitCode, 1);
-  assert.equal(read.mock.callCount(), 1);
+  assert.equal(open.mock.callCount(), 3);
+  assert.equal(read.mock.callCount(), 0);
+  open.mock.resetCalls();
+  assert.equal((await shell.exec(": 3<input 3<input", { limits: { maxInputBytes: 7 } })).exitCode, 0);
+  assert.equal(open.mock.callCount(), 2);
+  assert.equal(read.mock.callCount(), 0);
 });
 
-test("eager buffered profiles survive nested execution and filesystem overrides", async t => {
+test("native input acquisition survives nested execution and filesystem overrides", async t => {
   const { shell, fs } = fixture(t, { maxInputBytes: 8 });
   const override = new MemoryFileSystem();
   await override.writeFile("/input", new Uint8Array(8));
-  Object.defineProperty(override, "capabilities", { value: { ...override.capabilities, open: false, retainedRead: false } });
-  Object.defineProperty(override, "readStream", { value: undefined });
-  const read = t.mock.method(override, "readFile");
+  const open = t.mock.method(override.fuse!, "open");
+  const read = t.mock.method(override.fuse!, "read");
   for (const source of [": 3<input", "(: 3<input)", "f() { : 3<input; }; f", "bash -c ': 3<input'", "eval ': 3<input'", ": 3<input | :"]) {
-    read.mock.resetCalls();
-    const result = await shell.exec(source, { fs: override });
+    open.mock.resetCalls();
+    const result = await shell.exec(source, { fs: override.fuse! });
     assert.equal(result.exitCode, 0, `${source}: ${result.stderr}`);
-    assert.equal(read.mock.callCount(), 1, source);
-    assert.equal(read.mock.calls[0]!.arguments[1]?.maxBytes, 8);
+    assert.equal(open.mock.callCount(), 1, source);
+    assert.equal(read.mock.callCount(), 0, source);
   }
   await assert.rejects(fs.stat("/input"), { code: "ENOENT" });
-  assert.equal((await shell.exec(": 3<input", { fs: override, limits: { maxInputBytes: 7 } })).exitCode, 1);
+  assert.equal((await shell.exec(": 3<input", { fs: override.fuse!, limits: { maxInputBytes: 7 } })).exitCode, 0);
 });
 
-test("method-present mixed mounted buffers stay lazy while raw disabled profiles stay eager", async t => {
+test("mounted and direct native inputs stay lazy", async t => {
   const { shell } = fixture(t);
   const backing = new MemoryFileSystem();
   await backing.writeFile("/input", new Uint8Array(8));
-  const read = t.mock.method(backing, "readFile");
-  const disabled = new Proxy(backing, { get(target, key) {
-    if (key === "capabilities") return { ...target.capabilities, streamingRead: false, open: false, retainedRead: false };
-    if (key === "readStream") return () => { assert.fail("declared-disabled stream must not open"); };
-    const member = Reflect.get(target, key);
-    return typeof member === "function" ? member.bind(target) : member;
-  } });
-  const mounted = createMountFileSystem({ root: new MemoryFileSystem(), mounts: { "/data": disabled } });
-  assert.equal(mounted.capabilities.streamingRead, undefined);
-  assert.equal((await shell.exec(": 3</data/input", { fs: mounted })).exitCode, 0);
+  const open = t.mock.method(backing.fuse!, "open");
+  const read = t.mock.method(backing.fuse!, "read");
+  const mounted = createMountFileSystem({ root: new MemoryFileSystem(), mounts: { "/data": backing } });
+  assert.equal((await shell.exec(": 3</data/input", { fs: mounted.fuse! })).exitCode, 0);
+  assert.equal(open.mock.callCount(), 1);
   assert.equal(read.mock.callCount(), 0);
-  assert.equal((await shell.exec(": 3<input", { fs: disabled })).exitCode, 0);
-  assert.equal(read.mock.callCount(), 1);
-  assert.equal((await shell.exec("read -r value </dev/null", { fs: disabled })).exitCode, 1);
-  assert.equal(read.mock.callCount(), 1);
+  assert.equal((await shell.exec(": 3<input", { fs: backing.fuse! })).exitCode, 0);
+  assert.equal(open.mock.callCount(), 2);
+  assert.equal((await shell.exec("read -r value </dev/null", { fs: backing.fuse! })).exitCode, 1);
+  assert.equal(read.mock.callCount(), 0);
 });
 
-test("input acquisition observes host optional-method changes within one execution", async t => {
+test("input acquisition observes native seekability changes within one execution", async t => {
   const { shell, fs, commands } = fixture(t);
   await fs.writeFile("/input", new Uint8Array(8));
-  Object.defineProperty(fs, "capabilities", { value: { ...fs.capabilities, open: false, retainedRead: false } });
-  const read = t.mock.method(fs, "readFile");
-  const stream = fs.readStream;
-  commands.register({ name: "disable-reader", execute() {
-    Object.defineProperty(fs, "readStream", { value: undefined, configurable: true });
+  const read = t.mock.method(fs.fuse!, "read");
+  const fileInfo = fs.fuse!.fileInfo!;
+  const seekable: boolean[] = [];
+  commands.register({ name: "inspect-reader", execute(context) {
+    seekable.push(typeof context.stdinInput?.seek === "function");
     return { exitCode: 0 };
   } });
-  commands.register({ name: "restore-reader", execute() {
-    Object.defineProperty(fs, "readStream", { value: stream, configurable: true });
+  commands.register({ name: "disable-seek", execute() {
+    fs.fuse!.fileInfo = async () => ({ seekable: false });
     return { exitCode: 0 };
   } });
-  const result = await shell.exec(": 3<input; disable-reader; : 3<input; restore-reader; : 3<input");
+  commands.register({ name: "restore-seek", execute() {
+    fs.fuse!.fileInfo = fileInfo;
+    return { exitCode: 0 };
+  } });
+  const result = await shell.exec("inspect-reader <input; disable-seek; inspect-reader <input; restore-seek; inspect-reader <input");
   assert.equal(result.exitCode, 0, result.stderr);
-  assert.equal(read.mock.callCount(), 1);
+  assert.deepEqual(seekable, [true, false, true]);
+  assert.equal(read.mock.callCount(), 0);
 });
 
 for (const reason of [null, false, 0, "", new Error("cancel")]) {

@@ -14,7 +14,7 @@ for (const retained of [false, true]) for (const progressive of [false, true]) {
     const png = encodeImage({ width, height, data, format: "raw", space: "srgb", channels: 3, depth: "uchar", density: 72, hasAlpha: false }, { format: "png" }).data;
     const fs = new MemoryFileSystem(), files = new Map([["grid.png", png]]);
     await fs.writeFile("/grid.png", png);
-    const result = await runConvertCli(["grid.png", "-colorspace", "CMYK", "-quality", "100", "-interlace", progressive ? "Plane" : "None", "-define", "jpeg:optimize-coding=true", "-define", "jpeg:restart-interval=2", "out.jpg"], retained ? { filesystem: fs, cwd: "/" } : files);
+    const result = await runConvertCli(["grid.png", "-colorspace", "CMYK", "-quality", "100", "-interlace", progressive ? "Plane" : "None", "-define", "jpeg:optimize-coding=true", "-define", "jpeg:restart-interval=2", "out.jpg"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files);
     expect(result.exitCode, result.stderr).toBe(0);
     const bytes = retained ? await fs.readFile("/out.jpg") : files.get("out.jpg")!;
     expect(decodeImage(bytes)).toMatchObject({ width, height, space: "cmyk", channels: 4 });

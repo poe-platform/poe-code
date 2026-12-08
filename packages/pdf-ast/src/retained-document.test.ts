@@ -1,7 +1,7 @@
+import {rangeFileSystem,trackAnonymousFiles} from '../testing/fuse.js';
 import { PagedStorage } from "@poe-code/safe-fs/storage";
 import { describe, expect, it, vi } from "vitest";
 import { createMemoryFileSystem } from "@poe-code/safe-fs";
-import type { FileSystem } from "@poe-code/safe-fs/contracts";
 import { cosArray, cosDict, cosName, cosNumber, cosRef, cosStream, dictGet, dictSet, type PdfIndirectObject } from "./ast.js";
 import { PdfDocument } from "./document.js";
 import { PdfFileSource } from "./source.js";
@@ -14,13 +14,12 @@ async function fixture(bytes: Uint8Array, options: PdfRetainedDocumentOptions & 
   const fs = createMemoryFileSystem(); await fs.mkdir("/scratch");
   const reads = vi.fn(async (position: number, length: number) => bytes.slice(position, position + length));
   const readFile = vi.fn(async () => { throw new Error("full read forbidden"); });
-  const input = { capabilities: { retainedRead: true }, readFile, openReadFile: async () => ({
-    stat: async () => ({ type: "file", size: bytes.length }), read: options.trackReads===false ? async(position:number,length:number)=>bytes.slice(position,position+length) : reads, close: async () => {},
-  }) } as unknown as FileSystem;
+  const input = rangeFileSystem(()=>(bytes.length),options.trackReads===false ? async(position:number,length:number)=>bytes.slice(position,position+length) : reads,async () => {});
   const source = await PdfFileSource.open(input, "/input", { chunkBytes: 64, cacheBytes: 128 });
-  const backing=options.backedArrays?new PagedStorage({fs,cwd:"/scratch",env:{},signal:options.signal??new AbortController().signal},2):undefined;
-  const doc = await Reader.open(source, { fs, directory: "/scratch" }, { chunkBytes: 64, cacheBytes: 128, ...options, ...(backing?{valueArrays:{arrayStorage:backing,storedArrayKeys:options.backedArrays!}}:{}) });
-  return { fs, source, reads, readFile, doc, backing, async close() { await doc.close(); await backing?.close(); expect(await fs.readdir("/scratch")).toEqual([]); expect((await source.read(0, 1))[0]).toBe(37); await source.close(); } };
+  const live=trackAnonymousFiles(fs.fuse!);
+  const backing=options.backedArrays?new PagedStorage({fs:fs.fuse!,cwd:"/scratch",env:{},signal:options.signal??new AbortController().signal},2):undefined;
+  const doc = await Reader.open(source, { fs: fs.fuse!, directory: "/scratch" }, { chunkBytes: 64, cacheBytes: 128, ...options, ...(backing?{valueArrays:{arrayStorage:backing,storedArrayKeys:options.backedArrays!}}:{}) });
+  return { fs, live, source, reads, readFile, doc, backing, async close() { await doc.close(); await backing?.close(); expect(live.size).toBe(0); expect(await fs.readdir("/scratch")).toEqual([]); expect((await source.read(0, 1))[0]).toBe(37); await source.close(); } };
 }
 function inheritedPdf(malformed = false) {
   return serializeCosDocument({ rootRef: cosRef(1), objects: [
@@ -93,9 +92,9 @@ describe("retained document pages", () => {
     ];
     const f = await fixture(serializeCosDocument({ rootRef: cosRef(1), objects }));
     let count = 0; let maximumFiles = 0;
-    for await (const page of f.doc.pages()) { expect(page.index).toBe(count++); maximumFiles = Math.max(maximumFiles, (await f.fs.readdir("/scratch")).length); }
+    for await (const page of f.doc.pages()) { expect(page.index).toBe(count++); maximumFiles = Math.max(maximumFiles, f.live.size); }
     expect(count).toBe(140); expect(maximumFiles).toBeGreaterThan(1); expect(maximumFiles).toBeLessThan(10);
-    expect(await f.fs.readdir("/scratch")).toHaveLength(1); // Only the document xref remains.
+    expect(f.live.size).toBe(1); // Only the document xref remains.
     await f.close();
   });
 
@@ -124,7 +123,7 @@ describe("retained document pages", () => {
     const original = PdfDocument.create(); for (let i = 0; i < 70; i++) original.addPage();
     const f = await fixture(original.save()); const pages = f.doc.pages();
     for (let i = 0; i < 66; i++) await pages.next();
-    expect((await f.fs.readdir("/scratch")).length).toBeGreaterThan(1);
+    expect(f.live.size).toBeGreaterThan(1);
     await f.doc.close(); expect(await f.fs.readdir("/scratch")).toEqual([]);
     await expect(f.doc.pages().next()).rejects.toThrow("closed");
     await f.close();
@@ -134,7 +133,7 @@ describe("retained document pages", () => {
     const doc = PdfDocument.create(); for (let i = 0; i < 70; i++) doc.addPage();
     const f = await fixture(doc.save(), { maxPages: 66 });
     await expect((async () => { for await (const ignored of f.doc.pages()) { /* Consume pages. */ } })()).rejects.toThrow("limit");
-    expect(await f.fs.readdir("/scratch")).toHaveLength(1); await f.close();
+    expect(f.live.size).toBe(1); await f.close();
     const deep = await fixture(inheritedPdf(), { maxPageTreeDepth: 1 });
     await expect(deep.doc.pages().next()).rejects.toThrow("depth"); await deep.close();
   });
@@ -161,10 +160,10 @@ describe("retained document pages", () => {
   it("charges visited-index staging before writes and cleans it on error", async () => {
     const doc = PdfDocument.create(); for (let i = 0; i < 70; i++) doc.addPage();
     const f = await fixture(doc.save(), { maxTraversalStagingBytes: 0 });
-    const create = vi.spyOn(f.fs, "createStagedFile");
+    const create = vi.spyOn(f.fs.fuse!, "createAnonymous");
     await expect((async () => { for await (const ignored of f.doc.pages()) { /* Consume. */ } })()).rejects.toThrow("limit");
     // The index stage can be acquired, but admission must prevent payload writes.
-    expect(await f.fs.readdir("/scratch")).toHaveLength(1); expect(create).toHaveBeenCalled();
+    expect(f.live.size).toBe(1); expect(create).toHaveBeenCalled();
     await f.close();
   });
 
@@ -276,7 +275,7 @@ it.each([false, true])("cleans backed membership after inheritance storage failu
   const f = await fixture(referenceChainPdf(indirect), { maxRecursionDepth: 1024, maxPageTreeDepth: 1024 });
   const pages = f.doc.pages(), page = (await pages.next()).value!;
   const before = await f.fs.readdir("/scratch"), failure = new Error("membership write failed");
-  const create = vi.spyOn(f.fs, "createStagedFile").mockRejectedValue(failure);
+  const create = vi.spyOn(f.fs.fuse!, "createAnonymous").mockRejectedValue(failure);
   try { await expect(page.attributes()).rejects.toBe(failure); }
   finally { create.mockRestore(); }
   expect(await f.fs.readdir("/scratch")).toEqual(before);
@@ -322,7 +321,7 @@ it("retains styled text font names through page evaluation", async () => {
   const f = await fixture(bytes);
   try {
     for await (const page of f.doc.pages()) {
-      const index = await page.indexText({ fs: f.fs, directory: "/scratch" }, { mode: "layout", retainFontNames: true });
+      const index = await page.indexText({ fs: f.fs.fuse!, directory: "/scratch" }, { mode: "layout", retainFontNames: true });
       try {
         const names: string[] = [];
         for await (const block of index.blocks()) for await (const line of block.lines()) for await (const word of line.words()) {

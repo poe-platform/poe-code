@@ -26,7 +26,7 @@ describe.each([false, true])("identify interlace, ping=%s", ping => {
     const argumentValues = createCommandArguments([...(ping ? ["-ping"] : []), "-format", template, path]);
     let stdout = "", stderr = "";
     const result = await createIdentifyCommand().execute({
-      command: "identify", args: argumentValues.args, argumentValues, fs, cwd: "/", env: {},
+      command: "identify", args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
       signal: new AbortController().signal, stdin: (async function* () {})(),
       stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
       stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
@@ -35,7 +35,7 @@ describe.each([false, true])("identify interlace, ping=%s", ping => {
     expect({ ...result, stdout, stderr }).toEqual(expected);
     expect(await runIdentifyCli(argumentValues.args, new Map([[path, bytes]]))).toEqual(expected);
     if (!ping) {
-      for (const files of [new Map([[path, bytes]]), { filesystem: fs, cwd: "/" }]) {
+      for (const files of [new Map([[path, bytes]]), { filesystem: fs.fuse!, cwd: "/" }]) {
         expect(await runConvertCli([path, "-format", template, "info:"], files)).toEqual(expected);
       }
     }

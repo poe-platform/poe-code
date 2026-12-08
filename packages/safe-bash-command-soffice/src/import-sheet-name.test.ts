@@ -22,9 +22,9 @@ for (const route of ["sync", "async", "file", "command"]) {
     await filesystem.writeFile(path, source);
     const sinks = { stdout: { async write() {} }, stderr: { async write() {} } };
     const result = await (route === "command" ? createSofficeCommand().execute({
-      command: "soffice", cwd: "/", env: {}, fs: filesystem, ...createCommandArguments(args),
+      command: "soffice", cwd: "/", env: {}, fs:filesystem.fuse!, ...createCommandArguments(args),
       signal: new AbortController().signal, stdin: toByteSource(""), ...sinks
-    }) : route === "file" ? runSofficeFileCli(args, { filesystem, ...sinks })
+    }) : route === "file" ? runSofficeFileCli(args, { filesystem:filesystem.fuse!, ...sinks })
       : (route === "sync" ? runSofficeCliSync : runSofficeCli)(args, files));
     assert.equal(result.exitCode, 0);
     const output = route === "command" || route === "file"

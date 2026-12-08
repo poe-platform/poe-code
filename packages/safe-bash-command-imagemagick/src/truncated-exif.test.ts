@@ -33,7 +33,7 @@ for (const mode of ["sync", "async", "command"] as const) {
     await fs.writeFile("/in.jpg", input); await fs.writeFile("/out.png", unchanged);
     const argv = ["/in.jpg", ...(control === "strip" ? ["-strip"] : []), "/out.png"];
     const result = mode === "command" ? await createMagickCommand().execute({
-      command: "magick", args: createCommandArguments(argv).args, cwd: "/", env: {}, fs,
+      command: "magick", args: createCommandArguments(argv).args, cwd: "/", env: {}, fs:fs.fuse!,
       stdin: (async function* () {})(), signal: new AbortController().signal,
       stdout: { write: async () => {} }, stderr: { write: async () => {} }
     }) : mode === "sync" ? runMagickCliSync(argv, files) : await runMagickCli(argv, files);
@@ -64,7 +64,7 @@ for (const mode of ["sync", "async", "command"] as const) {
     let stdout = "", stderr = "";
     const result = mode === "command" ? {
       ...await createIdentifyCommand().execute({
-        command: "identify", args: createCommandArguments(argv).args, cwd: "/", env: {}, fs,
+        command: "identify", args: createCommandArguments(argv).args, cwd: "/", env: {}, fs:fs.fuse!,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { write: async text => { stdout += new TextDecoder().decode(text); } }, stderr: { write: async text => { stderr += new TextDecoder().decode(text); } }
       }), stdout, stderr

@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -15,18 +16,14 @@ async function run(graph: string, maps: string[], inputs = 1) {
       channels: [left, right].map(samples => Float64Array.from(samples, sample => sample * (index + 1) / 32768)) }));
   }
   let stderr = "";
-  const result = await createFfmpegCommand().execute({
+  const result = await executeWithVolume(createFfmpegCommand(), {
     args: ["-v", "error", "-y", ...Array.from({ length: inputs }, (_, index) => ["-i", `/in${index}.wav`]).flat(),
       "-filter_complex", graph, ...maps.flatMap((map, index) => ["-map", `[${map}]`, "-c:a", "pcm_s16le", `/out${index}.wav`])],
     cwd: "/", env: {}, signal: new AbortController().signal,
-    fs: {
-      async readFile(path: string) { return volume.readFileSync(path); },
-      async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-      async stat(path: string) { return volume.statSync(path); }
-    },
+
     stdin: (async function* () {})(), stdout: { async write() {} },
     stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-  } as never);
+  } as never, volume);
   return { result, volume, stderr };
 }
 

@@ -62,7 +62,7 @@ export async function assertBrowserStorageReplacement(env: Env) {
 		},
 	});
 	const fs = createMemoryFileSystem();
-	const shell = new Shell({ fs }).use(cli.plugin);
+	const shell = new Shell({ fs: fs.fuse! }).use(cli.plugin);
 	const run = async (script: string) => {
 		const result = await shell.exec(`playwright-cli ${script}`);
 		assert.equal(result.exitCode, 0, result.stderr);

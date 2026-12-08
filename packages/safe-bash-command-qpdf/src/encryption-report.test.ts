@@ -27,7 +27,7 @@ for (const mode of ["--show-encryption", "--check"]) for (const fixture of fixtu
     const fs = createMemoryFileSystem();
     await fs.mkdir("/scratch"); await fs.writeFile("/in.pdf", input);
     const carrier = createCommandArguments(args), output: Uint8Array[] = [], errors: Uint8Array[] = [];
-    const result = await createQpdfCommand().execute({ command: "qpdf", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs, signal: new AbortController().signal,
+    const result = await createQpdfCommand().execute({ command: "qpdf", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs.fuse!, signal: new AbortController().signal,
       stdin: (async function* () {})(), stdout: { async write(bytes: Uint8Array) { output.push(bytes); } }, stderr: { async write(bytes: Uint8Array) { errors.push(bytes); } } });
     assert.equal(result.exitCode, 0, Buffer.concat(errors).toString());
     assert.equal(Buffer.concat(output).toString(), expected);
@@ -54,7 +54,7 @@ for (const operation of ["--check", "--decrypt"]) for (const password of [undefi
     const fs = createMemoryFileSystem();
     await fs.mkdir("/scratch"); await fs.writeFile("/in.pdf", input);
     const carrier = createCommandArguments(args), output: Uint8Array[] = [], errors: Uint8Array[] = [];
-    const result = await createQpdfCommand().execute({ command: "qpdf", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs, signal: new AbortController().signal,
+    const result = await createQpdfCommand().execute({ command: "qpdf", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs.fuse!, signal: new AbortController().signal,
       stdin: (async function* () {})(), stdout: { async write(bytes: Uint8Array) { output.push(bytes); } }, stderr: { async write(bytes: Uint8Array) { errors.push(bytes); } } });
     assert.equal(result.exitCode, 2);
     assert.equal(Buffer.concat(output).toString(), "");
@@ -94,7 +94,7 @@ for (const name of ["issue19484_1", "issue19484_2"]) for (const password of [und
       await fs.mkdir("/scratch"); await fs.writeFile("/in.pdf", input);
       const args = [...options, ...operation, "/in.pdf", ...(operation.includes("--check") ? [] : ["/out.pdf"])];
       const carrier = createCommandArguments(args), output: Uint8Array[] = [], errors: Uint8Array[] = [];
-      const result = await createQpdfCommand().execute({ command: "qpdf", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs, signal: new AbortController().signal,
+      const result = await createQpdfCommand().execute({ command: "qpdf", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs.fuse!, signal: new AbortController().signal,
         stdin: (async function* () {})(), stdout: { async write(bytes: Uint8Array) { output.push(bytes); } }, stderr: { async write(bytes: Uint8Array) { errors.push(bytes); } } });
       assert.equal(result.exitCode, 2);
       assert.equal(Buffer.concat(output).toString(), "");
@@ -115,7 +115,7 @@ it("matches the native qpdf encryption report for an unsigned permission mask", 
   const output: Uint8Array[] = [], errors: Uint8Array[] = [];
   const result = await createQpdfCommand().execute({
     command: "qpdf", args: carrier.args, argumentValues: carrier, cwd: "/",
-    env: { TMPDIR: "/scratch" }, fs, signal: new AbortController().signal,
+    env: { TMPDIR: "/scratch" }, fs: fs.fuse!, signal: new AbortController().signal,
     stdin: (async function* () {})(),
     stdout: { async write(bytes: Uint8Array) { output.push(bytes.slice()); } },
     stderr: { async write(bytes: Uint8Array) { errors.push(bytes.slice()); } },

@@ -12,7 +12,7 @@ for (const item of cases) test(`async sqlite format strings: ${JSON.stringify(it
   let stdout = "", stderr = "";
   const result = await createSqlite3Command().execute({
     command: "sqlite3", ...createCommandArguments([":memory:"]), cwd: "/", env: {},
-    fs: createMemoryFileSystem(), stdin: toByteSource(item.input), signal: new AbortController().signal,
+    fs: createMemoryFileSystem().fuse!, stdin: toByteSource(item.input), signal: new AbortController().signal,
     stdout: {async write(bytes) {stdout += new TextDecoder().decode(bytes);}},
     stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}},
   });
@@ -28,7 +28,7 @@ for (const spec of ["s", "q", "Q", "w"]) test(`${spec} formatting obeys the comm
   let written = 0, stderr = "";
   const result = await createSqlite3Command({limits: {maxOutputBytes: 16}}).execute({
     command: "sqlite3", ...createCommandArguments([":memory:"]), cwd: "/", env: {},
-    fs: createMemoryFileSystem(), stdin: toByteSource(`SELECT printf('%100${spec}','x');`), signal: new AbortController().signal,
+    fs: createMemoryFileSystem().fuse!, stdin: toByteSource(`SELECT printf('%100${spec}','x');`), signal: new AbortController().signal,
     stdout: {async write(bytes) {written += bytes.length;}},
     stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}},
   });

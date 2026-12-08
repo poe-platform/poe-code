@@ -61,7 +61,7 @@ test("cksum raw and Base64 modes preserve binary input for every supported hash"
 
 test("cksum output modes work through Shell pipes and VFS redirection", async () => {
   const fs = await fixture({ input });
-  const shell = new Shell({ fs, commands: registry, cwd: "/work" });
+  const shell = new Shell({ fs: fs.fuse!, commands: registry, cwd: "/work" });
   try {
     assert.equal((await shell.exec("cksum -a sha256 --untagged input | sha256sum -c")).stdout, "input: OK\n");
     const result = await shell.exec("cksum -a sha256 --raw input > digest");

@@ -16,7 +16,7 @@ for (const depth of [8, 16]) {
         for (const geometry of ["0x1+4", "0x1+4+2", "0x1+4+0"]) {
             const args = ["/input.png", "-vignette", geometry, "/output.png"];
             const result = mode === "sync" ? runMagickCliSync(args, files)
-                : await runMagickCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+                : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
             expect(result.exitCode, result.stderr).toBe(0);
             const output = decodeImage(mode === "retained" ? await filesystem.readFile("/output.png") : files.get("/output.png")!);
             if (depth === 16) expect(output.data16).toBeDefined();

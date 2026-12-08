@@ -14,7 +14,7 @@ test("Pandoc JSON tables survive TypeScript and bridged Wasm pipes", async () =>
   const input = fixture("pandoc-table.json");
   const createCompanion = () => {
     const fs = new MemoryFileSystem();
-    return { fs, shell: new Shell({ fs, cwd: "/" }).use(pandocCommands()) };
+    return { fs, shell: new Shell({ fs: fs.fuse!, cwd: "/" }).use(pandocCommands()) };
   };
   const ts = createCompanion().shell;
   const rust = new RustWasmBash({ forceNative: false, cwd: "/", companionFactory: createCompanion });
@@ -76,7 +76,7 @@ const plainWrapCases = [
 test("Pandoc plain wrapping parity and sustained paragraph timings", async (t) => {
   const createCompanion = () => {
     const fs = new MemoryFileSystem();
-    return { fs, shell: new Shell({ fs, cwd: "/" }).use(pandocCommands()) };
+    return { fs, shell: new Shell({ fs: fs.fuse!, cwd: "/" }).use(pandocCommands()) };
   };
   const ts = createCompanion().shell;
   const rust = new RustWasmBash({ forceNative: false, cwd: "/", companionFactory: createCompanion });
@@ -129,7 +129,7 @@ test("forceNative rejects plain Pandoc wrapping before writing output", async ()
 test("Pandoc wrapped plain output retains the converter output budget", async () => {
   const createCompanion = () => {
     const fs = new MemoryFileSystem();
-    return { fs, shell: new Shell({ fs, cwd: "/" }).use(pandocCommands({ limits: { outputBytes: 128 } })) };
+    return { fs, shell: new Shell({ fs: fs.fuse!, cwd: "/" }).use(pandocCommands({ limits: { outputBytes: 128 } })) };
   };
   const rust = new RustWasmBash({ forceNative: false, companionFactory: createCompanion });
   try {

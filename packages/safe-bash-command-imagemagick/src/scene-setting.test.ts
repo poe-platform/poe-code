@@ -24,11 +24,11 @@ describe.each(["command", "retained", "buffered", "sync"] as const)("scene setti
       const argumentValues = createCommandArguments([...args, ...(write ? ["-write", "/z%02d.png", "null:"] : ["/z%02d.png"])]);
       let stderr = "";
       const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: argumentValues.args, argumentValues, fs, cwd: "/", env: {},
+        command: "magick", args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
       }) : mode === "sync" ? runMagickCliSync(argumentValues.args, files)
-        : await runMagickCli(argumentValues.args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+        : await runMagickCli(argumentValues.args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
       if ("stderr" in result && typeof result.stderr === "string") stderr = result.stderr;
       expect(result.exitCode, stderr).toBe(0);
       const names = [start, start + 1].map(scene => `z${String(scene).padStart(2, "0")}.png`);

@@ -1,4 +1,4 @@
-import { resolvePath, type FileSystem } from "@poe-code/safe-fs/core";
+import { resolvePath } from "@poe-code/safe-fs/core";
 import { archiveSettings, type ArchiveContext } from "safe-bash-docx-engine/archive";
 import type { DocxInvocation } from "./command.js";
 import type { DocxInspectionCommandRequest } from "./inspection-command.js";
@@ -17,7 +17,7 @@ export async function executeSanitizeCommand(invocation: DocxInvocation, bytes: 
     const affected = data.actions.reduce((sum, action) => sum + action.affected, 0);
     return `docx sanitize: ${data.dryRun ? "dry-run; " : ""}${affected} ${affected === 1 ? "record" : "records"} affected\n` + data.actions.map(action => `  ${action.category}: ${action.action}; ${action.affected}\n`).join("") + `Retained categories: ${data.retained.join(", ") || "none selected for retention"}\n` + data.gaps.map(gap => `  ${gap}\n`).join("");
   };
-  const data = await sanitizeDocument(bytes, { ...options, ...(input ? { input } : {}), ...(output === undefined ? {} : { output }) }, { ...settings, budget, encoding: { order: "input", compression: "store" }, filesystem: request.filesystem as FileSystem, stdout: request.stdout, admitSanitization(planned) {
+  const data = await sanitizeDocument(bytes, { ...options, ...(input ? { input } : {}), ...(output === undefined ? {} : { output }) }, { ...settings, budget, encoding: { order: "input", compression: "store" }, filesystem: request.filesystem, stdout: request.stdout, admitSanitization(planned) {
     const size = output === "-" && !planned.dryRun ? 0 : options.json ? measurePackageResourceSerialization(envelope(planned), budget) + 1 : new TextEncoder().encode(human(planned)).length;
     budget.check("serializedOutput", size); budget.charge("retainedBytes", size * 8); budget.charge("work", size * 8);
   } });

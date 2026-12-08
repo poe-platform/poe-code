@@ -24,7 +24,7 @@ for (const mode of ["buffered", "sync", "command"] as const) for (const hasAlpha
         const stdout: Uint8Array[] = [];
         const args = ["/in.png", "-colorspace", "RGB", ...(depth === undefined ? [] : ["-depth", String(depth)]), destination];
         const result = mode === "sync" ? runMagickCliSync(args, files) : mode === "buffered" ? await runMagickCli(args, files) : await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { write: async chunk => { stdout.push(typeof chunk === "string" ? new TextEncoder().encode(chunk) : new Uint8Array(chunk)); } }, stderr: { write: async () => {} },
         });

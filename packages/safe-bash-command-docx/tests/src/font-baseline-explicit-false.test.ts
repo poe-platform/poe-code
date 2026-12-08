@@ -29,7 +29,7 @@ for (const strict of [false, true]) for (const kind of ["docx", "dotx"] as const
    await api.formatDocumentRuns(input, { paragraph: 1, run: 1, [member]: value, output: "-" }, { ...textContext, encoding: { order: "input", compression: "store" }, stdout: sink });
   } else {
    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input);
-   const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+   const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
    try {
     const command = route === "cli-model" ? `docx batch /input --ops-json '${JSON.stringify({ version: 1, operations })}' --output /out --json` : `docx runs set /input --paragraph 1 --run 1 --${member} ${value} --output /out --json`;
     const result = await shell.exec(command); expect(result.exitCode, result.stdout + result.stderr).toBe(0); expect(JSON.parse(result.stdout).ok).toBe(true);

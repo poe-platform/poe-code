@@ -13,7 +13,7 @@ for (const retained of [false, true]) {
         const pixels = Uint8Array.from({ length: 14 * 10 * 3 }, (_, i) => i * 7);
         const input = await sharp(pixels, { raw: { width: 14, height: 10, channels: 3 } }).png().toBuffer();
         const files = new Map<string, Uint8Array>(), filesystem = new MemoryFileSystem();
-        const backend = retained ? { filesystem, cwd: "/" } : files;
+        const backend = retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files;
         expect((await runMagickCli(["png:-", "-repage", "48x32+6+5", "/part.png"], backend, input)).exitCode).toBe(0);
         const expected = decodeImage(await sharp(input).extract(area).png().toBuffer());
         for (const reset of [false, true]) {
@@ -36,7 +36,7 @@ for (const retained of [false, true]) {
         [["-crop", "2x2+1+1", "-repage", "+2+3"], "2x2 +2 +3 5x5"],
     ])("preserves native canvas geometry for %j (retained=" + retained + ")", async (options, expected) => {
         const files = new Map<string, Uint8Array>(), filesystem = new MemoryFileSystem();
-        const backend = retained ? { filesystem, cwd: "/" } : files;
+        const backend = retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files;
         expect((await runMagickCli(["-size", "5x5", "gradient:black-white", ...options, "/output.png"], backend)).exitCode).toBe(0);
         const result = await runMagickCli(["identify", "-format", "%wx%h %X %Y %[page]", "/output.png"], backend);
         expect(result.exitCode).toBe(0);
@@ -68,11 +68,11 @@ for (const mode of ["buffered", "retained", "sync", "public"] as const) {
             const args = ["/input.png", "-repage", "10x9+3+2", option, ...(option === "-set" ? ["page"] : []), geometry, "/out.png"];
             const argumentValues = createCommandArguments(args);
             const result = mode === "public" ? await createMagickCommand().execute({
-                command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem,
+                command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem.fuse!,
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write() {} }, stderr: { async write() {} }
             }) : mode === "sync" ? runConvertCliSync(args, files)
-                : await runMagickCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+                : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
             expect(result.exitCode).toBe(0);
             const output = decodeImage(mode === "retained" || mode === "public" ? await filesystem.readFile("/out.png") : files.get("/out.png")!);
             expect({ ...output.virtualCanvas, width: output.virtualCanvas?.width || output.width, height: output.virtualCanvas?.height || output.height }).toEqual(option === "-repage" ? { width, height, x, y } : {

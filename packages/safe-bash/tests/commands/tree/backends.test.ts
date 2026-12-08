@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { treeCommands } from "../../../src/commands/tree/index.js";
-import { type FileSystem } from "../../../src/contracts/index.js";
+import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
 import { createMemoryFileSystem } from "../../../src/fs/memory/index.js";
 import { createRealFileSystem } from "../../../src/fs/real/index.js";
 import { createMountFileSystem } from "../../../src/fs/mount/index.js";
@@ -29,9 +29,9 @@ for (const backend of ["memory", "real", "readonly", "mount", "overlay", "mock-s
     if (backend === "readonly") fs = createReadOnlyFileSystem(fs);
     if (backend === "mount") { fs = createMountFileSystem({ root: createMemoryFileSystem(), mounts: { "/data": fs } }); cwd = "/data"; }
     if (backend === "overlay") fs = createOverlayFileSystem({ lower: fs, upper: createMemoryFileSystem() });
-    const shell = new Shell({ fs, cwd }).use(treeCommands());
-    const baselineShell = new Shell({ cwd, fs: backend === "mount"
-      ? createMountFileSystem({ root: createMemoryFileSystem(), mounts: { "/data": expected } }) : expected }).use(treeCommands());
+    const shell = new Shell({ fs: fs.fuse!, cwd }).use(treeCommands());
+    const baselineShell = new Shell({ cwd, fs: (backend === "mount"
+      ? createMountFileSystem({ root: createMemoryFileSystem(), mounts: { "/data": expected } }) : expected).fuse! }).use(treeCommands());
     try {
       for (const args of [["-a"], ["-Ji"], ["-d", "-L1"], ["-fi", "-P", "*.txt", "--noreport"]]) {
         const baseline = await baselineShell.exec(`tree ${args.map(quote).join(" ")}`);

@@ -44,7 +44,7 @@ for (const input of ["file", "stdin"] as const) {
     const args = ["-v", "error", "-select_streams", "1", "-show_entries", fields, "-of", "json", input === "file" ? "/in.mp4" : "pipe:0"];
     let output = "", diagnostic = "";
     const result = await createFfprobeCommand().execute({
-      command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs,
+      command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs:fs.fuse!,
       signal: new AbortController().signal,
       stdin: (async function* () { if (input === "stdin") yield bytes; })(),
       stdout: { async write(chunk) { output += new TextDecoder().decode(chunk); } },

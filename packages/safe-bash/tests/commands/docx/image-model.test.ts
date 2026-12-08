@@ -21,7 +21,7 @@ test("explicit docx plugin awaits image factories through a virtual script and p
   ] };
   await fs.writeFile("/work/ops.json", new TextEncoder().encode(JSON.stringify(batch)));
   await fs.writeFile("/work/image.sh", new TextEncoder().encode("docx batch input.docx --ops-json \"$(cat ops.json)\" --json > result.json\ncat result.json\n"));
-  const shell = new Shell({ fs, cwd: "/work" }).use(agentCommands()).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands()).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
   try {
     const result = await shell.exec("sh image.sh");
     assert.equal(result.exitCode, 0);

@@ -10,7 +10,7 @@ import { unzipCommands } from "@poe-platform/safe-bash/commands/unzip";
 const fs = createMemoryFileSystem();
 // Supply your archive bytes through the filesystem.
 await fs.writeFile("/archive.zip", archiveBytes);
-const shell = new Shell({ fs }).use(unzipCommands({
+const shell = new Shell({ fs: fs.fuse! }).use(unzipCommands({
   limits: { maxArchiveBytes: 16 * 1024 * 1024, maxTotalBytes: 64 * 1024 * 1024 },
 }));
 const result = await shell.exec("unzip -o -d /extracted /archive.zip");

@@ -1,11 +1,12 @@
-import { readFileStream } from "safe-bash-contracts/filesystem";
+import { readFuseFileStream, statFusePath } from "@poe-code/safe-fs/runtime-core";
+import { openFileOutput } from "safe-bash-contracts/filesystem-output";
 import { subscribeAbort } from "safe-bash-contracts";
 import { bytesFrom, utf8ByteLength } from "safe-bash-byte-engine";
 import { PublicDiagnostic } from "safe-bash-contracts/diagnostics";
 import { yieldTurn } from "safe-bash-contracts/yield";
-import { collectBytes, InputByteBudget, readBytes, writeBytes, type ByteSource, type CommandContext, type CommandResult, type FileStat, type FileSystem } from "safe-bash-contracts";
+import { collectBytes, InputByteBudget, readBytes, writeBytes, type ByteSource, type CommandContext, type CommandResult, type FuseStat, type FuseFileSystem } from "safe-bash-contracts";
 
-const archiveInputs = new WeakMap<FileSystem, { fs: FileSystem; budget: InputByteBudget }>();
+const archiveInputs = new WeakMap<FuseFileSystem, { fs: FuseFileSystem; budget: InputByteBudget }>();
 
 /** Keep generated scratch IO separate from cumulative external input admission. */
 export function withArchiveInputByteBudget(execute: (context: CommandContext) => Promise<CommandResult>): (context: CommandContext) => Promise<CommandResult> {
@@ -137,22 +138,13 @@ export function operation<Value>(context: CommandContext, action: () => Value | 
   return wait(context.signal, action);
 }
 
-export async function maybeStat(context: CommandContext, path: string): Promise<FileStat | undefined> {
-  try { return await operation(context, () => context.fs.lstat(path, { signal: context.signal })); }
+export async function maybeStat(context: CommandContext, path: string): Promise<FuseStat | undefined> {
+  try { return await operation(context, () => statFusePath(context.fs, path, { signal: context.signal, followFinal: false })); }
   catch (error) {
     context.signal.throwIfAborted();
     if (typeof error === "object" && error !== null && "code" in error && error.code === "ENOENT") return undefined;
     throw error;
   }
-}
-
-export function hasIdentity(stat: FileStat): boolean {
-  return ((typeof stat.identityScope === "object" && stat.identityScope !== null) || typeof stat.identityScope === "symbol")
-    && Number.isSafeInteger(stat.dev) && stat.dev! >= 0 && Number.isSafeInteger(stat.ino) && stat.ino! >= 0;
-}
-
-export function sameIdentity(first: FileStat, second: FileStat): boolean {
-  return hasIdentity(first) && hasIdentity(second) && first.identityScope === second.identityScope && first.dev === second.dev && first.ino === second.ino;
 }
 
 const fatalUtf8Decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
@@ -234,26 +226,19 @@ export async function* bounded(source: ByteSource, maximum: number, signal: Abor
 
 export async function* fileSource(context: CommandContext, path: string, limits: ArchiveLimits): ByteSource {
   context.signal.throwIfAborted();
-  yield* readBytes(readFileStream(context.fs, path, { signal: context.signal, chunkSize: limits.chunkSize }), context.signal);
+  yield* readBytes(readFuseFileStream(context.fs, path, { signal: context.signal, chunkSize: limits.chunkSize }), context.signal);
 }
 
 export async function publish(context: CommandContext, path: string, source: ByteSource, mode = 0o600): Promise<void> {
-  const capabilities = await operation(context, () => context.fs.capabilitiesFor?.(path, { signal: context.signal }) ?? context.fs.capabilities);
-  context.signal.throwIfAborted();
-  const options = { signal: context.signal, flag: "wx" as const, ...(capabilities.permissions === false ? {} : { mode }) };
-  if (context.fs.writeStream && capabilities.streamingWrite !== false) {
-    let finished = false;
-    const observed = (async function* () { yield* readBytes(source, context.signal); finished = true; })();
-    try {
-      await operation(context, () => context.fs.writeStream!(path, observed, options));
-      if (!finished) fail("filesystem writeStream returned before consuming its source");
-    } finally { void observed.return(undefined).catch(() => {}); }
-  } else {
-    await operation(context, () => context.fs.writeFile(path, new Uint8Array(), options));
-    for await (const chunk of readBytes(source, context.signal)) {
-      await operation(context, () => context.fs.appendFile(path, chunk, { signal: context.signal }));
-    }
-  }
+  const output = await openFileOutput(context, path, { flag: "wx", mode });
+  let failure: { reason: unknown } | undefined;
+  try {
+    for await (const chunk of readBytes(source, context.signal)) await output.sink.write(chunk);
+    await output.finish();
+  } catch (reason) { failure = { reason }; }
+  try { await output.abort(failure?.reason); }
+  catch (error) { if (!failure) throw error; }
+  if (failure) throw failure.reason;
 }
 
 export async function smallFile(context: CommandContext, path: string, limits: ArchiveLimits): Promise<Uint8Array> {

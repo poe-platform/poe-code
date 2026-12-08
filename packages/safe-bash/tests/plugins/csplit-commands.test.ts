@@ -14,7 +14,7 @@ test("a saved script splits a virtual file with native counts and contents", asy
   await fs.mkdir("/work");
   await fs.writeFile("/work/input", new TextEncoder().encode("alpha\nbeta\ngamma\n"));
   await fs.writeFile("/work/workflow.sh", new TextEncoder().encode("csplit input 2\n"));
-  const shell = new entry.Shell({ fs, cwd: "/work" }).use(entry.agentCommands());
+  const shell = new entry.Shell({ fs: fs.fuse!, cwd: "/work" }).use(entry.agentCommands());
   try {
     const result = await shell.exec("sh workflow.sh");
     assert.equal(result.exitCode, 0, result.stderr);
@@ -30,7 +30,7 @@ test("elided empty output reuses the formatted suffix index", async () => {
   await fs.mkdir("/work");
   const input = new TextEncoder().encode("alpha\nbeta\ngamma\n");
   await fs.writeFile("/work/input", input);
-  const shell = new entry.Shell({ fs, cwd: "/work" }).use(entry.agentCommands());
+  const shell = new entry.Shell({ fs: fs.fuse!, cwd: "/work" }).use(entry.agentCommands());
   try {
     const result = await shell.exec("csplit -z -f chunk -b '%03d.txt' input 1");
     assert.equal(result.exitCode, 0, result.stderr);
@@ -50,7 +50,7 @@ test("saved scripts suppress each csplit boundary once across pattern types", as
     "csplit --suppress-matched -f number input '/two/' 4",
     "csplit --suppress-matched -f regex input 2 '/four/'",
   ].join("\n")));
-  const shell = new entry.Shell({ fs, cwd: "/work" }).use(entry.agentCommands());
+  const shell = new entry.Shell({ fs: fs.fuse!, cwd: "/work" }).use(entry.agentCommands());
   try {
     const result = await shell.exec("sh workflow.sh");
     assert.equal(result.exitCode, 0, result.stderr);
@@ -74,7 +74,7 @@ test("a malformed later pattern is rejected before creating output files", async
   await fs.mkdir("/work");
   const input = new TextEncoder().encode("alpha\nbeta\ngamma\n");
   await fs.writeFile("/work/input", input);
-  const shell = new entry.Shell({ fs, cwd: "/work" }).use(entry.agentCommands());
+  const shell = new entry.Shell({ fs: fs.fuse!, cwd: "/work" }).use(entry.agentCommands());
   try {
     const result = await shell.exec("csplit input 2 '/[/'");
     assert.equal(result.exitCode, 1, result.stderr);
@@ -93,7 +93,7 @@ test("the aggregate forwards csplit limits without accepting nested regex owners
   for (const name of ["regex", "regexExecutor", "replace"]) {
     Object.defineProperty(options, name, { enumerable: true, get() { throw new Error(`Unexpected nested ${name}`); } });
   }
-  const shell = new entry.Shell({ fs, cwd: "/work" }).use(entry.agentCommands({ csplit: options }));
+  const shell = new entry.Shell({ fs: fs.fuse!, cwd: "/work" }).use(entry.agentCommands({ csplit: options }));
   try {
     const result = await shell.exec("csplit input 2");
     assert.equal(result.exitCode, 1, result.stderr);
@@ -121,7 +121,7 @@ test("csplit and expr use the aggregate provider and retire their invocation wor
       return worker;
     },
   };
-  const shell = new entry.Shell({ fs, cwd: "/work" }).use(entry.agentCommands({ regexExecutor }));
+  const shell = new entry.Shell({ fs: fs.fuse!, cwd: "/work" }).use(entry.agentCommands({ regexExecutor }));
   try {
     const result = await shell.exec("expr abc : 'a.*'; csplit input '/beta/'");
     assert.equal(result.exitCode, 0, result.stderr);

@@ -46,7 +46,7 @@ for (const name of ["data-bars", "data-bars-only", "data-bars-classic", "data-ba
     }
     const filesystem = new MemoryFileSystem();
     await filesystem.writeFile("/input.xlsx", input);
-    const fileResult = await runSofficeFileCli(["--convert-to", "pdf", "/input.xlsx"], { filesystem, stdout: { async write() {} }, stderr: { async write() {} } });
+    const fileResult = await runSofficeFileCli(["--convert-to", "pdf", "/input.xlsx"], { filesystem:filesystem.fuse!, stdout: { async write() {} }, stderr: { async write() {} } });
     assert.equal(fileResult.exitCode, 0);
     assert.deepEqual(await filesystem.readFile("/input.pdf"), output);
     const csv = await runSofficeCli(["--convert-to", "csv", "/input.xlsx"], files);

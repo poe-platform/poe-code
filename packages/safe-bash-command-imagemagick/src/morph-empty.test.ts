@@ -16,10 +16,10 @@ it(`requires an image at morph (${mode}, count=${count}, ${list})`, async () => 
     const args = [...(list === "empty" ? [...operation, "/a.ppm"] : list === "empty group" ? ["/a.ppm", "(", ...operation, ")"] : ["/a.ppm", ...operation]), "-endian", "MSB", "-depth", "8", "rgb:/out"];
     const stderr: string[] = [];
     const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { write: async () => {} }, stderr: { write: async chunk => { stderr.push(new TextDecoder().decode(chunk)); } },
-    }) : mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "map" ? files : { filesystem: fs, cwd: "/" });
+    }) : mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "map" ? files : { filesystem: fs.fuse!, cwd: "/" });
     expect(result.exitCode).toBe(list === "single" ? 0 : 1);
     if (list !== "single") expect(mode === "command" ? stderr.join("") : ("stderr" in result ? result.stderr : "")).toContain("no images found for operation '-morph'");
     const output = mode === "map" || mode === "sync" ? files.get("/out") : await fs.readFile("/out");

@@ -33,7 +33,7 @@ for (const retained of [false, true]) {
         expect(reference.status).toBe(0);
         expect(Array.from(decodeImage(reference.stdout).data)).toEqual(expected);
       }
-      const input = retained ? { filesystem: fs, cwd: "/" } : files;
+      const input = retained ? { filesystem: fs.fuse!, cwd: "/" } : files;
       const result = composite
         ? await runCompositeCli(["-compose", "MinusSrc", "/overlay.png", "/base.png", "/out.png"], input)
         : await runMagickCli(["/base.png", "/overlay.png", "-compose", "MinusSrc", "-composite", "/out.png"], input);

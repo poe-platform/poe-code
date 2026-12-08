@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -21,20 +22,15 @@ for (const source of ["generic", "epoch", "epoch_us", "datetime", "invalid", ""]
         const volume = Volume.fromJSON({ "/in.mp4": Buffer.from(input) });
         let stderr = "";
         const before = Date.now();
-        const result = await createFfmpegCommand().execute({
+        const result = await executeWithVolume(createFfmpegCommand(), {
           args: ["-i", "/in.mp4", "-c", "copy", "-hls_time", "1", "-hls_list_size", windowed ? "2" : "0",
             "-start_number", "37", "-hls_start_number_source", source, "-hls_segment_type", type,
             ...(windowed ? ["-hls_segment_filename", "/part%03d." + (type === "fmp4" ? "m4s" : "ts")] : []), "/out.m3u8"],
           cwd: "/", env: {}, signal: new AbortController().signal,
-          fs: {
-            async readFile(path: string) { return volume.readFileSync(path); },
-            async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-            async stat(path: string) { return volume.statSync(path); },
-            async mkdir(path: string) { volume.mkdirSync(path, { recursive: true }); }
-          },
+
           stdin: (async function* () {})(), stdout: { async write() {} },
           stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-        } as never);
+        } as never, volume);
         const after = Date.now();
         if (source === "invalid" || source === "") {
           assert.notEqual(result.exitCode, 0);

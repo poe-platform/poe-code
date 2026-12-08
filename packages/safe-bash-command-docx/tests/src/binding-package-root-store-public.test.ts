@@ -54,7 +54,7 @@ it(`binding store declaration carrier preserves singleton ownership; strict=${st
   } else {
     const fs = new MemoryFileSystem(), retained = new TextEncoder().encode("Retained destination");
     await fs.writeFile("/input", input); await fs.writeFile("/destination", retained);
-    const shell = new Shell({ fs }).use(docxCommands({ engine: product.createDocxInspectionCommandEngine({ limits: context.limits }) }));
+    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: product.createDocxInspectionCommandEngine({ limits: context.limits }) }));
     try {
       const command = route.endsWith("batch") ? `docx batch /input --ops-json ${quote(JSON.stringify(batch))}` : `docx controls bind /input --all --binding record --value-json ${quote(JSON.stringify(arguments_.valueJson))}`;
       const result = await shell.exec(command + " --output /destination --force --json");

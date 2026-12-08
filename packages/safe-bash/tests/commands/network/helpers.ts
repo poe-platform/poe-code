@@ -1,6 +1,7 @@
 import { createNodeHttpTransport } from "../../../src/commands/network/node.js";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
-import { collectBytes, toByteSource, type ByteSink, type ByteSource, type CommandContext, type FileSystem } from "../../../src/contracts/index.js";
+import { collectBytes, toByteSource, type ByteSink, type ByteSource, type CommandContext } from "../../../src/contracts/index.js";
+import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
 import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
 import { createCurlCommand, type NetworkCommandsOptions } from "../../../src/commands/network/index.js";
 

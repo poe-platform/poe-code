@@ -20,7 +20,7 @@ for (const runtime of ["TypeScript", "Rust"]) for (const [query, status, output,
   test(`${runtime}: XPath query namespaces ${query}`, {skip: !WebAssembly.Suspending}, async () => {
     const {Shell, agentCommands, createMemoryFileSystem} = await import("@poe-platform/safe-bash");
     const fs = createMemoryFileSystem();
-    const shell = runtime === "TypeScript" ? new Shell({fs}).use(agentCommands()) : new RustWasmBash({fs, forceNative: true});
+    const shell = runtime === "TypeScript" ? new Shell({fs: fs.fuse}).use(agentCommands()) : new RustWasmBash({fs, forceNative: true});
     try {
       const result = await shell.exec(`xmllint --xpath '${query}' -`, {stdin: xml});
       assert.equal(result.exitCode, status, result.stderr);

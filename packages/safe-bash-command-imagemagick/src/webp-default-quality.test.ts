@@ -20,12 +20,12 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
         const argumentValues = createCommandArguments(argv);
         let stderr = "";
         const result = mode === "command" ? await createMagickCommand().execute({
-          command: "magick", args: argumentValues.args, argumentValues, fs, cwd: "/", env: {},
+          command: "magick", args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
           signal: new AbortController().signal, stdin: (async function* () {})(),
           stdout: { async write() {} },
           stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
         }) : mode === "sync" ? runMagickCliSync(argv, files)
-          : await runMagickCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+          : await runMagickCli(argv, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
         expect(result.exitCode, "stderr" in result ? result.stderr : stderr).toBe(0);
         const read = async (path: string) => mode === "command" || mode === "retained" ? fs.readFile(`/${path}`) : files.get(path)!;
         const output = await read(pattern ? "out-0.webp" : "out.webp");

@@ -13,10 +13,10 @@ const filters: FilterCapability = {async apply(document) {return document;}, asy
 async function compare(source: string, options: ConversionOptions, limits: {tableCells?: number; attributes?: number; depth?: number}) {
   const input = {bytes: encoder.encode(source), source: "/document.json"};
   const expected = await convert([input], options, {limits, filters}).catch(error => error);
-  const fs = new MemoryFileSystem(), chunks: Uint8Array[] = [], close = vi.fn(async () => {});
+  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, chunks: Uint8Array[] = [], close = vi.fn(async () => {});
   const acquire = vi.spyOn(ExecutionContext.prototype, "acquire").mockRejectedValue(new Error("Whole input forbidden"));
   try {
-    const actual = await convertToOutput([input], options, {limits, filters, workingFiles: {fs, directory: "/", cacheBytes: 16384}, output: {
+    const actual = await convertToOutput([input], options, {limits, filters, workingFiles: {fs: nativeFs, directory: "/", cacheBytes: 16384}, output: {
       async write(bytes) {chunks.push(bytes.slice());}, close, async abort() {}
     }}).catch(error => error);
     expect(acquire).not.toHaveBeenCalled();

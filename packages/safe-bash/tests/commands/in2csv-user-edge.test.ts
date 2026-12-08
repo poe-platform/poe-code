@@ -29,7 +29,7 @@ for (const [index, item] of observations.entries()) {
     for (const [name, content] of Object.entries(item.files)) originals.set(name, new TextEncoder().encode(content));
     for (const [name, base64] of Object.entries(item.binaries)) originals.set(name, Uint8Array.from(Buffer.from(base64, 'base64')));
     for (const [name, bytes] of originals) await fs.writeFile(`/work/${name}`, bytes);
-    const shell = new Shell({ fs, cwd: '/work' }).use(csvkitCommands(options));
+    const shell = new Shell({ fs: fs.fuse!, cwd: '/work' }).use(csvkitCommands(options));
     try {
       const stdin = 'stdinBase64' in item && item.stdinBase64 ? Uint8Array.from(Buffer.from(item.stdinBase64, 'base64')) : item.stdin;
       const result = await shell.exec(['in2csv', ...item.argv.map(quote)].join(' '), { stdin });
@@ -50,7 +50,7 @@ test('in2csv user workbook selector failure validates every sheet before truncat
   await fs.writeFile('/book.xlsx', workbook());
   const previous = new TextEncoder().encode('previous contents');
   await fs.writeFile('/book_0.csv', previous);
-  const shell = new Shell({ fs }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands(options));
   try {
     const result = await shell.exec("in2csv --write-sheets First,Missing /book.xlsx");
     assert.deepEqual({ stdout: result.stdout, stderr: result.stderr, status: result.exitCode },
@@ -64,7 +64,7 @@ test('in2csv user side-file directory collision preserves prior exports and exis
   const fs = new MemoryFileSystem();
   await fs.writeFile('/book.xlsx', workbook());
   await fs.mkdir('/book_1.csv');
-  const shell = new Shell({ fs }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands(options));
   try {
     const result = await shell.exec('in2csv --write-sheets - /book.xlsx');
     assert.deepEqual({ stdout: result.stdout, stderr: result.stderr, status: result.exitCode },
@@ -86,7 +86,7 @@ test('in2csv user named workbook reopens after stdout and preserves files when r
     if (path === '/book.xlsx' && ++opens === 2) throw new FsError('EACCES', { syscall: 'readStream', path });
     return read(path, settings);
   } });
-  const shell = new Shell({ fs }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands(options));
   try {
     const result = await shell.exec('in2csv --write-sheets - /book.xlsx');
     assert.deepEqual({ stdout: result.stdout, stderr: result.stderr, status: result.exitCode },

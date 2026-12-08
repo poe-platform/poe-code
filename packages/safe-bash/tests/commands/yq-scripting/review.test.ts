@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createCommandArguments, type ByteSource, type FileSystem, type InvocationCleanup } from "../../../src/contracts/index.js";
+import { createCommandArguments, type ByteSource, type InvocationCleanup } from "../../../src/contracts/index.js";
+import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
 import { shellValueFromBytes } from "../../../src/contracts/value.js";
 import { Budget, JqLimitError } from "../../../src/commands/structured/limits.js";
 import { createMemoryFileSystem } from "../../../src/fs/memory/index.js";

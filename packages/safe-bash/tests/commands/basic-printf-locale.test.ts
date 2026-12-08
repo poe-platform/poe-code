@@ -18,7 +18,7 @@ for (const entry of [
   { setup: "export LC_ALL=C.UTF-8 LC_TIME=en_US.utf8", us: false },
   { setup: "unset LC_ALL LC_TIME LANG", us: false },
 ]) test(`printf timestamps honor time locale precedence: ${entry.setup}`, async t => {
-  const shell = new Shell({ fs: await fixture(), commands: new CommandRegistry(basicCommands()), env: { LC_ALL: "C", TZ: "UTC0" } });
+  const shell = new Shell({ fs: (await fixture()).fuse!, commands: new CommandRegistry(basicCommands()), env: { LC_ALL: "C", TZ: "UTC0" } });
   t.after(() => shell.dispose());
   for (const [format, expected] of [
     ["%D/%x", entry.us ? "01/01/21/01/01/2021" : "01/01/21/01/01/21"],
@@ -40,7 +40,7 @@ for (const script of [
   "printf '%()T' 1609506307",
   "printf '%(%EX)T' 1609506307",
 ]) test(`printf locale timestamps work through shell routes: ${script}`, async t => {
-  const shell = new Shell({ fs: await fixture(), commands: new CommandRegistry(basicCommands()), env: { LC_TIME: "en_US.utf8", TZ: "UTC0" } });
+  const shell = new Shell({ fs: (await fixture()).fuse!, commands: new CommandRegistry(basicCommands()), env: { LC_TIME: "en_US.utf8", TZ: "UTC0" } });
   t.after(() => shell.dispose());
   const result = await shell.exec(script);
   assert.deepEqual([result.exitCode, result.stdout, result.stderr], [0, "01:05:07 PM", ""]);
@@ -75,7 +75,7 @@ for (const entry of cases) for (const precision of [undefined, 0, 1, 3, 8]) {
 }
 
 test("printf q retains partial UTF-8 precision through shell routes", async () => {
-  const shell = new Shell({ fs: await fixture(), commands: new CommandRegistry(basicCommands()) });
+  const shell = new Shell({ fs: (await fixture()).fuse!, commands: new CommandRegistry(basicCommands()) });
   try {
     for (const script of [
       'printf %.3q "$VALUE"',

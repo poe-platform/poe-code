@@ -14,12 +14,12 @@ for (const mode of ["sync", "memory", "retained", "compare", "magick"] as const)
             const argv = ["-metric", "RMSE", ...(identify ? ["-identify"] : []), "a.ppm", "a.ppm", "null:"];
             let result;
             if (mode === "sync") result = runCompareCliSync(argv, files);
-            else if (mode === "memory" || mode === "retained") result = await runCompareCli(argv, mode === "memory" ? files : { filesystem, cwd: "/" });
+            else if (mode === "memory" || mode === "retained") result = await runCompareCli(argv, mode === "memory" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
             else {
                 const command = mode === "magick" ? createMagickCommand() : createCompareCommand();
                 const args = createCommandArguments([...(mode === "magick" ? ["compare"] : []), ...argv]);
                 let stdout = "", stderr = "";
-                const status = await command.execute({ command: command.name, args: args.args, argumentValues: args, cwd: "/", env: {}, fs: filesystem, signal: new AbortController().signal, stdin: (async function* () {})(), stdout: { async write(chunk) { stdout += new TextDecoder().decode(chunk); } }, stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } } });
+                const status = await command.execute({ command: command.name, args: args.args, argumentValues: args, cwd: "/", env: {}, fs: filesystem.fuse!, signal: new AbortController().signal, stdin: (async function* () {})(), stdout: { async write(chunk) { stdout += new TextDecoder().decode(chunk); } }, stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } } });
                 result = { ...status, stdout, stderr };
             }
             expect(result.exitCode).toBe(0);

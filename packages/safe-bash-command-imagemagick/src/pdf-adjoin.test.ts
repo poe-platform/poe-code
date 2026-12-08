@@ -10,11 +10,11 @@ for (const mode of ["buffered", "sync", "stored", "command"] as const) {
         const files = new Map<string, Uint8Array>();
         const filesystem = new MemoryFileSystem();
         const run = async (args: string[]) => {
-            if (mode !== "command") return mode === "sync" ? runMagickCliSync(args, files) : runMagickCli(args, mode === "stored" ? { filesystem, cwd: "/" } : files);
+            if (mode !== "command") return mode === "sync" ? runMagickCliSync(args, files) : runMagickCli(args, mode === "stored" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
             const chunks: Uint8Array[] = [];
             let stderr = "";
             const result = await createMagickCommand().execute({
-                command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem,
+                command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem.fuse!,
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write(bytes) { chunks.push(bytes.slice()); } },
                 stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
@@ -49,7 +49,7 @@ for (const mode of ["buffered", "sync", "stored", "command"] as const) {
         const files = new Map<string, Uint8Array>();
         const filesystem = new MemoryFileSystem();
         const args = ["-size", "3x2", "xc:red", "(", "xc:gray50", "-colorspace", "Gray", ")", "(", "xc:white", "-type", "Bilevel", ")", "/out.pdf"];
-        const result = mode === "sync" ? runMagickCliSync(args, files) : await runMagickCli(args, mode === "stored" ? { filesystem, cwd: "/" } : files);
+        const result = mode === "sync" ? runMagickCliSync(args, files) : await runMagickCli(args, mode === "stored" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result).toMatchObject({ exitCode: 0, stderr: "" });
         const bytes = mode === "stored" ? await filesystem.readFile("/out.pdf") : files.get("/out.pdf")!;
         expect(PdfDocument.load(bytes).pageCount).toBe(3);

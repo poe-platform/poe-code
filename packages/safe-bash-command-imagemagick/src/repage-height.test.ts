@@ -22,7 +22,7 @@ for (const mode of ["public", "sync"] as const) {
         const args = ["/input.png", "-repage", geometry, "/out.png"];
         const argumentValues = createCommandArguments(args);
         const context = {
-            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs,
+            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write() {} }, stderr: { async write() {} }, registerCleanup() {}
         } as unknown as CommandContext;

@@ -39,7 +39,7 @@ test("patch parsing and reversal do not retain hunk descriptor arrays", async t 
 
 for (const failure of ["none", "write", "cancel"]) test(`outcome records spill and clean up after ${failure}`, async t => {
   const fs = await filesystem(), controller = new AbortController(), reason = new Error("outcome storage stopped");
-  const context: CommandContext = { fs, cwd: "/work", env: {}, command: "patch", args: [], signal: controller.signal,
+  const context: CommandContext = { fs: fs.fuse!, cwd: "/work", env: {}, command: "patch", args: [], signal: controller.signal,
     stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write() {} } };
   const documents = new TargetDocuments(new Budget(context, {})), store = new OutcomeStore(documents);
   const hunk: Hunk = { oldStart: 1, oldCount: 1, newStart: 1, newCount: 1, lines: [{ kind: "-", text: "old\n" }, { kind: "+", text: "new\n" }] };
@@ -50,20 +50,23 @@ for (const failure of ["none", "write", "cancel"]) test(`outcome records spill a
   } });
   const outcomes = store.create({ oldPath: "target", newPath: "target", oldEpoch: false, newEpoch: false, hunks });
   let opened = 0, closed = 0, writes = 0;
-  const open = fs.open.bind(fs);
-  t.mock.method(fs, "open", async (...args: Parameters<typeof fs.open>) => {
-    const handle = await open(...args); opened++;
-    return new Proxy(handle, { get(target, key) {
-      if (key === "write") return async (...args: Parameters<typeof handle.write>) => {
-        assert.ok(args[0].length <= 16384); writes++;
+  const core = fs.fuse!, anonymous = core.createAnonymous!.bind(core), write = core.write!.bind(core), release = core.release.bind(core);
+  const scratch = new Set<Awaited<ReturnType<typeof anonymous>>["fh"]>();
+  t.mock.method(core as Required<typeof core>, "createAnonymous", async (...args: Parameters<typeof anonymous>) => {
+    const entry = await anonymous(...args); opened++; scratch.add(entry.fh);
+    return entry;
+  });
+  t.mock.method(core as Required<typeof core>, "write", async (...args: Parameters<typeof write>) => {
+    if (scratch.has(args[1])) {
+        assert.ok(args[3].length <= 16384); writes++;
         if (failure === "write") throw reason;
         if (failure === "cancel") controller.abort(reason);
-        return target.write(...args);
-      };
-      if (key === "close") return async (...args: Parameters<typeof handle.close>) => { closed++; return target.close(...args); };
-      const value = Reflect.get(target, key, target);
-      return typeof value === "function" ? value.bind(target) : value;
-    } });
+    }
+    return write(...args);
+  });
+  t.mock.method(core, "release", async (...args: Parameters<typeof release>) => {
+    if (scratch.delete(args[1])) closed++;
+    return release(...args);
   });
   const expected = (index: number) => ({ hunk, index: index + 1, failed: index % 2 === 0, misordered: index % 3 === 0,
     line: index + 5, outputOffset: -index, offset: index - 8, fuzz: index % 4,

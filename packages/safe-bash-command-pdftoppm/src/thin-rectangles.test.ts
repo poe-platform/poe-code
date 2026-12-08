@@ -24,7 +24,7 @@ it.each([
         ...(mode ? ["-thinlinemode", mode] : []), "/in.pdf", "/out",
       ]);
       const result = await createPdftoppmCommand().execute({
-        command: "pdftoppm", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs,
+        command: "pdftoppm", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: fs.fuse!,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write() {} }, stderr: { async write() {} },
       });

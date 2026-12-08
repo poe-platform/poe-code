@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -19,21 +20,17 @@ for (const [width, height, noise, split] of [
     volume.writeFileSync("/in.raw", Buffer.concat(frames));
     const output: Uint8Array[] = [];
     const errors: Uint8Array[] = [];
-    const result = await createFfmpegCommand().execute({
+    const result = await executeWithVolume(createFfmpegCommand(), {
       args: ["-hide_banner", "-nostats", "-v", "info", "-f", "rawvideo", "-pixel_format", "rgba",
         "-video_size", `${width}x${height}`, "-framerate", "4", "-i", "in.raw", "-vf",
         `freezedetect=n=${noise}:d=0.5,metadata=select:key=lavfi.freezedetect.freeze_end`,
         "-fps_mode", "passthrough", "-pix_fmt", "rgba", "-f", "rawvideo", "pipe:1"],
       cwd: "/", env: {}, signal: new AbortController().signal,
-      fs: {
-        async readFile(path: string) { return volume.readFileSync(path); },
-        async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-        async stat(path: string) { return volume.statSync(path); }
-      },
+
       stdin: (async function* () {})(),
       stdout: { async write(bytes: Uint8Array) { output.push(bytes); } },
       stderr: { async write(bytes: Uint8Array) { errors.push(bytes); } }
-    } as never);
+    } as never, volume);
     const error = Buffer.concat(errors).toString();
     assert.equal(result.exitCode, 0, error);
     assert.deepEqual(Buffer.concat(output), Buffer.concat(split ? [frames[2]!, frames[5]!] : [frames[5]!]));

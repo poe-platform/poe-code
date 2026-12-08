@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -17,20 +18,16 @@ for (const [options, width] of [
     const input = Buffer.from(Array.from({ length: 48 }, (_, i) => [16 + i, 32 + i, 64 + i, 128 + i]).flat());
     const volume = Volume.fromJSON({ "/in.raw": input, "/out.raw": "KEEP" });
     const errors: Uint8Array[] = [];
-    const result = await createFfmpegCommand().execute({
+    const result = await executeWithVolume(createFfmpegCommand(), {
       args: ["-v", "error", "-y", "-f", "rawvideo", "-pixel_format", "rgba",
         "-video_size", "4x4", "-framerate", "4", "-i", "/in.raw",
         "-vf", `crop=${options}`, "-fps_mode", "passthrough", "-pix_fmt", "rgba",
         "-f", "rawvideo", "/out.raw"],
       cwd: "/", env: {}, signal: new AbortController().signal,
-      fs: {
-        async readFile(path: string) { return volume.readFileSync(path); },
-        async stat(path: string) { return volume.statSync(path); },
-        async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); }
-      },
+
       stdin: (async function* () {})(), stdout: { async write() {} },
       stderr: { async write(bytes: Uint8Array) { errors.push(bytes); } }
-    } as never);
+    } as never, volume);
     assert.equal(result.exitCode, 0, Buffer.concat(errors).toString());
     const expected = Buffer.concat(Array.from({ length: 6 }, (_, row) => {
       const offset = (Math.floor(row / 2) * 16 + (row % 2 + 1) * 4 + (width === 2 ? 1 : 0)) * 4;

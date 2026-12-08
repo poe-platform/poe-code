@@ -32,19 +32,19 @@ for (const compound of [
 }
 
 test("null redirect does not replay printf array assignment filesystem operations", async t => {
-  const { shell, commands } = setup({ limits: { maxFileSystemOperations: 4 } });
+  const { shell, commands } = setup({ limits: { maxFileSystemOperations: 16 } });
   for (const command of basicCommands()) commands.register(command);
   t.after(() => shell.dispose());
   const result = await shell.exec(`${warmup}x=(1 2); printf -v x %s 3 >/dev/null; say "\${x[*]}"`);
   assert.equal(result.stdout, "3 2\n");
   assert.equal(result.stderr, "");
   assert.equal(result.exitCode, 0);
-  await assert.rejects(shell.exec(': >/dev/null; '.repeat(5)), /maxFileSystemOperations/u);
+  await assert.rejects(shell.exec(': >/dev/null; '.repeat(20)), /maxFileSystemOperations/u);
 });
 
 for (const forceAsync of [false, true]) {
   test(`unsupported sync printf format retains the async filesystem budget: ${forceAsync}`, async t => {
-    const { shell, commands } = setup({ limits: { maxFileSystemOperations: 4 } });
+    const { shell, commands } = setup({ limits: { maxFileSystemOperations: 16 } });
     for (const command of basicCommands()) commands.register(command);
     if (forceAsync) shell.use((_context, next) => next());
     t.after(() => shell.dispose());

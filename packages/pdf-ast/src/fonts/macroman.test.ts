@@ -44,9 +44,9 @@ it.each([
   const fs = createMemoryFileSystem();
   await fs.mkdir("/scratch");
   await fs.writeFile("/input.pdf", bytes);
-  const source = await PdfFileSource.open(fs, "/input.pdf");
-  const storage = { fs, directory: "/scratch" };
-  const backing = new PagedStorage({ fs, cwd: "/scratch", env: {}, signal: new AbortController().signal });
+  const source = await PdfFileSource.open(fs.fuse!, "/input.pdf");
+  const storage = { fs: fs.fuse!, directory: "/scratch" };
+  const backing = new PagedStorage({ fs: fs.fuse!, cwd: "/scratch", env: {}, signal: new AbortController().signal });
   const retained = await PdfRetainedDocument.open(source, storage);
   try {
     const page = (await retained.pages().next()).value!;

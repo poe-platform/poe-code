@@ -234,7 +234,7 @@ test("review: root cancellation waits for both cooperative close failures withou
   const closing = new Promise<void>(resolve => { entered = resolve; });
   const gate = new Promise<void>(resolve => { release = resolve; });
   const closed: string[] = [];
-  const shell = new Shell({ fs }).use(ddCommands({
+  const shell = new Shell({ fs: fs.fuse! }).use(ddCommands({
     async openFile(context, request) {
       const handle = await openDdFile(context, request), close = handle.close.bind(handle);
       handle.close = async () => {
@@ -447,7 +447,7 @@ for (const canonical of [false, true]) {
         return descriptor;
       };
     }
-    const shell = new Shell({ fs }).use(ddCommands(canonical ? {} : {
+    const shell = new Shell({ fs: fs.fuse! }).use(ddCommands(canonical ? {} : {
       async openFile(context, request) {
         const handle = await openDdFile(context, request);
         if (request.path === "/output") {

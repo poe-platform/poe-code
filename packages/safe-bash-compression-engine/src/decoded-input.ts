@@ -1,7 +1,8 @@
 import { createMemoryFileSystem } from "@poe-code/safe-fs/core";
-import { type ByteSource, type CommandContext, type FileSystem } from "safe-bash-contracts";
-import { posixPath } from "safe-bash-contracts/path";
-import { collect, input, pathOf } from "safe-bash-io-engine/internal";
+import { FsError, type ByteSource, type CommandContext, type FuseFileSystem, type FuseInode } from "safe-bash-contracts";
+import { joinPath } from "safe-bash-contracts/path";
+import { resolveFusePath, writeFuseFile, mkdirFusePath, scopeFuseFileSystem } from "@poe-code/safe-fs/runtime-core";
+import { collect, input } from "safe-bash-io-engine/internal";
 import { PublicDiagnostic } from "safe-bash-contracts/diagnostics";
 import { gunzipMembers } from "./gunzip.js";
 import { DecodedBudget, type CompressionCommandOptions } from "./stream.js";
@@ -27,44 +28,71 @@ export function decodedInput(context: CommandContext, options: CompressionComman
 
 /** Read-only decoded files for utilities that need seekable inputs (cmp/diff/pagers). */
 export function decodedContext(context: CommandContext, options: CompressionCommandOptions): CommandContext {
-  const memory = createMemoryFileSystem();
+  const memory = createMemoryFileSystem().fuse!;
   const decode = decodedInput(context, options);
   const loaded = new Map<string, Promise<void>>();
+  const paths = new Map<FuseInode, string>([[memory.root, "/"]]);
+  const sourceFs = scopeFuseFileSystem(context.fs, () => {}, context.signal);
+  const directories = new Map<import("@poe-code/safe-fs").FuseDirectoryHandle, { ino: FuseInode; source: import("@poe-code/safe-fs").ResolvedFusePath }>();
+  let closing: Promise<void> | undefined;
+  const destroy = () => closing ??= (async () => {
+    const outcomes = await Promise.allSettled([memory.destroy(), sourceFs.destroy()]);
+    const failure = outcomes.find(outcome => outcome.status === "rejected");
+    if (failure?.status === "rejected") throw failure.reason;
+  })();
+  context.registerCleanup?.(destroy);
   const load = (path: string): Promise<void> => {
-    path = pathOf(context, path);
     let pending = loaded.get(path);
     if (!pending) {
       pending = (async () => {
-        const bytes = await collect(decode(path), context.signal);
-        await memory.mkdir(posixPath.dirname(path), { recursive: true });
-        await memory.writeFile(path, bytes);
+        const source = await resolveFusePath(sourceFs, path, { followFinal: true, signal: context.signal });
+        try {
+          if (source.attr.type === "directory") await mkdirFusePath(memory, path, { signal: context.signal });
+          else {
+            const bytes = await collect(decode(path), context.signal);
+            await writeFuseFile(memory, path, bytes, { signal: context.signal });
+          }
+        } finally { await source.forget(); }
       })();
       loaded.set(path, pending);
     }
     return pending;
   };
-  const target = context.fs;
-  const fs = new Proxy(Object.create(target) as FileSystem, {
-    get(_target, key) {
-      if (key === "fuse") return undefined;
-      if (key === "readStream") return async function* (path: string) {
-        await load(path);
-        yield* memory.readStream!(pathOf(context, path), { signal: context.signal });
-      };
-      if (key === "readFile" || key === "stat" || key === "lstat" || key === "openReadFile") {
-        return async (path: string) => {
-          if (key === "stat" || key === "lstat") {
-            const stat = await target[key](pathOf(context, path), { signal: context.signal });
-            if (stat.type !== "file") return stat;
-          }
-          await load(path);
-          return memory[key]!(pathOf(context, path), { signal: context.signal });
-        };
-      }
-      const value = Reflect.get(target, key);
-      return typeof value === "function" ? value.bind(target) : value;
+  const fs: FuseFileSystem = {
+    ...memory,
+    destroy,
+    async opendir(ino, settings) {
+      const path = paths.get(ino);
+      if (path === undefined) throw new Error("Decoded directory has no source");
+      const source = await resolveFusePath(sourceFs, path, { ...settings, signal: context.signal });
+      try {
+        const handle = await sourceFs.opendir(source.ino, settings);
+        directories.set(handle, { ino, source });
+        return handle;
+      } catch (error) { await source.forget(); throw error; }
     },
-  }) as FileSystem;
+    async readdir(ino, handle, offset, maximum, settings) {
+      const directory = directories.get(handle);
+      if (!directory || directory.ino !== ino) throw new FsError("EBADF");
+      return sourceFs.readdir(directory.source.ino, handle, offset, maximum, settings);
+    },
+    async releasedir(ino, handle) {
+      const directory = directories.get(handle);
+      if (!directory || directory.ino !== ino) throw new FsError("EBADF");
+      directories.delete(handle);
+      try { await sourceFs.releasedir(directory.source.ino, handle); }
+      finally { await directory.source.forget(); }
+    },
+    async lookup(parent, name, settings) {
+      const base = paths.get(parent);
+      if (base === undefined) return memory.lookup(parent, name, settings);
+      const path = joinPath(base, new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(name));
+      await load(path);
+      const entry = await memory.lookup(parent, name, settings);
+      paths.set(entry.ino, path);
+      return entry;
+    },
+  };
   const { stdinInput: ignoredStdinInput, ...rest } = context;
   return { ...rest, fs, stdin: decode("-") };
 }

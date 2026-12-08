@@ -1,3 +1,4 @@
+import type {FuseFileSystem} from "@poe-code/safe-fs/core";
 import { expect, it } from "vitest";
 import { createMemoryFileSystem } from "@poe-code/safe-fs";
 import { PdfDocument } from "../document.js";
@@ -31,8 +32,8 @@ it.each(["nested", "duplicate-kids", "encrypted", "decrypted-trailer", "inline",
   if (mode === "encrypted" || mode === "decrypted-trailer" || mode === "linearized-encrypted") input = encryptCosDocument(parseCosDocument(input), { userPassword: "reader", ownerPassword: "owner" });
   const buffered = PdfDocument.load(input, { password: "reader" }); let expected = buffered.save({ linearize: mode === "force-linearized", objectStreams: mode.startsWith("generate") ? "generate" : "preserve", normalizeContent: mode === "generate-normalized" });
   if (mode === "decrypted-trailer") expected = serializeCosDocument({ objects: [...buffered.cos.objects.values()], rootRef: buffered.cos.rootRef, infoRef: buffered.cos.infoRef });
-  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/input", input); const storage = { fs, directory: "/scratch" };
-  const source = await PdfFileSource.open(fs, "/input"), document = await PdfRetainedDocument.open(source, storage, { password: "reader" });
+  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/input", input); const storage = { fs: fs.fuse!, directory: "/scratch" };
+  const source = await PdfFileSource.open(fs.fuse!, "/input"), document = await PdfRetainedDocument.open(source, storage, { password: "reader" });
   try { const chunks = []; for await (const bytes of saveRetainedDocumentChunks(document, storage, { chunkBytes: 4096, linearize: mode === "force-linearized", objectStreams: mode.startsWith("generate") ? "generate" : "preserve", normalizeContent: mode === "generate-normalized", ...(mode === "decrypted-trailer" ? { version: "1.7", omitId: true } : {}) })) { expect(bytes.length).toBeLessThanOrEqual(4096); chunks.push(bytes); } expect(new Uint8Array(Buffer.concat(chunks))).toEqual(expected); }
   finally { await document.close(); await source.close(); }
   expect(await fs.readdir("/scratch")).toEqual([]);
@@ -50,27 +51,17 @@ function generatedDocument(count: number): PdfRetainedDocument {
 }
 it.each([256, 1024].flatMap(count => [false, true, "objects"].map(linearize => ({ count, linearize }))))("saves $count generated pages through bounded caller-backed writes (linearize=$linearize)", async ({ count, linearize }) => {
   const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); let outstanding = 0, peak = 0, writes = 0;
-  const guarded = new Proxy(fs, { get(owner, key) {
-    if (key === "readFile" || key === "writeFile") return () => { throw new Error("whole file operation forbidden"); };
-    if (key === "open") return async (...args: Parameters<NonNullable<typeof fs.open>>) => {
-      const handle = await fs.open!(...args);
-      return new Proxy(handle, { get(target, property) {
-        if (property === "write") return async (bytes: Uint8Array, ...args: unknown[]) => {
-          expect(outstanding).toBe(0); outstanding += bytes.length; peak = Math.max(peak, outstanding); writes++; expect(bytes.buffer.byteLength).toBeLessThanOrEqual(16384);
-          try { await Promise.resolve(); return await Reflect.apply(handle.write!, handle, [bytes, ...args]); } finally { outstanding -= bytes.length; }
-        };
-        const value = Reflect.get(target, property); return typeof value === "function" ? value.bind(target) : value;
-      } });
-    };
-    const value = Reflect.get(owner, key); return typeof value === "function" ? value.bind(owner) : value;
-  } });
+  const guarded = {...fs.fuse!, write: async (...args: Parameters<NonNullable<FuseFileSystem["write"]>>) => {
+          const bytes = args[3]; expect(outstanding).toBe(0); outstanding += bytes.length; peak = Math.max(peak, outstanding); writes++; expect(bytes.buffer.byteLength).toBeLessThanOrEqual(16384);
+          try { await Promise.resolve(); return await fs.fuse!.write!(...args); } finally { outstanding -= bytes.length; }
+        }};
   let total = 0;
-  for await (const bytes of saveRetainedDocumentChunks(generatedDocument(count), { fs: guarded, directory: "/scratch" }, { chunkBytes: 4096, linearize: linearize === true, objectStreams: linearize === "objects" ? "generate" : "preserve" })) { expect(bytes.buffer.byteLength).toBeLessThanOrEqual(4096); total += bytes.length; await Promise.resolve(); }
+  for await (const bytes of saveRetainedDocumentChunks(generatedDocument(count), { fs:guarded, directory: "/scratch" }, { chunkBytes: 4096, linearize: linearize === true, objectStreams: linearize === "objects" ? "generate" : "preserve" })) { expect(bytes.buffer.byteLength).toBeLessThanOrEqual(4096); total += bytes.length; await Promise.resolve(); }
   expect(total).toBeGreaterThan(count * (linearize === "objects" ? 1 : 100)); expect(peak).toBeLessThanOrEqual(16384); expect(writes).toBeGreaterThan(0); expect(await fs.readdir("/scratch")).toEqual([]);
 });
 it.each(["cancel", "objects", "pages", "output", "return"].flatMap(mode => [false, true, "objects"].map(linearize => ({ mode, linearize }))))("cleans retained save backing after $mode (linearize=$linearize)", async ({ mode, linearize }) => {
   const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); const controller = new AbortController(), reason = new Error("cancel save");
-  const producer = saveRetainedDocumentChunks(generatedDocument(200), { fs, directory: "/scratch" }, { signal: controller.signal, linearize: linearize === true, objectStreams: linearize === "objects" ? "generate" : "preserve",
+  const producer = saveRetainedDocumentChunks(generatedDocument(200), { fs: fs.fuse!, directory: "/scratch" }, { signal: controller.signal, linearize: linearize === true, objectStreams: linearize === "objects" ? "generate" : "preserve",
     ...(mode === "objects" ? { maxObjects: 1 } : mode === "pages" ? { maxPages: 1 } : mode === "output" ? { maxOutputBytes: 1 } : {}) });
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
@@ -90,17 +81,8 @@ it.each(["page", "write"])("preserves %s failures and cleans save backing", asyn
     const pages = document.pages.bind(document);
     document.pages = async function* () { let count = 0; for await (const page of pages()) { yield page; if (++count === 64) throw reason; } };
   }
-  const guarded = new Proxy(fs, { get(owner, key) {
-    if (key === "open" && mode === "write") return async (...args: Parameters<NonNullable<typeof fs.open>>) => {
-      const handle = await fs.open!(...args);
-      return new Proxy(handle, { get(target, property) {
-        if (property === "write") return async () => { throw reason; };
-        const value = Reflect.get(target, property); return typeof value === "function" ? value.bind(target) : value;
-      } });
-    };
-    const value = Reflect.get(owner, key); return typeof value === "function" ? value.bind(owner) : value;
-  } });
-  await expect((async () => { for await (const ignored of saveRetainedDocumentChunks(document, { fs: guarded, directory: "/scratch" })) void ignored; })()).rejects.toBe(reason);
+  const guarded = {...fs.fuse!, write: async (...args: Parameters<NonNullable<FuseFileSystem["write"]>>) => { if (mode !== "write") return fs.fuse!.write!(...args);  throw reason; }};
+  await expect((async () => { for await (const ignored of saveRetainedDocumentChunks(document, { fs:guarded, directory: "/scratch" })) void ignored; })()).rejects.toBe(reason);
   expect(await fs.readdir("/scratch")).toEqual([]);
 });
 
@@ -119,7 +101,7 @@ it.each(["plain", "inherited", "aliased", "invalid-inherited", "indirect", "root
   const buffered = PdfDocument.load(input);
   for (const edit of edits) { const page = buffered.getPage(edit.pageIndex); page.setRotation((((edit.relative ? page.getRotation() : 0) + edit.degrees) % 360 + 360) % 360 as 0 | 90 | 180 | 270); }
   const expected = buffered.save(), fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/input", input);
-  const storage = { fs, directory: "/scratch" }, source = await PdfFileSource.open(fs, "/input"), document = await PdfRetainedDocument.open(source, storage);
+  const storage = { fs: fs.fuse!, directory: "/scratch" }, source = await PdfFileSource.open(fs.fuse!, "/input"), document = await PdfRetainedDocument.open(source, storage);
   try { const chunks = []; for await (const bytes of saveRetainedDocumentChunks(document, storage, { rotations: (async function* () { yield* edits; })() })) chunks.push(bytes); expect(new Uint8Array(Buffer.concat(chunks))).toEqual(expected); }
   finally { await document.close(); await source.close(); }
   expect(await fs.readdir("/scratch")).toEqual([]);
@@ -128,7 +110,7 @@ it.each(["plain", "inherited", "aliased", "invalid-inherited", "indirect", "root
 it.each(["index", "angle", "cancel"])("releases retained rotation edits after %s failure before output", async mode => {
   const original = PdfDocument.create(); original.addPage([100, 200]);
   const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/input", original.save());
-  const storage = { fs, directory: "/scratch" }, source = await PdfFileSource.open(fs, "/input"), document = await PdfRetainedDocument.open(source, storage);
+  const storage = { fs: fs.fuse!, directory: "/scratch" }, source = await PdfFileSource.open(fs.fuse!, "/input"), document = await PdfRetainedDocument.open(source, storage);
   const controller = new AbortController(), reason = new Error("cancel rotation edits"); let returned = false, yielded = 0;
   async function* rotations() {
     try { yield { pageIndex: 0, degrees: 90 }; if (mode === "cancel") controller.abort(reason); yield { pageIndex: mode === "index" ? 1 : 0, degrees: mode === "angle" ? 45 : 90 }; }
@@ -151,8 +133,8 @@ it.each([false, true])("preserves sparse nonzero generations when generating obj
   ];
   const input = serializeCosDocument({ objects, rootRef: cosRef(1, 1), version: "1.3", linearize: linearized });
   const expected = PdfDocument.load(input).save({ objectStreams: "generate" });
-  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/input", input); const storage = { fs, directory: "/scratch" };
-  const source = await PdfFileSource.open(fs, "/input"), document = await PdfRetainedDocument.open(source, storage);
+  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/input", input); const storage = { fs: fs.fuse!, directory: "/scratch" };
+  const source = await PdfFileSource.open(fs.fuse!, "/input"), document = await PdfRetainedDocument.open(source, storage);
   try {
     const chunks = []; for await (const bytes of saveRetainedDocumentChunks(document, storage, { objectStreams: "generate" })) chunks.push(bytes);
     expect(new Uint8Array(Buffer.concat(chunks))).toEqual(expected);

@@ -15,7 +15,7 @@ async function body(field: string, flag = "-F", headerFile = "X-Owned: file\nX-O
   const args = [flag, field, "http://127.0.0.1/upload"];
   const signal = new AbortController().signal;
   const context: CommandContext = {
-    command: "curl", args, cwd: "/work", env: {}, fs, signal,
+    command: "curl", args, cwd: "/work", env: {}, fs: fs.fuse, signal,
     stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write() {} },
   };
   const limits = { ...defaultNetworkLimits, maxBufferBytes };

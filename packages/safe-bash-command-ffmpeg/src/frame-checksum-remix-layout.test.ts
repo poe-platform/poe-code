@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -15,19 +16,16 @@ for (const [format, remixedHash, originalHash] of [
       [1000, 2000, 3000, 4000, 5000, 6000].forEach((value, i) => input.writeInt16LE(value, i * 2));
       const fs = Volume.fromJSON({ "/in.raw": input });
       let stdout = "", stderr = "";
-      const result = await createFfmpegCommand().execute({
+      const result = await executeWithVolume(createFfmpegCommand(), {
         args: ["-v", "error", "-f", "s16le", "-ar", "8000", "-ac", "3", "-i", "/in.raw", "-bitexact",
           ...(mode === "remix" ? ["-ac", "2"] : mode === "copy" ? ["-ac", "2", "-c:a", "copy"] : []),
           "-f", format, "-"],
         cwd: "/", env: {}, signal: new AbortController().signal,
-        fs: {
-          async readFile(path: string) { return fs.readFileSync(path); },
-          async stat(path: string) { return fs.statSync(path); }
-        },
+
         stdin: (async function* () {})(),
         stdout: { async write(bytes: Uint8Array) { stdout += new TextDecoder().decode(bytes); } },
         stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-      } as never);
+      } as never, fs);
       assert.equal(result.exitCode, 0);
       assert.equal(stderr, "");
       assert.ok(stdout.includes(`#channel_layout_name 0: ${mode === "remix" ? "stereo" : "2.1"}\n`), stdout);

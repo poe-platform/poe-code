@@ -56,7 +56,7 @@ for (const [args, input, expected, exitCode] of cases) test(`rg searches arbitra
   const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
   const result = await createRgCommand().execute({
     command: "rg", args: values.args, argumentValues: values, cwd: "/", env: {},
-    fs: createMemoryFileSystem(), stdin: toByteSource(input),
+    fs: createMemoryFileSystem().fuse!, stdin: toByteSource(input),
     stdout: { async write(bytes) { stdout.push(bytes.slice()); } },
     stderr: { async write(bytes) { stderr.push(bytes.slice()); } },
     signal: new AbortController().signal,
@@ -83,7 +83,7 @@ test("recursive rg continues past non-UTF-8 and NUL-containing files", async () 
     const values = createCommandArguments(["--sort", "path", "-l", pattern, "/files"]);
     let stdout = "", stderr = "";
     const result = await createRgCommand().execute({
-      command: "rg", args: values.args, argumentValues: values, cwd: "/", env: {}, fs,
+      command: "rg", args: values.args, argumentValues: values, cwd: "/", env: {}, fs: fs.fuse!,
       stdin: toByteSource(""),
       stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
       stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },

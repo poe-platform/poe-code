@@ -85,7 +85,7 @@ test("optional host preserves canonical helper and type identities", async () =>
 
 test("optional host output preserves raw bytes in the canonical source Shell", async context => {
   const host = await import("../../src/optional-host.js");
-  const shell = new Shell({ fs: createMemoryFileSystem() });
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! });
   context.after(() => shell.dispose());
   shell.register({ name: "host_bytes", async execute(command) {
     await host.output(command, Uint8Array.of(255, 0, 195, 169));
@@ -105,7 +105,7 @@ test("optional host exposes shared Rust diagnostic quoting", async () => {
 
 test("optional host output retains the canonical shared output budget", async context => {
   const host = await import("../../src/optional-host.js");
-  const shell = new Shell({ fs: createMemoryFileSystem(), limits: { maxOutputBytes: 2 } });
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, limits: { maxOutputBytes: 2 } });
   context.after(() => shell.dispose());
   shell.register({ name: "host_bytes", async execute(command) {
     await host.output(command, Uint8Array.of(1, 2, 3));
@@ -117,7 +117,7 @@ test("optional host output retains the canonical shared output budget", async co
 for (const reason of [false, 0, "", null]) test(`optional host output preserves exact cancellation: ${String(reason)}`, async context => {
   const host = await import("../../src/optional-host.js");
   const controller = new AbortController();
-  const shell = new Shell({ fs: createMemoryFileSystem() });
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! });
   context.after(() => shell.dispose());
   let returned = false;
   shell.register({ name: "host_bytes", async execute(command) {

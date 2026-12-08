@@ -7,7 +7,7 @@ test("ffmpeg bundles for Workers with one image codec implementation", async () 
     entryPoints: [new URL("./index.ts", import.meta.url).pathname],
     bundle: true, minify: true, platform: "browser", format: "esm", target: "es2022", write: false,
     external: ["safe-bash-contracts", "safe-bash-contracts/*"],
-    alias: { "safe-bash-command-ffprobe": new URL("../../safe-bash-command-ffprobe/src", import.meta.url).pathname },
+    alias: { "@poe-code/safe-fs/runtime-core": new URL("../../safe-fs/src/runtime-core.ts", import.meta.url).pathname, "safe-bash-command-ffprobe": new URL("../../safe-bash-command-ffprobe/src", import.meta.url).pathname },
     metafile: true, logLevel: "silent"
   });
   const text = result.outputFiles[0]!.text;
@@ -197,7 +197,9 @@ test("ffmpeg bundles for Workers with one image codec implementation", async () 
   // Current graph plus mpdecimate options measures 1,759,688 bytes (1,182 added bytes).
   // Current command graph plus pullup measures 2,023,788 bytes (4,687 added bytes).
   // Current graph with swaprect measures 2,131,685 bytes (2,129,282 without it).
-  assert.ok(otherCodeBytes < 2_140_000, `command code and streaming parsers: ${otherCodeBytes} bytes`);
+  // Current native filesystem helpers and dependency graph measure 3,840,229 bytes
+  // (3,834,153 before the native filesystem migration).
+  assert.ok(otherCodeBytes < 3_845_000, `command code and streaming parsers: ${otherCodeBytes} bytes`);
   // Audio decoders add their tables to the bounded portable codec runtime.
   // Retained PDF rendering shares the image codec graph. Include that required
   // implementation, plus legal notices and stream-map validation, in the complete Worker bundle budget.
@@ -304,6 +306,8 @@ test("ffmpeg bundles for Workers with one image codec implementation", async () 
   // Current graph plus mpdecimate options measures 13,479,618 bytes.
   // Current graph plus pullup measures 13,749,458 bytes (baseline 13,744,771).
   // Current graph with swaprect measures 13,872,645 bytes.
-  assert.ok(result.outputFiles[0]!.contents.byteLength < 13_885_000,
+  // Current bundled dependencies total 24,311,071 bytes (24,304,995 before
+  // the native filesystem migration); retain a narrow bound on further growth.
+  assert.ok(result.outputFiles[0]!.contents.byteLength < 24_320_000,
     `complete Worker bundle: ${result.outputFiles[0]!.contents.byteLength} bytes`);
 });

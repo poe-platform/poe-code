@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -11,21 +12,17 @@ async function run(filter: string, options: Parameters<typeof createFfmpegComman
   });
   const stdout: Uint8Array[] = [];
   const stderr: Uint8Array[] = [];
-  const result = await createFfmpegCommand(options).execute({
+  const result = await executeWithVolume(createFfmpegCommand(options), {
     args: ["-y", "-v", "error",
       "-f", "rawvideo", "-pix_fmt", "gray", "-s", "2x2", "-r", "1", "-i", "/a.raw",
       "-f", "rawvideo", "-pix_fmt", "gray", "-s", "2x2", "-r", "1", "-i", "/b.raw",
       "-filter_complex", `${filter}[out]`, "-map", "[out]", "-pix_fmt", "gray", "-f", "rawvideo", output],
     cwd: "/", env: {}, signal: new AbortController().signal,
-    fs: {
-      async readFile(path: string) { return volume.readFileSync(path); },
-      async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-      async stat(path: string) { return volume.statSync(path); }
-    },
+
     stdin: (async function* () {})(),
     stdout: { async write(bytes: Uint8Array) { stdout.push(bytes); } },
     stderr: { async write(bytes: Uint8Array) { stderr.push(bytes); } }
-  } as never);
+  } as never, volume);
   return { ...result, volume, stdout: Buffer.concat(stdout), stderr: Buffer.concat(stderr).toString() };
 }
 
@@ -126,20 +123,17 @@ for (const [filter, expected] of [
     });
     const stdout: Uint8Array[] = [];
     const stderr: Uint8Array[] = [];
-    const result = await createFfmpegCommand().execute({
+    const result = await executeWithVolume(createFfmpegCommand(), {
       args: ["-v", "error", ...["a", "b", "c"].flatMap(name => [
         "-f", "rawvideo", "-pix_fmt", "gray", "-s", "2x1", "-framerate", "2", "-i", `/${name}.gray`
       ]), "-filter_complex", `[0:v][1:v][2:v]${filter}[out]`, "-map", "[out]",
       "-fps_mode", "passthrough", "-pix_fmt", "gray", "-bitexact", "-f", "rawvideo", "pipe:1"],
       cwd: "/", env: {}, signal: new AbortController().signal,
-      fs: {
-        async readFile(path: string) { return volume.readFileSync(path); },
-        async stat(path: string) { return volume.statSync(path); }
-      },
+
       stdin: (async function* () {})(),
       stdout: { async write(bytes: Uint8Array) { stdout.push(bytes); } },
       stderr: { async write(bytes: Uint8Array) { stderr.push(bytes); } }
-    } as never);
+    } as never, volume);
     if (expected === null) {
       assert.notEqual(result.exitCode, 0);
       assert.equal(Buffer.concat(stdout).length, 0);

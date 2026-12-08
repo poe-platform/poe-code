@@ -21,10 +21,10 @@ test("Pandoc CLI option errors match native 3.11 and preserve existing output", 
   cases.push([["--columns=0", "--wrap=bad"], columns], [["--wrap=bad", "--columns=0"], wrap], [["--columns", "--wrap"], columns], [["--columns=8", "--columns=0"], columns]);
   if (process.env.PANDOC_BIN) assert.match(spawnSync(process.env.PANDOC_BIN, ["--version"], {encoding: "utf8"}).stdout, /^pandoc 3\.11\n/);
   const fs = new MemoryFileSystem();
-  const ts = new Shell({fs, cwd: "/"}).use(pandocCommands());
+  const ts = new Shell({fs: fs.fuse!, cwd: "/"}).use(pandocCommands());
   const rust = new RustWasmBash({forceNative: false, cwd: "/", companionFactory: () => {
     const fs = new MemoryFileSystem();
-    return {fs, shell: new Shell({fs, cwd: "/"}).use(pandocCommands())};
+    return {fs, shell: new Shell({fs: fs.fuse!, cwd: "/"}).use(pandocCommands())};
   }});
   const nativeRust = new RustWasmBash({forceNative: true, cwd: "/"});
   try {

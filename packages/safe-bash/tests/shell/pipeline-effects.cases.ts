@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { writeText } from "../../src/contracts/index.js";
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { setup } from "./helpers.js";
 
 test("downstream exit does not interrupt an upstream asynchronous effect", { timeout: 3000 }, async () => {
@@ -11,7 +12,7 @@ test("downstream exit does not interrupt an upstream asynchronous effect", { tim
     await downstreamDone;
     await new Promise<void>((resolve) => setImmediate(resolve));
     assert.equal(signal.aborted, false);
-    await fs.writeFile("/after", new Uint8Array([65]), { signal });
+    await writeFuseFile(fs, "/after", new Uint8Array([65]), { signal });
     return { exitCode: 7 };
   } });
   commands.register({ name: "consumer", execute() { finish(); return { exitCode: 0 }; } });

@@ -18,7 +18,7 @@ for (const [limits, argumentsText, diagnostic] of [
 ] as const) test(`csvkit host ${diagnostic} remains a named divergence without acquiring input`, async () => {
   const fs = new MemoryFileSystem();
   Object.assign(fs, { readStream() { assert.fail("argv denial must precede named input acquisition"); } });
-  const shell = new Shell({ fs }).use(csvkitCommands({ ...bindings, limits }));
+  const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands({ ...bindings, limits }));
   try {
     const result = await shell.exec(`csvcut${argumentsText}`, {
       stdin: { async *[Symbol.asyncIterator]() { assert.fail("argv denial must precede stdin acquisition"); yield new Uint8Array(); } }
@@ -46,7 +46,7 @@ for (const command of ["csvcut", "csvgrep -c a -m x", "csvformat", "csvclean --l
         };
       } };
     } });
-    const shell = new Shell({ fs }).use(csvkitCommands({ ...bindings, limits: { maxInputBytes: 4 } }));
+    const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands({ ...bindings, limits: { maxInputBytes: 4 } }));
     let settled = false;
     const execution = shell.exec(`${command} /owned.csv`).then(result => { settled = true; return result; });
     try {
@@ -80,7 +80,7 @@ for (const command of ["csvcut", "csvgrep -c 1 -m x", "csvformat", "csvclean --l
         } finally { effects.push("return"); }
       } };
     } });
-    const shell = new Shell({ fs }).use(csvkitCommands(bindings));
+    const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands(bindings));
     let release!: () => void, announce!: () => void;
     const writing = new Promise<void>(resolve => { release = resolve; });
     const admitted = new Promise<void>(resolve => { announce = resolve; });

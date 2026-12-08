@@ -109,7 +109,7 @@ it('bounds canonical blob transport inside workerd and retains swallowed violati
             async put(owner, key, value) { record = structuredClone(value); },
           },
           async runtime({ client }) {
-            return { fs: new MemoryFileSystem(), async close() {}, engine: {
+            return { fs: new MemoryFileSystem().fuse, async close() {}, engine: {
               async execute() {
                 try {
                   const response = await client.readBlobRange({ sessionId: 'session', epoch: 'epoch' }, 'blob', 0n);
@@ -206,7 +206,7 @@ it('retires a canceled command stream and inspects recovery without replay insid
         },
         async runtime({ signal, persistNative }) {
           await persistNative([{ sessionId: 'session', epoch: 'epoch', jobId: 'job' }], []);
-          return { fs: new MemoryFileSystem(), async close() {
+          return { fs: new MemoryFileSystem().fuse, async close() {
             closed++; canceled = signal.aborted;
             await persistNative([], [{ jobId: 'job', receiptId: 'cleanup', digest: 'digest' }]);
           }, engine: { async execute(request) {
@@ -262,7 +262,7 @@ it('acquires operator bindings and retains journal metadata across a local Worke
         if (env.CANONICAL_AUTHORITY !== 'operator-binding') throw new Error('Missing operator backend binding');
         await persistNative([{ sessionId: 'session', epoch: 'epoch', jobId: 'job' }],
           [{ jobId: 'job', receiptId: 'receipt', digest: 'digest' }]);
-        return { fs: new MemoryFileSystem(), async close() {}, engine: {
+        return { fs: new MemoryFileSystem().fuse, async close() {}, engine: {
           async execute(request) {
             await request.stdout.write(new Uint8Array([0, 128, 255]));
             return { exitCode: 0 };
@@ -406,7 +406,7 @@ it('executes binary shell pipes and explicit filesystem effects inside workerd',
       export default { async fetch() {
         const fs = new MemoryFileSystem();
         const bytes = Uint8Array.from({ length: 256 }, (_, i) => i);
-        const shell = createWorkerShell({ fs, engine: { async execute(request) {
+        const shell = createWorkerShell({ fs: fs.fuse, engine: { async execute(request) {
           if (request.command === 'ffmpeg') await request.stdout.write(bytes);
           else for await (const chunk of request.stdin) await request.stdout.write(chunk);
           return { exitCode: 0 };
@@ -457,7 +457,7 @@ it('streams authenticated commands and isolates caller admission identities in w
         async runtime({ principal }) {
           let fs = filesystems.get(principal.namespaceId);
           if (!fs) { fs = new MemoryFileSystem(); filesystems.set(principal.namespaceId, fs); }
-          return { fs, async close() {}, engine: { async execute(request) {
+          return { fs: fs.fuse, async close() {}, engine: { async execute(request) {
             for await (const bytes of request.stdin) await request.stdout.write(bytes);
             return { exitCode: 0 };
           } } };
@@ -510,7 +510,7 @@ it('shares live command credits across request factories inside workerd', async 
             async inspect(owner, key) { return records.get(key); },
             async put(owner, key, record) { records.set(key, record); },
           },
-          async runtime() { return { fs: new MemoryFileSystem(), async close() {}, engine: {
+          async runtime() { return { fs: new MemoryFileSystem().fuse, async close() {}, engine: {
             async execute(request) { await request.stdout.write(new Uint8Array([255])); return { exitCode: 0 }; }
           } }; },
         };

@@ -55,7 +55,7 @@ for (const { command, args } of cases) {
     await fs.writeFile("/input.pdf", input);
     const sentinel = new TextEncoder().encode("existing destination");
     for (const path of seeded) await fs.writeFile(path, sentinel);
-    const shell = new Shell({ fs }).use(pdftotextCommands()).use(pdfimagesCommands());
+    const shell = new Shell({ fs: fs.fuse! }).use(pdftotextCommands()).use(pdfimagesCommands());
     try {
       const errors: Uint8Array[] = [], output: Uint8Array[] = [];
       const carrier = createCommandArguments(args);
@@ -97,7 +97,7 @@ test("buffered async and sync APIs preserve typed malformed-content errors and i
 test("healthy pages still extract through Shell", async () => {
   const fs = createMemoryFileSystem();
   await fs.writeFile("/input.pdf", pdf(false));
-  const shell = new Shell({ fs }).use(pdftotextCommands()).use(pdfimagesCommands());
+  const shell = new Shell({ fs: fs.fuse! }).use(pdftotextCommands()).use(pdfimagesCommands());
   try {
     for (const command of ["pdftotext /input.pdf -", "pdftohtml -xml -i -stdout /input.pdf", "pdfimages -list /input.pdf"]) {
       const result = await shell.exec(command);

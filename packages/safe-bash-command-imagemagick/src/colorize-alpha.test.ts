@@ -31,12 +31,12 @@ it.each([
     const args = ["/input.png", "-fill", fill, "-colorize", "0", "-channel", "A", "-negate", "+channel", "PNG32:/out.png"];
     const result = mode === "command"
         ? await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem,
+            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem.fuse!,
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { write: async () => {} }, stderr: { write: async () => {} },
         })
         : mode === "sync" ? runConvertCliSync(args, files)
-        : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+        : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
     expect(result.exitCode).toBe(0);
     expect([...decodeImage(mode === "command" || mode === "retained"
         ? await filesystem.readFile("/out.png") : files.get("/out.png")!).data])
@@ -53,12 +53,12 @@ it.each(["0", "100"])(`${mode}: colorize %s preserves existing alpha ${alpha} wi
     const args = ["/input.png", "-fill", "#5480cc40", "-colorize", strength, "PNG32:/out.png"];
     const result = mode === "command"
         ? await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem,
+            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem.fuse!,
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { write: async () => {} }, stderr: { write: async () => {} },
         })
         : mode === "sync" ? runConvertCliSync(args, files)
-        : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+        : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
     expect(result.exitCode).toBe(0);
     expect([...decodeImage(mode === "command" || mode === "retained"
         ? await filesystem.readFile("/out.png") : files.get("/out.png")!).data])

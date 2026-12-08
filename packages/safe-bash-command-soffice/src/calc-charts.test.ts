@@ -19,7 +19,7 @@ for (const hidden of [false, true]) it(`prints embedded ODS pie charts at their 
     await filesystem.writeFile("/chart.ods", bytes);
     let stderr = "";
     const result = route === "bytes" ? await runSofficeCli(["--convert-to", "pdf", "/chart.ods"], files)
-      : await runSofficeFileCli(["--convert-to", "pdf", "/chart.ods"], { filesystem, stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
+      : await runSofficeFileCli(["--convert-to", "pdf", "/chart.ods"], { filesystem:filesystem.fuse!, stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
     assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : stderr);
     const pdf = PdfDocument.load(route === "bytes" ? files.get("/chart.pdf")! : await filesystem.readFile("/chart.pdf"));
     assert.ok(pdf.getPage(0).evaluateDisplayList().images.length > 0, "embedded chart must be painted");
@@ -54,7 +54,7 @@ it("prints XLSX chart data and positioned cell styles through both APIs", async 
       await filesystem.writeFile("/chart.pdf", sentinel);
       let stderr = "";
       const result = route === "bytes" ? await runSofficeCli(["--convert-to", "pdf", "/chart.xlsx"], files)
-        : await runSofficeFileCli(["--convert-to", "pdf", "/chart.xlsx"], { filesystem, stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
+        : await runSofficeFileCli(["--convert-to", "pdf", "/chart.xlsx"], { filesystem:filesystem.fuse!, stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
       assert.deepEqual(route === "bytes" ? files.get("/chart.xlsx") : await filesystem.readFile("/chart.xlsx"), bytes);
       if (fails) {
         assert.equal(result.exitCode, 1);
@@ -90,7 +90,7 @@ for (const visibility of ["filter", "collapse"]) it(`excludes ${visibility} rows
     await filesystem.writeFile("/chart.ods", bytes);
     let stderr = "";
     const result = route === "bytes" ? await runSofficeCli(["--convert-to", "pdf", "/chart.ods"], files)
-      : await runSofficeFileCli(["--convert-to", "pdf", "/chart.ods"], { filesystem, stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
+      : await runSofficeFileCli(["--convert-to", "pdf", "/chart.ods"], { filesystem:filesystem.fuse!, stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
     assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : stderr);
     const pdf = PdfDocument.load(route === "bytes" ? files.get("/chart.pdf")! : await filesystem.readFile("/chart.pdf"));
     assert.equal(pdf.pageCount, 1);
@@ -119,7 +119,7 @@ for (const explicitPaper of [true, false]) it(`prints ODS column charts across L
     await filesystem.writeFile("/columns.ods", bytes);
     const args = ["--convert-to", "pdf", "/columns.ods"];
     const result = route === "bytes" ? await runSofficeCli(args, files) : await runSofficeFileCli(args, {
-      filesystem, stdout: { async write() {} }, stderr: { async write() {} }
+      filesystem:filesystem.fuse!, stdout: { async write() {} }, stderr: { async write() {} }
     });
     assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : "retained conversion");
     const output = route === "bytes" ? files.get("/columns.pdf")! : await filesystem.readFile("/columns.pdf");

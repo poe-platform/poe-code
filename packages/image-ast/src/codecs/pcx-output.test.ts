@@ -98,7 +98,7 @@ it("propagates short reads, storage errors and cancellation", async () => {
 
 it("infers PCX from an SDK output filename", async () => {
   const filesystem = new MemoryFileSystem();
-  const pipeline = sharp(image.data, { raw: { width: image.width, height: image.height, channels: 4 }, filesystem });
+  const pipeline = sharp(image.data, { raw: { width: image.width, height: image.height, channels: 4 }, filesystem: filesystem.fuse! });
   const info = await pipeline.toFile("/image.pcx");
   expect(info).toMatchObject({ format: "pcx", width: 3, height: 2, channels: 3 });
   expect([...(await filesystem.readFile("/image.pcx")).subarray(0, 4)]).toEqual([10, 5, 1, 8]);

@@ -1,3 +1,4 @@
+import { readFuseFileStream } from "safe-bash-contracts/filesystem";
 import { resolvePath } from 'safe-bash-contracts';
 import type { IndexedDocument } from 'safe-bash-diff-engine/document';
 import { Budget as ReadBudget, inspect, ToolError } from 'safe-bash-diff-engine/shared';
@@ -102,31 +103,21 @@ async function executeDiff3(context: CommandContext, configuration: Diff3Command
         await yieldTurn(signal);
         signal.throwIfAborted();
         signal.throwIfAborted();
-        let source: ByteSource, borrowed = 0, acquiredInput: { bytes: Uint8Array | undefined } | undefined;
+        let source: ByteSource;
         if (file === '-') source = context.stdin;
         else {
           const path = resolvePath(context.cwd, file);
-          const capabilities = await context.fs.capabilitiesFor?.(path, { signal }) ?? context.fs.capabilities;
-          if (capabilities?.retainedRead && context.fs.openReadFile) {
-            const reader = new ReadBudget({ ...context, signal }, {});
-            const stat = await inspect(reader, path, 'follow');
-            if (stat?.type === 'file') {
-              if (stat.size > limits.inputBytes - inputBytes) throw new Diff3Error('LIMIT', 'Input byte limit exceeded');
-              context.inputBudget?.check(inputBytes + stat.size);
-              source = reader.diffSource(path);
-            }
-            else if (context.fs.readStream) source = context.fs.readStream(path, { signal });
-            else throw new FsError(stat ? 'EISDIR' : 'ENOENT', { path });
-          } else if (context.fs.readStream) source = context.fs.readStream(path, { signal });
-          else {
-            const maxBytes = Math.min(limits.inputBytes - inputBytes, limits.retainedBytes - retained);
-            const resource = await stdout!.acquire(async readSignal => ({ bytes: await context.fs.readFile(path, { signal: readSignal, ...(Number.isFinite(maxBytes) ? { maxBytes } : {}) }) as Uint8Array | undefined }), resource => { resource.bytes = undefined; });
-            acquiredInput = resource;
-            signal.throwIfAborted();
-            const bytes = byteView(resource.bytes!); borrowed = bytes.length; hold(borrowed);
-            if (borrowed > maxBytes) throw new Diff3Error('LIMIT', 'VFS input byte limit exceeded');
-            source = (async function* () { yield bytes; })();
-          }
+          source = (async function* () {
+            const reader = new ReadBudget({ ...storageContext, signal }, {});
+            try {
+              const stat = await inspect(reader, path, 'follow');
+              if (stat?.type === 'file') {
+                if (Number.isFinite(limits.inputBytes) && stat.size > BigInt(limits.inputBytes - inputBytes)) throw new Diff3Error('LIMIT', 'Input byte limit exceeded');
+                context.inputBudget?.check(inputBytes + Number(stat.size));
+                yield* reader.diffSource(path);
+              } else yield* readFuseFileStream(reader.context.fs, path, { signal });
+            } finally { await reader.close(); }
+          })();
         }
         const producer = source[Symbol.asyncIterator]();
         let inputClosing: Promise<IteratorResult<Uint8Array>> | undefined;
@@ -151,8 +142,6 @@ async function executeDiff3(context: CommandContext, configuration: Diff3Command
               for (let offset = 0; offset < bytes.length; offset += 16384) yield new Uint8Array(bytes.subarray(offset, offset + 16384));
             }
           } }));
-          retained -= borrowed;
-          if (acquiredInput) acquiredInput.bytes = undefined;
         } catch (error) { readFailure = { error }; }
         if (!complete) {
           const results = await Promise.allSettled([reader.return(undefined), closeInput()]);
@@ -177,7 +166,7 @@ async function executeDiff3(context: CommandContext, configuration: Diff3Command
       signal.throwIfAborted();
       if (publishing) throw error;
       if (!(error instanceof Diff3Error) && !(error instanceof FsError)) throw error;
-      await stdout!.close(); // Release acquired fallback payloads before diagnostics.
+      await stdout!.close();
       peakGraphCells = Math.max(peakGraphCells, stored?.peakGraphCells ?? 0);
       await stored?.close();
       inputs.length = 0; retained = metadataRetained;

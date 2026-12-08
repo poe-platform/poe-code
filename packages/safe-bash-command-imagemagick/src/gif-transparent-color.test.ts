@@ -31,7 +31,7 @@ for (const retained of [false, true]) {
     const files = new Map([["/alpha.gif", source]]);
     const fs = new MemoryFileSystem();
     await fs.writeFile("/alpha.gif", source);
-    const result = await runConvertCli(["/alpha.gif", "/out.gif"], retained ? { filesystem: fs, cwd: "/" } : files);
+    const result = await runConvertCli(["/alpha.gif", "/out.gif"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files);
     expect(result.exitCode).toBe(0);
     const bytes = retained ? await fs.readFile("/out.gif") : files.get("/out.gif")!;
     // Inspect the palette independently of our decoder: the encoder reserves index 255.

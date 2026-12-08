@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -15,18 +16,14 @@ async function run(frames: number[][], format: string, maxOutputBytes = 144) {
     "/out.raw": "KEEP"
   });
   let stderr = "";
-  const result = await createFfmpegCommand({ limits: { maxOutputBytes } }).execute({
+  const result = await executeWithVolume(createFfmpegCommand({ limits: { maxOutputBytes } }), {
     args: ["-v", "error", "-y", "-i", "/in.y4m", "-vf", "null", "-fps_mode", "passthrough",
       "-pix_fmt", format, "-f", "rawvideo", "/out.raw"],
     cwd: "/", env: {}, signal: new AbortController().signal,
-    fs: {
-      async readFile(path: string) { return volume.readFileSync(path); },
-      async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-      async stat(path: string) { return volume.statSync(path); }
-    },
+
     stdin: (async function* () {})(), stdout: { async write() {} },
     stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-  } as never);
+  } as never, volume);
   return { ...result, stderr, output: volume.readFileSync("/out.raw") as Buffer };
 }
 
@@ -63,19 +60,16 @@ for (const inputFormat of ["gray", "gray8"]) {
       const volume = Volume.fromJSON({ "/in.gray": Buffer.from("0a0b1e1f", "hex") });
       const output: Uint8Array[] = [];
       let stderr = "";
-      const result = await createFfmpegCommand().execute({
+      const result = await executeWithVolume(createFfmpegCommand(), {
         args: ["-v", "error", "-f", "rawvideo", "-pixel_format", inputFormat,
           "-video_size", "2x2", "-framerate", "4", "-i", "/in.gray", "-vf", "null",
           "-fps_mode", "passthrough", "-pix_fmt", format, "-bitexact", "-f", "rawvideo", "pipe:1"],
         cwd: "/", env: {}, signal: new AbortController().signal,
-        fs: {
-          async readFile(path: string) { return volume.readFileSync(path); },
-          async stat(path: string) { return volume.statSync(path); }
-        },
+
         stdin: (async function* () {})(),
         stdout: { async write(bytes: Uint8Array) { output.push(bytes); } },
         stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-      } as never);
+      } as never, volume);
       assert.equal(result.exitCode, 0, stderr);
       assert.equal(Buffer.concat(output).toString("hex"), expected);
     });

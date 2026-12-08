@@ -11,7 +11,7 @@ it.each([0, 90])(`matches native asymmetric rotational blur at %s degrees (retai
     const files = new Map([["input.png", input]]), fs = new MemoryFileSystem();
     await fs.writeFile("/input.png", input);
     const args = mogrify ? ["-rotational-blur", String(angle), "input.png"] : ["input.png", "-rotational-blur", String(angle), "out.png"];
-    const result = await (mogrify ? runMogrifyCli : runConvertCli)(args, retained ? { filesystem: fs, cwd: "/" } : files);
+    const result = await (mogrify ? runMogrifyCli : runConvertCli)(args, retained ? { filesystem: fs.fuse!, cwd: "/" } : files);
     expect(result.exitCode, result.stderr).toBe(0);
     const name = mogrify ? "input.png" : "out.png";
     const output = decodeImage(retained ? await fs.readFile(`/${name}`) : files.get(name)!);
@@ -25,7 +25,7 @@ it(`matches native rectangular color samples (retained=${retained})`, async () =
     const input = await sharp(pixels, { raw: { width: 7, height: 3, channels: 4 } }).png().toBuffer();
     const files = new Map([["input.png", input]]), fs = new MemoryFileSystem();
     await fs.writeFile("/input.png", input);
-    const filesystem = new Proxy(fs, { get(target, key) {
+    const filesystem = new Proxy(fs.fuse!, { get(target, key) {
         if (key === "readFile" || key === "writeFile") return () => { throw new Error("whole-file rotational blur I/O forbidden"); };
         const value = Reflect.get(target, key, target);
         return typeof value === "function" ? value.bind(target) : value;

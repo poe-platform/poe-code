@@ -18,7 +18,7 @@ for (const spec of ["pair.gif[1]", "GIF:pair.gif[1]", "PNG:a.png"]) {
         if (symlink) await filesystem.symlink(name, `/${target}`);
         const argv = ["mogrify", "-path", "dest", "-negate", spec.replace(name, target)];
         const retained = mode.startsWith("retained");
-        const result = mode === "sync" ? runMagickCliSync(argv, files) : await runMagickCli(argv, retained ? { filesystem, cwd: "/" } : files);
+        const result = mode === "sync" ? runMagickCliSync(argv, files) : await runMagickCli(argv, retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result.exitCode, result.stderr).toBe(0);
         expect(retained ? await filesystem.readFile(`/${name}`) : files.get(name)).toEqual(original);
         const names = retained ? (await filesystem.readdir("/dest")).map(entry => entry.name) : [...files.keys()].filter(path => path.startsWith("dest/")).map(path => path.slice(5));

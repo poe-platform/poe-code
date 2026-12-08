@@ -19,7 +19,7 @@ for (const flag of ["-F", "--form", "--form-string"]) {
         args.push("http://127.0.0.1/upload");
         const signal = new AbortController().signal;
         const context: CommandContext = {
-          command: "curl", args, fs, cwd: "/work", env: {}, signal,
+          command: "curl", args, fs: fs.fuse, cwd: "/work", env: {}, signal,
           stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write() {} },
         };
         const request = createBody(context, parseArguments(args, defaultNetworkLimits), defaultNetworkLimits)!;

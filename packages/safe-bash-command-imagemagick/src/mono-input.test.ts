@@ -21,7 +21,7 @@ for (const mode of ["sync", "buffered", "retained"] as const) {
             const files = new Map<string, Uint8Array>([[path, input]]), filesystem = new MemoryFileSystem();
             await filesystem.writeFile(path, input);
             const argv = ["-size", `${width}x12`, name, "-depth", "8", "gray:/out"];
-            const result = mode === "sync" ? runConvertCliSync(argv, files) : await runConvertCli(argv, mode === "buffered" ? files : { filesystem, cwd: "/" });
+            const result = mode === "sync" ? runConvertCliSync(argv, files) : await runConvertCli(argv, mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
             expect(result).toEqual({ exitCode: 0, stdout: "", stderr: "" });
             const output = mode === "retained" ? await filesystem.readFile("/out") : files.get("/out")!;
             expect(output.length).toBe(width * 12);
@@ -32,7 +32,7 @@ for (const mode of ["sync", "buffered", "retained"] as const) {
         const files = new Map([["/in.mono", narrow], ["/out", Buffer.from("KEEP")]]), filesystem = new MemoryFileSystem();
         for (const [path, bytes] of files) await filesystem.writeFile(path, bytes);
         const argv = ["/in.mono", "gray:/out"];
-        const result = mode === "sync" ? runConvertCliSync(argv, files) : await runConvertCli(argv, mode === "buffered" ? files : { filesystem, cwd: "/" });
+        const result = mode === "sync" ? runConvertCliSync(argv, files) : await runConvertCli(argv, mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
         expect(result.exitCode).toBe(1);
         expect(result.stderr).toContain("must specify image size");
         expect(Buffer.from(mode === "retained" ? await filesystem.readFile("/out") : files.get("/out")!).toString()).toBe("KEEP");
@@ -52,7 +52,7 @@ for (const mode of ["sync", "retained"] as const) {
         const files = new Map([["/in.mono", Uint8Array.from(input)]]), filesystem = new MemoryFileSystem();
         await filesystem.writeFile("/in.mono", files.get("/in.mono")!);
         const argv = ["-size", "8x1", ...options, "/in.mono", "-interlace", "None", "-depth", "8", "gray:/out"];
-        const result = mode === "sync" ? runConvertCliSync(argv, files) : await runConvertCli(argv, { filesystem, cwd: "/" });
+        const result = mode === "sync" ? runConvertCliSync(argv, files) : await runConvertCli(argv, { filesystem:filesystem.fuse!, cwd: "/" });
         expect(result).toEqual({ exitCode: 0, stdout: "", stderr: "" });
         expect(Buffer.from(mode === "retained" ? await filesystem.readFile("/out") : files.get("/out")!).toString("hex")).toBe(expected);
     });

@@ -6,7 +6,7 @@ import { createPptxCommandEngine } from "safe-bash-pptx-engine";
 import { storedArchive } from "../../../../safe-bash-presentation-engine/tests/fixtures/archive.js";
 import { pptxCommands } from "../../../src/commands/pptx/index.js";
 import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
-import type { FileSystem } from "../../../src/contracts/index.js";
+import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
 import { Shell } from "../../../src/shell/index.js";
 
 const context = {
@@ -67,7 +67,7 @@ for (const shuffled of [false, true]) {
       options?.signal?.throwIfAborted();
       yield new Uint8Array(volume.readFileSync(path) as Buffer);
     };
-    const shell = new Shell({ fs, cwd: "/work" }).use(pptxCommands({ engine: createPptxCommandEngine({ context, maxOutputBytes: 65536, maxArgumentBytes: 8192 }) }));
+    const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(pptxCommands({ engine: createPptxCommandEngine({ context, maxOutputBytes: 65536, maxArgumentBytes: 8192 }) }));
     const result = await shell.exec("pptx inspect deck.pptx --slide 1 --json");
     assert.equal(result.exitCode, 0, result.stdout + result.stderr);
     assert.equal(result.stderr, "");

@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -15,20 +16,16 @@ for (const empty of ["atrim=end_sample=0", "aselect=0"]) {
         const inputs = swapped ? "[1:a][x]" : "[x][1:a]";
         const graph = `[0:a]${empty}[x];${inputs}amix=normalize=0,ashowinfo` +
           (selector ? `,aselect='${selector}'` : "");
-        const result = await createFfmpegCommand().execute({
+        const result = await executeWithVolume(createFfmpegCommand(), {
           args: ["-v", "info", "-f", "s16le", "-ar", "1000", "-ac", "1", "-i", "/in.raw",
             "-f", "s16le", "-ar", "1000", "-ac", "1", "-i", "/in.raw",
             "-filter_complex", graph, "-f", "s16le", "pipe:1"],
           cwd: "/", env: {}, signal: new AbortController().signal,
-          fs: {
-            async readFile(path: string) { return volume.readFileSync(path); },
-            async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-            async stat(path: string) { return volume.statSync(path); }
-          },
+
           stdin: (async function* () {})(),
           stdout: { async write(bytes: Uint8Array) { output.push(bytes); } },
           stderr: { async write(bytes: Uint8Array) { errors.push(bytes); } }
-        } as never);
+        } as never, volume);
         const stderr = Buffer.concat(errors).toString();
         assert.equal(result.exitCode, 0, stderr);
         const audible = !selector || (selector === "isnan(pts)" ? !swapped : swapped);

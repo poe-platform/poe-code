@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { it } from "node:test";
@@ -14,16 +15,12 @@ for (const extension of ["3gp", "amr"]) {
     const volume = Volume.fromJSON({ "/in.wav": input, [target]: "KEEP" });
     const args = ["-y", "-v", "error", "-i", "/in.wav", "-c:a", "libvo_amrwbenc", "-b:a", "23.85k", target];
     let stderr = "";
-    const result = await createFfmpegCommand().execute({
+    const result = await executeWithVolume(createFfmpegCommand(), {
       args, cwd: "/", env: {}, signal: new AbortController().signal,
-      fs: {
-        async readFile(path: string) { return volume.readFileSync(path); },
-        async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-        async stat(path: string) { return volume.statSync(path); }
-      },
+
       stdin: (async function* () {})(), stdout: { async write() {} },
       stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-    } as never);
+    } as never, volume);
     assert.equal(result.exitCode, 0, stderr);
     const verify = () => {
       const output = volume.readFileSync(target) as Buffer;
@@ -61,17 +58,13 @@ for (const extension of ["3gp", "amr"]) {
       const target = `/out.${extension}`;
       const volume = Volume.fromJSON({ "/in.wav": input, [target]: "KEEP" });
       let stderr = "";
-      const result = await createFfmpegCommand({ limits }).execute({
+      const result = await executeWithVolume(createFfmpegCommand({ limits }), {
         args: ["-y", "-v", "error", "-i", "/in.wav", "-c:a", "libvo_amrwbenc", ...extra, target],
         cwd: "/", env: {}, signal: new AbortController().signal,
-        fs: {
-          async readFile(path: string) { return volume.readFileSync(path); },
-          async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-          async stat(path: string) { return volume.statSync(path); }
-        },
+
         stdin: (async function* () {})(), stdout: { async write() {} },
         stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-      } as never);
+      } as never, volume);
       assert.notEqual(result.exitCode, 0);
       assert.match(stderr, /AMR|maxOutputBytes/);
       assert.equal(volume.readFileSync(target, "utf8"), "KEEP");

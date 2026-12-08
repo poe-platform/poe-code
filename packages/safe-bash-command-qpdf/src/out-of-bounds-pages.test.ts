@@ -27,7 +27,7 @@ for (const [spec, marked, number] of [
     await fs.mkdir("/scratch"); await fs.writeFile("/in.pdf", input);
     if (existing) await fs.writeFile("/out.pdf", original);
     const carrier = createCommandArguments(args), errors: Uint8Array[] = [];
-    const result = await createQpdfCommand().execute({ command: "qpdf", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs, signal: new AbortController().signal,
+    const result = await createQpdfCommand().execute({ command: "qpdf", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs.fuse!, signal: new AbortController().signal,
       stdin: (async function* () {})(), stdout: { async write() { assert.fail("unexpected stdout"); } }, stderr: { async write(bytes: Uint8Array) { errors.push(bytes); } } });
     assert.equal(result.exitCode, 2);
     assert.equal(Buffer.concat(errors).toString(), `qpdf: ${diagnostic}\n`);

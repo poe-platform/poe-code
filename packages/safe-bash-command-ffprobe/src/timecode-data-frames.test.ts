@@ -12,7 +12,7 @@ const packet = {
   data: "\n00000000: 0001 6b97                                ..k.\n"
 };
 
-for (const route of ["file", "stdin", "readFile", "sync"]) {
+for (const route of ["file", "stdin", "sync"]) {
   for (const mode of ["frames", "counts", "packets", "combined"]) {
     it(`preserves timecode packets without decoded frames (${route}, ${mode})`, async () => {
       const args = ["-v", "error", "-select_streams", "1", "-of", "json",
@@ -26,9 +26,8 @@ for (const route of ["file", "stdin", "readFile", "sync"]) {
       else {
         const fs = new MemoryFileSystem();
         await fs.writeFile("/tagged.mp4", bytes);
-        if (route === "readFile") Object.defineProperties(fs, { openReadFile: { value: undefined }, readStream: { value: undefined } });
         const result = await createFfprobeCommand().execute({
-          command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs,
+          command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs:fs.fuse!,
           signal: new AbortController().signal,
           stdin: { async *[Symbol.asyncIterator]() { if (route === "stdin") yield bytes; } },
           stdout: { async write(chunk) { output += new TextDecoder().decode(chunk); } },

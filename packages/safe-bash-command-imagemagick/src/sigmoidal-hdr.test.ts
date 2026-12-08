@@ -15,7 +15,7 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
         await filesystem.writeFile("/in.pfm", input);
         const args = ["/in.pfm", option, "3x50%", "/out.pfm"];
         const result = mode === "sync" ? runConvertCliSync(args, files)
-            : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+            : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result).toMatchObject({ exitCode: 0, stderr: "" });
         const output = Buffer.from(mode === "retained" ? await filesystem.readFile("/out.pfm") : files.get("/out.pfm")!);
         const header = "Pf\n3 2\n1.0\n";

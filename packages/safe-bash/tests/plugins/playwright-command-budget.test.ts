@@ -117,7 +117,7 @@ test('output sink rejection keeps its identity and receives no second write', as
 
 test('public JSON budget failure is nonzero without an oversized stdout fallback', async context => {
   const cli = createPlaywrightCli({ limits: { maxCommandBytes: 1 } });
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(cli.plugin);
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(cli.plugin);
   context.after(() => shell.dispose());
   const result = await shell.exec('playwright-cli --json --version');
   assert.equal(result.exitCode, 1);

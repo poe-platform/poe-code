@@ -41,7 +41,7 @@ const cases = [
 
 for (const [args, stdin, stdout] of cases) {
   test(`csvstat stress oracle: ${args} (${JSON.stringify(stdin)})`, async () => {
-    const shell = new Shell({ fs: new MemoryFileSystem() }).use(csvkitCommands(options));
+    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands(options));
     try {
       const result = await shell.exec(`csvstat -y 0 ${args}`, { stdin });
       assert.deepEqual({ stdout: result.stdout, stderr: result.stderr, status: result.exitCode }, { stdout, stderr: "", status: 0 });
@@ -51,7 +51,7 @@ for (const [args, stdin, stdout] of cases) {
 
 test("csvstat integer formatting retains significant trailing zeroes", async () => {
   // Frozen csvkit 2.2.0 reports 5 here; the portable formatter preserves 50.
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands(options));
   try {
     const result = await shell.exec("csvstat -y 0 --sum -G --decimal-format %.0f", { stdin: "x\n20\n30\n" });
     assert.deepEqual({ stdout: result.stdout, stderr: result.stderr, status: result.exitCode }, { stdout: "50\n", stderr: "", status: 0 });
@@ -71,7 +71,7 @@ test("csvstat stress owns reusable producer chunks and returns input exactly onc
       }
     } finally { returned++; storage.fill(121); }
   } };
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands(options));
   try {
     const result = await shell.exec("csvstat -y 0 --sum", { stdin });
     assert.deepEqual({ stdout: result.stdout, stderr: result.stderr, status: result.exitCode }, { stdout: "50\n", stderr: "", status: 0 });
@@ -97,7 +97,7 @@ for (const operation of ["count", "sum"] as const) {
       return: async () => { returned++; release(); return { done: true, value: undefined }; }
     }) };
   } });
-  const shell = new Shell({ fs }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands(options));
   const execution = shell.exec(`csvstat -y 0 --${operation} pending.csv`, { signal: controller.signal });
   const rejection = assert.rejects(execution, reason => reason === false);
   try {
@@ -173,7 +173,7 @@ test("csvstat stress formatter failure remains observable instead of omitted sta
 
 test("csvstat stress formatter cancellation keeps original falsy abort reason", async () => {
   const controller = new AbortController();
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(csvkitCommands({ ...options,
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands({ ...options,
     locale: { ...options.locale, formatNumber: () => { controller.abort(false); return "5.000"; } }
   }));
   try {
@@ -185,7 +185,7 @@ test("csvstat stress named typed report pipeline redirects exact bytes without c
   const fs = new MemoryFileSystem();
   const source = new TextEncoder().encode("n,label\r\n20,a\r\n30,b\r\n");
   await fs.writeFile("/input.csv", source);
-  const shell = new Shell({ fs }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands(options));
   try {
     const result = await shell.exec("csvstat -y0 --csv -c n /input.csv | csvcut -c column_name,type,sum > /summary.csv");
     assert.deepEqual({ stdout: result.stdout, stderr: result.stderr, status: result.exitCode }, { stdout: "", stderr: "", status: 0 });
@@ -200,7 +200,7 @@ test("csvstat stress typed Decimal admission budget closes input and emits no st
     try { yield new TextEncoder().encode("n\n20\n30\n"); }
     finally { returned++; }
   } };
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(csvkitCommands({ ...options,
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands({ ...options,
     limits: { maxDecimalDigits: 1 }
   }));
   try {

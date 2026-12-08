@@ -1,3 +1,4 @@
+import {MemoryFileSystem} from "@poe-code/safe-fs/core";
 import {expect,it} from "vitest";
 import * as own from "../dist/safe-bash.js";
 import * as reference from "../../toolcraft/dist/safe-bash.js";
@@ -93,26 +94,34 @@ it("retains foreign errors and cancellation precedence at selection boundaries",
   }
 });
 
-it("preserves filesystem flags, inherited missing codes, receivers and captured cwd",async()=>{
+it("preserves native filesystem flags, inherited missing codes, receivers and captured cwd",async()=>{
   const result=await both(async api=>{
-    const trace:any[]=[];
-    const missing=Object.create({code:"ENOENT"});
-    const foreign={code:"EACCES"};
-    const stat={type:"symlink"};
-    const fs:any={
-      async readFile(this:any,file:string,options:any){expect(this).toBe(fs);trace.push(["read",file,options.signal===signal]);return new TextEncoder().encode("input");},
-      async appendFile(this:any,file:string,bytes:Uint8Array,options:any){expect(this).toBe(fs);trace.push(["append",file,[...bytes],options.mode]);},
-      async writeFile(this:any,file:string,bytes:Uint8Array,options:any){expect(this).toBe(fs);trace.push(["write",file,[...bytes],options.flag,options.mode]);},
-      async stat(file:string){if(file.endsWith("missing"))throw missing;if(file.endsWith("denied"))throw foreign;return stat;},
-      async lstat(){return stat;},async rename(from:string,to:string){trace.push(["rename",from,to]);},
-      async unlink(this:any,file:string){expect(this).toBe(fs);trace.push(["unlink",file]);}
+    const trace:string[]=[];
+    const missing=Object.create({code:"ENOENT"}), foreign={code:"EACCES"};
+    const memory=new MemoryFileSystem();
+    await memory.mkdir("/work");
+    await memory.writeFile("/input",new TextEncoder().encode("input"));
+    await memory.writeFile("/work/present",new Uint8Array());
+    const fs=memory.fuse!, lookup=fs.lookup.bind(fs);
+    fs.lookup=async(parent,name,options)=>{
+      const filename=new TextDecoder().decode(name);
+      if(filename==="missing")throw missing;
+      if(filename==="denied")throw foreign;
+      return lookup(parent,name,options);
     };
-    const signal=new AbortController().signal;
-    const call=invocation({fs,signal,cwd:"/work"});
+    for(const method of ["read","write","append","rename","unlink"] as const){
+      const original=fs[method]!;
+      Object.assign(fs,{[method]:function(this:unknown,...args:unknown[]){
+        expect(this).toBe(fs);trace.push(method);
+        return Reflect.apply(original,fs,args);
+      }});
+    }
+    const signal=new AbortController().signal,call=invocation({fs,signal,cwd:"/work"});
     const library=root(async({fs:handler}:any)=>{
       call.cwd="/changed";
       await handler.writeFile("file","61",{encoding:"hex",flag:"a",mode:0o600});
-      await handler.writeFile("file","b",{flag:"wx"});
+      await handler.writeFile("exclusive","b",{flag:"wx"});
+      await expect(handler.writeFile("exclusive","replacement",{flag:"wx"})).rejects.toMatchObject({code:"EEXIST"});
       await handler.writeFile("file","c");
       const flags=[];
       for(const flag of ["r","a+",0])try{await handler.writeFile("file","d",{flag});}catch(error:any){flags.push(error.message);}
@@ -120,17 +129,18 @@ it("preserves filesystem flags, inherited missing codes, receivers and captured 
       expect(await handler.exists("missing")).toBe(false);
       expect(await handler.exists("present")).toBe(true);
       await expect(handler.exists("denied")).rejects.toBe(foreign);
-      const link=await handler.lstat("file");
-      const before=link.isSymbolicLink();stat.type="file";const after=link.isSymbolicLink();
+      await memory.symlink("file","/work/link");
+      const symlink=(await handler.lstat("link")).isSymbolicLink();
       await handler.rename("file","other");await handler.unlink("other");
       fs.unlink=undefined;
-      await expect(handler.unlink("file")).rejects.toThrow("Virtual filesystem does not support unlink");
-      return {flags,read,before,after};
+      await expect(handler.unlink("exclusive")).rejects.toThrow("Virtual filesystem does not support unlink");
+      return {flags,read,symlink};
     });
     const status=await api.createToolcraftCommandExecutor(library).execute(["go","--output","json"],call);
+    expect(new TextDecoder().decode(await memory.readFile("/work/exclusive"))).toBe("b");
     return {status,trace,value:JSON.parse(call.output.join("")),errors:call.errors};
   });
-  expect(result).toMatchObject({status:{exitCode:0},value:{read:"input",before:true,after:false},errors:[]});
+  expect(result).toMatchObject({status:{exitCode:0},value:{read:"input",symlink:true},errors:[]});
 });
 
 it("reads command capabilities once and honors explicit approval revocation",async()=>{

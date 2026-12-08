@@ -28,14 +28,14 @@ for (const mode of ["command", "buffered", "retained", "sync"] as const) {
             const argumentValues = createCommandArguments(args);
             let stdout = "", stderr = "";
             const status = await createMagickCommand().execute({
-                command: "magick", args: argumentValues.args, argumentValues, fs, cwd: "/", env: {},
+                command: "magick", args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write(chunk) { stdout += new TextDecoder().decode(chunk); } },
                 stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }
             });
             result = { ...status, stdout, stderr };
         } else result = mode === "sync" ? runMagickCliSync(args, files)
-            : await runMagickCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+            : await runMagickCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
         expect(result).toEqual({ exitCode: 0, stdout: "3x2 3x2+0+0;", stderr: "" });
         const output = mode === "command" || mode === "retained" ? await fs.readFile("/out") : files.get("/out")!;
         expect(Buffer.from(output).toString("hex")).toBe(expected);
@@ -53,7 +53,7 @@ it.each([
         const fs = new MemoryFileSystem(), files = new Map([["/in.ppm", input], ["/out.png", original]]);
         await fs.writeFile("/in.ppm", input);
         await fs.writeFile("/out.png", original);
-        const result = await runMagickCli(["/in.ppm", operator, "BilinearReverse", controls!, "/out.png"], retained ? { filesystem: fs, cwd: "/" } : files);
+        const result = await runMagickCli(["/in.ppm", operator, "BilinearReverse", controls!, "/out.png"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files);
         expect(result.exitCode).toBe(1);
         expect(result.stderr).toContain(diagnostic);
         expect(retained ? await fs.readFile("/out.png") : files.get("/out.png")).toEqual(original);

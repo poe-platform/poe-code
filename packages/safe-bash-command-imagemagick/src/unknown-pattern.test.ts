@@ -13,7 +13,7 @@ it.each(["not-a-pattern", "", "checkerboard"])("validates pattern:%s before repl
     const result = await createMagickCommand().execute({
         command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {},
         signal: new AbortController().signal, stdin: (async function* () {})(),
-        stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }, fs
+        stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }, fs:fs.fuse!
     });
     const output = await fs.readFile("/out.png");
     if (name === "checkerboard") {

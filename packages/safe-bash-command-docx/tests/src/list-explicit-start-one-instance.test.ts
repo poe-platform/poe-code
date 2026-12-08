@@ -22,7 +22,7 @@ it(`${route} ${explicit ? "restarts with concrete start one" : "continues withou
   else if (route === "ordered-sdk") await api.executeDocumentBatch(first, batch, { output: "-" }, context("/second"));
   else {
     const fs = new MemoryFileSystem(); await fs.writeFile("/input", first);
-    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     try {
       const command = route === "cli" ? `docx lists add /input --kind decimal --level ${level}${explicit ? " --start 1" : ""} --text 'Second explicit one'` : `docx batch /input --ops-json '${JSON.stringify(batch)}'`;
       const result = await shell.exec(command + " --output - > /second"); expect(result.exitCode, result.stdout + result.stderr).toBe(0); expect(await fs.readFile("/input")).toEqual(first); memory.writeFileSync("/second", await fs.readFile("/second"));

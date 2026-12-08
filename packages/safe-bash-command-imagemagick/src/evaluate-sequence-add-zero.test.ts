@@ -29,7 +29,7 @@ it(`${mode}: ${operation} preserves pixels with Add 0 before=${before}, after=${
     "-evaluate-sequence", operation, ...(after ? ["-evaluate", "Add", "0"] : []), "-depth", "16", "/out.png"];
   const args = createCommandArguments(argv);
   const result = mode === "command" ? await createMagickCommand().execute({
-    command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs,
+    command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
     signal: new AbortController().signal, stdin: (async function* () {})(),
     stdout: { async write() {} }, stderr: { async write() {} },
   }) : mode === "sync" ? runConvertCliSync(argv, files) : await runConvertCli(argv, files);

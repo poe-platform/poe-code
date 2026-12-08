@@ -48,7 +48,7 @@ for (const source of [
 }
 async function compare(source: string, invalidPattern = false): Promise<void> {
   const expected = spawnSync("/bin/bash", ["--noprofile", "--norc", "-c", source], { encoding: "utf8" });
-  const shell = new Shell({ fs: new MemoryFileSystem() });
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! });
   for (const command of basicCommands()) shell.commands.register(command);
   try {
     const actual = await shell.exec(source);

@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemoryFileSystem, type FileSystem } from "@poe-code/safe-fs";
+import { createMemoryFileSystem, type FuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSedCommand } from "./index.js";
 
-async function run(fs: FileSystem, suffix: string, file = "f1", flags: string[] = []) {
+async function run(fs: FuseFileSystem, suffix: string, file = "f1", flags: string[] = []) {
   const values = createCommandArguments([`-i${suffix}`, ...flags, "s/a/b/", file]);
   let stdout = "", stderr = "";
   const result = await createSedCommand().execute({
@@ -16,7 +16,6 @@ async function run(fs: FileSystem, suffix: string, file = "f1", flags: string[] 
   return { ...result, stdout, stderr };
 }
 
-for (const fallback of [false, true]) {
   for (const [suffix, file, backup] of [
     ["bak_*", "f1", "/work/bak_f1"],
     ["bk/*.orig", "f1", "/work/bk/f1.orig"],
@@ -25,30 +24,24 @@ for (const fallback of [false, true]) {
     ["/work/bk/*.orig", "f1", "/work/bk/f1.orig"],
     [".bak", "sub/f1", "/work/sub/f1.bak"],
     ["bk/*", "./f1", "/work/bk/f1"],
-  ] as const) test(`sed backs up ${file} with ${suffix}, fallback=${fallback}`, async () => {
+  ] as const) test(`sed backs up ${file} with ${suffix}`, async () => {
     const backing = createMemoryFileSystem();
     await backing.mkdir("/work/bk/sub", { recursive: true });
     await backing.mkdir("/work/sub");
     await backing.writeFile(`/work/${file}`, Buffer.from("a\n"), { mode: 0o640 });
     await backing.writeFile(backup, Buffer.from("previous\n"), { mode: 0o600 });
-    const fs = fallback ? new Proxy(backing, { get(target, property) {
-      if (property === "publishStagedFileSet") return undefined;
-      const member: unknown = Reflect.get(target, property, target);
-      return typeof member === "function" ? member.bind(target) : member;
-    } }) : backing;
-    const result = await run(fs, suffix, file);
+    const result = await run(backing.fuse!, suffix, file);
     assert.deepEqual(result, { exitCode: 0, stdout: "", stderr: "" });
     assert.equal(Buffer.from(await backing.readFile(`/work/${file}`)).toString(), "b\n");
     assert.equal(Buffer.from(await backing.readFile(backup)).toString(), "a\n");
     assert.equal((await backing.stat(backup)).mode & 0o7777, 0o640);
   });
-}
 
 for (const suffix of ["bak_*", "bk/*.orig"]) test(`sed creates a new ${suffix} backup`, async () => {
   const fs = createMemoryFileSystem();
   await fs.mkdir("/work/bk", { recursive: true });
   await fs.writeFile("/work/f1", Buffer.from("a\n"));
-  assert.deepEqual(await run(fs, suffix), { exitCode: 0, stdout: "", stderr: "" });
+  assert.deepEqual(await run(fs.fuse!, suffix), { exitCode: 0, stdout: "", stderr: "" });
   assert.equal(Buffer.from(await fs.readFile(suffix === "bak_*" ? "/work/bak_f1" : "/work/bk/f1.orig")).toString(), "a\n");
   assert.equal(Buffer.from(await fs.readFile("/work/f1")).toString(), "b\n");
 });
@@ -58,7 +51,7 @@ for (const file of ["f1", "link"]) test(`sed expands the backup of ${file} with 
   await fs.mkdir("/work");
   await fs.writeFile("/work/f1", Buffer.from("a\n"));
   await fs.symlink!("f1", "/work/link");
-  assert.deepEqual(await run(fs, "bak_*", file, ["--follow-symlinks"]), { exitCode: 0, stdout: "", stderr: "" });
+  assert.deepEqual(await run(fs.fuse!, "bak_*", file, ["--follow-symlinks"]), { exitCode: 0, stdout: "", stderr: "" });
   assert.equal(Buffer.from(await fs.readFile("/work/bak_f1")).toString(), "a\n");
   assert.equal(Buffer.from(await fs.readFile("/work/f1")).toString(), "b\n");
   assert.equal((await fs.lstat("/work/link")).type, "symlink");
@@ -72,17 +65,14 @@ for (const existing of [false, true]) test(`sed refuses a swapped backup directo
   await backing.writeFile("/private/f1.orig", Buffer.from("secret\n"));
   if (existing) await backing.writeFile("/work/bk/f1.orig", Buffer.from("previous\n"), { mode: 0o600 });
   let swapped = false;
-  const fs = new Proxy(backing, { get(target, property) {
-    if (property === "openReadFile") return async (...args: Parameters<NonNullable<FileSystem["openReadFile"]>>) => {
-      const reader = await target.openReadFile(...args);
-      await backing.rename("/work/bk", "/work/held");
-      await backing.symlink!("/private", "/work/bk");
-      swapped = true;
-      return reader;
-    };
-    const member: unknown = Reflect.get(target, property, target);
-    return typeof member === "function" ? member.bind(target) : member;
-  } });
+  const core = backing.fuse!;
+  const fs = { ...core, async open(...args: Parameters<typeof core.open>) {
+    const fh = await core.open(...args);
+    await backing.rename("/work/bk", "/work/held");
+    await backing.symlink!("/private", "/work/bk");
+    swapped = true;
+    return fh;
+  } };
   assert.notEqual((await run(fs, "bk/*.orig")).exitCode, 0);
   assert.equal(swapped, true);
   assert.equal(Buffer.from(await backing.readFile("/work/f1")).toString(), "a\n");
@@ -95,7 +85,7 @@ for (const suffix of ["missing/*.bak", "*", "*\0"]) test(`sed preserves input on
   const fs = createMemoryFileSystem();
   await fs.mkdir("/work");
   await fs.writeFile("/work/f1", Buffer.from("a\n"));
-  assert.notEqual((await run(fs, suffix)).exitCode, 0);
+  assert.notEqual((await run(fs.fuse!, suffix)).exitCode, 0);
   assert.equal(Buffer.from(await fs.readFile("/work/f1")).toString(), "a\n");
   assert.deepEqual((await fs.readdir("/work")).map(entry => entry.name), ["f1"]);
 });

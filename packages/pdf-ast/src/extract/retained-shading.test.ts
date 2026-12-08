@@ -51,8 +51,8 @@ async function fixture(type = 2, color = "rgb", functionType = 2, override?: {pa
     if (property === "readFile") return whole;
     const value = Reflect.get(fs, property); return typeof value === "function" ? value.bind(fs) : value;
   } });
-  const source = await PdfFileSource.open(guarded, "/input", { chunkBytes: 32, cacheBytes: 64 });
-  const storage = { fs: guarded, directory: "/scratch" }; const document = await PdfRetainedDocument.open(source, storage);
+  const source = await PdfFileSource.open(guarded.fuse!, "/input", { chunkBytes: 32, cacheBytes: 64 });
+  const storage = { fs:guarded.fuse!, directory: "/scratch" }; const document = await PdfRetainedDocument.open(source, storage);
   return { document, storage, shading, palette, expected, whole, payload, unused,
     async close() { await document.close(); await source.close(); expect(await fs.readdir("/scratch")).toEqual([]); } };
 }
@@ -190,15 +190,8 @@ it("spills a wide lattice row with fixed range requests and exact pixels", async
   }
   const f = await fixture(5, "icc", 2, {payload, rowVertices});
   let reads = 0;
-  const open = f.storage.fs.openReadFile!.bind(f.storage.fs);
-  const openReadFile: typeof open = async (...args) => {
-    const handle = await open(...args);
-    return {...handle, async read(at, count, options) {reads++; expect(count).toBeLessThanOrEqual(1024); return handle.read(at, count, options);}};
-  };
-  const guarded = new Proxy(f.storage.fs, {get(target, key) {
-    if (key === "openReadFile") return openReadFile;
-    const value = Reflect.get(target, key); return typeof value === "function" ? value.bind(target) : value;
-  }});
+  const read = f.storage.fs.read.bind(f.storage.fs);
+  const guarded = {...f.storage.fs, async read(...args: Parameters<typeof read>) {reads++; expect(args[3]).toBeLessThanOrEqual(1024); return read(...args);}};
   try {
     if (f.expected.kind !== "image") throw new Error("Expected lattice image");
     expect(await renderRetainedShading(f.document, f.shading, settings, {...f.storage, fs: guarded}, {chunkBytes: 1024, maxWorkingBytes: 32768})).toEqual(f.expected.value);

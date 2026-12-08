@@ -14,7 +14,7 @@ it.each(["absent", "lower", "upper"] as const)("publishes XLSX to an overlay wit
   const fs = createOverlayFileSystem({lower, upper});
   const args = createCommandArguments(["/data.csv", "/data.xlsx"]);
   const errors: string[] = [], cleanups: (() => void | Promise<void>)[] = [];
-  const context: CommandContext = {command: "ssconvert", args: args.args, argumentValues: args, cwd: "/", env: {}, fs,
+  const context: CommandContext = {command: "ssconvert", args: args.args, argumentValues: args, cwd: "/", env: {}, fs: fs.fuse!,
     signal: new AbortController().signal, stdin: toByteSource(""), stdout: {async write() {}},
     stderr: {async write(bytes) {errors.push(new TextDecoder().decode(bytes));}}, registerCleanup(cleanup) {cleanups.push(cleanup);}};
   try {

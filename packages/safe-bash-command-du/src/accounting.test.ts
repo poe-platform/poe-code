@@ -32,15 +32,15 @@ test("invalid arguments fail before filesystem calls; selected invalid environme
     assert.equal(result.exitCode, 0);
     assert.equal(result.stdout, "2\tfile\n");
     assert.equal(result.stderr, "");
-    assert.deepEqual(fallback.calls.map(call => [call.method, call.path]), [["lstat", "/file"]]);
+    assert.deepEqual(fallback.calls.map(call => [call.method, call.path]), [["lookup", "/file"]]);
   }
 });
 
 test("context environment precedence and explicit formatting remain local", async () => {
   const fs = createMemoryFileSystem(); await fs.writeFile("/file", new Uint8Array(1025));
   for (const [env, expected] of [[{}, "2"], [{ POSIXLY_CORRECT: "" }, "3"], [{ BLOCKSIZE: "2K" }, "1"], [{ BLOCK_SIZE: "1", BLOCKSIZE: "2K" }, "1025"], [{ DU_BLOCK_SIZE: "K", BLOCK_SIZE: "1" }, "2K"]] as const) {
-    assert.equal((await run(["--apparent-size", "file"], {}, { fs, env })).stdout, `${expected}\tfile\n`);
+    assert.equal((await run(["--apparent-size", "file"], {}, { fs: fs.fuse!, env })).stdout, `${expected}\tfile\n`);
   }
-  assert.equal((await run(["-bhk", "file"], {}, { fs, env: { DU_BLOCK_SIZE: "bad" } })).stdout, "2\tfile\n");
-  assert.equal((await run(["-bk", "-B1", "file"], {}, { fs })).stdout, "1025\tfile\n");
+  assert.equal((await run(["-bhk", "file"], {}, { fs: fs.fuse!, env: { DU_BLOCK_SIZE: "bad" } })).stdout, "2\tfile\n");
+  assert.equal((await run(["-bk", "-B1", "file"], {}, { fs: fs.fuse! })).stdout, "1025\tfile\n");
 });

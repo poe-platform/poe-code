@@ -9,7 +9,7 @@ async function run(args: string[], input = new Uint8Array(), fs = createMemoryFi
   const chunks: Uint8Array[] = [];
   const errors: Uint8Array[] = [];
   const context: CommandContext = {
-    command: "xxd", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+    command: "xxd", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: fs.fuse!,
     stdin: (async function* () { yield input; })(),
     stdout: { async write(bytes) { chunks.push(bytes.slice()); } },
     stderr: { async write(bytes) { errors.push(bytes.slice()); } },
@@ -18,6 +18,14 @@ async function run(args: string[], input = new Uint8Array(), fs = createMemoryFi
   const result = await createXxdCommand().execute(context);
   return { ...result, bytes: Buffer.concat(chunks), error: Buffer.concat(errors).toString(), fs };
 }
+
+test("reverse output supports sequential native writes without optional file information", async () => {
+  const fs = createMemoryFileSystem();
+  Object.defineProperty(fs.fuse!, "fileInfo", { value: undefined });
+  const result = await run(["-r", "-p", "-", "/out"], new TextEncoder().encode("4142"), fs);
+  assert.equal(result.exitCode, 0, result.error);
+  assert.deepEqual(await fs.readFile("/out"), Uint8Array.of(65, 66));
+});
 
 test("explicit infinite input limits are accepted in both option forms", () => {
   for (const options of [{ maxInputBytes: Infinity }, { limits: { maxInputBytes: Infinity } }]) {
@@ -105,15 +113,12 @@ test("reverse outfile accepts out-of-order addresses and plain seeks", async () 
 
 test("reverse outfile handles short writes and closes after malformed input", async () => {
   const fs = createMemoryFileSystem();
-  const open = fs.open!.bind(fs);
+  const core = fs.fuse!;
+  const write = core.write!.bind(core);
+  const release = core.release.bind(core);
   let closed = 0;
-  fs.open = async (path, options) => {
-    const descriptor = await open(path, options);
-    return { ...descriptor,
-      write: (bytes, position, options) => descriptor.write(bytes.subarray(0, 1), position, options),
-      async close() { closed++; await descriptor.close(); },
-    };
-  };
+  core.write = (ino, fh, offset, bytes, options) => write(ino, fh, offset, bytes.subarray(0, 1), options);
+  core.release = async (ino, fh) => { closed++; await release(ino, fh); };
   const result = await run(["-r", "-", "/output"], new TextEncoder().encode("00000002: 4142\ninvalid\n"), fs);
   assert.equal(result.exitCode, 1);
   assert.equal(closed, 1);

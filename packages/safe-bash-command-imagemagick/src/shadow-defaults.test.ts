@@ -14,7 +14,7 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
         ["80x0-2+0", "80x0-2+0", 5, 4, 3, 4, -2, 0],
     ] as const)(`resolves omitted shadow values for %s (${mode})`, async (geometry, explicit, width, height, pageWidth, pageHeight, x, y) => {
         const files = new Map<string, Uint8Array>(), filesystem = new MemoryFileSystem();
-        const backend = mode === "retained" ? { filesystem, cwd: "/" } : files;
+        const backend = mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files;
         for (const [spec, output] of [[geometry, "/actual.png"], [explicit, "/expected.png"]] as const) {
             const args = ["-size", "5x4", "xc:none", "-fill", "red", "-draw", "rectangle 1,1 3,2", "-background", "blue", "-shadow", spec, "-depth", "8", output];
             const result = mode === "sync" ? runMagickCliSync(args, files) : await runMagickCli(args, backend);

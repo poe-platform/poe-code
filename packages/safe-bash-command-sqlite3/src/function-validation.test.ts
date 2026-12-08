@@ -24,7 +24,7 @@ for (const [expression, message] of [
     const result = await createSqlite3Command().execute({
       command: "sqlite3", args: createCommandArguments([":memory:", `select ${expression};`]).args,
       stdin: stdin.readable, stdout: stdout.writable, stderr: stderr.writable,
-      fs: createMemoryFileSystem(), cwd: "/work", env: {}, signal: new AbortController().signal
+      fs: createMemoryFileSystem().fuse!, cwd: "/work", env: {}, signal: new AbortController().signal
     });
     await stdout.close();
     await stderr.close();

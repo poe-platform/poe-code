@@ -1,0 +1,503 @@
+import type { FsOptions } from "../contracts/filesystem.js";
+import type { FuseEntry, FuseDirectoryHandle, FuseFileHandle, FuseFileSystem, FuseInode, FuseMutationOptions, FuseAncestorBinding, FuseOpenOptions, FuseStat } from "../contracts/fuse.js";
+import { FsError } from "../contracts/errors.js";
+import { fuseAtomicInspections } from "./fuse-atomic.js";
+
+/** Borrow the backing core and own only this invocation's references and handles.
+ * Cleanup remains available after cancellation or budget exhaustion. Writable
+ * roots borrow caller-held inodes and ancestor bindings; reads keep the full
+ * namespace while mutation authority descends only through these roots. */
+export function scopeFuseFileSystem(fuse: FuseFileSystem, charge: () => void, signal: AbortSignal,
+  options: { readonly creationMask?: number; readonly maxPathComponents?: number; readonly writableRoots?: readonly { readonly ino: FuseInode; readonly ancestors: readonly FuseAncestorBinding[] }[] } = {}): FuseFileSystem {
+  const { creationMask, maxPathComponents } = options;
+  const writeRoots = options.writableRoots === undefined ? undefined : new Map(options.writableRoots.map(root =>
+    [root.ino, root.ancestors.map(binding => ({ ...binding, name: binding.name.slice() }))]));
+  const writable = new Map(writeRoots);
+  const borrowedWriteAuthority = new Set([...writeRoots ?? []].flatMap(([ino, ancestors]) =>
+    [ino, ...ancestors.flatMap(binding => [binding.parent, binding.ino])]));
+  const writeOptions = <Options extends FuseMutationOptions>(ino: FuseInode, controls: Options): Options => {
+    if (writeRoots === undefined) return controls;
+    const ancestors = writable.get(ino);
+    if (ancestors === undefined) throw new FsError("EACCES", { message: "inode is outside writable roots" });
+    return { ...controls, ancestors: [...controls.ancestors ?? [], ...ancestors] };
+  };
+  const inheritWriteAuthority = (entry: FuseEntry, parent: FuseInode, name?: Uint8Array): void => {
+    if (writeRoots === undefined || writeRoots.has(entry.ino)) return;
+    const ancestors = writable.get(parent);
+    if (ancestors !== undefined) writable.set(entry.ino, name === undefined ? ancestors :
+      [...ancestors, { parent, name: name.slice(), ino: entry.ino }]);
+  };
+  const scopedStat = (ino: FuseInode, stat: FuseStat): FuseStat => writeRoots === undefined || writable.has(ino) ? stat : {
+    ...stat, treeRemoval: false, treeCleanup: false, anonymousFiles: false, atomicPublication: false, trustedMutations: false, preserveIdentityPublication: false,
+  };
+  if (maxPathComponents !== undefined && maxPathComponents !== Infinity
+    && (!Number.isSafeInteger(maxPathComponents) || maxPathComponents < 0)) throw new RangeError("maxPathComponents must be a nonnegative safe integer or Infinity");
+  if (creationMask !== undefined && (!Number.isInteger(creationMask) || creationMask < 0 || creationMask > 0o777)) throw new RangeError("creationMask must be a permission mask between 0 and 0777");
+  const creationOptions = <Options extends FsOptions & { readonly mode?: number; readonly preserveIdentity?: boolean }>(settings: Options, directory = false): Options => {
+    if (creationMask === undefined || settings.preserveIdentity && settings.mode === undefined) return settings;
+    const mode = settings.mode ?? (directory ? 0o777 : 0o666);
+    if (!Number.isSafeInteger(mode) || mode < 0 || mode > 0o7777) throw new FsError("EINVAL");
+    return settings.mode === undefined ? { ...settings, mode: mode & ~creationMask } : settings;
+  };
+  const assertOpen = (settings?: FsOptions): void => {
+    signal.throwIfAborted();
+    settings?.signal?.throwIfAborted();
+  };
+  const admit = (settings?: FsOptions): void => { assertOpen(settings); charge(); };
+  const combinedSignals = new WeakMap<AbortSignal, AbortSignal>();
+  const resizeOptions = <Options extends FsOptions>(settings: Options): Options => {
+    let combined = signal;
+    if (settings.signal && settings.signal !== signal) {
+      combined = combinedSignals.get(settings.signal) ?? AbortSignal.any([signal, settings.signal]);
+      combinedSignals.set(settings.signal, combined);
+    }
+    combined.throwIfAborted();
+    return { ...settings, signal: combined };
+  };
+  const lookups = new Map<FuseInode, number>();
+  const borrowedBoundaries = new Map<FuseInode, number>();
+  const entryBoundaries = new Map<FuseInode, Set<FuseInode>>();
+  const inodePending = new Map<FuseInode, number>();
+  const handles = new Map<FuseFileHandle, { ino: FuseInode; pending: Set<Promise<unknown>>; writable: boolean }>();
+  const directories = new Map<FuseDirectoryHandle, { ino: FuseInode; pending: Set<Promise<unknown>>; queue: Promise<void>; cursor?: { offset: bigint; anchor: bigint; distance: bigint; power: bigint } }>();
+  const opens = new Map<FuseInode, number>();
+  const pending = new Set<Promise<unknown>>();
+  let cleanupFailure: { reason: unknown } | undefined;
+  const recordCleanupFailure = (reason: unknown): void => { cleanupFailure ??= { reason }; };
+  const publicationAbort = new AbortController();
+  let closed = false;
+  let destroying: Promise<void> | undefined;
+  const track = <Value>(operation: () => Promise<Value>): Promise<Value> => {
+    if (closed) return Promise.reject(new FsError("EBADF"));
+    let resolve!: (value: Value | PromiseLike<Value>) => void;
+    let reject!: (reason: unknown) => void;
+    const result = new Promise<Value>((accept, refuse) => { resolve = accept; reject = refuse; });
+    pending.add(result);
+    void result.then(() => pending.delete(result), () => pending.delete(result));
+    try { resolve(operation()); } catch (error) { reject(error); }
+    return result;
+  };
+  const assertInode = (ino: FuseInode): void => {
+    if (ino !== fuse.root && !lookups.has(ino) && !opens.has(ino) && !borrowedBoundaries.has(ino) && !borrowedWriteAuthority.has(ino)) throw new FsError("EBADF");
+  };
+  const assertHandle = (ino: FuseInode, fh: FuseFileHandle): void => {
+    if (!handles.has(fh) || handles.get(fh)?.ino !== ino) throw new FsError("EBADF");
+  };
+  const retireBoundaries = (ino: FuseInode): void => {
+    if (lookups.has(ino) || opens.has(ino) || inodePending.has(ino) || borrowedBoundaries.has(ino)) return;
+    if (!writeRoots?.has(ino)) writable.delete(ino);
+    const boundaries = entryBoundaries.get(ino);
+    entryBoundaries.delete(ino);
+    for (const boundary of boundaries ?? []) {
+      const remaining = borrowedBoundaries.get(boundary)! - 1;
+      if (remaining) borrowedBoundaries.set(boundary, remaining); else borrowedBoundaries.delete(boundary);
+      retireBoundaries(boundary);
+    }
+  };
+  const onInode = async <Value>(ino: FuseInode, operation: () => Promise<Value>): Promise<Value> => {
+    inodePending.set(ino, (inodePending.get(ino) ?? 0) + 1);
+    try { return await operation(); }
+    finally {
+      const remaining = inodePending.get(ino)! - 1;
+      if (remaining) inodePending.set(ino, remaining); else inodePending.delete(ino);
+      retireBoundaries(ino);
+    }
+  };
+  const onHandle = async <Value>(ino: FuseInode, fh: FuseFileHandle, operation: () => Promise<Value>): Promise<Value> => {
+    assertHandle(ino, fh);
+    const held = handles.get(fh)!;
+    let settle!: () => void;
+    const marker = new Promise<void>(resolve => { settle = resolve; });
+    held.pending.add(marker);
+    try { return await onInode(ino, operation); }
+    finally { held.pending.delete(marker); settle(); }
+  };
+  const forget = async (ino: FuseInode, count: number): Promise<void> => {
+    assertInode(ino);
+    const owned = lookups.get(ino) ?? 0;
+    if (!Number.isSafeInteger(count) || count < 0 || count > owned) throw new FsError("EINVAL");
+    if (!count) return;
+    if (count === owned) lookups.delete(ino);
+    else lookups.set(ino, owned - count);
+    await onInode(ino, () => fuse.forget(ino, count));
+  };
+  const release = async (ino: FuseInode, fh: FuseFileHandle): Promise<void> => {
+    assertHandle(ino, fh);
+    const admitted = [...handles.get(fh)!.pending];
+    handles.delete(fh);
+    const remaining = opens.get(ino)! - 1;
+    if (remaining) opens.set(ino, remaining);
+    else opens.delete(ino);
+    await onInode(ino, async () => { await Promise.allSettled(admitted); await fuse.release(ino, fh); });
+  };
+  const releaseDirectory = async (ino: FuseInode, dh: FuseDirectoryHandle): Promise<void> => {
+    const held = directories.get(dh);
+    if (!held || held.ino !== ino) throw new FsError("EBADF");
+    directories.delete(dh);
+    const remaining = opens.get(ino)! - 1;
+    if (remaining) opens.set(ino, remaining);
+    else opens.delete(ino);
+    await onInode(ino, async () => { await Promise.allSettled([...held.pending]); await fuse.releasedir(ino, dh); });
+  };
+  const directoryOptions = (settings: FsOptions = {}): FsOptions => {
+    if (closed) throw new FsError("EBADF");
+    const { signal, pathLimits } = settings;
+    return { ...(signal === undefined ? {} : { signal }), ...(pathLimits === undefined ? {} : { pathLimits: { ...pathLimits } }) };
+  };
+  const invoke = async <Value>(settings: FuseMutationOptions | undefined,
+    operation: (controls: FsOptions) => Promise<Value>, cleanup?: (value: Value) => Promise<void>, preserveReceipt = false): Promise<Value> => {
+    if (closed) throw new FsError("EBADF");
+    const controls = resizeOptions(settings ?? {});
+    if (controls.ancestors !== undefined && !Array.isArray(controls.ancestors)) throw new FsError("EINVAL");
+    if (controls.entries !== undefined && !Array.isArray(controls.entries)) throw new FsError("EINVAL");
+    for (const binding of controls.entries ?? []) assertInode(binding.parent);
+    for (const binding of controls.ancestors ?? []) { assertInode(binding.parent); assertInode(binding.ino); }
+    admit(controls);
+    assertOpen(controls);
+    return track(async () => {
+      let acquired = false;
+      let value!: Value;
+      try {
+        assertOpen(controls);
+        value = await operation(controls);
+        acquired = true;
+        if (!preserveReceipt) assertOpen(controls);
+        if (closed && cleanup) throw new FsError("EBADF");
+        return value;
+      } catch (error) {
+        if (acquired && cleanup) {
+          try { await cleanup(value); } catch (reason) { recordCleanupFailure(reason); }
+        }
+        assertOpen(controls);
+        throw error;
+      }
+    });
+  };
+  const retainEntry = <Entry extends FuseEntry>(entry: Entry): Entry => {
+      lookups.set(entry.ino, (lookups.get(entry.ino) ?? 0) + 1);
+      const boundary = entry.boundary === entry.ino || entry.boundary === fuse.root ? undefined : entry.boundary;
+      if (boundary !== undefined) {
+        const boundaries = entryBoundaries.get(entry.ino) ?? new Set<FuseInode>();
+        if (!boundaries.has(boundary)) borrowedBoundaries.set(boundary, (borrowedBoundaries.get(boundary) ?? 0) + 1);
+        boundaries.add(boundary);
+        entryBoundaries.set(entry.ino, boundaries);
+      }
+    return entry;
+  };
+  const dispatch = <Args extends unknown[], Value>(method: (...args: Args) => Promise<Value>, controls: FsOptions, ...args: Args): Promise<Value> => {
+    // Resolving a backend method can execute a getter that cancels this scope.
+    assertOpen(controls);
+    return Reflect.apply(method, fuse, args) as Promise<Value>;
+  };
+  const scoped: FuseFileSystem = {
+    get root() { return fuse.root; },
+    destroy() {
+      if (destroying) return destroying;
+      closed = true;
+      publicationAbort.abort(new FsError("EBADF"));
+      return destroying = Promise.resolve().then(async () => {
+        await Promise.allSettled([...pending]);
+        await Promise.all([...handles].map(([fh, held]) => release(held.ino, fh).catch(recordCleanupFailure)));
+        await Promise.all([...directories].map(([dh, held]) => releaseDirectory(held.ino, dh).catch(recordCleanupFailure)));
+        await Promise.all([...lookups].map(([ino, count]) => forget(ino, count).catch(recordCleanupFailure)));
+        if (cleanupFailure) throw cleanupFailure.reason;
+      });
+    },
+    get pathLimits() {
+      return {
+        ...fuse.pathLimits,
+        maxPathComponents: Math.min(fuse.pathLimits?.maxPathComponents ?? Infinity, maxPathComponents ?? Infinity),
+      };
+    },
+    lookup: (parent, name, settings) => invoke(settings, controls => onInode(parent, async () => {
+      assertInode(parent);
+      const entry = await dispatch(fuse.lookup!, controls, parent, name, controls);
+      retainEntry(entry);
+      inheritWriteAuthority(entry, parent, name);
+      return { ...entry, attr: scopedStat(entry.ino, entry.attr) };
+    }), entry => forget(entry.ino, 1)),
+    create: async (parent, name, settings) => invoke(creationOptions(settings), controls => onInode(parent, async () => {
+      assertInode(parent);
+      if (!fuse.create) throw new FsError("ENOTSUP");
+      const entry = retainEntry(await dispatch(fuse.create!, controls, parent, name, writeOptions(parent, { ...settings, ...controls })));
+      inheritWriteAuthority(entry, parent, name);
+      handles.set(entry.fh, { ino: entry.ino, pending: new Set(), writable: true });
+      opens.set(entry.ino, (opens.get(entry.ino) ?? 0) + 1);
+      return entry;
+    }), async entry => {
+      const results = await Promise.allSettled([entry.cleanup?.remove(), release(entry.ino, entry.fh), forget(entry.ino, 1)]);
+      const failure = results.find(result => result.status === "rejected");
+      if (failure?.status === "rejected") throw failure.reason;
+    }, true),
+    createAnonymous: async (parent, mode, settings) => {
+      const selected = creationOptions({ ...settings, mode });
+      return invoke(selected, controls => onInode(parent, async () => {
+        assertInode(parent);
+        if (!fuse.createAnonymous) throw new FsError("ENOTSUP");
+        const entry = retainEntry(await dispatch(fuse.createAnonymous!, controls, parent, selected.mode, writeOptions(parent, controls)));
+        inheritWriteAuthority(entry, parent);
+        handles.set(entry.fh, { ino: entry.ino, pending: new Set(), writable: true });
+        opens.set(entry.ino, (opens.get(entry.ino) ?? 0) + 1);
+        return entry;
+      }), async entry => {
+        const results = await Promise.allSettled([release(entry.ino, entry.fh), forget(entry.ino, 1)]);
+        const failure = results.find(result => result.status === "rejected");
+        if (failure?.status === "rejected") throw failure.reason;
+      }, true);
+    },
+    mkdir: (parent, name, mode, settings) => invoke(settings, controls => onInode(parent, async () => {
+      assertInode(parent);
+      if (!fuse.mkdir) throw new FsError("ENOTSUP");
+      const entry = retainEntry(await dispatch(fuse.mkdir!, controls, parent, name, creationOptions({ ...controls, mode }, true).mode, writeOptions(parent, { ...controls, ...creationOptions({ ...controls, mode }, true) })));
+      inheritWriteAuthority(entry, parent, name); return entry;
+    }), async entry => {
+      const results = await Promise.allSettled([entry.cleanup?.remove(), forget(entry.ino, 1)]);
+      const failure = results.find(result => result.status === "rejected");
+      if (failure?.status === "rejected") throw failure.reason;
+    }, true),
+    symlink: (parent, name, target, settings) => invoke(settings, controls => onInode(parent, async () => {
+      assertInode(parent);
+      if (!fuse.symlink) throw new FsError("ENOTSUP");
+      const entry = retainEntry(await dispatch(fuse.symlink!, controls, parent, name, target, writeOptions(parent, controls)));
+      inheritWriteAuthority(entry, parent, name); return entry;
+    }), entry => forget(entry.ino, 1), true),
+    publish: async (parent, name, source, settings) => invoke(creationOptions({ ...settings, signal: settings.signal ? AbortSignal.any([settings.signal, publicationAbort.signal]) : publicationAbort.signal }), controls => onInode(parent, async () => {
+      assertInode(parent);
+      const removalGuards = (settings.remove ?? []).flatMap(binding => {
+        assertInode(binding.parent); return writeOptions(binding.parent, { ...settings, ...controls }).ancestors ?? [];
+      });
+      if (settings.backup) {
+        assertInode(settings.backup.parent);
+        for (const binding of settings.backup.ancestors ?? []) { assertInode(binding.parent); assertInode(binding.ino); }
+      }
+      if (!fuse.publish) throw new FsError("ENOTSUP");
+      const selected = writeOptions(parent, { ...settings, ...controls, ancestors: [...(settings.ancestors ?? []), ...removalGuards] });
+      const entry = retainEntry(await dispatch(fuse.publish!, controls, parent, name, source, settings.backup === undefined ? selected :
+        { ...selected, backup: writeOptions(settings.backup.parent, settings.backup) }));
+      inheritWriteAuthority(entry, parent, name); return entry;
+    }), async entry => {
+      const results = await Promise.allSettled([entry.cleanup?.remove(), forget(entry.ino, 1)]);
+      const failure = results.find(result => result.status === "rejected");
+      if (failure?.status === "rejected") throw failure.reason;
+    }, true),
+    publishSymlink: (parent, name, target, settings) => invoke(settings, controls => onInode(parent, async () => {
+      assertInode(parent);
+      if (!fuse.publishSymlink) throw new FsError("ENOTSUP");
+      const entry = retainEntry(await dispatch(fuse.publishSymlink!, controls, parent, name, target, writeOptions(parent, { ...settings, ...controls })));
+      inheritWriteAuthority(entry, parent, name); return entry;
+    }), entry => forget(entry.ino, 1), true),
+    unlink: (parent, name, settings) => invoke(settings, controls => onInode(parent, async () => {
+      assertInode(parent);
+      if (!fuse.unlink) throw new FsError("ENOTSUP");
+      return dispatch(fuse.unlink!, controls, parent, name, writeOptions(parent, { ...settings, ...controls }));
+    }), undefined, true),
+    rmdir: (parent, name, settings) => invoke(settings, controls => onInode(parent, async () => {
+      assertInode(parent);
+      if (!fuse.rmdir) throw new FsError("ENOTSUP");
+      return dispatch(fuse.rmdir!, controls, parent, name, writeOptions(parent, { ...settings, ...controls }));
+    }), undefined, true),
+    trashPut: (parent, name, settings) => invoke(settings, controls => onInode(parent, async () => {
+      assertInode(parent);
+      if (!fuse.trashPut) throw new FsError("ENOTSUP");
+      await dispatch(fuse.trashPut!, controls, parent, name, writeOptions(parent, controls));
+    }), undefined, true),
+    trashList: (directory, settings) => invoke(settings, controls => onInode(directory, async () => {
+      assertInode(directory);
+      if (!fuse.trashList) throw new FsError("ENOTSUP");
+      return dispatch(fuse.trashList!, controls, directory, controls);
+    })),
+    trashRestore: (directory, item, settings) => invoke(settings, controls => onInode(directory, async () => {
+      assertInode(directory);
+      if (!fuse.trashRestore) throw new FsError("ENOTSUP");
+      if (writeRoots !== undefined) throw new FsError("ENOTSUP", { message: "trash restore cannot be confined to writable roots" });
+      await dispatch(fuse.trashRestore!, controls, directory, item, controls);
+    }), undefined, true),
+    checkEntries: settings => invoke(settings, controls => {
+      if (!fuse.checkEntries) throw new FsError("ENOTSUP");
+      return dispatch(fuse.checkEntries!, controls, controls);
+    }),
+    checkTreeCleanup: (cleanup, ino, settings) => invoke(settings, controls => onInode(ino, async () => {
+      assertInode(ino);
+      if (!fuse.checkTreeCleanup) throw new FsError("ENOTSUP");
+      await dispatch(fuse.checkTreeCleanup!, controls, cleanup, ino, controls);
+    })),
+    prepareTreeCleanup: (parent, name, ino, settings) => invoke(settings, controls => onInode(parent, () => onInode(ino, async () => {
+      assertInode(parent); assertInode(ino);
+      if (!fuse.prepareTreeCleanup) throw new FsError("ENOTSUP");
+      return dispatch(fuse.prepareTreeCleanup!, controls, parent, name, ino, writeOptions(parent, controls));
+    })), cleanup => cleanup.remove()),
+    removeTree: (parent, name, settings) => invoke(settings, controls => onInode(parent, async () => {
+      assertInode(parent);
+      if (!fuse.removeTree) throw new FsError("ENOTSUP");
+      await dispatch(fuse.removeTree!, controls, parent, name, writeOptions(parent, { ...settings, ...controls }));
+    }), undefined, true),
+    rename: (parent, name, destination, newName, settings) => invoke(settings, controls => {
+      assertInode(parent); assertInode(destination);
+      if (!fuse.rename) throw new FsError("ENOTSUP");
+      return onInode(parent, () => onInode(destination, () => dispatch(fuse.rename!, controls, parent, name, destination, newName, writeOptions(parent, writeOptions(destination, controls)))));
+    }, undefined, true),
+    link: (ino, parent, name, settings) => invoke(settings, controls => {
+      assertInode(ino); assertInode(parent);
+      if (!fuse.link) throw new FsError("ENOTSUP");
+      return onInode(ino, () => onInode(parent, async () => {
+        const entry = retainEntry(await dispatch(fuse.link!, controls, ino, parent, name, writeOptions(ino, writeOptions(parent, controls))));
+        inheritWriteAuthority(entry, parent, name); return entry;
+      }));
+    }, entry => forget(entry.ino, 1), true),
+    getattr: (ino, fh, settings) => invoke(settings, controls => {
+      if (fh === undefined) assertInode(ino); else assertHandle(ino, fh);
+      const read = async () => scopedStat(ino, await dispatch(fuse.getattr!, controls, ino, fh, controls));
+      return fh === undefined ? onInode(ino, read) : onHandle(ino, fh, read);
+    }),
+    getpath: (ino, settings) => invoke(settings, controls => {
+      assertInode(ino);
+      if (!fuse.getpath) throw new FsError("ENOTSUP");
+      return onInode(ino, () => dispatch(fuse.getpath!, controls, ino, controls));
+    }),
+    access: (ino, mask, settings) => invoke(settings, controls => {
+      assertInode(ino);
+      return onInode(ino, () => dispatch(fuse.access!, controls, ino, mask, controls));
+    }),
+    open: (ino, settings) => invoke(settings, controls => onInode(ino, async () => {
+      assertInode(ino);
+      const access = (controls as FuseOpenOptions).access;
+      const writableHandle = access === "write" || access === "readwrite";
+      const fh = await dispatch(fuse.open!, controls, ino, writableHandle ? writeOptions(ino, controls) : controls);
+      handles.set(fh, { ino, pending: new Set(), writable: writableHandle });
+      opens.set(ino, (opens.get(ino) ?? 0) + 1);
+      return fh;
+    }), fh => release(ino, fh)),
+    fileInfo: (ino, fh, settings) => invoke(settings, controls => {
+      assertHandle(ino, fh);
+      if (!fuse.fileInfo) throw new FsError("ENOTSUP");
+      return onHandle(ino, fh, async () => {
+        const info = await dispatch(fuse.fileInfo!, controls, ino, fh, controls);
+        const seekable = info?.seekable;
+        const appendPosition = info?.appendPosition;
+        if (typeof seekable !== "boolean" || appendPosition !== undefined && typeof appendPosition !== "boolean") throw new FsError("EIO");
+        return { seekable, ...(appendPosition === undefined ? {} : { appendPosition }) };
+      });
+    }),
+    seekEnd: (ino, fh, settings) => invoke(settings, controls => {
+      assertHandle(ino, fh);
+      if (!fuse.seekEnd) throw new FsError("ENOTSUP");
+      return onHandle(ino, fh, async () => {
+        const position = await dispatch(fuse.seekEnd!, controls, ino, fh, controls);
+        if (typeof position !== "bigint" || position < 0n || position > 0x7fffffffffffffffn) throw new FsError("EIO");
+        return position;
+      });
+    }),
+    probeRead: (ino, fh, settings) => invoke(settings, controls => {
+      assertHandle(ino, fh);
+      if (!fuse.probeRead) throw new FsError("ENOTSUP");
+      return onHandle(ino, fh, async () => {
+        const readiness = await dispatch(fuse.probeRead!, controls, ino, fh, controls);
+        if (readiness !== "ready" && readiness !== "blocked" && readiness !== "unknown") throw new FsError("EIO");
+        return readiness;
+      });
+    }),
+    read: (ino, fh, offset, size, settings) => invoke(settings, controls => {
+      assertHandle(ino, fh);
+      return onHandle(ino, fh, () => dispatch(fuse.read!, controls, ino, fh, offset, size, controls));
+    }),
+    write: (ino, fh, offset, bytes, settings) => invoke(settings, controls => {
+      assertHandle(ino, fh);
+      if (writeRoots !== undefined && !handles.get(fh)!.writable) throw new FsError("EACCES");
+      if (!fuse.write) throw new FsError("ENOTSUP");
+      return onHandle(ino, fh, () => dispatch(fuse.write!, controls, ino, fh, offset, bytes, controls));
+    }, undefined, true),
+    append: (ino, fh, bytes, settings) => invoke(settings, controls => {
+      assertHandle(ino, fh);
+      if (writeRoots !== undefined && !handles.get(fh)!.writable) throw new FsError("EACCES");
+      if (!fuse.append) throw new FsError("ENOTSUP");
+      return onHandle(ino, fh, () => dispatch(fuse.append!, controls, ino, fh, bytes, controls));
+    }, undefined, true),
+    flush: (ino, fh, settings) => invoke(settings, controls => {
+      assertHandle(ino, fh);
+      if (writeRoots !== undefined && !handles.get(fh)!.writable) throw new FsError("EACCES");
+      if (!fuse.flush) throw new FsError("ENOTSUP");
+      return onHandle(ino, fh, () => dispatch(fuse.flush!, controls, ino, fh, controls));
+    }, undefined, true),
+    fsync: (ino, fh, dataOnly, settings) => invoke(settings, controls => {
+      assertHandle(ino, fh);
+      if (writeRoots !== undefined && !handles.get(fh)!.writable) throw new FsError("EACCES");
+      if (!fuse.fsync) throw new FsError("ENOTSUP");
+      return onHandle(ino, fh, () => dispatch(fuse.fsync!, controls, ino, fh, dataOnly, controls));
+    }, undefined, true),
+    setattr: (ino, changes, fh, settings) => invoke(settings, controls => {
+      if (fh === undefined) assertInode(ino); else assertHandle(ino, fh);
+      if (!fuse.setattr) throw new FsError("ENOTSUP");
+      return fh === undefined ? onInode(ino, () => dispatch(fuse.setattr!, controls, ino, changes, fh, writeOptions(ino, controls)))
+        : onHandle(ino, fh, () => dispatch(fuse.setattr!, controls, ino, changes, fh, writeOptions(ino, controls)));
+    }, undefined, true),
+    readlink: (ino, settings) => invoke(settings, controls => {
+      assertInode(ino);
+      return onInode(ino, () => dispatch(fuse.readlink!, controls, ino, controls));
+    }),
+    async opendir(ino, settings) {
+      return invoke(directoryOptions(settings), controls => onInode(ino, async () => {
+        assertInode(ino);
+        const dh = await dispatch(fuse.opendir!, controls, ino, controls);
+        directories.set(dh, { ino, pending: new Set(), queue: Promise.resolve() });
+        opens.set(ino, (opens.get(ino) ?? 0) + 1);
+        return dh;
+      }), dh => releaseDirectory(ino, dh));
+    },
+    async readdir(ino, dh, offset, maximum, settings) {
+      return invoke(directoryOptions(settings), controls => {
+        const held = directories.get(dh);
+        if (!held || held.ino !== ino) throw new FsError("EBADF");
+        if (typeof offset !== "bigint" || offset < 0n || offset > 0xffffffffffffffffn || !Number.isSafeInteger(maximum) || maximum < 0) throw new FsError("EINVAL");
+        const reading = held.queue.then(async () => {
+          const page = await dispatch(fuse.readdir!, controls, ino, dh, offset, maximum, controls);
+          if (!page || !Array.isArray(page.entries) || typeof page.eof !== "boolean" || page.entries.length > maximum
+            || (maximum === 0 ? page.eof : !page.entries.length && !page.eof)) throw new FsError("EIO", { syscall: "readdir" });
+          if (maximum === 0) return { entries: [], eof: false };
+          const cursor = held.cursor?.offset === offset && offset !== 0n
+            ? { ...held.cursor } : { offset, anchor: offset, distance: 0n, power: 1n };
+          const entries = page.entries.map(entry => {
+            if (!entry || typeof entry !== "object") throw new FsError("EIO", { syscall: "readdir" });
+            const { name, type, nextOffset } = entry;
+            if (!(name instanceof Uint8Array) || !name.length || name.includes(0) || name.includes(47)
+              || name.length === 1 && name[0] === 46 || name.length === 2 && name[0] === 46 && name[1] === 46
+              || !["file", "directory", "symlink", "character", "fifo", "socket"].includes(type)
+              || typeof nextOffset !== "bigint" || nextOffset <= 0n || nextOffset > 0xffffffffffffffffn
+              || nextOffset === cursor.offset || nextOffset === cursor.anchor) throw new FsError("EIO", { syscall: "readdir" });
+            cursor.offset = nextOffset;
+            if (++cursor.distance === cursor.power) {
+              cursor.anchor = nextOffset; cursor.distance = 0n;
+              if (cursor.power < 0x10000000000000000n) cursor.power *= 2n;
+            }
+            return { name: new Uint8Array(name), type, nextOffset };
+          });
+          held.cursor = cursor;
+          return { entries, eof: page.eof };
+        });
+        held.queue = reading.then(() => {}, () => {});
+        held.pending.add(reading);
+        void reading.then(() => held.pending.delete(reading), () => held.pending.delete(reading));
+        return reading;
+      });
+    },
+    releasedir: (ino, dh) => track(() => releaseDirectory(ino, dh)),
+    // Cleanup transfers ownership once; an ambiguous failure cannot be replayed.
+    release: (ino, fh) => track(() => release(ino, fh)),
+    forget: (ino, count) => track(() => forget(ino, count)),
+  };
+  for (const method of ["getpath", "fileInfo", "seekEnd", "probeRead", "write", "append", "setattr", "flush", "fsync", "create", "createAnonymous", "mkdir", "unlink", "rmdir", "removeTree", "prepareTreeCleanup", "checkTreeCleanup", "checkEntries", "trashPut", "trashList", "trashRestore", "rename", "link", "symlink", "publish", "publishSymlink"] as const) {
+    if (!fuse[method]) delete scoped[method];
+  }
+  const inspection = fuseAtomicInspections.get(fuse);
+  if (inspection) {
+    const inspect = (ino: FuseInode): void => {
+      if (closed) throw new FsError("EBADF");
+      assertOpen(); assertInode(ino);
+    };
+    fuseAtomicInspections.set(scoped, {
+      getattr(ino) { inspect(ino); return inspection.getattr(ino); },
+      lookup(parent, name) { inspect(parent); return inspection.lookup(parent, name); },
+      matches(parent, name, ino) { inspect(parent); inspect(ino); return inspection.matches(parent, name, ino); },
+    });
+  }
+  return scoped;
+}

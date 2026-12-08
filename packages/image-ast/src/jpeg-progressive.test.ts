@@ -17,7 +17,7 @@ it("exposes progressive JPEG through the file-backed sharp API", async () => {
   const filesystem = new MemoryFileSystem();
   const png = encodeImage({ width: 1, height: 1, data: new Uint8Array([23, 45, 67, 255]) }, { format: "png" }).data;
   await filesystem.writeFile("/in.png", png);
-  await sharp("/in.png", { filesystem }).jpeg({ progressive: true }).toFile("/out.jpg");
+  await sharp("/in.png", { filesystem: filesystem.fuse! }).jpeg({ progressive: true }).toFile("/out.jpg");
   const bytes = await filesystem.readFile("/out.jpg");
   expect(bytes.some((byte, i) => byte === 255 && bytes[i + 1] === 0xc2)).toBe(true);
   expect(decodeImage(bytes).width).toBe(1);

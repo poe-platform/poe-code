@@ -1,13 +1,14 @@
 import assert from "node:assert/strict";
-import test from "node:test";
+import test, { type TestContext } from "node:test";
 import { createMemoryFileSystem } from "@poe-code/safe-fs";
-import { toByteSource, type FileStat, type FileSystem } from "safe-bash-contracts";
+import { toByteSource, type FuseStat } from "safe-bash-contracts";
+import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
 import { createFindCommand } from "./index.js";
 
 async function run(fs: FileSystem, args: string[], env: Record<string, string> = {}) {
   let stdout = "", stderr = "";
   const result = await createFindCommand().execute({
-    command: "find", args, cwd: "/", env, fs,
+    command: "find", args, cwd: "/", env, fs: fs.fuse!,
     signal: new AbortController().signal, stdin: toByteSource(""),
     stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
@@ -15,13 +16,23 @@ async function run(fs: FileSystem, args: string[], env: Record<string, string> =
   return { ...result, stdout, stderr };
 }
 
-const fields = { a: "atimeMs", c: "ctimeMs", m: "mtimeMs", B: "birthtimeMs" } as const;
-for (const [predicate, field] of [["-anewer", "atimeMs"], ["-cnewer", "ctimeMs"]] as const) {
+async function mockMetadata(context: TestContext, fs: ReturnType<typeof createMemoryFileSystem>, names: string[], inspect: (path: string) => Promise<FuseStat>) {
+  for (const name of names) await fs.writeFile(`/${name}`, new Uint8Array());
+  const core = fs.fuse!, lookup = core.lookup.bind(core);
+  context.mock.method(core, "lookup", async (...args: Parameters<typeof core.lookup>) => {
+    const entry = await lookup(...args);
+    const name = new TextDecoder().decode(args[1]);
+    return { ...entry, attr: await inspect(`/${name}`) };
+  });
+}
+
+const fields = { a: "atimeNs", c: "ctimeNs", m: "mtimeNs", B: "birthtimeNs" } as const;
+for (const [predicate, field] of [["-anewer", "atimeNs"], ["-cnewer", "ctimeNs"]] as const) {
   test(`find ${predicate} compares candidate time strictly to reference modification time`, async context => {
     const fs = createMemoryFileSystem();
-    const reference: FileStat = { type: "file", size: 0, mode: 0o644, atimeMs: 100, ctimeMs: 200, mtimeMs: 300 };
-    context.mock.method(fs, "lstat", async (path: string) => path === "/reference" ? reference : {
-      ...reference, mtimeMs: 0, [field]: reference.mtimeMs + (path === "/older" ? -1 : path === "/newer" ? 1 : 0),
+    const reference: FuseStat = { type: "file", size: 0n, mode: 0o644, atimeNs: 100n, ctimeNs: 200n, mtimeNs: 300n };
+    await mockMetadata(context, fs, ["reference", "older", "equal", "newer"], async (path: string) => path === "/reference" ? reference : {
+      ...reference, mtimeNs: 0n, [field]: reference.mtimeNs! + (path === "/older" ? -1n : path === "/newer" ? 1n : 0n),
     });
     assert.deepEqual(await run(fs, ["older", "equal", "newer", predicate, "reference"]),
       { exitCode: 0, stdout: "newer\n", stderr: "" });
@@ -32,9 +43,9 @@ for (const [x, field] of Object.entries(fields)) {
   for (const [y, referenceField] of Object.entries(fields)) {
     test(`find -newer${x}${y} compares the selected timestamps strictly`, async context => {
       const fs = createMemoryFileSystem();
-      const reference: FileStat = { type: "file", size: 0, mode: 0o644, atimeMs: 100, ctimeMs: 200, mtimeMs: 300, birthtimeMs: 400 };
-      context.mock.method(fs, "lstat", async (path: string) => path === "/reference" ? reference : {
-        ...reference, [field]: reference[referenceField]! + (path === "/older" ? -1 : path === "/newer" ? 1 : 0),
+      const reference: FuseStat = { type: "file", size: 0n, mode: 0o644, atimeNs: 100n, ctimeNs: 200n, mtimeNs: 300n, birthtimeNs: 400n };
+      await mockMetadata(context, fs, ["reference", "older", "equal", "newer"], async (path: string) => path === "/reference" ? reference : {
+        ...reference, [field]: reference[referenceField]! + (path === "/older" ? -1n : path === "/newer" ? 1n : 0n),
       });
       assert.deepEqual(await run(fs, ["older", "equal", "newer", `-newer${x}${y}`, "reference"]),
         { exitCode: 0, stdout: "newer\n", stderr: "" });
@@ -42,9 +53,9 @@ for (const [x, field] of Object.entries(fields)) {
   }
   test(`find -newer${x}t compares the selected timestamp to a date`, async context => {
     const fs = createMemoryFileSystem();
-    context.mock.method(fs, "lstat", async (path: string) => ({
-      type: "file", size: 0, mode: 0o644, atimeMs: 0, ctimeMs: 0, mtimeMs: 0, birthtimeMs: 0,
-      [field]: Date.UTC(2020, 5, 1) + (path === "/older" ? -1 : path === "/newer" ? 1 : 0),
+    await mockMetadata(context, fs, ["reference", "older", "equal", "newer"], async (path: string) => ({
+      type: "file", size: 0n, mode: 0o644, atimeNs: 0n, ctimeNs: 0n, mtimeNs: 0n, birthtimeNs: 0n,
+      [field]: BigInt(Date.UTC(2020, 5, 1)) * 1_000_000n + (path === "/older" ? -1n : path === "/newer" ? 1n : 0n),
     }));
     assert.deepEqual(await run(fs, ["older", "equal", "newer", `-newer${x}t`, "2020-06-01"]),
       { exitCode: 0, stdout: "newer\n", stderr: "" });
@@ -57,11 +68,11 @@ test("find snapshots a shared reference once for different timestamp fields", as
   await fs.writeFile("/reference", new Uint8Array());
   await fs.utimes("/candidate", 150, 150);
   await fs.utimes("/reference", 100, 200);
-  const lstat = fs.lstat.bind(fs);
+  const core = fs.fuse!, lookup = core.lookup.bind(core);
   let reads = 0;
-  context.mock.method(fs, "lstat", async (path: string) => {
-    if (path === "/reference") reads++;
-    return lstat(path);
+  context.mock.method(core, "lookup", async (...args: Parameters<typeof core.lookup>) => {
+    if (new TextDecoder().decode(args[1]) === "reference") reads++;
+    return lookup(...args);
   });
   assert.deepEqual(await run(fs, ["candidate", "-newerma", "reference", "!", "-newermm", "reference"]),
     { exitCode: 0, stdout: "candidate\n", stderr: "" });
@@ -97,8 +108,12 @@ for (const args of [["-anewer"], ["-cnewer"], ["-anewer", "missing"], ["-cnewer"
 test("find treats missing candidate birth time as false and rejects missing reference birth time", async context => {
   const fs = createMemoryFileSystem();
   await fs.writeFile("/file", new Uint8Array());
-  const { birthtimeMs: ignored, ...stat } = await fs.lstat("/file");
-  context.mock.method(fs, "lstat", async () => stat);
+  const core = fs.fuse!, lookup = core.lookup.bind(core);
+  context.mock.method(core, "lookup", async (...args: Parameters<typeof core.lookup>) => {
+    const entry = await lookup(...args);
+    const { birthtimeNs: ignored, ...attr } = entry.attr;
+    return { ...entry, attr };
+  });
   assert.deepEqual(await run(fs, ["file", "-newerBt", "@0"]), { exitCode: 0, stdout: "", stderr: "" });
   const result = await run(fs, ["file", "-delete", "-newermB", "file"]);
   assert.notEqual(result.exitCode, 0);
@@ -107,15 +122,15 @@ test("find treats missing candidate birth time as false and rejects missing refe
   assert.deepEqual(await fs.readdir("/"), [{ name: "file", type: "file" }]);
 });
 
-for (const [predicate, field] of [["-atime", "atimeMs"], ["-ctime", "ctimeMs"]] as const) {
+for (const [predicate, field] of [["-atime", "atimeNs"], ["-ctime", "ctimeNs"]] as const) {
   test(`find ${predicate} uses day intervals and the selected timestamp`, async context => {
     const now = Date.UTC(2026, 10, 27);
     const day = 86_400_000;
     context.mock.method(Date, "now", () => now);
     const fs = createMemoryFileSystem();
-    context.mock.method(fs, "lstat", async (path: string) => ({
-      type: "file", size: 0, mode: 0o644, mtimeMs: 0, atimeMs: 0, ctimeMs: 0,
-      [field]: now - (path === "/recent" ? 0 : path === "/yesterday" ? 1.5 : 8.5) * day,
+    await mockMetadata(context, fs, ["recent", "yesterday", "old"], async (path: string) => ({
+      type: "file", size: 0n, mode: 0o644, mtimeNs: 0n, atimeNs: 0n, ctimeNs: 0n,
+      [field]: BigInt(now - (path === "/recent" ? 0 : path === "/yesterday" ? 1.5 : 8.5) * day) * 1_000_000n,
     }));
     for (const [operand, expected] of [["0", "recent\n"], ["-1", "recent\n"], ["1", "yesterday\n"], ["+7", "old\n"], ["+30", ""]]) {
       assert.deepEqual(await run(fs, ["recent", "yesterday", "old", predicate, operand!]),
@@ -124,13 +139,13 @@ for (const [predicate, field] of [["-atime", "atimeMs"], ["-ctime", "ctimeMs"]] 
   });
 }
 
-for (const [predicate, field] of [["-anewer", "atimeMs"], ["-cnewer", "ctimeMs"]] as const) {
+for (const [predicate, field] of [["-anewer", "atimeNs"], ["-cnewer", "ctimeNs"]] as const) {
   test(`find ${predicate} compares strictly against reference modification time`, async context => {
     const fs = createMemoryFileSystem();
-    context.mock.method(fs, "lstat", async (path: string) => path === "/reference"
-      ? { type: "file", size: 0, mode: 0o644, mtimeMs: 100, atimeMs: 1000, ctimeMs: 1000 }
-      : { type: "file", size: 0, mode: 0o644, mtimeMs: 1000, atimeMs: 0, ctimeMs: 0,
-        [field]: path === "/older" ? 99 : path === "/equal" ? 100 : 101 });
+    await mockMetadata(context, fs, ["reference", "older", "equal", "newer"], async (path: string) => path === "/reference"
+      ? { type: "file", size: 0n, mode: 0o644, mtimeNs: 100n, atimeNs: 1000n, ctimeNs: 1000n }
+      : { type: "file", size: 0n, mode: 0o644, mtimeNs: 1000n, atimeNs: 0n, ctimeNs: 0n,
+        [field]: path === "/older" ? 99n : path === "/equal" ? 100n : 101n });
     assert.deepEqual(await run(fs, ["older", "equal", "newer", predicate, "reference"]),
       { exitCode: 0, stdout: "newer\n", stderr: "" });
   });

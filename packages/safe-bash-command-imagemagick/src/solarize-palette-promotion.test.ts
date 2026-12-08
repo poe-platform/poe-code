@@ -18,7 +18,7 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
         if (mode === "retained") await filesystem.writeFile("/in.png", indexed);
         const args = ["/in.png", ...operation, "-write", "PNG32:/before.png", "-channel", "R", "-solarize", "25700", "-write", "PNG32:/after.png", "-format", "%r", "info:"];
         const result = mode === "sync" ? runConvertCliSync(args, files)
-            : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+            : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result).toMatchObject({ exitCode: 0 });
         const before = mode === "retained" ? await filesystem.readFile("/before.png") : files.get("/before.png")!;
         const after = mode === "retained" ? await filesystem.readFile("/after.png") : files.get("/after.png")!;

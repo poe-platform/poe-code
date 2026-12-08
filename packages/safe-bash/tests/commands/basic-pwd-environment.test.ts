@@ -19,7 +19,7 @@ for (const entry of [
   const fs = await fixture();
   await fs.symlink("/work", "/alias");
   await fs.mkdir("/other");
-  const shell = new Shell({ fs, cwd: "/alias", commands: new CommandRegistry(createStandardCommands()) });
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/alias", commands: new CommandRegistry(createStandardCommands()) });
   try {
     const result = await shell.exec('env PWD="$VALUE" pwd -L', { env: { VALUE: entry.value } });
     assert.equal(result.exitCode, 0);

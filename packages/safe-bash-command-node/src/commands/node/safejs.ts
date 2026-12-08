@@ -20,7 +20,7 @@ import type { SafeJsHostFunction, SafeJsModule } from "../safejs/types.js";
 import type { NodeSafeJsCommandOptions } from "./types.js";
 import { nodeEnvironment } from "./environment.js";
 import { defaultNodeCommand } from "./default-runtime.js";
-import { FsError } from "@poe-code/safe-fs/core";
+import { removeFusePath } from "@poe-code/safe-fs/runtime-core";
 
 export type SafeJsNodeCommandsOptions<Budget = unknown> = NodeSafeJsCommandOptions<Budget> & { readonly replace?: boolean };
 
@@ -201,8 +201,7 @@ ${selected.check ? body : `eval(${JSON.stringify(body)});`}
         unlinkSync: options.runtime.declareHostOperation(async (path: unknown) => {
           if (typeof path !== "string") throw new TypeError("path must be a string");
           lifecycle.signal.throwIfAborted();
-          if (!lifecycle.fs.unlink) throw new FsError("ENOTSUP", { path, syscall: "unlink" });
-          await lifecycle.fs.unlink(resolvePath(command.cwd as string, path), { signal: lifecycle.signal });
+          await removeFusePath(lifecycle.fs, resolvePath(command.cwd as string, path), { signal: lifecycle.signal });
         }, "read-side-effect", { awaitResult: true }),
         ...(typeof fs.readFile === "function" ? {
           readFile: nodeReadFile(options, fs, lifecycle.signal, lifecycle.fail, pending),

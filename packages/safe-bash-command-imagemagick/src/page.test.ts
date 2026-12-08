@@ -19,12 +19,12 @@ for (const mode of ["map", "sync", "retained", "command"] as const) {
     const args = [...options, "/out.png"];
     const result = mode === "command"
       ? await createMagickCommand().execute({
-        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { write: async () => {} }, stderr: { write: async () => {} },
       })
       : mode === "sync" ? runMagickCliSync(args, files)
-      : await runMagickCli(args, mode === "map" ? files : { filesystem: fs, cwd: "/" });
+      : await runMagickCli(args, mode === "map" ? files : { filesystem: fs.fuse!, cwd: "/" });
     expect(result).toMatchObject({ exitCode: 0 });
     const output = decodeImage(mode === "map" || mode === "sync" ? files.get("/out.png")! : await fs.readFile("/out.png"));
     expect([output.width, output.height]).toEqual([5, 3]);
@@ -38,7 +38,7 @@ for (const retained of [false, true]) {
     const input = await sharp({ create: { width: 5, height: 3, channels: 3, background: "red" } }).png().toBuffer();
     const files = new Map<string, Uint8Array>([["/input.png", input]]), filesystem = createMemoryFileSystem();
     await filesystem.writeFile("/input.png", input);
-    expect(await runMagickCli(["mogrify", "-page", "12x12+2+3", "/input.png"], retained ? { filesystem, cwd: "/" } : files)).toMatchObject({ exitCode: 0 });
+    expect(await runMagickCli(["mogrify", "-page", "12x12+2+3", "/input.png"], retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files)).toMatchObject({ exitCode: 0 });
     const output = decodeImage(retained ? await filesystem.readFile("/input.png") : files.get("/input.png")!);
     expect(output.virtualCanvas).toEqual({ width: 12, height: 12, x: 2, y: 3 });
     expect(output.data).toEqual(decodeImage(input).data);

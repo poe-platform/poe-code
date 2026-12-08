@@ -9,7 +9,6 @@ import { parse } from "../../src/commands/structured/parser.js";
 import { registerYieldCheckpoint } from "../../src/contracts/yield.js";
 import { toByteSource, type CommandContext } from "../../src/contracts/index.js";
 import { createMemoryFileSystem } from "../../src/fs/memory/index.js";
-import { registerRuntimeBackingFileSystem } from "../../src/fs/creation-mask.js";
 import { jqCommand } from "../../src/commands/structured/jq.js";
 
 function evaluation(source: string, input: Json = null, limits: Partial<JqLimits> = {}, signal = new AbortController().signal) {
@@ -64,12 +63,11 @@ for (const source of [
 
 test("single-file input resumes after a cooperative yield", async () => {
   const fs = createMemoryFileSystem();
-  registerRuntimeBackingFileSystem(fs, fs);
   await fs.writeFile("/input.json", Buffer.from("42\n"));
   const signal = new AbortController().signal;
   let checkpoints = 0;
   registerYieldCheckpoint(signal, () => { checkpoints++; });
-  const result = await run(["-c", " ".repeat(1601) + ".", "/input.json"], "", {}, { fs, signal });
+  const result = await run(["-c", " ".repeat(1601) + ".", "/input.json"], "", {}, { fs: fs.fuse, signal });
   assert.equal(checkpoints, 1);
   assert.equal(result.exitCode, 0);
   assert.equal(result.stdout, "42\n");
@@ -79,14 +77,13 @@ test("single-file input resumes after a cooperative yield", async () => {
 test("single-file input observes yielding cancellation without an unhandled rejection", async () => {
   const reason = Object.freeze({ cancelled: true });
   const fs = createMemoryFileSystem();
-  registerRuntimeBackingFileSystem(fs, fs);
   await fs.writeFile("/input.json", Buffer.from("42\n"));
   const controller = new AbortController();
   let checkpoints = 0;
   let writes = 0;
   registerYieldCheckpoint(controller.signal, () => { checkpoints++; controller.abort(reason); });
   await assert.rejects(run(["-c", " ".repeat(1600) + ".", "/input.json"], "", {}, {
-    fs, signal: controller.signal,
+    fs: fs.fuse, signal: controller.signal,
     stdout: { async write() { writes++; } },
     stderr: { async write() { writes++; } },
   }), error => error === reason);
@@ -99,7 +96,6 @@ test("single-file input observes yielding cancellation without an unhandled reje
 for (const reason of [false, null]) test(`cold flat-file parsing retains cooperative cancellation: ${reason}`, async context => {
   context.mock.method(performance, "now", () => 0);
   const fs = createMemoryFileSystem();
-  registerRuntimeBackingFileSystem(fs, fs);
   await fs.writeFile("/flat.json", Buffer.from('{"enabled":true,"name":"kept"}\n'));
   const controller = new AbortController();
   let checkpoints = 0;
@@ -107,7 +103,7 @@ for (const reason of [false, null]) test(`cold flat-file parsing retains coopera
   registerYieldCheckpoint(controller.signal, () => { checkpoints++; controller.abort(reason); });
   const commandContext = {
     command: "jq", args: ["-c", " ".repeat(reason === false ? 1703 : 1704) + "select(.enabled) | {name}", "/flat.json"],
-    stdin: toByteSource(""), cwd: "/", env: {}, fs, _fastMemoryBackingFs: fs,
+    stdin: toByteSource(""), cwd: "/", env: {}, fs: fs.fuse,
     signal: controller.signal,
     stdout: { writeSync() { writes++; return true; }, async write() { writes++; } },
     stderr: { async write() { writes++; } },
@@ -118,26 +114,24 @@ for (const reason of [false, null]) test(`cold flat-file parsing retains coopera
   await new Promise<void>(resolve => setImmediate(resolve));
 });
 
-test("eligible cold flat select/project retains synchronous execution", async () => {
+test("cold flat select/project uses native bounded reads", async () => {
   const fs = createMemoryFileSystem();
   await fs.writeFile("/flat.json", Buffer.from('{"enabled":true,"name":"kept"}\n{"enabled":false,"name":"omitted"}\n'));
   const bytes: Uint8Array[] = [];
-  let syncWrites = 0;
   let chargedReads = 0;
   const commandContext = {
     command: "jq", args: ["-c", "select(.enabled == true) | {label: .name}", "/flat.json"],
-    stdin: toByteSource(""), cwd: "/", env: {}, fs, _fastMemoryBackingFs: fs,
-    _chargeFastFsOp() { chargedReads++; }, signal: new AbortController().signal,
+    stdin: toByteSource(""), cwd: "/", env: {},
+    fs: { ...fs.fuse, async read(...args: Parameters<typeof fs.fuse.read>) { chargedReads++; return fs.fuse.read(...args); } },
+    signal: new AbortController().signal,
     stdout: {
-      writeSync(chunk: Uint8Array) { syncWrites++; bytes.push(Buffer.from(chunk)); return true; },
-      async write() { assert.fail("eligible flat input should complete synchronously"); },
+      async write(chunk: Uint8Array) { bytes.push(Buffer.from(chunk)); },
     },
     stderr: { async write() { assert.fail("unexpected diagnostic"); } },
   };
   const pending = jqCommand().execute(commandContext);
-  assert.equal(syncWrites, 1);
   assert.equal((await pending).exitCode, 0);
-  assert.equal(chargedReads, 1);
+  assert.ok(chargedReads > 0);
   assert.equal(Buffer.concat(bytes).toString(), '{"label":"kept"}\n');
 });
 

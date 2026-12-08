@@ -16,5 +16,5 @@ export function setup(options: Partial<ShellOptions> = {}): { shell: Shell; fs: 
     { name: "envget", async execute({ args, env, stdout }) { await writeText(stdout, args.map((name) => env[name] ?? "<unset>").join("|")); return { exitCode: 0 }; } },
     { name: "bytes", async execute({ stdout }) { await stdout.write(Uint8Array.from([0, 255, 195])); await stdout.write(Uint8Array.from([169, 128, 10])); return { exitCode: 0 }; } },
   ]);
-  return { fs, commands, shell: new Shell({ fs, commands, ...options }) };
+  return { fs, commands, shell: new Shell({ fs: fs.fuse!, commands, ...options }) };
 }

@@ -19,7 +19,7 @@ const exact = (result: { stdout: string; stderr: string; exitCode: number }, std
 };
 
 test("csvgrep physical line_numbers survive filtering before csvcut emitted line_number ordinals", async () => {
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands(options));
   const input = 'a,b\nignore,q\n"keep\nsecond",x\nignore,z\nkeep,y\n';
   try {
     exact(await shell.exec("csvgrep -l -c a -m keep", { stdin: input }),
@@ -30,7 +30,7 @@ test("csvgrep physical line_numbers survive filtering before csvcut emitted line
 });
 
 test("csvformat invocation dialect cannot leak to csvcut or later csvformat", async () => {
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands(options));
   const input = 'a,b\n"x,y","z""q"\n';
   try {
     exact(await shell.exec("csvformat -D ';' -U 1 -Q '\"'", { stdin: input }),
@@ -41,7 +41,7 @@ test("csvformat invocation dialect cannot leak to csvcut or later csvformat", as
 });
 
 test("csvformat newer output quote modes quote supported string inputs", async () => {
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands(options));
   try {
     for (const quoting of [4, 5]) {
       exact(await shell.exec(`csvformat -U ${quoting}`, { stdin: 'a,b\n,""\n' }),
@@ -54,7 +54,7 @@ test("csvkit universal input normalization and LF output bytes remain intact thr
   const fs = new MemoryFileSystem();
   const input = bytes('a,b\r\n"x\r\ny",z\r\n');
   await fs.writeFile("/input.csv", input);
-  const shell = new Shell({ fs }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands(options));
   try {
     exact(await shell.exec("csvcut /input.csv > /output.csv"), "");
     assert.deepEqual(await fs.readFile("/output.csv"), bytes('a,b\n"x\ny",z\n'));
@@ -63,7 +63,7 @@ test("csvkit universal input normalization and LF output bytes remain intact thr
 });
 
 test("csvformat preserves empty fields from input quoting modes 2/4/5", async () => {
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands(options));
   try {
     exact(await shell.exec("csvformat -u2", { stdin: '"a","b"\n,""\n' }), "a,b\n,\n");
     for (const quoting of [4, 5]) {
@@ -74,7 +74,7 @@ test("csvformat preserves empty fields from input quoting modes 2/4/5", async ()
 });
 
 test("csvkit writer stress checks quote modes and embedded newline bytes through registered tools", async () => {
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands(options));
   const encoder = new TextEncoder();
   try {
     for (const [command, stdin, stdout, stderr, status] of [
@@ -98,7 +98,7 @@ test("csvkit writer stress checks quote modes and embedded newline bytes through
 });
 
 test("csvkit writer stress distinguishes physical reader numbering from filtered writer ordinals", async () => {
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands(options));
   const stdin = 'name,value\r\n"drop\r\nfirst",x\r\n"keep\r\nsecond",y\r\nkeep,z\r\n';
   try {
     const physical = await shell.exec("csvgrep -l -c name -m keep", { stdin });
@@ -116,7 +116,7 @@ test("csvkit writer stress distinguishes physical reader numbering from filtered
 
 test("csvkit writer stress invocation dialects and failed rows do not leak into the next command", async () => {
   const fs = new MemoryFileSystem();
-  const shell = new Shell({ fs }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands(options));
   const encoder = new TextEncoder();
   try {
     await fs.writeFile("/input.csv", encoder.encode('a,b\n"x,y",z\n'));

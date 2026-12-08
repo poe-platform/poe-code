@@ -27,11 +27,11 @@ for (const mode of ["magick", "convert", "retained", "buffered", "sync"] as cons
         let stderr = "";
         const command = mode === "magick" || mode === "convert";
         const result = command ? await (mode === "magick" ? createMagickCommand() : createConvertCommand()).execute({
-            command: mode, args: args.args, argumentValues: args, cwd: "/", env: {}, fs,
+            command: mode, args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
         }) : mode === "sync" ? runConvertCliSync(argv, files)
-            : await runConvertCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+            : await runConvertCli(argv, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
         expect(result.exitCode).toBe(0);
         expect("stderr" in result ? result.stderr : stderr).toBe("");
         const bytes = command || mode === "retained" ? await fs.readFile("/out") : files.get("/out")!;

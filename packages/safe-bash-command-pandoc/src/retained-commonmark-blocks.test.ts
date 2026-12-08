@@ -20,8 +20,8 @@ const samples = [
   "[^note]: body\n    continuation\n\nparagraph", "\t".repeat(2048) + "x", "-\n\n  para\n", "a\n- b\n",
 ];
 async function compare(text: string, extensions: Record<string, boolean> = {pipe_tables: true, raw_html: true, footnotes: true}) {
-  const fs = new MemoryFileSystem(), context = new ExecutionContext("convert", {}), stores: PagedStorage[] = [];
-  const store = () => {const value = new PagedStorage({fs, cwd: "/", env: {}, signal: new AbortController().signal}, 1); stores.push(value); return value;};
+  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, context = new ExecutionContext("convert", {}), stores: PagedStorage[] = [];
+  const store = () => {const value = new PagedStorage({fs: nativeFs, cwd: "/", env: {}, signal: new AbortController().signal}, 1); stores.push(value); return value;};
   try {
     const source = new RetainedSourceText(store(), units => context.cooperate(units)); await source.append([text]);
     const parser = new RetainedCommonMarkBlocks(source, store(), context, "input.md", extensions);
@@ -77,8 +77,8 @@ it("matches mixed block and container boundaries", async () => {
 it.each(["retainedBytes", "references", "nodes", "text", "depth", "tableCells"] as const)("preserves block %s failures", async budget => {
   const text = "# head\n\n- a\n  - b\n\n<div>x</div>\n\n    code\n\n[a]: target 'title'\n\nx|y\n--|--\na|b\n";
   for (const limit of [0, 1, 8, 32, 64, 128, 300, 350, 400, 450, 500, 512, 1024, 2048, 4096, 8192]) {
-    const fs = new MemoryFileSystem(), expectedContext = new ExecutionContext("convert", {limits: {[budget]: limit}}), context = new ExecutionContext("convert", {limits: {[budget]: limit}});
-    const owner = {fs, cwd: "/", env: {}, signal: new AbortController().signal}, sourceStore = new PagedStorage(owner, 1), tape = new PagedStorage(owner, 1);
+    const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, expectedContext = new ExecutionContext("convert", {limits: {[budget]: limit}}), context = new ExecutionContext("convert", {limits: {[budget]: limit}});
+    const owner = {fs: nativeFs, cwd: "/", env: {}, signal: new AbortController().signal}, sourceStore = new PagedStorage(owner, 1), tape = new PagedStorage(owner, 1);
     try {
       const source = new RetainedSourceText(sourceStore, units => context.cooperate(units)); await source.append([text]);
       const expected = await parseCommonMarkBlocks(text, expectedContext, "input.md", {pipe_tables: true, raw_html: true}).then(() => undefined, error => error);
@@ -90,10 +90,10 @@ it.each(["retainedBytes", "references", "nodes", "text", "depth", "tableCells"] 
 });
 
 it.each(["cancel", "storage"])("releases caller scratch after %s during block parsing", async mode => {
-  const fs = new MemoryFileSystem(), controller = new AbortController(); let parsing = false;
+  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, controller = new AbortController(); let parsing = false;
   const context = new ExecutionContext("convert", {signal: controller.signal, async yield() {if (parsing && mode === "cancel") controller.abort();}});
-  const owner = {fs, cwd: "/", env: {}, signal: controller.signal}, sourceStore = new PagedStorage(owner, 1), tape = new PagedStorage(owner, 1);
-  const open = vi.spyOn(fs, "open");
+  const owner = {fs: nativeFs, cwd: "/", env: {}, signal: controller.signal}, sourceStore = new PagedStorage(owner, 1), tape = new PagedStorage(owner, 1);
+  const open = vi.spyOn(nativeFs, "createAnonymous");
   try {
     const source = new RetainedSourceText(sourceStore, units => context.cooperate(units)), text = "body\n\n".repeat(300); await source.append([text]);
     const write = tape.write.bind(tape); let writes = 0;

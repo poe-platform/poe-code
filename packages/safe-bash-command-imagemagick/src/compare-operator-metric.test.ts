@@ -26,12 +26,12 @@ for (const route of ["command", "retained", "buffered", "sync"] as const) {
         const argumentValues = createCommandArguments(argv);
         let stdout = "", stderr = "";
         const result = route === "command" ? await createMagickCommand().execute({
-            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem,
+            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem.fuse!,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
         }) : route === "sync" ? runMagickCliSync(argv, files)
-            : await runMagickCli(argv, route === "retained" ? { filesystem, cwd: "/" } : files);
+            : await runMagickCli(argv, route === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         if ("stdout" in result) stdout = result.stdout;
         if ("stderr" in result) stderr = result.stderr;
         if (error) {
@@ -47,7 +47,7 @@ for (const route of ["command", "retained", "buffered", "sync"] as const) {
 for (const retained of [false, true]) {
     it(`writes the difference image and preserves properties (retained=${retained})`, async () => {
         const filesystem = new MemoryFileSystem(), files = new Map<string, Uint8Array>();
-        const input = retained ? { filesystem, cwd: "/" } : files;
+        const input = retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files;
         const args = ["xc:red", "-set", "label", "reference", "xc:lime"];
         expect(await runMagickCli([...args, "-compare", "control.png"], input)).toMatchObject({ exitCode: 0, stderr: "" });
         expect(await runMagickCli([...args, "-metric", "RMSE", "-compare", "-write", "diff.png", "-format", "%[distortion]|%l", "info:"], input))
@@ -59,7 +59,7 @@ for (const retained of [false, true]) {
     });
 
     it(`rejects a missing metric argument (retained=${retained})`, async () => {
-        const input = retained ? { filesystem: new MemoryFileSystem(), cwd: "/" } : new Map<string, Uint8Array>();
+        const input = retained ? { filesystem: (new MemoryFileSystem()).fuse!, cwd: "/" } : new Map<string, Uint8Array>();
         const result = await runMagickCli(["xc:red", "xc:lime", "-metric", "info:"], input);
         expect(result.exitCode).not.toBe(0);
         expect(result.stderr).toContain("missing an argument for option '-metric'");

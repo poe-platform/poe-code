@@ -40,7 +40,7 @@ for (const [script, hex] of cases) {
       const stdout: Buffer[] = [];
       let stderr = "";
       const result = await createSqlite3Command().execute({
-        command: "sqlite3", ...createCommandArguments([":memory:"]), cwd: "/", env: {}, fs,
+        command: "sqlite3", ...createCommandArguments([":memory:"]), cwd: "/", env: {}, fs: fs.fuse!,
         stdin: toByteSource(input), signal: new AbortController().signal,
         stdout: {async write(bytes) {stdout.push(Buffer.from(bytes));}},
         stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}},
@@ -71,7 +71,7 @@ test("sqlite counts escaped output bytes and preserves streamed UTF-8 boundaries
       let stderr = "";
       const result = await createSqlite3Command({limits: {maxOutputBytes}}).execute({
         command: "sqlite3", ...createCommandArguments([":memory:"]), cwd: "/", env: {},
-        fs: createMemoryFileSystem(), stdin: toByteSource(script), signal: new AbortController().signal,
+        fs: createMemoryFileSystem().fuse!, stdin: toByteSource(script), signal: new AbortController().signal,
         stdout: {async write(bytes) {output.push(Buffer.from(bytes));}},
         stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}},
       });

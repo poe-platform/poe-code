@@ -17,7 +17,7 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
             const args = ["-size", "1x1", `xc:${color}`, "-fill", "blue", "-colorize", percent, "out.png"];
             const result = mode === "sync"
                 ? runConvertCliSync(args, files)
-                : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+                : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
             expect(result).toMatchObject({ exitCode: 0 });
             const output = mode === "retained" ? await filesystem.readFile("/out.png") : files.get("out.png")!;
             expect([...decodeImage(output).data]).toEqual([...rgb, alpha]);
@@ -43,12 +43,12 @@ it.each([
     const args = ["/input.png", "-fill", fill, "-colorize", "50%", "/out.png"];
     const result = mode === "command"
         ? await createConvertCommand().execute({
-            command: "convert", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem,
+            command: "convert", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem.fuse!,
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { write: async () => {} }, stderr: { write: async () => {} },
         })
         : mode === "sync" ? runConvertCliSync(args, files)
-        : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+        : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
     expect(result.exitCode).toBe(0);
     const output = decodeImage(mode === "command" || mode === "retained"
         ? await filesystem.readFile("/out.png") : files.get("/out.png")!);
@@ -67,12 +67,12 @@ it.each(["50", "5 0", " 5 0 % ", "5\t0"])(`${mode}: reads whitespace inside colo
     const args = ["/input.png", "-fill", fill, "-colorize", strength, "PNG32:/out.png"];
     const result = mode === "command"
         ? await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem,
+            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem.fuse!,
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { write: async () => {} }, stderr: { write: async () => {} },
         })
         : mode === "sync" ? runConvertCliSync(args, files)
-        : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+        : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
     expect(result.exitCode).toBe(0);
     expect([...decodeImage(mode === "command" || mode === "retained"
         ? await filesystem.readFile("/out.png") : files.get("/out.png")!).data])
@@ -97,12 +97,12 @@ it.each([
     const args = ["/input.png", ...(channel ? ["-channel", channel] : []), "-fill", "white", "-colorize", "50%", "+channel", "/out.png"];
     const result = mode === "command"
         ? await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem,
+            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem.fuse!,
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { write: async () => {} }, stderr: { write: async () => {} },
         })
         : mode === "sync" ? runConvertCliSync(args, files)
-        : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+        : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
     expect(result.exitCode).toBe(0);
     expect([...decodeImage(mode === "command" || mode === "retained"
         ? await filesystem.readFile("/out.png") : files.get("/out.png")!).data]).toEqual(expected);
@@ -114,7 +114,7 @@ it(`${mode}: preserves grayscale channels and resets the colorize mask`, async (
     const filesystem = new MemoryFileSystem();
     const args = ["xc:gray(128)", "-channel", "R", "-fill", "white", "-colorize", "50%", "-write", "/red.png", "+channel", "-colorize", "100%", "/white.png"];
     const result = mode === "sync" ? runConvertCliSync(args, files)
-        : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+        : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
     expect(result.exitCode).toBe(0);
     for (const [path, expected] of [["/red.png", [192, 128, 128, 255]], ["/white.png", [255, 255, 255, 255]]] as const) {
         expect([...decodeImage(mode === "retained" ? await filesystem.readFile(path) : files.get(path)!).data]).toEqual(expected);
@@ -132,12 +132,12 @@ it.each(["bogus", "50%junk", "50%"])(`${mode}: validates colorize strength %s be
     const args = ["/input.png", "-fill", "#aabbcc", "-colorize", strength, "/out.png"];
     const result = mode === "command"
         ? await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem,
+            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem.fuse!,
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { write: async () => {} }, stderr: { write: async () => {} },
         })
         : mode === "sync" ? runConvertCliSync(args, files)
-        : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+        : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
     const output = mode === "command" || mode === "retained"
         ? await filesystem.readFile("/out.png") : files.get("/out.png")!;
     if (strength === "50%") {

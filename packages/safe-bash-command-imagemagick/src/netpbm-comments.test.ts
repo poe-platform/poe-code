@@ -10,7 +10,7 @@ it.each([" ", "\t", "\n"])("converts a PGM hash pixel after delimiter %j to MIFF
   await fs.writeFile("/out.miff", Buffer.from("keep"));
   const args = createCommandArguments(["input.pgm", "out.miff"]);
   let stderr = "";
-  const result = await createMagickCommand().execute({command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs, signal: new AbortController().signal, stdin: (async function* () {})(), stdout: {async write() {}}, stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}}});
+  const result = await createMagickCommand().execute({command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal, stdin: (async function* () {})(), stdout: {async write() {}}, stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}}});
   expect(stderr).toBe("");
   expect(result.exitCode).toBe(0);
   expect(Array.from(decodeImage(await fs.readFile("/out.miff")).data)).toEqual([35, 35, 35, 255, 88, 88, 88, 255]);
@@ -31,7 +31,7 @@ for (const sync of [false, true]) it.each(fixtures)(`writes $format comment head
   await fs.writeFile("/input.pam", input);
   const files = new Map<string, Uint8Array>([["input.pam", input]]);
   let stderr = "";
-  const result = sync ? runMagickCliSync(args.args, files) : await createMagickCommand().execute({command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs, signal: new AbortController().signal, stdin: (async function* () {})(), stdout: {async write() {}}, stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}}});
+  const result = sync ? runMagickCliSync(args.args, files) : await createMagickCommand().execute({command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal, stdin: (async function* () {})(), stdout: {async write() {}}, stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}}});
   expect(stderr).toBe("");
   expect(result.exitCode).toBe(0);
   const output = sync ? files.get(`out.${format}`)! : await fs.readFile(`/out.${format}`);
@@ -51,7 +51,7 @@ for (const sync of [false, true]) it.each(readFixtures)(`reads $header comments 
   const fs = new MemoryFileSystem();
   await fs.writeFile("/input.pnm", input);
   let stdout = "", stderr = "";
-  const result = sync ? runMagickCliSync(args.args, new Map([["input.pnm", input]])) : await createMagickCommand().execute({command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs, signal: new AbortController().signal, stdin: (async function* () {})(), stdout: {async write(bytes) {stdout += new TextDecoder().decode(bytes);}}, stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}}});
+  const result = sync ? runMagickCliSync(args.args, new Map([["input.pnm", input]])) : await createMagickCommand().execute({command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal, stdin: (async function* () {})(), stdout: {async write(bytes) {stdout += new TextDecoder().decode(bytes);}}, stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}}});
   expect("stderr" in result ? result.stderr : stderr).toBe("");
   expect(result.exitCode).toBe(0);
   expect("stdout" in result ? result.stdout : stdout).toBe("caption A\n caption B\n");

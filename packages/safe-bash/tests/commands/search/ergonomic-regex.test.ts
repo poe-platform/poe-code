@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { MemoryFileSystem, Shell, agentCommands } from "../../../src/index.js";
 
 test("rg supports shorthand classes (\\d, \\D, \\w, \\W, \\s, \\S) standalone and in brackets", async () => {
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(agentCommands());
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(agentCommands());
   try {
     const res1 = await shell.exec("rg -o 'function\\s+\\w+\\(\\d+\\)' -", {
       stdin: "const x = 1;\nfunction foo_1(42) { return 0; }\n",
@@ -28,7 +28,7 @@ test("rg supports shorthand classes (\\d, \\D, \\w, \\W, \\s, \\S) standalone an
 });
 
 test("rg supports non-capturing groups (?:...) and word boundaries (\\b, \\B, \\<, \\>)", async () => {
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(agentCommands());
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(agentCommands());
   try {
     const res1 = await shell.exec("rg -o '(?:foo|bar)_\\d+' -", {
       stdin: "foo_12 baz_34 bar_56\n",
@@ -53,7 +53,7 @@ test("rg supports non-capturing groups (?:...) and word boundaries (\\b, \\B, \\
 });
 
 test("rg supports lazy quantifiers (*?, +?, ??, {m,n}?)", async () => {
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(agentCommands());
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(agentCommands());
   try {
     const res1 = await shell.exec("rg -o 'a+?' -", { stdin: "aaaa\n" });
     assert.equal(res1.exitCode, 0, res1.stderr);
@@ -79,7 +79,7 @@ test("rg supports cross-line multiline matching (-U / --multiline and --multilin
     "/sample.txt",
     new TextEncoder().encode("line1\nalpha\nbeta\ngamma\nstart\n  middle\nend\n"),
   );
-  const shell = new Shell({ fs }).use(agentCommands());
+  const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
   try {
     const res1 = await shell.exec("rg -U -n 'alpha\\nbeta' /sample.txt");
     assert.equal(res1.exitCode, 0, res1.stderr);
@@ -98,7 +98,7 @@ test("rg supports cross-line multiline matching (-U / --multiline and --multilin
 });
 
 test("grep supports BRE escapes (\\|, \\+, \\?, \\(, \\), \\{m,n\\}) and shorthand classes", async () => {
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(agentCommands());
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(agentCommands());
   try {
     const res1 = await shell.exec("grep 'foo\\|bar\\+'", {
       stdin: "foo\nbarrr\nbaz\n",
@@ -123,7 +123,7 @@ test("grep supports BRE escapes (\\|, \\+, \\?, \\(, \\), \\{m,n\\}) and shortha
 });
 
 test("sed and awk support their shorthand classes (\\d, \\w, \\s) and non-capturing groups (?:...)", async () => {
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(agentCommands());
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(agentCommands());
   try {
     const sedRes = await shell.exec("sed -E 's/(?:item|sku)_(\\w+):\\s*([0-9]+)/\\1=\\2/g'", {
       stdin: "item_alpha: 42 and sku_beta:  99\n",
@@ -163,7 +163,7 @@ test("sed and awk support their shorthand classes (\\d, \\w, \\s) and non-captur
 test("shared regex syntax works through sed, awk, jq, rg, and fd", async () => {
   const fs = new MemoryFileSystem();
   await fs.writeFile("/README.md", new TextEncoder().encode("FOObar\n"));
-  const shell = new Shell({ fs }).use(agentCommands());
+  const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
   try {
     for (const [command, stdin, stdout] of [
       [String.raw`sed -E 's/[\d]+/NUM/g'`, "foo ddd 123\n", "foo NUM 123\n"],
@@ -186,7 +186,7 @@ test("shared regex syntax works through sed, awk, jq, rg, and fd", async () => {
 });
 
 test("rg applies inline dot-all and scoped anchor flags across multiline input", async () => {
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(agentCommands());
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(agentCommands());
   try {
     for (const [pattern, expected, status] of [
       ["(?s)foo.bar", "foo\nbar\n", 0],

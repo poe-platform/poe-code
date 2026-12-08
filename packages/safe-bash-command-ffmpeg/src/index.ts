@@ -1,3 +1,4 @@
+import { writeFuseFile, mkdirFusePath, statFusePath, removeFusePath, renameFusePath, readFuseDirectory } from "@poe-code/safe-fs/runtime-core";
 import { decodeExr } from "@poe-code/mp4-ast";
 import { encodeBmp } from "./bmp.js";
 import { deflate } from "./deflate.js";
@@ -534,7 +535,7 @@ async function writeMediaOutput(
   }
   if (isStdout(target)) await writeBytes(context.stdout, bytes, context.signal);
   else if (target !== "/dev/null") await writeFileOutput(context, bytes,
-    data => context.fs.writeFile(resolvePath(context.cwd, target), data, { signal: context.signal }));
+    data => writeFuseFile(context.fs, resolvePath(context.cwd, target), data, { signal: context.signal }));
 }
 
 function dirnameOf(p: string): string {
@@ -12414,7 +12415,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
             ) {
               const outFull = resolvePath(context.cwd, outputTarget);
               try {
-                await context.fs.stat(outFull, { signal: context.signal });
+                await statFusePath(context.fs, outFull, { signal: context.signal });
                 await writeBytes(context.stderr,
                   encodeUtf8(`File '${outputTarget}' already exists. Exiting.\nError opening output file ${outputTarget}.\n`), context.signal);
                 return { exitCode: overwrite === false ? 0 : 1 };
@@ -12451,7 +12452,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
               format !== "null" && format !== "segment" && plugin?.id !== "hls" && plugin?.id !== "image2") {
             for (const destination of protocolTargets) {
               if (!isStdout(destination) && destination !== "/dev/null" && !destination.startsWith("md5:")) {
-                await context.fs.writeFile(resolvePath(context.cwd, destination), new Uint8Array(0), { signal: context.signal });
+                await writeFuseFile(context.fs, resolvePath(context.cwd, destination), new Uint8Array(0), { signal: context.signal });
               }
             }
           }
@@ -12535,7 +12536,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                       context.signal.throwIfAborted();
                       let entries;
                       try {
-                        entries = await context.fs.readdir(directory, { signal: context.signal });
+                        entries = await readFuseDirectory(context.fs, directory, { signal: context.signal });
                       } catch (error) {
                         rethrowRuntimeError(context, error);
                         if (["ENOENT", "ENOTDIR"].includes((error as { code?: string }).code ?? "")) continue;
@@ -12543,8 +12544,9 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                       }
                       for (const entry of entries) {
                         budget.checkCpu();
-                        if (entry.name.startsWith(".") && !component.startsWith(".") && !component.startsWith("\\.")) continue;
-                        if (matchesImageGlob(component, entry.name, budget)) matches.push(resolvePath(directory, entry.name));
+                        const name = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(entry.name);
+                        if (name.startsWith(".") && !component.startsWith(".") && !component.startsWith("\\.")) continue;
+                        if (matchesImageGlob(component, name, budget)) matches.push(resolvePath(directory, name));
                       }
                     }
                     alternativePaths = matches;
@@ -12578,7 +12580,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                 const timestampScale = input?.tsFromFile === 1 ? 1 : input?.tsFromFile === 2 ? 1_000_000_000 : undefined;
                 const [rateNumerator, rateDenominator] = timingRatio(fps);
                 const timescale = timestampScale ?? rateNumerator;
-                let firstTimestamp: number | undefined;
+                let firstTimestamp: bigint | undefined;
                 const startNumber = input?.startNumber ?? 0;
                 const startNumberRange = input?.startNumberRange ?? 5;
                 for (let idx = globPaths ? 0 : startNumber; pipeBytes ? pipeOffset < pipeBytes.length : !globPaths || idx < globPaths.length; idx++) {
@@ -12609,11 +12611,13 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                       break;
                     }
                     if (timestampScale !== undefined) {
-                      const { mtimeMs } = await context.fs.stat(resolved, { signal: context.signal });
-                      const timestamp = input?.tsFromFile === 1 ? Math.floor(mtimeMs / 1000) * 1000 : mtimeMs;
+                      const { mtimeNs } = await statFusePath(context.fs, resolved, { signal: context.signal });
+                      if (mtimeNs === undefined) throw new Error("Input filesystem does not expose modification timestamps");
+                      const timestamp = input?.tsFromFile === 1
+                        ? mtimeNs - ((mtimeNs % 1_000_000_000n + 1_000_000_000n) % 1_000_000_000n) : mtimeNs;
                       firstTimestamp ??= timestamp;
-                      // Subtract in milliseconds before converting to seconds, avoiding epoch-sized nanosecond rounding.
-                      ptsSeconds = (timestamp - (copyTimestamps && !startAtZero ? 0 : firstTimestamp)) / 1000;
+                      // Retain nanoseconds until the codec's floating-point timestamp boundary.
+                      ptsSeconds = Number(timestamp - (copyTimestamps && !startAtZero ? 0n : firstTimestamp)) / 1_000_000_000;
                     }
                     if (planeInput) {
                       if (!["yuv420p", "yuv422p", "yuv444p"].includes(planePixelFormat)) {
@@ -13061,7 +13065,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                       const path = resolvePath(context.cwd, destination);
                       if (!overwrite) {
                         let exists = true;
-                        try { await context.fs.stat(path, { signal: context.signal }); }
+                        try { await statFusePath(context.fs, path, { signal: context.signal }); }
                         catch (error) {
                           rethrowRuntimeError(context, error);
                           if ((error as { code?: string }).code !== "ENOENT") throw error;
@@ -13069,7 +13073,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                         }
                         if (exists) throw new Error(`File '${destination}' already exists. Exiting.`);
                       }
-                      await writeFileOutput(context, bytes, data => context.fs.writeFile(path, data, { signal: context.signal }));
+                      await writeFileOutput(context, bytes, data => writeFuseFile(context.fs, path, data, { signal: context.signal }));
                     }
                   }
                 }
@@ -13826,7 +13830,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                       write: text => writeBytes(context.stderr, encodeUtf8(text), context.signal),
                       writeReport: async (file, text) => {
                         if (file === "-") await writeBytes(context.stdout, encodeUtf8(text), context.signal);
-                        else await writeFileOutput(context, encodeUtf8(text), data => context.fs.writeFile(resolvePath(context.cwd, file), data, { signal: context.signal }));
+                        else await writeFileOutput(context, encodeUtf8(text), data => writeFuseFile(context.fs, resolvePath(context.cwd, file), data, { signal: context.signal }));
                       }
                     };
                     const frames = await applyVideoFilterChain(source.frames, branch.expression, budget, diagnostics,
@@ -14200,7 +14204,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                 if (streamIndex >= 0) {
                   await writeBytes(context.stderr, encodeUtf8(`ffmpeg: Could not find tag for codec none in stream #${streamIndex}, codec not currently supported in container\n`), context.signal);
                   if (!isStdout(outputTarget) && outputTarget !== "/dev/null" && !outputTarget.startsWith("md5:")) {
-                    await context.fs.writeFile(resolvePath(context.cwd, outputTarget), new Uint8Array(0), { signal: context.signal });
+                    await writeFuseFile(context.fs, resolvePath(context.cwd, outputTarget), new Uint8Array(0), { signal: context.signal });
                   }
                   return { exitCode: 234 };
                 }
@@ -14487,7 +14491,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                     write: (text: string) => writeBytes(context.stderr, encodeUtf8(text), context.signal),
                     writeReport: async (file: string, text: string) => {
                       if (file === "-") await writeBytes(context.stdout, encodeUtf8(text), context.signal);
-                      else await writeFileOutput(context, encodeUtf8(text), data => context.fs.writeFile(resolvePath(context.cwd, file), data, { signal: context.signal }));
+                      else await writeFileOutput(context, encodeUtf8(text), data => writeFuseFile(context.fs, resolvePath(context.cwd, file), data, { signal: context.signal }));
                     }
                   };
                   // Subtract edit-list offsets in integer ticks to preserve exact seek boundaries.
@@ -15784,7 +15788,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                         }
                         if (mode === "delete") continue;
                         if (file === "-") await writeBytes(context.stdout, encodeUtf8(report), context.signal);
-                        else if (file) await writeFileOutput(context, encodeUtf8(report), data => context.fs.writeFile(resolvePath(context.cwd, file!), data, { signal: context.signal }));
+                        else if (file) await writeFileOutput(context, encodeUtf8(report), data => writeFuseFile(context.fs, resolvePath(context.cwd, file!), data, { signal: context.signal }));
                         continue;
                       }
                       if (trimmed === "arealtime" || trimmed.startsWith("arealtime=")) {
@@ -20971,7 +20975,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
             chapterSource ??= loadedDocs.findIndex(doc => doc.chapters?.length);
             if (chapterSource >= loadedDocs.length) {
               if (overwrite && !isStdout(outputTarget) && outputTarget !== "/dev/null" && outputFormat !== "null") {
-                await context.fs.writeFile(resolvePath(context.cwd, outputTarget), new Uint8Array(0), { signal: context.signal });
+                await writeFuseFile(context.fs, resolvePath(context.cwd, outputTarget), new Uint8Array(0), { signal: context.signal });
               }
               await writeBytes(context.stderr, encodeUtf8(`ffmpeg: Invalid chapter input index: ${chapterSource}\n`), context.signal);
               return { exitCode: 234 };
@@ -21119,7 +21123,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                   }
                   if (!overwrite && !isStdout(slave.target) && slave.target !== "/dev/null") {
                     try {
-                      await context.fs.stat(path, { signal: context.signal });
+                      await statFusePath(context.fs, path, { signal: context.signal });
                       throw new Error(`File '${slave.target}' already exists. Exiting.`);
                     } catch (error) {
                       rethrowRuntimeError(context, error);
@@ -21139,7 +21143,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                   budget.checkOutputBytes(totalBytes);
                   if (isStdout(slave.target)) await writeBytes(context.stdout, bytes, context.signal);
                   else if (slave.target !== "/dev/null") await writeFileOutput(context, bytes,
-                    data => context.fs.writeFile(path, data, { signal: context.signal }));
+                    data => writeFuseFile(context.fs, path, data, { signal: context.signal }));
                   successful++;
                 } catch (error) {
                   rethrowRuntimeError(context, error);
@@ -21229,7 +21233,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                 if (!overwrite) {
                   let exists = false;
                   try {
-                    await context.fs.stat(path, { signal: context.signal });
+                    await statFusePath(context.fs, path, { signal: context.signal });
                     exists = true;
                   } catch (error) {
                     rethrowRuntimeError(context, error);
@@ -21243,7 +21247,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                 ? "ffconcat" : [".csv", ".ext"].some(extension =>
                   segmentList?.toLowerCase().endsWith(extension)) ? "csv" : "flat");
               if (listPath !== undefined && listType === "csv") {
-                await context.fs.writeFile(listPath, new Uint8Array(0), { signal: context.signal });
+                await writeFuseFile(context.fs, listPath, new Uint8Array(0), { signal: context.signal });
               }
               const list: string[] = [];
               for (let index = 0; index < paths.length; index++) {
@@ -21295,13 +21299,13 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                     headerView.setUint32(4, 0xffffffff, true);
                     headerView.setUint32(header.byteLength - 4, 0xffffffff, true);
                     budget.checkOutputBytes(header.byteLength);
-                    await writeFileOutput(context, header, data => context.fs.writeFile(headerPath, data, { signal: context.signal }));
+                    await writeFileOutput(context, header, data => writeFuseFile(context.fs, headerPath, data, { signal: context.signal }));
                   }
                   bytes = data;
                 }
                 budget.checkOutputBytes(bytes.byteLength);
                 const path = paths[index]!;
-                await writeFileOutput(context, bytes, data => context.fs.writeFile(path, data, { signal: context.signal }));
+                await writeFileOutput(context, bytes, data => writeFuseFile(context.fs, path, data, { signal: context.signal }));
                 if (segmentListSize > 0 && index < paths.length - segmentListSize) continue;
                 const name = segmentListEntryPrefix + path.slice(path.lastIndexOf("/") + 1);
                 if (listType === "m3u8") {
@@ -21327,7 +21331,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                 }
                 const bytes = encodeUtf8((listType === "ffconcat" ? "ffconcat version 1.0\n" : "") + list.join(""));
                 budget.checkOutputBytes(bytes.byteLength);
-                await writeFileOutput(context, bytes, data => context.fs.writeFile(listPath, data, { signal: context.signal }));
+                await writeFileOutput(context, bytes, data => writeFuseFile(context.fs, listPath, data, { signal: context.signal }));
               }
               options.onMetrics?.(budget.getStats());
               return { exitCode: decodeExitCode };
@@ -21338,18 +21342,18 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
               const outResolved = resolvePath(context.cwd, outputTarget);
               const outDir = outResolved.slice(0, outResolved.lastIndexOf("/")) || "/";
               const { resources, publications } = serializeDashDocument(workingDoc, { targetLatency: dashTargetLatency, writePrft: dashWritePrft, utcTimingUrl: dashUtcTimingUrl, mpdProfile: dashMpdProfile, hlsPlaylist: dashHlsPlaylist, adaptationSets: dashAdaptationSets, singleFile: dashSingleFile, singleFileName: outResolved.slice(outResolved.lastIndexOf("/") + 1, outResolved.lastIndexOf(".") > outResolved.lastIndexOf("/") ? outResolved.lastIndexOf(".") : undefined) + "-stream$RepresentationID$.$ext$", minPlaybackRate: dashMinPlaybackRate, maxPlaybackRate: dashMaxPlaybackRate, segmentDuration: dashSegmentDuration, segmentType: dashSegmentType, fragmentType: dashFragmentType, fragmentDuration, streaming: dashStreaming, lowLatency: dashLowLatency, windowSize: dashWindowSize, useTemplate: dashUseTemplate, useTimeline: dashUseTimeline, initSegmentName: dashInitSegmentName, mediaSegmentName: dashMediaSegmentName, limits: options.limits, budget });
-              await context.fs.mkdir(outDir, { recursive: true, signal: context.signal });
+              await mkdirFusePath(context.fs, outDir, { recursive: true, signal: context.signal });
               for (const publication of publications()) {
                 for (const [uri, bytes] of publication.resources) {
-                  await writeFileOutput(context, bytes, data => context.fs.writeFile(resolvePath(outDir, uri), data, { signal: context.signal }));
+                  await writeFileOutput(context, bytes, data => writeFuseFile(context.fs, resolvePath(outDir, uri), data, { signal: context.signal }));
                 }
-                await writeFileOutput(context, publication.manifest, data => context.fs.writeFile(outResolved, data, { signal: context.signal }));
+                await writeFileOutput(context, publication.manifest, data => writeFuseFile(context.fs, outResolved, data, { signal: context.signal }));
               }
               if (dashRemoveAtExit) {
                 for (const uri of resources.keys()) {
-                  await context.fs.rm(resolvePath(outDir, uri), { signal: context.signal });
+                  await removeFusePath(context.fs, resolvePath(outDir, uri), { signal: context.signal });
                 }
-                await context.fs.rm(outResolved, { signal: context.signal });
+                await removeFusePath(context.fs, outResolved, { signal: context.signal });
               }
               options.onMetrics?.(budget.getStats());
               return { exitCode: decodeExitCode };
@@ -21366,7 +21370,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                 if (masterPath === outResolved) throw new Error("HLS master and media playlists must have different filenames");
                 if (!overwrite) {
                   try {
-                    await context.fs.stat(masterPath, { signal: context.signal });
+                    await statFusePath(context.fs, masterPath, { signal: context.signal });
                     throw new Error(`File '${masterPath}' already exists. Exiting.`);
                   } catch (error) {
                     rethrowRuntimeError(context, error);
@@ -21575,9 +21579,9 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                       singleFileSize = init.byteLength;
                       playlistLines.push(`#EXT-X-MAP:URI="${relSegName}",BYTERANGE="${singleFileSize}@0"`);
                     } else {
-                      await context.fs.mkdir(outDir, { recursive: true, signal: context.signal });
+                      await mkdirFusePath(context.fs, outDir, { recursive: true, signal: context.signal });
                       await writeFileOutput(context, init, data =>
-                        context.fs.writeFile(resolvePath(outDir, hlsFmp4InitFilename), data, { signal: context.signal }));
+                        writeFuseFile(context.fs, resolvePath(outDir, hlsFmp4InitFilename), data, { signal: context.signal }));
                     }
                   }
                   segBytes = segBytes.subarray(moof.offset);
@@ -21589,10 +21593,10 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                   singleFileChunks.push(segBytes);
                 } else {
                   budget.checkOutputBytes(segBytes.byteLength);
-                  await context.fs.mkdir(fullSegPath.slice(0, fullSegPath.lastIndexOf("/")) || "/", { recursive: true, signal: context.signal });
+                  await mkdirFusePath(context.fs, fullSegPath.slice(0, fullSegPath.lastIndexOf("/")) || "/", { recursive: true, signal: context.signal });
                   const destination = hlsTempFile ? `${fullSegPath}.tmp` : fullSegPath;
-                  await writeFileOutput(context, segBytes, data => context.fs.writeFile(destination, data, { signal: context.signal }));
-                  if (destination !== fullSegPath) await context.fs.rename(destination, fullSegPath, { signal: context.signal });
+                  await writeFileOutput(context, segBytes, data => writeFuseFile(context.fs, destination, data, { signal: context.signal }));
+                  if (destination !== fullSegPath) await renameFusePath(context.fs, destination, fullSegPath, { signal: context.signal });
                 }
                 if (sIdx >= firstSegment) {
                   if ((hlsDiscontStart || hlsAppendList) && sIdx === 0) playlistLines.push("#EXT-X-DISCONTINUITY");
@@ -21605,7 +21609,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                 if (byteRanges && (sIdx === boundaries.length - 2 || (!hlsSingleFile && singleFileSize >= hlsSegmentSize))) {
                   if (!overwrite) {
                     try {
-                      await context.fs.stat(singleFilePath, { signal: context.signal });
+                      await statFusePath(context.fs, singleFilePath, { signal: context.signal });
                       throw new Error(`File '${singleFilePath}' already exists. Exiting.`);
                     } catch (error) {
                       rethrowRuntimeError(context, error);
@@ -21613,10 +21617,10 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                     }
                   }
                   const bytes = concatBytes(singleFileChunks);
-                  await context.fs.mkdir(singleFilePath.slice(0, singleFilePath.lastIndexOf("/")) || "/", { recursive: true, signal: context.signal });
+                  await mkdirFusePath(context.fs, singleFilePath.slice(0, singleFilePath.lastIndexOf("/")) || "/", { recursive: true, signal: context.signal });
                   const destination = hlsTempFile && !hlsSingleFile ? `${singleFilePath}.tmp` : singleFilePath;
-                  await writeFileOutput(context, bytes, data => context.fs.writeFile(destination, data, { signal: context.signal }));
-                  if (destination !== singleFilePath) await context.fs.rename(destination, singleFilePath, { signal: context.signal });
+                  await writeFileOutput(context, bytes, data => writeFuseFile(context.fs, destination, data, { signal: context.signal }));
+                  if (destination !== singleFilePath) await renameFusePath(context.fs, destination, singleFilePath, { signal: context.signal });
                   singleFileChunks.length = 0;
                   singleFileSize = 0;
                   mediaFileNumber++;
@@ -21637,7 +21641,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                       if (count >= hlsDeleteThreshold || duration >= retentionDuration) break;
                     }
                     for (const segment of retainedSegments.splice(0, expiredCount - count)) {
-                      await context.fs.rm(segment.path, { signal: context.signal });
+                      await removeFusePath(context.fs, segment.path, { signal: context.signal });
                     }
                   }
                 }
@@ -21647,10 +21651,10 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
               if (!hlsOmitEndlist) playlistLines.push("#EXT-X-ENDLIST");
               playlistLines.push("");
               const m3u8Bytes = encodeUtf8(playlistLines.join("\n"));
-              await context.fs.mkdir(outDir, { recursive: true, signal: context.signal });
+              await mkdirFusePath(context.fs, outDir, { recursive: true, signal: context.signal });
               const destination = hlsTempFile ? `${outResolved}.tmp` : outResolved;
-              await writeFileOutput(context, m3u8Bytes, data => context.fs.writeFile(destination, data, { signal: context.signal }));
-              if (destination !== outResolved) await context.fs.rename(destination, outResolved, { signal: context.signal });
+              await writeFileOutput(context, m3u8Bytes, data => writeFuseFile(context.fs, destination, data, { signal: context.signal }));
+              if (destination !== outResolved) await renameFusePath(context.fs, destination, outResolved, { signal: context.signal });
               if (hlsMasterName) {
                 const masterPath = resolvePath(outDir, hlsMasterName);
                 const masterDir = masterPath.slice(0, masterPath.lastIndexOf("/")) || "/";
@@ -21669,10 +21673,10 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                   .flatMap(description => description.mimeCodecString ? [description.mimeCodecString] : [])))];
                 if (codecs.length) attributes.push(`CODECS="${codecs.join(",")}"`);
                 const master = encodeUtf8(["#EXTM3U", playlistLines[1], `#EXT-X-STREAM-INF:${attributes.join(",")}`, mediaUri, ""].join("\n"));
-                await context.fs.mkdir(masterDir, { recursive: true, signal: context.signal });
+                await mkdirFusePath(context.fs, masterDir, { recursive: true, signal: context.signal });
                 const destination = hlsTempFile ? `${masterPath}.tmp` : masterPath;
-                await writeFileOutput(context, master, data => context.fs.writeFile(destination, data, { signal: context.signal }));
-                if (destination !== masterPath) await context.fs.rename(destination, masterPath, { signal: context.signal });
+                await writeFileOutput(context, master, data => writeFuseFile(context.fs, destination, data, { signal: context.signal }));
+                if (destination !== masterPath) await renameFusePath(context.fs, destination, masterPath, { signal: context.signal });
               }
               options.onMetrics?.(budget.getStats());
               return { exitCode: decodeExitCode };
@@ -21721,8 +21725,8 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                   bytes = previous;
                 }
               }
-              await writeFileOutput(context, bytes, data => context.fs.writeFile(destination, data, { signal: context.signal }));
-              if (atomicWriting) await context.fs.rename(destination, path, { signal: context.signal });
+              await writeFileOutput(context, bytes, data => writeFuseFile(context.fs, destination, data, { signal: context.signal }));
+              if (atomicWriting) await renameFusePath(context.fs, destination, path, { signal: context.signal });
             };
 
             if (imageOutput && videoCodec === "copy") {
@@ -21984,7 +21988,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
               workingDoc = applyVideoTag(workingDoc, outPlugin?.id ?? outputFormat!, videoCodec, videoTag);
             } catch (error) {
               if (!isStdout(outputTarget) && outputTarget !== "/dev/null" && !outputTarget.startsWith("md5:")) {
-                await context.fs.writeFile(resolvePath(context.cwd, outputTarget), new Uint8Array(0), { signal: context.signal });
+                await writeFuseFile(context.fs, resolvePath(context.cwd, outputTarget), new Uint8Array(0), { signal: context.signal });
               }
               await writeBytes(context.stderr, encodeUtf8(`ffmpeg: ${(error as Error).message}\n`), context.signal);
               return { exitCode: 183 };
@@ -21996,7 +22000,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
               if (!checksumOutput) validateRawAudioOutput(workingDoc, outPlugin, audioCodec);
             } catch (error) {
               if (!isStdout(outputTarget) && outputTarget !== "/dev/null" && !outputTarget.startsWith("md5:")) {
-                await context.fs.writeFile(resolvePath(context.cwd, outputTarget), new Uint8Array(0), { signal: context.signal });
+                await writeFuseFile(context.fs, resolvePath(context.cwd, outputTarget), new Uint8Array(0), { signal: context.signal });
               }
               await writeBytes(context.stderr, encodeUtf8(`ffmpeg: ${(error as Error).message}\n`), context.signal);
               return { exitCode: 234 };
@@ -22270,7 +22274,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
               // muxers open their output. Image sequences have not opened a frame.
               const imageOutput = (outputFormat ? (registry.findById(outputFormat) ?? registry.findByFormatName(outputFormat)) : registry.findByFilename(outputTarget))?.id === "image2";
               if (!imageOutput && outputFormat !== "null" && !isStdout(outputTarget) && outputTarget !== "/dev/null" && !outputTarget.startsWith("md5:")) {
-                await context.fs.writeFile(resolvePath(context.cwd, outputTarget), new Uint8Array(0), { signal: context.signal });
+                await writeFuseFile(context.fs, resolvePath(context.cwd, outputTarget), new Uint8Array(0), { signal: context.signal });
               }
               return { exitCode: msg === "separatefields: height must be even" ? 183
                 : msg === "surround: unsupported transform size" ? 218 : 234 };
@@ -22309,7 +22313,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
             if (err instanceof AlimiterError || err instanceof CompandError || unavailableChannel || unsupportedPanOrder) {
               if ((unavailableChannel || unsupportedPanOrder || ((err instanceof AlimiterError || err instanceof CompandError) && err.stage === "configuration")) && outputFormat !== "null" &&
                   !isStdout(outputTarget) && outputTarget !== "/dev/null" && !outputTarget.startsWith("md5:")) {
-                await context.fs.writeFile(resolvePath(context.cwd, outputTarget), new Uint8Array(0), { signal: context.signal });
+                await writeFuseFile(context.fs, resolvePath(context.cwd, outputTarget), new Uint8Array(0), { signal: context.signal });
               }
               return { exitCode: err instanceof AlimiterError || err instanceof CompandError ? err.exitCode : 234 };
             }
@@ -22601,7 +22605,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
             await writeBytes(progressTarget === "pipe:2" ? context.stderr : context.stdout, progress, context.signal);
           } else {
             await writeFileOutput(context, progress, bytes =>
-              context.fs.writeFile(resolvePath(context.cwd, progressTarget), bytes, { signal: context.signal }));
+              writeFuseFile(context.fs, resolvePath(context.cwd, progressTarget), bytes, { signal: context.signal }));
           }
         } catch (err) {
           rethrowRuntimeError(context, err);

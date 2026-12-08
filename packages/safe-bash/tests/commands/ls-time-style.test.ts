@@ -11,7 +11,7 @@ for (const [command, expected] of [
   ["ls --full-time a | awk '{print NF}'", "9\n"],
 ] as const) {
   test(`ls timestamp style works in shell pipelines: ${command}`, async context => {
-    const shell = new Shell({ fs: await fixture(), cwd: "/work", env: { TZ: "UTC" } }).use(agentCommands());
+    const shell = new Shell({ fs: (await fixture()).fuse!, cwd: "/work", env: { TZ: "UTC" } }).use(agentCommands());
     context.after(() => shell.dispose());
     const result = await shell.exec(`touch -d '2020-01-02 03:04:05' a; ${command}`);
     assert.equal(result.stderr, "");
@@ -21,7 +21,7 @@ for (const [command, expected] of [
 }
 
 test("ls styles respect shell timezone, fractions and selected timestamps", async context => {
-  const shell = new Shell({ fs: await fixture(), cwd: "/work", env: { TZ: "UTC" } }).use(agentCommands());
+  const shell = new Shell({ fs: (await fixture()).fuse!, cwd: "/work", env: { TZ: "UTC" } }).use(agentCommands());
   context.after(() => shell.dispose());
   const result = await shell.exec("touch -d '2020-01-02 03:04:05.125' a; touch -a -d '2021-02-03 04:05:06.25' a; TZ=Asia/Kolkata ls --full-time a | awk '{print $6,$7,$8}'; ls -lu --time-style=full-iso a | awk '{print $6,$7,$8}'");
   assert.equal(result.stderr, "");

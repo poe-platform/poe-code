@@ -29,7 +29,7 @@ for (const [args, posix, expectedError] of [
     const values = createCommandArguments([...args]);
     const result = await createTsortCommand().execute({
       command: "tsort", args: values.args, argumentValues: values, cwd: "/",
-      env: posix ? { POSIXLY_CORRECT: "" } : {}, fs, stdin: toByteSource(input),
+      env: posix ? { POSIXLY_CORRECT: "" } : {}, fs: fs.fuse!, stdin: toByteSource(input),
       stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
       stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
       signal: new AbortController().signal,

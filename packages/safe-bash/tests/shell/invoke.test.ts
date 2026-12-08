@@ -1,3 +1,4 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { createProcessSignalChannel } from "safe-bash-contracts/process";
 import { test } from "node:test";
@@ -17,7 +18,7 @@ for (const pipeline of [false, true]) {
     const { shell, commands, fs } = setup({ onInternalError: error => { errors.push(error); } });
     t.after(() => shell.dispose());
     await fs.writeFile("/part.pdf", new TextEncoder().encode("pdf"));
-    const reads = t.mock.method(fs, "readFile");
+    const reads = t.mock.method(fs.fuse!, "read");
     let completions = 0;
     let catalogs = 0;
     commands.register({ name: "emit", async execute(context) {
@@ -57,7 +58,7 @@ for (const pipeline of [false, true]) {
     assert.equal(limited.exitCode, 1);
     assert.match(limited.stderr, /input byte limit exceeded/);
     assert.equal(limited.stdout, "");
-    assert.equal(reads.mock.calls.filter(call => call.arguments[0] === "/part.pdf").length, 1, "the second attachment crosses the combined budget");
+    assert.equal(reads.mock.calls.filter(call => call.arguments[2] === 0n).length, 1, "the second attachment crosses the combined budget");
     assert.equal(completions, 1);
     assert.equal(catalogs, 2);
     assert.deepEqual(errors, []);
@@ -135,7 +136,7 @@ for (const middleware of [false, true]) {
 
 test("plugin command contexts retain own enumerable capabilities through object spread", async () => {
   const fs = new MemoryFileSystem();
-  const shell = new Shell({ fs });
+  const shell = new Shell({ fs: fs.fuse! });
   let checked = false;
   shell.use({ name: "context-spread", setup(host) {
     host.commands.register({ name: "context-spread", async execute(context) {
@@ -159,7 +160,7 @@ test("plugin command contexts retain own enumerable capabilities through object 
       assert.equal(forwarded.stdoutFile?.path, "/output");
       forwarded.inputBudget!.check(2);
       assert.deepEqual((await forwarded.stdinInput!.read(2, forwarded.signal)).value, new TextEncoder().encode("in"));
-      await forwarded.fs.writeFile("/copied", new TextEncoder().encode("yes"));
+      await writeFuseFile(forwarded.fs, "/copied", new TextEncoder().encode("yes"));
       checked = true;
       return { exitCode: 0 };
     } });
@@ -173,7 +174,7 @@ test("plugin command contexts retain own enumerable capabilities through object 
 });
 
 for (const middleware of [false, true]) test(`plugin descriptor admission retires with its command before the first lease with middleware=${middleware}`, async () => {
-  const shell = new Shell({ fs: new MemoryFileSystem() });
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! });
   if (middleware) shell.use((_context, next) => next());
   let retained: CommandContext["admittedHandles"];
   let checked = false;
@@ -197,7 +198,7 @@ for (const middleware of [false, true]) test(`plugin descriptor admission retire
 });
 
 for (const stdin of [undefined, "input"]) test(`plugin command contexts preserve stdin provenance through invoke: ${stdin === undefined ? "default" : "explicit"}`, async () => {
-  const shell = new Shell({ fs: new MemoryFileSystem() });
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! });
   let checked = false;
   shell.use({ name: "context-provenance", setup(host) {
     host.commands.register({ name: "check-provenance", execute(context) {
@@ -216,7 +217,7 @@ for (const stdin of [undefined, "input"]) test(`plugin command contexts preserve
 });
 
 for (const middleware of [false, true]) test(`plugin pipeline stages retain the terminal field through object spread with middleware=${middleware}`, async () => {
-  const shell = new Shell({ fs: new MemoryFileSystem() });
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! });
   if (middleware) shell.use((_context, next) => next());
   let checked = false;
   shell.use({ name: "context-terminal", setup(host) {
@@ -246,7 +247,7 @@ for (const [source, stdout, contents] of [
   ["zip -q /archive.zip /file && unzip -p /archive.zip file", "abc\n", "abc\n"],
 ] as const) test(`default commands retain spread context capabilities: ${source}`, async () => {
   const fs = new MemoryFileSystem();
-  const shell = new Shell({ fs }).use(agentCommands());
+  const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
   await fs.writeFile("/file", new TextEncoder().encode("abc\n"));
   await fs.writeFile("/page", new TextEncoder().encode("<b>hi</b>"));
   try {
@@ -260,7 +261,7 @@ for (const [source, stdout, contents] of [
 
 for (const middleware of [false, true]) test(`optional truncate preserves the invocation environment through cleanup with middleware=${middleware}`, async () => {
   const fs = new MemoryFileSystem();
-  const shell = new Shell({ fs }).use(agentCommands()).use(truncateCommands({ replace: true }));
+  const shell = new Shell({ fs: fs.fuse! }).use(agentCommands()).use(truncateCommands({ replace: true }));
   if (middleware) shell.use((_context, next) => next());
   try {
     const resized = await shell.exec("truncate -o -s 1 /blocks");

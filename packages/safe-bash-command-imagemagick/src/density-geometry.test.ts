@@ -16,12 +16,12 @@ it.each([
     "-write", "PNG24:/output.png", "-format", "%x/%y/%U", "info:-"];
   let stdout = "", stderr = "";
   const result = mode === "command" ? await createMagickCommand().execute({
-    command: "magick", args: createCommandArguments(args).args, fs, cwd: "/", env: {},
+    command: "magick", args: createCommandArguments(args).args, fs:fs.fuse!, cwd: "/", env: {},
     signal: new AbortController().signal, stdin: (async function* () {})(),
     stdout: { async write(chunk) { stdout += new TextDecoder().decode(chunk); } },
     stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } },
   }) : mode === "sync" ? runMagickCliSync(args, files)
-    : await runMagickCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+    : await runMagickCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
   expect(result.exitCode).toBe(0);
   expect("stderr" in result ? result.stderr : stderr).toBe("");
   expect("stdout" in result ? result.stdout : stdout).toBe(`${x}/${y}/PixelsPerCentimeter`);

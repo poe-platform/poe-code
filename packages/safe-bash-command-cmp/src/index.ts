@@ -1,11 +1,11 @@
-import { commandRuntimeIdentity, FsError, getCommandArguments, isFsError, type ByteSource, type CommandContext, type CommandDefinition, type FileReadHandle, type FileStat, type VirtualShellPlugin } from "safe-bash-contracts";
+import { commandRuntimeIdentity, FsError, getCommandArguments, isFsError, type ByteSource, type CommandContext, type CommandDefinition, type FuseInode, type FuseStat, type VirtualShellPlugin } from "safe-bash-contracts";
 import { yieldTurn } from "safe-bash-contracts/yield";
 import { assertCommandRequirements } from "safe-bash-contracts/command-requirements";
 import { PublicDiagnostic, publicDiagnosticMessage } from "safe-bash-contracts/diagnostics";
 import { InputByteBudget } from "safe-bash-contracts";
 import { registerDefaultExecutor, output, pathOf, UsageError } from "safe-bash-io-engine/internal";
 import { inputRequirements } from "safe-bash-io-engine/portable-requirements";
-import { compareCopyIdentity, compareObservedEntries } from "safe-bash-contracts/filesystem-identity";
+import { openFuseFile, resolveFusePath } from "@poe-code/safe-fs/runtime-core";
 
 import { limitsFor, quote, type CmpLimits, type CmpCommandsOptions } from "./options.js";
 export type { CmpLimits, CmpCommandsOptions } from "./options.js";
@@ -138,17 +138,6 @@ function parse(context: CommandContext, legacy: boolean): CmpOptions {
   return parsed;
 }
 
-async function observe<Value>(operation: () => Promise<Value>, signal: AbortSignal): Promise<Value> {
-  signal.throwIfAborted();
-  return new Promise<Value>((resolve, reject) => {
-    const abort = (): void => { signal.removeEventListener("abort", abort); reject(signal.reason); };
-    signal.addEventListener("abort", abort, { once: true });
-    Promise.resolve().then(() => { signal.throwIfAborted(); return operation(); }).then(value => {
-      signal.removeEventListener("abort", abort); resolve(value);
-    }, error => { signal.removeEventListener("abort", abort); reject(error); });
-  });
-}
-
 class InvocationClosed extends Error {}
 
 class InputError extends PublicDiagnostic {
@@ -163,7 +152,7 @@ function inputError(error: unknown, name: string, opening = false): unknown {
     ENOTDIR: "Not a directory", ENOTSUP: "Operation not supported", EPERM: "Operation not permitted",
   };
   const detail = messages[error.code];
-  return detail ? new InputError(`${name}: ${detail}`, opening) : error;
+  return detail ? new InputError(`${name}: ${detail}`, opening && error.code !== "EISDIR") : error;
 }
 
 function printByte(byte: number): string {
@@ -176,15 +165,12 @@ async function discardsOutput(context: CommandContext): Promise<boolean> {
   if (!context.stdoutFile) return false;
   const options = { signal: context.signal };
   try {
-    const paths = [context.stdoutFile.path, "/dev/null"] as const;
-    for (const path of paths) {
-      const capabilities = await context.fs.capabilitiesFor?.(path, options) ?? context.fs.capabilities;
-      context.signal.throwIfAborted();
-      if (capabilities.stat === false) return false;
-    }
-    const target = await context.fs.stat(paths[0], options);
-    const empty = await context.fs.stat(paths[1], options);
-    return await compareObservedEntries(context.fs, paths[0], target, context.fs, paths[1], empty, options) === "same";
+    const target = await resolveFusePath(context.fs, context.stdoutFile.path, options);
+    try {
+      const empty = await resolveFusePath(context.fs, "/dev/null", options);
+      try { return target.ino === empty.ino; }
+      finally { await empty.forget(); }
+    } finally { await target.forget(); }
   } catch (error) {
     context.signal.throwIfAborted();
     if (error instanceof FsError) return false;
@@ -195,10 +181,11 @@ async function discardsOutput(context: CommandContext): Promise<boolean> {
 class Cursor {
   bytes: Uint8Array = new Uint8Array();
   offset = 0;
-  size = Infinity;
-  stat: FileStat | undefined;
+  size: bigint | undefined;
+  stat: FuseStat | undefined;
+  inode: FuseInode | undefined;
   position = 0n;
-  private skip = 0;
+  private skip = 0n;
   private retained: { bytes: Uint8Array; offset: number } | undefined;
   private requestBytes = defaultBlockBytes;
   private reader: AsyncIterator<Uint8Array> | undefined;
@@ -206,8 +193,8 @@ class Cursor {
   private source: (() => ByteSource) | undefined;
   private finished = false;
   private retirement: Promise<void> | undefined;
-  private handle: FileReadHandle | undefined;
-  private acquisition: Promise<FileReadHandle> | undefined;
+  private handle: Awaited<ReturnType<typeof openFuseFile>> | undefined;
+  private acquisition: ReturnType<typeof openFuseFile> | undefined;
   private handleClosing: Promise<void> | undefined;
   private readonly operations = new Set<Promise<unknown>>();
 
@@ -216,15 +203,14 @@ class Cursor {
 
   async open(limit: number, skip: bigint): Promise<void> {
     this.signal.throwIfAborted();
-    const numericSkip = skip > BigInt(Number.MAX_SAFE_INTEGER) ? Number.MAX_SAFE_INTEGER : Number(skip);
-    this.skip = numericSkip;
+    this.skip = skip;
     if (this.name === "-") {
       const input = this.context.stdinInput;
       this.stat = input?.stat;
       this.position = BigInt(input?.position ?? 0);
-      if (this.stat?.type === "file" && Number.isSafeInteger(this.stat.size) && this.stat.size >= 0) {
-        const remaining = BigInt(this.stat.size) - this.position - skip;
-        this.size = remaining > 0n ? Number(remaining) : 0;
+      if (this.stat?.type === "file") {
+        const remaining = this.stat.size - this.position - skip;
+        this.size = remaining > 0n ? remaining : 0n;
       }
       this.source = input ? () => ({ [Symbol.asyncIterator]: () => ({ next: () => input.read(this.requestBytes, this.signal) }) }) : () => this.context.stdin;
     }
@@ -233,64 +219,30 @@ class Cursor {
       try { name = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(Uint8Array.from(this.name, unit => unit.charCodeAt(0))); }
       catch { throw new FsError("ENOENT"); }
       const path = pathOf(this.context, name);
-      const capabilities = await this.context.fs.capabilitiesFor?.(path, { signal: this.signal }) ?? this.context.fs.capabilities;
+      this.acquisition = openFuseFile(this.context.fs, path, { flag: "r", signal: this.signal }).then(handle => { this.handle = handle; return handle; });
+      const handle = await this.acquisition;
       this.signal.throwIfAborted();
-      assertCommandRequirements({ ...this.context, signal: this.signal }, inputRequirements, ["file"], capabilities);
-      let stat: FileStat | undefined;
-      if (capabilities.stat !== false) {
-        try { stat = await observe(() => this.context.fs.stat(path, { signal: this.signal }), this.signal); }
-        catch (error) { this.signal.throwIfAborted(); if (!isFsError(error, "ENOTSUP")) throw error; }
-      }
-      this.signal.throwIfAborted();
-      if (stat?.type !== "directory" && capabilities.retainedRead === true && this.context.fs.openReadFile) {
-        this.acquisition = this.context.fs.openReadFile(path, { signal: this.signal }).then(handle => { this.handle = handle; return handle; });
-        try {
-          const handle = await this.acquisition;
-          this.signal.throwIfAborted();
-          stat = await this.work(() => handle.stat({ signal: this.signal }));
-        } catch (error) {
-          this.signal.throwIfAborted();
-          if (this.handle || !isFsError(error, "ENOTSUP")) throw error;
-        }
-      }
-      if (!this.handle && capabilities.access !== false) {
-        try { await observe(() => this.context.fs.access(path, 4, { signal: this.signal }), this.signal); }
-        catch (error) { this.signal.throwIfAborted(); if (!isFsError(error, "ENOTSUP")) throw error; }
-      }
-      this.signal.throwIfAborted();
-      if (!stat && limit === 0) throw new FsError("ENOTSUP", { path, message: "zero-byte comparison requires metadata admission" });
-      this.stat = stat;
+      this.stat = handle.attr;
+      this.inode = handle.ino;
       this.position = skip;
-      if (stat?.type === "file" && Number.isSafeInteger(stat.size) && stat.size >= 0) {
-        const remaining = BigInt(stat.size) - skip;
-        this.size = remaining > 0n ? Number(remaining) : 0;
+      if (this.stat.type === "file") {
+        const remaining = this.stat.size - skip;
+        this.size = remaining > 0n ? remaining : 0n;
       }
-      if (limit === 0 && (this.handle || Number.isFinite(this.size) || this.skip === 0)) {
-        this.skip = 0;
-        return;
-      }
-      if (!this.legacy && stat?.type === "file" && skip > BigInt(Number.MAX_SAFE_INTEGER)) {
-        this.skip = 0;
-        this.source = () => ({ async *[Symbol.asyncIterator]() { /* Empty beyond the regular file. */ } });
-      } else if (this.handle) {
-        const handle = this.handle;
-        let position = Number.isFinite(this.size) ? Math.min(numericSkip, stat!.size) : numericSkip;
-        this.skip = 0;
-        this.source = () => ({ [Symbol.asyncIterator]: () => ({ next: async () => {
-          const bytes = await this.work(() => handle.read(position, this.requestBytes, { signal: this.signal }));
-          if (!(bytes instanceof Uint8Array) || bytes.length > this.requestBytes) throw new FsError("EIO", { path, message: "invalid retained read size" });
-          position += bytes.length;
-          return bytes.length ? { done: false, value: bytes } : { done: true, value: undefined };
-        } }) });
-      } else if (this.context.fs.readStream && capabilities.streamingRead !== false) {
-        const start = Number.isFinite(this.size) ? Math.min(numericSkip, stat!.size) : 0;
-        if (Number.isFinite(this.size)) this.skip = 0;
-        this.source = () => this.context.fs.readStream!(path, { signal: this.signal, chunkSize: Math.min(this.blockBytes, this.limits.maxChunkBytes, limit || this.skip),
-          ...(start ? { start } : {}),
-          ...(limit === Infinity || this.skip ? {} : { endExclusive: Math.min(Number.MAX_SAFE_INTEGER, start + limit) }) });
-      } else {
-        throw new FsError("ENOTSUP", { syscall: "readStream", path, message: "comparison requires streaming or retained range reads" });
-      }
+      if (limit === 0) { this.skip = 0n; return; }
+      let seekable = false;
+      try { seekable = (await this.work(async () => this.context.fs.fileInfo?.(handle.ino, handle.fh, { signal: this.signal })))?.seekable === true; }
+      catch (error) { this.signal.throwIfAborted(); if (!isFsError(error, "ENOTSUP")) throw error; }
+      let position = seekable ? skip : 0n;
+      if (seekable) this.skip = 0n;
+      const beyondRange = seekable && skip > BigInt(Number.MAX_SAFE_INTEGER) && this.size === 0n;
+      this.source = () => ({ [Symbol.asyncIterator]: () => ({ next: async () => {
+        if (beyondRange) return { done: true, value: undefined };
+        const bytes = await this.work(() => this.context.fs.read(handle.ino, handle.fh, position, this.requestBytes, { signal: this.signal }));
+        if (!(bytes instanceof Uint8Array) || bytes.length > this.requestBytes) throw new FsError("EIO", { path, message: "invalid retained read size" });
+        position += BigInt(bytes.length);
+        return bytes.length ? { done: false, value: bytes } : { done: true, value: undefined };
+      } }) });
     }
   }
 
@@ -298,24 +250,25 @@ class Cursor {
     const input = this.name === "-" ? this.context.stdinInput : undefined;
     if (input?.seek) {
       this.signal.throwIfAborted();
-      const targetPosition = Math.min(Number.MAX_SAFE_INTEGER, input.position + this.skip);
-      this.position = BigInt(input.position) + BigInt(this.skip);
+      this.position = BigInt(input.position) + this.skip;
+      if (this.position > BigInt(Number.MAX_SAFE_INTEGER)) throw new FsError("ENOTSUP", { message: "stdin seek position exceeds its range" });
+      const targetPosition = Number(this.position);
       if (this.skip) {
         try { await input.seek(targetPosition, this.signal); }
         catch (error) { throw inputError(error, this.name); }
       }
       this.signal.throwIfAborted();
-      this.skip = 0;
+      this.skip = 0n;
       if (this.stat?.type === "file") {
-        const remaining = BigInt(this.stat.size) - this.position;
-        this.size = remaining > 0n ? Number(remaining) : 0;
+        const remaining = this.stat.size - this.position;
+        this.size = remaining > 0n ? remaining : 0n;
       }
     }
   }
 
   async fill(remaining: number): Promise<boolean> {
     this.signal.throwIfAborted();
-    if (remaining === 0 && this.skip === 0) return false;
+    if (remaining === 0 && this.skip === 0n) return false;
     if (!this.reader) {
       try { this.iterator = this.source!()[Symbol.asyncIterator](); }
       catch (error) { throw inputError(error, this.name); }
@@ -332,16 +285,17 @@ class Cursor {
     }
     while (this.offset === this.bytes.length) {
       this.signal.throwIfAborted();
-      if (remaining === 0 && this.skip === 0) return false;
-      this.requestBytes = Math.min(this.blockBytes, this.limits.maxChunkBytes, this.skip || remaining);
+      if (remaining === 0 && this.skip === 0n) return false;
+      const skipped = this.skip > BigInt(this.blockBytes) ? this.blockBytes : Number(this.skip);
+      this.requestBytes = Math.min(this.blockBytes, this.limits.maxChunkBytes, skipped || remaining);
       const item = await this.reader!.next();
       if (item.done) return false;
       await this.chargeChunk();
       if (!this.legacy && item.value.byteLength >= 65536) await yieldTurn(this.signal);
       if (item.value.byteLength > this.limits.maxChunkBytes) throw new FsError("EFBIG", { message: "cmp chunk byte limit exceeded" });
       this.bytes = new Uint8Array(item.value);
-      this.offset = Math.min(this.skip, this.bytes.length);
-      this.skip -= this.offset;
+      this.offset = this.skip > BigInt(this.bytes.length) ? this.bytes.length : Number(this.skip);
+      this.skip -= BigInt(this.offset);
     }
     return true;
   }
@@ -385,7 +339,7 @@ class Cursor {
     this.handleClosing ??= Promise.resolve().then(async () => {
       await this.acquisition?.catch(() => undefined);
       await Promise.allSettled(this.operations);
-      try { await this.handle?.close(); }
+      try { await this.handle?.release(); }
       catch (error) { throw inputError(error, this.name); }
     });
     const results = await Promise.allSettled([this.retire(), this.reader?.return?.(), this.handleClosing]);
@@ -394,7 +348,7 @@ class Cursor {
   }
 }
 
-async function compare(context: CommandContext, parsed: CmpOptions, blockBytes: number, limits: CmpLimits, legacy: boolean, preferredBlock: boolean, budget: InputByteBudget): Promise<number> {
+async function compare(context: CommandContext, parsed: CmpOptions, blockBytes: number, limits: CmpLimits, legacy: boolean, budget: InputByteBudget): Promise<number> {
   const { names, skips, silent, verbose, printBytes } = parsed;
   const limit = parsed.limit >= maxCount ? Infinity : parsed.limit > BigInt(Number.MAX_SAFE_INTEGER) ? Number.MAX_SAFE_INTEGER : Number(parsed.limit);
   const controller = new AbortController();
@@ -428,17 +382,14 @@ async function compare(context: CommandContext, parsed: CmpOptions, blockBytes: 
       if (index === 0 && names[0] === names[1] && skips[0] === skips[1] && cursor.stat) return 0;
     }
     const [left, right] = cursors as [Cursor, Cursor];
-    if (!legacy && preferredBlock) {
-      blockBytes = left.stat?.ioBlockSize ?? 65536;
-      if (!Number.isSafeInteger(blockBytes) || blockBytes < 1) throw new InputError(left.name + ": invalid preferred I/O block size", false);
-    }
     for (const cursor of cursors) await cursor.prepare();
-    if (!sharedStdin && left.position === right.position && compareCopyIdentity(left.stat, right.stat) === "same") return 0;
-    if (silent && Number.isFinite(left.size) && Number.isFinite(right.size) && left.size !== right.size && Math.min(left.size, right.size) < limit) return 1;
+    if (!sharedStdin && left.position === right.position && left.inode !== undefined && left.inode === right.inode) return 0;
+    if (silent && left.size !== undefined && right.size !== undefined && left.size !== right.size && (limit === Infinity || (left.size < right.size ? left.size : right.size) < BigInt(limit))) return 1;
     for (const cursor of cursors) if (cursor.stat?.type === "directory") throw inputError(new FsError("EISDIR"), cursor.name);
     const noStdout = !silent && await discardsOutput(context);
-    const known = Math.min(left.size, right.size, limit);
-    const width = Number.isFinite(known) ? String(known).length : 19;
+    let known = limit === Infinity ? undefined : BigInt(limit);
+    for (const size of [left.size, right.size]) if (size !== undefined && (known === undefined || size < known)) known = size;
+    const width = known === undefined ? 19 : String(known).length;
     duplicateStdinClose = sharedStdin;
     let compared = 0;
     let newlines = 0;
@@ -531,7 +482,7 @@ function buildCmpCommand(legacy: boolean, options: CmpCommandsOptions = {}): Com
         return { exitCode: 0 };
       }
       silent = parsed.silent;
-      return { exitCode: await compare(context, parsed, blockBytes, limits, legacy, options.comparisonBlockBytes === undefined, budget) };
+      return { exitCode: await compare(context, parsed, blockBytes, limits, legacy, budget) };
     } catch (error) {
       context.signal.throwIfAborted();
       budget.assertOpen();

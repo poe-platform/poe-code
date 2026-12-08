@@ -7,7 +7,7 @@ import { mikeYqCommands } from "safe-bash-command-yq/mike";
 test("Mike yq expands all or selected YAML aliases through Shell", async context => {
   const fs = createMemoryFileSystem();
   await fs.writeFile("/input.yaml", Buffer.from("base: &independent\n  marker: ChangedOwned\ncopy: *independent\n"));
-  const shell = new Shell({ fs }).use(mikeYqCommands());
+  const shell = new Shell({ fs: fs.fuse! }).use(mikeYqCommands());
   context.after(() => shell.dispose());
   for (const [expression, expected] of [
     ["explode(.)", "base:\n  marker: ChangedOwned\ncopy:\n  marker: ChangedOwned\n"],
@@ -24,7 +24,7 @@ test("Mike yq expands all or selected YAML aliases through Shell", async context
 test("Mike yq explode preserves tags and scalar styles and expands merge keys", async context => {
   const fs = createMemoryFileSystem();
   await fs.writeFile("/input.yaml", Buffer.from("base: &owned\n  marker: !owned 'Changed'\ncopy:\n  <<: *owned\n  extra: value\n"));
-  const shell = new Shell({ fs }).use(mikeYqCommands());
+  const shell = new Shell({ fs: fs.fuse! }).use(mikeYqCommands());
   context.after(() => shell.dispose());
   const result = await shell.exec("yq --yaml-fix-merge-anchor-to-spec 'explode(.)' input.yaml");
   assert.equal(result.exitCode, 0, result.stderr);
@@ -36,8 +36,8 @@ test("Mike yq explode bounds cycles and expansion allocations", async context =>
   const fs = createMemoryFileSystem();
   await fs.writeFile("/cycle.yaml", Buffer.from("base: &owned\n  copy: *owned\n"));
   await fs.writeFile("/input.yaml", Buffer.from("base: &owned [one, two, three]\ncopy: *owned\n"));
-  const shell = new Shell({ fs }).use(mikeYqCommands());
-  const limited = new Shell({ fs }).use(mikeYqCommands({ limits: { maxNodes: 20 } }));
+  const shell = new Shell({ fs: fs.fuse! }).use(mikeYqCommands());
+  const limited = new Shell({ fs: fs.fuse! }).use(mikeYqCommands({ limits: { maxNodes: 20 } }));
   context.after(async () => { await shell.dispose(); await limited.dispose(); });
   const cycle = await shell.exec("yq 'explode(.)' cycle.yaml");
   assert.equal(cycle.exitCode, 1);
@@ -50,7 +50,7 @@ test("Mike yq explode bounds cycles and expansion allocations", async context =>
 test("Mike yq explode retains complex and differently typed merge-map keys", async context => {
   const fs = createMemoryFileSystem();
   await fs.writeFile("/input.yaml", Buffer.from('base: &owned {x: 1}\ncopy:\n  <<: *owned\n  true: boolean\n  "true": string\n  ? [a, b]\n  : kept\n'));
-  const shell = new Shell({ fs }).use(mikeYqCommands());
+  const shell = new Shell({ fs: fs.fuse! }).use(mikeYqCommands());
   context.after(() => shell.dispose());
   const result = await shell.exec("yq --yaml-fix-merge-anchor-to-spec 'explode(.)' input.yaml");
   assert.equal(result.exitCode, 0, result.stderr);
@@ -61,7 +61,7 @@ test("Mike yq explode retains complex and differently typed merge-map keys", asy
 test("Mike yq explode retains nested alias comments", async context => {
   const fs = createMemoryFileSystem();
   await fs.writeFile("/input.yaml", Buffer.from('base: &owned\n  marker: "Changed" # source\n# copied head\ncopy: *owned # copied inline\n'));
-  const shell = new Shell({ fs }).use(mikeYqCommands());
+  const shell = new Shell({ fs: fs.fuse! }).use(mikeYqCommands());
   context.after(() => shell.dispose());
   for (const expression of ["explode(.)", "explode(.copy)"]) {
     const result = await shell.exec(`yq '${expression}' input.yaml`);

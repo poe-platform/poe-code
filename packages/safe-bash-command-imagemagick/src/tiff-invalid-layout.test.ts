@@ -32,12 +32,12 @@ for (const mode of ["sync", "buffered", "retained", "command"] as const) {
         const args = convert ? ["/in.tif", "/out.png"] : [...flags, "/in.tif"];
         let stdout = "", stderr = "";
         const result = mode === "command" ? await (convert ? createMagickCommand() : createIdentifyCommand()).execute({
-          command: convert ? "magick" : "identify", args, cwd: "/", env: {}, fs,
+          command: convert ? "magick" : "identify", args, cwd: "/", env: {}, fs:fs.fuse!,
           signal: new AbortController().signal, stdin: (async function* () {})(),
           stdout: { async write(chunk) { stdout += new TextDecoder().decode(chunk); } },
           stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }
         }) : mode === "sync" ? (convert ? runMagickCliSync : runIdentifyCliSync)(args, files)
-          : await (convert ? runMagickCli : runIdentifyCli)(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+          : await (convert ? runMagickCli : runIdentifyCli)(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
         const output = { stdout, stderr, ...result };
         expect(output.exitCode).toBe(valid ? 0 : 1);
         if (!valid) {

@@ -24,7 +24,7 @@ export async function run(
     args: createCommandArguments(args).args,
     cwd: "/",
     env: {},
-    fs,
+    fs: fs.fuse!,
     stdin: (async function* () {
       yield new TextEncoder().encode(stdin);
     })(),

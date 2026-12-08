@@ -12,7 +12,7 @@ for (const fixture of nativeCases) {
     assert.equal(new TextDecoder("utf8", { fatal: true }).decode(source), fixture.script);
     await fs.writeFile("/review.sh", source);
     await fs.writeFile("/sentinel", Uint8Array.of(0, 128, 255));
-    const shell = new Shell({ fs, env: { LC_ALL: fixture.locale, TZ: "UTC" } });
+    const shell = new Shell({ fs: fs.fuse!, env: { LC_ALL: fixture.locale, TZ: "UTC" } });
     shell.commands.register(printfCommand);
     try {
       const result = await shell.exec("sh /review.sh");

@@ -25,7 +25,7 @@ for (const mode of ["command", "buffered", "sync"] as const) {
         const result = mode === "sync" ? runMagickCliSync(argv, files)
             : mode === "buffered" ? await runMagickCli(argv, files)
             : await createMagickCommand().execute({ command: "magick", args: args.args, argumentValues: args,
-                cwd: "/images", env: {}, fs, signal: new AbortController().signal, stdin: (async function* () {})(),
+                cwd: "/images", env: {}, fs:fs.fuse!, signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
         expect(result.exitCode, "stderr" in result && typeof result.stderr === "string" ? result.stderr : stderr).toBe(0);
         const output = mode === "command" ? await fs.readFile("/images/result.png") : files.get("result.png")!;
@@ -42,7 +42,7 @@ for (const retained of [false, true]) {
         const grade = new TextEncoder().encode('<ColorCorrectionCollection><ColorCorrection><SOPNode><Slope>1.2 0.5 2</Slope><Offset>0.1 0 -0.05</Offset><Power>2 1 0.5</Power></SOPNode><SATNode><Saturation>0.5</Saturation></SATNode></ColorCorrection></ColorCorrectionCollection>');
         const files = new Map([["/in.png", input], ["/grade.cc", grade]]), fs = new MemoryFileSystem();
         for (const [path, bytes] of files) await fs.writeFile(path, bytes);
-        const result = await runMagickCli(["/in.png", "-cdl", "/grade.cc", "/out.png"], retained ? { filesystem: fs, cwd: "/" } : files);
+        const result = await runMagickCli(["/in.png", "-cdl", "/grade.cc", "/out.png"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files);
         expect(result.exitCode, result.stderr).toBe(0);
         const output = retained ? await fs.readFile("/out.png") : files.get("/out.png")!;
         // ImageMagick 7.1.2-35 Q16-HDRI, PNG output decoded as 16-bit RGBA.
@@ -53,7 +53,7 @@ for (const retained of [false, true]) {
         const files = new Map([["/in.png", source], ["/out.png", source]]), fs = new MemoryFileSystem();
         if (xml !== undefined) files.set("/grade.cc", new TextEncoder().encode(xml));
         for (const [path, bytes] of files) await fs.writeFile(path, bytes);
-        const result = await runMagickCli(["/in.png", "-cdl", "/grade.cc", "/out.png"], retained ? { filesystem: fs, cwd: "/" } : files);
+        const result = await runMagickCli(["/in.png", "-cdl", "/grade.cc", "/out.png"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files);
         expect(result.exitCode).toBe(1);
         expect(result.stderr).toContain(xml === undefined ? "unable to open" : "XML");
         expect(retained ? await fs.readFile("/out.png") : files.get("/out.png")).toEqual(source);
@@ -68,7 +68,7 @@ it("-cdl charges the XML file to the public command input budget", async () => {
     const args = createCommandArguments(["source.png", "-cdl", "grade.cc", "out.png"]);
     let stderr = "";
     const result = await createMagickCommand({ limits: { maxInputBytes: source.length + grade.length - 1 } }).execute({
-        command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs,
+        command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
         signal: new AbortController().signal, stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
     });
     expect(result.exitCode).toBe(1);

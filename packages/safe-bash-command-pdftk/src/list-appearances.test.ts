@@ -12,7 +12,7 @@ it.each([false, true])("fills the LibreOffice list box with visible options and 
   if (retained) {
     const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/in.pdf", input); await fs.writeFile("/data", data);
     const carrier = createCommandArguments(args); let stderr = "";
-    const result = await createPdftkCommand().execute({ command: "pdftk", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs,
+    const result = await createPdftkCommand().execute({ command: "pdftk", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs.fuse!,
       signal: new AbortController().signal, stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } } });
     expect(result.exitCode, stderr).toBe(0); expect(stderr).toBe(""); bytes = await fs.readFile("/out.pdf");
     expect(await fs.readFile("/in.pdf")).toEqual(new Uint8Array(input)); expect(await fs.readdir("/scratch")).toEqual([]);

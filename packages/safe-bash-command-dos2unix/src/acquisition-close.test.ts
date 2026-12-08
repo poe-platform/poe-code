@@ -13,28 +13,27 @@ function deferred() {
 
 for (const origin of ['caller', 'registered-close'] as const) {
   for (const held of [false, true]) {
-    test(`admitted readStream acquisition cleanup after ${origin}, held ${held}`, async testContext => {
+    test(`admitted native open acquisition cleanup after ${origin}, held ${held}`, async testContext => {
       const memory = new MemoryFileSystem(), caller = new AbortController(), release = deferred();
       await memory.writeFile('/input', Uint8Array.of(65, 13, 10));
       let close: InvocationCleanup | undefined, closure: Promise<void> | undefined;
-      let acquisitions = 0, factories = 0, returns = 0, pulls = 0, settled = false;
-      const iterator = {
-        async next() { pulls++; assert.fail('closed input must never advance'); },
-        async return() {
-          assert.equal(this, iterator); returns++;
-          if (held) await release.promise;
-          return { done: true as const, value: undefined };
-        },
-      };
-      const source = { [Symbol.asyncIterator]() { assert.equal(this, source); factories++; return iterator; } };
-      Object.defineProperty(memory, 'readStream', { value() {
-        assert.equal(this, memory); acquisitions++;
+      let acquisitions = 0, returns = 0, pulls = 0, settled = false;
+      const core = memory.fuse!, open = core.open, releaseHandle = core.release;
+      let inputHandle: import("@poe-code/safe-fs/runtime-core").FuseFileHandle | undefined;
+      core.open = async (...args) => {
+        acquisitions++;
+        inputHandle = await open(...args);
         if (origin === 'caller') caller.abort(false);
         else { assert.ok(close); closure = Promise.resolve(close()); }
-        return source;
-      } });
+        return inputHandle;
+      };
+      core.read = async () => { pulls++; assert.fail('closed input must never advance'); };
+      core.release = async (...args) => {
+        if (args[1] === inputHandle) { returns++; if (held) await release.promise; }
+        return releaseHandle(...args);
+      };
       const context: CommandContext = {
-        command: 'dos2unix', args: ['-q', '-n', '/input', '/output'], cwd: '/', env: { LC_ALL: 'C' }, fs: memory, signal: caller.signal,
+        command: 'dos2unix', args: ['-q', '-n', '/input', '/output'], cwd: '/', env: { LC_ALL: 'C' }, fs: core, signal: caller.signal,
         stdin: { async *[Symbol.asyncIterator]() {} }, stdout: { async write() { assert.fail('no stdout'); } }, stderr: { async write() { assert.fail('no diagnostics after closure'); } },
         registerCleanup(cleanup) { assert.equal(this, context); close = cleanup; },
       };
@@ -42,9 +41,8 @@ for (const origin of ['caller', 'registered-close'] as const) {
       void execution.then(() => { settled = true; }, () => { settled = true; });
       try {
         await setImmediate();
-        testContext.diagnostic(JSON.stringify({ origin, held, acquisitions, factories, returns, pulls, settled }));
+        testContext.diagnostic(JSON.stringify({ origin, held, acquisitions, returns, pulls, settled }));
         assert.equal(acquisitions, 1);
-        assert.equal(factories, 1, 'already-admitted returned source must be acquired only for cleanup');
         assert.equal(returns, 1, 'owned cleanup must not disappear on registered close');
         if (held) assert.equal(settled, false, 'admitted cooperative return must drain');
         assert.equal(pulls, 0);

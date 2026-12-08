@@ -37,7 +37,7 @@ for (const named of [false, true]) test(`csvcut cancellation preserves ${named ?
     readStream(path: string) { assert.equal(path, "/owned.csv"); return source; },
     async readFile() { assert.fail("stream input must not bulk-read"); }
   });
-  const shell = new Shell({ fs }).use(csvkitCommands(bindings));
+  const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands(bindings));
   const caller = new AbortController();
   const reason = new Error("cancel delayed input return");
   let settled = false;
@@ -77,7 +77,7 @@ test("csvcut named source EOF cleanup failure cannot become successful output", 
       };
     } };
   } });
-  const shell = new Shell({ fs }).use(csvkitCommands(bindings));
+  const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands(bindings));
   try {
     const result = await shell.exec("csvcut /owned.csv");
     assert.deepEqual({ status: result.exitCode, stdout: result.stdout, stderr: result.stderr }, {
@@ -106,7 +106,7 @@ for (const synchronous of [false, true]) test(`csvcut ${synchronous ? "synchrono
       } };
     }
   });
-  const shell = new Shell({ fs }).use(csvkitCommands(bindings));
+  const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands(bindings));
   try {
     const result = await shell.exec("csvcut private.csv", {
       stdin: { async *[Symbol.asyncIterator]() { assert.fail("named read failure must not acquire stdin"); yield new Uint8Array(); } }
@@ -128,7 +128,7 @@ test("csvcut synchronous named iterator acquisition failure does not acquire bor
       throw new FsError("ENOTDIR", { path: "/file/child.csv" });
     } };
   } });
-  const shell = new Shell({ fs }).use(csvkitCommands(bindings));
+  const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands(bindings));
   try {
     const result = await shell.exec("csvcut file/child.csv", {
       stdin: { async *[Symbol.asyncIterator]() { assert.fail("failed named acquisition must not acquire stdin"); yield new Uint8Array(); } }

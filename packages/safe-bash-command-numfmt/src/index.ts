@@ -520,7 +520,7 @@ class Converter {
 
 export function numfmtCommand(options: NumfmtCommandsOptions = {}): CommandDefinition {
   const limits = settings(options);
-  return { name: "numfmt", filesystemRequirements: [{ id: "stdin", description: "Format operands or standard input", capabilities: [] }], async execute(context) {
+  return { name: "numfmt", filesystemRequirements: [{ id: "stdin", description: "Format operands or standard input", operations: [] }], async execute(context) {
     context.signal.throwIfAborted();
     const controller = new AbortController();
     const local = { ...context, signal: AbortSignal.any([context.signal, controller.signal]) };

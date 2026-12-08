@@ -42,7 +42,7 @@ it(`${route} permits legitimate ${mode} edits beside ${revision} table history; 
     output = new Uint8Array(memory.readFileSync("/output") as Buffer);
   } else {
     const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/out", new TextEncoder().encode("Original destination"));
-    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     try {
       const result = await shell.exec(`docx text replace /input --find '${find}' --with Replacement --all --view all --output /out --force --json`);
       expect(result.exitCode, result.stdout + result.stderr).toBe(0);

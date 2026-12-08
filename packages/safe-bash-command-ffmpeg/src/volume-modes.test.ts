@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -28,12 +29,12 @@ for (const [numeric, named] of [
     const outputs: number[][] = [];
     for (const expression of named === null ? [numeric] : [numeric, named]) {
       const errors: Uint8Array[] = [];
-      const result = await createFfmpegCommand().execute({
+      const result = await executeWithVolume(createFfmpegCommand(), {
         args: ["-y", "-i", "/in.wav", "-af", `volume=${expression}`, "-c:a", "pcm_s16le", "/out.wav"],
         cwd: "/", env: {}, signal: new AbortController().signal,
-        fs: { async readFile(p: string) { return fs.readFileSync(p); }, async writeFile(p: string, b: Uint8Array) { fs.writeFileSync(p, b); }, async stat(p: string) { return fs.statSync(p); } },
+
         stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write(b: Uint8Array) { errors.push(b); } }
-      } as never);
+      } as never, fs);
       if (named === null) {
         assert.equal(result.exitCode, numeric!.endsWith("=bogus") ? 234 : 1);
         assert.equal(fs.readFileSync("/out.wav", "utf8"), "keep");

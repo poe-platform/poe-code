@@ -21,11 +21,11 @@ it.each(cases)(`${mode}: $operator $geometry with $method matches native`, async
         operator, geometry, "-depth", "8", "rgb:/out.rgb"];
     let stderr = "";
     const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
         signal: new AbortController().signal, stdin: (async function* () {})(), stdout: { async write() {} },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
     }) : mode === "sync" ? runMagickCliSync(args, files)
-        : await runMagickCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+        : await runMagickCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
     expect(result, stderr).toMatchObject({ exitCode: 0 });
     const output = mode === "sync" || mode === "buffered" ? files.get("/out.rgb")! : await fs.readFile("/out.rgb");
     expect(Buffer.from(output).toString("hex")).toBe(expected);

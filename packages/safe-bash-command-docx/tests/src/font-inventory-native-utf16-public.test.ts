@@ -52,7 +52,7 @@ for (const route of ["sdk", "cli", "batch"] as const)
     if (route === "sdk") items = (await api.inspectDocumentFonts(input, options, textContext)).items;
     else {
       const fs = new MemoryFileSystem(); await fs.writeFile("/input", input);
-      const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+      const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
       try {
         const operations = { version: 1, operations: [{ operation: "fonts.list", arguments: options }] };
         await fs.writeFile("/operations", encode(JSON.stringify(operations)));

@@ -46,7 +46,7 @@ for (const [name, script, expected] of [
   ["raw associative key offset", 'declare -A m; x=$\'\\377\'; y=$\'\\376\'; m[$x]=first; m[$y]=second; unset -v -v -- "m[$x]"; printf "%s|%s|%s" "$?" "${#m[@]}" "${m[$y]}"', "0|1|second"],
 ] as const) {
   test("unset preserves " + name, async context => {
-    const shell = new Shell({ fs: new MemoryFileSystem() }).use(agentCommands());
+    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(agentCommands());
     context.after(() => shell.dispose());
     const result = await shell.exec(script);
     assert.equal(result.exitCode, 0);
@@ -64,7 +64,7 @@ for (const [options, expected] of [
   ["-f -f --", "0|value|"],
 ] as const) {
   test("unset " + options + " selects only its own namespace", async context => {
-    const shell = new Shell({ fs: new MemoryFileSystem() }).use(agentCommands());
+    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(agentCommands());
     context.after(() => shell.dispose());
     const result = await shell.exec('shared=value; shared(){ :; }; unset ' + options + ' shared; printf "%s|%s|" "$?" "${shared-missing}"; type -t shared || true');
     assert.equal(result.exitCode, 0);
@@ -83,7 +83,7 @@ for (const [options, status, diagnostic] of [
   ["-fvz", 2, "unset: -z: invalid option\n"],
 ] as const) {
   test("unset " + options + " rejects invalid options before changing bindings", async context => {
-    const shell = new Shell({ fs: new MemoryFileSystem() }).use(agentCommands());
+    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(agentCommands());
     context.after(() => shell.dispose());
     const result = await shell.exec('shared=value; shared(){ :; }; unset ' + options + ' shared; printf "%s|%s|" "$?" "$shared"; type -t shared');
     assert.equal(result.exitCode, 0);
@@ -98,7 +98,7 @@ for (const [operands, diagnostic] of [
   ["-- -f a b", "unset: -f: not a valid identifier\n"],
 ] as const) {
   test("unset -v " + operands + " treats options after the terminator or first operand as names", async context => {
-    const shell = new Shell({ fs: new MemoryFileSystem() }).use(agentCommands());
+    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(agentCommands());
     context.after(() => shell.dispose());
     const result = await shell.exec('a=one; b=two; unset -v ' + operands + '; printf "%s|%s|%s" "$?" "${a-missing}" "${b-missing}"');
     assert.equal(result.exitCode, 0);
@@ -108,7 +108,7 @@ for (const [operands, diagnostic] of [
 }
 
 test("unset -v preserves readonly bindings and removes subsequent writable variables", async context => {
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(agentCommands());
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(agentCommands());
   context.after(() => shell.dispose());
   const result = await shell.exec('readonly a=keep; b=remove; unset -v a b; printf "%s|%s|%s" "$?" "$a" "${b-missing}"');
   assert.equal(result.exitCode, 0);
@@ -118,7 +118,7 @@ test("unset -v preserves readonly bindings and removes subsequent writable varia
 
 
 test("unset -f preserves readonly functions and removes subsequent writable functions", async context => {
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(agentCommands());
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(agentCommands());
   context.after(() => shell.dispose());
   const result = await shell.exec('a(){ printf kept; }; b(){ :; }; readonly -f a; unset -f a b; printf "%s|" "$?"; a; type -t b || true');
   assert.equal(result.exitCode, 0);
@@ -128,7 +128,7 @@ test("unset -f preserves readonly functions and removes subsequent writable func
 
 
 test("unset -f clears function export attributes before a later redefinition", async context => {
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(agentCommands());
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(agentCommands());
   context.after(() => shell.dispose());
   const result = await shell.exec("f(){ :; }; export -f f; unset -f f; f(){ :; }; bash -c 'type -t f'; printf 'status=%s' \"$?\"");
   assert.equal(result.exitCode, 0);

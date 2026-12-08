@@ -24,7 +24,7 @@ for (const backend of ["memory", "s3"] as const) test(`TOML queries and conversi
   const fs = backend === "memory" ? createMemoryFileSystem()
     : new S3FileSystem({ transport: new MockS3Client({ buckets: ["bucket"] }), bucket: "bucket" });
   await fs.writeFile("/config.toml", Buffer.from('[package]\nname = "demo"\nversions = [1, 2]\n'));
-  const shell = new Shell({ fs }).use(yqCommands());
+  const shell = new Shell({ fs: fs.fuse! }).use(yqCommands());
   try {
     const query = await shell.exec("yq -p toml -o json -r '.package.name' /config.toml");
     assert.equal(query.exitCode, 0, query.stderr);
@@ -49,7 +49,7 @@ test("TOML SDK input format is captured and CLI selection overrides it", async (
   const options: YqCommandsOptions = { inputFormat: "toml" };
   const plugin = yqCommands(options);
   Object.assign(options, { inputFormat: "yaml" });
-  const shell = new Shell({ fs: createMemoryFileSystem() }).use(plugin);
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(plugin);
   try {
     const toml = await shell.exec("yq -o json -c .", { stdin: Buffer.from("x = 1\n") });
     assert.equal(toml.exitCode, 0, toml.stderr);

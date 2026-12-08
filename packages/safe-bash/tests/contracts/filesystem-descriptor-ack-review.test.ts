@@ -178,7 +178,7 @@ for (const failure of ["cancellation", "budget"] as const) {
       descriptor.close = async () => { closes++; await close(); throw closeReason; };
       return descriptor;
     };
-    const shell = new Shell({ fs, limits: { maxOutputBytes: 2 } });
+    const shell = new Shell({ fs: fs.fuse!, limits: { maxOutputBytes: 2 } });
     shell.register({ name: "ack-review", runtimeIdentity: commandRuntimeIdentity, async execute(context) {
       const descriptor = await openCommandFile(context, "/output", { access: "write", creation: "exclusive" });
       try {
@@ -246,7 +246,7 @@ for (const maxOutputBytes of [2, 3]) {
       }
       return descriptor;
     };
-    const shell = new Shell({ fs, limits: { maxOutputBytes } });
+    const shell = new Shell({ fs: fs.fuse!, limits: { maxOutputBytes } });
     shell.register({ name: "ack-review", runtimeIdentity: commandRuntimeIdentity, async execute(context) {
       const descriptor = await openCommandFile(context, "/output", { access: "write", creation: "exclusive" });
       try { await descriptor.write(Uint8Array.of(255, 0), null); }

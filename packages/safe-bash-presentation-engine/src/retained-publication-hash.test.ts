@@ -18,7 +18,7 @@ for(const operation of ['slides','xml'] as const) {
      }finally{closed=true;}
     }};
    if(mode==='pre-aborted')controller.abort(failure);
-   const settings={signal:controller.signal,workingStorage:{fs,directory:'/',cacheBytes:16384}};
+   const settings={signal:controller.signal,workingStorage:{fs:fs.fuse!,directory:'/',cacheBytes:16384}};
    const output={json:true,dryRun:false,maxOutputBytes:1024};
    const destroyed:RustHash[]=[],destroy=RustHash.prototype.destroy;
    const spy=vi.spyOn(RustHash.prototype,'destroy').mockImplementation(function(this:RustHash){

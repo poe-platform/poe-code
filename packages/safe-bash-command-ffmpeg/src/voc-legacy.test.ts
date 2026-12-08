@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -38,17 +39,13 @@ for (const fixture of [
             path => volume.readFileSync(path) as Buffer,
             (path, bytes) => { volume.writeFileSync(path, bytes); return true; }), "");
         } else {
-          const result = await (mode === "probe" ? createFfprobeCommand() : createFfmpegCommand()).execute({
+          const result = await executeWithVolume((mode === "probe" ? createFfprobeCommand() : createFfmpegCommand()), {
             args, cwd: "/", env: {}, signal: new AbortController().signal,
-            fs: {
-              async readFile(path: string) { return volume.readFileSync(path); },
-              async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-              async stat(path: string) { return volume.statSync(path); }
-            },
+
             stdin: (async function* () {})(),
             stdout: { async write(bytes: Uint8Array) { stdout += new TextDecoder().decode(bytes); } },
             stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-          } as never);
+          } as never, volume);
           assert.equal(result.exitCode, 0, stderr);
         }
         if (mode === "probe") {

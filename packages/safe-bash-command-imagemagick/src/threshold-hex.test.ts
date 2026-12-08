@@ -25,7 +25,7 @@ for (const mode of ["buffered", "retained", "sync", "command"] as const) {
             let stderr = "";
             const context = {
                 command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {},
-                signal: new AbortController().signal, fs: filesystem,
+                signal: new AbortController().signal, fs: filesystem.fuse!,
                 stdin: (async function* () {})(), stdout: { async write() {} },
                 stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } },
                 registerCleanup() {},
@@ -34,7 +34,7 @@ for (const mode of ["buffered", "retained", "sync", "command"] as const) {
             expect(stderr).toBe("");
         } else {
             const result = mode === "sync" ? runConvertCliSync(argv, files)
-                : await runConvertCli(argv, mode === "retained" ? { filesystem, cwd: "/" } : files);
+                : await runConvertCli(argv, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
             expect(result).toMatchObject({ exitCode: 0, stderr: "" });
         }
         const output = mode === "command" || mode === "retained" ? await filesystem.readFile("/out.png") : files.get("/out.png")!;

@@ -23,7 +23,7 @@ for (const fixture of fixtures) for (const mode of ["command", "sync"] as const)
             : ["-colorspace", "sRGB", ...(coder === "rgba" ? ["-depth", "8"] : []), `${coder}:/out`])];
         let stdout = "", stderr = "";
         const result = mode === "sync" ? runMagickCliSync(args, files) : await createMagickCommand().execute({
-            command: "magick", args, cwd: "/", env: {}, fs, signal: new AbortController().signal,
+            command: "magick", args, cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal,
             stdin: (async function* () {})(),
             stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }

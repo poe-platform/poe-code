@@ -1,4 +1,6 @@
 import type { ConditionalMutationBinding } from "../memory/index.js";
+import type { FuseFileSystem } from "../../contracts/fuse.js";
+import { createOverlayFuseFileSystem } from "./fuse.js";
 import type { ExtractionOptions } from "../../contracts/filesystem.js";
 import { OverlayMemoryPublication } from "./memory-publication.js";
 import { platform } from "#safe-fs-platform";
@@ -129,6 +131,23 @@ export class OverlayFileSystem implements FileSystem {
   private readonly linkOrigins = new Map<string, LinkOrigin>();
   private readonly publication: OverlayMemoryPublication;
   private queue: Promise<void> = Promise.resolve();
+  private nativeFuse?: FuseFileSystem;
+
+  get fuse(): FuseFileSystem | undefined {
+    if (Object.getPrototypeOf(this) !== OverlayFileSystem.prototype
+      || !Object.entries(overlayImplementation).every(([name, expected]) => {
+        const actual = Object.getOwnPropertyDescriptor(this, name) ?? Object.getOwnPropertyDescriptor(OverlayFileSystem.prototype, name);
+        return actual?.value === expected.value && actual?.get === expected.get && actual?.set === expected.set;
+      })) return undefined;
+    if (this.nativeFuse) return this.nativeFuse;
+    const upper = this.#upper.fuse, lower = this.#lower.fuse;
+    if (!upper || !lower) return undefined;
+    return this.nativeFuse = createOverlayFuseFileSystem(upper, lower, {
+      whiteouts: this.whiteouts, opaque: this.opaque, hidden: this.activeStages,
+      maxBufferBytes: this.maxBufferBytes,
+      mutate: (options, operation) => this.run(options, operation),
+    });
+  }
 
   constructor(options: OverlayFileSystemOptions) {
     if (options.upper === options.lower) throw new TypeError("Overlay upper and lower must be distinct backends");
@@ -1211,3 +1230,5 @@ export class OverlayFileSystem implements FileSystem {
 export function createOverlayFileSystem(options: OverlayFileSystemOptions): OverlayFileSystem {
   return new OverlayFileSystem(options);
 }
+
+const overlayImplementation = /* @__PURE__ */ Object.getOwnPropertyDescriptors(OverlayFileSystem.prototype);

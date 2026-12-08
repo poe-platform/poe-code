@@ -37,7 +37,7 @@ it(`${route} ${action} preserves ${group} scalar XML trivia=${trivia} encoding=$
   if (route === "sdk") await editDocumentProperties(f.input, action === "set" ? {operation: "properties.set", name: f.key, value: "New dunes 🌊", output: "-"} : {operation: "properties.remove", name: f.key, output: "-"}, {...textContext, encoding: {order: "input", compression: "store"}, stdout: sink});
   else {
     const fs = new MemoryFileSystem(); await fs.writeFile("/input", f.input);
-    const shell = new Shell({fs}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: textContext.limits})}));
+    const shell = new Shell({fs: fs.fuse!}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: textContext.limits})}));
     const read = await shell.exec(`docx properties get /input --name ${f.key} --json`); expect(read.exitCode, read.stderr).toBe(0); expect(JSON.parse(read.stdout).data.item.properties[0].value).toBe("Old coast 海");
     const result = await shell.exec(`docx properties ${action} /input --name ${f.key}${action === "set" ? " --value 'New dunes 🌊'" : ""} --output - > /output`); expect(result.exitCode, result.stderr).toBe(0);
     f.memory.writeFileSync("/output", await fs.readFile("/output")); expect(await fs.readFile("/input")).toEqual(f.input);
@@ -63,7 +63,7 @@ it(`${route} core model setter replaces complete scalar trivia=${trivia} encodin
   ];
   if (route === "model") {const model = await Document(f.input, textContext); model.core_properties.title = "New dunes 🌊"; expect(model.core_properties.title).toBe("New dunes 🌊"); await model.save(sink);}
   else if (route === "sdk") await (await applyStyleModelBatch(f.input, {version: 1, operations}, textContext)).save(sink);
-  else {const fs = new MemoryFileSystem(); await fs.writeFile("/input", f.input); await fs.writeFile("/ops.json", new TextEncoder().encode(JSON.stringify({version: 1, operations}))); const result = await new Shell({fs}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: textContext.limits})})).exec("docx batch /input --ops-file /ops.json --output - > /output"); expect(result.exitCode, result.stderr).toBe(0); f.memory.writeFileSync("/output", await fs.readFile("/output")); expect(await fs.readFile("/input")).toEqual(f.input);}
+  else {const fs = new MemoryFileSystem(); await fs.writeFile("/input", f.input); await fs.writeFile("/ops.json", new TextEncoder().encode(JSON.stringify({version: 1, operations}))); const result = await new Shell({fs: fs.fuse!}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: textContext.limits})})).exec("docx batch /input --ops-file /ops.json --output - > /output"); expect(result.exitCode, result.stderr).toBe(0); f.memory.writeFileSync("/output", await fs.readFile("/output")); expect(await fs.readFile("/input")).toEqual(f.input);}
   const output = new Uint8Array(f.memory.readFileSync("/output") as Buffer), saved = readPackage(output);
   expect(saved.get(f.name)).toEqual(fidelityBytes(f.source.replace(f.scalar, trivia ? "New dunes 🌊<!--scalar comment--><?audit scalar?>" : "New dunes 🌊"), encoding));
   expect((await Document(output, textContext)).core_properties.title).toBe("New dunes 🌊");

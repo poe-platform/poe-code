@@ -9,7 +9,7 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
  async function run(args: string[], bytes?: Uint8Array) {
   const files = new Map(bytes ? [["input.png", bytes]] : []), fs = new MemoryFileSystem();
   if (bytes) await fs.writeFile("/input.png", bytes);
-  const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+  const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
   return { result, files, fs };
  }
  for (const [colors, labels, rows] of [
@@ -213,7 +213,7 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
 
 it("retains scratch and streams analysis without whole-file I/O", async () => {
  const fs = new MemoryFileSystem(), chunks: Uint8Array[] = [];
- const filesystem = new Proxy(fs, { get(target, key) {
+ const filesystem = new Proxy(fs.fuse!, { get(target, key) {
   if (key === "readFile" || key === "writeFile") return () => { throw new Error("whole-file I/O forbidden"); };
   const value = Reflect.get(target, key, target);
   return typeof value === "function" ? value.bind(target) : value;
@@ -226,7 +226,7 @@ for (const retained of [false, true]) it(`cancels connected labeling (retained=$
  const controller = new AbortController(), fs = new MemoryFileSystem();
  const timer = setTimeout(() => controller.abort(new Error("cancel labeling")), 10);
  try {
-  const running = runConvertCli(["-size", "1024x1024", "xc:white", "-connected-components", "4", "out.png"], retained ? { filesystem: fs, cwd: "/" } : new Map(), undefined, controller.signal);
+  const running = runConvertCli(["-size", "1024x1024", "xc:white", "-connected-components", "4", "out.png"], retained ? { filesystem: fs.fuse!, cwd: "/" } : new Map(), undefined, controller.signal);
   if (retained) await expect(running).rejects.toThrow("cancel labeling");
   else expect(await running).toMatchObject({ exitCode: 1, stderr: "magick: cancel labeling\n" });
   await expect(fs.stat("/out.png")).rejects.toThrow();

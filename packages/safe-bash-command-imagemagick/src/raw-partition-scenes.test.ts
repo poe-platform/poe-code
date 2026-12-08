@@ -37,7 +37,7 @@ for (const mode of ["command", "buffered", "sync"] as const) {
                 ...fixture.options, ...(destination === "final" ? [target] : [destination, target, "null:"])];
             let stderr = "";
             const result = mode === "command" ? await createMagickCommand().execute({
-                command: "magick", args, cwd: "/", env: {}, fs,
+                command: "magick", args, cwd: "/", env: {}, fs:fs.fuse!,
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
             }) : mode === "sync" ? runMagickCliSync(args, files) : await runMagickCli(args, files);

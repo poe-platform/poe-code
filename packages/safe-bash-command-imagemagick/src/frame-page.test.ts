@@ -25,12 +25,12 @@ for (const mode of ["sync", "buffered", "retained", "public"] as const) {
                 command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, signal: new AbortController().signal,
                 stdin: (async function* () {})(), stdout: { async write() {} },
                 stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } },
-                registerCleanup() {}, fs: filesystem,
+                registerCleanup() {}, fs: filesystem.fuse!,
             } as unknown as CommandContext;
             expect((await createMagickCommand().execute(context)).exitCode, stderr).toBe(0);
         } else {
             const result = mode === "sync" ? runConvertCliSync(args, files)
-                : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+                : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
             expect(result.exitCode, result.stderr).toBe(0);
         }
         const output = mode === "retained" || mode === "public" ? await filesystem.readFile("/out.png") : files.get("/out.png")!;

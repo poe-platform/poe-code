@@ -24,7 +24,7 @@ it(`reads simple property history with legal XML boolean whitespace; ${token}; $
     expect(result.publication).toBeNull(); expect(result.results[0]!.affected).toBe(0); data = result.results[0]!.data as api.TextData;
   } else {
     const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/destination", enc("Retained destination"));
-    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     try {
       const command = route === "cli" ? `docx text get /input --view ${view} --json` : `docx batch /input --ops-json '${JSON.stringify(batch)}' --json`;
       const result = await shell.exec(command); expect(result.exitCode, result.stdout + result.stderr).toBe(0);
@@ -66,7 +66,7 @@ it(`formats admitted simple whitespace boolean history preserving its raw snapsh
     if (!dryRun) output = new Uint8Array(memory.readFileSync("/output") as Buffer);
   } else {
     const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/destination", enc("Retained destination"));
-    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     try {
       const command = route === "cli" ? "docx runs set /input --paragraph 1 --run 1 --italic false" : `docx batch /input --ops-json '${JSON.stringify(batch)}'`;
       const result = await shell.exec(command + " --output /destination --force --json" + (dryRun ? " --dry-run" : "")); expect(result.exitCode, result.stdout + result.stderr).toBe(0);

@@ -7,11 +7,12 @@ import { createXmllintCommand } from "./index.js";
 
 async function run(args: string[], limits = {}) {
   const fs = createMemoryFileSystem();
+  const core = fs.fuse!;
   for (const [path, xml] of Object.entries({ "/a.xml": "<root><item>A</item></root>", "/b.xml": "<root><item>B</item></root>", "/bad.xml": "<root>" })) await fs.writeFile(path, new TextEncoder().encode(xml));
   const signal = new AbortController().signal;
   let output = "", errors = "";
   const context: CommandContext = {
-    command: "xmllint", ...createCommandArguments(args), cwd: "/", env: {}, fs, signal,
+    command: "xmllint", ...createCommandArguments(args), cwd: "/", env: {}, fs: core, signal,
     stdin: toByteSource("<root/>"),
     stdout: { async write(bytes) { output += new TextDecoder().decode(bytes); } },
     stderr: { async write(bytes) { errors += new TextDecoder().decode(bytes); } }

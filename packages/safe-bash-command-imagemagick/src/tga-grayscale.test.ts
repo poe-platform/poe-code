@@ -18,7 +18,7 @@ for (const retained of [false, true]) {
           const filesystem = new MemoryFileSystem();
           await filesystem.writeFile("/in.png", input);
           const args = ["/in.png", ...(compression ? ["-compress", compression] : []), ...(write ? ["-write", "tga:/out.tga", "/final.png"] : ["/out.tga"])];
-          expect(await runConvertCli(args, retained ? { filesystem, cwd: "/" } : files)).toMatchObject({ exitCode: 0 });
+          expect(await runConvertCli(args, retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files)).toMatchObject({ exitCode: 0 });
           const output = retained ? await filesystem.readFile("/out.tga") : files.get("/out.tga")!;
           expect(output[2]).toBe((gray ? 3 : 2) + (compression === "RLE" ? 8 : 0));
           expect([...output.subarray(12, 18)]).toEqual([3, 0, 2, 0, gray ? 8 : 24, 0x20]);

@@ -18,7 +18,7 @@ for (const mode of ["sync", "memory", "retained", "magick"] as const) {
             const args = [option, color, "a.png", "b.png", "diff.png"];
             const result = await (mode === "sync" ? runCompareCliSync(args, files)
                 : mode === "magick" ? runMagickCli(["compare", ...args], files)
-                : runCompareCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files));
+                : runCompareCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files));
             expect(result).toEqual({
                 exitCode: 1, stdout: "",
                 stderr: "7269.06 (0.110919)" + (color === "bogus" ? "compare: unrecognized color `bogus'\n" : "")

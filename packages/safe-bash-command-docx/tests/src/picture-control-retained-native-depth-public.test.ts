@@ -73,7 +73,7 @@ it(`reads picture control; route=${route}`, async () => {
     expect(result.publication).toBeNull(); value = result.results[0]!.data as source.ControlReadData;
   } else {
     const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/read", new TextEncoder().encode(JSON.stringify(readBatch)));
-    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits, documentLimits: { xmlDepth: 32768, retainedBytes: 1024 * 1024 * 1024 } }) }));
+    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits, documentLimits: { xmlDepth: 32768, retainedBytes: 1024 * 1024 * 1024 } }) }));
     try {
       const result = await shell.exec((route === "cli" ? "docx controls list /input --control 1" : "docx batch /input --ops-file /read") + " --json");
       expect(result.exitCode, result.stdout + result.stderr).toBe(0);
@@ -96,7 +96,7 @@ it(`picture controls retain unrelated admitted native property depth; runtime=${
     output = new Uint8Array(memory.readFileSync("/output") as Buffer);
   } else {
     const fs = new MemoryFileSystem(), retained = new TextEncoder().encode("Retained destination"); await fs.writeFile("/input", input); await fs.writeFile("/output", retained); await fs.writeFile("/pixel.png", replacement); await fs.writeFile("/set", new TextEncoder().encode(JSON.stringify(setBatch)));
-    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits, documentLimits: { xmlDepth: 32768, retainedBytes: 1024 * 1024 * 1024 } }) }));
+    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits, documentLimits: { xmlDepth: 32768, retainedBytes: 1024 * 1024 * 1024 } }) }));
     try {
       expect(await fs.readFile("/output")).toEqual(retained);
       const result = await shell.exec((route === "cli" ? "docx controls set /input --control 1 --file /pixel.png" : "docx batch /input --ops-file /set") + " --output /output --force --json"); expect(result.exitCode, result.stdout + result.stderr).toBe(0); expect(JSON.parse(result.stdout)).toMatchObject({ ok: true, errors: [] });

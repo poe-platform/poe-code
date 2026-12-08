@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { it } from "node:test";
@@ -15,19 +16,15 @@ for (const band of ["nb", "wb"]) {
       const volume = Volume.fromJSON({ "/in.3gp": input, [target]: "KEEP" });
       const stdout: Uint8Array[] = [];
       let stderr = "";
-      const result = await createFfmpegCommand(output === "limit" ? { limits: { maxOutputBytes: expected.length - 1 } } : {}).execute({
+      const result = await executeWithVolume(createFfmpegCommand(output === "limit" ? { limits: { maxOutputBytes: expected.length - 1 } } : {}), {
         args: ["-y", "-v", "error", "-i", "/in.3gp", "-c:a", "copy",
           ...(output === "explicit" || output === "stdout" ? ["-f", "amr"] : []), target],
         cwd: "/", env: {}, signal: new AbortController().signal,
-        fs: {
-          async readFile(path: string) { return volume.readFileSync(path); },
-          async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-          async stat(path: string) { return volume.statSync(path); }
-        },
+
         stdin: (async function* () {})(),
         stdout: { async write(bytes: Uint8Array) { stdout.push(bytes); } },
         stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-      } as never);
+      } as never, volume);
       if (output === "limit") {
         assert.notEqual(result.exitCode, 0);
         assert.match(stderr, /maxOutputBytes/);

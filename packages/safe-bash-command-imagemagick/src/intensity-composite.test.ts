@@ -24,8 +24,8 @@ for (const sourceAlpha of [false, true]) {
     }
     const args = ["/dst.png", "/src.png", "-compose", "Intensity", "-composite", "/out.png"];
     const result = route === "sync" ? runConvertCliSync(args, files)
-      : route === "composite" ? await runCompositeCli(["-compose", "Intensity", "/src.png", "/dst.png", "/out.png"], { filesystem: fs, cwd: "/" })
-      : await runConvertCli(args, route === "retained" ? { filesystem: fs, cwd: "/" } : files);
+      : route === "composite" ? await runCompositeCli(["-compose", "Intensity", "/src.png", "/dst.png", "/out.png"], { filesystem: fs.fuse!, cwd: "/" })
+      : await runConvertCli(args, route === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
     expect(result).toMatchObject({ exitCode: 0 });
     const output = decodeImage(route === "retained" || route === "composite" ? await fs.readFile("/out.png") : files.get("/out.png")!);
     const alphas = [74, 85, 79, 79];

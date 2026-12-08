@@ -20,7 +20,7 @@ it.each(["none", undefined] as const)("honors HTML wrap=%s through the SDK and c
 
   let stdout = "", stderr = "";
   const result = await createPandocCommand().execute({
-    command: "pandoc", cwd: "/", env: {}, fs: new MemoryFileSystem(),
+    command: "pandoc", cwd: "/", env: {}, fs: new MemoryFileSystem().fuse!,
     args: ["-f", "markdown", "-t", "html", ...(wrap ? [`--wrap=${wrap}`] : [])],
     stdin: (async function* () {yield bytes;})(),
     signal: new AbortController().signal,

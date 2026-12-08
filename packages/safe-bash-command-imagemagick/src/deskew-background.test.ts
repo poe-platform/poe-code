@@ -13,7 +13,7 @@ it.each(["buffered", "retained", "sync"])("inherits PNG deskew background and ho
         const files = new Map([["/input.png", input]]), filesystem = new MemoryFileSystem();
         await filesystem.writeFile("/input.png", input);
         const args = ["/input.png", ...options, "-deskew", "40%", "png:-"];
-        const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+        const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result.exitCode, result.stderr).toBe(0);
         const output = decodeImage(result.stdoutBytes!);
         expect([output.width, output.height]).toEqual([101, 56]);

@@ -1,3 +1,4 @@
+import { createMemoryFileSystem } from "@poe-code/safe-fs";
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
@@ -5,7 +6,6 @@ import {
   createCommandArguments,
   type CommandContext
 } from "safe-bash-contracts/command";
-import { FsError } from "safe-bash-contracts/errors";
 import {
   createMmdcCommand,
   decodePngToRgba,
@@ -39,55 +39,18 @@ it("namespaces SVG definitions when embedding diagrams with different root IDs",
   assert.ok(!second.includes('id="mmdc-shadow"'));
 });
 
-function createTestVfs(initialFiles: Record<string, string | Uint8Array> = {}) {
-  const files = new Map<string, Uint8Array>();
-  for (const [k, v] of Object.entries(initialFiles)) {
-    files.set(k, typeof v === "string" ? new TextEncoder().encode(v) : v.slice());
+async function createTestVfs(initialFiles: Record<string, string | Uint8Array> = {}) {
+  const files = createMemoryFileSystem();
+  await files.mkdir("/vfs");
+  for (const [path, value] of Object.entries(initialFiles)) {
+    await files.writeFile(path, typeof value === "string" ? new TextEncoder().encode(value) : value);
   }
-  const identityScope = Symbol("test-vfs");
-  const dirStat = { type: "directory" as const, size: 0, ino: 1, dev: 1, identityScope };
-  const inodes = new Map<string, number>();
-  let nextIno = 2;
-  const fileStat = (path: string) => {
-    const data = files.get(path);
-    if (!data) throw new FsError("ENOENT", { path, message: `No such file: ${path}` });
-    let ino = inodes.get(path);
-    if (ino === undefined) {
-      ino = nextIno++;
-      inodes.set(path, ino);
-    }
-    return { type: "file" as const, size: data.byteLength, ino, dev: 1, identityScope };
-  };
-  return {
-    files,
-    fs: {
-      capabilities: { atomicFileMutation: true, atomicFilePublication: true },
-      async readFile(path: string) {
-        const data = files.get(path);
-        if (!data) throw new FsError("ENOENT", { path, message: `No such file: ${path}` });
-        return data.slice();
-      },
-      async lstat(path: string) {
-        return fileStat(path);
-      },
-      async stat(path: string) {
-        if (path === "/" || path === "/vfs") return dirStat;
-        return fileStat(path);
-      },
-      async realpath(path: string) {
-        return path;
-      },
-      async writeFileConditional(path: string, data: Uint8Array) {
-        files.set(path, data.slice());
-        return fileStat(path);
-      }
-    }
-  };
+  return { files, fs: files.fuse! };
 }
 
 function createMockContext(
   argv: readonly string[],
-  vfs: ReturnType<typeof createTestVfs>,
+  vfs: Awaited<ReturnType<typeof createTestVfs>>,
   stdinText = ""
 ) {
   const carrier = createCommandArguments(argv);
@@ -161,7 +124,7 @@ describe("mmdc CLI grammar, VFS command execution, and SDK parity", () => {
 
   it("honors config scale when no CLI scale is supplied and exposes SVG IDs through typed SDK options", async () => {
     const source = "flowchart LR\n A --> B";
-    const vfs = createTestVfs({ "/vfs/config.json": JSON.stringify({ scale: 0.5 }), "/vfs/source.mmd": source });
+    const vfs = await createTestVfs({ "/vfs/config.json": JSON.stringify({ scale: 0.5 }), "/vfs/source.mmd": source });
     const context = createMockContext(["-i", "/vfs/source.mmd", "-o", "-", "-e", "png", "-c", "/vfs/config.json"], vfs);
     assert.equal((await runMmdc(context.context)).exitCode, 0);
     assert.deepEqual(context.stdoutBytes(), renderMermaidPng(source, { scale: 0.5 }).png);
@@ -175,7 +138,7 @@ describe("mmdc CLI grammar, VFS command execution, and SDK parity", () => {
     const source = "flowchart TD\n A[Start] --> B[End]";
     const config = { theme: "forest", flowchart: { nodeSpacing: 48, rankSpacing: 96, wrappingWidth: 160 },
       themeVariables: { primaryColor: "#dcfce7", primaryTextColor: "#14532d", lineColor: "#166534" } };
-    const vfs = createTestVfs({ "/vfs/config.json": JSON.stringify(config) });
+    const vfs = await createTestVfs({ "/vfs/config.json": JSON.stringify(config) });
     const run = createMockContext(["-i", "-", "-o", "-", "-c", "/vfs/config.json"], vfs, source);
     assert.equal((await runMmdc(run.context)).exitCode, 0, run.stderrText());
     assert.ok(run.stdoutText().includes("#166534"));
@@ -217,7 +180,7 @@ describe("mmdc CLI grammar, VFS command execution, and SDK parity", () => {
 
   it("executes with VFS files, pipes, light/dark themes, settings immutability, and preserves output on failure", async () => {
     const source = "flowchart LR\n  A([Start]) --> B{Check}\n  B -->|OK| C[End]\n";
-    const vfs = createTestVfs({
+    const vfs = await createTestVfs({
       "/vfs/diagram.mmd": source,
       "/vfs/invalid.mmd": "flowchart LR\n  subgraph Unclosed\n  A --> B\n"
     });
@@ -238,7 +201,7 @@ describe("mmdc CLI grammar, VFS command execution, and SDK parity", () => {
     const runLight = createMockContext(["-i", "/vfs/diagram.mmd", "-o", "/vfs/light.svg"], vfs);
     const resLight = await cmd.execute(runLight.context);
     assert.equal(resLight.exitCode, 0);
-    const lightSvgText = new TextDecoder().decode(vfs.files.get("/vfs/light.svg")!);
+    const lightSvgText = new TextDecoder().decode((await vfs.files.readFile("/vfs/light.svg")));
     assert.ok(lightSvgText.includes('fill="white"'));
 
     // Render dark SVG
@@ -248,7 +211,7 @@ describe("mmdc CLI grammar, VFS command execution, and SDK parity", () => {
     );
     const resDark = await cmd.execute(runDark.context);
     assert.equal(resDark.exitCode, 0);
-    const darkSvgText = new TextDecoder().decode(vfs.files.get("/vfs/dark.svg")!);
+    const darkSvgText = new TextDecoder().decode((await vfs.files.readFile("/vfs/dark.svg")));
     assert.ok(darkSvgText.includes("#1e293b"));
     assert.notEqual(lightSvgText, darkSvgText);
 
@@ -259,7 +222,7 @@ describe("mmdc CLI grammar, VFS command execution, and SDK parity", () => {
     );
     const resPng = await cmd.execute(runPng.context);
     assert.equal(resPng.exitCode, 0);
-    const pngBytes = vfs.files.get("/vfs/out.png")!;
+    const pngBytes = (await vfs.files.readFile("/vfs/out.png"));
     assert.deepEqual(Array.from(pngBytes.subarray(0, 8)), [137, 80, 78, 71, 13, 10, 26, 10]);
 
     // Piped stdin -> stdout SVG
@@ -287,7 +250,7 @@ describe("mmdc CLI grammar, VFS command execution, and SDK parity", () => {
     const resInvalid = await cmd.execute(runInvalid.context);
     assert.equal(resInvalid.exitCode, 1);
     assert.ok(runInvalid.stderrText().includes("E_SYNTAX"));
-    assert.equal(new TextDecoder().decode(vfs.files.get("/vfs/light.svg")!), lightSvgText);
+    assert.equal(new TextDecoder().decode((await vfs.files.readFile("/vfs/light.svg"))), lightSvgText);
 
     // Input/output alias rejected with exit 1
     const runAlias = createMockContext(
@@ -301,7 +264,7 @@ describe("mmdc CLI grammar, VFS command execution, and SDK parity", () => {
     const runPdf = createMockContext(["-i", "/vfs/diagram.mmd", "-o", "/vfs/diagram.pdf"], vfs);
     const resPdf = await cmd.execute(runPdf.context);
     assert.equal(resPdf.exitCode, 0);
-    assert.equal(new TextDecoder().decode(vfs.files.get("/vfs/diagram.pdf")!.subarray(0, 8)), "%PDF-1.7");
+    assert.equal(new TextDecoder().decode((await vfs.files.readFile("/vfs/diagram.pdf")).subarray(0, 8)), "%PDF-1.7");
 
     // SDK parity
     const sdkSvg = renderMermaidSvg(source, { theme: "light" });
@@ -338,7 +301,7 @@ it("normalizes /dev/stdin before deriving the default output", () => {
 it("renders fitted PDF pages from stdin with both fit flags and attached options", async () => {
   const { PdfDocument } = await import("@poe-code/pdf-ast");
   for (const flag of ["-f", "--pdfFit"]) {
-    const run = createMockContext(["-i/dev/stdin", "-o/dev/stdout", "-epdf", "-w120", "-H80", flag], createTestVfs(), "graph TD; A-->B");
+    const run = createMockContext(["-i/dev/stdin", "-o/dev/stdout", "-epdf", "-w120", "-H80", flag], await createTestVfs(), "graph TD; A-->B");
     assert.equal((await runMmdc(run.context)).exitCode, 0, run.stderrText());
     const page = PdfDocument.load(run.stdoutBytes()).getPages()[0]!;
     assert.equal(page.width, 90);
@@ -347,10 +310,10 @@ it("renders fitted PDF pages from stdin with both fit flags and attached options
 });
 
 it("supports typed PDF fit options and rejects mixing them with argv", async () => {
-  const run = createMockContext([], createTestVfs(), "graph TD; A-->B");
+  const run = createMockContext([], await createTestVfs(), "graph TD; A-->B");
   assert.equal((await runMmdc(run.context, { input: "/dev/stdin", output: "-", outputFormat: "pdf", pdfFit: true })).exitCode, 0, run.stderrText());
   assert.ok(run.stdoutText().startsWith("%PDF-"));
-  const mixed = createMockContext([], createTestVfs());
+  const mixed = createMockContext([], await createTestVfs());
   assert.equal((await runMmdc(mixed.context, { argv: [], pdfFit: false })).exitCode, 2);
 });
 
@@ -360,7 +323,7 @@ it('standard command collection renders each core family through CLI and SDK', a
   const commands = createMmdcCommands(options);
   assert.equal(commands.length, 1);
   for (const source of ['mindmap\nRoot\n  Child', 'gantt\nTask: 2026-01-01, 2d', 'timeline\n2026: Launch', 'journey\nTask: 4: Me', 'gitGraph\ncommit']) {
-    const run = createMockContext(['-o', '-', '-e', 'svg'], createTestVfs(), source);
+    const run = createMockContext(['-o', '-', '-e', 'svg'], await createTestVfs(), source);
     assert.equal((await commands[0]!.execute(run.context)).exitCode, 0, run.stderrText());
     assert.equal(run.stdoutText(), renderMermaidSvg(source).svg);
   }

@@ -198,7 +198,7 @@ for (const entry of [
   { format: "%4lc", output: "   é" },
 ]) for (const route of ["direct", "assignment", "substitution", "loop", "redirection"]) {
   test(`wide printf ${entry.format} through ${route}`, async () => {
-    const shell = new Shell({ fs: await fixture(), commands: new CommandRegistry(basicCommands()) });
+    const shell = new Shell({ fs: (await fixture()).fuse!, commands: new CommandRegistry(basicCommands()) });
     try {
       const invocation = `printf '${entry.format}' "$VALUE"`;
       const script = route === "direct" ? invocation
@@ -239,7 +239,7 @@ for (const locale of ["C", "POSIX", "C.UTF-8"]) {
   for (const specifier of ["C", "S"]) for (const value of specifier === "C" || locale === "C.UTF-8" ? ["é", "A"] : ["é"]) {
     for (const assignment of [false, true]) {
       test(`uppercase wide printf %${specifier} ${locale} ${value} assignment=${assignment}`, async () => {
-        const shell = new Shell({ fs: await fixture(), commands: new CommandRegistry(basicCommands()) });
+        const shell = new Shell({ fs: (await fixture()).fuse!, commands: new CommandRegistry(basicCommands()) });
         try {
           const fails = locale !== "C.UTF-8" && value === "é";
           const script = assignment

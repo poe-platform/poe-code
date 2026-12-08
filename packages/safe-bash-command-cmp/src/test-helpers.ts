@@ -9,7 +9,7 @@ export async function run(args: readonly string[], left: Uint8Array = Buffer.fro
   await fs.writeFile("/right", right);
   const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
   const context: CommandContext = {
-    command: "cmp", args, cwd: "/", env: { LC_ALL: "C" }, fs,
+    command: "cmp", args, cwd: "/", env: { LC_ALL: "C" }, fs: fs.fuse!,
     stdin: toByteSource(right), signal: new AbortController().signal,
     stdout: { async write(chunk) { stdout.push(new Uint8Array(chunk)); } },
     stderr: { async write(chunk) { stderr.push(new Uint8Array(chunk)); } },

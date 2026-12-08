@@ -138,7 +138,7 @@ test("join object values and Unicode cannot modify host prototypes", async () =>
 test("join actual MemoryFS pipelines support agent formatting and raw-input composition", { timeout: 3000 }, async () => {
   const fs = new MemoryFileSystem();
   await fs.writeFile("/jobs", Buffer.from('{"jobs":[{"name":"build","ok":true},{"name":"test","ok":true},{"name":"skip","ok":false}]}'));
-  const shell = new Shell({ fs, limits: { pipeHighWaterMark: 1 } }).use(standardCommands()).use(structuredCommands());
+  const shell = new Shell({ fs: fs.fuse!, limits: { pipeHighWaterMark: 1 } }).use(standardCommands()).use(structuredCommands());
   for (const [script, stdout] of [
     ["jq -r '.jobs|map(select(.ok)|.name)|join(\", \")' /jobs | cat", "build, test\n"],
     ["printf 'alpha\\nbeta\\n' | jq -R '.' | jq -sr 'join(\"|\")'", "alpha|beta\n"],

@@ -20,7 +20,7 @@ for (const [metric, expected] of [
             const result = { exitCode: 1, stdout: "", stderr: expected };
             expect(runCompareCliSync(args, files)).toEqual(result);
             expect(await runCompareCli(args, files)).toEqual(result);
-            expect(await runCompareCli(args, { filesystem: new MemoryFileSystem(), cwd: "/" })).toEqual(result);
+            expect(await runCompareCli(args, { filesystem: (new MemoryFileSystem()).fuse!, cwd: "/" })).toEqual(result);
             expect(await runMagickCli(["compare", ...args], files)).toEqual(result);
         });
     }
@@ -36,7 +36,7 @@ for (const metric of ["RMSE", "MAE", "AE", "MSE", "PSNR", "PAE"]) {
             const args = ["-metric", metric, ...inputs, "null:"];
             const expected = { exitCode: metric === "PSNR" ? 1 : 0, stdout: "", stderr: metric === "PSNR" ? "120 (1)" : "0 (0)" };
             expect(runCompareCliSync(args, new Map())).toEqual(expected);
-            expect(await runCompareCli(args, { filesystem: new MemoryFileSystem(), cwd: "/" })).toEqual(expected);
+            expect(await runCompareCli(args, { filesystem: (new MemoryFileSystem()).fuse!, cwd: "/" })).toEqual(expected);
         }
     });
 }
@@ -49,7 +49,7 @@ it.each([
     const args = ["-metric", "RMSE", first, second, "null:"];
     const expected = { exitCode: stderr === "0 (0)" ? 0 : 1, stdout: "", stderr };
     expect(runCompareCliSync(args, new Map())).toEqual(expected);
-    expect(await runCompareCli(args, { filesystem: new MemoryFileSystem(), cwd: "/" })).toEqual(expected);
+    expect(await runCompareCli(args, { filesystem: (new MemoryFileSystem()).fuse!, cwd: "/" })).toEqual(expected);
 });
 
 // ImageMagick 7.1.2 Q16-HDRI: associate colors with alpha, but measure only shared channels.
@@ -66,7 +66,7 @@ for (const [metric, expected] of Object.entries({
         const args = ["-metric", metric, ...images, "null:"];
         const result = mode === "sync" ? runCompareCliSync(args, new Map())
             : await runCompareCli(args, mode === "buffered" ? new Map()
-                : { filesystem: new MemoryFileSystem(), cwd: "/" });
+                : { filesystem: (new MemoryFileSystem()).fuse!, cwd: "/" });
         expect(result).toEqual({ exitCode: 1, stdout: "", stderr: expected });
     });
 }

@@ -13,7 +13,7 @@ import { readExtension } from "@poe-platform/safe-bash/read";
 import { yesCommands } from "@poe-platform/safe-bash/yes";
 
 const shell = new Shell({
-  fs: createMemoryFileSystem(),
+  fs: createMemoryFileSystem().fuse!,
   extensions: [arraysExtension(), readExtension({ nonTerminalInput: true })],
 }).use(agentCommands()).use(yesCommands());
 try {

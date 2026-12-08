@@ -29,7 +29,7 @@ for (const [type, relationship] of cases) for (const cyclic of [false, true, 'co
   const archive = { async *parts() { yield* parts.keys(); }, async has(part: string) { return parts.has(part); }, async byteLength(part: string) { return parts.get(part)!.length; }, async *read(part: string) { const bytes = parts.get(part)!, reused = new Uint8Array(4096); for(let p=0;p<bytes.length;p+=reused.length) { const n=Math.min(reused.length,bytes.length-p); reused.set(bytes.subarray(p,p+n)); yield reused.subarray(0,n); reused.fill(255); } } };
   let expected, error;
   try { expected = await extractObject(bytes, {part:'/object.bin'}, context); } catch (failure) { error=failure; }
-  const promise=openRetainedObjectExtraction(archive,{part:'/object.bin'},{...context,workingStorage:{fs,directory:'/',cacheBytes:16384}});
+  const promise=openRetainedObjectExtraction(archive,{part:'/object.bin'},{...context,workingStorage:{fs:fs.fuse!,directory:'/',cacheBytes:16384}});
   if(error) await expect(promise).rejects.toMatchObject({code:(error as {code:string}).code,message:(error as Error).message});
   else {
     const reader=await promise, files=[];

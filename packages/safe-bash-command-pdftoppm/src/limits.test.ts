@@ -17,7 +17,7 @@ test("pdftoppm enforces limits on file inputs even when file-probe errors are ca
   const fs = createMemoryFileSystem();
   await fs.writeFile("/in", new Uint8Array(4));
   await expect(createPdftoppmCommand({ limits: { maxInputBytes: 3 } }).execute({
-    command: "pdftoppm", args: createCommandArguments(['in', 'out']).args, cwd: "/", env: {}, fs,
+    command: "pdftoppm", args: createCommandArguments(['in', 'out']).args, cwd: "/", env: {}, fs: fs.fuse!,
     stdin: (async function* () {})(), signal: new AbortController().signal,
     stdout: { write: async () => {} }, stderr: { write: async () => {} },
   })).rejects.toThrow(/input byte limit/);

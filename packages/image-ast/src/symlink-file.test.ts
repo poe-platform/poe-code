@@ -7,7 +7,7 @@ for(const exists of [false,true])it(`streams through a final symlink with existi
  const fs=new MemoryFileSystem(),before=new Uint8Array([7]);
  await fs.mkdir("/dir");if(exists){await fs.writeFile("/dir/target",before);await fs.link("/dir/target","/alias");}
  await fs.symlink("dir/target","/link");
- const filesystem=new Proxy(mounted?new MountFileSystem({root:fs}):fs,{get(target,key){
+ const filesystem=new Proxy((mounted?new MountFileSystem({root:fs}):fs).fuse!,{get(target,key){
   if(key==="readFile"||key==="writeFile")return ()=>{throw new Error("buffered I/O forbidden");};
   const value=Reflect.get(target,key,target);return typeof value==="function"?value.bind(target):value;
  }});
@@ -21,9 +21,9 @@ for(const exists of [false,true])it(`streams through a final symlink with existi
 it("refuses symlink retargeting at publication without changing either target",async()=>{
  const fs=new MemoryFileSystem(),before=new Uint8Array([7]);
  await fs.writeFile("/target",before);await fs.writeFile("/other",before);await fs.symlink("target","/link");
- const filesystem=new Proxy(fs,{get(target,key){
+ const filesystem=new Proxy(fs.fuse!,{get(target,key){
   if(key==="readFile"||key==="writeFile")return ()=>{throw new Error("buffered I/O forbidden");};
-  if(key==="publishStagedFile")return async(...args:Parameters<typeof fs.publishStagedFile>)=>{await fs.unlink("/link");await fs.symlink("other","/link");return fs.publishStagedFile(...args);};
+  if(key==="publish")return async(...args:Parameters<NonNullable<typeof fs.fuse.publish>>)=>{await fs.unlink("/link");await fs.symlink("other","/link");return fs.fuse!.publish!(...args);};
   const value=Reflect.get(target,key,target);return typeof value==="function"?value.bind(target):value;
  }});
  await expect(sharp({create:{width:17,height:11,channels:4,background:"red"},filesystem}).png().toFile("/link")).rejects.toMatchObject({code:"EAGAIN"});
@@ -34,8 +34,8 @@ it("refuses symlink retargeting at publication without changing either target",a
 for(const cancel of [false,true])it(`cleans symlink staging after publication failure, cancel=${cancel}`,async()=>{
  const fs=new MemoryFileSystem(),controller=new AbortController(),reason=new Error("publisher failed"),before=new Uint8Array([7]);
  await fs.writeFile("/target",before);await fs.symlink("target","/link");
- const filesystem=new Proxy(fs,{get(target,key){
-  if(key==="publishStagedFile")return async()=>{if(cancel)controller.abort(reason);throw reason;};
+ const filesystem=new Proxy(fs.fuse!,{get(target,key){
+  if(key==="publish")return async()=>{if(cancel)controller.abort(reason);throw reason;};
   if(key==="readFile"||key==="writeFile")return ()=>{throw new Error("buffered I/O forbidden");};
   const value=Reflect.get(target,key,target);return typeof value==="function"?value.bind(target):value;
  }});
@@ -47,6 +47,6 @@ for(const cancel of [false,true])it(`cleans symlink staging after publication fa
 it("rejects input/output aliases through a final symlink",async()=>{
  const fs=new MemoryFileSystem(),bytes=await sharp({create:{width:17,height:11,channels:4,background:"red"}}).png().toBuffer();
  await fs.writeFile("/input",bytes);await fs.symlink("input","/link");
- await expect(sharp("/input",{filesystem:fs}).png().toFile("/link")).rejects.toThrow("Cannot use same file for input and output");
+ await expect(sharp("/input",{filesystem:fs.fuse!}).png().toFile("/link")).rejects.toThrow("Cannot use same file for input and output");
  expect(await fs.readFile("/input")).toEqual(bytes);
 });

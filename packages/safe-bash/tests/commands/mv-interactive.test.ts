@@ -9,7 +9,7 @@ for (const option of ["-i", "--interactive"]) {
   for (const answer of ["y\n", "Y\n", "yes\n", "yesterday\n", "y", "n\n", "", "\ny\n", " y\n", "\tY\n"]) {
     test(`mv ${option} respects answer ${JSON.stringify(answer)}`, async () => {
       const fs = await fixture({ source: "SOURCE\n", dest: "DEST\n" });
-      const shell = new Shell({ fs, cwd: "/work" }).use(agentCommands());
+      const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
       const result = await shell.exec(`mv ${option} source dest`, { stdin: answer });
       const accepted = answer[0] === "y" || answer[0] === "Y";
       assert.equal(result.exitCode, accepted ? 0 : 1, result.stderr);
@@ -25,7 +25,7 @@ for (const option of ["-i", "--interactive"]) {
 for (const option of ["-ni", "-fi", "-ifni", "--no-clobber --interactive", "--force --interactive"]) {
   test(`mv ${option} prompts before overwriting`, async () => {
     const fs = await fixture({ source: "new", dest: "old" });
-    const shell = new Shell({ fs, cwd: "/work" }).use(agentCommands());
+    const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
     const result = await shell.exec(`mv ${option} source dest`, { stdin: "y\n" });
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(result.stderr, "mv: overwrite 'dest'? ");
@@ -60,7 +60,7 @@ test("mv interactive option ordering ignores option values and operands after --
     ["mv -i -- source -in", "-in", undefined],
   ] as const) {
     const fs = await fixture({ source: "new", dest: "old", "-in": "old", "-nf/source": "old" });
-    const shell = new Shell({ fs, cwd: "/work" }).use(agentCommands());
+    const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
     const result = await shell.exec(command, { stdin: "y\n" });
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(result.stderr, `mv: overwrite '${target}'? `);
@@ -72,7 +72,7 @@ test("mv interactive option ordering ignores option values and operands after --
 for (const destination of ["./dest/", "-t ./dest/", "--target-directory=./dest/"]) {
   test(`mv interactive reads one response per existing target: ${destination}`, async () => {
     const fs = await fixture({ a: "new-a", b: "new-b", c: "new-c", "dest/a": "old-a", "dest/c": "old-c" });
-    const shell = new Shell({ fs, cwd: "/work" }).use(agentCommands());
+    const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
     const result = await shell.exec(`mv -iv a b c ${destination}`, { stdin: chunks("no\nyes\n") });
     assert.equal(result.exitCode, 1, result.stderr);
     assert.equal(result.stderr, "mv: overwrite './dest/a'? mv: overwrite './dest/c'? ");
@@ -125,7 +125,7 @@ test("mv update and missing destinations do not consume interactive responses", 
   for (const name of ["a", "b", "c"]) await fs.utimes(`/work/${name}`, 2000, 2000);
   await fs.utimes("/work/dest/a", 3000, 3000);
   await fs.utimes("/work/dest/c", 1000, 1000);
-  const shell = new Shell({ fs, cwd: "/work" }).use(agentCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
   const result = await shell.exec("mv -iu a b c dest", { stdin: "y\n" });
   assert.equal(result.exitCode, 0, result.stderr);
   assert.equal(result.stderr, "mv: overwrite 'dest/c'? ");

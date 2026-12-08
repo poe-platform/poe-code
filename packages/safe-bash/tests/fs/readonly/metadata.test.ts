@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import type { DirectoryEntry, FileStat } from "../../../src/contracts/index.js";
+import type { DirectoryEntry } from "../../../src/contracts/index.js";
+import type { FileStat } from "@poe-code/safe-fs/runtime-core";
 import { createReadOnlyFileSystem } from "../../../src/fs/readonly/index.js";
 import { createFixture } from "./fixture.js";
 

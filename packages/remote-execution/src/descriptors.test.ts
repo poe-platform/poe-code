@@ -564,11 +564,11 @@ it('refuses missing rights before borrowing a caller descriptor', async () => {
 });
 
 it('returns descriptor metadata without copying backend authority tokens', async () => {
- const stat = { type: 'file' as const, size: 1, mode: 0, atimeMs: 0, mtimeMs: 0, ctimeMs: 0, identityScope: Symbol('backend'), dev: 1, ino: 2 };
+ const stat = { type: 'file' as const, size: 1n, mode: 0, atimeNs: 0n, mtimeNs: 0n, ctimeNs: 0n, identityDomain: {}, dev: 1n, ino: 2n };
  const server = createDescriptorMaterialization({ handles: { acquire: async () => ({ identity: {}, stat: async () => stat, close: async () => {} }) }, maxHandles: 1, maxIoBytes: 2 });
  const signal = new AbortController().signal; const opened = await server.acquire(3, ['stat'], signal);
- expect(await server.stat(opened.handle, signal)).toEqual({ type: 'file', size: 1, mode: 0, atimeMs: 0, mtimeMs: 0, ctimeMs: 0 });
- expect(stat.identityScope).toBeTypeOf('symbol'); await server.dispose();
+ expect(await server.stat(opened.handle, signal)).toEqual({ type: 'file', size: 1n, mode: 0, atimeNs: 0n, mtimeNs: 0n, ctimeNs: 0n });
+ expect(stat.identityDomain).toEqual({}); await server.dispose();
 });
 
 it('borrows admitted descriptors, preserves duplicate cursors and releases only leases', async () => {

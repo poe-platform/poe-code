@@ -47,7 +47,7 @@ for (const route of ["model", "sdk", "cli"] as const)
     } else {
       const fs = new MemoryFileSystem();
       await fs.writeFile("/input", input);
-      const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+      const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
       try {
         const read = await shell.exec("docx properties get /input --name core:revision --json");
         expect(read.exitCode, read.stdout + read.stderr).toBe(0);

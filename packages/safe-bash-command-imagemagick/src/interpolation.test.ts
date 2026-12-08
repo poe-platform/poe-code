@@ -26,7 +26,7 @@ it.each([
   }
   const fs = new MemoryFileSystem();
   for (const [path, data] of files) await fs.writeFile(path, data);
-  expect(await runConvertCli(["/base.png", "/lut.png", "-interpolate", method, hald ? "-hald-clut" : "-clut", "/out.png"], retained ? { filesystem: fs, cwd: "/" } : files)).toEqual({ exitCode: 0, stdout: "", stderr: "" });
+  expect(await runConvertCli(["/base.png", "/lut.png", "-interpolate", method, hald ? "-hald-clut" : "-clut", "/out.png"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files)).toEqual({ exitCode: 0, stdout: "", stderr: "" });
   const output = decodeImage(retained ? await fs.readFile("/out.png") : files.get("/out.png")!);
   if (highDepth) {
     // Compare the stored 16-bit samples; the decoder's byte preview truncates them.
@@ -38,7 +38,7 @@ it.each([
 for (const retained of [false, true]) {
   it(`rejects missing and unknown interpolation, retained=${retained}`, async () => {
     for (const method of [[], ["bogus"]]) {
-      const input = retained ? { filesystem: new MemoryFileSystem(), cwd: "/" } : new Map<string, Uint8Array>();
+      const input = retained ? { filesystem: (new MemoryFileSystem()).fuse!, cwd: "/" } : new Map<string, Uint8Array>();
       const result = await runConvertCli(["xc:red", "-interpolate", ...method, "/out.png"], input);
       expect(result.exitCode).toBe(1);
       expect(result.stderr).toContain("unrecognized interpolate method");
@@ -46,7 +46,7 @@ for (const retained of [false, true]) {
   });
   it(`resets interpolation to bilinear, retained=${retained}`, async () => {
     const fs = new MemoryFileSystem(), files = new Map<string, Uint8Array>();
-    const result = await runConvertCli(["xc:#808080", "(", "xc:red", "xc:blue", "+append", ")", "-interpolate", "nearest", "+interpolate", "-clut", "/out.png"], retained ? { filesystem: fs, cwd: "/" } : files);
+    const result = await runConvertCli(["xc:#808080", "(", "xc:red", "xc:blue", "+append", ")", "-interpolate", "nearest", "+interpolate", "-clut", "/out.png"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files);
     expect(result.exitCode).toBe(0);
     expect(decodeImage(retained ? await fs.readFile("/out.png") : files.get("/out.png")!).data).toEqual(Uint8Array.of(127, 0, 128, 255));
   });

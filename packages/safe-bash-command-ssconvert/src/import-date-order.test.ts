@@ -19,7 +19,7 @@ it("preserves mixed-column day-first text across CSV and XLSX conversion", async
     for (const args of [["dates.csv", "dates.xlsx"], ["dates.xlsx", "back.csv"], ["dates.csv", "direct.csv"]]) {
       const errors: string[] = [];
       const result = await createSsconvertCommand({ formats: [csvFormat, xlsxFormat] }).execute({
-        command: "ssconvert", cwd: "/", env: { LC_ALL: "en_US.UTF-8" }, fs,
+        command: "ssconvert", cwd: "/", env: { LC_ALL: "en_US.UTF-8" }, fs: fs.fuse!,
         ...createCommandArguments(args), signal: context.signal, stdin: toByteSource(""),
         stdout: { async write() {} }, stderr: { async write(bytes) { errors.push(new TextDecoder().decode(bytes)); } },
         registerCleanup(cleanup) { cleanups.push(cleanup); }

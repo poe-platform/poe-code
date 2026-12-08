@@ -20,7 +20,7 @@ for (const [filter, size, expected] of [
         await filesystem.writeFile("/in.png", input);
         const args = ["in.png", "-filter", filter, "-resize", vertical ? `1x${size}!` : `${size}x1!`, "out.png"];
         const result = mode === "sync" ? runConvertCliSync(args, files)
-            : await runConvertCli(args, mode === "stored" ? { filesystem, cwd: "/" } : files);
+            : await runConvertCli(args, mode === "stored" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result.exitCode).toBe(0);
         const output = decodeImage(mode === "stored" ? await filesystem.readFile("/out.png") : files.get("out.png")!);
         expect([output.width, output.height]).toEqual(vertical ? [1, size] : [size, 1]);

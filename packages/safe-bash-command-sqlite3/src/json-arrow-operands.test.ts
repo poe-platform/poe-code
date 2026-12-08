@@ -25,7 +25,7 @@ for (const c of cases) {
     for (const [sql, expected] of [[c.setup + c.query, c.stdout], [c.query, c.stdout]]) {
       let stdout = "", stderr = "";
       const result = await createSqlite3Command().execute({
-        command: "sqlite3", ...createCommandArguments(["/db"]), cwd: "/", env: {}, fs,
+        command: "sqlite3", ...createCommandArguments(["/db"]), cwd: "/", env: {}, fs: fs.fuse!,
         stdin: toByteSource(sql!), signal: new AbortController().signal,
         stdout: {async write(bytes) {stdout += new TextDecoder().decode(bytes);}},
         stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}},

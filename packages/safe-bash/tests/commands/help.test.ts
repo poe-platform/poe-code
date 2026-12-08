@@ -8,7 +8,7 @@ test("all 46 reported utilities preserve binary fixtures and stdin on version re
   const fs = createMemoryFileSystem();
   const bytes = Uint8Array.of(67, 254, 0, 10);
   await fs.writeFile("/info-fixture", bytes);
-  const shell = new Shell({ fs }).use(agentCommands());
+  const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
   try {
     for (const command of ["cat", "du", ...gnuUtilities]) {
       const stdin = (async function* () { assert.fail("version must not read stdin"); yield bytes; })();
@@ -27,7 +27,7 @@ for (const command of gnuUtilities) {
     const fs = createMemoryFileSystem();
     const bytes = Uint8Array.of(254, 0, 10);
     await fs.writeFile("/info-fixture", bytes);
-    const shell = new Shell({ fs }).use(agentCommands());
+    const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
     const stdin = (async function* () { assert.fail("information must not read stdin"); yield bytes; })();
     try {
       for (const flag of ["--help", "--version"]) {
@@ -51,7 +51,7 @@ for (const command of gnuUtilities) {
 test("GNU information options respect terminators, option values and env child arguments", async () => {
   const fs = createMemoryFileSystem();
   await fs.writeFile("/--help", new TextEncoder().encode("literal\n"));
-  const shell = new Shell({ fs }).use(agentCommands());
+  const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
   try {
     assert.equal((await shell.exec("head -- --help")).stdout, "literal\n");
     assert.equal((await shell.exec("basename -s --help name--help")).stdout, "name\n");
@@ -104,7 +104,7 @@ test("GNU information requests require no filesystem operations or backend capab
 
 for (const [command, option] of [["cat", "--number"], ["grep", "--regexp"], ["rg", "--glob"], ["tar", "--files-from"]]) {
   test(`${command} --help succeeds without accessing input files`, async () => {
-    const shell = new Shell({ fs: createMemoryFileSystem() }).use(agentCommands());
+    const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(agentCommands());
     try {
       const stdin = (async function* () {
         assert.fail("help must not consume standard input");
@@ -125,7 +125,7 @@ for (const [command, option] of [["cat", "--number"], ["grep", "--regexp"], ["rg
 test("help remains a literal filename or pattern when passed as an operand", async () => {
   const fs = createMemoryFileSystem();
   await fs.writeFile("/--help", new TextEncoder().encode("--help\n"));
-  const shell = new Shell({ fs }).use(agentCommands());
+  const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
   try {
     for (const command of ["cat -- --help", "grep -e --help -- --help", "rg -F -e --help -- --help"]) {
       const result = await shell.exec(command);
@@ -138,7 +138,7 @@ test("help remains a literal filename or pattern when passed as an operand", asy
 });
 
 test("help rejects attached values", async () => {
-  const shell = new Shell({ fs: createMemoryFileSystem() }).use(agentCommands());
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(agentCommands());
   try {
     for (const command of ["cat", "grep", "rg", "tar"]) {
       const result = await shell.exec(`${command} --help=yes`);

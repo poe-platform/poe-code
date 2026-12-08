@@ -35,7 +35,7 @@ if (route !== "model-batch" || property === "shading") it(`${route} retains igno
   else if (route === "sdk-batch") await api.executeDocumentBatch(input,batch,{output:"-"},pub);
   else {
     const fs = new MemoryFileSystem(); await fs.writeFile("/input",input);
-    const shell = new Shell({fs}).use(docxCommands({engine:api.createDocxInspectionCommandEngine({limits:textContext.limits})}));
+    const shell = new Shell({fs: fs.fuse!}).use(docxCommands({engine:api.createDocxInspectionCommandEngine({limits:textContext.limits})}));
     try {
       const command = route === "cli-direct" ? `docx paragraphs set /input --paragraph 1 ${property === "indent" ? "--left-indent 1in" : `--shading-json '${JSON.stringify(args.shading)}'`} --output /output --json` : `docx batch /input --ops-json '${JSON.stringify(batch)}' --output /output --json`;
       const result = await shell.exec(command); expect(result.exitCode,result.stdout+result.stderr).toBe(0); expect(JSON.parse(result.stdout).affected).toBe(1); expect(await fs.readFile("/input")).toEqual(input); memory.writeFileSync("/output",await fs.readFile("/output"));

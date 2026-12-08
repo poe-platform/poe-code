@@ -25,7 +25,7 @@ for (const mode of ["sync", "buffered", "retained"] as const) {
         await filesystem.writeFile("/alpha.png", input);
         const args = ["/alpha.png", ...(write ? ["-write", output, "null:"] : [output])];
         const result = mode === "sync" ? runConvertCliSync(args, files)
-            : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+            : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result.exitCode, result.stderr).toBe(0);
         const bytes = path === "-" ? result.stdoutBytes! : mode === "retained" ? await filesystem.readFile(path) : files.get(path)!;
         expect(new TextDecoder().decode(bytes).split("\n")[1]).toBe(`static char *${name}[] = {`);
@@ -37,7 +37,7 @@ for (const mode of ["sync", "buffered", "retained"] as const) {
         await filesystem.writeFile("/alpha.png", input);
         const args = ["/alpha.png", "/.xpm"];
         const result = mode === "sync" ? runConvertCliSync(args, files)
-            : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+            : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result).toMatchObject({ exitCode: 0, stderr: "" });
         const bytes = mode === "retained" ? await filesystem.readFile("/.xpm") : files.get("/.xpm")!;
         expect(decodeImage(bytes)).toMatchObject({ format: "png", width: 6, height: 1, data: decodeImage(input).data });
@@ -54,7 +54,7 @@ for (const [name, sync, asyncRun, args, path] of [
         const files = new Map([["/alpha.png", input]]), filesystem = new MemoryFileSystem();
         await filesystem.writeFile("/alpha.png", input);
         const result = mode === "sync" ? sync([...args], files)
-            : await asyncRun([...args], mode === "retained" ? { filesystem, cwd: "/" } : files);
+            : await asyncRun([...args], mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result.exitCode, result.stderr).toBe(0);
         const bytes = mode === "retained" ? await filesystem.readFile(path) : files.get(path)!;
         expect(new TextDecoder().decode(bytes)).toContain(`static char *${name === "mogrify" ? "alpha" : "app_icon"}[]`);

@@ -37,7 +37,7 @@ for (const api of ["command", "async", "sync"] as const) for (const objectStream
     if (api === "command") {
       const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/in.pdf", input);
       const errors: Uint8Array[] = [];
-      result = await createQpdfCommand().execute({ command: "qpdf", args, cwd: "/", env: { TMPDIR: "/scratch" }, fs, signal: new AbortController().signal,
+      result = await createQpdfCommand().execute({ command: "qpdf", args, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs.fuse!, signal: new AbortController().signal,
         stdin: (async function* () {})(), stdout: { async write() { assert.fail("Unexpected stdout"); } }, stderr: { async write(bytes) { errors.push(bytes.slice()); } } });
       assert.equal(Buffer.concat(errors).toString(), "");
       files.set("out.pdf", await fs.readFile("/out.pdf"));

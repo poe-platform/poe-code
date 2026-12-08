@@ -18,12 +18,12 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
     await fs.writeFile("/tile.ppm", tile);
     let result;
     if (mode === "sync") result = runMagickCliSync(args, files);
-    else if (mode !== "command") result = await runMagickCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+    else if (mode !== "command") result = await runMagickCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
     else {
       const argumentValues = createCommandArguments(args);
       let stdout = "", stderr = "";
       const status = await createMagickCommand().execute({
-        command: "magick", args: argumentValues.args, argumentValues, fs, cwd: "/", env: {},
+        command: "magick", args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write(chunk) { stdout += new TextDecoder().decode(chunk); } },
         stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }

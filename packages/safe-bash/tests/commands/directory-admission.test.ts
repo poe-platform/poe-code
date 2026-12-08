@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { CommandRegistry, type FileSystem } from "../../src/contracts/index.js";
+import { CommandRegistry } from "../../src/contracts/index.js";
+import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
 import { createMemoryFileSystem } from "../../src/fs/memory/index.js";
 import { Shell } from "../../src/shell/index.js";
 import { createStandardCommands, standardCommands } from "../../src/commands/index.js";
@@ -58,9 +59,9 @@ test("directory admission defaults to unlimited, accepts explicit Infinity and k
   const read = fs.readdir.bind(fs);
   const limits: unknown[] = [];
   fs.readdir = async (path, options) => { limits.push(Reflect.get(options ?? {}, "maxEntries")); return read(path); };
-  const defaults = new Shell({ fs }).use(standardCommands());
-  const unlimited = new Shell({ fs }).use(standardCommands({ maxDirectoryEntries: Infinity }));
-  const zero = new Shell({ fs }).use(standardCommands({ maxDirectoryEntries: 0 }));
+  const defaults = new Shell({ fs: fs.fuse! }).use(standardCommands());
+  const unlimited = new Shell({ fs: fs.fuse! }).use(standardCommands({ maxDirectoryEntries: Infinity }));
+  const zero = new Shell({ fs: fs.fuse! }).use(standardCommands({ maxDirectoryEntries: 0 }));
   context.after(async () => { await defaults.dispose(); await unlimited.dispose(); await zero.dispose(); });
   assert.equal((await defaults.exec("ls /")).exitCode, 0);
   assert.equal((await unlimited.exec("ls /")).exitCode, 0);
@@ -75,7 +76,7 @@ test("directory admission rejects before materializing a custom host result", as
   const entries = [{ name: "a", type: "file" as const }, { name: "b", type: "file" as const }];
   Object.defineProperty(entries, "map", { value: () => assert.fail("unadmitted array must not be mapped") });
   fs.readdir = async () => entries;
-  const shell = new Shell({ fs }).use(standardCommands({ maxDirectoryEntries: 1 }));
+  const shell = new Shell({ fs: fs.fuse! }).use(standardCommands({ maxDirectoryEntries: 1 }));
   context.after(() => shell.dispose());
   const result = await shell.exec("ls /");
   assert.equal(result.exitCode, 1);
@@ -88,7 +89,7 @@ test("directory admission avoids redundant ls sorting and orders synthetic entri
   for (const name of ["!", ".hidden", "A", "z"]) await fs.writeFile(`/entries/${name}`, new Uint8Array());
   const entries = (await fs.readdir("/entries")).sort((left, right) => left.name < right.name ? -1 : left.name > right.name ? 1 : 0);
   fs.readdir = async () => entries;
-  const shell = new Shell({ fs }).use(standardCommands({ maxDirectoryEntries: 4 }));
+  const shell = new Shell({ fs: fs.fuse! }).use(standardCommands({ maxDirectoryEntries: 4 }));
   context.after(() => shell.dispose());
   const sort = Array.prototype.sort;
   let sorts = 0;
@@ -173,7 +174,7 @@ test("directory admission preserves lexical order for an unordered host", async 
   for (const name of ["a", "Z", "é"]) await fs.writeFile(`/entries/${name}`, new Uint8Array());
   const entries = await fs.readdir("/entries");
   fs.readdir = async () => [...entries].reverse();
-  const shell = new Shell({ fs }).use(standardCommands({ maxDirectoryEntries: 3 }));
+  const shell = new Shell({ fs: fs.fuse! }).use(standardCommands({ maxDirectoryEntries: 3 }));
   context.after(() => shell.dispose());
   assert.equal((await shell.exec("ls /entries")).stdout, "Z\na\n\\303\\251\n");
   assert.equal((await shell.exec("find /entries -mindepth 1")).stdout, "/entries/Z\n/entries/a\n/entries/\\303\\251\n");
@@ -187,7 +188,7 @@ test("directory admission preserves cp preflight retry and directory creation", 
   const read = fs.readdir.bind(fs);
   const calls: unknown[] = [];
   fs.readdir = async (path, options) => { calls.push(Reflect.get(options ?? {}, "maxEntries")); return read(path); };
-  const shell = new Shell({ fs }).use(standardCommands({ maxDirectoryEntries: 1 }));
+  const shell = new Shell({ fs: fs.fuse! }).use(standardCommands({ maxDirectoryEntries: 1 }));
   context.after(() => shell.dispose());
   const result = await shell.exec("cp -r /source /target");
   assert.equal(result.exitCode, 1);
@@ -202,7 +203,7 @@ for (const source of ["find / -mindepth 1", "find / -maxdepth 0 -empty"]) {
     const fs = createMemoryFileSystem();
     await fs.writeFile("/a", new Uint8Array());
     await fs.writeFile("/b", new Uint8Array());
-    const shell = new Shell({ fs }).use(standardCommands({ maxDirectoryEntries: 1 }));
+    const shell = new Shell({ fs: fs.fuse! }).use(standardCommands({ maxDirectoryEntries: 1 }));
     context.after(() => shell.dispose());
     const result = await shell.exec(source);
     assert.equal(result.exitCode, 1);
@@ -218,7 +219,7 @@ for (const source of ["rm -d /directory", "rmdir /directory"]) {
     await fs.writeFile("/directory/b", new Uint8Array());
     Object.defineProperty(fs, "rmdir", { value: undefined });
     Object.defineProperty(fs, "capabilities", { value: { ...fs.capabilities, removeDirectory: false } });
-    const shell = new Shell({ fs }).use(standardCommands({ maxDirectoryEntries: 1 }));
+    const shell = new Shell({ fs: fs.fuse! }).use(standardCommands({ maxDirectoryEntries: 1 }));
     context.after(() => shell.dispose());
     const result = await shell.exec(source);
     assert.equal(result.exitCode, 1);
@@ -232,7 +233,7 @@ for (const reason of [false, null, 0, ""]) {
     const fs = createMemoryFileSystem();
     const controller = new AbortController();
     fs.readdir = async () => { controller.abort(reason); return [{ name: "a", type: "file" }]; };
-    const shell = new Shell({ fs }).use(standardCommands({ maxDirectoryEntries: 0 }));
+    const shell = new Shell({ fs: fs.fuse! }).use(standardCommands({ maxDirectoryEntries: 0 }));
     context.after(() => shell.dispose());
     await assert.rejects(shell.exec("ls /", { signal: controller.signal }), error => Object.is(error, reason));
   });

@@ -32,14 +32,14 @@ for (const route of ["sync", "map", "sdk", "command"] as const) {
       const argumentValues = createCommandArguments(args);
       let stdout = "", stderr = "";
       const status = await createMagickCommand().execute({
-        command: "magick", args: argumentValues.args, argumentValues, fs, cwd: "/", env: {},
+        command: "magick", args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
       });
       result = { ...status, stdout, stderr };
     } else result = route === "sync" ? runMagickCliSync(args, files)
-      : await runMagickCli(args, retained ? { filesystem: fs, cwd: "/" } : files);
+      : await runMagickCli(args, retained ? { filesystem: fs.fuse!, cwd: "/" } : files);
     expect(result).toMatchObject({ exitCode: 0, stderr: "" });
     const text = file ? new TextDecoder().decode(retained ? await fs.readFile("/report.txt") : files.get("report.txt")) : result.stdout;
     if (file) expect(result.stdout).toBe("");

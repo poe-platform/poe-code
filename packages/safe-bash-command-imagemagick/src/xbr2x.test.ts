@@ -19,11 +19,11 @@ for (const mode of ["command", "buffered", "retained", "sync"] as const) {
             const args = ["im.ppm", "-define", `magnify:method=${method}`, "-magnify", ...(format === "info" ? ["-format", "%wx%h"] : ["-depth", "8"]), `${format}:out`];
             let stdout = "", stderr = "";
             const result = mode === "command" ? { ...await createMagickCommand().execute({
-                command: "magick", args, cwd: "/", env: {}, fs: filesystem, signal: new AbortController().signal,
+                command: "magick", args, cwd: "/", env: {}, fs: filesystem.fuse!, signal: new AbortController().signal,
                 stdin: (async function* () {})(),
                 stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
                 stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
-            }), stdout, stderr } : mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "buffered" ? files : { filesystem, cwd: "/" });
+            }), stdout, stderr } : mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
             expect(result.exitCode, result.stderr).toBe(0);
             expect(result.stdout).toBe("");
             expect(result.stderr).toBe("");
@@ -53,7 +53,7 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
         const files = new Map([["/in.pam", pam]]), filesystem = new MemoryFileSystem();
         await filesystem.writeFile("/in.pam", pam);
         const args = ["/in.pam", "-background", "#12345678", "-virtual-pixel", virtual, "-define", "magnify:method=XBR2x", "-magnify", "-depth", "16", "-endian", "MSB", "rgba:/out"];
-        const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "buffered" ? files : { filesystem, cwd: "/" });
+        const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
         expect(result.exitCode, result.stderr).toBe(0);
         const output = mode === "retained" ? await filesystem.readFile("/out") : files.get("/out")!;
         expect(output).toHaveLength(width * 3 * 4 * 4 * 2);

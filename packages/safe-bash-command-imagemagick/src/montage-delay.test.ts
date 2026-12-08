@@ -21,7 +21,7 @@ for (const mode of ["magick", "montage", "retained", "buffered", "sync"] as cons
       let stderr = "";
       const result = await (mode === "magick" ? createMagickCommand() : createMontageCommand()).execute({
         command: mode, args: mode === "magick" ? ["montage", ...args] : args,
-        cwd: "/", env: {}, fs, signal: new AbortController().signal,
+        cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal,
         stdin: (async function* () {})(),
         stdout: { async write(chunk) { chunks.push(chunk.slice()); } },
         stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }
@@ -30,7 +30,7 @@ for (const mode of ["magick", "montage", "retained", "buffered", "sync"] as cons
       bytes = destination === "gif:-" ? Buffer.concat(chunks) : await fs.readFile(destination);
     } else {
       const result = mode === "sync" ? runMontageCliSync(args, files)
-        : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+        : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
       expect(result).toMatchObject({ exitCode: 0, stderr: "" });
       bytes = destination === "gif:-" ? result.stdoutBytes!
         : mode === "retained" ? await fs.readFile(destination) : files.get(destination)!;
@@ -51,7 +51,7 @@ for (const mode of ["retained", "buffered", "sync"] as const) {
     await fs.writeFile("/sheet.gif", keep);
     const args = ["xc:red", "/sheet.gif", "-delay", ...values];
     const result = mode === "sync" ? runMontageCliSync(args, files)
-      : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+      : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
     expect(result.exitCode).toBe(1);
     expect(result.stderr).toContain(values.length ? "invalid argument for option '-delay'" : "missing argument for -delay");
     expect(result.stdoutBytes).toBeUndefined();

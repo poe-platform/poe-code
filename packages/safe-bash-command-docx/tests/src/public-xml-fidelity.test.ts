@@ -17,7 +17,7 @@ async function cli(input: Uint8Array, args: string[], replacement?: Uint8Array, 
   if (shell) {
     const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/replacement", replacement ?? new Uint8Array());
     const quote = (word: string) => "'" + word.split("'").join("'\\''") + "'";
-    const result = await new Shell({fs}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: textContext.limits})})).exec("docx " + args.map(quote).join(" ") + " > /out");
+    const result = await new Shell({fs: fs.fuse!}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: textContext.limits})})).exec("docx " + args.map(quote).join(" ") + " > /out");
     expect(await fs.readFile("/input")).toEqual(input); expect(result.stdout).toBe("");
     return {exit: result.exitCode, output: await fs.readFile("/out"), error: result.stderr};
   }

@@ -44,7 +44,7 @@ it(`classic comment body active ${carrier}; strict=${strict}; kind=${kind}; rout
   } else {
     const fs = new MemoryFileSystem(), destination = encode("Retained destination"); await fs.writeFile("/source", input); await fs.writeFile("/destination", destination);
     const batch = { version: 1, operations: route === "model-cli" ? modelOperations : [{ operation, arguments: options }] }; await fs.writeFile("/operations", encode(JSON.stringify(batch)));
-    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: context.limits }) }));
+    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: context.limits }) }));
     try {
       const command = route === "cli" ? `docx comments ${action} /source${action === "list" ? "" : " --comment 2"}${action === "set" ? " --text Updated海🌊" : ""}` : "docx batch /source --ops-file /operations";
       const result = await shell.exec(command + (read ? "" : " --output /destination --force") + " --json");

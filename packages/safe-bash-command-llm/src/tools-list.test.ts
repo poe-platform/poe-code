@@ -1,3 +1,4 @@
+import { readFuseFile } from "@poe-code/safe-fs";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { MemoryFileSystem } from "@poe-code/safe-fs/core";
@@ -25,7 +26,7 @@ for (const fixture of fixtures)
     const result = await command.execute({
       command: "llm",
       args: fixture.argv,
-      fs: new MemoryFileSystem(),
+      fs: new MemoryFileSystem().fuse!,
       cwd: "/",
       env: {},
       signal: new AbortController().signal,
@@ -80,7 +81,7 @@ test("large tool schemas stream bounded JSON chunks without invoking the impleme
   const result = await createLlmCommand({ tools: createLlmToolRegistry([tool]) }).execute({
     command: "llm",
     args: ["tools", "--json"],
-    fs: new MemoryFileSystem(),
+    fs: new MemoryFileSystem().fuse!,
     cwd: "/",
     env: {},
     signal: new AbortController().signal,
@@ -120,7 +121,7 @@ test("tool catalog output obeys the command output limit", async () => {
   }).execute({
     command: "llm",
     args: ["tools", "--json"],
-    fs: new MemoryFileSystem(),
+    fs: new MemoryFileSystem().fuse!,
     cwd: "/",
     env: {},
     signal: new AbortController().signal,
@@ -157,7 +158,7 @@ test("cancelling catalog output stops further writes", async () => {
     }).execute({
       command: "llm",
       args: ["tools", "--json"],
-      fs: new MemoryFileSystem(),
+      fs: new MemoryFileSystem().fuse!,
       cwd: "/",
       env: {},
       signal: controller.signal,
@@ -191,7 +192,7 @@ test("empty catalogs and code-point ordering remain deterministic", async () => 
     const result = await createLlmCommand({ tools }).execute({
       command: "llm",
       args: ["tools", "--json"],
-      fs: new MemoryFileSystem(),
+      fs: new MemoryFileSystem().fuse!,
       cwd: "/",
       env: {},
       signal: new AbortController().signal,
@@ -221,12 +222,12 @@ test("selected registrations execute through the shared SDK with caller capabili
   const registry = createLlmToolRegistry([{
     name:'lookup',inputSchema:{type:'object'},signature:'()',
     async implementation(_args, context) {
-      assert.equal(context.fs,fs);
-      return {output:new TextDecoder().decode(await context.fs.readFile('/city'))};
+      assert.equal(context.fs,fs.fuse!);
+      return {output:new TextDecoder().decode(await readFuseFile(context.fs, '/city', {maxBytes: 100}))};
     }
   }]);
   let output='';
-  await executeLlmToolCalls({tools:selectLlmTools(registry,['lookup']),calls:[{name:'lookup',arguments:{}}],context:{fs,cwd:'/',signal:new AbortController().signal}},async result=>{
+  await executeLlmToolCalls({tools:selectLlmTools(registry,['lookup']),calls:[{name:'lookup',arguments:{}}],context:{fs: fs.fuse!,cwd:'/',signal:new AbortController().signal}},async result=>{
     for await(const bytes of result.output.bytes)output+=new TextDecoder().decode(bytes);
   });
   assert.equal(output,'Zürich');

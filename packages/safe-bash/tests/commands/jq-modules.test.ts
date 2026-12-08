@@ -76,7 +76,7 @@ test("jq modules execute through the actual Shell", async () => {
   const fs = await fixture({ "/modules/audit.jq": "def audit: 42;" });
   const commands = new CommandRegistry();
   commands.register(jqCommand());
-  const shell = new Shell({ fs, commands });
+  const shell = new Shell({ fs: fs.fuse!, commands });
   const result = await shell.exec(`jq -L modules -n 'include "audit"; audit'`);
   assert.equal(result.exitCode, 0);
   assert.equal(result.stdout, "42\n");

@@ -4,7 +4,7 @@ import { Shell, CommandRegistry, createMemoryFileSystem, agentCommands, createAg
 
 test("xxd and od hex/byte inspection and roundtrip reversal", async () => {
   const fs = createMemoryFileSystem();
-  const shell = new Shell({ fs, cwd: "/work" }).use(agentCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
   await fs.mkdir("/work", { recursive: true });
   try {
     const r1 = await shell.exec(`
@@ -23,7 +23,7 @@ printf 'ABCD' | od -An -t x1 | tr -s ' '
 
 test("bc arbitrary-precision arithmetic, -l mathlib, base conversion, loops, and user functions", async () => {
   const fs = createMemoryFileSystem();
-  const shell = new Shell({ fs, cwd: "/work" }).use(agentCommands({ muscleMemory: true }));
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands({ muscleMemory: true }));
   await fs.mkdir("/work", { recursive: true });
   try {
     const r1 = await shell.exec(`
@@ -55,7 +55,7 @@ for (const prefix of ["", "set -e; "]) {
   test(`bc syntax errors preserve pipeline status and following results with ${prefix || "default options"}`, async () => {
     const fs = createMemoryFileSystem();
     await fs.mkdir("/work", { recursive: true });
-    const shell = new Shell({ fs, cwd: "/work" }).use(agentCommands());
+    const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
     try {
       const result = await shell.exec(prefix + String.raw`printf '1+\n2+2\n3+3\n' | bc; echo "st=$?"; printf '1 +* 2\n3\n' | bc; echo "st=$?"`);
       assert.equal(result.stdout, "4\n6\nst=0\n3\nst=0\n");
@@ -69,7 +69,7 @@ for (const prefix of ["", "set -e; "]) {
 
 test("sponge soaks all stdin before modifying target file in-place and supports -a", async () => {
   const fs = createMemoryFileSystem();
-  const shell = new Shell({ fs, cwd: "/work" }).use(agentCommands({ muscleMemory: true }));
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands({ muscleMemory: true }));
   await fs.mkdir("/work", { recursive: true });
   await fs.writeFile("/work/data.txt", Buffer.from("gamma\nalpha\nbeta\nalpha\n"));
   try {
@@ -93,7 +93,7 @@ cat data.txt
 for (const setup of ["unset POSIXLY_CORRECT", "export POSIXLY_CORRECT=1", "export POSIXLY_CORRECT=", "unset POSIXLY_CORRECT; POSIXLY_CORRECT=1"]) {
   test(`sponge respects exported POSIX option ordering: ${setup}`, async context => {
     const fs = createMemoryFileSystem();
-    const shell = new Shell({ fs, cwd: "/" }).use(agentCommands());
+    const shell = new Shell({ fs: fs.fuse!, cwd: "/" }).use(agentCommands());
     context.after(() => shell.dispose());
     for (const invocation of ["sponge f -a", "sponge -a f", "POSIXLY_CORRECT=1 sponge f -a", ...(setup.startsWith("export") ? ["sponge f -h"] : [])]) {
       const expected = invocation === "sponge -a f" || (invocation === "sponge f -a" && !setup.startsWith("export")) ? "OLDx" : "x";
@@ -111,7 +111,7 @@ for (const setup of ["unset POSIXLY_CORRECT", "export POSIXLY_CORRECT=1", "expor
 
 test("fd finds files with regex/glob, extensions (-e), types (-t), hidden (-H), excludes (-E), and exec (-x/-X)", async () => {
   const fs = createMemoryFileSystem();
-  const shell = new Shell({ fs, cwd: "/work" }).use(agentCommands({ muscleMemory: true }));
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands({ muscleMemory: true }));
   await fs.mkdir("/work/src/components", { recursive: true });
   await fs.mkdir("/work/src/utils", { recursive: true });
   await fs.mkdir("/work/.git", { recursive: true });
@@ -143,7 +143,7 @@ fd -e ts -x printf 'stem:%s\\n' '{/.}'
 
 test("less and more act as non-interactive pass-throughs with -N, -s, and +pattern support", async () => {
   const fs = createMemoryFileSystem();
-  const shell = new Shell({ fs, cwd: "/work" }).use(agentCommands({ muscleMemory: true }));
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands({ muscleMemory: true }));
   await fs.mkdir("/work", { recursive: true });
   await fs.writeFile("/work/log.txt", Buffer.from("line1\n\n\nline2\nline3\n"));
   try {
@@ -170,7 +170,7 @@ test("muscleMemoryCommands plugin and agentCommands({ muscleMemory: true }) regi
     assert.ok(explicit.includes(name), `expected ${name} in createAgentCommands({ muscleMemory: true })`);
   }
   const fs = createMemoryFileSystem();
-  const shell = new Shell({ fs }).use(bcCommands()).use(spongeCommands()).use(fdCommands()).use(lessCommands());
+  const shell = new Shell({ fs: fs.fuse! }).use(bcCommands()).use(spongeCommands()).use(fdCommands()).use(lessCommands());
   try {
     const res = await shell.exec(`bc <<< "6 * 7"`);
     assert.equal(res.stdout, "42\n");
@@ -181,7 +181,7 @@ test("muscleMemoryCommands plugin and agentCommands({ muscleMemory: true }) regi
 
 for (const muscleMemory of [false, true]) for (const route of ["factory", "plugin"] as const) {
   test(`agent ${route} selects one command implementation with muscleMemory=${muscleMemory}`, async () => {
-    const shell = new Shell({ fs: createMemoryFileSystem(), commands: new CommandRegistry(route === "factory" ? createAgentCommands({ muscleMemory }) : []) });
+    const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, commands: new CommandRegistry(route === "factory" ? createAgentCommands({ muscleMemory }) : []) });
     try {
       if (route === "plugin") shell.use(agentCommands({ muscleMemory }));
       await shell.exec("");
@@ -203,7 +203,7 @@ for (const muscleMemory of [false, true]) for (const route of ["factory", "plugi
 for (const name of ["shuf", "numfmt"]) {
   test(`explicit agent composition preserves ${name} collision atomicity and replacement`, async () => {
     const original = { name, execute: async () => ({ exitCode: 42 }) };
-    const shell = new Shell({ fs: createMemoryFileSystem(), commands: new CommandRegistry([original]) });
+    const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, commands: new CommandRegistry([original]) });
     try {
       const before = shell.commands.list();
       assert.throws(() => agentCommands({ muscleMemory: true }).setup({
@@ -229,7 +229,7 @@ test("fd -q, -S, -C, --strip-cwd-prefix, --and, and bc -e / less -p parity", asy
   await fs.writeFile("/work/pkg/large.ts", new TextEncoder().encode("x".repeat(500) + "\n"));
   await fs.writeFile("/work/pkg/sub/match_target.ts", new TextEncoder().encode("alpha\nbeta_marker\ngamma\n"));
 
-  const shell = new Shell({ fs, cwd: "/work" }).use(agentCommands({ muscleMemory: true }));
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands({ muscleMemory: true }));
 
   // fd -q / --has-results
   const qHit = await shell.exec("fd -q large");

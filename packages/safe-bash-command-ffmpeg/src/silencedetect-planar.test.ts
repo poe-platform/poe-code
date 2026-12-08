@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -16,20 +17,16 @@ for (const bits of [16, 32] as const) {
         const volume = Volume.fromJSON({ "/in.wav": Buffer.from(input) });
         let stderr = "";
         const output: Uint8Array[] = [];
-        const result = await createFfmpegCommand().execute({
+        const result = await executeWithVolume(createFfmpegCommand(), {
           args: ["-hide_banner", "-nostats", "-v", "info", "-i", "/in.wav", "-af",
             `aformat=sample_fmts=s${bits}${planar ? "p" : ""},silencedetect=n=${threshold}/${scale - 1}:d=1ms`,
             "-f", `s${bits}le`, "pipe:1"],
           cwd: "/", env: {}, signal: new AbortController().signal,
-          fs: {
-            async readFile(path: string) { return volume.readFileSync(path); },
-            async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-            async stat(path: string) { return volume.statSync(path); }
-          },
+
           stdin: (async function* () {})(),
           stdout: { async write(bytes: Uint8Array) { output.push(bytes.slice()); } },
           stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-        } as never);
+        } as never, volume);
         assert.equal(result.exitCode, 0, stderr);
         assert.deepEqual(stderr.trim().split("\n").map(line => line.startsWith("[silencedetect") ? line.slice(line.indexOf("] ") + 2) : line).filter(line => line.includes("silence_")), threshold === 2 ? [
           "silence_start: 0", "silence_end: 0.004 | silence_duration: 0.004"

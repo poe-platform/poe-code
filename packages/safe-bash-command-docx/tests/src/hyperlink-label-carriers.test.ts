@@ -58,7 +58,7 @@ it.each(cases)(`${route} reads $name hyperlink label controls and cached breaks 
     const result = await api.executeDocumentBatch(input, { version: 1, operations }, { output: "-" }, { ...context, stdout: sink }); values = result.results.map(item => item.data);
   } else {
     const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/ops", enc(JSON.stringify({ version: 1, operations })));
-    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: context.limits }) }));
+    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: context.limits }) }));
     try {
       const result = await shell.exec(route === "shell" ? "docx batch /input --ops-file /ops --output /output --json" : `docx links list /input --scope ${owner === "body" ? "body" : owner === "header" ? "headers" : "footers"} --json`);
       expect(result.exitCode, result.stdout + result.stderr).toBe(0); const envelope = JSON.parse(result.stdout); expect(envelope.errors).toEqual([]);
@@ -95,7 +95,7 @@ it(`${route} rejects invalid stored hyperlink flag ${JSON.stringify(flag)}; ${ki
   else if (route === "utility-sdk") await expect(api.inspectDocumentLinks(input, {}, textContext)).rejects.toMatchObject({ code: "usage" });
   else {
     const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/ops", enc(JSON.stringify({ version: 1, operations })));
-    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     try { const result = await shell.exec(route === "shell" ? "docx batch /input --ops-file /ops --json" : "docx links list /input --json"); expect(result.exitCode, result.stdout + result.stderr).toBe(2); expect(JSON.parse(result.stdout)).toMatchObject({ ok: false, data: null, affected: 0, errors: [{ code: "usage" }] }); expect(await fs.readFile("/input")).toEqual(input); }
     finally { await shell.dispose(); }
   }

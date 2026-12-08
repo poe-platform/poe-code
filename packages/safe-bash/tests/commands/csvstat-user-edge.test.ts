@@ -41,7 +41,7 @@ const argumentCases = [
 for (const [index, item] of [...reference.cases, ...argumentCases].entries()) {
   test(`csvstat user frozen shell differential ${index}: ${item.argv.join(" ")}`, async () => {
     const fs = new MemoryFileSystem();
-    const shell = new Shell({ fs }).use(csvkitCommands(options));
+    const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands(options));
     try {
       const command = ["csvstat", ...item.argv].map(value => "'" + value.replaceAll("'", "'\\''") + "'").join(" ");
       const result = await shell.exec(command, { stdin: item.stdin });
@@ -56,7 +56,7 @@ test("csvstat user reordered zero-based selection preserves one-based output IDs
   const fs = new MemoryFileSystem();
   const input = new TextEncoder().encode("left,right\r\nalpha,beta\r\ngamma,delta\r\n");
   await fs.writeFile("/input.csv", input);
-  const shell = new Shell({ fs }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands(options));
   try {
     const result = await shell.exec("csvstat -y0 --zero -c 1,0 --type /input.csv > /types.txt");
     assert.deepEqual({ stdout: result.stdout, stderr: result.stderr, status: result.exitCode }, { stdout: "", stderr: "", status: 0 });
@@ -67,7 +67,7 @@ test("csvstat user reordered zero-based selection preserves one-based output IDs
 });
 
 test("csvstat user serializer pipelines retain Unicode names and omit unavailable metrics", async () => {
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands(options));
   try {
     const result = await shell.exec("csvstat -y0 --csv --json -c café | csvcut -c column_name,type,min,len,freq", {
       stdin: "café,other\néclair,x\néclair,y\n"

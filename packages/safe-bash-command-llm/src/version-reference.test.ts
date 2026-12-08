@@ -12,7 +12,7 @@ test("root version flags match the pinned CLI without acquiring input or invokin
   for (const fixture of reference.cases) {
     let output = "";
     const sink = { async write(bytes: Uint8Array) { output += new TextDecoder().decode(bytes); } };
-    const result = await command.execute({ command: "llm", args: fixture.args, fs: new MemoryFileSystem(), cwd: "/", env: {}, signal: new AbortController().signal, stdin: { [Symbol.asyncIterator]() { return assert.fail("version acquired stdin"); } }, stdout: sink, stderr: sink });
+    const result = await command.execute({ command: "llm", args: fixture.args, fs: new MemoryFileSystem().fuse!, cwd: "/", env: {}, signal: new AbortController().signal, stdin: { [Symbol.asyncIterator]() { return assert.fail("version acquired stdin"); } }, stdout: sink, stderr: sink });
     assert.equal(result.exitCode, fixture.exitCode, JSON.stringify(fixture.args));
     assert.equal(output, fixture.output, JSON.stringify(fixture.args));
   }
@@ -21,7 +21,7 @@ test("root version flags match the pinned CLI without acquiring input or invokin
 for (const fixture of eagerReference) test(`pinned eager root options ${JSON.stringify(fixture.args)}`, async () => {
   let stdout = "", stderr = "";
   const result = await createLlmCommand().execute({
-    command: "llm", args: fixture.args, fs: new MemoryFileSystem(), cwd: "/", env: {}, signal: new AbortController().signal,
+    command: "llm", args: fixture.args, fs: new MemoryFileSystem().fuse!, cwd: "/", env: {}, signal: new AbortController().signal,
     stdin: { [Symbol.asyncIterator]() { return assert.fail("root options acquired stdin"); } },
     stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
@@ -37,7 +37,7 @@ for (const args of [["-h", "--version"], ["--unknown", "--help"], ["-nh"], ["-mh
     const outputs: string[] = [];
     for (const tokens of [["--help"], args]) {
       let output = "";
-      const result = await command.execute({ command: "llm", args: tokens, fs: new MemoryFileSystem(), cwd: "/", env: {}, signal: new AbortController().signal,
+      const result = await command.execute({ command: "llm", args: tokens, fs: new MemoryFileSystem().fuse!, cwd: "/", env: {}, signal: new AbortController().signal,
         stdin: { [Symbol.asyncIterator]() { return assert.fail("help acquired stdin"); } },
         stdout: { async write(bytes) { output += new TextDecoder().decode(bytes); } },
         stderr: { async write() { assert.fail("help emitted diagnostic"); } },

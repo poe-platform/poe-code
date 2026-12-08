@@ -18,7 +18,7 @@ for (const args of ["-t0 -u3 value", "-t0 -u3 bad-name", "-t0 -u3 -n0 value", "-
     const fs = createMemoryFileSystem();
     const definition = readExtension();
     const events: string[] = [];
-    const shell = new Shell({ fs, extensions: [{ ...definition, create() {
+    const shell = new Shell({ fs: fs.fuse!, extensions: [{ ...definition, create() {
       const instance = definition.create();
       return { ...instance, builtins: instance.builtins.map(builtin => ({ ...builtin, execute(invocation) {
         const input = invocation.input;
@@ -58,7 +58,7 @@ for (const entry of [
 ]) test(`injected observer timeout assigns without fabricating a readable cursor: ${entry.args}`, async context => {
   const events: string[] = [];
   const definition = readExtension();
-  const shell = new Shell({ fs: createMemoryFileSystem(), extensions: [{ ...definition, create() {
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, extensions: [{ ...definition, create() {
     const instance = definition.create();
     return { ...instance, builtins: instance.builtins.map(builtin => ({ ...builtin, execute(invocation) {
       return builtin.execute({ ...invocation, input: {
@@ -94,7 +94,7 @@ test("observer diagnostic failure waits for release and retains false over a sec
   let observed: { reason: unknown } | undefined;
   let settled = false;
   let releases = 0;
-  const shell = new Shell({ fs: createMemoryFileSystem(), extensions: [{ name: "observer-failure", create: () => ({ builtins: [{ name: "probe", async execute(invocation) {
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, extensions: [{ name: "observer-failure", create: () => ({ builtins: [{ name: "probe", async execute(invocation) {
     try {
       await builtin.execute({ ...invocation, argumentValues: ["-t0"], diagnostic: async () => { throw diagnosticFailure; }, input: {
         validateOpen() { throw new Error("Unexpected explicit validation"); },
@@ -124,7 +124,7 @@ test("observer diagnostic failure waits for release and retains false over a sec
 for (const outcome of ["ready", "unknown"] as const) test(`observer wait ${outcome} does not perform timeout assignment`, async context => {
   const definition = readExtension();
   let releases = 0;
-  const shell = new Shell({ fs: createMemoryFileSystem(), extensions: [{ ...definition, create() {
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, extensions: [{ ...definition, create() {
     const instance = definition.create();
     return { ...instance, builtins: instance.builtins.map(builtin => ({ ...builtin, execute(invocation) {
       return builtin.execute({ ...invocation, input: {
@@ -156,7 +156,7 @@ test("root false cancellation drains an admitted observer wait without assigning
   let releases = 0;
   let assignments = 0;
   let settled = false;
-  const shell = new Shell({ fs: createMemoryFileSystem(), extensions: [{ ...definition, create() {
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, extensions: [{ ...definition, create() {
     const instance = definition.create();
     return { ...instance, builtins: instance.builtins.map(builtin => ({ ...builtin, execute(invocation) {
       return builtin.execute({ ...invocation,

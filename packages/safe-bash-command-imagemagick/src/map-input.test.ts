@@ -15,13 +15,13 @@ for (const mode of ["sync", "buffered", "retained", "command", "stdin"] as const
                 const args = createCommandArguments(argv);
                 let stderr = "";
                 const result = await createMagickCommand().execute({
-                    command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs: filesystem,
+                    command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs: filesystem.fuse!,
                     signal: new AbortController().signal, stdin: (async function* () { yield input; })(),
                     stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
                 });
                 expect({ exitCode: result.exitCode, stderr }).toEqual({ exitCode: 0, stderr: "" });
             } else {
-                expect(mode === "sync" ? runConvertCliSync(argv, files) : await runConvertCli(argv, mode === "buffered" ? files : { filesystem, cwd: "/" }))
+                expect(mode === "sync" ? runConvertCliSync(argv, files) : await runConvertCli(argv, mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" }))
                     .toEqual({ exitCode: 0, stdout: "", stderr: "" });
             }
             const output = mode === "sync" || mode === "buffered" ? files.get("/out")! : await filesystem.readFile("/out");
@@ -35,7 +35,7 @@ for (const mode of ["sync", "buffered", "retained"] as const) {
             const files = new Map([["/in.map", input], ["/out", Uint8Array.of(42)]]), filesystem = new MemoryFileSystem();
             for (const [path, bytes] of files) await filesystem.writeFile(path, bytes);
             const argv = ["-size", "3x1+2", "-depth", "8", "/in.map", "rgb:/out"];
-            const result = mode === "sync" ? runConvertCliSync(argv, files) : await runConvertCli(argv, mode === "buffered" ? files : { filesystem, cwd: "/" });
+            const result = mode === "sync" ? runConvertCliSync(argv, files) : await runConvertCli(argv, mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
             expect(result.exitCode).toBe(1);
             expect([...mode === "retained" ? await filesystem.readFile("/out") : files.get("/out")!]).toEqual([42]);
         }
@@ -49,7 +49,7 @@ for (const mode of ["sync", "buffered", "retained"] as const) {
             const files = new Map([["/in.map", input]]), filesystem = new MemoryFileSystem();
             await filesystem.writeFile("/in.map", input);
             const argv = ["-size", colors === 256 ? "2x2" : `2x2+${colors}`, "-depth", "16", "-endian", "LSB", "/in.map", "-endian", "MSB", "rgb:/out"];
-            const result = mode === "sync" ? runConvertCliSync(argv, files) : await runConvertCli(argv, mode === "buffered" ? files : { filesystem, cwd: "/" });
+            const result = mode === "sync" ? runConvertCliSync(argv, files) : await runConvertCli(argv, mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
             expect(result).toEqual({ exitCode: 0, stdout: "", stderr: "" });
             const output = mode === "retained" ? await filesystem.readFile("/out") : files.get("/out")!;
             expect(Buffer.from(output).toString("hex")).toBe("1234456789ababcd13792468abcd137924681234456789ab");

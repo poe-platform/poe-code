@@ -8,7 +8,7 @@ describe("compiled owning-source readiness", { skip: selected === undefined ? "R
   test("public finite input admits its intrinsic byte extent", async () => {
     const published = await import("poe-code/safe-bash");
     const { createMemoryFileSystem } = await import("poe-code/safe-fs");
-    const shell = new published.Shell({ fs: createMemoryFileSystem() }).use(published.agentCommands());
+    const shell = new published.Shell({ fs: (createMemoryFileSystem()).fuse! }).use(published.agentCommands());
     const bytes = Uint8Array.of(65, 66, 67);
     Object.defineProperty(bytes, "byteLength", { value: 1 });
     try {
@@ -19,7 +19,7 @@ describe("compiled owning-source readiness", { skip: selected === undefined ? "R
   test("public finite input does not mistake a shadowed byte extent for EOF", async () => {
     const published = await import("poe-code/safe-bash");
     const { createMemoryFileSystem } = await import("poe-code/safe-fs");
-    const shell = new published.Shell({ fs: createMemoryFileSystem() }).use(published.agentCommands());
+    const shell = new published.Shell({ fs: (createMemoryFileSystem()).fuse! }).use(published.agentCommands());
     const bytes = Uint8Array.of(65, 66, 67);
     Object.defineProperty(bytes, "byteLength", { value: 0 });
     try {
@@ -34,7 +34,7 @@ describe("compiled owning-source readiness", { skip: selected === undefined ? "R
     test(`transport preserves the five-byte expansion boundary: ${JSON.stringify(script)}`, async () => {
       const published = await import("poe-code/safe-bash");
       const { createMemoryFileSystem } = await import("poe-code/safe-fs");
-      const shell = new published.Shell({ fs: createMemoryFileSystem() }).use(published.agentCommands());
+      const shell = new published.Shell({ fs: (createMemoryFileSystem()).fuse! }).use(published.agentCommands());
       try {
         await assert.rejects(shell.exec(script, { limits: { maxExpansionBytes: 4 } }),
           error => error instanceof published.ShellLimitError && error.limit === "maxExpansionBytes");
@@ -51,7 +51,7 @@ describe("compiled owning-source readiness", { skip: selected === undefined ? "R
       const published = await import("poe-code/safe-bash");
       const { createMemoryFileSystem } = await import("poe-code/safe-fs");
       let calls = 0;
-      const shell = new published.Shell({ fs: createMemoryFileSystem(), extensions: [{
+      const shell = new published.Shell({ fs: (createMemoryFileSystem()).fuse!, extensions: [{
         name: "prepared-input", runtimeIdentity: published.commandRuntimeIdentity,
         create: () => ({ builtins: [{ name: "probe", async execute(context) {
           calls++;
@@ -83,7 +83,7 @@ describe("compiled owning-source readiness", { skip: selected === undefined ? "R
     const { createMemoryFileSystem } = await import("poe-code/safe-fs");
     const fs = createMemoryFileSystem();
     await fs.writeFile("/input", Buffer.from("one\ntwo\n"));
-    const shell = new published.Shell({ fs, extensions: [{
+    const shell = new published.Shell({ fs: fs.fuse!, extensions: [{
       name: "prepared-file", runtimeIdentity: published.commandRuntimeIdentity,
       create: () => ({ builtins: [{ name: "probe", async execute(context) {
         for (const [descriptor, value] of [[3, "one"], [4, "two"], [3, ""]] as const) {
@@ -114,7 +114,7 @@ describe("compiled owning-source readiness", { skip: selected === undefined ? "R
     const { createMemoryFileSystem } = await import("poe-code/safe-fs");
     const fs = createMemoryFileSystem();
     await fs.writeFile("/input", Buffer.from("one\n"));
-    const shell = new published.Shell({ fs, extensions: [{
+    const shell = new published.Shell({ fs: fs.fuse!, extensions: [{
       name: "retained-input", runtimeIdentity: published.commandRuntimeIdentity,
       create: () => ({ builtins: [{ name: "probe", async execute(context) {
         const lease = context.input.borrow(3);

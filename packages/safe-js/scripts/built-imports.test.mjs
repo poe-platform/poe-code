@@ -74,7 +74,7 @@ test(`portable SDK executes without Node globals or shared memory under ${condit
     if (JSON.stringify(lines.map(line => line.type)) !== '["info","error","event"]') throw new Error("Portable logging failed");
     const fs = new MemoryFileSystem();
     await fs.writeFile("/value", new TextEncoder().encode("portable"));
-    const modules = { fs: makeFsModule({ adapter: fs, readFileMaxBytes: Infinity, hostReadMemoryLimit: Infinity }) };
+    const modules = { fs: makeFsModule({ adapter: fs.fuse, readFileMaxBytes: Infinity, hostReadMemoryLimit: Infinity }) };
     const result = await run('import {readFile} from "fs"; return await readFile("/value", "utf8");', { modules });
     if (result.returnValue !== "portable") throw new Error("Portable filesystem read failed");
     await fs.mkdir("/source");

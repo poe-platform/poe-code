@@ -21,10 +21,10 @@ for (const mode of ["sync", "buffered", "retained", "command"] as const) {
         const args = ["/in.ppm", ...options, "/out.miff"];
         const result = mode === "sync" ? runConvertCliSync(args, files)
             : mode === "command" ? await createMagickCommand().execute({
-                command: "magick", args, cwd: "/", env: {}, fs: filesystem,
+                command: "magick", args, cwd: "/", env: {}, fs: filesystem.fuse!,
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write() {} }, stderr: { async write() {} },
-            }) : await runConvertCli(args, mode === "buffered" ? files : { filesystem, cwd: "/" });
+            }) : await runConvertCli(args, mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
         expect(result).toMatchObject({ exitCode: 0 });
         const bytes = mode === "sync" || mode === "buffered" ? files.get("/out.miff")! : await filesystem.readFile("/out.miff");
         const header = new TextDecoder().decode(bytes.subarray(0, bytes.indexOf(26)));

@@ -112,7 +112,7 @@ for (const [name, source, input, nativeBindingOverride] of cases) test(`native E
   assert.equal(native.signal, null);
   const fs = new MemoryFileSystem();
   if (input !== undefined) await fs.writeFile("/source", new TextEncoder().encode(input));
-  const shell = new Shell({ fs, extensions: [trapExtension()] });
+  const shell = new Shell({ fs: fs.fuse!, extensions: [trapExtension()] });
   context.after(() => shell.dispose());
   for (const command of basicCommands()) shell.register(command);
   const result = await shell.exec(source.replaceAll("/dev/stdin", "/source"), { ...(input === undefined ? {} : { stdin: input }) });
@@ -133,7 +133,7 @@ for (const [name, options, pipeline, stdout, stderr, exitCode, actions] of [
 ] as const) {
   test(`ERR pipeline side effects: ${name}`, async context => {
     const fs = new MemoryFileSystem();
-    const shell = new Shell({ fs, extensions: [trapExtension()] });
+    const shell = new Shell({ fs: fs.fuse!, extensions: [trapExtension()] });
     context.after(() => shell.dispose());
     for (const command of [...basicCommands(), ...streamCommands()]) shell.register(command);
     const result = await shell.exec(`
@@ -151,7 +151,7 @@ for (const [name, options, pipeline, stdout, stderr, exitCode, actions] of [
 }
 
 test("ERR pipeline handler output does not cause SIGPIPE", async context => {
-  const shell = new Shell({ fs: new MemoryFileSystem(), extensions: [trapExtension()] });
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, extensions: [trapExtension()] });
   context.after(() => shell.dispose());
   for (const command of basicCommands()) shell.register(command);
   const result = await shell.exec(`set -Ee -o pipefail; trap 'echo err >&2; echo trap' ERR; false | true`);
@@ -161,7 +161,7 @@ test("ERR pipeline handler output does not cause SIGPIPE", async context => {
 });
 
 test("default shell supports trap builtin", async context => {
-  const shell = new Shell({ fs: new MemoryFileSystem() });
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! });
   context.after(() => shell.dispose());
   assert.equal((await shell.exec("command -v trap")).exitCode, 0);
   assert.equal((await shell.exec("trap '' EXIT")).exitCode, 0);

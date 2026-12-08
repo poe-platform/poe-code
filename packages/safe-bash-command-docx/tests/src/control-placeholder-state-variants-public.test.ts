@@ -46,7 +46,7 @@ it(`placeholder boolean state ${state.name}; strict=${strict}; kind=${kind}; cod
     else { const value = await pending; if (operation === "read") result = route === "sdk-batch" ? (value as { results: readonly { data: unknown }[] }).results[0]!.data as api.ControlReadData : value as api.ControlReadData; }
   } else {
     const fs = new MemoryFileSystem(), retained = encode("Retained destination"); await fs.writeFile("/input", input); await fs.writeFile("/output", retained); await fs.writeFile("/ops", encode(JSON.stringify(batch)));
-    const shell = new Shell({ fs }).use(docxCommands({ engine: product.createDocxInspectionCommandEngine({ limits: context.limits }) }));
+    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: product.createDocxInspectionCommandEngine({ limits: context.limits }) }));
     try {
       const flags = operation === "read" ? "" : operation === "fill" ? "--all --text 'Filled 海🌊'" : operation === "empty-repeat" ? "--control 1 --data-json '[]'" : "--data-json '[]'";
       const response = await shell.exec((route === "cli-batch" ? "docx batch /input --ops-file /ops" : `docx ${operationId.split(".").join(" ")} /input ${flags}`) + (operation === "read" ? (route === "cli-batch" ? " --dry-run" : "") : " --output /output --force") + " --json");

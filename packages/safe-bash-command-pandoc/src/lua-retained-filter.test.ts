@@ -8,8 +8,8 @@ import {applyRetainedLuaFilter} from "./lua-retained-filter.js";
 
 const document={"pandoc-api-version":[1,23,1],meta:{},blocks:[{t:"Para",c:[{t:"Str",c:"hello"}]}]};
 async function apply(source:string | AsyncIterable<Uint8Array>,signal?:AbortSignal,setup?:(context:ExecutionContext)=>void):Promise<unknown> {
-  const fs=new MemoryFileSystem(),context=new ExecutionContext("convert",signal?{signal}:{});
-  const owner={fs,cwd:"/",env:{},signal:signal??new AbortController().signal};
+  const fs=new MemoryFileSystem(), nativeFs = fs.fuse!,context=new ExecutionContext("convert",signal?{signal}:{});
+  const owner={fs: nativeFs,cwd:"/",env:{},signal:signal??new AbortController().signal};
   const stores=Array.from({length:3},()=>new PagedStorage(owner,64));
   const cooperate=(units?:number)=>context.cooperate(units),input=new BackedJson(stores[0]!,cooperate),output=new BackedJson(stores[1]!,cooperate);
   try {

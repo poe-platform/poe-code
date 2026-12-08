@@ -7,7 +7,7 @@ import { agentCommands } from "../../src/plugins/index.js";
 for (const option of ["-x", "--one-file-system"]) {
   test(`cp ${option} accepts recursive and ordinary copies`, async () => {
     const fs = await fixture({ source: "source", "tree/child": "child" });
-    const shell = new Shell({ fs, cwd: "/work" }).use(agentCommands());
+    const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
     try {
       for (const command of [`cp ${option} -R tree output`, `cp ${option} source copied`]) {
         const result = await shell.exec(command);
@@ -73,7 +73,7 @@ test("cp -H accepts ordinary files and follows only command-line symbolic links"
   await fs.symlink("child", "/work/tree/link");
   await fs.symlink("missing", "/work/tree/dangling");
   await fs.symlink("tree", "/work/tree-link");
-  const shell = new Shell({ fs, cwd: "/work" }).use(agentCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
   try {
     for (const source of ["source", "source-link"]) {
       const result = await shell.exec(`cp -H ${source} ${source}-copy`);
@@ -104,7 +104,7 @@ for (const option of ["--archive", "-a"]) {
     await fs.symlink("input", "/work/tree/link");
     await fs.symlink("missing", "/work/tree/dangling");
     await fs.symlink("tree", "/work/alias");
-    const shell = new Shell({ fs, cwd: "/work" }).use(agentCommands());
+    const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
     try {
       const result = await shell.exec(`cp ${option} tree copy; cat copy/input`);
       assert.equal(result.exitCode, 0, result.stderr);
@@ -123,7 +123,7 @@ for (const option of ["--archive", "-a"]) {
 
 test("archive copies retain verbose, no-clobber and self-copy protection", async () => {
   const fs = await fixture({ "tree/input": "new", "target/tree/input": "kept" });
-  const shell = new Shell({ fs, cwd: "/work" }).use(agentCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
   try {
     const result = await shell.exec("cp -av tree copy");
     assert.equal(result.exitCode, 0, result.stderr);

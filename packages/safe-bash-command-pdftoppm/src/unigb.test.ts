@@ -37,7 +37,7 @@ it.each(["UniGB", "UniJIS"].flatMap(family => [false, true].map(horizontal => [f
       const fs = createMemoryFileSystem(); await fs.writeFile("/input.pdf", bytes);
       const argumentValues = createCommandArguments(args), stdout: Uint8Array[] = [];
       const result = await command.execute({
-        command: command.name, args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs,
+        command: command.name, args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: fs.fuse!,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write(chunk) { stdout.push(chunk.slice()); } }, stderr: { async write() {} },
       });

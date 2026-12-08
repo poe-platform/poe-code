@@ -56,7 +56,7 @@ for (const specimen of numericSyntaxCases.filter(candidate => candidate.id.start
 }
 
 test("reported numeric syntax dispatches through the actual Shell plugin", async () => {
-  const shell = new Shell({ fs: createMemoryFileSystem() }).use(standardCommands()).use(streamInspectionCommands());
+  const shell = new Shell({ fs: createMemoryFileSystem().fuse! }).use(standardCommands()).use(streamInspectionCommands());
   try {
     for (const [script, stdoutHex] of [
       ["printf '\\tX\\tY\\t' | expand -2,5", "20205820205920"],
@@ -73,7 +73,7 @@ test("reported numeric syntax dispatches through the actual Shell plugin", async
 });
 
 test("legacy numeric syntax retains the actual shared shell output budget", async () => {
-  const shell = new Shell({ fs: createMemoryFileSystem(), limits: { maxOutputBytes: 32 } }).use(standardCommands()).use(streamInspectionCommands());
+  const shell = new Shell({ fs: createMemoryFileSystem().fuse!, limits: { maxOutputBytes: 32 } }).use(standardCommands()).use(streamInspectionCommands());
   try {
     await assert.rejects(shell.exec("printf 'a\\tb\\n' | expand -32 | cat"), error => error instanceof ShellLimitError && error.limit === "maxOutputBytes");
   } finally { await shell.dispose(); }

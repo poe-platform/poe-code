@@ -15,7 +15,7 @@ async function retained(argv: string[], files: Map<string, Uint8Array>) {
   await fs.writeFile("/input.pdf", files.get("input.pdf")!);
   const argumentValues = createCommandArguments(argv);
   const result = await createPdftoppmCommand().execute({
-    command: "pdftoppm", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs,
+    command: "pdftoppm", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: fs.fuse!,
     signal: new AbortController().signal, stdin: (async function* () {})(),
     stdout: { async write() {} }, stderr: { async write() {} },
   });

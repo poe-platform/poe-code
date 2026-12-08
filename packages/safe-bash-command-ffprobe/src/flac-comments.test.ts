@@ -14,7 +14,7 @@ for (const route of ["file", "stdin", "sync"]) it(`reports FLAC Vorbis comments 
     const fs = new MemoryFileSystem();
     await fs.writeFile("/in.flac", bytes);
     const result = await createFfprobeCommand().execute({
-      command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs,
+      command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs:fs.fuse!,
       signal: new AbortController().signal,
       stdin: { async *[Symbol.asyncIterator]() { yield bytes; } },
       stdout: { async write(chunk) { output += new TextDecoder().decode(chunk); } },

@@ -1,3 +1,4 @@
+import { mkdirFusePath, statFusePath } from "@poe-code/safe-fs/runtime-core";
 import {cairoPdfLayout} from "./pdf-layout.js";
 import {postscriptPageHeader,postscriptPixels} from "./postscript.js";
 import {parsePdftoppmArgsSteps} from "./parse.js";
@@ -18,12 +19,12 @@ export async function executeRetainedCairoDocument(context:CommandContext,plan:P
  async function diagnostic(message:string,exitCode:number){if(!plan.quiet)await writeBytes(context.stderr,encoder.encode(message),signal);return {exitCode};}
  let source:PdfFileSource|undefined,document:PdfRetainedDocument|undefined,copy:PdfRetainedPageCopy|undefined,result:PdfFileSource|undefined,failed=false;
  try{
-  await context.fs.mkdir(directory,{recursive:true,signal});const maxInputBytes=Math.min(maximum,context.inputBudget?.maxBytes??Infinity);
+  await mkdirFusePath(context.fs, directory,{recursive:true,signal});const maxInputBytes=Math.min(maximum,context.inputBudget?.maxBytes??Infinity);
   try{
    if(plan.inputPath==="-"){
     async function* input(){let count=0;for await(const bytes of readBytes(context.stdin,signal)){count+=bytes.length;context.inputBudget?.check(count);yield bytes;}}
     source=await PdfFileSource.fromStream(storage.fs,directory,input(),{maxInputBytes,signal});
-   }else{const path=resolvePath(context.cwd,plan.inputPath);context.inputBudget?.check((await context.fs.stat(path,{signal})).size);source=await PdfFileSource.open(context.fs,path,{maxInputBytes,signal});context.inputBudget?.check(source.size);}
+   }else{const path=resolvePath(context.cwd,plan.inputPath);source=await PdfFileSource.open(context.fs,path,{maxInputBytes,signal});context.inputBudget?.check(source.size);}
   }catch(error){signal.throwIfAborted();if(error instanceof Error&&"code" in error&&error.code==="ENOENT")return await diagnostic(`I/O Error: Couldn't open file '${plan.inputPath}'\n`,1);throw error;}
   let count=0;
   try{document=await PdfRetainedDocument.open(source,storage,{signal,...(plan.password?{password:plan.password}:{})});for await(const ignored of document.pages()){void ignored;count++;await yieldTurn(signal);}}

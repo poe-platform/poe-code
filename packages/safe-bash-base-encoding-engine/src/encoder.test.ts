@@ -13,7 +13,7 @@ for (const [encoding, expected] of [
     for (const wrap of [0, 1, 3, 8, 76, 4294967297]) {
       let stdout = "";
       const result = await createBaseCommand("basenc", Infinity).execute({
-        command: "basenc", args: [`--${encoding}`, `-w${wrap}`], cwd: "/", env: {}, fs: createMemoryFileSystem(),
+        command: "basenc", args: [`--${encoding}`, `-w${wrap}`], cwd: "/", env: {}, fs: createMemoryFileSystem().fuse!,
         stdin: (async function* () {for (const byte of [0, 1, 254, 255]) yield Uint8Array.of(byte);})(),
         stdout: {async write(bytes) {stdout += new TextDecoder().decode(bytes);}}, stderr: {async write() {}},
         signal: new AbortController().signal,
@@ -29,7 +29,7 @@ for (const [encoding, expected] of [
 test("encoding publishes available symbols before input fails, without padding the failed stream", async () => {
   let stdout = "", stderr = "";
   const result = await createBaseCommand("base64", Infinity).execute({
-    command: "base64", args: ["-w1"], cwd: "/", env: {}, fs: createMemoryFileSystem(),
+    command: "base64", args: ["-w1"], cwd: "/", env: {}, fs: createMemoryFileSystem().fuse!,
     stdin: (async function* () {
       yield Uint8Array.of(102);
       assert.equal(stdout, "Z\n");

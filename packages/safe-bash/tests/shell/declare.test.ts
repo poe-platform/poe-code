@@ -214,7 +214,7 @@ for (const middleware of [false, true]) for (const [source, stdout, exitCode] of
   ['set -a; { say() { echo called; }; }; set +a; export -fn say; bash -c say', '', 127],
 ] as const) {
   test(`function allexport (middleware=${middleware}): ${source}`, async context => {
-    const shell = new Shell({ fs: new MemoryFileSystem() }).use(standardCommands());
+    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(standardCommands());
     context.after(() => shell.dispose());
     if (middleware) shell.use((_invocation, next) => next());
     const result = await shell.exec(source);

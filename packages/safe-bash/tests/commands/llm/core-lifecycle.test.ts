@@ -13,7 +13,7 @@ for (const lateReject of [false, true]) {
     let reject!: (reason: unknown) => void;
     const pending = new Promise<IteratorResult<string>>((_, fail) => { reject = fail; });
     let returns = 0;
-    const shell = new Shell({ fs: new MemoryFileSystem() }).use(llmCommands({ defaultModel: "a", providers: [{ name: "fake", models: [{ id: "a" }], complete() { return { [Symbol.asyncIterator]() { return { next() { entered(); return pending; }, return() { returns++; return new Promise(() => {}); } }; } }; } }] }));
+    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(llmCommands({ defaultModel: "a", providers: [{ name: "fake", models: [{ id: "a" }], complete() { return { [Symbol.asyncIterator]() { return { next() { entered(); return pending; }, return() { returns++; return new Promise(() => {}); } }; } }; } }] }));
     const execution = shell.exec("llm", { signal: controller.signal });
     try {
       await admitted;
@@ -28,7 +28,7 @@ for (const lateReject of [false, true]) {
 
 test("llm preserves existing output budget and provider cleanup", async () => {
   let closed = false;
-  const shell = new Shell({ fs: new MemoryFileSystem(), limits: { maxOutputBytes: 2 } }).use(llmCommands({ defaultModel: "a", providers: [{ name: "fake", models: [{ id: "a" }], async *complete() { try { yield "toolong"; } finally { closed = true; } } }] }));
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, limits: { maxOutputBytes: 2 } }).use(llmCommands({ defaultModel: "a", providers: [{ name: "fake", models: [{ id: "a" }], async *complete() { try { yield "toolong"; } finally { closed = true; } } }] }));
   try {
     await assert.rejects(shell.exec("llm"), { name: "ShellLimitError", message: "Shell limit exceeded: maxOutputBytes" });
     assert.equal(closed, true);
@@ -37,7 +37,7 @@ test("llm preserves existing output budget and provider cleanup", async () => {
 
 test("llm copies reused stdin chunks before advancing producer", async () => {
   let prompt = "";
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(llmCommands({ defaultModel: "a", providers: [{ name: "fake", models: [{ id: "a" }], async *complete(request) { prompt = request.prompt; yield "ok"; } }] }));
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(llmCommands({ defaultModel: "a", providers: [{ name: "fake", models: [{ id: "a" }], async *complete(request) { prompt = request.prompt; yield "ok"; } }] }));
   const bytes = new Uint8Array([65]);
   async function* input() { yield bytes; bytes[0] = 66; yield bytes; bytes[0] = 67; }
   try { assert.equal((await shell.exec("llm", { stdin: input() })).exitCode, 0); assert.equal(prompt, "AB"); }
@@ -50,7 +50,7 @@ test("llm does not advance provider until the sink has consumed a chunk", async 
   const barrier = new Promise<void>(resolve => { release = resolve; });
   let advances = 0;
   const chunks: string[] = [];
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(llmCommands({ defaultModel: "a", providers: [{ name: "fake", models: [{ id: "a" }], async *complete() { advances++; yield "first"; advances++; yield "second"; } }] }));
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(llmCommands({ defaultModel: "a", providers: [{ name: "fake", models: [{ id: "a" }], async *complete() { advances++; yield "first"; advances++; yield "second"; } }] }));
   const execution = shell.exec("llm", { stdout: { async write(bytes) { chunks.push(new TextDecoder().decode(bytes)); entered(); await barrier; } } });
   try {
     await writing;
@@ -67,7 +67,7 @@ test("llm yields to cancellation on an endless empty provider", { timeout: 1500 
   let entered!: () => void;
   const admitted = new Promise<void>(resolve => { entered = resolve; });
   let closed = false;
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(llmCommands({ defaultModel: "a", providers: [{ name: "fake", models: [{ id: "a" }], async *complete() { try { entered(); while (true) yield ""; } finally { closed = true; } } }] }));
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(llmCommands({ defaultModel: "a", providers: [{ name: "fake", models: [{ id: "a" }], async *complete() { try { entered(); while (true) yield ""; } finally { closed = true; } } }] }));
   const execution = shell.exec("llm", { signal: controller.signal });
   try {
     await admitted;
@@ -80,7 +80,7 @@ test("llm yields to cancellation on an endless empty provider", { timeout: 1500 
 
 test("llm closes an opaque wrong-chunk response without awaiting its unbounded return", async () => {
   let returns = 0;
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(llmCommands({ defaultModel: "a", providers: [{ name: "fake", models: [{ id: "a" }], complete() { return { [Symbol.asyncIterator]() { return { async next() { return { done: false, value: new Uint8Array([1]) }; }, return() { returns++; return new Promise(() => {}); } }; } }; } }] }));
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(llmCommands({ defaultModel: "a", providers: [{ name: "fake", models: [{ id: "a" }], complete() { return { [Symbol.asyncIterator]() { return { async next() { return { done: false, value: new Uint8Array([1]) }; }, return() { returns++; return new Promise(() => {}); } }; } }; } }] }));
   try { assert.equal((await shell.exec("llm")).exitCode, 1); assert.equal(returns, 1); }
   finally { await shell.dispose(); }
 });

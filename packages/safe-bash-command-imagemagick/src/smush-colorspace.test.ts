@@ -12,11 +12,11 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
             const argv = ["-background", background, "-size", "1x1", ...colors.map(color => `xc:${color}`), "-colorspace", space, operation, gap, "-colorspace", "sRGB", "PNG32:out.png"];
             const args = createCommandArguments(argv), fs = new MemoryFileSystem(), files = new Map<string, Uint8Array>();
             const result = mode === "command" ? await createMagickCommand().execute({
-                command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs,
+                command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write() {} }, stderr: { async write() {} }
             }) : mode === "sync" ? runConvertCliSync(argv, files)
-                : await runConvertCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+                : await runConvertCli(argv, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
             expect(result.exitCode).toBe(0);
             const output = decodeImage(mode === "command" || mode === "retained" ? await fs.readFile("/out.png") : files.get("out.png")!);
             expect([output.width, output.height]).toEqual(operation === "+smush" ? [pixels.length / 4, 1] : [1, pixels.length / 4]);
@@ -31,7 +31,7 @@ it.each(["HSL", "HSB", "XYZ", "HWB"])("preserves PNG source colors through a %s 
     await fs.writeFile("/b.png", Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAMAAAACCAYAAACddGYaAAAAEUlEQVR4nGPg0rj0H4YZkDkAkmkMEySm8r8AAAAASUVORK5CYII=", "base64"));
     const args = createCommandArguments(["a.png", "b.png", "-colorspace", space, "+smush", "0", "-colorspace", "sRGB", "PNG32:out.png"]);
     const result = await createMagickCommand().execute({
-        command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs,
+        command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write() {} }, stderr: { async write() {} }
     });
@@ -59,11 +59,11 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
         await fs.writeFile("/out", files.get("out")!);
         const args = createCommandArguments(argv);
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs,
+            command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write() {} }, stderr: { async write() {} }
         }) : mode === "sync" ? runConvertCliSync(argv, files)
-            : await runConvertCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+            : await runConvertCli(argv, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
         expect(result.exitCode).toBe(0);
         const output = mode === "command" || mode === "retained" ? await fs.readFile("/out") : files.get("out")!;
         expect(Buffer.from(output).toString("hex")).toBe(rgba);

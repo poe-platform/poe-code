@@ -208,7 +208,7 @@ test("real SafeJS plus concrete Shell and MemoryFileSystem: stdin, pipes, and sh
   const safejs = await localSafeJs();
   const fs = new MemoryFileSystem();
   const controller = new AbortController();
-  const executor = new Shell({ fs });
+  const executor = new Shell({ fs: fs.fuse! });
   executor.register({
     name: "relay",
     async execute(context) {

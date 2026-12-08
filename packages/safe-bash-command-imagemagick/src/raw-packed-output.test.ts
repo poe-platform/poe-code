@@ -29,7 +29,7 @@ for (const mode of ["command", "buffered", "sync"] as const) {
             const stdout: Uint8Array[] = [];
             let stderr = "";
             const result = mode === "command" ? await createMagickCommand().execute({
-                command: "magick", args, cwd: "/", env: {}, fs,
+                command: "magick", args, cwd: "/", env: {}, fs:fs.fuse!,
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write(bytes) { stdout.push(bytes.slice()); } },
                 stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
@@ -56,7 +56,7 @@ for (const mode of ["sync", "retained"] as const) {
         const files = new Map<string, Uint8Array>([["/in.ppm", pam]]), fs = new MemoryFileSystem();
         await fs.writeFile("/in.ppm", pam);
         const args = ["/in.ppm", "-depth", String(depth), "rgb:/out"];
-        const result = mode === "sync" ? runMagickCliSync(args, files) : await runMagickCli(args, { filesystem: fs, cwd: "/" });
+        const result = mode === "sync" ? runMagickCliSync(args, files) : await runMagickCli(args, { filesystem: fs.fuse!, cwd: "/" });
         expect(result).toMatchObject({ exitCode: 0, stderr: "" });
         const rowBytes = Math.ceil(width * 3 * depth / 8);
         const expected = Buffer.alloc(rowBytes * height);
@@ -69,7 +69,7 @@ for (const mode of ["sync", "retained"] as const) {
         const files = new Map<string, Uint8Array>([["/in.pam", input]]), fs = new MemoryFileSystem();
         await fs.writeFile("/in.pam", input);
         const args = ["/in.pam", "(", "/in.pam", "-flip", ")", "-depth", "4", "rgb:/out-%d.raw"];
-        const result = mode === "sync" ? runMagickCliSync(args, files) : await runMagickCli(args, { filesystem: fs, cwd: "/" });
+        const result = mode === "sync" ? runMagickCliSync(args, files) : await runMagickCli(args, { filesystem: fs.fuse!, cwd: "/" });
         expect(result).toMatchObject({ exitCode: 0, stderr: "" });
         expect(mode === "sync" ? [...files.keys()].sort() : (await fs.readdir("/")).map(entry => `/${entry.name}`).sort()).toEqual(["/in.pam", "/out-0.raw", "/out-1.raw"]);
         for (const [index, expected] of ["f000f000f0fff0006790", "fff0006790f000f000f0"].entries()) {

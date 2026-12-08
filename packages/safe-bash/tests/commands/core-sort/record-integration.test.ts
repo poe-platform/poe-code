@@ -22,7 +22,7 @@ for (const flags of ["", "-n", "-u", "-c", "-cu", "-z"]) {
         return Reflect.construct(target, args, newTarget);
       },
     }) });
-    const shell = new Shell({ fs: new MemoryFileSystem() }).use(standardCommands());
+    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(standardCommands());
     try {
       const result = await shell.exec(`sort ${flags}`, { stdin: (async function* () { yield bytes; })() });
       assert.equal(result.exitCode, 2, result.stderr);
@@ -50,7 +50,7 @@ for (const [flags, input, expected] of [
   ["-n", [50, 10, 49, 48, 10, 49], [49, 10, 50, 10, 49, 48, 10]],
   ["-u", [98, 10, 97, 10, 98, 10], [97, 10, 98, 10]],
 ] as const) test(`public sort ${flags} preserves byte records ${JSON.stringify(input)}`, async () => {
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(standardCommands());
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(standardCommands());
   try {
     const result = await shell.exec(`sort ${flags}`, { stdin: Uint8Array.from(input) });
     assert.equal(result.exitCode, 0, result.stderr);
@@ -71,7 +71,7 @@ test("record admission is invocation-wide across operands and preserves output o
     if (count === 3) throw new FsError("EFBIG", { message: "sort buffer limit exceeded" });
     Reflect.apply(descriptor.value, this, [length]);
   } });
-  const shell = new Shell({ fs }).use(standardCommands());
+  const shell = new Shell({ fs: fs.fuse! }).use(standardCommands());
   try {
     const result = await shell.exec("sort -o /out /first /second");
     assert.equal(result.exitCode, 2, result.stderr);
@@ -91,7 +91,7 @@ test("record admission failure takes precedence over disorder on that same recor
     if (++records === 3) throw new FsError("EFBIG", { message: "sort buffer limit exceeded" });
     Reflect.apply(descriptor.value, this, [length]);
   } });
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(standardCommands());
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(standardCommands());
   try {
     const result = await shell.exec("sort -c", { stdin: "a\nb\na\n" });
     assert.equal(result.exitCode, 2, result.stderr);
@@ -106,7 +106,7 @@ test("unterminated operands form independent records, including empty files", as
   await fs.writeFile("/first", Buffer.from("b"));
   await fs.writeFile("/empty", new Uint8Array());
   await fs.writeFile("/second", Buffer.from("a\n"));
-  const shell = new Shell({ fs }).use(standardCommands());
+  const shell = new Shell({ fs: fs.fuse! }).use(standardCommands());
   try {
     const result = await shell.exec("sort /first /empty /second");
     assert.equal(result.exitCode, 0, result.stderr);
@@ -128,7 +128,7 @@ for (const flags of ["-c", "-cu", "-cnu"]) test(`sort ${flags} reports record nu
       throw new FsError("EIO", { message: "must not read past disorder" });
     } finally { closed = true; }
   })();
-  const shell = new Shell({ fs }).use(standardCommands());
+  const shell = new Shell({ fs: fs.fuse! }).use(standardCommands());
   try {
     const result = await shell.exec(`sort ${flags} /input`);
     assert.equal(result.exitCode, 1, result.stderr);
@@ -150,7 +150,7 @@ for (const delimiter of [10, 0]) test(`sort owns reused producer views before pu
     try { for (let offset = 0; offset < source.length; offset += 2) { view.set(source.subarray(offset, offset + 2)); yield view; } }
     finally { backing.fill(0); }
   })();
-  const shell = new Shell({ fs }).use(standardCommands());
+  const shell = new Shell({ fs: fs.fuse! }).use(standardCommands());
   try {
     const result = await shell.exec(`sort ${delimiter === 0 ? "-z" : ""} /input`);
     assert.equal(result.exitCode, 0, result.stderr);
@@ -165,7 +165,7 @@ for (const reason of [null, false, 0, ""]) test(`sort preserves cancellation rea
     try { yield Buffer.from("a\n"); controller.abort(reason); yield Buffer.from("b\n"); }
     finally { closed = true; }
   })();
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(standardCommands());
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(standardCommands());
   try {
     await assert.rejects(shell.exec("sort", { stdin: source, signal: controller.signal }), error => error === reason);
     assert.equal(closed, true);

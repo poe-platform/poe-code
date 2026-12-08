@@ -14,7 +14,7 @@ function fixture(){
   calls.push('discover '+context.kind);context.admitBytes?.(5);
   return {fragmentLoaders:new Map([['native',Object.assign(async function*(){},{description:'Native fragment'})]]),templateLoaders:new Map([['native',Object.assign(()=>({name:'native'}),{description:'Native template'})]])};
  }},defaultModel:'fixture',providers:[{name:'fixture',models:[{id:'fixture'}],async *complete(request){yield request.prompt;}}]});
- return {calls,async run(args:string[]){let stdout='',stderr='';const result=await command.execute({command:'llm',args,fs:new MemoryFileSystem(),cwd:'/',env:{},signal:new AbortController().signal,stdin:toByteSource(''),stdout:{async write(bytes){stdout+=new TextDecoder().decode(bytes);}},stderr:{async write(bytes){stderr+=new TextDecoder().decode(bytes);}}});return {...result,stdout,stderr};}};
+ return {calls,async run(args:string[]){let stdout='',stderr='';const result=await command.execute({command:'llm',args,fs:new MemoryFileSystem().fuse!,cwd:'/',env:{},signal:new AbortController().signal,stdin:toByteSource(''),stdout:{async write(bytes){stdout+=new TextDecoder().decode(bytes);}},stderr:{async write(bytes){stderr+=new TextDecoder().decode(bytes);}}});return {...result,stdout,stderr};}};
 }
 for(const kind of ['fragments','templates'])test('lazy '+kind+' discovery runs once per listing and never for help/errors',async()=>{
  const f=fixture();
@@ -37,14 +37,14 @@ test('lazy discovery metadata participates in the invocation materialization bud
  const command=createLlmCommand({limits:{maxBufferedInputBytes:64},loaderProvider:{fragments(){assert.fail('listing resolved a fragment');},templates(){assert.fail('listing resolved a template');},async discover(context){
   assert.ok(context.maxBytes<=64);context.admitBytes!(65);assert.fail('metadata overrun was accepted');
  }}});
- const result=await command.execute({command:'llm',args:['fragments','loaders'],fs:new MemoryFileSystem(),cwd:'/',env:{},signal:new AbortController().signal,stdin:toByteSource(''),stdout:{async write(bytes){stdout+=new TextDecoder().decode(bytes);}},stderr:{async write(bytes){stderr+=new TextDecoder().decode(bytes);}}});
+ const result=await command.execute({command:'llm',args:['fragments','loaders'],fs:new MemoryFileSystem().fuse!,cwd:'/',env:{},signal:new AbortController().signal,stdin:toByteSource(''),stdout:{async write(bytes){stdout+=new TextDecoder().decode(bytes);}},stderr:{async write(bytes){stderr+=new TextDecoder().decode(bytes);}}});
  assert.equal(result.exitCode,1);assert.equal(stdout,'');assert.match(stderr,/buffered input byte limit/);
 });
 test('explicit loader maps override discovered names and bypass dynamic resolution',async()=>{
  let discoveries=0;
  const explicit:LlmTemplateLoader=Object.assign(()=>({name:'native',prompt:'explicit'}),{description:'Explicit template'});
  const command=createLlmCommand({defaultModel:'fixture',providers:[{name:'fixture',models:[{id:'fixture'}],async *complete(request){yield request.prompt;}}],templateLoaders:new Map([['native',explicit]]),loaderProvider:{fragments(){assert.fail();},templates(){assert.fail('explicit template used dynamic resolver');},async discover(){discoveries++;return {fragmentLoaders:new Map(),templateLoaders:new Map([['native',Object.assign(()=>({name:'native'}),{description:'Discovered template'})]])};}}});
- let stdout='';const context:CommandContext={command:'llm',args:['templates','loaders'],fs:new MemoryFileSystem(),cwd:'/',env:{},signal:new AbortController().signal,stdin:toByteSource(''),stdout:{async write(bytes){stdout+=new TextDecoder().decode(bytes);}},stderr:{async write(){}}};const result=await command.execute(context);
+ let stdout='';const context:CommandContext={command:'llm',args:['templates','loaders'],fs:new MemoryFileSystem().fuse!,cwd:'/',env:{},signal:new AbortController().signal,stdin:toByteSource(''),stdout:{async write(bytes){stdout+=new TextDecoder().decode(bytes);}},stderr:{async write(){}}};const result=await command.execute(context);
  assert.equal(result.exitCode,0);assert.equal(stdout,'native:\n  Explicit template\n');assert.equal(discoveries,1);
  stdout='';assert.equal((await command.execute({...context,args:['-t','native:value']})).exitCode,0);assert.equal(stdout,'explicit\n');assert.equal(discoveries,1);
 });

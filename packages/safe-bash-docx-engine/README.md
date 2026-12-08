@@ -10,7 +10,7 @@ components and the `RGBColor.from_string(hex)` helper.
 import { Shell, createMemoryFileSystem } from "@poe-platform/safe-bash";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 
-const shell = new Shell({ fs: createMemoryFileSystem() }).use(docxCommands());
+const shell = new Shell({ fs: createMemoryFileSystem().fuse! }).use(docxCommands());
 try {
   console.log((await shell.exec("docx schema text replace")).stdout);
 } finally {
@@ -47,7 +47,9 @@ finite limits; resources omitted from that list are unlimited. Template repeats
 use `templateRepeatDepth` and `templateRepeatItems` in the document budget; both
 default to `Infinity` and accept `--limit` overrides.
 
-Filesystem and publication authority must be explicitly supplied. Linked content
+Filesystem and publication authority must be explicitly supplied as a native
+`FuseFileSystem`. File publication uses retained directory entries and atomic
+revision checks; unsupported providers refuse publication. Linked content
 is inert; no ambient filesystem, network or native Office process is acquired.
 Test-only `DOCX_SCHEMA_ROOT` and pinned `/usr/bin/xmllint` are required by the
 optional schema research checks, not by runtime operations.

@@ -8,7 +8,7 @@ for (const flag of ["-l", "--list"]) {
   test(`zstd ${flag} supports listing in a pipeline and reports successful PIPESTATUS`, async () => {
     const fs = createMemoryFileSystem();
     await fs.mkdir("/work");
-    const shell = new Shell({ fs, cwd: "/work" }).use(agentCommands());
+    const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
     try {
       const result = await shell.exec(`echo hi > a; zstd -q a; zstd ${flag} a.zst | head -1 | awk '{print $1,$2}'; echo "st=\${PIPESTATUS[0]}"`);
       assert.equal(result.stdout, "Frames Skips\nst=0\n");

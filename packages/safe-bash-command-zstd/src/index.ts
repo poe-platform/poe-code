@@ -29,7 +29,8 @@ export function createZstdCommand(config: ZstdCommandsOptions = {}, name: typeof
       await output(context, `Usage: ${name} [OPTION]... [FILE]...\n-c, --stdout, --to-stdout\n-d, --decompress, --uncompress\n-o FILE (use - for stdout)\n-k, --keep\n-f, --force\n-t, --test\n-l, --list (frame and size information; named files only)\n-1..-9, --best\nHigher levels and --fast[=NUM] are unsupported by the bounded codec.\n-q, --quiet (repeat to suppress errors)\nDefault compression level: ${options.level}.\n-h, --help\nNo FILE or FILE '-' uses stdin; file output uses private VFS staging.\n`);
       return { exitCode: 0 };
     }
-    let plans;
+    let plans: Awaited<ReturnType<typeof planOperands>> = [];
+    try {
     let planningFailed = false;
     try {
       if (options.operands.length > 1) {
@@ -109,6 +110,7 @@ export function createZstdCommand(config: ZstdCommandsOptions = {}, name: typeof
       await writeDiagnostic(context.stderr, `${testedFiles} files decompressed :   ${testedBytes} bytes total \n`, context.signal);
     }
     return { exitCode };
+    } finally { await Promise.all(plans.map(plan => plan.release())); }
   });
   // Normalize the command handler's sync-or-async result for the budget lifetime.
   return { ...command, runtimeIdentity: commandRuntimeIdentity, execute: withInputByteBudget(async context => command.execute(context)) };

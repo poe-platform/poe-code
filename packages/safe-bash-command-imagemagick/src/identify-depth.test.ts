@@ -14,7 +14,7 @@ it.each(["sync", "map", "sdk"] as const)("reports indexed PNG depth (%s)", async
         [["-format", "%z colors=%k type=%[type]", path], "4 colors=8 type=Palette"]
     ] as const) {
         const result = route === "sync" ? runIdentifyCliSync([...args], files)
-            : await runIdentifyCli([...args], route === "map" ? files : { filesystem, cwd: "/" });
+            : await runIdentifyCli([...args], route === "map" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
         expect(result.exitCode).toBe(0);
         expect(result.stderr).toBe("");
         expect(result.stdout).toContain(expected);

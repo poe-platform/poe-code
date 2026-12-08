@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -12,18 +13,14 @@ for (const offset of [0, 1, 16, 23, 24, 25, 100, 0x7fffffff, 0x80000000, 0xfffff
     payload.copy(input, start);
     const volume = Volume.fromJSON({ "/out.bin": "KEEP", "/in.au": input });
     let stderr = "";
-    const result = await createFfmpegCommand().execute({
+    const result = await executeWithVolume(createFfmpegCommand(), {
       args: ["-v", "error", "-y", "-i", "/in.au", "-c:a", "copy", "-f", "s16be", "/out.bin"],
       cwd: "/", env: {}, signal: new AbortController().signal,
-      fs: {
-        async readFile(name: string) { return volume.readFileSync(name); },
-        async writeFile(name: string, bytes: Uint8Array) { volume.writeFileSync(name, bytes); },
-        async stat(name: string) { return volume.statSync(name); }
-      },
+
       stdin: (async function* () {})(),
       stdout: { async write() {} },
       stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-    } as never);
+    } as never, volume);
     const valid = (offset > 0 && offset <= input.length) || offset >= 0x80000000;
     assert.equal(result.exitCode, valid ? 0 : 1, stderr);
     assert.deepEqual(volume.readFileSync("/out.bin"), valid ? payload : Buffer.from("KEEP"));

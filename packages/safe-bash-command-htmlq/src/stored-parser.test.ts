@@ -39,9 +39,10 @@ for (const [name, input] of [...independentFixtures.map(([name, input]) => [name
   ["combinator-backtracking", "<section><div><p>A</p><p>B</p>text<p>C</p><aside><p>D</p></aside></div></section><div><p>E</p></div>"],
 ] as readonly (readonly [string, string])[]) {
   test(`stored tree recovery matches the existing parser: ${name}`, async () => {
-    const fs = createMemoryFileSystem(); await fs.mkdir("/scratch");
+    const fs = createMemoryFileSystem();
+  const core = fs.fuse!; await fs.mkdir("/scratch");
     const options = { signal: new AbortController().signal };
-    const storage = new PagedStorage({ fs, cwd: "/scratch", env: {}, ...options }, 2);
+    const storage = new PagedStorage({ fs: core, cwd: "/scratch", env: {}, ...options }, 2);
     const tree = new DocumentStore(storage), text = new TextStore(storage);
     const string = async (id: number) => { let result = ""; for await (const chunk of text.chunks(id)) result += chunk; return result; };
     const materialize = async (id: number): Promise<unknown> => {
@@ -71,9 +72,10 @@ for (const [name, input] of [...independentFixtures.map(([name, input]) => [name
 }
 
 test("edge sibling selectors do not rescan the full parent for every candidate", async () => {
-  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch");
+  const fs = createMemoryFileSystem();
+  const core = fs.fuse!; await fs.mkdir("/scratch");
   const options = { signal: new AbortController().signal };
-  const storage = new PagedStorage({ fs, cwd: "/scratch", env: {}, ...options }, 2);
+  const storage = new PagedStorage({ fs: core, cwd: "/scratch", env: {}, ...options }, 2);
   let checking = false, reads = 0;
   const tree = new DocumentStore(storage, () => { if (checking && ++reads > 20000) throw new Error("Quadratic sibling scan"); });
   const text = new TextStore(storage), name = await text.from("p"), root = await tree.create("document");
@@ -96,9 +98,10 @@ test("edge sibling selectors do not rescan the full parent for every candidate",
 });
 
 test("stored sibling ranks follow mutations during live selection", async () => {
-  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch");
+  const fs = createMemoryFileSystem();
+  const core = fs.fuse!; await fs.mkdir("/scratch");
   const options = { signal: new AbortController().signal };
-  const storage = new PagedStorage({ fs, cwd: "/scratch", env: {}, ...options }, 2);
+  const storage = new PagedStorage({ fs: core, cwd: "/scratch", env: {}, ...options }, 2);
   const tree = new DocumentStore(storage), text = new TextStore(storage);
   const root = await tree.create("document"), nodes = [];
   try {
@@ -115,9 +118,10 @@ test("stored sibling ranks follow mutations during live selection", async () => 
 });
 
 test("stored type ranks distinguish namespaces, equal ropes and colliding names", async () => {
-  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch");
+  const fs = createMemoryFileSystem();
+  const core = fs.fuse!; await fs.mkdir("/scratch");
   const options = { signal: new AbortController().signal };
-  const storage = new PagedStorage({ fs, cwd: "/scratch", env: {}, ...options }, 2);
+  const storage = new PagedStorage({ fs: core, cwd: "/scratch", env: {}, ...options }, 2);
   const tree = new DocumentStore(storage), text = new TextStore(storage);
   const root = await tree.create("document"), expected = [];
   const long = "x".repeat(2050);

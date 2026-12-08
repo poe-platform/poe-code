@@ -18,7 +18,7 @@ it.each(pipelines.flatMap(args => [false, true].map(streamed => ({ args, streame
     await fs.writeFile("/input", bytes);
     const files = new Map([["input", bytes]]), expected = await runConvertCli(args, files), chunks: Uint8Array[] = [];
     expect(expected.exitCode).toBe(0);
-    const filesystem = new Proxy(fs, { get(target, key) {
+    const filesystem = new Proxy(fs.fuse!, { get(target, key) {
         if (key === "readFile" || key === "writeFile") return () => { throw new Error("whole-file text I/O forbidden"); };
         const value = Reflect.get(target, key, target);
         return typeof value === "function" ? value.bind(target) : value;
@@ -46,14 +46,14 @@ it("retains histogram RGB order and counts across cache eviction", async () => {
     const expected = await runConvertCli(["input", "-format", "%c", "histogram:info:-"], new Map([["input", bytes]]));
     expect(expected.stdout.length).toBeGreaterThan(65536);
     const chunks: Uint8Array[] = [];
-    expect(await runConvertCli(["input", "-format", "%c", "histogram:info:-"], { filesystem: fs, cwd: "/", stdout: { async write(bytes) { chunks.push(new Uint8Array(bytes)); } } })).toEqual({ exitCode: 0, stdout: "", stderr: "" });
+    expect(await runConvertCli(["input", "-format", "%c", "histogram:info:-"], { filesystem: fs.fuse!, cwd: "/", stdout: { async write(bytes) { chunks.push(new Uint8Array(bytes)); } } })).toEqual({ exitCode: 0, stdout: "", stderr: "" });
     expect(chunks.map(chunk => new TextDecoder().decode(chunk)).join("")).toBe(expected.stdout);
 });
 
 it("keeps Unicode formatted output intact across owned streamed chunks", async () => {
     const fs = new MemoryFileSystem(), text = "a".repeat(4095) + "😀<&".repeat(2000), chunks: Uint8Array[] = [];
     const expected = await runConvertCli(["xc:red", "-format", text, "info:"], new Map());
-    expect(await runConvertCli(["xc:red", "-format", text, "info:"], { filesystem: fs, cwd: "/", stdout: { async write(bytes) { chunks.push(bytes); } } })).toEqual({ exitCode: 0, stdout: "", stderr: "" });
+    expect(await runConvertCli(["xc:red", "-format", text, "info:"], { filesystem: fs.fuse!, cwd: "/", stdout: { async write(bytes) { chunks.push(bytes); } } })).toEqual({ exitCode: 0, stdout: "", stderr: "" });
     expect(chunks.length).toBeGreaterThan(2);
     expect(chunks.map(chunk => new TextDecoder().decode(chunk)).join("")).toBe(expected.stdout);
 });
@@ -62,11 +62,12 @@ it("preserves the previous text file and removes staging when publication is can
     const fs = new MemoryFileSystem(), controller = new AbortController(), reason = new Error("cancel text publication"), old = new TextEncoder().encode("previous contents");
     await fs.writeFile("/pixels.txt", old);
     let entered = false;
-    const filesystem = new Proxy(fs, { get(target, key) {
+    const filesystem = new Proxy(fs.fuse!, { get(target, key) {
         if (key === "readFile" || key === "writeFile") return () => { throw new Error("whole-file text I/O forbidden"); };
-        if (key === "createStagedFile") return async (...args: Parameters<typeof fs.createStagedFile>) => {
-            const staged = await fs.createStagedFile(...args), writer = staged.writer!;
-            return { ...staged, writer: { ...writer, async write(...args: Parameters<typeof writer.write>) { entered = true; await writer.write(...args); controller.abort(reason); }, finish: writer.finish.bind(writer) } };
+        if (key === "publish") return async (...args: Parameters<NonNullable<typeof target.publish>>) => {
+            const source = args[2];
+            args[2] = (async function* () { for await (const chunk of source) { entered = true; controller.abort(reason); yield chunk; } })();
+            return target.publish!(...args);
         };
         const value = Reflect.get(target, key, target);
         return typeof value === "function" ? value.bind(target) : value;
@@ -80,7 +81,7 @@ it("preserves the previous text file and removes staging when publication is can
 it.each([false, true])("preserves surrogate boundaries between formatted frames, streamed=%s", async streamed => {
     const fs = new MemoryFileSystem(), args = ["xc:red", "+clone", "-format", "\udc00x\ud800", "info:"], chunks: Uint8Array[] = [];
     const expected = await runConvertCli(args, new Map());
-    const actual = await runConvertCli(args, { filesystem: fs, cwd: "/", ...(streamed ? { stdout: { async write(bytes: Uint8Array) { chunks.push(bytes); } } } : {}) });
+    const actual = await runConvertCli(args, { filesystem: fs.fuse!, cwd: "/", ...(streamed ? { stdout: { async write(bytes: Uint8Array) { chunks.push(bytes); } } } : {}) });
     expect(actual).toEqual({ ...expected, stdout: streamed ? "" : expected.stdout });
     if (streamed) expect(chunks.flatMap(chunk => [...chunk])).toEqual([...new TextEncoder().encode(expected.stdout)]);
 });

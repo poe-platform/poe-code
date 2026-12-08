@@ -34,7 +34,7 @@ it(`ordered comment anchor refuses opaque ownership before allocation; runtime=$
     await fs.writeFile("/input", input);
     await fs.writeFile("/destination", new TextEncoder().encode("Retained destination"));
     await fs.writeFile("/operations", new TextEncoder().encode(JSON.stringify({ version: 1, operations })));
-    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     try {
       const result = await shell.exec(`docx batch /input --ops-file /operations --timestamp 2026-03-04T05:06:07Z --output /destination --force --json --limit insertedNodes=${remaining}`);
       expect(result.exitCode, result.stdout + result.stderr).toBe(1);

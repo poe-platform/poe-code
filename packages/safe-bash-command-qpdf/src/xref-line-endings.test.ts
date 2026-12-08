@@ -26,7 +26,7 @@ for (const name of ["nul-original", "xref-nul", "canonical", "nul-valid"]) {
           const fs = createMemoryFileSystem();
           await fs.mkdir("/scratch"); await fs.writeFile("/in.pdf", input); await fs.writeFile("/out.pdf", seed);
           const stderr: Uint8Array[] = [];
-          const response = await createQpdfCommand().execute({ command: "qpdf", args, cwd: "/", env: { TMPDIR: "/scratch" }, fs, signal: new AbortController().signal,
+          const response = await createQpdfCommand().execute({ command: "qpdf", args, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs.fuse!, signal: new AbortController().signal,
             stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write(bytes) { stderr.push(bytes.slice()); } } });
           result = { exitCode: response.exitCode, stderr: Buffer.concat(stderr).toString() };
           output = await fs.readFile("/out.pdf");

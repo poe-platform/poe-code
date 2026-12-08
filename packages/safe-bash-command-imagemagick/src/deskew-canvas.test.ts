@@ -20,7 +20,7 @@ it.skipIf(!nativeAvailable).each(["buffered", "retained", "sync"])("matches nati
         await filesystem.writeFile("/input.png", input);
         const args = ["/input.png", "-deskew", "40%", "png:-"];
         const files = new Map([["/input.png", input]]);
-        const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+        const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result.exitCode, result.stderr).toBe(0);
         const reference = spawnSync("magick", ["-", "-deskew", "40%", "-depth", "8", "png:-"], { input });
         expect(reference.status, reference.stderr.toString()).toBe(0);

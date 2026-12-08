@@ -27,11 +27,11 @@ for (const mode of ["buffered", "retained", "sync", "public"] as const) {
         const args = ["/in.ppm", ...operations, "null:"];
         let stderr = "";
         const result = mode === "public" ? { ...await createMagickCommand().execute({
-            command: "magick", args, cwd: "/", env: {}, fs, signal: new AbortController().signal,
+            command: "magick", args, cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal,
             stdin: (async function* () {})(), stdout: { async write() {} },
             stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }
         }), stderr } : mode === "sync" ? runConvertCliSync(args, files)
-            : await runConvertCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+            : await runConvertCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
         expect(result.exitCode, result.stderr).toBe(0);
         expect(result.stderr).toBe("");
         const pixels = mode === "public" || mode === "retained" ? await fs.readFile("/pixels") : files.get("/pixels")!;

@@ -31,13 +31,13 @@ it.each(cases)(`${mode}: clusters in $space with $colors colors`, async ({ space
     }
     let stderr = "";
     const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
     }) : mogrify ? await runMogrifyCli(["-seed", "7", ...options, "out.png"],
-        mode === "mogrify" ? files : { filesystem: fs, cwd: "/" })
+        mode === "mogrify" ? files : { filesystem: fs.fuse!, cwd: "/" })
         : mode === "sync" ? runMagickCliSync(args, files)
-        : await runMagickCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+        : await runMagickCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
     expect(result.exitCode, "stderr" in result ? String(result.stderr) : stderr).toBe(0);
     const name = mogrify ? "out.png" : "out";
     const output = ["buffered", "sync", "mogrify"].includes(mode) ? files.get(name)! : await fs.readFile(`/${name}`);
@@ -52,7 +52,7 @@ it.each([
     const files = new Map<string, Uint8Array>(), fs = new MemoryFileSystem();
     const result = await runMagickCli(["-seed", "7", "-size", "343x1", "xc:red", "xc:lime", "xc:blue", "+append",
         "-colorspace", space, "-kmeans", "1", "-colorspace", "sRGB", "-depth", "8", "rgba:out"],
-        retained ? { filesystem: fs, cwd: "/" } : files);
+        retained ? { filesystem: fs.fuse!, cwd: "/" } : files);
     expect(result.exitCode, result.stderr).toBe(0);
     const output = retained ? await fs.readFile("/out") : files.get("out")!;
     expect(Buffer.from(output).toString("hex")).toBe(expected.repeat(1029));

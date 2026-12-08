@@ -22,7 +22,7 @@ for (const mode of ["public", "sync"] as const) {
             const fs = new MemoryFileSystem(), files = new Map<string, Uint8Array>();
             let stderr = "";
             const result = mode === "sync" ? runConvertCliSync(argumentValues.args, files) : await createMagickCommand().execute({
-                command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs,
+                command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write() {} }, stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } },
             });
@@ -40,7 +40,7 @@ for (const mode of ["public", "sync"] as const) {
             const fs = new MemoryFileSystem(), files = new Map<string, Uint8Array>();
             let stderr = "";
             const result = mode === "sync" ? runConvertCliSync(argumentValues.args, files) : await createMagickCommand().execute({
-                command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs,
+                command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write() {} }, stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } },
             });

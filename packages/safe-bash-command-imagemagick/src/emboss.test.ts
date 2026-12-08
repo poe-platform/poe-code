@@ -20,7 +20,7 @@ it.each(["translucent", "transparent", "partial", "opaque", "alpha-off"])("match
         ? [0,0,0,255,0,109,0,255,73,182,109,255,109,0,255,255,146,146,0,0,255,255,0,255,255,0,0,255,0,146,255,255,0,255,255,255]
         : [0,0,0,255,0,109,0,255,0,255,0,255,109,0,255,255,109,109,255,255,255,255,0,255,255,0,0,255,0,109,255,255,0,255,255,255];
     expect((await runConvertCli(args, files)).exitCode).toBe(0);
-    expect((await runConvertCli(args, { filesystem: fs, cwd: "/" })).exitCode).toBe(0);
+    expect((await runConvertCli(args, { filesystem: fs.fuse!, cwd: "/" })).exitCode).toBe(0);
     expect(Array.from(decodeImage(files.get("out.png")!).data)).toEqual(expected);
     expect(Array.from(decodeImage(await fs.readFile("/out.png")).data)).toEqual(expected);
 });
@@ -43,7 +43,7 @@ it.each(cases)("matches native emboss %s in both execution paths", async (geomet
     await fs.writeFile("/input.png", input);
     const args = ["input.png", "-emboss", geometry, "out.png"];
     expect((await runConvertCli(args, files)).exitCode).toBe(0);
-    expect((await runConvertCli(args, { filesystem: fs, cwd: "/" })).exitCode).toBe(0);
+    expect((await runConvertCli(args, { filesystem: fs.fuse!, cwd: "/" })).exitCode).toBe(0);
     const rgba = expected.flatMap(value => [value, value, value, 255]);
     expect(Array.from(decodeImage(files.get("out.png")!).data)).toEqual(rgba);
     expect(Array.from(decodeImage(await fs.readFile("/out.png")).data)).toEqual(rgba);
@@ -55,7 +55,7 @@ it("matches native 0x1 color and edge pixels", async () => {
     const files = new Map([["input.png", input]]), fs = new MemoryFileSystem();
     await fs.writeFile("/input.png", input);
     expect((await runConvertCli(["input.png", "-emboss", "0x1", "out.png"], files)).exitCode).toBe(0);
-    expect((await runConvertCli(["input.png", "-emboss", "0x1", "out.png"], { filesystem: fs, cwd: "/" })).exitCode).toBe(0);
+    expect((await runConvertCli(["input.png", "-emboss", "0x1", "out.png"], { filesystem: fs.fuse!, cwd: "/" })).exitCode).toBe(0);
     expect(decodeImage(await fs.readFile("/out.png"))).toEqual(decodeImage(files.get("out.png")!));
     expect(Array.from(decodeImage(files.get("out.png")!).data)).toEqual([0, 0, 0, 255, 91, 255, 255, 255, 0, 0, 55, 255, 255, 255, 0, 255, 0, 0, 18, 255, 255, 0, 0, 255, 36, 55, 255, 255, 0, 0, 18, 255, 73, 255, 255, 255, 0, 0, 0, 255, 255, 255, 0, 255, 36, 55, 73, 255, 255, 0, 0, 255, 55, 91, 255, 255, 0, 0, 0, 255, 255, 255, 255, 255, 0, 36, 55, 255, 255, 255, 0, 255, 55, 55, 255, 255, 255, 0, 0, 255, 255, 255, 255, 255, 0, 0, 18, 255, 255, 255, 0, 255, 0, 36, 255, 255, 255, 0, 0, 255]);
 });
@@ -66,7 +66,7 @@ it("matches native 0x2 color and edge pixels", async () => {
     const files = new Map([["input.png", input]]), fs = new MemoryFileSystem();
     await fs.writeFile("/input.png", input);
     expect((await runConvertCli(["input.png", "-emboss", "0x2", "out.png"], files)).exitCode).toBe(0);
-    expect((await runConvertCli(["input.png", "-emboss", "0x2", "out.png"], { filesystem: fs, cwd: "/" })).exitCode).toBe(0);
+    expect((await runConvertCli(["input.png", "-emboss", "0x2", "out.png"], { filesystem: fs.fuse!, cwd: "/" })).exitCode).toBe(0);
     expect(decodeImage(await fs.readFile("/out.png"))).toEqual(decodeImage(files.get("out.png")!));
     expect(Array.from(decodeImage(files.get("out.png")!).data)).toEqual([255, 194, 133, 255, 143, 41, 0, 255, 214, 235, 61, 255, 0, 0, 214, 255, 153, 122, 173, 255, 71, 255, 204, 255, 143, 194, 10, 255, 214, 235, 143, 255, 71, 0, 31, 255, 143, 194, 173, 255, 51, 112, 255, 255, 122, 173, 143, 255, 0, 214, 255, 255, 51, 122, 10, 255, 133, 184, 143, 255, 41, 71, 112, 255, 235, 143, 194, 255, 0, 20, 235, 255, 51, 92, 0, 255, 0, 143, 122, 255, 112, 71, 133, 255, 235, 255, 194, 255, 0, 20, 235, 255, 214, 71, 0, 255, 51, 143, 112, 255]);
 });

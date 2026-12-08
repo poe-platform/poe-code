@@ -23,7 +23,7 @@ for (const api of ["command", "async", "sync"] as const) {
       if (api === "command") {
         const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/in.pdf", input);
         const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
-        const status = await createQpdfCommand().execute({ command: "qpdf", args, cwd: "/", env: { TMPDIR: "/scratch" }, fs, signal: new AbortController().signal,
+        const status = await createQpdfCommand().execute({ command: "qpdf", args, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs.fuse!, signal: new AbortController().signal,
           stdin: (async function* () {})(), stdout: { async write(bytes) { stdout.push(bytes.slice()); } }, stderr: { async write(bytes) { stderr.push(bytes.slice()); } } });
         result = { ...status, stdout: Buffer.concat(stdout).toString(), stderr: Buffer.concat(stderr).toString() };
         assert.deepEqual(await fs.readFile("/in.pdf"), original);
@@ -63,7 +63,7 @@ for (const api of ["command", "async", "sync"] as const) for (const check of [fa
       const open = PdfRetainedDocument.open;
       t.mock.method(PdfRetainedDocument, "open", (...[source, storage, options]: Parameters<typeof open>) => open.call(PdfRetainedDocument, source, storage, { ...options, maxDecodedBytes: 8 }));
       const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/in.pdf", input);
-      await assert.rejects(async () => createQpdfCommand().execute({ command: "qpdf", args, cwd: "/", env: { TMPDIR: "/scratch" }, fs, signal: new AbortController().signal,
+      await assert.rejects(async () => createQpdfCommand().execute({ command: "qpdf", args, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs.fuse!, signal: new AbortController().signal,
         stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write() { assert.fail("resource limit reported as a diagnostic"); } } }), { code: "E_LIMIT" });
       await assert.rejects(fs.stat("/out.pdf"), { code: "ENOENT" });
       assert.deepEqual(await fs.readdir("/scratch"), []);
@@ -106,7 +106,7 @@ for (const api of ["command", "async", "sync"] as const) for (const valid of [fa
       const fs = createMemoryFileSystem(); await fs.mkdir("/scratch");
       await fs.writeFile("/in.pdf", input); await fs.writeFile("/out.pdf", existing);
       const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
-      const status = await createQpdfCommand().execute({ command: "qpdf", args, cwd: "/", env: { TMPDIR: "/scratch" }, fs, signal: new AbortController().signal,
+      const status = await createQpdfCommand().execute({ command: "qpdf", args, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs.fuse!, signal: new AbortController().signal,
         stdin: (async function* () {})(), stdout: { async write(bytes) { stdout.push(bytes.slice()); } }, stderr: { async write(bytes) { stderr.push(bytes.slice()); } } });
       result = { ...status, stdout: Buffer.concat(stdout).toString(), stderr: Buffer.concat(stderr).toString() };
       assert.deepEqual(await fs.readFile("/in.pdf"), original);

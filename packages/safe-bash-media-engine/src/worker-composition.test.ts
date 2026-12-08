@@ -7,7 +7,7 @@ it('requires an explicit canonical filesystem', () => {
 it('preserves binary pipes and canonical file effects', async () => {
   const fs = new MemoryFileSystem();
   const bytes = Uint8Array.from({ length: 256 }, (_, i) => i);
-  const shell = createWorkerShell({ fs, engine: { async execute(request) {
+  const shell = createWorkerShell({ fs: fs.fuse!, engine: { async execute(request) {
     expect(request.fs).toBeDefined();
     expect(request.args[0]).toEqual(new TextEncoder().encode('-version'));
     if (request.command === 'ffmpeg') {
@@ -28,7 +28,7 @@ it('preserves binary pipes and canonical file effects', async () => {
   await shell.dispose();
 });
 it('registers pinned media executables without exposing build helpers', async () => {
-  const shell = createWorkerShell({ fs: new MemoryFileSystem(), engine: { execute: async () => ({ exitCode: 0 }) } });
+  const shell = createWorkerShell({ fs: new MemoryFileSystem().fuse!, engine: { execute: async () => ({ exitCode: 0 }) } });
   expect((await shell.exec('identify -version')).exitCode).toBe(0);
   expect(shell.commands.has('identify')).toBe(true);
   expect(shell.commands.has('MagickCore-config')).toBe(false);

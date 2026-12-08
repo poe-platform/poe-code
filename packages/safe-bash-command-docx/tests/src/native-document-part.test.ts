@@ -40,7 +40,7 @@ it(`${route} resolves DocumentPart.${property} through the same document owner; 
     await result.save({ async write(bytes) { memory.appendFileSync("/output", bytes); } });
   } else {
     const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/ops", enc(JSON.stringify({ version: 1, operations })));
-    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     try {
       const mutates = !["document", "inline_shapes"].includes(property);
       const result = await shell.exec(`docx batch /input --ops-file /ops --timestamp 2026-01-02T03:04:06Z --author 'Original coast' --json${mutates ? " --output /output" : ""}`);

@@ -6,7 +6,7 @@ export async function run(args: readonly string[], input: Uint8Array = new Uint8
   overrides: Partial<CommandContext> = {}, options: DdCommandsOptions = {}) {
   const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
   const context: CommandContext = {
-    command: "dd", args, cwd: "/", env: { LC_ALL: "C" }, fs: createMemoryFileSystem(),
+    command: "dd", args, cwd: "/", env: { LC_ALL: "C" }, fs: createMemoryFileSystem().fuse!,
     stdin: toByteSource(input), signal: new AbortController().signal,
     stdout: { async write(bytes) { stdout.push(new Uint8Array(bytes)); } },
     stderr: { async write(bytes) { stderr.push(new Uint8Array(bytes)); } },

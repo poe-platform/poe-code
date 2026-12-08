@@ -23,7 +23,7 @@ for (const retained of [false, true]) for (const removeAll of [false, true]) {
     async function run(args: string[]): Promise<QpdfCliResult> {
       if (!retained) return runQpdfCli(args, files);
       const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
-      const result = await createQpdfCommand().execute({ command: "qpdf", args, cwd: "/", env: { TMPDIR: "/scratch" }, fs,
+      const result = await createQpdfCommand().execute({ command: "qpdf", args, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs.fuse!,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write(bytes) { stdout.push(bytes.slice()); } }, stderr: { async write(bytes) { stderr.push(bytes.slice()); } } });
       return { exitCode: result.exitCode, stdout: Buffer.concat(stdout).toString(), stdoutBytes: Buffer.concat(stdout), stderr: Buffer.concat(stderr).toString() };

@@ -45,7 +45,7 @@ async function runSqlite3(
     stdin: stdin.readable,
     stdout: stdout.writable,
     stderr: stderr.writable,
-    fs,
+    fs: fs.fuse!,
     cwd: "/",
     env: {},
     signal

@@ -14,7 +14,7 @@ Stream repeated lines until downstream consumers close the pipe or the configure
 ```ts
 import { createMemoryFileSystem, Shell, agentCommands, yesCommands } from "@poe-platform/safe-bash";
 
-const shell = new Shell({ fs: createMemoryFileSystem() })
+const shell = new Shell({ fs: createMemoryFileSystem().fuse! })
   .use(agentCommands()).use(yesCommands());
 try {
   const res = await shell.exec("yes accept | head -n 3");

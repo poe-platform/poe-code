@@ -412,9 +412,10 @@ async function runScriptFile(
     kind: loaded.frontmatter.kind,
     version: loaded.frontmatter.version
   };
+  if (parsed.fs && options.adapter && !options.adapter.fuse) throw new TypeError("Configured filesystem has no native FUSE core");
   const runtime = await createRuntime(loaded.frontmatter, meta, {
     fs: parsed.fs
-      ? { root: path.resolve(options.cwd, parsed.fsRoot ?? dirname(filepath)), ...(options.adapter ? {adapter: options.adapter} : {}) }
+      ? { root: path.resolve(options.cwd, parsed.fsRoot ?? dirname(filepath)), ...(options.adapter ? {adapter: options.adapter.fuse!} : {}) }
       : undefined,
     modulesFor: options.modulesFor,
     stderr: options.stderr,

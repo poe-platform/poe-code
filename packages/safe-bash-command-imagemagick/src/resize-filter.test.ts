@@ -26,7 +26,7 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
         await filesystem.writeFile("/impulse.png", input);
         const args = ["/impulse.png", "-filter", filter.toLowerCase(), "-resize", "27x1!", "/out.png"];
         const result = mode === "sync" ? runConvertCliSync(args, files)
-            : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+            : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result.exitCode, result.stderr).toBe(0);
         const output = decodeImage(mode === "retained" ? await filesystem.readFile("/out.png") : files.get("/out.png")!);
         expect([output.width, output.height]).toEqual([27, 1]);
@@ -46,7 +46,7 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
         for (const name of [filter, canonical]) {
             const args = ["/input.png", "-filter", name, "-resize", "27x1!", `/${name}.png`];
             const result = mode === "sync" ? runConvertCliSync(args, files)
-                : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+                : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
             expect(result.exitCode, result.stderr).toBe(0);
         }
         const actual = mode === "retained" ? await filesystem.readFile(`/${filter}.png`) : files.get(`/${filter}.png`)!;
@@ -74,7 +74,7 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
             await filesystem.writeFile("/impulse.png", input);
             const args = ["/impulse.png", "-filter", filter, "-resize", vertical ? "1x5!" : "5x1!", "/out.png"];
             const result = mode === "sync" ? runConvertCliSync(args, files)
-                : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+                : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
             expect(result.exitCode, result.stderr).toBe(0);
             const output = decodeImage(mode === "retained" ? await filesystem.readFile("/out.png") : files.get("/out.png")!);
             expect([output.width, output.height]).toEqual(vertical ? [1, 5] : [5, 1]);
@@ -90,7 +90,7 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
         await filesystem.writeFile("/impulse.png", input);
         const args = ["/impulse.png", "-filter", filter, "-resize", "27x1!", "/out.png"];
         const result = mode === "sync" ? runConvertCliSync(args, files)
-            : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+            : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result.exitCode).toBe(1);
         expect(result.stderr).toContain(`unrecognized image filter '${filter}'`);
         expect(result.stdout).toBe("");

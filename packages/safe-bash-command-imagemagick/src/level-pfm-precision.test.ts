@@ -10,7 +10,7 @@ for (const mode of ["sync", "buffered", "retained"] as const) {
         await filesystem.writeFile("/in.pfm", input);
         const argv = ["/in.pfm", "-level", "10%,90%", "/out.pfm"];
         const result = mode === "sync" ? runConvertCliSync(argv, files)
-            : await runConvertCli(argv, mode === "buffered" ? files : { filesystem, cwd: "/" });
+            : await runConvertCli(argv, mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
         expect(result).toMatchObject({ exitCode: 0, stderr: "" });
         const output = mode === "retained" ? await filesystem.readFile("/out.pfm") : files.get("/out.pfm")!;
         // ImageMagick 7.1.2-35 Q16-HDRI: compare stored floats, not an 8-bit preview.

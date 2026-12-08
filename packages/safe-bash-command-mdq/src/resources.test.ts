@@ -1,9 +1,9 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { setImmediate } from "node:timers/promises";
 import { createMemoryFileSystem } from "@poe-code/safe-fs/fs/memory";
 import type { CommandContext, InvocationCleanup } from "safe-bash-contracts/command";
-import { FsError } from "safe-bash-contracts/errors";
 import { toByteSource, type ByteSource } from "safe-bash-contracts/io";
 import { createMdqCommand, mdq, parseMdqArguments, type MdqLimits, type MdqOptions } from "./index.js";
 import { admitLimits, MdqBudget } from "./budget.js";
@@ -21,7 +21,7 @@ function fixture(args: readonly string[] = [], input: string | ByteSource = "# T
   const output: Uint8Array[] = [], errors: Uint8Array[] = [], cleanups: InvocationCleanup[] = [];
   const caller = new AbortController();
   const context: CommandContext = {
-    command: "mdq", args, cwd: "/", env: {}, fs: createMemoryFileSystem(), signal: caller.signal,
+    command: "mdq", args, cwd: "/", env: {}, fs: createMemoryFileSystem().fuse!, signal: caller.signal,
     stdin: typeof input === "string" ? toByteSource(encoder.encode(input)) : input,
     stdout: { async write(bytes) { output.push(Uint8Array.from(bytes)); } },
     stderr: { async write(bytes) { errors.push(Uint8Array.from(bytes)); } },
@@ -77,8 +77,8 @@ test("mdq refuses an oversized input chunk before another pull and awaits iterat
 
 test("mdq applies the host input budget cumulatively across files", async () => {
   const f = fixture(["", "one", "two"]), observed: number[] = [], failure = new Error("host input quota");
-  await f.context.fs.writeFile("/one", encoder.encode("abc"));
-  await f.context.fs.writeFile("/two", encoder.encode("defg"));
+  await writeFuseFile(f.context.fs, "/one", encoder.encode("abc"));
+  await writeFuseFile(f.context.fs, "/two", encoder.encode("defg"));
   await assert.rejects(mdq({ ...f.context, inputBudget: {
     maxBytes: 6, check(total) { observed.push(total); if (total > 6) throw failure; }
   } }), error => error === failure);
@@ -140,35 +140,40 @@ test("mdq emits complete Unicode diagnostics with valid UTF-8", async () => {
   assert.doesNotThrow(() => new TextDecoder("utf-8", { fatal: true }).decode(bytes));
 });
 
-test("mdq supplies the remaining host quota to byte-only VFS reads", async () => {
-  const f = fixture(["", "one", "two"]), maxima: number[] = [];
-  Object.defineProperty(f.context.fs, "readStream", { value: undefined });
-  Object.defineProperty(f.context.fs, "readFile", { value: async (_path: string, options?: { maxBytes?: number }) => {
-    maxima.push(options!.maxBytes!); return encoder.encode("abc");
-  } });
-  const result = await mdq({ ...f.context, inputBudget: { maxBytes: 8, check(total) { assert.ok(total <= 8); } } });
-  assert.equal(result.exitCode, 0, f.error()); assert.deepEqual(maxima, [8, 5]);
+test("mdq bounds native reads and accumulates host quota across files", async () => {
+  const f = fixture(["", "one", "two"]), maxima: number[] = [], totals: number[] = [];
+  await writeFuseFile(f.context.fs, "/one", encoder.encode("abc"));
+  await writeFuseFile(f.context.fs, "/two", encoder.encode("abc"));
+  const read = f.context.fs.read.bind(f.context.fs);
+  f.context.fs.read = async (...args) => { maxima.push(args[3]); return read(...args); };
+  const result = await mdq({ ...f.context, inputBudget: { maxBytes: 8, check(total) { totals.push(total); assert.ok(total <= 8); } } });
+  assert.equal(result.exitCode, 0, f.error());
+  assert.deepEqual(totals, [3, 6]);
+  assert.ok(maxima.length > 0 && maxima.every(maximum => maximum === 16_384));
 });
 
-test("mdq waits for an admitted byte-only VFS read after caller cancellation", async () => {
+test("mdq waits for an admitted native read after caller cancellation", async () => {
   const f = fixture(["", "held"]), entered = deferred(), release = deferred<Uint8Array>();
-  let settled = false;
-  Object.defineProperty(f.context.fs, "readStream", { value: undefined });
-  Object.defineProperty(f.context.fs, "readFile", { value: async (_path: string, options?: { signal?: AbortSignal }) => {
+  let settled = false, releases = 0;
+  await writeFuseFile(f.context.fs, "/held", encoder.encode("late"));
+  f.context.fs.read = async (_ino, _fh, _position, _size, options) => {
     assert.equal(options?.signal?.aborted, false); entered.resolve(); return release.promise;
-  } });
+  };
+  const close = f.context.fs.release.bind(f.context.fs);
+  f.context.fs.release = async (...args) => { releases++; await close(...args); };
   const execution = mdq(f.context), reason = new Error("read cancelled");
   void execution.then(() => { settled = true; }, () => { settled = true; });
   try {
     await entered.promise; f.caller.abort(reason); await setImmediate(); assert.equal(settled, false);
     release.resolve(encoder.encode("late")); await assert.rejects(execution, error => error === reason);
     assert.equal(f.output.length, 0); assert.equal(f.errors.length, 0);
+    assert.equal(releases, 1);
   } finally { release.resolve(new Uint8Array()); await execution.catch(() => {}); }
 });
 
 test("mdq snapshots SDK file operands before yielding", async () => {
   const f = fixture(), files = ["before"];
-  await f.context.fs.writeFile("/before", encoder.encode("Original\n"));
+  await writeFuseFile(f.context.fs, "/before", encoder.encode("Original\n"));
   const execution = mdq(f.context, { files }); files[0] = "after";
   assert.equal((await execution).exitCode, 0, f.error()); assert.equal(f.text(), "Original\n");
 });
@@ -394,22 +399,20 @@ test("mdq defaults admit deep documents, many files and arguments, and empty chu
 });
 
 for (const resource of ["inputBytes", "retainedBytes"] as const) {
-  test(`mdq translates byte-only VFS EFBIG into ${resource} exhaustion`, async () => {
+  test(`mdq enforces native stream ${resource} exhaustion`, async () => {
     const f = fixture(["", "test.md"]);
-    await f.context.fs.writeFile("/test.md", encoder.encode("hello world\n"));
-    Object.defineProperty(f.context.fs, "readStream", { value: undefined });
-    // Leave only a few bytes after admitting the file arguments.
+    await writeFuseFile(f.context.fs, "/test.md", encoder.encode("hello world\n"));
+      // Leave only a few bytes after admitting the file arguments.
     const limit = resource === "inputBytes" ? 3 : 33;
     assert.equal((await mdq(f.context, { limits: { [resource]: limit } })).exitCode, 1);
     assert.equal(f.error(), `mdq: ${resource} limit exceeded\n`);
   });
 }
 
-test("mdq propagates byte-only VFS host input budget rejection", async () => {
+test("mdq propagates native stream host input budget rejection", async () => {
   const f = fixture(["", "one", "two"]), totals: number[] = [];
-  await f.context.fs.writeFile("/one", encoder.encode("abc"));
-  await f.context.fs.writeFile("/two", encoder.encode("defg"));
-  Object.defineProperty(f.context.fs, "readStream", { value: undefined });
+  await writeFuseFile(f.context.fs, "/one", encoder.encode("abc"));
+  await writeFuseFile(f.context.fs, "/two", encoder.encode("defg"));
   const failure = new TypeError("host quota exhausted");
   await assert.rejects(mdq({ ...f.context, inputBudget: { maxBytes: 6, check(total) {
     totals.push(total); if (total > 6) throw failure;
@@ -421,18 +424,18 @@ test("mdq propagates byte-only VFS host input budget rejection", async () => {
 
 test("mdq preserves the full filename in diagnostics beyond 16 KiB", async () => {
   const path = "/" + "😀".repeat(5000), f = fixture(["", path]);
-  Object.defineProperty(f.context.fs, "readStream", { value: undefined });
-  Object.defineProperty(f.context.fs, "readFile", { value: async () => { throw new FsError("ENOENT"); } });
   assert.equal((await mdq(f.context)).exitCode, 1);
-  assert.equal(f.error(), `entity not found while reading file ${JSON.stringify(path)}\n`);
+  assert.equal(f.error(), `other error while reading file ${JSON.stringify(path)}\n`);
 });
 
-test("mdq omits disabled byte-only VFS read caps", async () => {
+test("mdq keeps native reads bounded when byte limits are unlimited", async () => {
   const f = fixture(["", "test.md"]);
-  Object.defineProperty(f.context.fs, "readStream", { value: undefined });
-  Object.defineProperty(f.context.fs, "readFile", { value: async (_path: string, options?: { maxBytes?: number }) => {
-    assert.equal(options?.maxBytes, undefined);
-    return encoder.encode("hello\n");
-  } });
-  assert.equal((await mdq(f.context)).exitCode, 0, f.error());
+  await writeFuseFile(f.context.fs, "/test.md", encoder.encode("hello\n"));
+  const read = f.context.fs.read.bind(f.context.fs);
+  f.context.fs.read = async (...args) => {
+    assert.equal(args[3], 16_384);
+    return read(...args);
+  };
+  assert.equal((await mdq(f.context, { limits: { inputBytes: Infinity, retainedBytes: Infinity } })).exitCode, 0, f.error());
+  assert.equal(f.text(), "hello\n");
 });

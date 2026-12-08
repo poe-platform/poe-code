@@ -8,7 +8,8 @@ import {decodeRawResource} from "./codecs/resource-storage.js";
 import {transformStoredPipeline} from "./ops/storage-pipeline.js";
 import {storedImageDecoder} from "./codecs/stored-decoder.js";
 import {readImageResource,UnsupportedStoredResource,type ImageResourceInput} from "./image-resources.js";
-import {compareIdentity, compareFileVersion, dirname, FsError, isFsError, type FileSystem, type FileStat, type FileStaging, type FileStagingResolution} from "@poe-code/safe-fs/contracts";
+import {dirname, FsError, type FuseStat} from "@poe-code/safe-fs/contracts";
+import {openFuseFile,scopeFuseFileSystem,resolveFusePublicationTarget} from "@poe-code/safe-fs/runtime-core";
 import {PagedStorage} from "@poe-code/safe-fs/storage";
 import {isStoredImageOperation} from "./ops/storage.js";
 import type {SharpInputOptions, OutputEncodeOptions, OutputInfo, ImageAstNode} from "./ast.js";
@@ -32,32 +33,11 @@ export async function tryImageFile(input: ImageResourceInput | StoredImageFileIn
   const supplied = options.filesystem;
   const signal = options.signal ?? new AbortController().signal;
   signal.throwIfAborted();
-  if (!supplied?.capabilities || (inputFile!==undefined && !supplied.openReadFile) || !supplied.open || !supplied.removeFileConditional || !supplied.stat || !supplied.lstat) return undefined;
-  const fs = supplied as FileSystem;
+  if (!supplied) return undefined;
+  const fs = scopeFuseFileSystem(supplied,()=>{},signal);
   const io = {signal};
-  const reading = inputFile===undefined?undefined:await fs.capabilitiesFor?.(inputFile, io) ?? fs.capabilities;
-  let expected: FileStat | null = null;
-  try {expected = {...await fs.lstat(output,io)};}
-  catch(error) {if (!isFsError(error) || error.code !== "ENOENT") throw error;}
-  const writing = await fs.capabilitiesFor?.(output, expected?.type==="symlink"?{...io,stagingResolution:true,followFinalSymlink:true}:io) ?? fs.capabilities;
-  signal.throwIfAborted();
-  let direct = writing.atomicFilePublication && fs.publishFileConditional;
-  const staged = writing.atomicFileStaging && writing.retainedStagingCleanup && writing.retainedStagingWrite && fs.createStagedFile && fs.publishStagedFile && fs.removeStagedFile;
-  if ((reading && !reading.retainedRead) || (!direct && !staged)) return undefined;
-  let resolution: FileStagingResolution | undefined;
-  if (expected?.type === "symlink") {
-    if (!staged || !writing.synchronousFollowedStagingResolution || !writing.guardedStagingPublication || !writing.atomicStagedFileMutation || !fs.prepareStagingResolution) return undefined;
-    resolution = await fs.prepareStagingResolution(output,{...io,followFinalSymlink:true});
-    const destinationCapabilities=await fs.capabilitiesFor?.(resolution.path,{...io,stagingAncestry:true})??fs.capabilities;
-    if(!destinationCapabilities.atomicStagingAncestry)return undefined;
-    output = resolution.path;
-    expected = resolution.destination;
-    direct = false;
-  }
-  if (expected && expected.type !== "file") return undefined;
-  const handle = inputFile===undefined?undefined:await fs.openReadFile!(inputFile,io);
+  let handle: Awaited<ReturnType<typeof openFuseFile>> | undefined;
   let handleClosed = false, failed = true;
-  let staging: FileStaging | undefined;
   let storage: ImageByteStorage | undefined;
   let closeStorage: (()=>Promise<void>) | undefined;
   let stream: AsyncGenerator<Uint8Array> | undefined;
@@ -65,31 +45,35 @@ export async function tryImageFile(input: ImageResourceInput | StoredImageFileIn
     let cleanupError: {error:unknown} | undefined;
     try {await stream?.return(undefined);} catch(error) {cleanupError={error};}
     try {await closeStorage?.();} catch(error) {cleanupError??={error};}
-    if (staging?.cleanup) {
-      try {await staging.cleanup.remove();} catch(error) {cleanupError??={error};}
-      try {await staging.cleanup.close();} catch(error) {cleanupError??={error};}
-    } else if (staging) {
-      try {await fs.removeStagedFile!(staging);} catch(error) {cleanupError??={error};}
-    }
-    if (handle && !handleClosed) {handleClosed=true; try {await handle.close();} catch(error) {cleanupError??={error};}}
+    if (handle && !handleClosed) {handleClosed=true; try {await handle.release();} catch(error) {cleanupError??={error};}}
+    try {await fs.destroy();} catch(error) {cleanupError??={error};}
     if (!failed && cleanupError) throw cleanupError.error;
   };
   try {
     signal.throwIfAborted();
-    let initial:FileStat|undefined;
+    if(!fs.publish)throw new FsError("ENOTSUP",{path:output});
+    const original=await resolveFusePublicationTarget(fs,output,{...io,followFinal:false});
+    const preserveIdentity=original.entry?.attr.type==="symlink";
+    const target=preserveIdentity?await resolveFusePublicationTarget(fs,output,io):original;
+    const expected=target.entry;
+    if(expected && expected.attr.type!=="file")throw new FsError("EINVAL",{path:output});
+    if(expected && expected.attr.revision===undefined)throw new FsError("ENOTSUP",{path:output});
+    handle=inputFile===undefined?undefined:await openFuseFile(fs,inputFile,{flag:"r",signal});
+    let initial:FuseStat|undefined;
     let source:ImageByteSource|undefined,decoder:Awaited<ReturnType<typeof storedImageDecoder>>;
     if(handle && inputFile!==undefined){
-    initial = {...await handle.stat(io)};
+    initial = {...await fs.getattr(handle.ino,handle.fh,io)};
     signal.throwIfAborted();
-    if (initial.type !== "file" || !Number.isSafeInteger(initial.size) || initial.size < 0) throw new FsError("EINVAL",{path:inputFile});
-    if (compareIdentity(initial,expected ?? undefined) === "same") throw new Error("Cannot use same file for input and output");
+    if (initial.type !== "file" || initial.size < 0n || initial.size > BigInt(Number.MAX_SAFE_INTEGER)) throw new FsError("EINVAL",{path:inputFile});
+    if(initial.revision===undefined) throw new FsError("ENOTSUP",{path:inputFile});
+    if (handle.ino === expected?.ino) throw new Error("Cannot use same file for input and output");
     source = {
-      size: initial.size,
+      size: Number(initial.size),
       async read(position,length) {
         const result = new Uint8Array(length);
         for(let offset=0;offset<length;) {
           signal.throwIfAborted();
-          const bytes=await handle.read(position+offset,length-offset,io);
+          const bytes=await fs.read(handle!.ino,handle!.fh,BigInt(position+offset),length-offset,io);
           signal.throwIfAborted();
           if (!(bytes instanceof Uint8Array) || !bytes.length || bytes.length>length-offset) throw new FsError("EIO",{path:inputFile});
           result.set(bytes,offset); offset+=bytes.length;
@@ -101,7 +85,7 @@ export async function tryImageFile(input: ImageResourceInput | StoredImageFileIn
     decoder=raw?(source,storage,signal)=>decodeRawResource(source,storage,{...options,raw},signal):await storedImageDecoder(source,signal);
 
     }
-    const directory=dirname(output), parent=resolution?.parent??{...await fs.stat(directory,io)};
+    const directory=dirname(output);
     signal.throwIfAborted();
     if(retained){storage=retained.storage;closeStorage=()=>retained.close();}
     else {const owned=new PagedStorage({fs,cwd:options.workingDirectory??directory,env:{},signal});storage=owned;closeStorage=()=>owned.close();}
@@ -110,10 +94,10 @@ export async function tryImageFile(input: ImageResourceInput | StoredImageFileIn
     const format=imageOutputFormat(image.format,encoding.format);
     if(!isStoredOutputFormat(format)) {failed=false;return undefined;}
     if(handle && initial && inputFile!==undefined){
-    const final=await handle.stat(io);
+    const final=await fs.getattr(handle.ino,handle.fh,io);
     signal.throwIfAborted();
-    if (compareIdentity(initial,final)==="distinct" || !compareFileVersion(initial,final)) throw new FsError("EAGAIN",{path:inputFile,message:"Image source changed while decoding"});
-    handleClosed=true; await handle.close();
+    if (initial.revision!==final.revision || initial.size!==final.size) throw new FsError("EAGAIN",{path:inputFile,message:"Image source changed while decoding"});
+    handleClosed=true; await handle.release();
     }
     const resources={readImage:(input:Uint8Array|string|undefined,resourceOptions:SharpInputOptions|undefined,resourceSignal:AbortSignal)=>readImageResource(typeof input==="string"?loadedFiles?.get(input)??input:input,resourceOptions,fs,storage!,resourceSignal)};
     image=await transformStoredPipeline(image,storage,operations,signal,resources);
@@ -139,16 +123,8 @@ export async function tryImageFile(input: ImageResourceInput | StoredImageFileIn
       await closeStorage!();
       complete=true;
     })();
-    if (direct) await fs.publishFileConditional!(output,stream,{expected,parent,maxBytes:Infinity,signal});
-    else {
-      staging=await fs.createStagedFile!(`${directory}/.image-${crypto.randomUUID()}`,"output",{type:"file",data:new Uint8Array()},{parent,retainCleanup:true,mode:expected ? expected.mode & 0o7777 : 0o666,signal});
-      signal.throwIfAborted();
-      if (!staging.writer || !staging.cleanup) throw new FsError("ENOTSUP",{path:output,message:"Image output requires retained staging handles"});
-      for await (const bytes of stream) await staging.writer.write(bytes,io);
-      const sealed=await staging.writer.finish(io);
-      signal.throwIfAborted();
-      await fs.publishStagedFile!({...staging,file:{...staging.file,stat:sealed}},output,{parent,destination:expected,signal,...(resolution?{ancestors:resolution.ancestors,commitGuard:resolution.validate,preserveIdentity:expected!==null}:{})});
-    }
+    await fs.publish(target.parent,target.name,stream,{expected:expected?.attr.revision??null,ancestors:target.ancestors,
+      ...(expected?.attr.mode===undefined?{}:{mode:expected.attr.mode&0o7777}),preserveIdentity:preserveIdentity&&expected!==undefined,signal});
     if (!complete) throw new FsError("EIO",{path:output,message:"Image publisher returned before consuming output"});
     failed=false;
     return info!;

@@ -6,7 +6,7 @@ for (const option of ["-l ordchr", "-lordchr", "--load ordchr", "--load=ordchr",
   test(`awk bounded ordchr via ${option}`, async context => {
     const fs = new MemoryFileSystem();
     await fs.writeFile("/input", Buffer.from("Changed\nDelta\n"));
-    const shell = new Shell({ fs, commands: new CommandRegistry(createTextProgramCommands()) });
+    const shell = new Shell({ fs: fs.fuse!, commands: new CommandRegistry(createTextProgramCommands()) });
     context.after(() => shell.dispose());
     const result = await shell.exec(`awk ${option} '{print ord($1), chr(70)}' /input`);
     assert.equal(result.exitCode, 0, result.stderr);
@@ -16,7 +16,7 @@ for (const option of ["-l ordchr", "-lordchr", "--load ordchr", "--load=ordchr",
 }
 
 test("ordchr preserves C-locale bytes and wraps truncated integers", async context => {
-  const shell = new Shell({ fs: new MemoryFileSystem(), commands: new CommandRegistry(createTextProgramCommands()) });
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands: new CommandRegistry(createTextProgramCommands()) });
   context.after(() => shell.dispose());
   const result = await shell.exec(`awk -l ordchr 'BEGIN { printf "%s%s%s", chr(255), chr(256), chr(-1.9); print ord(""), ord("AB") }'`);
   assert.equal(result.exitCode, 0, result.stderr);
@@ -25,7 +25,7 @@ test("ordchr preserves C-locale bytes and wraps truncated integers", async conte
 
 for (const command of ["awk -l", "awk --load=unknown 'BEGIN {print 1}'", "awk -l ordchr 'BEGIN {print ord()}'", "awk -l ordchr 'BEGIN {print chr(1,2)}'", "awk -l ordchr 'function ord(x) {return x} BEGIN {print 1}'", "awk 'BEGIN {print ord(\"A\")}'"]) {
   test(`awk rejects invalid extension invocation: ${command}`, async context => {
-    const shell = new Shell({ fs: new MemoryFileSystem(), commands: new CommandRegistry(createTextProgramCommands()) });
+    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands: new CommandRegistry(createTextProgramCommands()) });
     context.after(() => shell.dispose());
     const result = await shell.exec(command);
     assert.equal(result.exitCode, 2);
@@ -34,7 +34,7 @@ for (const command of ["awk -l", "awk --load=unknown 'BEGIN {print 1}'", "awk -l
 }
 
 test("ordchr calls retain the configured execution limit", async context => {
-  const shell = new Shell({ fs: new MemoryFileSystem(), commands: new CommandRegistry(createTextProgramCommands({ maxSteps: 32 })) });
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands: new CommandRegistry(createTextProgramCommands({ maxSteps: 32 })) });
   context.after(() => shell.dispose());
   const result = await shell.exec(`awk -l ordchr 'BEGIN { for (;;) x=ord(chr(65)) }'`);
   assert.equal(result.exitCode, 2);
@@ -43,7 +43,7 @@ test("ordchr calls retain the configured execution limit", async context => {
 });
 
 test("user ord functions remain available when the extension is not selected", async context => {
-  const shell = new Shell({ fs: new MemoryFileSystem(), commands: new CommandRegistry(createTextProgramCommands()) });
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands: new CommandRegistry(createTextProgramCommands()) });
   context.after(() => shell.dispose());
   const result = await shell.exec(`awk 'function ord(x) { return x+1 } BEGIN {print ord(2)}'`);
   assert.equal(result.exitCode, 0, result.stderr);

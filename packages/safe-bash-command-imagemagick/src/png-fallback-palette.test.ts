@@ -24,11 +24,11 @@ for (const regardWarnings of [false, true]) {
     const argumentValues = createCommandArguments(argv);
     const errors: Uint8Array[] = [];
     const result = mode === "command" ? await createMagickCommand().execute({
-      command: "magick", args: argumentValues.args, argumentValues, fs, cwd: "/", env: {},
+      command: "magick", args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
       signal: new AbortController().signal, stdin: (async function* () {})(),
       stdout: { async write() {} }, stderr: { async write(bytes) { errors.push(bytes.slice()); } }
     }) : mode === "sync" ? runMagickCliSync(argv, files)
-      : await runMagickCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+      : await runMagickCli(argv, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
     const fallback = depth !== undefined && depth < 8;
     expect(result.exitCode).toBe(fallback && regardWarnings ? 1 : 0);
     expect("stderr" in result ? result.stderr : Buffer.concat(errors).toString()).toBe(

@@ -7,12 +7,13 @@ import { parseStoredXml } from "./recovery.js";
 
 for (const recover of [false, true]) for (const count of [1, 200]) test(`stored parser emits attributes without an aggregate collection (recover=${recover}, count=${count})`, async () => {
   const fs = createMemoryFileSystem(), signal = new AbortController().signal;
+  const core = fs.fuse!;
   const budget = new XmlBudget(resolveXmlQueryLimits(), signal, async () => {});
   const parts = ['<r p:first="&amp;"', ...Array.from({ length: count }, (_, index) => ` a${index}="v${index}"`), ' xmlns:p="urn:p"/>'];
   const expected = parseXml(parts.join("")).attributes;
   const actual: XmlAttribute[] = [];
   let opened = false, closed = false;
-  const root = await parseStoredXml(parts, { fs, cwd: "/", env: {}, signal }, budget, recover ? () => {} : undefined, async event => {
+  const root = await parseStoredXml(parts, { fs: core, cwd: "/", env: {}, signal }, budget, recover ? () => {} : undefined, async event => {
     if (event.type === "open") { opened = true; assert.equal(event.element.attributes.length, 0); }
     if (event.type === "attribute") { assert.equal(opened, true); assert.equal(closed, false); await Promise.resolve(); actual.push(event.attribute); }
     if (event.type === "close") { closed = true; assert.equal(event.element.attributes.length, 0); }
@@ -28,8 +29,9 @@ for (const input of ['<r a="old" a="new"/>', '<r p:a="1" q:a="2" xmlns:p="urn:x"
   try { expected = parseXml(input, { recover: message => { expectedMessages.push(message); } }); }
   catch (error) { assert.ok(error instanceof Error); failure = error; }
   const fs = createMemoryFileSystem(), signal = new AbortController().signal;
+  const core = fs.fuse!;
   const actual: XmlAttribute[] = [];
-  const operation = parseStoredXml([input], { fs, cwd: "/", env: {}, signal }, new XmlBudget(resolveXmlQueryLimits(), signal, async () => {}), message => { actualMessages.push(message); }, async event => {
+  const operation = parseStoredXml([input], { fs: core, cwd: "/", env: {}, signal }, new XmlBudget(resolveXmlQueryLimits(), signal, async () => {}), message => { actualMessages.push(message); }, async event => {
     if (event.type === "attribute") actual.push(event.attribute);
   });
   if (failure) { await assert.rejects(operation, error => error instanceof Error && error.message === failure.message); assert.deepEqual(actual, []); }
@@ -40,25 +42,31 @@ for (const input of ['<r a="old" a="new"/>', '<r p:a="1" q:a="2" xmlns:p="urn:x"
 
 for (const recover of [false, true]) for (const outcome of ["success", "consumer", "abort", "write"]) test(`parser attribute storage bounds IO and retires it (recover=${recover}, outcome=${outcome})`, async () => {
   const fs = createMemoryFileSystem(), controller = new AbortController(), failure = new Error("attribute processing stopped");
+  const core = fs.fuse!;
   let writes = 0, active = 0, opened = 0, closed = 0, attributes = 0, sourceClosed = false;
-  const injected = new Proxy(fs, { get(target, key) {
-    if (key === "readFile") return () => assert.fail("parser must not read a whole payload");
-    if (key === "open") return async (...args: Parameters<typeof fs.open>) => {
-      const handle = await fs.open(...args); opened++;
-      return new Proxy(handle, { get(descriptor, member) {
-        if (member === "write") return async (...args: Parameters<typeof handle.write>) => {
-          assert.ok(args[0].length <= 16384); assert.equal(++active, 1);
-          try { await Promise.resolve(); if (++writes === 2 && outcome === "write") throw failure; return await handle.write(...args); }
-          finally { active--; }
-        };
-        if (member === "close") return async () => { closed++; await handle.close(); };
-        const value = Reflect.get(descriptor, member, descriptor);
-        return typeof value === "function" ? value.bind(descriptor) : value;
-      } });
-    };
-    const value = Reflect.get(target, key, target);
-    return typeof value === "function" ? value.bind(target) : value;
-  } });
+  const injected = {
+    ...core,
+    async createAnonymous(...args: Parameters<NonNullable<typeof core.createAnonymous>>) {
+      const created = await core.createAnonymous!(...args);
+      opened++;
+      return created;
+    },
+    async write(...args: Parameters<NonNullable<typeof core.write>>) {
+      assert.ok(args[3].length <= 16384);
+      assert.equal(++active, 1);
+      try {
+        await Promise.resolve();
+        if (++writes === 2 && outcome === "write") throw failure;
+        return await core.write!(...args);
+      } finally {
+        active--;
+      }
+    },
+    async release(...args: Parameters<typeof core.release>) {
+      closed++;
+      await core.release(...args);
+    }
+  };
   const source = (function* () {
     try { yield '<r'; for (let index = 0; index < 200; index++) yield ` a${index}="v${index}"`; yield '/>'; }
     finally { sourceClosed = true; }

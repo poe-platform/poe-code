@@ -26,7 +26,7 @@ for (const [encoding, header, size] of fixtures) {
         let output = "", diagnostic = "";
         const result = await createFfprobeCommand().execute({
           command: "ffprobe", ...createCommandArguments([...args, stdin ? "pipe:0" : "/in.wav"]),
-          cwd: "/", env: {}, fs, signal: new AbortController().signal,
+          cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal,
           stdin: (async function* () { if (stdin) yield bytes; })(),
           stdout: { async write(bytes) { output += new TextDecoder().decode(bytes); } },
           stderr: { async write(bytes) { diagnostic += new TextDecoder().decode(bytes); } }
@@ -55,7 +55,7 @@ for (const size of [1, 1025]) {
         "stream=codec_name,codec_tag_string,channels,sample_rate,duration_ts:packet=pos,size,duration", "-of", "json", target];
       let output = "", diagnostic = "";
       const result = await createFfprobeCommand().execute({
-        command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs,
+        command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs:fs.fuse!,
         signal: new AbortController().signal,
         stdin: (async function* () { yield bytes; })(),
         stdout: { async write(chunk) { output += new TextDecoder().decode(chunk); } },

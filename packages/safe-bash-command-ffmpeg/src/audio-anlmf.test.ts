@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -14,18 +15,14 @@ async function run(filter: string, graph = "[0:a]asplit[a][b];[a]anull[x];[b]ade
     channels: [0, 1].map(c => Float64Array.from(input, frame => frame[c]! / 32768)) }));
   let stderr = "";
   const chunks: Uint8Array[] = [];
-  const result = await createFfmpegCommand().execute({
+  const result = await executeWithVolume(createFfmpegCommand(), {
     args: ["-v", "error", "-i", "/in.wav", "-filter_complex", `${graph}${filter}[out]`,
       "-map", "[out]", "-f", "s16le", "pipe:1"],
     cwd: "/", env: {}, signal: new AbortController().signal,
-    fs: {
-      async readFile(path: string) { return volume.readFileSync(path); },
-      async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-      async stat(path: string) { return volume.statSync(path); }
-    },
+
     stdin: (async function* () {})(), stdout: { async write(bytes: Uint8Array) { chunks.push(bytes); } },
     stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-  } as never);
+  } as never, volume);
   const pcm = Buffer.concat(chunks);
   return { result, stderr, frames: Array.from({ length: pcm.length / 4 }, (_, i) => [pcm.readInt16LE(i * 4), pcm.readInt16LE(i * 4 + 2)]) };
 }

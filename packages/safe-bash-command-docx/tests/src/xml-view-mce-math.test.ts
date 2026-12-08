@@ -43,7 +43,7 @@ it(`${route} protects stored math from generic ${action} with unchanged unrelate
     if (action === "unrelated") expect((await result).publication?.changed).toBe(true); else {await expect(result).rejects.toMatchObject({code: "unsupported-edit"}); expect(memory.readFileSync("/output")).toHaveLength(0);}
   } else {
     const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/ops", enc(JSON.stringify({version: 1, operations}))); await fs.writeFile("/output", enc("sentinel"));
-    const result = await new Shell({fs}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: equationContext.limits})})).exec("docx batch /input --ops-file /ops --output /output --force --json");
+    const result = await new Shell({fs: fs.fuse!}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: equationContext.limits})})).exec("docx batch /input --ops-file /ops --output /output --force --json");
     expect(result.exitCode, result.stdout + result.stderr).toBe(action === "unrelated" ? 0 : 1);
     if (action === "unrelated") memory.writeFileSync("/output", await fs.readFile("/output")); else {expect(JSON.parse(result.stdout)).toMatchObject({ok: false, data: null, affected: 0, errors: [{code: "unsupported-edit"}]}); expect(await fs.readFile("/output")).toEqual(enc("sentinel"));}
     expect(await fs.readFile("/input")).toEqual(input);

@@ -6,7 +6,7 @@ Run `realpath` against your Safe Bash virtual filesystem, with streaming I/O and
 import { Shell, createMemoryFileSystem } from "@poe-platform/safe-bash";
 import { realpathCommands } from "@poe-platform/safe-bash/commands/realpath";
 
-const shell = new Shell({ fs: createMemoryFileSystem() });
+const shell = new Shell({ fs: createMemoryFileSystem().fuse! });
 shell.use(realpathCommands());
 const result = await shell.exec("realpath --help");
 ```

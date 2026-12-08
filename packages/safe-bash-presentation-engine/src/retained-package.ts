@@ -1,5 +1,5 @@
 import { PagedStorage } from "@poe-code/safe-fs/storage";
-import type { FileSystem } from "@poe-code/safe-fs/core";
+import type { FuseFileSystem } from "@poe-code/safe-fs/core";
 import { createStoredZipEntries, ZipStorageFailure, type ZipEntryStorage } from "@poe-code/office-package";
 import { createZipCodec, ZipDirectoryIndex, type ZipSource, type ZipStreamEntry } from "@poe-code/office-package/zip";
 import type { ByteSink, ByteSource } from "./contracts.js";
@@ -11,7 +11,7 @@ import { RetainedValues, literal } from "./retained-values.js";
 
 export interface PackageWorkingStorage {
   /** Explicit caller-authorized backing filesystem and directory. */
-  readonly fs: FileSystem;
+  readonly fs: FuseFileSystem;
   readonly directory: string;
   /** Resident page budget; a positive multiple of 16 KiB, default 1 MiB. */
   readonly cacheBytes?: number;

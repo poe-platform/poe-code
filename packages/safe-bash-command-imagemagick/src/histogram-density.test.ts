@@ -15,7 +15,7 @@ for (const retained of [false, true]) {
         const ppm = Buffer.concat([Buffer.from("P6\n4 2\n255\n"), pixels]);
         const files = new Map<string, Uint8Array>([["in.ppm", ppm]]), filesystem = new MemoryFileSystem();
         await filesystem.writeFile("/in.ppm", ppm);
-        const input = retained ? { filesystem, cwd: "/" } : files;
+        const input = retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files;
         expect(await runConvertCli(["in.ppm", ...options, "-format", "%wx%h", "histogram:info:"], input))
             .toEqual({ exitCode: 0, stderr: "", stdout: `${width}x${height}` });
         for (const format of ["png", "miff"]) {

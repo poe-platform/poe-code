@@ -29,7 +29,7 @@ it(`retains unselected dangling heading fallback during heading allocation; leve
   else if (route === "sdk-batch") await api.executeDocumentBatch(input, { version: 1, operations: [{ operation: "paragraphs.add", arguments: { text: "New coast", level } }] }, { output: "-" }, publication);
   else {
     const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/destination", new TextEncoder().encode("Retained destination"));
-    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     try {
       const command = route === "cli-style" ? `docx paragraphs add /input --text 'New coast' --level ${level}` : `docx create --template /input --content-json '${JSON.stringify(content)}'`;
       const result = await shell.exec(command + " --output /destination --force --json");

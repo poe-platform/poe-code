@@ -1,3 +1,4 @@
+import type { FuseFileHandle, FuseFileSystem } from "@poe-code/safe-fs/contracts";
 import assert from "node:assert/strict";
 import { test } from "vitest";
 import { createMemoryFileSystem } from "@poe-code/safe-fs";
@@ -23,22 +24,21 @@ for (const [command, create, flags, output] of [
     await fs.writeFile("/scratch/unrelated", sentinel);
     const controller = new AbortController(), reason = new Error("cancel decoded content");
     let decodedReads = 0, closed = false;
-    const guarded = new Proxy(fs, { get(target, key) {
-      if (key === "openReadFile") return async (...args: Parameters<NonNullable<typeof fs.openReadFile>>) => {
-        const handle = await fs.openReadFile!(...args);
-        if (!args[0].startsWith("/scratch/.pdf-") || (await handle.stat()).size !== content.length) return handle;
-        return {
-          stat: handle.stat.bind(handle),
-          async read(...values: Parameters<typeof handle.read>) {
-            const bytes = await handle.read(...values); decodedReads++;
-            if (cancel) {
-              controller.abort(reason);
-              await new Promise<void>(resolve => setImmediate(resolve));
-            }
-            return bytes;
-          },
-          async close() { await handle.close(); closed = true; },
-        };
+    const anonymous = new Set<FuseFileHandle>(), decoded = new Set<FuseFileHandle>();
+    const guarded = new Proxy(fs.fuse!, { get(target, key) {
+      if (key === "createAnonymous") return async (...args: Parameters<NonNullable<FuseFileSystem["createAnonymous"]>>) => {
+        const entry = await target.createAnonymous!(...args); anonymous.add(entry.fh); return entry;
+      };
+      if (key === "read") return async (...args: Parameters<FuseFileSystem["read"]>) => {
+        const bytes = await target.read(...args);
+        if (anonymous.has(args[1]) && (await target.getattr(args[0], args[1])).size === BigInt(content.length)) {
+          decoded.add(args[1]); decodedReads++;
+          if (cancel) { controller.abort(reason); await new Promise<void>(resolve => setImmediate(resolve)); }
+        }
+        return bytes;
+      };
+      if (key === "release") return async (...args: Parameters<FuseFileSystem["release"]>) => {
+        await target.release(...args); anonymous.delete(args[1]); if (decoded.has(args[1])) closed = true;
       };
       const value = Reflect.get(target, key); return typeof value === "function" ? value.bind(target) : value;
     } });

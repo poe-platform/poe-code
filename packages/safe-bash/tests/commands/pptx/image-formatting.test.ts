@@ -91,7 +91,7 @@ test("pptx picture formatting publishes through a virtual script and preserves m
     volume.writeFileSync(path, bytes);
     return fs.stat(path);
   };
-  const shell = new Shell({ fs, cwd: "/work" }).use(
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(
     pptxCommands({
       engine: createPptxCommandEngine({ context, maxArgumentBytes: 8192, maxOutputBytes: 262144 })
     })

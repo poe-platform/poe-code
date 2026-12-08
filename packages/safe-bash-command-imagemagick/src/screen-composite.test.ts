@@ -20,7 +20,7 @@ for (const { inputs, expected } of [...cases, ...(layers ? [{ inputs: ["xc:#1245
     it(`Screen ${route} layers=${layers} preserves RGB for ${inputs.join(" ")}`, async () => {
       let stdout = "";
       const result = route === "command" ? await createMagickCommand().execute({
-        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: createMemoryFileSystem(),
+        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: createMemoryFileSystem().fuse!,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { async write(bytes) { stdout += Buffer.from(bytes).toString("hex"); } },
         stderr: { async write() {} },

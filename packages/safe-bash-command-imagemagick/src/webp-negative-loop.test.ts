@@ -15,7 +15,7 @@ for (const retained of [false, true]) {
           "-delay", "2", "xc:red", "-delay", "3", "xc:blue", "-loop", String(loop),
           "-define", `webp:lossless=${lossless}`,
           ...(write ? ["-write", "/out.webp", "null:"] : ["/out.webp"])
-        ], retained ? { filesystem, cwd: "/" } : files);
+        ], retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result.exitCode, result.stderr).toBe(loop < 0 ? 1 : 0);
         const output = retained ? await filesystem.readFile("/out.webp") : files.get("/out.webp")!;
         if (loop < 0) {

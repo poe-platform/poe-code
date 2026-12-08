@@ -20,7 +20,7 @@ for (const route of ["sdk", "cli"] as const)
     if (route === "sdk") await api.applyDocumentTemplate(input, { data, output: "-" }, { ...textContext, encoding: { order: "input", compression: "store" }, stdout: { async write(bytes) { memory.appendFileSync("/output", bytes); } } });
     else {
       const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/output", new TextEncoder().encode("Existing destination"));
-      const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+      const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
       try {
         const result = await shell.exec(`docx template apply /input --data-json '${JSON.stringify(data)}' --output /output --force --json`);
         expect(result.exitCode, result.stdout + result.stderr).toBe(0);

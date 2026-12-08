@@ -17,7 +17,7 @@ for (const lines of [1024, 4095, 4096, 4097]) test(`wget bounds Worker URL-list 
   });
   const fs = new MemoryFileSystem();
   let authorized = 0;
-  const shell = new Shell({ fs }).use(networkCommands({
+  const shell = new Shell({ fs: fs.fuse! }).use(networkCommands({
     authorize: () => { authorized++; return false; },
     limits: { maxBufferBytes: 8192, maxUrls: 8, maxInputLines: 4096 },
   }));
@@ -36,7 +36,7 @@ test("wget total deadline bounds a stalled URL-list read before authorization", 
     return new Uint8Array();
   });
   let authorized = 0;
-  const shell = new Shell({ fs }).use(networkCommands({
+  const shell = new Shell({ fs: fs.fuse! }).use(networkCommands({
     authorize: () => { authorized++; return false; }, limits: { maxTotalTimeMs: 10 },
   }));
   const result = await shell.exec('wget -i urls');
@@ -54,7 +54,7 @@ test("wget charges completed URL-list parsing to the transfer budget", async con
     return new TextEncoder().encode('https://example.test/');
   });
   let authorized = 0;
-  const shell = new Shell({ fs }).use(networkCommands({
+  const shell = new Shell({ fs: fs.fuse! }).use(networkCommands({
     authorize: () => { authorized++; return false; }, limits: { maxTotalTimeMs: 10 },
   }));
   const result = await shell.exec('wget -i urls');

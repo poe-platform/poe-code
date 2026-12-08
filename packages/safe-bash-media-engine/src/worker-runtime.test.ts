@@ -1,3 +1,4 @@
+import { statFusePath } from "@poe-code/safe-fs/core";
 import { expect, it, vi } from 'vitest';
 import { MemoryFileSystem } from '@poe-platform/safe-bash';
 import { createCanonicalWorkerRuntime, runtime as deploymentRuntime } from '../deploy/runtime.js';
@@ -22,8 +23,8 @@ it('binds native invocations to the explicitly acquired caller filesystem', asyn
   await fs.writeFile('/marker', new Uint8Array([42]));
   const bytes = new Uint8Array([0, 128, 255]);
   const close = vi.fn(async () => {});
-  const acquire = vi.fn(async () => ({ fs, close, async bind(request: import('./engine.js').MediaEngineRequest) {
-    expect(await request.fs.stat!('/marker')).toEqual(await fs.stat('/marker'));
+  const acquire = vi.fn(async () => ({ fs: fs.fuse!, close, async bind(request: import('./engine.js').MediaEngineRequest) {
+    expect(await statFusePath(request.fs, '/marker')).toEqual(await statFusePath(fs.fuse!, '/marker'));
     return { invocation: {
       sessionId: 'caller', epoch: 'e', buildId: 'build', sourceAuthorityId: 'source', bindingId: 'grant',
       materializationId: 'materialization', manifestId: 'manifest', manifestRevision: 'r', directoryRevision: 'd',
@@ -55,7 +56,7 @@ it('retires a lease acquired after the request was canceled', async () => {
   const close = vi.fn(async () => {});
   const runtime = createCanonicalWorkerRuntime(async () => {
     controller.abort(new Error('disconnect'));
-    return { fs: new MemoryFileSystem(), close, bind: vi.fn() };
+    return { fs: new MemoryFileSystem().fuse!, close, bind: vi.fn() };
   });
   await expect(runtime({ principal: { namespaceId: 'caller', expiresAt: Date.now() + 1000 }, client: {} as never, signal: controller.signal, commandKey: 'one', persistNative: vi.fn() })).rejects.toThrow('disconnect');
   expect(close).toHaveBeenCalledOnce();

@@ -43,7 +43,7 @@ it.each(cases)(`${route} enforces relationship Type %s in ${owner}/${carrier}; $
     if (admitted) await result; else await expect(result).rejects.toMatchObject({ code: "invalid-package" });
   } else {
     const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/output", enc("sentinel")); await fs.writeFile("/ops", enc(JSON.stringify({ version: 1, operations })));
-    const shell = new Shell({ fs }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     const inspected = await shell.exec("docx inspect /input --json"); expect(inspected.exitCode, inspected.stdout + inspected.stderr).toBe(admitted ? 0 : 1);
     if (!admitted) expect(JSON.parse(inspected.stdout)).toMatchObject({ ok: false, data: null, affected: 0, errors: [{ code: "invalid-package" }] });
     const result = await shell.exec("docx batch /input --ops-file /ops --output /output --force --json"); expect(result.exitCode, result.stdout + result.stderr).toBe(admitted ? 0 : 1);

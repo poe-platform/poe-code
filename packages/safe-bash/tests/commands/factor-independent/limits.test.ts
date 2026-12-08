@@ -40,7 +40,7 @@ test("large supported-prime work is cumulative without publishing uncompleted re
 
 for (const raw of [false, true]) {
   test(`actual invoke admits UTF-8 bytes before command input acquisition, raw=${raw}`, async () => {
-    const shell = new Shell({ fs: new MemoryFileSystem() });
+    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! });
     const command = createFactorCommand({ limits: { maxArgumentBytes: 1 } });
     const stdin: ByteSource = { [Symbol.asyncIterator]() { assert.fail("argument rejection must precede command input acquisition"); } };
     shell.commands.register({ ...command, execute(context) { return command.execute({ ...context, stdin }); } });
@@ -126,7 +126,7 @@ for (const destination of ["stdout", "stderr"] as const) for (const reason of [f
   test(`actual Shell drains faithful ${destination} before caller completion ${JSON.stringify(reason)}`, async () => {
     const entered = deferred(), gate = deferred();
     const caller = new AbortController();
-    const shell = new Shell({ fs: new MemoryFileSystem() }).use(factorCommands());
+    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(factorCommands());
     let signal: AbortSignal | undefined;
     let completed = false, settled = false, disposed = false, writes = 0;
     shell.use(async (context, next) => { signal = context.signal; return next(); });

@@ -14,7 +14,7 @@ for (const retained of [false, true]) for (const unit of ["inch", "cm", "unknown
       hasAlpha: false, density: resolution ? 180 : 72, ...(resolution ? { resolution } : {})
     }, { lossless: true, synthesizeExif: unit !== undefined });
     const fs = new MemoryFileSystem(), signal = new AbortController().signal;
-    const storage = new PagedStorage({ fs, cwd: "/", env: {}, signal });
+    const storage = new PagedStorage({ fs: fs.fuse!, cwd: "/", env: {}, signal });
     try {
       const image = retained
         ? await decodeImageToStorage({ size: bytes.length, async read(at, length) { return bytes.subarray(at, at + length); } }, storage, signal)
@@ -25,7 +25,7 @@ for (const retained of [false, true]) for (const unit of ["inch", "cm", "unknown
         let output: Uint8Array;
         if ("position" in image) {
           await tryImageFile({ image, storage, async close() {} }, `/output.${format}`,
-            { filesystem: fs, workingDirectory: "/" }, { format });
+            { filesystem:fs.fuse!, workingDirectory: "/" }, { format });
           output = await fs.readFile(`/output.${format}`);
         } else output = encodeImage(image, { format }).data;
         if (format === "pdf") {

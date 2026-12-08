@@ -19,14 +19,14 @@ it.each(fixtures)(`${mode} JPEG statistics ${options}: $name`, async ({ base64, 
         const argumentValues = createCommandArguments(mode === "magick" ? ["identify", ...args] : args);
         let stdout = "", stderr = "";
         const status = await command.execute({
-            command: command.name, args: argumentValues.args, argumentValues, fs: filesystem, cwd: "/", env: {},
+            command: command.name, args: argumentValues.args, argumentValues, fs: filesystem.fuse!, cwd: "/", env: {},
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write(chunk) { stdout += new TextDecoder().decode(chunk); } },
             stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }
         });
         result = { ...status, stdout, stderr };
     } else result = mode === "sync" ? runMagickCliSync(["identify", ...args], files)
-        : await runMagickCli(["identify", ...args], mode === "buffered" ? files : { filesystem, cwd: "/" });
+        : await runMagickCli(["identify", ...args], mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
     expect(result).toEqual({ exitCode: 0, stderr: "", stdout: options.length === 1 ? ping : full });
     expect(files.get(path)).toEqual(original);
     expect(await filesystem.readFile(path)).toEqual(original);

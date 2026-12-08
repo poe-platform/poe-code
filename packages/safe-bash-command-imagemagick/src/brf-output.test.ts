@@ -19,7 +19,7 @@ for (const mode of ["command", "buffered", "sync", "retained"] as const) {
             let stdout = Buffer.alloc(0), stderr = "";
             if (mode === "command") {
                 const result = await createMagickCommand().execute({
-                    command: "magick", args, cwd: "/", env: {}, fs, signal: new AbortController().signal,
+                    command: "magick", args, cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal,
                     stdin: (async function* () {})(),
                     stdout: { async write(bytes) { stdout = Buffer.concat([stdout, bytes]); } },
                     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
@@ -27,7 +27,7 @@ for (const mode of ["command", "buffered", "sync", "retained"] as const) {
                 expect(result.exitCode).toBe(0);
             } else {
                 const result = mode === "sync" ? runConvertCliSync(args, files)
-                    : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+                    : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
                 expect(result.exitCode).toBe(0);
                 stdout = Buffer.from(result.stdoutBytes ?? new TextEncoder().encode(result.stdout));
                 stderr = result.stderr;
@@ -54,7 +54,7 @@ for (const mode of ["buffered", "retained"] as const) {
         const bitmap = Buffer.from(`P1\n${width} ${height}\n${Array.from({ length: width * height }, (_, i) => (i * 17 + Math.floor(i / width) * 13) % 31 < 14 ? 1 : 0).join(" ")}\n`);
         const files = new Map([["/in.pbm", bitmap]]), filesystem = new MemoryFileSystem();
         await filesystem.writeFile("/in.pbm", bitmap);
-        const result = await runConvertCli(["/in.pbm", "brf:-"], mode === "retained" ? { filesystem, cwd: "/" } : files);
+        const result = await runConvertCli(["/in.pbm", "brf:-"], mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result).toMatchObject({ exitCode: 0, stderr: "" });
         expect(createHash("sha256").update(result.stdoutBytes!).digest("hex")).toBe(hash);
     });

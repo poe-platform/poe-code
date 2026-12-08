@@ -36,7 +36,7 @@ for (const colors of [2, 4]) {
             await fs.writeFile("/in.png", input);
             const argumentValues = createCommandArguments(args);
             const result = mode === "public" ? await createMagickCommand().execute({
-                command: "magick", args: argumentValues.args, argumentValues, fs, cwd: "/", env: {},
+                command: "magick", args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write() {} }, stderr: { async write() {} }, registerCleanup() {}
             } as unknown as CommandContext) : runConvertCliSync(args, files);

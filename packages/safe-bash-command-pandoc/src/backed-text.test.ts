@@ -4,8 +4,8 @@ import {PagedStorage} from "safe-bash-io-engine/storage";
 import {BackedText} from "./backed-text.js";
 
 it("retains composed text and transforms long words without resident text collections", async () => {
-  const fs = new MemoryFileSystem();
-  const storage = new PagedStorage({fs, cwd: "/", env: {}, signal: new AbortController().signal}, 1);
+  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!;
+  const storage = new PagedStorage({fs: nativeFs, cwd: "/", env: {}, signal: new AbortController().signal}, 1);
   const text = new BackedText(storage, async () => {});
   const collect = async (value: Parameters<BackedText["chunks"]>[0]) => {let result = ""; for await (const chunk of text.chunks(value)) {expect(chunk.length).toBeLessThanOrEqual(4096); result += chunk;} return result;};
   try {
@@ -21,8 +21,8 @@ it("retains composed text and transforms long words without resident text collec
 });
 
 it("counts Unicode code points for wrapping across chunk edges and retains UTF16", async () => {
-  const fs = new MemoryFileSystem();
-  const storage = new PagedStorage({fs, cwd: "/", env: {}, signal: new AbortController().signal}, 1);
+  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!;
+  const storage = new PagedStorage({fs: nativeFs, cwd: "/", env: {}, signal: new AbortController().signal}, 1);
   const text = new BackedText(storage, async () => {});
   try {
     const value = await text.from(["😀 a \ud83d", "\ude00 b\ud800"]);
@@ -33,8 +33,8 @@ it("counts Unicode code points for wrapping across chunk edges and retains UTF16
 });
 
 it("lowercases contextual Unicode across spilled case-ignorable runs", async () => {
-  const fs = new MemoryFileSystem();
-  const storage = new PagedStorage({fs, cwd: "/", env: {}, signal: new AbortController().signal}, 1);
+  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!;
+  const storage = new PagedStorage({fs: nativeFs, cwd: "/", env: {}, signal: new AbortController().signal}, 1);
   const text = new BackedText(storage, async () => {});
   try {
     const source = "ΟΣ" + "\u0301".repeat(20000) + "! ΟΣ\u0301Α Σ AΣ ΣΣ ΟΣ.İ 😀 \ud800";
@@ -49,8 +49,8 @@ it("lowercases contextual Unicode across spilled case-ignorable runs", async () 
 });
 
 it("searches long retained patterns across pieces without changing their source", async () => {
-  const fs = new MemoryFileSystem();
-  const storage = new PagedStorage({fs, cwd: "/", env: {}, signal: new AbortController().signal}, 1);
+  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!;
+  const storage = new PagedStorage({fs: nativeFs, cwd: "/", env: {}, signal: new AbortController().signal}, 1);
   const text = new BackedText(storage, async () => {});
   try {
     const pattern = "ab".repeat(12000) + "😀", source = "prefix" + "ab".repeat(15000) + "😀suffix";

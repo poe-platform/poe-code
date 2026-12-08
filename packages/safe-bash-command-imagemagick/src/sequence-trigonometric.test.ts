@@ -20,7 +20,7 @@ it.each(["Sine", "Sin", "Cosine", "Cos", "Mean"])(`evaluates sequence %s (${mode
         await filesystem.writeFile(`/in${index}.png`, input);
     }
     const args = [...files.keys(), "-evaluate-sequence", operation, "/out.png"];
-    const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, { filesystem, cwd: "/" });
+    const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, { filesystem:filesystem.fuse!, cwd: "/" });
     expect(result.exitCode).toBe(0);
     const output = decodeImage(mode === "sync" ? files.get("/out.png")! : await filesystem.readFile("/out.png"));
     expect(Array.from(output.data)).toEqual([...(operation === "Mean" ? mean : operation.startsWith("Sin") ? sine : cosine), 255]);

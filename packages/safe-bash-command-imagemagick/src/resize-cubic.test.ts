@@ -37,7 +37,7 @@ for (const [filter, target, expected] of fixtures) for (const vertical of [false
             const files = new Map<string, Uint8Array>(), filesystem = new MemoryFileSystem();
             const args = ["png:-", "-filter", filter, "-resize", vertical ? `1x${target}!` : `${target}x1!`, "out.png"];
             const result = mode === "sync" ? runConvertCliSync(args, files, input)
-                : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files, input);
+                : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files, input);
             expect(result.exitCode, result.stderr).toBe(0);
             const output = decodeImage(mode === "retained" ? await filesystem.readFile("/out.png") : files.get("out.png")!);
             expect([...output.data]).toEqual(expected.flatMap(value => [value, value, value, 255]));

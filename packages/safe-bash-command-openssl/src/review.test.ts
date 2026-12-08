@@ -12,7 +12,7 @@ async function run(args: string[], input: Uint8Array = new Uint8Array(), options
   const chunks: Uint8Array[] = [];
   const errors: Uint8Array[] = [];
   const context = {
-    args, cwd: "/", env: {}, fs, signal: new AbortController().signal,
+    args, cwd: "/", env: {}, fs: fs.fuse, signal: new AbortController().signal,
     stdin: (async function* () { yield input; })(),
     stdout: { async write(chunk: Uint8Array) { chunks.push(new Uint8Array(chunk)); } },
     stderr: { async write(chunk: Uint8Array) { errors.push(new Uint8Array(chunk)); } },

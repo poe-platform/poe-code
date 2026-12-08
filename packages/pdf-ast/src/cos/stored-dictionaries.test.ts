@@ -98,7 +98,7 @@ it("merges appearance resources with stable insertion order, last destination va
   const options = {dictionaryStorage: storage, storeRootDictionary: true};
   const destination = (await parseCosRangeValue(source("<< /A 1 /B 2 /A 3 >>"), 0, options)).value as PdfCosDict;
   const appearance = (await parseCosRangeValue(source("<< /A 9 /C 4 /C 5 >>"), 0, options)).value as PdfCosDict;
-  const merged = await mergePdfResourceDictionaries(destination, appearance, {fs, directory: "/scratch"});
+  const merged = await mergePdfResourceDictionaries(destination, appearance, {fs:fs.fuse!, directory: "/scratch"});
   const values = [];
   for await (const entry of readPdfDictionaryEntries(merged)) values.push([entry.key.decoded, entry.value.kind === "number" ? entry.value.value : null]);
   expect(values).toEqual([["A", 3], ["B", 2], ["C", 4]]);
@@ -107,7 +107,7 @@ it("merges appearance resources with stable insertion order, last destination va
   expect(await fs.readdir("/scratch")).toEqual([]);
   const failure = new PdfError("E_PARSE", "merge backing unavailable");
   const broken = {...destination, storedEntries: {...destination.storedEntries!, storage: {...storage, async write() {throw failure;}}}};
-  await expect(mergePdfResourceDictionaries(broken, undefined, {fs, directory: "/scratch"})).rejects.toBe(failure);
+  await expect(mergePdfResourceDictionaries(broken, undefined, {fs:fs.fuse!, directory: "/scratch"})).rejects.toBe(failure);
   expect(await fs.readdir("/scratch")).toEqual([]);
 });
 

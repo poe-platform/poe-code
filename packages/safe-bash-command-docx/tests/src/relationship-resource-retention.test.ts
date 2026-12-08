@@ -32,7 +32,7 @@ it(`${route} removes ${resource} in ${carrier} relationships with ${retainedBy} 
     if (route === "sdk") await expect(sanitizeDocument(input, {remove: ["objects"], output: "-"}, context)).rejects.toMatchObject({code: "invalid-package"});
     else {
       const fs = new MemoryFileSystem(); await fs.writeFile("/input", input);
-      const shell = new Shell({fs}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: textContext.limits})}));
+      const shell = new Shell({fs: fs.fuse!}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: textContext.limits})}));
       const result = await shell.exec("docx sanitize /input --remove objects --output - > /output");
       expect(result.exitCode).toBe(1); expect(result.stderr).toContain("invalid-package"); expect(await fs.readFile("/input")).toEqual(input); expect((await fs.readFile("/output")).length).toBe(0);
     }
@@ -51,7 +51,7 @@ it(`${route} removes ${resource} in ${carrier} relationships with ${retainedBy} 
     else await editDocumentStories(input, {operation: resource === "header" ? "headers.remove" : "footers.remove", options: {section: 1, output: "-"}}, context);
   } else {
     const fs = new MemoryFileSystem(); await fs.writeFile("/input", input);
-    const shell = new Shell({fs}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: textContext.limits})}));
+    const shell = new Shell({fs: fs.fuse!}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: textContext.limits})}));
     const command = route === "model-shell" ? "batch /input --ops-json " + quote(JSON.stringify(batch)) : resource.endsWith("object") ? "sanitize /input --remove objects" : resource + "s remove /input --section 1";
     const result = await shell.exec("docx " + command + " --output - > /output");
     expect(result.exitCode, result.stderr).toBe(0); memory.writeFileSync("/output", await fs.readFile("/output")); expect(await fs.readFile("/input")).toEqual(input);

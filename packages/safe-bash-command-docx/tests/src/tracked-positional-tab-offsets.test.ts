@@ -18,7 +18,7 @@ it(`tracked scalar ranges retain an unselected positional tab; strict=${strict};
     await api.editDocumentRevisions(input, { ...options, output: "-" } as api.RevisionEditOptions, { ...textContext, encoding: { order: "input", compression: "store" }, stdout: { async write(bytes) { memory.appendFileSync("/output", bytes); } } });
   } else {
     const fs = new MemoryFileSystem(); await fs.writeFile("/input", input);
-    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     try {
       const result = await shell.exec(`docx revisions add /input --kind ${kind} --select '${select}' --author '' --timestamp ${options.timestamp}${kind === "insert" ? " --text X" : ""} --output /output --json`);
       expect(result.exitCode, result.stdout + result.stderr).toBe(0);

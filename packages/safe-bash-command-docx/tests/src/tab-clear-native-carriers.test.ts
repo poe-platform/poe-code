@@ -30,7 +30,7 @@ it(`${route} clears active native tabs and retains their ${carrier} carrier and 
     await api.editDocumentParagraphs(input, { operation: "paragraphs.set", options: { paragraph: 1, tabStopsClear: true, output: "-" } }, { ...textContext, encoding: { order: "input", compression: "store" }, stdout: sink });
   } else {
     const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/ops", new TextEncoder().encode(JSON.stringify({ version: 1, operations })));
-    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     try {
       const result = await shell.exec(route === "cli" ? "docx batch /input --ops-file /ops --output /out --json" : "docx paragraphs set /input --paragraph 1 --tab-stops-clear true --output /out --json");
       expect(result.exitCode, result.stdout + result.stderr).toBe(0);
@@ -64,7 +64,7 @@ it(`${route} rejects clearing an opaque selected tab and retains input and desti
     expect(memory.readFileSync("/out", "utf8")).toBe("existing destination");
   } else {
     const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); const destination = new TextEncoder().encode("existing destination"); await fs.writeFile("/out", destination);
-    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     try {
       const result = await shell.exec("docx paragraphs set /input --paragraph 1 --tab-stops-clear true --output /out --force --json");
       expect(result.exitCode).toBe(1); expect(JSON.parse(result.stdout)).toMatchObject({ ok: false, data: null, affected: 0, errors: [{ code: "unsupported-edit" }] });

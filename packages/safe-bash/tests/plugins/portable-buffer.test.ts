@@ -11,7 +11,7 @@ test("agentCommands executes the reported portable command set after Buffer is d
     '/data.txt': 'alpha:line_1:value_1\n'.repeat(30),
   })) await fs.writeFile(path, new TextEncoder().encode(contents));
   const internalErrors: unknown[] = [];
-  const shell = new core.Shell({ fs, onInternalError(error) { internalErrors.push(error); } }).use(core.agentCommands());
+  const shell = new core.Shell({ fs: fs.fuse!, onInternalError(error) { internalErrors.push(error); } }).use(core.agentCommands());
   shell.use(core.yqCommands({ replace: true }));
   shell.use(core.xzCommands({ replace: true }));
   shell.use(core.exiftoolCommands({ replace: true }));
@@ -110,7 +110,7 @@ test("core imports and executes commands without a host Buffer", async () => {
   const fs = new core.MemoryFileSystem();
   await fs.writeFile("/a.txt", new TextEncoder().encode("hello\nworld\n"));
   await fs.writeFile("/b.txt", new TextEncoder().encode("hello\nthere\n"));
-  const shell = new core.Shell({ fs, commands: new core.CommandRegistry([
+  const shell = new core.Shell({ fs: fs.fuse!, commands: new core.CommandRegistry([
     ...core.createStandardCommands(), ...core.createStreamFormatCommands(),
     ...core.createDiffPatchCommands(), ...core.createDuCommands(),
     ...core.createTreeCommands(), ...core.createTextProgramCommands(),
@@ -155,7 +155,7 @@ test("custom plugins execute multi-command scripts and enforce UTF-8 source limi
   const fs = new core.MemoryFileSystem();
   await fs.mkdir("/workspace", { recursive: true });
   const commands: string[] = [];
-  const shell = new core.Shell({ fs, cwd: "/workspace" }).use(core.standardCommands()).use({
+  const shell = new core.Shell({ fs: fs.fuse!, cwd: "/workspace" }).use(core.standardCommands()).use({
     name: "observe-commands",
     setup(host) {
       host.use(async (context, next) => {

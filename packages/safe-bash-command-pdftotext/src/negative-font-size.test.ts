@@ -25,7 +25,7 @@ for (const font of ['Type3', 'Helvetica']) for (const { command, flags, output }
     const fs = createMemoryFileSystem(); await fs.writeFile('/input.pdf', input);
     const carrier = createCommandArguments(args);
     const result = await (command === 'pdftotext' ? createPdftotextCommand() : createPdftohtmlCommand()).execute({
-      command, args: carrier.args, argumentValues: carrier, cwd: '/', env: { TMPDIR: '/scratch' }, fs,
+      command, args: carrier.args, argumentValues: carrier, cwd: '/', env: { TMPDIR: '/scratch' }, fs:fs.fuse!,
       stdin: (async function* () {})(), signal: new AbortController().signal,
       stdout: { async write() {} }, stderr: { async write(bytes: Uint8Array) { assert.fail(new TextDecoder().decode(bytes)); } },
     });
@@ -66,7 +66,7 @@ for (const { command, flags, output } of modes) test(`${command} ${flags} preser
   const timer = setTimeout(() => controller.abort(reason), 0);
   try {
     await assert.rejects(async () => await (command === 'pdftotext' ? createPdftotextCommand() : createPdftohtmlCommand()).execute({
-      command, args: args.args, argumentValues: args, cwd: '/', env: { TMPDIR: '/scratch' }, fs,
+      command, args: args.args, argumentValues: args, cwd: '/', env: { TMPDIR: '/scratch' }, fs:fs.fuse!,
       stdin: (async function* () {})(), signal: controller.signal,
       stdout: { async write() {} }, stderr: { async write() {} },
     }), error => error === reason);

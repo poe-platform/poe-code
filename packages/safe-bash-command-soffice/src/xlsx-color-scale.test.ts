@@ -31,7 +31,7 @@ for (const fixture of ["cond_format_theme_color3", "color-scale-only", "color-sc
   assert.equal(fills.filter(color => color.join() === "255,255,0").length, 3);
   const fs = new MemoryFileSystem();
   await fs.writeFile("/input.xlsx", input);
-  assert.equal((await runSofficeFileCli(args, { filesystem: fs, stdout: { async write() {} }, stderr: { async write() {} } })).exitCode, 0);
+  assert.equal((await runSofficeFileCli(args, { filesystem:fs.fuse!, stdout: { async write() {} }, stderr: { async write() {} } })).exitCode, 0);
   assert.deepEqual(await fs.readFile("/input.pdf"), output);
   assert.equal((await runSofficeCli(["--convert-to", "csv", "/input.xlsx"], files)).exitCode, 0);
   assert.equal(new TextDecoder().decode(files.get("/input.csv")), ",,,,,,,,,\n,,,,,,,,,\n,1,,1,,1,,1,,1\n,2,,2,,2,,2,,2\n,3,,3,,3,,3,,3\n");

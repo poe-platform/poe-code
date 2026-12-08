@@ -4,7 +4,7 @@ import { stringsCommands } from "../../src/commands/strings/index.js";
 import { tacCommands } from "../../src/commands/tac/index.js";
 import { streamFormatCommands } from "../../src/commands/stream-format/index.js";
 import { ssconvertCommands } from "../../src/commands/ssconvert/index.js";
-import { opCommands, createObjectBackend } from "../../src/commands/op/index.js";
+import { opCommands } from "../../src/commands/op/index.js";
 import { ghCommands } from "../../src/commands/gh/index.js";
 import { truncateCommands } from "../../src/commands/truncate/index.js";
 import { timeoutCommands } from "../../src/commands/timeout/index.js";
@@ -40,7 +40,7 @@ import { spongeCommands } from "../../src/commands/sponge/index.js";
 import { csplitCommands } from "../../src/commands/csplit/index.js";
 import { lessCommands } from "../../src/commands/less/index.js";
 import { fileCommands } from "../../src/commands/file/index.js";
-import { archiveCommands, evalSyncTar } from "../../src/commands/archive/index.js";
+import { archiveCommands } from "../../src/commands/archive/index.js";
 import { splitCommands } from "../../src/commands/split/index.js";
 import { prCommands } from "../../src/commands/pr/index.js";
 import { mdqCommands } from "../../src/commands/mdq/index.js";
@@ -72,7 +72,7 @@ for (const format of ["", ",", ",0", " 0", "0,,1.2", "0  1.2", "0\t\t1.2", "0, 1
   for (const capture of [false, true]) {
     test(`join output field separators: ${JSON.stringify(format)}, capture=${capture}`, async () => {
       const fs = new MemoryFileSystem();
-      const shell = new Shell({ fs });
+      const shell = new Shell({ fs: fs.fuse! });
       shell.use(standardCommands()).use(tableTextCommands());
       await fs.writeFile("/a", new TextEncoder().encode("k A\n"));
       await fs.writeFile("/b", new TextEncoder().encode("k B\n"));
@@ -109,7 +109,7 @@ for (const [command, input, expected] of [
   for (const operand of ["", " -"]) {
     for (const tail of ["", " | cat"]) {
       test(`inherited stdin: ${command}${operand}${tail}`, async () => {
-        const shell = new Shell({ fs: new MemoryFileSystem() }).use(standardCommands()).use(byteCommands()).use(dos2unixCommands()).use(iconvCommands());
+        const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(standardCommands()).use(byteCommands()).use(dos2unixCommands()).use(iconvCommands());
         try {
           const result = await shell.exec(`printf '${input}' | { printf '%s\\n' "$(${command}${operand}${tail})"; }`);
           assert.equal(result.exitCode, 0);
@@ -122,7 +122,7 @@ for (const [command, input, expected] of [
 
 for (const source of ['iconv -f UTF-8 -t ISO-8859-1 <<< "café"', 'printf "café\\n" | iconv -f UTF-8 -t LATIN1']) {
   test(`Latin-1 substitution bytes: ${source}`, async () => {
-    const shell = new Shell({ fs: new MemoryFileSystem() }).use(standardCommands()).use(byteCommands()).use(iconvCommands());
+    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(standardCommands()).use(byteCommands()).use(iconvCommands());
     try {
       const result = await shell.exec(`printf '%s\\n' "$(${source})" | od -An -tx1`);
       assert.equal(result.exitCode, 0);
@@ -140,7 +140,7 @@ test("sync iconv declines output requiring byte provenance", () => {
 test("evaluates cp/mv mode preservation, ln hard/symbolic links, and stat in sync substitutions (Wave 164)", async () => {
   const fs = new MemoryFileSystem();
   await fs.mkdir("/tmp");
-  const shell = new Shell({ fs }).use(standardCommands()).use(metadataCommands());
+  const shell = new Shell({ fs: fs.fuse! }).use(standardCommands()).use(metadataCommands());
   const res = await shell.exec([
     "echo \"exec-payload\" > /tmp/src164.sh",
     "$(chmod 755 /tmp/src164.sh)",
@@ -172,7 +172,7 @@ test("evaluates cp/mv mode preservation, ln hard/symbolic links, and stat in syn
 test("evaluates echo -n/-e/-ne and stage-0 dirname/basename/pwd/expr in sync pipelines and brace loops (Wave 165)", async () => {
   const fs = new MemoryFileSystem();
   await fs.mkdir("/tmp");
-  const shell = new Shell({ fs, cwd: "/tmp" }).use(standardCommands()).use(byteCommands()).use(exprCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/tmp" }).use(standardCommands()).use(byteCommands()).use(exprCommands());
   const res = await shell.exec([
     "h=$(echo -n \"hello\" | sha256sum | cut -d\" \" -f1)",
     "b=$(echo -n \"hello\" | base64)",
@@ -200,7 +200,7 @@ test("evaluates echo -n/-e/-ne and stage-0 dirname/basename/pwd/expr in sync pip
 test("evaluates multi-file and formatted cat (-n/-b/-s/-E/-T) and multi-file head/tail (-q/-v) in sync substitutions, pipelines, and brace loops (Wave 166)", async () => {
   const fs = new MemoryFileSystem();
   await fs.mkdir("/tmp");
-  const shell = new Shell({ fs, cwd: "/tmp" }).use(standardCommands()).use(textProgramCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/tmp" }).use(standardCommands()).use(textProgramCommands());
   const res = await shell.exec([
     "printf \"alpha\\nbeta\\n\" > /tmp/f1.txt",
     "printf \"gamma\\ndelta\\n\" > /tmp/f2.txt",
@@ -227,7 +227,7 @@ test("evaluates multi-file and formatted cat (-n/-b/-s/-E/-T) and multi-file hea
 test("evaluates multi-file and multi-flag wc, grep (-n/-l/-L/-c/-h), sort, cut, sed, and awk in sync substitutions, pipelines, and brace loops (Wave 167)", async () => {
   const fs = new MemoryFileSystem();
   await fs.mkdir("/tmp");
-  const shell = new Shell({ fs, cwd: "/tmp" }).use(standardCommands()).use(textProgramCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/tmp" }).use(standardCommands()).use(textProgramCommands());
   const res = await shell.exec([
     "printf \"alpha\\nbeta\\n\" > /tmp/f1.txt",
     "printf \"gamma\\ndelta\\n\" > /tmp/f2.txt",
@@ -259,7 +259,7 @@ test("evaluates multi-file and multi-flag wc, grep (-n/-l/-L/-c/-h), sort, cut, 
 test("evaluates stage-0 < file input redirections in pipelines and rev/tac/uniq file operands in sync substitutions and brace loops (Wave 168)", async () => {
   const fs = new MemoryFileSystem();
   await fs.mkdir("/tmp");
-  const shell = new Shell({ fs, cwd: "/tmp" }).use(standardCommands()).use(streamFormatCommands()).use(tacCommands()).use(textProgramCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/tmp" }).use(standardCommands()).use(streamFormatCommands()).use(tacCommands()).use(textProgramCommands());
   const res = await shell.exec([
     "printf \"alpha\\nbeta\\n\" > /tmp/f1.txt",
     "printf \"gamma\\ndelta\\n\" > /tmp/f2.txt",
@@ -288,7 +288,7 @@ test("evaluates stage-0 < file input redirections in pipelines and rev/tac/uniq 
 test("evaluates jq -n/--null-input, -s/--slurp, --arg, --argjson, dynamic object keys {($k): $v}, and multi-file jq in sync substitutions, pipelines, and brace loops (Wave 169)", async () => {
   const fs = new MemoryFileSystem();
   await fs.mkdir("/tmp");
-  const shell = new Shell({ fs, cwd: "/tmp" }).use(standardCommands()).use(structuredCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/tmp" }).use(standardCommands()).use(structuredCommands());
   const res = await shell.exec([
     "printf '{\"id\":10,\"name\":\"alpha\"}\\n' > /tmp/j1.json",
     "printf '{\"id\":25,\"name\":\"beta\"}\\n' > /tmp/j2.json",
@@ -313,7 +313,7 @@ test("evaluates jq -n/--null-input, -s/--slurp, --arg, --argjson, dynamic object
 test("evaluates seq (-w, -s, -f), base64 (-w 0, -d, file operands), and column/fold/expand/unexpand/strings file operands in sync substitutions and pipelines (Wave 170)", async () => {
   const fs = new MemoryFileSystem();
   await fs.mkdir("/tmp");
-  const shell = new Shell({ fs, cwd: "/tmp" }).use(standardCommands()).use(streamFormatCommands()).use(foldCommands()).use(byteCommands()).use(columnCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/tmp" }).use(standardCommands()).use(streamFormatCommands()).use(foldCommands()).use(byteCommands()).use(columnCommands());
   const res = await shell.exec([
     "printf \"hello world\" > /tmp/msg.txt",
     "printf \"aGVsbG8gd29ybGQ=\\n\" > /tmp/msg.b64",
@@ -340,7 +340,7 @@ test("evaluates seq (-w, -s, -f), base64 (-w 0, -d, file operands), and column/f
 test("evaluates nl, paste, comm, join, and numfmt with file operands in sync substitutions, pipelines, and brace loops (Wave 171)", async () => {
   const fs = new MemoryFileSystem();
   await fs.mkdir("/tmp");
-  const shell = new Shell({ fs, cwd: "/tmp" }).use(standardCommands()).use(streamFormatCommands()).use(tableTextCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/tmp" }).use(standardCommands()).use(streamFormatCommands()).use(tableTextCommands());
   const res = await shell.exec([
     "printf 'x\\ny\\n' > /tmp/a.txt",
     "printf '10\\n20\\n' > /tmp/b.txt",
@@ -372,7 +372,7 @@ test("evaluates nl, paste, comm, join, and numfmt with file operands in sync sub
 test("evaluates sed backreferences (\\1..\\9, \\&, \\t) and pattern-only awk rules in sync substitutions, pipelines, and brace loops (Wave 172)", async () => {
   const fs = new MemoryFileSystem();
   await fs.mkdir("/tmp");
-  const shell = new Shell({ fs, cwd: "/tmp" }).use(standardCommands()).use(textProgramCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/tmp" }).use(standardCommands()).use(textProgramCommands());
   const res = await shell.exec([
     "printf '# header\\nhost:10:prod\\ndb:25:stage\\napi:30:prod\\n' > /tmp/rows.txt",
     "s_ere=$(sed -E 's/([a-z]+)=([0-9]+)/\\2:\\1/g' <<< 'a=1 b=22')",
@@ -399,7 +399,7 @@ test("evaluates sed backreferences (\\1..\\9, \\&, \\t) and pattern-only awk rul
 test("evaluates standalone awk BEGIN blocks (with -v vars, arithmetic, print, printf, pipelines, and brace loops) in sync substitutions (Wave 173)", async () => {
   const fs = new MemoryFileSystem();
   await fs.mkdir("/tmp");
-  const shell = new Shell({ fs, cwd: "/tmp" }).use(standardCommands()).use(textProgramCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/tmp" }).use(standardCommands()).use(textProgramCommands());
   const res = await shell.exec([
     "a_mul=$(awk 'BEGIN { print 6 * 7 }')",
     "a_div=$(awk -v a=15 -v b=4 'BEGIN { printf \"%.2f\", a / b }')",
@@ -422,7 +422,7 @@ test("evaluates standalone awk BEGIN blocks (with -v vars, arithmetic, print, pr
 test("evaluates grep -f pattern files, flags after -e, and -Fo/-Ewo only-matching in sync substitutions, pipelines, and brace loops (Wave 174)", async () => {
   const fs = new MemoryFileSystem();
   await fs.mkdir("/tmp");
-  const shell = new Shell({ fs, cwd: "/tmp" }).use(standardCommands()).use(textProgramCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/tmp" }).use(standardCommands()).use(textProgramCommands());
   const res = await shell.exec([
     "printf 'alpha\\ngamma\\n' > /tmp/pats.txt",
     "printf 'alpha_1\\nbeta_2\\ngamma_3\\nDELTA_4\\n' > /tmp/data.txt",
@@ -448,7 +448,7 @@ test("evaluates grep -f pattern files, flags after -e, and -Fo/-Ewo only-matchin
 test("evaluates multi-key sort (-k 2,2n -k 1,1r) and sed a/i/c line operations in sync substitutions, pipelines, and brace loops (Wave 175)", async () => {
   const fs = new MemoryFileSystem();
   await fs.mkdir("/tmp");
-  const shell = new Shell({ fs, cwd: "/tmp" }).use(standardCommands()).use(textProgramCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/tmp" }).use(standardCommands()).use(textProgramCommands());
   const res = await shell.exec([
     "printf 'b:10\\na:20\\nc:10\\nd:5\\n' > /tmp/items.txt",
     "s_multi=$(sort -t : -k 2,2n -k 1,1r /tmp/items.txt | tr '\\n' ',')",
@@ -473,7 +473,7 @@ test("evaluates multi-key sort (-k 2,2n -k 1,1r) and sed a/i/c line operations i
 test("evaluates tr long flags (--delete, --squeeze-repeats), [c*] repeat sets, and uniq -D/--all-repeated in sync substitutions and pipelines (Wave 176)", async () => {
   const fs = new MemoryFileSystem();
   await fs.mkdir("/tmp");
-  const shell = new Shell({ fs, cwd: "/tmp" }).use(standardCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/tmp" }).use(standardCommands());
   const res = await shell.exec([
     "printf 'a\\na\\nb\\nc\\nc\\n' > /tmp/dups.txt",
     "t_del=$(tr --delete '[:punct:]' <<< 'a,b:c!d')",
@@ -493,7 +493,7 @@ test("evaluates tr long flags (--delete, --squeeze-repeats), [c*] repeat sets, a
 test("evaluates jq @tsv, @csv, @base64, @base64d, @uri, @sh, with_entries, and inline [...] array stages in sync substitutions and pipelines (Wave 177)", async () => {
   const fs = new MemoryFileSystem();
   await fs.mkdir("/tmp");
-  const shell = new Shell({ fs, cwd: "/tmp" }).use(standardCommands()).use(structuredCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/tmp" }).use(standardCommands()).use(structuredCommands());
   const res = await shell.exec([
     "printf '{\"items\":[{\"id\":1,\"name\":\"alice\"},{\"id\":2,\"name\":\"bob\"}],\"q\":\"a b&c\",\"msg\":\"hello\",\"cmd\":[\"echo\",\"hi there\"],\"meta\":{\"a\":10,\"b\":null,\"c\":20}}\n' > /tmp/doc.json",
     "j_tsv=$(jq -r '.items[] | [.id, .name] | @tsv' /tmp/doc.json | tr '\\t\\n' ':,')",
@@ -515,7 +515,7 @@ test("evaluates jq @tsv, @csv, @base64, @base64d, @uri, @sh, with_entries, and i
 test("evaluates jq boolean and/or operators and if-then-elif-else-end conditionals in sync substitutions, pipelines, and brace loops (Wave 178)", async () => {
   const fs = new MemoryFileSystem();
   await fs.mkdir("/tmp");
-  const shell = new Shell({ fs, cwd: "/tmp" }).use(standardCommands()).use(structuredCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/tmp" }).use(standardCommands()).use(structuredCommands());
   const res = await shell.exec([
     "printf '[{\"name\":\"alice\",\"role\":\"admin\",\"score\":95},{\"name\":\"bob\",\"role\":\"user\",\"score\":82},{\"name\":\"carol\",\"role\":\"admin\",\"score\":70}]\n' > /tmp/users.json",
     "j_and=$(jq -r '.[] | select(.role == \"admin\" and .score >= 90) | .name' /tmp/users.json)",
@@ -538,7 +538,7 @@ test("evaluates jq boolean and/or operators and if-then-elif-else-end conditiona
 test("evaluates jq range, sub/gsub, scan, escaped test(), predicate any(expr)/all(expr), paths/leaf_paths, and getpath in sync substitutions and pipelines (Wave 179)", async () => {
   const fs = new MemoryFileSystem();
   await fs.mkdir("/tmp");
-  const shell = new Shell({ fs, cwd: "/tmp" }).use(standardCommands()).use(structuredCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/tmp" }).use(standardCommands()).use(structuredCommands());
   const r = await shell.exec("j_rng=$(jq -cn '[range(1; 8; 2)]')\nj_sub=$(echo '\"foo_123_bar_456\"' | jq -r 'sub(\"_[0-9]+\"; \"-NUM\") | gsub(\"_\"; \":\")')\nj_scan=$(echo '\"v1.2 and v3.45\"' | jq -c '[scan(\"v[0-9]+\\\\.[0-9]+\")]')\nj_test=$(echo '\"release-2026\"' | jq 'test(\"^release-[0-9]{4}$\")')\nj_any=$(echo '[2, 5, 12, 3]' | jq 'any(. > 10), all(. > 0)' | tr '\\n' ',')\nj_paths=$(echo '{\"a\":{\"b\":1},\"c\":[2,3]}' | jq -c '[leaf_paths]')\nj_getp=$(echo '{\"a\":{\"b\":42}}' | jq 'getpath([\"a\",\"b\"])')\nprintf \"%s|%s|%s|%s|%s|%s|%s\\n\" \"$j_rng\" \"$j_sub\" \"$j_scan\" \"$j_test\" \"$j_any\" \"$j_paths\" \"$j_getp\"");
   assert.equal(r.exitCode, 0, r.stderr);
   assert.equal(
@@ -549,7 +549,7 @@ test("evaluates jq range, sub/gsub, scan, escaped test(), predicate any(expr)/al
 test("evaluates awk printf formatting (%s/%-Ns/%d/%0Nd), n = split(...) count and elements, and character-class regexes in sub/gsub in sync substitutions and brace loops (Wave 180)", async () => {
   const fs = new MemoryFileSystem();
   await fs.mkdir("/tmp");
-  const shell = new Shell({ fs, cwd: "/tmp" }).use(standardCommands()).use(textProgramCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/tmp" }).use(standardCommands()).use(textProgramCommands());
   const r = await shell.exec("printf \"alice 7 a-b-c\\nbob 42 x-y\\n\" > /tmp/awk_in.txt\na_printf=$(awk '{ printf \"%-6s:%04d\\n\", $1, $2 }' /tmp/awk_in.txt | tr '\\n' '|')\na_split=$(awk '{ n = split($3, parts, \"-\"); print $1, n, parts[1], parts[2] }' /tmp/awk_in.txt | tr '\\n' '|')\na_gsub=$(printf \"item_12_cost_340\\n\" | awk '{ gsub(/[0-9]+/, \"N\"); print $0 }')\nloop_res=\"\"\nfor k in 1 2; do\n  v=$(awk -v mult=\"$k\" '{ printf \"%s=%03d;\", $1, $2 * mult }' /tmp/awk_in.txt)\n  loop_res=\"${loop_res}${v}\"\ndone\nprintf \"%s#%s#%s#%s\\n\" \"$a_printf\" \"$a_split\" \"$a_gsub\" \"$loop_res\"");
   assert.equal(r.exitCode, 0, r.stderr);
   assert.equal(
@@ -560,7 +560,7 @@ test("evaluates awk printf formatting (%s/%-Ns/%d/%0Nd), n = split(...) count an
 test("evaluates sed semicolons inside s///, escaped delimiters (\\/), step addresses (1~2p), and regex range addresses (/START/,/END/) in sync substitutions and brace loops (Wave 181)", async () => {
   const fs = new MemoryFileSystem();
   await fs.mkdir("/tmp");
-  const shell = new Shell({ fs, cwd: "/tmp" }).use(standardCommands()).use(textProgramCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/tmp" }).use(standardCommands()).use(textProgramCommands());
   const r = await shell.exec("printf \"hdr\\nSTART\\nkeep1\\nEND\\nmid\\nSTART\\nkeep2\\nEND\\ntail\\n\" > /tmp/sed_in.txt\ns_semi=$(printf \"a;b;c\\n\" | sed 's/;/,/g; s/b/B/')\ns_esc=$(printf \"/usr/local/bin\\n\" | sed 's/\\/usr\\/local/\\/opt/g')\ns_step=$(printf \"1\\n2\\n3\\n4\\n5\\n\" | sed -n '1~2p' | tr '\\n' ',')\ns_range=$(sed -n '/^START$/,/^END$/p' /tmp/sed_in.txt | tr '\\n' ',')\ns_del=$(sed '/^START$/,/^END$/d' /tmp/sed_in.txt | tr '\\n' ',')\nloop_out=\"\"\nfor k in 1 2; do\n  v=$(sed -n \"${k}~2p\" /tmp/sed_in.txt | tr '\\n' ':')\n  loop_out=\"${loop_out}${v}|\"\ndone\nprintf \"%s#%s#%s#%s#%s#%s\\n\" \"$s_semi\" \"$s_esc\" \"$s_step\" \"$s_range\" \"$s_del\" \"$loop_out\"");
   assert.equal(r.exitCode, 0, r.stderr);
   assert.equal(
@@ -571,7 +571,7 @@ test("evaluates sed semicolons inside s///, escaped delimiters (\\/), step addre
 test("evaluates grep BRE regexes (\\+, \\{n,m\\}, \\.), ERE {n,m} quantifiers, grep -o BRE/ERE patterns, and -H/-h/-q in sync substitutions and brace loops (Wave 182)", async () => {
   const fs = new MemoryFileSystem();
   await fs.mkdir("/tmp");
-  const shell = new Shell({ fs, cwd: "/tmp" }).use(standardCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/tmp" }).use(standardCommands());
   const r = await shell.exec("printf \"rel-2026.01\\nrel-2025.12\\ndev-99\\ntag-2026.05\\n\" > /tmp/grep_in.txt\ng_bre=$(grep '^rel-[0-9]\\+\\.[0-9]\\{2\\}$' /tmp/grep_in.txt | tr '\\n' ',')\ng_ere=$(grep -E '^(rel|tag)-[0-9]{4}\\.[0-9]{2}$' /tmp/grep_in.txt | tr '\\n' ',')\ng_eo=$(grep -Eo '[0-9]{4}\\.[0-9]{2}' /tmp/grep_in.txt | tr '\\n' ',')\ng_bre_o=$(grep -o '[0-9]\\{4\\}' /tmp/grep_in.txt | tr '\\n' ',')\ng_hn=$(cat /tmp/grep_in.txt | grep -Hn '^dev-[0-9]\\+' | tr '\\n' ',')\nloop_out=\"\"\nfor yr in 2025 2026; do\n  c=$(grep -c \"^[a-z]\\{3\\}-${yr}\\.[0-9]\\{2\\}$\" /tmp/grep_in.txt)\n  loop_out=\"${loop_out}${yr}:${c};\"\ndone\nprintf \"%s#%s#%s#%s#%s#%s\\n\" \"$g_bre\" \"$g_ere\" \"$g_eo\" \"$g_bre_o\" \"$g_hn\" \"$loop_out\"");
   assert.equal(r.exitCode, 0, r.stderr);
   assert.equal(
@@ -582,7 +582,7 @@ test("evaluates grep BRE regexes (\\+, \\{n,m\\}, \\.), ERE {n,m} quantifiers, g
 test("evaluates sort --key=, combined -rnk/-nt:, start-field modifiers (-k 2n,2), character offsets (-k 1.4,1.5n), cut -c --output-delimiter and -sf, and uniq --group in sync substitutions (Wave 183)", async () => {
   const fs = new MemoryFileSystem();
   await fs.mkdir("/tmp");
-  const shell = new Shell({ fs, cwd: "/tmp" }).use(standardCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/tmp" }).use(standardCommands());
   const r = await shell.exec("printf \"id_03:40\\nid_01:100\\nid_02:20\\n\" > /tmp/sort_in.txt\ns_key=$(sort -t: --key=2n,2 /tmp/sort_in.txt | tr '\\n' ',')\ns_comb=$(sort -nt: -rnk2,2 /tmp/sort_in.txt | tr '\\n' ',')\ns_char=$(sort -t: -k 1.4,1.5n /tmp/sort_in.txt | tr '\\n' ',')\nc_delim=$(printf \"abcdef\\n123456\\n\" | cut -c 1-2,5-6 --output-delimiter=: | tr '\\n' ',')\nc_sf=$(printf \"no_delim\\na:b:c\\n\" | cut -d: -sf2)\nu_grp=$(printf \"a\\na\\nb\\nc\\nc\\n\" | uniq --group=separate | tr '\\n' ':')\nprintf \"%s#%s#%s#%s#%s#%s\\n\" \"$s_key\" \"$s_comb\" \"$s_char\" \"$c_delim\" \"$c_sf\" \"$u_grp\"");
   assert.equal(r.exitCode, 0, r.stderr);
   assert.equal(
@@ -593,7 +593,7 @@ test("evaluates sort --key=, combined -rnk/-nt:, start-field modifiers (-k 2n,2)
 test("evaluates join -i/--header/attached flags (-a1/-e0/-o...), comm --nocheck-order/--output-delimiter, and column -t with tabs and -ts: in sync substitutions (Wave 184)", async () => {
   const fs = new MemoryFileSystem();
   await fs.mkdir("/tmp");
-  const shell = new Shell({ fs, cwd: "/tmp" }).use(standardCommands()).use(tableTextCommands()).use(columnCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/tmp" }).use(standardCommands()).use(tableTextCommands()).use(columnCommands());
   const r = await shell.exec("printf \"ID:Name\\na1:Alice\\nb2:Bob\\n\" > /tmp/j1.txt\nprintf \"ID:Score\\nA1:95\\nc3:80\\n\" > /tmp/j2.txt\nj_hdr=$(join -t: -i --header -a1 -e0 -o0,1.2,2.2 /tmp/j1.txt /tmp/j2.txt | tr '\\n' ',')\nc_del=$(comm --nocheck-order --output-delimiter : -3 /tmp/j1.txt /tmp/j2.txt | tr '\\n' ',')\ncol_tsv=$(printf \"name\\tscore\\nalice\\t95\\nbob\\t100\\n\" | column -t | tr '\\n' ',')\ncol_ts=$(column -ts: /tmp/j1.txt | tr '\\n' ',')\nprintf \"%s#%s#%s#%s\\n\" \"$j_hdr\" \"$c_del\" \"$col_tsv\" \"$col_ts\"");
   assert.equal(r.exitCode, 0, r.stderr);
   assert.equal(
@@ -604,7 +604,7 @@ test("evaluates join -i/--header/attached flags (-a1/-e0/-o...), comm --nocheck-
 test("evaluates expr STRING : REGEXP / match capture groups and |/&, and bc relational comparisons, ^ exponentiation, and ibase/obase in sync substitutions (Wave 185)", async () => {
   const fs = new MemoryFileSystem();
   await fs.mkdir("/tmp");
-  const shell = new Shell({ fs, cwd: "/tmp" }).use(standardCommands()).use(exprCommands()).use(bcCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/tmp" }).use(standardCommands()).use(exprCommands()).use(bcCommands());
   const r = await shell.exec("e_len=$(expr \"release_2026\" : '[a-z]*')\ne_cap=$(expr \"v2.14.8\" : 'v\\([0-9.]*\\)')\ne_match=$(expr match \"item_42\" 'item_\\([0-9]*\\)')\ne_or=$(expr \"\" \\| \"fallback\")\nb_cmp=$(echo \"3.1415 > 2.7182; 1.5 == 1.50\" | bc | tr '\\n' ',')\nb_pow=$(echo \"2 ^ 10\" | bc)\nb_hex=$(echo \"obase=16; 255\" | bc)\nb_from_hex=$(echo \"ibase=16; FF\" | bc)\nprintf \"%s#%s#%s#%s#%s#%s#%s#%s\\n\" \"$e_len\" \"$e_cap\" \"$e_match\" \"$e_or\" \"$b_cmp\" \"$b_pow\" \"$b_hex\" \"$b_from_hex\"");
   assert.equal(r.exitCode, 0, r.stderr);
   assert.equal(
@@ -616,7 +616,7 @@ test("evaluates expr STRING : REGEXP / match capture groups and |/&, and bc rela
 test("evaluates numfmt --header/-d/--field/--from-unit/--to-unit, xxd -l/-s, and od -j/-N in sync substitutions (Wave 186)", async () => {
   const fs = new MemoryFileSystem();
   await fs.mkdir("/tmp");
-  const shell = new Shell({ fs, cwd: "/tmp" }).use(standardCommands()).use(byteCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/tmp" }).use(standardCommands()).use(byteCommands());
   const r = await shell.exec(
     [
       "nf_tbl=$(printf \"NAME:SIZE\\nfileA:2048\\nfileB:1048576\\n\" | numfmt --header -d: --field=2 --to=iec | tr '\\n' ',')",
@@ -636,7 +636,7 @@ test("evaluates numfmt --header/-d/--field/--from-unit/--to-unit, xxd -l/-s, and
 test("evaluates nl -h/-f/-p/-l, strings -t d/o/x, and expand/unexpand comma-separated tab-stop lists (-t 4,8,12) in sync substitutions (Wave 187)", async () => {
   const fs = new MemoryFileSystem();
   await fs.mkdir("/tmp");
-  const shell = new Shell({ fs, cwd: "/tmp" }).use(standardCommands()).use(expandCommands()).use(streamFormatCommands()).use(stringsCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/tmp" }).use(standardCommands()).use(expandCommands()).use(streamFormatCommands()).use(stringsCommands());
   const r = await shell.exec(
     [
       "nl_sec=$(printf \"\\:\\:\\:\\nhdr\\n\\:\\:\\nbody1\\n\\n\\nbody2\\n\" | nl -h a -b a -l 2 -p -w 2 -s : | tr '\\n' ',')",
@@ -656,7 +656,7 @@ test("evaluates nl -h/-f/-p/-l, strings -t d/o/x, and expand/unexpand comma-sepa
 test("evaluates seq decimal stepping (0 0.5 2) and %.Nf formatting, base64 -d -i / -di ignore-garbage, and tr [=c=] equivalence classes in sync substitutions (Wave 188)", async () => {
   const fs = new MemoryFileSystem();
   await fs.mkdir("/tmp");
-  const shell = new Shell({ fs, cwd: "/tmp" }).use(standardCommands()).use(streamFormatCommands()).use(byteCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/tmp" }).use(standardCommands()).use(streamFormatCommands()).use(byteCommands());
   const r = await shell.exec(
     [
       "sq_dec=$(seq -s : 0 0.5 2)",
@@ -676,7 +676,7 @@ test("evaluates seq decimal stepping (0 0.5 2) and %.Nf formatting, base64 -d -i
 test("evaluates find -regex/-iregex/-printf/-quit and xargs printf/basename/dirname/-0 in sync substitutions and pipelines (Wave 189)", async () => {
   const fs = new MemoryFileSystem();
   await fs.mkdir("/tmp");
-  const shell = new Shell({ fs, cwd: "/tmp" }).use(standardCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/tmp" }).use(standardCommands());
   const r = await shell.exec(
     [
       "mkdir -p /tmp/w189/sub && printf \"hello\" > /tmp/w189/sub/alpha.txt && printf \"world!\" > /tmp/w189/sub/beta.md",
@@ -698,7 +698,7 @@ test("evaluates find -regex/-iregex/-printf/-quit and xargs printf/basename/dirn
 test("evaluates rg -o/-w/-x/-r replacement/multiple -e and fd -E exclude/-S size/--and/--path-separator in sync substitutions (Wave 190)", async () => {
   const fs = new MemoryFileSystem();
   await fs.mkdir("/tmp");
-  const shell = new Shell({ fs, cwd: "/tmp" }).use(standardCommands()).use(fdCommands()).use(searchCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/tmp" }).use(standardCommands()).use(fdCommands()).use(searchCommands());
   const r = await shell.exec(
     [
       "mkdir -p /tmp/w190/keep /tmp/w190/skip && printf \"12345678\" > /tmp/w190/keep/app.ts && printf \"12\" > /tmp/w190/keep/tiny.ts && printf \"12345678\" > /tmp/w190/skip/ignored.ts",
@@ -718,7 +718,7 @@ test("evaluates rg -o/-w/-x/-r replacement/multiple -e and fd -E exclude/-S size
 test("evaluates supported ls and tree flags and rejects unavailable options in substitutions (Wave 191)", async () => {
   const fs = new MemoryFileSystem();
   await fs.mkdir("/tmp");
-  const shell = new Shell({ fs, cwd: "/tmp" }).use(standardCommands()).use(treeCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/tmp" }).use(standardCommands()).use(treeCommands());
   const r = await shell.exec(
     [
       "mkdir -p /tmp/w191/zdir && printf \"a\" > /tmp/w191/file.b && printf \"b\" > /tmp/w191/file.a && printf \"bak\" > /tmp/w191/file.a~ && printf \"skip\" > /tmp/w191/ignore.me",
@@ -755,7 +755,7 @@ test("evaluates supported ls and tree flags and rejects unavailable options in s
 test("evaluates du --exclude/--threshold/-t, diff -I/--from-file/--to-file, and cmp -iSKIP/-nLIMIT in sync substitutions (Wave 192)", async () => {
   const fs = new MemoryFileSystem();
   await fs.mkdir("/tmp");
-  const shell = new Shell({ fs, cwd: "/tmp" }).use(standardCommands()).use(byteCommands()).use(duCommands()).use(diffPatchCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/tmp" }).use(standardCommands()).use(byteCommands()).use(duCommands()).use(diffPatchCommands());
   const r = await shell.exec(
     [
       "mkdir -p /tmp/w192 && printf \"1234567890\" > /tmp/w192/big.txt && printf \"12\" > /tmp/w192/small.txt && printf \"1234567890\" > /tmp/w192/skip.bak",
@@ -776,7 +776,7 @@ test("evaluates du --exclude/--threshold/-t, diff -I/--from-file/--to-file, and 
 test("evaluates xan range/wildcard/negated column selectors and csvgrep -f pattern file in sync substitutions (Wave 193)", async () => {
   const fs = new MemoryFileSystem();
   await fs.mkdir("/tmp");
-  const shell = new Shell({ fs, cwd: "/tmp" }).use(standardCommands()).use(xanCommands()).use(csvgrepCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/tmp" }).use(standardCommands()).use(xanCommands()).use(csvgrepCommands());
   const r = await shell.exec(
     [
       "printf \"id,user_name,user_role,score\\n1,alice,admin,99\\n2,bob,user,80\\n3,carol,admin,95\\n\" > /tmp/w193.csv",
@@ -797,7 +797,7 @@ test("evaluates xan range/wildcard/negated column selectors and csvgrep -f patte
 test("evaluates shuf -z/bundled flags, mdq ordered list selector 1./-o<format>/multi-file, and date -r/-f in sync substitutions (Wave 194)", async () => {
   const fs = new MemoryFileSystem();
   await fs.mkdir("/tmp");
-  const shell = new Shell({ fs, cwd: "/tmp" }).use(standardCommands()).use(mdqCommands()).use(timeEnvCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/tmp" }).use(standardCommands()).use(mdqCommands()).use(timeEnvCommands());
   const r = await shell.exec(
     [
       "shuf_res=$(shuf -ze -n 2 alpha beta | tr \"\\0\" \",\" | tr -d \"\\n\")",
@@ -821,7 +821,7 @@ test("evaluates shuf -z/bundled flags, mdq ordered list selector 1./-o<format>/m
 test("evaluates fmt file operands, pr page headers with --date-format, and xan slice -L/--last and -I/--indices in sync substitutions (Wave 195)", async () => {
   const fs = new MemoryFileSystem();
   await fs.mkdir("/tmp");
-  const shell = new Shell({ fs, cwd: "/tmp" }).use(standardCommands()).use(prCommands()).use(xanCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/tmp" }).use(standardCommands()).use(prCommands()).use(xanCommands());
   const r = await shell.exec(
     [
       "printf \"one two three four\\n\" > /tmp/w195a.txt",
@@ -844,7 +844,7 @@ test("evaluates fmt file operands, pr page headers with --date-format, and xan s
 test("evaluates tar --exclude/--wildcards/--strip-components, unzip wildcards/-x, and split -C/-n file splitting in sync substitutions (Wave 196)", async () => {
   const fs = new MemoryFileSystem();
   await fs.mkdir("/tmp");
-  const shell = new Shell({ fs, cwd: "/tmp" }).use(standardCommands()).use(archiveCommands()).use(splitCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/tmp" }).use(standardCommands()).use(archiveCommands()).use(splitCommands());
   const r = await shell.exec(
     [
       "mkdir -p /tmp/w196/sub && printf \"keep\\n\" > /tmp/w196/sub/a.txt && printf \"skip\\n\" > /tmp/w196/sub/b.bak",
@@ -868,7 +868,7 @@ test("evaluates tar --exclude/--wildcards/--strip-components, unzip wildcards/-x
 test("evaluates csplit -b/regex patterns, less -p/-i/-n, and file -0/-f in sync substitutions (Wave 197)", async () => {
   const fs = new MemoryFileSystem();
   await fs.mkdir("/tmp");
-  const shell = new Shell({ fs, cwd: "/tmp" }).use(standardCommands()).use(csplitCommands()).use(lessCommands()).use(fileCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/tmp" }).use(standardCommands()).use(csplitCommands()).use(lessCommands()).use(fileCommands());
   const r = await shell.exec(
     [
       "printf \"head\\n---\\nbody\\n\" > /tmp/w197.in",
@@ -891,7 +891,7 @@ test("evaluates csplit -b/regex patterns, less -p/-i/-n, and file -0/-f in sync 
 test("evaluates dd of=/seek=/iflag=/oflag=/conv=notrunc, install -D/-t/-b, and sponge --append/- in sync substitutions (Wave 198)", async () => {
   const fs = new MemoryFileSystem();
   await fs.mkdir("/tmp");
-  const shell = new Shell({ fs, cwd: "/tmp" }).use(standardCommands()).use(ddCommands()).use(installCommands()).use(spongeCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/tmp" }).use(standardCommands()).use(ddCommands()).use(installCommands()).use(spongeCommands());
   const r = await shell.exec(
     [
       "printf \"0123456789\" > /tmp/w198.in",
@@ -916,7 +916,7 @@ test("evaluates dd of=/seek=/iflag=/oflag=/conv=notrunc, install -D/-t/-b, and s
 test("evaluates cp/mv -t/--target-directory/-n and multi-source, mkdir -pv, and rmdir -pv in sync substitutions (Wave 199)", async () => {
   const fs = new MemoryFileSystem();
   await fs.mkdir("/tmp");
-  const shell = new Shell({ fs, cwd: "/tmp" }).use(standardCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/tmp" }).use(standardCommands());
   const r = await shell.exec(
     [
       "mk_res=$(mkdir -pv /tmp/w199/sub | tr \"\\n\" \",\")",
@@ -939,7 +939,7 @@ test("evaluates cp/mv -t/--target-directory/-n and multi-source, mkdir -pv, and 
 test("evaluates head/tail -z/bundled flags, ln -t/multi-source, and wc --files0-from in sync substitutions (Wave 200)", async () => {
   const fs = new MemoryFileSystem();
   await fs.mkdir("/tmp");
-  const shell = new Shell({ fs, cwd: "/tmp" }).use(standardCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/tmp" }).use(standardCommands());
   const r = await shell.exec(
     [
       "ht_res=$(printf \"r1\\0r2\\0r3\\0\" | head -zn2 | tail -zn1 | tr -d \"\\0\")",
@@ -959,7 +959,7 @@ test("evaluates head/tail -z/bundled flags, ln -t/multi-source, and wc --files0-
 test("evaluates chmod -v/-c/--reference, touch -d/-t/-r, and truncate -o in sync substitutions (Wave 201)", async () => {
   const fs = new MemoryFileSystem();
   await fs.mkdir("/tmp");
-  const shell = new Shell({ fs, cwd: "/tmp" }).use(standardCommands()).use(metadataCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/tmp" }).use(standardCommands()).use(metadataCommands());
   const r = await shell.exec(
     [
       "printf \"hello\" > /tmp/w201_a.txt && printf \"world\" > /tmp/w201_b.txt",
@@ -985,7 +985,7 @@ test("evaluates chmod -v/-c/--reference, touch -d/-t/-r, and truncate -o in sync
 test("evaluates xmllint --format/--c14n, xq --arg/-n, and yq -n/strenv YAML output in sync substitutions (Wave 202)", async () => {
   const fs = new MemoryFileSystem();
   await fs.mkdir("/tmp");
-  const shell = new Shell({ fs, cwd: "/tmp" }).use(standardCommands()).use(xmlCommands()).use(yqCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/tmp" }).use(standardCommands()).use(xmlCommands()).use(yqCommands());
   const r = await shell.exec(
     [
       "xm_fmt=$(printf \"<root><a>1</a></root>\" | xmllint --format - | tr \"\\n\" \"|\")",
@@ -1006,7 +1006,7 @@ test("evaluates xmllint --format/--c14n, xq --arg/-n, and yq -n/strenv YAML outp
 test("evaluates csvstat -c/--sum/--max, in2csv -n, and csvjoin positional join in sync substitutions (Wave 203)", async () => {
   const fs = new MemoryFileSystem();
   await fs.mkdir("/tmp");
-  const shell = new Shell({ fs, cwd: "/tmp" }).use(standardCommands()).use(csvkitCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/tmp" }).use(standardCommands()).use(csvkitCommands());
   const r = await shell.exec(
     [
       "printf \"id,score\\n1,10\\n2,25\\n\" > /tmp/w203_a.csv",
@@ -1029,7 +1029,7 @@ test("evaluates csvstat -c/--sum/--max, in2csv -n, and csvjoin positional join i
 test("evaluates csvsort -ri/date sorting, csvformat -U2/attached flags, and csvjson bundled flags in sync substitutions (Wave 204)", async () => {
   const fs = new MemoryFileSystem();
   await fs.mkdir("/tmp");
-  const shell = new Shell({ fs, cwd: "/tmp" }).use(standardCommands()).use(csvkitCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/tmp" }).use(standardCommands()).use(csvkitCommands());
   const r = await shell.exec(
     [
       "printf \"name,dt\\nbeta,2025-01-03\\nAlpha,2025-01-01\\n\" > /tmp/w204.csv",
@@ -1052,7 +1052,7 @@ test("evaluates html-to-markdown escaping, htmlq -o output file, and which -a in
   await fs.mkdir("/tmp");
   await fs.mkdir("/bin");
   await fs.writeFile("/bin/mytool", new TextEncoder().encode("#!/bin/sh\n"), { mode: 0o755 });
-  const shell = new Shell({ fs, cwd: "/tmp", env: { PATH: "/bin" } }).use(standardCommands()).use(htmlToMarkdownCommands()).use(htmlqCommands()).use(whichCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/tmp", env: { PATH: "/bin" } }).use(standardCommands()).use(htmlToMarkdownCommands()).use(htmlqCommands()).use(whichCommands());
   const r = await shell.exec(
     [
       "md_res=$(printf \"<blockquote>a &amp; b</blockquote><hr><pre><code>x = 1</code></pre>\" | html-to-markdown | tr \"\\n\" \"|\")",
@@ -1077,7 +1077,7 @@ test("evaluates html-to-markdown escaping, htmlq -o output file, and which -a in
 test("evaluates cal -d/bundled flags, getopt bundled flags, and pathchk/cal/getopt pipeline stages in sync substitutions (Wave 206)", async () => {
   const fs = new MemoryFileSystem();
   await fs.mkdir("/tmp");
-  const shell = new Shell({ fs, cwd: "/tmp" }).use(standardCommands()).use(calCommands()).use(getoptCommands()).use(pathchkCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/tmp" }).use(standardCommands()).use(calCommands()).use(getoptCommands()).use(pathchkCommands());
   const res = await shell.exec(`
     touch /tmp/w206_ok.txt
     export A=1 B=2
@@ -1104,7 +1104,7 @@ test("evaluates readlink -z/-qn, realpath -z/-L, printenv -0, and env -0/-u in s
   await fs.mkdir("/tmp/dir");
   await fs.writeFile("/tmp/dir/target.txt", new TextEncoder().encode("ok"));
   await fs.symlink("/tmp/dir/target.txt", "/tmp/link.txt");
-  const shell = new Shell({ fs, cwd: "/tmp", env: { A: "1", B: "2" } })
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/tmp", env: { A: "1", B: "2" } })
     .use(standardCommands())
     .use(printenvCommands());
   const res = await shell.exec(`
@@ -1135,7 +1135,7 @@ test("evaluates iconv -o/multi-file/-sc, dos2unix -q -n, and xargs -0r/-0n1 in s
   await fs.writeFile("/tmp/ic1.txt", new TextEncoder().encode("café "));
   await fs.writeFile("/tmp/ic2.txt", new TextEncoder().encode("naïve\n"));
   await fs.writeFile("/tmp/d2u.txt", new TextEncoder().encode("l1\r\nl2\r\n"));
-  const shell = new Shell({ fs, cwd: "/tmp" })
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/tmp" })
     .use(standardCommands())
     .use(iconvCommands())
     .use(dos2unixCommands());
@@ -1167,7 +1167,7 @@ test("evaluates xxd default/-i/file stage, od -Ax/-tc/file stage, and hexdump -n
   const fs = new MemoryFileSystem();
   await fs.mkdir("/tmp");
   await fs.writeFile("/tmp/bin.dat", new TextEncoder().encode("AB\n"));
-  const shell = new Shell({ fs, cwd: "/tmp" })
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/tmp" })
     .use(standardCommands())
     .use(xxdCommands())
     .use(odCommands())
@@ -1196,7 +1196,7 @@ test("evaluates md5sum/sha256sum/cksum file operands and --check, base32 file st
   await fs.writeFile("/tmp/b.txt", new TextEncoder().encode("world\n"));
   await fs.writeFile("/tmp/t1.csv", new TextEncoder().encode("1,alice,95\n"));
   await fs.writeFile("/tmp/t2.csv", new TextEncoder().encode("2,bob,100\n"));
-  const shell = new Shell({ fs, cwd: "/tmp" })
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/tmp" })
     .use(standardCommands())
     .use(byteCommands())
     .use(columnCommands())
@@ -1227,7 +1227,7 @@ test("evaluates join -o auto, numfmt --format and whitespace --field, and bc sqr
   await fs.writeFile("/tmp/j1.txt", new TextEncoder().encode("id name\n1 alice\n2 bob\n"));
   await fs.writeFile("/tmp/j2.txt", new TextEncoder().encode("id role\n1 admin\n3 guest\n"));
   await fs.writeFile("/tmp/calc.bc", new TextEncoder().encode("scale=2; x=10; x+=5; sqrt(x*15); length(12345); scale(1.25)\n"));
-  const shell = new Shell({ fs, cwd: "/tmp" })
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/tmp" })
     .use(standardCommands())
     .use(tableTextCommands())
     .use(bcCommands());
@@ -1251,7 +1251,7 @@ test("evaluates dirname/basename -z/--suffix, seq -ws/--separator/+nums, and exp
   const fs = new MemoryFileSystem();
   await fs.mkdir("/tmp");
   await fs.writeFile("/tmp/graph.txt", new TextEncoder().encode("a b\nb c\n"));
-  const shell = new Shell({ fs, cwd: "/tmp" })
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/tmp" })
     .use(standardCommands()).use(streamFormatCommands())
     .use(tableTextCommands())
     .use(exprCommands())
@@ -1277,7 +1277,7 @@ test("evaluates dirname/basename -z/--suffix, seq -ws/--separator/+nums, and exp
 test("sync sort (-g/--general-numeric-sort/-z/--field-separator/--key), uniq (--skip-fields/--skip-chars/--check-chars/-z/bundled), and cut (-z/bundled -s) in substitutions (Wave 213)", async () => {
   const memFs = new MemoryFileSystem();
   await memFs.mkdir("/tmp");
-  const shell = new Shell({ fs: memFs, cwd: "/tmp" }).use(standardCommands()).use(tableTextCommands());
+  const shell = new Shell({ fs: (memFs).fuse!, cwd: "/tmp" }).use(standardCommands()).use(tableTextCommands());
   const result = await shell.exec(`
     printf "1e2\\n3\\n-2e1\\nNaN\\n-inf\\n+inf\\n" > /tmp/gnum.txt
     printf "a:1e2\\nb:3\\nc:100\\n" > /tmp/gkey.txt
@@ -1311,7 +1311,7 @@ test("sync sort (-g/--general-numeric-sort/-z/--field-separator/--key), uniq (--
 test("sync paste -z, comm -z, fold -N, expand -it/-N, unexpand -at/-N, and base64 --wrap in substitutions (Wave 214)", async () => {
   const memFs = new MemoryFileSystem();
   await memFs.mkdir("/tmp");
-  const shell = new Shell({ fs: memFs, cwd: "/tmp" }).use(standardCommands()).use(expandCommands()).use(streamFormatCommands()).use(foldCommands()).use(tableTextCommands()).use(byteCommands());
+  const shell = new Shell({ fs: (memFs).fuse!, cwd: "/tmp" }).use(standardCommands()).use(expandCommands()).use(streamFormatCommands()).use(foldCommands()).use(tableTextCommands()).use(byteCommands());
   const result = await shell.exec(`
     printf "%s\\0" a b c > /tmp/pz1.bin
     printf "%s\\0" 1 2 3 > /tmp/pz2.bin
@@ -1341,7 +1341,7 @@ test("sync paste -z, comm -z, fold -N, expand -it/-N, unexpand -at/-N, and base6
 test("sync sed (-z/--expression/-ne/-Ee), grep (-lZ/--regexp/--max-count/-ie), and awk (--field-separator/--assign) in substitutions (Wave 215)", async () => {
   const memFs = new MemoryFileSystem();
   await memFs.mkdir("/tmp");
-  const shell = new Shell({ fs: memFs, cwd: "/tmp" }).use(standardCommands()).use(tableTextCommands()).use(textProgramCommands());
+  const shell = new Shell({ fs: (memFs).fuse!, cwd: "/tmp" }).use(standardCommands()).use(tableTextCommands()).use(textProgramCommands());
   const result = await shell.exec(`
     printf "foo\\nbar\\n" > /tmp/g1.txt
     printf "baz\\nFOO\\n" > /tmp/g2.txt
@@ -1368,7 +1368,7 @@ test("sync sed (-z/--expression/-ne/-Ee), grep (-lZ/--regexp/--max-count/-ie), a
 test("Wave 216: jq -R/-Rs/-j/-S/--tab/--indent, multi-path del, 2-arg any/all, first/last/limit/isempty, and general *_by in sync substitutions", async () => {
   const memFs = new MemoryFileSystem();
   await memFs.mkdir("/tmp");
-  const shell = new Shell({ fs: memFs, cwd: "/tmp" }).use(standardCommands()).use(structuredCommands());
+  const shell = new Shell({ fs: (memFs).fuse!, cwd: "/tmp" }).use(standardCommands()).use(structuredCommands());
   const res = await shell.exec(`
     r1=$(printf "alpha\nbeta\ngamma\n" | jq -R -c '"[" + . + "]"')
     r2=$(printf "line1\nline2\n" | jq -Rs -c 'split("\\n")')
@@ -1391,7 +1391,7 @@ test("Wave 216: jq -R/-Rs/-j/-S/--tab/--indent, multi-path del, 2-arg any/all, f
 test("Wave 217: yq nested YAML mappings/sequences and mdq ordered lists, multi-hash headings, and --no-br in sync substitutions", async () => {
   const memFs = new MemoryFileSystem();
   await memFs.mkdir("/tmp");
-  const shell = new Shell({ fs: memFs, cwd: "/tmp" }).use(standardCommands()).use(tableTextCommands()).use(yqCommands()).use(mdqCommands());
+  const shell = new Shell({ fs: (memFs).fuse!, cwd: "/tmp" }).use(standardCommands()).use(tableTextCommands()).use(yqCommands()).use(mdqCommands());
   const res = await shell.exec(`
     cat <<'EOF' > /tmp/items.yaml
 items:
@@ -1433,7 +1433,7 @@ EOF
 test("Wave 218: xmllint --xpath= union/child/text/position predicates and xq -cS/-j in sync substitutions", async () => {
   const memFs = new MemoryFileSystem();
   await memFs.mkdir("/tmp");
-  const shell = new Shell({ fs: memFs, cwd: "/tmp" }).use(standardCommands()).use(tableTextCommands()).use(xmlCommands());
+  const shell = new Shell({ fs: (memFs).fuse!, cwd: "/tmp" }).use(standardCommands()).use(tableTextCommands()).use(xmlCommands());
   const res = await shell.exec(`
     cat <<'EOF' > /tmp/data.xml
 <catalog>
@@ -1464,7 +1464,7 @@ test("Wave 219: fd -S/-0/-t e, rg -S/--files-without-match/-l0/-ie, and find -pr
   const memFs = new MemoryFileSystem();
   await memFs.mkdir("/tmp/w219", { recursive: true });
   await memFs.mkdir("/tmp/w219/emptydir", { recursive: true });
-  const shell = new Shell({ fs: memFs, cwd: "/tmp/w219" }).use(standardCommands()).use(fdCommands()).use(searchCommands());
+  const shell = new Shell({ fs: (memFs).fuse!, cwd: "/tmp/w219" }).use(standardCommands()).use(fdCommands()).use(searchCommands());
   const res = await shell.exec(`
     printf "AlphaLine\\n" > /tmp/w219/a.txt
     printf "bravo\\n" > /tmp/w219/b.txt
@@ -1492,7 +1492,7 @@ test("Wave 219: fd -S/-0/-t e, rg -S/--files-without-match/-l0/-ie, and find -pr
 test("Wave 220: xan headers --csv, xan slice -S/--start-condition -E/--end-condition, and xan count -c/-a/-t in sync substitutions", async () => {
   const memFs = new MemoryFileSystem();
   await memFs.mkdir("/tmp");
-  const shell = new Shell({ fs: memFs, cwd: "/tmp" }).use(standardCommands()).use(tableTextCommands()).use(xanCommands());
+  const shell = new Shell({ fs: (memFs).fuse!, cwd: "/tmp" }).use(standardCommands()).use(tableTextCommands()).use(xanCommands());
   const res = await shell.exec(`
     cat <<'EOF' > /tmp/metrics.csv
 id,name,score
@@ -1520,7 +1520,7 @@ EOF
 test("Wave 221: tree -Ji/--sort=version, multi-operand ls and ls -L, and du -0 in sync substitutions", async () => {
   const memFs = new MemoryFileSystem();
   await memFs.mkdir("/tmp/w221", { recursive: true });
-  const shell = new Shell({ fs: memFs, cwd: "/tmp/w221" }).use(standardCommands()).use(tableTextCommands()).use(treeCommands()).use(duCommands());
+  const shell = new Shell({ fs: (memFs).fuse!, cwd: "/tmp/w221" }).use(standardCommands()).use(tableTextCommands()).use(treeCommands()).use(duCommands());
   const res = await shell.exec(`
     printf "hello" > /tmp/w221/v2.txt
     printf "world!" > /tmp/w221/v10.txt
@@ -1546,7 +1546,7 @@ test("Wave 221: tree -Ji/--sort=version, multi-operand ls and ls -L, and du -0 i
 test("Wave 222: patch --dry-run/-o/-R and diff -sp/-sy --suppress-common-lines in sync substitutions", async () => {
   const memFs = new MemoryFileSystem();
   await memFs.mkdir("/tmp/w222", { recursive: true });
-  const shell = new Shell({ fs: memFs, cwd: "/tmp/w222" }).use(standardCommands()).use(diffPatchCommands());
+  const shell = new Shell({ fs: (memFs).fuse!, cwd: "/tmp/w222" }).use(standardCommands()).use(diffPatchCommands());
   const res = await shell.exec(`
     printf "alpha\\nbeta\\n" > /tmp/w222/orig.txt
     cat <<'EOF' > /tmp/w222/change.patch
@@ -1577,7 +1577,7 @@ EOF
 test("Wave 223: install -dv multi-level directories and dd bs=NxM/cbs/conv=block/unblock/sync and /dev/zero in sync substitutions", async () => {
   const memFs = new MemoryFileSystem();
   await memFs.mkdir("/tmp/w223_root", { recursive: true });
-  const shell = new Shell({ fs: memFs, cwd: "/tmp/w223_root" }).use(standardCommands()).use(installCommands()).use(ddCommands());
+  const shell = new Shell({ fs: (memFs).fuse!, cwd: "/tmp/w223_root" }).use(standardCommands()).use(installCommands()).use(ddCommands());
   const res = await shell.exec(`
     for i in 1 2 3 4 5; do
       rm -rf /tmp/w223
@@ -1613,7 +1613,7 @@ test("Wave 224: realpath/readlink physical symlink .. traversal, stat %U/%G/%m/-
   await memFs.writeFile("/tmp/w224/sub/sibling.txt", new TextEncoder().encode("ok\n"));
   await memFs.symlink("/tmp/w224/sub/deep", "/tmp/w224/link");
   const { dfCommands } = await import("../../src/commands/df/index.js");
-  const shell = new Shell({ fs: memFs, cwd: "/tmp/w224" })
+  const shell = new Shell({ fs: (memFs).fuse!, cwd: "/tmp/w224" })
     .use(standardCommands())
     .use(metadataCommands())
     .use(dfCommands());
@@ -1650,7 +1650,7 @@ test("Wave 225: csvstat --median/--stdev/--max-precision, text --min/--max, and 
     "/tmp/w225/fixed.txt",
     new TextEncoder().encode("001alpha\n002beta \n")
   );
-  const shell = new Shell({ fs: memFs, cwd: "/tmp/w225" })
+  const shell = new Shell({ fs: (memFs).fuse!, cwd: "/tmp/w225" })
     .use(standardCommands())
     .use(csvkitCommands());
   const res = await shell.exec(`
@@ -1680,7 +1680,7 @@ test("Wave 226: sqlite3 file database persistence, .dump/.save/.read, and openss
   );
   const { sqlite3Commands } = await import("../../src/commands/sqlite3/index.js");
   const { opensslCommands } = await import("../../src/commands/openssl/index.js");
-  const shell = new Shell({ fs: memFs, cwd: "/tmp/w226" })
+  const shell = new Shell({ fs: (memFs).fuse!, cwd: "/tmp/w226" })
     .use(standardCommands())
     .use(sqlite3Commands())
     .use(opensslCommands());
@@ -1706,7 +1706,7 @@ test("Wave 227: apply_patch Delete File, Move to, and nested Add File in sync su
   const memFs = new MemoryFileSystem();
   await memFs.mkdir("/tmp/w227", { recursive: true });
   const { applyPatchCommands } = await import("../../src/commands/apply-patch/index.js");
-  const shell = new Shell({ fs: memFs, cwd: "/tmp/w227" })
+  const shell = new Shell({ fs: (memFs).fuse!, cwd: "/tmp/w227" })
     .use(standardCommands())
     .use(applyPatchCommands());
   const res = await shell.exec(`
@@ -1745,7 +1745,7 @@ test("Wave 228: tar -xvf -C directory extraction and unzip -t / unzip -qo -d ext
   const memFs = new MemoryFileSystem();
   await memFs.mkdir("/tmp/w228/src/pkg", { recursive: true });
   await memFs.writeFile("/tmp/w228/src/pkg/hello.txt", new TextEncoder().encode("tar-extracted\n"));
-  const shell = new Shell({ fs: memFs, cwd: "/tmp/w228" })
+  const shell = new Shell({ fs: (memFs).fuse!, cwd: "/tmp/w228" })
     .use(standardCommands())
     .use(archiveCommands());
   const setupRes = await shell.exec(`
@@ -1776,7 +1776,7 @@ test("Wave 228: tar -xvf -C directory extraction and unzip -t / unzip -qo -d ext
 test("Wave 229: truncate relative clamping/-r modes, csplit repeated regex {*}/{N}, and patch -o -/new-file/no-newline in sync substitutions", async () => {
   const memFs = new MemoryFileSystem();
   await memFs.mkdir("/tmp", { recursive: true });
-  const shell = new Shell({ fs: memFs, cwd: "/tmp" })
+  const shell = new Shell({ fs: (memFs).fuse!, cwd: "/tmp" })
     .use(standardCommands())
     .use(truncateCommands())
     .use(csplitCommands())
@@ -1813,7 +1813,7 @@ test("Wave 229: truncate relative clamping/-r modes, csplit repeated regex {*}/{
 test("Wave 230: mkdir symbolic modes (-m u=rwx,go=rx), ln -sr relative symlinks, and rm -rv recursive verbose/symlink removal in sync substitutions", async () => {
   const memFs = new MemoryFileSystem();
   await memFs.mkdir("/tmp", { recursive: true });
-  const shell = new Shell({ fs: memFs, cwd: "/tmp" })
+  const shell = new Shell({ fs: (memFs).fuse!, cwd: "/tmp" })
     .use(standardCommands())
     .use(metadataCommands());
   const res = await shell.exec(`
@@ -1841,7 +1841,7 @@ test("Wave 230: mkdir symbolic modes (-m u=rwx,go=rx), ln -sr relative symlinks,
 test("Wave 231: env -S/--split-string, xargs cat/wc/head/tail, and timeout -s/-k 0/0 duration in sync substitutions", async () => {
   const memFs = new MemoryFileSystem();
   await memFs.mkdir("/tmp", { recursive: true });
-  const shell = new Shell({ fs: memFs, cwd: "/tmp" })
+  const shell = new Shell({ fs: (memFs).fuse!, cwd: "/tmp" })
     .use(standardCommands())
     .use(printenvCommands())
     .use(timeoutCommands());
@@ -1871,7 +1871,7 @@ test("Wave 231: env -S/--split-string, xargs cat/wc/head/tail, and timeout -s/-k
 test("Wave 232: soffice --convert-to, mmdc -o/-c file output, and sips/qpdf/pdftk output persistence in sync substitutions", async () => {
   const memFs = new MemoryFileSystem();
   await memFs.mkdir("/tmp", { recursive: true });
-  const shell = new Shell({ fs: memFs, cwd: "/tmp" })
+  const shell = new Shell({ fs: (memFs).fuse!, cwd: "/tmp" })
     .use(standardCommands())
     .use(sofficeCommands())
     .use(mmdcCommands());
@@ -1900,7 +1900,7 @@ test("Wave 232: soffice --convert-to, mmdc -o/-c file output, and sips/qpdf/pdft
 test("Wave 233: pdftotext file output, pdftohtml file output, and pdftocairo -svg file output in sync substitutions", async () => {
   const memFs = new MemoryFileSystem();
   await memFs.mkdir("/tmp", { recursive: true });
-  const shell = new Shell({ fs: memFs, cwd: "/tmp" })
+  const shell = new Shell({ fs: (memFs).fuse!, cwd: "/tmp" })
     .use(standardCommands())
     .use(sofficeCommands())
     .use(pdftotextCommands())
@@ -1928,7 +1928,7 @@ test("Wave 233: pdftotext file output, pdftohtml file output, and pdftocairo -sv
 test("Wave 234: magick/convert/mogrify/composite/montage and exiftool tag writing in sync command substitutions", async () => {
   const memFs = new MemoryFileSystem();
   await memFs.mkdir("/tmp", { recursive: true });
-  const shell = new Shell({ fs: memFs, cwd: "/tmp" })
+  const shell = new Shell({ fs: (memFs).fuse!, cwd: "/tmp" })
     .use(standardCommands())
     .use(imagemagickCommands())
     .use(exiftoolCommands());
@@ -1960,7 +1960,7 @@ test("Wave 234: magick/convert/mogrify/composite/montage and exiftool tag writin
 test("Wave 235: pandoc conversion/-o, wkhtmltopdf file output, gpg -o, and ssh-keygen -R/-Y sign file in sync substitutions", async () => {
   const memFs = new MemoryFileSystem();
   await memFs.mkdir("/tmp", { recursive: true });
-  const shell = new Shell({ fs: memFs, cwd: "/tmp" })
+  const shell = new Shell({ fs: (memFs).fuse!, cwd: "/tmp" })
     .use(standardCommands())
     .use(pandocCommands())
     .use(wkhtmltopdfCommands())
@@ -1998,23 +1998,23 @@ test("fixed-width in2csv shortcut consumes CSV schema records", () => {
     path => path === "/schema.csv" ? schema : undefined), "name,n\nAda,07\n");
 });
 
-test("tar extraction shortcut retains actions before writing selected files", async () => {
+test("tar extraction writes selected files through the filesystem core", async () => {
   const fs = new MemoryFileSystem();
   await fs.writeFile("/source.txt", new TextEncoder().encode("extracted\n"));
-  const shell = new Shell({ fs, cwd: "/" }).use(standardCommands()).use(archiveCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/" }).use(standardCommands()).use(archiveCommands());
   const result = await shell.exec("tar -cf /archive.tar source.txt");
   assert.equal(result.exitCode, 0, result.stderr);
-  const archive = await fs.readFile("/archive.tar");
-  const writes = new Map<string, Uint8Array>();
-  assert.equal(evalSyncTar(archive, ["-xvf", "-"], undefined,
-    (path, bytes) => { writes.set(path, bytes); return true; }, () => true), "source.txt\n");
-  assert.equal(new TextDecoder().decode(writes.get("source.txt")), "extracted\n");
+  await fs.mkdir("/out");
+  const extracted = await shell.exec("tar -xvf /archive.tar -C /out");
+  assert.equal(extracted.exitCode, 0, extracted.stderr);
+  assert.equal(extracted.stdout, "source.txt\n");
+  assert.equal(new TextDecoder().decode(await fs.readFile("/out/source.txt")), "extracted\n");
 });
 
 test("Wave 236: ffmpeg lavfi/transcoding/muxing and git init/config/add/commit/branch/tag in sync command substitutions", async () => {
   const memFs = new MemoryFileSystem();
   await memFs.mkdir("/tmp", { recursive: true });
-  const shell = new Shell({ fs: memFs, cwd: "/tmp" })
+  const shell = new Shell({ fs: (memFs).fuse!, cwd: "/tmp" })
     .use(standardCommands())
     .use(ffmpegCommands())
     .use(gitCommands());
@@ -2040,7 +2040,7 @@ test("Wave 236: ffmpeg lavfi/transcoding/muxing and git init/config/add/commit/b
 });
 
 test("Wave 237: gh config/alias/repo/issue/pr/release/label/variable/api in sync substitutions and loops", async () => {
-  const sh = new Shell({ fs: new MemoryFileSystem() }).use(standardCommands()).use(ghCommands());
+  const sh = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(standardCommands()).use(ghCommands());
   const r = await sh.exec([
     "for i in 1 2; do",
     "  out=$(gh config set editor nvim; gh config get editor)",
@@ -2066,7 +2066,7 @@ test("Wave 237: gh config/alias/repo/issue/pr/release/label/variable/api in sync
 test("Wave 238: ssconvert CSV/TSV/XLSX conversion and op completion in sync substitutions", async () => {
   const memFs = new MemoryFileSystem();
   await memFs.mkdir("/tmp", { recursive: true });
-  const sh = new Shell({ fs: memFs, cwd: "/tmp" })
+  const sh = new Shell({ fs: (memFs).fuse!, cwd: "/tmp" })
     .use(standardCommands())
     .use(ssconvertCommands())
     .use(opCommands({ version: "2.30.0" }));
@@ -2109,7 +2109,7 @@ test("Wave 239: in2csv xlsx/explicit geojson conversion and dos2unix ascii and M
       )
     );
   }
-  const sh = new Shell({ fs: memFs, cwd: "/tmp" })
+  const sh = new Shell({ fs: (memFs).fuse!, cwd: "/tmp" })
     .use(standardCommands())
     .use(ssconvertCommands())
     .use(csvkitCommands())

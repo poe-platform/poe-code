@@ -42,7 +42,7 @@ for (const fixture of reference.records) test(`command name primary 5.3 independ
   const source = `name=${quoted}; printf '%s' "$name"; ${fixture.route === "direct" ? "" : `${fixture.route} `}"$name"`;
   assert.equal(source, fixture.source);
   assert.equal(fixture.expected.stdoutHex, fixture.nameHex);
-  const shell = new Shell({ fs: createMemoryFileSystem(), env: { LC_ALL: fixture.locale } });
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, env: { LC_ALL: fixture.locale } });
   for (const command of basicCommands()) shell.register(command);
   context.after(() => shell.dispose());
   const actual = await shell.exec(source);

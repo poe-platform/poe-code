@@ -24,7 +24,7 @@ for (const { name, earlyTable, base64 } of fixtures) {
         await fs.writeFile("/input.caf", bytes);
         let output = "", diagnostic = "";
         const result = await createFfprobeCommand().execute({
-          command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs,
+          command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs:fs.fuse!,
           signal: new AbortController().signal,
           stdin: { async *[Symbol.asyncIterator]() {
             for (let offset = 0; offset < bytes.length; offset += 7) yield bytes.subarray(offset, offset + 7);
@@ -58,7 +58,7 @@ for (const { name, earlyTable, base64 } of fixtures) {
       let diagnostic = "";
       const result = await createFfmpegCommand().execute({
         command: "ffmpeg", ...createCommandArguments(["-v", "error", "-i", target, "-f", "s16be", "pipe:1"]),
-        cwd: "/", env: {}, fs, signal: new AbortController().signal,
+        cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal,
         stdin: { async *[Symbol.asyncIterator]() { yield bytes; } },
         stdout: { async write(chunk) { output.push(chunk.slice()); } },
         stderr: { async write(chunk) { diagnostic += new TextDecoder().decode(chunk); } }

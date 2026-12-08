@@ -16,7 +16,7 @@ async function invokeStat(input: string, argv: readonly string[], overrides: Par
   const cleanups: (() => Promise<void>)[] = [];
   const context: CsvkitContext = {
     argv: new OwnedArguments(argv.map(value => new TextEncoder().encode(value)), defaultLimits), cwd: "/",
-    fs: { createReplayFile: ({ signal }) => createReplayFile(backing, "/", signal), readFile: async () => { throw new Error("unexpected read"); }, writeFile: async () => { throw new Error("unexpected write"); } },
+    fs: { createReplayFile: ({ signal }) => createReplayFile(backing.fuse!, "/", signal), readFile: async () => { throw new Error("unexpected read"); }, writeFile: async () => { throw new Error("unexpected write"); } },
     stdin: (async function* () { yield new TextEncoder().encode(input); })(), stdinIsDefault: false,
     stdout: { write: async bytes => { stdout += new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes); } },
     stderr: { write: async bytes => { stderr += new TextDecoder().decode(bytes); } },

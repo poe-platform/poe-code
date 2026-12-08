@@ -23,7 +23,7 @@ for (const mode of ["buffered", "sync", "command"] as const) {
             const args = ["/in.png", ...spaces.flatMap(space => ["-colorspace", space]), "-format", format, "info:"];
             let stdout = "";
             const result = mode === "sync" ? runConvertCliSync(args, files) : mode === "buffered" ? await runConvertCli(args, files) : await createConvertCommand().execute({
-                command: "convert", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+                command: "convert", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
                 stdin: (async function* () {})(), signal: new AbortController().signal,
                 stdout: { write: async chunk => { stdout += typeof chunk === "string" ? chunk : new TextDecoder().decode(chunk); } },
                 stderr: { write: async () => {} },
@@ -40,7 +40,7 @@ for (const retained of [false, true]) {
         const { data } = encodeImage({ width: 2, height: 1, data: pixels, format: "png", space: "srgb", channels: 4, depth: "uchar", density: 72, hasAlpha: true }, { format: "png" });
         const files = new Map([["/in.png", data]]), fs = new MemoryFileSystem();
         await fs.writeFile("/in.png", data);
-        const input = retained ? { filesystem: fs, cwd: "/" } : files;
+        const input = retained ? { filesystem: fs.fuse!, cwd: "/" } : files;
         const result = await runConvertCli(["/in.png", "-colorspace", "XYZ", "-write", "/out.png", "-format", "%[colorspace] %[pixel:p{1,0}] %[fx:p{1,0}.b] %[pixel:p{0,0}]", "info:"], input);
         expect(result.exitCode, result.stderr).toBe(0);
         expect(result.stdout).toContain("XYZ xyza(95.0472,99.9957,108.898,1) 1.08898");

@@ -41,7 +41,7 @@ it(`${route} refuses affected text/format edits in native ${revision} table hist
     expect(memory.readFileSync("/output", "utf8")).toBe("Original destination");
   } else {
     const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/out", new TextEncoder().encode("Original destination"));
-    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     try {
       const edit = kindOfEdit === "run-format" ? "runs set /input --bold true" : kindOfEdit === "run-text" ? "runs set /input --text Replacement" : kindOfEdit === "paragraph-format" ? "paragraphs set /input --keep-with-next false" : "paragraphs set /input --text Replacement";
       const result = await shell.exec(`docx ${edit} --all --output /out --force --json`);

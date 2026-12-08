@@ -28,14 +28,14 @@ for (const route of ["sync", "map", "sdk", "identify", "magick"] as const) {
       const argumentValues = createCommandArguments(route === "magick" ? ["identify", ...args] : args);
       let stdout = "", stderr = "";
       const status = await command.execute({
-        command: command.name, args: argumentValues.args, argumentValues, fs, cwd: "/", env: {},
+        command: command.name, args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
       });
       result = { ...status, stdout, stderr };
     } else result = route === "sync" ? runIdentifyCliSync(args, files)
-      : await runIdentifyCli(args, route === "map" ? files : { filesystem: fs, cwd: "/" });
+      : await runIdentifyCli(args, route === "map" ? files : { filesystem: fs.fuse!, cwd: "/" });
     expect(result).toMatchObject({ exitCode: 0, stderr: "" });
     expect(result.stdout.trimEnd().split("\n").map(line => line.split(" ").slice(0, 4).join(" "))).toEqual([
       `/page.png PNG 50x40 ${geometry}`,

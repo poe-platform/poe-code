@@ -5,7 +5,7 @@ import { agentCommands } from "../../src/plugins/index.js";
 import { Shell } from "../../src/shell/index.js";
 
 test("ls long-format ownership variants work through shell pipelines", async context => {
-  const shell = new Shell({ fs: await fixture(), cwd: "/work" }).use(agentCommands());
+  const shell = new Shell({ fs: (await fixture()).fuse!, cwd: "/work" }).use(agentCommands());
   context.after(() => shell.dispose());
   const result = await shell.exec("touch a; ls -n a | awk '{print NF}'; ls -g a | awk '{print NF}'; ls -o a | awk '{print NF}'; ls -lG a | awk '{print NF}'");
   assert.equal(result.exitCode, 0);
@@ -56,7 +56,7 @@ for (const [flags, expected] of [
 });
 
 test("ls layout selectors work through the shell and pipeline", async () => {
-  const shell = new Shell({ fs: await fixture(), cwd: "/work" }).use(agentCommands());
+  const shell = new Shell({ fs: (await fixture()).fuse!, cwd: "/work" }).use(agentCommands());
   const result = await shell.exec("touch a b c; ls -m; ls -x; ls -C; ls -w 1; ls --format=commas; ls --format=single-column; ls --format=long | wc -l");
   assert.equal(result.exitCode, 0);
   assert.equal(result.stderr, "");

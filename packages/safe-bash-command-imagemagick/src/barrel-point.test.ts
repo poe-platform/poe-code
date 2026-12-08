@@ -10,7 +10,7 @@ const native = decodeImage(Uint8Array.from(Buffer.from("iVBORw0KGgoAAAANSUhEUgAA
 it.each([false, true].flatMap(retained => ["-distort", "+distort"].map(operator => ({ retained, operator }))))("matches native point filtering for Barrel, $operator retained=$retained", async ({ retained, operator }) => {
     const files = new Map([["/input.png", input]]), filesystem = new MemoryFileSystem();
     await filesystem.writeFile("/input.png", input);
-    const backend = retained ? { filesystem, cwd: "/" } : files;
+    const backend = retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files;
     const result = await runMagickCli(["/input.png", "-filter", "point", operator, "Barrel", "0.45 0 0 0.55", "/out.png"], backend);
     expect(result.exitCode, result.stderr).toBe(0);
     const output = decodeImage(retained ? await filesystem.readFile("/out.png") : files.get("/out.png")!);

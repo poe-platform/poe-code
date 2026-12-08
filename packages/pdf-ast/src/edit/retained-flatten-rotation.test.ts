@@ -6,7 +6,7 @@ import type { PdfRetainedDocument } from "../retained-document.js";
 import { flattenRetainedRotations } from "./retained-flatten-rotation.js";
 
 it.each(["producer", "cancel"])("cleans flattened content staging after %s failure", async mode => {
-  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); const storage = { fs, directory: "/scratch" };
+  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); const storage = { fs: fs.fuse!, directory: "/scratch" };
   const store = new PdfMutableObjectStore(storage), ref = await store.allocate(cosDict({ Rotate: cosNumber(90), Contents: cosRef(9) }));
   const page = (await store.get(ref.objectNumber))!;
   const before = await fs.readdir("/scratch"), controller = new AbortController(), reason = new Error("Content production failed");

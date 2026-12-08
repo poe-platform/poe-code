@@ -1,6 +1,7 @@
 import {withPythonSourceOrigins} from './source-origin.js';
-import {compareIdentity} from '@poe-code/safe-fs/core';
-import {FsError,toByteSource,type CommandContext,type FileStat} from 'safe-bash-contracts';
+import {statFusePath,realpathFusePath,mkdirFusePath,resolveFusePath,scopeFuseFileSystem} from '@poe-code/safe-fs/runtime-core';
+import {createPythonOwnedDirectory} from './owned-directory.js';
+import {FsError,toByteSource,type CommandContext} from 'safe-bash-contracts';
 import {resolvePath} from 'safe-bash-contracts/path';
 import {createPythonPackageEnvironment,type PythonPackageOptions,type PythonPackagePrepareContext} from './provisioning.js';
 import {createPythonBuildEnvironment} from './build-environment.js';
@@ -20,7 +21,6 @@ export interface PythonSourceBuildOptions {
  readonly extractArchive?:typeof extractPythonSourceZip;
  readonly python:Omit<PythonCommandsOptions,'packages'|'requirements'|'packageProfile'|'provisioning'|'environment'>;
 }
-let serial=0;
 const archiveSuffix=(path:string)=>['.zip','.tar','.tar.gz','.tgz','.tar.bz2','.tbz','.tar.xz','.txz'].find(suffix=>path.toLowerCase().endsWith(suffix));
 const wheelLink=(url:URL)=>{
  let path=url.pathname;while(path.endsWith('/'))path=path.slice(0,-1);
@@ -80,72 +80,58 @@ export function createPythonSourcePackageEnvironment(options:PythonPackageOption
   if(remote){if(!archived)return requirement;}
   else{
    source=resolvePath(context.cwd,source);
-   try{const stat=await fs.stat(source,settings);archived=stat.type==='file'&&!!suffix;if(editable&&stat.type!=='directory')throw new Error('Editable source requires a local directory');if(stat.type!=='directory'&&!archived)return requirement;}
+   try{const stat=await statFusePath(fs,source,settings);archived=stat.type==='file'&&!!suffix;if(editable&&stat.type!=='directory')throw new Error('Editable source requires a local directory');if(stat.type!=='directory'&&!archived)return requirement;}
    catch(error){if(error instanceof FsError&&error.code==='ENOENT'){if(editable)throw new Error('Editable source requires an existing local directory');return requirement;}throw error;}
   }
   const originSource=originalLink??source;
   if(!context.stdout||!context.stderr||!context.env)throw new TypeError('Source package preparation requires command output and environment context');
-  if(!fs.prepareDirectory||!fs.removeTreeConditional||!fs.confineExtraction)throw new Error('Source packages require conditional caller storage');
-  const root=await fs.realpath(resolvePath(context.cwd,build.directory),settings),parent=await fs.stat(root,settings);
-  const caps=await fs.capabilitiesFor?.(root,settings)??fs.capabilities;
-  if(!caps.atomicTreeRemoval)throw new Error('Source packages require conditional tree cleanup');
-  let path='',owned:FileStat|undefined;
-  for(let attempt=0;attempt<16;attempt++){
-   path=resolvePath(root,'.python-build-'+ ++serial);
-   try{owned=await fs.prepareDirectory(path,{parent,expected:null,mode:0o700,signal});break;}
-   catch(error){if(!(error instanceof FsError)||!['EEXIST','EAGAIN'].includes(error.code))throw error;signal.throwIfAborted();}
-  }
-  if(!owned)throw new Error('Python build directory names exhausted');
+  const root=await realpathFusePath(fs,resolvePath(context.cwd,build.directory),settings);
+  const owned=await createPythonOwnedDirectory(fs,root,'.python-build-',signal),path=owned.path;
   const environment=createPythonBuildEnvironment(options);
   let cleaning:Promise<void>|undefined;
-  const remove=async()=>{
-   const current=await fs.lstat(path);
-   if(compareIdentity(owned,current)!=='same')throw new Error('Python build directory identity changed');
-   await fs.removeTreeConditional!(path,{parent,expected:current});
-  };
-  const cleanup=()=>cleaning??=(async()=>{try{await environment.dispose();}finally{await remove();}})();
+  const cleanup=()=>cleaning??=(async()=>{try{await environment.dispose();}finally{await owned.close();}})();
   try{
-   const confined=await fs.confineExtraction([path],settings);
-   if(compareIdentity(owned,await fs.lstat(path,settings))!=='same')throw new Error('Python build directory identity changed');
-   const staging=new Proxy(confined,{get(target,key){
-    const owner=['stat','lstat','realpath','openReadFile','iterateDirectory','readlink','confineExtraction','removeTreeConditional'].includes(String(key))?fs:target,value=Reflect.get(owner,key);
-    return typeof value==='function'?value.bind(owner):value;
-   }});
+   await owned.check(signal);
    const command:CommandContext={...context,env:context.env,stdout:context.stdout,stderr:context.stderr,command:'python',args:[],stdin:toByteSource('')};
    Reflect.deleteProperty(command,'editable');
    const configuration={...build.python,environment},hook=createPythonBuildBackend(configuration),hookContext={...command,maxBytes:options.maxMetadataBytes??Infinity};
    let prepared:string;
    if(archived){
-    prepared=resolvePath(path,'source');await confined.mkdir(prepared,settings);
+    prepared=resolvePath(path,'source');await mkdirFusePath(fs,'source',{root:owned.ino,signal});
     if(!build.extractArchive)throw new Error('Source archives require an extraction capability');
     let metadata:PythonSourceArchiveMetadata|undefined;
     if(remote){
      source=resolvePath(path,'archive');
-     const response=await downloadPythonSourceArchive(remote,source,options,command);
+     const response=await downloadPythonSourceArchive(remote,source,options,{...command,destinationRoot:owned.ino});
      const filename=await hook({hook:'read_download_filename',source:remote.href,responseUrl:response.url,headers:response.headers},hookContext);
      const headers=new Map(response.headers.map(([key,value])=>[key.toLowerCase(),value]));
      metadata={filename,...headers.has('content-type')?{contentType:headers.get('content-type')!}:{}};
     }
     if(!remote&&originalLink&&pythonPackageUrlHash(originalLink)){
      const snapshot=resolvePath(path,'archive'+suffix);
-     await snapshotPythonSourceArchive(source,snapshot,originalLink,options.maxDownloadBytes??Infinity,{...command,fs:staging});
+     await snapshotPythonSourceArchive(source,snapshot,originalLink,options.maxDownloadBytes??Infinity,{...command,destinationRoot:owned.ino});
      source=snapshot;
     }
-    await build.extractArchive(source,prepared,options.maxDownloadBytes??Infinity,{...command,fs:staging},metadata);
+    const extraction=await resolveFusePath(fs,'source',{root:owned.ino,signal});
+    const scoped=scopeFuseFileSystem(fs,()=>{},signal,{writableRoots:[{ino:extraction.ino,ancestors:[...owned.ancestors,...extraction.ancestors]}]});
+    try{await build.extractArchive(source,prepared,options.maxDownloadBytes??Infinity,{...command,fs:scoped,destinationRoot:extraction.ino},metadata);}
+    finally{try{await scoped.destroy();}finally{await extraction.forget();}}
    }
-   else prepared=editable?await fs.realpath(source,settings):(await createPythonSourceSnapshot(source,path,{...command,fs:staging})).path;
+   else prepared=editable?await realpathFusePath(fs,source,settings):(await createPythonSourceSnapshot(source,path,command,owned.ino)).path;
    if(subdirectory){
     const selected=resolvePath(prepared,subdirectory);
     if(selected!==prepared&&!selected.startsWith(prepared+'/'))throw new Error('Source subdirectory escapes the build tree');
-    const root=await fs.realpath(prepared,settings),actual=await fs.realpath(selected,settings);
+    const root=await realpathFusePath(fs,prepared,settings),actual=await realpathFusePath(fs,selected,settings);
     if(actual!==root&&!actual.startsWith(root+'/'))throw new Error('Source subdirectory escapes the build tree');
     prepared=actual;
    }
+   await owned.check(signal);
    const wheelDirectory=resolvePath(path,'wheels');
-   await confined.mkdir(wheelDirectory,settings);
+   await mkdirFusePath(fs,'wheels',{root:owned.ino,signal});
    const buildSystem=await hook({hook:'read_build_system',source:prepared,name:requirement,installation:archived?'archive':'directory'},hookContext);
    await createPythonBuildDependencies(configuration)({source:prepared,buildSystem},hookContext);
    const filename=await hook(editable?{hook:'build_legacy_wheel',source:prepared,wheelDirectory,editable:true}:buildSystem?{hook:'build_wheel',source:prepared,backend:buildSystem.backend,backendPath:buildSystem.backendPath,wheelDirectory}:{hook:'build_legacy_wheel',source:prepared,wheelDirectory},hookContext);
+   await owned.check(signal);
    const published=await publishPythonBuildWheel(resolvePath(wheelDirectory,filename),root,options.maxDownloadBytes??Infinity,context);
    const origin=buildSystem&&!editable?await hook({hook:'read_source_origin',source:originSource,directory:!archived},hookContext):undefined;
    const url=published.url+'#python-source='+encodeURIComponent(origin??'null');

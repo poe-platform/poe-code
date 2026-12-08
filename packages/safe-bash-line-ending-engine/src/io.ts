@@ -1,4 +1,4 @@
-import type { ByteSink, ByteSource, FileStat } from "safe-bash-contracts";
+import type { ByteSink, ByteSource, FuseEntry } from "safe-bash-contracts";
 import type { OutputOperation } from "safe-bash-contracts/output";
 import { Budget, LineEndingError } from "./internal.js";
 
@@ -80,7 +80,6 @@ export class Reader {
   private offset = 0;
   private ended = false;
   private empties = 0;
-  private snapshotBytes = 0;
   private closing: Promise<void> | undefined;
   constructor(readonly life: Lifecycle) { life.cleanup(() => this.close()); }
   close(): Promise<void> {
@@ -93,53 +92,39 @@ export class Reader {
         }
       } finally {
         this.iterator = undefined;
-        this.life.budget.retain(-this.chunk.length - this.snapshotBytes);
-        this.chunk = new Uint8Array(); this.snapshotBytes = 0;
+        this.life.budget.retain(-this.chunk.length);
+        this.chunk = new Uint8Array();
       }
     })();
   }
-  async open(path?: string, stat?: FileStat): Promise<void> {
-    const { context, signal, limits } = this.life.budget;
-    await this.life.operation(async () => {
-      let source: ByteSource;
-      let acquisitionAborted = false;
-      if (path === undefined) source = context.stdin;
-      else {
+  async open(entry?: FuseEntry): Promise<void> {
+    const life = this.life;
+    const { context, signal, limits } = life.budget;
+    await life.operation(async () => {
+      const source: ByteSource = entry ? (async function* () {
         const fs = context.fs;
-        const capabilitiesFor = fs.capabilitiesFor;
-        this.life.assertOpen();
-        const selected = capabilitiesFor ? await Reflect.apply(capabilitiesFor, fs, [path, { signal }]) : undefined;
-        this.life.assertOpen();
-        const capabilities = selected ?? fs.capabilities;
-        this.life.assertOpen();
-        const readStream = fs.readStream;
-        this.life.assertOpen();
-        const streaming = capabilities.streamingRead !== false;
-        this.life.assertOpen();
-        if (readStream && streaming) {
-          source = Reflect.apply(readStream, fs, [path, { signal, chunkSize: limits.chunkSize === Infinity ? 16_384 : limits.chunkSize }]);
-          acquisitionAborted = signal.aborted || this.life.admission.closed;
-        } else {
-          const maximum = Math.min(limits.maxInputBytes, Math.floor(limits.maxBufferedBytes / 3));
-          const size = stat!.size;
-          this.life.assertOpen();
-          this.life.budget.check(size, maximum, "buffered input bytes");
-          this.life.budget.retain(Number.isFinite(maximum) ? maximum : size);
-          this.snapshotBytes = Number.isFinite(maximum) ? maximum : size;
-          const readFile = fs.readFile;
-          this.life.assertOpen();
-          const bytes = await Reflect.apply(readFile, fs, [path, { signal, ...(Number.isFinite(maximum) ? { maxBytes: maximum } : {})}]);
-          this.life.assertOpen();
-          if (!(bytes instanceof Uint8Array)) throw new TypeError("line-ending input requires bytes");
-          this.life.budget.check(viewLength.call(bytes) as number, maximum, "buffered input bytes");
-          this.life.budget.retain((viewLength.call(bytes) as number) - this.snapshotBytes);
-          this.snapshotBytes = viewLength.call(bytes) as number;
-          source = { [Symbol.asyncIterator]: (async function* (this: Reader) { try { yield bytes; } finally { this.life.budget.retain(-this.snapshotBytes); this.snapshotBytes = 0; } }).bind(this) };
-        }
-      }
-      if (!acquisitionAborted) this.life.assertOpen();
+        const open = fs.open;
+        life.assertOpen();
+        const fh = await open.call(fs, entry.ino, { access: "read", signal });
+        try {
+          const maximum = Math.min(65536, limits.chunkSize === Infinity ? 16_384 : limits.chunkSize);
+          for (let position = 0n;;) {
+            life.assertOpen();
+            const read = fs.read;
+            life.assertOpen();
+            const bytes = await read.call(fs, entry.ino, fh, position, maximum, { signal });
+            life.assertOpen();
+            if (!(bytes instanceof Uint8Array)) throw new TypeError("line-ending input requires bytes");
+            const length = viewLength.call(bytes) as number;
+            if (length > maximum) throw new TypeError("line-ending input exceeded its byte bound");
+            if (!length) return;
+            position += BigInt(length);
+            yield bytes;
+          }
+        } finally { await fs.release(entry.ino, fh); }
+      })() : context.stdin;
       const factory = source[Symbol.asyncIterator];
-      if (!acquisitionAborted) this.life.assertOpen();
+      this.life.assertOpen();
       this.iterator = Reflect.apply(factory, source, []);
     });
   }

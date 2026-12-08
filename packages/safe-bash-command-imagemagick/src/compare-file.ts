@@ -1,3 +1,4 @@
+import {writeFuseFile,statFusePath} from "@poe-code/safe-fs/runtime-core";
 import { isMpc, mpcCachePath, mpcHeader, mpcStoredPixels, mpcSource } from "./mpc.js";
 import { rawPartitionPaths } from "./raw-rgb.js";
 import { decodeMagickImage as decodeImage } from "./image-raster.js";
@@ -7,7 +8,7 @@ import { EncodedSnapshots } from "./encoded-snapshots.js";
 import { decodeFileImage } from "./image-raster.js";
 import { readImageMetadataFromSource, tryPdfMetadata, readImageMetadata, tryImageFile, UnsupportedStoredResource, UnsupportedImageFormat, type ImageMetadata, type SharpInputOptions, type StoredRgbaImage, type RgbaImage, type ImageByteSource } from "@poe-code/image-ast/portable";
 import { PagedStorage, PagedStorageCache } from "@poe-code/safe-fs/storage";
-import { FsError, type FileSystem } from "@poe-code/safe-fs/contracts";
+import { FsError, type FuseFileSystem } from "@poe-code/safe-fs/contracts";
 import { resolvePath } from "safe-bash-contracts/path";
 import { writeBytes, type ByteSink } from "safe-bash-contracts/io";
 import { writeFileOutput } from "safe-bash-contracts/filesystem-output-budget";
@@ -47,15 +48,11 @@ export async function withCompareFiles<T>(input: CompareFileInput, stdinBytes: U
         await storage.write(position + offset, data.subarray(offset, offset + 16384));
     } return { ...metadata, position }; };
     const budgetedFs = new Proxy(fs, { get(target, key) {
-            if (key === "publishFileConditional" && target.publishFileConditional)
-                return async (path: string, source: AsyncIterable<Uint8Array>, options: Parameters<NonNullable<FileSystem["publishFileConditional"]>>[2]) => target.publishFileConditional!(path, (async function* () { for await (const chunk of source) {
-                    let bytes!: Uint8Array;
-                    await writeFileOutput(context, chunk, async (admitted) => { bytes = admitted; });
-                    yield bytes;
+            if (key === "publish" && target.publish)
+                return async (parent: Parameters<NonNullable<FuseFileSystem["publish"]>>[0], name: Uint8Array, source: AsyncIterable<Uint8Array>, options: Parameters<NonNullable<FuseFileSystem["publish"]>>[3]) => target.publish!(parent, name, (async function* () { for await (const chunk of source) {
+                    await writeFileOutput(context, chunk, async () => {});
+                    yield chunk;
                 } })(), options);
-            if (key === "createStagedFile" && target.createStagedFile)
-                return async (...args: Parameters<NonNullable<FileSystem["createStagedFile"]>>) => { const staged = await target.createStagedFile!(...args), writer = staged.writer; if (!writer)
-                    return staged; return { ...staged, writer: { ...writer, write: (bytes: Uint8Array, options?: Parameters<typeof writer.write>[1]) => writeFileOutput(context, bytes, admitted => writer.write(admitted, options)), finish: writer.finish.bind(writer) } }; };
             const value = Reflect.get(target, key, target);
             return typeof value === "function" ? value.bind(target) : value;
         } });
@@ -101,7 +98,7 @@ export async function withCompareFiles<T>(input: CompareFileInput, stdinBytes: U
                 }
                 if (path === "-" && !snapshot)
                     return bytes;
-                await writeFileOutput(context, bytes, admitted => fs.writeFile(resolvePath(cwd, path), admitted, io));
+                await writeFileOutput(context, bytes, admitted => writeFuseFile(fs, resolvePath(cwd, path), admitted, io));
                 } catch (error) {
                     signal.throwIfAborted();
                     if (error instanceof FsError && ["ENOENT", "ENOTDIR"].includes(error.code))
@@ -161,7 +158,7 @@ export async function withCompareFiles<T>(input: CompareFileInput, stdinBytes: U
                         entered = true;
                         let mtimeMs: number | undefined;
                         if (path !== "-") {
-                            try { mtimeMs = (await fs.stat(resolvePath(cwd, path), io)).mtimeMs; }
+                            try { mtimeMs = Number((await statFusePath(fs,resolvePath(cwd,path),io)).mtimeNs ?? 0n)/1_000_000; }
                             catch (error) { if (!(error instanceof FsError) || error.code !== "ENOENT") throw error; }
                         }
                         const checked: ImageByteSource = { size: source.size, async read(position, length) { try {

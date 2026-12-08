@@ -10,7 +10,7 @@ test("grep supports -I, -T, --binary-files=without-match, -NUM, and option overr
   await fs.writeFile("/bin.dat", Buffer.from([102, 111, 111, 0, 10]));
   await fs.mkdir("/sub", { recursive: true });
   await fs.writeFile("/sub/c.txt", Buffer.from("foo\n"));
-  const shell = new Shell({ fs, cwd: "/" });
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/" });
   for (const command of grepCommands()) shell.register(command);
   try {
     const r1 = await shell.exec("grep -I foo a.txt bin.dat");

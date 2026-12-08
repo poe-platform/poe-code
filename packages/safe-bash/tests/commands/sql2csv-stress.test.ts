@@ -40,7 +40,7 @@ function fixture(columns: readonly string[] | null, rows: readonly (readonly Dat
       };
     }
   };
-  return { fs, effects, shell: new Shell({ fs }).use(csvkitCommands({ ...bindings, databases: [provider] })) };
+  return { fs, effects, shell: new Shell({ fs: fs.fuse! }).use(csvkitCommands({ ...bindings, databases: [provider] })) };
 }
 
 for (const [flags, expected] of [

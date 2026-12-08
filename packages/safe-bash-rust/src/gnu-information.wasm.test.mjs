@@ -7,10 +7,14 @@ const commands = "cat du base32 base64 basename chmod cksum comm cp cut dirname 
 for (const runtime of ["TypeScript", "Rust"]) {
   for (const command of commands) test(`${runtime} ${command} information does not access files or stdin`, {skip: !WebAssembly.Suspending}, async () => {
     const calls = [];
-    const fs = new Proxy(createMemoryFileSystem(), {get(target, key) {
+    const memory = createMemoryFileSystem();
+    const fs = new Proxy(runtime === "TypeScript" ? memory.fuse : memory, {get(target, key) {
       if (key === "capabilities") return {readOnly: true};
       const member = Reflect.get(target, key);
-      if (typeof member === "function") return () => {calls.push(String(key)); throw Error(`unexpected filesystem operation: ${String(key)}`);};
+      if (typeof member === "function") return (...args) => {
+        if ((key === "getattr" || key === "access") && args[0] === target.root) return member.apply(target, args);
+        calls.push(String(key)); throw Error(`unexpected filesystem operation: ${String(key)}`);
+      };
       return member;
     }});
     const shell = runtime === "TypeScript" ? new Shell({fs}).use(agentCommands()) : new RustWasmBash({cwd: "/", forceNative: true});
@@ -29,10 +33,13 @@ for (const runtime of ["TypeScript", "Rust"]) {
   test(`${runtime} information preserves option parsing and ordinary filesystem failures`, {skip: !WebAssembly.Suspending}, async () => {
     const memory = createMemoryFileSystem(), calls = [];
     await memory.writeFile("/--help", new TextEncoder().encode("literal\n"));
-    const fs = new Proxy(memory, {get(target, key) {
+    const fs = new Proxy(runtime === "TypeScript" ? memory.fuse : memory, {get(target, key) {
       if (key === "capabilities") return {readOnly: true};
       const member = Reflect.get(target, key);
-      if (typeof member === "function") return () => {calls.push(String(key)); throw Error("unavailable filesystem");};
+      if (typeof member === "function") return (...args) => {
+        if ((key === "getattr" || key === "access") && args[0] === target.root) return member.apply(target, args);
+        calls.push(String(key)); throw Error("unavailable filesystem");
+      };
       return member;
     }});
     const shell = runtime === "TypeScript" ? new Shell({fs}).use(agentCommands()) : new RustWasmBash({cwd: "/", forceNative: true});

@@ -42,7 +42,7 @@ test('CLI retained audio files use source transport and obey model MIME admissio
  let calls=0;const provider=createOpenAiProvider({apiKey:'fixture',models:[{id:'audio',endpoint:'chat',attachmentTypes:['audio/wav']},{id:'text',endpoint:'chat'}],transport:async request=>{calls++;const wire=await read(request.body!);assert.deepEqual(wire.messages[0].content[1],fixture.cases[3]!.part);return {status:200,statusText:'OK',headers:[],body:{async *[Symbol.asyncIterator](){yield new TextEncoder().encode('{"choices":[{"message":{"content":"heard"}}]}');}},async dispose(){}};}});
  for(const model of ['audio','text']){
   const errors:Uint8Array[]=[];
-  const result=await createLlmCommand({providers:[provider]}).execute({command:'llm',args:['listen','-m',model,'--no-stream','--at','/sample.wav','audio/wav'],fs,cwd:'/',env:{},signal,stdin:{async *[Symbol.asyncIterator](){}},stdout:{async write(){}},stderr:{async write(bytes){errors.push(bytes.slice());}}} as CommandContext);
+  const result=await createLlmCommand({providers:[provider]}).execute({command:'llm',args:['listen','-m',model,'--no-stream','--at','/sample.wav','audio/wav'],fs: fs.fuse!,cwd:'/',env:{},signal,stdin:{async *[Symbol.asyncIterator](){}},stdout:{async write(){}},stderr:{async write(bytes){errors.push(bytes.slice());}}} as CommandContext);
   assert.equal(result.exitCode,model==='audio'?0:1,Buffer.concat(errors).toString());
  }
  assert.equal(calls,1);

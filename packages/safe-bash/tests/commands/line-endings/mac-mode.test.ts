@@ -7,7 +7,7 @@ for (const [command, input, expected] of [
   ["unix2dos", "a\\nb\\n", "0000000   a  \\r   b  \\r\n"],
 ]) {
   test(`${command} supports Mac conversion in an agent command pipeline`, async () => {
-    const shell = new Shell({ fs: createMemoryFileSystem(), cwd: "/work" }).use(agentCommands());
+    const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, cwd: "/work" }).use(agentCommands());
     try {
       const result = await shell.exec(`printf '${input}' | ${command} -c mac | od -c | head -1`);
       assert.equal(result.exitCode, 0);

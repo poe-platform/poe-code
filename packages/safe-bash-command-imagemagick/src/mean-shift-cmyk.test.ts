@@ -18,12 +18,12 @@ for (const mode of ["command", "buffered", "retained", "sync"] as const) {
             ...(geometry === null ? [] : ["-mean-shift", geometry]), "-depth", "8", `${format}:out`];
         let stderr = "";
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(argv).args, cwd: "/", env: {}, fs,
+            command: "magick", args: createCommandArguments(argv).args, cwd: "/", env: {}, fs:fs.fuse!,
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { async write() {} },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
         }) : mode === "sync" ? runMagickCliSync(argv, files)
-            : await runMagickCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+            : await runMagickCli(argv, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
         expect(result.exitCode).toBe(0);
         expect("stderr" in result ? result.stderr : stderr).toBe("");
         const output = mode === "command" || mode === "retained" ? await fs.readFile("/out") : files.get("out")!;
@@ -40,7 +40,7 @@ for (const retained of [false, true]) {
         await fs.writeFile("/input", input);
         const argv = ["-size", "3x1", "-depth", "16", "-endian", "MSB", "cmyka:input", "-mean-shift", "3x3+150%",
             ...(format === "rgba" ? ["-colorspace", "sRGB"] : []), `${format}:out`];
-        const result = await runMagickCli(argv, retained ? { filesystem: fs, cwd: "/" } : files);
+        const result = await runMagickCli(argv, retained ? { filesystem: fs.fuse!, cwd: "/" } : files);
         expect(result).toMatchObject({ exitCode: 0, stderr: "" });
         const output = retained ? await fs.readFile("/out") : files.get("out")!;
         const view = new DataView(output.buffer, output.byteOffset, output.byteLength);

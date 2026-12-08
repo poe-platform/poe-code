@@ -14,7 +14,7 @@ import { readDocumentArchive } from "../../../../safe-bash-docx-engine/src/admis
 test("explicit equation plugin reads physical inventory and rejects scope", async () => {
   const input = await textFixture(paragraph("Original passage")), fs = new MemoryFileSystem();
   await fs.mkdir("/work"); await fs.writeFile("/work/input.docx", input);
-  const shell = new Shell({ fs, cwd: "/work" }).use(agentCommands()).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands()).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
   try {
     const listed = await shell.exec("docx equations list input.docx --json");
     assert.equal(listed.exitCode, 0, listed.stderr);
@@ -28,7 +28,7 @@ for (const strict of [false, true]) test(`actual Shell pairs physical units, exp
   const input = await equationFixture({ strict }), fs = new MemoryFileSystem();
   await fs.mkdir("/work"); await fs.writeFile("/work/input.docx", input);
   await fs.writeFile("/work/fragment.xml", new TextEncoder().encode(inlineEquation(strict, "b")));
-  const shell = new Shell({ fs, cwd: "/work" }).use(agentCommands()).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: equationContext.limits }) }));
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands()).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: equationContext.limits }) }));
   try {
     const listed = await shell.exec("docx equations list input.docx --json"); assert.equal(listed.exitCode, 0, listed.stderr);
     const initial = JSON.parse(listed.stdout), sdk = await inspectDocumentEquations(input, {}, equationContext);

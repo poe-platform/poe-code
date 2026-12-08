@@ -19,7 +19,7 @@ it.each(["triangle", "point", "unchanged"])(`preserves extended-range PFM resize
     await filesystem.writeFile("/in.pfm", input);
     const args = ["/in.pfm", ...(filter === "unchanged" ? [] : ["-filter", filter, "-resize", color ? "3x2!" : "2x3!"]), "/out.pfm"];
     const result = mode === "sync" ? runConvertCliSync(args, files)
-        : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+        : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
     expect(result).toMatchObject({ exitCode: 0, stderr: "" });
     const output = mode === "retained" ? await filesystem.readFile("/out.pfm") : files.get("/out.pfm")!;
     const expectedHeader = filter === "unchanged" ? header

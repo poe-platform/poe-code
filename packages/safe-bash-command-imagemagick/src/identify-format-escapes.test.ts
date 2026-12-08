@@ -34,7 +34,7 @@ it.each([
         : [...(mode === "magick identify" ? ["identify"] : []), "-format", format, "tile.ppm"]);
     const stdout: number[] = [], stderr: number[] = [];
     const result = await command.execute({
-        command: command.name, args: argumentValues.args, argumentValues, fs, cwd: "/", env: {},
+        command: command.name, args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write(bytes) { stdout.push(...bytes); } },
         stderr: { async write(bytes) { stderr.push(...bytes); } }

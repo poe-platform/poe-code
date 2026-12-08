@@ -16,7 +16,7 @@ for (const mode of ["buffered", "stored", "sync"] as const) {
         await fs.writeFile("/in.png", input);
         const args = ["in.png", ...(filter === "default" ? [] : ["-filter", filter]), "-resize", `${size}!`, "out.png"];
         const result = mode === "sync" ? runMagickCliSync(args, files)
-            : await runConvertCli(args, mode === "stored" ? { filesystem: fs, cwd: "/" } : files);
+            : await runConvertCli(args, mode === "stored" ? { filesystem: fs.fuse!, cwd: "/" } : files);
         expect(result.exitCode).toBe(0);
         const output = decodeImage(mode === "stored" ? await fs.readFile("/out.png") : files.get("out.png")!);
         expect([output.width, output.height]).toEqual(size.split("x").map(Number));

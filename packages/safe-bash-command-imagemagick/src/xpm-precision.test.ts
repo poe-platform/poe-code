@@ -24,7 +24,7 @@ for (const mode of ["sync", "buffered", "retained"] as const) {
     const files = new Map([["/tile.xpm", input]]), filesystem = new MemoryFileSystem();
     await filesystem.writeFile("/tile.xpm", input);
     const args = ["/tile.xpm", "-depth", "16", "-endian", "MSB", "rgba:/pixel.raw"];
-    expect(mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files)).toEqual({ exitCode: 0, stdout: "", stderr: "" });
+    expect(mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files)).toEqual({ exitCode: 0, stdout: "", stderr: "" });
     const output = mode === "retained" ? await filesystem.readFile("/pixel.raw") : files.get("/pixel.raw")!;
     expect(Buffer.from(output).toString("hex")).toBe(expected);
   });
@@ -36,7 +36,7 @@ for (const mode of ["sync", "buffered", "retained"] as const) {
     const files = new Map([["/tile.xpm", input]]), filesystem = new MemoryFileSystem();
     await filesystem.writeFile("/tile.xpm", input);
     const args = ["/tile.xpm", "-depth", "16", "-endian", "MSB", "rgba:/pixel.raw"];
-    expect(mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files)).toEqual({ exitCode: 0, stdout: "", stderr: "" });
+    expect(mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files)).toEqual({ exitCode: 0, stdout: "", stderr: "" });
     const output = mode === "retained" ? await filesystem.readFile("/pixel.raw") : files.get("/pixel.raw")!;
     expect(Buffer.from(output).toString("hex")).toBe("0a0a14141e1e80000000000000000000");
   });

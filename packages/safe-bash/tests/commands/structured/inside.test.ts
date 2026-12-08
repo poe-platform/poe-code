@@ -36,7 +36,7 @@ for (const [stdin, filter] of cases) test(`inside native parity: ${stdin.trim()}
   assert.ifError(native.error);
   assert.equal(native.signal, null);
   assert.notEqual(native.status, null);
-  const shell = new Shell({ fs: createMemoryFileSystem() }).use(agentCommands());
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(agentCommands());
   try {
     const actual = await shell.exec(`jq -c '${filter}'`, { stdin });
     assert.deepEqual({ exitCode: actual.exitCode, stdout: actual.stdout, stderr: actual.stderr },

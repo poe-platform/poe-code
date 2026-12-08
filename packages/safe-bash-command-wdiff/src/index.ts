@@ -2,6 +2,7 @@ import { commandRuntimeIdentity, getCommandArguments, type CommandDefinition, ty
 import { InputByteBudget, collectBytes, writeBytes } from "safe-bash-contracts/io";
 import { resolvePath } from "safe-bash-contracts/path";
 import { yieldTurn } from "safe-bash-contracts/yield";
+import { readFuseFile } from "@poe-code/safe-fs/runtime-core";
 
 export interface WdiffLimits { readonly maxInputBytes: number; readonly maxMatrixCells: number }
 export interface WdiffCommandsOptions { readonly limits?: Partial<WdiffLimits>; readonly replace?: boolean }
@@ -56,7 +57,7 @@ export function createWdiffCommand(options: WdiffCommandsOptions = {}): CommandD
         const inputs: Awaited<ReturnType<typeof words>>[] = [];
         for (const name of operands) {
           const bytes = name === "-" ? await collectBytes(context.stdin, { signal: context.signal })
-            : await context.fs.readFile(resolvePath(context.cwd, name), { signal: context.signal });
+            : await readFuseFile(context.fs, resolvePath(context.cwd, name), { signal: context.signal, maxBytes: maxInputBytes });
           inputs.push(await words(bytes, context.signal));
         }
         const old = inputs[0]!; const next = inputs[1]!;

@@ -1,6 +1,7 @@
+import { readFuseFileStream } from "@poe-code/safe-fs/runtime-core";
 /** Portable verification before native asset admission or inventory execution. */
 import {digestAsset} from './asset-digest.js';
-import type {FileSystem} from '@poe-code/safe-fs/core';
+import type {FuseFileSystem} from '@poe-code/safe-fs/core';
 
 export interface MediaExecutableAssets {
  executablePaths:Readonly<Record<string,string>>;
@@ -8,7 +9,7 @@ export interface MediaExecutableAssets {
  /** Per-executable byte bound; defaults to Infinity. */
  maxExecutableBytes?:number;
  /** Explicit filesystem authority; streaming reads are required. */
- fs?:FileSystem;
+ fs?:FuseFileSystem;
  /** Injectable streaming storage for in-memory tests; never collects a file. */
  open?:(path:string)=>AsyncIterable<Uint8Array>;
 }
@@ -25,7 +26,7 @@ export async function verifyMediaExecutableAssets(input:MediaExecutableAssets):P
   return {name,path,expected};
  });
  const fs=input.fs;
- const open=input.open?.bind(input)??fs?.readStream?.bind(fs);
+ const open=input.open?.bind(input)??(fs ? (path:string) => readFuseFileStream(fs,path) : undefined);
  if(!open)throw new TypeError('Streaming asset filesystem required');
  for(const {name,path,expected} of entries){
   if(await digestAsset(open(path),maxBytes,'Executable byte bound: '+name)!==expected)throw new TypeError('Executable digest mismatch: '+name);

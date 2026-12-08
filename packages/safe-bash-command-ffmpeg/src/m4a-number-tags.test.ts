@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -23,15 +24,11 @@ for (const sync of [false, true]) {
           path => volume.existsSync(path) ? new Uint8Array(volume.readFileSync(path) as Uint8Array) : undefined,
           (path, data) => { volume.writeFileSync(path, data); return true; }), "");
       } else {
-        const result = await createFfmpegCommand().execute({
+        const result = await executeWithVolume(createFfmpegCommand(), {
           args, cwd: "/", env: {}, signal: new AbortController().signal,
-          fs: {
-            async readFile(path: string) { return volume.readFileSync(path); },
-            async writeFile(path: string, data: Uint8Array) { volume.writeFileSync(path, data); },
-            async stat(path: string) { return volume.statSync(path); }
-          },
+
           stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write() {} }
-        } as never);
+        } as never, volume);
         assert.equal(result.exitCode, 0);
       }
       const output = parseMp4(new Uint8Array(volume.readFileSync("/out.m4a") as Uint8Array));

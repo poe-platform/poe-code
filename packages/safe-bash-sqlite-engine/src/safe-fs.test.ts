@@ -1,13 +1,14 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import type { FuseFileSystem } from 'safe-bash-contracts';
 import { MemoryFileSystem } from '@poe-code/safe-fs/core';
 import { createSqliteVfs } from './safe-fs.js';
 
-async function setup(configure?: (fs: MemoryFileSystem) => void) {
+async function setup(configure?: (fs: FuseFileSystem) => void) {
   const fs = new MemoryFileSystem(); await fs.mkdir('/private');
-  configure?.(fs);
+  const core=fs.fuse!;configure?.(core);
   const controller = new AbortController();
-  const vfs = createSqliteVfs({ fs, directory: '/private', signal: controller.signal, maxOpenFiles: 4, maxFileBytes: 1024 });
+  const vfs = createSqliteVfs({ fs: core, directory: '/private', signal: controller.signal, maxOpenFiles: 4, maxFileBytes: 1024 });
   return { fs, controller, vfs };
 }
 
@@ -33,8 +34,7 @@ test('native SQLite callbacks use bounded owned descriptor transfers and retain 
 test('native callback failures preserve the original error and release every descriptor', async () => {
   let closed = 0;
   const { vfs, controller } = await setup(fs => {
-    const open = fs.open.bind(fs);
-    fs.open = async (...args) => { const fd = await open(...args); const close = fd.close.bind(fd); fd.close = async (...options) => { closed++; await close(...options); }; return fd; };
+    const release=fs.release.bind(fs);fs.release=async(...args)=>{closed++;await release(...args);};
   });
   assert.equal(await vfs.jOpen('/private/db', 1, 6, new DataView(new ArrayBuffer(4))), 0);
   const error = new Error('cancel native IO'); controller.abort(error);
@@ -72,12 +72,9 @@ test('native VFS disposal waits for pending opens and releases their late descri
   const gate = new Promise<void>(resolve => { release = resolve; });
   const admitted = new Promise<void>(resolve => { entered = resolve; });
   const { vfs } = await setup(fs => {
-    const open = fs.open.bind(fs);
-    fs.open = async (...args) => {
-      const fd = await open(...args), close = fd.close.bind(fd);
-      fd.close = async (...options) => { closed++; await close(...options); };
-      entered(); await gate; return fd;
-    };
+    const create=fs.create!.bind(fs),close=fs.release.bind(fs);
+    fs.release=async(...args)=>{closed++;await close(...args);};
+    fs.create=async(...args)=>{const entry=await create(...args);entered();await gate;return entry;};
   });
   const opening = vfs.jOpen('/private/db', 1, 6, new DataView(new ArrayBuffer(4)));
   await admitted;
@@ -94,8 +91,7 @@ test('native VFS disposal waits for pending opens and releases their late descri
 
 test('falsey filesystem failures survive native return codes and do not prevent close', async () => {
   const { vfs } = await setup(fs => {
-    const open = fs.open.bind(fs);
-    fs.open = async (...args) => { const fd = await open(...args); fd.read = async () => { throw undefined; }; return fd; };
+    fs.read=async()=>{throw undefined;};
   });
   assert.equal(await vfs.jOpen('/private/db', 1, 6, new DataView(new ArrayBuffer(4))), 0);
   assert.equal(await vfs.jRead(1, new Uint8Array(1), 0), 10);
@@ -109,12 +105,7 @@ test('falsey filesystem failures survive native return codes and do not prevent 
 test('native disposal drains all handles after cleanup errors and shares completion', async () => {
   let closed = 0;
   const { vfs } = await setup(fs => {
-    const open = fs.open.bind(fs);
-    fs.open = async (...args) => {
-      const fd = await open(...args), close = fd.close.bind(fd);
-      fd.close = async (...options) => { closed++; await close(...options); throw new Error('close failed'); };
-      return fd;
-    };
+    const close=fs.release.bind(fs);fs.release=async(...args)=>{closed++;await close(...args);throw new Error('close failed');};
   });
   for (let id = 1; id <= 2; id++) assert.equal(await vfs.jOpen(`/private/db${id}`, id, 6, new DataView(new ArrayBuffer(4))), 0);
   const first = vfs.dispose();
@@ -126,17 +117,14 @@ test('native disposal drains all handles after cleanup errors and shares complet
 
 test('pending native opens reserve the file budget before acquiring descriptors', async () => {
   const fs = new MemoryFileSystem(); await fs.mkdir('/private');
-  const open = fs.open.bind(fs);
-  let release!: () => void, acquired = 0, closed = 0;
-  const gate = new Promise<void>(resolve => { release = resolve; });
-  fs.open = async (...args) => {
-    acquired++;
-    const fd = await open(...args), close = fd.close.bind(fd);
-    fd.close = async () => { closed++; await close(); };
-    await gate; return fd;
-  };
-  const vfs = createSqliteVfs({ fs, directory: '/private', signal: new AbortController().signal, maxOpenFiles: 1, maxFileBytes: 1024 });
+  const core=fs.fuse!,create=core.create!.bind(core),close=core.release.bind(core);
+  let release!: () => void, entered!:()=>void, acquired = 0, closed = 0;
+  const gate = new Promise<void>(resolve => { release = resolve; }),ready=new Promise<void>(resolve=>{entered=resolve;});
+  core.release=async(...args)=>{closed++;await close(...args);};
+  core.create=async(...args)=>{acquired++;const entry=await create(...args);entered();await gate;return entry;};
+  const vfs = createSqliteVfs({ fs: core, directory: '/private', signal: new AbortController().signal, maxOpenFiles: 1, maxFileBytes: 1024 });
   const first = vfs.jOpen('/private/first', 1, 6, new DataView(new ArrayBuffer(4)));
+  await ready;
   const second = vfs.jOpen('/private/second', 2, 6, new DataView(new ArrayBuffer(4)));
   const admitted = acquired;
   release();
@@ -149,7 +137,7 @@ test('pending native opens reserve the file budget before acquiring descriptors'
 test('visible database names route IO and recovery sidecars only to owned backing files',async()=>{
  const fs=new MemoryFileSystem();await fs.mkdir('/private');await fs.mkdir('/caller');
  for(const path of ['/private/db','/private/db-journal','/caller/db','/caller/db-journal'])await fs.writeFile(path,Uint8Array.of(7));
- const vfs=createSqliteVfs({fs,directory:'/private',signal:new AbortController().signal,maxOpenFiles:4,maxFileBytes:1024,filenames:[{path:'/private/db',name:'/caller/db'}]});
+ const vfs=createSqliteVfs({fs:fs.fuse!,directory:'/private',signal:new AbortController().signal,maxOpenFiles:4,maxFileBytes:1024,filenames:[{path:'/private/db',name:'/caller/db'}]});
  const name=new Uint8Array(64);assert.equal(vfs.jFullPathname('/private/db',name),0);
  assert.equal(new TextDecoder().decode(name.subarray(0,name.indexOf(0))),'/caller/db');
  const out=new DataView(new ArrayBuffer(4));
@@ -163,7 +151,7 @@ test('visible database names route IO and recovery sidecars only to owned backin
 });
 test('visible names do not grant access outside their exact backing namespace',async()=>{
  const fs=new MemoryFileSystem();await fs.mkdir('/private');
- const options={fs,directory:'/private',signal:new AbortController().signal,maxOpenFiles:4,maxFileBytes:1024};
+ const options={fs:fs.fuse!,directory:'/private',signal:new AbortController().signal,maxOpenFiles:4,maxFileBytes:1024};
  assert.throws(()=>createSqliteVfs({...options,filenames:[{path:'/outside/db',name:'/caller/db'}]}),{code:'EACCES'});
  for(const name of ['/caller/secret','/caller/db/../secret','/caller/db-journal/secret']){
   const vfs=createSqliteVfs({...options,filenames:[{path:'/private/db',name:'/caller/db'}]});

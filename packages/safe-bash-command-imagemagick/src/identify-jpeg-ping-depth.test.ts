@@ -29,14 +29,14 @@ it.each(fixtures)(`${mode} JPEG depths ${options} ${depths}: $name`, async ({ na
         const argumentValues = createCommandArguments(mode === "magick" ? ["identify", ...args] : args);
         let stdout = "", stderr = "";
         const status = await command.execute({
-            command: command.name, args: argumentValues.args, argumentValues, fs: filesystem, cwd: "/", env: {},
+            command: command.name, args: argumentValues.args, argumentValues, fs: filesystem.fuse!, cwd: "/", env: {},
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write(chunk) { stdout += new TextDecoder().decode(chunk); } },
             stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }
         });
         result = { ...status, stdout, stderr };
     } else result = mode === "sync" ? runMagickCliSync(["identify", ...args], files)
-        : await runMagickCli(["identify", ...args], mode === "buffered" ? files : { filesystem, cwd: "/" });
+        : await runMagickCli(["identify", ...args], mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
     const expected = (options.length === 1 ? ping : full).split("|");
     if (depths.length) {
         expected[0] = depths.length === 2 ? depths[1]! : "16";
@@ -60,7 +60,7 @@ it(`${mode} JPEG summary and verbose depth follow read settings`, async () => {
     for (const verbose of [false, true]) {
         const args = ["identify", "-depth", "4", "+depth", ...(verbose ? ["-verbose"] : []), "/gray.jpg"];
         const result = mode === "sync" ? runMagickCliSync(args, files)
-            : await runMagickCli(args, mode === "buffered" ? files : { filesystem, cwd: "/" });
+            : await runMagickCli(args, mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
         expect(result.exitCode).toBe(0);
         expect(result.stderr).toBe("");
         expect(result.stdout).toContain(verbose ? "  Depth: 16/4-bit" : "16-bit");
@@ -92,14 +92,14 @@ it.each(fixtures)(`${mode} JPEG ping extrema ${settings}: $name`, async ({ name,
         const argumentValues = createCommandArguments(mode === "magick" ? ["identify", ...args] : args);
         let stdout = "", stderr = "";
         const status = await command.execute({
-            command: command.name, args: argumentValues.args, argumentValues, fs: filesystem, cwd: "/", env: {},
+            command: command.name, args: argumentValues.args, argumentValues, fs: filesystem.fuse!, cwd: "/", env: {},
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write(chunk) { stdout += new TextDecoder().decode(chunk); } },
             stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }
         });
         result = { ...status, stdout, stderr };
     } else result = mode === "sync" ? runMagickCliSync(["identify", ...args], files)
-        : await runMagickCli(["identify", ...args], mode === "buffered" ? files : { filesystem, cwd: "/" });
+        : await runMagickCli(["identify", ...args], mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
     const extrema = name === "rgb" && rgbExtrema
         ? "1.7976931e+308|1.7976931e+308|-1.7976931e+308|-1.7976931e+308"
         : "0|0|0|0";

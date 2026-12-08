@@ -18,7 +18,7 @@ for (const command of ["source", "."]) {
     test(`${command} loads ${operand} in the caller`, async t => {
       const fs = new MemoryFileSystem();
       await fs.writeFile("/helper", new TextEncoder().encode("selected=$1; return 7"));
-      const shell = new Shell({ fs }).use(standardCommands());
+      const shell = new Shell({ fs: fs.fuse! }).use(standardCommands());
       t.after(() => shell.dispose());
       const result = await shell.exec(`set -- parent; selected=old; ${command} ${operand}; printf '%s:%s:%s\\n' "$?" "$selected" "$1"`);
       assert.equal(result.exitCode, 0);
@@ -28,7 +28,7 @@ for (const command of ["source", "."]) {
   }
 
   test(`${command} uses supplied stdin and preserves arguments when none are supplied`, async t => {
-    const shell = new Shell({ fs: new MemoryFileSystem() }).use(standardCommands());
+    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(standardCommands());
     t.after(() => shell.dispose());
     const result = await shell.exec(`set -- parent; ${command} /dev/stdin; echo "$?:$selected:$1"`, {
       stdin: "selected=$1; return 7",
@@ -38,7 +38,7 @@ for (const command of ["source", "."]) {
   });
 
   test(`${command} rejects closed descriptor operands`, async t => {
-    const shell = new Shell({ fs: new MemoryFileSystem() }).use(standardCommands());
+    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(standardCommands());
     t.after(() => shell.dispose());
     const result = await shell.exec(`selected=old; ${command} /dev/fd/3 3<&-; echo "$?:$selected"`);
     assert.equal(result.stdout, "1:old\n");
@@ -46,7 +46,7 @@ for (const command of ["source", "."]) {
   });
 
   test(`${command} bounds descriptor source bytes`, async t => {
-    const shell = new Shell({ fs: new MemoryFileSystem() }).use(standardCommands());
+    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(standardCommands());
     t.after(() => shell.dispose());
     const script = `${command} /dev/stdin`;
     const stdin = "selected=é";
@@ -57,7 +57,7 @@ for (const command of ["source", "."]) {
   });
 
   test(`${command} collects streamed source before decoding UTF-8`, async t => {
-    const shell = new Shell({ fs: new MemoryFileSystem() }).use(standardCommands());
+    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(standardCommands());
     t.after(() => shell.dispose());
     const result = await shell.exec(`${command} /dev/stdin; echo "$selected"`, {
       stdin: { async *[Symbol.asyncIterator]() {
@@ -73,7 +73,7 @@ for (const command of ["source", "."]) {
   });
 
   test(`${command} preserves cancellation while collecting source`, async t => {
-    const shell = new Shell({ fs: new MemoryFileSystem() }).use(standardCommands());
+    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(standardCommands());
     t.after(() => shell.dispose());
     const controller = new AbortController();
     const reason = new Error("cancel source input");
@@ -89,7 +89,7 @@ for (const command of ["source", "."]) {
 }
 
 test("sourcepath survives snapshots and remains isolated across subshells", async t => {
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(standardCommands());
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(standardCommands());
   t.after(() => shell.dispose());
   const result = await shell.exec("shopt -u sourcepath", { onState() {} });
   assert.equal(result.state?.options?.sourcepath, false);
@@ -117,7 +117,7 @@ for (const command of [".", "source"]) {
       for (const [path, value] of [["/helper", "cwd"], ["/one/helper", "one"], ["/two/helper", "two"]]) {
         await fs.writeFile(path!, new TextEncoder().encode(`value=${value}:$1; return 7`));
       }
-      const shell = new Shell({ fs }).use(standardCommands());
+      const shell = new Shell({ fs: fs.fuse! }).use(standardCommands());
       t.after(() => shell.dispose());
       const result = await shell.exec(`PATH=one:two; set -- original; ${before}
         ${command} ${options} ${filename} 'two words'; echo "$?:$value:$1:$PATH"
@@ -132,7 +132,7 @@ for (const command of [".", "source"]) {
     const fs = new MemoryFileSystem();
     await fs.mkdir("/one");
     for (const path of ["/helper", "/one/helper"]) await fs.writeFile(path, new TextEncoder().encode("value=loaded"));
-    const shell = new Shell({ fs }).use(standardCommands());
+    const shell = new Shell({ fs: fs.fuse! }).use(standardCommands());
     t.after(() => shell.dispose());
     const result = await shell.exec(`PATH=one; value=original; ${command} -p missing helper; echo "$?:$value"; ${command} helper; echo "$?:$value"`);
     assert.equal(result.exitCode, 0);
@@ -142,7 +142,7 @@ for (const command of [".", "source"]) {
 
   for (const args of ["-p", "-p two", "-ptwo", "-x"]) {
     test(`${command} rejects incomplete or invalid options: ${args}`, async t => {
-      const shell = new Shell({ fs: new MemoryFileSystem() }).use(standardCommands());
+      const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(standardCommands());
       t.after(() => shell.dispose());
       const result = await shell.exec(`${command} ${args}`);
       assert.equal(result.exitCode, 2);

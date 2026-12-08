@@ -4,7 +4,7 @@ import { createMediaWorker, type CommandRecord, type WorkerOptions } from '../de
 function fixture() {
   const records = new Map<string, CommandRecord>();
   const acquire = vi.fn(async () => ({ fetch: async () => new Response() }));
-  const runtime = vi.fn(async (_input: Parameters<WorkerOptions['runtime']>[0]) => ({ fs: new MemoryFileSystem(), close: async () => {}, engine: { async execute(request: import('./engine.js').MediaEngineRequest) {
+  const runtime = vi.fn(async (_input: Parameters<WorkerOptions['runtime']>[0]) => ({ fs: new MemoryFileSystem().fuse!, close: async () => {}, engine: { async execute(request: import('./engine.js').MediaEngineRequest) {
     for await (const bytes of request.stdin) await request.stdout.write(bytes);
     return { exitCode: 0 };
   } } }));
@@ -99,7 +99,7 @@ it('bounds canonical client blob reads and retains a swallowed transport failure
   }, { highWaterMark: 0 }), { headers: { 'Execution-Epoch': 'epoch' } }) });
   let failure: unknown;
   f.runtime.mockImplementation(async input => ({
-    fs: new MemoryFileSystem(), close: async () => {}, engine: { async execute() {
+    fs: new MemoryFileSystem().fuse!, close: async () => {}, engine: { async execute() {
       const response = await input.client.readBlobRange({ sessionId: 'session', epoch: 'epoch' }, 'blob', 0n);
       try { await response.body!.getReader().read(); }
       catch (error) { failure = error; }
@@ -126,7 +126,7 @@ it('binds canonical client reads to command cancellation even when no signal is 
   },
     { highWaterMark: 0 }), { headers: { 'Execution-Epoch': 'epoch' } }) });
   f.runtime.mockImplementation(async input => ({
-    fs: new MemoryFileSystem(), close: async () => {}, engine: { async execute() {
+    fs: new MemoryFileSystem().fuse!, close: async () => {}, engine: { async execute() {
       const response = await input.client.readBlobRange({ sessionId: 'session', epoch: 'epoch' }, 'blob', 0n);
       const read = response.body!.getReader().read();
       entered.resolve();
@@ -263,7 +263,7 @@ it('retires canceled runtime admission and closes a late canonical lease', async
     expect(response?.status).toBe(503);
     expect(f.records.get('caller-a:one')?.state).toBe('recovery-required');
   } finally {
-    pending.resolve({ fs: new MemoryFileSystem(), close, engine: { execute: async () => ({ exitCode: 0 }) } });
+    pending.resolve({ fs: new MemoryFileSystem().fuse!, close, engine: { execute: async () => ({ exitCode: 0 }) } });
     await completion;
     for (let i = 0; i < 20; i++) await Promise.resolve();
   }
@@ -291,7 +291,7 @@ it('closes native publication authority when runtime admission is canceled', asy
       .rejects.toThrow('publication admission closed');
     expect(f.records.get('caller-a:one')).toEqual(recovered);
   } finally {
-    pending.resolve({ fs: new MemoryFileSystem(), close, engine: { execute: async () => ({ exitCode: 0 }) } });
+    pending.resolve({ fs: new MemoryFileSystem().fuse!, close, engine: { execute: async () => ({ exitCode: 0 }) } });
     await vi.waitFor(() => expect(close).toHaveBeenCalledOnce());
   }
 });
@@ -531,7 +531,7 @@ it('records unavailable container acquisition as recovery-required', async () =>
 it('enforces two output credits even when an engine does not await writes', async () => {
   const f = fixture();
   let rejected = false;
-  f.runtime.mockImplementation(async () => ({ fs: new MemoryFileSystem(), close: async () => {}, engine: { async execute(request) {
+  f.runtime.mockImplementation(async () => ({ fs: new MemoryFileSystem().fuse!, close: async () => {}, engine: { async execute(request) {
     const results = await Promise.allSettled(Array.from({ length: 3 }, () => request.stdout.write(new Uint8Array(65536))));
     rejected = results.some(result => result.status === 'rejected');
     return { exitCode: 0 };
@@ -546,7 +546,7 @@ it('enforces two output credits even when an engine does not await writes', asyn
 
 it('does not report success when an engine swallows an oversized output rejection', async () => {
   const f = fixture();
-  f.runtime.mockImplementation(async () => ({ fs: new MemoryFileSystem(), close: async () => {}, engine: { async execute(request) {
+  f.runtime.mockImplementation(async () => ({ fs: new MemoryFileSystem().fuse!, close: async () => {}, engine: { async execute(request) {
     await request.stdout.write(new Uint8Array(65537)).catch(() => {});
     return { exitCode: 0 };
   } } }));
@@ -592,7 +592,7 @@ it('does not acquire a container when credentials expire during durable admissio
 it('closes the canonical runtime even when shell cleanup fails', async () => {
   const f = fixture();
   const close = vi.fn(async () => {});
-  f.runtime.mockImplementation(async () => ({ fs: new MemoryFileSystem(), close, engine: { async execute(request) {
+  f.runtime.mockImplementation(async () => ({ fs: new MemoryFileSystem().fuse!, close, engine: { async execute(request) {
     request.registerCleanup?.(async () => { throw new Error('native retirement unknown'); });
     return { exitCode: 0 };
   } } }));
@@ -613,7 +613,7 @@ it('retires a runtime when shell construction rejects its filesystem', async () 
 
 it('retains an input byte-limit failure when the engine catches it', async () => {
   const f = fixture();
-  f.runtime.mockImplementation(async () => ({ fs: new MemoryFileSystem(), close: async () => {}, engine: { async execute(request) {
+  f.runtime.mockImplementation(async () => ({ fs: new MemoryFileSystem().fuse!, close: async () => {}, engine: { async execute(request) {
     try { for await (const ignoredBytes of request.stdin) { /* Consume bounded input. */ } }
     catch { /* A native engine must not hide the transport failure. */ }
     return { exitCode: 0 };
@@ -628,7 +628,7 @@ it('retains an input byte-limit failure when the engine catches it', async () =>
 it('cancels unread request input when the shell finishes', async () => {
   const f = fixture();
   const cancel = vi.fn();
-  f.runtime.mockImplementation(async () => ({ fs: new MemoryFileSystem(), close: async () => {}, engine: { execute: async () => ({ exitCode: 0 }) } }));
+  f.runtime.mockImplementation(async () => ({ fs: new MemoryFileSystem().fuse!, close: async () => {}, engine: { execute: async () => ({ exitCode: 0 }) } }));
   const request = new Request('https://worker/command', {
     method: 'POST', headers: { Authorization: 'Bearer valid', 'Idempotency-Key': 'one', 'Shell-Command': 'ffmpeg -version' },
     body: new ReadableStream({ cancel }), duplex: 'half',

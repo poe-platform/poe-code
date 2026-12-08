@@ -10,7 +10,7 @@ import {renderRetainedYamlKey} from "./retained-yaml-render.js";
 const require = createRequire(import.meta.url);
 const {createStringifyContext} = require(require.resolve("yaml/package.json").slice(0, -"package.json".length) + "dist/stringify/stringify.js");
 async function compare(text: string) {
-  const fs = new MemoryFileSystem(), owner = {fs, cwd: "/", env: {}, signal: new AbortController().signal};
+  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, owner = {fs: nativeFs, cwd: "/", env: {}, signal: new AbortController().signal};
   const input = new PagedStorage(owner, 1), storage = new PagedStorage(owner, 1), source = new RetainedSourceText(input, async () => {});
   const graph = new RetainedYamlValues(storage, async () => {});
   let maximum = 0;
@@ -69,7 +69,7 @@ it("renders large and deeply nested keys through bounded backing transfers", asy
 });
 it("propagates cancellation, source and output errors without losing identity", async () => {
   for (const at of ["cancel", "read", "write", "source-read", "source-append"]) {
-    const fs = new MemoryFileSystem(), owner = {fs, cwd: "/", env: {}, signal: new AbortController().signal};
+    const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, owner = {fs: nativeFs, cwd: "/", env: {}, signal: new AbortController().signal};
     const input = new PagedStorage(owner, 1), storage = new PagedStorage(owner, 1), source = new RetainedSourceText(input, async () => {});
     const graph = new RetainedYamlValues(storage, async () => {}), failure = new Error(at);
     try {

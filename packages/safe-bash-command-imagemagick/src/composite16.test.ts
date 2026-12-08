@@ -17,10 +17,10 @@ for (const route of ["command", "filesystem", "map", "sync"] as const) {
         const argv = ["/base.png", `/${top}.png`, "-composite", "PNG64:/out.png"];
         const args = createCommandArguments(argv);
         const result = route === "command" ? await createMagickCommand().execute({ command: "magick", args: args.args, argumentValues: args,
-            cwd: "/", env: {}, fs, signal: new AbortController().signal, stdin: (async function* () {})(),
+            cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write() {} }, stderr: { async write() {} } })
             : route === "sync" ? runConvertCliSync(argv, files)
-            : await runConvertCli(argv, route === "map" ? files : { filesystem: fs, cwd: "/" });
+            : await runConvertCli(argv, route === "map" ? files : { filesystem: fs.fuse!, cwd: "/" });
         expect(result.exitCode).toBe(0);
         const output = decodeImage(route === "command" || route === "filesystem" ? await fs.readFile("/out.png") : files.get("/out.png")!);
         const expected = decodeImage(files.get(`/${top}.png`)!);
@@ -42,10 +42,10 @@ for (const route of ["command", "filesystem", "map", "sync"] as const) {
             const argv = ["/base.png", "/top.png", ...(compose === "default" ? [] : ["-compose", compose]), "-composite", "PNG64:/out.png"];
             const args = createCommandArguments(argv);
             const result = route === "command" ? await createMagickCommand().execute({ command: "magick", args: args.args, argumentValues: args,
-                cwd: "/", env: {}, fs, signal: new AbortController().signal, stdin: (async function* () {})(),
+                cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write() {} }, stderr: { async write() {} } })
                 : route === "sync" ? runConvertCliSync(argv, files)
-                : await runConvertCli(argv, route === "map" ? files : { filesystem: fs, cwd: "/" });
+                : await runConvertCli(argv, route === "map" ? files : { filesystem: fs.fuse!, cwd: "/" });
             expect(result.exitCode).toBe(0);
             const output = decodeImage(route === "command" || route === "filesystem" ? await fs.readFile("/out.png") : files.get("/out.png")!);
             expect(Array.from(output.data16 ?? [])).toEqual(compose === "Dst" ? background : top);
@@ -73,7 +73,7 @@ for (const route of ["filesystem", "sync"] as const) {
             await fs.writeFile(`/${name}.png`, bytes);
         }
         const argv = ["/base.png", "/top.png", ...(geometry ? ["-geometry", geometry] : []), ...(tile ? ["-define", "compose:tile=true"] : []), "-composite", "PNG64:/out.png"];
-        const result = route === "sync" ? runConvertCliSync(argv, files) : await runConvertCli(argv, { filesystem: fs, cwd: "/" });
+        const result = route === "sync" ? runConvertCliSync(argv, files) : await runConvertCli(argv, { filesystem: fs.fuse!, cwd: "/" });
         expect(result.exitCode).toBe(0);
         const output = decodeImage(route === "sync" ? files.get("/out.png")! : await fs.readFile("/out.png"));
         expect(Array.from(output.data16 ?? [])).toEqual(expected);

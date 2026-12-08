@@ -34,7 +34,7 @@ for (const operation of ["cat", "shuffle", "rotate"]) {
       const carrier = createCommandArguments(argv);
       let stderr = "", outputBytes = 0;
       const result = await createPdftkCommand().execute({
-        command: "pdftk", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs,
+        command: "pdftk", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs.fuse!,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write(bytes) { outputBytes += bytes.length; } },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },

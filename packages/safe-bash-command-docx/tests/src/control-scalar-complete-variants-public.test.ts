@@ -70,7 +70,7 @@ it(`complete scalar control variant ${scenario.name}; strict=${strict}; kind=${k
     else expect(await pending).toMatchObject({ changed: true, dryRun: false });
   } else {
     const fs = new MemoryFileSystem(), destination = encode("Retained forced destination"); await fs.writeFile("/input", input); await fs.writeFile("/output", destination);
-    const shell = new Shell({ fs }).use(docxCommands({ engine: product.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: product.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     try {
       const flags = Object.entries(scenario.options).map(([name, value]) => `--${name}${name === "all" ? "" : " " + quoted(String(value))}`).join(" ");
       const response = await shell.exec(`docx controls set /input ${flags} --output /output --force --json`);

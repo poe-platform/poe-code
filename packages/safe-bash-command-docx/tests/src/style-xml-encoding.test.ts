@@ -66,7 +66,7 @@ it(`${route} ${action} retains ${encoding} styles in ${carrier}; ${kind} strict=
     else await editDocumentStyles(input, action === "format" ? {operation: "styles.set", name: "Coastal 海", bold: true, output: "-"} : {operation: "styles.add", name: "New 海", type: "paragraph", output: "-"}, context);
   } else {
     const fs = new MemoryFileSystem(); await fs.writeFile("/input", input);
-    const shell = new Shell({fs}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: textContext.limits})}));
+    const shell = new Shell({fs: fs.fuse!}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: textContext.limits})}));
     const command = route === "batch-shell" ? "docx batch /input --ops-json " + quote(JSON.stringify(batch)) : action === "copy" ? "docx create --template /input" : action === "format" ? "docx styles set /input --name 'Coastal 海' --bold true" : "docx styles add /input --name 'New 海' --type paragraph";
     const result = await shell.exec(command + " --output - > /output");
     expect(result.exitCode, result.stderr).toBe(0); expect(result.stdout).toBe(""); memory.writeFileSync("/output", await fs.readFile("/output")); expect(await fs.readFile("/input")).toEqual(input);

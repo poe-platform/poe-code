@@ -12,13 +12,11 @@ for (const fixture of ['pixel-square', 'pixel-wide']) {
       const bytes = readFileSync(new URL(`./fixtures/${fixture}.mp4`, import.meta.url));
       const base = new MemoryFileSystem();
       await base.writeFile('/clip.mp4', bytes);
-      const capabilities = { ...base.capabilities, retainedRead: false, streamingRead: true };
-      const fs = route === 'stream' ? new Proxy(base, { get(target, key) {
-        if (key === 'capabilities') return capabilities;
-        if (key === 'capabilitiesFor') return async () => capabilities;
+      const fs = route === 'stream' ? new Proxy(base.fuse!, { get(target, key) {
+                if (key === 'fileInfo') return async (...args: Parameters<NonNullable<typeof target.fileInfo>>) => ({ ...await target.fileInfo!(...args), seekable: false });
         const value = Reflect.get(target, key, target);
         return typeof value === 'function' ? value.bind(target) : value;
-      } }) : base;
+      } }) : base.fuse!;
       const args = ['-v', 'error', '-show_frames', '-show_entries',
         'stream=width,height:frame=width,height', '-of', 'json', route === 'stdin' ? '-' : '/clip.mp4'];
       let output = '', diagnostic = '';

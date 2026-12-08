@@ -10,13 +10,14 @@ import { StoredXPath } from "./stored-evaluate.js";
 
 test("CDATA coalescing stores one logical text node without joining its token bodies", async () => {
   const fs = createMemoryFileSystem(), signal = new AbortController().signal;
+  const core = fs.fuse!;
   const budget = new XmlBudget(resolveXmlQueryLimits(), signal, async () => {});
   const payload = "a".repeat(16384), token = `<![CDATA[${payload}]]>`;
   const document = await StoredXmlDocument.parse((function* () {
     yield "<r>";
     for (let index = 0; index < 80; index++) yield token;
     yield "</r>";
-  })(), { fs, cwd: "/", env: {}, signal }, budget, 1);
+  })(), { fs: core, cwd: "/", env: {}, signal }, budget, 1);
   const load = document.metadata.bind(document);
   document.metadata = async reference => {
     const node = await load(reference);
@@ -58,6 +59,7 @@ test("CDATA coalescing stores one logical text node without joining its token bo
 
 for (const cancel of [false, true]) test(`stored transformations retire backing when a checkpoint fails (cancel=${cancel})`, async () => {
   const fs = createMemoryFileSystem(), controller = new AbortController(), failure = new Error("transform interrupted");
+  const core = fs.fuse!;
   let transforming = false;
   const budget = new XmlBudget(resolveXmlQueryLimits(), controller.signal, async () => {
     if (transforming) {
@@ -69,7 +71,7 @@ for (const cancel of [false, true]) test(`stored transformations retire backing 
     yield "<r>";
     for (let index = 0; index < 180; index++) yield '<x> <![CDATA[ ]]><a/> </x>';
     yield "</r>";
-  })(), { fs, cwd: "/", env: {}, signal: controller.signal }, budget, 1);
+  })(), { fs: core, cwd: "/", env: {}, signal: controller.signal }, budget, 1);
   transforming = true;
   try { await assert.rejects(document.transform({ nocdata: true, noblanks: true }), error => error === failure); }
   finally { await document.close(); }
@@ -78,13 +80,14 @@ for (const cancel of [false, true]) test(`stored transformations retire backing 
 
 for (const recovery of [false, true]) test(`a large CDATA section stays one paged node (recovery=${recovery})`, async () => {
   const fs = createMemoryFileSystem(), signal = new AbortController().signal;
+  const core = fs.fuse!;
   const budget = new XmlBudget(resolveXmlQueryLimits(), signal, async () => {});
   const chunk = "x😀".repeat(171), repetitions = 150;
   const document = await StoredXmlDocument.parse((function* () {
     yield "<r><![CDATA[";
     for (let index = 0; index < repetitions; index++) yield chunk;
     yield "]]><![CDATA[]]></r>";
-  })(), { fs, cwd: "/", env: {}, signal }, budget, 1, recovery ? () => {} : undefined);
+  })(), { fs: core, cwd: "/", env: {}, signal }, budget, 1, recovery ? () => {} : undefined);
   const load = document.metadata.bind(document);
   document.metadata = async reference => {
     const node = await load(reference);
@@ -111,29 +114,30 @@ for (const recovery of [false, true]) test(`a large CDATA section stays one page
 
 for (const recovery of [false, true]) test(`large entity-bearing text stays one paged node (recovery=${recovery})`, async () => {
   const fs = createMemoryFileSystem(), signal = new AbortController().signal;
+  const core = fs.fuse!;
   let writes = 0, opened = 0, closed = 0;
-  const injected = new Proxy(fs, { get(target, key) {
-    if (key === "readFile" || key === "writeFile") return () => assert.fail("use bounded descriptor I/O");
-    if (key === "open") return async (...args: Parameters<typeof fs.open>) => {
-      const handle = await fs.open(...args); opened++;
-      return new Proxy(handle, { get(descriptor, member) {
-        if (member === "write") return async (...values: Parameters<typeof handle.write>) => {
-          assert.ok(values[0].byteLength <= 16384); writes++;
-          await Promise.resolve();
-          return handle.write(...values);
-        };
-        if (member === "read") return async (...values: Parameters<typeof handle.read>) => {
-          assert.ok(values[0].byteLength <= 16384);
-          return handle.read(...values);
-        };
-        if (member === "close") return async () => { closed++; await handle.close(); };
-        const value = Reflect.get(descriptor, member, descriptor);
-        return typeof value === "function" ? value.bind(descriptor) : value;
-      } });
-    };
-    const value = Reflect.get(target, key, target);
-    return typeof value === "function" ? value.bind(target) : value;
-  } });
+  const injected = {
+    ...core,
+    async createAnonymous(...args: Parameters<NonNullable<typeof core.createAnonymous>>) {
+      const created = await core.createAnonymous!(...args);
+      opened++;
+      return created;
+    },
+    async write(...values: Parameters<NonNullable<typeof core.write>>) {
+      assert.ok(values[3].byteLength <= 16384);
+      writes++;
+      await Promise.resolve();
+      return core.write!(...values);
+    },
+    async read(...values: Parameters<typeof core.read>) {
+      assert.ok(values[3] <= 16384);
+      return core.read(...values);
+    },
+    async release(...args: Parameters<typeof core.release>) {
+      closed++;
+      await core.release(...args);
+    }
+  };
   const budget = new XmlBudget(resolveXmlQueryLimits(), signal, async () => {});
   const chunk = "x😀&amp;&#65;", repetitions = 3000;
   const document = await StoredXmlDocument.parse((function* () {
@@ -170,6 +174,7 @@ for (const recovery of [false, true]) test(`large entity-bearing text stays one 
 for (const kind of ["comment", "processing-instruction"] as const) for (const recovery of [false, true])
 test(`large ${kind} bodies preserve delimiters and node identity (recovery=${recovery})`, async () => {
   const fs = createMemoryFileSystem(), signal = new AbortController().signal;
+  const core = fs.fuse!;
   const budget = new XmlBudget(resolveXmlQueryLimits(), signal, async () => {});
   const chunk = "x😀&".repeat(128), repetitions = 100;
   const open = kind === "comment" ? "<!--" : "<?target ", close = kind === "comment" ? "-->" : "?>";
@@ -177,7 +182,7 @@ test(`large ${kind} bodies preserve delimiters and node identity (recovery=${rec
     yield "<r>" + open;
     for (let index = 0; index < repetitions; index++) yield chunk;
     yield close + "<x/>" + open + close + "</r>";
-  })(), { fs, cwd: "/", env: {}, signal }, budget, 1, recovery ? () => {} : undefined);
+  })(), { fs: core, cwd: "/", env: {}, signal }, budget, 1, recovery ? () => {} : undefined);
   const load = document.metadata.bind(document);
   document.metadata = async reference => {
     const node = await load(reference);

@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 
 it("evaluates growing layer lists in Workerd with external membership indexes", async () => {
   const bundle=await build({stdin:{resolveDir:fileURLToPath(new URL("../../../../",import.meta.url)),sourcefile:"visibility-worker.ts",contents:`
+ import {anonymousFileSystem,rangeFileSystem} from './packages/pdf-ast/testing/fuse.ts';
 import {cosArray,cosBool,cosDict,cosName,cosNumber,cosRef} from './packages/pdf-ast/src/ast.ts';
 import {optionalContentVisibilitySteps} from './packages/pdf-ast/src/content/evaluator.ts';
 import {appendStoredRecord,readStoredRecord} from './packages/pdf-ast/src/content/stored-record.ts';
@@ -16,10 +17,12 @@ export default {async fetch(request,env){
  const read=async(key,at,n)=>{if(n>4096)throw Error('large read');return new Uint8Array(await(await env.BACKING.fetch('https://backing/'+key+'?at='+at+'&length='+n)).arrayBuffer());};
  const write=async(key,at,bytes)=>{if(bytes.length>4096)throw Error('large write');await env.BACKING.fetch('https://backing/'+key+'?at='+at,{method:'PUT',body:bytes});};
  const storage={allocate(n){const at=end;end+=n;return at;},async read(at,n){reads++;return read('records',at,n);},write(at,bytes){return write('records',at,bytes);}};
- const scope={},files=new Map(),stat=(file)=>({type:'file',size:file.size,identityScope:scope,opaqueIdentity:file.id,opaqueVersion:'1'}),parent={type:'directory',size:0,identityScope:scope,opaqueIdentity:'root',opaqueVersion:'1'};
- const fs={capabilities:{retainedRead:true,retainedStagingWrite:true,retainedStagingCleanup:true},async stat(){return parent;},
- async createStagedFile(path,name){const file={id:String(++id),size:0},filePath=path+'/'+name;files.set(filePath,file);live++;return {parent:{path:'/',stat:parent},directory:{path,stat:parent},file:{path:filePath,stat:stat(file)},writer:{async write(bytes){await write(file.id,file.size,bytes);file.size+=bytes.length;},async finish(){return stat(file);}},cleanup:{async remove(){files.delete(filePath);live--;await env.BACKING.fetch('https://backing/'+file.id,{method:'DELETE'});},async close(){}}};},
- async openReadFile(path){const file=files.get(path);if(!file)throw Error('missing index');return {async stat(){return stat(file);},read(at,n){return read(file.id,at,n);},async close(){}};},readFile(){throw Error('whole read');},writeFile(){throw Error('whole write');}};
+ const fs=anonymousFileSystem({
+ create(){live++;return {id:String(++id),size:0};},size:file=>file.size,
+ async write(file,at,bytes){await write(file.id,at,bytes);file.size=Math.max(file.size,at+bytes.length);},
+ read(file,at,n){return read(file.id,at,n);},
+ async release(file){live--;await env.BACKING.fetch('https://backing/'+file.id,{method:'DELETE'});}
+ });
  const membership=new StoredReferenceMembership({fs,directory:'/'},undefined,n=>admission+=n);
  try{
   let position=-1,tail=-1;for(let i=1;i<=count;i++){tail=await appendStoredRecord(storage,cosRef(i),tail);if(position===-1)position=tail;}

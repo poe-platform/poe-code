@@ -5,15 +5,14 @@ import {BackedText} from "./backed-text.js";
 import {BackedTextOrder} from "./backed-text-order.js";
 
 it("sorts distinct long UTF-16 keys with stable identities across spills and later insertions", async () => {
-  const fs = new MemoryFileSystem(), open = fs.open.bind(fs); let transfers = 0, largest = 0;
+  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!; let transfers = 0, largest = 0;
   vi.spyOn(fs, "readFile").mockRejectedValue(new Error("Whole-file reads forbidden"));
-  vi.spyOn(fs, "open").mockImplementation(async (...args) => {
-    const handle = await open(...args), read = handle.read.bind(handle), write = handle.write.bind(handle);
-    vi.spyOn(handle, "read").mockImplementation(async (bytes, ...rest) => {transfers++; largest = Math.max(largest, bytes.length); return read(bytes, ...rest);});
-    vi.spyOn(handle, "write").mockImplementation(async (bytes, ...rest) => {transfers++; largest = Math.max(largest, bytes.length); return write(bytes, ...rest);});
-    return handle;
-  });
-  const storage = new PagedStorage({fs, cwd: "/", env: {}, signal: new AbortController().signal}, 1);
+  const nativeRead = nativeFs.read.bind(nativeFs);
+  const nativeWrite = nativeFs.write!.bind(nativeFs);
+
+  vi.spyOn(nativeFs, "read").mockImplementation(async (...args) => {transfers++; largest = Math.max(largest, args[3]); return nativeRead(...args);});
+  vi.spyOn(nativeFs, "write").mockImplementation(async (...args) => {transfers++; largest = Math.max(largest, args[3].length); return nativeWrite(...args);});
+  const storage = new PagedStorage({fs: nativeFs, cwd: "/", env: {}, signal: new AbortController().signal}, 1);
   const text = new BackedText(storage, async () => {}), order = new BackedTextOrder(storage, text);
   const values = ["", "\ud800", "😀", "\ue000", "prefix", "prefix-long", "a".repeat(12000) + "z", "a".repeat(12000) + "x",
     ...Array.from({length: 101}, (_, i) => "font-" + i)];

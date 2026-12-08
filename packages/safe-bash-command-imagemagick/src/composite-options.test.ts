@@ -28,14 +28,14 @@ it(`${route}: composite ${options.join(" ") || "control"} preserves native diagn
         const command = route === "magick" ? createMagickCommand() : createCompositeCommand();
         ({ exitCode } = await command.execute({
             command: command.name, args: createCommandArguments(route === "magick" ? ["composite", ...args] : args).args,
-            cwd: "/", env: {}, fs, signal: new AbortController().signal,
+            cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal,
             stdin: (async function* () {})(),
             stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
         }));
     } else {
         ({ exitCode, stdout, stderr } = route === "sync" ? runCompositeCliSync(args, files)
-            : await runCompositeCli(args, route === "retained" ? { filesystem: fs, cwd: "/" } : files));
+            : await runCompositeCli(args, route === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files));
     }
     expect(exitCode).toBe(diagnostic ? 1 : 0);
     expect(stdout).toBe("");

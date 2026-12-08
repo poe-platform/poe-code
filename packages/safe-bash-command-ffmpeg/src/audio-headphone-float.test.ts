@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { it } from "node:test";
@@ -25,20 +26,16 @@ async function render(type: string, format: string, length: number, taps: number
       : Float64Array.from({ length: taps }, (_, i) => ((i * 113) % 4096 - 2048) / 32768)
   ] }));
   const output: Uint8Array[] = [], errors: Uint8Array[] = [];
-  const result = await createFfmpegCommand().execute({
+  const result = await executeWithVolume(createFfmpegCommand(), {
     args: ["-v", "error", "-i", "/in.wav", "-i", "/ir.wav", "-i", "/ir.wav",
       "-filter_complex", `[0:a][1:a][2:a]headphone=map=FL|FR:type=${type}:size=${size}:gain=${gain}[o]`,
       "-map", "[o]", "-f", format, "pipe:1"],
     cwd: "/", env: {}, signal: new AbortController().signal,
-    fs: {
-      async readFile(path: string) { return volume.readFileSync(path); },
-      async writeFile(path: string, data: Uint8Array) { volume.writeFileSync(path, data); },
-      async stat(path: string) { return volume.statSync(path); }
-    },
+
     stdin: (async function* () {})(),
     stdout: { async write(data: Uint8Array) { output.push(data); } },
     stderr: { async write(data: Uint8Array) { errors.push(data); } }
-  } as never);
+  } as never, volume);
   assert.equal(result.exitCode, 0, Buffer.concat(errors).toString());
   assert.equal(Buffer.concat(errors).toString(), "");
   return Buffer.concat(output);

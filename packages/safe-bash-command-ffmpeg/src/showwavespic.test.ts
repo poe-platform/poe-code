@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { it } from "node:test";
@@ -21,18 +22,14 @@ for (const kind of ["mix", "same", "inverse"]) {
           const volume = Volume.fromJSON({ "/in.wav": Buffer.from(encodeWav({ sampleRate: 48000, channels })) });
           let stderr = "";
           const expression = `showwavespic=s=12x12:split_channels=${Number(split)}:colors=${colored ? "red|blue" : "white|white"}`;
-          const result = await createFfmpegCommand().execute({
+          const result = await executeWithVolume(createFfmpegCommand(), {
             args: ["-y", "-i", "/in.wav", "-filter_complex", labeled ? `[0:a]${expression}[pic]` : expression,
               ...(labeled ? ["-map", "[pic]"] : []), "-frames:v", "1", "/out.png"],
             cwd: "/", env: {}, signal: new AbortController().signal,
-            fs: {
-              async readFile(path: string) { return volume.readFileSync(path); },
-              async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-              async stat(path: string) { return volume.statSync(path); }
-            },
+
             stdin: (async function* () {})(), stdout: { async write() {} },
             stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-          } as never);
+          } as never, volume);
           assert.equal(result.exitCode, 0, stderr);
           const output = decodeImage(volume.readFileSync("/out.png") as Buffer);
           assert.equal(output.width, 12);
@@ -71,18 +68,14 @@ for (const [index, [scale, hash]] of ([
       ].map(samples => Float64Array.from({ length: 32 }, (_, i) => samples[i % samples.length]! / 32768));
       const volume = Volume.fromJSON({ "/in.wav": Buffer.from(encodeWav({ sampleRate: 8000, channels })) });
       let stderr = "";
-      const result = await createFfmpegCommand().execute({
+      const result = await executeWithVolume(createFfmpegCommand(), {
         args: ["-v", "error", "-i", "/in.wav", "-filter_complex",
           `showwavespic=s=8x8:split_channels=1:scale=${option}`, "-frames:v", "1", "/out.png"],
         cwd: "/", env: {}, signal: new AbortController().signal,
-        fs: {
-          async readFile(path: string) { return volume.readFileSync(path); },
-          async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-          async stat(path: string) { return volume.statSync(path); }
-        },
+
         stdin: (async function* () {})(), stdout: { async write() {} },
         stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-      } as never);
+      } as never, volume);
       assert.equal(result.exitCode, 0, stderr);
       const output = decodeImage(volume.readFileSync("/out.png") as Buffer);
       assert.equal(output.width, 8);
@@ -104,17 +97,13 @@ for (const [expression, limits, error] of [
     const input = encodeWav({ sampleRate: 8000, channels: [new Float64Array(1200).fill(0.5)] });
     const volume = Volume.fromJSON({ "/in.wav": Buffer.from(input) });
     let stderr = "";
-    const result = await createFfmpegCommand({ limits }).execute({
+    const result = await executeWithVolume(createFfmpegCommand({ limits }), {
       args: ["-y", "-i", "/in.wav", "-filter_complex", expression, "-frames:v", "1", "/out.png"],
       cwd: "/", env: {}, signal: new AbortController().signal,
-      fs: {
-        async readFile(path: string) { return volume.readFileSync(path); },
-        async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-        async stat(path: string) { return volume.statSync(path); }
-      },
+
       stdin: (async function* () {})(), stdout: { async write() {} },
       stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-    } as never);
+    } as never, volume);
     assert.notEqual(result.exitCode, 0);
     assert.ok(stderr.includes(error), stderr);
   });

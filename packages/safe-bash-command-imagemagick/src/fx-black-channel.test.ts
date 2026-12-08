@@ -11,7 +11,7 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
         ])(`${command} reports no black channel for RGB $color via ${mode}`, async ({ color, expected }) => {
             const files = new Map<string, Uint8Array>();
             const filesystem = new MemoryFileSystem();
-            const input = mode === "retained" ? { filesystem, cwd: "/" } : files;
+            const input = mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files;
             if (command === "identify") {
                 expect(await runConvertCli(["-size", "1x1", `xc:${color}`, "/input.png"], input)).toMatchObject({ exitCode: 0, stderr: "" });
             }

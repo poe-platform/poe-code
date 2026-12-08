@@ -16,7 +16,7 @@ for (const magic of ["P2", "P5"]) for (const maxval of [15, 1023]) {
     const expected16 = [0, 32800, 65535, 65535, 65535].flatMap(value => [value, value, value, 65535]);
     if (maxval > 255) expect(Array.from(decoded.data16!)).toEqual(expected16);
     const signal = new AbortController().signal;
-    const storage = new PagedStorage({fs: new MemoryFileSystem(), cwd: "/", env: {}, signal}, 1);
+    const storage = new PagedStorage({fs: new MemoryFileSystem().fuse!, cwd: "/", env: {}, signal}, 1);
     try {
       const image = await decodeNetpbmToStorage({size: bytes.length, async read(position, length) {return bytes.subarray(position, position + length);}}, storage, signal);
       expect(Array.from(await storage.read(image.position, expected.length))).toEqual(expected);

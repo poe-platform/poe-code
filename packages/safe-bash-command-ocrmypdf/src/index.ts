@@ -1,3 +1,4 @@
+import {readFuseFile,writeFuseFile} from "@poe-code/safe-fs/runtime-core";
 import type { OcrLimits } from '@poe-platform/tesseract';
 import type { CommandDefinition } from 'safe-bash-contracts/command';
 import type { VirtualShellPlugin } from 'safe-bash-contracts/plugin';
@@ -39,9 +40,9 @@ export function createOcrmypdfCommand(options: OcrmypdfCommandsOptions = {}): Co
         const maxModelBytes = options.limits?.maxModelBytes ?? 64 * 1024 * 1024;
         const image = request.input === 'stdin' || request.input === '-'
           ? await collectBytes(context.stdin, { signal, maxBytes: maxInputBytes })
-          : await context.fs.readFile(resolvePath(context.cwd, request.input), { signal, maxBytes: maxInputBytes });
+          : await readFuseFile(context.fs, resolvePath(context.cwd, request.input), { signal, maxBytes: maxInputBytes });
         const model = request.modelPath
-          ? await context.fs.readFile(resolvePath(context.cwd, request.modelPath), { signal, maxBytes: maxModelBytes })
+          ? await readFuseFile(context.fs, resolvePath(context.cwd, request.modelPath), { signal, maxBytes: maxModelBytes })
           : options.models?.[request.language];
         const result = await recognizePdf(image, {
           language: request.language, skipText: request.skipText, maxPages: options.limits?.maxPages ?? 100, oversample: request.oversample, forceOcr: request.forceOcr, deskew: request.deskew, optimize: request.optimize, outputType: request.outputType,
@@ -51,12 +52,12 @@ export function createOcrmypdfCommand(options: OcrmypdfCommandsOptions = {}): Co
         const output = result.pdf;
         signal.throwIfAborted();
         if (request.output && request.outputType !== "none") {
-          await writeFileOutput(context, output, bytes => context.fs.writeFile(resolvePath(context.cwd, request.output!), bytes, { signal }));
+          await writeFileOutput(context, output, bytes => writeFuseFile(context.fs, resolvePath(context.cwd, request.output!), bytes, { signal }));
         } else if (request.outputType !== "none") await writeBytes(context.stdout, output, signal);
         if (request.sidecar) {
           const text = new TextEncoder().encode(result.text);
           if (request.sidecar === '-') await writeBytes(context.stdout, text, signal);
-          else await writeFileOutput(context, text, bytes => context.fs.writeFile(resolvePath(context.cwd, request.sidecar!), bytes, { signal }));
+          else await writeFileOutput(context, text, bytes => writeFuseFile(context.fs, resolvePath(context.cwd, request.sidecar!), bytes, { signal }));
         }
         return { exitCode: 0 };
       } catch (error) {

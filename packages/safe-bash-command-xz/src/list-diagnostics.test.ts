@@ -18,9 +18,9 @@ test('listing diagnostics retain operands and continue listing valid files', asy
     ['missing', 'No such file or directory'],
   ]) {
     for (const args of [['-l'], ['-lvv'], ['--robot', '-l']]) {
-      const expected = await run('xz', [...args, 'good.xz'], chunks(), { fs, cwd: '/archives' });
+      const expected = await run('xz', [...args, 'good.xz'], chunks(), { fs: fs.fuse!, cwd: '/archives' });
       for (const operands of [[operand!, 'good.xz'], ['good.xz', operand!]]) {
-        const result = await run('xz', [...args, ...operands], chunks(), { fs, cwd: '/archives' });
+        const result = await run('xz', [...args, ...operands], chunks(), { fs: fs.fuse!, cwd: '/archives' });
         assert.equal(result.exitCode, 1);
         assert.equal(result.stderr, `xz: ${operand}: ${reason}\n`);
         if (!args.includes('-lvv')) assert.deepEqual(result.stdout, expected.stdout);
@@ -34,8 +34,8 @@ test('listing diagnostics retain operands and continue listing valid files', asy
 test('listing read failures retain the operand and filesystem reason', async () => {
   const fs = createMemoryFileSystem();
   await fs.writeFile('/data.xz', Buffer.from(fixtures[0]!.hex, 'hex'));
-  fs.openReadFile = async () => { throw new FsError('EACCES', { syscall: 'open', path: '/data.xz' }); };
-  const result = await run('xz', ['-l', './data.xz'], chunks(), { fs });
+  const core = { ...fs.fuse!, async open() { throw new FsError('EACCES', { syscall: 'open', path: '/data.xz' }); } };
+  const result = await run('xz', ['-l', './data.xz'], chunks(), { fs: core });
   assert.equal(result.exitCode, 1);
   assert.equal(result.stderr, 'xz: ./data.xz: Permission denied\n');
 });

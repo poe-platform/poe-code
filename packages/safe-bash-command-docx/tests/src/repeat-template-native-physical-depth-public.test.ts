@@ -36,7 +36,7 @@ it(`repeat/template physical depth ${placement}; strict=${strict}; kind=${kind};
     if (allowed) await expect(pending).resolves.toBeDefined(); else await expect(pending).rejects.toMatchObject({ code: "unsupported-edit" });
   } else {
     const fs = new MemoryFileSystem(), destination = new TextEncoder().encode("Retained forced destination"); await fs.writeFile("/input", input); await fs.writeFile("/output", destination); await fs.writeFile("/data", new TextEncoder().encode(JSON.stringify(data))); await fs.writeFile("/ops", new TextEncoder().encode(JSON.stringify({ version: 1, operations })));
-    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits, documentLimits }) }));
+    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits, documentLimits }) }));
     try {
       const command = route.endsWith("batch") ? "docx batch /input --ops-file /ops" : operation === "controls.repeat" ? "docx controls repeat /input --control 1 --data-file /data" : "docx template apply /input --data-file /data";
       const response = await shell.exec(command + " --output /output --force --json"); expect(response.exitCode, response.stdout + response.stderr).toBe(allowed ? 0 : 1);

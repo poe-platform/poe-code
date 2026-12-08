@@ -25,7 +25,7 @@ for (const environment of [
     // Help text identifies the implementation; compare the POSIX operand error only.
     if (invocation.endsWith("--help") && !environment.startsWith("export")) continue;
     test(`envsubst matches GNU option ordering: ${environment}; ${invocation}`, async context => {
-      const shell = new Shell({ fs: new MemoryFileSystem() }).use(standardCommands()).use(envsubstCommands());
+      const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(standardCommands()).use(envsubstCommands());
       context.after(() => shell.dispose());
       const command = `printf '%s' '[$A]' | ${invocation}`;
       for (const body of [

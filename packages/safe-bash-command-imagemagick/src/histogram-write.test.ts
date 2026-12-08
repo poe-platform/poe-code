@@ -8,7 +8,7 @@ for (const mode of ["buffered", "sync", "retained", "streamed"] as const) {
         for (const destination of ["histogram:report.png", "histogram:info:", "histogram:info:report.txt", "histogram:png:-", "histogram:-"]) {
             const files = new Map<string, Uint8Array>(), filesystem = new MemoryFileSystem(), chunks: Uint8Array[] = [];
             const input = mode === "buffered" || mode === "sync" ? files : {
-                filesystem, cwd: "/", ...(mode === "streamed" ? { stdout: { async write(bytes: Uint8Array) { chunks.push(bytes.slice()); } } } : {})
+                filesystem:filesystem.fuse!, cwd: "/", ...(mode === "streamed" ? { stdout: { async write(bytes: Uint8Array) { chunks.push(bytes.slice()); } } } : {})
             };
             const args = ["-size", "3x2", "xc:red", "-format", "%wx%h", "-depth", "8", write, destination, "-negate", "rgb:end.raw"];
             const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, input);
@@ -36,7 +36,7 @@ for (const mode of ["buffered", "sync", "retained", "streamed"] as const) {
     it(`captures histogram settings and writes every image without replacing the stack (${mode})`, async () => {
         const files = new Map<string, Uint8Array>(), filesystem = new MemoryFileSystem(), chunks: Uint8Array[] = [];
         const input = mode === "buffered" || mode === "sync" ? files : {
-            filesystem, cwd: "/", ...(mode === "streamed" ? { stdout: { async write(bytes: Uint8Array) { chunks.push(bytes.slice()); } } } : {})
+            filesystem:filesystem.fuse!, cwd: "/", ...(mode === "streamed" ? { stdout: { async write(bytes: Uint8Array) { chunks.push(bytes.slice()); } } } : {})
         };
         const args = ["-size", "3x2", "xc:red", "xc:blue", "-format", "%wx%h;", "-write", "histogram:info:",
             "-format", "%c", "+write", "histogram:info:counts.txt", "-format", "%wx%h;", "info:"];

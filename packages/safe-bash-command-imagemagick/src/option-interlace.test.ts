@@ -12,12 +12,12 @@ describe.each(["command", "retained", "buffered", "sync"] as const)("option inte
     let stdout = "", stderr = "";
     const chunks: Uint8Array[] = [];
     const result = mode === "command" ? await createMagickCommand().execute({
-      command: "magick", args: createCommandArguments(args).args, fs, cwd: "/", env: {},
+      command: "magick", args: createCommandArguments(args).args, fs:fs.fuse!, cwd: "/", env: {},
       signal: new AbortController().signal, stdin: (async function* () {})(),
       stdout: { async write(bytes) { chunks.push(bytes.slice()); stdout += new TextDecoder().decode(bytes); } },
       stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
     }) : mode === "sync" ? runMagickCliSync(args, files)
-      : await runMagickCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+      : await runMagickCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
     expect(result.exitCode).toBe(0);
     expect("stderr" in result ? result.stderr : stderr).toBe(missingOption ? "magick: unknown image property '%[option:interlace]'\n" : "");
     return {

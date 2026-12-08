@@ -10,7 +10,7 @@ for (const end of ["abort", "cleanup"] as const) test(`ZIP spool drains admitted
   const fs = createMemoryFileSystem();
   const controller = new AbortController();
   const cleanups: InvocationCleanup[] = [];
-  const context: CommandContext = { command: "zip", args: [], cwd: "/", env: {}, fs,
+  const context: CommandContext = { command: "zip", args: [], cwd: "/", env: {}, fs: fs.fuse!,
     signal: controller.signal, stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write() {} },
     registerCleanup(cleanup) { cleanups.push(cleanup); },
   };
@@ -47,17 +47,14 @@ test("ZIP spool cleanup drains a retained range before closing its handle", asyn
   const entered = new Promise<void>(resolve => { enter = resolve; });
   const held = new Promise<void>(resolve => { release = resolve; });
   let reading = false, closed = false;
-  const view = new Proxy(fs, { get(target, key) {
-    if (key === "openReadFile") return async (...args: Parameters<NonNullable<typeof fs.openReadFile>>) => {
-      const handle = await fs.openReadFile!(...args);
-      return { ...handle, async read(...args: Parameters<typeof handle.read>) {
-        reading = true; enter(); await held;
-        try { return await handle.read(...args); } finally { reading = false; }
-      }, async close() { assert.equal(reading, false); closed = true; await handle.close(); } };
-    };
-    const value: unknown = Reflect.get(target, key);
-    return typeof value === "function" ? value.bind(target) : value;
-  } });
+  const core = fs.fuse!;
+  const view = { ...core,
+    async read(...args: Parameters<typeof core.read>) {
+      reading = true; enter(); await held;
+      try { return await core.read(...args); } finally { reading = false; }
+    },
+    async release(...args: Parameters<typeof core.release>) { assert.equal(reading, false); closed = true; await core.release(...args); },
+  };
   const scope = new ZipScope({ command: "zip", args: [], cwd: "/", env: {}, fs: view,
     signal: new AbortController().signal, stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write() {} },
   }, settings({}));
@@ -76,7 +73,7 @@ test("ZIP spool cleanup drains a retained range before closing its handle", asyn
 
 test("ZIP spool bounds aggregate bytes and removes staging after admission failure", async () => {
   const fs = createMemoryFileSystem();
-  const scope = new ZipScope({ command: "zip", args: [], cwd: "/", env: {}, fs,
+  const scope = new ZipScope({ command: "zip", args: [], cwd: "/", env: {}, fs: fs.fuse!,
     signal: new AbortController().signal, stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write() {} },
   }, settings({ limits: { chunkSize: 1024 } }));
   let retired = false;
@@ -90,7 +87,7 @@ test("ZIP spool bounds aggregate bytes and removes staging after admission failu
 test("ZIP member spools retain no per-member cleanup history", async () => {
   const fs = createMemoryFileSystem();
   const cleanups: InvocationCleanup[] = [];
-  const scope = new ZipScope({ command: "unzip", args: [], cwd: "/", env: {}, fs,
+  const scope = new ZipScope({ command: "unzip", args: [], cwd: "/", env: {}, fs: fs.fuse!,
     signal: new AbortController().signal, stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write() {} },
     registerCleanup(cleanup) { cleanups.push(cleanup); },
   }, settings({}));

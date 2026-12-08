@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { it } from "node:test";
@@ -88,16 +89,12 @@ for (const sync of [false, true]) {
           (path, bytes) => { volume.writeFileSync(path, bytes); return true; }), "");
       } else {
         let stderr = "";
-        const result = await createFfmpegCommand().execute({
+        const result = await executeWithVolume(createFfmpegCommand(), {
           args, cwd: "/", env: {}, signal: new AbortController().signal,
-          fs: {
-            async readFile(path: string) { return volume.readFileSync(path); },
-            async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-            async stat(path: string) { return volume.statSync(path); }
-          },
+
           stdin: (async function* () {})(), stdout: { async write() {} },
           stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-        } as never);
+        } as never, volume);
         assert.equal(result.exitCode, 0, stderr);
       }
       const actual = inspect(volume.readFileSync("/out.ts") as Buffer);
@@ -116,17 +113,13 @@ for (const value of ["", "unknown", "4096", "pat_pmt_at_frames+"]) {
   it(`rejects unsupported MPEG-TS flags ${JSON.stringify(value)} before replacing output`, async () => {
     const volume = Volume.fromJSON({ "/input.mp4": input, "/out.ts": "keep output" });
     let stderr = "";
-    const result = await createFfmpegCommand().execute({
+    const result = await executeWithVolume(createFfmpegCommand(), {
       args: ["-y", "-i", "/input.mp4", "-c", "copy", "-mpegts_flags", value, "/out.ts"],
       cwd: "/", env: {}, signal: new AbortController().signal,
-      fs: {
-        async readFile(path: string) { return volume.readFileSync(path); },
-        async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-        async stat(path: string) { return volume.statSync(path); }
-      },
+
       stdin: (async function* () {})(), stdout: { async write() {} },
       stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-    } as never);
+    } as never, volume);
     assert.notEqual(result.exitCode, 0);
     assert.ok(stderr.includes("mpegts_flags"), stderr);
     assert.equal(volume.readFileSync("/out.ts", "utf8"), "keep output");
@@ -136,18 +129,14 @@ for (const value of ["", "unknown", "4096", "pat_pmt_at_frames+"]) {
 it("keeps per-frame flags scoped to each output", async () => {
   const volume = Volume.fromJSON({ "/input.mp4": input });
   let stderr = "";
-  const result = await createFfmpegCommand().execute({
+  const result = await executeWithVolume(createFfmpegCommand(), {
     args: ["-y", "-i", "/input.mp4", "-c", "copy", "-pat_period", "0.5",
       "-mpegts_flags", "+pat_pmt_at_frames", "/each.ts", "-c", "copy", "-pat_period", "0.5", "/periodic.ts"],
     cwd: "/", env: {}, signal: new AbortController().signal,
-    fs: {
-      async readFile(path: string) { return volume.readFileSync(path); },
-      async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-      async stat(path: string) { return volume.statSync(path); }
-    },
+
     stdin: (async function* () {})(), stdout: { async write() {} },
     stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-  } as never);
+  } as never, volume);
   assert.equal(result.exitCode, 0, stderr);
   assert.deepEqual(inspect(volume.readFileSync("/each.ts") as Buffer).pats, Array.from({ length: 20 }, (_, i) => i));
   assert.deepEqual(inspect(volume.readFileSync("/periodic.ts") as Buffer).pats, [0, 10]);

@@ -19,7 +19,7 @@ it.each(Object.entries(sources).flatMap(([from, source]) => targets.map(to => ({
   const options = {from, to, resourcePath, lossy: true};
   const limits = {references: 1000000, retainedBytes: 10000000};
   const expected = await convert([{bytes: encoder.encode(source)}], options, {limits}).catch(error => error);
-  const fs = new MemoryFileSystem(), parts: Uint8Array[] = [];
+  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, parts: Uint8Array[] = [];
   const acquire = vi.spyOn(ExecutionContext.prototype, "acquire").mockRejectedValue(new Error("Whole input forbidden"));
   const resolve = vi.fn(async () => {throw new Error("Text writers must not resolve images");});
   const readFile = vi.spyOn(fs, "readFile").mockRejectedValue(new Error("Whole file forbidden"));
@@ -28,7 +28,7 @@ it.each(Object.entries(sources).flatMap(([from, source]) => targets.map(to => ({
     const bytes = encoder.encode(source);
     const chunks = async function* () {const buffer = new Uint8Array(7); for (let offset = 0; offset < bytes.length; offset += buffer.length) {const part = bytes.subarray(offset, offset + buffer.length); buffer.set(part); yield buffer.subarray(0, part.length);}};
     const result = await convertToOutput([{chunks: chunks()}], options, {
-      limits, resources: {resolve}, workingFiles: {fs, directory: "/", cacheBytes: 16384},
+      limits, resources: {resolve}, workingFiles: {fs: nativeFs, directory: "/", cacheBytes: 16384},
       output: {async write(bytes) {expect(bytes.length).toBeLessThanOrEqual(65536); await Promise.resolve(); parts.push(bytes.slice());}, close, async abort() {}}
     }).catch(error => error);
     expect(acquire).not.toHaveBeenCalled(); expect(resolve).not.toHaveBeenCalled(); expect(readFile).not.toHaveBeenCalled();
@@ -46,10 +46,10 @@ it.each(Object.entries(sources).flatMap(([from, source]) => targets.map(to => ({
 
 it.each(targets)("retains empty %s output with resource paths", async to => {
   const options = {from: "json", to, resourcePath: ["/images"], lossy: true};
-  const expected = await convert([], options, {}), fs = new MemoryFileSystem(), parts: Uint8Array[] = [];
+  const expected = await convert([], options, {}), fs = new MemoryFileSystem(), nativeFs = fs.fuse!, parts: Uint8Array[] = [];
   const mapped = vi.spyOn(options.resourcePath, "map").mockImplementation(() => {throw new Error("Resident directory copy forbidden");});
   try {
-    await convertToOutput([], options, {workingFiles: {fs, directory: "/", cacheBytes: 16384}, output: {async write(bytes) {parts.push(bytes.slice());}, async close() {}, async abort() {}}});
+    await convertToOutput([], options, {workingFiles: {fs: nativeFs, directory: "/", cacheBytes: 16384}, output: {async write(bytes) {parts.push(bytes.slice());}, async close() {}, async abort() {}}});
     expect(mapped).not.toHaveBeenCalled();
     expect(Uint8Array.from(parts.flatMap(part => [...part]))).toEqual(expected.kind === "text" ? encoder.encode(expected.text) : expected.bytes);
   } finally {mapped.mockRestore();}
@@ -61,17 +61,17 @@ it.each(Object.entries(sources).flatMap(([from, source]) => [[], ["../escape"], 
   const options = {from, to: "plain", resourcePath};
   const expected = await convert([{bytes: encoder.encode(source)}], options, {}).catch(error => error);
   expect(expected).toBeInstanceOf(Error);
-  const fs = new MemoryFileSystem(), next = vi.fn(async () => ({done: true as const, value: undefined})), write = vi.fn();
+  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, next = vi.fn(async () => ({done: true as const, value: undefined})), write = vi.fn();
   await expect(convertToOutput([{chunks: {[Symbol.asyncIterator]: () => ({next})}}], options, {
-    workingFiles: {fs, directory: "/", cacheBytes: 16384}, output: {write, async close() {}, async abort() {}}
+    workingFiles: {fs: nativeFs, directory: "/", cacheBytes: 16384}, output: {write, async close() {}, async abort() {}}
   })).rejects.toMatchObject({code: expected.code, message: expected.message});
   expect(next).not.toHaveBeenCalled(); expect(write).not.toHaveBeenCalled(); expect(await fs.readdir("/")).toEqual([]);
 });
 
 it.each(["cancel", "sink"])("cleans retained search-path conversions after %s failure", async mode => {
-  const fs = new MemoryFileSystem(), controller = new AbortController(), abort = vi.fn(), close = vi.fn(); let writes = 0;
+  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, controller = new AbortController(), abort = vi.fn(), close = vi.fn(); let writes = 0;
   const result = convertToOutput([{bytes: encoder.encode(sources.json)}], {from: "json", to: "plain", resourcePath: ["/images"]}, {
-    signal: controller.signal, workingFiles: {fs, directory: "/", cacheBytes: 16384},
+    signal: controller.signal, workingFiles: {fs: nativeFs, directory: "/", cacheBytes: 16384},
     output: {async write() {writes++; if (mode === "cancel") controller.abort(); else throw new Error("Sink failed");}, close, abort}
   });
   await expect(result).rejects.toMatchObject({code: mode === "cancel" ? "E_CANCELLED" : "E_IO"});

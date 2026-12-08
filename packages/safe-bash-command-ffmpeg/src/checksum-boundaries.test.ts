@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
 import {crc32} from "node:zlib";
@@ -14,17 +15,14 @@ for (const algorithm of ["adler32", "CRC32", "MD5", "SHA160", "SHA224", "SHA256"
     it(`${format} ${algorithm} preserves packet and transfer boundaries`, async () => {
       const fs = Volume.fromJSON({"/in.y4m": input});
       let stdout = "", stderr = "";
-      const result = await createFfmpegCommand().execute({
+      const result = await executeWithVolume(createFfmpegCommand(), {
         args: ["-v", "error", "-i", "/in.y4m", "-hash", algorithm, "-f", format, "-"],
         cwd: "/", env: {}, signal: new AbortController().signal,
-        fs: {
-          async readFile(path: string) { return fs.readFileSync(path); },
-          async stat(path: string) { return fs.statSync(path); }
-        },
+
         stdin: (async function* () {})(),
         stdout: {async write(bytes: Uint8Array) { stdout += new TextDecoder().decode(bytes); }},
         stderr: {async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); }}
-      } as never);
+      } as never, fs);
       assert.equal(result.exitCode, 0, stderr);
       // Python zlib.adler32 oracle for each frame and their concatenation.
       const digest = (bytes: Uint8Array) => algorithm === "adler32"

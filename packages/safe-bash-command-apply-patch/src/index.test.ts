@@ -11,7 +11,7 @@ async function update(limits: Partial<ApplyPatchLimits> = {}, extra: Partial<Com
  const input = "*** Begin Patch\n*** Update File: /file\n@@ anchor\n-old\n+new\n*** End Patch\n";
  let stderr = "";
  const result = await createApplyPatchCommand({ limits }).execute({
-  command: "apply_patch", args: [], cwd: "/", env: {}, fs, stdin: toByteSource(input),
+  command: "apply_patch", args: [], cwd: "/", env: {}, fs: fs.fuse!, stdin: toByteSource(input),
   stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
   signal: new AbortController().signal, ...extra,
  });
@@ -47,7 +47,7 @@ test("apply-patch behavior works through the standalone portable factory", async
  let output = "";
  const result = await createApplyPatchCommand().execute({
   command: "apply-patch", args: values.args, argumentValues: values, cwd: "/", env: {},
-  fs: createMemoryFileSystem(), stdin: toByteSource("*** Begin Patch\n*** Add File: /hello.txt\n+hello\n*** End Patch\n"),
+  fs: createMemoryFileSystem().fuse!, stdin: toByteSource("*** Begin Patch\n*** Add File: /hello.txt\n+hello\n*** End Patch\n"),
   stdout: { async write(bytes) { output += new TextDecoder().decode(bytes); } },
   stderr: { async write(bytes) { output += new TextDecoder().decode(bytes); } },
   signal: new AbortController().signal,
@@ -60,7 +60,7 @@ for (const [original, context] of [["old  ", "old"], ["    old", "old"], ["‘ol
  test(`patch matching falls back for ${JSON.stringify(original)}`, async () => {
   const fs = createMemoryFileSystem();
   await fs.writeFile("/file", new TextEncoder().encode(`    anchor\n${original}\n`));
-  const result = await update({}, { fs, stdin: toByteSource(`\n \n*** Begin Patch\n*** Update File: /file\n@@ anchor\n-${context}\n+new\n*** End Patch\n\n`) });
+  const result = await update({}, { fs: fs.fuse!, stdin: toByteSource(`\n \n*** Begin Patch\n*** Update File: /file\n@@ anchor\n-${context}\n+new\n*** End Patch\n\n`) });
   assert.equal(result.exitCode, 0, result.stderr);
   assert.equal(new TextDecoder().decode(await fs.readFile("/file")), "    anchor\nnew\n");
  });
@@ -69,7 +69,7 @@ for (const [original, context] of [["old  ", "old"], ["    old", "old"], ["‘ol
 test("exact matches take priority over earlier whitespace matches", async () => {
  const fs = createMemoryFileSystem();
  await fs.writeFile("/file", new TextEncoder().encode("old  \nold\n"));
- const result = await update({}, { fs, stdin: toByteSource("*** Begin Patch\n*** Update File: /file\n@@\n-old\n+new\n*** End Patch") });
+ const result = await update({}, { fs: fs.fuse!, stdin: toByteSource("*** Begin Patch\n*** Update File: /file\n@@\n-old\n+new\n*** End Patch") });
  assert.equal(result.exitCode, 0, result.stderr);
  assert.equal(new TextDecoder().decode(await fs.readFile("/file")), "old  \nnew\n");
 });

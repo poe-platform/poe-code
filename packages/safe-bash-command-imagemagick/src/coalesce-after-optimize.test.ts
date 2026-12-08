@@ -14,7 +14,7 @@ for (const retained of [false, true]) for (const coalesce of [["-coalesce"], ["-
   ])(`writes full GIF frames after optimize and ${coalesce.join(" ")} $edit (retained=${retained})`, async ({ edit, size }) => {
     const files = new Map([["movie.gif", new Uint8Array(movie)]]), filesystem = new MemoryFileSystem();
     await filesystem.writeFile("/movie.gif", movie);
-    const context = retained ? { filesystem, cwd: "/" } : files;
+    const context = retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files;
     expect(await runConvertCli(["movie.gif", "-layers", "Optimize", ...coalesce, ...edit,
       "-write", "full.gif", "out.gif"], context)).toMatchObject({ exitCode: 0, stderr: "" });
     for (const name of ["full.gif", "out.gif"]) {
@@ -37,7 +37,7 @@ it.each([false, true])("can optimize again after coalescing (retained=%s)", asyn
   const files = new Map([["movie.gif", new Uint8Array(movie)]]), filesystem = new MemoryFileSystem();
   await filesystem.writeFile("/movie.gif", movie);
   expect(await runConvertCli(["movie.gif", "-layers", "Optimize", "-coalesce", "-layers", "Optimize", "out.gif"],
-    retained ? { filesystem, cwd: "/" } : files)).toMatchObject({ exitCode: 0, stderr: "" });
+    retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files)).toMatchObject({ exitCode: 0, stderr: "" });
   const output = retained ? await filesystem.readFile("/out.gif") : files.get("out.gif")!;
   expect(decodeImage(output, { page: 1, coalesce: false })).toMatchObject({
     width: 15, height: 15, virtualCanvas: { width: 60, height: 60, x: 23, y: 23 }

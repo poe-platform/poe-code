@@ -7,7 +7,7 @@ import { createXqCommand } from "./index.js";
 test("xq stops source reads when the XML parser rejects a node", async () => {
   let closed = false, diagnostics = "";
   const result = await createXqCommand({ limits: { maxNodes: 1 } }).execute({ command: "xq",
-    ...createCommandArguments(["."]), cwd: "/", env: {}, fs: createMemoryFileSystem(), signal: new AbortController().signal,
+    ...createCommandArguments(["."]), cwd: "/", env: {}, fs: createMemoryFileSystem().fuse!, signal: new AbortController().signal,
     stdin: { async *[Symbol.asyncIterator]() { try {
       yield new TextEncoder().encode("<r><x/>");
       assert.fail("xq must enforce XML limits before requesting more input");

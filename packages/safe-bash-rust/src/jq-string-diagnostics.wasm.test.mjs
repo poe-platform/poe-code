@@ -7,7 +7,7 @@ for (const runtime of ["TypeScript", "Rust"]) for (const name of ["startswith", 
     test(`${runtime} jq ${input} | ${name}(${argument})`, {skip: !WebAssembly.Suspending}, async () => {
       const {Shell, createMemoryFileSystem} = await import("@poe-platform/safe-bash");
       const {jqCommands} = await import("safe-bash-command-jq");
-      const shell = runtime === "TypeScript" ? new Shell({fs: createMemoryFileSystem()}).use(jqCommands())
+      const shell = runtime === "TypeScript" ? new Shell({fs: createMemoryFileSystem().fuse}).use(jqCommands())
         : new RustWasmBash({cwd: "/", forceNative: true});
       try {
         for (const nullInput of [false, true]) {

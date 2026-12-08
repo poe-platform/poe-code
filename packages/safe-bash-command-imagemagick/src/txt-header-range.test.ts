@@ -25,7 +25,7 @@ for (const mode of ["buffered", "sync", "command"] as const) {
       const argumentValues = createCommandArguments(args);
       let output = "", errors = "";
       const status = await createMagickCommand().execute({
-        command: "magick", args: argumentValues.args, argumentValues, fs, cwd: "/", env: {},
+        command: "magick", args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write(bytes) { output += new TextDecoder().decode(bytes); } },
         stderr: { async write(bytes) { errors += new TextDecoder().decode(bytes); } }

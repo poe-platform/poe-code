@@ -22,11 +22,11 @@ test("metadata maps spill bounded runs while preserving replacement and insertio
     };
   };
   const signal = new AbortController().signal;
-  const map = new ZipMetadataMap<{ value: number; bytes: Uint8Array; date: Date }>(factory, signal, 4);
-  const expected = new Map<string, { value: number; bytes: Uint8Array; date: Date }>();
+  const map = new ZipMetadataMap<{ value: number; bytes: Uint8Array; date: Date; size: bigint }>(factory, signal, 4);
+  const expected = new Map<string, { value: number; bytes: Uint8Array; date: Date; size: bigint }>();
   for (let index = 0; index < 125; index++) {
     const key = `item-${index % 37}`;
-    const value = { value: index, bytes: Uint8Array.of(index), date: new Date(index) };
+    const value = { value: index, bytes: Uint8Array.of(index), date: new Date(index), size: 9007199254740993n + BigInt(index) };
     await map.set(key, value); expected.set(key, value);
     if (index % 7 === 0) { await map.delete(key); expected.delete(key); }
   }

@@ -14,11 +14,11 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
         const args = createCommandArguments(argv);
         let stderr = "";
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs,
+            command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
         }) : mode === "sync" ? runConvertCliSync(argv, files)
-            : await runConvertCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+            : await runConvertCli(argv, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
         if ("stderr" in result) stderr += result.stderr;
         expect(stderr).toBe("");
         expect(result.exitCode).toBe(0);
@@ -40,7 +40,7 @@ for (const retained of [false, true]) {
         { size: "1025x1", second: "1025x1", colors: ["-colors", "1"], dither: ["-dither", "FloydSteinberg"], width: 2050, height: 1, pixels: Array(2050).fill("800080") }
     ])(`builds a shared palette without padding, retained=${retained}: $size/$second`, async ({ size, second, colors, dither, width, height, pixels }) => {
         const fs = new MemoryFileSystem(), files = new Map<string, Uint8Array>();
-        const result = await runConvertCli(["-size", size, "xc:red", ...dither, ...colors, "-size", second, "xc:blue", "+remap", "+append", "PNG24:/out.png"], retained ? { filesystem: fs, cwd: "/" } : files);
+        const result = await runConvertCli(["-size", size, "xc:red", ...dither, ...colors, "-size", second, "xc:blue", "+remap", "+append", "PNG24:/out.png"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files);
         expect(result.stderr).toBe("");
         expect(result.exitCode).toBe(0);
         const output = decodeImage(retained ? await fs.readFile("/out.png") : files.get("/out.png")!);

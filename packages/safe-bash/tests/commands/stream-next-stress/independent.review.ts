@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { after, test } from "node:test";
 import { readFile, writeFile, mkdtemp } from "node:fs/promises";
 import { join } from "node:path";
-import type { ByteSource, FileSystem, ReadStreamOptions, WriteFileOptions } from "../../../src/contracts/index.js";
+import type { ByteSource, ReadStreamOptions, WriteFileOptions } from "../../../src/contracts/index.js";
+import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
 import type { Shell as ShellInstance } from "../../../src/shell/index.js";
 
 const output = process.env.STREAM_NEXT_REVIEW_OUTPUT;
@@ -71,7 +72,7 @@ async function snapshot(fs: FileSystem): Promise<Entry[]> {
 }
 
 function shell(fs: FileSystem, locale: string | null = "C"): ShellInstance {
-  return new Shell({ fs, cwd: "/fixture", env: environment(locale) }).use(agentCommands()).use(streamFormatCommands()).use(splitCommands());
+  return new Shell({ fs: fs.fuse!, cwd: "/fixture", env: environment(locale) }).use(agentCommands()).use(streamFormatCommands()).use(splitCommands());
 }
 
 async function assertSameEntry(fs: FileSystem, leftPath: string, rightPath: string): Promise<void> {
@@ -192,7 +193,7 @@ contract("default factory and actual default dispatch remain 60 without opt-in",
   const fs = await filesystem("memory");
   await fs.writeFile("/fixture/input", bytes("abc\n"));
   const before = await snapshot(fs);
-  const instance = new Shell({ fs, cwd: "/fixture" }).use(agentCommands());
+  const instance = new Shell({ fs: fs.fuse!, cwd: "/fixture" }).use(agentCommands());
   try {
     for (const command of commands) {
       const result = await instance.exec(command === "seq" ? "seq 1 3" : `${command} input`);
@@ -210,7 +211,7 @@ contract("default factory and actual default dispatch remain 60 without opt-in",
 
 contract("plugin collision preflight and invalid limits", async () => {
   const fs = await filesystem("memory");
-  const instance = new Shell({ fs }).register({ name: "rev", execute: () => ({ exitCode: 19 }) });
+  const instance = new Shell({ fs: fs.fuse! }).register({ name: "rev", execute: () => ({ exitCode: 19 }) });
   instance.use(streamFormatCommands());
   await assert.rejects(instance.exec(":"), /already registered/u);
   assert.deepEqual(instance.commands.list().map(command => command.name), ["rev"]);
@@ -299,7 +300,7 @@ contract("literal invoke middleware preserves nested dispatch and shared budgets
 
 contract("family output and argument limits fail without excess publication", async () => {
   const fs = await filesystem("memory");
-  const instance = new Shell({ fs, cwd: "/fixture", env: { LC_ALL: "C" } }).use(streamFormatCommands({ limits: { maxOutputBytes: 5, maxArgumentBytes: 20 } }));
+  const instance = new Shell({ fs: fs.fuse!, cwd: "/fixture", env: { LC_ALL: "C" } }).use(streamFormatCommands({ limits: { maxOutputBytes: 5, maxArgumentBytes: 20 } }));
   try {
     const result = await instance.exec("seq 1 100");
     assert.notEqual(result.exitCode, 0);
@@ -314,7 +315,7 @@ contract("family output and argument limits fail without excess publication", as
 
 contract("format input and record limits fail boundedly", async () => {
   const fs = await filesystem("memory");
-  const instance = new Shell({ fs, cwd: "/fixture", env: { LC_ALL: "C" } }).use(streamFormatCommands({ limits: { maxInputBytes: 8, maxRecordBytes: 4 } }));
+  const instance = new Shell({ fs: fs.fuse!, cwd: "/fixture", env: { LC_ALL: "C" } }).use(streamFormatCommands({ limits: { maxInputBytes: 8, maxRecordBytes: 4 } }));
   try {
     const record = await instance.exec("rev", { stdin: fragmented(bytes("12345\n")) });
     assert.notEqual(record.exitCode, 0);
@@ -327,7 +328,7 @@ contract("format input and record limits fail boundedly", async () => {
 
 contract("split file and output limits retain completed prefix only", async () => {
   const fs = await filesystem("memory");
-  const instance = new Shell({ fs, cwd: "/fixture" }).use(splitCommands({ limits: { maxFiles: 2, maxOutputBytes: 4 } }));
+  const instance = new Shell({ fs: fs.fuse!, cwd: "/fixture" }).use(splitCommands({ limits: { maxFiles: 2, maxOutputBytes: 4 } }));
   try {
     const result = await instance.exec("split -b2 - cap.", { stdin: fragmented(bytes("abcdef")) });
     assert.notEqual(result.exitCode, 0);
@@ -342,7 +343,7 @@ contract("split file and output limits retain completed prefix only", async () =
 contract("split argument and input limits preserve bounds and unaffected files", async () => {
   const fs = await filesystem("memory");
   await fs.writeFile("/fixture/sentinel", bytes("preserve"));
-  const instance = new Shell({ fs, cwd: "/fixture" }).use(splitCommands({ limits: { maxInputBytes: 5, maxArgumentBytes: 20 } }));
+  const instance = new Shell({ fs: fs.fuse!, cwd: "/fixture" }).use(splitCommands({ limits: { maxInputBytes: 5, maxArgumentBytes: 20 } }));
   try {
     const argument = await instance.exec(`split -b2 - '${"x".repeat(24)}'`, { stdin: bytes("abcdef") });
     assert.notEqual(argument.exitCode, 0);

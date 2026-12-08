@@ -18,14 +18,14 @@ for (const mode of ["buffered", "retained", "public"]) {
             const argumentValues = createCommandArguments(args);
             let stdout = "", stderr = "";
             const result = await createMagickCommand().execute({
-                command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem,
+                command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem.fuse!,
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
                 stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
             });
             expect({ exitCode: result.exitCode, stdout, stderr }).toEqual({ exitCode: 0, stdout: expected, stderr: "" });
         } else {
-            expect(await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : new Map())).toEqual({ exitCode: 0, stdout: expected, stderr: "" });
+            expect(await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : new Map())).toEqual({ exitCode: 0, stdout: expected, stderr: "" });
         }
     });
 }
@@ -36,7 +36,7 @@ for (const retained of [false, true]) {
         const files = new Map([["in.ppm", input]]), filesystem = new MemoryFileSystem();
         await filesystem.writeFile("/in.ppm", input);
         const output = `out.${format}`;
-        expect(await runConvertCli(["in.ppm", `histogram:${output}`], retained ? { filesystem, cwd: "/" } : files)).toEqual({ exitCode: 0, stdout: "", stderr: "" });
+        expect(await runConvertCli(["in.ppm", `histogram:${output}`], retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files)).toEqual({ exitCode: 0, stdout: "", stderr: "" });
         const bytes = retained ? await filesystem.readFile(`/${output}`) : files.get(output)!;
         const data = await sharp(bytes).removeAlpha().raw().toBuffer();
         expect(createHash("sha256").update(data).digest("hex")).toBe("bfb0b0e973bed890479ea6ddac165d9c6eabe52b3e76b2678512b737a5530e5b");
@@ -48,7 +48,7 @@ it.each([false, true])("writes the native RGB histogram chart (retained=%s)", as
     const input = await sharp(pixels, { raw: { width: 6, height: 1, channels: 3 } }).png().toBuffer();
     const files = new Map([["rgb.png", input]]), filesystem = new MemoryFileSystem();
     await filesystem.writeFile("/rgb.png", input);
-    const result = await runConvertCli(["rgb.png", "histogram:out.png"], retained ? { filesystem, cwd: "/" } : files);
+    const result = await runConvertCli(["rgb.png", "histogram:out.png"], retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
     expect(result).toEqual({ exitCode: 0, stdout: "", stderr: "" });
     const bytes = retained ? await filesystem.readFile("/out.png") : files.get("out.png");
     expect(bytes).toBeDefined();
@@ -69,7 +69,7 @@ it.each([false, true])("writes the native RGB histogram chart (retained=%s)", as
 
 it("streams an explicitly encoded histogram to stdout", async () => {
     const filesystem = new MemoryFileSystem(), chunks: Uint8Array[] = [];
-    const result = await runConvertCli(["xc:red", "histogram:png:-"], { filesystem, cwd: "/", stdout: { async write(bytes) { chunks.push(bytes.slice()); } } });
+    const result = await runConvertCli(["xc:red", "histogram:png:-"], { filesystem:filesystem.fuse!, cwd: "/", stdout: { async write(bytes) { chunks.push(bytes.slice()); } } });
     expect(result).toEqual({ exitCode: 0, stdout: "", stderr: "" });
     const bytes = Buffer.concat(chunks);
     expect(await sharp(bytes).metadata()).toMatchObject({ format: "png", width: 256, height: 200 });
@@ -80,10 +80,11 @@ it("preserves the previous histogram file when publication is cancelled", async 
     const fs = new MemoryFileSystem(), controller = new AbortController(), reason = new Error("cancel histogram publication");
     const previous = new TextEncoder().encode("previous contents");
     await fs.writeFile("/out.png", previous);
-    const filesystem = new Proxy(fs, { get(target, key) {
-        if (key === "createStagedFile") return async (...args: Parameters<typeof fs.createStagedFile>) => {
-            const staged = await fs.createStagedFile(...args), writer = staged.writer!;
-            return { ...staged, writer: { ...writer, async write(...args: Parameters<typeof writer.write>) { await writer.write(...args); controller.abort(reason); }, finish: writer.finish.bind(writer) } };
+    const filesystem = new Proxy(fs.fuse!, { get(target, key) {
+        if (key === "publish") return async (...args: Parameters<NonNullable<typeof target.publish>>) => {
+            const source = args[2];
+            args[2] = (async function* () { for await (const chunk of source) { controller.abort(reason); yield chunk; } })();
+            return target.publish!(...args);
         };
         const value = Reflect.get(target, key, target);
         return typeof value === "function" ? value.bind(target) : value;

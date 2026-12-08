@@ -53,7 +53,7 @@ it("selects FITS through sharp file and explicit format output", async () => {
   const filesystem = new MemoryFileSystem();
   const input = Buffer.concat([Buffer.from("P5\n3 2\n255\n"), Buffer.from("8020100040ff", "hex")]);
   await filesystem.writeFile("/in.pgm", input);
-  const result = await sharp("/in.pgm", { filesystem }).toFile("/out.fits");
+  const result = await sharp("/in.pgm", { filesystem: filesystem.fuse! }).toFile("/out.fits");
   const sync = sharp(input).toFormat("fits").toBufferSync();
   expect(result).toMatchObject({ format: "fits", channels: 1, size: 5760 });
   expect(await filesystem.readFile("/out.fits")).toEqual(sync);

@@ -15,10 +15,10 @@ for (const mode of ["buffered", "retained", "command"]) {
       const args = [`/input.${format}`, "-density", "300x150", "-write", `/first.${format}`,
         "-set", "density", "200x100", "-write", `/second.${format}`, "-density", "96", `/final.${format}`];
       const result = mode === "command" ? await createMagickCommand().execute({ command: "magick",
-        args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+        args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { write: async () => {} }, stderr: { write: async () => {} } })
-        : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+        : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
       expect(result).toMatchObject({ exitCode: 0 });
       for (const [name, x, y] of [["first", 300, 150], ["second", 200, 100], ["final", 96, 96]] as const) {
         const path = `/${name}.${format}`;

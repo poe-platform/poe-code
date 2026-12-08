@@ -34,11 +34,11 @@ for (const mode of ["buffered", "retained", "command", "sync"] as const) {
             await filesystem.writeFile("/out.gif", fixture);
             const args = [`in.gif[${spec}]`, "out.gif"];
             const result = mode === "command" ? await createMagickCommand().execute({
-                command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem,
+                command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem.fuse!,
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write() {} }, stderr: { async write() {} }
             }) : mode === "sync" ? runConvertCliSync(args, files)
-                : await runMagickCli(args, mode === "buffered" ? files : { filesystem, cwd: "/" });
+                : await runMagickCli(args, mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
             const actual = mode === "buffered" || mode === "sync" ? files.get("out.gif")! : await filesystem.readFile("/out.gif");
             expect(result.exitCode).toBe(pages.length ? 0 : 1);
             if (!pages.length) {
@@ -65,7 +65,7 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
         await filesystem.writeFile("/in.gif", fixture);
         const args = ["-format", "%s:%wx%h:%T;", `in.gif[${spec}]`];
         const result = mode === "sync" ? runIdentifyCliSync(args, files)
-            : await runIdentifyCli(args, mode === "buffered" ? files : { filesystem, cwd: "/" });
+            : await runIdentifyCli(args, mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
         expect(result.exitCode).toBe(1);
         expect(result.stdout).toBe("");
         expect(files.get("in.gif")).toEqual(fixture);
@@ -77,7 +77,7 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
         await filesystem.writeFile("/in.gif", fixture);
         const args = ["-format", "%s:%wx%h:%T:%D;", `in.gif[${spec}]`];
         const result = mode === "sync" ? runIdentifyCliSync(args, files)
-            : await runIdentifyCli(args, mode === "buffered" ? files : { filesystem, cwd: "/" });
+            : await runIdentifyCli(args, mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
         expect(result.exitCode).toBe(0);
         expect(result.stdout).toBe("0:4x3:7:Undefined;1:4x3:11:Undefined;2:4x3:17:Undefined;3:4x3:23:Undefined;");
         expect(files.get("in.gif")).toEqual(fixture);
@@ -89,7 +89,7 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
         await filesystem.writeFile("/in.gif", fixture);
         const args = ["in.gif[1\t]", "out.gif"];
         const result = mode === "sync" ? runConvertCliSync(args, files)
-            : await runMagickCli(args, mode === "buffered" ? files : { filesystem, cwd: "/" });
+            : await runMagickCli(args, mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
         expect(result.exitCode).toBe(0);
         const actual = mode === "retained" ? await filesystem.readFile("/out.gif") : files.get("out.gif")!;
         expect(decodeImage(actual, { animated: true }).pages).toBe(4);

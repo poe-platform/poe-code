@@ -3,7 +3,7 @@ import test from "node:test";
 import type { TestContext } from "node:test";
 import { basicCommands } from "../../../../src/commands/basic.js";
 import { CommandRegistry } from "../../../../src/contracts/command.js";
-import type { FileSystem } from "../../../../src/contracts/filesystem.js";
+import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
 import { createMemoryFileSystem } from "../../../../src/fs/memory/index.js";
 import { arraysExtension } from "../../../../src/shell/extensions/arrays/index.js";
 import { jobsExtension } from "../../../../src/shell/extensions/jobs/index.js";
@@ -21,7 +21,7 @@ function fixture(context: TestContext, extensions: readonly ShellExtension[] = [
   context.after(async () => { await owner.shell?.dispose(); });
   const fs = createMemoryFileSystem();
   const commands = new CommandRegistry(basicCommands());
-  const shell = new Shell({ fs, extensions, commands });
+  const shell = new Shell({ fs: fs.fuse!, extensions, commands });
   owner.shell = shell;
   return { shell, fs, commands };
 }
@@ -88,7 +88,7 @@ test("wait17 retains indexed source inside an explicit owned VFS descriptor enve
     const value: unknown = Reflect.get(target, property, receiver);
     return typeof value === "function" ? value.bind(target) : value;
   } });
-  owner.shell = new Shell({ fs, extensions: [arraysExtension(), jobsExtension()], env: reference.request.environment, commands: new CommandRegistry(basicCommands()) });
+  owner.shell = new Shell({ fs: fs.fuse!, extensions: [arraysExtension(), jobsExtension()], env: reference.request.environment, commands: new CommandRegistry(basicCommands()) });
   owner.timer = setTimeout(() => { controller.abort(new Error("indexed wait fixture deadline")); release.resolve(); }, 1500);
   owner.running = owner.shell.exec(`{ ${reference.source}; } 3</gate3 7>/control`, { stdin: reference.stdin, signal: controller.signal });
   const result = await owner.running;

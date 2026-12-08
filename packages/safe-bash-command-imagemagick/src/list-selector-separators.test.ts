@@ -20,11 +20,11 @@ it.each([
     const args = ["xc:red", "xc:lime", "xc:blue", "xc:white", operation, spec, "+append", "-depth", "8", "rgb:/out"];
     let stderr = "";
     const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
     }) : mode === "sync" ? runMagickCliSync(args, files)
-        : await runMagickCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+        : await runMagickCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
     const output = mode === "buffered" || mode === "sync" ? files.get("/out")! : await fs.readFile("/out");
     expect(result.exitCode, String("stderr" in result ? result.stderr : stderr)).toBe(valid ? 0 : 1);
     expect(Buffer.from(output).toString("hex")).toBe(valid

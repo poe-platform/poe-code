@@ -20,7 +20,7 @@ for (const mode of ["buffered", "retained"] as const) {
         : ["-define", `webp:exact=${setting}`];
       const result = await runConvertCli(["/input.png", ...(animated ? ["(", "/input.png", "-channel", "RGB", "-negate", "+channel", ")"] : []),
         "-define", "webp:lossless=true", ...defines, "-write", "/copy.webp", "/output.webp"],
-      mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+      mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
       expect(result, result.stderr).toMatchObject({ exitCode: 0 });
       for (const path of ["/copy.webp", "/output.webp"]) {
         const output = mode === "buffered" ? files.get(path)! : await fs.readFile(path);

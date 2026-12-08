@@ -31,7 +31,7 @@ for (const route of ["sync", "buffered", "streaming"]) for (const version of [1,
     if (route === "streaming") {
       const fs = createMemoryFileSystem(); await fs.writeFile("/in.pdf", input);
       const chunks: Uint8Array[] = [];
-      const result = await createQpdfCommand().execute({ command: "qpdf", args, cwd: "/", env: {}, fs,
+      const result = await createQpdfCommand().execute({ command: "qpdf", args, cwd: "/", env: {}, fs: fs.fuse!,
         signal: new AbortController().signal, stdin: (async function* (): AsyncGenerator<Uint8Array> {})(),
         stdout: { async write(bytes) { chunks.push(bytes.slice()); } },
         stderr: { async write(bytes) { assert.fail(new TextDecoder().decode(bytes)); } } });

@@ -16,7 +16,7 @@ export const evalCases = [
 for (const [name, script] of evalCases) test(`owned eval source ${name}`, async () => {
   const filesystem = new MemoryFileSystem();
   await filesystem.writeFile("/eval.sh", new TextEncoder().encode(script));
-  const shell = new Shell({ fs: filesystem, env: { LC_ALL: "C.UTF-8" } }).use(agentCommands());
+  const shell = new Shell({ fs: filesystem.fuse!, env: { LC_ALL: "C.UTF-8" } }).use(agentCommands());
   try {
     const result = await shell.exec("sh /eval.sh");
     assert.equal(result.exitCode, 0, result.stderr);
@@ -28,7 +28,7 @@ for (const [name, script] of evalCases) test(`owned eval source ${name}`, async 
 test("saved interpreter arguments preserve bytes before eval", async () => {
   const filesystem = new MemoryFileSystem();
   await filesystem.writeFile("/echo.sh", new TextEncoder().encode('printf "%s" "$1"\n'));
-  const shell = new Shell({ fs: filesystem }).use(agentCommands());
+  const shell = new Shell({ fs: filesystem.fuse! }).use(agentCommands());
   try {
     const result = await shell.exec('raw=$\'\\200\\377\'; sh /echo.sh "$raw"');
     assert.equal(result.exitCode, 0, result.stderr);

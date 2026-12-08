@@ -1,3 +1,4 @@
+import {statFusePath, readFuseFileStream} from "@poe-code/safe-fs/core";
 import type { CommandContext } from "safe-bash-contracts/command";
 import { readBytes } from "safe-bash-contracts/io";
 import type { Publication } from "./publication.js";
@@ -73,22 +74,18 @@ export async function expandArgfiles(args: readonly string[], context: CommandCo
       const path = virtualPath(context.cwd, input, resources);
       if (frames.some(active => active.path === path)) throw new Error("Argument-file cycle is not supported");
       if (frames.length >= resources.limits.maxArgfileDepth) throw new Error("Argument-file nesting limit exceeded");
-      const stat = await publication.track(() => context.fs.lstat(path, { signal: context.signal }));
+      const stat = await publication.track(() => statFusePath(context.fs, path, { signal: context.signal, followFinal: false }));
       if (stat.type !== "file") throw new Error("Only regular VFS argument files are admitted");
-      resources.admit("input", stat.size);
-      resources.admit("decoded", stat.size * 2);
-      resources.admit("retained", stat.size * 48 + 256);
-      resources.admit("work", stat.size * 24 + path.length);
+      const size = Number(stat.size);
+      if (!Number.isSafeInteger(size)) throw new RangeError("ExifTool argument size exceeds supported address space");
+      resources.admit("input", size);
+      resources.admit("decoded", size * 2);
+      resources.admit("retained", size * 48 + 256);
+      resources.admit("work", size * 24 + path.length);
       const bytes = await publication.track(async () => {
-        if (!context.fs.readStream) {
-          const result = await context.fs.readFile(path, { signal: context.signal, maxBytes: stat.size });
-          context.signal.throwIfAborted();
-          if (result.length > stat.size) throw new RangeError("ExifTool argument file grew beyond admitted size");
-          return result;
-        }
         const chunks: Uint8Array[] = []; let extent = 0;
-        for await (const chunk of readBytes(context.fs.readStream(path, { signal: context.signal }), context.signal)) {
-          if (chunk.length > stat.size - extent) throw new Error("Argument file grew beyond admitted size");
+        for await (const chunk of readBytes(readFuseFileStream(context.fs, path, { signal: context.signal }), context.signal)) {
+          if (chunk.length > size - extent) throw new Error("Argument file grew beyond admitted size");
           resources.admit("retained", chunk.length + 128);
           resources.admit("work", chunk.length + 1);
           chunks.push(new Uint8Array(chunk)); extent += chunk.length;
@@ -97,7 +94,7 @@ export async function expandArgfiles(args: readonly string[], context: CommandCo
         for (const chunk of chunks) { owned.set(chunk, offset); offset += chunk.length; }
         return owned;
       });
-      if (bytes.length > stat.size) throw new Error("Argument file grew beyond admitted size");
+      if (bytes.length > size) throw new Error("Argument file grew beyond admitted size");
       let text: string;
       try { text = new TextDecoder("utf-8", { fatal: true }).decode(bytes); }
       catch { throw new Error("Only UTF-8 argument files are currently supported"); }

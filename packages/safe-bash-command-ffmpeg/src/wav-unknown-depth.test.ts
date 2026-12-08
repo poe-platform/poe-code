@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -16,20 +17,16 @@ for (const bits of [0, 16]) for (const pipe of [false, true]) {
     volume.writeFileSync("/in.wav", input);
     for (const probe of [false, true]) {
       let stderr = "", stdout = "";
-      const result = await (probe ? createFfprobeCommand() : createFfmpegCommand()).execute({
+      const result = await executeWithVolume((probe ? createFfprobeCommand() : createFfmpegCommand()), {
         args: probe
           ? ["-v", "error", "-show_packets", "-show_entries", "stream=codec_name,sample_rate,channels,bits_per_sample,duration_ts:packet=pos,size,duration", "-of", "json", pipe ? "pipe:0" : "/in.wav"]
           : ["-y", "-v", "error", "-i", pipe ? "pipe:0" : "/in.wav", "-c:a", "copy", "/out.wav"],
         cwd: "/", env: {}, signal: new AbortController().signal,
-        fs: {
-          async readFile(path: string) { return volume.readFileSync(path); },
-          async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-          async stat(path: string) { return volume.statSync(path); }
-        },
+
         stdin: (async function* () { if (pipe) yield input; })(),
         stdout: { async write(bytes: Uint8Array) { stdout += new TextDecoder().decode(bytes); } },
         stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-      } as never);
+      } as never, volume);
       assert.equal(result.exitCode === 0, probe || bits !== 0, stderr);
       if (!bits && !probe) {
         assert.match(stderr, /codec/i);

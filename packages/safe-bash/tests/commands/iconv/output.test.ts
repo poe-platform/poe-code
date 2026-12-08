@@ -25,7 +25,7 @@ for (const option of ["-o result", "-oresult", "--output=result", "--output resu
     await fs.mkdir("/work");
     await fs.writeFile("/work/source", input);
     await fs.writeFile("/work/result", new TextEncoder().encode("old longer content must be truncated"));
-    const shell = new Shell({ fs, cwd: "/work" }).use(iconvCommands());
+    const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(iconvCommands());
     try {
       const result = await shell.exec(`iconv -f UTF-8 -t UTF-16BE ${option} ${operand}`, { stdin: input });
       assert.equal(result.exitCode, 0, result.stderr);
@@ -39,7 +39,7 @@ for (const option of ["-o result", "-oresult", "--output=result", "--output resu
 
 test("iconv output '-' uses stdout and repeated options select the last destination", async () => {
   const fs = createMemoryFileSystem();
-  const shell = new Shell({ fs }).use(iconvCommands());
+  const shell = new Shell({ fs: fs.fuse! }).use(iconvCommands());
   try {
     const result = await shell.exec("iconv -f UTF-8 -t UTF-16BE -o unused --output=-", { stdin: input });
     assert.equal(result.exitCode, 0, result.stderr);
@@ -51,7 +51,7 @@ test("iconv output '-' uses stdout and repeated options select the last destinat
 test("iconv concatenates converted inputs into one output file", async () => {
   const fs = createMemoryFileSystem();
   await fs.writeFile("/source", input);
-  const shell = new Shell({ fs }).use(iconvCommands());
+  const shell = new Shell({ fs: fs.fuse! }).use(iconvCommands());
   try {
     const result = await shell.exec("iconv -f UTF-8 -t UTF-16BE -o result source source");
     assert.equal(result.exitCode, 0, result.stderr);
@@ -67,7 +67,7 @@ for (const option of ["-o", "--output"]) test(`iconv ${option} requires a destin
 });
 
 test("iconv reports output filesystem errors without emitting converted stdout", async () => {
-  const shell = new Shell({ fs: createMemoryFileSystem() }).use(iconvCommands());
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(iconvCommands());
   try {
     const result = await shell.exec("iconv -f UTF-8 -t UTF-16BE --output=missing/result", { stdin: input });
     assert.equal(result.exitCode, 1);

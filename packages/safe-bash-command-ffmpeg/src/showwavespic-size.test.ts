@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -12,20 +13,16 @@ for (const size of ["2x4", "2X4", "2/4", "0X4", "2/0", "2X4/3", "2//4"]) {
       const volume = Volume.fromJSON({ "/in.raw": input });
       const stdout: Buffer[] = [];
       let stderr = "";
-      const result = await createFfmpegCommand().execute({
+      const result = await executeWithVolume(createFfmpegCommand(), {
         args: ["-v", "error", "-f", "s16le", "-ar", "8000", "-ac", "2", "-i", "/in.raw",
           "-filter_complex", `showwavespic=${option}${size}`, "-frames:v", "1", "-pix_fmt", "rgba",
           "-bitexact", "-f", "rawvideo", "-"],
         cwd: "/", env: {}, signal: new AbortController().signal,
-        fs: {
-          async readFile(path: string) { return volume.readFileSync(path); },
-          async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-          async stat(path: string) { return volume.statSync(path); }
-        },
+
         stdin: (async function* () {})(),
         stdout: { async write(bytes: Uint8Array) { stdout.push(Buffer.from(bytes)); } },
         stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-      } as never);
+      } as never, volume);
       if (!["2x4", "2X4", "2/4"].includes(size)) {
         assert.equal(result.exitCode, 1);
         assert.ok(stderr.includes("invalid image size"), stderr);

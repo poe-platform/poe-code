@@ -17,12 +17,12 @@ it(`writes MIFF montage pages via ${mode}, ${layout}, ${target}`, async () => {
     "-tile", target === "single" ? "2x1" : "1x1", ...(target === "separate" ? ["+adjoin"] : []), output];
   let stdout = "", stderr = "";
   const result = mode === "command" ? await createMagickCommand().execute({
-    command: "magick", args: ["montage", ...args], cwd: "/", env: {}, fs: filesystem,
+    command: "magick", args: ["montage", ...args], cwd: "/", env: {}, fs: filesystem.fuse!,
     signal: new AbortController().signal, stdin: (async function* () {})(),
     stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
   }) : mode === "sync" ? runMontageCliSync(args, files)
-    : await runMontageCli(args, mode === "buffered" ? files : { filesystem, cwd: "/" });
+    : await runMontageCli(args, mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
   expect({ stdout, stderr, ...result }).toMatchObject({ exitCode: 0, stdout: "", stderr: "" });
   const retained = mode === "command" || mode === "retained";
   const names = (retained ? (await filesystem.readdir("/")).map(entry => entry.name) : [...files.keys()])

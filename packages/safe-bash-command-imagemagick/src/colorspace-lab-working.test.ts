@@ -14,7 +14,7 @@ for (const mode of ["buffered", "sync", "command"] as const) {
             if (mode === "sync") return runConvertCliSync(args, files);
             if (mode === "buffered") return runConvertCli(args, files);
             let stdout = "", stderr = "";
-            const result = await createMagickCommand().execute({ command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+            const result = await createMagickCommand().execute({ command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
                 stdin: (async function* () {})(), signal: new AbortController().signal,
                 stdout: { write: async chunk => { stdout += typeof chunk === "string" ? chunk : new TextDecoder().decode(chunk); } },
                 stderr: { write: async chunk => { stderr += typeof chunk === "string" ? chunk : new TextDecoder().decode(chunk); } },
@@ -43,7 +43,7 @@ for (const retained of [false, true]) it(`preserves alpha and dark Lab samples (
     const bytes = encodeImage({ width: 3, height: 1, data: rgba, format: "png", space: "srgb", channels: 4, depth: "uchar", density: 72, hasAlpha: true }, { format: "png" }).data;
     const fs = new MemoryFileSystem(), files = new Map([["/in.png", bytes]]);
     await fs.writeFile("/in.png", bytes);
-    const context = retained ? { filesystem: fs, cwd: "/" } : files;
+    const context = retained ? { filesystem: fs.fuse!, cwd: "/" } : files;
     const result = await runConvertCli(["/in.png", "-colorspace", "Lab", "-format", "%[pixel:p{0,0}] %[pixel:p{2,0}]", "info:"], context);
     expect(result.exitCode, result.stderr).toBe(0);
     expect(result.stdout).toContain(",0.501961)");

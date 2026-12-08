@@ -22,7 +22,7 @@ function deferred() {
 
 function setup(fs: FileSystem = createMemoryFileSystem()) {
   const internalErrors: unknown[] = [];
-  const shell = new Shell({ fs, env: { LC_ALL: "C" }, onInternalError: error => { internalErrors.push(error); } }).use(agentCommands());
+  const shell = new Shell({ fs: fs.fuse!, env: { LC_ALL: "C" }, onInternalError: error => { internalErrors.push(error); } }).use(agentCommands());
   return Object.assign(shell, { internalErrors });
 }
 

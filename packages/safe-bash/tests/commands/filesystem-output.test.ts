@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { agentCommands } from "../../src/index.js";
-import { FsError, type ByteSource, type FileSystem } from "../../src/contracts/index.js";
+import { FsError, type ByteSource } from "../../src/contracts/index.js";
+import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
 import { createMemoryFileSystem } from "../../src/fs/memory/index.js";
 import { createMountFileSystem } from "../../src/fs/mount/index.js";
 import { createReadOnlyFileSystem } from "../../src/fs/readonly/index.js";
@@ -332,7 +333,7 @@ test("writable mount capability wins over a read-only root profile", async () =>
   const { fs, backing, shell: unused } = fixture([]);
   await unused.dispose();
   const mounted = createMountFileSystem({ root: createReadOnlyFileSystem(createMemoryFileSystem()), mounts: { "/writable": fs } });
-  const shell = new Shell({ fs: mounted }).use(agentCommands());
+  const shell = new Shell({ fs: mounted.fuse! }).use(agentCommands());
   try {
     for (const command of ["printf a >/writable/out", "printf b >>/writable/out", "printf c | tee /writable/tee"]) {
       const result = await shell.exec(command);

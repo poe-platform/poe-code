@@ -41,10 +41,10 @@ it.for(fixtures.flatMap((blocks, index) => ([{}, {eol: "crlf"}] as Partial<Conve
       const limits = {references};
       const expected = await convert([input], conversion, {signal, limits}).catch(error => error);
       signal.throwIfAborted();
-      const fs = new MemoryFileSystem(); let text = "";
+      const fs = new MemoryFileSystem(), nativeFs = fs.fuse!; let text = "";
       const acquire = vi.spyOn(ExecutionContext.prototype, "acquire").mockRejectedValue(new Error("Whole input forbidden"));
       try {
-        const actual = await convertToOutput([input], conversion, {signal, limits, workingFiles: {fs, directory: "/", cacheBytes: 16384}, output: {
+        const actual = await convertToOutput([input], conversion, {signal, limits, workingFiles: {fs: nativeFs, directory: "/", cacheBytes: 16384}, output: {
           async write(bytes) {text += new TextDecoder().decode(bytes);}, async close() {}, async abort() {}
         }}).catch(error => error);
         expect(acquire.mock.calls.length, JSON.stringify({references, options})).toBe(0);
@@ -72,10 +72,10 @@ it.each(["json", "rtf", "csv", "tsv"].flatMap(from => [undefined, 0, 5, 20].map(
     const options: ConversionOptions = {from, to: "rtf", eol};
     const limits = {references, ...(outputBytes === undefined ? {} : {outputBytes})};
     const expected = await convert([input], options, {limits}).catch(error => error);
-    const fs = new MemoryFileSystem(); let text = "";
+    const fs = new MemoryFileSystem(), nativeFs = fs.fuse!; let text = "";
     const acquire = vi.spyOn(ExecutionContext.prototype, "acquire").mockRejectedValue(new Error("Whole input forbidden"));
     try {
-      const actual = await convertToOutput([input], options, {limits, workingFiles: {fs, directory: "/", cacheBytes: 16384}, output: {
+      const actual = await convertToOutput([input], options, {limits, workingFiles: {fs: nativeFs, directory: "/", cacheBytes: 16384}, output: {
         async write(bytes) {text += new TextDecoder().decode(bytes);}, async close() {}, async abort() {}
       }}).catch(error => error);
       expect(acquire).not.toHaveBeenCalled();
@@ -94,8 +94,8 @@ it.each(fixtures.map((blocks, index) => ({blocks, index})))("preserves RTF expan
   const input = {bytes: new TextEncoder().encode(wire.text)}, options = {from: "json", to: "rtf", lossy: true};
   for (const outputBytes of [0, 5, 20, 128, 300, 600, 800, 1000]) for (const references of [0, 4, 8, 16, 32, 64, 128, 256, 1024]) {
     const limits = {outputBytes, references}, expected = await convert([input], options, {limits}).catch(error => error);
-    const fs = new MemoryFileSystem(); let text = "";
-    const actual = await convertToOutput([input], options, {limits, workingFiles: {fs, directory: "/", cacheBytes: 16384}, output: {
+    const fs = new MemoryFileSystem(), nativeFs = fs.fuse!; let text = "";
+    const actual = await convertToOutput([input], options, {limits, workingFiles: {fs: nativeFs, directory: "/", cacheBytes: 16384}, output: {
       async write(bytes) {text += new TextDecoder().decode(bytes);}, async close() {}, async abort() {}
     }}).catch(error => error);
     if (expected instanceof Error) {
@@ -124,13 +124,13 @@ it.for(fixtures.flatMap((blocks, index) => [undefined, 0, 256].flatMap(outputByt
     const values = [...boundaries].filter(value => value >= 0).sort((a,b) => a-b);
     for (const retainedBytes of values.filter((_, index) => index % Math.ceil(values.length / 24) === 0 || index >= values.length - 32)) {
       signal.throwIfAborted();
-      const expectedBytes: number[] = [], actualBytes: number[] = [], fs = new MemoryFileSystem();
+      const expectedBytes: number[] = [], actualBytes: number[] = [], fs = new MemoryFileSystem(), nativeFs = fs.fuse!;
       const sink = (bytes: number[]) => ({async write(chunk: Uint8Array) {bytes.push(...chunk);}, async close() {}, async abort() {}});
       const expected = await convert([input], options, {signal, resourceFiles, limits: {retainedBytes, ...(outputBytes === undefined ? {} : {outputBytes})}, output: sink(expectedBytes)}).catch(error => error);
       signal.throwIfAborted();
       const acquire = vi.spyOn(ExecutionContext.prototype, "acquire").mockRejectedValue(new Error("Whole input forbidden"));
       try {
-        const actual = await convertToOutput([input], options, {signal, resourceFiles, limits: {retainedBytes, ...(outputBytes === undefined ? {} : {outputBytes})}, workingFiles: {fs, directory: "/"}, output: sink(actualBytes)}).catch(error => error);
+        const actual = await convertToOutput([input], options, {signal, resourceFiles, limits: {retainedBytes, ...(outputBytes === undefined ? {} : {outputBytes})}, workingFiles: {fs: nativeFs, directory: "/"}, output: sink(actualBytes)}).catch(error => error);
         expect(acquire.mock.calls.length).toBe(0);
         if (expected instanceof Error) expect(actual, JSON.stringify({retainedBytes, writerOptions})).toMatchObject({code: (expected as {code?: string}).code, message: expected.message, location: (expected as {location?: string}).location});
         else {expect(actual).not.toBeInstanceOf(Error); expect(actual.diagnostics).toEqual(expected.diagnostics);}

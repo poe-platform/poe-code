@@ -5,7 +5,7 @@ import { Shell, CommandRegistry, MemoryFileSystem, yqCommands, createStandardCom
 test("default yq shell plugin supports native flags in commands, pipelines, and substitutions", async () => {
   const fs = new MemoryFileSystem();
   await fs.writeFile("/data.yaml", new TextEncoder().encode("a: 1\n"));
-  const shell = new Shell({ fs, commands: new CommandRegistry(createStandardCommands()) }).use(yqCommands());
+  const shell = new Shell({ fs: fs.fuse!, commands: new CommandRegistry(createStandardCommands()) }).use(yqCommands());
   try {
     for (const [command, stdout, exitCode] of [
       ["yq -i '.a = 2' /data.yaml", "", 0],

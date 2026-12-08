@@ -1,4 +1,4 @@
-import { readFileStream } from "safe-bash-contracts/filesystem";
+import { readFuseFileStream } from "safe-bash-contracts/filesystem";
 import { utf8ByteLength } from "safe-bash-byte-engine";
 import { inheritYieldCheckpoint, yieldTurn } from "safe-bash-contracts/yield";
 import { createBufferedOutput, FsError, readBytes, type ByteSource, type CommandContext, type CommandDefinition } from "safe-bash-contracts";
@@ -112,17 +112,10 @@ export class Session {
         } else {
           if (!name) throw new FsError("ENOENT", { path: name });
           const path = pathOf(this.context, name);
-          const stat = await this.context.fs.stat(path, { signal });
-          signal.throwIfAborted();
-          if (stat.type === "directory") throw new FsError("EISDIR", { path });
-          await this.step();
-          const capabilities = await this.context.fs.capabilitiesFor?.(path, { signal }) ?? this.context.fs.capabilities;
-          signal.throwIfAborted();
-          if (this.context.fs.readStream && capabilities.streamingRead !== false) yield* this.context.fs.readStream(path, { signal });
-          else yield* readFileStream(this.context.fs, path, { signal, skipStream: true, chunkSize: Math.min(65536, Math.max(1, Math.min(this.limits.maxChunkBytes, this.limits.maxInputBytes - this.inputBytes))) });
+          yield* readFuseFileStream(this.context.fs, path, { signal, chunkSize: Math.min(65536, Math.max(1, Math.min(this.limits.maxChunkBytes, this.limits.maxInputBytes - this.inputBytes))) });
         }
       }).call(this);
-      reader = readBytes(source, signal);
+      reader = readBytes(source, name === "-" ? signal : undefined);
       while (true) {
         await this.step();
         let item: IteratorResult<Uint8Array>;

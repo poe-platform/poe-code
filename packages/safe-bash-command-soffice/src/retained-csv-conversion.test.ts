@@ -9,12 +9,9 @@ for (const format of ["txt", "md", "html", "docx", "pdf", "csv", "xlsx"]) for (c
   const bytes = new TextEncoder().encode(empty ? "" : '\ufeffHeading," A,""B"" & café "\r\n42,"line\nnext",tail\r');
   await fs.writeFile(path, bytes);
   const files = new Map([[path, bytes]]), args = ["--convert-to", format, path], expected = await runSofficeCli(args, files);
-  const filesystem = new Proxy(fs, { get(target, key) {
-    if (key === "readFile" || key === "writeFile") return () => { throw new Error("Whole-file I/O forbidden"); };
-    const value = Reflect.get(target, key, target); return typeof value === "function" ? value.bind(target) : value;
-  } });
+  const filesystem = fs;
   let stdout = "", stderr = "";
-  const result = await runSofficeFileCli(args, { filesystem,
+  const result = await runSofficeFileCli(args, { filesystem:filesystem.fuse!,
     stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
   assert.deepEqual({ ...result, stdout, stderr }, expected);
   const actual = await fs.readFile(output), wanted = files.get(output)!;
@@ -31,12 +28,9 @@ for (const text of ['""', ',', '\r\n', 'a"b,c', '"a"tail,b', '"unterminated', 'a
   const fs = new MemoryFileSystem(), bytes = new TextEncoder().encode(text);
   await fs.writeFile("/input.csv", bytes);
   const files = new Map([["/input.csv", bytes]]), args = ["--convert-to", "txt", "/input.csv"], expected = await runSofficeCli(args, files);
-  const filesystem = new Proxy(fs, { get(target, key) {
-    if (key === "readFile" || key === "writeFile") return () => { throw new Error("Whole-file I/O forbidden"); };
-    const value = Reflect.get(target, key, target); return typeof value === "function" ? value.bind(target) : value;
-  } });
+  const filesystem = fs;
   let stdout = "", stderr = "";
-  const result = await runSofficeFileCli(args, { filesystem,
+  const result = await runSofficeFileCli(args, { filesystem:filesystem.fuse!,
     stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
   assert.deepEqual({ ...result, stdout, stderr }, expected);
   if (!result.exitCode) assert.deepEqual(await fs.readFile("/input.txt"), files.get("/input.txt"));

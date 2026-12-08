@@ -15,12 +15,12 @@ it.each([false, true])(`reports indexed storage correctly with rotational blur=%
     if (mode === "command") {
         const command = createMagickCommand(), argumentValues = createCommandArguments(args);
         const result = await command.execute({ command: command.name, args: argumentValues.args, argumentValues,
-            cwd: "/", env: {}, fs: filesystem, signal: new AbortController().signal,
+            cwd: "/", env: {}, fs: filesystem.fuse!, signal: new AbortController().signal,
             stdin: (async function* () {})(), stdout: { async write(chunk) { stdout += new TextDecoder().decode(chunk); } },
             stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } } });
         exitCode = result.exitCode;
     } else {
-        const result = await runMagickCli(args, mode === "buffered" ? new Map([["in.ppm", input]]) : { filesystem, cwd: "/" });
+        const result = await runMagickCli(args, mode === "buffered" ? new Map([["in.ppm", input]]) : { filesystem:filesystem.fuse!, cwd: "/" });
         ({ stdout, stderr, exitCode } = result);
     }
     expect(exitCode).toBe(0);

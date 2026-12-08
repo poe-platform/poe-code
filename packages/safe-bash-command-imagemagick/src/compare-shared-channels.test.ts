@@ -23,13 +23,13 @@ it(`${mode}: ${metric} uses shared ${space} channels (alpha=${alphaA}/${alphaB})
         let stdout = "", stderr = "";
         result = { ...await command.execute({
             command: command.name, args: argumentValues.args, argumentValues,
-            cwd: "/", env: {}, fs: filesystem, signal: new AbortController().signal,
+            cwd: "/", env: {}, fs: filesystem.fuse!, signal: new AbortController().signal,
             stdin: (async function* () {})(),
             stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
         }), stdout, stderr };
     } else result = mode === "sync" ? runCompareCliSync(argv, new Map())
-        : await runCompareCli(argv, mode === "buffered" ? new Map() : { filesystem, cwd: "/" });
+        : await runCompareCli(argv, mode === "buffered" ? new Map() : { filesystem:filesystem.fuse!, cwd: "/" });
     const expected = metric === "RMSE" ? (alphaA && alphaB ? rgbaRmse : rgbRmse)
         : (alphaA && alphaB ? rgbaAe : rgbAe);
     expect({ ...result, stderr: result.stderr.trim() }).toEqual({ exitCode: 1, stdout: "", stderr: expected });

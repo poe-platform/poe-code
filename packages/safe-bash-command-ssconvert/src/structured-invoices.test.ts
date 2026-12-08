@@ -24,7 +24,7 @@ it.each([false, true])("preserves invoice table references through XLSX conversi
   const command = createSsconvertCommand({ formats: [xlsxFormat] });
   const convert = async (args: string[]) => {
     const result = await command.execute({
-      command: "ssconvert", cwd: "/", env: {}, fs, ...createCommandArguments(args),
+      command: "ssconvert", cwd: "/", env: {}, fs: fs.fuse!, ...createCommandArguments(args),
       signal: context.signal, stdin: toByteSource(""), stdout: { async write() {} },
       stderr: { async write(bytes) { errors.push(new TextDecoder().decode(bytes)); } },
       registerCleanup(cleanup) { cleanups.push(cleanup); }

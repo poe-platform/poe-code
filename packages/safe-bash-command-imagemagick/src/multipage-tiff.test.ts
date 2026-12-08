@@ -17,12 +17,12 @@ for (const mode of ["buffered", "retained", "sync", "command"] as const) {
         const retained = mode === "retained" || mode === "command";
         let stdout = "", stderr = "";
         const result = mode === "command" ? { ...await createMagickCommand().execute({
-            command: "magick", args, cwd: "/", env: {}, fs: filesystem,
+            command: "magick", args, cwd: "/", env: {}, fs: filesystem.fuse!,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
         }), stdout, stderr } : mode === "sync" ? runMagickCliSync(args, files)
-            : await runMagickCli(args, retained ? { filesystem, cwd: "/" } : files);
+            : await runMagickCli(args, retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result).toMatchObject({ exitCode: 0, stdout: "", stderr: "" });
         const bytes = retained ? await filesystem.readFile("/mid.tiff") : files.get("mid.tiff")!;
         const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
@@ -46,7 +46,7 @@ for (const mode of ["buffered", "retained", "sync", "command"] as const) {
 it.each([false, true])("preserves three differently sized TIFF pages, retained=%s", async retained => {
     const files = new Map<string, Uint8Array>(), filesystem = new MemoryFileSystem();
     const args = ["-size", "1x1", "xc:red", "-size", "2x1", "xc:blue", "-size", "1x3", "xc:lime", "out.tiff"];
-    expect(await runMagickCli(args, retained ? { filesystem, cwd: "/" } : files)).toMatchObject({ exitCode: 0 });
+    expect(await runMagickCli(args, retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files)).toMatchObject({ exitCode: 0 });
     const bytes = retained ? await filesystem.readFile("/out.tiff") : files.get("out.tiff")!;
     const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
     let offset = view.getUint32(4, true);
@@ -64,7 +64,7 @@ it.each([false, true])("preserves three differently sized TIFF pages, retained=%
 
 it.each([false, true])("keeps +adjoin TIFF pages in separate files, retained=%s", async retained => {
     const files = new Map<string, Uint8Array>(), filesystem = new MemoryFileSystem();
-    expect(await runMagickCli(["-size", "1x1", "xc:red", "xc:blue", "+adjoin", "out.tiff"], retained ? { filesystem, cwd: "/" } : files)).toMatchObject({ exitCode: 0 });
+    expect(await runMagickCli(["-size", "1x1", "xc:red", "xc:blue", "+adjoin", "out.tiff"], retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files)).toMatchObject({ exitCode: 0 });
     for (const [index, pixel] of [[255, 0, 0, 255], [0, 0, 255, 255]].entries()) {
         const bytes = retained ? await filesystem.readFile(`/out-${index}.tiff`) : files.get(`out-${index}.tiff`)!;
         expect([...decodeImage(bytes).data]).toEqual(pixel);

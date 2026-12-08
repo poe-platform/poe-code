@@ -8,7 +8,7 @@ import {RetainedYamlSyntaxError} from "./retained-yaml-scalar.js";
 import {RetainedYamlParser} from "./retained-yaml-parser.js";
 
 async function compare(text: string, prefix = 0) {
-  const fs = new MemoryFileSystem(), owner = {fs, cwd: "/", env: {}, signal: new AbortController().signal};
+  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, owner = {fs: nativeFs, cwd: "/", env: {}, signal: new AbortController().signal};
   const input = new PagedStorage(owner, 1), storage = new PagedStorage(owner, 1);
   const source = new RetainedSourceText(input, async () => {}), tree = new RetainedYamlCst(storage, async () => {});
   await source.append(["x".repeat(prefix), text, "outside"]);
@@ -85,7 +85,7 @@ it("preserves comment and empty-node ownership across block collections", async 
 });
 it("backs growing collections and construction depth with fixed-size transfers", async () => {
   for (const text of ["key: [" + "word, ".repeat(2000) + "]\n", "key: " + "[".repeat(300) + "value" + "]".repeat(300) + "\n", "key: |+\n  value\n" + "  \n".repeat(2000)]) {
-    const fs = new MemoryFileSystem(), owner = {fs, cwd: "/", env: {}, signal: new AbortController().signal};
+    const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, owner = {fs: nativeFs, cwd: "/", env: {}, signal: new AbortController().signal};
     const input = new PagedStorage(owner, 1), storage = new PagedStorage(owner, 1);
     const source = new RetainedSourceText(input, async () => {}), tree = new RetainedYamlCst(storage, async () => {});
     await source.append([text]);
@@ -101,7 +101,7 @@ it("backs growing collections and construction depth with fixed-size transfers",
 });
 it("propagates cancellation and backing errors through collection retirement", async () => {
   for (const mode of ["cancel", "read", "write"]) {
-    const fs = new MemoryFileSystem(), owner = {fs, cwd: "/", env: {}, signal: new AbortController().signal};
+    const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, owner = {fs: nativeFs, cwd: "/", env: {}, signal: new AbortController().signal};
     const input = new PagedStorage(owner, 1), storage = new PagedStorage(owner, 1), source = new RetainedSourceText(input, async () => {});
     await source.append(["key: [" + "value, ".repeat(100) + "]\n"]);
     const reason = new Error(mode); let count = 0;
@@ -115,7 +115,7 @@ it("propagates cancellation and backing errors through collection retirement", a
   }
 });
 it("moves a long property prefix without quadratic list traversal", async () => {
-  const fs = new MemoryFileSystem(), owner = {fs, cwd: "/", env: {}, signal: new AbortController().signal};
+  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, owner = {fs: nativeFs, cwd: "/", env: {}, signal: new AbortController().signal};
   const input = new PagedStorage(owner, 1), storage = new PagedStorage(owner, 1), source = new RetainedSourceText(input, async () => {});
   const text = "key: " + "&a ".repeat(1000) + "value: yes\n"; await source.append([text]);
   const read = storage.read.bind(storage); let reads = 0;

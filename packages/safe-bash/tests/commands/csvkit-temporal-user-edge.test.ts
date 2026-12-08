@@ -111,7 +111,7 @@ for (const expected of cases) {
     const fs = new MemoryFileSystem();
     const bytes = new TextEncoder().encode(expected.input);
     await fs.writeFile("/source.csv", bytes);
-    const shell = new Shell({ fs }).use(csvkitCommands({
+    const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands({
       codecs: [utf8Codec],
       locale: { profile: "C", timezone: "UTC", formatNumber: () => { throw new Error("unexpected numeric formatting"); } },
       clock: { now: () => 0 },
@@ -129,7 +129,7 @@ for (const expected of cases) {
 }
 
 test("csvkit temporal user edge: borrowed-input long-s duration preserves hypothesis diagnostics", async () => {
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(csvkitCommands({
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands({
     codecs: [utf8Codec],
     locale: { profile: "C", timezone: "UTC", formatNumber: () => { throw new Error("unexpected numeric formatting"); } },
     clock: { now: () => 0 },

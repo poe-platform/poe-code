@@ -36,7 +36,7 @@ async function fixture(body = original) {
     "/work/input.docx",
     new Uint8Array(volume.readFileSync("/input.docx") as Buffer)
   );
-  const shell = new Shell({ fs, cwd: "/work" })
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" })
     .use(agentCommands())
     .use(
       docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) })

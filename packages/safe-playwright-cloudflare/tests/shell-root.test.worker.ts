@@ -9,7 +9,7 @@ export default { async fetch(request: Request) {
     await fs.writeFile('/input', new TextEncoder().encode('2\n3\n'));
     await fs.mkdir('/search');
     await fs.writeFile('/search/input', new TextEncoder().encode('2\n3\n'));
-    retained = { fs, shell: new Shell({ fs }).use(agentCommands()), runs: 0 };
+    retained = { fs, shell: new Shell({ fs: fs.fuse! }).use(agentCommands()), runs: 0 };
   }
   const { shell, fs } = retained;
   const route = new URL(request.url).pathname;

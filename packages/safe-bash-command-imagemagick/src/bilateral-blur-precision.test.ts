@@ -20,11 +20,11 @@ it.each(cases)(`retains bilateral blur precision: $name (${mode})`, async ({ opt
     const args = ["/in.ppm", ...options, "-endian", "MSB", "rgb:/out.rgb"];
     let stderr = "";
     const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { write: async () => {} }, stderr: { write: async chunk => { stderr += chunk; } },
     }) : mode === "sync" ? runMagickCliSync(args, files)
-        : await runMagickCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+        : await runMagickCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
     expect(result.exitCode, stderr).toBe(0);
     expect(stderr).toBe("");
     if ("stderr" in result) expect(result.stderr).toBe("");

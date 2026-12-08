@@ -20,7 +20,7 @@ it(`${route} reads the explicitly selected ${resource} resource; strict=${strict
     ({ item } = await method(input, { paragraph: 1, ...(resource === "runs" ? { run: 1 } : {}) }, textContext));
   } else {
     const fs = new MemoryFileSystem(); await fs.writeFile("/input", input);
-    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     try {
       const result = await shell.exec(`docx ${resource} get /input --paragraph 1${resource === "runs" ? " --run 1" : ""} --json`);
       expect(result.exitCode, result.stdout + result.stderr).toBe(0); const envelope = JSON.parse(result.stdout); item = envelope.data.item; expect(envelope.affected).toBe(0); expect(await fs.readFile("/input")).toEqual(input);

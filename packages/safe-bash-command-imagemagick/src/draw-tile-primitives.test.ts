@@ -24,10 +24,10 @@ for (const [drawing, hash] of [
     const argumentValues = createCommandArguments(args);
     const context = {
         command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, signal: new AbortController().signal,
-        stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write() {} }, registerCleanup() {}, fs,
+        stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write() {} }, registerCleanup() {}, fs:fs.fuse!,
     } as unknown as CommandContext;
     const result = mode === "command" ? await createMagickCommand().execute(context)
-        : await runConvertCli(args, mode === "filesystem" ? { filesystem: fs, cwd: "/" } : files);
+        : await runConvertCli(args, mode === "filesystem" ? { filesystem: fs.fuse!, cwd: "/" } : files);
     expect(result.exitCode).toBe(0);
     const bytes = mode === "map" ? files.get("out.rgb")! : await fs.readFile("/out.rgb");
     expect(bytes.length).toBe(54);

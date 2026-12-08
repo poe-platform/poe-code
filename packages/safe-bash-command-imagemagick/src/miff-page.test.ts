@@ -13,7 +13,7 @@ for (const mode of ["sync", "command"] as const) {
         const filesystem = new MemoryFileSystem();
         await filesystem.writeFile("/input.png", data);
         const args = ["input.png", "-repage", page, "out.miff"];
-        const result = mode === "sync" ? runMagickCliSync(args, files) : await createMagickCommand().execute({ command: "magick", args, cwd: "/", env: {}, fs: filesystem, signal: new AbortController().signal, stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write() {} } });
+        const result = mode === "sync" ? runMagickCliSync(args, files) : await createMagickCommand().execute({ command: "magick", args, cwd: "/", env: {}, fs: filesystem.fuse!, signal: new AbortController().signal, stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write() {} } });
         expect(result.exitCode).toBe(0);
         const bytes = mode === "sync" ? files.get("out.miff")! : await filesystem.readFile("/out.miff");
         const end = bytes.indexOf(26) + 1;

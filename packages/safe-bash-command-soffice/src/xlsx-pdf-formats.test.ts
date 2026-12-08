@@ -37,7 +37,7 @@ for (const date1904 of [false, true]) for (const route of ["async", "file"]) {
     if (route === "file") {
       const filesystem = new MemoryFileSystem();
       await filesystem.writeFile("/invoice.xlsx", bytes);
-      const result = await runSofficeFileCli(args, { filesystem, stdout: { async write() {} }, stderr: { async write() {} } });
+      const result = await runSofficeFileCli(args, { filesystem:filesystem.fuse!, stdout: { async write() {} }, stderr: { async write() {} } });
       assert.equal(result.exitCode, 0);
       output = await filesystem.readFile("/invoice.pdf");
     } else {

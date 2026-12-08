@@ -1,29 +1,25 @@
 import {createPythonPackageFileManifestStore} from './manifest-file.js';
+import {pythonStorageDirectory} from './storage-directory.js';
 import {bytesToHex} from 'safe-bash-io-engine/byte-encoding';
 import {sha256} from 'safe-bash-checksum-engine/sha256';
-import {FsError} from 'safe-bash-contracts';
-import {dirname} from 'safe-bash-contracts/path';
+import {FsError,statFusePath,openFuseFile} from '@poe-code/safe-fs/runtime-core';
 import type {PythonPackageContext} from './provisioning.js';
 
-/** Weak download caches use the same caller storage fallback as installed wheels. */
+/** Keep installed manifests in durable caller storage when the download cache cannot own them. */
 export async function createConfiguredPythonManifestStore(context:PythonPackageContext,directory:string,filename:string,maxBytes:number,maxCacheBytes:number|undefined){
  const {fs,signal,cwd}=context;
- let caps;
- for(let path=directory;;path=dirname(path)){
-  try{caps=await fs.capabilitiesFor?.(path,{signal,create:true})??fs.capabilities;break;}
-  catch(error){if(!(error instanceof FsError)||error.code!=='ENOENT'||path==='/')throw error;}
- }
- const native=caps.atomicFileStaging&&caps.retainedStagingWrite&&caps.retainedStagingCleanup&&caps.guardedStagingPublication&&fs.prepareStagingResolution;
+ const native=await pythonStorageDirectory(context,directory,'anonymousFiles')===directory;
  const root=native?directory:cwd+'/.python-packages/manifests/'+bytesToHex(sha256(new TextEncoder().encode(directory)));
  const store=createPythonPackageFileManifestStore({fs,directory:root,filename,...maxCacheBytes===undefined?{}:{maxCacheBytes}});
  if(!native){
-  const stat=async(path:string)=>{try{return await fs.lstat(path,{signal});}catch(error){if(!(error instanceof FsError)||error.code!=='ENOENT')throw error;return undefined;}};
+  const stat=async(path:string)=>{try{return await statFusePath(fs,path,{signal,followFinal:false});}catch(error){if(!(error instanceof FsError)||error.code!=='ENOENT')throw error;return undefined;}};
   if(await stat(root+'/'+filename))return store;
   const legacy=await stat(directory+'/'+filename);
   if(!legacy)return store;
-  if(legacy.type!=='file'||legacy.size>maxBytes)throw new Error('Invalid legacy Python package manifest');
-  if(!fs.readStream)throw new Error('Legacy Python manifest migration requires streaming reads');
-  await store.compareAndSetSource!(filename,undefined,fs.readStream(directory+'/'+filename,{signal}),{signal,maxBytes});
+  if(legacy.type!=='file'||legacy.size>BigInt(maxBytes===Infinity?Number.MAX_SAFE_INTEGER:maxBytes))throw new Error('Invalid legacy Python package manifest');
+  const file=await openFuseFile(fs,directory+'/'+filename,{flag:'r',signal});
+  const source=(async function*(){for(let offset=0n;offset<legacy.size;){const bytes=await fs.read(file.ino,file.fh,offset,Number(legacy.size-offset>65536n?65536n:legacy.size-offset),{signal});if(!bytes.length)throw new Error('Truncated legacy Python manifest');offset+=BigInt(bytes.length);yield bytes;}})();
+  try{await store.compareAndSetSource!(filename,undefined,source,{signal,maxBytes});}finally{try{await source.return(undefined);}finally{await file.release();}}
  }
  return store;
 }

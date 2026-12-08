@@ -1,3 +1,4 @@
+import type {FuseFileSystem} from "@poe-code/safe-fs/contracts";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { createMemoryFileSystem } from "@poe-code/safe-fs";
@@ -33,13 +34,10 @@ for (const mode of ["list", "key", "filename", "missing", "encrypted", "stdin", 
     mode === "key" || mode === "late-error" ? "--show-attachment=one" : mode === "filename" ? "--show-attachment=same.bin" : mode === "missing" ? "--show-attachment=absent" : "--list-attachments"];
   const expected = await runQpdfCli(args, new Map([[name, input]])).then(result => ({ result }), error => ({ error: error as Error }));
   const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/in.pdf", input);
-  const guarded = new Proxy(fs, { get(target, key) {
+
+  const guarded = new Proxy(fs.fuse!, { get(target, key) {
     if (key === "readFile" || key === "writeFile") return () => { throw new Error("Whole-file attachment I/O forbidden"); };
-    if (key === "openReadFile") return async (...params: Parameters<NonNullable<typeof fs.openReadFile>>) => {
-      const handle = await fs.openReadFile!(...params); return { ...handle, async read(offset: number, length: number, options?: Parameters<typeof handle.read>[2]) {
-        assert.ok(length <= 65536); return handle.read(offset, length, options);
-      } };
-    };
+    if (key === "read") return async (...args: Parameters<FuseFileSystem["read"]>) => { assert.ok(args[3] <= 65536); return fs.fuse!.read(...args); };
     const value = Reflect.get(target, key); return typeof value === "function" ? value.bind(target) : value;
   } });
   const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [], carrier = createCommandArguments(args);
@@ -59,15 +57,13 @@ for (const mode of ["read", "cancel", "output-limit", "sink"]) it(`cleans up att
   dictSet(doc.cos.resolveDict(doc.cos.rootRef)!, "AF", cosArray([spec]));
   const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/in.pdf", doc.save());
   const controller = new AbortController(), reason = new Error("injected attachment failure"); let reads = 0, opens = 0, closes = 0, writes = 0;
-  const guarded = new Proxy(fs, { get(target, key) {
+  const paths = new Map<unknown,string>(), observed = new Set<unknown>();
+  const guarded = new Proxy(fs.fuse!, { get(target, key) {
     if (key === "readFile" || key === "writeFile") return () => { throw new Error("Whole-file attachment I/O forbidden"); };
-    if (key === "openReadFile") return async (...params: Parameters<NonNullable<typeof fs.openReadFile>>) => {
-      const handle = await fs.openReadFile!(...params); if (params[0] !== "/in.pdf") return handle;
-      opens++; return { ...handle, async read(...range: Parameters<typeof handle.read>) {
-        reads++; if (reads === 2 && mode === "read") throw reason; if (reads === 2 && mode === "cancel") controller.abort(reason);
-        return handle.read(...range);
-      }, async close() { closes++; await handle.close(); } };
-    };
+    if (key === "lookup") return async (...args: Parameters<FuseFileSystem["lookup"]>) => { const entry=await fs.fuse!.lookup(...args); paths.set(entry.ino,"/"+new TextDecoder().decode(args[1])); return entry; };
+if (key === "open") return async (...args: Parameters<FuseFileSystem["open"]>) => { const handle=await fs.fuse!.open(...args); const path=paths.get(args[0]); if (path === "/in.pdf") { observed.add(handle); opens++; } return handle; };
+if (key === "read") return async (...args: Parameters<FuseFileSystem["read"]>) => { if(observed.has(args[1])) { const path=paths.get(args[0]); void path; reads++; if(reads===2 && mode === "read") throw reason; if(reads===2 && mode === "cancel") controller.abort(reason); } return fs.fuse!.read(...args); };
+if (key === "release") return async (...args: Parameters<FuseFileSystem["release"]>) => { if(observed.delete(args[1])) { closes++; } await fs.fuse!.release(...args); };
     const value = Reflect.get(target, key); return typeof value === "function" ? value.bind(target) : value;
   } });
   const args = ["in.pdf", "--show-attachment=data.bin"], carrier = createCommandArguments(args);

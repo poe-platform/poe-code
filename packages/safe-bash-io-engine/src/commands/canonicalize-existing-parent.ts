@@ -1,9 +1,10 @@
+import { statFusePath, readlinkFusePath, realpathFusePath } from "@poe-code/safe-fs/runtime-core";
 import { dirname, FsError, joinPath, type CommandContext } from "safe-bash-contracts";
 import { yieldTurn } from "safe-bash-contracts/yield";
 import { codeOf } from "safe-bash-io-engine/internal";
 
 export async function canonicalizeExistingParent(context: CommandContext, path: string, requireFinal = false): Promise<string> {
-  try { return await context.fs.realpath(path, { signal: context.signal }); }
+  try { return await realpathFusePath(context.fs, path, { signal: context.signal }); }
   catch (error) {
     context.signal.throwIfAborted();
     if (codeOf(error) !== "ELOOP" && (requireFinal || codeOf(error) !== "ENOENT")) throw error;
@@ -25,7 +26,7 @@ export async function canonicalizeExistingParent(context: CommandContext, path: 
     if (component === "..") { resolved = dirname(resolved); continue; }
     const candidate = joinPath(resolved, component);
     let stat;
-    try { stat = await context.fs.lstat(candidate, { signal: context.signal }); }
+    try { stat = await statFusePath(context.fs, candidate, { signal: context.signal, followFinal: false }); }
     catch (error) {
       context.signal.throwIfAborted();
       if (!requireFinal && codeOf(error) === "ENOENT" && !pending.some(part => typeof part === "string" && part !== "")) return candidate;
@@ -37,10 +38,8 @@ export async function canonicalizeExistingParent(context: CommandContext, path: 
       continue;
     }
     if (expanding.has(candidate)) throw new FsError("ELOOP", { path: candidate });
-    const capabilities = await context.fs.capabilitiesFor?.(candidate, { signal: context.signal }) ?? context.fs.capabilities;
     context.signal.throwIfAborted();
-    if (!context.fs.readlink || capabilities.readlink === false) throw new FsError("ENOTSUP", { syscall: "readlink", path: candidate });
-    const target = await context.fs.readlink(candidate, { signal: context.signal });
+    const target = await readlinkFusePath(context.fs, candidate, { signal: context.signal });
     expanding.add(candidate);
     pending.push({ link: candidate });
     const components = target.split("/");

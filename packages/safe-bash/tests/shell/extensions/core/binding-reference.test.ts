@@ -14,7 +14,7 @@ import { ShellLimitError, ShellSyntaxError } from "../../../../src/shell/types.j
 import { ValueArena } from "../../../../src/shell/value-state.js";
 
 function setup(execute: (context: ShellExtensionContext) => Promise<number>, arrays = true) {
-  const shell = new Shell({ fs: createMemoryFileSystem(), extensions: [
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, extensions: [
     ...(arrays ? [arraysExtension()] : []),
     { name: "reference-contract", create: () => ({ builtins: [{ name: "reference", execute }] }) },
   ] });

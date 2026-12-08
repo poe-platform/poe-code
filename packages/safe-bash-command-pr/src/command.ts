@@ -32,7 +32,10 @@ export function createPrCommand(options: PrCommandsOptions = {}): CommandDefinit
         let sampled: number | undefined;
         const date = (reader: Reader | undefined): string => {
           let milliseconds: number;
-          if (reader?.stat) milliseconds = reader.stat.mtimeMs;
+          if (reader?.stat) {
+            if (reader.stat.mtimeNs === undefined) throw new PrError("invalid header timestamp");
+            milliseconds = Number(reader.stat.mtimeNs / 1_000_000n);
+          }
           else milliseconds = sampled ??= (options.clock ?? Date.now)();
           const value = new Date(milliseconds);
           if (!Number.isFinite(milliseconds) || Number.isNaN(value.getTime())) throw new PrError("invalid header timestamp");

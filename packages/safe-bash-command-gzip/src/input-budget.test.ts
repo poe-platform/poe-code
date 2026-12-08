@@ -10,7 +10,7 @@ for (const args of [["-c"], ["-qc"], ["-k", "/input"], ["-qc", "/input", "-"], [
     await fs.writeFile("/input", Buffer.from("bounded input"));
     const failure = new Error("host input exceeded");
     await assert.rejects(async () => createGzipCommand().execute({
-      command: "gzip", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+      command: "gzip", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: fs.fuse!,
       stdin: toByteSource("bounded input"), signal: new AbortController().signal,
       stdout: { async write() {} }, stderr: { async write() {} },
       inputBudget: { maxBytes: 8, check(total) { if (total > 8) throw failure; } },

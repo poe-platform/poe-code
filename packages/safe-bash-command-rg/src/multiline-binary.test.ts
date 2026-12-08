@@ -20,7 +20,7 @@ for (const recursive of [false, true]) {
       let stdout = "", stderr = "";
       const result = await createRgCommand().execute({
         command: "rg", args: values.args, argumentValues: values, cwd: "/", env: {},
-        fs, stdin: toByteSource(""), signal: new AbortController().signal,
+        fs: fs.fuse!, stdin: toByteSource(""), signal: new AbortController().signal,
         stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
       });

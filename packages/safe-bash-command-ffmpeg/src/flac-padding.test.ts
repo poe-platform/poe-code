@@ -1,3 +1,6 @@
+import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { observeFiles } from "./test-filesystem.test.js";
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { it } from "node:test";
@@ -27,14 +30,12 @@ for (const bits of [16, 24]) for (const sync of [false, true]) {
           (path, bytes) => { volume.writeFileSync(path, bytes); return true; }), "");
       } else {
         let stderr = "";
-        const result = await createFfmpegCommand().execute({
+        const result = await executeWithVolume(createFfmpegCommand(), {
           args, cwd: "/", env: {}, signal: new AbortController().signal,
-          fs: { async readFile(path: string) { return volume.readFileSync(path); },
-            async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-            async stat(path: string) { return volume.statSync(path); } },
+
           stdin: (async function* () {})(), stdout: { async write() {} },
           stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-        } as never);
+        } as never, volume);
         assert.equal(result.exitCode, 0, stderr);
       }
       const output = volume.readFileSync("/out.flac") as Buffer;
@@ -76,7 +77,7 @@ for (const value of ["-2", "2147483648", "1.5", "oops", ""]) {
     assert.equal(evalSyncFfmpeg(args, undefined, () => undefined, () => { written = true; return true; }), undefined);
     const result = await createFfmpegCommand().execute({
       args, cwd: "/", env: {}, signal: new AbortController().signal,
-      fs: { async writeFile() { written = true; } },
+      fs: observeFiles(createMemoryFileSystem(), { create() { written = true; } }),
       stdin: (async function* () {})(), stdout: { async write() {} },
       stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
     } as never);

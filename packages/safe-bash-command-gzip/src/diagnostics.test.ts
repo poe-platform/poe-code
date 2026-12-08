@@ -15,7 +15,7 @@ for (const command of ["gzip", "gunzip", "zcat"]) {
     ] as const;
     const fs = createMemoryFileSystem();
     for (const [name, bytes] of files) await fs.writeFile(`/${name}`, bytes);
-    const result = await run(command, ["-t", ...files.map(([name]) => name)], undefined, { fs });
+    const result = await run(command, ["-t", ...files.map(([name]) => name)], undefined, { fs: fs.fuse! });
     assert.equal(result.exitCode, 1);
     assert.equal(result.stdout.length, 0);
     assert.equal(result.stderr, `${command}: /crc.gz: incorrect data check (CRC)\n${command}: /len.gz: incorrect length check\n${command}: /short.gz: unexpected end of file\n`);
@@ -41,8 +41,8 @@ test("gzip preserves filesystem diagnostics during operand execution", async () 
   const fs = createMemoryFileSystem();
   await fs.writeFile("/input.gz", gzipSync("payload"));
   const error = new FsError("EIO", { path: "/input.gz" });
-  fs.openReadFile = async () => { throw error; };
-  const result = await run("gzip", ["-t", "input.gz"], undefined, { fs });
+  const core = { ...fs.fuse!, async open() { throw error; } };
+  const result = await run("gzip", ["-t", "input.gz"], undefined, { fs: core });
   assert.equal(result.exitCode, 1);
   assert.equal(result.stdout.length, 0);
   assert.equal(result.stderr, `gzip: ${error.message}\n`);

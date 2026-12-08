@@ -1,4 +1,5 @@
 import type {CommandContext} from "safe-bash-contracts";
+import {readFuseDirectory, readlinkFusePath, statFusePath} from "@poe-code/safe-fs/core";
 import type {SqlValue} from "./engine.js";
 
 export async function readFsdir(
@@ -19,25 +20,26 @@ export async function readFsdir(
     const entry = pending.pop()!;
     checkRows(rows.length + pending.length + 1);
     const full = entry.path.startsWith("/") ? entry.path : `${context.cwd}/${entry.path}`;
-    const stat = await (entry.path ? context.fs.lstat(full, {signal: context.signal}) : Promise.reject()).catch(() => {
+    const stat = await (entry.path ? statFusePath(context.fs, full, {signal: context.signal, followFinal: false}) : Promise.reject()).catch(() => {
       context.signal.throwIfAborted();
       throw new Error(`stepping, cannot stat file: ${entry.path}`);
     });
     let data: SqlValue = null;
     if (stat.type === "file") data = await readFile(full);
     else if (stat.type === "symlink") {
-      if (!context.fs.readlink) throw new Error("fsdir requires filesystem readlink support");
-      const target = await context.fs.readlink(full, {signal: context.signal});
+      const target = await readlinkFusePath(context.fs, full, {signal: context.signal});
       accountInput(encoder.encode(target).byteLength);
       data = target;
     }
+    if (stat.mode === undefined || stat.mtimeNs === undefined) throw new Error('fsdir requires mode and modification metadata');
     const mode = stat.mode | (stat.type === "directory" ? 0o040000 : stat.type === "symlink" ? 0o120000 : stat.type === "character" ? 0o020000 : 0o100000);
-    rows.push([base === undefined ? entry.path : entry.path.slice(base.length + 1), mode, Math.floor(stat.mtimeMs / 1000), data, entry.level]);
+    const seconds = stat.mtimeNs / 1000000000n - (stat.mtimeNs < 0n && stat.mtimeNs % 1000000000n !== 0n ? 1n : 0n);
+    rows.push([base === undefined ? entry.path : entry.path.slice(base.length + 1), mode, seconds, data, entry.level]);
     if (stat.type === "directory") {
-      const children = await context.fs.readdir(full, {signal: context.signal});
+      const children = await readFuseDirectory(context.fs, full, {signal: context.signal});
       checkRows(rows.length + pending.length + children.length);
       for (let i = children.length - 1; i >= 0; i--) {
-        const name = children[i]!.name;
+        const name = new TextDecoder('utf-8', {fatal:true}).decode(children[i]!.name);
         if (name !== "." && name !== "..") {
           const path = `${entry.path}/${name}`;
           accountInput(encoder.encode(path).byteLength + 32);

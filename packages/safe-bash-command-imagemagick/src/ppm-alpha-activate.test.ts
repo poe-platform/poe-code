@@ -27,7 +27,7 @@ for (const mode of ["memory", "retained", "command"] as const) {
                 const output: Uint8Array[] = [], errors: Uint8Array[] = [];
                 const result = await createMagickCommand().execute({
                     command: "magick", args: createCommandArguments(args).args,
-                    cwd: "/", env: {}, fs, stdin: (async function* () {})(), signal: new AbortController().signal,
+                    cwd: "/", env: {}, fs:fs.fuse!, stdin: (async function* () {})(), signal: new AbortController().signal,
                     stdout: { async write(bytes) { output.push(bytes.slice()); } },
                     stderr: { async write(bytes) { errors.push(bytes.slice()); } },
                 });
@@ -35,7 +35,7 @@ for (const mode of ["memory", "retained", "command"] as const) {
                 expect(Buffer.concat(errors).toString()).toBe("");
                 expect(Buffer.concat(output).toString("hex")).toBe(hex);
             } else {
-                expect(await runConvertCli(args, mode === "memory" ? files : { filesystem: fs, cwd: "/" }))
+                expect(await runConvertCli(args, mode === "memory" ? files : { filesystem: fs.fuse!, cwd: "/" }))
                     .toEqual({ exitCode: 0, stdout: "", stderr: "" });
                 expect(Buffer.from(mode === "memory" ? files.get("/out")! : await fs.readFile("/out")).toString("hex")).toBe(hex);
             }

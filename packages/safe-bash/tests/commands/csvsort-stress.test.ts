@@ -12,7 +12,7 @@ const options: CsvkitCommandsOptions = {
 };
 
 async function check(command: string, stdin: string, stdout: string, stderr = "", status = 0, settings = options): Promise<void> {
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(csvkitCommands(settings));
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands(settings));
   try {
     const result = await shell.exec(command, { stdin });
     assert.deepEqual({ stdout: result.stdout, stderr: result.stderr, status: result.exitCode }, { stdout, stderr, status });
@@ -91,7 +91,7 @@ test("csvsort stress: no-header row includes first record and tabs override the 
 });
 
 test("csvsort stress: mutable producer buffers are owned across full materialization", async () => {
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands(options));
   let closed = 0;
   const stdin = { async *[Symbol.asyncIterator]() {
     const bytes = new Uint8Array(64);
@@ -118,7 +118,7 @@ test("csvsort stress: named virtual input and redirected output preserve source 
   await fs.mkdir("/work");
   const input = "key,label\n10,x\n2,y\n2,z\n";
   await fs.writeFile("/work/source.csv", new TextEncoder().encode(input));
-  const shell = new Shell({ fs, cwd: "/work" }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(csvkitCommands(options));
   try {
     const result = await shell.exec("csvsort -y 0 -c key source.csv > sorted.csv");
     assert.deepEqual({ stdout: result.stdout, stderr: result.stderr, status: result.exitCode }, { stdout: "", stderr: "", status: 0 });

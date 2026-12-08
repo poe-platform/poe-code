@@ -4,8 +4,8 @@ import {ExecutionContext} from "./execution.js";
 import {readRetainedJson} from "./retained-json.js";
 import {prepareRetainedImageResources} from "./retained-image-resources.js";
 it("does not collect a streamed data URI for an unrelated embedded-resource lookup", async () => {
-  const fs = new MemoryFileSystem(), context = new ExecutionContext("convert", {resourceFiles: fs});
-  const working = {fs, directory: "/", cacheBytes: 16384}, id = "rtf-picture-1.png";
+  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, context = new ExecutionContext("convert", {resourceFiles: fs});
+  const working = {fs: nativeFs, directory: "/", cacheBytes: 16384}, id = "rtf-picture-1.png";
   const get = vi.fn(async (name: string) => {
     expect(name.length).toBeLessThanOrEqual(id.length);
     return name === id ? {identity: 1, chunks: async function* () {yield Uint8Array.of(137, 80, 78, 71);}} : undefined;
@@ -20,7 +20,7 @@ it("does not collect a streamed data URI for an unrelated embedded-resource look
   } finally {await document.close(); await context.close(); expect(await fs.readdir("/")).toEqual([]);}
 });
 it("reads one retained resource once across distinct image origins", async () => {
-  const fs = new MemoryFileSystem(), context = new ExecutionContext("convert", {}), working = {fs, directory: "/", cacheBytes: 16384};
+  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, context = new ExecutionContext("convert", {}), working = {fs: nativeFs, directory: "/", cacheBytes: 16384};
   const id = "rtf-picture-1.png", image = {t: "Image", c: [["", [], []], [], [id, ""]]};
   const input = {bytes: new TextEncoder().encode(JSON.stringify({"pandoc-api-version": [1,23,1,2], meta: {}, blocks: [{t: "Para", c: [image, image]}]}))};
   const chunks = vi.fn(async function* () {yield Uint8Array.of(137, 80, 78, 71);});
@@ -38,12 +38,12 @@ it("reads one retained resource once across distinct image origins", async () =>
 
 
 it.each(["resolver", "filesystem"].flatMap(capability => [4097, 65537].map(units => ({capability, units}))))("does not reread or recopy a $units-unit $capability target on repeated lookup", async ({capability, units}) => {
-  const fs = new MemoryFileSystem(), resolveSource = vi.fn(async function* () {yield Uint8Array.of(1, 2, 3);});
+  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, resolveSource = vi.fn(async function* () {yield Uint8Array.of(1, 2, 3);});
   const resourceFiles = {
     async lstat(path: string): Promise<{type: "file" | "directory"}> {return {type: path === "/" ? "directory" : "file"};},
     readStream: resolveSource, async mkdir() {}, async writeFile() {}
   };
-  const context = new ExecutionContext("convert", capability === "resolver" ? {resources: {resolveSource}} : {resourceFiles}), working = {fs, directory: "/", cacheBytes: 16384};
+  const context = new ExecutionContext("convert", capability === "resolver" ? {resources: {resolveSource}} : {resourceFiles}), working = {fs: nativeFs, directory: "/", cacheBytes: 16384};
   const id = capability === "resolver" ? "x".repeat(units) : "p?" + "x".repeat(units - 2), image = {t: "Image", c: [["", [], []], [], [id, ""]]};
   const document = await readRetainedJson({bytes: new TextEncoder().encode(JSON.stringify({"pandoc-api-version": [1,23,1,2], meta: {}, blocks: [{t: "Para", c: [image, image]}]}))}, context, working);
   try {

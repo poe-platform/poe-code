@@ -14,7 +14,7 @@ for (const mode of ["sync", "buffered", "retained"] as const) {
         const files = new Map([["/in.png", input]]), filesystem = new MemoryFileSystem();
         await filesystem.writeFile("/in.png", input);
         const args = ["/in.png", "-define", `tiff:alpha=${alpha}`, "-write", "/copy.tif", "/out.tif"];
-        const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+        const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result).toMatchObject({ exitCode: 0, stderr: "" });
         for (const path of ["/copy.tif", "/out.tif"]) {
             const bytes = mode === "retained" ? await filesystem.readFile(path) : files.get(path)!;
@@ -46,7 +46,7 @@ for (const gray of [false, true]) {
         await filesystem.writeFile("/in.png", input);
         const args = ["/in.png", "/in.png", ...(gray ? ["-colorspace", "gray"] : []), "-define", "tiff:alpha=associated", "-define", "tiff:tile-geometry=32x16", "-compress", compression, "/out.tif"];
         expect(runConvertCliSync(args, files)).toMatchObject({ exitCode: 0, stderr: "" });
-        expect(await runConvertCli(args, { filesystem, cwd: "/" })).toMatchObject({ exitCode: 0, stderr: "" });
+        expect(await runConvertCli(args, { filesystem:filesystem.fuse!, cwd: "/" })).toMatchObject({ exitCode: 0, stderr: "" });
         expect(await filesystem.readFile("/out.tif")).toEqual(files.get("/out.tif"));
     });
 }

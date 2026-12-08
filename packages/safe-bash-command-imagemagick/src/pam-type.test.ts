@@ -14,7 +14,7 @@ for (const mode of ["sync", "buffered", "command"]) for (const hasAlpha of [fals
             await filesystem.writeFile("/in.png", input);
             const args = ["in.png", "-type", type!, "out.pam"];
             const result = mode === "sync" ? runMagickCliSync(args, files) : mode === "buffered" ? await runMagickCli(args, files) : await createMagickCommand().execute({
-                command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem,
+                command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem.fuse!,
                 stdin: (async function* () {})(), signal: new AbortController().signal,
                 stdout: { write: async () => {} }, stderr: { write: async () => {} },
             });

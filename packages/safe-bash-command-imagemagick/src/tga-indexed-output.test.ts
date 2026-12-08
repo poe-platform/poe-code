@@ -13,7 +13,7 @@ for (const mode of ["sync", "map", "filesystem"]) for (const rle of [false, true
     const files = new Map([["/in.png", png]]), filesystem = new MemoryFileSystem();
     await filesystem.writeFile("/in.png", png);
     const args = ["/in.png", ...(rle ? ["-compress", "RLE"] : []), ...(write ? ["-write", "TGA:/out.tga", "/final.png"] : ["/out.tga"])];
-    const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "map" ? files : { filesystem, cwd: "/" });
+    const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "map" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
     expect(result).toMatchObject({ exitCode: 0, stderr: "" });
     const bytes = mode === "filesystem" ? await filesystem.readFile("/out.tga") : files.get("/out.tga")!;
     expect([...bytes.subarray(0, 18)]).toEqual([0, 1, rle ? 9 : 1, 0, 0, 6, 0, alpha ? 32 : 24, 0, 0, 0, 0, 3, 0, 2, 0, 8, 32]);

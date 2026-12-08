@@ -1,4 +1,4 @@
-import type { ByteSink, ByteSource, CommandContext, CommandRegistry, CommandResult, FileSystem } from "../contracts/index.js";
+import type { ByteSink, ByteSource, CommandContext, CommandRegistry, CommandResult, FuseFileSystem } from "../contracts/index.js";
 import type { ShellExtension } from "./extensions.js";
 import type { InternalErrorHandler, CommandArguments, InvocationCapabilities } from "../contracts/command.js";
 import type { BoundedRegexProvider } from "../commands/regex-execution/provider.js";
@@ -183,7 +183,7 @@ export interface ShellSession {
 export interface ShellOptions {
   readonly capabilities?: ShellCapabilities;
   readonly onInternalError?: InternalErrorHandler;
-  readonly fs: FileSystem;
+  readonly fs: FuseFileSystem;
   /** Default adds a synthetic null device; provided uses the supplied filesystem's device paths. */
   readonly deviceView?: "default" | "provided";
   readonly commands?: CommandRegistry;
@@ -203,7 +203,7 @@ export interface ShellExecOptions {
   readonly admittedHandles?: CommandContext["admittedHandles"];
   readonly processSignals?: CommandContext["processSignals"];
   readonly onInternalError?: InternalErrorHandler;
-  readonly fs?: FileSystem;
+  readonly fs?: FuseFileSystem;
   readonly cwd?: string;
   readonly env?: Readonly<Record<string, string>>;
   readonly stdin?: string | Uint8Array | ByteSource;

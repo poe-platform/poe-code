@@ -25,11 +25,11 @@ for (const mode of ["buffered", "retained", "sync", "command"] as const) {
         : operation === "pixels" ? ["-depth", "8", "rgba:/out"]
           : ["-background", "lime", "-flatten", "-depth", "8", "rgb:/out"])];
       const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { async write() {} }, stderr: { async write() {} }
       }) : mode === "sync" ? runConvertCliSync(args, files)
-        : await runConvertCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+        : await runConvertCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
       expect(result.exitCode).toBe(0);
       const output = mode === "retained" || mode === "command" ? await fs.readFile("/out") : files.get("/out")!;
       expect(Buffer.from(output).toString(operation === "geometry" ? "utf8" : "hex")).toBe(

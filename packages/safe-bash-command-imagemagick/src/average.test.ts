@@ -15,11 +15,11 @@ for (const mode of ["map", "sync", "retained", "command"] as const) {
         const fs = createMemoryFileSystem();
         await fs.writeFile("/out", files.get("out")!);
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { write: async () => {} }, stderr: { write: async () => {} },
         }) : mode === "sync" ? runMagickCliSync(args, files)
-            : await runMagickCli(args, mode === "map" ? files : { filesystem: fs, cwd: "/" });
+            : await runMagickCli(args, mode === "map" ? files : { filesystem: fs.fuse!, cwd: "/" });
         expect.soft(result.exitCode).toBe(exitCode);
         const output = mode === "map" || mode === "sync" ? files.get("out")! : await fs.readFile("/out");
         expect(Array.from(output)).toEqual(expected);
@@ -32,7 +32,7 @@ for (const mode of ["map", "sync", "retained", "command"] as const) {
         let exitCode: number;
         if (mode === "command") {
             const result = await createMagickCommand().execute({
-                command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+                command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
                 stdin: (async function* () {})(), signal: new AbortController().signal,
                 stdout: { write: async bytes => { stdout += new TextDecoder().decode(bytes); } },
                 stderr: { write: async bytes => { stderr += new TextDecoder().decode(bytes); } },
@@ -40,7 +40,7 @@ for (const mode of ["map", "sync", "retained", "command"] as const) {
             exitCode = result.exitCode;
         } else {
             const result = mode === "sync" ? runMagickCliSync(args, new Map())
-                : await runMagickCli(args, mode === "map" ? new Map() : { filesystem: fs, cwd: "/" });
+                : await runMagickCli(args, mode === "map" ? new Map() : { filesystem: fs.fuse!, cwd: "/" });
             ({ exitCode, stdout, stderr } = result);
         }
         expect(exitCode).toBe(0);

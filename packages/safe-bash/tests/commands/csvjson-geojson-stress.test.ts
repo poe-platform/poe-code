@@ -17,7 +17,7 @@ const options: CsvkitCommandsOptions = {
 async function check(command: string, stdin: string, stdout: string, stderr = "", status = 0): Promise<void> {
   const fs = new MemoryFileSystem();
   await fs.writeFile("/sentinel", new TextEncoder().encode("unchanged"));
-  const shell = new Shell({ fs }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands(options));
   try {
     const result = await shell.exec(command, { stdin });
     assert.deepEqual({ status: result.exitCode, stdout: result.stdout, stderr: result.stderr }, { status, stdout, stderr });
@@ -118,7 +118,7 @@ test("csvjson GeoJSON stress: geometry and type exclusions override a matching f
 });
 
 test("csvjson GeoJSON stress: reusable input views survive GeoJSON sink backpressure", async () => {
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands(options));
   let entered!: () => void;
   const writing = new Promise<void>(resolve => { entered = resolve; });
   let release!: () => void;

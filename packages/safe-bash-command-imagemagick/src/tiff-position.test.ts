@@ -38,7 +38,7 @@ for (const mode of ["sync", "buffered", "retained"] as const) {
     entries.forEach((entry, i) => data.set(entry, ifd + 2 + i * 12));
     const files = new Map([["/input.tif", data]]), filesystem = new MemoryFileSystem();
     await filesystem.writeFile("/input.tif", data);
-    const input = mode === "retained" ? { filesystem, cwd: "/" } : files;
+    const input = mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files;
     const args = ["/input.tif", ...(scenario.autoOrient ? ["-auto-orient"] : []), "/output.png"];
     expect(mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, input)).toEqual({ exitCode: 0, stdout: "", stderr: "" });
     const [x, y] = scenario.expected;

@@ -11,11 +11,11 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
         await fs.writeFile("/in.raw", input);
         if (mode === "sync") return runMagickCliSync(args, files);
         if (mode === "buffered") return runMagickCli(args, files);
-        if (mode === "retained") return runMagickCli(args, { filesystem: fs, cwd: "/" });
+        if (mode === "retained") return runMagickCli(args, { filesystem: fs.fuse!, cwd: "/" });
         const argumentValues = createCommandArguments(args), chunks: Uint8Array[] = [];
         let stderr = "";
         const result = await createMagickCommand().execute({
-            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs,
+            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write(bytes) { chunks.push(bytes.slice()); } },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },

@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -13,15 +14,15 @@ for (const filter of [undefined, "null", "chomp", "null,chomp,null"]) {
       channels: [Float64Array.from({ length: 20 }, (_, i) => (i + 1) / 32768)] }));
     const chunks: Uint8Array[] = [];
     let stderr = "";
-    const result = await createFfmpegCommand().execute({
+    const result = await executeWithVolume(createFfmpegCommand(), {
       args: ["-v", "error", "-i", "/in.wav", "-c:a", "copy",
         ...(filter ? ["-bsf:a", filter] : []), "-f", "framecrc", "-"],
       cwd: "/", env: {}, signal: new AbortController().signal,
-      fs: { async readFile(path: string) { return fs.readFileSync(path); }, async stat(path: string) { return fs.statSync(path); } },
+
       stdin: (async function* () {})(),
       stdout: { async write(bytes: Uint8Array) { chunks.push(bytes); } },
       stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-    } as never);
+    } as never, fs);
     assert.equal(result.exitCode, 0, stderr);
     const rows = Buffer.concat(chunks).toString().split("\n").filter(line => line && !line.startsWith("#"));
     assert.deepEqual(rows.map(row => row.split(",").map(field => field.trim())),

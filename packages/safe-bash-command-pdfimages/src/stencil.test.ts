@@ -41,7 +41,7 @@ for (const mode of ["buffered", "sync", "retained"] as const) {
         const args = createCommandArguments(argv);
         let stderr = "";
         const result = await createPdfimagesCommand().execute({
-          command: "pdfimages", args: args.args, argumentValues: args, cwd: "/", env: { TMPDIR: "/scratch" }, fs,
+          command: "pdfimages", args: args.args, argumentValues: args, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs.fuse!,
           stdin: (async function* () {})(), signal: new AbortController().signal,
           stdout: { write: async () => {} }, stderr: { write: async bytes => { stderr += new TextDecoder().decode(bytes); } },
         });

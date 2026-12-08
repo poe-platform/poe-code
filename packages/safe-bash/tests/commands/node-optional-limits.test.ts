@@ -35,7 +35,7 @@ test('Node transports branded filesystem errors without inspecting accessors or 
 });
 
 for (const limits of [undefined, { outputBytes: 200 }]) test(`provider Node has independent optional budgets: ${JSON.stringify(limits)}`, async () => {
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(nodeCommands({ ...limits === undefined ? {} : { limits }, grants: { stdoutWrite: true }, provider: {
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(nodeCommands({ ...limits === undefined ? {} : { limits }, grants: { stdoutWrite: true }, provider: {
     profile: NODE_PROFILE, identity: 'optional-limits', prepare(request, services) {
       assert.equal(request.limits.steps, undefined);
       assert.equal(request.limits.oldGenerationMiB, undefined);
@@ -57,7 +57,7 @@ for (const limits of [undefined, { outputBytes: 200 }]) test(`provider Node has 
 });
 
 test('explicit provider output budget remains enforced', async () => {
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(nodeCommands({ limits: { outputBytes: 1 }, grants: { stdoutWrite: true }, provider: {
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(nodeCommands({ limits: { outputBytes: 1 }, grants: { stdoutWrite: true }, provider: {
     profile: NODE_PROFILE, identity: 'explicit-limit', prepare(_request, services) {
       return { async start() {
         await services.request({ sequence: 1, op: 'writeOutput', authority: 'stdout', path: null, flag: null, text: 'xx', moduleKey: null });
@@ -81,7 +81,7 @@ test('Node transfer counters preserve safe integers above signed 32-bit range', 
 test('Worker transport streams large metadata and payloads beyond former total budgets', async () => {
   const { createNodeWorkerProvider } = await import('@poe-platform/safe-bash/commands/node/host');
   const provider = createNodeWorkerProvider({ entry: new URL('./node-optional-limits-adapter.ts', import.meta.url).href, identity: 'optional-transport-fixture' });
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(nodeCommands({ provider, grants: { dataRead: true, jsonModules: true, stdoutWrite: true } }));
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(nodeCommands({ provider, grants: { dataRead: true, jsonModules: true, stdoutWrite: true } }));
   const source = ' '.repeat(70_000);
   try {
     const result = await shell.exec(`node -e '${source}'`);

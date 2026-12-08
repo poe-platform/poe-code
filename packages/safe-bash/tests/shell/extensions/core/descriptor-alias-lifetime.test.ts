@@ -46,7 +46,7 @@ for (const duration of [0.125, 2_147_483_647.5, 9_000_000_000]) test(`pipe wait 
 
 for (const buffered of [false, true]) test(`write-end read observation ignores reader-side buffered data: buffered=${buffered}`, async context => {
   const releaseReader = deferred();
-  const shell = new Shell({ fs: createMemoryFileSystem(), limits: { maxWallClockMs: 2000 }, extensions: [{
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, limits: { maxWallClockMs: 2000 }, extensions: [{
     name: "write-observation",
     create: () => ({ builtins: [{ name: "inspectwriter", async execute(invocation) {
       try {
@@ -69,7 +69,7 @@ for (const buffered of [false, true]) test(`write-end read observation ignores r
 
 test("duplicated write endpoint retains directional observation after stdout replacement", async context => {
   const releaseReader = deferred();
-  const shell = new Shell({ fs: createMemoryFileSystem(), limits: { maxWallClockMs: 2000 }, extensions: [{
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, limits: { maxWallClockMs: 2000 }, extensions: [{
     name: "write-alias-observation",
     create: () => ({ builtins: [{ name: "inspectwriter", async execute(invocation) {
       try {
@@ -94,7 +94,7 @@ test("duplicated write endpoint retains directional observation after stdout rep
 test("last writer alias closure exposes EOF while its producer stage remains active", async context => {
   const producerWaiting = deferred(), releaseProducer = deferred();
   let producerExited = false;
-  const shell = new Shell({ fs: createMemoryFileSystem(), limits: { maxWallClockMs: 2000 }, extensions: [{
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, limits: { maxWallClockMs: 2000 }, extensions: [{
     name: "last-writer-observation",
     create: () => ({ builtins: [{ name: "inspectreader", async execute(invocation) {
       try {
@@ -127,7 +127,7 @@ for (const child of ["( : 3>&1- )", "bash -c ': 3>&1-'", "sh -c ': 3>&1-'", "./c
   const fs = createMemoryFileSystem();
   await fs.writeFile("/child.sh", new TextEncoder().encode(": 3>&1-\n"));
   await fs.chmod("/child.sh", 0o755);
-  const shell = new Shell({ fs, limits: { maxWallClockMs: 2000 }, extensions: [{
+  const shell = new Shell({ fs: fs.fuse!, limits: { maxWallClockMs: 2000 }, extensions: [{
     name: "forked-writer-observation",
     create: () => ({ builtins: [{ name: "inspectwriter", async execute(invocation) {
       try {
@@ -159,7 +159,7 @@ for (const child of ["( : 3>&1- )", "bash -c ': 3>&1-'", "sh -c ': 3>&1-'", "./c
 test("last reader alias closure makes writer read-select ready without ending its stage", async context => {
   const readerWaiting = deferred(), releaseReader = deferred();
   let readerExited = false;
-  const shell = new Shell({ fs: createMemoryFileSystem(), limits: { maxWallClockMs: 2000 }, extensions: [{
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, limits: { maxWallClockMs: 2000 }, extensions: [{
     name: "last-reader-observation",
     create: () => ({ builtins: [{ name: "inspectwriter", async execute(invocation) {
       try {
@@ -276,7 +276,7 @@ test("FD frame cleanup joins the admitted endpoint retirement and closes admissi
 
 for (const child of ["( : )", "bash -c ':'", "sh -c ':'", "captured=$(printf captured)", "printf ignored | cat", "delegate"]) test(`child frame retirement leaves no writer alias behind: ${child}`, async context => {
   const producerWaiting = deferred(), releaseProducer = deferred();
-  const shell = new Shell({ fs: createMemoryFileSystem(), limits: { maxWallClockMs: 2000 }, extensions: [{
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, limits: { maxWallClockMs: 2000 }, extensions: [{
     name: "retired-writer-frame",
     create: () => ({ builtins: [{ name: "inspectreader", async execute(invocation) {
       try {
@@ -327,7 +327,7 @@ const nativeStaticCases = [
 for (const fixture of nativeStaticCases) test(`Bash 5.3 static live-peer qualification: ${fixture.name}`, async context => {
   const started = deferred(), observed = deferred();
   let peerLive = false;
-  const shell = new Shell({ fs: createMemoryFileSystem(), limits: { maxWallClockMs: 2000 }, extensions: [{
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, limits: { maxWallClockMs: 2000 }, extensions: [{
     name: "native-static-observation",
     create: () => ({ builtins: [{ name: fixture.descriptor === 0 ? "inspectreader" : "inspectwriter", async execute(invocation) {
       try {
@@ -359,7 +359,7 @@ for (const fixture of nativeStaticCases) test(`Bash 5.3 static live-peer qualifi
 
 for (const reason of [false, 0, "", null]) test(`pipe observation local cancellation retains reason ${String(reason)} without closing FD aliases`, async context => {
   const releaseReader = deferred();
-  const shell = new Shell({ fs: createMemoryFileSystem(), limits: { maxWallClockMs: 2000 }, extensions: [{
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, limits: { maxWallClockMs: 2000 }, extensions: [{
     name: "pipe-observation-cancel",
     create: () => ({ builtins: [{ name: "inspectwriter", async execute(invocation) {
       try {
@@ -390,7 +390,7 @@ for (const reason of [false, 0, "", null]) test(`pipe observation local cancella
 
 test("evaluate closes a moved binding without retargeting a captured observer or adding a peer alias", async context => {
   const moved = deferred(), observed = deferred();
-  const shell = new Shell({ fs: createMemoryFileSystem(), limits: { maxWallClockMs: 2000 }, extensions: [{
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, limits: { maxWallClockMs: 2000 }, extensions: [{
     name: "captured-pipe-observation",
     create: () => ({ builtins: [{ name: "movebinding", async execute(invocation) {
       const observer = invocation.input.observe(1);
@@ -420,7 +420,7 @@ test("evaluate closes a moved binding without retargeting a captured observer or
 
 test("nested pipeline stderr retains its inherited directional endpoint", async context => {
   const inspected = deferred();
-  const shell = new Shell({ fs: createMemoryFileSystem(), limits: { maxWallClockMs: 2000 }, extensions: [{
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, limits: { maxWallClockMs: 2000 }, extensions: [{
     name: "nested-stderr-observer",
     create: () => ({ builtins: [{ name: "inspecterror", async execute(invocation) {
       try {
@@ -441,7 +441,7 @@ test("nested pipeline stderr retains its inherited directional endpoint", async 
 
 test("stdin interpreter retains its pipe endpoint through the parser cursor view", async context => {
   const inspected = deferred();
-  const shell = new Shell({ fs: createMemoryFileSystem(), limits: { maxWallClockMs: 2000 }, extensions: [{
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, limits: { maxWallClockMs: 2000 }, extensions: [{
     name: "interpreter-input-observer",
     create: () => ({ builtins: [{ name: "inspectreader", async execute(invocation) {
       try {
@@ -468,7 +468,7 @@ test("stdin interpreter retains its pipe endpoint through the parser cursor view
 test("normal reader retirement does not cancel a writer which makes no further write", async context => {
   const written = deferred();
   let producerCompleted = false;
-  const shell = new Shell({ fs: createMemoryFileSystem(), limits: { maxWallClockMs: 2000 }, extensions: [{
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, limits: { maxWallClockMs: 2000 }, extensions: [{
     name: "normal-peer-close",
     create: () => ({ builtins: [{ name: "waitforpeer", async execute(invocation) {
       await invocation.stdout.write(Uint8Array.of(97));
@@ -495,7 +495,7 @@ test("normal reader retirement does not cancel a writer which makes no further w
 for (const reason of [undefined, false, 0, "", null]) test(`pipeline output failure forwards the exact reason ${String(reason)} to its reader`, async context => {
   const reading = deferred();
   let observed: { reason: unknown } | undefined;
-  const shell = new Shell({ fs: createMemoryFileSystem(), limits: { maxWallClockMs: 2000 } });
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, limits: { maxWallClockMs: 2000 } });
   shell.register({ name: "failpipe", async execute(invocation) {
     await reading.promise;
     const fail = invocation.stdout[outputFailure];

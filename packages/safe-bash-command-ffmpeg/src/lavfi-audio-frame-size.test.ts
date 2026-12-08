@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -14,19 +15,16 @@ for (const [source, option, channels] of [
         const volume = Volume.fromJSON({});
         const stdout: Uint8Array[] = [];
         const stderr: Uint8Array[] = [];
-        const result = await createFfmpegCommand().execute({
+        const result = await executeWithVolume(createFfmpegCommand(), {
           args: ["-v", "error", "-f", "lavfi", "-i",
             `${source}=r=8000:d=0.25${size === undefined ? "" : `:${option}=${size}`}`,
             "-c:a", "pcm_s16le", ...(frames === undefined ? [] : ["-frames:a", String(frames)]), "-f", "s16le", "pipe:1"],
           cwd: "/", env: {}, signal: new AbortController().signal,
-          fs: {
-            async readFile(path: string) { return volume.readFileSync(path); },
-            async stat(path: string) { return volume.statSync(path); }
-          },
+
           stdin: (async function* () {})(),
           stdout: { async write(bytes: Uint8Array) { stdout.push(bytes); } },
           stderr: { async write(bytes: Uint8Array) { stderr.push(bytes); } }
-        } as never);
+        } as never, volume);
         assert.equal(result.exitCode, 0, Buffer.concat(stderr).toString());
         assert.equal(Buffer.concat(stderr).length, 0);
         const bytes = Buffer.concat(stdout);
@@ -46,18 +44,15 @@ for (const [source, option, format, byteCount] of [
     const volume = Volume.fromJSON({});
     const stdout: Uint8Array[] = [];
     const stderr: Uint8Array[] = [];
-    const result = await createFfmpegCommand().execute({
+    const result = await executeWithVolume(createFfmpegCommand(), {
       args: ["-v", "error", "-f", "lavfi", "-i", `${source}=r=8000:d=0.25:${option}=400`,
         "-c:a", "copy", "-frames:a", "1", "-f", format, "pipe:1"],
       cwd: "/", env: {}, signal: new AbortController().signal,
-      fs: {
-        async readFile(path: string) { return volume.readFileSync(path); },
-        async stat(path: string) { return volume.statSync(path); }
-      },
+
       stdin: (async function* () {})(),
       stdout: { async write(bytes: Uint8Array) { stdout.push(bytes); } },
       stderr: { async write(bytes: Uint8Array) { stderr.push(bytes); } }
-    } as never);
+    } as never, volume);
     assert.equal(result.exitCode, 0, Buffer.concat(stderr).toString());
     assert.equal(Buffer.concat(stderr).length, 0);
     const bytes = Buffer.concat(stdout);

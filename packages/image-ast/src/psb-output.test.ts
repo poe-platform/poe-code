@@ -8,7 +8,7 @@ it("supports explicit PSB output and infers PSB file destinations", async () => 
     const explicit = sharp(input).toFormat("psb").toBufferSync();
     expect(Buffer.from(explicit.subarray(0, 8)).toString("hex")).toBe("3842505300020000");
     await filesystem.writeFile("/input.ppm", input);
-    const info = await sharp("/input.ppm", { filesystem }).toFile("/out.psb");
+    const info = await sharp("/input.ppm", { filesystem: filesystem.fuse! }).toFile("/out.psb");
     expect(info.format).toBe("psb");
     expect(await filesystem.readFile("/out.psb")).toEqual(explicit);
 });

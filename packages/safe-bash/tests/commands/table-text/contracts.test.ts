@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { FsError, type ByteSource, type FileSystem } from "../../../src/contracts/index.js";
+import { FsError, type ByteSource } from "../../../src/contracts/index.js";
+import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
 import { createMemoryFileSystem } from "../../../src/fs/memory/index.js";
 import { createTableTextCommands } from "../../../src/commands/table-text/index.js";
 import { fixture, runTable } from "./helpers.js";

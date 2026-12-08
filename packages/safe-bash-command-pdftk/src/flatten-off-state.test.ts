@@ -49,7 +49,7 @@ it.each(["retained", "memory"])("preserves Off appearances when flattening %s fo
     let stderr = "";
     const result = await createPdftkCommand().execute({
       command: "pdftk", args: args.args, argumentValues: args, cwd: "/", env: { TMPDIR: "/scratch" },
-      fs, signal: new AbortController().signal, stdin: (async function* () {})(),
+      fs:fs.fuse!, signal: new AbortController().signal, stdin: (async function* () {})(),
       stdout: { async write() {} },
       stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
     });

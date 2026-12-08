@@ -21,7 +21,7 @@ function fixture(options: { buffered?: boolean; chunkBytes?: number; maxOutputBy
     }
     await writeStream(path, source, writeOptions);
   };
-  const shell = new Shell({ fs, limits: { ...cloudflareWorkerLimits, maxOutputBytes: options.maxOutputBytes ?? 1024 } })
+  const shell = new Shell({ fs: fs.fuse!, limits: { ...cloudflareWorkerLimits, maxOutputBytes: options.maxOutputBytes ?? 1024 } })
     .use(standardCommands()).use(networkCommands({
       authorize: () => true,
       limits: { maxDownloadBytes: 8192, ...options.limits },

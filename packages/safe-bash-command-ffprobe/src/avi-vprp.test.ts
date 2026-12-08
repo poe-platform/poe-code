@@ -14,7 +14,7 @@ for (const stdin of [false, true]) {
       command: 'ffprobe', ...createCommandArguments(['-v', 'error', '-show_frames', '-show_entries',
         'stream=width,height,sample_aspect_ratio,display_aspect_ratio:frame=width,height,sample_aspect_ratio',
         '-of', 'json', stdin ? '-' : '/clip.avi']),
-      cwd: '/', env: {}, fs, signal: new AbortController().signal,
+      cwd: '/', env: {}, fs:fs.fuse!, signal: new AbortController().signal,
       stdin: { async *[Symbol.asyncIterator]() { yield bytes; } },
       stdout: { async write(chunk) { output += new TextDecoder().decode(chunk); } },
       stderr: { async write(chunk) { diagnostic += new TextDecoder().decode(chunk); } }

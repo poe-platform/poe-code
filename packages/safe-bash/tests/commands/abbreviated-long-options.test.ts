@@ -17,7 +17,7 @@ const cases = [
 
 for (const [script, stdout] of [...cases, [cases.map(([script]) => script).join("\n"), cases.map(([, stdout]) => stdout).join("")] as const]) {
   test(`GNU long-option abbreviations: ${script}`, async () => {
-    const shell = new Shell({ fs: createMemoryFileSystem(), cwd: "/work" }).use(agentCommands());
+    const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, cwd: "/work" }).use(agentCommands());
     try {
       const result = await shell.exec(script);
       assert.equal(result.stderr, "");

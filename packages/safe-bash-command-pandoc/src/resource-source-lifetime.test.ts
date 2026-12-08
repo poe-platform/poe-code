@@ -38,7 +38,7 @@ it.each(["rtf", "odt", "extract"].flatMap(to =>
     }))};
     const context = {
       signal: controller.signal, resourceFiles: fs,
-      workingFiles: {fs: backing, directory: "/", cacheBytes: 16384},
+      workingFiles: {fs: backing.fuse!, directory: "/", cacheBytes: 16384},
       output: {write, close, async abort() {}}
     };
     const pending = to === "extract"

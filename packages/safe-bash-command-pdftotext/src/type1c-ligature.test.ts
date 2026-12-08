@@ -21,7 +21,7 @@ for (const [html, flags] of [
     const argumentValues = createCommandArguments(args);
     const result = await (html ? createPdftohtmlCommand() : createPdftotextCommand()).execute({
       command: html ? "pdftohtml" : "pdftotext", args: argumentValues.args, argumentValues,
-      cwd: "/", env: { TMPDIR: "/scratch" }, fs,
+      cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs.fuse!,
       stdin: (async function* () {})(), signal: new AbortController().signal,
       stdout: { async write(chunk) { stdout.push(chunk.slice()); } },
       stderr: { async write(chunk) { stderr.push(chunk.slice()); } },

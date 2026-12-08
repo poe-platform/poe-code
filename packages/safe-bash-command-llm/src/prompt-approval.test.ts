@@ -21,7 +21,7 @@ async function run(input: string, source: boolean, overrides: Partial<CommandCon
   const result = await createLlmCommand({
     tools: createLlmToolRegistry([{name: "lookup", inputSchema: {}, implementation(args) {executions++; return {output: "found " + args.q};}}]),
     providers: [{name: "fixture", models: [{id: "fixture", capabilities: ["messages", "tools"]}], complete, ...(source ? {completeSources: complete} : {})}]
-  }).execute({command: "llm", args: ["hello", "-m", "fixture", "-T", "lookup", ...flags], cwd: "/", env: {}, fs,
+  }).execute({command: "llm", args: ["hello", "-m", "fixture", "-T", "lookup", ...flags], cwd: "/", env: {}, fs: fs.fuse!,
     signal: new AbortController().signal, stdin: toByteSource(input),
     shellPredicates: {terminal: fd => fd === 0, variable: () => false, reference: () => false, option: () => false},
     stdout: {async write(bytes) {stdout += new TextDecoder().decode(bytes);}},

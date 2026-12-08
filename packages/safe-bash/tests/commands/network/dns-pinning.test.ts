@@ -255,7 +255,7 @@ for (const candidate of [
         resolutions.push(hostname);
         return hostname === "public.example" ? { address: "8.8.8.8", family: 4 } : candidate;
       } });
-      const shell = new Shell({ fs: new MemoryFileSystem() }).use(networkCommands({ transport,
+      const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(networkCommands({ transport,
         authorize: createOriginAuthorizer("*", { denyPrivateNetworks: true }),
       }));
       try {
@@ -411,7 +411,7 @@ test("Shell existing private-network option reaches actual Node transport and de
     resolutions.push(hostname);
     return { address: "127.0.0.1", family: 4 };
   } });
-  const shell = new Shell({ fs }).use(networkCommands({ transport,
+  const shell = new Shell({ fs: fs.fuse! }).use(networkCommands({ transport,
     authorize: createOriginAuthorizer("*", { denyPrivateNetworks: true }),
   }));
   try {
@@ -429,7 +429,7 @@ test("Shell existing private-network option reaches actual Node transport and pi
   const fs = new MemoryFileSystem();
   await fs.writeFile("/payload", new Uint8Array([1, 2, 3]));
   const transport = createNodeHttpTransport({ resolveAddress: async () => ({ address: "93.184.216.34", family: 4 }) });
-  const shell = new Shell({ fs }).use(networkCommands({ transport,
+  const shell = new Shell({ fs: fs.fuse! }).use(networkCommands({ transport,
     authorize: createOriginAuthorizer("*", { denyPrivateNetworks: true }),
   }));
   try {

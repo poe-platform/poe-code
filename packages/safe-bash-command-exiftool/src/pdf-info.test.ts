@@ -18,7 +18,7 @@ async function invoke(args: readonly string[], fs = createMemoryFileSystem(), ar
     ...(argumentValues ? { argumentValues } : {}),
     cwd: "/",
     env: {},
-    fs,
+    fs: fs.fuse!,
     signal: new AbortController().signal,
     stdin: (async function* () {})(),
     stdout: { async write(b: Uint8Array) { stdout.push(new Uint8Array(b)); } },

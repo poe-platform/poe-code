@@ -9,7 +9,7 @@ for (const runtime of ['TypeScript', 'Rust']) test(`${runtime} sqlite3 wraps ali
   else {
     const {Shell, createMemoryFileSystem} = await import('@poe-platform/safe-bash/core');
     const {sqlite3Commands} = await import('@poe-platform/safe-bash/commands/sqlite3');
-    shell = new Shell({fs: createMemoryFileSystem()}).use(sqlite3Commands());
+    shell = new Shell({fs: createMemoryFileSystem().fuse}).use(sqlite3Commands());
   }
   try {
     for (const item of cases) {

@@ -246,21 +246,28 @@ test("closed descriptor return awaits its value and serializes later reads", { t
 
 test("all redirected inputs close and retain both falsey failures", { timeout: 2000 }, async context => {
   const { shell, fs } = setup();
-  Object.defineProperty(fs, "open", { value: undefined });
-  Object.defineProperty(fs, "capabilities", { value: { ...fs.capabilities, open: false } });
   await fs.writeFile("/first", new Uint8Array());
   await fs.writeFile("/second", new Uint8Array());
   const entered = deferred(), release = deferred();
   const acquired: string[] = [];
   const returned: string[] = [];
-  context.mock.method(fs, "readStream", (path: string) => ({ [Symbol.asyncIterator]() { acquired.push(path); return {
-    async next() { return { done: true, value: undefined }; },
-    async return() {
-      returned.push(path);
-      if (path === "/second") { entered.resolve(); await release.promise; throw null; }
-      throw undefined;
-    },
-  }; } }));
+  const core = fs.fuse!;
+  const paths = new Map<Awaited<ReturnType<typeof core.open>>, string>();
+  const open = core.open, close = core.release;
+  context.mock.method(core, "open", async (...args: Parameters<typeof open>) => {
+    const handle = await open(...args);
+    const path = acquired.length === 0 ? "/first" : "/second";
+    acquired.push(path);
+    paths.set(handle, path);
+    return handle;
+  });
+  context.mock.method(core, "release", async (...args: Parameters<typeof close>) => {
+    await close(...args);
+    const path = paths.get(args[1])!;
+    returned.push(path);
+    if (path === "/second") { entered.resolve(); await release.promise; throw null; }
+    throw undefined;
+  });
   let settled = false;
   const pending = shell.exec("true </first </second").finally(() => { settled = true; });
   const checked = assert.rejects(pending, error => {

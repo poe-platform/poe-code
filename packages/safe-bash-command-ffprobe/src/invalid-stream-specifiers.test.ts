@@ -11,7 +11,7 @@ it.each(['u:', 'a:u:', 'a:a:u:', 'a:m', 'a:i:', 'a:i:1junk', 'a:#0xgg', 'a:a:0:1
   const result = await createFfprobeCommand().execute({
     command: 'ffprobe',
     ...createCommandArguments(['-v', 'error', '-of', 'json', '-select_streams', selector, '-show_entries', 'packet=size', '/input.wav']),
-    cwd: '/', env: {}, fs, signal: new AbortController().signal,
+    cwd: '/', env: {}, fs:fs.fuse!, signal: new AbortController().signal,
     stdin: { async *[Symbol.asyncIterator]() {} },
     stdout: { async write(chunk) { stdout += new TextDecoder().decode(chunk); } },
     stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }

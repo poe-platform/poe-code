@@ -2,15 +2,15 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createMemoryFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments, toByteSource, type CommandDefinition } from "safe-bash-contracts";
-import { Matcher } from "./matcher.js";
-import { clearRgFastRunnerPool } from "./rg-command.js";
 import { createRgCommand } from "./index.js";
 
 async function run(command: CommandDefinition, fs: ReturnType<typeof createMemoryFileSystem>, args: string[], env: Record<string, string> = {}) {
   const values = createCommandArguments(args);
   let stdout = "", stderr = "", charges = 0;
+  const core = fs.fuse!;
+  const counted = { ...core, async open(...args: Parameters<typeof core.open>) { charges++; return core.open(...args); } };
   const result = await command.execute({
-    command: command.name, args: values.args, argumentValues: values, cwd: "/", env, fs,
+    command: command.name, args: values.args, argumentValues: values, cwd: "/", env, fs: counted,
     _fastMemoryBackingFs: fs, _hasInfiniteFsOpsLimit: true,
     _chargeFastFsOp() { charges++; },
     stdin: toByteSource(""), signal: new AbortController().signal,
@@ -152,100 +152,31 @@ test("caller buffer reuse cannot transfer counts or binary classification betwee
 
 for (const mode of ["sync", "async"] as const) {
   for (const code of ["EPIPE", "EIO"] as const) {
-    test(`fast count flush handles ${mode} ${code} and releases its runner`, async () => {
+    test(`count flush handles ${mode} ${code} and allows subsequent invocations`, async () => {
       const fs = createMemoryFileSystem();
       await fs.mkdir("/dir");
       await fs.writeFile("/dir/file", bytes("needle\n"));
       const command = createRgCommand();
       const values = createCommandArguments(["-c", "needle", "/dir"]);
       const failure = Object.assign(new Error("sink failed"), { code });
-      let syncWrites = 0, asyncWrites = 0, stderr = "";
+      let writes = 0, stderr = "";
       const context = {
-        command: "rg", args: values.args, argumentValues: values, cwd: "/", env: {}, fs,
+        command: "rg", args: values.args, argumentValues: values, cwd: "/", env: {}, fs: fs.fuse!,
         _fastMemoryBackingFs: fs, _hasInfiniteFsOpsLimit: true,
         stdin: toByteSource(""), signal: new AbortController().signal,
-        stdout: {
-          _scratch4k: new Uint8Array(4096),
-          writeSync() { throw new Error("expected range write"); },
-          writeRangeSync() {
-            syncWrites++;
-            if (mode === "sync") throw failure;
-            return false;
-          },
-          async write() { asyncWrites++; throw failure; },
-        },
+        stdout: { write() { writes++; if (mode === "sync") throw failure; return Promise.reject(failure); } },
         stderr: { async write(chunk: Uint8Array) { stderr += new TextDecoder().decode(chunk); } },
       };
-      // Repeat to verify that both exceptional flush paths release the pooled runner.
+      // Repeat to verify that output failures do not retain invocation state.
       for (let attempt = 0; attempt < 2; attempt++) {
         if (code === "EPIPE") assert.deepEqual(await command.execute(context), { exitCode: 0 });
-        else await assert.rejects(async () => command.execute(context), error => error === failure);
-        assert.equal(syncWrites, attempt + 1);
-        assert.equal(asyncWrites, mode === "async" ? attempt + 1 : 0);
-        assert.equal(stderr, "");
+        else assert.deepEqual(await command.execute(context), { exitCode: 2 });
+        assert.equal(writes, attempt + 1);
+        assert.equal(stderr, code === "EPIPE" ? "" : "rg: internal error\n".repeat(attempt + 1));
         const next = await run(command, fs, ["-c", "needle", "/dir"]);
         assert.equal(next.exitCode, 0);
         assert.equal(next.stdout, "/dir/file:1\n");
       }
     });
   }
-}
-
-test("a delayed speculative match cannot resume a released pooled runner", async t => {
-  clearRgFastRunnerPool();
-  t.after(clearRgFastRunnerPool);
-  const fs = createMemoryFileSystem();
-  await fs.mkdir("/dir");
-  await fs.writeFile("/dir/file", bytes("needle\n"));
-  const batchSync = Matcher.prototype.batchSync;
-  const speculativeMatchers = new Set<Matcher>();
-  let speculativeCalls = 0;
-  let release!: () => void;
-  const blocked = new Promise<void>(resolve => { release = resolve; });
-  t.mock.method(Matcher.prototype, "batchSync", function (this: Matcher, rows: Parameters<Matcher["batchSync"]>[0]) {
-    if (speculativeMatchers.size === 0) speculativeMatchers.add(this);
-    if (speculativeMatchers.has(this)) {
-      speculativeCalls++;
-      if (speculativeCalls === 1) {
-        const matches = batchSync.call(this, rows);
-        return blocked.then(() => matches);
-      }
-    }
-    return batchSync.call(this, rows);
-  });
-  try {
-    // CRLF forces the literal matcher through the batch path in the pooled attempt.
-    const result = await run(createRgCommand(), fs, ["-c", "--crlf", "needle", "/dir"]);
-    assert.equal(result.exitCode, 0, result.stderr);
-    assert.equal(result.stdout, "/dir/file:1\n");
-    assert.equal(speculativeCalls, 1, "the suspended pooled attempt must fall back");
-    release();
-    await new Promise<void>(resolve => setImmediate(resolve));
-    assert.equal(speculativeCalls, 1, "settling the discarded match must not resume its released runner");
-  } finally {
-    release();
-    await new Promise<void>(resolve => setImmediate(resolve));
-  }
-});
-for (const pattern of ["secret", "sec.*ret"]) {
-  test(`pooled matcher releases tenant pattern state: ${pattern}`, async context => {
-    const fs = createMemoryFileSystem();
-    await fs.mkdir("/dir");
-    await fs.writeFile("/dir/file", bytes("secret\n"));
-    const matchers = new Set<Matcher>();
-    const reset = Matcher.prototype.resetForRun;
-    context.mock.method(Matcher.prototype, "resetForRun", function(this: Matcher, ...args: Parameters<typeof reset>) {
-      if (args[4]) matchers.add(this);
-      return reset.apply(this, args);
-    });
-    const result = await run(createRgCommand(), fs, ["-c", pattern, "/dir"]);
-    assert.equal(result.stdout, "/dir/file:1\n");
-    assert.ok(matchers.size > 0, "pooled matcher was exercised");
-    for (const matcher of matchers) {
-      const state = matcher as unknown as { vm: unknown; descriptor: { patterns: readonly string[] } };
-      assert.equal(state.vm, undefined);
-      assert.deepEqual(state.descriptor.patterns, []);
-      assert.equal(matcher.literalAsciiBytes, undefined);
-    }
-  });
 }

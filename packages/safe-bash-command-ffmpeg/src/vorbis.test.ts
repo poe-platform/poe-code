@@ -14,7 +14,7 @@ it("writes requested Vorbis stream comments when encoding WAV", async () => {
   let stderr = "";
   const result = await createFfmpegCommand().execute({
     args: ["-i", "/in.wav", "-metadata", "title=Review", "-metadata", "artist=Renée", "/out.ogg"],
-    command: "ffmpeg", cwd: "/", env: {}, fs, signal: new AbortController().signal,
+    command: "ffmpeg", cwd: "/", env: {}, fs: fs.fuse!, signal: new AbortController().signal,
     stdin: (async function* () {})(), stdout: { async write() {} },
     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
   });
@@ -37,7 +37,7 @@ for (const count of [6720, 36000, 4800, 64]) {
     let stderr = "";
     const result = await createFfmpegCommand().execute({
       args: ["-y", "-v", "error", "-i", "/in.ogg", "-vn", "-c:a", "pcm_s16le", "/out.wav"],
-      command: "ffmpeg", cwd: "/", env: {}, fs, signal: new AbortController().signal,
+      command: "ffmpeg", cwd: "/", env: {}, fs: fs.fuse!, signal: new AbortController().signal,
       stdin: (async function* () {})(),
       stdout: { async write() {} },
       stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }

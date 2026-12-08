@@ -1,4 +1,4 @@
-import { registerDefaultExecutor, registerDefaultExecutors } from "safe-bash-io-engine/internal";
+import { registerDefaultExecutor } from "safe-bash-io-engine/internal";
 import { blockSize, formatSize, type Format } from "./format.js";
 import type { CommandDefinition, VirtualShellPlugin } from "safe-bash-contracts";
 import { createDuCommand } from "./du.js";
@@ -233,7 +233,7 @@ export function evalSyncDu(
       const bigVal = BigInt(val);
       const passThreshold = threshold === undefined || (threshold >= 0n ? bigVal >= threshold : bigVal <= -threshold);
       if (passThreshold) {
-        const formatted = inodes ? String(val) : formatSize(val, activeFmt);
+        const formatted = inodes ? String(val) : formatSize(BigInt(val), activeFmt);
         outLines.push(`${formatted}\t${display}`);
       }
     }
@@ -248,7 +248,7 @@ export function evalSyncDu(
     if (total) grandTotal += res.bytes;
   }
   if (total) {
-    const formatted = inodes ? String(grandTotal) : formatSize(grandTotal, activeFmt);
+    const formatted = inodes ? String(grandTotal) : formatSize(BigInt(grandTotal), activeFmt);
     outLines.push(`${formatted}\ttotal`);
   }
   const sep = nullTerminated ? "\0" : "\n";

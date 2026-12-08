@@ -19,7 +19,7 @@ for (const option of ["write-mask", "clip-mask"]) {
             const files = new Map([["/input.png", input], ["/mask.png", maskBytes]]), filesystem = new MemoryFileSystem();
             for (const [path, bytes] of files) await filesystem.writeFile(path, bytes);
             const args = ["/input.png", `-${option}`, "/mask.png", ...operations.map(token => token.replace("write-mask", option)), "/out.png"];
-            const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+            const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
             expect(result).toMatchObject({ exitCode: 0, stderr: "" });
             expect([...decodeImage(mode === "retained" ? await filesystem.readFile("/out.png") : files.get("/out.png")!).data]).toEqual(expected);
         });
@@ -28,7 +28,7 @@ for (const option of ["write-mask", "clip-mask"]) {
             const files = new Map([["/out.png", Uint8Array.of(42)]]), filesystem = new MemoryFileSystem();
             await filesystem.writeFile("/out.png", Uint8Array.of(42));
             const args = ["xc:red", `-${option}`, "/missing.png", "-negate", "/out.png"];
-            const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+            const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
             expect(result.exitCode).toBe(1);
             expect(result.stderr).toContain("/missing.png");
             expect(mode === "retained" ? await filesystem.readFile("/out.png") : files.get("/out.png")).toEqual(Uint8Array.of(42));
@@ -44,12 +44,12 @@ for (const option of ["write-mask", "clip-mask"]) {
             await filesystem.writeFile("/mask.png", mask);
             const options = [`-${option}`, "/mask.png", "-negate", `+${option}`];
             if (command === "mogrify") {
-                expect(await runMogrifyCli([...options, "/input.png"], { filesystem, cwd: "/" })).toMatchObject({ exitCode: 0, stderr: "" });
+                expect(await runMogrifyCli([...options, "/input.png"], { filesystem:filesystem.fuse!, cwd: "/" })).toMatchObject({ exitCode: 0, stderr: "" });
             } else {
                 const args = createCommandArguments(["/input.png", ...options, "/input.png"]);
                 let stderr = "";
                 expect(await createMagickCommand().execute({
-                    command, args: args.args, argumentValues: args, cwd: "/", env: {}, fs: filesystem,
+                    command, args: args.args, argumentValues: args, cwd: "/", env: {}, fs: filesystem.fuse!,
                     signal: new AbortController().signal, stdin: (async function* () {})(),
                     stdout: { async write() {} }, stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } },
                 })).toMatchObject({ exitCode: 0 });
@@ -64,7 +64,7 @@ for (const option of ["write-mask", "clip-mask"]) {
 it("retains masks across frame-cache and pixel-chunk boundaries", async () => {
     const filesystem = new MemoryFileSystem();
     const args = ["-size", "4097x2", "xc:red", "-write-mask", "xc:white", "-duplicate", "33", "-negate", "+write-mask", "-delete", "0-32", "-depth", "8", "rgba:/out.rgba"];
-    expect(await runConvertCli(args, { filesystem, cwd: "/" })).toMatchObject({ exitCode: 0, stderr: "" });
+    expect(await runConvertCli(args, { filesystem:filesystem.fuse!, cwd: "/" })).toMatchObject({ exitCode: 0, stderr: "" });
     const output = await filesystem.readFile("/out.rgba");
     expect(output.length).toBe(4097 * 2 * 4);
     for (let offset = 0; offset < output.length; offset += 4) expect([...output.subarray(offset, offset + 4)]).toEqual([255, 0, 0, 255]);
@@ -77,7 +77,7 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
         const files = new Map([["/input.png", input], ["/mask.png", mask]]), filesystem = new MemoryFileSystem();
         for (const [path, bytes] of files) await filesystem.writeFile(path, bytes);
         const args = ["/input.png", "-clip-mask", "/mask.png", "-negate", ...(remove ? ["+clip-mask"] : []), "/out.png"];
-        const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+        const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result).toMatchObject({ exitCode: 0, stderr: "" });
         expect([...decodeImage(mode === "retained" ? await filesystem.readFile("/out.png") : files.get("/out.png")!).data]).toEqual([235, 175, 75, 255, 128, 127, 127, 255, 40, 160, 80, 255]);
     });

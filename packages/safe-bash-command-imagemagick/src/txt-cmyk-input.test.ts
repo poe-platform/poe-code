@@ -16,7 +16,7 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
     const bytes = new TextEncoder().encode(text), files = new Map([["/in.txt", bytes]]), filesystem = new MemoryFileSystem();
     await filesystem.writeFile("/in.txt", bytes);
     const args = ["/in.txt", "-colorspace", "sRGB", "-depth", "8", `${alpha ? "rgba" : "rgb"}:/out`];
-    const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+    const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
     expect(result).toMatchObject({ exitCode: 0, stderr: "" });
     const output = mode === "retained" ? await filesystem.readFile("/out") : files.get("/out");
     expect(Array.from(output as Uint8Array)).toEqual(alpha ? [32,128,64,128,255,34,0,0] : [32,128,64,255,34,0]);

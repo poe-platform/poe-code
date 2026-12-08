@@ -17,10 +17,10 @@ for (const mode of ["command", "retained", "buffered", "sync", "mogrify"] as con
         const args = mode === "mogrify" ? [...options, "in.png"] : ["in.png", ...options, "PNG32:out.png"];
         let stderr = "";
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem,
+            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem.fuse!,
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
-        }) : mode === "sync" ? runConvertCliSync(args, files) : await (mode === "mogrify" ? runMogrifyCli : runConvertCli)(args, mode === "buffered" ? files : { filesystem, cwd: "/" });
+        }) : mode === "sync" ? runConvertCliSync(args, files) : await (mode === "mogrify" ? runMogrifyCli : runConvertCli)(args, mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
         expect(result.exitCode, "stderr" in result ? String(result.stderr) : stderr).toBe(0);
         const output = decodeImage(mode === "buffered" || mode === "sync" ? files.get("out.png")! : await filesystem.readFile(mode === "mogrify" ? "/in.png" : "/out.png"));
         expect([output.width, output.height]).toEqual([9, 6]);
@@ -40,7 +40,7 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
                 "(", "-size", "9x4", "xc:blue", ...(expressions ? [] : second), ")", ...(expressions ? first : []),
                 "-set", "option:skew", "10x0", "-shear", expressions ? "%[skew]" : "10x0",
                 "-set", "option:skew", "0x10", "-shear", expressions ? "%[skew]" : "0x10", "+append", "PNG32:out.png"];
-            const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "buffered" ? files : { filesystem, cwd: "/" });
+            const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
             expect(result.exitCode, result.stderr).toBe(0);
             const output = decodeImage(mode === "retained" ? await filesystem.readFile("/out.png") : files.get("out.png")!);
             outputs.push({ width: output.width, height: output.height, data: output.data });

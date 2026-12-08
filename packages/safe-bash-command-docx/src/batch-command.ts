@@ -1,5 +1,5 @@
-import { readFileStream } from "@poe-code/safe-fs/core";
-import { resolvePath, type FileSystem } from "@poe-code/safe-fs/core";
+import { readFuseFileStream } from "@poe-code/safe-fs/core";
+import { resolvePath } from "@poe-code/safe-fs/core";
 import type { ArchiveContext } from "safe-bash-docx-engine/archive";
 import { executeDocumentBatch, type DocumentBatchOptions } from "safe-bash-docx-engine/batch";
 import { documentBatchActions } from "safe-bash-docx-engine/batch-operations";
@@ -18,10 +18,10 @@ export async function executeBatchCommand(invocation: DocxInvocation, bytes: Uin
   const output = options.output === undefined ? undefined : options.output === "-" ? "-" : resolvePath(request.cwd, options.output);
   const { version, operations, ...intent } = options;
   const data = await executeDocumentBatch(bytes, { version, operations }, { ...intent, ...(input ? { input } : {}), ...(output === undefined ? {} : { output }) },
-    { ...context, encoding: { order: "input", compression: "store" }, filesystem: request.filesystem as FileSystem, stdout: request.stdout,
-      binaryResolver: { capability: "command", filesystem: request.filesystem as FileSystem, open(path, { signal }) {
+    { ...context, encoding: { order: "input", compression: "store" }, filesystem: request.filesystem, stdout: request.stdout,
+      binaryResolver: { capability: "command", filesystem: request.filesystem, open(path, { signal }) {
         const absolute = resolvePath(request.cwd, path);
-        return readFileStream(request.filesystem as FileSystem, absolute, { signal });
+        return readFuseFileStream(request.filesystem, absolute, { signal });
       } }
     });
   if (output === "-" && data.publication && !options.dryRun) return new Uint8Array();

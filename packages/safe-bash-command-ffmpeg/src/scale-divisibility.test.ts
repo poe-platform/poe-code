@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -35,16 +36,12 @@ for (const [size, mode, divisor, width, height, gray] of [
     const errors: Uint8Array[] = [];
     const context = {
       cwd: "/", env: {}, signal: new AbortController().signal,
-      fs: {
-        async readFile(path: string) { return volume.readFileSync(path); },
-        async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-        async stat(path: string) { return volume.statSync(path); }
-      },
+
       stdin: (async function* () {})(), stdout: { async write() {} },
       stderr: { async write(bytes: Uint8Array) { errors.push(bytes); } }
     };
     const command = createFfmpegCommand();
-    const result = await command.execute({ ...context, args: ["-y", "-i", "/in.png", "-vf", filter, "-frames:v", "1", "/out.png"] } as never);
+    const result = await executeWithVolume(command, { ...context, args: ["-y", "-i", "/in.png", "-vf", filter, "-frames:v", "1", "/out.png"] } as never, volume);
     if (width === 0) {
       assert.notEqual(result.exitCode, 0);
       assert.match(Buffer.concat(errors).toString(), /scale:/);
@@ -63,7 +60,7 @@ for (const [size, mode, divisor, width, height, gray] of [
         assert.ok(Math.abs(output.data[i]! - expected[i]!) <= (i % 4 === 3 ? 0 : 1), `channel ${i}`);
       }
     }
-    const reference = await command.execute({ ...context, args: ["-y", "-i", "/in.png", "-vf", `scale=${width}:${height}`, "-frames:v", "1", "/reference.png"] } as never);
+    const reference = await executeWithVolume(command, { ...context, args: ["-y", "-i", "/in.png", "-vf", `scale=${width}:${height}`, "-frames:v", "1", "/reference.png"] } as never, volume);
     assert.equal(reference.exitCode, 0, Buffer.concat(errors).toString());
     assert.deepEqual(output.data, decodeImage(volume.readFileSync("/reference.png") as Buffer).data);
   });

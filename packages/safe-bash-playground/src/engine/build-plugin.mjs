@@ -12,6 +12,7 @@ const require = createRequire(import.meta.url);
 
 function kernelExports(bash, filesystem) {
   return [
+    `export { createFilesystemHost, createFilesystemClient, encodeWorkerFailure, decodeWorkerFailure } from ${JSON.stringify(resolve(bash, "worker/filesystem.js"))};`,
     `export { Shell } from ${JSON.stringify(resolve(bash, "shell/index.js"))};`,
     `export { createMemoryFileSystem } from ${JSON.stringify(resolve(dirname(filesystem), "fs/memory/index.js"))};`,
     `export { resolvePath, normalizePath, readBytes, withFileSystemQuota, FsError } from ${JSON.stringify(filesystem)};`,

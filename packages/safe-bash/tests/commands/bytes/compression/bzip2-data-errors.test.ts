@@ -12,7 +12,7 @@ const truncated = [
 for (const command of ['bzip2', 'bunzip2', 'bzcat']) {
   test(`${command} suppresses small truncated output through Shell`, async () => {
     const fs = createMemoryFileSystem();
-    const shell = new Shell({ fs }).use(agentCommands());
+    const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
     for (const fixture of truncated) {
       await fs.writeFile('/input', Buffer.from(fixture, 'base64'));
       const result = await shell.exec(`${command} -dc /input`);

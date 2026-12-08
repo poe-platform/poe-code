@@ -19,7 +19,7 @@ it.each([
 it("exposes HTML heading identifiers through the public command", async () => {
   let output = "", stderr = "";
   const result = await createPandocCommand().execute({
-    command: "pandoc", cwd: "/", env: {}, fs: new MemoryFileSystem(),
+    command: "pandoc", cwd: "/", env: {}, fs: new MemoryFileSystem().fuse!,
     args: ["-f", "html", "-t", "json"], stdin: (async function* () {yield new TextEncoder().encode("<h2>Hello World</h2>");})(),
     signal: new AbortController().signal,
     stdout: {async write(bytes) {output += new TextDecoder().decode(bytes);}},

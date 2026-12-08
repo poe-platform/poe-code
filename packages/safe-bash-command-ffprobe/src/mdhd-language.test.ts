@@ -25,7 +25,7 @@ for (const [name, language] of [["tagged", "eng"], ["french", "fra"], ["german",
     expect(streams[1]?.tags?.language).toBe(language);
   });
 
-  for (const route of ["file", "stdin", "readFile", "sync"] as const) {
+  for (const route of ["file", "stdin", "sync"] as const) {
     it(`reports ${name} mdhd language through ffprobe (${route})`, async () => {
       const args = ["-v", "error", "-select_streams", "1", "-show_entries", "stream_tags=language", "-of", "json",
         route === "stdin" ? "pipe:0" : "/input.mp4"];
@@ -35,10 +35,9 @@ for (const [name, language] of [["tagged", "eng"], ["french", "fra"], ["german",
       }
       const fs = new MemoryFileSystem();
       await fs.writeFile("/input.mp4", bytes);
-      if (route === "readFile") Object.defineProperties(fs, { openReadFile: { value: undefined }, readStream: { value: undefined } });
       let output = "", diagnostic = "";
       const result = await createFfprobeCommand().execute({
-        command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs,
+        command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs:fs.fuse!,
         signal: new AbortController().signal,
         stdin: (async function* () { if (route === "stdin") yield bytes; })(),
         stdout: { async write(chunk) { output += new TextDecoder().decode(chunk); } },

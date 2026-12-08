@@ -39,7 +39,7 @@ export async function observeCase(name: string) {
   const fs = createMemoryFileSystem();
   for (const directory of scenario.directories ?? []) await fs.mkdir(`/${directory}`);
   const calls: string[] = [];
-  const shell = new Shell({ fs, env: { PATH: "", LC_ALL: "C", LANG: "C", TZ: "UTC", ...original.environment, ...scenario.extraEnv } }).use(agentCommands());
+  const shell = new Shell({ fs: fs.fuse!, env: { PATH: "", LC_ALL: "C", LANG: "C", TZ: "UTC", ...original.environment, ...scenario.extraEnv } }).use(agentCommands());
   shell.use(async (context, next) => { calls.push(context.command); return next(); });
   shell.register({ name: "rec", async execute(context) {
     const argv = [context.command, ...context.args];

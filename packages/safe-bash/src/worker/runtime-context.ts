@@ -1,4 +1,4 @@
-import type { CommandContext, FileSystem } from "../contracts/index.js";
+import type { CommandContext, FuseFileSystem } from "../contracts/index.js";
 import type { Budget } from "../shell/runtime.js";
 
 /** True when a Shell-owned frame contains only forwardable standard streams. */
@@ -9,5 +9,5 @@ export const workerRuntimeContexts = new WeakMap<CommandContext, {
   readonly budget: Budget;
   readonly umask: number;
   readonly ignoredSignals: readonly number[];
-  readonly fs: FileSystem;
+  readonly fs: FuseFileSystem;
 }>();

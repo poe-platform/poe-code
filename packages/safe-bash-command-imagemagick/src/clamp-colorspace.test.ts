@@ -21,11 +21,11 @@ for (const mode of ["buffered", "retained", "sync", "command"] as const) {
       "-evaluate", "multiply", "4", ...(clamp ? ["-clamp"] : []), "-evaluate", "divide", "4",
       "+channel", "-colorspace", "sRGB", "-depth", "8", "rgba:/out"];
     const result = mode === "command" ? await createMagickCommand().execute({
-      command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem,
+      command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem.fuse!,
       stdin: (async function* () {})(), signal: new AbortController().signal,
       stdout: { write: async () => {} }, stderr: { write: async () => {} },
     }) : mode === "sync" ? runConvertCliSync(args, files)
-      : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+      : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
     expect(result).toMatchObject({ exitCode: 0 });
     const output = mode === "retained" || mode === "command" ? await filesystem.readFile("/out") : files.get("/out")!;
     expect(Buffer.from(output).toString("hex")).toBe(expected);
@@ -48,11 +48,11 @@ for (const mode of ["buffered", "retained", "sync", "command"] as const) {
         "-clamp", selection === "region" ? "+region" : "+write-mask",
         "-evaluate", "divide", "4", "+channel", "-colorspace", "sRGB", "-depth", "8", "rgb:/out"];
       const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem,
+        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem.fuse!,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { write: async () => {} }, stderr: { write: async () => {} },
       }) : mode === "sync" ? runConvertCliSync(args, files)
-        : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+        : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
       expect(result).toMatchObject({ exitCode: 0 });
       const output = mode === "retained" || mode === "command" ? await filesystem.readFile("/out") : files.get("/out")!;
       expect(Buffer.from(output).toString("hex")).toBe(expected);

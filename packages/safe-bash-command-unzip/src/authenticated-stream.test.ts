@@ -27,7 +27,7 @@ for (const method of [0, 8]) for (const corrupt of [false, true]) for (const des
     let stderr = "";
     const result = await createUnzipCommand({ limits: { maxBufferedFileBytes: 1024, chunkSize: 1024 } }).execute({
       command: "unzip", args: [destination === "stdout" ? "-p" : "-qq", "-P", "secret", "/archive.zip"],
-      cwd: "/", env: {}, fs, signal, stdin: toByteSource(""),
+      cwd: "/", env: {}, fs: fs.fuse!, signal, stdin: toByteSource(""),
       stdout: { async write(bytes) { stdout.push(new Uint8Array(bytes)); } },
       stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
     });

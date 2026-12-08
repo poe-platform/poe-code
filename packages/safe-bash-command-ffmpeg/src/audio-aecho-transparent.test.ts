@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -25,19 +26,15 @@ for (const middle of [
         const fs = Volume.fromJSON({ "/in.raw": bytes });
         let stderr = "";
         const filter = `aecho=0.7:0.8:2|5:0.31|0.62,${middle}${suffix}`;
-        const result = await createFfmpegCommand().execute({
+        const result = await executeWithVolume(createFfmpegCommand(), {
           args: ["-v", "error", "-f", "s16le", "-ac", "1", "-ar", "1000", "-i", "/in.raw",
             ...(graph ? ["-filter_complex", `[0:a]${filter}[out]`, "-map", "[out]"] : ["-af", filter]),
             "-c:a", "pcm_s16le", "-f", "s16le", "/out.raw"],
           cwd: "/", env: {}, signal: new AbortController().signal,
-          fs: {
-            async readFile(path: string) { return fs.readFileSync(path); },
-            async writeFile(path: string, data: Uint8Array) { fs.writeFileSync(path, data); },
-            async stat(path: string) { return fs.statSync(path); }
-          },
+
           stdin: (async function* () {})(), stdout: { async write() {} },
           stderr: { async write(data: Uint8Array) { stderr += new TextDecoder().decode(data); } }
-        } as never);
+        } as never, fs);
         assert.equal(result.exitCode, 0, stderr);
         const output = fs.readFileSync("/out.raw") as Buffer;
         const expected = middle === "areverse," ? [...samples].reverse() : samples;

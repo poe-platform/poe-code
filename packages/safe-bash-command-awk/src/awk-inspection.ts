@@ -1,3 +1,4 @@
+import { writeFuseFile } from "safe-bash-contracts/filesystem";
 import { quoteAwk } from "./awk-quote.js";
 import type { Statement } from "./awk-syntax.js";
 import { AwkArray,type Value } from "./awk-values.js";
@@ -46,6 +47,6 @@ export class AwkInspection {
 
   private async save(destination: string, output: string): Promise<void> {
     const path = virtualPath(this.context, destination);
-    await writeFileOutput(this.context, bytes(output), chunk => this.context.fs.writeFile(path, chunk, { signal: this.context.signal }));
+    await writeFileOutput(this.context, bytes(output), chunk => writeFuseFile(this.context.fs, path, chunk, { signal: this.context.signal }));
   }
 }

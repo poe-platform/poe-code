@@ -23,6 +23,7 @@ async function execute(command: ReturnType<typeof createPdftohtmlCommand>, args:
   await volume.writeFile("/work/in.pdf", fixture(attachment));
   await volume.writeFile("/work/-in.pdf", fixture(attachment));
   for (const name of ["out.pdf", "out.html", "out", "out-%d.pdf", "cat", "1", "output"]) await volume.writeFile(`/work/${name}`, new Uint8Array(10000));
+  const paths=new Map<unknown,string>();
   const reads: string[] = [], errors: Uint8Array[] = [], output: Uint8Array[] = [];
   const carrier = createCommandArguments(args);
   const context = {
@@ -30,10 +31,10 @@ async function execute(command: ReturnType<typeof createPdftohtmlCommand>, args:
     signal: new AbortController().signal, registerCleanup() {},
     stdin: { async *[Symbol.asyncIterator]() {} }, stdout: { async write(bytes: Uint8Array) { output.push(bytes.slice()); } },
     stderr: { async write(bytes: Uint8Array) { errors.push(bytes.slice()); } },
-    fs: new Proxy(Object.create(volume) as typeof volume,{get(_target,key){
-      if(key==='readFile')return async(path:string)=>{reads.push(path);return volume.readFile(path);};
-      if(key==='openReadFile')return async(...args:Parameters<NonNullable<typeof volume.openReadFile>>)=>{if(args[0].startsWith('/work/'))reads.push(args[0]);return volume.openReadFile(...args);};
-      const value=Reflect.get(volume,key);return typeof value==='function'?value.bind(volume):value;
+    fs:new Proxy(volume.fuse!,{get(target,key){
+      if(key==='lookup')return async(...args:Parameters<typeof target.lookup>)=>{const entry=await target.lookup(...args),parent=new TextDecoder().decode((await target.getpath!(args[0])).bytes());paths.set(entry.ino,(parent==='/'?'':parent)+'/'+new TextDecoder().decode(args[1]));return entry;};
+      if(key==='open')return async(...args:Parameters<typeof target.open>)=>{const path=paths.get(args[0]);if(path?.startsWith('/work/'))reads.push(path);return target.open(...args);};
+      const value=Reflect.get(target,key);return typeof value==='function'?value.bind(target):value;
     }})
   } as unknown as CommandContext;
   if (!missing && command.name === "pdfdetach") { await volume.rm("/work/out"); await volume.mkdir("/work/out"); }

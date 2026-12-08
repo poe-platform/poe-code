@@ -70,13 +70,12 @@ test("broken-pipe writes cancel signal-waiting upstream commands", { timeout: 20
 test("redirected input resources close after partial, zero and failed consumption", async () => {
   for (const script of ["first < input", "true < input", "true < input < missing", "true < input 0<&-"]) {
     const { shell, fs, commands } = setup();
-    Object.defineProperty(fs, "open", { value: undefined });
-    Object.defineProperty(fs, "capabilities", { value: { ...fs.capabilities, open: false } });
     await fs.writeFile("/input", new Uint8Array([1, 2, 3]));
     let returned = 0;
-    fs.readStream = () => ({ [Symbol.asyncIterator]() {
-      return { async next() { return { value: new Uint8Array([1]), done: false }; }, async return() { returned++; return { value: undefined, done: true }; } };
-    } });
+    const release = fs.fuse!.release;
+    fs.fuse!.fileInfo = async () => ({ seekable: false });
+    fs.fuse!.read = async () => Uint8Array.of(1);
+    fs.fuse!.release = async (...args) => { returned++; await release(...args); };
     commands.register({ name: "first", async execute({ stdin }) { for await (const ignoredChunk of stdin) break; return { exitCode: 0 }; } });
     await shell.exec(script);
     assert.equal(returned, 1, script);
@@ -87,18 +86,12 @@ for (const script of ["first < input", "true < input", "true < input < missing",
   test(`canonical redirected input closes its sole descriptor: ${script}`, async () => {
     const { shell, fs, commands } = setup();
     await fs.writeFile("/input", Uint8Array.of(1, 2, 3));
-    const open = fs.open.bind(fs);
+    const core = fs.fuse!;
+    const { open, read, release } = core;
     let opens = 0, reads = 0, closes = 0;
-    fs.open = async (...args) => {
-      const descriptor = await open(...args);
-      opens++;
-      const read = descriptor.read.bind(descriptor);
-      const close = descriptor.close.bind(descriptor);
-      descriptor.read = async (...readArgs) => { reads++; return read(...readArgs); };
-      descriptor.close = async () => { closes++; await close(); };
-      return descriptor;
-    };
-    fs.readStream = () => { throw new Error("Canonical redirected input must not use readStream"); };
+    core.open = async (...args) => { opens++; return open(...args); };
+    core.read = async (...args) => { reads++; return read(...args); };
+    core.release = async (...args) => { closes++; await release(...args); };
     commands.register({ name: "first", async execute({ stdin }) { for await (const ignoredChunk of stdin) break; return { exitCode: 0 }; } });
     try {
       const result = await shell.exec(script);

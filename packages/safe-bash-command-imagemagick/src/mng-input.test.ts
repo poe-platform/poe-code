@@ -13,7 +13,7 @@ it.each(["sync", "buffered", "retained"] as const)("reads native MNG frames, tim
     await fs.writeFile("/in.mng", native);
     for (const input of ["in.mng", "MNG:in.mng", "in.mng[1]"]) {
         const args = [input, "out.gif"];
-        const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+        const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
         expect(result).toMatchObject({ exitCode: 0, stderr: "" });
         const bytes = mode === "retained" ? await fs.readFile("/out.gif") : files.get("out.gif")!;
         const decoded = decodeImage(bytes, { animated: true });

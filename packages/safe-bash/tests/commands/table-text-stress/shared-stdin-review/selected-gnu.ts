@@ -50,7 +50,7 @@ if (mode === 'direct216' || mode === 'shared-negative') {
       await fs.mkdir('/work');
       for (const [name, hex] of Object.entries(fixture.files)) await fs.writeFile(`/work/${name}`, Buffer.from(hex, 'hex'));
       await fs.writeFile('/work/input', Buffer.from(fixture.stdinHex, 'hex'));
-      const shell = new Shell({ fs, cwd: '/work', env: { LC_ALL: 'C' } }).use(agentCommands());
+      const shell = new Shell({ fs: fs.fuse!, cwd: '/work', env: { LC_ALL: 'C' } }).use(agentCommands());
       try {
         const quote = (value: string): string => `'${value.replaceAll("'", "'\\''")}'`;
         const invocation = [fixture.command, ...fixture.args].map(quote).join(' ');

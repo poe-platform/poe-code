@@ -20,7 +20,7 @@ for (const retained of [false, true]) for (const depth of [8, 16]) {
         }, { format: "png" }).data;
         const files = new Map([["input.png", input]]), filesystem = new MemoryFileSystem();
         await filesystem.writeFile("/input.png", input);
-        const backend = retained ? { filesystem, cwd: "/" } : files;
+        const backend = retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files;
         const result = await runConvertCli(["input.png", ...args, "-trim", "out.png"], backend);
         expect(result.exitCode).toBe(0);
         expect(result.stderr).toBe("");

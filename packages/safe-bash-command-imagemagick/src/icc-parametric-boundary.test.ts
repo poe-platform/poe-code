@@ -102,11 +102,11 @@ for (const mode of ["buffered", "sync", "retained", "command"]) {
     const args = ["input.ppm", "-profile", "source.icc", "-profile", "srgb.icc", "output.png"];
     let stderr = "";
     const result = mode === "command" ? await createMagickCommand().execute({
-      command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem,
+      command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem.fuse!,
       stdin: (async function* () {})(), signal: new AbortController().signal,
       stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
     }) : mode === "sync" ? runConvertCliSync(args, files)
-      : await runConvertCli(args, mode === "buffered" ? files : { filesystem, cwd: "/" });
+      : await runConvertCli(args, mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
     expect(result.exitCode, "stderr" in result && typeof result.stderr === "string" ? result.stderr : stderr).toBe(0);
     const image = decodeImage(mode === "buffered" || mode === "sync" ? files.get("output.png")! : await filesystem.readFile("/output.png"));
     expect([...image.data]).toEqual([39, 39, 39, 255]);

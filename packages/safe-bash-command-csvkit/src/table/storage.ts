@@ -1,4 +1,4 @@
-import type { FileSystem, FileStat, FileReadHandle } from "safe-bash-contracts/filesystem";
+import { scopeFuseFileSystem, resolveFusePath, type FuseFileSystem, type FuseStat } from "@poe-code/safe-fs/runtime-core";
 import { CsvkitBlocked } from "../errors.js";
 import type { ByteSource } from "../contracts.js";
 
@@ -9,34 +9,24 @@ export interface ReplayFile {
   close(): Promise<void>;
 }
 
-function verify(actual: FileStat, expected: FileStat): void {
-  const identity = expected.opaqueIdentity !== undefined ? expected.opaqueIdentity === actual.opaqueIdentity :
-    expected.dev !== undefined && expected.ino !== undefined && expected.dev === actual.dev && expected.ino === actual.ino;
-  if (!identity || expected.identityScope === undefined || expected.identityScope !== actual.identityScope || actual.type !== "file" ||
-    actual.size !== expected.size || actual.revision !== expected.revision || actual.opaqueVersion !== expected.opaqueVersion ||
-    actual.mtimeMs !== expected.mtimeMs || actual.ctimeMs !== expected.ctimeMs) throw new CsvkitBlocked("replay storage changed");
+function verify(actual: FuseStat, expected: FuseStat): void {
+  if (actual.type !== "file" || actual.size !== expected.size || actual.revision !== expected.revision ||
+    actual.mtimeNs !== expected.mtimeNs || actual.ctimeNs !== expected.ctimeNs) throw new CsvkitBlocked("replay storage changed");
 }
 
-/** No host temporary files or private RAM volume: storage belongs to the caller. */
-async function createRetainedReplayFile(fs: FileSystem, directory: string, signal: AbortSignal): Promise<ReplayFile> {
-  signal.throwIfAborted();
-  const capabilities = await fs.capabilitiesFor?.(directory, { signal }) ?? fs.capabilities;
-  if (!capabilities.retainedStagingCleanup || !capabilities.retainedStagingWrite || !capabilities.retainedRead || !fs.createStagedFile || !fs.openReadFile)
-    throw new CsvkitBlocked("replay requires caller filesystem retained staging and reads");
-  const parent = await fs.stat(directory, { signal });
-  signal.throwIfAborted();
-  if (parent.type !== "directory") throw new CsvkitBlocked("replay storage directory");
-  const staging = await fs.createStagedFile(`${directory.endsWith("/") ? directory : directory + "/"}.csvkit-${crypto.randomUUID()}`, "rows", { type: "file", data: new Uint8Array(0) }, { parent, mode: 0o600, retainCleanup: true, signal });
-  const cleanup = staging.cleanup;
-  const writer = staging.writer;
-  if (!cleanup || !writer) {
-    try { await cleanup?.remove(); } finally { await cleanup?.close(); }
-    throw new CsvkitBlocked("replay backend omitted retained handles");
-  }
-  let size = 0;
-  let expected: FileStat | undefined;
+/** Caller storage owns the anonymous inode and its retained handle. */
+async function createRetainedReplayFile(core: FuseFileSystem, directory: string, signal: AbortSignal): Promise<ReplayFile> {
+  const fs = scopeFuseFileSystem(core, () => {}, signal);
+  let file;
+  try {
+    if (!fs.createAnonymous || !fs.write) throw new CsvkitBlocked("replay requires caller anonymous storage");
+    const parent = await resolveFusePath(fs, directory, { signal });
+    file = await fs.createAnonymous(parent.ino, 0o600, { signal });
+  } catch (error) { await fs.destroy().catch(() => {}); throw error; }
+  const { ino, fh } = file;
+  let size = 0n;
+  let expected: FuseStat | undefined;
   let sealing: Promise<void> | undefined;
-  let reader: FileReadHandle | undefined;
   let closing: Promise<void> | undefined;
   let pending: Promise<unknown> = Promise.resolve();
   const serialize = <T>(work: () => Promise<T>): Promise<T> => {
@@ -49,58 +39,43 @@ async function createRetainedReplayFile(fs: FileSystem, directory: string, signa
     write(bytes) {
       if (sealing) return Promise.reject(new CsvkitBlocked("replay storage sealed"));
       return serialize(async () => {
-        for (let offset = 0; offset < bytes.length; offset += 16384) {
-          signal.throwIfAborted();
-          const owned = new Uint8Array(bytes.subarray(offset, offset + 16384));
-          await writer.write(owned, { signal });
-          size += owned.length;
-          if (!Number.isSafeInteger(size)) throw new CsvkitBlocked("replay size overflow");
+        for (let offset = 0; offset < bytes.length;) {
+          const chunk = bytes.subarray(offset, offset + 16384);
+          const count = await fs.write!(ino, fh, size, chunk, { signal });
+          if (!Number.isSafeInteger(count) || count <= 0 || count > chunk.length) throw new CsvkitBlocked("invalid replay write");
+          size += BigInt(count); offset += count;
         }
       });
     },
     seal() {
       return sealing ??= serialize(async () => {
-        expected = await writer.finish({ signal });
-        signal.throwIfAborted();
+        expected = await fs.getattr(ino, fh, { signal });
         if (expected.size !== size) throw new CsvkitBlocked("replay size mismatch");
-        reader = await fs.openReadFile!(staging.file.path, { signal });
-        signal.throwIfAborted();
-        verify(await reader.stat({ signal }), expected);
       });
     },
     async *read() {
-      if (!expected || !reader) throw new CsvkitBlocked("replay storage not sealed");
-      for (let position = 0; position < size;) {
+      if (!expected) throw new CsvkitBlocked("replay storage not sealed");
+      for (let position = 0n; position < size;) {
         const bytes = await serialize(async () => {
-          verify(await reader!.stat({ signal }), expected!);
-          const count = Math.min(16384, size - position);
-          const bytes = await reader!.read(position, count, { signal });
-          signal.throwIfAborted();
+          verify(await fs.getattr(ino, fh, { signal }), expected!);
+          const count = Number(size - position > 16384n ? 16384n : size - position);
+          const bytes = await fs.read(ino, fh, position, count, { signal });
           if (!bytes.length || bytes.length > count) throw new CsvkitBlocked("invalid replay range");
           const owned = new Uint8Array(bytes);
-          verify(await reader!.stat({ signal }), expected!);
+          verify(await fs.getattr(ino, fh, { signal }), expected!);
           return owned;
         });
-        position += bytes.length;
+        position += BigInt(bytes.length);
         yield bytes;
       }
     },
-    close() {
-      return closing ??= (async () => {
-        await pending;
-        const failures: unknown[] = [];
-        try { await reader?.close(); } catch (error) { failures.push(error); }
-        try { await cleanup.remove(); } catch (error) { failures.push(error); }
-        try { await cleanup.close(); } catch (error) { failures.push(error); }
-        if (failures.length) throw new AggregateError(failures, "replay cleanup failed");
-      })();
-    }
+    close() { return closing ??= (async () => { await pending; await fs.destroy(); })(); }
   };
 }
 
 /** A fixed 64 KiB cache avoids filesystem acquisition for tiny tables. It never
  * grows into a RAM spool: overflow migrates to the caller's retained backend. */
-export async function createReplayFile(fs: FileSystem, directory: string, signal: AbortSignal): Promise<ReplayFile> {
+export async function createReplayFile(fs: FuseFileSystem, directory: string, signal: AbortSignal): Promise<ReplayFile> {
   const pages: Uint8Array[] = [];
   let size = 0, sealed = false, closed = false;
   let backing: ReplayFile | undefined;

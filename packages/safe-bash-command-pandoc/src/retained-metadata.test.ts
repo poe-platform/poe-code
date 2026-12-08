@@ -12,11 +12,11 @@ async function compare(files: string[], extra: Partial<ConversionOptions> = {}) 
   const options: ConversionOptions = {from: "json", to: "json", metadataFiles: files.map(text => ({bytes: encoder.encode(text), source: "/metadata.json"})), ...extra};
   const source = options.from === "csv" ? {bytes: encoder.encode("head\nvalue")} : input;
   const expected = await convert([source], options, {});
-  const fs = new MemoryFileSystem(); let actual = "";
+  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!; let actual = "";
   const acquire = vi.spyOn(ExecutionContext.prototype, "acquire").mockRejectedValue(new Error("Whole input forbidden"));
   const read = vi.spyOn(fs, "readFile").mockRejectedValue(new Error("Whole file forbidden"));
   try {
-    const result = await convertToOutput([source], options, {workingFiles: {fs, directory: "/", cacheBytes: 16384}, output: {
+    const result = await convertToOutput([source], options, {workingFiles: {fs: nativeFs, directory: "/", cacheBytes: 16384}, output: {
       async write(bytes) {expect(bytes.length).toBeLessThanOrEqual(16384); actual += new TextDecoder().decode(bytes); await Promise.resolve();}, async close() {}, async abort() {}
     }});
     expect(expected).toMatchObject({text: actual, diagnostics: result.diagnostics});
@@ -44,10 +44,10 @@ it("retains metadata strings and merge keys larger than the cache", async () => 
 it.each(['null', '[]', '{"list":[null]}', '{"constructor":1}', '{"x":1e9999}'])("rejects invalid metadata before publication: %s", async text => {
   const options = {from: "json", to: "json", metadataFiles: [{bytes: encoder.encode(text)}]};
   const expected = await convert([input], options, {}).catch(error => error);
-  const fs = new MemoryFileSystem(), write = vi.fn(async () => {});
+  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, write = vi.fn(async () => {});
   const acquire = vi.spyOn(ExecutionContext.prototype, "acquire").mockRejectedValue(new Error("Whole input forbidden"));
   try {
-    await expect(convertToOutput([input], options, {workingFiles: {fs, directory: "/", cacheBytes: 16384}, output: {write, async close() {}, async abort() {}}}))
+    await expect(convertToOutput([input], options, {workingFiles: {fs: nativeFs, directory: "/", cacheBytes: 16384}, output: {write, async close() {}, async abort() {}}}))
       .rejects.toMatchObject({code: expected.code, message: expected.message});
     expect(write).not.toHaveBeenCalled(); expect(acquire).not.toHaveBeenCalled();
   } finally {acquire.mockRestore();}
@@ -57,8 +57,8 @@ it.each(['null', '[]', '{"list":[null]}', '{"constructor":1}', '{"x":1e9999}'])(
 it.each(['{"x":}', '{\n"x":1,\n}', '{"x":"bad\nvalue"}', '{"x":1 /* comment */}', ''])('preserves malformed metadata diagnostics: %j', async text => {
   const options = {from: "json", to: "json", metadataFiles: [{bytes: encoder.encode(text), source: "/metadata.json"}]};
   const expected = await convert([input], options, {}).catch(error => error);
-  const fs = new MemoryFileSystem();
-  await expect(convertToOutput([input], options, {workingFiles: {fs, directory: "/", cacheBytes: 16384}, output: {async write() {throw new Error("Unexpected publication");}, async close() {}, async abort() {}}}))
+  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!;
+  await expect(convertToOutput([input], options, {workingFiles: {fs: nativeFs, directory: "/", cacheBytes: 16384}, output: {async write() {throw new Error("Unexpected publication");}, async close() {}, async abort() {}}}))
     .rejects.toMatchObject({code: expected.code, message: expected.message, location: expected.location});
   expect(await fs.readdir("/")).toEqual([]);
 });
@@ -66,11 +66,11 @@ it("ignores replaced duplicate values before metadata validation", async () => {
   await compare(['{"x":[null],"x":true,"y":{"constructor":1},"y":false,"z":1e9999,"z":"finite"}']);
 });
 it("retains deeply nested metadata without a recursive merge stack", async () => {
-  const fs = new MemoryFileSystem();
+  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!;
   const nested = '{"x":'.repeat(400) + '"leaf"' + '}'.repeat(400);
   let result = "";
   await convertToOutput([input], {from: "json", to: "json", metadataFiles: [{bytes: encoder.encode(nested)}, {bytes: encoder.encode(nested)}]}, {
-    workingFiles: {fs, directory: "/", cacheBytes: 16384}, output: {async write(bytes) {result += new TextDecoder().decode(bytes);}, async close() {}, async abort() {}}
+    workingFiles: {fs: nativeFs, directory: "/", cacheBytes: 16384}, output: {async write(bytes) {result += new TextDecoder().decode(bytes);}, async close() {}, async abort() {}}
   });
   let value = JSON.parse(result).meta;
   for (let i = 0; i < 399; i++) {expect(value.x.t).toBe("MetaMap"); value = value.x.c;}
@@ -78,16 +78,19 @@ it("retains deeply nested metadata without a recursive merge stack", async () =>
   expect(await fs.readdir("/")).toEqual([]);
 });
 it.each(["success", "source-error", "cancel", "sink-error"])("streams reused metadata chunks with cleanup: %s", async mode => {
-  const fs = new MemoryFileSystem(), controller = new AbortController();
+  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, controller = new AbortController();
   const read = vi.spyOn(fs, "readFile").mockRejectedValue(new Error("Whole file forbidden"));
   let finalized = 0, pending = 0, size = 0, writes = 0, live = 0, largest = 0;
-  const open = fs.open.bind(fs);
-  vi.spyOn(fs, "open").mockImplementation(async (...args) => {
-    const handle = await open(...args), write = handle.write.bind(handle), close = handle.close.bind(handle); live++;
-    vi.spyOn(handle, "write").mockImplementation(async (...args) => {writes++; largest = Math.max(largest, args[0].length); return write(...args);});
-    vi.spyOn(handle, "close").mockImplementation(async (...args) => {try {return await close(...args);} finally {live--;}});
+  const open = nativeFs.createAnonymous!.bind(nativeFs);
+  const nativeWrite = nativeFs.write!.bind(nativeFs);
+  const nativeClose = nativeFs.release.bind(nativeFs);
+  vi.spyOn(nativeFs, "createAnonymous").mockImplementation(async (...args) => {
+    const handle = await open(...args);
+    live++;
     return handle;
   });
+  vi.spyOn(nativeFs, "write").mockImplementation(async (...args) => {writes++; largest = Math.max(largest, args[3].length); return nativeWrite(...args);});
+  vi.spyOn(nativeFs, "release").mockImplementation(async (...args) => {try {return await nativeClose(...args);} finally {live--;}});
   const chunks = async function* () {
     try {
       yield encoder.encode('{"title":"'); const reused = new Uint8Array(8192);
@@ -101,7 +104,7 @@ it.each(["success", "source-error", "cancel", "sink-error"])("streams reused met
   };
   const close = vi.fn(async () => {}), abort = vi.fn(async () => {});
   const run = convertToOutput([input], {from: "json", to: "json", metadataFiles: [{chunks: chunks()}]}, {
-    signal: controller.signal, workingFiles: {fs, directory: "/", cacheBytes: 16384}, output: {
+    signal: controller.signal, workingFiles: {fs: nativeFs, directory: "/", cacheBytes: 16384}, output: {
       async write(bytes) {
         expect(++pending).toBe(1); expect(bytes.length).toBeLessThanOrEqual(16384);
         if (mode === "sink-error") throw new Error("Sink failed");
@@ -116,9 +119,9 @@ it.each(["success", "source-error", "cancel", "sink-error"])("streams reused met
   expect(await fs.readdir("/")).toEqual([]);
 });
 it("applies file metadata before streamed filters", async () => {
-  const fs = new MemoryFileSystem(); let observed = "", output = "";
+  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!; let observed = "", output = "";
   await convertToOutput([input], {from: "json", to: "json", metadataFiles: [{bytes: encoder.encode('{"title":"from file"}')}], filters: [{kind: "json", path: "filter"}]}, {
-    workingFiles: {fs, directory: "/", cacheBytes: 16384},
+    workingFiles: {fs: nativeFs, directory: "/", cacheBytes: 16384},
     filters: {async apply() {throw new Error("Resident filter forbidden");}, async applyJsonStream({stdin, stdout}) {
       for await (const bytes of stdin) {observed += new TextDecoder().decode(bytes); await stdout.write(bytes);}
     }}, output: {async write(bytes) {output += new TextDecoder().decode(bytes);}, async close() {}, async abort() {}}
@@ -127,46 +130,50 @@ it("applies file metadata before streamed filters", async () => {
   expect(await fs.readdir("/")).toEqual([]);
 });
 it.each(["retire", "write"])("rejects backing %s failures before publication", async mode => {
-  const fs = new MemoryFileSystem(), open = fs.open.bind(fs);
+  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, open = nativeFs.createAnonymous!.bind(nativeFs);
   let opened = 0, live = 0, failed = false;
-  vi.spyOn(fs, "open").mockImplementation(async (...args) => {
-    const handle = await open(...args), close = handle.close.bind(handle), ordinal = ++opened; live++;
-    vi.spyOn(handle, "close").mockImplementation(async (...args) => {
-      try {await close(...args);} finally {live--;}
-      if (mode === "retire" && ordinal === 3) {failed = true; throw new Error("Metadata retirement failed");}
-    });
-    const write = handle.write.bind(handle);
-    vi.spyOn(handle, "write").mockImplementation(async (...args) => {
-      if (mode === "write" && ordinal === 3 && !failed) {failed = true; throw new Error("Metadata storage failed");}
-      return write(...args);
-    });
+  const ordinals = new WeakMap<object, number>();
+  const nativeClose = nativeFs.release.bind(nativeFs);
+  const nativeWrite = nativeFs.write!.bind(nativeFs);
+  vi.spyOn(nativeFs, "createAnonymous").mockImplementation(async (...args) => {
+    const handle = await open(...args);
+    live++;
+    ordinals.set(handle.fh, ++opened);
     return handle;
   });
+  vi.spyOn(nativeFs, "release").mockImplementation(async (...args) => { const ordinal = ordinals.get(args[1])!;
+      try {await nativeClose(...args);} finally {live--;}
+      if (mode === "retire" && ordinal === 3) {failed = true; throw new Error("Metadata retirement failed");}
+    });
+  vi.spyOn(nativeFs, "write").mockImplementation(async (...args) => { const ordinal = ordinals.get(args[1])!;
+      if (mode === "write" && ordinal === 3 && !failed) {failed = true; throw new Error("Metadata storage failed");}
+      return nativeWrite(...args);
+    });
   const write = vi.fn(async () => {}), close = vi.fn(async () => {});
   await expect(convertToOutput([input], {from: "json", to: "json", metadataFiles: [{bytes: encoder.encode(JSON.stringify({title: "x".repeat(65536)}))}]}, {
-    workingFiles: {fs, directory: "/", cacheBytes: 16384}, output: {write, close, async abort() {}}
+    workingFiles: {fs: nativeFs, directory: "/", cacheBytes: 16384}, output: {write, close, async abort() {}}
   })).rejects.toMatchObject({code: "E_IO"});
   expect(failed).toBe(true); expect(write).not.toHaveBeenCalled(); expect(close).not.toHaveBeenCalled(); expect(live).toBe(0);
   expect(await fs.readdir("/")).toEqual([]);
 });
 it("normalizes BOM and CRLF across arbitrary metadata chunk boundaries", async () => {
-  const fs = new MemoryFileSystem(), bytes = encoder.encode('\ufeff{\r\n"title":"😀",\r\n"nested":{"added":true}\r\n}');
+  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, bytes = encoder.encode('\ufeff{\r\n"title":"😀",\r\n"nested":{"added":true}\r\n}');
   let text = "";
   await convertToOutput([input], {from: "json", to: "json", metadataFiles: [{chunks: (async function* () {for (const byte of bytes) yield Uint8Array.of(byte);})()}]}, {
-    workingFiles: {fs, directory: "/", cacheBytes: 16384}, output: {async write(bytes) {text += new TextDecoder().decode(bytes);}, async close() {}, async abort() {}}
+    workingFiles: {fs: nativeFs, directory: "/", cacheBytes: 16384}, output: {async write(bytes) {text += new TextDecoder().decode(bytes);}, async close() {}, async abort() {}}
   });
   expect(JSON.parse(text).meta.title).toEqual({t: "MetaString", c: "😀"}); expect(await fs.readdir("/")).toEqual([]);
 });
 it("uses retained metadata files from the CLI without whole-file reads", async () => {
   const {createPandocCommand} = await import("./command.js");
-  const fs = new MemoryFileSystem();
+  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!;
   await fs.writeFile("/document.json", input.bytes);
   await fs.writeFile("/metadata.json", encoder.encode('{"title":"CLI title","nested":{"remove":null}}'));
   const acquire = vi.spyOn(ExecutionContext.prototype, "acquire").mockRejectedValue(new Error("Whole input forbidden"));
   const read = vi.spyOn(fs, "readFile").mockRejectedValue(new Error("Whole file forbidden"));
   let output = "", error = "";
   try {
-    expect(await createPandocCommand().execute({command: "pandoc", args: ["-f", "json", "-t", "json", "--metadata-file", "/metadata.json", "/document.json"], cwd: "/", env: {}, fs,
+    expect(await createPandocCommand().execute({command: "pandoc", args: ["-f", "json", "-t", "json", "--metadata-file", "/metadata.json", "/document.json"], cwd: "/", env: {}, fs: nativeFs,
       signal: new AbortController().signal, stdin: (async function* () {})(),
       stdout: {async write(bytes) {output += new TextDecoder().decode(bytes);}}, stderr: {async write(bytes) {error += new TextDecoder().decode(bytes);}}
     })).toEqual({exitCode: 0});
@@ -193,43 +200,52 @@ it("retains large option keys, native numbers and strings", async () => {
 it.each([null, [], "text", {list: [null]}, {constructor: "unsafe"}, {value: Infinity}].flatMap(invalid => ["json", "csv"].map(from => ({invalid, from}))))("validates every option layer before acquiring document input: %#", async ({invalid, from}) => {
   const options = {from, to: "json", metadataJson: [{valid: true}, invalid] as unknown as NonNullable<ConversionOptions["metadataJson"]>};
   const expected = await convert([input], options, {}).catch(error => error);
-  const fs = new MemoryFileSystem(), next = vi.fn(async () => ({done: true as const, value: undefined})), write = vi.fn(async () => {});
-  await expect(convertToOutput([{chunks: {[Symbol.asyncIterator]() {return {next};}}}], options, {workingFiles: {fs, directory: "/", cacheBytes: 16384}, output: {write, async close() {}, async abort() {}}})).rejects.toMatchObject({code: expected.code, message: expected.message});
+  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, next = vi.fn(async () => ({done: true as const, value: undefined})), write = vi.fn(async () => {});
+  await expect(convertToOutput([{chunks: {[Symbol.asyncIterator]() {return {next};}}}], options, {workingFiles: {fs: nativeFs, directory: "/", cacheBytes: 16384}, output: {write, async close() {}, async abort() {}}})).rejects.toMatchObject({code: expected.code, message: expected.message});
   expect(next).not.toHaveBeenCalled(); expect(write).not.toHaveBeenCalled(); expect(await fs.readdir("/")).toEqual([]);
 });
 it("does not charge resident metadata option values as input bytes", async () => {
-  const fs = new MemoryFileSystem(); let output = "";
-  await convertToOutput([input], {from: "json", to: "json", metadataJson: [{title: "x".repeat(65536)}]}, {limits: {inputBytes: input.bytes.length}, workingFiles: {fs, directory: "/", cacheBytes: 16384}, output: {async write(bytes) {output += new TextDecoder().decode(bytes);}, async close() {}, async abort() {}}});
+  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!; let output = "";
+  await convertToOutput([input], {from: "json", to: "json", metadataJson: [{title: "x".repeat(65536)}]}, {limits: {inputBytes: input.bytes.length}, workingFiles: {fs: nativeFs, directory: "/", cacheBytes: 16384}, output: {async write(bytes) {output += new TextDecoder().decode(bytes);}, async close() {}, async abort() {}}});
   expect(JSON.parse(output).meta.title.c).toHaveLength(65536); expect(await fs.readdir("/")).toEqual([]);
 });
 it.each([8, 32])("keeps option-layer owners bounded for %i layers", async count => {
-  const fs = new MemoryFileSystem(), open = fs.open.bind(fs); let live = 0, peak = 0, largest = 0, writes = 0;
-  vi.spyOn(fs, "open").mockImplementation(async (...args) => {
-    const handle = await open(...args), close = handle.close.bind(handle), write = handle.write.bind(handle); live++; peak = Math.max(peak, live);
-    vi.spyOn(handle, "close").mockImplementation(async (...args) => {try {return await close(...args);} finally {live--;}});
-    vi.spyOn(handle, "write").mockImplementation(async (...args) => {writes++; largest = Math.max(largest, args[0].length); return write(...args);}); return handle;
+  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, open = nativeFs.createAnonymous!.bind(nativeFs); let live = 0, peak = 0, largest = 0, writes = 0;
+  const nativeClose = nativeFs.release.bind(nativeFs);
+  const nativeWrite = nativeFs.write!.bind(nativeFs);
+  vi.spyOn(nativeFs, "createAnonymous").mockImplementation(async (...args) => {
+    const handle = await open(...args);
+    live++;
+    peak = Math.max(peak, live);
+    return handle;
   });
+  vi.spyOn(nativeFs, "release").mockImplementation(async (...args) => {try {return await nativeClose(...args);} finally {live--;}});
+  vi.spyOn(nativeFs, "write").mockImplementation(async (...args) => {writes++; largest = Math.max(largest, args[3].length); return nativeWrite(...args);});
   let result = "";
-  await convertToOutput([input], {from: "json", to: "json", metadataJson: Array.from({length: count}, (_, index) => ({title: "x".repeat(2048), last: index}))}, {workingFiles: {fs, directory: "/", cacheBytes: 16384}, output: {async write(bytes) {result += new TextDecoder().decode(bytes); await Promise.resolve();}, async close() {}, async abort() {}}});
+  await convertToOutput([input], {from: "json", to: "json", metadataJson: Array.from({length: count}, (_, index) => ({title: "x".repeat(2048), last: index}))}, {workingFiles: {fs: nativeFs, directory: "/", cacheBytes: 16384}, output: {async write(bytes) {result += new TextDecoder().decode(bytes); await Promise.resolve();}, async close() {}, async abort() {}}});
   expect(JSON.parse(result).meta.last.c).toBe(String(count - 1)); expect(peak).toBeGreaterThan(0); expect(peak).toBeLessThanOrEqual(8);
   expect(writes).toBeGreaterThan(0); expect(largest).toBeLessThanOrEqual(16384); expect(live).toBe(0); expect(await fs.readdir("/")).toEqual([]);
 });
 it.each([false, true].flatMap(typed => ["storage-error", "cancel", "sink-error", "retire-error", "success"].map(mode => ({typed, mode}))))("cleans option-layer state on %j", async ({typed, mode}) => {
-  const fs = new MemoryFileSystem(), controller = new AbortController(), open = fs.open.bind(fs); let live = 0, emitted = false, failed = false;
-  vi.spyOn(fs, "open").mockImplementation(async (...args) => {
-    const handle = await open(...args), close = handle.close.bind(handle), write = handle.write.bind(handle); live++;
-    vi.spyOn(handle, "write").mockImplementation(async (...args) => {
-      if (!failed && mode === "storage-error") {failed = true; throw new Error("Option storage failed");}
-      const result = await write(...args); if (mode === "cancel") controller.abort(); return result;
-    });
-    vi.spyOn(handle, "close").mockImplementation(async (...args) => {
-      try {await close(...args);} finally {live--;}
-      if (mode === "retire-error" && emitted && !failed) {failed = true; throw new Error("Option retirement failed");}
-    }); return handle;
+  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, controller = new AbortController(), open = nativeFs.createAnonymous!.bind(nativeFs); let live = 0, emitted = false, failed = false;
+  const nativeClose = nativeFs.release.bind(nativeFs);
+  const nativeWrite = nativeFs.write!.bind(nativeFs);
+  vi.spyOn(nativeFs, "createAnonymous").mockImplementation(async (...args) => {
+    const handle = await open(...args);
+    live++;
+    return handle;
   });
+  vi.spyOn(nativeFs, "write").mockImplementation(async (...args) => {
+      if (!failed && mode === "storage-error") {failed = true; throw new Error("Option storage failed");}
+      const result = await nativeWrite(...args); if (mode === "cancel") controller.abort(); return result;
+    });
+  vi.spyOn(nativeFs, "release").mockImplementation(async (...args) => {
+      try {await nativeClose(...args);} finally {live--;}
+      if (mode === "retire-error" && emitted && !failed) {failed = true; throw new Error("Option retirement failed");}
+    });
   const next = vi.fn(async () => ({done: true as const, value: undefined})), close = vi.fn(async () => {}), abort = vi.fn(async () => {});
   const document = mode === "storage-error" || mode === "cancel" ? {chunks: {[Symbol.asyncIterator]() {return {next};}}} : input;
-  const run = convertToOutput([document], {from: "json", to: "json", ...(typed ? {metadata: {title: {t: "MetaString" as const, c: "t".repeat(65536)}}} : {}), metadataJson: [{title: "x".repeat(65536)}, {nested: {remove: null, added: true}}]}, {signal: controller.signal, workingFiles: {fs, directory: "/", cacheBytes: 16384}, output: {
+  const run = convertToOutput([document], {from: "json", to: "json", ...(typed ? {metadata: {title: {t: "MetaString" as const, c: "t".repeat(65536)}}} : {}), metadataJson: [{title: "x".repeat(65536)}, {nested: {remove: null, added: true}}]}, {signal: controller.signal, workingFiles: {fs: nativeFs, directory: "/", cacheBytes: 16384}, output: {
     async write(bytes) {expect(bytes.length).toBeLessThanOrEqual(16384); emitted = true; if (mode === "sink-error") throw new Error("Destination failed"); await Promise.resolve();}, close, abort
   }});
   if (mode === "success") {await run; expect(close).toHaveBeenCalledOnce();}
@@ -239,13 +255,13 @@ it.each([false, true].flatMap(typed => ["storage-error", "cancel", "sink-error",
 });
 it("retains CLI metadata assignments after file layers", async () => {
   const {createPandocCommand} = await import("./command.js");
-  const fs = new MemoryFileSystem(); await fs.writeFile("/document.json", input.bytes);
+  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!; await fs.writeFile("/document.json", input.bytes);
   await fs.writeFile("/metadata.json", encoder.encode('{"title":"file","nested":{"remove":null,"added":true}}'));
   const acquire = vi.spyOn(ExecutionContext.prototype, "acquire").mockRejectedValue(new Error("Whole input forbidden"));
   const read = vi.spyOn(fs, "readFile").mockRejectedValue(new Error("Whole file forbidden"));
   let output = "", error = "";
   try {
-    expect(await createPandocCommand().execute({command: "pandoc", args: ["-f", "json", "-t", "json", "--metadata-file=/metadata.json", "-Mtitle=first", '-Mnested={"keep":false}', "--metadata=title=Final", "/document.json"], cwd: "/", env: {}, fs,
+    expect(await createPandocCommand().execute({command: "pandoc", args: ["-f", "json", "-t", "json", "--metadata-file=/metadata.json", "-Mtitle=first", '-Mnested={"keep":false}', "--metadata=title=Final", "/document.json"], cwd: "/", env: {}, fs: nativeFs,
       signal: new AbortController().signal, stdin: (async function* () {})(), stdout: {async write(bytes) {output += new TextDecoder().decode(bytes);}}, stderr: {async write(bytes) {error += new TextDecoder().decode(bytes);}}
     })).toEqual({exitCode: 0});
     expect(error).toBe(""); expect(JSON.parse(output).meta).toEqual({title: {t: "MetaString", c: "Final"}, nested: {t: "MetaMap", c: {keep: {t: "MetaBool", c: false}, added: {t: "MetaBool", c: true}}}});
@@ -296,8 +312,8 @@ it.each([
   const expected = await convert([input], options, {}).catch(error => error);
   expect(expected).toMatchObject({code: "E_AST"});
   const next = vi.fn(async () => ({done: true as const, value: undefined})), write = vi.fn(), close = vi.fn();
-  const fs = new MemoryFileSystem();
-  await expect(convertToOutput([{chunks: {[Symbol.asyncIterator]() {return {next};}}}], options, {workingFiles: {fs, directory: "/", cacheBytes: 16384}, output: {write, close, async abort() {}}})).rejects.toMatchObject({code: expected.code, operation: expected.operation, location: expected.location, message: expected.message});
+  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!;
+  await expect(convertToOutput([{chunks: {[Symbol.asyncIterator]() {return {next};}}}], options, {workingFiles: {fs: nativeFs, directory: "/", cacheBytes: 16384}, output: {write, close, async abort() {}}})).rejects.toMatchObject({code: expected.code, operation: expected.operation, location: expected.location, message: expected.message});
   expect(next).not.toHaveBeenCalled(); expect(write).not.toHaveBeenCalled(); expect(close).not.toHaveBeenCalled();
   expect(await fs.readdir("/")).toEqual([]);
 });
@@ -308,8 +324,8 @@ it("does not execute accessors or retain cycles in typed metadata", async () => 
   for (const value of [accessor, {t: "MetaMap", c: cycle}]) {
     const options = {from: "json", to: "json", metadata: {x: value} as unknown as NonNullable<ConversionOptions["metadata"]>};
     const expected = await convert([input], options, {}).catch(error => error);
-    const fs = new MemoryFileSystem();
-    await expect(convertToOutput([input], options, {workingFiles: {fs, directory: "/", cacheBytes: 16384}, output: {async write() {}, async close() {}, async abort() {}}})).rejects.toMatchObject({code: "E_AST", location: expected.location, message: expected.message});
+    const fs = new MemoryFileSystem(), nativeFs = fs.fuse!;
+    await expect(convertToOutput([input], options, {workingFiles: {fs: nativeFs, directory: "/", cacheBytes: 16384}, output: {async write() {}, async close() {}, async abort() {}}})).rejects.toMatchObject({code: "E_AST", location: expected.location, message: expected.message});
     expect(await fs.readdir("/")).toEqual([]);
   }
   expect(getter).not.toHaveBeenCalled();
@@ -332,7 +348,7 @@ it.each([
   const options = {from: "json", to: "json", metadata: metadata as unknown as NonNullable<ConversionOptions["metadata"]>};
   const expected = await convert([input], options, {}).catch(error => error);
   expect(["E_AST", "E_OPTION"]).toContain(expected.code);
-  const fs = new MemoryFileSystem();
-  await expect(convertToOutput([input], options, {workingFiles: {fs, directory: "/", cacheBytes: 16384}, output: {async write() {}, async close() {}, async abort() {}}})).rejects.toMatchObject({code: expected.code, location: expected.location, message: expected.message});
+  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!;
+  await expect(convertToOutput([input], options, {workingFiles: {fs: nativeFs, directory: "/", cacheBytes: 16384}, output: {async write() {}, async close() {}, async abort() {}}})).rejects.toMatchObject({code: expected.code, location: expected.location, message: expected.message});
   expect(await fs.readdir("/")).toEqual([]);
 });

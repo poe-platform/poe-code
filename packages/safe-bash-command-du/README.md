@@ -10,7 +10,7 @@ import { duCommands } from "@poe-platform/safe-bash/commands/du";
 
 const fs = createMemoryFileSystem();
 await fs.writeFile("/payload", new Uint8Array(1024));
-const shell = new Shell({ fs }).use(duCommands({
+const shell = new Shell({ fs: fs.fuse! }).use(duCommands({
   limits: { maxEntries: 10000, maxOutputBytes: 65536 },
 }));
 try {

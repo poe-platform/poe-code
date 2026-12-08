@@ -4,6 +4,7 @@ import { createCommandArguments, toByteSource, type CommandContext } from "safe-
 import { createXqCommand } from "safe-bash-command-xq";
 import { createXmllintCommand } from "./index.js";
 import type { XmlCommandRuntime } from "safe-bash-xml-engine/io";
+import { createMemoryFileSystem } from "@poe-code/safe-fs";
 
 const encoder = new TextEncoder();
 const runtime: XmlCommandRuntime = {
@@ -90,21 +91,19 @@ for (const create of [createXmllintCommand, createXqCommand]) {
     test(`XML command ${create.name} enforces shell input limits on ${file ? "file" : "stdin"}`, async () => {
       let checked = false;
       const command = create({}, runtime);
+      const fs = createMemoryFileSystem();
+  const core = fs.fuse!;
+      await fs.writeFile("/input.xml", encoder.encode("<root/>"));
       const context = {
         command: command.name,
         ...createCommandArguments([...(command.name === "xq" ? ["."] : []), ...(file ? ["/input.xml"] : [])]),
         cwd: "/", env: {}, signal: new AbortController().signal,
         stdin: toByteSource("<root/>"),
-        fs: {
-          capabilities: { streamingRead: true },
-          readStream: () => toByteSource("<root/>")
-        },
+        fs: core,
         inputBudget: {
           maxBytes: 6,
           check(total: number) {
-            checked = true;
-            assert.equal(total, 7);
-            throw new Error("host input limit");
+            if (total > 6) { checked = true; assert.equal(total, 7); throw new Error("host input limit"); }
           }
         },
         stdout: { async write() { assert.fail("over-budget XML emitted output"); } },

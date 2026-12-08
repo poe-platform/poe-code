@@ -13,7 +13,7 @@ for (const fixture of nativeCases) for (const mode of ["string", "raw"] as const
     const fs = new MemoryFileSystem();
     await fs.mkdir("/work");
     await fs.writeFile("/work/sentinel", Uint8Array.of(255, 0, 17));
-    const shell = new Shell({ fs, cwd: "/work", env: fixture.env }).use(factorCommands());
+    const shell = new Shell({ fs: fs.fuse!, cwd: "/work", env: fixture.env }).use(factorCommands());
     const input = Buffer.from(fixture.inputHex, "hex");
     const reused = new Uint8Array(1);
     const fragmented: ByteSource = { async *[Symbol.asyncIterator]() {
@@ -50,7 +50,7 @@ for (const mode of ["pipeline", "redirect"] as const) {
     await fs.mkdir("/work");
     await fs.writeFile("/work/input.bin", input);
     await fs.writeFile("/work/run.sh", Buffer.from(script));
-    const shell = new Shell({ fs, cwd: "/work", env: fixture.env }).use(factorCommands());
+    const shell = new Shell({ fs: fs.fuse!, cwd: "/work", env: fixture.env }).use(factorCommands());
     shell.commands.register(printfCommand);
     try {
       const result = await shell.exec("sh run.sh");

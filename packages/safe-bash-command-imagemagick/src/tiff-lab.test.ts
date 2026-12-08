@@ -28,7 +28,7 @@ for (const mode of ["sync", "buffered", "retained"] as const) {
         const files = new Map([["/in.tif", input], ["/out.tif", original]]);
         const filesystem = new MemoryFileSystem();
         for (const [path, bytes] of files) await filesystem.writeFile(path, bytes);
-        const context = mode === "retained" ? { filesystem, cwd: "/" } : files;
+        const context = mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files;
         const identifyArgs = ["-format", "%[colorspace]", "/in.tif"];
         const identified = mode === "sync" ? runIdentifyCliSync(identifyArgs, files) : await runIdentifyCli(identifyArgs, context);
         expect(identified).toMatchObject({ exitCode: 0, stderr: "", stdout: "CIELab" });
@@ -59,7 +59,7 @@ for (const mode of ["sync", "buffered", "retained"] as const) {
         const filesystem = new MemoryFileSystem();
         await filesystem.writeFile("/in.tif", input);
         const args = ["/in.tif", "/out.png"];
-        const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+        const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result).toMatchObject({ exitCode: 0, stderr: "" });
         const output = mode === "retained" ? await filesystem.readFile("/out.png") : files.get("/out.png")!;
         // ImageMagick 7.1.2-35 TIFF -> PNG reference: neutral and chromatic pixels.

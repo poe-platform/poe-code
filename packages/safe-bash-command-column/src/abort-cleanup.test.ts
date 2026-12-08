@@ -9,7 +9,7 @@ import { settings } from "./options.js";
 test("column releases stat listeners after successful and failed opens", async () => {
   const fs = createMemoryFileSystem();
   await fs.writeFile("/input", new TextEncoder().encode("one two\n"));
-  const context: CommandContext = { command: "column", args: [], fs, signal: new AbortController().signal, cwd: "/", env: {},
+  const context: CommandContext = { command: "column", args: [], fs: fs.fuse!, signal: new AbortController().signal, cwd: "/", env: {},
     stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write() {} } };
   const inputs = new ColumnInputs(context, settings({}));
   const baseline = getEventListeners(inputs.signal, "abort").length;
@@ -32,10 +32,10 @@ test("column owns its native acquisitions and closes retained authority without 
     async forget(...args: Parameters<typeof backing.forget>) { forgotten += args[1]; await backing.forget(...args); },
     async destroy() { assert.fail("column destroyed a borrowed filesystem"); },
   } });
-  const context: CommandContext = { command: "column", args: [], fs, signal: new AbortController().signal, cwd: "/", env: {},
+  const context: CommandContext = { command: "column", args: [], fs: fs.fuse!, signal: new AbortController().signal, cwd: "/", env: {},
     stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write() {} } };
   const inputs = new ColumnInputs(context, settings({}));
-  const core = inputs.budget.context.fs.fuse!;
+  const core = inputs.budget.context.fs;
   const entry = await core.lookup(core.root, new TextEncoder().encode("input"));
   const fh = await core.open(entry.ino);
   await inputs.close();

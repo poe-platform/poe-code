@@ -14,10 +14,10 @@ for (const mode of ["sync", "buffered", "retained", "command"] as const) {
         for (const compression of ["piz", "zip"]) {
             const args = [`/${compression}.exr`, `PNG32:/${compression}.png`];
             const result = mode === "command" ? await createMagickCommand().execute({
-                command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem,
+                command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem.fuse!,
                 stdin: (async function* () {})(), signal: new AbortController().signal,
                 stdout: { write: async () => {} }, stderr: { write: async () => {} }
-            }) : mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+            }) : mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
             expect(result.exitCode).toBe(0);
         }
         const read = async (path: string) => mode === "retained" || mode === "command" ? filesystem.readFile(path) : files.get(path)!;
@@ -41,7 +41,7 @@ for (const retained of [false, true]) it(`preserves output after malformed PIZ d
     const keep = Uint8Array.of(42), files = new Map([["/in.exr", new Uint8Array(input)], ["/out.png", keep]]);
     const filesystem = new MemoryFileSystem();
     for (const [path, bytes] of files) await filesystem.writeFile(path, bytes);
-    const result = await runConvertCli(["/in.exr", "/out.png"], retained ? { filesystem, cwd: "/" } : files);
+    const result = await runConvertCli(["/in.exr", "/out.png"], retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
     expect(result.exitCode).toBe(1);
     expect(result.stderr).toContain("EXR PIZ");
     expect(retained ? await filesystem.readFile("/out.png") : files.get("/out.png")).toEqual(keep);

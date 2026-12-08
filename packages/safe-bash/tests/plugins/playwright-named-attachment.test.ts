@@ -25,7 +25,7 @@ function fixture(overrides: Partial<PlaywrightControllerOptions> = {}) {
     async checkpoint() {}, async delete() {}, async close() {},
   }, ...overrides };
   const cli = createPlaywrightCli(options);
-  const shell = new Shell({ fs: new MemoryFileSystem() });
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! });
   shell.use(cli.plugin);
   const run = (args: string, signal?: AbortSignal) => shell.exec(`playwright-cli ${args}`, signal ? { signal } : undefined);
   return { cli, shell, run, lease, pages, navigations, get releases() { return releases; }, get allocations() { return allocations; }, get restores() { return restores; } };

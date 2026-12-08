@@ -4,7 +4,7 @@ import { decodeImage } from "@poe-code/image-ast";
 import { runIdentifyCli, runCompareCli } from "./index.js";
 const bytes = new TextEncoder().encode('<svg width="37" height="29" viewBox="-2 -3 37 29"><rect width="30" height="25" fill="blue" opacity="0.4" rx="3"/><g transform="translate(3 1) rotate(12 10 10)"><circle cx="12" cy="12" r="8" fill="red" stroke="green" stroke-width="2"/><path d="M2 20l5 -4h4v8C15 20 20 12 22 20Q28 28 32 19z" fill="yellow" opacity="0.6" stroke="black"/></g><text x="24" y="25" font-size="10" text-anchor="middle">A&amp;g</text></svg>');
 function retained(fs: MemoryFileSystem) {
-    return new Proxy(fs, { get(target, key) {
+    return new Proxy(fs.fuse!, { get(target, key) {
         if (key === "readFile" || key === "writeFile") return () => { throw new Error("whole-file I/O forbidden"); };
         const value = Reflect.get(target, key, target);
         return typeof value === "function" ? value.bind(target) : value;

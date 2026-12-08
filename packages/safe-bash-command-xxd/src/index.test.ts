@@ -17,7 +17,7 @@ async function run(args: string[], fs: FileSystem, maxInputBytes = 1024) {
   const stdout = createBytePipe();
   const stderr = createBytePipe();
   const result = await createXxdCommand({ limits: { maxInputBytes } }).execute({
-    command: "xxd", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+    command: "xxd", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: fs.fuse!,
     stdin: (async function* () {})(), stdout: stdout.writable, stderr: stderr.writable,
     signal: new AbortController().signal,
   });
@@ -31,28 +31,17 @@ test("xxd accepts Infinity through nested and legacy limit options", () => {
   assert.doesNotThrow(() => xxdCommands({ maxInputBytes: Infinity }));
 });
 
-for (const streamingRead of [undefined, false]) {
-  test(`xxd reads overlay files with streamingRead=${streamingRead} and enforces limits`, async () => {
-    const lower = createMemoryFileSystem();
-    await lower.writeFile("/16", new TextEncoder().encode("hello\0"));
-    let fs: FileSystem = createOverlayFileSystem({ lower, upper: createMemoryFileSystem() });
-    {
-      const overlay = fs;
-      fs = new Proxy({} as FileSystem, { get(_target, property) {
-        if (property === "capabilities" && streamingRead === false) return { streamingRead: false };
-        if (property === "readStream") return streamingRead === false ? () => { throw new Error("must use readFile"); } : undefined;
-        const value = Reflect.get(overlay, property);
-        return typeof value === "function" ? value.bind(overlay) : value;
-      } });
-    }
-    const result = await run(["16"], fs);
-    assert.equal(result.exitCode, 0, result.stderr);
-    assert.ok(result.stdout.length > 0);
-    const limited = await run(["16"], fs, 2);
-    assert.notEqual(limited.exitCode, 0);
-    assert.ok(limited.stderr.includes("input limit"));
-  });
-}
+test("xxd streams overlay files through FUSE and enforces limits", async () => {
+  const lower = createMemoryFileSystem();
+  await lower.writeFile("/16", new TextEncoder().encode("hello\0"));
+  const fs = createOverlayFileSystem({ lower, upper: createMemoryFileSystem() });
+  const result = await run(["16"], fs);
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.ok(result.stdout.length > 0);
+  const limited = await run(["16"], fs, 2);
+  assert.notEqual(limited.exitCode, 0);
+  assert.ok(limited.stderr.includes("input limit"));
+});
 
 for (const value of [-1, NaN, -Infinity, 1.5]) {
   test(`xxd rejects invalid limit ${value}`, () => {
@@ -64,7 +53,7 @@ for (const value of [-1, NaN, -Infinity, 1.5]) {
 async function runParity(args: string[], input = new Uint8Array(), fs = createMemoryFileSystem()) {
   const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
   const result = await createXxdCommand().execute({
-    command: "xxd", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+    command: "xxd", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: fs.fuse!,
     stdin: (async function* () { yield input; })(),
     stdout: { write: async bytes => { stdout.push(bytes.slice()); } },
     stderr: { write: async bytes => { stderr.push(bytes.slice()); } },
@@ -190,7 +179,7 @@ for (const failure of ["stream", "limit"] as const) test(`xxd retains complete r
  const values = createCommandArguments([]);
  let stdout = "";
  const result = await createXxdCommand({ limits: { maxInputBytes: 64 } }).execute({
-  command: "xxd", args: values.args, cwd: "/", env: {}, fs: createMemoryFileSystem(),
+  command: "xxd", args: values.args, cwd: "/", env: {}, fs: createMemoryFileSystem().fuse!,
   stdin: (async function* () { yield Uint8Array.from({ length: 64 }, (_, i) => i); if (failure === "limit") yield Uint8Array.of(255); else throw new Error("stream failed"); })(),
   stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
   stderr: { async write() {} }, signal: new AbortController().signal,

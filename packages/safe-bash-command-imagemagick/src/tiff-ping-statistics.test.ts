@@ -26,12 +26,12 @@ for (const mode of ["magick", "identify", "sync", "buffered", "retained"] as con
         let stdout = "", stderr = "";
         const argumentValues = createCommandArguments(mode === "magick" ? ["identify", ...args] : args);
         const result = mode === "magick" || mode === "identify" ? { ...await (mode === "magick" ? createMagickCommand() : createIdentifyCommand()).execute({
-          command: mode, args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem,
+          command: mode, args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem.fuse!,
           signal: new AbortController().signal, stdin: (async function* () {})(),
           stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
           stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
         }), stdout, stderr } : mode === "sync" ? runIdentifyCliSync(args, files)
-          : await runIdentifyCli(args, mode === "buffered" ? files : { filesystem, cwd: "/" });
+          : await runIdentifyCli(args, mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
         if (full && !good) {
           expect(result.exitCode).toBe(1);
           expect(result.stderr).toContain("TIFF");
@@ -58,7 +58,7 @@ for (const mode of ["sync", "retained"] as const) {
     const filesystem = new MemoryFileSystem();
     await filesystem.writeFile("/input.tif", files.get("/input.tif")!);
     const args = ["-ping", "-format", "%k|%[min]|%[max]|%[opaque]|%[type]|%[bit-depth]", "/input.tif"];
-    const result = mode === "sync" ? runIdentifyCliSync(args, files) : await runIdentifyCli(args, { filesystem, cwd: "/" });
+    const result = mode === "sync" ? runIdentifyCliSync(args, files) : await runIdentifyCli(args, { filesystem:filesystem.fuse!, cwd: "/" });
     expect(result).toEqual({ exitCode: 0, stderr: "", stdout: expected });
   });
 }

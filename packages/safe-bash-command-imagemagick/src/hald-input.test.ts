@@ -11,7 +11,7 @@ for (const mode of ["map", "command"] as const) {
       const fs = new MemoryFileSystem();
       const args = ["-size", "1x1", `hald:${level}`, "/lut.png"];
       const result = mode === "map" ? await runMagickCli(args, files) : await createMagickCommand().execute({
-        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { write: async () => {} }, stderr: { write: async () => {} },
       });
@@ -30,7 +30,7 @@ for (const mode of ["map", "command"] as const) {
         ]);
       }
       const applied = ["xc:#4080c0", `hald:${level}`, "-hald-clut", "/out.png"];
-      expect((await runMagickCli(applied, mode === "map" ? files : { filesystem: fs, cwd: "/" })).exitCode).toBe(0);
+      expect((await runMagickCli(applied, mode === "map" ? files : { filesystem: fs.fuse!, cwd: "/" })).exitCode).toBe(0);
       expect(Array.from(decodeImage(mode === "map" ? files.get("/out.png")! : await fs.readFile("/out.png")).data)).toEqual([64, 128, 192, 255]);
     });
   }

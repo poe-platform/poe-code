@@ -9,7 +9,7 @@ import { fixture } from "./helpers.js";
 for (const command of ["test", "[", "[["]) {
   const expression = (flag: string, value: string) => `${command} ${flag} '${value}'${command === "test" ? "" : command === "[" ? " ]" : " ]]"}; echo $?`;
   test(`${command} resolves array subscripts and array namerefs`, async () => {
-    const shell = new Shell({ fs: await fixture(), commands: new CommandRegistry([...basicCommands(), ...predicateCommands()]) });
+    const shell = new Shell({ fs: (await fixture()).fuse!, commands: new CommandRegistry([...basicCommands(), ...predicateCommands()]) });
     try {
       const result = await shell.exec(`arr=(10 ''); declare -n ref=arr; ${["arr[1]", "arr[2]", "ref[1]", "ref[2]", "ref"].map(value => expression("-v", value)).join("; ")}`);
       assert.equal(result.stdout, "0\n1\n0\n1\n0\n");
@@ -23,7 +23,7 @@ for (const command of ["test", "[", "[["]) {
     const stat = fs.stat.bind(fs);
     let atimeMs = 9;
     fs.stat = async (path, options) => ({ ...await stat(path, options), mtimeMs: 10, atimeMs });
-    const shell = new Shell({ fs, cwd: "/work", commands: new CommandRegistry([...basicCommands(), ...predicateCommands()]) });
+    const shell = new Shell({ fs: fs.fuse!, cwd: "/work", commands: new CommandRegistry([...basicCommands(), ...predicateCommands()]) });
     try {
       for (const [access, expected] of [[9, "0"], [10, "1"], [11, "1"]] as const) {
         atimeMs = access;

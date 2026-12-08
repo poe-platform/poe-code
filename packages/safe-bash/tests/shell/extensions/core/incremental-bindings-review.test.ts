@@ -10,7 +10,7 @@ import { nativeOptions, runNative } from "../trap/oracle.js";
 
 function setup(execute: (context: ShellExtensionContext) => Promise<number>, maxExpansionBytes?: number) {
   const shell = new Shell({
-    fs: createMemoryFileSystem(),
+    fs: (createMemoryFileSystem()).fuse!,
     ...(maxExpansionBytes === undefined ? {} : { limits: { maxExpansionBytes } }),
     extensions: [{ name: "writer-review", create: () => ({ builtins: [{ name: "records", execute }] }) }],
   });

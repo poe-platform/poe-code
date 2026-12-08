@@ -1,45 +1,43 @@
-import { FsError, type FileStaging, type FileStagingResolution } from "@poe-code/safe-fs/core";
+import { FsError, resolveFusePublicationTarget, scopeFuseFileSystem, type FuseInode, type FuseRevision, type FuseAncestorBinding } from "@poe-code/safe-fs/runtime-core";
 import { PagedStorage } from "@poe-code/safe-fs/storage";
 import type { CommandContext } from "safe-bash-contracts";
-import { openFileOutput, writeFileOutput } from "safe-bash-contracts/filesystem-output";
+import { writeFileOutput } from "safe-bash-contracts/filesystem-output";
 
-/** Generate privately, then publish. Providers with retained staging can accept
- * bytes immediately; other providers replay a bounded caller-backed spool only
- * after serialization succeeds, preserving their ordinary write semantics. */
+/** Generate privately and publish against the retained destination revision. */
 export class XmlFileOutput {
-  private staging: FileStaging | undefined;
-  private resolution: FileStagingResolution | undefined;
-  private storage: PagedStorage | undefined;
-  private start = 0;
+  private readonly fs;
+  private readonly storage: PagedStorage;
+  private readonly start: number;
+  private target: { parent: FuseInode; name: Uint8Array; expected: FuseRevision | null; ancestors: readonly FuseAncestorBinding[]; mode: number } | undefined;
   private size = 0;
   private closing: Promise<void> | undefined;
   private initialized: Promise<void> | undefined;
   private active: Promise<void> | undefined;
 
   constructor(private readonly context: CommandContext, private readonly path: string) {
+    this.fs = scopeFuseFileSystem(context.fs, () => {}, context.signal);
+    this.storage = new PagedStorage({ ...context, fs: this.fs }, 4);
+    this.start = this.storage.allocate(0);
     context.registerCleanup?.(() => this.close());
   }
 
   private async initialize(): Promise<void> {
-    const { fs, signal } = this.context;
-    signal.throwIfAborted();
-    const capabilities = await fs.capabilitiesFor?.(this.path, { signal, stagingResolution: true, followFinalSymlink: true }) ?? fs.capabilities;
-    if (capabilities.synchronousFollowedStagingResolution && capabilities.guardedStagingPublication
-      && capabilities.atomicFileStaging && capabilities.atomicStagedFileMutation && capabilities.atomicStagingAncestry
-      && capabilities.retainedStagingWrite && capabilities.retainedStagingCleanup
-      && fs.prepareStagingResolution && fs.createStagedFile && fs.publishStagedFile) {
-      this.resolution = await fs.prepareStagingResolution(this.path, { signal, followFinalSymlink: true });
-      const target = this.resolution;
-      target.validate();
-      this.staging = await fs.createStagedFile(`${target.ancestors.at(-1)!.path === "/" ? "" : target.ancestors.at(-1)!.path}/.xmllint-${crypto.randomUUID()}`, "output", {
-        type: "file", data: new Uint8Array(),
-      }, { parent: target.parent, mode: target.destination ? target.destination.mode & 0o7777 : 0o666, retainCleanup: true, signal });
-      signal.throwIfAborted();
-      if (!this.staging.writer || !this.staging.cleanup) throw new FsError("ENOTSUP", { path: this.path, message: "XML output requires retained staging handles" });
+    const { signal } = this.context;
+    const fs = this.fs;
+    if (!fs.publish) throw new FsError("ENOTSUP", { path: this.path, syscall: "publish" });
+    const resolved = await resolveFusePublicationTarget(fs, this.path, { signal });
+    const entry = resolved.entry;
+    if (entry) {
+      if (entry.attr.type !== "file") throw new FsError(entry.attr.type === "directory" ? "EISDIR" : "EINVAL", { path: this.path });
+      if (!entry.attr.revision) throw new FsError("ENOTSUP", { path: this.path, syscall: "publish" });
+      if (entry.attr.preserveIdentityPublication !== true) throw new FsError("ENOTSUP", { path: this.path, syscall: "publish" });
+      this.target = { parent: resolved.parent, name: resolved.name, expected: entry.attr.revision,
+        ancestors: resolved.ancestors, mode: (entry.attr.mode ?? 0o666) & 0o7777 };
     } else {
-      this.storage = new PagedStorage(this.context, 4);
-      this.start = this.storage.allocate(0);
+      if ((await fs.getattr(resolved.parent, undefined, { signal })).atomicPublication !== true) throw new FsError("ENOTSUP", { path: this.path, syscall: "publish" });
+      this.target = { parent: resolved.parent, name: resolved.name, expected: null, ancestors: resolved.ancestors, mode: 0o666 };
     }
+    signal.throwIfAborted();
   }
 
   write(bytes: Uint8Array): Promise<void> {
@@ -49,8 +47,7 @@ export class XmlFileOutput {
       this.context.signal.throwIfAborted();
       for (let offset = 0; offset < bytes.length; offset += 16384) {
         const part = bytes.subarray(offset, offset + 16384);
-        if (this.staging) await writeFileOutput(this.context, part, data => this.staging!.writer!.write(data, { signal: this.context.signal }));
-        else await this.storage!.append(part);
+        await this.storage.append(part);
         this.size += part.length;
       }
     })();
@@ -62,29 +59,19 @@ export class XmlFileOutput {
     if (this.closing) return Promise.reject(new FsError("EBADF", { path: this.path }));
     const task = (async () => {
       await (this.initialized ??= this.initialize());
-      const { fs, signal } = this.context;
+      const { signal } = this.context;
       signal.throwIfAborted();
-      if (this.staging) {
-        const target = this.resolution!;
-        const stat = await this.staging.writer!.finish({ signal });
-        signal.throwIfAborted();
-        target.validate();
-        await fs.publishStagedFile!({ ...this.staging, file: { ...this.staging.file, stat } }, target.path, {
-          parent: target.parent, destination: target.destination, ancestors: target.ancestors,
-          preserveIdentity: target.destination !== null, commitGuard: () => { target.validate(); return true; }, signal,
-        });
-      } else {
-        // Admit the complete spool before opening a non-atomic writer. A shell
-        // output limit must not truncate an otherwise untouched destination.
-        for (let offset = 0; offset < this.size; offset += 16384)
-          await writeFileOutput(this.context, await this.storage!.read(this.start + offset, Math.min(16384, this.size - offset)), async () => {});
-        const output = await openFileOutput({ ...this.context, outputBudget: "independent" }, this.path, "w");
-        try {
-          for (let offset = 0; offset < this.size; offset += 16384)
-            await output.sink.write(await this.storage!.read(this.start + offset, Math.min(16384, this.size - offset)));
-          await output.finish();
-        } catch (error) { await output.abort(error).catch(() => {}); throw error; }
-      }
+      const target = this.target!;
+      const { storage, start, size, context } = this;
+      const source = (async function* () {
+        for (let offset = 0; offset < size; offset += 16384) {
+          const bytes = await storage.read(start + offset, Math.min(16384, size - offset));
+          await writeFileOutput(context, bytes, async () => {});
+          yield bytes;
+        }
+      })();
+      await this.fs.publish!(target.parent, target.name, source, { expected: target.expected,
+        mode: target.mode, ancestors: target.ancestors, preserveIdentity: target.expected !== null, signal });
     })();
     this.active = task;
     return task;
@@ -94,11 +81,10 @@ export class XmlFileOutput {
     return this.closing ??= (async () => {
       await this.active?.catch(() => {});
       await this.initialized?.catch(() => {});
-      if (this.staging?.cleanup) {
-        try { await this.staging.cleanup.remove(); }
-        finally { await this.staging.cleanup.close(); }
-      } else if (this.staging) await this.context.fs.removeStagedFile?.(this.staging);
-      await this.storage?.close();
+      const failures: unknown[] = [];
+      try { await this.storage.close(); } catch (error) { failures.push(error); }
+      try { await this.fs.destroy(); } catch (error) { failures.push(error); }
+      if (failures.length) throw new AggregateError(failures, "XML output cleanup failed");
     })();
   }
 }

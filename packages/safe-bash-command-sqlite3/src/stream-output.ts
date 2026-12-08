@@ -1,7 +1,7 @@
 import {encodeSqlText} from "./text-bytes.js";
 import {yieldTurn} from "safe-bash-contracts/yield";
-import {resolvePath} from '@poe-code/safe-fs/core';
-import {FsError, type CommandContext, type FileStaging} from 'safe-bash-contracts';
+import {resolveFusePublicationTarget} from '@poe-code/safe-fs/core';
+import {FsError, type CommandContext} from 'safe-bash-contracts';
 import {writeFileOutput} from 'safe-bash-contracts/filesystem-output-budget';
 import {openFileOutput} from 'safe-bash-contracts/filesystem-output';
 import {formatReal} from "./real-output.js";
@@ -60,38 +60,32 @@ export function* sqlQuoteParts(value: SqlValue, newlines = true): Generator<stri
 
 export async function publishSqliteOutput(context: CommandContext, path: string, chunks: AsyncIterable<Uint8Array>, append = false): Promise<void> {
   if (append) {
-    const output = await openFileOutput(context, path, {flag: 'a', descriptor: true});
+    const output = await openFileOutput(context, path, {flag: 'a'});
     try { for await (const bytes of chunks) await output.sink.write(bytes); await output.finish(); }
     catch (error) { await output.abort(error).catch(() => {}); throw error; }
     return;
   }
   const {fs, signal} = context;
-  const capabilities = await fs.capabilitiesFor?.(path, {signal, stagingResolution: true, followFinalSymlink: true}) ?? fs.capabilities;
-  if (!capabilities.atomicFileStaging || !capabilities.retainedStagingWrite || !capabilities.retainedStagingCleanup || !capabilities.atomicStagingAncestry || !capabilities.atomicStagedFileMutation || !capabilities.synchronousFollowedStagingResolution || !capabilities.guardedStagingPublication
-    || !fs.prepareStagingResolution || !fs.createStagedFile || !fs.publishStagedFile || !fs.removeStagedFile)
-    throw new FsError('ENOTSUP', {path, message: 'SQLite output requires retained atomic staging'});
-  const resolution = await fs.prepareStagingResolution(path, {signal, followFinalSymlink: true});
-  if (resolution.destination && resolution.destination.type !== 'file') throw new FsError('EISDIR', {path});
-  let staging: FileStaging | undefined, failed = true;
+  if (!fs.publish) throw new FsError('ENOTSUP', {path, message: 'SQLite output requires atomic conditional publication'});
+  const target = await resolveFusePublicationTarget(fs, path, {signal});
   try {
-    staging = await fs.createStagedFile(`${resolvePath(resolution.path, '..')}/.sqlite-output-${crypto.randomUUID()}`, 'output', {type: 'file', data: new Uint8Array()},
-      {parent: resolution.parent, retainCleanup: true, mode: resolution.destination ? resolution.destination.mode & 0o7777 : 0o666, signal});
-    if (!staging.writer || !staging.cleanup) throw new FsError('ENOTSUP', {path, message: 'SQLite output requires retained staging handles'});
-    for await (const bytes of chunks) await writeFileOutput(context, bytes, data => staging!.writer!.write(data, {signal}));
-    const stat = await staging.writer.finish({signal}); signal.throwIfAborted();
-    await fs.publishStagedFile({...staging, file: {...staging.file, stat}}, resolution.path,
-      {parent: resolution.parent, destination: resolution.destination, ancestors: resolution.ancestors, commitGuard: resolution.validate, preserveIdentity: resolution.destination !== null, signal});
-    failed = false;
-  } finally {
-    let failure: {error: unknown} | undefined;
-    if (staging?.cleanup) {
-      try { await staging.cleanup.remove(); } catch (error) { failure = {error}; }
-      try { await staging.cleanup.close(); } catch (error) { failure ??= {error}; }
-    } else if (staging) {
-      try { await fs.removeStagedFile(staging); } catch (error) { failure = {error}; }
+    if (target.entry && target.entry.attr.type !== 'file') throw new FsError('EISDIR', {path});
+    if (target.entry && !target.entry.attr.revision) throw new FsError('ENOTSUP', {path, message: 'SQLite output requires revision metadata'});
+    async function* output(): AsyncGenerator<Uint8Array> {
+      for await (const bytes of chunks) {
+        signal.throwIfAborted();
+        let charged!: Uint8Array;
+        await writeFileOutput(context, bytes, async data => { charged = data; });
+        yield charged;
+      }
     }
-    if (!failed && failure) await Promise.reject(failure.error);
-  }
+    const created = await fs.publish(target.parent, target.name, output(), {
+      expected: target.entry?.attr.revision ?? null,
+      ancestors: target.ancestors,
+      preserveIdentity: target.entry !== undefined, mode: target.entry?.attr.mode === undefined ? 0o666 : target.entry.attr.mode & 0o7777, signal,
+    });
+    await fs.forget(created.ino, 1);
+  } finally { await target.forget(); }
 }
 
 export function formatSqlQuote(v: SqlValue): string {

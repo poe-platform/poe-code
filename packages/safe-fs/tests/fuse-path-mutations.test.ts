@@ -1,0 +1,148 @@
+import assert from "node:assert/strict";
+import { test } from "vitest";
+import { MemoryFileSystem } from "../src/fs/memory/index.js";
+import { mkdirFusePath, removeFusePath, renameFusePath, linkFusePath, symlinkFusePath, setattrFusePath } from "../src/fs/fuse-path-mutations.js";
+import { readFuseFile, writeFuseFile, readlinkFusePath } from "../src/fs/fuse-runtime.js";
+import { scopeFuseFileSystem } from "../src/fs/fuse-scoped.js";
+import { createMountFuseFileSystem } from "../src/fs/mount/fuse.js";
+import { createDeviceFuseFileSystem } from "../src/fs/devices/fuse.js";
+
+const bytes = (value: string) => new TextEncoder().encode(value);
+const code = (expected: string) => (error: unknown) => (error as { code?: string }).code === expected;
+
+test("direct FUSE path mutations preserve symlink and retained inode semantics", async () => {
+  const memory = new MemoryFileSystem(), fs = memory.fuse!;
+  await mkdirFusePath(fs, "/a/b/c", { recursive: true });
+  await writeFuseFile(fs, "/a/b/c/file", bytes("original"));
+  await symlinkFusePath(fs, bytes("b/c"), "/a/link");
+  await renameFusePath(fs, "/a/link/file", "/a/moved");
+  await linkFusePath(fs, "/a/moved", "/a/alias");
+  await setattrFusePath(fs, "/a/alias", { size: 3n });
+  assert.deepEqual(await readFuseFile(fs, "/a/moved"), bytes("ori"));
+  assert.equal(await readlinkFusePath(fs, "/a/link"), "b/c");
+  await removeFusePath(fs, "/a/link", { recursive: true });
+  assert.equal((await memory.stat("/a/b/c")).type, "directory");
+  await removeFusePath(fs, "/a", { recursive: true });
+  await assert.rejects(memory.stat("/a"), code("ENOENT"));
+  await fs.destroy();
+});
+
+test("recursive mkdir returns the first created byte path and reports existing trees without a creation", async () => {
+  const memory = new MemoryFileSystem(), fs = memory.fuse!;
+  const first = await mkdirFusePath(fs, "/a/b/c", { recursive: true });
+  assert.deepEqual(first?.bytes(), bytes("/a"));
+  assert.equal(await mkdirFusePath(fs, "/a/b/c", { recursive: true }), undefined);
+  const next = await mkdirFusePath(fs, "/a/b/d/e", { recursive: true });
+  assert.deepEqual(next?.bytes(), bytes("/a/b/d"));
+  assert.equal(await mkdirFusePath(fs, "/plain"), undefined);
+  await fs.destroy();
+});
+
+test("recursive removal restarts directory pages after mutations and never calls trash", async () => {
+  const memory = new MemoryFileSystem(), fs = memory.fuse!;
+  await mkdirFusePath(fs, "/tree/sub", { recursive: true });
+  for (let i = 0; i < 140; i++) await writeFuseFile(fs, `/tree/sub/${i}`, bytes("x"));
+  await removeFusePath(fs, "/tree", { recursive: true });
+  await assert.rejects(memory.stat("/tree"), code("ENOENT"));
+  await fs.destroy();
+});
+
+test("recursive mkdir traverses symlinks before dotdot and creates missing prefixes", async () => {
+  const memory = new MemoryFileSystem(), fs = memory.fuse!;
+  await mkdirFusePath(fs, "/new/child/../peer", { recursive: true });
+  assert.equal((await memory.stat("/new/child")).type, "directory");
+  assert.equal((await memory.stat("/new/peer")).type, "directory");
+  await mkdirFusePath(fs, "/other/nested", { recursive: true });
+  await symlinkFusePath(fs, "/other/nested", "/new/link");
+  await mkdirFusePath(fs, "/new/link/../sibling", { recursive: true });
+  assert.equal((await memory.stat("/other/sibling")).type, "directory");
+  await assert.rejects(memory.stat("/new/sibling"), code("ENOENT"));
+  await fs.destroy();
+});
+
+test("mutation paths count the final name in configured path bounds", async () => {
+  const memory = new MemoryFileSystem(), backing = memory.fuse!;
+  const fs = scopeFuseFileSystem(backing, () => {}, new AbortController().signal, { maxPathComponents: 1 });
+  await mkdirFusePath(fs, "/a");
+  await assert.rejects(mkdirFusePath(fs, "/a/b"), code("ENAMETOOLONG"));
+  await assert.rejects(memory.stat("/a/b"), code("ENOENT"));
+  await fs.destroy();
+  await backing.destroy();
+});
+
+test("conditional removal rejects replaced entries and stale revisions", async () => {
+  const memory = new MemoryFileSystem(), fs = memory.fuse!;
+  await writeFuseFile(fs, "/file", bytes("original"));
+  const first = await fs.lookup(fs.root, bytes("file"));
+  await renameFusePath(fs, "/file", "/moved");
+  await writeFuseFile(fs, "/file", bytes("replacement"));
+  await assert.rejects(fs.unlink!(fs.root, bytes("file"), { expected: first.attr.revision! }), code("EAGAIN"));
+  assert.deepEqual(await readFuseFile(fs, "/file"), bytes("replacement"));
+  const current = await fs.lookup(fs.root, bytes("file"));
+  await fs.unlink!(fs.root, bytes("file"), { expected: current.attr.revision! });
+  await fs.forget(current.ino, 1);
+  await fs.forget(first.ino, 1);
+  await fs.destroy();
+});
+
+for (const wrapper of ["memory", "scope", "mount", "devices"] as const) {
+  test(`${wrapper} guarded unlink returns the atomic surviving hardlink receipt`, async () => {
+    const memory = new MemoryFileSystem(), backing = memory.fuse!;
+    const fs = wrapper === "memory" ? backing : wrapper === "scope"
+      ? scopeFuseFileSystem(backing, () => {}, new AbortController().signal)
+      : wrapper === "mount" ? createMountFuseFileSystem([{ path: "/", core: backing, readOnly: false }])
+      : createDeviceFuseFileSystem(backing);
+    await writeFuseFile(fs, "/file", bytes("bytes"));
+    await linkFusePath(fs, "/file", "/alias");
+    const before = await fs.lookup(fs.root, bytes("file"));
+    const receipt = await fs.unlink!(fs.root, bytes("file"), { expected: before.attr.revision!, returnReceipt: true });
+    assert.equal(receipt?.parent.revision, (await fs.getattr(fs.root)).revision);
+    assert.equal(receipt?.entry.nlink, 1n);
+    assert.equal(receipt?.entry.size, 5n);
+    assert.notEqual(receipt?.entry.revision, before.attr.revision);
+    await fs.unlink!(fs.root, bytes("alias"), { expected: receipt!.entry.revision! });
+    await fs.forget(before.ino, 1);
+    await fs.destroy();
+    if (fs !== backing) await backing.destroy();
+  });
+}
+
+test("force removal preserves cancellation and root confinement", async () => {
+  const memory = new MemoryFileSystem(), fs = memory.fuse!;
+  await mkdirFusePath(fs, "/sandbox");
+  await writeFuseFile(fs, "/outside", bytes("safe"));
+  const sandbox = await fs.lookup(fs.root, bytes("sandbox"));
+  await assert.rejects(removeFusePath(fs, "/../outside", { root: sandbox.ino, force: true }), code("EACCES"));
+  assert.deepEqual(await readFuseFile(fs, "/outside"), bytes("safe"));
+  const reason = Object.assign(new Error("cancel"), { code: "ENOENT" });
+  await assert.rejects(removeFusePath(fs, "/missing", { force: true, signal: AbortSignal.abort(reason) }), error => error === reason);
+  await assert.rejects(removeFusePath(fs, "/", { recursive: true }), code("EBUSY"));
+  await fs.forget(sandbox.ino, 1);
+  await fs.destroy();
+});
+
+for (const wrapper of ["memory", "scope", "mount", "devices"] as const) {
+  test(`${wrapper} atomic tree removal guards replacements without partial effects`, async () => {
+    const memory = new MemoryFileSystem(), backing = memory.fuse!;
+    const fs = wrapper === "memory" ? backing : wrapper === "scope"
+      ? scopeFuseFileSystem(backing, () => {}, new AbortController().signal)
+      : wrapper === "mount" ? createMountFuseFileSystem([{ path: "/", core: backing, readOnly: false }])
+      : createDeviceFuseFileSystem(backing);
+    await mkdirFusePath(fs, "/tree/sub", { recursive: true });
+    await writeFuseFile(fs, "/tree/sub/file", bytes("data"));
+    const first = await fs.lookup(fs.root, bytes("tree"));
+    await renameFusePath(fs, "/tree", "/moved");
+    await mkdirFusePath(fs, "/tree/sub", { recursive: true });
+    await writeFuseFile(fs, "/tree/sub/file", bytes("replacement"));
+    await assert.rejects(fs.removeTree!(fs.root, bytes("tree"), { expected: first.attr.revision! }), code("EAGAIN"));
+    assert.deepEqual(await readFuseFile(fs, "/tree/sub/file"), bytes("replacement"));
+    const current = await fs.lookup(fs.root, bytes("tree"));
+    await fs.removeTree!(fs.root, bytes("tree"), { expected: current.attr.revision! });
+    await assert.rejects(memory.stat("/tree"), code("ENOENT"));
+    assert.deepEqual(await readFuseFile(fs, "/moved/sub/file"), bytes("data"));
+    await fs.forget(first.ino, 1);
+    await fs.forget(current.ino, 1);
+    await fs.destroy();
+    if (fs !== backing) await backing.destroy();
+  });
+}

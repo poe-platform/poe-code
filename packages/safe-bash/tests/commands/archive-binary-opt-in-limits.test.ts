@@ -129,11 +129,11 @@ test("shell input budget covers archive source files and cumulative creation inp
   const fs = createMemoryFileSystem();
   await fs.writeFile("/a", new Uint8Array(8).fill(65));
   await fs.writeFile("/b", new Uint8Array(8).fill(66));
-  const producer = new Shell({ fs, cwd: "/" }).use(archiveCommands());
+  const producer = new Shell({ fs: fs.fuse!, cwd: "/" }).use(archiveCommands());
   assert.equal((await producer.exec("tar -cf input.tar a")).exitCode, 0);
   assert.equal((await producer.exec("zip -q input.zip a")).exitCode, 0);
   await producer.dispose();
-  const shell = new Shell({ fs, cwd: "/", limits: { maxInputBytes: 8 } }).use(archiveCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/", limits: { maxInputBytes: 8 } }).use(archiveCommands());
   try {
     for (const command of ["tar -cf - a", "zip -q - a"]) {
       const result = await shell.exec(command);

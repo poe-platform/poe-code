@@ -3,7 +3,8 @@ import test from "node:test";
 import { Shell } from "../../src/shell/index.js";
 import { MemoryFileSystem } from "../../src/fs/memory/index.js";
 import { truncateCommand } from "../../src/commands/truncate.js";
-import { FsError, type FileResizeOperation, type FileResizeOptions } from "../../src/contracts/index.js";
+import { FsError } from "../../src/contracts/index.js";
+import type { FileResizeOperation, FileResizeOptions } from "@poe-code/safe-fs/runtime-core";
 
 function deferred() {
   let resolve!: () => void;

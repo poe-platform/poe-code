@@ -11,7 +11,7 @@ it.each([false, true].flatMap(retained => ["-distort", "+distort"].flatMap(opera
     await filesystem.writeFile("/out.png", original);
     const result = await runConvertCli([
         "-size", "31x31", "xc:black", operation, method, "180", "out.png"
-    ], retained ? { filesystem, cwd: "/" } : files);
+    ], retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
     expect(result.exitCode).not.toBe(0);
     expect(result.stderr).toContain("Unsupported distortion method: Arc");
     expect(retained ? await filesystem.readFile("/out.png") : files.get("out.png")).toEqual(original);

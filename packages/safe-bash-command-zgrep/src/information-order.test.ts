@@ -26,7 +26,7 @@ for (const [args, expected] of [
 ] as const) test(`zgrep information order: ${args.join(" ")}`, async () => {
   let stdout = "", stderr = "";
   const result = await createZgrepCommand().execute({
-    command: "zgrep", ...createCommandArguments([...args]), cwd: "/", env: {}, fs: createMemoryFileSystem(),
+    command: "zgrep", ...createCommandArguments([...args]), cwd: "/", env: {}, fs: createMemoryFileSystem().fuse!,
     stdin: expected === "help" || expected === "version" || expected === "error" ? { [Symbol.asyncIterator]() { assert.fail("option handling must not read stdin"); } } : toByteSource("--help\n--version\n-z\n--null-data\n"),
     signal: new AbortController().signal,
     stdout: {async write(bytes) {stdout += new TextDecoder().decode(bytes);}},

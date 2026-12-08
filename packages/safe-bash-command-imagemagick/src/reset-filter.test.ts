@@ -19,7 +19,7 @@ for (const mode of ["buffered", "retained", "sync", "mogrify", "retained-mogrify
         const mogrify = mode === "mogrify" || mode === "retained-mogrify";
         const options = [...settings, "-resize", "27x1!"];
         const args = ["/impulse.png", ...options, "/out.png"];
-        const context = retained ? { filesystem, cwd: "/" } : files;
+        const context = retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files;
         const result = mogrify ? await runMogrifyCli([...options, "/impulse.png"], context)
             : mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, context);
         expect(result.exitCode, result.stderr).toBe(0);

@@ -16,7 +16,7 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
   const files = new Map([["in.pgm", input], ["out.raw", new TextEncoder().encode("KEEP")]]), fs = new MemoryFileSystem();
   for (const [name, bytes] of files) await fs.writeFile(`/${name}`, bytes);
   const args = ["in.pgm", "-define", "connected-components:verbose=true", ...(threshold ? ["-define", `connected-components:angle-threshold=${threshold}`] : []), "-connected-components", "8", "-depth", "16", "-endian", "MSB", "gray:out.raw"];
-  const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+  const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
   expect(result.exitCode).toBe(0);
   expect(result.stderr).toBe("");
   const retained = threshold !== "30-60";
@@ -29,7 +29,7 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
   const files = new Map([["input.png", bytes]]), fs = new MemoryFileSystem();
   await fs.writeFile("/input.png", bytes);
   const args = ["input.png", "-define", `connected-components:angle-threshold=${threshold}`, ...(reset ? ["+define", "connected-components:angle-threshold"] : []), "-define", "connected-components:verbose=true", "-connected-components", String(connectivity), "out.png"];
-  const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+  const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
   const output = result.exitCode === 0 ? decodeImage(mode === "retained" ? await fs.readFile("/out.png") : files.get("out.png")!) : undefined;
   return { result, labels: output && Array.from(output.data16!).filter((_, i) => i % 4 === 0) };
  }
@@ -76,7 +76,7 @@ for (const threshold of [undefined, "-45-45", "30-60"]) {
   ]);
   let stdout = "", stderr = "";
   const result = await createMagickCommand().execute({
-   command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs,
+   command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
    signal: new AbortController().signal,
    stdin: (async function* () {})(),
    stdout: { async write(bytes: Uint8Array) { stdout += new TextDecoder().decode(bytes); } },

@@ -34,7 +34,8 @@
     "@poe-code/ts-ast": "*",
     "yaml": "2.8.1",
     "picomatch": "^4.0.3",
-    "@types/picomatch": "^4.0.2"
+    "@types/picomatch": "^4.0.2",
+    "@poe-code/safe-fs": "*"
   },
   "sideEffects": false
 }

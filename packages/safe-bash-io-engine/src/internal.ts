@@ -1,4 +1,4 @@
-import { readFileStream, readFuseFileStream } from "safe-bash-contracts/filesystem";
+import { openCommandFile, type CommandFileDescriptor } from "safe-bash-contracts/filesystem-descriptor";
 import { builtInDirectContextExecutors } from "safe-bash-contracts/runtime-control";
 import { pathOf } from "safe-bash-query-engine/path";
 import { UsageError, publicDiagnosticMessage } from "safe-bash-contracts/diagnostics";
@@ -7,7 +7,6 @@ import { writeDiagnostic } from "safe-bash-contracts/escaping";
 import { inputRequirements } from "./portable-requirements.js";
 import { RecordBuffer } from "./record-buffer.js";
 import { gnuInformation } from "./gnu-information.js";
-import { getRuntimeBackingFileSystem } from "safe-bash-contracts/runtime-control";
 import {
   FsError, readBytes, toByteSource, writeBytes,
   type ByteSource, type CommandContext, type CommandDefinition, type CommandHandler,
@@ -260,6 +259,9 @@ export async function eachOperand(
   return { exitCode };
 }
 
+const inputArrayType = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(Uint8Array.prototype), Symbol.toStringTag)!.get!;
+const inputByteLength = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(Uint8Array.prototype), "byteLength")!.get!;
+
 export function input(context: CommandContext, name = "-"): ByteSource {
   if (name === "-") {
     if (!context.signal.aborted && (context.stdin as { readonly abortSignal?: AbortSignal }).abortSignal === context.signal) {
@@ -267,203 +269,65 @@ export function input(context: CommandContext, name = "-"): ByteSource {
     }
     return readBytes(context.stdin, context.signal);
   }
-  const budget = context.inputBudget;
-  if (budget && Number.isFinite(budget.maxBytes)) {
-    return (async function* () {
-      let total = 0;
-      for await (const bytes of inputFileSlow(context, name)) {
-        total += bytes.byteLength;
-        budget.check(total);
-        yield bytes;
-      }
-    })();
-  }
-  if (context.fs.fuse) return inputFileSlow(context, name);
-  const backing = getRuntimeBackingFileSystem(context.fs);
-  if (
-    !context.signal.aborted &&
-    backing !== undefined &&
-    backing.capabilitiesFor === undefined &&
-    context.fs.readStream &&
-    context.fs.capabilities.streamingRead !== false &&
-    context.fs.capabilities.read !== false &&
-    Object.getPrototypeOf(backing)?.constructor?.name === "MemoryFileSystem" &&
-    !Object.prototype.hasOwnProperty.call(backing, "readStream")
-  ) {
-    const resolvedPath = pathOf(context, name);
-    if (resolvedPath !== "/dev" && !resolvedPath.startsWith("/dev/")) {
-      return context.fs.readStream(resolvedPath, { signal: context.signal });
-    }
-  }
-  return inputFileSlow(context, name);
-}
-
-function inputFileSlow(context: CommandContext, name: string): ByteSource {
   return readBytes({ [Symbol.asyncIterator]() {
     context.signal.throwIfAborted();
-    const resolvedPath = pathOf(context, name);
-    const native = context.fs.fuse;
-    const backing = getRuntimeBackingFileSystem(context.fs);
-    const skipCapsFor = !context.fs.capabilitiesFor || (
-      backing !== undefined && backing.capabilitiesFor === undefined &&
-      resolvedPath !== "/dev" &&
-      !resolvedPath.startsWith("/dev/")
-    );
-    if (native || skipCapsFor && context.fs.readStream && context.fs.capabilities.streamingRead !== false) {
-      assertCommandRequirements(context, inputRequirements, FILE_REQUIREMENT_MODES);
-      if (
-        !native && backing !== undefined &&
-        backing.capabilitiesFor === undefined &&
-        Object.getPrototypeOf(backing)?.constructor?.name === "MemoryFileSystem" &&
-        !Object.prototype.hasOwnProperty.call(backing, "readStream")
-      ) {
-        return context.fs.readStream!(resolvedPath, { signal: context.signal })[Symbol.asyncIterator]();
+    let closing: Promise<void> | undefined;
+    let finished = false;
+    let failure: { reason: unknown } | undefined;
+    let file: CommandFileDescriptor | undefined;
+    let acquisition: Promise<void> | undefined;
+    const close = (): Promise<void> => closing ??= Promise.resolve().then(async () => {
+      finished = true;
+      await acquisition?.catch(() => {});
+      try { await file?.release(); }
+      catch (error) {
+        if (context.signal.aborted && Object.is(error, context.signal.reason)) return;
+        if (!failure || !Object.is(error, failure.reason)) throw error;
       }
-      let iterator: (AsyncIterator<Uint8Array> & { tryNextSync?: () => IteratorResult<Uint8Array> | undefined }) | undefined;
-      let closing: Promise<void> | undefined;
-      let finished = false;
-      let readFailure: { reason: unknown } | undefined;
-      const close = (): Promise<void> => closing ??= Promise.resolve().then(async () => {
-        if (!finished) {
-          finished = true;
-          try { await iterator?.return?.(); }
-          catch (error) {
-            // A canceled stream can repeat its cancellation from return() even
-            // when next() never rejected. It is not a separate cleanup failure.
-            if (context.signal.aborted && Object.is(error, context.signal.reason)) return;
-            if (!readFailure || !Object.is(error, readFailure.reason)) throw error;
-          }
-        }
-      });
-      context.registerCleanup?.(close);
+    });
+    context.registerCleanup?.(close);
+    const iterator = (async function* () {
+      let offset = 0n, total = 0;
       try {
-        context.signal.throwIfAborted();
-        iterator = native
-          ? (async function* () {
-            await assertInputRequirements(context, [name]);
-            yield* readFuseFileStream(native, resolvedPath, { signal: context.signal });
-          })()
-          : context.fs.readStream!(resolvedPath, { signal: context.signal })[Symbol.asyncIterator]();
-        if (context.signal.aborted) {
-          void close().catch(() => {});
-          context.signal.throwIfAborted();
+        acquisition = openCommandFile({ fs: context.fs, signal: context.signal, descriptorCleanup: "caller" },
+          pathOf(context, name), { flag: "r", access: "read" }).then(descriptor => { file = descriptor; });
+        await acquisition;
+        while (!finished) {
+          const chunk = await file!.read(offset, 65536);
+          if (inputArrayType.call(chunk) !== "Uint8Array") throw new FsError("EIO", { syscall: "read" });
+          const length = inputByteLength.call(chunk) as number;
+          if (length > 65536) throw new FsError("EIO", { syscall: "read" });
+          if (!length) break;
+          total += length;
+          context.inputBudget?.check(total);
+          offset += BigInt(length);
+          yield new Uint8Array(chunk);
         }
-      } catch (error) {
-        return fileInputSource(context, name, { [Symbol.asyncIterator]: () => ({ async next() { throw error; } }) });
-      }
-      const source = { [Symbol.asyncIterator]: () => ({
-        tryNextSync() {
-          if (finished || closing) return { done: true as const, value: undefined };
-          try {
-            const result = iterator!.tryNextSync?.();
-            if (result?.done) finished = true;
-            return result;
-          } catch (reason) { readFailure = { reason }; throw reason; }
-        },
-        async next() {
-          if (finished || closing) return { done: true as const, value: undefined };
-          try {
-            const result = await iterator!.next();
-            if (result.done) finished = true;
-            return result;
-          } catch (reason) { readFailure = { reason }; throw reason; }
-        },
-        async return() {
+      } catch (reason) { failure = { reason }; throw reason; }
+      finally { await close(); }
+    })();
+    return {
+      async next() {
+        if (finished || closing) return { done: true as const, value: undefined };
+        try {
+          return await iterator.next();
+        } catch (reason) {
+          failure = { reason };
           await close();
-          return { done: true as const, value: undefined };
-        },
-      }) };
-      const reader = readBytes(source, context.signal) as AsyncGenerator<Uint8Array> & { tryNextSync(): IteratorResult<Uint8Array> | undefined };
-      let fallback: AsyncGenerator<Uint8Array> | undefined;
-      let emitted = false;
-      return {
-        abortSignal: context.signal,
-        tryNextSync() {
-          if (fallback) return undefined;
-          const result = reader.tryNextSync();
-          if (result && !result.done && result.value.byteLength) emitted = true;
-          return result;
-        },
-        async next() {
-          if (fallback) return fallback.next();
-          try {
-            const result = await reader.next();
-            if (!result.done && result.value.byteLength) emitted = true;
-            return result;
-          } catch (error) {
-            context.signal.throwIfAborted();
-            if (native || emitted || !(error instanceof FsError) || error.code !== "ENOTSUP") throw error;
-            fallback = fileInputSource(context, name, false);
-            return fallback.next();
-          }
-        },
-        return: (value?: unknown) => (fallback ?? reader).return(value),
-        throw: (error?: unknown) => (fallback ?? reader).throw(error),
-      };
-    }
-    return fileInputSource(context, name);
-  } }, context.signal);
-}
-
-async function* fileInputSource(context: CommandContext, name: string, stream?: ByteSource | false): AsyncGenerator<Uint8Array> {
-    context.signal.throwIfAborted();
-    await assertInputRequirements(context, [name]);
-    const path = pathOf(context, name);
-    const capabilities = await context.fs.capabilitiesFor?.(path, { signal: context.signal }) ?? context.fs.capabilities;
-    if (stream !== false && context.fs.readStream && capabilities.streamingRead !== false) {
-      let emitted = false;
-      let reading = true;
-      try {
-        for await (const chunk of readBytes(stream ?? context.fs.readStream(path, { signal: context.signal }), context.signal)) {
-          reading = false;
-          if (chunk.byteLength) emitted = true;
-          yield chunk;
-          reading = true;
+          throw reason;
         }
-        return;
-      } catch (error) {
-        context.signal.throwIfAborted();
-        if (!reading || emitted || !(error instanceof FsError) || error.code !== "ENOTSUP") throw error;
-      }
-    }
-    yield* readBytes(readFileStream(context.fs, path, { signal: context.signal, skipStream: true }), context.signal);
+      },
+      async return() { await close(); return iterator.return(undefined); },
+    };
+  } }, context.signal);
 }
 
 const FILE_REQUIREMENT_MODES = ["file"] as const;
 const STDIN_REQUIREMENT_MODES = ["stdin"] as const;
 
-export function assertInputRequirements(context: CommandContext, names: readonly string[]): Promise<void> | void {
-  let hasFile = false;
-  for (let i = 0; i < names.length; i++) {
-    if (names[i] !== "-") { hasFile = true; break; }
-  }
-  assertCommandRequirements(context, inputRequirements, hasFile ? FILE_REQUIREMENT_MODES : STDIN_REQUIREMENT_MODES);
-  if (!hasFile || !context.fs.capabilitiesFor) return;
-  if (getRuntimeBackingFileSystem(context.fs)?.capabilitiesFor === undefined) {
-    let hasDev = false;
-    for (let i = 0; i < names.length; i++) {
-      const name = names[i]!;
-      if (name === "-") continue;
-      const p = pathOf(context, name);
-      if (p === "/dev" || p.startsWith("/dev/")) { hasDev = true; break; }
-    }
-    if (!hasDev) return;
-  }
-  return assertInputRequirementsAsync(context, names);
-}
-
-async function assertInputRequirementsAsync(context: CommandContext, names: readonly string[]): Promise<void> {
-  if (!context.fs.capabilitiesFor) return;
-  for (const name of names) {
-    if (name === "-") continue;
-    try {
-      const capabilities = await context.fs.capabilitiesFor(pathOf(context, name), { signal: context.signal });
-      assertCommandRequirements(context, inputRequirements, ["file"], capabilities);
-    } catch (error) {
-      context.signal.throwIfAborted();
-      if (codeOf(error) === "ENOTSUP" || codeOf(error) === "EROFS") throw error;
-    }
-  }
+export function assertInputRequirements(context: CommandContext, names: readonly string[]): void {
+  assertCommandRequirements(context, inputRequirements,
+    names.some(name => name !== "-") ? FILE_REQUIREMENT_MODES : STDIN_REQUIREMENT_MODES);
 }
 
 export function concatenate(chunks: readonly Uint8Array[], size = chunks.reduce((sum, chunk) => sum + chunk.length, 0)): Uint8Array {

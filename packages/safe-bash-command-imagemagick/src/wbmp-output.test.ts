@@ -18,7 +18,7 @@ for (const mode of ["sync", "buffered", "retained"] as const) {
       await filesystem.writeFile("/in.pbm", input);
       const args = ["/in.pbm", "-write", output, "null:"];
       const result = mode === "sync" ? runConvertCliSync(args, files)
-        : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+        : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
       expect(result.exitCode, result.stderr).toBe(0);
       const path = output === "/out.wbmp" ? output : "/out.bin";
       const bytes = output === "wbmp:-" ? result.stdoutBytes! : mode === "retained" ? await filesystem.readFile(path) : files.get(path)!;
@@ -40,7 +40,7 @@ for (const mode of ["sync", "buffered", "retained"] as const) {
     const input = Buffer.from(source), files = new Map([["/in.pbm", input]]), filesystem = new MemoryFileSystem();
     await filesystem.writeFile("/in.pbm", input);
     const args = ["/in.pbm", "/out.wbmp"];
-    const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+    const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
     expect(result.exitCode, result.stderr).toBe(0);
     expect(Buffer.from(mode === "retained" ? await filesystem.readFile("/out.wbmp") : files.get("/out.wbmp")!)).toEqual(Buffer.from(expected, "hex"));
   });

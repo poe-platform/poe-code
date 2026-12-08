@@ -23,7 +23,7 @@ for (const route of ["bytes", "file"]) it(`preserves Calc numeric and string cac
   await filesystem.writeFile("/cache.ods", source);
   const args = ["--convert-to", "pdf", "/cache.ods"];
   const result = route === "bytes" ? await runSofficeCli(args, files) : await runSofficeFileCli(args, {
-    filesystem, stdout: { async write() {} }, stderr: { async write(bytes) { assert.fail(new TextDecoder().decode(bytes)); } }
+    filesystem:filesystem.fuse!, stdout: { async write() {} }, stderr: { async write(bytes) { assert.fail(new TextDecoder().decode(bytes)); } }
   });
   assert.equal(result.exitCode, 0);
   const lines = PdfDocument.load(route === "bytes" ? files.get("/cache.pdf")! : await filesystem.readFile("/cache.pdf")).extractPages().flatMap(page => page.blocks.flatMap(block => block.lines.map(line => line.text)));
@@ -40,7 +40,7 @@ for (const route of ["bytes", "file"]) it(`preserves LibreOffice's date function
   for (const target of ["csv", "pdf"]) {
     const args = ["--convert-to", target, "/dates.ods"];
     const result = route === "bytes" ? await runSofficeCli(args, files) : await runSofficeFileCli(args, {
-      filesystem, stdout: { async write() {} }, stderr: { async write(bytes) { assert.fail(new TextDecoder().decode(bytes)); } }
+      filesystem:filesystem.fuse!, stdout: { async write() {} }, stderr: { async write(bytes) { assert.fail(new TextDecoder().decode(bytes)); } }
     });
     assert.equal(result.exitCode, 0);
     if (route === "file") files.set(`/dates.${target}`, await filesystem.readFile(`/dates.${target}`));
@@ -104,7 +104,7 @@ for (const route of ["bytes", "file"]) for (const variant of ["original", "edite
     for (const target of ["csv", "pdf", "csv:Text - txt - csv (StarCalc):44,34,76,1,,0,false,true,false,false,false,-1"]) {
       const args = ["--headless", "--convert-to", target, "/labels.ods"];
       const result = route === "bytes" ? await runSofficeCli(args, files) : await runSofficeFileCli(args, {
-        filesystem, stdout: { async write() {} }, stderr: { async write(bytes) { assert.fail(new TextDecoder().decode(bytes)); } }
+        filesystem:filesystem.fuse!, stdout: { async write() {} }, stderr: { async write(bytes) { assert.fail(new TextDecoder().decode(bytes)); } }
       });
       assert.equal(result.exitCode, 0);
       const path = target.startsWith("csv:") ? "/labels-column.csv" : `/labels.${target}`;
@@ -140,7 +140,7 @@ for (const route of ["bytes", "file"]) for (const paragraph of ["", "<text:p/>"]
     for (const target of ["csv", "pdf"]) {
       const args = ["--convert-to", target, "/empty.ods"];
       const result = route === "bytes" ? await runSofficeCli(args, files) : await runSofficeFileCli(args, {
-        filesystem, stdout: { async write() {} }, stderr: { async write(bytes) { assert.fail(new TextDecoder().decode(bytes)); } }
+        filesystem:filesystem.fuse!, stdout: { async write() {} }, stderr: { async write(bytes) { assert.fail(new TextDecoder().decode(bytes)); } }
       });
       assert.equal(result.exitCode, 0);
       if ("stderr" in result) assert.equal(result.stderr, "");
@@ -166,7 +166,7 @@ for (const route of ["bytes", "file"]) it(`preserves LibreOffice error caches wi
   for (const target of ["csv", "pdf", "xlsx"]) {
     const args = ["--headless", "--convert-to", target, "/errors.ods"];
     const result = route === "bytes" ? await runSofficeCli(args, files) : await runSofficeFileCli(args, {
-      filesystem, stdout: { async write() {} }, stderr: { async write(bytes) { assert.fail(new TextDecoder().decode(bytes)); } }
+      filesystem:filesystem.fuse!, stdout: { async write() {} }, stderr: { async write(bytes) { assert.fail(new TextDecoder().decode(bytes)); } }
     });
     assert.equal(result.exitCode, 0);
     const output = route === "bytes" ? files.get(`/errors.${target}`)! : await filesystem.readFile(`/errors.${target}`);

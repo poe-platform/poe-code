@@ -23,7 +23,7 @@ for (const route of ["async", "sync", "file"]) {
       const fs = new MemoryFileSystem();
       await fs.writeFile("/bool.xlsx", bytes);
       const result = await (route === "file"
-        ? runSofficeFileCli(args, { filesystem: fs, stdout: { async write() {} }, stderr: { async write() {} } })
+        ? runSofficeFileCli(args, { filesystem:fs.fuse!, stdout: { async write() {} }, stderr: { async write() {} } })
         : (route === "sync" ? runSofficeCliSync : runSofficeCli)(args, files));
       assert.equal(result.exitCode, 0);
       const output = new TextDecoder().decode(route === "file" ? await fs.readFile(`/out/bool.${format}`) : files.get(`/out/bool.${format}`));

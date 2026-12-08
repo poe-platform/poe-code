@@ -40,7 +40,7 @@ test("tiny glob token budgets refuse before enumeration and redirect effects", a
   const { shell, fs } = setup({ limits: { maxExpansionBytes: 12 } });
   await fs.writeFile("/aaaaaa", new Uint8Array());
   await fs.writeFile("/bbbbbb", new Uint8Array());
-  const enumeration = context.mock.method(fs, "readdir");
+  const enumeration = context.mock.method(fs.fuse!, "opendir");
   try {
     await assert.rejects(shell.exec("args * >after"), error => error instanceof ShellLimitError && error.limit === "maxExpansionBytes");
     assert.equal(enumeration.mock.callCount(), 0);
@@ -56,9 +56,9 @@ for (const extra of [false, true]) {
     if (extra) names.push("z");
     assert.equal(names.reduce((bytes, name) => bytes + Buffer.byteLength(name), Buffer.byteLength("dev")), extra ? 4097 : 4096);
     for (const name of names) await fs.writeFile(`/${name}`, new Uint8Array());
-    const enumeration = context.mock.method(fs, "readdir");
-    const metadata = context.mock.method(fs, "stat");
-    const entries = context.mock.method(fs, "lstat");
+    const enumeration = context.mock.method(fs.fuse!, "opendir");
+    const entries = context.mock.method(fs.fuse!, "lookup");
+    const creation = context.mock.method(fs.fuse!, "create");
     let argumentsSeen: readonly string[] | undefined;
     shell.register({ name: "capture", execute(command) {
       argumentsSeen = [...command.args];
@@ -67,8 +67,8 @@ for (const extra of [false, true]) {
     try {
       if (extra) {
         await assert.rejects(shell.exec(": * >after"), error => error instanceof ShellLimitError && error.limit === "maxExpansionBytes");
-        assert.equal(metadata.mock.callCount(), 0);
-        assert.equal(entries.mock.callCount(), 0);
+        assert.deepEqual(entries.mock.calls.map(call => new TextDecoder().decode(call.arguments[1])).filter(name => names.includes(name)), []);
+        assert.equal(creation.mock.callCount(), 0);
         await assert.rejects(fs.stat("/after"), { code: "ENOENT" });
       } else {
         const result = await shell.exec("capture * >after");
@@ -77,8 +77,8 @@ for (const extra of [false, true]) {
         assert.equal(result.stderr, "");
         assert.deepEqual(argumentsSeen, ["dev", ...names].toSorted());
         // Glob checks entries without following links; redirect acquisition validates its parent.
-        assert.deepEqual(entries.mock.calls.map(call => call.arguments[0]).filter(path => path !== "/after"), names.toSorted().map(name => `/${name}`));
-        assert.deepEqual(metadata.mock.calls.map(call => call.arguments[0]), ["/"]);
+        assert.deepEqual(entries.mock.calls.map(call => new TextDecoder().decode(call.arguments[1])).filter(name => names.includes(name)).toSorted(), names.toSorted());
+        assert.equal(creation.mock.callCount(), 1);
         const created = await fs.stat("/after");
         assert.equal(created.size, 0);
         assert.equal(created.mode! & 0o777, 0o644);

@@ -20,13 +20,13 @@ for (const mode of ["buffered", "retained", "command"] as const) {
       if (mode === "command") {
         let stderr = "";
         const result = await createMagickCommand().execute({
-          command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+          command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
           stdin: (async function* () {})(), signal: new AbortController().signal,
           stdout: { write: async () => {} }, stderr: { write: async bytes => { stderr += new TextDecoder().decode(bytes); } }
         });
         expect(result, stderr).toMatchObject({ exitCode: 0 });
       } else {
-        expect(await runConvertCli(["/grid.png", ...options, "PNG32:/out.png"], mode === "buffered" ? files : { filesystem: fs, cwd: "/" }))
+        expect(await runConvertCli(["/grid.png", ...options, "PNG32:/out.png"], mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" }))
           .toEqual({ exitCode: 0, stdout: "", stderr: "" });
       }
       const output = mode === "buffered" ? files.get("/out.png")! : await fs.readFile("/out.png");
@@ -47,7 +47,7 @@ for (const mode of ["buffered", "retained", "command"] as const) {
         const pixels = (bytes: Uint8Array) => spawnSync(magick, ["-", "-depth", "8", "rgba:-"], { input: bytes }).stdout;
         expect(pixels(output)).toEqual(pixels(native.stdout));
       }
-      const identified = await runIdentifyCli(["-format", "%[profiles]", "/out.png"], mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+      const identified = await runIdentifyCli(["-format", "%[profiles]", "/out.png"], mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
       expect(identified).toEqual({ exitCode: 0, stdout: removed ? "" : "xmp", stderr: "" });
     });
   }

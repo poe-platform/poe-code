@@ -25,7 +25,7 @@ test("find printf y follows the same physical and logical type selection as type
 
 test("find printf preserves byte-valued format arguments through the real shell", async () => {
   const fs = await fixture();
-  const shell = new Shell({ fs, cwd: "/work" }).use(agentCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
   try {
     const result = await shell.exec("find . -maxdepth 0 -printf $'\\377%f\\n'");
     assert.equal(result.exitCode, 0, result.stderr);

@@ -22,12 +22,12 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
             const fs = new MemoryFileSystem(), files = new Map<string, Uint8Array>();
             let stdout = "", stderr = "";
             const result = mode === "command" ? await createMagickCommand().execute({
-                command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+                command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
                 stdin: (async function* () {})(), signal: new AbortController().signal,
                 stdout: { write: async chunk => { stdout += new TextDecoder().decode(chunk); } },
                 stderr: { write: async chunk => { stderr += new TextDecoder().decode(chunk); } },
             }) : mode === "sync" ? runConvertCliSync(args, files)
-                : await runConvertCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+                : await runConvertCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
             if ("stdout" in result && typeof result.stdout === "string") stdout = result.stdout;
             if ("stderr" in result && typeof result.stderr === "string") stderr = result.stderr;
             expect(result.exitCode, stderr).toBe(0);
@@ -43,7 +43,7 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
 
 for (const retained of [false, true]) {
     it.each(["info:", "txt:-", "histogram:info:-"])(`formats Rec601YCbCr pixels in %s, retained=${retained}`, async output => {
-        const input = retained ? { filesystem: new MemoryFileSystem(), cwd: "/" } : new Map<string, Uint8Array>();
+        const input = retained ? { filesystem: (new MemoryFileSystem()).fuse!, cwd: "/" } : new Map<string, Uint8Array>();
         const result = await runConvertCli(["xc:red", "-colorspace", "Rec601YCbCr", "-format", "%[pixel:p{0,0}]", ...(output === "histogram:info:-" ? ["-format", "%c"] : []), output], input);
         expect(result.exitCode, result.stderr).toBe(0);
         expect(result.stdout).toContain("rec601ycbcr(76.2039,84.4741,255)");
@@ -59,7 +59,7 @@ for (const retained of [false, true]) {
     ])(`uses native lookup rounding and keeps generic YCbCr distinct: $args, retained=${retained}`, async ({ args, hex }) => {
         const fs = new MemoryFileSystem(), files = new Map<string, Uint8Array>();
         const result = await runConvertCli([...args, "-colorspace", "sRGB", "-depth", "16", "-endian", "MSB", "rgba:/out.rgba"],
-            retained ? { filesystem: fs, cwd: "/" } : files);
+            retained ? { filesystem: fs.fuse!, cwd: "/" } : files);
         expect(result.exitCode, result.stderr).toBe(0);
         expect(result.stderr).toBe("");
         expect(Buffer.from(retained ? await fs.readFile("/out.rgba") : files.get("/out.rgba")!).toString("hex")).toBe(hex);

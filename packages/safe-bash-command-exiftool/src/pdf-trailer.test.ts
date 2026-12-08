@@ -32,7 +32,7 @@ for (const prefix of ["Erase", "QAKey"]) {
         } else {
           let stderr = "";
           const result = await createExiftoolCommand().execute({ command: "exiftool", args: route === "typed" ? typed.args : args,
-            ...(route === "typed" ? { argumentValues: typed } : {}), fs, cwd: "/", env: {}, signal: new AbortController().signal,
+            ...(route === "typed" ? { argumentValues: typed } : {}), fs: fs.fuse!, cwd: "/", env: {}, signal: new AbortController().signal,
             stdin: (async function* () {})(), stdout: { async write() {} },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
           assert.equal(result.exitCode, 0, stderr);

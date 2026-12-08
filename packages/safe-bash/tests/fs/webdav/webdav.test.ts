@@ -3,7 +3,7 @@ import { createServer } from "node:http";
 import { once } from "node:events";
 import { test } from "node:test";
 import { FsError } from "../../../src/contracts/errors.js";
-import type { FileSystem } from "../../../src/contracts/filesystem.js";
+import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
 import { WebDavFileSystem } from "../../../src/fs/webdav/index.js";
 import type { WebDavFetch } from "../../../src/fs/webdav/index.js";
 import { MockDav, multistatus, resource, xmlResponse } from "./mock.js";

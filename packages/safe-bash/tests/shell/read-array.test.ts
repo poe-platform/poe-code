@@ -9,7 +9,7 @@ import { arraysExtension } from "../../src/shell/extensions/arrays/index.js";
 
 for (const options of ["-e", "-e -i dflt -p '> '", "-eiattached", "-i ''", "-re -i ignored"]) {
   test(`read ${options} ignores readline options on piped input`, async t => {
-    const shell = new Shell({ fs: createMemoryFileSystem(), cwd: "/work" }).use(agentCommands());
+    const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, cwd: "/work" }).use(agentCommands());
     t.after(() => shell.dispose());
     const result = await shell.exec(`printf 'line\\n' | { read ${options} value; echo "[$value] $?"; }`);
     assert.equal(result.stdout, "[line] 0\n");
@@ -19,7 +19,7 @@ for (const options of ["-e", "-e -i dflt -p '> '", "-eiattached", "-i ''", "-re 
 }
 
 test("read accepts readline prompt helpers with piped input", async t => {
-  const shell = new Shell({ fs: createMemoryFileSystem(), cwd: "/work" }).use(agentCommands());
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, cwd: "/work" }).use(agentCommands());
   t.after(() => shell.dispose());
   const result = await shell.exec(`printf 'line\\n' | { read -e x; echo "[$x] $?"; }; printf 'abc\\n' | { read -e -i dflt -p '> ' y; echo "[$y] $?"; }`);
   assert.equal(result.stdout, "[line] 0\n[abc] 0\n");
@@ -296,7 +296,7 @@ test("default read nonterminal options preserve input on malformed or unsupporte
 test("agentCommands default read assigns array fields in a VFS script", async () => {
   const fs = createMemoryFileSystem();
   await fs.writeFile("/read.sh", new TextEncoder().encode('read -a a; printf "<%s>" "${a[@]}"'));
-  const shell = new Shell({ fs }).use(agentCommands());
+  const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
   try {
     const result = await shell.exec("bash /read.sh", { stdin: "a b:c\n" });
     assert.equal(result.stdout, "<a><b:c>");

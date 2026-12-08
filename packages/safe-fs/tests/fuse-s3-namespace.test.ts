@@ -1,0 +1,178 @@
+import assert from 'node:assert/strict';
+import { test, vi } from 'vitest';
+import { createS3NamespaceFileSystem } from '../src/fs/s3/namespace.js';
+import { MockS3Client } from '../src/fs/s3/mock.js';
+import { readFuseFile, resolveFusePath } from '../src/fs/fuse-runtime.js';
+import { toByteSource } from '../src/contracts/io.js';
+
+const bytes = (value: string) => new TextEncoder().encode(value);
+
+async function fixture(limits = {}) {
+  const client = new MockS3Client({ buckets: ['bucket'] });
+  const options = { client, bucket: 'bucket', key: 'manifest', ...limits };
+  const fs = await createS3NamespaceFileSystem(options);
+  return { client, fs, core: fs.fuse!, options };
+}
+
+test('manifest FUSE streams without consulting the legacy filesystem facade', async () => {
+  const { fs, core, options } = await fixture();
+  for (const name of ['stat', 'lstat', 'readFile', 'writeFile', 'open', 'readdir'] as const) {
+    Object.defineProperty(fs, name, { value() { throw new Error('legacy facade invoked'); } });
+  }
+  await core.publish!(core.root, bytes('file'), (async function* () { yield bytes('abc'); yield bytes('def'); })(), { expected: null });
+  assert.deepEqual(await readFuseFile(core, '/file'), bytes('abcdef'));
+  const peer = await createS3NamespaceFileSystem(options);
+  assert.deepEqual(await peer.readFile('/file'), bytes('abcdef'));
+  await core.destroy();
+  await peer.fuse!.destroy();
+});
+
+test('manifest FUSE retains inode authority across parent rename, unlink and replacement', async () => {
+  const { core } = await fixture();
+  const directory = await core.mkdir!(core.root, bytes('dir'), 0o755);
+  const file = await core.create!(directory.ino, bytes('file'), { flag: 'wx', access: 'readwrite' });
+  await core.write!(file.ino, file.fh, 0n, bytes('old'));
+  await core.rename!(core.root, bytes('dir'), core.root, bytes('moved'));
+  assert.equal((await core.lookup(directory.ino, bytes('file'))).ino, file.ino);
+  await core.unlink!(directory.ino, bytes('file'));
+  await core.create!(directory.ino, bytes('file'), { flag: 'wx' });
+  assert.deepEqual(await core.read(file.ino, file.fh, 0n, 20), bytes('old'));
+  assert.equal((await core.getattr(file.ino, file.fh)).nlink, 0n);
+  assert.deepEqual(await core.append!(file.ino, file.fh, bytes('!')), { count: 1, position: 4n });
+  assert.deepEqual(await readFuseFile(core, '/moved/file'), new Uint8Array());
+  await core.destroy();
+});
+
+test('manifest FUSE publication compares revisions atomically and preserves old handles', async () => {
+  const { core } = await fixture();
+  const first = await core.publish!(core.root, bytes('file'), toByteSource('old'), { expected: null });
+  const fh = await core.open(first.ino);
+  const second = await core.publish!(core.root, bytes('file'), toByteSource('new'), { expected: first.attr.revision! });
+  assert.notEqual(second.ino, first.ino);
+  await assert.rejects(core.publish!(core.root, bytes('file'), toByteSource('bad'), { expected: first.attr.revision! }), { code: 'EAGAIN' });
+  await assert.rejects(core.unlink!(core.root, bytes('file'), { expected: first.attr.revision! }), { code: 'EAGAIN' });
+  assert.deepEqual(await core.read(first.ino, fh, 0n, 9), bytes('old'));
+  assert.deepEqual(await readFuseFile(core, '/file'), bytes('new'));
+  await core.destroy();
+});
+
+test('manifest FUSE keeps anonymous files private and cleanup owns only its retained tree', async () => {
+  const { core, options } = await fixture();
+  const directory = await core.mkdir!(core.root, bytes('cache'), 0o700, { ownCleanup: true });
+  assert.ok(directory.cleanup);
+  const scratch = await core.createAnonymous!(directory.ino, 0o600);
+  await core.write!(scratch.ino, scratch.fh, 0n, bytes('private'));
+  assert.deepEqual(await core.read(scratch.ino, scratch.fh, 0n, 99), bytes('private'));
+  const peer = (await createS3NamespaceFileSystem(options)).fuse!;
+  const dh = await peer.opendir((await peer.lookup(peer.root, bytes('cache'))).ino);
+  const peerDirectory = await peer.lookup(peer.root, bytes('cache'));
+  assert.deepEqual((await peer.readdir(peerDirectory.ino, dh, 0n, 10)).entries, []);
+  await core.destroy();
+  await directory.cleanup.remove();
+  await assert.rejects(peer.lookup(peer.root, bytes('cache')), { code: 'ENOENT' });
+  await peer.destroy();
+});
+
+test('manifest FUSE atomically checks companion entries and removes them with publication', async () => {
+  const { core } = await fixture();
+  const file = await core.publish!(core.root, bytes('db'), toByteSource('old'), { expected: null });
+  const journal = await core.publish!(core.root, bytes('journal'), toByteSource('recovery'), { expected: null });
+  const absent = { parent: core.root, name: bytes('wal'), expected: null };
+  await core.checkEntries!({ entries: [absent] });
+  const journalGuard = { parent: core.root, name: bytes('journal'), expected: journal.attr.revision! };
+  await core.publish!(core.root, bytes('db'), toByteSource('new'), { expected: file.attr.revision!, entries: [absent], remove: [journalGuard] });
+  await assert.rejects(core.lookup(core.root, bytes('journal')), { code: 'ENOENT' });
+  assert.deepEqual(await readFuseFile(core, '/db'), bytes('new'));
+  await core.publish!(core.root, bytes('wal'), toByteSource('busy'), { expected: null });
+  await assert.rejects(core.checkEntries!({ entries: [absent] }), { code: 'EAGAIN' });
+  await core.destroy();
+});
+
+test('manifest FUSE concurrent clients append with CAS and return each committed position', async () => {
+  const { core, options } = await fixture();
+  const file = await core.create!(core.root, bytes('file'), { flag: 'wx', access: 'readwrite' });
+  const peer = (await createS3NamespaceFileSystem(options)).fuse!;
+  const entry = await peer.lookup(peer.root, bytes('file'));
+  const fh = await peer.open(entry.ino, { access: 'readwrite' });
+  const receipts = await Promise.all([core.append!(file.ino, file.fh, bytes('aaa')), peer.append!(entry.ino, fh, bytes('bbb'))]);
+  assert.deepEqual(receipts.map(value => value.position).sort(), [3n, 6n]);
+  assert.equal((await readFuseFile(core, '/file')).length, 6);
+  await core.destroy(); await peer.destroy();
+});
+
+test('manifest FUSE directory paging retains independent handles and validates ownership', async () => {
+  const { core } = await fixture();
+  await core.mkdir!(core.root, bytes('one'), 0o755);
+  await core.mkdir!(core.root, bytes('two'), 0o755);
+  const first = await core.opendir(core.root), second = await core.opendir(core.root);
+  assert.deepEqual(await core.readdir(core.root, first, 0n, 0), { entries: [], eof: false });
+  const page = await core.readdir(core.root, first, 0n, 1);
+  assert.equal(page.entries.length, 1);
+  assert.equal((await core.readdir(core.root, second, 0n, 1)).entries[0]!.nextOffset, page.entries[0]!.nextOffset);
+  assert.equal((await core.readdir(core.root, first, page.entries[0]!.nextOffset, 10)).entries.length, 1);
+  await core.releasedir(core.root, first);
+  await assert.rejects(core.readdir(core.root, first, 0n, 1), { code: 'EBADF' });
+  await core.destroy();
+  await assert.rejects(core.getattr(core.root), { code: 'EBADF' });
+});
+
+test('manifest FUSE validates limits before publishing and keeps committed receipts after cancellation', async () => {
+  const { client, core } = await fixture({ maxFileBytes: 4, maxOpenFiles: 1 });
+  const file = await core.create!(core.root, bytes('file'), { flag: 'wx', access: 'readwrite' });
+  await assert.rejects(core.create!(core.root, bytes('extra'), { flag: 'wx' }), { code: 'EMFILE' });
+  await assert.rejects(core.lookup(core.root, bytes('extra')), { code: 'ENOENT' });
+  await assert.rejects(core.write!(file.ino, file.fh, 0n, bytes('large')), { code: 'EFBIG' });
+  const controller = new AbortController();
+  const put = client.putObject.bind(client);
+  vi.spyOn(client, 'putObject').mockImplementationOnce(async (...args) => { const result = await put(...args); controller.abort(false); return result; });
+  assert.equal(await core.write!(file.ino, file.fh, 0n, bytes('done'), { signal: controller.signal }), 4);
+  assert.deepEqual(await core.read(file.ino, file.fh, 0n, 4), bytes('done'));
+  await core.release(file.ino, file.fh);
+  await assert.rejects(core.seekEnd!(file.ino, file.fh), { code: 'EBADF' });
+  const resolved = await resolveFusePath(core, '/file');
+  await resolved.forget();
+  await core.destroy();
+});
+
+test('manifest FUSE release drains an admitted read and destruction drains publication', async () => {
+  const { client, core } = await fixture();
+  const file = await core.create!(core.root, bytes('file'), { flag: 'wx', access: 'readwrite' });
+  await core.write!(file.ino, file.fh, 0n, bytes('x'));
+  let entered!: () => void, resume!: () => void;
+  const ready = new Promise<void>(resolve => { entered = resolve; });
+  const gate = new Promise<void>(resolve => { resume = resolve; });
+  const get = client.getObjectStream.bind(client);
+  vi.spyOn(client, 'getObjectStream').mockImplementationOnce(async (...args) => { entered(); await gate; return get(...args); });
+  const reading = core.read(file.ino, file.fh, 0n, 1);
+  await ready;
+  let released = false;
+  const release = core.release(file.ino, file.fh).then(() => { released = true; });
+  await Promise.resolve(); assert.equal(released, false);
+  resume();
+  assert.deepEqual(await reading, bytes('x'));
+  await release;
+  let producing!: () => void, finish!: () => void;
+  const started = new Promise<void>(resolve => { producing = resolve; });
+  const sourceGate = new Promise<void>(resolve => { finish = resolve; });
+  const publishing = core.publish!(core.root, bytes('other'), (async function* () { producing(); await sourceGate; yield bytes('y'); })(), { expected: null });
+  await started;
+  let destroyed = false;
+  const destruction = core.destroy().then(() => { destroyed = true; });
+  await Promise.resolve(); assert.equal(destroyed, false);
+  finish(); await publishing; await destruction;
+});
+
+test('manifest FUSE zero-length writes do not extend files and publication captures admission options', async () => {
+  const { core } = await fixture();
+  const file = await core.create!(core.root, bytes('file'), { flag: 'wx', access: 'readwrite' });
+  await core.write!(file.ino, file.fh, 100n, new Uint8Array());
+  assert.equal((await core.getattr(file.ino, file.fh)).size, 0n);
+  const settings = { expected: file.attr.revision! as typeof file.attr.revision | null };
+  const publication = core.publish!(core.root, bytes('file'), (async function* () {
+    settings.expected = null;
+    yield bytes('new');
+  })(), settings as { expected: NonNullable<typeof file.attr.revision> | null });
+  await publication;
+  assert.deepEqual(await readFuseFile(core, '/file'), bytes('new'));
+  await core.destroy();
+});

@@ -22,7 +22,7 @@ for (const mode of ["sync", "public"] as const) it.each(cases)(`renders charcoal
     const args = ["input.png", ...selection, "-charcoal", "0x1", "+region", "+write-mask", "+read-mask", "PNG32:out.png"];
     const argumentValues = createCommandArguments(args);
     const result = mode === "sync" ? runConvertCliSync(args, files) : await createMagickCommand().execute({
-        command: "magick", args: argumentValues.args, argumentValues, fs, cwd: "/", env: {}, signal: new AbortController().signal,
+        command: "magick", args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {}, signal: new AbortController().signal,
         stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write() {} },
     });
     expect(result.exitCode).toBe(0);
@@ -45,7 +45,7 @@ for (const mode of ["sync", "public"] as const) it.each([
     const args = ["in.ppm", "-size", "3x1", "-write-mask", mask!, "-charcoal", "1x1", "-depth", "8", "gray:out"];
     const argumentValues = createCommandArguments(args);
     const result = mode === "sync" ? runConvertCliSync(args, files) : await createMagickCommand().execute({
-        command: "magick", args: argumentValues.args, argumentValues, fs, cwd: "/", env: {}, signal: new AbortController().signal,
+        command: "magick", args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {}, signal: new AbortController().signal,
         stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write() {} },
     });
     expect(result.exitCode).toBe(0);

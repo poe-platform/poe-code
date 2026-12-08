@@ -18,7 +18,7 @@ test("csvjoin user regression: equal-valued empty columns follow Agate value-bas
   const fs = new MemoryFileSystem();
   await fs.writeFile("/a", encode("v,k\n"));
   await fs.writeFile("/b", encode("w,j\n"));
-  const shell = new Shell({ fs }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands(options));
   try {
     const result = await shell.exec("csvjoin -I -y0 -c 2,2 a b");
     assert.deepEqual([result.exitCode, result.stdout, result.stderr], [0, "v,k,j\n", ""]);
@@ -27,7 +27,7 @@ test("csvjoin user regression: equal-valued empty columns follow Agate value-bas
 
 test("csvjoin user regression: a repeated stdin input reports the original closed-file error", async () => {
   const fs = new MemoryFileSystem();
-  const shell = new Shell({ fs }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands(options));
   let opened = 0;
   let closed = 0;
   try {
@@ -44,7 +44,7 @@ test("csvjoin user: quoted filenames and option terminator survive literal comma
   const fs = new MemoryFileSystem();
   const files = { "/left space.csv": "k,a\nx,A\n", "/--right": "k,b\nx,B\n" };
   for (const [path, data] of Object.entries(files)) await fs.writeFile(path, encode(data));
-  const shell = new Shell({ fs }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands(options));
   try {
     const result = await shell.exec("csvjoin -Iy0 -ck -- 'left space.csv' --right > 'joined table.csv'");
     assert.deepEqual([result.exitCode, result.stdout, result.stderr], [0, "", ""]);
@@ -56,7 +56,7 @@ test("csvjoin user: quoted filenames and option terminator survive literal comma
 test("csvjoin user: stdin may be joined to an explicitly named file", async () => {
   const fs = new MemoryFileSystem();
   await fs.writeFile("/b", encode("other,b\nx,B\n"));
-  const shell = new Shell({ fs }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands(options));
   let closed = 0;
   try {
     const result = await shell.exec("csvjoin -I -y0 -c k,other - b", {
@@ -70,7 +70,7 @@ test("csvjoin user: stdin may be joined to an explicitly named file", async () =
 test("csvjoin user: version and argument rejection do not acquire input streams", async () => {
   const fs = new MemoryFileSystem();
   Object.assign(fs, { readStream() { assert.fail("early argv result must not open files"); } });
-  const shell = new Shell({ fs }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands(options));
   const stdin = { async *[Symbol.asyncIterator]() { assert.fail("early argv result must not open stdin"); yield encode(""); } };
   try {
     const version = await shell.exec("csvjoin -V absent.csv", { stdin });
@@ -84,7 +84,7 @@ test("csvjoin user: input materialization budget accumulates across named files 
   const fs = new MemoryFileSystem();
   await fs.writeFile("/a", encode("k,a\nx,A\n"));
   await fs.writeFile("/b", encode("k,b\nx,B\n"));
-  const shell = new Shell({ fs }).use(csvkitCommands({ ...options, limits: { maxInputBytes: 10 } }));
+  const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands({ ...options, limits: { maxInputBytes: 10 } }));
   try {
     const result = await shell.exec("csvjoin -I -y0 -c k a b");
     assert.deepEqual([result.exitCode, result.stdout, result.stderr], [78, "", "csvkit: unsupported or unqualified: input byte budget exceeded\n"]);
@@ -96,7 +96,7 @@ test("csvjoin user: input materialization budget accumulates across named files 
 test("csvjoin user: each awaited output write applies backpressure before the next row", async () => {
   const fs = new MemoryFileSystem();
   await fs.writeFile("/a", encode("n\n2\n3\n"));
-  const shell = new Shell({ fs }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands(options));
   let enter!: () => void;
   const entered = new Promise<void>(resolve => { enter = resolve; });
   let release!: () => void;
@@ -118,7 +118,7 @@ test("csvjoin user: each awaited output write applies backpressure before the ne
 
 test("csvjoin user: cancellation between output rows preserves falsey reason and closes input once", async () => {
   const fs = new MemoryFileSystem();
-  const shell = new Shell({ fs }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands(options));
   const controller = new AbortController();
   let closed = 0;
   const writes: string[] = [];
@@ -147,7 +147,7 @@ test("csvjoin user: dispose drains the registered cooperative named source befor
       async return() { returned++; release(); return { done: true as const, value: undefined }; }
     }) };
   } });
-  const shell = new Shell({ fs }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands(options));
   const execution = shell.exec("csvjoin -I -y0 pending");
   const rejection = assert.rejects(execution);
   try {

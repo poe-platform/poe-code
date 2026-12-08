@@ -1,3 +1,4 @@
+import { iterateFuseDirectory } from "@poe-code/safe-fs/runtime-core";
 import { PagedStorage, PagedStorageCache } from "@poe-code/safe-fs/storage";
 import { closeDocumentResources } from "safe-bash-diff-engine/document";
 import { host, ToolError, type Budget } from "safe-bash-diff-engine/shared";
@@ -79,14 +80,13 @@ export async function* directoryMatches(left: string | undefined, right: string 
           const absolute = pathOf(context, path);
           if (Number.isFinite(maxEntries) && (!Number.isSafeInteger(maxEntries) || maxEntries < 0))
             throw new FsError("EINVAL", { syscall: "readdir", path: absolute, message: "directory entry limit must be a nonnegative safe integer or Infinity" });
-          const source = context.fs.iterateDirectory ? context.fs.iterateDirectory(absolute, { signal: context.signal })
-            : await host(context, () => context.fs.readdir(absolute, { signal: context.signal, ...(Number.isFinite(maxEntries) ? { maxEntries } : {}) }));
+          const source = iterateFuseDirectory(context.fs, absolute, { signal: context.signal, ...(Number.isFinite(maxEntries) ? { maxEntries } : {}) });
           let count = 0;
-          const iterator = Array.isArray(source) ? source[Symbol.iterator]() : source[Symbol.asyncIterator]();
+          const iterator = source[Symbol.asyncIterator]();
           try { for (;;) {
             const item = await host(context, async () => iterator.next());
             if (item.done) break;
-            const entry = item.value;
+            const entry = { ...item.value, name: new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(item.value.name) };
             if (++count > maxEntries) throw new FsError("EFBIG", { syscall: "readdir", path: absolute, message: "directory entry limit exceeded" });
             budget.step(); const pause = budget.checkpoint(); if (pause) await pause;
             if (!entry.name || entry.name === "." || entry.name === ".." || /[/\\\0\r\n\t]/u.test(entry.name)) throw new ToolError("unsafe directory entry name");
@@ -97,7 +97,7 @@ export async function* directoryMatches(left: string | undefined, right: string 
               if (!prepared && admittedBytes > 128 * 1024) throw restart;
               await entries.append({ name: entry.name, side });
             }
-          } } finally { await iterator.return?.(); }
+          } } finally { await iterator.return?.(undefined); }
         }
         break;
       } catch (error) {

@@ -17,7 +17,7 @@ test("pdftk enforces limits on file inputs even when file-probe errors are caugh
   const fs = createMemoryFileSystem();
   await fs.writeFile("/in", new Uint8Array(4));
   await expect(createPdftkCommand({ limits: { maxInputBytes: 3 } }).execute({
-    command: "pdftk", args: createCommandArguments(['in', 'dump_data']).args, cwd: "/", env: {}, fs,
+    command: "pdftk", args: createCommandArguments(['in', 'dump_data']).args, cwd: "/", env: {}, fs: fs.fuse!,
     stdin: (async function* () {})(), signal: new AbortController().signal,
     stdout: { write: async () => {} }, stderr: { write: async () => {} },
   })).rejects.toThrow(/input byte limit/);

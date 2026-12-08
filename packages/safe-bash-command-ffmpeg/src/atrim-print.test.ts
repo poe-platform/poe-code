@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -28,20 +29,16 @@ for (const complex of [false, true]) {
       const volume = Volume.fromJSON({ "/in.raw": input });
       let stderr = "";
       const output: Buffer[] = [];
-      const result = await createFfmpegCommand().execute({
+      const result = await executeWithVolume(createFfmpegCommand(), {
         args: ["-hide_banner", "-nostats", "-v", level, "-f", "s16le", "-ar", "1000", "-ac", "1", "-i", "/in.raw",
           ...(complex ? ["-filter_complex", `[0:a]${filter},ashowinfo[s]`, "-map", "[s]"] : ["-af", `${filter},ashowinfo`]),
           "-f", "s16le", "pipe:1"],
         cwd: "/", env: {}, signal: new AbortController().signal,
-        fs: {
-          async readFile(path: string) { return volume.readFileSync(path); },
-          async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-          async stat(path: string) { return volume.statSync(path); }
-        },
+
         stdin: (async function* () {})(),
         stdout: { async write(bytes: Uint8Array) { output.push(Buffer.from(bytes)); } },
         stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-      } as never);
+      } as never, volume);
       assert.equal(result.exitCode, 0, stderr);
       const expected = Buffer.alloc((end - start) * 2);
       input.copy(expected, 0, start * 2, Math.min(end, 20) * 2);

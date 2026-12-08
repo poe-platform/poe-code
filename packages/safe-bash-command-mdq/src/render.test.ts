@@ -9,7 +9,7 @@ import { render } from "./render.js";
 
 function budget(limits: LimitOptions): MdqBudget {
   return new MdqBudget({ command: "mdq", args: [], cwd: "/", env: {},
-    fs: createMemoryFileSystem(), signal: new AbortController().signal,
+    fs: createMemoryFileSystem().fuse!, signal: new AbortController().signal,
     stdin: toByteSource(new Uint8Array()), stdout: { async write() {} }, stderr: { async write() {} }
   }, admitLimits(limits));
 }

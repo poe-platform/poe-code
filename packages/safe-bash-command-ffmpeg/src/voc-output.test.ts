@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -16,18 +17,14 @@ for (const format of ["s16le", "alaw", "mulaw", "f32le"]) {
       const volume = Volume.fromJSON({ "/out.voc": "keep" });
       volume.writeFileSync("/in.raw", input);
       let stderr = "";
-      const result = await createFfmpegCommand().execute({
+      const result = await executeWithVolume(createFfmpegCommand(), {
         args: ["-v", "error", "-y", "-f", format, "-ar", "8000", "-ac", format === "s16le" ? "2" : "1",
           "-i", "/in.raw", "-c:a", copy ? "copy" : `pcm_${format}`, "-f", "voc", "/out.voc"],
         cwd: "/", env: {}, signal: new AbortController().signal,
-        fs: {
-          async readFile(path: string) { return volume.readFileSync(path); },
-          async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-          async stat(path: string) { return volume.statSync(path); }
-        },
+
         stdin: (async function* () {})(), stdout: { async write() {} },
         stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-      } as never);
+      } as never, volume);
       if (format === "f32le") {
         assert.equal(result.exitCode, 1);
         assert.match(stderr, /Unsupported VOC audio codec/);

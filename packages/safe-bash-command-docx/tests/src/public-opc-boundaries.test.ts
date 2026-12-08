@@ -95,7 +95,7 @@ it.each(variants)(`${route} validates OPC %s with no partial publication; ${kind
     if (valid) await pending; else await expect(pending).rejects.toMatchObject({ code: "invalid-package" });
   } else {
     const fs = new MemoryFileSystem(); await fs.writeFile("/misleading.bin", input); await fs.writeFile("/output", enc("sentinel"));
-    const shell = new Shell({ fs }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     const read = await shell.exec("docx inspect /misleading.bin --json");
     expect(read.exitCode, read.stdout + read.stderr).toBe(valid ? 0 : 1);
     if (valid) expect(JSON.parse(read.stdout)).toMatchObject({ ok: true, affected: 0, data: { kind, dialect: strict ? "strict" : "transitional", counts: { paragraphs: 1 } } });

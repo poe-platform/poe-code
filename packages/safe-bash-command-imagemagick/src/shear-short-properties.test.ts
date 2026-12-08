@@ -23,11 +23,11 @@ for (const mode of ["command", "buffered", "retained", "sync", "mogrify"] as con
             const argumentValues = createCommandArguments(args);
             let stderr = "";
             const result = mode === "command" ? await createMagickCommand().execute({
-                command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem,
+                command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem.fuse!,
                 stdin: (async function* () {})(), signal: new AbortController().signal,
                 stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
             }) : mode === "sync" ? runConvertCliSync(args, files)
-                : await (mode === "mogrify" ? runMogrifyCli : runConvertCli)(args, mode === "buffered" ? files : { filesystem, cwd: "/" });
+                : await (mode === "mogrify" ? runMogrifyCli : runConvertCli)(args, mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
             expect(result.exitCode, `${geometry}: ${"stderr" in result ? result.stderr : stderr}`).toBe(0);
             const output = decodeImage(mode === "buffered" || mode === "sync" ? files.get("/out.png")! : await filesystem.readFile(mode === "mogrify" ? "/in.ppm" : "/out.png"));
             expect([output.width, output.height]).toEqual([6, height]);
@@ -45,7 +45,7 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
             const args = ["-size", "6x4", "xc:red", "(", "-size", "9x7", "xc:blue", ")", "-background", "black",
                 "-shear", short ? "%wx15" : "%[fx:w]x15", "-shear", short ? "10x%h" : "10x%[fx:h]", "+append", "PNG24:/out.png"];
             const result = mode === "sync" ? runConvertCliSync(args, files)
-                : await runConvertCli(args, mode === "buffered" ? files : { filesystem, cwd: "/" });
+                : await runConvertCli(args, mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
             expect(result.exitCode, result.stderr).toBe(0);
             const output = decodeImage(mode === "retained" ? await filesystem.readFile("/out.png") : files.get("/out.png")!);
             outputs.push({ width: output.width, height: output.height, data: output.data });

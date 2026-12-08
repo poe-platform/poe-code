@@ -17,7 +17,7 @@ for (const [script, expected] of [
     const { Shell, agentCommands } = await import(core);
     const fs = createMemoryFileSystem();
     await fs.mkdir("/work");
-    const shell = new Shell({ fs, cwd: "/work" }).use(agentCommands());
+    const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
     try {
       const result = await shell.exec(script);
       assert.equal(result.stderr, "");
@@ -42,7 +42,7 @@ test("sync split defers filters without writing files", () => {
 test("split stops after a failed filter and preserves the parent FILE", async () => {
   const core = "../../safe-bash/src/core.js";
   const { Shell, agentCommands } = await import(core);
-  const shell = new Shell({ fs: createMemoryFileSystem(), cwd: "/" }).use(agentCommands());
+  const shell = new Shell({ fs: createMemoryFileSystem().fuse!, cwd: "/" }).use(agentCommands());
   try {
     const result = await shell.exec("FILE=parent; seq 4 | split -l 2 --filter='echo $FILE; exit 7'; status=$?; echo $FILE; exit $status");
     assert.equal(result.exitCode, 1);

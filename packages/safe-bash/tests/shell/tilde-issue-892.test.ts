@@ -14,7 +14,7 @@ const cases = [
 
 for (const [name, source, stdout] of cases) {
   test(`issue 892: ${name}`, async context => {
-    const shell = new Shell({ fs: createMemoryFileSystem(), cwd: "/work", env: { HOME: "/home/alice", OLDPWD: "/old" } }).use(agentCommands());
+    const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, cwd: "/work", env: { HOME: "/home/alice", OLDPWD: "/old" } }).use(agentCommands());
     context.after(() => shell.dispose());
     const result = await shell.exec(source);
     assert.deepEqual({ stdout: result.stdout, stderr: result.stderr, exitCode: result.exitCode }, { stdout, stderr: "", exitCode: 0 });

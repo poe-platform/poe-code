@@ -22,11 +22,11 @@ for (const mode of ["buffered", "retained", "sync", "command"] as const) {
       const args = ["a.png", ...(reset === "first" ? ["+repage"] : []), ...(reset === "single" ? [] : ["b.png"]),
         ...(reset === "both" ? ["+repage"] : reset === "negative" ? ["-repage", "2x2-1-1"] : []), "-background", "none", ...operation, "PNG32:out.png"];
       const result = mode === "command" ? await createMagickCommand().execute({ command: "magick",
-        args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+        args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { write: async () => {} }, stderr: { write: async () => {} } })
         : mode === "sync" ? runConvertCliSync(args, files)
-        : await runConvertCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+        : await runConvertCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
       expect(result.exitCode).toBe(0);
       const output = decodeImage(mode === "retained" || mode === "command" ? await fs.readFile("/out.png") : files.get("out.png")!);
       // Geometry and origin verified with native ImageMagick.

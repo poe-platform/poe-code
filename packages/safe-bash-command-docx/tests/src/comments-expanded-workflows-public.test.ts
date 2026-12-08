@@ -132,7 +132,7 @@ it(`complete expanded rich-comment workflow R${row}; strict=${strict}; kind=${ki
   } else if (route === "sdk") { const result = await api.applyStyleModelBatch(input, { version: 1, operations }, context); observe(result.results.map(item => item.value)); await result.save(sink); }
   else {
     const fs = new MemoryFileSystem(), destination = encode("Retained destination"); await fs.writeFile("/input", input); await fs.writeFile("/output", destination); await fs.writeFile("/operations", encode(JSON.stringify({ version: 1, operations })));
-    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     const mutates = row <= 1624;
     try { const result = await shell.exec(`docx batch /input --ops-file /operations --timestamp 2026-04-05T06:07:08Z${mutates ? " --output /output --force" : ""} --json`); expect(result.exitCode, result.stdout + result.stderr).toBe(0); observe(JSON.parse(result.stdout).data.results.map((item: { data: unknown }) => item.data)); expect(await fs.readFile("/input")).toEqual(original); if (!mutates) expect(await fs.readFile("/output")).toEqual(destination); memory.writeFileSync("/output", mutates ? await fs.readFile("/output") : input); } finally { await shell.dispose(); }
   }

@@ -3,7 +3,8 @@ import { createHash } from "node:crypto";
 import { createReadStream, lstatSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import test from "node:test";
-import { createCommandArguments, FsError, type CommandContext, type FileSystem, type InvocationCleanup } from "../../../src/contracts/index.js";
+import { createCommandArguments, FsError, type CommandContext, type InvocationCleanup } from "../../../src/contracts/index.js";
+import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
 import { shellValueBytes, shellValueFromBytes, type ShellValue } from "../../../src/contracts/value.js";
 import { createMemoryFileSystem } from "../../../src/fs/memory/index.js";
 import { createMemoryFileSystem as canonicalMemoryFileSystem } from "../../../../safe-fs/src/fs/memory/index.js";
@@ -89,7 +90,7 @@ test("review: raw reference cannot alias a valid replacement-character filename"
 });
 
 test("review: actual Shell preserves raw diagnostic bytes", async () => {
-  const shell = new Shell({ fs: createMemoryFileSystem() }).use(truncateCommands());
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(truncateCommands());
   try {
     const result = await shell.exec("truncate -s $'\\377'");
     assert.equal(result.exitCode, 1);

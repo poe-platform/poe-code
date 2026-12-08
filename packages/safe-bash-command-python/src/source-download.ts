@@ -1,6 +1,8 @@
+import {resolveFusePath} from '@poe-code/safe-fs/runtime-core';
+import {writePythonSourceFile} from './source-file.js';
 import {bytesToHex} from 'safe-bash-io-engine/byte-encoding';
-import type {CommandContext} from 'safe-bash-contracts';
-import {dirname,resolvePath} from 'safe-bash-contracts/path';
+import type {PythonSourceArchiveContext} from './source-zip.js';
+import {basename,dirname,resolvePath} from 'safe-bash-contracts/path';
 import {createPythonBuildEnvironment} from './build-environment.js';
 import type {PythonPackageOptions} from './provisioning.js';
 import {RustHash} from 'safe-bash-checksum-engine';
@@ -27,12 +29,8 @@ async function* verifiedBytes(source:AsyncIterable<Uint8Array>,expected:ReturnTy
 }
 
 /** Reuse package authorization, integrity and caller-backed acquisition for source archives. */
-export async function downloadPythonSourceArchive(url:URL,path:string,options:PythonPackageOptions,context:CommandContext):Promise<{readonly url:string;readonly headers:readonly (readonly [string,string])[]}>{
+export async function downloadPythonSourceArchive(url:URL,path:string,options:PythonPackageOptions,context:PythonSourceArchiveContext):Promise<{readonly url:string;readonly headers:readonly (readonly [string,string])[]}>{
  const {fs,signal}=context,cacheDirectory=resolvePath(context.cwd,options.cacheDirectory??dirname(path));
- const caps=await fs.capabilitiesFor?.(cacheDirectory,{signal})??fs.capabilities;
- if(!caps.retainedStagingWrite||!caps.retainedStagingCleanup||!caps.retainedRead||!caps.atomicFileStaging||!fs.createStagedFile||!fs.openReadFile||!fs.publishStagedFile||!fs.confineExtraction)throw new Error('Remote Python sources require retained caller storage');
- const output=await fs.confineExtraction([dirname(path)],{signal});
- if(!output.writeStream)throw new Error('Remote Python sources require streaming writes');
  const expected=pythonPackageUrlHash(url.href),supplied=options.transport,maxBytes=options.maxDownloadBytes??Infinity;
  // Reject a new response before the package cache publishes its staged bytes.
  // Cached responses are independently verified again during the source copy.
@@ -60,17 +58,17 @@ export async function downloadPythonSourceArchive(url:URL,path:string,options:Py
     }
     consumed=true;
    })(),expected,maxBytes,signal);
-   try{await output.writeStream(path,bytes,{flag:'wx',mode:0o600,signal});if(!consumed)throw new Error('Remote Python source write ended early');}
-   finally{await bytes.return(undefined);}
+   const output=await resolveFusePath(fs,context.destinationRoot?'/':dirname(path),{signal,...context.destinationRoot?{root:context.destinationRoot}:{}});
+   try{await writePythonSourceFile(fs,output.ino,basename(path),bytes,0o600,signal,true);if(!consumed)throw new Error('Remote Python source write ended early');}
+   finally{try{await bytes.return(undefined);}finally{await output.forget();}}
    return {url:receipt.url,headers:receipt.headers};
   }finally{await environment.finish(start);}
  }finally{await environment.dispose();}
 }
 
 /** Authenticate local archives while copying into the owned extraction staging tree. */
-export async function snapshotPythonSourceArchive(source:string,path:string,url:string,maxBytes:number,context:CommandContext):Promise<void>{
+export async function snapshotPythonSourceArchive(source:string,path:string,url:string,maxBytes:number,context:PythonSourceArchiveContext):Promise<void>{
  const {fs,signal}=context;
- if(!fs.writeStream)throw new Error('Local Python sources require streaming writes');
  const file=await openPythonPackageFile(context,source,maxBytes);
  if(!file)throw new Error('Local Python sources require retained reads');
  const bytes=verifiedBytes((async function*(){
@@ -79,9 +77,10 @@ export async function snapshotPythonSourceArchive(source:string,path:string,url:
    offset+=chunk.length;yield chunk;
   }
  })(),pythonPackageUrlHash(url),maxBytes,signal);
+ const output=await resolveFusePath(fs,context.destinationRoot?'/':dirname(path),{signal,...context.destinationRoot?{root:context.destinationRoot}:{}});
  let complete=false;
  try{
-  await fs.writeStream(path,(async function*(){yield* bytes;complete=true;})(),{flag:'wx',mode:0o600,signal});
+  await writePythonSourceFile(fs,output.ino,basename(path),(async function*(){yield* bytes;complete=true;})(),0o600,signal,true);
   if(!complete)throw new Error('Local Python source write ended early');
- }finally{try{await bytes.return(undefined);}finally{await file.close();}}
+ }finally{try{await bytes.return(undefined);}finally{try{await file.close();}finally{await output.forget();}}}
 }

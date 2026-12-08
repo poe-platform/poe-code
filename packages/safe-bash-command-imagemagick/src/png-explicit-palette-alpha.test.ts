@@ -22,7 +22,7 @@ for (const retained of [false, true]) {
         await fs.writeFile("/input.png", source);
         const output: Uint8Array[] = [], errors: Uint8Array[] = [];
         const result = await createMagickCommand().execute({
-          command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+          command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
           stdin: (async function* () {})(), signal: new AbortController().signal,
           stdout: { async write(chunk) { output.push(chunk.slice()); } },
           stderr: { async write(chunk) { errors.push(chunk.slice()); } }

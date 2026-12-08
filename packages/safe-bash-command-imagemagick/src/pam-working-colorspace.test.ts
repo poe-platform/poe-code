@@ -16,7 +16,7 @@ for (const mode of ["buffered", "sync", "command"] as const) {
             const args = ["xc:#4682b4" + (alpha ? "80" : ""), "-colorspace", space, "-depth", String(depth), "-write", "/out.pam", "pam:-"];
             const files = new Map<string, Uint8Array>(), fs = new MemoryFileSystem(), stdout: Uint8Array[] = [];
             const result = mode === "sync" ? runMagickCliSync(args, files) : mode === "buffered" ? await runMagickCli(args, files) : await createMagickCommand().execute({
-                command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+                command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
                 stdin: (async function* () {})(), signal: new AbortController().signal,
                 stdout: { write: async chunk => { stdout.push(typeof chunk === "string" ? new TextEncoder().encode(chunk) : new Uint8Array(chunk)); } }, stderr: { write: async () => {} },
             });
@@ -39,7 +39,7 @@ for (const mode of ["buffered", "sync", "command"] as const) {
         const args = ["xc:#4682b4", "-colorspace", space, "-depth", "16", "-write", "/out.ppm", "-colorspace", "sRGB", "/out.pam"];
         const files = new Map<string, Uint8Array>(), fs = new MemoryFileSystem();
         const result = mode === "sync" ? runMagickCliSync(args, files) : mode === "buffered" ? await runMagickCli(args, files) : await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { write: async () => {} }, stderr: { write: async () => {} },
         });

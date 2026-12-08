@@ -16,7 +16,7 @@ for (const fixture of ['packet-positions-faststart.mp4', 'packet-positions-inter
         command: 'ffprobe',
         ...createCommandArguments(['-v', 'error', '-select_streams', 'v:0', '-show_frames',
           ...(fields ? ['-show_entries', `frame=${fields}`] : []), '-of', 'json', '/input.mp4']),
-        cwd: '/', env: {}, fs, signal: new AbortController().signal,
+        cwd: '/', env: {}, fs:fs.fuse!, signal: new AbortController().signal,
         stdin: { async *[Symbol.asyncIterator]() {} },
         stdout: { async write(chunk) { output += new TextDecoder().decode(chunk); } },
         stderr: { async write(chunk) { diagnostic += new TextDecoder().decode(chunk); } }

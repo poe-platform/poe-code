@@ -17,7 +17,7 @@ for (const section of [undefined, "chapters", "packets", "frames"] as const) {
           ...(section ? [`-show_${section}`] : []), "-of", "json", stdin ? "-" : "/info.wav"];
         let output = "", diagnostic = "";
         const result = await createFfprobeCommand().execute({
-          command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs,
+          command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs:fs.fuse!,
           signal: new AbortController().signal,
           stdin: { async *[Symbol.asyncIterator]() {
             if (stdin) for (let offset = 0; offset < bytes.length; offset += 257) yield bytes.subarray(offset, offset + 257);

@@ -19,11 +19,11 @@ for (const mode of ["command", "sync", "buffered", "retained"] as const) {
       const argumentValues = createCommandArguments(args);
       let stdout = "", stderr = "";
       const result = mode === "command" ? { ...await (command === "magick" ? createMagickCommand() : createIdentifyCommand()).execute({
-        command, args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem,
+        command, args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem.fuse!,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
-      }), stdout, stderr } : mode === "sync" ? sync(args, files) : await async(args, mode === "buffered" ? files : { filesystem, cwd: "/" });
+      }), stdout, stderr } : mode === "sync" ? sync(args, files) : await async(args, mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
       if (ping) expect(result).toEqual({ exitCode: 0,
         stdout: "AVIF|8|8|8|sRGB|icc,xmp|Nikon Adobe RGB 4.0.0.3000\n", stderr: "" });
       else {
@@ -44,12 +44,12 @@ for (const mode of ["command", "sync", "buffered", "retained"] as const) {
     const argumentValues = createCommandArguments(args);
     let stderr = "";
     const result = mode === "command" ? { ...await createMagickCommand().execute({
-      command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem,
+      command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem.fuse!,
       signal: new AbortController().signal, stdin: (async function* () {})(),
       stdout: { async write() {} },
       stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
     }), stderr } : mode === "sync" ? runMagickCliSync(args, files)
-      : await runMagickCli(args, mode === "buffered" ? files : { filesystem, cwd: "/" });
+      : await runMagickCli(args, mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
     expect(result.exitCode).not.toBe(0);
     expect(result.stderr).toContain("no HEVC/AV1 decode delegate");
     expect(files.get("/out.png")).toEqual(previous);

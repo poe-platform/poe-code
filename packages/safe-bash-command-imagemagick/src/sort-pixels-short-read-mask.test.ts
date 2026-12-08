@@ -27,12 +27,12 @@ for (const mode of ["buffered", "sync", "retained", "magick", "convert"] as cons
         const chunks: Uint8Array[] = [];
         let stderr = "";
         const result = mode === "magick" || mode === "convert" ? { ...await (mode === "magick" ? createMagickCommand() : createConvertCommand()).execute({
-            command: mode, args: args.args, argumentValues: args, cwd: "/", env: {}, fs,
+            command: mode, args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write(bytes) { chunks.push(bytes.slice()); } },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
         }), stderr } : mode === "sync" ? runMagickCliSync(argv, files)
-            : await runMagickCli(argv, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+            : await runMagickCli(argv, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
         expect(result.exitCode, result.stderr).toBe(0);
         expect(result.stderr).toBe("");
         const output = "stdoutBytes" in result ? result.stdoutBytes! : Buffer.concat(chunks);
@@ -56,7 +56,7 @@ for (const mode of ["buffered", "sync", "retained"] as const) {
         for (const [path, bytes] of files) await fs.writeFile("/" + path, bytes);
         const argv = ["in.pam", "-alpha", "opaque", "-read-mask", "mask.pgm", "-sort-pixels", "-format", "%[fx:mean.r]", "info:-"];
         const result = mode === "sync" ? runMagickCliSync(argv, files)
-            : await runMagickCli(argv, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+            : await runMagickCli(argv, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
         expect(result.exitCode, result.stderr).toBe(0);
         expect(result.stderr).toBe("");
         expect(result.stdout).toBe(mean);

@@ -19,7 +19,7 @@ for (const location of ["page", "content"]) for (const flag of ["--is-encrypted"
     await fs.mkdir("/scratch");
     await fs.writeFile("/in.pdf", input);
     const carrier = createCommandArguments(args), stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
-    const result = await createQpdfCommand().execute({ command: "qpdf", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs, signal: new AbortController().signal,
+    const result = await createQpdfCommand().execute({ command: "qpdf", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs.fuse!, signal: new AbortController().signal,
       stdin: (async function* (): AsyncGenerator<Uint8Array> {})(), stdout: { async write(bytes: Uint8Array) { stdout.push(bytes); } }, stderr: { async write(bytes: Uint8Array) { stderr.push(bytes); } } });
     assert.equal(result.exitCode, expected.exitCode);
     assert.equal(Buffer.concat(stdout).toString(), expected.stdout);

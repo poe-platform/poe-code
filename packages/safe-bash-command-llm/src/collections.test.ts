@@ -7,7 +7,7 @@ import {withLlmCollections} from './collections.js';
 
 const signal=new AbortController().signal;
 const limits={maxFileBytes:1048576,maxIndexBytes:1048576,maxOpenFiles:8};
-const options=(fs:MemoryFileSystem)=>({fs,path:'/embeddings.db',signal,...limits,now:()=>new Date('2026-10-02T00:00:00Z')});
+const options=(fs:MemoryFileSystem)=>({fs: fs.fuse!,path:'/embeddings.db',signal,...limits,now:()=>new Date('2026-10-02T00:00:00Z')});
 
 test('creates model-bound collections, reopens them, and lists counts without collecting rows',async()=>{
  const fs=new MemoryFileSystem();

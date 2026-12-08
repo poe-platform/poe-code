@@ -11,7 +11,7 @@ for (const retained of [false, true]) {
     it.each([false, true])(`preserves GIF frame timing through extent (retained=${retained}, extent=${geometry}, reverse=%s)`, async reverse => {
       const files = new Map([["in.gif", new Uint8Array(input)]]), filesystem = new MemoryFileSystem();
       await filesystem.writeFile("/in.gif", input);
-      expect(await runMagickCli(["in.gif", ...(reverse ? ["-reverse"] : []), "-extent", geometry, "out.gif"], retained ? { filesystem, cwd: "/" } : files))
+      expect(await runMagickCli(["in.gif", ...(reverse ? ["-reverse"] : []), "-extent", geometry, "out.gif"], retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files))
         .toMatchObject({ exitCode: 0 });
       const output = decodeImage(retained ? await filesystem.readFile("/out.gif") : files.get("out.gif")!, { animated: true });
       expect(output).toMatchObject({ width: 4, height: 6, pages: 2, pageHeight: 3, delay: reverse ? [310, 120] : [120, 310] });

@@ -254,7 +254,7 @@ test("ls preserves the directory-entry cap before collecting child metadata", as
   assert.equal(directResult.exitCode, 1);
   assert.deepEqual(reads, ["/work/."]);
   reads.length = 0;
-  const shell = new Shell({ fs, cwd: "/work", commands: new CommandRegistry(createStandardCommands({ maxDirectoryEntries: 1 })) });
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work", commands: new CommandRegistry(createStandardCommands({ maxDirectoryEntries: 1 })) });
   context.after(() => shell.dispose());
   const result = await shell.exec("ls -S");
   assert.equal(result.exitCode, 1);
@@ -265,7 +265,7 @@ test("ls preserves the directory-entry cap before collecting child metadata", as
 
 test("ls human sorting preserves shell output and invocation budgets", async context => {
   const fs = await sortableFixture();
-  const shell = new Shell({ fs, cwd: "/work", commands: new CommandRegistry(createStandardCommands()) });
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work", commands: new CommandRegistry(createStandardCommands()) });
   context.after(() => shell.dispose());
   await assert.rejects(shell.exec("ls -lhS", { limits: { maxOutputBytes: 3 } }), { limit: "maxOutputBytes" });
   await assert.rejects(shell.exec("ls -S; ls -t", { limits: { maxCommands: 1 } }), { limit: "maxCommands" });
@@ -334,7 +334,7 @@ test("ls human file operands reuse their single metadata observation", async con
 
 test("ls sorted rendering awaits sink backpressure before writing the next record", async context => {
   const fs = await sortableFixture();
-  const shell = new Shell({ fs, cwd: "/work", commands: new CommandRegistry(createStandardCommands()) });
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work", commands: new CommandRegistry(createStandardCommands()) });
   context.after(() => shell.dispose());
   let release!: () => void;
   let entered!: () => void;

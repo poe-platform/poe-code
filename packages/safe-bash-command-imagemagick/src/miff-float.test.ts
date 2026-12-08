@@ -24,7 +24,7 @@ for (const { depth, format, raster, first, second, last } of fixtures) for (cons
         const args = ["/in.miff", ...options, `${coder}:/out`];
         let stderr = "";
         const result = mode === "sync" ? runMagickCliSync(args, files) : await createMagickCommand().execute({
-            command: "magick", args, cwd: "/", env: {}, fs, signal: new AbortController().signal,
+            command: "magick", args, cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal,
             stdin: (async function* () {})(), stdout: { async write() {} },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
         });
@@ -45,7 +45,7 @@ for (const mode of ["command", "sync"]) it.each([8, 32])(`rejects invalid float 
     for (const [path, bytes] of files) await fs.writeFile(path, bytes);
     const args = ["/in.miff", "PNG64:/out"];
     const result = mode === "sync" ? runMagickCliSync(args, files) : await createMagickCommand().execute({
-        command: "magick", args, cwd: "/", env: {}, fs, signal: new AbortController().signal,
+        command: "magick", args, cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal,
         stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write() {} }
     });
     expect(result.exitCode).toBe(1);

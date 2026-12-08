@@ -25,7 +25,7 @@ for (const revision of [3, 6] as const) {
               let stdout = "", stderr = "";
               const definition = command === "pdffonts" ? createPdffontsCommand() : createPdfdetachCommand();
               const status = await definition.execute({
-                command, args, cwd: "/", env: {}, fs, signal: new AbortController().signal,
+                command, args, cwd: "/", env: {}, fs: fs.fuse!, signal: new AbortController().signal,
                 stdin: { async *[Symbol.asyncIterator]() { yield bytes; } },
                 stdout: { async write(chunk) { stdout += new TextDecoder().decode(chunk); } },
                 stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } },

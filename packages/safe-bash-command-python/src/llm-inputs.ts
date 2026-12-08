@@ -1,6 +1,6 @@
 import { createLlmSpool, type LlmInputSource } from 'safe-bash-command-llm';
 import type { HttpTransport } from "safe-bash-network-engine/types";
-import type { FileSystem } from "safe-bash-contracts";
+import type { FuseFileSystem } from "safe-bash-contracts";
 import type { PythonHostValue } from './host-capabilities.js';
 
 type Spool = Awaited<ReturnType<typeof createLlmSpool>>;
@@ -13,7 +13,7 @@ interface Entry {
 }
 
 /** Private byte handles retain canonical staging, including before Python can receive their IDs. */
-export function createPythonLlmInputs(fs: FileSystem, maxBytes: number, transport?: HttpTransport) {
+export function createPythonLlmInputs(fs: FuseFileSystem, maxBytes: number, transport?: HttpTransport) {
   const entries = new Map<number, Entry>();
   const pending = new Set<Promise<unknown>>();
   const controller = new AbortController();

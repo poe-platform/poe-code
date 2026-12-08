@@ -14,7 +14,7 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
             const files = new Map<string, Uint8Array>([["/input.png", input]]), filesystem = new MemoryFileSystem();
             await filesystem.writeFile("/input.png", input);
             const run = (args: string[]) => mode === "sync" ? runMagickCliSync(args, files)
-                : runMagickCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+                : runMagickCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
             const result = await run(["/input.png", operation, "/output.png"]);
             expect(result.exitCode, result.stderr).toBe(0);
             expect((await run(["identify", "-format", "%wx%h %g", "/output.png"])).stdout).toBe(geometry);

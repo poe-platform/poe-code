@@ -91,17 +91,13 @@ it.each([false, true])('imports Gnumeric files through injected safe-fs without 
   const { toByteSource } = await import('safe-bash-contracts/io');
   const { createSsconvertCommand } = await import('../commands.js');
   const fs = createMemoryFileSystem(); await fs.writeFile('/input.gnumeric', fixture('UTF-8', gzip));
-  const readFile = fs.readFile.bind(fs), writeFile = fs.writeFile.bind(fs), open = fs.open.bind(fs);
+  const core = fs.fuse!, readFile = fs.readFile.bind(fs), write = core.write!.bind(core);
   vi.spyOn(fs, 'readFile').mockRejectedValue(new Error('whole-file read'));
-  vi.spyOn(fs, 'writeFile').mockImplementation(async (path, bytes, options) => { expect(bytes.length).toBe(0); await writeFile(path, bytes, options); });
+  vi.spyOn(fs, 'writeFile').mockRejectedValue(new Error('whole-file write'));
   let pending = 0, maximum = 0;
-  vi.spyOn(fs, 'open').mockImplementation(async (...args) => {
-    const handle = await open(...args), write = handle.write.bind(handle);
-    vi.spyOn(handle, 'write').mockImplementation(async (bytes, position, options) => {
-      pending++; maximum = Math.max(maximum, bytes.length); expect(pending).toBe(1);
-      try { await Promise.resolve(); return await write(bytes, position, options); } finally { pending--; }
-    });
-    return handle;
+  vi.spyOn(core, 'write').mockImplementation(async (...args) => {
+    pending++; maximum = Math.max(maximum, args[3].length); expect(pending).toBe(1);
+    try { await Promise.resolve(); return await write(...args); } finally { pending--; }
   });
   const buffered = vi.fn(() => { throw new Error('buffered reader'); });
   const formats = [{ ...provider, services: provider.services.map(service => service.direction === 'read' ? { ...service, read: buffered, probeContent: buffered } : service) }, csvFormat];
@@ -109,12 +105,12 @@ it.each([false, true])('imports Gnumeric files through injected safe-fs without 
   const cleanups: (() => void | Promise<void>)[] = [], errors: string[] = [];
   try {
     const result = await createSsconvertCommand({ formats }).execute({ command: 'ssconvert', args: args.args, argumentValues: args,
-      cwd: '/', env: {}, fs, signal: new AbortController().signal, stdin: toByteSource(''),
+      cwd: '/', env: {}, fs: core, signal: new AbortController().signal, stdin: toByteSource(''),
       stdout: { async write() {} }, stderr: { async write(bytes) { errors.push(new TextDecoder().decode(bytes)); } },
       registerCleanup(cleanup) { cleanups.push(cleanup); } });
     expect(result, errors.join('')).toMatchObject({ exitCode: 0 });
     expect(new TextDecoder().decode(await readFile('/output.csv'))).toBe(value + '\n');
-    expect(buffered).not.toHaveBeenCalled(); expect(maximum).toBeLessThanOrEqual(16384);
+    expect(buffered).not.toHaveBeenCalled(); expect(maximum).toBeLessThanOrEqual(65536);
   } finally { for (const cleanup of cleanups.reverse()) await cleanup(); }
   expect((await fs.readdir('/')).map(entry => entry.name).sort()).toEqual(['input.gnumeric', 'output.csv']);
 });

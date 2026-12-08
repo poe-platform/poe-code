@@ -14,10 +14,10 @@ function targets(value: unknown): unknown[] {
 
 for (const mode of ["standalone", "command"] as const) {
   async function run(source: string, from = "markdown") {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input.md", new TextEncoder().encode(source));
+    const fs = new MemoryFileSystem(), nativeFs = fs.fuse!; await fs.writeFile("/input.md", new TextEncoder().encode(source));
     const args = ["-f", from, "-t", "json", "/input.md"];
     let stdout = "", stderr = "";
-    const context = {cwd: "/", fs, signal: new AbortController().signal,
+    const context = {cwd: "/", fs: nativeFs, signal: new AbortController().signal,
       stdin: (async function* () {})(), stdout: {async write(bytes: Uint8Array) {stdout += new TextDecoder().decode(bytes);}},
       stderr: {async write(bytes: Uint8Array) {stderr += new TextDecoder().decode(bytes);}},
     };

@@ -11,7 +11,7 @@ test('git commands preserve the caller stdin unless their invocation needs it', 
   await fs.writeFile('/repo/a', new TextEncoder().encode('a'));
   for (const args of [['init'], ['add', 'a'], ['status'], ['commit', '-m', '--stdin'], ['hash-object', 'a'], ['apply', '/patch'], ['am', '/patch'], ['cat-file', '-p', 'HEAD'], ['-C', '/repo', 'status']]) {
     let reads = 0;
-    await command.execute({ command: 'git', args, cwd: '/repo', env: {}, fs,
+    await command.execute({ command: 'git', args, cwd: '/repo', env: {}, fs: fs.fuse,
       signal: new AbortController().signal,
       stdin: (async function* () { reads++; yield new TextEncoder().encode('b.txt\nc.txt\n'); })(),
       stdout: { write() {} }, stderr: { write() {} },
@@ -25,7 +25,7 @@ test('WASM forwards scoped environment and quiet options', async () => {
   const command = createGitCommand();
   const run = async (args: string[], env: Record<string, string> = {}, cwd = '/repo') => {
     let stdout = '', stderr = '';
-    const result = await command.execute({ command: 'git', args, cwd, env, fs,
+    const result = await command.execute({ command: 'git', args, cwd, env, fs: fs.fuse,
       signal: new AbortController().signal, stdin: (async function* () {})(),
       stdout: { write(b: Uint8Array) { stdout += new TextDecoder().decode(b); } },
       stderr: { write(b: Uint8Array) { stderr += new TextDecoder().decode(b); } },
@@ -53,7 +53,7 @@ test('stdin reads respect limits and aliases while preserving binary bytes', asy
   const command = createGitCommand();
   const run = async (args: string[], stdin: AsyncIterable<Uint8Array>, cmd = command) => {
     let stdout = '', stderr = '';
-    const result = await cmd.execute({ command: 'git', args, cwd: '/repo', env: {}, fs,
+    const result = await cmd.execute({ command: 'git', args, cwd: '/repo', env: {}, fs: fs.fuse,
       signal: new AbortController().signal, stdin,
       stdout: { write(b: Uint8Array) { stdout += new TextDecoder().decode(b); } },
       stderr: { write(b: Uint8Array) { stderr += new TextDecoder().decode(b); } },

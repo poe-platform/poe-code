@@ -21,7 +21,7 @@ it("preserves the approved payments, release total and Excel FILTER formula on r
     for (const [input, output] of [["payments.xlsx", "saved.xlsx"], ["saved.xlsx", "saved-again.xlsx"]]) {
       const errors: string[] = [];
       const result = await createSsconvertCommand({ formats: [xlsxFormat] }).execute({
-        command: "ssconvert", cwd: "/", env: {}, fs,
+        command: "ssconvert", cwd: "/", env: {}, fs: fs.fuse!,
         ...createCommandArguments([input!, output!]),
         signal: context.signal, stdin: toByteSource(""), stdout: { async write() {} },
         stderr: { async write(bytes) { errors.push(new TextDecoder().decode(bytes)); } },

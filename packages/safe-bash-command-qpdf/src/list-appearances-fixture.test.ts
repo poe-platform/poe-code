@@ -24,7 +24,7 @@ for (const backend of ["sync", "async", "retained"]) for (const mode of ["origin
     if (backend === "retained") {
       const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/in.pdf", input);
       const carrier = createCommandArguments(args), errors: Uint8Array[] = [];
-      const execution = createQpdfCommand().execute({ command: "qpdf", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs,
+      const execution = createQpdfCommand().execute({ command: "qpdf", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs.fuse!,
         signal: new AbortController().signal, stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write(chunk) { errors.push(chunk); } } });
       if (mode === "original") {
         assert.equal((await execution).exitCode, 2);

@@ -14,7 +14,7 @@ for (const mode of ["sync", "buffered", "retained", "magick", "montage"] as cons
       const argumentValues = createCommandArguments(mode === "magick" ? ["montage", ...args] : args);
       const chunks: Uint8Array[] = [], stderr: unknown[] = [];
       const context: CommandContext = {
-        command: mode, args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs,
+        command: mode, args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write(chunk) { chunks.push(typeof chunk === "string" ? new TextEncoder().encode(chunk) : chunk); } },
         stderr: { async write(chunk) { stderr.push(chunk); } }, registerCleanup() {}
@@ -26,7 +26,7 @@ for (const mode of ["sync", "buffered", "retained", "magick", "montage"] as cons
     } else {
       const files = new Map<string, Uint8Array>();
       const result = mode === "sync" ? runMontageCliSync(args, files)
-        : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+        : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
       expect(result).toMatchObject({ exitCode: 0, stderr: "" });
       output = result.stdoutBytes!;
     }
@@ -51,7 +51,7 @@ for (const mode of ["sync", "buffered", "retained", "magick", "montage"] as cons
 for (const retained of [false, true]) {
   it(`keeps annotation settings and parenthesized tile scope (retained=${retained})`, async () => {
     const args = ["-size", "3x3", "(", "xc:black", "-fill", "red", "-pointsize", "3", "-annotate", "+0+3", "I", ")", "xc:blue", "-fill", "green", "-pointsize", "20", "-tile", "2x1", "-geometry", "+0+0", "-depth", "8", "ppm:-"];
-    const result = await runMontageCli(args, retained ? { filesystem: new MemoryFileSystem(), cwd: "/" } : new Map());
+    const result = await runMontageCli(args, retained ? { filesystem: (new MemoryFileSystem()).fuse!, cwd: "/" } : new Map());
     expect(result).toMatchObject({ exitCode: 0, stderr: "" });
     const image = decodeImage(result.stdoutBytes!);
     expect([image.width, image.height]).toEqual([6, 3]);
@@ -66,7 +66,7 @@ for (const retained of [false, true]) {
     const files = new Map([["sheet.ppm", original]]);
     const args = ["-size", "3x3", "xc:black", ...annotation];
     if (annotation.length === 3) args.push("sheet.ppm");
-    const result = await runMontageCli(args, retained ? { filesystem: fs, cwd: "/" } : files);
+    const result = await runMontageCli(args, retained ? { filesystem: fs.fuse!, cwd: "/" } : files);
     expect(result.exitCode).toBe(1);
     expect(result.stderr).toContain("argument for");
     expect(retained ? await fs.readFile("/sheet.ppm") : files.get("sheet.ppm")).toEqual(original);

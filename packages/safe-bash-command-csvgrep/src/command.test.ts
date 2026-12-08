@@ -1,10 +1,11 @@
+import { nativeSource } from './test-filesystem.js';
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { CommandContext, InvocationCleanup } from "safe-bash-contracts/command";
 import { csvgrep, createCsvgrepCommand, parseCsvgrepArguments } from "./index.js";
 import { CsvBudget, CsvError } from "safe-bash-csv-engine";
 const encoder = new TextEncoder();
-function fixture(args: readonly string[], input: string, files: Record<string, string> = {}) {
+async function fixture(args: readonly string[], input: string, files: Record<string, string> = {}) {
   const out: number[] = [],
     err: number[] = [],
     cleanups: InvocationCleanup[] = [];
@@ -34,15 +35,10 @@ function fixture(args: readonly string[], input: string, files: Record<string, s
     cwd: "/vfs",
     env: { PYTHONIOENCODING: "ascii" },
     signal: controller.signal,
-    fs: {
-      readStream(path: string) {
-        reads++;
-        return (async function* () {
-          if (!(path in files)) throw new Error("unexpected read");
-          yield encoder.encode(files[path]!);
-        })();
-      }
-    } as unknown as CommandContext["fs"],
+    fs: await nativeSource(Object.keys(files), path => {
+      reads++;
+      return (async function* () { yield encoder.encode(files[path]!); })();
+    }),
     registerCleanup(c) {
       cleanups.push(c);
     }
@@ -65,7 +61,7 @@ test("empty input emits LF for filtering and fails names with CLI/SDK parity", a
     for (const mode of ["filter", "headerless", "names"] as const) {
       const names = mode === "names", headerless = mode === "headerless";
       const args = names ? ["--names"] : ["-c1", "-mAda", ...(headerless ? ["-H"] : [])];
-      const f = fixture([...args, ...(file ? ["data"] : [])], "", { "/vfs/data": "" });
+      const f = await fixture([...args, ...(file ? ["data"] : [])], "", { "/vfs/data": "" });
       const result = await csvgrep(f.context, sdk ? {
         ...(names ? { names: true } : { columns: "1", match: "Ada", headerless }),
         ...(file ? { filePath: "data" } : {})
@@ -80,7 +76,7 @@ test("empty input emits LF for filtering and fails names with CLI/SDK parity", a
 });
 test("empty-input output and diagnostics respect output quotas", async () => {
   for (const args of [["-c1", "-mAda"], ["--names"]]) {
-    const f = fixture(args, "");
+    const f = await fixture(args, "");
     const result = await csvgrep(f.context, undefined, { limits: { outputBytes: 0 } });
     assert.equal(result.exitCode, 1);
     assert.equal(f.text(), "");
@@ -101,9 +97,9 @@ test("line numbers preserve data positions and named access with CLI/SDK parity"
   ] as const) {
     const input = (headerless ? "" : "name,n\n") + "Ada,1\nBob,2\n";
     for (const file of [false, true]) {
-      const cli = fixture([...flags, "-c", columns, "-m", match, ...(file ? ["data"] : [])], input,
+      const cli = await fixture([...flags, "-c", columns, "-m", match, ...(file ? ["data"] : [])], input,
         { "/vfs/data": input });
-      const sdk = fixture([], input, { "/vfs/data": input });
+      const sdk = await fixture([], input, { "/vfs/data": input });
       assert.equal((await csvgrep(cli.context)).exitCode, 0);
       assert.equal((await csvgrep(sdk.context, {
         columns, zero, headerless, match, lineNumbers: true, ...(file ? { filePath: "data" } : {})
@@ -116,7 +112,7 @@ test("line numbers preserve data positions and named access with CLI/SDK parity"
 });
 test("exhausted diagnostic budgets return failure without exceeding quotas", async () => {
   for (const limits of [{ outputBytes: 2 }, { work: 0 }, { retainedBytes: 0 }]) {
-    const f = fixture(["-c", "x", "-m", "a"], "x\na\n");
+    const f = await fixture(["-c", "x", "-m", "a"], "x\na\n");
     const result = await createCsvgrepCommand({ limits }).execute(f.context);
     assert.equal(result.exitCode, 1);
     assert.equal(f.error(), "");
@@ -134,19 +130,19 @@ test("independent quota cells retire inputs and permit a fresh invocation", asyn
     { scannedCells: 0 }, { patternBytes: 0 }, { argumentBytes: 0 },
     { setEntries: 0 }, { setBytes: 0 }
   ]) {
-    const f = fixture(["-cx", "patternBytes" in limits ? "-ra" : "-fF"], "x\na\n", { "/vfs/F": "a\n" });
+    const f = await fixture(["-cx", "patternBytes" in limits ? "-ra" : "-fF"], "x\na\n", { "/vfs/F": "a\n" });
     const result = await csvgrep(f.context, undefined, { limits });
     assert.equal(result.exitCode, 1, JSON.stringify(limits));
     assert.equal(result.accounting.retainedBytes, 0);
     assert.doesNotMatch(f.text(), /a\n/);
     await Promise.all(f.cleanups.map((cleanup) => cleanup()));
   }
-  const fresh = fixture(["-cx", "-ma"], "x\na\n");
+  const fresh = await fixture(["-cx", "-ma"], "x\na\n");
   assert.equal((await csvgrep(fresh.context)).exitCode, 0);
   assert.equal(fresh.text(), "x\na\n");
 });
 test("blocked output cancellation closes the producer and idempotent cleanup", async () => {
-  const f = fixture(["-cx", "-ma"], "x\na\n");
+  const f = await fixture(["-cx", "-ma"], "x\na\n");
   let writes = 0;
   let entered!: () => void;
   const writing = new Promise<void>((resolve) => { entered = resolve; });
@@ -169,7 +165,7 @@ test("blocked output cancellation closes the producer and idempotent cleanup", a
 });
 test("cancellation during an unfinished CSV field and match-file line retires each source", async () => {
   for (const fileMode of [false, true]) {
-    const f = fixture(["-cx", fileMode ? "-fF" : "-ma"], "unused");
+    const f = await fixture(["-cx", fileMode ? "-fF" : "-ma"], "unused");
     let retired = 0;
     const input = (async function* () {
       try {
@@ -178,7 +174,7 @@ test("cancellation during an unfinished CSV field and match-file line retires ea
         yield encoder.encode("never consumed");
       } finally { retired++; }
     })();
-    const fs = { readStream() { return input; } } as unknown as CommandContext["fs"];
+    const fs = await nativeSource(["/vfs/F"], () => input);
     await assert.rejects(csvgrep({ ...f.context, ...(fileMode ? { fs } : { stdin: input }) }),
       (error) => error === "parse canceled");
     assert.equal(retired, 1);
@@ -189,11 +185,11 @@ test("cancellation during an unfinished CSV field and match-file line retires ea
 });
 test("invalid and truncated UTF-8 match files fail before CSV input admission", async () => {
   for (const bytes of [Uint8Array.of(255), Uint8Array.of(0xc3)]) {
-    const f = fixture(["-cx", "-fF"], "x\na\n");
+    const f = await fixture(["-cx", "-fF"], "x\na\n");
     let retired = 0;
-    const fs = { readStream() { return (async function* () {
+    const fs = await nativeSource(["/vfs/F"], () => (async function* () {
       try { yield bytes; } finally { retired++; }
-    })(); } } as unknown as CommandContext["fs"];
+    })());
     const result = await csvgrep({ ...f.context, fs });
     assert.equal(result.exitCode, 1);
     assert.equal(f.text(), "");
@@ -208,7 +204,7 @@ test("Unicode inline flags have equivalent CLI and SDK bytes and status", async 
     ["(?u)\\d", "x,id\n١,1\n1,3\n", 0],
     ["(?au)\\d", "", 1]
   ] as const) {
-    const cli = fixture(["-cx", `-r${regex}`], input), sdk = fixture([], input);
+    const cli = await fixture(["-cx", `-r${regex}`], input), sdk = await fixture([], input);
     assert.equal((await csvgrep(cli.context)).exitCode, status);
     assert.equal((await csvgrep(sdk.context, { columns: "x", regex })).exitCode, status);
     assert.equal(cli.text(), expected);
@@ -223,8 +219,8 @@ test("independent aggregate controls and CLI/SDK parity", async () => {
     [["-i"], false, true, "a,b,2\nb,a,3\nb,b,4\n"],
     [["-a", "-i"], true, true, "b,b,4\n"]
   ] as const) {
-    const cli = fixture(["-c", "x,y", "-m", "a", ...flags], base),
-      sdk = fixture([], base);
+    const cli = await fixture(["-c", "x,y", "-m", "a", ...flags], base),
+      sdk = await fixture([], base);
     assert.equal((await createCsvgrepCommand().execute(cli.context)).exitCode, 0);
     assert.equal(
       (await csvgrep(sdk.context, { columns: "x,y", match: "a", any, invert })).exitCode,
@@ -237,54 +233,47 @@ test("independent aggregate controls and CLI/SDK parity", async () => {
   }
 });
 test("match-file Unicode rstrip exactness, losing file is never opened", async () => {
-  const f = fixture(["-c", "x", "-f", "F"], "x,id\na,1\na ,2\na\t,3\n,4\n", {
+  const f = await fixture(["-c", "x", "-f", "F"], "x,id\na,1\na ,2\na\t,3\n,4\n", {
     "/vfs/F": "a \na\t\n\u00a0\n"
   });
   assert.equal((await createCsvgrepCommand().execute(f.context)).exitCode, 0);
   assert.equal(f.text(), "x,id\na,1\n,4\n");
-  const losing = fixture(["-c", "x", "-r", "b", "-f", "missing"], base);
+  const losing = await fixture(["-c", "x", "-r", "b", "-f", "missing"], base);
   await createCsvgrepCommand().execute(losing.context);
   assert.equal(losing.reads(), 0);
 });
 test("an explicitly supplied empty match-file path cannot fall through to substring mode", async () => {
   for (const sdk of [false, true]) {
-    const f = fixture(["-c", "x", "-f", "", "-m", "a"], base);
-    const fs = {
-      readStream(path: string, options: { signal: AbortSignal }) {
-        assert.equal(path, "/vfs/");
-        assert.ok(f.cleanups.length);
-        options.signal.throwIfAborted();
-        throw new CsvError("INPUT", "Match file is a directory");
-      }
-    } as unknown as CommandContext["fs"];
+    const f = await fixture(["-c", "x", "-f", "", "-m", "a"], base);
+    const fs = f.context.fs;
     const result = await csvgrep(
       { ...f.context, fs },
       sdk ? { columns: "x", file: "", match: "a" } : undefined
     );
     assert.equal(result.exitCode, 1);
     assert.equal(f.text(), "");
-    assert.equal(f.error(), "error: Match file is a directory\n");
+    assert.match(f.error(), /EISDIR/);
     assert.equal(f.closed(), 0);
   }
 });
 test("short rows stay short; physical numbering precedes filtering", async () => {
-  const f = fixture(["-c", "y", "-r", "^$"], "x,y\na\na,b\n");
+  const f = await fixture(["-c", "y", "-r", "^$"], "x,y\na\na,b\n");
   await createCsvgrepCommand().execute(f.context);
   assert.equal(f.text(), "x,y\na\n");
-  const numbered = fixture(["-c", "x", "-m", "a", "-l"], 'x,id\n"a\nb",1\nc,2\na,3\n');
+  const numbered = await fixture(["-c", "x", "-m", "a", "-l"], 'x,id\n"a\nb",1\nc,2\na,3\n');
   await createCsvgrepCommand().execute(numbered.context);
   assert.equal(numbered.text(), 'line_numbers,x,id\n2,"a\nb",1\n4,a,3\n');
 });
 test("no matches is success with header; errors have explicit statuses before output", async () => {
-  const none = fixture(["-c", "x", "-m", "z"], base);
+  const none = await fixture(["-c", "x", "-m", "z"], base);
   assert.equal((await createCsvgrepCommand().execute(none.context)).exitCode, 0);
   assert.equal(none.text(), "x,y,id\n");
   for (const args of [[], ["-c", "x"], ["-c"], ["--wat"], ["-c", "x", "-m", "a", "one", "two"]]) {
-    const f = fixture(args, base);
+    const f = await fixture(args, base);
     assert.equal((await createCsvgrepCommand().execute(f.context)).exitCode, 2);
     assert.equal(f.text(), "");
   }
-  const invalid = fixture(["-c", "x", "-r", "("], base);
+  const invalid = await fixture(["-c", "x", "-r", "("], base);
   assert.equal((await createCsvgrepCommand().execute(invalid.context)).exitCode, 1);
   assert.equal(invalid.text(), "");
   assert.equal(invalid.error(), "error: missing ), unterminated subpattern at position 0\n");
@@ -292,7 +281,7 @@ test("no matches is success with header; errors have explicit statuses before ou
 test("every byte split and reused producer buffer has identical output", async () => {
   const input = encoder.encode('\ufeffx,y\r\n"é\nq",a\r\n');
   for (let split = 0; split <= input.length; split++) {
-    const f = fixture(["-c", "x", "-m", "é"], "");
+    const f = await fixture(["-c", "x", "-m", "é"], "");
     const context = {
       ...f.context,
       stdin: (async function* () {
@@ -304,7 +293,7 @@ test("every byte split and reused producer buffer has identical output", async (
     await createCsvgrepCommand().execute(context);
     assert.equal(f.text(), 'x,y\n"é\nq",a\n');
   }
-  const f = fixture(["-c", "x", "-m", "a"], "");
+  const f = await fixture(["-c", "x", "-m", "a"], "");
   const buffer = encoder.encode("x\na\n");
   await createCsvgrepCommand().execute({
     ...f.context,
@@ -316,11 +305,11 @@ test("every byte split and reused producer buffer has identical output", async (
   assert.equal(f.text(), "x\na\n");
 });
 test("cancellation closes input and forbids post-abort writes; limits are invocation local", async () => {
-  const f = fixture(["-c", "x", "-m", "a"], base);
+  const f = await fixture(["-c", "x", "-m", "a"], base);
   f.controller.abort("stop");
   await assert.rejects(createCsvgrepCommand().execute(f.context), (e) => e === "stop");
   assert.equal(f.text(), "");
-  const during = fixture(["-c", "x", "-m", "a"], base);
+  const during = await fixture(["-c", "x", "-m", "a"], base);
   let closed = 0;
   const source = (async function* () {
     try {
@@ -338,19 +327,19 @@ test("cancellation closes input and forbids post-abort writes; limits are invoca
   assert.equal(closed, 1);
   assert.equal(during.text(), "x\n");
   const cmd = createCsvgrepCommand({ limits: { scannedCells: 1 } }),
-    limited = fixture(["-c", "x", "-m", "a"], base);
+    limited = await fixture(["-c", "x", "-m", "a"], base);
   assert.equal((await cmd.execute(limited.context)).exitCode, 1);
-  const again = fixture(["-c", "x", "-m", "a"], "x\na\n");
+  const again = await fixture(["-c", "x", "-m", "a"], "x\na\n");
   assert.equal((await cmd.execute(again.context)).exitCode, 0);
 });
 test("names shortcut emits only names and closes input, tabs override delimiter, skip physical lines", async () => {
-  const names = fixture(["-n"], base);
+  const names = await fixture(["-n"], base);
   assert.equal((await createCsvgrepCommand().execute(names.context)).exitCode, 0);
   assert.equal(names.text(), "  1: x\n  2: y\n  3: id\n");
-  const tabs = fixture(["-c", "x", "-m", "a", "-d", ";", "-t"], "x\ty\na\tb\n");
+  const tabs = await fixture(["-c", "x", "-m", "a", "-d", ";", "-t"], "x\ty\na\tb\n");
   await createCsvgrepCommand().execute(tabs.context);
   assert.equal(tabs.text(), "x,y\na,b\n");
-  const skip = fixture(["-c", "x", "-m", "a", "-K", "1"], "ignored\r\nx,y\r\na,b\r\n");
+  const skip = await fixture(["-c", "x", "-m", "a", "-K", "1"], "ignored\r\nx,y\r\na,b\r\n");
   await createCsvgrepCommand().execute(skip.context);
   assert.equal(skip.text(), "x,y\na,b\n");
 });
@@ -358,21 +347,17 @@ test("match-file split CRLF, set retention budgets and concurrent isolation", as
   const input = "x,id\na,1\n,2\na ,3\n",
     file = encoder.encode("a \r\n\u00a0\r\na");
   for (let split = 0; split <= file.length; split++) {
-    const f = fixture(["-c", "x", "-f", "F"], input);
-    const fs = {
-      readStream() {
-        return (async function* () {
-          yield file.subarray(0, split);
-          yield file.subarray(split);
-        })();
-      }
-    } as unknown as CommandContext["fs"];
+    const f = await fixture(["-c", "x", "-f", "F"], input);
+    const fs = await nativeSource(['/vfs/F'], () => (async function* () {
+      yield file.subarray(0, split);
+      yield file.subarray(split);
+    })());
     await createCsvgrepCommand().execute({ ...f.context, fs });
     assert.equal(f.text(), "x,id\na,1\n,2\n");
   }
   const command = createCsvgrepCommand({ limits: { setEntries: 1 } }),
-    bad = fixture(["-c", "x", "-f", "F"], input, { "/vfs/F": "a\nb\n" }),
-    good = fixture(["-c", "x", "-f", "F"], input, { "/vfs/F": "a\n" });
+    bad = await fixture(["-c", "x", "-f", "F"], input, { "/vfs/F": "a\nb\n" }),
+    good = await fixture(["-c", "x", "-f", "F"], input, { "/vfs/F": "a\n" });
   const results = await Promise.all([command.execute(bad.context), command.execute(good.context)]);
   assert.deepEqual(
     results.map((r) => r.exitCode),
@@ -382,11 +367,10 @@ test("match-file split CRLF, set retention budgets and concurrent isolation", as
   assert.equal(good.text(), "x,id\na,1\n");
 });
 test("cleanup admission, blocked cooperative read, sink failure and falsey throw are preserved", async () => {
-  const f = fixture(["-c", "x", "-m", "a"], "");
+  const f = await fixture(["-c", "x", "-m", "a"], "");
   let closeCount = 0,
     readSignal: AbortSignal | undefined;
-  const fs = {
-    readStream(_path: string, options: { signal: AbortSignal }) {
+  const fs = await nativeSource(['/vfs/data'], (_path, options) => {
       assert.ok(f.cleanups.length);
       readSignal = options.signal;
       return {
@@ -406,8 +390,7 @@ test("cleanup admission, blocked cooperative read, sink failure and falsey throw
           };
         }
       };
-    }
-  } as unknown as CommandContext["fs"];
+    });
   const run = createCsvgrepCommand().execute({
     ...f.context,
     args: ["-c", "x", "-m", "a", "data"],
@@ -419,7 +402,7 @@ test("cleanup admission, blocked cooperative read, sink failure and falsey throw
   await assert.rejects(run, (e) => e === "cancel");
   assert.equal(closeCount, 1);
   await Promise.all(f.cleanups.map((c) => c()));
-  const falsey = fixture(["-c", "x", "-m", "a"], base);
+  const falsey = await fixture(["-c", "x", "-m", "a"], base);
   await assert.rejects(
     createCsvgrepCommand().execute({
       ...falsey.context,
@@ -434,7 +417,7 @@ test("cleanup admission, blocked cooperative read, sink failure and falsey throw
   assert.equal(falsey.closed(), 1);
 });
 test("names stops after header across producer chunks", async () => {
-  const f = fixture(["-n"], "");
+  const f = await fixture(["-n"], "");
   let advanced = false;
   const stdin = (async function* () {
     yield encoder.encode("x,y\n");
@@ -446,7 +429,7 @@ test("names stops after header across producer chunks", async () => {
   assert.equal(advanced, false);
 });
 test("input cleanup failure retains the original falsey execution error", async () => {
-  const f = fixture(["-c", "x", "-m", "a"], "");
+  const f = await fixture(["-c", "x", "-m", "a"], "");
   const stdin = {
     [Symbol.asyncIterator]() {
       return {
@@ -474,13 +457,13 @@ test("input cleanup failure retains the original falsey execution error", async 
   );
 });
 test("long equals options and missing values follow argument controls", async () => {
-  const f = fixture(["--columns=x", "--match=a"], base);
+  const f = await fixture(["--columns=x", "--match=a"], base);
   assert.equal((await createCsvgrepCommand().execute(f.context)).exitCode, 0);
   assert.equal(f.text(), "x,y,id\na,a,1\na,b,2\n");
-  const missing = fixture(["-c", "x", "-m", "-a"], base);
+  const missing = await fixture(["-c", "x", "-m", "-a"], base);
   assert.equal((await createCsvgrepCommand().execute(missing.context)).exitCode, 2);
   assert.equal(missing.text(), "");
-  const negative = fixture(["--columns=x", "--match=-a"], "x\n-a\na\n");
+  const negative = await fixture(["--columns=x", "--match=-a"], "x\n-a\na\n");
   assert.equal((await createCsvgrepCommand().execute(negative.context)).exitCode, 0);
   assert.equal(negative.text(), "x\n-a\n");
 });
@@ -496,7 +479,7 @@ test("independent empty-mode controls preserve headers and precedence", async ()
     [["-r", "", "-f", "F", "-m", "a"], "x,y,id\nb,a,3\nb,b,4\n"],
     [["-f", "empty"], "x,y,id\n"]
   ] as const) {
-    const f = fixture(["-c", "x", ...flags], base, { "/vfs/F": "b\n", "/vfs/empty": "" });
+    const f = await fixture(["-c", "x", ...flags], base, { "/vfs/F": "b\n", "/vfs/empty": "" });
     assert.equal((await createCsvgrepCommand().execute(f.context)).exitCode, 0);
     assert.equal(f.text(), expected);
   }
@@ -507,13 +490,13 @@ test("versioned profile rejects unqualified codecs, quoting modes and open range
     ["-u", "2"],
     ["-c", "1-"]
   ]) {
-    const f = fixture(["-c", "x", "-m", "a", ...flags], base);
+    const f = await fixture(["-c", "x", "-m", "a", ...flags], base);
     assert.equal((await createCsvgrepCommand().execute(f.context)).exitCode, 1);
     assert.equal(f.text(), "");
   }
 });
 test("producer constructor and species callbacks are never used to slice input", async () => {
-  const f = fixture(["-c", "x", "-m", "a"], "");
+  const f = await fixture(["-c", "x", "-m", "a"], "");
   const bytes = encoder.encode("x\na\n");
   Object.defineProperty(bytes, "constructor", {
     get() {
@@ -530,14 +513,14 @@ test("producer constructor and species callbacks are never used to slice input",
 });
 test("prototype-looking VFS basenames are literal operands, never inherited flag keys", async () => {
   for (const path of ["constructor", "toString", "__proto__"]) {
-    const f = fixture(["-c", "x", "-m", "a", path], "", { [`/vfs/${path}`]: "x\na\n" });
+    const f = await fixture(["-c", "x", "-m", "a", path], "", { [`/vfs/${path}`]: "x\na\n" });
     assert.equal((await createCsvgrepCommand().execute(f.context)).exitCode, 0);
     assert.equal(f.reads(), 1);
     assert.equal(f.text(), "x\na\n");
   }
 });
 test("SDK dialect strings consume the same argument budget as CLI values", async () => {
-  const f = fixture([], "x\na\n");
+  const f = await fixture([], "x\na\n");
   const result = await csvgrep(
     f.context,
     { columns: "x", match: "a", dialect: { delimiter: ",", quote: '"', escape: "\\" } },
@@ -549,7 +532,7 @@ test("SDK dialect strings consume the same argument budget as CLI values", async
 });
 test("dialect boolean options reject attached values", async () => {
   for (const option of ["--tabs=false", "--no-doublequote=false", "--skipinitialspace=false"]) {
-    const f = fixture(["-c", "x", "-m", "a", option], "x\na\n");
+    const f = await fixture(["-c", "x", "-m", "a", option], "x\na\n");
     assert.equal((await createCsvgrepCommand().execute(f.context)).exitCode, 2);
     assert.equal(f.text(), "");
     assert.equal(
@@ -560,26 +543,26 @@ test("dialect boolean options reject attached values", async () => {
 });
 test("headerless names after z repeat letters; multiline headers retain physical numbering", async () => {
   const row = Array.from({ length: 28 }, (_, i) => String(i)).join(",");
-  const f = fixture(["-H", "-c", "bb,aa", "-m", "2"], `${row}\n`);
+  const f = await fixture(["-H", "-c", "bb,aa", "-m", "2"], `${row}\n`);
   assert.equal((await createCsvgrepCommand().execute(f.context)).exitCode, 0);
   assert.equal(
     f.text(),
     "abcdefghijklmnopqrstuvwxyz".split("").concat("aa", "bb").join(",") + `\n${row}\n`
   );
-  const multiline = fixture(["-c", "id", "-m", "a", "-l"], '"x\ny",id\nv,a\n');
+  const multiline = await fixture(["-c", "id", "-m", "a", "-l"], '"x\ny",id\nv,a\n');
   assert.equal((await createCsvgrepCommand().execute(multiline.context)).exitCode, 0);
   assert.equal(multiline.text(), 'line_numbers,"x\ny",id\n2,v,a\n');
 });
 test("skip-lines uses integer argument grammar rather than JavaScript number syntax", async () => {
   for (const value of ["0x1", "0b1", "1e0", "1.0", " ", "1__0", "_1", "1_"]) {
-    const f = fixture(["-c", "x", "-m", "a", `--skip-lines=${value}`], "ignored\nx\na\n");
+    const f = await fixture(["-c", "x", "-m", "a", `--skip-lines=${value}`], "ignored\nx\na\n");
     assert.equal((await createCsvgrepCommand().execute(f.context)).exitCode, 2, value);
     assert.equal(f.text(), "", value);
     assert.equal(f.error(), "error: Invalid skip-lines value\n", value);
     assert.equal(f.closed(), 0, "invalid arguments must not acquire stdin");
   }
   for (const value of ["1", "+01", "\u00a01\t", "0_1"]) {
-    const f = fixture(["-c", "x", "-m", "a", `--skip-lines=${value}`], "ignored\nx\na\n");
+    const f = await fixture(["-c", "x", "-m", "a", `--skip-lines=${value}`], "ignored\nx\na\n");
     assert.equal((await createCsvgrepCommand().execute(f.context)).exitCode, 0, value);
     assert.equal(f.text(), "x\na\n", value);
   }
@@ -603,7 +586,7 @@ test("grouped flags and attached values preserve CLI/SDK parity and literal oper
     ["-aicx,y", "-ma"],
     ["-c", "x,y", "-aim", "a"]
   ]) {
-    const cli = fixture(args, base), sdk = fixture([], base);
+    const cli = await fixture(args, base), sdk = await fixture([], base);
     assert.equal((await createCsvgrepCommand().execute(cli.context)).exitCode, 0);
     assert.equal((await csvgrep(sdk.context, { columns: "x,y", match: "a", any: true, invert: true })).exitCode, 0);
     assert.equal(cli.text(), "x,y,id\nb,b,4\n");
@@ -611,40 +594,40 @@ test("grouped flags and attached values preserve CLI/SDK parity and literal oper
     assert.equal(cli.error(), "");
   }
   assert.equal(parseCsvgrepArguments(["-c=x"], new CsvBudget({}, new AbortController().signal)).columns, "=x");
-  const literal = fixture(["-cx", "-m-a", "--", "-ai"], "", { "/vfs/-ai": "x\n-a\nb\n" });
+  const literal = await fixture(["-cx", "-m-a", "--", "-ai"], "", { "/vfs/-ai": "x\n-a\nb\n" });
   assert.equal((await createCsvgrepCommand().execute(literal.context)).exitCode, 0);
   assert.equal(literal.text(), "x\n-a\n");
-  const dialect = fixture(["-tcx", "-ma", "-d;"], "x\ty\na\tb\n");
+  const dialect = await fixture(["-tcx", "-ma", "-d;"], "x\ty\na\tb\n");
   assert.equal((await createCsvgrepCommand().execute(dialect.context)).exitCode, 0);
   assert.equal(dialect.text(), "x,y\na,b\n");
   for (const args of [["-ax"], ["-aic"]]) {
-    const f = fixture(args, base);
+    const f = await fixture(args, base);
     assert.equal((await createCsvgrepCommand().execute(f.context)).exitCode, 2);
     assert.equal(f.text(), "");
   }
 });
 
 test("csvgrep -n flushes a single-line header without trailing newline and accepts negative numeric option values", async () => {
-  const eofHeader = fixture(["-n"], "name,n");
+  const eofHeader = await fixture(["-n"], "name,n");
   assert.equal((await createCsvgrepCommand().execute(eofHeader.context)).exitCode, 0, eofHeader.error());
   assert.equal(eofHeader.text(), "  1: name\n  2: n\n");
 
-  const openStart = fixture(["-c", "-1", "-m", "1"], "a,b\n1,-5\n2,3\n");
+  const openStart = await fixture(["-c", "-1", "-m", "1"], "a,b\n1,-5\n2,3\n");
   assert.equal((await createCsvgrepCommand().execute(openStart.context)).exitCode, 0, openStart.error());
   assert.equal(openStart.text(), "a,b\n1,-5\n");
 
-  const negMatch = fixture(["-c", "2", "-m", "-5"], "a,b\n1,-5\n2,3\n");
+  const negMatch = await fixture(["-c", "2", "-m", "-5"], "a,b\n1,-5\n2,3\n");
   assert.equal((await createCsvgrepCommand().execute(negMatch.context)).exitCode, 0, negMatch.error());
   assert.equal(negMatch.text(), "a,b\n1,-5\n");
 
-  const negRegex = fixture(["-c", "2", "-r", "-5"], "a,b\n1,-5\n2,3\n");
+  const negRegex = await fixture(["-c", "2", "-r", "-5"], "a,b\n1,-5\n2,3\n");
   assert.equal((await createCsvgrepCommand().execute(negRegex.context)).exitCode, 0, negRegex.error());
   assert.equal(negRegex.text(), "a,b\n1,-5\n");
 });
 
 test("standard regex groups, repetition, alternation and word boundaries", async () => {
   for (const regex of ["user_[0-9]+", "^(user|admin)_[0-9]{2}$", "\\b\\w+_[0-9]+\\b"]) {
-    const f = fixture(["-c", "name", "-r", regex], "name\nuser_12\nother\n");
+    const f = await fixture(["-c", "name", "-r", regex], "name\nuser_12\nother\n");
     assert.equal((await csvgrep(f.context)).exitCode, 0, f.error());
     assert.equal(f.text(), "name\nuser_12\n");
   }
@@ -652,14 +635,14 @@ test("standard regex groups, repetition, alternation and word boundaries", async
 
 test("encoding, quoting and field character options work", async () => {
   for (const encoding of ["utf-8", "utf8", "ascii", "latin1"]) for (const quoting of ["1", "2"]) {
-    const f = fixture(["-c", "name", "-m", "foo", "-e", encoding, "-u", quoting, "-z", "4"], '"name"\n"foo"\n"bar"\n');
+    const f = await fixture(["-c", "name", "-m", "foo", "-e", encoding, "-u", quoting, "-z", "4"], '"name"\n"foo"\n"bar"\n');
     assert.equal((await csvgrep(f.context)).exitCode, 0, f.error());
     assert.equal(f.text(), "name\nfoo\n");
   }
 });
 
 test("csvgrep yields independently of wall-clock progress", async () => {
-  const f = fixture(["-c", "1", "-m", "x"], "name\n" + "x\n".repeat(2500));
+  const f = await fixture(["-c", "1", "-m", "x"], "name\n" + "x\n".repeat(2500));
   let ticks = 0;
   const timer = setInterval(() => ticks++, 0);
   try { assert.equal((await csvgrep(f.context)).exitCode, 0); assert.ok(ticks > 0); }
@@ -669,7 +652,7 @@ test("csvgrep yields independently of wall-clock progress", async () => {
 test("retaining sinks preserve every batch and matched rows before an input failure", async () => {
   const rows = Array.from({ length: 2500 }, (_, i) => `yes,${i}\n`).join("");
   for (const failed of [false, true]) {
-    const f = fixture(["-c1", "-myes"], "match,id\n" + rows);
+    const f = await fixture(["-c1", "-myes"], "match,id\n" + rows);
     const chunks: Uint8Array[] = [];
     const result = await csvgrep({ ...f.context,
       stdin: (async function* () {
@@ -686,9 +669,9 @@ test("retaining sinks preserve every batch and matched rows before an input fail
 
 test("retained fallback uses a finite window even with unlimited transfer limits", async () => {
   for (const limits of [{}, { inputBytes: Infinity, retainedBytes: Infinity }, { inputBytes: 1000 }, { retainedBytes: 1000 }]) {
-    const run = fixture(['-c1', '-mx', 'data.csv'], '');
+    const run = await fixture(['-c1', '-mx', 'data.csv'], '');
     let reads = 0;
-    const context = { ...run.context, fs: retainedFixture(async (_path, options) => {
+    const context = { ...run.context, fs: await retainedFixture(async (_path, options) => {
       reads++;
       assert.ok(options.signal instanceof AbortSignal);
       assert.ok(options.maxBytes > 0 && options.maxBytes <= 65536);
@@ -702,22 +685,12 @@ test("retained fallback uses a finite window even with unlimited transfer limits
   }
 });
 
-function retainedFixture(load: (path: string, options: { signal: AbortSignal; maxBytes: number }) => Promise<Uint8Array>): CommandContext['fs'] {
-  return { capabilities: { read: true, retainedRead: true },
-    async openReadFile(path: string, options: { signal: AbortSignal }) {
-      let data: Uint8Array | undefined;
-      return { async read(position: number, maximum: number) {
-        data ??= await load(path, { signal: options.signal, maxBytes: maximum });
-        if (position >= data.length) return new Uint8Array();
-        return position === 0 && data.length <= maximum ? data : data.subarray(position, position + maximum);
-      }, async close() { data = undefined; } };
-    },
-    async readFile() { throw new Error('whole-file fallback must not run'); },
-  } as unknown as CommandContext['fs'];
+async function retainedFixture(load: (path: string, options: { signal: AbortSignal; maxBytes: number }) => Promise<Uint8Array>): Promise<CommandContext['fs']> {
+  return nativeSource(['/vfs/data.csv'], (path, options) => (async function* () { yield await load(path, options); })());
 }
 
 for (const flag of ["--help", "-h"]) test(`csvgrep ${flag} prints usage without reading input`, async () => {
- const f = fixture([flag], "");
+ const f = await fixture([flag], "");
  const result = await createCsvgrepCommand().execute(f.context);
  assert.equal(result.exitCode, 0, f.error());
  assert.ok(f.text().includes("usage: csvgrep"));

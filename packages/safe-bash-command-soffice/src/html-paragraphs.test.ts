@@ -18,7 +18,7 @@ for (const { fixture, expected } of cases) for (const extension of ["html", "htm
     await fs.writeFile(`/input.${extension}`, input);
     let stderr = "";
     const result = await createSofficeCommand().execute({
-      command: "soffice", cwd: "/", env: {}, fs,
+      command: "soffice", cwd: "/", env: {}, fs:fs.fuse!,
       ...createCommandArguments(["--headless", "--convert-to", "txt:Text", "--outdir", "/out", `/input.${extension}`]),
       signal: new AbortController().signal, stdin: toByteSource(""),
       stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }

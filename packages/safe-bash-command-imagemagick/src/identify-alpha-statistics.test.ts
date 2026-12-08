@@ -21,12 +21,12 @@ for (const route of ["command", "buffered", "retained", "info"] as const) {
     if (route === "command") {
       const argumentValues = createCommandArguments(args);
       let stdout = "", stderr = "";
-      const result = await createIdentifyCommand().execute({ command: "identify", args: argumentValues.args, argumentValues, fs, cwd: "/", env: {}, signal: new AbortController().signal, stdin: (async function* () {})(), stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
+      const result = await createIdentifyCommand().execute({ command: "identify", args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {}, signal: new AbortController().signal, stdin: (async function* () {})(), stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
       expect(result).toEqual({ exitCode: 0 });
       expect(stderr).toBe("");
       expect(stdout).toBe(expected + alpha);
     } else {
-      const input = route === "buffered" ? new Map([["/input.png", bytes]]) : { filesystem: fs, cwd: "/" };
+      const input = route === "buffered" ? new Map([["/input.png", bytes]]) : { filesystem: fs.fuse!, cwd: "/" };
       const result = route === "info" ? await runMagickCli(["/input.png", "-format", format, "info:"], input) : await runIdentifyCli(args, input);
       expect(result).toEqual({ exitCode: 0, stdout: expected + alpha, stderr: "" });
     }

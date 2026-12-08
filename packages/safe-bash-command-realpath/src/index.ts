@@ -1,31 +1,20 @@
-import type { CommandDefinition, CommandHandler } from "safe-bash-contracts";
-import { tryGetMemoryDirectoryEntryNamesSync } from "@poe-code/safe-fs/runtime-core";
-import { basename, dirname, FsError, isPathWithin, joinPath, normalizePath, relativePath, type CommandContext, type FileStat, type FileSystem } from "safe-bash-contracts";
+import { realpathFusePath, statFusePath } from "@poe-code/safe-fs/runtime-core";
+import type { CommandDefinition } from "safe-bash-contracts";
+import { basename, dirname, FsError, isPathWithin, joinPath, normalizePath, relativePath, type CommandContext, type FuseStat } from "safe-bash-contracts";
 import { codeOf, define, diagnostic, eachOperand, options, output, pathOf, requireOperands, UsageError } from "safe-bash-io-engine/internal";
 import { admitFilesystemModes } from "safe-bash-io-engine/commands/filesystem-requirements";
 import { yieldTurn } from "safe-bash-contracts/yield";
 import { canonicalizeReadlinkMissing } from "safe-bash-io-engine/commands/readlink-missing";
 import { canonicalizeExistingParent } from "safe-bash-io-engine/commands/canonicalize-existing-parent";
-import { getRuntimeBackingFileSystem } from "safe-bash-contracts/runtime-control";
-async function maybeStat(context: CommandContext, path: string, follow = true, allowNonDirectory = false): Promise<FileStat | undefined> {
-  if (!allowNonDirectory && path !== "/" && path !== "/dev" && !path.startsWith("/dev/")) {
-    const backing = getRuntimeBackingFileSystem(context.fs) as (FileSystem & { symlinkCount?: number }) | undefined;
-    if (backing && backing.symlinkCount === 0) {
-      const parentEntries = tryGetMemoryDirectoryEntryNamesSync(backing, dirname(path));
-      if (parentEntries !== undefined && !parentEntries.has(basename(path))) {
-        context.fs.canonicalizeMissingTarget?.(path, { signal: context.signal });
-        return undefined;
-      }
-    }
-  }
-  try { return await context.fs[follow ? "stat" : "lstat"](path, { signal: context.signal }); }
+async function maybeStat(context: CommandContext, path: string, follow = true, allowNonDirectory = false): Promise<FuseStat | undefined> {
+  try { return await statFusePath(context.fs, path, { signal: context.signal, followFinal: follow }); }
   catch (error) {
     context.signal.throwIfAborted();
     const code = codeOf(error);
     if (
       code === "ENOENT"
       || (allowNonDirectory && code === "ENOTDIR")
-      || (follow && (code === "ENOTDIR" || code === "ELOOP") && await context.fs.lstat(path, { signal: context.signal }).then(stat => stat.type === "symlink", () => false))
+      || (follow && (code === "ENOTDIR" || code === "ELOOP") && await statFusePath(context.fs, path, { signal: context.signal, followFinal: false }).then(stat => stat.type === "symlink", () => false))
     ) {
       return undefined;
     }
@@ -40,21 +29,6 @@ async function canonicalMissing(
   if (mode === "realpath" && (path.split("/").includes("..") || path !== "/" && path.endsWith("/"))) {
     return canonicalizeReadlinkMissing(context, path);
   }
-  if (mode !== "copy") {
-    context.signal.throwIfAborted();
-    try {
-      const canonical = context.fs.canonicalizeMissingTarget?.(path, { signal: context.signal });
-      context.signal.throwIfAborted();
-      if (canonical !== undefined) return canonical;
-    } catch (error) {
-      context.signal.throwIfAborted();
-      if (mode === "realpath" && (codeOf(error) === "ENOENT" || codeOf(error) === "ELOOP")) {
-        return canonicalizeReadlinkMissing(context, path);
-      }
-      // Copy-target hooks require directories; realpath -m does not.
-      if (mode !== "realpath" || codeOf(error) !== "ENOTDIR") throw error;
-    }
-  }
   const originalPath = path;
   const suffix: string[] = [];
   let canonical: string;
@@ -63,7 +37,7 @@ async function canonicalMissing(
       context.signal.throwIfAborted();
       if (suffix.length > 0 && suffix.length % 32 === 0) await yieldTurn(context.signal);
     }
-    try { canonical = await context.fs.realpath(path, { signal: context.signal }); break; }
+    try { canonical = await realpathFusePath(context.fs, path, { signal: context.signal }); break; }
     catch (error) {
       context.signal.throwIfAborted();
       if (mode === "realpath" && codeOf(error) === "ELOOP") return canonicalizeReadlinkMissing(context, originalPath);
@@ -134,22 +108,22 @@ export function createRealpathCommand(configuration: RealpathCommandsOptions = {
               if (!component || component === ".." || component === ".") {
                 const parent = !component && mode !== "e"
                   ? await maybeStat(context, prefix)
-                  : await context.fs.stat(prefix, { signal: context.signal });
+                  : await statFusePath(context.fs, prefix, { signal: context.signal });
                 if (parent !== undefined && parent.type !== "directory") throw new FsError("ENOTDIR", { path: prefix });
                 if (!component || component === ".") continue;
               }
               prefix = normalizePath(component, prefix);
               if (mode === "e" || index < components.length - 1) {
-                const stat = mode === "e" ? await context.fs.stat(prefix, { signal: context.signal }) : await maybeStat(context, prefix);
+                const stat = mode === "e" ? await statFusePath(context.fs, prefix, { signal: context.signal }) : await maybeStat(context, prefix);
                 if (index < components.length - 1 && stat !== undefined && stat.type !== "directory") throw new FsError("ENOTDIR", { path: prefix });
               }
             }
-            if (mode === "e") await context.fs.stat(lexical, { signal: context.signal });
+            if (mode === "e") await statFusePath(context.fs, lexical, { signal: context.signal });
           }
           if (strip) return lexical;
           path = lexical;
         }
-        await admitFilesystemModes(context, "realpath", ["canonical"], [path], mode === "m");
+        admitFilesystemModes(context, "realpath", ["canonical"]);
         if (mode === "m") {
           try { await maybeStat(context, path, false, true); }
           catch (error) {
@@ -159,7 +133,7 @@ export function createRealpathCommand(configuration: RealpathCommandsOptions = {
           }
         }
         return mode === "m" ? await canonicalMissing(context, path, "realpath")
-          : mode === "e" ? await context.fs.realpath(path, { signal: context.signal })
+          : mode === "e" ? await realpathFusePath(context.fs, path, { signal: context.signal })
           : await canonicalizeExistingParent(context, path);
       };
       const baseOperand = relative.get("--relative-base");

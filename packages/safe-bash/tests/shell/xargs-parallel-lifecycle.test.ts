@@ -220,11 +220,15 @@ for (const cancel of [false, true]) test(`parallel inline input joins delayed fi
   let finishing = false;
   let settled = false;
   let signal: AbortSignal | undefined;
-  Object.defineProperty(fs, "capabilities", { value: { ...fs.capabilities, randomAccessWrite: false, open: false } });
-  const writeStream = fs.writeStream.bind(fs);
-  context.mock.method(fs, "writeStream", async (...args: Parameters<typeof writeStream>) => {
-    signal = args[2]?.signal;
-    try { await writeStream(...args); }
+  const core = fs.fuse!;
+  const write = core.write!.bind(core);
+  context.mock.method(core, "write", (...args: Parameters<typeof write>) => {
+    signal = args[4]?.signal;
+    return write(...args);
+  });
+  const close = core.release.bind(core);
+  context.mock.method(core, "release", async (...args: Parameters<typeof close>) => {
+    try { await close(...args); }
     finally { finishing = true; await release.promise; }
   });
   const running = shell.exec("xargs -P2 -n1 say >out <<EOF\none two\nEOF", { signal: controller.signal });

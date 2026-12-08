@@ -20,7 +20,7 @@ for (const [pattern, expected] of [['|0|e-|0|', '|1|e|5|'], ['"|"0E-0"|"', '|1E5
     await fs.writeFile("/input.xlsx", source);
     let stderr = "";
     const result = await createSofficeCommand().execute({
-      command: "soffice", cwd: "/", env: {}, fs,
+      command: "soffice", cwd: "/", env: {}, fs:fs.fuse!,
       ...createCommandArguments(["--headless", "--convert-to", "pdf", "--outdir", "/out", "/input.xlsx"]),
       signal: new AbortController().signal, stdin: toByteSource(""),
       stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }

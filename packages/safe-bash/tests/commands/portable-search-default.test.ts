@@ -7,7 +7,7 @@ import { portableSearchCommands } from "../../src/commands/search/portable.js";
 test("portable search defaults to the bounded provider", async () => {
   const fs = new MemoryFileSystem();
   await fs.writeFile("/input", new TextEncoder().encode("alpha\nbeta\n"));
-  const shell = new Shell({ fs }).use(portableSearchCommands());
+  const shell = new Shell({ fs: fs.fuse! }).use(portableSearchCommands());
   try {
     const result = await shell.exec("grep alpha /input; rg beta /input");
     assert.equal(result.stdout, "alpha\nbeta\n");

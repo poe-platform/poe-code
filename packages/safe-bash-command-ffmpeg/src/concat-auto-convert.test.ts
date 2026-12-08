@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { readFile } from "node:fs/promises";
@@ -25,7 +26,7 @@ for (const autoConvert of [undefined, "0", "1", "reset", "detect"]) {
       "/list.ffconcat": "ffconcat version 1.0\nfile a.mp4\nfile b.mp4\n"
     });
     let stderr = "";
-    const result = await createFfmpegCommand().execute({
+    const result = await executeWithVolume(createFfmpegCommand(), {
       args: [
         ...(autoConvert === "reset" ? ["-f", "concat", "-auto_convert", "0", "-i", "/list.ffconcat"] : []),
         ...(autoConvert === "detect" ? [] : ["-f", "concat"]),
@@ -34,14 +35,10 @@ for (const autoConvert of [undefined, "0", "1", "reset", "detect"]) {
         "-c", "copy", "/out.mp4"
       ],
       cwd: "/", env: {}, signal: new AbortController().signal,
-      fs: {
-        async readFile(path: string) { return volume.readFileSync(path); },
-        async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-        async stat(path: string) { return volume.statSync(path); }
-      },
+
       stdin: (async function* () {})(), stdout: { async write() {} },
       stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-    } as never);
+    } as never, volume);
     assert.equal(result.exitCode, 0, stderr);
     const track = parseMp4(volume.readFileSync("/out.mp4") as Buffer).tracks[0]!;
     const sources = inputs.map(input => parseMp4(input).tracks[0]!);

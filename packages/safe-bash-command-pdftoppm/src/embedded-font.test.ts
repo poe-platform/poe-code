@@ -60,7 +60,7 @@ for (const command of [createPdftoppmCommand(), createPdftocairoCommand()]) {
       await fs.writeFile("/input.pdf", bytes);
       await fs.writeFile("/page.png", existing);
       const args = createCommandArguments(["-png", "-r", "72", "-singlefile", "/input.pdf", "/page"]);
-      const execution = command.execute({ command: command.name, args: args.args, argumentValues: args, cwd: "/", env: {}, fs, stdin: (async function* () {})(), signal: new AbortController().signal, stdout: { write: async () => {} }, stderr: { write: async () => {} } });
+      const execution = command.execute({ command: command.name, args: args.args, argumentValues: args, cwd: "/", env: {}, fs: fs.fuse!, stdin: (async function* () {})(), signal: new AbortController().signal, stdout: { write: async () => {} }, stderr: { write: async () => {} } });
       if (bytes === invalid) {
         await expect(execution).rejects.toThrow("sfnt header");
         expect(await fs.readFile("/page.png")).toEqual(existing);

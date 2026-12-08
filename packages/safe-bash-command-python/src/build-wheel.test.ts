@@ -10,12 +10,10 @@ async function fixture(){
  await backing.mkdir('/build');await backing.mkdir('/wheels');
  await backing.writeFile('/build/'+filename,new Uint8Array(131079).fill(42));
  let reads=0,closes=0;
- const fs=new Proxy(backing,{get(target,key){
-  if(key==='readFile')return ()=>{throw new Error('Whole wheel read forbidden');};
-  if(key==='openReadFile')return async(...args:Parameters<typeof target.openReadFile>)=>{
-   const handle=await target.openReadFile(...args);reads++;
-   return {...handle,async read(offset:number,count:number,options:Parameters<typeof handle.read>[2]){assert.ok(count<=65536);return handle.read(offset,count,options);},async close(){closes++;await handle.close();}};
-  };
+ const fs=new Proxy(backing.fuse!,{get(target,key){
+  if(key==='open')return async(...args:Parameters<typeof target.open>)=>{reads++;return target.open(...args);};
+  if(key==='read')return async(...args:Parameters<typeof target.read>)=>{assert.ok(args[3]<=65536);return target.read(...args);};
+  if(key==='release')return async(...args:Parameters<typeof target.release>)=>{closes++;await target.release(...args);};
   const value=Reflect.get(target,key);return typeof value==='function'?value.bind(target):value;
  }});
  return {backing,context:{fs,cwd:'/',signal:new AbortController().signal},handles:()=>[reads,closes]};
@@ -56,12 +54,11 @@ test('publishing identical bytes twice returns the same durable URL',async()=>{
 test('cancellation during staging closes retained readers and removes staging',async()=>{
  const {backing,context,handles}=await fixture();
  const controller=new AbortController();
- const original=backing.createStagedFile.bind(backing);
- backing.createStagedFile=async(...args)=>{
-  const stage=await original(...args);
-  return {...stage,writer:{...stage.writer!,async write(...values){await stage.writer!.write(...values);controller.abort(new Error('stop publication'));}}};
- };
- await assert.rejects(publishPythonBuildWheel('/build/'+filename,'/wheels',200000,{...context,signal:controller.signal}),/stop publication/);
+ const fs=new Proxy(context.fs,{get(target,key){
+  if(key==='publish')return async(...args:Parameters<NonNullable<typeof target.publish>>)=>target.publish!(args[0],args[1],(async function*(){for await(const chunk of args[2]){controller.abort(new Error('stop publication'));yield chunk;}})(),args[3]);
+  const value=Reflect.get(target,key);return typeof value==='function'?value.bind(target):value;
+ }});
+ await assert.rejects(publishPythonBuildWheel('/build/'+filename,'/wheels',200000,{...context,fs,signal:controller.signal}),/stop publication/);
  for(const entry of await backing.readdir('/wheels'))assert.deepEqual(await backing.readdir('/wheels/'+entry.name),[]);
  assert.equal(handles()[0],handles()[1]);
 });
@@ -79,15 +76,8 @@ test('cancellation drains an admitted source read before closing its handle',asy
  const {backing,context,handles}=await fixture();
  const controller=new AbortController();let release!:()=>void,entered!:()=>void,reads=0;
  const gate=new Promise<void>(resolve=>{release=resolve;}),active=new Promise<void>(resolve=>{entered=resolve;});
- const original=context.fs.openReadFile!.bind(context.fs);
  const fs=new Proxy(context.fs,{get(target,key){
-  if(key==='openReadFile')return async(...args:Parameters<typeof original>)=>{
-   const handle=await original(...args);
-   return {...handle,async read(...values:Parameters<typeof handle.read>){
-    if(args[0].startsWith('/build/')&&++reads===4){entered();await gate;}
-    return handle.read(...values);
-   }};
-  };
+  if(key==='read')return async(...args:Parameters<typeof target.read>)=>{if(++reads===4){entered();await gate;}return target.read(...args);};
   const value=Reflect.get(target,key);return typeof value==='function'?value.bind(target):value;
  }});
  let settled=false;

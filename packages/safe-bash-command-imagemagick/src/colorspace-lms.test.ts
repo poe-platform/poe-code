@@ -23,9 +23,9 @@ for (const mode of ["buffered", "sync", "retained", "command"] as const) {
         let stderr = "";
         const result = mode === "sync" ? runConvertCliSync(args, files)
             : mode === "buffered" ? await runConvertCli(args, files)
-            : mode === "retained" ? await runConvertCli(args, { filesystem: fs, cwd: "/" })
+            : mode === "retained" ? await runConvertCli(args, { filesystem: fs.fuse!, cwd: "/" })
             : await createMagickCommand().execute({
-                command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+                command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
                 stdin: (async function* () {})(), signal: new AbortController().signal,
                 stdout: { write: async () => {} },
                 stderr: { write: async chunk => { stderr += typeof chunk === "string" ? chunk : new TextDecoder().decode(chunk); } },
@@ -41,7 +41,7 @@ for (const mode of ["buffered", "sync", "retained", "command"] as const) {
 for (const retained of [false, true]) {
     it(`converts LMS to RGB for PNG output, retained=${retained}`, async () => {
         const files = new Map<string, Uint8Array>(), fs = new MemoryFileSystem();
-        const result = await runConvertCli(["xc:#20804080", "-colorspace", "LMS", "/out.png"], retained ? { filesystem: fs, cwd: "/" } : files);
+        const result = await runConvertCli(["xc:#20804080", "-colorspace", "LMS", "/out.png"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files);
         expect(result.exitCode, result.stderr).toBe(0);
         const output = retained ? await fs.readFile("/out.png") : files.get("/out.png")!;
         expect([...decodeImage(output).data]).toEqual([32, 128, 64, 128]);
@@ -53,7 +53,7 @@ for (const retained of [false, true]) {
         { name: "declared LMS inverse", args: ["-set", "colorspace", "LMS", "-colorspace", "sRGB", "-depth", "16", "-endian", "MSB", "rgba:/out"], hex: "0000ffffd6528080" },
     ])(`preserves $name, retained=${retained}`, async ({ args, text, hex }) => {
         const files = new Map<string, Uint8Array>(), fs = new MemoryFileSystem();
-        const result = await runConvertCli(["xc:#20804080", ...args], retained ? { filesystem: fs, cwd: "/" } : files);
+        const result = await runConvertCli(["xc:#20804080", ...args], retained ? { filesystem: fs.fuse!, cwd: "/" } : files);
         expect(result.exitCode, result.stderr).toBe(0);
         expect(result.stderr).toBe("");
         const output = retained ? await fs.readFile("/out") : files.get("/out")!;
@@ -62,7 +62,7 @@ for (const retained of [false, true]) {
 
     it.each(["txt:/out", "histogram:info:/out"])(`reports LMS pixel colors in %s, retained=${retained}`, async output => {
         const files = new Map<string, Uint8Array>(), fs = new MemoryFileSystem();
-        const result = await runConvertCli(["xc:red", "-colorspace", "LMS", "-format", "%c", output], retained ? { filesystem: fs, cwd: "/" } : files);
+        const result = await runConvertCli(["xc:red", "-colorspace", "LMS", "-format", "%c", output], retained ? { filesystem: fs.fuse!, cwd: "/" } : files);
         expect(result.exitCode, result.stderr).toBe(0);
         const data = retained ? await fs.readFile("/out") : files.get("/out")!;
         expect(new TextDecoder().decode(data)).toContain("lms(99.5511,18.0594,5.89184)");

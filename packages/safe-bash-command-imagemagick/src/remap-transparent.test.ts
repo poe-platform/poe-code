@@ -15,7 +15,7 @@ for (const retained of [false, true]) {
         for (const info of [false, true]) {
             const files = new Map([["/in.ppm", input]]), fs = new MemoryFileSystem();
             await fs.writeFile("/in.ppm", input);
-            const result = await runConvertCli([...prefix, ...(info ? ["-format", "%[colorspace]|%k", "info:"] : ["-depth", "8", "rgba:/out.raw"])], retained ? { filesystem: fs, cwd: "/" } : files);
+            const result = await runConvertCli([...prefix, ...(info ? ["-format", "%[colorspace]|%k", "info:"] : ["-depth", "8", "rgba:/out.raw"])], retained ? { filesystem: fs.fuse!, cwd: "/" } : files);
             expect(result.exitCode).toBe(0);
             if (info) expect(result.stdout).toBe("sRGB|1");
             else {
@@ -27,7 +27,7 @@ for (const retained of [false, true]) {
 
     it(`retained=${retained}: preserves hidden RGB without remapping`, async () => {
         const files = new Map<string, Uint8Array>(), fs = new MemoryFileSystem();
-        const result = await runConvertCli(["xc:rgba(10,30,70,0)", "-depth", "8", "rgba:/out.raw"], retained ? { filesystem: fs, cwd: "/" } : files);
+        const result = await runConvertCli(["xc:rgba(10,30,70,0)", "-depth", "8", "rgba:/out.raw"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files);
         expect(result.exitCode).toBe(0);
         const output = retained ? await fs.readFile("/out.raw") : files.get("/out.raw")!;
         expect(Array.from(output)).toEqual([10, 30, 70, 0]);

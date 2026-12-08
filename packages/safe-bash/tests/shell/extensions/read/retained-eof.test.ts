@@ -8,7 +8,7 @@ import { Shell } from "../../../../src/shell/shell.js";
 const capturedSource = String.raw`printf 'one\n' > /input; { IFS= read -r -u3 value; printf '%s:<%s>\n' "$?" "$value"; IFS= read -r -u3 value; printf '%s:<%s>\n' "$?" "$value"; printf 'two\n' >> /input; IFS= read -r -u3 value; printf '%s:<%s>\n' "$?" "$value"; } 3</input`;
 
 test("retained file EOF: actual Shell matches the recorded GNU Bash 5.2.37 file witness", { timeout: 1500 }, async () => {
-  const shell = new Shell({ fs: new MemoryFileSystem(), extensions: [readExtension()], limits: { maxWallClockMs: 1000 } });
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, extensions: [readExtension()], limits: { maxWallClockMs: 1000 } });
   for (const command of basicCommands()) shell.register(command);
   try {
     const result = await shell.exec(capturedSource);
@@ -19,7 +19,7 @@ test("retained file EOF: actual Shell matches the recorded GNU Bash 5.2.37 file 
 });
 
 test("retained file EOF: actual read -t0 succeeds without consuming or assigning before append recovery", { timeout: 1500 }, async () => {
-  const shell = new Shell({ fs: new MemoryFileSystem(), extensions: [readExtension()], limits: { maxWallClockMs: 1000 } });
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, extensions: [readExtension()], limits: { maxWallClockMs: 1000 } });
   for (const command of basicCommands()) shell.register(command);
   try {
     const result = await shell.exec(String.raw`printf 'one\n' > /input; { IFS= read -r -u3 value; IFS= read -r -u3 value; value=sentinel; read -t0 -u3 value; printf '%s:<%s>\n' "$?" "$value"; printf 'two\n' >> /input; IFS= read -r -u3 value; printf '%s:<%s>\n' "$?" "$value"; } 3</input`);

@@ -22,7 +22,7 @@ it.each([
     let stderr = "";
     const result = await (mode === "magick" ? createMagickCommand() : createMontageCommand()).execute({
       command: mode, args: mode === "magick" ? ["montage", ...args] : args,
-      cwd: "/", env: {}, fs, signal: new AbortController().signal,
+      cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal,
       stdin: (async function* () {})(),
       stdout: { async write(chunk) { chunks.push(chunk.slice()); } },
       stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }
@@ -31,7 +31,7 @@ it.each([
     bytes = destination === "webp:-" ? Buffer.concat(chunks) : await fs.readFile(destination);
   } else {
     const result = mode === "sync" ? runMontageCliSync(args, files)
-      : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+      : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
     expect(result).toMatchObject({ exitCode: 0, stderr: "" });
     bytes = destination === "webp:-" ? result.stdoutBytes!
       : mode === "retained" ? await fs.readFile(destination) : files.get(destination)!;
@@ -72,7 +72,7 @@ it.each([
   const filesystem = new MemoryFileSystem();
   const args = ["xc:red", "xc:blue", "-tile", "1x1", "-geometry", "+0+0", "-quality", "100", ...options, destination];
   const result = mode === "sync" ? runMontageCliSync(args, files)
-    : await runMontageCli(args, mode === "buffered" ? files : { filesystem, cwd: "/" });
+    : await runMontageCli(args, mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
   expect(result).toMatchObject({ exitCode: 0, stderr: "" });
   for (const [page, color] of [[255, 0, 0, 255], [0, 0, 255, 255]].entries()) {
     const path = `/sheet-${page}.webp`;

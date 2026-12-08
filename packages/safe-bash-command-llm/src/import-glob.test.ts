@@ -11,7 +11,7 @@ async function fixture(){
  for(const path of ['/a.txt','/.hidden.txt','/nested/a.txt','/nested/deep/b.txt','/empty/.keep'])await fs.writeFile(path,new Uint8Array());
  await fs.symlink('nested','/link-dir');await fs.symlink('a.txt','/link-file');await fs.symlink('missing','/dangling');return fs;
 }
-const options=(fs:MemoryFileSystem)=>({fs,directory:'/',signal:new AbortController().signal,maxOpenFiles:8,maxFileBytes:16*1024*1024});
+const options=(fs:MemoryFileSystem)=>({fs: fs.fuse!,directory:'/',signal:new AbortController().signal,maxOpenFiles:8,maxFileBytes:16*1024*1024});
 test('Python pathlib traversal preserves hidden files, lexical parents and symlink rules',async()=>{
  const fs=await fixture();
  for(const [pattern,expected]of [
@@ -29,10 +29,12 @@ test('Python pathlib traversal preserves hidden files, lexical parents and symli
  }
  assert.equal((await fs.readdir('/')).length,7);
 });
-test('glob streams directories without array fallback and retires storage on early exit',async()=>{
- const fs=await fixture();const original=fs.readdir.bind(fs);fs.readdir=async()=>{throw Error('array enumeration');};
+test('glob streams native directories and retires storage on early exit',async()=>{
+ const fs=await fixture(),core=fs.fuse!,readdir=core.readdir,releasedir=core.releasedir;let reads=0,releases=0;
+ core.readdir=async(...args)=>{reads++;return readdir(...args);};
+ core.releasedir=async(...args)=>{releases++;return releasedir(...args);};
  await withEmbeddingFileGlob(options(fs),{directory:'/',pattern:'**/*'},async files=>{for await(const file of files){assert.ok(file.id);break;}});
- assert.equal((await original('/')).length,7);
+ assert.ok(reads>0);assert.ok(releases>0);assert.equal((await fs.readdir('/')).length,7);
 });
 test('glob validation and cancellation preserve errors without leftover storage',async()=>{
  const fs=await fixture();
@@ -63,8 +65,9 @@ test('file spools can mutate the source parent after enumeration and escaped ite
 });
 test('queued cancellation during enumeration closes both iterator and private storage',async()=>{
  const fs=await fixture(),controller=new AbortController(),reason=new Error('cancel traversal');
- const original=fs.iterateDirectory.bind(fs);let closed=false;
- fs.iterateDirectory=async function*(path,opts){try{for await(const entry of original(path,opts)){controller.abort(reason);yield entry;}}finally{closed=true;}};
+ const core=fs.fuse!,original=core.readdir,release=core.releasedir;let closed=false;
+ core.readdir=async(...args)=>{const entries=await original(...args);controller.abort(reason);return entries;};
+ core.releasedir=async(...args)=>{closed=true;await release(...args);};
  await assert.rejects(withEmbeddingFileGlob({...options(fs),signal:controller.signal},{directory:'/',pattern:'*'},async files=>{for await(const ignored of files)assert.fail('unexpected file');}),error=>error===reason);
  assert.equal(closed,true);assert.equal((await fs.readdir('/')).length,7);
 });

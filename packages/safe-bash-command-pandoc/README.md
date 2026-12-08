@@ -246,7 +246,8 @@ fallback. File reads are lazy and close on cancellation or budget failure; the
 `convertToOutput(inputs, options, {output, workingFiles})` returns an output summary
 instead of a complete payload. Its CSV/TSV → HTML, Pandoc JSON and plain text paths use a bounded
 page cache and the caller’s safe-fs backing storage for source data and table
-widths; individual fields can exceed the cache. `workingFiles` supplies `fs`, an
+widths; individual fields can exceed the cache. `workingFiles` supplies a native
+`FuseFileSystem` as `fs` (for example, `memory.fuse`), an
 absolute `directory`, and optional `cacheBytes` (one MiB by default, in 16 KiB
 pages). Use an external filesystem backend for large data: a memory filesystem
 still retains the backing bytes in RAM. No host scratch directory is used.
@@ -455,8 +456,8 @@ with bounded working buffers. `workingFiles.cacheBytes` bounds backing-page cach
 not total conversion memory. The Safe Bash command uses the
 output-only API for stdout and selects backing storage in the injected filesystem
 at `TMPDIR` or the command directory. `-o` streams into the supplied filesystem’s atomic
-`publishFileConditional` capability when available; byte-only atomic providers
-retain the buffered compatibility path. SDK hosts can use
+`publish` operation with retained parent authority and a revision receipt. A backend
+without atomic publication rejects file output before reading the input. SDK hosts can use
 `createFileOutput(fs, path, {expected, parent, maxBytes, signal})` with
 `convertToOutput`; the sink retains the supplied publication guards and waits for
 commit before completing. Standalone hosts can pass `workingFiles` to

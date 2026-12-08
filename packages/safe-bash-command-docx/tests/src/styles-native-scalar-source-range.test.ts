@@ -43,7 +43,7 @@ it(`${route} preserves native integer setter bounds for ${target}: ${String(valu
     else { await expect(api.applyStyleModelBatch(input, batch, textContext)).rejects.toMatchObject({ code: "usage" }); expect(memory.readFileSync("/output").length).toBe(0); }
   } else {
     const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/out", new TextEncoder().encode("Original destination")); await fs.writeFile("/ops", new TextEncoder().encode(JSON.stringify(batch)));
-    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     try { const result = await shell.exec("docx batch /input --ops-file /ops --output /out --force --json"); expect(result.exitCode, result.stdout + result.stderr).toBe(valid ? 0 : 2); const envelope = JSON.parse(result.stdout); expect(envelope.ok).toBe(valid);
       if (valid) { expect(envelope.errors).toEqual([]); output = await fs.readFile("/out"); }
       else { expect(envelope.errors[0].code).toBe("usage"); expect(envelope.data).toBeNull(); expect(envelope.affected).toBe(0); expect(envelope.locations).toEqual([]); expect(await fs.readFile("/out")).toEqual(new TextEncoder().encode("Original destination")); }

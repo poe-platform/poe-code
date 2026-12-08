@@ -18,11 +18,11 @@ for (const mode of ["buffered", "retained", "sync", "public"] as const) {
         const args = [...(beforeInput ? ["-liquid-rescale", geometry, "/im.ppm"] : ["/im.ppm", "-liquid-rescale", geometry]), "-depth", "8", "rgb:/out"];
         const argumentValues = createCommandArguments(args);
         const result = mode === "public" ? await createMagickCommand().execute({
-            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem,
+            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem.fuse!,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write() {} }, stderr: { async write() {} }
         }) : mode === "sync" ? runMagickCliSync(args, files)
-            : await runMagickCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+            : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result.exitCode).toBe(exitCode);
         const output = mode === "public" || mode === "retained" ? await filesystem.readFile("/out") : files.get("/out")!;
         expect(output.length).toBe(length);

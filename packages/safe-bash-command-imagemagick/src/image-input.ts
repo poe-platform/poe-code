@@ -1,11 +1,12 @@
 import { isMpc, mpcCachePath, mpcInput } from "./mpc-input.js";
 import { withImageSource, type ImageByteSource } from "@poe-code/image-ast/portable";
+import { openFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { PagedStorage } from "@poe-code/safe-fs/storage";
-import { FsError, type FileSystem } from "@poe-code/safe-fs/contracts";
+import { FsError, type FuseFileSystem } from "@poe-code/safe-fs/contracts";
 import { resolvePath } from "safe-bash-contracts/path";
 import { readBytes } from "safe-bash-contracts/io";
 export interface ImageFileInput {
-    readonly filesystem: FileSystem;
+    readonly filesystem: FuseFileSystem;
     readonly cwd: string;
     readonly stdin?: AsyncIterable<Uint8Array>;
     readonly inputBudget?: {
@@ -41,8 +42,13 @@ export async function withImageInputs<T>(input: ImageFileInput, stdinBytes: Uint
                 return bytes;
             } };
     };
+    const fileStorages = new Set<PagedStorage>();
     let retired = false, closing: Promise<void> | undefined;
-    const close = () => closing ??= (async () => { retired = true; await stdinStorage?.close(); })();
+    const close = () => closing ??= (async () => {
+        retired = true;
+        const results = await Promise.allSettled([...fileStorages, ...(stdinStorage ? [stdinStorage] : [])].map(storage => storage.close()));
+        for (const result of results) if (result.status === "rejected") throw result.reason;
+    })();
     const readFile: ImageInputReader = Object.assign(async <Result>(path: string, inspect: (source: ImageByteSource) => Promise<Result>) => {
         if (retired)
             throw new FsError("ECANCELED");
@@ -65,66 +71,42 @@ export async function withImageInputs<T>(input: ImageFileInput, stdinBytes: Uint
             const absolute = resolvePath(cwd, path);
             let acquired = false;
             try {
-                const capabilities = await fs.capabilitiesFor?.(absolute, io) ?? fs.capabilities;
-                const fallback = async () => {
-                    const buffered = async () => {
-                        const bytes = await fs.readFile(absolute, io);
-                        acquired = true;
-                        charge(bytes.length);
-                        return withImageSource(bytes, fs, signal, inspect);
-                    };
-                    if (!fs.readStream || capabilities.streamingRead === false || fs.capabilities.streamingRead === false)
-                        return buffered();
-                    const backing = new PagedStorage({ fs, cwd, env: {}, signal });
-                    let failed = true;
-                    try {
-                        let started = false;
+                const handle = await openFuseFile(fs, absolute, { flag: "r", signal });
+                acquired = true;
+                let backing: PagedStorage | undefined, succeeded = false;
+                try {
+                    let seekable = false;
+                    try { seekable = (await fs.fileInfo?.(handle.ino, handle.fh, io))?.seekable === true; }
+                    catch (error) { if (!(error instanceof FsError && error.code === "ENOTSUP")) throw error; }
+                    if (seekable) {
+                        result = await withImageSource(handle, fs, signal, source => {
+                            charge(source.size); return inspect(source);
+                        });
+                    } else {
+                        backing = new PagedStorage({ fs, cwd, env: {}, signal });
+                        fileStorages.add(backing);
                         const stream = (async function* () {
-                            for await (const chunk of readBytes(fs.readStream!(absolute, { ...io, chunkSize: 16384 }), signal)) {
-                                started = true;
-                                acquired = true;
-                                yield chunk;
+                            let offset = 0n;
+                            for (;;) {
+                                signal.throwIfAborted();
+                                const bytes = await fs.read(handle.ino, handle.fh, offset, 16384, io);
+                                signal.throwIfAborted();
+                                if (!(bytes instanceof Uint8Array) || bytes.length > 16384) throw new FsError("EIO");
+                                if (!bytes.length) return;
+                                offset += BigInt(bytes.length);
+                                yield bytes;
                             }
                         })();
-                        let source: ImageByteSource;
-                        try {
-                            source = await snapshot(stream, backing);
-                        }
-                        catch (error) {
-                            signal.throwIfAborted();
-                            if (started || !(error instanceof FsError) || error.code !== "ENOTSUP")
-                                throw error;
-                            await backing.close();
-                            return buffered();
-                        }
-                        acquired = true;
-                        const result = await inspect(source);
-                        failed = false;
-                        return result;
+                        const source = await snapshot(stream, backing);
+                        await handle.release();
+                        result = await inspect(source);
                     }
-                    finally {
-                        try {
-                            await backing.close();
-                        }
-                        catch (error) {
-                            if (!failed)
-                                await Promise.reject(error);
-                        }
-                    }
-                };
-                if (capabilities.retainedRead && fs.openReadFile) {
-                    let entered = false;
-                    try {
-                        result = await withImageSource(absolute, fs, signal, source => { entered = true; acquired = true; charge(source.size); return inspect(source); });
-                    }
-                    catch (error) {
-                        if (entered || !(error instanceof FsError) || error.code !== "ENOTSUP")
-                            throw error;
-                        result = await fallback();
-                    }
+                    succeeded = true;
+                } finally {
+                    const cleanup = await Promise.allSettled([handle.release(), ...(backing ? [backing.close()] : [])]);
+                    if (backing) fileStorages.delete(backing);
+                    if (succeeded) for (const item of cleanup) if (item.status === "rejected") await Promise.reject(item.reason);
                 }
-                else
-                    result = await fallback();
             }
             catch (error) {
                 if (acquired || !missing(error))

@@ -40,7 +40,7 @@ function fixture(assertOptions?: (engine: Readonly<Record<string, unknown>>, exe
       };
     }
   };
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(csvkitCommands({ ...bindings, databases: [provider] }));
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands({ ...bindings, databases: [provider] }));
   return { shell, effects };
 }
 
@@ -117,7 +117,7 @@ test("SQL cancellation while result acquisition is pending waits for owned late 
       };
     }
   };
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(csvkitCommands({ ...bindings, databases: [provider] }));
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands({ ...bindings, databases: [provider] }));
   let settled = false;
   try {
     const execution = shell.exec("sql2csv --db bound://owned --query 'SELECT value'", { signal: caller.signal });
@@ -135,7 +135,7 @@ test("SQL cancellation while result acquisition is pending waits for owned late 
 for (const item of urlReference.cli) {
   test(`SQL provider unavailable-driver actual Shell frozen diagnostic ${item.raw}`, async () => {
     const fs = new MemoryFileSystem();
-    const shell = new Shell({ fs }).use(csvkitCommands(bindings));
+    const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands(bindings));
     const before = await fs.readdir("/");
     try {
       const result = await shell.exec(`sql2csv --db ${quote(item.raw)} --query 'SELECT 1'`);
@@ -192,7 +192,7 @@ test("SQL factory actual Shell rejects unmapped execution options before driver 
       };
     }
   });
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(csvkitCommands({ ...bindings, databases: [provider] }));
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands({ ...bindings, databases: [provider] }));
   try {
     const result = await shell.exec("sql2csv --db owned://allowed/db --query 'SELECT value' --execution-option arbitrary_constructor True");
     assert.deepEqual({ stdout: result.stdout, stderr: result.stderr, status: result.exitCode }, {

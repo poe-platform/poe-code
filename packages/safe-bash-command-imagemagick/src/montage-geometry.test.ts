@@ -22,7 +22,7 @@ it.each([
   await fs.writeFile("/input.png", bytes);
   const options = ["-background", "none", "-tile", "1x1", "-geometry", geometry,
     ...(border ? ["-border", "1", "-bordercolor", border] : [])];
-  const result = await runMontageCli([...options, "input.png", "png:-"], mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+  const result = await runMontageCli([...options, "input.png", "png:-"], mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
   expect(result).toMatchObject({ exitCode: 0, stderr: "" });
   const actual = decodeImage(result.stdoutBytes!);
   const size = border ? 6 : 4;
@@ -59,7 +59,7 @@ it.each([
   const options = ["-tile", "2x1", ...geometry];
   const args = [...options, ...files.keys(), "png:-"];
   const result = mode === "sync" ? runMontageCliSync(args, files)
-    : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+    : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
   expect(result).toMatchObject({ exitCode: 0, stderr: "" });
   const actual = decodeImage(result.stdoutBytes!);
   expect([actual.width, actual.height]).toEqual([width, height]);
@@ -91,7 +91,7 @@ it.each([
   const fs = new MemoryFileSystem();
   await fs.writeFile("/input.png", bytes);
   const args = ["-tile", "1x1", ...options];
-  const result = await runMontageCli([...args, "input.png", "png:-"], mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+  const result = await runMontageCli([...args, "input.png", "png:-"], mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
   expect(result).toMatchObject({ exitCode: 0, stderr: "" });
   const actual = decodeImage(result.stdoutBytes!);
   expect([actual.width, actual.height]).toEqual([width, height]);
@@ -121,7 +121,7 @@ it.each([
   const options = ["-geometry", "+0+0", "-geometry", `4x4+0+0${modifier}`];
   const args = [...options, "input.png", "png:-"];
   const result = mode === "sync" ? runMontageCliSync(args, files)
-    : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+    : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
   expect(result).toMatchObject({ exitCode: 0, stderr: "" });
   const actual = decodeImage(result.stdoutBytes!);
   expect([actual.width, actual.height]).toEqual([4, 4]);

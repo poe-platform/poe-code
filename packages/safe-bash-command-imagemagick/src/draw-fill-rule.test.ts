@@ -26,7 +26,7 @@ for (const mode of ["map", "command"] as const) {
         let stderr = "";
         const mapResult = mode === "map" ? await runConvertCli(args, new Map()) : undefined;
         const result = mapResult ?? await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: new MemoryFileSystem(),
+            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: (new MemoryFileSystem()).fuse!,
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { write: async bytes => { chunks.push(bytes.slice()); } },
             stderr: { write: async bytes => { stderr += new TextDecoder().decode(bytes); } },
@@ -46,7 +46,7 @@ for (const rule of ["", "invalid", "nonzero fill-rule"]) {
         let stderr = "";
         const args = ["-size", "9x9", "xc:white", "-draw", `point 0,0 fill-rule ${rule}`, "-depth", "8", "/out.gray"];
         const result = await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { write: async () => {} }, stderr: { write: async bytes => { stderr += new TextDecoder().decode(bytes); } },
         });

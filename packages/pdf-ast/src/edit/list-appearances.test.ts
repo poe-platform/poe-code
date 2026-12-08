@@ -34,7 +34,7 @@ for (const retained of [false, true]) {
     const update = mode === "fill" ? "5" : mode === "clear" ? "" : mode === "unmatched" ? "absent" : undefined;
     if (retained) {
       const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/input", input);
-      const storage = { fs, directory: "/scratch" }, source = await PdfFileSource.open(fs, "/input"), document = await PdfRetainedDocument.open(source, storage);
+      const storage = { fs: fs.fuse!, directory: "/scratch" }, source = await PdfFileSource.open(fs.fuse!, "/input"), document = await PdfRetainedDocument.open(source, storage);
       try {
         const edited = await editRetainedDocument(document, storage, update === undefined ? { generateAppearances: true } : { formUpdates: [{ name: "list", value: update }] });
         try {

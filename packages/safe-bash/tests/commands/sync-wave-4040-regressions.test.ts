@@ -37,7 +37,7 @@ for (const [name, input, filter, expected] of cases) {
   for (const mode of ["pipeline", "substitution", "loop", "arithmetic-loop"] as const) {
     test(`${name}: ${mode}`, async () => {
       const fs = new MemoryFileSystem();
-      const shell = new Shell({ fs, commands: new CommandRegistry([...createStandardCommands(), ...createTextProgramCommands(), ...createStructuredCommands(), ...createTableTextCommands()]) });
+      const shell = new Shell({ fs: fs.fuse!, commands: new CommandRegistry([...createStandardCommands(), ...createTextProgramCommands(), ...createStructuredCommands(), ...createTableTextCommands()]) });
       try {
         const pipeline = `printf '${input}' | ${filter}`;
         const source = mode === "pipeline" ? pipeline : mode === "substitution"
@@ -77,7 +77,7 @@ for (const [filter, expected] of [['index("a")', [0]], ['rindex("a")', [2]], ['i
 
 for (const mode of ["pipeline", "substitution", "loop", "arithmetic-loop"] as const) {
   test(`awk nonfinite int preserves the direct command output: ${mode}`, async () => {
-    const shell = new Shell({ fs: new MemoryFileSystem(), commands: new CommandRegistry([...createStandardCommands(), ...createTextProgramCommands()]) });
+    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands: new CommandRegistry([...createStandardCommands(), ...createTextProgramCommands()]) });
     try {
       const pipeline = `printf '1.5e309\\n' | awk '{ print int($1) }'`;
       const source = mode === "pipeline" ? pipeline : mode === "substitution" ? `out=$(${pipeline}); printf '%s\\n' "$out"`

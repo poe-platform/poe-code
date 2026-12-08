@@ -19,7 +19,7 @@ for (const route of ["buffered", "retained"]) it(`preserves ordered ${extension}
     const args = ["--convert-to", `pdf:writer_pdf_Export:${JSON.stringify({ PageRange: { type: "string", value: range } })}`, `/input.${extension}`];
     const files = new Map([[`/input.${extension}`, input]]), fs = new MemoryFileSystem();
     await fs.writeFile(`/input.${extension}`, input);
-    const result = route === "buffered" ? await runSofficeCli(args, files) : await runSofficeFileCli(args, { filesystem: fs, stdout: { async write() {} }, stderr: { async write() {} } });
+    const result = route === "buffered" ? await runSofficeCli(args, files) : await runSofficeFileCli(args, { filesystem:fs.fuse!, stdout: { async write() {} }, stderr: { async write() {} } });
     assert.equal(result.exitCode, 0, range);
     const actual = PdfDocument.load(route === "buffered" ? files.get("/input.pdf")! : await fs.readFile("/input.pdf"));
     assert.equal(actual.pageCount, order.length, range);

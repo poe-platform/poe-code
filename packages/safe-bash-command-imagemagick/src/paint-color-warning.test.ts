@@ -23,7 +23,7 @@ it(`${mode}: ${operator} warns and paints using black for an unknown target (${i
     const args = ["/in.png", "-fill", "#aabbcc44", operator, "notacolor", "PNG32:/out.png"];
     let stderr = "";
     const result = mode === "sync" ? runConvertCliSync(args, files) : mode === "buffered" ? await runConvertCli(args, files) : await createMagickCommand().execute({
-        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { write: async () => {} }, stderr: { write: async chunk => { stderr += new TextDecoder().decode(chunk); } },
     });

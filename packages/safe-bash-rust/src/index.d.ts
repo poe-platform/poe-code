@@ -1,6 +1,7 @@
 import type { CommandContext, CommandDefinition, CommandResult, RegisterCommandOptions } from "safe-bash-contracts/command";
 import type { VirtualShellPlugin } from "safe-bash-contracts/plugin";
-import type { FileSystem, ShellSessionState, ShellSessionHooks, ShellExecOptions } from "@poe-platform/safe-bash";
+import type { ShellSessionState, ShellSessionHooks, ShellExecOptions } from "@poe-platform/safe-bash";
+import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
 
 export interface RustWasmFileInit {
   readonly content: string | Uint8Array;

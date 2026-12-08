@@ -21,11 +21,11 @@ it.each([
         "-channel", channel, "-separate", "+channel", "+append", "-depth", "8", "gray:/out"];
     const args = createCommandArguments(argv);
     const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs,
+        command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write() {} }, stderr: { async write() {} },
     }) : mode === "sync" ? runConvertCliSync(argv, files)
-        : await runConvertCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+        : await runConvertCli(argv, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
     expect(result.exitCode).toBe(0);
     expect([...mode === "command" || mode === "retained" ? await fs.readFile("/out") : files.get("/out")!]).toEqual(expected);
 });
@@ -73,11 +73,11 @@ it.each([
     const argv = [...inputs.map(color => `xc:${color}`), ...operation, "+adjoin", "PNG64:/r-%d.png"];
     const args = createCommandArguments(argv);
     const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs,
+        command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write() {} }, stderr: { async write() {} },
     }) : mode === "sync" ? runConvertCliSync(argv, files)
-        : await runConvertCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+        : await runConvertCli(argv, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
     expect(result.exitCode).toBe(0);
     for (const [index, pixels] of expected.entries()) {
         const path = `/r-${index}.png`;
@@ -95,11 +95,11 @@ it(`${mode}: complex ${operation} writes real then imaginary`, async () => {
         "-complex", operation, "+adjoin", "PNG24:/n-%d.png"];
     const args = createCommandArguments(argv);
     const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs,
+        command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write() {} }, stderr: { async write() {} }
     }) : mode === "sync" ? runConvertCliSync(argv, files)
-        : await runConvertCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+        : await runConvertCli(argv, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
     expect(result).toMatchObject({ exitCode: 0 });
     const value = operation === "Add" ? 0x44 : 0x22;
     for (const [index, expected] of [[value, 0, 0, 255], [0, value, 0, 255]].entries()) {
@@ -115,7 +115,7 @@ for (const retained of [false, true]) {
         const files = new Map<string, Uint8Array>(), fs = new MemoryFileSystem();
         const result = await runConvertCli(["-size", "1x1", "xc:#110000", "xc:#001100", "xc:#330000", "xc:#003300",
             "-complex", "Subtract", "xc:#330000", "xc:#003300", "-complex", "Add", "+adjoin", "PNG24:/n-%d.png"],
-            retained ? { filesystem: fs, cwd: "/" } : files);
+            retained ? { filesystem: fs.fuse!, cwd: "/" } : files);
         expect(result).toMatchObject({ exitCode: 0 });
         for (const [index, expected] of [[17, 0, 0, 255], [0, 17, 0, 255]].entries()) {
             const path = `/n-${index}.png`;
@@ -126,7 +126,7 @@ for (const retained of [false, true]) {
     it(`complex uses the first pair again when no second pair exists (retained=${retained})`, async () => {
         const files = new Map<string, Uint8Array>(), fs = new MemoryFileSystem();
         const result = await runConvertCli(["-size", "1x1", "xc:#330000", "xc:#003300", "-complex", "Add", "+adjoin", "PNG24:/n-%d.png"],
-            retained ? { filesystem: fs, cwd: "/" } : files);
+            retained ? { filesystem: fs.fuse!, cwd: "/" } : files);
         expect(result).toMatchObject({ exitCode: 0 });
         for (const [index, expected] of [[102, 0, 0, 255], [0, 102, 0, 255]].entries()) {
             const path = `/n-${index}.png`;
@@ -141,7 +141,7 @@ for (const retained of [false, true]) {
     ] as const)
     it(`complex rejects ${error} (retained=${retained})`, async () => {
         const files = new Map<string, Uint8Array>(), fs = new MemoryFileSystem();
-        const result = await runConvertCli([...args, "/out.png"], retained ? { filesystem: fs, cwd: "/" } : files);
+        const result = await runConvertCli([...args, "/out.png"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files);
         expect(result.exitCode).toBe(1);
         expect(result.stderr).toContain(error);
         if (retained) await expect(fs.readFile("/out.png")).rejects.toThrow();
@@ -175,11 +175,11 @@ it(`${mode}: complex preserves channel availability with ${name}`, async () => {
     const argv = [...inputs, "-complex", operation, "-colorspace", "sRGB", "+adjoin", "PNG64:/r-%d.png"];
     const args = createCommandArguments(argv);
     const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs,
+        command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write() {} }, stderr: { async write() {} }
     }) : mode === "sync" ? runConvertCliSync(argv, files)
-        : await runConvertCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+        : await runConvertCli(argv, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
     expect(result).toMatchObject({ exitCode: 0 });
     for (const [index, samples] of expected.entries()) {
         const path = `/r-${index}.png`;
@@ -208,11 +208,11 @@ it(`${mode}: complex ${operation} matches native for ${inputs.join(" ")}`, async
     const argv = [...inputs, "-complex", operation, "+adjoin", "PNG64:/r-%d.png"];
     const args = createCommandArguments(argv);
     const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs,
+        command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write() {} }, stderr: { async write() {} }
     }) : mode === "sync" ? runConvertCliSync(argv, files)
-        : await runConvertCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+        : await runConvertCli(argv, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
     expect(result.exitCode).toBe(operation === "Bogus" ? 1 : 0);
     for (let index = 0; index < 2; index++) {
         const path = `/r-${index}.png`;
@@ -250,11 +250,11 @@ it(`${mode}: complex ${name}`, async () => {
     const argv = [...inputs, ...operations, "+adjoin", "PNG64:/r-%d.png"];
     const args = createCommandArguments(argv);
     const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs,
+        command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write() {} }, stderr: { async write() {} }
     }) : mode === "sync" ? runConvertCliSync(argv, files)
-        : await runConvertCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+        : await runConvertCli(argv, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
     expect(result.exitCode).toBe(expected.length ? 0 : 1);
     for (let index = 0; index < 2; index++) {
         const path = `/r-${index}.png`;

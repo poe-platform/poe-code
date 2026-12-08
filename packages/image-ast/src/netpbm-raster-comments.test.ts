@@ -12,5 +12,5 @@ for (const ending of ["\r", "\n", "\r\n"]) it.each([
   expect(Array.from(decodeImage(bytes).data)).toEqual(rgba);
   const fs = new MemoryFileSystem();
   await fs.writeFile("/input.pnm", bytes);
-  expect(Array.from(await sharp("/input.pnm", {filesystem: fs}).raw().toBuffer())).toEqual(expected);
+  expect(Array.from(await sharp("/input.pnm", {filesystem:fs.fuse!}).raw().toBuffer())).toEqual(expected);
 });

@@ -21,13 +21,13 @@ for (const route of ["command", "sync", "buffered", "retained"] as const) {
         const argumentValues = createCommandArguments(args);
         const result = route === "command"
           ? await (command === "identify" ? createIdentifyCommand() : createMagickCommand()).execute({
-            command, args: argumentValues.args, argumentValues, fs, cwd: "/", env: {},
+            command, args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write(data) { stdout += new TextDecoder().decode(data); } },
             stderr: { async write(data) { stderr += new TextDecoder().decode(data); } }
           })
           : route === "sync" ? (command === "identify" ? runIdentifyCliSync : runMagickCliSync)(args, files)
-            : await (command === "identify" ? runIdentifyCli : runMagickCli)(args, route === "retained" ? { filesystem: fs, cwd: "/" } : files);
+            : await (command === "identify" ? runIdentifyCli : runMagickCli)(args, route === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
         if ("stdout" in result) { stdout = result.stdout; stderr = result.stderr; }
         expect(result.exitCode, stderr).toBe(0);
         expect(stderr).toBe("");
@@ -52,7 +52,7 @@ for (const retained of [false, true]) {
       files.set("/" + fixture.name + ".png", bytes);
       await fs.writeFile("/" + fixture.name + ".png", bytes);
     }
-    const input = retained ? { filesystem: fs, cwd: "/" } : files;
+    const input = retained ? { filesystem: fs.fuse!, cwd: "/" } : files;
     for (const name of ["white-key", "explicit-alpha", "srgb-alpha"]) {
       expect(await runMagickCli(["/" + name + ".png", "-depth", "16", "rgba:/" + name + ".rgba"], input))
         .toEqual({ exitCode: 0, stdout: "", stderr: "" });

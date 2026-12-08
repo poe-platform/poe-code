@@ -1,3 +1,5 @@
+import { executeWithFiles } from "./test-filesystem.test.js";
+import type { FuseFileSystem, MemoryFileSystem } from "@poe-code/safe-fs";
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { inflateSync } from "node:zlib";
@@ -22,15 +24,7 @@ function createTestVfs(initialFiles: Record<string, Uint8Array | string> = {}) {
   for (const [path, data] of Object.entries(initialFiles)) {
     store.set(path, typeof data === "string" ? new TextEncoder().encode(data) : data);
   }
-  return {
-    store,
-    fs: {
-      async readFile(path: string) { return new Uint8Array(volume.readFileSync(path) as Uint8Array); },
-      async writeFile(path: string, data: Uint8Array) { store.set(path, data); },
-      async mkdir(path: string) { volume.mkdirSync(path, { recursive: true }); },
-      async stat(path: string) { return volume.statSync(path); }
-    }
-  };
+  return { store, configure: undefined as ((memory: MemoryFileSystem) => FuseFileSystem) | undefined };
 }
 
 async function runCmd(
@@ -43,11 +37,10 @@ async function runCmd(
   const errChunks: Uint8Array[] = [];
   const controller = new AbortController();
 
-  const res = await cmdDef.execute({
+  const res = await executeWithFiles(cmdDef, {
     args,
     cwd: "/",
     env: {},
-    fs: vfs.fs as never,
     signal: controller.signal,
     stdin: (async function* () {
       if (stdinBytes.byteLength > 0) yield stdinBytes;
@@ -62,7 +55,7 @@ async function runCmd(
         errChunks.push(chunk);
       }
     } as never
-  } as never);
+  } as never, vfs.store, vfs.configure);
 
   const concat = (arr: Uint8Array[]) => {
     const total = arr.reduce((a, b) => a + b.byteLength, 0);
@@ -142,13 +135,6 @@ for (const args of [
 
 it('resolves explicit HLS segments from cwd and creates their parent directory', async () => {
   const vfs = createTestVfs({ '/in.mp4': createSyntheticMp4({width: 2, height: 2, fps: 2, durationSeconds: 1}) });
-  const directories = new Set(['/']);
-  Object.assign(vfs.fs, { async mkdir(path: string) { directories.add(path); } });
-  const write = vfs.fs.writeFile;
-  vfs.fs.writeFile = async (path, data) => {
-    assert.ok(directories.has(path.slice(0, path.lastIndexOf('/')) || '/'), `missing parent for ${path}`);
-    await write(path, data);
-  };
   const result = await runCmd(createFfmpegCommand(), ['-i', '/in.mp4', '-hls_segment_filename', 'hls/nested/seg_%03d.ts', 'hls/index.m3u8'], vfs);
   assert.equal(result.exitCode, 0, result.stderr);
   assert.ok(vfs.store.has('/hls/nested/seg_000.ts'));

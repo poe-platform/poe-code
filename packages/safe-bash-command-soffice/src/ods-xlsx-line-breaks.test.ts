@@ -27,7 +27,7 @@ for (const optimal of [undefined, "false", "0", "true", "1"]) for (const wrap of
   assert.equal(buffered.exitCode, 0, buffered.stderr);
   assert.equal(buffered.stderr, "");
   let stderr = "";
-  const command = await runSofficeFileCli(args, { filesystem, stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
+  const command = await runSofficeFileCli(args, { filesystem:filesystem.fuse!, stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
   assert.equal(command.exitCode, 0, stderr);
   assert.equal(stderr, "");
   const output = files.get("/input.xlsx")!;
@@ -50,7 +50,7 @@ for (const optimal of [undefined, "false", "0", "true", "1"]) for (const wrap of
   const pdfArgs = ["--convert-to", "pdf", "/input.xlsx"];
   const rendered = await runSofficeCli(pdfArgs, files);
   assert.equal(rendered.exitCode, 0, rendered.stderr);
-  assert.equal((await runSofficeFileCli(pdfArgs, { filesystem, stdout: { async write() {} }, stderr: { async write() {} } })).exitCode, 0);
+  assert.equal((await runSofficeFileCli(pdfArgs, { filesystem:filesystem.fuse!, stdout: { async write() {} }, stderr: { async write() {} } })).exitCode, 0);
   assert.deepEqual(await filesystem.readFile("/input.pdf"), files.get("/input.pdf"));
   const glyphs = PdfDocument.load(files.get("/input.pdf")!).getPage(0).evaluateDisplayList().glyphs;
   const firsts = glyphs.filter(g => g.unicode === "f"), seconds = glyphs.filter(g => g.unicode === "s");

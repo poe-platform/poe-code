@@ -9,11 +9,35 @@ test("touch help works through the standalone portable factory", async () => {
  let output = "";
  const result = await createTouchCommand().execute({
   command: "touch", args: values.args, argumentValues: values, cwd: "/", env: {},
-  fs: createMemoryFileSystem(), stdin: toByteSource(""),
+  fs: createMemoryFileSystem().fuse!, stdin: toByteSource(""),
   stdout: { async write(bytes) { output += new TextDecoder().decode(bytes); } },
   stderr: { async write(bytes) { output += new TextDecoder().decode(bytes); } },
   signal: new AbortController().signal,
  });
  assert.equal(result.exitCode, 0, output);
  assert.ok(output.length > 0);
+});
+
+
+test("touch preserves exact reference timestamps on an inode-only filesystem", async () => {
+ const backing = createMemoryFileSystem();
+ await backing.writeFile("/reference", new Uint8Array());
+ const fs = backing.fuse!;
+ const entry = await fs.lookup(fs.root, new TextEncoder().encode("reference"));
+ await fs.setattr!(entry.ino, { atimeNs: 123000000n, mtimeNs: 987000000n });
+ await fs.forget(entry.ino, 1);
+ const values = createCommandArguments(["-r", "/reference", "/new"]);
+ let diagnostic = "";
+ const result = await createTouchCommand().execute({
+  command: "touch", args: values.args, argumentValues: values, cwd: "/", env: {}, fs,
+  stdin: toByteSource(""), stdout: { async write() {} },
+  stderr: { async write(bytes) { diagnostic += new TextDecoder().decode(bytes); } },
+  signal: new AbortController().signal,
+ });
+ assert.equal(result.exitCode, 0, diagnostic);
+ const created = await fs.lookup(fs.root, new TextEncoder().encode("new"));
+ assert.equal(created.attr.atimeNs, 123000000n);
+ assert.equal(created.attr.mtimeNs, 987000000n);
+ await fs.forget(created.ino, 1);
+ await fs.destroy();
 });

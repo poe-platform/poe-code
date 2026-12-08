@@ -60,7 +60,7 @@ for (const mode of ["sync", "buffered", "retained"]) for (const scenario of case
       if (key === "readFile" || key === "writeFile") return () => { throw new Error("Whole-file navigation I/O forbidden"); };
       const value = Reflect.get(owner, key); return typeof value === "function" ? value.bind(owner) : value;
     } });
-    const result = await createQpdfCommand().execute({ command: "qpdf", args, cwd: "/", env: { TMPDIR: "/scratch" }, fs: guarded, signal: new AbortController().signal,
+    const result = await createQpdfCommand().execute({ command: "qpdf", args, cwd: "/", env: { TMPDIR: "/scratch" }, fs: guarded.fuse!, signal: new AbortController().signal,
       stdin: (async function* (): AsyncGenerator<Uint8Array> {})(), stdout: { async write() { assert.fail("Unexpected output"); } }, stderr: { async write(bytes) { assert.fail(Buffer.from(bytes).toString()); } } });
     assert.equal(result.exitCode, 0); output = await fs.readFile("/out.pdf");
     assert.deepEqual(await fs.readdir("/scratch"), []);
@@ -96,7 +96,7 @@ it("keeps existing output and releases navigation storage when the output budget
   await fs.writeFile("/main.pdf", fixture("main"));
   const previous = new TextEncoder().encode("existing output"); await fs.writeFile("/out.pdf", previous);
   await assert.rejects(async () => createQpdfCommand({ limits: { maxOutputBytes: 32 } }).execute({
-    command: "qpdf", args: ["main.pdf", "--pages", ".", "4,1", "--", "out.pdf"], cwd: "/", env: { TMPDIR: "/scratch" }, fs,
+    command: "qpdf", args: ["main.pdf", "--pages", ".", "4,1", "--", "out.pdf"], cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs.fuse!,
     signal: new AbortController().signal, stdin: (async function* (): AsyncGenerator<Uint8Array> {})(),
     stdout: { async write() { assert.fail("Unexpected output"); } }, stderr: { async write() { assert.fail("Unexpected diagnostic"); } }
   }), /limit/i);

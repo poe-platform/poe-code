@@ -17,7 +17,7 @@ for (const sync of [false, true]) it(`converts native PHM to PNG, sync=${sync}`,
     const filesystem = new MemoryFileSystem();
     await filesystem.writeFile("/in.phm", input);
     const args = ["in.phm", "out.png"];
-    const result = sync ? runMagickCliSync(args, files) : await runMagickCli(args, { filesystem, cwd: "/" });
+    const result = sync ? runMagickCliSync(args, files) : await runMagickCli(args, { filesystem:filesystem.fuse!, cwd: "/" });
     expect(result.stderr).toBe("");
     expect(result.exitCode).toBe(0);
     const output = sync ? files.get("out.png")! : await filesystem.readFile("/out.png");

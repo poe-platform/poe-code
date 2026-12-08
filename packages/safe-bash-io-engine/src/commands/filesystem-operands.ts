@@ -1,6 +1,5 @@
-import { tryGetMemoryDirectoryEntryNamesSync } from "@poe-code/safe-fs/runtime-core";
-import { basename, dirname, FsError, type CommandContext, type FileStat, type FileSystem } from "safe-bash-contracts";
-import { getRuntimeBackingFileSystem } from "safe-bash-contracts/runtime-control";
+import { statFusePath } from "@poe-code/safe-fs/runtime-core";
+import { FsError, type CommandContext, type FuseStat } from "safe-bash-contracts";
 import { codeOf, pathOf, requireOperands, UsageError } from "../internal.js";
 export async function preflightOperands(
   context: CommandContext, operands: readonly string[], check: (operand: string) => Promise<void>,
@@ -16,27 +15,15 @@ export async function preflightOperands(
   }
 }
 
-export async function maybeStat(context: CommandContext, path: string, follow = true, allowNonDirectory = false): Promise<FileStat | undefined> {
-  if (!allowNonDirectory && path !== "/" && path !== "/dev" && !path.startsWith("/dev/")) {
-    const backing = getRuntimeBackingFileSystem(context.fs) as (FileSystem & { symlinkCount?: number }) | undefined;
-    const name = basename(path);
-    // Dot components are directories, not entries; stat must validate their prefixes.
-    if (backing && backing.symlinkCount === 0 && name !== "." && name !== "..") {
-      const parentEntries = tryGetMemoryDirectoryEntryNamesSync(backing, dirname(path));
-      if (parentEntries !== undefined && !parentEntries.has(name)) {
-        context.fs.canonicalizeMissingTarget?.(path, { signal: context.signal });
-        return undefined;
-      }
-    }
-  }
-  try { return await context.fs[follow ? "stat" : "lstat"](path, { signal: context.signal }); }
+export async function maybeStat(context: CommandContext, path: string, follow = true, allowNonDirectory = false): Promise<FuseStat | undefined> {
+  try { return await statFusePath(context.fs, path, { signal: context.signal, followFinal: follow }); }
   catch (error) {
     context.signal.throwIfAborted();
     const code = codeOf(error);
     if (
       code === "ENOENT"
       || (allowNonDirectory && code === "ENOTDIR")
-      || (follow && (code === "ENOTDIR" || code === "ELOOP") && await context.fs.lstat(path, { signal: context.signal }).then(stat => stat.type === "symlink", () => false))
+      || (follow && (code === "ENOTDIR" || code === "ELOOP") && await statFusePath(context.fs, path, { signal: context.signal, followFinal: false }).then(stat => stat.type === "symlink", () => false))
     ) {
       return undefined;
     }
@@ -45,9 +32,8 @@ export async function maybeStat(context: CommandContext, path: string, follow = 
 }
 
 export function needCapability(context: CommandContext, capability: "symlink" | "link" | "readlink" | "utimes"): void {
-  const declaration = { symlink: "symlinks", link: "hardlinks", readlink: "readlink", utimes: "timestamps" }[capability];
-  if (!context.fs.capabilitiesFor && context.fs.capabilities[declaration] === false) throw new FsError("ENOTSUP", { syscall: capability });
-  if (!context.fs[capability]) throw new FsError("ENOTSUP", { syscall: capability });
+  const operation = capability === "utimes" ? "setattr" : capability;
+  if (!context.fs[operation]) throw new FsError("ENOTSUP", { syscall: capability });
 }
 
 export async function destinations(context: CommandContext, operands: readonly string[], targetDirectory?: string, noTargetDirectory = false) {
@@ -55,12 +41,12 @@ export async function destinations(context: CommandContext, operands: readonly s
   requireOperands(operands, targetDirectory === undefined ? 2 : 1, noTargetDirectory ? 2 : Infinity);
   const targetOperand = targetDirectory ?? operands.at(-1)!;
   const target = pathOf(context, targetOperand);
-  let stat: FileStat | undefined;
+  let stat: FuseStat | undefined;
   try { stat = await maybeStat(context, target); }
   catch (error) {
     context.signal.throwIfAborted();
     if (codeOf(error) !== "ELOOP" && codeOf(error) !== "ENOTDIR") throw error;
-    stat = await context.fs.lstat(target, { signal: context.signal });
+    stat = await statFusePath(context.fs, target, { signal: context.signal, followFinal: false });
     if (stat.type !== "symlink") throw error;
   }
   if (targetDirectory !== undefined && stat?.type !== "directory") throw new FsError(stat ? "ENOTDIR" : "ENOENT", { path: target });

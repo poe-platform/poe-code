@@ -6,7 +6,7 @@ Run `readlink` against your Safe Bash virtual filesystem, with streaming I/O and
 import { Shell, createMemoryFileSystem } from "@poe-platform/safe-bash";
 import { readlinkCommands } from "@poe-platform/safe-bash/commands/readlink";
 
-const shell = new Shell({ fs: createMemoryFileSystem() });
+const shell = new Shell({ fs: createMemoryFileSystem().fuse! });
 shell.use(readlinkCommands());
 const result = await shell.exec("readlink --help");
 ```

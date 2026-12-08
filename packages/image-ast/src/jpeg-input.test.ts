@@ -3844,7 +3844,7 @@ it.each(["png", "ppm", "pgm", "pbm", "bmp", "tiff", "gif", "jpeg"] as const)(
     const fs = new MemoryFileSystem(),
       bytes = jpegInputFixture({ kind: "encoded", width: 37, height: 29 });
     await fs.writeFile("/in", bytes);
-    const guarded = new Proxy(fs, {
+    const guarded = new Proxy(fs.fuse!, {
       get(target, key) {
         if (key === "readFile" || key === "writeFile")
           return () => {
@@ -3872,7 +3872,7 @@ it("resolves JPEG overlays only through the supplied parent filesystem", async (
     overlay = jpegInputFixture({ kind: "encoded", width: 7, height: 9 });
   await fs.writeFile("/base", base);
   await fs.writeFile("/overlay", overlay);
-  const guarded = new Proxy(fs, {
+  const guarded = new Proxy(fs.fuse!, {
     get(target, key) {
       if (key === "readFile" || key === "writeFile")
         return () => {

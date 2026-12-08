@@ -34,7 +34,7 @@ it("selected shell conversion preserves an existing destination when the output 
   await fs.writeFile("/input.csv", new TextEncoder().encode("Name,Amount\nOffice,12\n"));
   await fs.writeFile("/saved.xlsx", new TextEncoder().encode("original destination"));
   const diagnostics: Uint8Array[] = [];
-  const context = { command: "ssconvert", cwd: "/", env: {}, fs,
+  const context = { command: "ssconvert", cwd: "/", env: {}, fs: fs.fuse!,
     ...createCommandArguments(["/input.csv", "/saved.xlsx"]),
     signal: new AbortController().signal, stdin: toByteSource(""),
     stdout: { async write() {} }, stderr: { async write(bytes: Uint8Array) { diagnostics.push(bytes); } }
@@ -71,7 +71,7 @@ it("composable commands have no implicit formats and cannot use the compatibilit
   const compatibility = createCompatibilityCommand();
   expect(builtInDirectContextExecutors.has(compatibility.execute)).toBe(true);
   const diagnostics: Uint8Array[] = [];
-  const context = { command: "ssconvert", cwd: "/", env: {}, fs: new MemoryFileSystem(),
+  const context = { command: "ssconvert", cwd: "/", env: {}, fs: new MemoryFileSystem().fuse!,
     ...createCommandArguments(["--list-importers"]), signal: new AbortController().signal,
     stdin: toByteSource(""), stdout: { async write() {} },
     stderr: { async write(bytes: Uint8Array) { diagnostics.push(bytes); } } };
@@ -95,7 +95,7 @@ it("the composable plugin snapshots formats and refuses duplicate registration u
   const captured = registry.get("ssconvert")!;
   ssconvertCommands({ formats: [csvFormat], replace: true }).setup(host);
   const diagnostics: Uint8Array[] = [];
-  expect(await captured.execute({ command: "ssconvert", cwd: "/", env: {}, fs: new MemoryFileSystem(),
+  expect(await captured.execute({ command: "ssconvert", cwd: "/", env: {}, fs: new MemoryFileSystem().fuse!,
     ...createCommandArguments(["--list-importers"]), signal: new AbortController().signal,
     stdin: toByteSource(""), stdout: { async write() {} },
     stderr: { async write(bytes: Uint8Array) { diagnostics.push(bytes); } }
@@ -118,7 +118,7 @@ it("converts NUMBERVALUE separator formulas through the CSV command", async () =
     formulas.map(formula => '"' + formula.split('"').join('""') + '"\n').join("")
   ));
   const result = await createSsconvertCommand({ formats: [csvFormat] }).execute({
-    command: "ssconvert", cwd: "/", env: {}, fs,
+    command: "ssconvert", cwd: "/", env: {}, fs: fs.fuse!,
     ...createCommandArguments(["-I", "Gnumeric_stf:stf_csvtab", "-T", "Gnumeric_stf:stf_csv", "/input.csv", "/output.csv"]),
     signal: new AbortController().signal, stdin: toByteSource(""),
     stdout: { async write() {} }, stderr: { async write() {} }

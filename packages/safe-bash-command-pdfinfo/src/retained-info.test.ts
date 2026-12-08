@@ -1,3 +1,4 @@
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { createMemoryFileSystem } from "@poe-code/safe-fs";
@@ -19,13 +20,13 @@ for (const flags of [[], ["-box"], ["-custom"], ["-meta"], ["-js"], ["-struct-te
     dictSet(info, "Zed", cosString("last")); dictSet(info, "Alpha", cosString("first"));
     const bytes = doc.save(); const args = [...flags, "in.pdf"]; const expected = inspectPdfBytes(bytes, args);
     const fs = createMemoryFileSystem(); await fs.mkdir("/tmp"); await fs.writeFile("/in.pdf", bytes);
-    const injected = new Proxy(fs, { get(target, key) {
+    const injected = new Proxy(fs.fuse!, { get(target, key) {
       if (key === "readFile") return async () => { throw new Error("whole input read forbidden"); };
       const value = Reflect.get(target, key, target); return typeof value === "function" ? value.bind(target) : value;
     } });
     let stdout = "", stderr = "";
     const result = await createPdfinfoCommand({ limits: { maxInputBytes: bytes.length } }).execute({
-      command: "pdfinfo", args, cwd: "/", env: {}, fs: injected, signal: new AbortController().signal,
+      command: "pdfinfo", args, cwd: "/", env: {}, fs:injected, signal: new AbortController().signal,
       stdin: { async *[Symbol.asyncIterator]() {} },
       stdout: { async write(chunk) { stdout += new TextDecoder().decode(chunk); } },
       stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } },
@@ -40,7 +41,7 @@ it("awaits a slow info sink and preserves cancellation while cleaning storage", 
   const fs = createMemoryFileSystem(); await fs.writeFile("/in.pdf", doc.save());
   const controller = new AbortController(); const failure = new Error("stop info sink"); let pending = 0, writes = 0;
   await assert.rejects(async () => createPdfinfoCommand().execute({
-    command: "pdfinfo", args: ["in.pdf"], cwd: "/", env: {}, fs, signal: controller.signal,
+    command: "pdfinfo", args: ["in.pdf"], cwd: "/", env: {}, fs: fs.fuse!, signal: controller.signal,
     stdin: { async *[Symbol.asyncIterator]() {} }, stderr: { async write() {} },
     stdout: { async write(bytes) {
       assert.equal(pending, 0); pending += bytes.length; writes++;
@@ -58,7 +59,7 @@ for (const kind of ["missing", "empty", "password"] as const) {
     if (kind !== "missing") await fs.writeFile("/in.pdf", bytes);
     let stdout = "", stderr = "";
     const result = await createPdfinfoCommand().execute({
-      command: "pdfinfo", args: ["in.pdf"], cwd: "/", env: {}, fs, signal: new AbortController().signal,
+      command: "pdfinfo", args: ["in.pdf"], cwd: "/", env: {}, fs: fs.fuse!, signal: new AbortController().signal,
       stdin: { async *[Symbol.asyncIterator]() {} },
       stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
       stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
@@ -79,7 +80,7 @@ for (const flags of [[], ["-js"]]) {
     assert.throws(() => inspectPdfBytes(bytes, [...flags, "in.pdf"]));
     const fs = createMemoryFileSystem(); await fs.writeFile("/in.pdf", bytes); let stdout = "";
     await assert.rejects(async () => createPdfinfoCommand().execute({
-      command: "pdfinfo", args: [...flags, "in.pdf"], cwd: "/", env: {}, fs, signal: new AbortController().signal,
+      command: "pdfinfo", args: [...flags, "in.pdf"], cwd: "/", env: {}, fs: fs.fuse!, signal: new AbortController().signal,
       stdin: { async *[Symbol.asyncIterator]() {} }, stderr: { async write() {} },
       stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
     }));
@@ -94,16 +95,15 @@ it("preserves an output staging failure without publishing or leaking input stat
   t.mock.method(PdfRetainedDocument, "open", async (...args: Parameters<typeof open>) => {
     const document = await open(...args); inputOpened = true; return document;
   });
-  const backed = new Proxy(fs, { get(target, key) {
-    if (key === "createStagedFile") return async (...args: Parameters<typeof fs.createStagedFile>) => {
-      const stage = await target.createStagedFile(...args);
-      if (!inputOpened) return stage;
-      return { ...stage, writer: { ...stage.writer!, async write() { injected = true; throw failure; } } };
+  const backed = new Proxy(fs.fuse!, { get(target, key) {
+    if (key === "write") return async (...args: Parameters<NonNullable<FuseFileSystem["write"]>>) => {
+      if (inputOpened) { injected = true; throw failure; }
+      return target.write!(...args);
     };
     const value = Reflect.get(target, key, target); return typeof value === "function" ? value.bind(target) : value;
   } });
   await assert.rejects(async () => createPdfinfoCommand().execute({
-    command: "pdfinfo", args: ["in.pdf"], cwd: "/", env: {}, fs: backed, signal: new AbortController().signal,
+    command: "pdfinfo", args: ["in.pdf"], cwd: "/", env: {}, fs:backed, signal: new AbortController().signal,
     stdin: { async *[Symbol.asyncIterator]() {} }, stderr: { async write() {} }, stdout: { async write() { published = true; } },
   }), error => error === failure);
   assert.equal(injected, true); assert.equal(published, false); assert.deepEqual(await fs.readdir("/tmp"), []);

@@ -30,7 +30,7 @@ for (const row of rows) {
   await fs.mkdir("/work");
   for (const [path, bytes] of Object.entries(seeds)) await fs.writeFile(`/work/${path}`, bytes);
   const authorized: number[] = [];
-  const shell = new Shell({ fs, cwd: "/work", limits: { maxOutputBytes: 2 * 1024 * 1024 } }).use(agentCommands()).use(networkCommands({
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work", limits: { maxOutputBytes: 2 * 1024 * 1024 } }).use(agentCommands()).use(networkCommands({
     authorize(input) { assert(lab.allow(input.url)); authorized.push(input.attempt); return true; }, limits: { maxTimeMs: 5000 },
   }));
   const controller = new AbortController();

@@ -32,7 +32,7 @@ for (const mode of ["file", "stream", "sync"] as const) {
                 await fs.writeFile("/in", input);
                 const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
                 const result = await createMagickCommand().execute({
-                    command: "magick", args, cwd: "/", env: {}, fs,
+                    command: "magick", args, cwd: "/", env: {}, fs:fs.fuse!,
                     signal: new AbortController().signal,
                     stdin: (async function* () { for (const byte of input) yield Uint8Array.of(byte); })(),
                     stdout: { async write(bytes) { stdout.push(bytes.slice()); } },
@@ -53,7 +53,7 @@ for (const mode of ["file", "sync"] as const) {
             const files = new Map<string, Uint8Array>([["/in", input], ["/out", keep]]), fs = new MemoryFileSystem();
             for (const [path, bytes] of files) await fs.writeFile(path, bytes);
             const args = ["-size", "1x1", "-depth", String(depth), "-endian", "MSB", "-define", "quantum:format=floating-point", `${coder}:/in`, "+define", "quantum:format", "-depth", "8", "rgba:/out"];
-            const result = mode === "sync" ? runMagickCliSync(args, files) : await runMagickCli(args, { filesystem: fs, cwd: "/" });
+            const result = mode === "sync" ? runMagickCliSync(args, files) : await runMagickCli(args, { filesystem: fs.fuse!, cwd: "/" });
             expect(result.exitCode).toBe(1);
             expect(result.stderr).toContain("unexpected end-of-file");
             expect(mode === "sync" ? files.get("/out") : await fs.readFile("/out")).toEqual(keep);
@@ -64,7 +64,7 @@ for (const mode of ["file", "sync"] as const) {
             await fs.writeFile("/in", input);
             const options = format === "reset" ? ["-define", "quantum:format=floating-point", "+define", "quantum:format"] : ["-define", "quantum:format=unsigned"];
             const args = ["-size", "1x1", "-depth", "16", "-endian", "MSB", ...options, `${coder}:/in`, "-depth", "8", "rgba:/out"];
-            const result = mode === "sync" ? runMagickCliSync(args, files) : await runMagickCli(args, { filesystem: fs, cwd: "/" });
+            const result = mode === "sync" ? runMagickCliSync(args, files) : await runMagickCli(args, { filesystem: fs.fuse!, cwd: "/" });
             expect(result).toMatchObject({ exitCode: 0, stderr: "" });
             const output = mode === "sync" ? files.get("/out")! : await fs.readFile("/out");
             expect(Buffer.from(output).toString("hex")).toBe(`3a3834${coder === "bgr" ? "ff" : coder === "bgra" ? "30" : "cf"}`);

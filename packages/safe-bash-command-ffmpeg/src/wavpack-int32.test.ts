@@ -16,7 +16,7 @@ async function run(bytes: Uint8Array, args: string[]) {
   let stderr = "";
   const result = await createFfmpegCommand().execute({
     args: ["-v", "error", "-i", "/in.wv", ...args, "pipe:1"],
-    command: "ffmpeg", cwd: "/", env: {}, fs, signal: new AbortController().signal,
+    command: "ffmpeg", cwd: "/", env: {}, fs: fs.fuse!, signal: new AbortController().signal,
     stdin: (async function* () {})(),
     stdout: { async write(bytes) { output.push(Buffer.from(bytes)); } },
     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }

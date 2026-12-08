@@ -26,7 +26,7 @@ it(`writes ${count} montage GIF pages to ${output} via ${mode} from ${source}`, 
   if (mode === "command") {
     const argumentValues = createCommandArguments(["montage", ...args]);
     const context: CommandContext = {
-      command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs,
+      command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
       signal: new AbortController().signal, stdin: (async function* () {})(),
       stdout: { async write(bytes) { chunks.push(bytes.slice()); } },
       stderr: { async write(bytes) { expect(new TextDecoder().decode(bytes)).toBe(""); } }, registerCleanup() {}
@@ -34,7 +34,7 @@ it(`writes ${count} montage GIF pages to ${output} via ${mode} from ${source}`, 
     expect((await createMagickCommand().execute(context)).exitCode).toBe(0);
   } else {
     const result = mode === "sync" ? runMontageCliSync(args, files)
-      : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+      : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
     expect(result).toMatchObject({ exitCode: 0, stdout: "", stderr: "" });
     if (result.stdoutBytes) chunks.push(result.stdoutBytes);
   }

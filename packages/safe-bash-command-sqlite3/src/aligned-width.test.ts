@@ -41,7 +41,7 @@ for (const mode of ["column", "table", "box", "markdown"]) {
       }}
     }).execute({
       command: "sqlite3", ...createCommandArguments([":memory:", `.mode ${mode}`, ".width -2", "SELECT 1;"]),
-      fs: createMemoryFileSystem(), cwd: "/", env: {}, signal: new AbortController().signal,
+      fs: createMemoryFileSystem().fuse!, cwd: "/", env: {}, signal: new AbortController().signal,
       stdin: {async *[Symbol.asyncIterator]() {}},
       stdout: {async write(bytes) {written += bytes.length;}},
       stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}}

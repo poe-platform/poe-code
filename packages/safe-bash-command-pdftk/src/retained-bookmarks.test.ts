@@ -10,7 +10,7 @@ it.each([[], [1], [1, 2, 3, 1, 3, 2, 4, 1], [8, 8, 8, 1, 2], [1, 1, 1, 1]].map(l
   const files = new Map([["in.pdf", bytes], ["info", new TextEncoder().encode(text)]]);
   expect((await runPdftkCli(["in.pdf", "update_info", "info", "output", "out.pdf"], files)).exitCode).toBe(0);
   const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/in.pdf", bytes);
-  const source = await PdfFileSource.open(fs, "/in.pdf"), storage = { fs, directory: "/scratch" }, document = await PdfRetainedDocument.open(source, storage);
+  const source = await PdfFileSource.open(fs.fuse!, "/in.pdf"), storage = { fs:fs.fuse!, directory: "/scratch" }, document = await PdfRetainedDocument.open(source, storage);
   try {
     const edited = await editRetainedDocument(document, storage, { bookmarks });
     try {

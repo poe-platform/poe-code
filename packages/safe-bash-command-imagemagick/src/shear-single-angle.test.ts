@@ -16,10 +16,10 @@ it(`defaults only an omitted second shear angle: ${mode}, ${geometry}`, async ()
     await fs.writeFile("/in.png", input);
     const args = ["/in.png", "-background", "white", "-shear", geometry, "PNG32:/out.png"];
     const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { write: async () => {} }, stderr: { write: async () => {} },
-    }) : mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "map" ? files : { filesystem: fs, cwd: "/" });
+    }) : mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "map" ? files : { filesystem: fs.fuse!, cwd: "/" });
     expect(result).toMatchObject({ exitCode: 0 });
     const output = decodeImage((mode === "filesystem" || mode === "command") ? await fs.readFile("/out.png") : files.get("/out.png")!);
     expect([output.width, output.height]).toEqual(geometry === "20x0" ? [9, 5] : [9, 7]);

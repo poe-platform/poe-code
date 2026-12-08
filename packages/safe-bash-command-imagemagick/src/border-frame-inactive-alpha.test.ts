@@ -9,7 +9,7 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
             const args = ["-size", "1x1", "xc:#ff000000", "-alpha", "off", "-bordercolor", "blue", "-mattecolor", "blue",
                 operation, "1", "-depth", depth, "rgba:/out"];
             const result = mode === "sync" ? runMagickCliSync(args, files)
-                : await runMagickCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+                : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
             expect(result).toEqual({ exitCode: 0, stdout: "", stderr: "" });
             const output = mode === "retained" ? await filesystem.readFile("/out") : files.get("/out")!;
             const expected = Array.from({ length: 9 }, (_, pixel) => pixel === 4 ? [255, 0, 0, 255] : [0, 0, 255, 255]).flat();

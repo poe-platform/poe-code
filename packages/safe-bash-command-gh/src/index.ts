@@ -1,5 +1,4 @@
 import { yieldTurn } from "safe-bash-contracts/yield";
-import { getRuntimeBackingFileSystem } from "safe-bash-contracts/runtime-control";
 import { createGhInput } from "./input.js";
 import {
   commandRuntimeIdentity,
@@ -225,7 +224,7 @@ export function settings(options: GhCommandOptions = {}): GhLimits {
 
 export function createGhCommand(options: GhCommandOptions = {}): CommandDefinition {
   const configuredLimits = settings(options);
-  const backends = new WeakMap<CommandContext["fs"], GitHubBackend>();
+  const backends = new WeakMap<CommandContext["fs"]["root"], GitHubBackend>();
   const openssl = createDefaultOpenSslProvider(options.openssl);
 
   const def: CommandDefinition = {
@@ -234,7 +233,7 @@ export function createGhCommand(options: GhCommandOptions = {}): CommandDefiniti
     description: "Work seamlessly with GitHub from the command line",
     async execute(context: CommandContext) {
       context.signal.throwIfAborted();
-      const filesystem = getRuntimeBackingFileSystem(context.fs) ?? context.fs;
+      const filesystem = context.fs.root;
       let backend = options.backend ?? backends.get(filesystem);
       if (!backend) {
         backend = createGitHubBackend({

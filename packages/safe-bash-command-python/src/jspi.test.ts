@@ -221,7 +221,7 @@ test('distinguishes drained native descriptor close failures from incomplete ter
         ...start(),
         dispatch: async (req: any) => {
           if (req.op === 'open') return 1;
-        if (req.op === 'descriptorCapabilities') return { positionedRead: true, positionedWrite: true, truncate: true, synchronization: 'storage' };
+        if (req.op === 'fileInfo') return { seekable: true, positionedRead: true, positionedWrite: true, truncate: true, synchronization: 'storage' };
           if (req.op === 'close') throw conflict;
           return undefined;
         },
@@ -245,7 +245,7 @@ test('distinguishes drained native descriptor close failures from incomplete ter
       ...start(),
       dispatch: async (req: any) => {
         if (req.op === 'open') return 1;
-        if (req.op === 'descriptorCapabilities') return { positionedRead: true, positionedWrite: true, truncate: true, synchronization: 'storage' };
+        if (req.op === 'fileInfo') return { seekable: true, positionedRead: true, positionedWrite: true, truncate: true, synchronization: 'storage' };
         if (req.op === 'close') {
           await hangPromise;
           throw conflict;

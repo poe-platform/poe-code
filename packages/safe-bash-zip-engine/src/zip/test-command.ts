@@ -1,9 +1,9 @@
-import { createCommandArguments,toByteSource,type ByteSink } from "safe-bash-contracts";
+import { createCommandArguments,toByteSource,FsError,type AdmittedHandles,type ByteSink } from "safe-bash-contracts";
 import { shellValueFromBytes } from "safe-bash-contracts/value";
 import { byteLength } from "safe-bash-io-engine/byte-encoding";
 import { Budget,fail } from "safe-bash-io-engine/commands/archive/internal";
 import { ZipFailure,zipPublicText } from "./options.js";
-import type { ZipScope } from "./safety.js";
+import type { ZipScope,ZipSpool } from "./safety.js";
 
 /** A literal argv grammar: spaces, quotes and backslash escapes, with no shell. */
 export function parseZipTestCommand(value: string): readonly string[] {
@@ -32,8 +32,49 @@ export function parseZipTestCommand(value: string): readonly string[] {
   return words;
 }
 
-export async function testZipCommand(scope: ZipScope, command: readonly string[] | undefined, path: string, budget: Budget, archive: string, quiet: boolean, password?: Uint8Array): Promise<void> {
+export async function testZipCommand(scope: ZipScope, command: readonly string[] | undefined, file: string | ZipSpool, budget: Budget, archive: string, quiet: boolean, password?: Uint8Array): Promise<void> {
   const { context, limits } = scope;
+  const path = typeof file === "string" ? file : "/dev/fd/2147483647";
+  let position = 0, accepting = true;
+  let cursorWork: Promise<unknown> = Promise.resolve();
+  const leases = new Set<() => Promise<void>>();
+  const admittedHandles: AdmittedHandles | undefined = typeof file === "string" ? undefined : {
+    async acquire(fd, rights, signal) {
+      signal.throwIfAborted();
+      if (!accepting || fd !== 2147483647 || rights.includes("write")) throw new FsError("EBADF");
+      let closed = false;
+      let closing: Promise<void> | undefined;
+      const pending = new Set<Promise<unknown>>();
+      const check = (signal: AbortSignal): void => { signal.throwIfAborted(); if (closed) throw new FsError("EBADF"); };
+      const cursorOperation = async <Value>(signal: AbortSignal, action: () => Promise<Value> | Value): Promise<Value> => {
+        check(signal);
+        const operation = cursorWork.then(() => { check(signal); return action(); });
+        cursorWork = operation.then(() => {}, () => {});
+        pending.add(operation);
+        try { return await operation; } finally { pending.delete(operation); }
+      };
+      const close = (): Promise<void> => {
+        closed = true;
+        return closing ??= Promise.allSettled([...pending]).then(() => { leases.delete(close); });
+      };
+      leases.add(close);
+      return { identity: file.stat.ino, get position() { return position; },
+        ...(rights.includes("stat") ? { async stat(signal: AbortSignal) { check(signal); return file.stat.attr; } } : {}),
+        ...(rights.includes("seek") ? { async seek(offset: number, signal: AbortSignal) {
+          await cursorOperation(signal, () => { if (!Number.isSafeInteger(offset) || offset < 0) throw new FsError("EINVAL"); position = offset; });
+        } } : {}),
+        ...(rights.includes("read") ? { async read(count: number, signal: AbortSignal) {
+          return cursorOperation(signal, async () => {
+            if (!Number.isSafeInteger(count) || count < 0) throw new FsError("EINVAL");
+            const value = await file.source.read(Math.min(position, file.source.size), Math.min(count, Math.max(0, file.source.size - position)));
+            check(signal); position += value.length;
+            return { done: !value.length, value };
+          });
+        } } : {}),
+        close,
+      };
+    },
+  };
   let outputBytes = 0;
   const sink: ByteSink = { async write(chunk) {
     context.signal.throwIfAborted();
@@ -58,6 +99,7 @@ export async function testZipCommand(scope: ZipScope, command: readonly string[]
     const values = createCommandArguments(command === undefined && password !== undefined ? ["-P", shellValueFromBytes(password), ...args] : args);
     const result = await scope.operation(() => context.invoke!(virtualCommand[0]!, values.args, {
       argumentValues: values,
+      ...(admittedHandles ? { admittedHandles } : {}),
       signal: context.signal, stdin: toByteSource(""), stdinIsDefault: true, stdout: sink, stderr: sink,
     }));
     if (result.exitCode !== 0) fail("ZIP virtual test command failed");
@@ -65,6 +107,6 @@ export async function testZipCommand(scope: ZipScope, command: readonly string[]
     context.signal.throwIfAborted();
     if (!quiet) await budget.output(`test of ${zipPublicText(archive)} FAILED\n`);
     throw new ZipFailure(8, "Zip file invalid, could not spawn unzip, or wrong unzip", "virtual test command failed; original files unmodified");
-  }
+  } finally { accepting = false; await Promise.all([...leases].map(close => close())); }
   if (!quiet) await budget.output(`test of ${zipPublicText(archive)} OK\n`);
 }

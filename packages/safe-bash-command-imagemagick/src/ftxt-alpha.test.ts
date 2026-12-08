@@ -19,12 +19,12 @@ for (const operand of ["ftxt:/pixels.dat", "ftxt:-"]) {
         const argumentValues = createCommandArguments(argv);
         let stdout = "", stderr = "";
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs,
+            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
             stdin: (async function* () { yield bytes; })(), signal: new AbortController().signal,
             stdout: { async write(chunk) { stdout += Buffer.from(chunk).toString("hex"); } },
             stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } },
         }) : mode === "sync" ? runMagickCliSync(argv, files, bytes)
-            : await runMagickCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files, bytes);
+            : await runMagickCli(argv, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files, bytes);
         expect("stderr" in result ? result.stderr : stderr).toBe("");
         expect(result.exitCode).toBe(0);
         const hex = "stdoutBytes" in result && result.stdoutBytes instanceof Uint8Array
@@ -42,7 +42,7 @@ for (const retained of [false, true]) {
         const fs = new MemoryFileSystem(), files = new Map([["/pixels.dat", bytes]]);
         await fs.writeFile("/pixels.dat", bytes);
         const result = await runMagickCli(["-size", `${width}x1`, "-define", "ftxt:hasalpha=true", "ftxt:/pixels.dat", "/out.png"],
-            retained ? { filesystem: fs, cwd: "/" } : files);
+            retained ? { filesystem: fs.fuse!, cwd: "/" } : files);
         expect(result).toMatchObject({ exitCode: 0, stderr: "" });
         const image = decodeImage(retained ? await fs.readFile("/out.png") : files.get("/out.png")!);
         expect(Array.from(image.data16!)).toEqual(Array.from({ length: width }, (_, x) => [65535, 0, 0, x]).flat());

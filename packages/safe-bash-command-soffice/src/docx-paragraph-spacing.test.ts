@@ -22,7 +22,7 @@ for (const paragraphs of [["One", "Two"], ["One", "Two", "Three"], ["One\n\ncont
     } else {
       const filesystem = new MemoryFileSystem();
       await filesystem.writeFile("/input.docx", document);
-      const result = await runSofficeFileCli(args, { filesystem, stdout: { async write() {} }, stderr: { async write(bytes) { assert.fail(new TextDecoder().decode(bytes)); } } });
+      const result = await runSofficeFileCli(args, { filesystem:filesystem.fuse!, stdout: { async write() {} }, stderr: { async write(bytes) { assert.fail(new TextDecoder().decode(bytes)); } } });
       assert.equal(result.exitCode, 0);
       output = await filesystem.readFile("/out/input.txt");
     }

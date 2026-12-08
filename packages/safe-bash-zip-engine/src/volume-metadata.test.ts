@@ -36,10 +36,10 @@ test("split publication replays async source paths and refuses a late volume ali
   const fs = new MemoryFileSystem();
   await fs.mkdir("/work");
   const signal = new AbortController().signal;
-  const scope = new ZipScope({command:"zip",args:[],cwd:"/",env:{},fs,signal,stdin:toByteSource(""),stdout:{async write(){}},stderr:{async write(){}}},settings({}));
+  const scope = new ZipScope({command:"zip",args:[],cwd:"/",env:{},fs:fs.fuse!,signal,stdin:toByteSource(""),stdout:{async write(){}},stderr:{async write(){}}},settings({}));
   let scans=0;
   const paths={async *[Symbol.asyncIterator](){scans++;yield "/work/input";yield "/work/archive.zip";}};
-  const parentStat=await fs.lstat("/work");
+  const parentStat=(await scope.stat("/work"))!;
   await assert.rejects(publishZipVolumes(scope,{output:"/work/archive.zip",parent:"/work",parentName:"/work",existing:undefined,parentStat},[new Uint8Array(1),new Uint8Array(1)],paths,async()=>{assert.fail("must reject aliases before staging");}),/aliases an input volume/);
   assert.equal(scans,2);
   assert.deepEqual(await fs.readdir("/work"),[]);

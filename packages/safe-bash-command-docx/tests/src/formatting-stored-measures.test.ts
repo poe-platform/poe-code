@@ -47,7 +47,7 @@ it(`reads stored universal ${member} ${value} without rewriting; ${route}; ${car
     await batch.save({ async write(bytes) { volume.appendFileSync("/output", bytes); } });
   } else {
     const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/destination", new TextEncoder().encode("Retain destination"));
-    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     try {
       const result = await shell.exec(`docx batch /input --ops-json '${JSON.stringify({ version: 1, operations })}' --dry-run --json`);
       expect(result.exitCode, result.stdout + result.stderr).toBe(0);
@@ -101,7 +101,7 @@ it(`orders ${action} against retained universal tab positions; ${route}; ${carri
     await document.save({ async write(bytes) { volume.appendFileSync("/output", bytes); } });
   } else if (route === "sdk") await (await api.applyStyleModelBatch(input, { version: 1, operations }, textContext)).save({ async write(bytes) { volume.appendFileSync("/output", bytes); } });
   else {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     try {
       const result = await shell.exec(`docx batch /input --ops-json '${JSON.stringify({ version: 1, operations })}' --output /output --json`); expect(result.exitCode, result.stdout + result.stderr).toBe(0);
       volume.writeFileSync("/output", await fs.readFile("/output")); expect(await fs.readFile("/input")).toEqual(input);

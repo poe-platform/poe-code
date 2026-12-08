@@ -7,7 +7,7 @@ import {createPandocCommand} from "./command.js";
 const fixtures = JSON.parse(readFileSync(new URL("../../safe-bash-rust/tests/fixtures/pandoc-lua-filters.json", import.meta.url), "utf8")) as {id: string; flags: string[]; script: string | number[]; path?: string; cwd?: string; status: number; bufferedStatus?: number; stdout?: string; bufferedStdout?: string; stderr?: string; bufferedStderr?: string}[];
 
 it.each(fixtures)("preserves TypeScript Lua behavior: $id", async fixture => {
-  const fs = new MemoryFileSystem();
+  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!;
   const encode = (text: string) => new TextEncoder().encode(text);
   const path = fixture.path ?? "/upper.lua", cwd = fixture.cwd ?? "/";
   await fs.mkdir(dirname(path), {recursive: true});
@@ -19,7 +19,7 @@ it.each(fixtures)("preserves TypeScript Lua behavior: $id", async fixture => {
     let stdout = "", stderr = "";
     const result = await createPandocCommand().execute({
       command: "pandoc", args: ["-f", "markdown", "-t", "plain", "/a.md", ...output, ...fixture.flags],
-      cwd, env: {}, fs, signal: new AbortController().signal,
+      cwd, env: {}, fs: nativeFs, signal: new AbortController().signal,
       stdin: (async function* () {})(),
       stdout: {async write(bytes) {stdout += new TextDecoder().decode(bytes);}},
       stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}}

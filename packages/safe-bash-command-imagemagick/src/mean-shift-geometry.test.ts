@@ -32,7 +32,7 @@ for (const publicCommand of [false, true]) {
         await fs.writeFile("/out", original);
         const args = createCommandArguments(argv);
         const result = await createMagickCommand().execute({
-            command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs,
+            command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write() {} }, stderr: { async write() {} },
         });
@@ -47,7 +47,7 @@ it.each(["unknown", "3x3+Infinity", "3x3+150%junk", "1001x3-20%", "3:0+150%"])(
         await fs.writeFile("/out", new TextEncoder().encode("KEEP"));
         const args = createCommandArguments(["xc:red", "-mean-shift", geometry, "-depth", "8", "rgba:out"]);
         const result = await createMagickCommand().execute({
-            command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs,
+            command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write() {} }, stderr: { async write() {} },
         });

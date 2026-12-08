@@ -1,11 +1,12 @@
-import { compareIdentity, compareFileVersion } from "@poe-code/safe-fs/contracts";
+import { isFsError, resolveFusePath, statFusePath, realpathFusePath, readlinkFusePath, iterateFuseDirectory, type FuseEntry } from "@poe-code/safe-fs/runtime-core";
+import { readDirectory } from "safe-bash-io-engine/commands/directory-admission";
 import { encodeEntry,type Entry } from "./format.js";
 import { quoteName } from "./listing.js";
 import { Exclusions,type Operand,type TarOptions } from "./options.js";
 import { VcsIgnores, type IgnoreFile } from "./vcs-ignores.js";
 import { recordPadding } from "./stream.js";
 import { TransformedNames } from "./transform.js";
-import { dirname,readBytes,resolvePath,type ByteSource,type CommandContext,type FileStat,type DirectoryEntry } from "safe-bash-contracts";
+import { dirname,readBytes,resolvePath,type ByteSource,type CommandContext,type DirectoryEntry } from "safe-bash-contracts";
 import { escapeText } from "safe-bash-contracts/escaping";
 import { compareByteArrays,encodeBytes,equalBytes } from "safe-bash-io-engine/byte-encoding";
 import { Budget,checkPath,display,fail,fileSource,maybeStat,operation,vfsPath } from "safe-bash-io-engine/commands/archive/internal";
@@ -19,7 +20,7 @@ function safeName(name: string): string {
   return components.slice(components.lastIndexOf("..") + 1).join("/") || ".";
 }
 
-interface ManifestResult<Entries> { entries: Entries; missingMembers: boolean; output?: string; outputStat?: FileStat }
+interface ManifestResult<Entries> { entries: Entries; missingMembers: boolean; output?: string; outputStat?: FuseEntry }
 export function manifest(context: CommandContext, options: TarOptions, budget: Budget): Promise<ManifestResult<SourceEntry[]>>;
 export function manifest(context: CommandContext, options: TarOptions, budget: Budget, backing: ManifestBacking): Promise<ManifestResult<ManifestStorage>>;
 export async function manifest(context: CommandContext, options: TarOptions, budget: Budget, backing?: ManifestBacking): Promise<ManifestResult<SourceEntry[] | ManifestStorage>> {
@@ -30,34 +31,32 @@ export async function manifest(context: CommandContext, options: TarOptions, bud
   let archiveBytes = 1024;
   let missingMembers = false;
   let output: string | undefined;
-  let outputStat: FileStat | undefined;
+  let outputStat: FuseEntry | undefined;
   if (options.archive !== "-") {
     const path = vfsPath(context.cwd, options.archive);
-    outputStat = await maybeStat(context, path);
-    if (outputStat && outputStat.type !== "file") fail("output archive must be a regular file, not a symlink or directory");
-    if (outputStat && compareIdentity(outputStat, outputStat) !== "same") fail("cannot safely replace an archive with unknown backing identity");
-    const parent = await operation(context, () => context.fs.realpath(dirname(path), { signal: context.signal }));
+    try { outputStat = await resolveFusePath(context.fs, path, { signal: context.signal, followFinal: false }); }
+    catch (error) { if (!isFsError(error) || error.code !== "ENOENT") throw error; }
+    if (outputStat && outputStat.attr.type !== "file") fail("output archive must be a regular file, not a symlink or directory");
+    const parent = await operation(context, () => realpathFusePath(context.fs, dirname(path), { signal: context.signal }));
     output = resolvePath(parent, path.slice(path.lastIndexOf("/") + 1));
   }
   const visit = async (path: string, name: string, depth: number, explicit: boolean, ancestors: readonly string[], operand: Operand, ignores: readonly IgnoreFile[]): Promise<void> => {
-    if (backing?.ownsPath(path)) return;
     checkPath(name, budget.limits);
     if (depth > budget.limits.maxDepth) fail("source traversal depth limit exceeded");
     await budget.member();
     if (exclusions.matches(name, operand.excludeCount) || await vcsIgnores?.matches(name, ignores)) return;
-    let stat = options.mode === "c" ? await maybeStat(context, path) : await operation(context, () => context.fs.lstat(path, { signal: context.signal }));
-    if (!stat) {
+    let node;
+    try { node = await resolveFusePath(context.fs, path, { signal: context.signal, followFinal: options.dereference }); }
+    catch (error) {
+      if (options.mode !== "c" || !isFsError(error) || error.code !== "ENOENT") throw error;
       missingMembers = true;
       await budget.output(`tar: ${escapeText(display(name), "diagnostic")}: ${options.ignoreFailedRead ? "Warning: " : ""}Cannot stat: No such file or directory\n`, true);
       return;
     }
-    if (stat.type === "symlink" && options.dereference) {
-      path = await operation(context, () => context.fs.realpath(path, { signal: context.signal }));
-      stat = await operation(context, () => context.fs.lstat(path, { signal: context.signal }));
-    }
-    const canonical = stat.type === "symlink" ? path : await operation(context, () => context.fs.realpath(path, { signal: context.signal }));
+    const stat = node.attr;
+    const canonical = stat.type === "symlink" ? path : await operation(context, () => realpathFusePath(context.fs, path, { signal: context.signal }));
     if (stat.type === "directory" && ancestors.includes(canonical)) fail(`source directory cycle: ${display(name)}`);
-    if (output && (canonical === output || (outputStat && compareIdentity(stat, outputStat) === "same"))) {
+    if (output && (canonical === output || (outputStat && node.ino === outputStat.ino))) {
       if (explicit) fail(`input is the output archive: ${display(name)}`);
       await budget.output(`tar: ${escapeText(display(name), "diagnostic")}: file is the archive; not included\n`, true);
       return;
@@ -66,60 +65,55 @@ export async function manifest(context: CommandContext, options: TarOptions, bud
     const rawName = stat.type === "directory" && !name.endsWith("/") ? `${name}/` : name;
     const transformedName = options.transforms.length ? await transformedNames.apply(rawName) : rawName;
     if (!transformedName || transformedName.split("/").includes("..")) fail(`unsafe transformed member name: ${display(transformedName)}`);
+    if (stat.size > BigInt(Number.MAX_SAFE_INTEGER)) fail("entry byte limit exceeded");
+    if (stat.mtimeNs === undefined && options.metadata.mtime === undefined) fail("filesystem lacks archive source modification time");
     const entry: Entry = {
       name: stat.type === "directory" && !transformedName.endsWith("/") ? `${transformedName}/` : transformedName,
       type: stat.type === "directory" ? "5" : stat.type === "symlink" ? "2" : "0",
-      linkname: "", size: stat.type === "file" ? stat.size : 0,
-      mode: options.metadata.mode ?? (stat.mode & 0o7777), uid: options.metadata.uid ?? stat.uid ?? 0, gid: options.metadata.gid ?? stat.gid ?? 0,
-      mtime: options.format === "ustar" ? Math.floor(options.metadata.mtime ?? stat.mtimeMs / 1000) : options.metadata.mtime ?? stat.mtimeMs / 1000,
+      linkname: "", size: stat.type === "file" ? Number(stat.size) : 0,
+      mode: options.metadata.mode ?? ((stat.mode ?? (stat.type === "directory" ? 0o755 : 0o644)) & 0o7777), uid: options.metadata.uid ?? stat.uid ?? 0, gid: options.metadata.gid ?? stat.gid ?? 0,
+      mtime: options.format === "ustar" ? Math.floor(options.metadata.mtime ?? (Number(stat.mtimeNs! / 1_000_000_000n) + Number(stat.mtimeNs! % 1_000_000_000n) / 1e9)) : options.metadata.mtime ?? (Number(stat.mtimeNs! / 1_000_000_000n) + Number(stat.mtimeNs! % 1_000_000_000n) / 1e9),
     };
-    if (options.format === "pax") entry.atime = stat.atimeMs / 1000;
+    if (options.format === "pax" && stat.atimeNs !== undefined) entry.atime = (Number(stat.atimeNs / 1_000_000_000n) + Number(stat.atimeNs % 1_000_000_000n) / 1e9);
     let sourceLink: string | undefined;
     if (stat.type === "symlink") {
-      if ((stat.nlink ?? 1) > 1) fail("hardlinked symbolic-link sources are unsupported");
-      if (!context.fs.readlink) fail("filesystem does not support readlink");
-      entry.linkname = await operation(context, () => context.fs.readlink!(path, { signal: context.signal }));
+      if ((stat.nlink ?? 1n) > 1n) fail("hardlinked symbolic-link sources are unsupported");
+      entry.linkname = await operation(context, () => readlinkFusePath(context.fs, path, { signal: context.signal }));
       sourceLink = entry.linkname;
       if (options.transforms.length) entry.linkname = await transformedNames.apply(entry.linkname);
       checkPath(entry.linkname, budget.limits);
     }
     const archivePath = resolvePath("/", entry.name);
-    if (stat.type === "file") {
-      if (outputStat && compareIdentity(stat, stat) !== "same") fail("cannot replace an existing archive when a source has unknown backing identity");
-      if ((stat.nlink ?? 1) > 1 && compareIdentity(stat, stat) !== "same") fail(`cannot preserve hardlinks without complete backing identity: ${display(name)}`);
-    }
-    await storage.bind(archivePath, stat, entry);
+    await storage.bind(archivePath, node, entry);
     if (stat.type === "file") {
       if (!Number.isSafeInteger(entry.size) || entry.size < 0 || entry.size > budget.limits.maxEntryBytes) fail("entry byte limit exceeded");
       if (entry.size > budget.limits.maxTotalBytes - budget.totalBytes) fail("total payload byte limit exceeded");
       budget.totalBytes += entry.size;
     }
     if (options.metadata.preserveAtime && (entry.type === "0" || entry.type === "5")) {
-      const capabilities = await operation(context, () => context.fs.capabilitiesFor?.(path, { signal: context.signal }) ?? context.fs.capabilities);
-      if (!context.fs.utimes || capabilities.timestamps === false) fail("filesystem does not support preserving source access times");
+      if (stat.atimeNs === undefined || stat.mtimeNs === undefined || !context.fs.setattr) fail("filesystem does not support preserving source access times");
     }
     const headers = encodeEntry(entry, budget.limits);
     archiveBytes += headers.reduce((size, header) => size + header.length, 0) + Math.ceil(entry.size / 512) * 512;
     if (options.format === "ustar" && headers.length > 1) fail(`metadata requires PAX format: ${display(name)}`);
-    await storage.append({ path, canonical, stat, entry, ...(sourceLink === undefined ? {} : { sourceLink }) });
+    await storage.append({ path, canonical, stat, ino: node.ino, entry, ...(sourceLink === undefined ? {} : { sourceLink }) });
     if (stat.type === "directory" && (operand.recursion ?? options.recursion)) {
       const childIgnores = vcsIgnores ? [...ignores.filter(file => file.recursive), ...await vcsIgnores.read(canonical)] : [];
       const maxEntries = budget.limits.maxMembers - budget.members;
       const children = async function* (): AsyncIterable<DirectoryEntry> {
         if (!backing) {
-          const items = await operation(context, () => context.fs.readdir(path, { signal: context.signal,
+          const items = await operation(context, () => readDirectory(context.fs, path, { signal: context.signal,
             ...(Number.isFinite(maxEntries) ? { maxEntries } : {}) }));
           if (items.length > maxEntries) fail("member/header limit exceeded");
           if (options.sort === "name") items.sort((a, b) => compareByteArrays(encodeBytes(a.name), encodeBytes(b.name)));
           yield* items;
           return;
         }
-        if (!context.fs.iterateDirectory) fail("archive mutation requires streaming directory enumeration");
         const ordered = options.sort === "name" ? new ArchiveMetadataMap<DirectoryEntry>(backing.factory, context.signal) : undefined;
         let count = 0;
         try {
-          for await (const child of context.fs.iterateDirectory(path, { signal: context.signal })) {
-            if (backing.ownsPath(resolvePath(canonical, child.name))) continue;
+          for await (const item of iterateFuseDirectory(context.fs, path, { signal: context.signal })) {
+            const child = { name: new TextDecoder("utf-8", { fatal: true }).decode(item.name), type: item.type };
             if (++count > maxEntries) fail("member/header limit exceeded");
             if (ordered) await ordered.set(Array.from(encodeBytes(child.name), byte => byte.toString(16).padStart(2, "0")).join(""), child);
             else yield child;
@@ -131,7 +125,7 @@ export async function manifest(context: CommandContext, options: TarOptions, bud
       if (options.excludeCaches) {
         const tag = resolvePath(canonical, "CACHEDIR.TAG");
         const tagExists = await maybeStat(context, tag);
-        const tagStat = tagExists ? await operation(context, () => context.fs.stat(tag, { signal: context.signal })) : undefined;
+        const tagStat = tagExists ? await operation(context, () => statFusePath(context.fs, tag, { signal: context.signal })) : undefined;
         if (tagStat?.type === "file") {
           const signature = encodeBytes("Signature: 8a477f597d28d172789f06886806bc55");
           let offset = 0;
@@ -151,7 +145,7 @@ export async function manifest(context: CommandContext, options: TarOptions, bud
     }
   };
   for (const operand of options.operands) {
-    const base = await operation(context, () => context.fs.stat(operand.cwd, { signal: context.signal }));
+    const base = await operation(context, () => statFusePath(context.fs, operand.cwd, { signal: context.signal }));
     if (base.type !== "directory") fail(`not a directory: ${display(operand.cwd)}`);
     if (operand.name.startsWith("/")) await budget.output("tar: removing leading '/' from member names\n", true);
     if (operand.name.split("/").includes("..")) await budget.output("tar: removing member-name prefix through '..'\n", true);
@@ -161,17 +155,18 @@ export async function manifest(context: CommandContext, options: TarOptions, bud
   return { entries: backing ? storage : storage.entries, missingMembers, ...(output === undefined ? {} : { output }), ...(outputStat === undefined ? {} : { outputStat }) };
 }
 
-function checkSource(source: SourceEntry, current: FileStat): void {
-  if (current.type !== source.stat.type || (source.stat.type !== "directory" && !compareFileVersion(source.stat, current)) || (compareIdentity(source.stat, source.stat) === "same" && compareIdentity(source.stat, current) !== "same")) fail(`source changed while archiving: ${display(source.entry.name)}`);
+function checkSource(source: SourceEntry, current: FuseEntry): void {
+  if (current.ino !== source.ino || current.attr.type !== source.stat.type ||
+    (source.stat.type !== "directory" && (current.attr.revision !== source.stat.revision || current.attr.size !== source.stat.size || current.attr.mtimeNs !== source.stat.mtimeNs || current.attr.ctimeNs !== source.stat.ctimeNs || current.attr.mode !== source.stat.mode))) fail(`source changed while archiving: ${display(source.entry.name)}`);
 }
 
 async function unchanged(context: CommandContext, source: SourceEntry): Promise<void> {
-  checkSource(source, await operation(context, () => context.fs.lstat(source.path, { signal: context.signal })));
-  if (source.stat.type !== "symlink" && source.canonical !== await operation(context, () => context.fs.realpath(source.path, { signal: context.signal }))) fail(`source changed while archiving: ${display(source.entry.name)}`);
-  if (source.stat.type === "symlink") {
-    const target = await operation(context, () => context.fs.readlink!(source.path, { signal: context.signal }));
-    if (target !== source.sourceLink) fail("source symlink changed while archiving");
-  }
+  const current = await resolveFusePath(context.fs, source.path, { signal: context.signal, followFinal: source.stat.type !== "symlink" });
+  try {
+    checkSource(source, current);
+    if (source.stat.type !== "symlink" && source.canonical !== new TextDecoder("utf-8", { fatal: true }).decode(current.canonicalPath.bytes())) fail(`source changed while archiving: ${display(source.entry.name)}`);
+    if (source.stat.type === "symlink" && await readlinkFusePath(context.fs, source.path, { signal: context.signal }) !== source.sourceLink) fail("source symlink changed while archiving");
+  } finally { await current.forget(); }
 }
 
 export async function* createArchive(context: CommandContext, entries: Iterable<SourceEntry> | AsyncIterable<SourceEntry>, options: TarOptions, budget: Budget, backing?: ManifestBacking): ByteSource {
@@ -185,32 +180,19 @@ export async function* createArchive(context: CommandContext, entries: Iterable<
     if (options.verbose) await budget.output(`${quoteName(source.entry.name, options.quotingStyle)}\n`, options.archive === "-");
     if (source.entry.type === "0") {
       let bytes = 0;
-      const capabilities = await operation(context, () => context.fs.capabilitiesFor?.(source.path, { signal: context.signal }) ?? context.fs.capabilities);
-      if (!context.fs.openReadFile || compareIdentity(source.stat, source.stat) !== "same" || capabilities.retainedRead !== true) {
-        for await (const chunk of readBytes(fileSource(context, source.path, budget.limits), context.signal)) {
-          if (chunk.length > source.entry.size - bytes) fail(`source grew while archiving: ${display(source.entry.name)}`);
+      const { fs, signal } = context;
+      const fh = await fs.open(source.ino, { signal });
+      try {
+        checkSource(source, { ino: source.ino, attr: await fs.getattr(source.ino, fh, { signal }) });
+        while (true) {
+          const chunk = await fs.read(source.ino, fh, BigInt(bytes), budget.limits.chunkSize, { signal });
+          if (!chunk.length) break;
+          if (chunk.length > budget.limits.chunkSize || chunk.length > source.entry.size - bytes) fail(`source grew while archiving: ${display(source.entry.name)}`);
           bytes += chunk.length;
           yield chunk;
         }
-      } else {
-        // Await acquisition itself so cancellation cannot abandon a newly opened handle.
-        const handle = await context.fs.openReadFile(source.path, { signal: context.signal });
-        try {
-          const opened = await operation(context, () => handle.stat({ signal: context.signal }));
-          if (compareIdentity(source.stat, opened) !== "same") fail(`source changed while archiving: ${display(source.entry.name)}`);
-          checkSource(source, opened);
-          while (true) {
-            const chunk = await operation(context, () => handle.read(bytes, budget.limits.chunkSize, { signal: context.signal }));
-            if (!chunk.length) break;
-            if (chunk.length > source.entry.size - bytes) fail(`source grew while archiving: ${display(source.entry.name)}`);
-            bytes += chunk.length;
-            yield chunk;
-          }
-          checkSource(source, await operation(context, () => handle.stat({ signal: context.signal })));
-        } finally {
-          await handle.close();
-        }
-      }
+        checkSource(source, { ino: source.ino, attr: await fs.getattr(source.ino, fh, { signal }) });
+      } finally { await fs.release(source.ino, fh); }
       if (bytes !== source.entry.size) fail(`source shrank while archiving: ${display(source.entry.name)}`);
       await unchanged(context, source);
       const padding = (512 - bytes % 512) % 512;
@@ -222,7 +204,7 @@ export async function* createArchive(context: CommandContext, entries: Iterable<
     for await (const source of entries) {
       if ((source.entry.type !== "0" && source.entry.type !== "5") || await restored.has(source.path)) continue;
       await unchanged(context, source);
-      await operation(context, () => context.fs.utimes!(source.path, source.stat.atimeMs, source.stat.mtimeMs, { signal: context.signal }));
+      await operation(context, () => context.fs.setattr!(source.ino, { atimeNs: source.stat.atimeNs!, mtimeNs: source.stat.mtimeNs! }, undefined, { signal: context.signal }));
       await restored.set(source.path, true);
     }
   }

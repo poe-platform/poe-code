@@ -18,10 +18,10 @@ it(`rejects an unknown morphology kernel without writing output (${mode}, existi
     const args = ["/in.png", "-morphology", "Dilate", "BogusKernel", "/out.png"];
     const stderr: string[] = [];
     const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { write: async () => {} }, stderr: { write: async chunk => { stderr.push(new TextDecoder().decode(chunk)); } },
-    }) : await runConvertCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+    }) : await runConvertCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
     expect(result.exitCode).toBe(1);
     expect(mode === "command" ? stderr.join("") : ("stderr" in result ? result.stderr : "")).toContain("morphology kernel 'BogusKernel'");
     if (mode === "buffered") expect(files.get("/out.png")).toEqual(existing ? original : undefined);

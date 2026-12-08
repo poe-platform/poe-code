@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -10,17 +11,13 @@ for (const block of ["STYLE", "REGION", "STYLE guide", "REGIONAL", "STYLES", "ST
       "/in.vtt": `WEBVTT\n\n${block}\n00:01.000 --> 00:02.000\nHello\n\n${good}`
     });
     let stderr = "";
-    const result = await createFfmpegCommand().execute({
+    const result = await executeWithVolume(createFfmpegCommand(), {
       args: ["-v", "error", "-y", "-i", "/in.vtt", "-map", "0:s:0", "-c:s", "copy", "/out.vtt"],
       cwd: "/", env: {}, signal: new AbortController().signal,
-      fs: {
-        async readFile(path: string) { return volume.readFileSync(path); },
-        async writeFile(path: string, data: Uint8Array) { volume.writeFileSync(path, data); },
-        async stat(path: string) { return volume.statSync(path); }
-      },
+
       stdin: (async function* () {})(), stdout: { async write() {} },
       stderr: { async write(data: Uint8Array) { stderr += new TextDecoder().decode(data); } }
-    } as never);
+    } as never, volume);
     assert.equal(result.exitCode, 0, stderr);
     assert.equal(volume.readFileSync("/out.vtt", "utf8"), `WEBVTT\n\n${good}`);
   });

@@ -37,7 +37,7 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
       await filesystem.writeFile("/in.txt", bytes);
       const args = ["/in.txt", "-depth", String(depth), "-endian", "MSB", `${fixture.format}:/pix.raw`];
       const result = mode === "sync" ? runConvertCliSync(args, files)
-        : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+        : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
       expect(result).toMatchObject({ exitCode: 0, stderr: "" });
       const output = mode === "retained" ? await filesystem.readFile("/pix.raw") : files.get("/pix.raw")!;
       expect(Buffer.from(output).toString("hex")).toBe(depth === 8 ? fixture.hex8 : fixture.hex16);

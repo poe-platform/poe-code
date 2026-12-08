@@ -6,7 +6,7 @@ Run `expr` against your Safe Bash virtual filesystem, with streaming I/O and con
 import { Shell, createMemoryFileSystem } from "@poe-platform/safe-bash";
 import { exprCommands } from "@poe-platform/safe-bash/commands/expr";
 
-const shell = new Shell({ fs: createMemoryFileSystem() });
+const shell = new Shell({ fs: createMemoryFileSystem().fuse! });
 shell.use(exprCommands());
 const result = await shell.exec("expr --help");
 ```

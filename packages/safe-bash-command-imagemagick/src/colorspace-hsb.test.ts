@@ -11,7 +11,7 @@ for (const space of ["HSB", "HSV"]) for (const retained of [false, true]) {
         const { data } = encodeImage({ width: 5, height: 1, data: Uint8Array.from(pixels), format: "png", space: "srgb", channels: 4, depth: "uchar", density: 72, hasAlpha: true }, { format: "png" });
         const files = new Map([["in.png", data]]), fs = new MemoryFileSystem();
         await fs.writeFile("/in.png", data);
-        const input = retained ? { filesystem: fs, cwd: "/" } : files;
+        const input = retained ? { filesystem: fs.fuse!, cwd: "/" } : files;
         const format = "%[colorspace] %[fx:p{0,0}.r] %[fx:p{0,0}.g] %[fx:p{0,0}.b] %[pixel:p{1,0}]";
         const args = ["in.png", "-colorspace", space, "-format", format, "info:"];
         const result = await runConvertCli(args, input);
@@ -56,7 +56,7 @@ for (const space of ["HSB", "HSV"]) for (const retained of [false, true]) {
 
 for (const space of ["HSB", "HSV"]) for (const retained of [false, true]) {
     it(`reports opaque and achromatic ${space}, retained=${retained}`, async () => {
-        const input = retained ? { filesystem: new MemoryFileSystem(), cwd: "/" } : new Map<string, Uint8Array>();
+        const input = retained ? { filesystem: (new MemoryFileSystem()).fuse!, cwd: "/" } : new Map<string, Uint8Array>();
         for (const [color, expected] of [["red", `${space.toLowerCase()}(0,100%,100%)`], ["black", `${space.toLowerCase()}(0,0%,0%)`], ["white", `${space.toLowerCase()}(0,0%,100%)`], ["blue", `${space.toLowerCase()}(240,100%,100%)`], ["lime", `${space.toLowerCase()}(120,100%,100%)`]]) {
             const result = await runConvertCli(["-size", "1x1", `xc:${color}`, "-colorspace", space, "-format", "%[pixel:p{0,0}] %[colorspace]", "info:"], input);
             expect(result.exitCode, result.stderr).toBe(0);
@@ -81,7 +81,7 @@ for (const space of ["HSB", "HSV"]) for (const mode of ["buffered", "sync", "com
             const args = ["/in.png", ...spaces.flatMap(space => ["-colorspace", space]), "-format", "%[colorspace] %[pixel:p{0,0}]", "info:"];
             let stdout = "";
             const result = mode === "sync" ? runConvertCliSync(args, files) : mode === "buffered" ? await runConvertCli(args, files) : await createConvertCommand().execute({
-                command: "convert", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+                command: "convert", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
                 stdin: (async function* () {})(), signal: new AbortController().signal,
                 stdout: { write: async chunk => { stdout += typeof chunk === "string" ? chunk : new TextDecoder().decode(chunk); } },
                 stderr: { write: async () => {} },

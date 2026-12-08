@@ -19,13 +19,13 @@ for (const endian of ["little", "big"] as const) {
       if (mode === "command") {
         let stderr = "";
         result = await createMagickCommand().execute({
-          command: "magick", args, cwd: "/", env: {}, fs: filesystem,
+          command: "magick", args, cwd: "/", env: {}, fs: filesystem.fuse!,
           signal: new AbortController().signal, stdin: (async function* () {})(),
           stdout: { async write() {} },
           stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
         });
         expect(stderr).toBe("");
-      } else result = mode === "sync" ? runMagickCliSync(args, files) : await runMagickCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+      } else result = mode === "sync" ? runMagickCliSync(args, files) : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
       expect(result.exitCode).toBe(0);
       const image = decodeImage(mode === "retained" || mode === "command" ? await filesystem.readFile("/out.png") : files.get("out.png")!);
       expect([image.width, image.height]).toEqual([23, 19]);
@@ -54,7 +54,7 @@ for (const mode of ["sync", "retained"] as const) {
       }
       const filesystem = new MemoryFileSystem();
       await filesystem.writeFile("/in.tif", input);
-      const result = mode === "sync" ? runMagickCliSync(["in.tif", "out.png"], new Map([["in.tif", input]])) : await runMagickCli(["in.tif", "out.png"], { filesystem, cwd: "/" });
+      const result = mode === "sync" ? runMagickCliSync(["in.tif", "out.png"], new Map([["in.tif", input]])) : await runMagickCli(["in.tif", "out.png"], { filesystem:filesystem.fuse!, cwd: "/" });
       expect(result.exitCode).toBe(1);
       expect(result.stderr).toMatch(/TIFF|bounds/);
     });

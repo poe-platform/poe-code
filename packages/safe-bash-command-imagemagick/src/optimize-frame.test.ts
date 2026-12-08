@@ -18,10 +18,10 @@ for (const mode of ["buffered", "retained", "command"]) {
     await filesystem.writeFile("/in.gif", input);
     const args = ["in.gif", ...options, "out.gif"];
     const result = mode === "command" ? await createMagickCommand().execute({
-      command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem,
+      command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem.fuse!,
       stdin: (async function* () {})(), signal: new AbortController().signal,
       stdout: { write: async () => {} }, stderr: { write: async () => {} },
-    }) : await runConvertCli(args, retained ? { filesystem, cwd: "/" } : files);
+    }) : await runConvertCli(args, retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
     expect(result.exitCode).toBe(0);
     const output = retained ? await filesystem.readFile("/out.gif") : files.get("out.gif")!;
     for (const [page, width, height, x, y] of [options.length ? [0, 9, 8, 0, 0] as const : [0, 3, 2, 2, 3] as const, [1, 2, 2, 5, 4]] as const) {
@@ -39,7 +39,7 @@ for (const mode of ["buffered", "retained", "command"]) {
     const files = new Map([["in.gif", input], ["out.gif", input]]), filesystem = new MemoryFileSystem();
     await filesystem.writeFile("/in.gif", input);
     await filesystem.writeFile("/out.gif", input);
-    expect(await runConvertCli(["in.gif", "-layers", "OptimizeFrame", "out.gif"], retained ? { filesystem, cwd: "/" } : files)).toMatchObject({
+    expect(await runConvertCli(["in.gif", "-layers", "OptimizeFrame", "out.gif"], retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files)).toMatchObject({
       exitCode: 1, stderr: expect.stringContaining("image pages are not coalesced")
     });
     expect(retained ? await filesystem.readFile("/out.gif") : files.get("out.gif")).toEqual(input);

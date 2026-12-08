@@ -25,11 +25,11 @@ it.each(fixtures.filter(fixture => fixture.frames === 2 || selector === "" || se
             const argumentValues = createCommandArguments(route === "magick" ? ["identify", ...args] : args);
             let stdout = "", stderr = "";
             const status = await command.execute({ command: command.name, args: argumentValues.args, argumentValues,
-                fs: filesystem, cwd: "/", env: {}, signal: new AbortController().signal, stdin: (async function* () {})(),
+                fs: filesystem.fuse!, cwd: "/", env: {}, signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
                 stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
             result = { ...status, stdout, stderr };
-        } else result = route === "sync" ? runIdentifyCliSync(args, files) : await runIdentifyCli(args, route === "map" ? files : { filesystem, cwd: "/" });
+        } else result = route === "sync" ? runIdentifyCliSync(args, files) : await runIdentifyCli(args, route === "map" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
         const decode = options[0] === "-format" || options[0] === "-verbose";
         const invalid = corrupt && !selector || decode && name === "empty raster";
         expect(result.exitCode).toBe(invalid ? 1 : 0);
@@ -50,10 +50,10 @@ it.each(fixtures.filter(fixture => fixture.corrupt))(`preserves conversion files
     const args = ["/movie.gif", "/out.png"];
     const result = route === "sync" ? runConvertCliSync(args, files)
         : route === "command" ? await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, fs: filesystem, cwd: "/", env: {},
+            command: "magick", args: createCommandArguments(args).args, fs: filesystem.fuse!, cwd: "/", env: {},
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write() {} }, stderr: { async write() {} }
-        }) : await runConvertCli(args, route === "map" ? files : { filesystem, cwd: "/" });
+        }) : await runConvertCli(args, route === "map" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
     expect(result.exitCode).toBe(1);
     expect(files.get("/out.png")).toEqual(keep);
     expect(await filesystem.readFile("/out.png")).toEqual(keep);

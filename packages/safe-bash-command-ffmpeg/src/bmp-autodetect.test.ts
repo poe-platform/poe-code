@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -19,18 +20,15 @@ for (const source of ["/pair.bmp", "pipe:0"]) {
         const volume = Volume.fromJSON({ "/pair.bmp": bytes });
         const output: Buffer[] = [];
         let stderr = "";
-        const result = await createFfmpegCommand().execute({
+        const result = await executeWithVolume(createFfmpegCommand(), {
           args: ["-v", "error", ...(explicit ? ["-f", "image2pipe", "-c:v", "bmp"] : []),
             "-i", source, "-pix_fmt", "rgb24", "-f", "rawvideo", "pipe:1"],
           cwd: "/", env: {}, signal: new AbortController().signal,
-          fs: {
-            async readFile(path: string) { return volume.readFileSync(path); },
-            async stat(path: string) { return volume.statSync(path); }
-          },
+
           stdin: (async function* () { yield bytes; })(),
           stdout: { async write(chunk: Uint8Array) { output.push(Buffer.from(chunk)); } },
           stderr: { async write(chunk: Uint8Array) { stderr += new TextDecoder().decode(chunk); } }
-        } as never);
+        } as never, volume);
         assert.equal(result.exitCode, 0, stderr);
         assert.deepEqual(Buffer.concat(output), count === 1 ? raw : Buffer.concat([raw, Buffer.from(raw).reverse()]));
       });

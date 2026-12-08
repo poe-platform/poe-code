@@ -6,7 +6,7 @@ import { createNodeCommand, type NodeCommandsOptions } from './index.js';
 async function run(args: string[], options: NodeCommandsOptions = {}, stdin = '') {
   let stdout = ''; let stderr = '';
   const fs = createMemoryFileSystem();
-  const result = await createNodeCommand(options).execute({command:'node', args, fs, cwd:'/', env:{}, signal:new AbortController().signal,
+  const result = await createNodeCommand(options).execute({command:'node', args, fs: fs.fuse!, cwd:'/', env:{}, signal:new AbortController().signal,
     stdin:toByteSource(stdin), stdout:{async write(bytes) { stdout += new TextDecoder().decode(bytes); }}, stderr:{async write(bytes) { stderr += new TextDecoder().decode(bytes); }},
   });
   return {...result, stdout, stderr, fs};
@@ -51,12 +51,13 @@ test('caller cancellation propagates into safe-fs and preserves its reason', asy
   const controller = new AbortController();
   const reason = new Error('cancelled by caller');
   const fs = createMemoryFileSystem();
-  fs.readFile = async (path, options) => {
-    assert.equal(path, '/blocked');
-    assert.ok(options?.signal);
+  await fs.writeFile('/blocked', new Uint8Array([1]));
+  const core = fs.fuse!;
+  const native = { ...core, async read(...args: Parameters<typeof core.read>) {
+    assert.ok(args[4]?.signal);
     controller.abort(reason);
-    options.signal.throwIfAborted();
+    args[4].signal.throwIfAborted();
     return new Uint8Array();
-  };
-  await assert.rejects(async () => createNodeCommand().execute({command:'node',args:['-e', `require('fs').readFileSync('/blocked')`],fs,cwd:'/',env:{},signal:controller.signal,stdin:toByteSource(''),stdout:{async write() {}},stderr:{async write() {}}}), (error: unknown) => error === reason);
+  } };
+  await assert.rejects(async () => createNodeCommand().execute({command:'node',args:['-e', `require('fs').readFileSync('/blocked')`],fs: native,cwd:'/',env:{},signal:controller.signal,stdin:toByteSource(''),stdout:{async write() {}},stderr:{async write() {}}}), (error: unknown) => error === reason);
 });

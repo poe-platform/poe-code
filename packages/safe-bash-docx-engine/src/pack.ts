@@ -1,18 +1,19 @@
+import {statFusePath, realpathFusePath} from "@poe-code/safe-fs/core";
 import { admitPackingFiles } from "./packing-vfs-admission.js";
 import { asPermissionError } from "./io-errors.js";
 import { validateArchiveNamespace } from "./archive-namespace.js";
-import { dirname, readFileStream, type FileSystem } from "@poe-code/safe-fs/core";
+import { dirname, readFuseFileStream, type FuseFileSystem } from "@poe-code/safe-fs/core";
 import { archiveSettings, CancellationError, InvalidContainerError, ResourceLimitError, type ArchiveContext, type ArchiveMember } from "./archive.js";
 import { admitDocumentArchive } from "./admission.js";
 import { InvalidPackageError } from "./package-xml.js";
 import { validateDocxInvocation, SourceError } from "./invocation.js";
 import { admitPackageInventory, inventoryPath } from "./pack-inventory.js";
-import { publishDocumentArchive, PublicationError } from "./publication.js";
+import { publishDocumentArchive, comparePublicationIdentity, PublicationError } from "./publication.js";
 import type { CreateMutationData } from "./create.js";
 import type { DocxOperationArguments } from "./operation-types.js";
 
 export interface ArchivePackingContext extends ArchiveContext {
-  readonly filesystem: FileSystem;
+  readonly filesystem: FuseFileSystem;
   readonly inventoryDirectory?: string;
   readonly stdout?: { write(bytes: Uint8Array, signal: AbortSignal): Promise<void> };
 }
@@ -56,8 +57,8 @@ export async function packDocumentArchive(input: unknown, options: DocxOperation
     for (const segment of parents) {
       parent += "/" + segment;
       if (directories.has(parent)) continue;
-      const stat = await fs.lstat(parent, { signal });
-      if (stat.type !== "directory" || await fs.realpath(parent, { signal }) !== parent) throw new InvalidContainerError("Inventory VFS ancestors must be canonical directories.");
+      const stat = await statFusePath(fs, parent, { signal, followFinal: false });
+      if (stat.type !== "directory" || await realpathFusePath(fs, parent, { signal }) !== parent) throw new InvalidContainerError("Inventory VFS ancestors must be canonical directories.");
       directories.add(parent);
     }
   };
@@ -75,13 +76,13 @@ export async function packDocumentArchive(input: unknown, options: DocxOperation
     await budget.checkpoint(1);
     try {
       await checkParents(path);
-      const stat = await fs.lstat(path, { signal });
-      if (stat.type !== "file" || await fs.realpath(path, { signal }) !== path) throw new InvalidContainerError("Inventory payloads must be canonical regular files.");
-      if (stat.size !== entry.bytes) throw new InvalidContainerError("Inventory payload byte length mismatch.");
+      const stat = await statFusePath(fs, path, { signal, followFinal: false });
+      if (stat.type !== "file" || await realpathFusePath(fs, path, { signal }) !== path) throw new InvalidContainerError("Inventory payloads must be canonical regular files.");
+      if (stat.size !== BigInt(entry.bytes)) throw new InvalidContainerError("Inventory payload byte length mismatch.");
       if (entry.bytes > limits.maxEntryBytes || entry.bytes > limits.maxTotalBytes - total) throw new ResourceLimitError("Packing payload limit exceeded.");
       total += entry.bytes; budget.charge("retainedBytes", entry.bytes * 2 + 128);
       const bytes = new Uint8Array(entry.bytes); let offset = 0;
-      const source = readFileStream(fs, path, { signal });
+      const source = readFuseFileStream(fs, path, { signal });
       for await (const chunk of source) {
         if (!(chunk instanceof Uint8Array) || chunk.length > bytes.length - offset) throw new InvalidContainerError("Inventory payload byte length mismatch.");
         await budget.checkpoint(chunk.length + 1);
@@ -107,10 +108,10 @@ export async function packDocumentArchive(input: unknown, options: DocxOperation
   if (output !== undefined && output !== "-" && admitted.force === true) {
     try {
     let existing = false;
-    try { await fs.lstat(output, { signal }); existing = true; }
+    try { await statFusePath(fs, output, { signal, followFinal: false }); existing = true; }
     catch (error) { if (!error || typeof error !== "object" || !("code" in error) || error.code !== "ENOENT") throw asPermissionError(error) ?? new SourceError(error); }
     if (existing) for (const { path } of files) {
-      const comparison = await fs.compareEntry?.(output, fs, path, { signal }) ?? "unknown";
+      const comparison = comparePublicationIdentity(await statFusePath(fs,output,{signal}),await statFusePath(fs,path,{signal}));
       if (comparison === "same") throw new PublicationError("conflict", "Packed output aliases an input payload.");
       if (comparison !== "distinct") throw new PublicationError("unsupported-publication", "Packed output alias identity is unknown.");
     }

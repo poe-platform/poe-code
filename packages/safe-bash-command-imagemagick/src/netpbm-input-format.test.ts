@@ -26,16 +26,16 @@ for (const [name, frames, pixels] of [
                 const command = createMagickCommand(), argumentValues = createCommandArguments(args);
                 let stdout = "", stderr = "";
                 const status = await command.execute({ command: command.name, args: argumentValues.args, argumentValues,
-                    fs: filesystem, cwd: "/", env: {}, signal: new AbortController().signal, stdin: (async function* () {})(),
+                    fs: filesystem.fuse!, cwd: "/", env: {}, signal: new AbortController().signal, stdin: (async function* () {})(),
                     stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
                     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
                 result = { ...status, stdout, stderr };
             } else if (route.startsWith("identify-")) {
                 const identifyArgs = ["-format", format, input];
                 result = route === "identify-sync" ? runIdentifyCliSync(identifyArgs, files)
-                    : await runIdentifyCli(identifyArgs, route === "identify-map" ? files : { filesystem, cwd: "/" });
+                    : await runIdentifyCli(identifyArgs, route === "identify-map" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
             } else result = route === "sync" ? runMagickCliSync(args, files)
-                : await runConvertCli(args, route === "map" ? files : { filesystem, cwd: "/" });
+                : await runConvertCli(args, route === "map" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
             const indices = selection === "[0]" ? [0] : selection === "[1]" ? [1] : selection === "[1,0]" ? [1, 0] : frames.map((_, index) => index);
             expect(result).toEqual({ exitCode: 0, stdout: indices.map(index => `${name}:${pixels[index]};`).join(""), stderr: "" });
         });

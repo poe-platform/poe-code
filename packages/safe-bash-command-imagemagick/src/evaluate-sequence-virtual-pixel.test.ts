@@ -23,10 +23,10 @@ for (const mode of ["map", "retained", "command"] as const) {
     }
     const args = ["/a.png", "/big.png", ...settings, "-evaluate-sequence", "Mean", "/out.png"];
     const result = mode === "command"
-      ? await createMagickCommand().execute({ command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+      ? await createMagickCommand().execute({ command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { write: async () => {} }, stderr: { write: async () => {} } })
-      : await runMagickCli(args, mode === "map" ? files : { filesystem: fs, cwd: "/" });
+      : await runMagickCli(args, mode === "map" ? files : { filesystem: fs.fuse!, cwd: "/" });
     expect(result.exitCode).toBe(0);
     const output = decodeImage(mode === "map" ? files.get("/out.png")! : await fs.readFile("/out.png"));
     expect([output.width, output.height]).toEqual([3, 2]);
@@ -44,7 +44,7 @@ for (const mode of ["map", "retained"] as const) {
       files.set(path, bytes); await fs.writeFile(path, bytes);
     }
     const args = ["/small.png", "/big.png", "-virtual-pixel", method, "-evaluate-sequence", "Mean", "/out.png"];
-    expect((await runMagickCli(args, mode === "map" ? files : { filesystem: fs, cwd: "/" })).exitCode).toBe(0);
+    expect((await runMagickCli(args, mode === "map" ? files : { filesystem: fs.fuse!, cwd: "/" })).exitCode).toBe(0);
     const output = decodeImage(mode === "map" ? files.get("/out.png")! : await fs.readFile("/out.png"));
     const coordinates = method === "tile" ? [0, 1, 0, 1, 0, 1, 0] : [0, 1, 1, 0, 0, 1, 1];
     expect(Array.from(output.data)).toEqual(Array.from({ length: 35 }, (_, pixel) => {
@@ -73,10 +73,10 @@ for (const mode of ["map", "retained", "command"] as const) {
     for (const [path, bytes] of files) await fs.writeFile(path, bytes);
     const args = ["-virtual-pixel", method!, "/a.ppm", `/${second}.ppm`, "-evaluate-sequence", "Mean", "-depth", depth!, "-endian", "MSB", "rgb:/out"];
     const result = mode === "command"
-      ? await createMagickCommand().execute({ command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+      ? await createMagickCommand().execute({ command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { write: async () => {} }, stderr: { write: async () => {} } })
-      : await runMagickCli(args, mode === "map" ? files : { filesystem: fs, cwd: "/" });
+      : await runMagickCli(args, mode === "map" ? files : { filesystem: fs.fuse!, cwd: "/" });
     expect(result.exitCode).toBe(0);
     expect(Buffer.from(mode === "map" ? files.get("/out")! : await fs.readFile("/out")).toString("hex")).toBe(expected);
   });
@@ -93,10 +93,10 @@ for (const mode of ["map", "retained", "command"] as const) {
     const files = new Map<string, Uint8Array>(), fs = createMemoryFileSystem();
     const args = ["-virtual-pixel", "Background", "-background", background!, "-size", "2x1", "xc:black", "-size", "1x1", "xc:black", "-evaluate-sequence", "Max", "-depth", "16", "-endian", "MSB", "gray:/out"];
     const result = mode === "command"
-      ? await createMagickCommand().execute({ command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+      ? await createMagickCommand().execute({ command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { write: async () => {} }, stderr: { write: async () => {} } })
-      : await runMagickCli(args, mode === "map" ? files : { filesystem: fs, cwd: "/" });
+      : await runMagickCli(args, mode === "map" ? files : { filesystem: fs.fuse!, cwd: "/" });
     expect(result.exitCode).toBe(0);
     expect(Buffer.from(mode === "map" ? files.get("/out")! : await fs.readFile("/out")).toString("hex")).toBe(expected);
   });

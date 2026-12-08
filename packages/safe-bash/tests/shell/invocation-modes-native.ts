@@ -30,7 +30,7 @@ export async function virtualObservation(fixture: InvocationFixture, mode: "bash
     else if (entry.link !== undefined) await fs.symlink(entry.link, `/${name}`);
     else await fs.writeFile(`/${name}`, entry.bytes ? Uint8Array.from(entry.bytes) : new TextEncoder().encode(entry.text ?? ""), { mode: entry.mode ?? 0o644 });
   }
-  const shell = new Shell({ fs, commands: new CommandRegistry(createStandardCommands()), env: { PATH: "/usr/bin:/bin", LC_ALL: "C", LANG: "C", TZ: "UTC", PUBLIC: "exported" } });
+  const shell = new Shell({ fs: fs.fuse!, commands: new CommandRegistry(createStandardCommands()), env: { PATH: "/usr/bin:/bin", LC_ALL: "C", LANG: "C", TZ: "UTC", PUBLIC: "exported" } });
   const result = await shell.exec([mode, ...fixture.args].map(quote).join(" "), { stdin: typeof fixture.stdin === "string" || fixture.stdin === undefined ? fixture.stdin ?? "" : Uint8Array.from(fixture.stdin), signal: AbortSignal.timeout(2000) });
   const snapshot: Snapshot = {};
   const visit = async (directory: string): Promise<void> => {

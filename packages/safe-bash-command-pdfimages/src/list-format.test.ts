@@ -15,7 +15,7 @@ async function listings(input: Uint8Array): Promise<string[]> {
   const args = createCommandArguments(["-list", "-f", "1", "-l", "1", "in.pdf"]);
   let stdout = "", stderr = "";
   const result = await createPdfimagesCommand().execute({
-    command: "pdfimages", args: args.args, argumentValues: args, cwd: "/", env: {}, fs,
+    command: "pdfimages", args: args.args, argumentValues: args, cwd: "/", env: {}, fs: fs.fuse!,
     stdin: (async function* () {})(), signal: new AbortController().signal,
     stdout: { write: async bytes => { stdout += new TextDecoder().decode(bytes); } },
     stderr: { write: async bytes => { stderr += new TextDecoder().decode(bytes); } },

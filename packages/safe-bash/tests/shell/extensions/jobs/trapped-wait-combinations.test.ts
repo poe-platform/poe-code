@@ -10,7 +10,7 @@ import type { JobState } from "../../../../src/shell/extensions/jobs/state.js";
 import { trapExtension } from "../../../../src/shell/extensions/trap/index.js";
 import { ShellLimitError } from "../../../../src/shell/types.js";
 import type { ShellExtension } from "../../../../src/shell/extensions.js";
-import type { FileSystem } from "../../../../src/contracts/filesystem.js";
+import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
 
 function deferred() {
   let resolve!: () => void;
@@ -181,7 +181,7 @@ async function runWait(context: TestContext, form: Form, scenario: Scenario = {}
       } } });
     } })) };
   } };
-  owner.shell = new Shell({ fs: filesystem, extensions: [jobs, trapExtension({ signalNames: { SIGUSR1: 30 }, signalHost: {
+  owner.shell = new Shell({ fs: filesystem.fuse!, extensions: [jobs, trapExtension({ signalNames: { SIGUSR1: 30 }, signalHost: {
     subscribe(deliver) {
       const entry = { deliver, closed: 0 };
       subscriptions.push(entry);

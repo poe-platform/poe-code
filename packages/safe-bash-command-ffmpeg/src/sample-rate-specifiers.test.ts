@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { it } from "node:test";
@@ -9,19 +10,15 @@ async function run(input: Uint8Array, options: string[], outputOptions: string[]
   const volume = Volume.fromJSON({ "/in.raw": Buffer.from(input) });
   const stdout: Uint8Array[] = [];
   let stderr = "";
-  const result = await createFfmpegCommand().execute({
+  const result = await executeWithVolume(createFfmpegCommand(), {
     args: ["-v", "error", "-f", "s16le", "-ar", "8000", "-ac", "1", ...options,
       "-i", "pipe:0", "-f", "s16le", ...outputOptions, "pipe:1"],
     cwd: "/", env: {}, signal: new AbortController().signal,
-    fs: {
-      async readFile(path: string) { return volume.readFileSync(path); },
-      async writeFile(path: string, data: Uint8Array) { volume.writeFileSync(path, data); },
-      async stat(path: string) { return volume.statSync(path); }
-    },
+
     stdin: (async function* () { yield input; })(),
     stdout: { async write(data: Uint8Array) { stdout.push(data.slice()); } },
     stderr: { async write(data: Uint8Array) { stderr += new TextDecoder().decode(data); } }
-  } as never);
+  } as never, volume);
   assert.equal(result.exitCode, 0, stderr);
   assert.equal(stderr, "");
   return Buffer.concat(stdout);

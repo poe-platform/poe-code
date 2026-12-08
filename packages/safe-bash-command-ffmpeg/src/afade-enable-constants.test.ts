@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -27,19 +28,15 @@ for (const [expression, enabled] of [
           ? `asendcmd=c='0.00025 afade@x enable ${expression}',afade@x=ns=4:enable=${enabled ? 0 : 1}`
           : `afade=ns=4:enable='${expression}'`);
         let stderr = "";
-        const result = await createFfmpegCommand().execute({
+        const result = await executeWithVolume(createFfmpegCommand(), {
           args: ["-y", "-v", "error", "-i", "/in.wav", ...(graph
             ? ["-filter_complex", `[0:a]${filter}[out]`, "-map", "[out]"]
             : ["-af", filter]), "-f", "s16le", "/out.pcm"],
           cwd: "/", env: {}, signal: new AbortController().signal,
-          fs: {
-            async readFile(path: string) { return fs.readFileSync(path); },
-            async writeFile(path: string, bytes: Uint8Array) { fs.writeFileSync(path, bytes); },
-            async stat(path: string) { return fs.statSync(path); }
-          },
+
           stdin: (async function* () {})(), stdout: { async write() {} },
           stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-        } as never);
+        } as never, fs);
         if (enabled === null && !scheduled) {
           assert.equal(result.exitCode, 1, stderr);
           assert.ok(stderr.includes("afade enable: invalid or unsupported expression"), stderr);

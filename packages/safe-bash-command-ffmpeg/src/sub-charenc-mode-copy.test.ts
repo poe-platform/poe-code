@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -18,17 +19,13 @@ for (const mode of ["bad", "auto"]) {
       assert.deepEqual(volume.readFileSync("/out.srt"), mode === "bad" ? Buffer.from("KEEP") : expected);
       const stdout: Buffer[] = [];
       let stderr = "";
-      const result = await createFfmpegCommand().execute({
+      const result = await executeWithVolume(createFfmpegCommand(), {
         args: [...options, "-f", "srt", "pipe:1"], cwd: "/", env: {}, signal: new AbortController().signal,
-        fs: {
-          async readFile(path: string) { return volume.readFileSync(path); },
-          async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-          async stat(path: string) { return volume.statSync(path); }
-        },
+
         stdin: (async function* () {})(),
         stdout: { async write(bytes: Uint8Array) { stdout.push(Buffer.from(bytes)); } },
         stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-      } as never);
+      } as never, volume);
       assert.equal(result.exitCode, mode === "bad" && !copy ? 234 : 0, stderr);
       assert.deepEqual(Buffer.concat(stdout), expected);
       if (mode === "bad") assert.match(stderr, /Invalid sub_charenc_mode.*bad/);

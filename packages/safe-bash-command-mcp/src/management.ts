@@ -1,7 +1,7 @@
 import { snapshotRemoteMcpCredentialOptions } from "./credential-options.js";
 import { snapshotRemoteMcpSchemaOptions } from "./schema-options.js";
 import { resolvePath } from "@poe-code/safe-fs/core";
-import { commandRuntimeIdentity, collectBytes, toByteSource, createOutputOperation, type CommandDefinition } from "safe-bash-contracts";
+import { commandRuntimeIdentity, collectBytes, readFuseFileStream, createOutputOperation, type CommandDefinition } from "safe-bash-contracts";
 import { argumentText, callerLimit, commandLimit, emit, errorDetails, positiveArgument, shellWord, textLine, validateCommandName } from "./commands.js";
 import { initRemoteMcpConfiguration, type ConfigurationOptions, type InitRemoteMcpServer } from "./configuration.js";
 import { generateRemoteMcpArtifact, type ArtifactGenerationOptions } from "./artifact.js";
@@ -333,9 +333,8 @@ export function createMcpCommand(configuration: McpCommandsOptions | readonly In
             let source = context.stdin;
             if (file !== undefined && file !== "-") {
               const path = resolvePath(context.cwd, file);
-              source = context.fs.readStream === undefined
-                ? toByteSource(await context.fs.readFile(path, { signal, ...(maxImportBytes === Infinity ? {} : { maxBytes: maxImportBytes }) }))
-                : context.fs.readStream(path, { signal });
+              source = readFuseFileStream(context.fs, path, { signal,
+                ...(maxImportBytes === Infinity ? {} : { maxBytes: maxImportBytes }) });
             }
             const bytes = await collectBytes(source, { signal, maxBytes: maxImportBytes });
             let json: string;

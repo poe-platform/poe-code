@@ -7,7 +7,8 @@ import { relative } from "node:path";
 import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { FsError } from "../../../src/contracts/index.js";
-import type { ErrnoCode, FileSystem } from "../../../src/contracts/index.js";
+import type { ErrnoCode } from "../../../src/contracts/index.js";
+import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
 import { createRealFileSystem } from "../../../src/fs/real/index.js";
 
 const sentinel = new Uint8Array([...new TextEncoder().encode("independent native preservation\n"), 0, 255, 10]);

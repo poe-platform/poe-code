@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -22,17 +23,14 @@ for (const [rate, timeBase] of [["25", "1/25"], ["4", "1/4"], ["3/2", "2/3"], ["
       return [String(bytes.length), `0x${((b * 65536 + a) >>> 0).toString(16).padStart(8, "0")}`];
     });
     let stdout = "", stderr = "";
-    const result = await createFfmpegCommand().execute({
+    const result = await executeWithVolume(createFfmpegCommand(), {
       args: ["-v", "error", "-f", "image2", "-framerate", rate!, "-i", "/f-%02d.png", "-c:v", "copy", "-f", "framecrc", "pipe:1"],
       cwd: "/", env: {}, signal: new AbortController().signal,
-      fs: {
-        async readFile(path: string) { return volume.readFileSync(path); },
-        async stat(path: string) { return volume.statSync(path); }
-      },
+
       stdin: (async function* () {})(),
       stdout: { async write(bytes: Uint8Array) { stdout += new TextDecoder().decode(bytes); } },
       stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-    } as never);
+    } as never, volume);
     assert.equal(result.exitCode, 0, stderr);
     assert.ok(stdout.includes(`#tb 0: ${timeBase}\n`), stdout);
     assert.deepEqual(stdout.trim().split("\n").filter(line => !line.startsWith("#"))

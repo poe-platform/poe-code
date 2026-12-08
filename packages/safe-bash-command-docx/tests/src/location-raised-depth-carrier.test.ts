@@ -26,7 +26,7 @@ it(`reads original admitted native carrier paths beyond the default depth; stric
     expect(decodeLocation(selected.location.token)).toEqual(selected.location.value);
   } else {
     const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/destination", new TextEncoder().encode("Retain destination"));
-    const shell = new Shell({ fs }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits, documentLimits: { xmlDepth: depth + 8 } }) }));
+    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits, documentLimits: { xmlDepth: depth + 8 } }) }));
     try {
       const result = await shell.exec("docx text /input --json");
       expect(result.exitCode, result.stdout + result.stderr).toBe(0);
@@ -98,7 +98,7 @@ it(`honors an explicit exact depth boundary; strict=${strict}; route=${route}; d
   ];
   if (route === "cli") {
     const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/destination", new TextEncoder().encode("Retain destination"));
-    const shell = new Shell({ fs }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits, documentLimits }) }));
+    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits, documentLimits }) }));
     try {
       const result = await shell.exec("docx text /input --json"), envelope = JSON.parse(result.stdout);
       expect(result.exitCode, result.stdout + result.stderr).toBe(depth === 250 ? 0 : 4);

@@ -23,22 +23,18 @@ async function execute(command: ReturnType<typeof createPdfuniteCommand>, args: 
   volume.writeFileSync("/work/in.pdf", fixture(attachment));
   volume.writeFileSync("/work/-in.pdf", fixture(attachment));
   for (const name of ["out.pdf", "out.html", "out", "out-%d.pdf", "cat", "1", "output"]) volume.writeFileSync(`/work/${name}`, new Uint8Array(10000));
+  const paths=new Map<unknown,string>();
   const reads: string[] = [], errors: Uint8Array[] = [];
   const carrier = createCommandArguments(args);
+  const retained=createMemoryFileSystem();
   let context = {
     command: command.name, args: carrier.args, argumentValues: carrier, cwd: "/work", env: {},
     signal: new AbortController().signal, registerCleanup() {},
     stdin: { async *[Symbol.asyncIterator]() {} }, stdout: { async write() {} },
     stderr: { async write(bytes: Uint8Array) { errors.push(bytes); } },
-    fs: {
-      async stat(path: string) { return { type: volume.statSync(path).isDirectory() ? "directory" : "file" }; },
-      async readFile(path: string) { reads.push(path); return new Uint8Array(volume.readFileSync(path) as Buffer); },
-      async mkdir(path: string) { volume.mkdirSync(path, { recursive: true }); },
-      async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); }
-    }
+    fs:retained.fuse!
   } as unknown as CommandContext;
   if (!missing && command.name === "pdfdetach") { volume.unlinkSync("/work/out"); volume.mkdirSync("/work/out"); }
-  const retained = createMemoryFileSystem();
   if (retained) {
     await retained.mkdir("/work"); await retained.mkdir("/tmp");
     for (const name of volume.readdirSync("/work") as string[]) {
@@ -46,14 +42,11 @@ async function execute(command: ReturnType<typeof createPdfuniteCommand>, args: 
       if (volume.statSync(path).isDirectory()) await retained.mkdir(path);
       else await retained.writeFile(path, new Uint8Array(volume.readFileSync(path) as Buffer));
     }
-    context = { ...context, fs: new Proxy(retained, { get(target, key) {
-      if (key === "openReadFile") return async (...args: Parameters<typeof retained.openReadFile>) => {
-        if (!args[0].startsWith("/tmp/")) reads.push(args[0]);
-        return target.openReadFile(...args);
-      };
-      if (key === "readFile") return async () => { throw new Error("whole input read forbidden"); };
-      const value = Reflect.get(target, key, target); return typeof value === "function" ? value.bind(target) : value;
-    } }) };
+    context = { ...context, fs: new Proxy(retained.fuse!,{get(target,key){
+      if(key==='lookup')return async(...args:Parameters<typeof target.lookup>)=>{const entry=await target.lookup(...args),parent=new TextDecoder().decode((await target.getpath!(args[0])).bytes());paths.set(entry.ino,(parent==='/'?'':parent)+'/'+new TextDecoder().decode(args[1]));return entry;};
+      if(key==='open')return async(...args:Parameters<typeof target.open>)=>{const path=paths.get(args[0]);if(path?.startsWith('/work/'))reads.push(path);return target.open(...args);};
+      const value=Reflect.get(target,key);return typeof value==='function'?value.bind(target):value;
+    }}) };
   }
   const result = await command.execute(context);
   if (retained) {

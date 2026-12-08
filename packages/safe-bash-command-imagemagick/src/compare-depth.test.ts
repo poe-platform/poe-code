@@ -20,12 +20,12 @@ for (const depth of [8, 16]) {
                 const command = createMagickCommand();
                 const argumentValues = createCommandArguments(["compare", ...args]);
                 const result = runner === "command" ? { ...await command.execute({
-                    command: command.name, args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem,
+                    command: command.name, args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem.fuse!,
                     signal: new AbortController().signal, stdin: (async function* () {})(),
                     stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
                 }), stderr } : runner === "sync" ? runCompareCliSync(args, files)
                     : runner === "magick" ? await runMagickCli(["compare", ...args], files)
-                    : await runCompareCli(args, runner === "filesystem" ? { filesystem, cwd: "/" } : files);
+                    : await runCompareCli(args, runner === "filesystem" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
                 expect({ ...result, stderr: result.stderr.trimEnd() }).toMatchObject({ exitCode: highInput ? 0 : 1, stderr: highInput ? "0 (0)" : "16472.4 (0.251353)" });
                 const output = ["filesystem", "command"].includes(runner) ? await filesystem.readFile("/diff.pgm") : files.get("diff.pgm")!;
                 const expectedHeader = new TextEncoder().encode(`P5\n3 2\n${depth === 16 ? 65535 : 255}\n`);
@@ -71,7 +71,7 @@ for (const [metric, stderr, exitCode] of [
             } else expect(result).toMatchObject(expected);
             expect(runCompareCliSync(args, files)).toEqual(result);
             expect(await runMagickCli(["compare", ...args], files)).toEqual(result);
-            expect(await runCompareCli(args, { filesystem, cwd: "/" })).toEqual(result);
+            expect(await runCompareCli(args, { filesystem:filesystem.fuse!, cwd: "/" })).toEqual(result);
             const native = spawnSync("magick", ["compare", "-metric", metric,
                 ...[images[0]!, images[same ? 0 : 1]!].map(bytes => `inline:data:image/png;base64,${Buffer.from(bytes).toString("base64")}`), "null:"], { encoding: "utf8" });
             if (!native.error) {
@@ -105,7 +105,7 @@ it("compares mixed depths and searches low-bit samples without truncating virtua
         else if (args.includes("null:")) expect(result).toMatchObject({ exitCode: 0, stderr: "0 (0) @ 1,0 [0]" });
         else expect(result).toMatchObject({ exitCode: 1, stderr: "1 (1.5259e-05) @ 0,0 [1.5259e-05]" });
         expect(runCompareCliSync(args, new Map(files))).toEqual(result);
-        expect(await runCompareCli(args, { filesystem, cwd: "/" })).toEqual(result);
+        expect(await runCompareCli(args, { filesystem:filesystem.fuse!, cwd: "/" })).toEqual(result);
     }
 });
 
@@ -113,7 +113,7 @@ it("rejects invalid compare depths without replacing the destination", async () 
     for (const value of ["0", "-1", "1.5", "no", "Infinity"]) {
         const filesystem = new MemoryFileSystem();
         await filesystem.writeFile("/diff.pgm", new TextEncoder().encode("KEEP"));
-        const result = await runCompareCli(["-depth", value, "a.pgm", "b.pgm", "diff.pgm"], { filesystem, cwd: "/" });
+        const result = await runCompareCli(["-depth", value, "a.pgm", "b.pgm", "diff.pgm"], { filesystem:filesystem.fuse!, cwd: "/" });
         expect(result.exitCode).toBe(2);
         expect(new TextDecoder().decode(await filesystem.readFile("/diff.pgm"))).toBe("KEEP");
     }

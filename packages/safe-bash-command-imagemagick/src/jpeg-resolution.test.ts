@@ -19,10 +19,10 @@ for (const mode of ["buffered", "retained", "command"]) {
         await fs.writeFile("/input.png", input);
         const args = ["/input.png", ...(override ? ["-units", "PixelsPerInch", "-density", "144x72"] : []), "/output.jpg"];
         const result = mode === "command" ? await createMagickCommand().execute({ command: "magick",
-          args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+          args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
           stdin: (async function* () {})(), signal: new AbortController().signal,
           stdout: { write: async () => {} }, stderr: { write: async () => {} } })
-          : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+          : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
         expect(result).toMatchObject({ exitCode: 0 });
         const output = mode === "buffered" ? files.get("/output.jpg")! : await fs.readFile("/output.jpg");
         expect(Array.from(output.subarray(0, 11))).toEqual([255, 216, 255, 224, 0, 16, 74, 70, 73, 70, 0]);
@@ -54,7 +54,7 @@ for (const mode of ["buffered", "retained"] as const) {
     input.set([units, 0, x, 0, y], 13);
     const files = new Map([["/input.jpg", input]]), filesystem = new MemoryFileSystem();
     await filesystem.writeFile("/input.jpg", input);
-    const source = mode === "buffered" ? files : { filesystem, cwd: "/" };
+    const source = mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" };
     expect(await runIdentifyCli(["-format", "%x|%y|%U", "/input.jpg"], source))
       .toEqual({ exitCode: 0, stdout: expected, stderr: "" });
     expect(await runConvertCli(["/input.jpg", "-format", "%x|%y|%U", "info:"], source))
@@ -66,7 +66,7 @@ for (const mode of ["buffered", "retained"] as const) {
     input.set([0, 0, 1, 0, 1], 13);
     const files = new Map([["/input.jpg", input]]), filesystem = new MemoryFileSystem();
     await filesystem.writeFile("/input.jpg", input);
-    const source = mode === "buffered" ? files : { filesystem, cwd: "/" };
+    const source = mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" };
     expect(await runIdentifyCli(["-format", "%x|%y|%U", "/input.jpg"], source))
       .toEqual({ exitCode: 0, stdout: "150|75|PixelsPerInch", stderr: "" });
     expect(await runConvertCli(["/input.jpg", "-format", "%x|%y|%U", "info:"], source))
@@ -78,7 +78,7 @@ for (const mode of ["buffered", "retained"] as const) {
     expect(Array.from(input.subarray(13, 18))).toEqual([0, 0, 1, 0, 1]);
     const files = new Map([["/input.jpg", input]]), filesystem = new MemoryFileSystem();
     await filesystem.writeFile("/input.jpg", input);
-    const source = mode === "buffered" ? files : { filesystem, cwd: "/" };
+    const source = mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" };
     expect(await runConvertCli(["/input.jpg", `/output.${format}`], source))
       .toEqual({ exitCode: 0, stdout: "", stderr: "" });
     const output = mode === "buffered" ? files.get(`/output.${format}`)! : await filesystem.readFile(`/output.${format}`);

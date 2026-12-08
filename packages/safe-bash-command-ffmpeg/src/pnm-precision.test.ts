@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -14,18 +15,15 @@ async function run(codec: string, values: number[], maximum: number, args: strin
   const pipe = source === "pipe";
   const output: Buffer[] = [];
   let stderr = "";
-  const result = await createFfmpegCommand(limits).execute({
+  const result = await executeWithVolume(createFfmpegCommand(limits), {
     args: ["-v", "error", ...(pipe ? ["-f", "image2pipe", "-c:v", codec] : []),
       "-i", pipe ? "pipe:0" : source === "sequence" ? `/in%d.${codec}` : source === "detected" ? "/image.bin" : `/in.${codec}`, ...args, "-f", "rawvideo", "pipe:1"],
     cwd: "/", env: {}, signal: new AbortController().signal,
-    fs: {
-      async readFile(path: string) { return volume.readFileSync(path); },
-      async stat(path: string) { return volume.statSync(path); }
-    },
+
     stdin: (async function* () { yield input; yield input; })(),
     stdout: { async write(bytes: Uint8Array) { output.push(Buffer.from(bytes)); } },
     stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-  } as never);
+  } as never, volume);
   return { ...result, stderr, output: Buffer.concat(output), raster };
 }
 

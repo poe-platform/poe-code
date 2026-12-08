@@ -29,7 +29,7 @@ for (const { env, directory } of [
         const args = command === "pdffonts" ? [input] : ["-list", input];
         const handler = command === "pdffonts" ? createPdffontsCommand() : createPdfdetachCommand();
         const result = await handler.execute({
-          command, args, cwd: "/work", env, fs: injected, signal: new AbortController().signal,
+          command, args, cwd: "/work", env, fs:injected.fuse!, signal: new AbortController().signal,
           stdin: { async *[Symbol.asyncIterator]() { yield bytes; } },
           stdout: { async write(chunk) { stdout += new TextDecoder().decode(chunk); } },
           stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }

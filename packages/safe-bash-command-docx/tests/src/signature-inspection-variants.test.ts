@@ -66,7 +66,7 @@ it(`${route} inventories ${media} signature in ${owner}/${carrier}/${codec}; ${k
     }
   } else {
     const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/sentinel", enc("retain"));
-    const shell = new Shell({ fs }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     for (const command of ["inspect", "signatures list"]) {
       const result = await shell.exec(`docx ${command} /input --json`);
       expect(result.exitCode, result.stdout + result.stderr).toBe(admitted ? 0 : 1);

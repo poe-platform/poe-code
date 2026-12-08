@@ -16,7 +16,7 @@ for (const flag of ["-F", "--form"]) {
       await fs.writeFile("/work/first", payload);
       await fs.writeFile("/work/comma,input", payload);
       await fs.writeFile("/work/second", second);
-      const shell = new Shell({ fs, cwd: "/work" }).use(networkCommands({ authorize: request => new URL(request.url).origin === host.origin }));
+      const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(networkCommands({ authorize: request => new URL(request.url).origin === host.origin }));
       try {
         const operand = paths.map(path => `"${path}"`).join(",");
         const result = await shell.exec(`curl -s ${flag === "-F" ? "-F" : "--form "}'field=@${operand}' '${host.origin}/echo'`);
@@ -101,7 +101,7 @@ for (const flag of ["-F", "--form"]) {
         const fs = await fixture();
         await fs.writeFile(`/work/${path}`, payload);
         const operand = path.replaceAll("\\", "\\\\").replaceAll('"', '\\"');
-        const shell = new Shell({ fs, cwd: "/work" }).use(networkCommands({ authorize: request => new URL(request.url).origin === host.origin }));
+        const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(networkCommands({ authorize: request => new URL(request.url).origin === host.origin }));
         try {
           const result = await shell.exec(`curl -s ${flag} 'field=${prefix}"${operand}";type=application/octet-stream' '${host.origin}/echo'`);
           assert.equal(result.exitCode, 0, result.stderr);

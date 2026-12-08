@@ -14,7 +14,7 @@ test("opt-in definitions, plugin collision policy, and actual Shell invocation",
   const fs = createMemoryFileSystem();
   await fs.writeFile("/left", Buffer.from("a\nb"));
   await fs.writeFile("/right", Buffer.from("a\nc"));
-  const shell = new Shell({ fs, env: { LC_ALL: "C" } }).use(cmpCommands());
+  const shell = new Shell({ fs: fs.fuse!, env: { LC_ALL: "C" } }).use(cmpCommands());
   try {
     const result = await shell.exec("cmp /left /right");
     assert.equal(result.exitCode, 1);

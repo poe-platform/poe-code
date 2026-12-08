@@ -37,7 +37,7 @@ it(`comment field state stays in its actual note owner; strict=${strict}; kind=$
   }
   else {
     const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); const retained = enc("Retained destination"); await fs.writeFile("/destination", retained); await fs.writeFile("/operations", enc(JSON.stringify({ version: 1, operations })));
-    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: context.limits }) }));
+    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: context.limits }) }));
     try {
       const command = route === "utility-cli" ? `docx comments add /input --select '${select}' --text 'Isolated note' --author '' --timestamp ${timestamp}` : `docx batch /input --ops-file /operations --timestamp ${timestamp}`;
       const result = await shell.exec(command + " --output /destination --force --json");

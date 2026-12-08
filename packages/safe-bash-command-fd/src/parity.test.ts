@@ -25,7 +25,7 @@ for (const [args, expected] of [
     await fs.mkdir("/work");
     for (const name of names) await fs.writeFile(`/work/${name}`, new Uint8Array());
     let stdout = "", stderr = "";
-    const result = await createFdCommand().execute({ command: "fd", args, cwd: "/work", env: {}, fs,
+    const result = await createFdCommand().execute({ command: "fd", args, cwd: "/work", env: {}, fs:fs.fuse!,
       signal: new AbortController().signal, stdin: (async function* () {})(),
       stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
       stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
@@ -41,7 +41,7 @@ for (const root of ["/does-not-exist", "/file"]) {
     const fs = new MemoryFileSystem();
     await fs.writeFile("/file", new Uint8Array());
     let stdout = "", stderr = "";
-    const result = await createFdCommand().execute({ command: "fd", args: ["foo", root], cwd: "/", env: {}, fs,
+    const result = await createFdCommand().execute({ command: "fd", args: ["foo", root], cwd: "/", env: {}, fs:fs.fuse!,
       signal: new AbortController().signal, stdin: (async function* () {})(),
       stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
       stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },

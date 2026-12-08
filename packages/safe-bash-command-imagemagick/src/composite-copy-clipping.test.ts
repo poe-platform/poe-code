@@ -35,11 +35,11 @@ it.each([
         : [...base, "/overlay.pam", ...settings, "-composite"]), "-depth", "8", "/out.png"];
     const argumentValues = createCommandArguments(argv);
     const result = route === "command" ? await createMagickCommand().execute({
-        command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs,
+        command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write() {} }, stderr: { async write() {} }
     }) : route === "sync" ? runMagickCliSync(argv, files)
-        : await runMagickCli(argv, route === "retained" ? { filesystem: fs, cwd: "/" } : files);
+        : await runMagickCli(argv, route === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
     expect(result.exitCode).toBe(0);
     const bytes = route === "command" || route === "retained" ? await fs.readFile("/out.png") : files.get("/out.png")!;
     const output = decodeImage(bytes);

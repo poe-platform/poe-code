@@ -10,7 +10,7 @@ it(`writes native JPEG sampling at quality ${quality} for ${width}x${height}`, a
     const input = await sharp(pixels, { raw: { width: width, height: height, channels: 4 } }).png().toBuffer();
     const files = new Map([["in.png", input]]), fs = new MemoryFileSystem();
     await fs.writeFile("/in.png", input);
-    const filesystem = new Proxy(fs, { get(target, key) {
+    const filesystem = new Proxy(fs.fuse!, { get(target, key) {
         if (key === "readFile" || key === "writeFile") return () => { throw new Error("whole-file conversion I/O forbidden"); };
         const value = Reflect.get(target, key, target);
         return typeof value === "function" ? value.bind(target) : value;

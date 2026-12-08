@@ -70,13 +70,6 @@ async function foldSortBytes(bytes: Uint8Array, work: SortWork): Promise<Uint8Ar
   return folded;
 }
 
-async function admitTextOutput(context: CommandContext, destination: string | undefined): Promise<void> {
-  if (destination === undefined) return;
-  assertCommandRequirements(context, textOutputRequirements, ["output"]);
-  if (context.fs.capabilitiesFor) assertCommandRequirements(context, textOutputRequirements, ["output"],
-    await context.fs.capabilitiesFor(pathOf(context, destination), { signal: context.signal }));
-}
-
 interface NumericValue { whole: string; fraction: string; negative: boolean; suffixRank: number }
 const cachedSmallNumericValues: (NumericValue | undefined)[] = new Array(1000);
 const ZERO_NUMERIC_VALUE: NumericValue = { whole: "0", fraction: "", negative: false, suffixRank: 0 };
@@ -440,11 +433,8 @@ async function emitRecords(context: CommandContext, records: ByteSource, destina
     await buffered.flush();
     return;
   }
-  void context.registerCleanup;
-  await admitTextOutput(context, destination);
-  const capabilities = await context.fs.capabilitiesFor?.(pathOf(context, destination), { signal: context.signal }) ?? context.fs.capabilities;
-  const descriptor = (!context.fs.writeStream || capabilities.streamingWrite === false) && context.fs.open !== undefined && capabilities.open !== false;
-  const destinationOutput = await openFileOutput(context, pathOf(context, destination), { flag: "w", descriptor });
+  assertCommandRequirements(context, textOutputRequirements, ["output"]);
+  const destinationOutput = await openFileOutput(context, pathOf(context, destination), { flag: "w" });
   try {
     for await (const bytes of records) await destinationOutput.sink.write(bytes);
     await destinationOutput.finish();
@@ -482,7 +472,7 @@ async function executeSort(context: CommandContext, settings: SortCommandsOption
     parsed.flags.add(flag);
   }
   await assertInputRequirements(context, parsed.operands);
-  if (!checking) await admitTextOutput(context, value(parsed, "o"));
+  if (!checking && value(parsed, "o") !== undefined) assertCommandRequirements(context, textOutputRequirements, ["output"]);
   const rawSeparator = value(parsed, "t");
   const separatorText = rawSeparator === "" || rawSeparator === "\\0" ? "\0" : rawSeparator;
   if (separatorText !== undefined && encoder.encode(separatorText).length !== 1) throw new UsageError("field separator must be one byte");

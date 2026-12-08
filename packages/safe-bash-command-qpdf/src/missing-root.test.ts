@@ -20,7 +20,7 @@ for (const args of [["--show-npages", "in.pdf"], ["--check", "in.pdf"], ["in.pdf
     await fs.mkdir("/scratch");
     await fs.writeFile("/in.pdf", input);
     const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
-    const result = await createQpdfCommand().execute({ command: "qpdf", args, cwd: "/", env: { TMPDIR: "/scratch" }, fs,
+    const result = await createQpdfCommand().execute({ command: "qpdf", args, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs.fuse!,
       signal: new AbortController().signal, stdin: (async function* () {})(),
       stdout: { async write(bytes) { stdout.push(bytes.slice()); } }, stderr: { async write(bytes) { stderr.push(bytes.slice()); } } });
     assert.equal(result.exitCode, 2, Buffer.concat(stderr).toString());

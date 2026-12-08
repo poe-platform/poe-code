@@ -20,12 +20,12 @@ test("every decompressor validation alias shares the host decoded-byte ceiling",
   for (const profile of profiles) {
     const fs = createMemoryFileSystem();
     await fs.writeFile("/input", new Uint8Array(128 * 1024));
-    const producer = new Shell({ fs }).use(byteCommands());
+    const producer = new Shell({ fs: fs.fuse! }).use(byteCommands());
     const compressed = await producer.exec(`${profile.names[0]} -c /input`);
     assert.equal(compressed.exitCode, 0, compressed.stderr);
     await producer.dispose();
     // Leave room for operand-qualified stderr while keeping capture smaller than the decoded quota.
-    const shell = new Shell({ fs, limits: { maxOutputBytes: 256 } }).use(byteCommands({ compression: { maxDecodedBytes: 1024 } }));
+    const shell = new Shell({ fs: fs.fuse!, limits: { maxOutputBytes: 256 } }).use(byteCommands({ compression: { maxDecodedBytes: 1024 } }));
     try {
       for (const name of profile.names) {
         const result = await shell.exec(`${name} -t`, { stdin: compressed.stdoutBytes });
@@ -42,7 +42,7 @@ test("decoded budget covers stdout, passthrough, file staging and cumulative ope
   const input = gzipSync(new Uint8Array(800));
   await fs.writeFile("/a.gz", input);
   await fs.writeFile("/b.gz", input);
-  const shell = new Shell({ fs, cwd: "/" }).use(byteCommands({ compression: { maxDecodedBytes: 1024 } }));
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/" }).use(byteCommands({ compression: { maxDecodedBytes: 1024 } }));
   try {
     assert.equal((await shell.exec("gunzip -t a.gz")).exitCode, 0);
     const cumulative = await shell.exec("gunzip -t a.gz b.gz");
@@ -70,7 +70,7 @@ test("decoded host budgets reject invalid values and accept exact/zero boundarie
     assert.throws(() => createCompressionCommands({ maxDecodedBytes }), RangeError);
   }
   for (const maxDecodedBytes of [0, 1024]) {
-    const shell = new Shell({ fs: createMemoryFileSystem() }).use(byteCommands({ compression: { maxDecodedBytes } }));
+    const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(byteCommands({ compression: { maxDecodedBytes } }));
     try {
       assert.equal((await shell.exec("gunzip -t", { stdin: gzipSync(new Uint8Array(maxDecodedBytes)) })).exitCode, 0);
       assert.equal((await shell.exec("gunzip -t", { stdin: gzipSync(new Uint8Array(maxDecodedBytes + 1)) })).exitCode, 1);
@@ -83,7 +83,7 @@ test("shell input budget covers compression retained reads, cumulative operands,
   const fs = createMemoryFileSystem();
   await fs.writeFile("/a", new Uint8Array(8).fill(65));
   await fs.writeFile("/b", new Uint8Array(8).fill(66));
-  const producer = new Shell({ fs, cwd: "/" }).use(byteCommands());
+  const producer = new Shell({ fs: fs.fuse!, cwd: "/" }).use(byteCommands());
   for (const [compressor, suffix] of [["gzip", "gz"], ["zstd", "zst"]]) {
     const encoded = await producer.exec(`${compressor} -c a`);
     assert.equal(encoded.exitCode, 0, encoded.stderr);
@@ -91,7 +91,7 @@ test("shell input budget covers compression retained reads, cumulative operands,
     await fs.writeFile(`/b.${suffix}`, encoded.stdoutBytes);
   }
   await producer.dispose();
-  const shell = new Shell({ fs, cwd: "/", limits: { maxInputBytes: 8 } }).use(byteCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/", limits: { maxInputBytes: 8 } }).use(byteCommands());
   try {
     for (const name of ["gzip", "zstd"]) {
       assert.equal((await shell.exec(`${name} -c a`)).exitCode, 0, name);

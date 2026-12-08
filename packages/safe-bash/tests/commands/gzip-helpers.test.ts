@@ -28,7 +28,7 @@ for (const [script, stdout, exitCode] of [
   test(script, async t => {
     const fs = createMemoryFileSystem();
     await fs.mkdir("/work");
-    const shell = new Shell({ fs, cwd: "/work" }).use(agentCommands());
+    const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
     t.after(() => shell.dispose());
     const result = await shell.exec(`echo hi > a; gzip -k a; ${script}`);
     assert.equal(result.stderr, "");
@@ -40,7 +40,7 @@ for (const [script, stdout, exitCode] of [
 for (const name of ["zgrep", "zegrep", "zfgrep", "zdiff", "zcmp", "zless", "zmore"]) {
   test(`${name} rejects corrupt gzip without modifying the input`, async t => {
     const fs = createMemoryFileSystem();
-    const shell = new Shell({ fs }).use(agentCommands());
+    const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
     t.after(() => shell.dispose());
     await shell.exec("echo hi > a; gzip -k a");
     const compressed = await fs.readFile("/a.gz");

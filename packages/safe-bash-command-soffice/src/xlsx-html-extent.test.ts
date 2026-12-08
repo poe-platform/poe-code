@@ -17,7 +17,7 @@ it("trims formatting-only XLSX HTML tails with identical command and SDK output"
     await fs.writeFile("/input.xlsx", input);
     const args = ["--convert-to", "html", "/input.xlsx"];
     const result = route === "sync" ? runSofficeCliSync(args, files) : route === "async" ? await runSofficeCli(args, files) : await createSofficeCommand().execute({
-      command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args),
+      command: "soffice", cwd: "/", env: {}, fs:fs.fuse!, ...createCommandArguments(args),
       signal: new AbortController().signal, stdin: toByteSource(""), stdout: { async write() {} },
       stderr: { async write(bytes) { assert.fail(decode(bytes)); } }
     });
@@ -59,7 +59,7 @@ for (const [name, cell, merge, count] of [
   const fs = new MemoryFileSystem();
   await fs.writeFile("/input.xlsx", input);
   const command = await createSofficeCommand().execute({
-    command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(["--convert-to", "html", "/input.xlsx"]),
+    command: "soffice", cwd: "/", env: {}, fs:fs.fuse!, ...createCommandArguments(["--convert-to", "html", "/input.xlsx"]),
     signal: new AbortController().signal, stdin: toByteSource(""), stdout: { async write() {} },
     stderr: { async write(bytes) { assert.fail(decode(bytes)); } }
   });

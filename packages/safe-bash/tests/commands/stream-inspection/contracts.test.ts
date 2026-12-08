@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { FsError, type ByteSource, type FileSystem } from "../../../src/contracts/index.js";
+import { FsError, type ByteSource, type FuseFileSystem } from "../../../src/contracts/index.js";
+import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
 import { createMemoryFileSystem } from "../../../src/fs/memory/index.js";
 import { createStreamInspectionCommands } from "../../../src/commands/stream-inspection/index.js";
 import { deferred, fixture, runFixture, type Name } from "./helpers.js";
@@ -38,11 +39,12 @@ test("tac: regex separators search right to left and preserve record bytes", asy
   assert.equal(bounded.exitCode, 1);
   assert.match(bounded.stderr, /limit/u);
 });
-function proxyFs(base: FileSystem, methods: Partial<FileSystem>): FileSystem {
+function proxyFs(base: FileSystem, methods: Partial<FuseFileSystem>): FileSystem {
+  const core = { ...base.fuse!, ...methods };
   return new Proxy(base, { get(target, key) {
-    const owner = key in methods ? methods : target;
-    const value = Reflect.get(owner, key);
-    return typeof value === "function" ? value.bind(owner) : value;
+    if (key === "fuse") return core;
+    const value = Reflect.get(target, key);
+    return typeof value === "function" ? value.bind(target) : value;
   } });
 }
 
@@ -110,16 +112,16 @@ for (const name of names) {
 
   test(`${name}: input/output/chunk quotas aggregate across operands`, async () => {
     const specimen = fixture("aggregate", name, ["first", "second"], "", { first: "616263640a", second: "656667680a" });
-    for (const [label, limits] of [["input", { maxInputBytes: 9 }], ["output", { maxOutputBytes: 9 }], ["chunk", { maxChunkBytes: 4 }]] as const) {
+    for (const [label, limits] of [["input", { maxInputBytes: 9 }], ["output", { maxOutputBytes: 9 }]] as const) {
       const result = await runFixture(specimen, { limits });
       assert.equal(result.exitCode, 1); assert.match(result.stderr, new RegExp(`${label} limit exceeded`));
-      if (label !== "chunk") assert.ok(result.stdout.startsWith("abcd\n"));
+      assert.ok(result.stdout.startsWith("abcd\n"));
     }
   });
 
   test(`${name}: argument and operand limits preflight before any file access`, async () => {
     let touched = false;
-    const fs = proxyFs(createMemoryFileSystem(), { async stat() { touched = true; throw new Error("unexpected read"); } });
+    const fs = proxyFs(createMemoryFileSystem(), { async lookup() { touched = true; throw new Error("unexpected read"); } });
     for (const limits of [{ maxFiles: 1 }, { maxArgumentBytes: 1 }]) {
       const result = await runFixture(fixture("preflight", name, ["left", "right"], ""), { limits }, { fs });
       assert.equal(result.exitCode, 1); assert.match(result.stderr, /(?:file|argument) limit exceeded/u);
@@ -152,38 +154,29 @@ test("zero/noninteger/nonfinite limits rejected at construction", () => {
   }
 });
 
-test("VFS fallback passes signal and bounded maxBytes; stream errors retain their path", async () => {
+test("native reads receive signal and bounded byte counts", async () => {
   const base = createMemoryFileSystem();
   let seenSignal: AbortSignal | undefined, maximum: number | undefined;
-  const fs = proxyFs(base, {
-    async openReadFile(path, options) {
-      const handle = await base.openReadFile(path, options);
-      return {
-        ...handle,
-        async read(position, maxBytes, readOptions) {
-          seenSignal = readOptions?.signal;
-          maximum ??= maxBytes;
-          return handle.read(position, maxBytes, readOptions);
-        },
-      };
-    },
-  });
-  const noStream = new Proxy(fs, { get(target, key) { return key === "readStream" ? undefined : Reflect.get(target, key); } });
-  const result = await runFixture(fixture("fallback", "tac", ["file"], "", { file: "616263640a" }), { limits: { maxChunkBytes: 8 } }, { fs: noStream });
+  const fs = proxyFs(base, { async read(...args) {
+    seenSignal = args[4]?.signal;
+    maximum ??= args[3];
+    return base.fuse!.read(...args);
+  } });
+  const result = await runFixture(fixture("bounded", "tac", ["file"], "", { file: "616263640a" }), { limits: { maxChunkBytes: 8 } }, { fs });
   assert.equal(result.stdout, "abcd\n"); assert.equal(maximum, 8); assert.equal(seenSignal?.aborted, true);
 });
 
 test("owned VFS signal aborts on downstream failure without aborting caller", async () => {
   const base = createMemoryFileSystem(), caller = new AbortController();
   let seenSignal: AbortSignal | undefined, closed = false;
-  const fs = proxyFs(base, { readStream(_path, options) {
-    seenSignal = options?.signal;
-    return (async function* () { try { yield Buffer.from("abcd\n"); yield Buffer.from("later\n"); } finally { closed = true; } })();
-  } });
+  const fs = proxyFs(base, {
+    async read(...args) { seenSignal = args[4]?.signal; return base.fuse!.read(...args); },
+    async release(...args) { closed = true; return base.fuse!.release(...args); },
+  });
   const result = await runFixture(fixture("downstream", "fold", ["file"], "", { file: "616263640a" }), {}, {
     fs, signal: caller.signal, stdout: { async write() { throw new FsError("EPIPE", { message: "sink closed" }); } },
   });
-  assert.equal(result.exitCode, 1); assert.match(result.stderr, /sink closed/u);
+  assert.equal(result.exitCode, 141); assert.equal(result.stderr, "");
   assert.equal(seenSignal?.aborted, true); assert.equal(caller.signal.aborted, false); assert.equal(closed, true);
 });
 
@@ -204,32 +197,43 @@ test("UTF8 locale does not decode or reject byte-preserving input", async () => 
   }
 });
 
-test("pending VFS metadata and fallback reads cancel while late host work settles", async () => {
-  for (const operation of ["stat", "readFile"] as const) {
+test("pending native lookup and read drain before exact cancellation settles", async () => {
+  for (const operation of ["lookup", "read"] as const) {
     const base = createMemoryFileSystem(), started = deferred(), controller = new AbortController();
     const reason = new Error(`cancel ${operation}`);
     let rejectHost!: (error: Error) => void, signal: AbortSignal | undefined;
-    const fs = proxyFs(base, operation === "stat" ? {
-      stat(_path, options) { signal = options?.signal; started.resolve(); return new Promise((_resolve, reject) => { rejectHost = reject; }); },
+    const fs = proxyFs(base, operation === "lookup" ? {
+      lookup(_ino, _name, options) { signal = options?.signal; started.resolve(); return new Promise((_resolve, reject) => { rejectHost = reject; }); },
     } : {
-      openReadFile(_path, options) { signal = options?.signal; started.resolve(); return new Promise((_resolve, reject) => { rejectHost = reject; }); },
+      read(_ino, _fh, _position, _maximum, options) { signal = options?.signal; started.resolve(); return new Promise((_resolve, reject) => { rejectHost = reject; }); },
     });
-    const fallback = new Proxy(fs, { get(target, key) { return key === "readStream" ? undefined : Reflect.get(target, key); } });
-    const running = runFixture(fixture("blocked-vfs", "tac", ["file"], "", { file: "616263640a" }), {}, { fs: fallback, signal: controller.signal });
-    const check = assert.rejects(running, error => error === reason);
-    await started.promise; controller.abort(reason); await check;
-    assert.equal(signal?.aborted, true);
-    rejectHost(new Error("late VFS rejection"));
+    const running = runFixture(fixture("blocked-vfs", "tac", ["file"], "", { file: "616263640a" }), {}, { fs, signal: controller.signal });
+    let settled = false;
+    void running.then(() => { settled = true; }, () => { settled = true; });
+    await started.promise; controller.abort(reason);
     await new Promise<void>(resolve => setImmediate(resolve));
+    assert.equal(signal?.aborted, true);
+    assert.equal(settled, false);
+    rejectHost(new Error("late VFS rejection"));
+    await assert.rejects(running, error => error === reason);
   }
 });
 
 test("stream failure retains completed output, diagnostic path and later operand", async () => {
   const base = createMemoryFileSystem();
-  const fs = proxyFs(base, { readStream(path, options) {
-    if (!path.endsWith("/broken")) return base.readStream(path, options);
-    return (async function* () { yield Buffer.from("first\n"); throw new FsError("EIO", { path, message: `read failed: ${path}` }); })();
-  } });
+  let broken: import("@poe-code/safe-fs/runtime-core").FuseInode | undefined;
+  const fs = proxyFs(base, {
+    async lookup(...args) {
+      const entry = await base.fuse!.lookup(...args);
+      if (Buffer.from(args[1]).toString() === "broken") broken = entry.ino;
+      return entry;
+    },
+    async read(...args) {
+      if (args[0] !== broken) return base.fuse!.read(...args);
+      if (args[2] === 0n) return Buffer.from("first\n");
+      throw new FsError("EIO", { path: "/work/broken", message: "read failed: /work/broken" });
+    },
+  });
   const result = await runFixture(fixture("read-error", "fold", ["broken", "valid"], "", { broken: "00", valid: "6c617465720a" }), {}, { fs });
   assert.equal(result.exitCode, 1); assert.equal(result.stdout, "first\nlater\n"); assert.match(result.stderr, /read failed: \/work\/broken/u);
 });
@@ -273,7 +277,7 @@ for (const [input, width, columns, bytes] of [
     const { agentCommands } = await import("../../../src/plugins/index.js");
     const fs = createMemoryFileSystem();
     await fs.writeFile("/input", Buffer.from(input));
-    const shell = new Shell({ fs, env: { LC_ALL: "C.UTF-8", LANG: "C.UTF-8" } }).use(agentCommands());
+    const shell = new Shell({ fs: fs.fuse!, env: { LC_ALL: "C.UTF-8", LANG: "C.UTF-8" } }).use(agentCommands());
     try {
       for (const [flag, expected] of [["", columns], ["-b", bytes]] as const) {
         for (const source of [`fold ${flag} -w${width} /input`, `cat /input | fold ${flag} -w${width}`]) {

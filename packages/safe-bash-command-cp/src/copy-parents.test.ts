@@ -16,7 +16,7 @@ async function fixture() {
 async function run(fs: Awaited<ReturnType<typeof fixture>>, args: string[]) {
   let stdout = "", stderr = "";
   const result = await createCpCommand().execute({
-    command: "cp", args, fs, cwd: "/work", env: {}, signal: new AbortController().signal,
+    command: "cp", args, fs: fs.fuse!, cwd: "/work", env: {}, signal: new AbortController().signal,
     stdin: toByteSource(""),
     stdout: { async write(chunk) { stdout += new TextDecoder().decode(chunk); } },
     stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } },
@@ -66,7 +66,7 @@ for (const args of [["a/b/f", "missing"], ["a/b/f", "a/g"], ["-T", "a/b/f", "d"]
 
 test("cp --parents rejects unsupported directory creation before copying any source", async () => {
   const fs = await fixture();
-  fs.capabilitiesFor = async () => ({ ...fs.capabilities, recursiveMkdir: false });
+  Object.defineProperty(fs.fuse!, "mkdir", { value: undefined });
   const result = await run(fs, ["--parents", "a/g", "a/b/f", "d"]);
   assert.equal(result.exitCode, 1);
   assert.ok(result.stderr.includes("ENOTSUP"), result.stderr);

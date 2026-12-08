@@ -1,3 +1,4 @@
+import {readFuseDirectory} from '@poe-code/safe-fs/runtime-core';
 import { expect, it, vi } from "vitest";
 import { createMemoryFileSystem } from "@poe-code/safe-fs";
 import { cosArray, cosDict, cosName, cosNumber, cosStream, dictSet } from "../ast.js";
@@ -25,8 +26,8 @@ async function fixture(indirectInlineFilter: boolean | "direct" = false) {
     if (property === "readFile") return wholeRead;
     const value = Reflect.get(fs, property); return typeof value === "function" ? value.bind(fs) : value;
   } });
-  const source = await PdfFileSource.open(guarded, "/input", { chunkBytes: 32, cacheBytes: 64 });
-  const storage = { fs: guarded, directory: "/scratch" }; const document = await PdfRetainedDocument.open(source, storage);
+  const source = await PdfFileSource.open(guarded.fuse!, "/input", { chunkBytes: 32, cacheBytes: 64 });
+  const storage = { fs:guarded.fuse!, directory: "/scratch" }; const document = await PdfRetainedDocument.open(source, storage);
   const retainedPage = (await document.pages().next()).value!;
   const retainedParams = { ...params, resourcesDict: (await retainedPage.attributes()).resources };
   return { document, storage, retainedPage, params: retainedParams, expected, wholeRead, contentBytes: bytes.length,
@@ -38,20 +39,20 @@ it("evaluates Forms, text and borrowed inline images through retained resources"
   expect(actual).toEqual(f.expected); expect(f.wholeRead).not.toHaveBeenCalled(); await f.close();
 });
 it("closes root and nested content staging when the consumer returns early", async () => {
-  const f = await fixture(); const before = await f.storage.fs.readdir("/scratch");
+  const f = await fixture(); const before = await readFuseDirectory(f.storage.fs,"/scratch");
   const work = evaluateRetainedContentSteps(f.document, f.retainedPage.streamContents(), f.params, f.storage, { chunkBytes: 32 });
   expect((await work.next()).done).toBe(false); await work.return();
-  expect(await f.storage.fs.readdir("/scratch")).toEqual(before); await f.close();
+  expect(await readFuseDirectory(f.storage.fs,"/scratch")).toEqual(before); await f.close();
 });
 it("preserves cancellation and resource-owner failures while cleaning staging", async () => {
   const f = await fixture(); const rejection = { reason: "cancel evaluation" }; const abort = new AbortController();
-  const before = await f.storage.fs.readdir("/scratch");
+  const before = await readFuseDirectory(f.storage.fs,"/scratch");
   const work = evaluateRetainedContentSteps(f.document, f.retainedPage.streamContents(), f.params, f.storage, { chunkBytes: 32, signal: abort.signal });
   await work.next(); abort.abort(rejection); await expect(work.next()).rejects.toBe(rejection);
-  expect(await f.storage.fs.readdir("/scratch")).toEqual(before);
+  expect(await readFuseDirectory(f.storage.fs,"/scratch")).toEqual(before);
   const limited = evaluateRetainedContentSteps(f.document, f.retainedPage.streamContents(), f.params, f.storage, { maxResourceBytes: 1 });
   await expect(limited.next()).rejects.toThrow("limit");
-  expect(await f.storage.fs.readdir("/scratch")).toEqual(before); await f.close();
+  expect(await readFuseDirectory(f.storage.fs,"/scratch")).toEqual(before); await f.close();
 });
 
 it("does not resolve later resources while the consumer holds an operation", async () => {
@@ -65,19 +66,19 @@ it("does not resolve later resources while the consumer holds an operation", asy
   await work.return(); expect(shared.liveBytes).toBe(0); await f.close();
 });
 it("shares staging admission across simultaneously open content cursors", async () => {
-  const f = await fixture(); const before = await f.storage.fs.readdir("/scratch");
+  const f = await fixture(); const before = await readFuseDirectory(f.storage.fs,"/scratch");
   const work = evaluateRetainedContentSteps(f.document, f.retainedPage.streamContents(), f.params, f.storage, { chunkBytes: 32, maxStagingBytes: f.contentBytes + 1 });
   await expect(work.next()).rejects.toThrow("staging byte limit");
-  expect(await f.storage.fs.readdir("/scratch")).toEqual(before); await f.close();
+  expect(await readFuseDirectory(f.storage.fs,"/scratch")).toEqual(before); await f.close();
 });
 it.each([undefined, NaN, { reason: "late decode" }])("preserves arbitrary decoder failure identity: %s", async rejection => {
-  const f = await fixture(); const before = await f.storage.fs.readdir("/scratch"); let closed = false;
+  const f = await fixture(); const before = await readFuseDirectory(f.storage.fs,"/scratch"); let closed = false;
   vi.spyOn(f.document.objects, "decodeStream").mockImplementation(async function* () {
     try { yield new TextEncoder().encode("0 0 1 1 re f"); throw rejection; } finally { closed = true; }
   });
   const work = evaluateRetainedContentSteps(f.document, f.retainedPage.streamContents(), f.params, f.storage);
   await expect(work.next()).rejects.toBe(rejection); expect(closed).toBe(true);
-  expect(await f.storage.fs.readdir("/scratch")).toEqual(before); await f.close();
+  expect(await readFuseDirectory(f.storage.fs,"/scratch")).toEqual(before); await f.close();
 });
 
 it.each([true, "direct"] as const)("preserves inline filter decoding and malformed-reference fallback: %s", async filter => {
@@ -91,10 +92,10 @@ it.each([true, "direct"] as const)("preserves inline filter decoding and malform
 });
 
 it("preserves a containing owner's rejection after a yielded operation", async () => {
-  const f = await fixture(); const before = await f.storage.fs.readdir("/scratch"); const rejection = { reason: "parent budget" }; let rejecting = false;
+  const f = await fixture(); const before = await readFuseDirectory(f.storage.fs,"/scratch"); const rejection = { reason: "parent budget" }; let rejecting = false;
   const work = evaluateRetainedContentSteps(f.document, f.retainedPage.streamContents(), f.params, f.storage, { onAllocation() { if (rejecting) throw rejection; } });
   await work.next(); rejecting = true; await expect(work.next()).rejects.toBe(rejection);
-  expect(await f.storage.fs.readdir("/scratch")).toEqual(before); await f.close();
+  expect(await readFuseDirectory(f.storage.fs,"/scratch")).toEqual(before); await f.close();
 });
 it.each([0, 1])("preserves output with a font cache capacity of %s", async maxCachedFonts => {
   const f = await fixture(); const actual = [];
@@ -105,16 +106,12 @@ it.each([false, true])("attempts every cursor cleanup and preserves primary fail
   const f = await fixture(); const cleanupFailure = { reason: "remove receipt" }, primary = { reason: "consumer" }; let removals = 0;
   const originalFs = f.storage.fs;
   const fs = new Proxy(Object.create(originalFs) as typeof originalFs, { get(_target, property) {
-    if (property === "createStagedFile") return async (...args: Parameters<NonNullable<typeof originalFs.createStagedFile>>) => {
-      const staged = await originalFs.createStagedFile!(...args); const cleanup = staged.cleanup!;
-      return { ...staged, cleanup: {
-        async remove(...options: Parameters<typeof cleanup.remove>) { await cleanup.remove(...options); removals++; throw cleanupFailure; },
-        close: () => cleanup.close(),
-      } };
+    if (property === "release") return async (...args: Parameters<typeof originalFs.release>) => {
+      await originalFs.release(...args); removals++; throw cleanupFailure;
     };
     const value = Reflect.get(originalFs, property); return typeof value === "function" ? value.bind(originalFs) : value;
   } });
-  const work = evaluateRetainedContentSteps(f.document, f.retainedPage.streamContents(), f.params, { fs, directory: "/scratch" });
+  const work = evaluateRetainedContentSteps(f.document, f.retainedPage.streamContents(), f.params, { fs: fs, directory: "/scratch" });
   await work.next();
   await expect(primaryFailure ? work.throw(primary) : work.return()).rejects.toBe(primaryFailure ? primary : cleanupFailure);
   expect(removals).toBeGreaterThanOrEqual(2); await f.close();

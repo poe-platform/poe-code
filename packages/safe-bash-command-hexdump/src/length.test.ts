@@ -12,7 +12,7 @@ for (const [args, expected] of [
 ] as const) test(`default hexdump reads file bytes with ${args.join(" ")}`, async () => {
   const fs = createMemoryFileSystem();
   await fs.writeFile("/f", Buffer.from("abcdefgh"));
-  const result = await run(["-C", ...args, "/f"], undefined, {}, { fs });
+  const result = await run(["-C", ...args, "/f"], undefined, {}, { fs: fs.fuse! });
   assert.equal(result.exitCode, 0);
   assert.equal(result.stderr, "");
   assert.equal(Buffer.from(result.stdout, "hex").toString(), expected);

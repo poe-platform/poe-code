@@ -8,7 +8,7 @@ import { astGrepCommands } from 'poe-code/safe-bash/ast-grep';
 
 const fs = createMemoryFileSystem();
 await fs.writeFile('/example.ts', new TextEncoder().encode('console.log(value);'));
-const shell = new Shell({ fs, cwd: '/' }).use(astGrepCommands());
+const shell = new Shell({ fs: fs.fuse!, cwd: '/' }).use(astGrepCommands());
 await shell.exec("sg -p 'console.log($VALUE)' --json example.ts");
 await shell.exec("sg run -p 'console.log($$$ARGS)' -r 'logger.info($$$ARGS)' -U example.ts");
 ```

@@ -10,7 +10,7 @@ import { settings } from "./options.js";
 import { Work } from "./shared.js";
 
 for (const ending of ["\n", "\r\n", ""]) test(`stored matcher preserves buffered semantics: ending=${JSON.stringify(ending)}`, async () => {
-  const context = { command: "apply_patch", args: [], cwd: "/", env: {}, fs: createMemoryFileSystem(),
+  const context = { command: "apply_patch", args: [], cwd: "/", env: {}, fs: createMemoryFileSystem().fuse!,
     stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write() {} }, signal: new AbortController().signal };
   for (const body of ["old", "old  ", "  old", "‘old’—", "old\r"]) {
     for (const edit of ["@@\n-old\n+new", "@@ anchor\n+inserted", "@@\n+end\n*** End of File", "@@\n anchor\n-old\n+new", "@@\n-'old'-\n+new", "@@\n-old\n", "@@ anchor\n+one\n@@ old\n+two"]) {
@@ -34,7 +34,7 @@ for (const ending of ["\n", "\r\n", ""]) test(`stored matcher preserves buffered
 
 test("normalized matching scans long Unicode whitespace without collecting target lines", async () => {
   const fs = createMemoryFileSystem();
-  const context = { command: "apply_patch", args: [], cwd: "/", env: {}, fs,
+  const context = { command: "apply_patch", args: [], cwd: "/", env: {}, fs: fs.fuse!,
     stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write() {} }, signal: new AbortController().signal };
   const work = new Work(context, settings({}));
   const original = new IndexedDocument(work);

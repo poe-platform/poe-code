@@ -21,7 +21,7 @@ test("public cooperative ERE primitives enforce shared work budgets and cancella
 
 test("default preset exposes search commands with explicit Node regex injection", async () => {
   assert.equal(typeof browser.agentCommands, "function");
-  const shell = new browser.Shell({ fs: new browser.MemoryFileSystem() }).use(browser.agentCommands({ regexExecutor: provider }));
+  const shell = new browser.Shell({ fs: (new browser.MemoryFileSystem()).fuse! }).use(browser.agentCommands({ regexExecutor: provider }));
   assert.equal((await shell.exec("grep x", { stdin: "x\n" })).exitCode, 0);
   assert.equal(shell.commands.list().length, 204);
   for (const name of ["lzma", "unlzma", "lzcat"]) assert.equal(shell.commands.has(name), true);
@@ -55,7 +55,7 @@ test("portable pack preserves adversarial regex deadlines and sed step budgets",
   assert.equal(typeof browser.agentCommands, "function");
   const fs = new browser.MemoryFileSystem();
   await fs.writeFile("/input", new TextEncoder().encode("a".repeat(40) + "!\n"));
-  const shell = new browser.Shell({ fs }).use(browser.agentCommands({ regexExecutor: provider, regex: { requestTimeoutMs: 20 }, text: { maxSteps: 20 } }));
+  const shell = new browser.Shell({ fs: fs.fuse! }).use(browser.agentCommands({ regexExecutor: provider, regex: { requestTimeoutMs: 20 }, text: { maxSteps: 20 } }));
   for (const source of ["grep -E '(a+)+$' /input", "rg '(a+)+$' /input"]) {
     const result = await shell.exec(source);
     assert.equal(result.exitCode, 2);
@@ -96,13 +96,13 @@ test("portable search help declares separate supported, unsupported, and unknown
   try {
     for (const name of ["grep", "rg", "sed"]) {
       const command = commands.get(name)!;
-      const help = browser.evaluateCommandSupport(command, { read: false, streamingRead: false, retainedRead: false, write: false, append: false, readOnly: true });
+      const help = browser.evaluateCommandSupport(command, new Proxy(new MemoryFileSystem().fuse!, { get(target, key) { return key === "read" || key === "write" || key === "append" ? undefined : Reflect.get(target, key); } }));
       assert.equal(help.declared, true, name);
       assert.equal(help.modes.find(mode => mode.id === "stdin")?.status, "supported", name);
       assert.equal(help.modes.find(mode => mode.id === "file")?.status, "unsupported", name);
-      assert.equal(browser.evaluateCommandSupport(command, {}).modes.find(mode => mode.id === "file")?.status, "unknown", name);
+      assert.equal(browser.evaluateCommandSupport(command, new MemoryFileSystem().fuse!).modes.find(mode => mode.id === "file")?.status, "unknown", name);
     }
-    const help = browser.evaluateCommandSupport(commands.get("sed")!, { readOnly: true, write: true, append: true, copy: true, stat: true });
+    const help = browser.evaluateCommandSupport(commands.get("sed")!, new Proxy(new MemoryFileSystem().fuse!, { get(target, key) { return key === "publish" || key === "append" ? undefined : Reflect.get(target, key); } }));
     for (const id of ["in-place", "backup", "script-output"]) assert.equal(help.modes.find(mode => mode.id === id)?.status, "unsupported", id);
   } finally { await plugin.dispose?.(); }
 });

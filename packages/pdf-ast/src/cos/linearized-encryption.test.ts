@@ -22,10 +22,10 @@ for (const revision of [2, 3, 6] as const) it.each([false, true])(`writes readab
   let bytes: Uint8Array;
   if (retained) {
     const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/input", input);
-    const source = await PdfFileSource.open(fs, "/input");
+    const source = await PdfFileSource.open(fs.fuse!, "/input");
     try {
       const chunks = [];
-      for await (const chunk of encryptRetainedPdfChunks(source, { fs, directory: "/scratch" }, options)) chunks.push(chunk);
+      for await (const chunk of encryptRetainedPdfChunks(source, { fs: fs.fuse!, directory: "/scratch" }, options)) chunks.push(chunk);
       bytes = new Uint8Array(Buffer.concat(chunks));
       expect(await fs.readdir("/scratch")).toEqual([]);
     } finally { await source.close(); }

@@ -23,7 +23,7 @@ for (const options of [
             const argumentValues = createCommandArguments(args);
             let stderr = "";
             const result = await createMagickCommand().execute({
-                command: "magick", args: argumentValues.args, argumentValues, fs, cwd: "/", env: {},
+                command: "magick", args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
             });
@@ -47,7 +47,7 @@ it.each(["sync", "stored"])("rejects an invalid expanded angle without replacing
     await fs.writeFile("/i.ppm", input);
     await fs.writeFile("/o.rgb", input);
     const args = ["/i.ppm", "-set", "option:angle", "bad", "-shade", "%[option:angle]", "rgb:/o.rgb"];
-    const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, { filesystem: fs, cwd: "/" });
+    const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, { filesystem: fs.fuse!, cwd: "/" });
     expect(result.exitCode).not.toBe(0);
     expect(mode === "sync" ? files.get("/o.rgb") : await fs.readFile("/o.rgb")).toEqual(input);
 });

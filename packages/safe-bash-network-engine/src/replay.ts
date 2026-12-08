@@ -1,67 +1,58 @@
-import { FsError, type FileReadHandle, type FileStat, type FileSystem } from "safe-bash-contracts";
-
+import { FsError } from "safe-bash-contracts";
+import { resolveFusePath, scopeFuseFileSystem, type FuseFileSystem, type FuseStat } from "@poe-code/safe-fs/runtime-core";
 import { yieldTurn } from "safe-bash-contracts/yield";
-import { randomBytes } from "./platform-portable.js";
 
-function verify(actual: FileStat, expected: FileStat): void {
- const identity = expected.opaqueIdentity !== undefined ? actual.opaqueIdentity === expected.opaqueIdentity
-  : expected.dev !== undefined && expected.ino !== undefined && actual.dev === expected.dev && actual.ino === expected.ino;
- if (!identity || expected.identityScope === undefined || actual.identityScope !== expected.identityScope ||
-  actual.type !== "file" || actual.size !== expected.size || actual.revision !== expected.revision ||
-  actual.opaqueVersion !== expected.opaqueVersion || actual.mtimeMs !== expected.mtimeMs || actual.ctimeMs !== expected.ctimeMs)
+function verify(actual: FuseStat, expected: FuseStat): void {
+ if (actual.type !== "file" || actual.size !== expected.size || actual.revision !== expected.revision
+  || actual.mtimeNs !== expected.mtimeNs || actual.ctimeNs !== expected.ctimeNs)
   throw new FsError("EBUSY", { message: "Upload replay storage changed" });
 }
 
-/** Caller-owned staging only: no host temporary files or in-memory fallback. */
-export async function createReplay(fs: FileSystem, directory: string, signal: AbortSignal) {
- const parent = await fs.stat(directory, { signal });
- const caps = await fs.capabilitiesFor?.(directory, { signal }) ?? fs.capabilities;
- if (!caps.retainedStagingCleanup || !caps.retainedStagingWrite || !caps.retainedRead || !fs.createStagedFile || !fs.openReadFile)
-  throw new FsError("ENOTSUP", { message: "Upload replay requires retained caller storage" });
- const name = Array.from(randomBytes(18), byte => byte.toString(16).padStart(2, "0")).join("");
- const stage = await fs.createStagedFile(`${directory === "/" ? "" : directory}/.curl-replay-${name}`, "upload", { type: "file", data: new Uint8Array() }, { parent, mode: 0o600, retainCleanup: true, signal });
- const { writer, cleanup } = stage;
- if (!writer || !cleanup) {
-  try { await cleanup?.remove(); } finally { await cleanup?.close(); }
-  throw new FsError("EIO", { message: "Missing retained upload handles" });
- }
- let size = 0;
- let sealed: FileStat | undefined;
- let reader: FileReadHandle | undefined;
+/** Anonymous caller-owned storage remains pinned throughout every replay. */
+export async function createReplay(core: FuseFileSystem, directory: string, signal: AbortSignal) {
+ const fs = scopeFuseFileSystem(core, () => {}, signal);
+ let stage;
+ let sealed: FuseStat;
+ try {
+  if (!fs.createAnonymous || !fs.write) throw new FsError("ENOTSUP", { message: "Upload replay requires anonymous caller storage" });
+  const parent = await resolveFusePath(fs, directory, { signal });
+  stage = await fs.createAnonymous(parent.ino, 0o600, { signal });
+  sealed = await fs.getattr(stage.ino, stage.fh, { signal });
+  signal.throwIfAborted();
+ } catch (error) { await fs.destroy().catch(() => {}); throw error; }
+ const { ino, fh } = stage;
+ let size = 0n;
+ let replayStarted = false;
  let closing: Promise<void> | undefined;
  return {
   async write(bytes: Uint8Array) {
-   for (let offset = 0; offset < bytes.length; offset += 16384) {
-    const chunk = bytes.slice(offset, offset + 16384);
-    await writer.write(chunk, { signal });
-    size += chunk.length;
+   if (closing || replayStarted) throw new FsError("EBADF");
+   for (let offset = 0; offset < bytes.length;) {
+    const chunk = bytes.subarray(offset, offset + 16384);
+    const count = await fs.write!(ino, fh, size, chunk, { signal });
+    if (!Number.isSafeInteger(count) || count <= 0 || count > chunk.length) throw new FsError("EIO", { message: "Invalid upload replay write" });
+    size += BigInt(count); offset += count;
+    sealed = await fs.getattr(ino, fh, { signal });
    }
   },
   async *read(replaySignal: AbortSignal) {
+   if (closing) throw new FsError("EBADF");
    replaySignal.throwIfAborted();
-   sealed ??= await writer.finish({ signal: replaySignal });
+   replayStarted = true;
    if (sealed.size !== size) throw new FsError("EIO", { message: "Incomplete upload replay storage" });
-   reader ??= await fs.openReadFile!(stage.file.path, { signal: replaySignal });
-   verify(await reader.stat({ signal: replaySignal }), sealed);
    let chunks = 0;
-   for (let position = 0; position < size;) {
+   for (let position = 0n; position < size;) {
     if (++chunks % 256 === 0) await yieldTurn(replaySignal);
     replaySignal.throwIfAborted();
-    verify(await reader.stat({ signal: replaySignal }), sealed);
-    const count = Math.min(16384, size - position);
-    const bytes = await reader.read(position, count, { signal: replaySignal });
+    verify(await fs.getattr(ino, fh, { signal: replaySignal }), sealed);
+    const count = Number(size - position > 16384n ? 16384n : size - position);
+    const bytes = await fs.read(ino, fh, position, count, { signal: replaySignal });
     if (!bytes.length || bytes.length > count) throw new FsError("EIO", { message: "Invalid upload replay read" });
-    verify(await reader.stat({ signal: replaySignal }), sealed);
-    position += bytes.length;
+    verify(await fs.getattr(ino, fh, { signal: replaySignal }), sealed);
+    position += BigInt(bytes.length);
     yield bytes.slice();
    }
   },
-  close(): Promise<void> {
-   closing ??= (async () => {
-    try { await reader?.close(); }
-    finally { try { await cleanup.remove(); } finally { await cleanup.close(); } }
-   })();
-   return closing;
-  },
+  close(): Promise<void> { return closing ??= fs.destroy(); },
  };
 }

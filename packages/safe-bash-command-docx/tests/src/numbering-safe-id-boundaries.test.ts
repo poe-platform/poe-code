@@ -22,7 +22,7 @@ it(`retains safe numbering ID ${id} when restarting one instance; ${route}; ${ki
   const pub = { ...textContext, stdout: sink, encoding: { order: "input", compression: "store" } as const };
   if (route === "sdk") await api.editDocumentLists(input, { operation: "lists.set", options: { paragraph: 1, restart: true, start: 5, output: "-" } }, pub);
   else if (route === "sdk-batch") await api.executeDocumentBatch(input, { version: 1, operations }, { output: "-" }, pub);
-  else { const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+  else { const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     try { const r = await shell.exec(route === "cli" ? "docx lists set /input --paragraph 1 --restart true --start 5 --output /out --json" : `docx batch /input --ops-json '${JSON.stringify({ version: 1, operations })}' --output /out --json`); expect(r.exitCode, r.stdout + r.stderr).toBe(0); memory.writeFileSync("/out", await fs.readFile("/out")); expect(await fs.readFile("/input")).toEqual(input); } finally { await shell.dispose(); }
   }
   const saved = readPackage(new Uint8Array(memory.readFileSync("/out") as Buffer)); assertPackageLinks(saved);

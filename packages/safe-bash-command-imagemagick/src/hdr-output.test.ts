@@ -41,7 +41,7 @@ for (const mode of ["sync", "buffered", "retained"]) for (const destination of [
         const files = new Map<string, Uint8Array>([["input", input]]), filesystem = new MemoryFileSystem();
         await filesystem.writeFile("/input", input);
         const args = ["input", ...(write ? ["-write", destination, "null:"] : [destination])];
-        const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+        const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result).toMatchObject({ exitCode: 0, stderr: "" });
         const path = destination === "out.hdr" ? "out.hdr" : "out.bin";
         const output = destination === "hdr:-" ? result.stdoutBytes! : mode === "retained" ? await filesystem.readFile("/" + path) : files.get(path)!;
@@ -64,12 +64,12 @@ for (const mode of ["sync", "buffered", "retained", "command"]) for (const write
             const args = createCommandArguments(argv);
             let stdout = "", stderr = "";
             const result = mode === "command" ? await createMagickCommand().execute({
-                command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs: filesystem,
+                command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs: filesystem.fuse!,
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
                 stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
             }) : mode === "sync" ? runConvertCliSync(argv, files)
-                : await runConvertCli(argv, mode === "retained" ? { filesystem, cwd: "/" } : files);
+                : await runConvertCli(argv, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
             expect(result).toMatchObject({ exitCode: 0, ...(mode === "command" ? {} : { stdout: "", stderr: "" }) });
             expect(stdout).toBe("");
             expect(stderr).toBe("");

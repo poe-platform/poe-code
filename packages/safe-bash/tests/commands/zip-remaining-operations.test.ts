@@ -480,7 +480,7 @@ for (const flags of [["-g"], ["-J"]]) test(`${flags} preserves forced ZIP64 inpu
 });
 test("actual Shell registry dispatch tests staged default and custom archives", async () => {
   const fs = await sources();
-  const shell = new Shell({ fs, cwd: "/work" }).use(archiveCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(archiveCommands());
   const paths: string[] = [];
   shell.commands.register({ name: "verify", async execute(context) {
     assert.deepEqual(context.args.slice(0, 2), ["--check", "two words"]);

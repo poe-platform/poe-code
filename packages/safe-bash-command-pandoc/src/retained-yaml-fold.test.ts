@@ -12,7 +12,7 @@ const {foldFlowLines} = require(join(dirname(require.resolve("yaml")), "stringif
   foldFlowLines(text: string, indent: string, mode: string, options: {lineWidth?: number; minContentWidth?: number; indentAtStart?: number; onFold(): void; onOverflow(): void}): string;
 };
 async function compare(text: string, options: YamlFoldOptions, prefix = "") {
-  const fs = new MemoryFileSystem(), owner = {fs, cwd: "/", env: {}, signal: new AbortController().signal};
+  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, owner = {fs: nativeFs, cwd: "/", env: {}, signal: new AbortController().signal};
   const input = new PagedStorage(owner, 1), scratch = new PagedStorage(owner, 1);
   const source = new RetainedSourceText(input, async () => {}), output = new BackedText(scratch, async () => {});
   await source.append([prefix, text, "outside"]);
@@ -57,7 +57,7 @@ it("backs long quoted and flow fold lists", async () => {
 
 it("preserves fold-index write failures and cancellation", async () => {
   for (const cancel of [false, true]) {
-    const fs = new MemoryFileSystem(), owner = {fs, cwd: "/", env: {}, signal: new AbortController().signal};
+    const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, owner = {fs: nativeFs, cwd: "/", env: {}, signal: new AbortController().signal};
     const input = new PagedStorage(owner, 1), scratch = new PagedStorage(owner, 1), source = new RetainedSourceText(input, async () => {}), output = new BackedText(scratch, async () => {});
     await source.append(["word ".repeat(100)]);
     const failure = new Error(cancel ? "cancelled" : "backing write failed");

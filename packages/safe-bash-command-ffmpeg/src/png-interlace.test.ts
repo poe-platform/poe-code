@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { it } from "node:test";
@@ -43,17 +44,13 @@ for (const mode of ["pipe", "sequence", "sync"] as const) {
             (path, bytes) => { volume.writeFileSync(path, bytes); return true; }), "");
         } else {
           let stderr = "";
-          const result = await createFfmpegCommand().execute({
+          const result = await executeWithVolume(createFfmpegCommand(), {
             args, cwd: "/", env: {}, signal: new AbortController().signal,
-            fs: {
-              async readFile(path: string) { return volume.readFileSync(path); },
-              async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-              async stat(path: string) { return volume.statSync(path); }
-            },
+
             stdin: (async function* () {})(),
             stdout: { async write(bytes: Uint8Array) { stdout.push(bytes); } },
             stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-          } as never);
+          } as never, volume);
           assert.equal(result.exitCode, 0, stderr);
         }
         const png = mode === "pipe" ? Buffer.concat(stdout) : volume.readFileSync("/out01.png") as Buffer;
@@ -73,17 +70,13 @@ for (const flag of ["unknown", "+ildct+", "1"]) {
   it(`rejects unsupported PNG flags without replacing output: ${flag}`, async () => {
     const volume = Volume.fromJSON({ "/out.png": "keep" });
     let stderr = "";
-    const result = await createFfmpegCommand().execute({
+    const result = await executeWithVolume(createFfmpegCommand(), {
       args: ["-y", "-f", "lavfi", "-i", "color=red:s=2x2", "-frames:v", "1", "-c:v", "png", "-flags", flag, "/out.png"],
       cwd: "/", env: {}, signal: new AbortController().signal,
-      fs: {
-        async readFile(path: string) { return volume.readFileSync(path); },
-        async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-        async stat(path: string) { return volume.statSync(path); }
-      },
+
       stdin: (async function* () {})(), stdout: { async write() {} },
       stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-    } as never);
+    } as never, volume);
     assert.notEqual(result.exitCode, 0);
     assert.ok(stderr.includes("Unsupported -flags value"), stderr);
     assert.equal(volume.readFileSync("/out.png", "utf8"), "keep");

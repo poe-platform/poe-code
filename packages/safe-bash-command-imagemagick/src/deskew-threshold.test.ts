@@ -17,11 +17,11 @@ for (const mode of ["buffered", "retained", "sync", "command", "mogrify", "retai
         const args = mogrify ? ["-deskew", threshold, "/input.png"] : ["/input.png", "-deskew", threshold, "PNG32:/output.png"];
         let stderr = "";
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args, cwd: "/", env: {}, fs, signal: new AbortController().signal,
+            command: "magick", args, cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal,
             stdin: (async function* () {})(), stdout: { async write() {} },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
         }) : mode === "sync" ? runConvertCliSync(args, files)
-            : await (mogrify ? runMogrifyCli : runConvertCli)(args, mode.startsWith("retained") ? { filesystem: fs, cwd: "/" } : files);
+            : await (mogrify ? runMogrifyCli : runConvertCli)(args, mode.startsWith("retained") ? { filesystem: fs.fuse!, cwd: "/" } : files);
         expect(result.exitCode, stderr).toBe(1);
         expect(mode === "command" || mode.startsWith("retained") ? await fs.readFile(destination) : files.get(destination)).toEqual(original);
     });
@@ -34,11 +34,11 @@ for (const mode of ["buffered", "retained", "sync", "command", "mogrify", "retai
         const args = mogrify ? ["-deskew", threshold, "/input.png"] : ["/input.png", "-deskew", threshold, "PNG32:/output.png"];
         let stderr = "";
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args, cwd: "/", env: {}, fs, signal: new AbortController().signal,
+            command: "magick", args, cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal,
             stdin: (async function* () {})(), stdout: { async write() {} },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
         }) : mode === "sync" ? runConvertCliSync(args, files)
-            : await (mogrify ? runMogrifyCli : runConvertCli)(args, mode.startsWith("retained") ? { filesystem: fs, cwd: "/" } : files);
+            : await (mogrify ? runMogrifyCli : runConvertCli)(args, mode.startsWith("retained") ? { filesystem: fs.fuse!, cwd: "/" } : files);
         expect(result.exitCode, stderr).toBe(0);
         const destination = mogrify ? "/input.png" : "/output.png";
         const actual = decodeImage(mode === "command" || mode.startsWith("retained") ? await fs.readFile(destination) : files.get(destination)!);

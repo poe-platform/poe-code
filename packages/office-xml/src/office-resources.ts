@@ -1,4 +1,4 @@
-import type { FileSystem } from "@poe-code/safe-fs/contracts";
+import type { FuseFileSystem } from "@poe-code/safe-fs/runtime-core";
 import type { ZipLimits } from "@poe-code/office-package/zip";
 import { OfficeError } from "./office-errors.js";
 
@@ -10,7 +10,7 @@ export interface ResolvedOfficeResources {
   readonly relationshipLimits: RelationshipLimits; readonly signal?: AbortSignal;
 }
 export interface XmlWorkingStorage {
-  readonly fs: FileSystem; readonly directory: string; readonly cacheBytes?: number;
+  readonly fs: FuseFileSystem; readonly directory: string; readonly cacheBytes?: number;
 }
 export interface RetainedXmlContext extends OfficeResourceContext { readonly workingStorage: XmlWorkingStorage }
 

@@ -46,7 +46,7 @@ for (const command of [createPdftoppmCommand(), createPdftocairoCommand()]) {
     await fs.writeFile("/input.pdf", reviewPdf);
     const args = createCommandArguments(["-png", "-r", "72", "-singlefile", "/input.pdf", "/page"]);
     let stderr = "";
-    const result = await command.execute({command: command.name, args: args.args, argumentValues: args, cwd: "/", env: {}, fs, stdin: (async function*(){})(), signal: new AbortController().signal, stdout: {write: async () => {}}, stderr: {write: async s => {stderr += s;}}});
+    const result = await command.execute({command: command.name, args: args.args, argumentValues: args, cwd: "/", env: {}, fs: fs.fuse!, stdin: (async function*(){})(), signal: new AbortController().signal, stdout: {write: async () => {}}, stderr: {write: async s => {stderr += s;}}});
     expect(result.exitCode, stderr).toBe(0);
     const bitmap = decodePng(await fs.readFile("/page.png"));
     for (const [name,x0,y0,x1,y1] of [["Line",20,60,200,90],["FreeText",22,25,198,43],["Text",250,160,270,180],["Square",20,100,100,150]] as const) {

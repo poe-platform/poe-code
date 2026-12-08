@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { it } from "node:test";
@@ -283,19 +284,15 @@ for (const bits of [16, 32] as const) {
         }, { bitsPerSample: bits }));
         let stderr = "";
         const filter = "aphaser=out_gain=9:decay=0";
-        const result = await createFfmpegCommand().execute({
+        const result = await executeWithVolume(createFfmpegCommand(), {
           args: ["-v", "error", "-i", "/in.wav", ...(graph
             ? ["-filter_complex", `[0:a]${filter}[out]`, "-map", "[out]"] : ["-af", filter]),
           "-f", `s${outputBits}le`, "/out.raw"],
           cwd: "/", env: {}, signal: new AbortController().signal,
-          fs: {
-            async readFile(path: string) { return volume.readFileSync(path); },
-            async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-            async stat(path: string) { return volume.statSync(path); }
-          },
+
           stdin: (async function* () {})(), stdout: { async write() {} },
           stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-        } as never);
+        } as never, volume);
         assert.equal(result.exitCode, 0, stderr);
         const output = volume.readFileSync("/out.raw") as Buffer;
         const expected = bits === 32 ? [-32768, -32768, -32400, 32400, 0] : [-24464, 24464, -32400, 32400, 0];
@@ -334,18 +331,14 @@ async function run(filter: string, graph = false, frames = 2048, input?: Uint8Ar
   const volume = Volume.fromJSON({ "/out.wav": "keep", "/out.raw": "KEEP" });
   volume.writeFileSync("/in.wav", input ?? encodeWav({ sampleRate: 8000, channels }));
   let stderr = "";
-  const result = await createFfmpegCommand({ limits: { maxDurationSeconds: 3 } }).execute({
+  const result = await executeWithVolume(createFfmpegCommand({ limits: { maxDurationSeconds: 3 } }), {
     args: ["-y", "-v", "error", "-i", "/in.wav", ...(graph
       ? ["-filter_complex", `[0:a]${filter}[out]`, "-map", "[out]"] : ["-af", filter]), "-c:a", "pcm_s16le",
       ...(input ? ["-f", "s16le", "/out.raw"] : ["/out.wav"])],
     cwd: "/", env: {}, signal: new AbortController().signal,
-    fs: {
-      async readFile(path: string) { return volume.readFileSync(path); },
-      async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-      async stat(path: string) { return volume.statSync(path); }
-    },
+
     stdin: (async function* () {})(), stdout: { async write() {} },
     stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-  } as never);
+  } as never, volume);
   return { volume, result, stderr };
 }

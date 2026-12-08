@@ -59,7 +59,7 @@ it(`core date datatype QName remains bound with occupied prefixes; strict=${stri
   } else if (route === "sdk") await api.editDocumentProperties(input, { operation: "properties.set", name: `core:${key}`, value, output: "-" }, { ...context, stdout: sink });
   else {
     const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/destination", new TextEncoder().encode("Retained destination"));
-    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: context.limits }) }));
+    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: context.limits }) }));
     try {
       const command = route === "cli" ? `docx properties set /input --name core:${key} --value ${value}` : `docx batch /input --ops-json '${JSON.stringify({ version: 1, operations })}'`;
       const result = await shell.exec(command + " --output /destination --force --json");

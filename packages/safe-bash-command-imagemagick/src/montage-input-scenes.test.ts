@@ -32,7 +32,7 @@ for (const mode of ["sync", "buffered", "retained", "magick", "montage"] as cons
       const argumentValues = createCommandArguments(mode === "magick" ? ["montage", ...args] : args);
       const chunks: Uint8Array[] = [];
       ({ exitCode } = await command.execute({
-        command: command.name, args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem,
+        command: command.name, args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem.fuse!,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write(chunk) { chunks.push(new Uint8Array(chunk)); } },
         stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }
@@ -40,7 +40,7 @@ for (const mode of ["sync", "buffered", "retained", "magick", "montage"] as cons
       output = Buffer.concat(chunks);
     } else {
       const result = mode === "sync" ? runMontageCliSync(args, files)
-        : await runMontageCli(args, mode === "buffered" ? files : { filesystem, cwd: "/" });
+        : await runMontageCli(args, mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
       ({ exitCode, stderr } = result);
       output = result.stdoutBytes ?? new Uint8Array();
     }
@@ -60,7 +60,7 @@ for (const mode of ["sync", "buffered", "retained"] as const) {
     await filesystem.writeFile("/output.gif", original);
     const args = [`trio.gif[${scenes}]`, "output.gif"];
     const result = mode === "sync" ? runConvertCliSync(args, files)
-      : await runMagickCli(args, mode === "buffered" ? files : { filesystem, cwd: "/" });
+      : await runMagickCli(args, mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
     expect(result.exitCode).toBe(1);
     expect(result.stderr).toContain("invalid image index 8");
     expect(mode === "retained" ? await filesystem.readFile("/output.gif") : files.get("output.gif")).toEqual(original);

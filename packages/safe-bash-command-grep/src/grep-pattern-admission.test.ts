@@ -27,7 +27,7 @@ async function run(args: readonly string[], overrides: Partial<CommandContext> =
   } });
   const errors: Uint8Array[] = [];
   const context: CommandContext = {
-    command: "grep", args, cwd: "/", env: {}, fs: new MemoryFileSystem(),
+    command: "grep", args, cwd: "/", env: {}, fs: new MemoryFileSystem().fuse!,
     signal: new AbortController().signal, stdinIsDefault: false, stdin: toByteSource(""),
     stdout: { async write() { assert.fail("admission fixture must not produce output"); } },
     stderr: { async write(bytes) { errors.push(bytes.slice()); } }, ...overrides,
@@ -90,7 +90,7 @@ test("grep rejects the modest pattern-file spread reproduction before dispatch",
   await fs.writeFile("/patterns", Buffer.from("x\n".repeat(131072)));
   let consumed = false;
   const stdin = (async function* () { consumed = true; yield Buffer.from("subject"); })();
-  const result = await run(["-f", "/patterns"], { fs, stdin });
+  const result = await run(["-f", "/patterns"], { fs: fs.fuse!, stdin });
   assert.equal(result.code, 2);
   assert.match(result.stderr, /pattern count limit exceeded/u);
   assert.equal(result.created, 0);
@@ -118,7 +118,7 @@ test("grep count ceiling is cumulative across explicit options and files", { tim
   const fs = new MemoryFileSystem();
   await fs.writeFile("/first", Buffer.from("x\n".repeat(512)));
   await fs.writeFile("/second", Buffer.from("x\n".repeat(512)));
-  const result = await run(["-e", "", "-f", "/first", "-f", "/second"], { fs });
+  const result = await run(["-e", "", "-f", "/first", "-f", "/second"], { fs: fs.fuse! });
   assert.equal(result.code, 2);
   assert.match(result.stderr, /pattern count limit exceeded/u);
   assert.equal(result.created, 0);
@@ -164,7 +164,7 @@ test("grep preserves empty files, empty options, CR, NUL and split raw bytes", {
   await fs.writeFile("/empty", new Uint8Array());
   const chunks = [Buffer.from([0xff]), new Uint8Array(), Buffer.from([13, 10, 10, 0, 0xfe])];
   const stdin = (async function* () { for (const chunk of chunks) yield chunk; })();
-  const result = await run(["-e", "", "-e", "é\n", "-f", "/empty", "-f", "-"], { fs, stdin });
+  const result = await run(["-e", "", "-e", "é\n", "-f", "/empty", "-f", "-"], { fs: fs.fuse!, stdin });
   assert.equal(result.code, 1);
   assert.equal(result.stderr, "");
   assert.deepEqual((result.messages[0]!.descriptor as { patterns: readonly string[] }).patterns, ["", "\xc3\xa9", "", "\xff\r", "", "\0\xfe"]);

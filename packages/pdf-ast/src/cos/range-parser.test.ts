@@ -1,5 +1,5 @@
+import {rangeFileSystem} from '../../testing/fuse.js';
 import { describe, expect, it, vi } from "vitest";
-import type { FileReadHandle, FileSystem } from "@poe-code/safe-fs/contracts";
 import { PdfDocument } from "../document.js";
 import { PdfFileSource } from "../source.js";
 import { parseCosRangeObject } from "./range-parser.js";
@@ -12,9 +12,7 @@ function generatedSource(size: number, byteAt: (offset: number) => number) {
     return scratch.subarray(0, count);
   });
   const close = vi.fn(async () => {});
-  const handle = { stat: async () => ({ type: "file", size }), read, close } as unknown as FileReadHandle;
-  const fs = { capabilities: { retainedRead: true }, openReadFile: async () => handle,
-    readFile: vi.fn(() => { throw new Error("whole-file read forbidden"); }) } as unknown as FileSystem;
+  const fs = rangeFileSystem(()=>(size),read,close);
   return { read, close, fs, open: () => PdfFileSource.open(fs, "/input.pdf", { chunkBytes: 32, cacheBytes: 64 }) };
 }
 
@@ -46,7 +44,7 @@ describe("range-backed COS objects", () => {
         }
         expect(parsed.span).toEqual(object.span);
       }
-      expect(file.fs.readFile).not.toHaveBeenCalled();
+
     } finally { await source.close(); }
   });
 
@@ -61,7 +59,7 @@ describe("range-backed COS objects", () => {
       expect(object.stream).toEqual({ start: head.length, end: head.length + length });
       expect(file.read.mock.calls.every(([offset]) => offset < head.length + 32 || offset >= head.length + length - 32)).toBe(true);
       expect(file.read.mock.calls.length).toBeLessThan(10);
-      expect(file.fs.readFile).not.toHaveBeenCalled();
+
     } finally { await source.close(); }
   });
 

@@ -12,7 +12,7 @@ for (const file of [false, true]) for (const entry of cases) test(`awk startup $
   const argumentValues = createCommandArguments(file ? [...entry.args.slice(0, -1), "--file", "/program"] : entry.args);
   let stdout = "", stderr = "";
   const result = await createAwkCommand().execute({command: "awk", args: argumentValues.args, argumentValues,
-    cwd: "/", env: {LC_ALL: "C"}, fs, stdin: toByteSource(entry.stdin),
+    cwd: "/", env: {LC_ALL: "C"}, fs: fs.fuse, stdin: toByteSource(entry.stdin),
     stdout: {async write(bytes) {stdout += new TextDecoder().decode(bytes);}},
     stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}},
     signal: new AbortController().signal});

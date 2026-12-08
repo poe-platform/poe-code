@@ -13,7 +13,7 @@ it("evaluates native REGEXREPLACE formulas through CSV conversion", async () => 
   await fs.writeFile("/input.csv", new TextEncoder().encode(csv));
   const diagnostics: Uint8Array[] = [];
   const result = await createSsconvertCommand({ formats: [csvFormat] }).execute({
-    command: "ssconvert", cwd: "/", env: {}, fs,
+    command: "ssconvert", cwd: "/", env: {}, fs: fs.fuse!,
     ...createCommandArguments(["-I", "Gnumeric_stf:stf_csvtab", "-T", "Gnumeric_stf:stf_csv", "/input.csv", "/output.csv"]),
     signal: new AbortController().signal, stdin: toByteSource(""),
     stdout: { async write() {} }, stderr: { async write(bytes: Uint8Array) { diagnostics.push(bytes); } }

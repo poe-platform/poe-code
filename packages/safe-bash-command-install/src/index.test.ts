@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createMemoryFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
-import { createInstallCommand, evalSyncInstall } from "./index.js";
+import { createInstallCommand } from "./index.js";
+import { run } from "./test-helpers.js";
 
 for (const scenario of [
  { name: "replacement", existing: true, flags: ["-v"], expected: "removed '/dest'\n'/source' -> '/dest'\n" },
@@ -12,19 +13,18 @@ for (const scenario of [
  { name: "backup without destination", existing: false, flags: ["-v", "-b"], expected: "'/source' -> '/dest'\n" },
  { name: "quiet replacement", existing: true, flags: [], expected: "" },
 ]) {
- test(`sync install diagnostics: ${scenario.name}`, () => {
-  const files = new Map<string, Uint8Array>([["/source", new TextEncoder().encode("new")]]);
-  if (scenario.existing) files.set("/dest", new TextEncoder().encode("old"));
-  const output = evalSyncInstall([...scenario.flags, "/source", "/dest"],
-   path => files.get(path),
-   (path, bytes) => { files.set(path, bytes); return true; },
-   path => files.has(path) ? "file" : "missing",
-  );
-  assert.equal(output, scenario.expected);
-  assert.equal(new TextDecoder().decode(files.get("/dest")), "new");
-  const backup = files.get("/dest~") ?? files.get("/dest.bak");
-  assert.equal(backup === undefined ? undefined : new TextDecoder().decode(backup),
-   scenario.existing && scenario.flags.length > 1 ? "old" : undefined);
+ test(`native install diagnostics: ${scenario.name}`, async () => {
+  const fs = createMemoryFileSystem();
+  await fs.writeFile("/source", new TextEncoder().encode("new"));
+  if (scenario.existing) await fs.writeFile("/dest", new TextEncoder().encode("old"));
+  const result = await run([...scenario.flags, "/source", "/dest"], fs.fuse!);
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.equal(result.stdout, scenario.expected);
+  assert.equal(new TextDecoder().decode(await fs.readFile("/dest")), "new");
+  if (scenario.existing && scenario.flags.length > 1) {
+   const name = scenario.flags.includes("-S") ? "/dest.bak" : "/dest~";
+   assert.equal(new TextDecoder().decode(await fs.readFile(name)), "old");
+  }
  });
 }
 
@@ -33,7 +33,7 @@ test("install help works through the standalone portable factory", async () => {
  let output = "";
  const result = await createInstallCommand().execute({
   command: "install", args: values.args, argumentValues: values, cwd: "/", env: {},
-  fs: createMemoryFileSystem(), stdin: toByteSource(""),
+  fs: createMemoryFileSystem().fuse!, stdin: toByteSource(""),
   stdout: { async write(bytes) { output += new TextDecoder().decode(bytes); } },
   stderr: { async write(bytes) { output += new TextDecoder().decode(bytes); } },
   signal: new AbortController().signal,

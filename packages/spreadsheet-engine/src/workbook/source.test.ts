@@ -189,7 +189,7 @@ it("uses bounded caller storage for axis duplicate admission and retires every r
   const { createMemoryFileSystem } = await import("@poe-code/safe-fs/core");
   const fs = createMemoryFileSystem(), borrowed = new Uint8Array(16384);
   let acquired = 0, closed = 0, reads = 0, writes = 0;
-  const engine = createEngine({ workingFiles: { fs, directory: "/", cacheBytes: 16384 }, codecs: [{
+  const engine = createEngine({ workingFiles: { fs:fs.fuse!, directory: "/", cacheBytes: 16384 }, codecs: [{
     id: "fixture", description: "", extensions: [], async readSource(_input, context) {
       const owned = await ownWorkbookSource({ metadata: { sheets: [{ ...metadata.sheets[0]!, rows: [], columns: [] }] },
         async *cells() { yield* cells; }, async *axes(_id, kind) {
@@ -253,7 +253,7 @@ it.each([false, true])("validates repeated source axes without enumerating their
   const rows = [{ index: 0, repetitions: 1048576, sizePoints: 18 }];
   const source = { metadata: { sheets: [{ id: "s", name: "Data", size: { rows: 1048576, columns: 256 }, cells: [], rows: [], columns: [] }] },
     async *cells() {}, async *axes(_id: string, kind: "rows" | "columns") { if (kind === "rows") yield* rows; } };
-  const engine = createEngine({ ...(backing ? { workingFiles: { fs: createMemoryFileSystem(), directory: "/", cacheBytes: 16384 } } : {}),
+  const engine = createEngine({ ...(backing ? { workingFiles: { fs: createMemoryFileSystem().fuse!, directory: "/", cacheBytes: 16384 } } : {}),
     limits: { workbookNodes: 1000 }, codecs: [{ id: "fixture", description: "fixture", extensions: [], async readSource(_input, context) {
       const owned = await ownWorkbookSource(source, context.limits, () => context.signal.throwIfAborted(), context.createWorkingStorage);
       const replay = [];

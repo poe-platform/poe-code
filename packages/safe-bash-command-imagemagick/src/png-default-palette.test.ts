@@ -14,10 +14,10 @@ for (const mode of ["memory", "retained", "public"]) {
       const files = new Map([["/input.png", source]]);
       const args = ["/input.png", ...(flop ? ["-flop"] : []), "/output.png"];
       const result = mode === "public" ? await createMagickCommand().execute({
-        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { async write() {} }, stderr: { async write() {} }
-      }) : await runConvertCli(args, mode === "memory" ? files : { filesystem: fs, cwd: "/" });
+      }) : await runConvertCli(args, mode === "memory" ? files : { filesystem: fs.fuse!, cwd: "/" });
       expect(result.exitCode).toBe(0);
       const bytes = mode === "memory" ? files.get("/output.png")! : await fs.readFile("/output.png");
       expect(Array.from(bytes.slice(24, 26))).toEqual([1, 3]);
@@ -38,7 +38,7 @@ for (const retained of [false, true]) for (const alpha of [false, true]) {
     const files = new Map([["/input.png", source]]);
     const fs = new MemoryFileSystem();
     await fs.writeFile("/input.png", source);
-    const result = await runConvertCli(["/input.png", "-write", "/output.png", "null:"], retained ? { filesystem: fs, cwd: "/" } : files);
+    const result = await runConvertCli(["/input.png", "-write", "/output.png", "null:"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files);
     expect(result.exitCode).toBe(0);
     const bytes = retained ? await fs.readFile("/output.png") : files.get("/output.png")!;
     expect(Array.from(bytes.slice(24, 26))).toEqual([colors <= 2 ? 1 : colors <= 4 ? 2 : colors <= 16 ? 4 : 8, colors <= 256 ? 3 : alpha ? 6 : 2]);

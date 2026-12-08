@@ -22,7 +22,7 @@ for (const fixture of fixtures) {
         const argumentValues = createCommandArguments(args);
         let stdout = "", stderr = "";
         const status = await createMagickCommand().execute({
-          command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs,
+          command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
           signal: new AbortController().signal, stdin: (async function* () {})(),
           stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
           stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
@@ -30,7 +30,7 @@ for (const fixture of fixtures) {
         result = { ...status, stdout, stderr };
       } else {
         result = mode === "sync" ? runMagickCliSync(args, files)
-          : await runMagickCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+          : await runMagickCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
       }
       expect(result).toMatchObject({ exitCode: 0, stderr: "" });
       if (args.includes("-verbose")) expect(result.stdout).toContain(output);

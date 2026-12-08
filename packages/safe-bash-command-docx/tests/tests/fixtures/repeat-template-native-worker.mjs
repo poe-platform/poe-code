@@ -66,7 +66,7 @@ for await (const source of createInterface({
         "/data",
         new TextEncoder().encode(JSON.stringify(data)),
       );
-      const shell = new Shell({ fs }).use(
+      const shell = new Shell({ fs: fs.fuse }).use(
         docxCommands({
           engine: api.createDocxInspectionCommandEngine({
             limits: request.limits,

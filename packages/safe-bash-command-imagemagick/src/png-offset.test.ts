@@ -9,7 +9,7 @@ it.each(["buffered", "retained", "sync"] as const)("preserves PNG pixel offsets 
     const files = new Map([["/input.png", input]]);
     const filesystem = new MemoryFileSystem();
     await filesystem.writeFile("/input.png", input);
-    const backend = mode === "retained" ? { filesystem, cwd: "/" } : files;
+    const backend = mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files;
     const args = ["/input.png", "-format", "%wx%h page=%g offset=%X,%Y", "info:"];
     const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, backend);
     expect(result.exitCode, result.stderr).toBe(0);

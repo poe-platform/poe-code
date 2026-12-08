@@ -38,12 +38,12 @@ for (const mode of ["magick", "convert", "buffered", "retained", "sync"] as cons
         const args = ["ink.pam", ...operations, "+channel", "-interpolate", "integer", "-format", format, "info:out"];
         let stdout = "", stderr = "";
         const result = mode === "magick" || mode === "convert" ? { ...await (mode === "magick" ? createMagickCommand() : createConvertCommand()).execute({
-            command: mode, args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+            command: mode, args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
         }), stdout, stderr } : mode === "sync" ? runMagickCliSync(args, files)
-            : await runMagickCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+            : await runMagickCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
         expect(result).toMatchObject({ exitCode: 0, stdout: "", stderr: "" });
         const output = mode === "buffered" || mode === "sync" ? files.get("out")! : await fs.readFile("/out");
         expect(new TextDecoder().decode(output)).toBe(expected);
@@ -59,7 +59,7 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
         for (const [name, bytes] of files) await filesystem.writeFile("/" + name, bytes);
         const args = ["(", "ink.pam", "-channel", "K", "-negate", "+channel", ")", "negative.pam", "null:"];
         const result = mode === "sync" ? runCompareCliSync(args, files)
-            : await runCompareCli(args, mode === "buffered" ? files : { filesystem, cwd: "/" });
+            : await runCompareCli(args, mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
         expect({ ...result, stderr: result.stderr.trim() }).toEqual({ exitCode: 0, stdout: "", stderr: "0 (0)" });
     });
 }

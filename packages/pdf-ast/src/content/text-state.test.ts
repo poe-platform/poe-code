@@ -14,8 +14,8 @@ async function evaluate(bytes: Uint8Array, retained: boolean) {
   const fs = createMemoryFileSystem();
   await fs.mkdir("/scratch");
   await fs.writeFile("/input.pdf", bytes);
-  const storage = { fs, directory: "/scratch" };
-  const source = await PdfFileSource.open(fs, "/input.pdf", { chunkBytes: 32 });
+  const storage = { fs: fs.fuse!, directory: "/scratch" };
+  const source = await PdfFileSource.open(fs.fuse!, "/input.pdf", { chunkBytes: 32 });
   const document = await PdfRetainedDocument.open(source, storage);
   try {
     const page = (await document.pages().next()).value!;

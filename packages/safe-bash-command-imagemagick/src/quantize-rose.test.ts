@@ -32,11 +32,11 @@ for (const mode of ["buffered", "retained", "sync", "public"] as const) {
                     let stderr = "";
                     const result = mode === "public" ? await createMagickCommand().execute({
                         inputBudget: { maxBytes: input.length, check(bytes) { charges.push(bytes); expect(bytes).toBeLessThanOrEqual(input.length); } },
-                        command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs,
+                        command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
                         signal: new AbortController().signal, stdin: (async function* () {})(),
                         stdout: { async write() {} }, stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } },
                     }) : mode === "sync" ? runMagickCliSync(argv, files)
-                        : await runMagickCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+                        : await runMagickCli(argv, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
                     expect(result.exitCode).toBe(0);
                     expect("stderr" in result ? result.stderr : stderr).toBe("");
                     const actual = decodeImage(mode === "public" || mode === "retained" ? await fs.readFile(output) : files.get(output)!);

@@ -1,3 +1,4 @@
+import {anonymousFileSystem} from '../../testing/fuse.js';
 import { expect, it } from "vitest";
 import { createMemoryFileSystem } from "@poe-code/safe-fs";
 import { cosDict, cosName, cosNumber, cosRef, cosStream, cosString } from "../ast.js";
@@ -18,7 +19,7 @@ it("preserves ordinary serializer bytes with sparse generations and borrowed str
     })() } };
   }
   const chunks = [];
-  for await (const bytes of serializeRetainedCosDocumentChunks({ objects: input(), rootRef: cosRef(1), chunkBytes: 7 }, { fs, directory: "/scratch" })) {
+  for await (const bytes of serializeRetainedCosDocumentChunks({ objects: input(), rootRef: cosRef(1), chunkBytes: 7 }, { fs: fs.fuse!, directory: "/scratch" })) {
     expect(bytes.buffer.byteLength).toBeLessThanOrEqual(7); chunks.push(bytes.slice()); bytes.fill(0); await Promise.resolve();
   }
   expect(new Uint8Array(Buffer.concat(chunks))).toEqual(serializeCosDocument({ objects, rootRef: cosRef(1) }));
@@ -28,7 +29,7 @@ it("preserves ordinary serializer bytes with sparse generations and borrowed str
 it("does not pull objects or payloads ahead of the consumer and closes on return", async () => {
   const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); let pulled = 0, closed = false;
   async function* objects() { try { pulled++; yield { objectNumber: 1, generationNumber: 0, value: cosNumber(3) }; pulled++; } finally { closed = true; } }
-  const output = serializeRetainedCosDocumentChunks({ objects: objects(), rootRef: cosRef(1), chunkBytes: 4 }, { fs, directory: "/scratch" });
+  const output = serializeRetainedCosDocumentChunks({ objects: objects(), rootRef: cosRef(1), chunkBytes: 4 }, { fs: fs.fuse!, directory: "/scratch" });
   await output.next(); await Promise.resolve(); expect(pulled).toBe(0);
   for (let i = 0; i < 20 && !pulled; i++) await output.next();
   expect(pulled).toBe(1); await output.return(); expect(closed).toBe(true); expect(await fs.readdir("/scratch")).toEqual([]);
@@ -44,7 +45,7 @@ it.each(["short", "long", "order", "budget", "cancel"])("rejects %s output and r
     if (mode === "order") yield { objectNumber: 1, generationNumber: 0, value: cosNumber(0) };
   }
   await expect((async () => { for await (const ignored of serializeRetainedCosDocumentChunks({ objects: objects(), rootRef: cosRef(1), signal: controller.signal,
-    ...(mode === "budget" ? { maxOutputBytes: 1 } : {}) }, { fs, directory: "/scratch" })) void ignored; })()).rejects.toThrow();
+    ...(mode === "budget" ? { maxOutputBytes: 1 } : {}) }, { fs: fs.fuse!, directory: "/scratch" })) void ignored; })()).rejects.toThrow();
   expect(await fs.readdir("/scratch")).toEqual([]);
 });
 
@@ -66,17 +67,11 @@ it.each([4097, 8193])("writes %i objects with scalar external xref backing and f
     return bytes;
   }
   let opens = 0, closes = 0, size = 0, peak = 0, active = false;
-  const fs = {
-    async stat() { return { type: "directory", size: 0 }; }, async removeFileConditional() {},
-    async open() {
-      opens++;
-      return { capabilities: { positionedRead: true, positionedWrite: true }, async stat() { return { type: "file", size }; }, async close() { closes++; },
-        async write(bytes: Uint8Array, at: number) { expect(active).toBe(false); active = true; peak = Math.max(peak, bytes.length); expect(bytes).toEqual(expected(at, bytes.length)); await Promise.resolve(); size = Math.max(size, at + bytes.length); active = false; return bytes.length; },
-        async read(bytes: Uint8Array, at: number) { expect(active).toBe(false); peak = Math.max(peak, bytes.length); bytes.set(expected(at, bytes.length)); return bytes.length; },
-      };
-    },
-    readFile() { throw new Error("whole read"); }, writeFile() { throw new Error("whole write"); },
-  } as unknown as import("@poe-code/safe-fs/contracts").FileSystem;
+  const fs=anonymousFileSystem({
+    create(){opens++;return null;},size:()=>size,
+    async write(_state,at,bytes){expect(active).toBe(false);active=true;peak=Math.max(peak,bytes.length);expect(bytes).toEqual(expected(at,bytes.length));await Promise.resolve();size=Math.max(size,at+bytes.length);active=false;},
+    async read(_state,at,length){expect(active).toBe(false);peak=Math.max(peak,length);return expected(at,length);},async release(){closes++;},
+  });
   async function* objects() { for (let number = 1; number <= count; number++) yield { objectNumber: number, generationNumber: 0, ...(number % 2 ? { value: { kind: "null" as const } } : { body: { length: 4, chunks: [new TextEncoder().encode("null")] } }) }; }
   let total = 0;
   for await (const bytes of serializeRetainedCosDocumentChunks({ objects: objects(), rootRef: cosRef(1), chunkBytes: 64 }, { fs, directory: "/external" })) {
@@ -98,7 +93,7 @@ it.each(["short", "long", "limit", "cancel", "failure"])("owns serialized body c
   }
   const objects = [{ objectNumber: 1, generationNumber: 0, body: { length: 4, chunks: chunks() } }];
   await expect((async () => { for await (const ignored of serializeRetainedCosDocumentChunks({ objects, rootRef: cosRef(1), signal: controller.signal,
-    ...(mode === "limit" ? { maxOutputBytes: 31 } : {}) }, { fs, directory: "/scratch" })) void ignored; })()).rejects.toThrow();
+    ...(mode === "limit" ? { maxOutputBytes: 31 } : {}) }, { fs: fs.fuse!, directory: "/scratch" })) void ignored; })()).rejects.toThrow();
   expect(pulled).toBe(mode !== "limit"); expect(closed).toBe(mode !== "limit"); expect(await fs.readdir("/scratch")).toEqual([]);
 });
 
@@ -108,14 +103,14 @@ it("yields to timer cancellation while splitting one large serialized body chunk
   const timer = setTimeout(() => controller.abort(reason), 0);
   try {
     await expect((async () => { for await (const ignored of serializeRetainedCosDocumentChunks({ objects: [{ objectNumber: 1, generationNumber: 0, body: { length: 1024 * 1024, chunks: chunks() } }],
-      rootRef: cosRef(1), chunkBytes: 1024, signal: controller.signal }, { fs, directory: "/scratch" })) void ignored; })()).rejects.toBe(reason);
+      rootRef: cosRef(1), chunkBytes: 1024, signal: controller.signal }, { fs: fs.fuse!, directory: "/scratch" })) void ignored; })()).rejects.toBe(reason);
   } finally { clearTimeout(timer); }
   expect(closed).toBe(true); expect(await fs.readdir("/scratch")).toEqual([]);
 });
 
 it("indexes provided physical order and rejects duplicate identities", async () => {
   const { parseCosDocument } = await import("./parser.js");
-  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); const storage = { fs, directory: "/scratch" };
+  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); const storage = { fs: fs.fuse!, directory: "/scratch" };
   const objects = [3, 1, 2].map(objectNumber => ({ objectNumber, generationNumber: 0, value: cosDict({ Number: cosNumber(objectNumber) }) }));
   const locations: { number: number; start: number; end: number }[] = [], chunks = []; let length = 0;
   for await (const bytes of serializeRetainedCosDocumentChunks({ objects, objectOrder: "provided", rootRef: cosRef(1), onObjectWritten(number, start, end) { locations.push({ number, start, end }); }, onComplete(size) { length = size; } }, storage)) chunks.push(bytes);
@@ -131,7 +126,7 @@ it.each(["duplicate", "index", "objects", "identity"])("cleans compressed xref b
   const fs = createMemoryFileSystem(); await fs.mkdir("/scratch");
   async function* entries() { yield { objectNumber: mode === "duplicate" ? 1 : 2, objectStreamNumber: mode === "identity" ? 0 : 1, index: 0 }; }
   const output = serializeRetainedCosDocumentChunks({ objects: [{ objectNumber: 1, generationNumber: 0, value: cosDict({}) }], rootRef: cosRef(1),
-    compressedObjects: { xrefObjectNumber: 3, entries: entries() }, ...(mode === "index" ? { maxIndexBytes: 48 } : mode === "objects" ? { maxObjects: 2 } : {}) }, { fs, directory: "/scratch" });
+    compressedObjects: { xrefObjectNumber: 3, entries: entries() }, ...(mode === "index" ? { maxIndexBytes: 48 } : mode === "objects" ? { maxObjects: 2 } : {}) }, { fs: fs.fuse!, directory: "/scratch" });
   await expect((async () => { for await (const ignored of output) void ignored; })()).rejects.toThrow(mode === "duplicate" ? "Duplicate" : mode === "identity" ? "Invalid" : "limit");
   expect(await fs.readdir("/scratch")).toEqual([]);
 });

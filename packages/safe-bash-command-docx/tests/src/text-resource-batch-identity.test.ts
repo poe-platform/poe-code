@@ -31,7 +31,7 @@ it(`${route} ${fails ? "reports failing" : "retains successful"} ${explicit ? "e
     else { const value = await pending; results = value.results; expect(value.publication).toBeNull(); }
   } else {
     const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/ops", enc(JSON.stringify({ version: 1, operations })));
-    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     try {
       const result = await shell.exec("docx batch /input --ops-file /ops --json"); expect(result.exitCode, result.stdout + result.stderr).toBe(fails ? 1 : 0);
       const envelope = JSON.parse(result.stdout);

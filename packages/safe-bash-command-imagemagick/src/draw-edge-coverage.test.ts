@@ -15,7 +15,7 @@ it.each(["circle 2,2 4,2", "stroke blue stroke-width 1 line 1,1 4,1", "fill none
     const files = new Map([["/out.png", keep]]);
     const args = ["-size", "7x5", "xc:white", "-fill", "red", ...switches, "-draw", prefix + draw, "/out.png"];
     const result = mode === "map" ? await runConvertCli(args, files) : await createMagickCommand().execute({
-        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { write: async () => {} }, stderr: { write: async () => {} },
     });

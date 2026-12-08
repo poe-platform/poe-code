@@ -21,7 +21,8 @@ export function createGzipCommands(config: GzipCommandsOptions = {}): readonly C
       await output(context, `Usage: ${name} [OPTION]... [FILE]...\n-c, --stdout, --to-stdout\n-d, --decompress, --uncompress\n-k, --keep\n-f, --force\n-t, --test\n-l, --list\n${options.format === "zstd" ? "-1..-9, --best\nHigher levels and --fast[=NUM] are unsupported by the bounded codec.\n" : "-1..-9, --fast, --best\n"}${options.format === "zstd" ? "-q, --quiet (repeat to suppress errors)\n" : ""}${options.format === "gzip" ? "-q, --quiet (suppress warnings)\n-r, --recursive (traverse directories without following symlinks)\n-n, --no-name (always enabled)\n" : `Default compression level: ${options.level}.\n`}-h, --help\nNo FILE or FILE '-' uses stdin; file output uses private VFS staging.\n`);
       return { exitCode: 0 };
     }
-    let plans;
+    let plans: Awaited<ReturnType<typeof planOperands>> = [];
+    try {
     let planningFailed = false;
     try {
       if (options.operands.length > 1) {
@@ -78,6 +79,7 @@ export function createGzipCommands(config: GzipCommandsOptions = {}): readonly C
     }
     if (listed > 1 && !options.quiet) await printGzipListEntry(context, totals, "(totals)");
     return { exitCode };
+    } finally { await Promise.all(plans.map(plan => plan.release())); }
   });
     return { ...command, runtimeIdentity: commandRuntimeIdentity, execute: withInputByteBudget(async context => command.execute(context)) };
   }));

@@ -12,7 +12,7 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
             it(`combines source intensities: ${mode}, alpha=${alpha}, gray=${gray}`, async () => {
                 const files = new Map<string, Uint8Array>();
                 const filesystem = new MemoryFileSystem();
-                const input = mode === "retained" ? { filesystem, cwd: "/" } : files;
+                const input = mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files;
                 const names = ["r.png", "g.png", "b.png"];
                 for (const [index, color] of ["red", "lime", "blue"].entries()) {
                     const args = ["-size", "1x1", `xc:${color}`, names[index]!];

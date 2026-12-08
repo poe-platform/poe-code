@@ -11,10 +11,10 @@ it.each(["json", "plain", "html5", "commonmark", "gfm", "rst", "latex", "rtf", "
     const options = {from: "json", to, filters: [{kind: "json" as const, path: "/filter"}]}, limits = {references, ...(outputBytes === undefined ? {} : {outputBytes})};
     const expected = await convert([input], options, {limits, filters}).catch(error => error);
     if (references === 84 && outputBytes === undefined) expect(expected).not.toBeInstanceOf(Error);
-    const fs = new MemoryFileSystem(), bytes: number[] = [];
+    const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, bytes: number[] = [];
     const acquire = vi.spyOn(ExecutionContext.prototype, "acquire").mockRejectedValue(new Error("Whole input forbidden"));
     try {
-      const actual = await convertToOutput([input], options, {limits, filters, workingFiles: {fs, directory: "/", cacheBytes: 16384}, output: {
+      const actual = await convertToOutput([input], options, {limits, filters, workingFiles: {fs: nativeFs, directory: "/", cacheBytes: 16384}, output: {
         async write(chunk) {bytes.push(...chunk);}, async close() {}, async abort() {}
       }}).catch(error => error);
       expect(acquire.mock.calls.length).toBe(0);

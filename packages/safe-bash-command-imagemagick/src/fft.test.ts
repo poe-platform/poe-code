@@ -18,12 +18,12 @@ for (const mode of ["buffered", "retained", "sync", "public"] as const) {
             const stdout: Uint8Array[] = [];
             const stderr: Uint8Array[] = [];
             const result = mode === "public" ? { ...await createMagickCommand().execute({
-                command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem,
+                command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem.fuse!,
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write(bytes) { stdout.push(bytes); } },
                 stderr: { async write(bytes) { stderr.push(bytes); } },
             }), stderr: Buffer.concat(stderr).toString(), stdoutBytes: Buffer.concat(stdout) } : mode === "sync" ? runMagickCliSync(args, files)
-                : await runMagickCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+                : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
             expect(result.exitCode).toBe(0);
             expect(result.stderr).toBe(
                 "magick: delegate library support not built-in `/a.ppm' (FFTW) @ warning/fourier.c/ForwardFourierTransformImage/922.\n"

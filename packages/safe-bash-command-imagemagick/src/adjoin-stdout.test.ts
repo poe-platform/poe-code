@@ -27,11 +27,11 @@ for (const mode of ["buffered", "sync", "retained", "streamed", "command"] as co
             const stdout = { async write(bytes: Uint8Array) { chunks.push(bytes.slice()); } };
             let stderr = "";
             const result = mode === "command" ? await createMagickCommand().execute({
-                command: "magick", args, cwd: "/", env: {}, fs,
+                command: "magick", args, cwd: "/", env: {}, fs:fs.fuse!,
                 signal: new AbortController().signal, stdin: (async function* () {})(), stdout,
                 stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
             }) : mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args,
-                mode === "buffered" ? files : { filesystem: fs, cwd: "/", ...(mode === "streamed" ? { stdout } : {}) });
+                mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/", ...(mode === "streamed" ? { stdout } : {}) });
             expect(result.exitCode).toBe(0);
             expect("stderr" in result ? result.stderr : stderr).toBe("");
             const bytes = mode === "command" || mode === "streamed" ? Buffer.concat(chunks)

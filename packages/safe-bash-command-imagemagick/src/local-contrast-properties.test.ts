@@ -23,7 +23,7 @@ for (const mode of ["public", "buffered", "sync", "mogrify"] as const) {
             const argumentValues = createCommandArguments(args);
             let stderr = "";
             const result = await createMagickCommand().execute({
-                command: "magick", args: argumentValues.args, argumentValues, fs, cwd: "/", env: {},
+                command: "magick", args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
             });
@@ -52,7 +52,7 @@ it.each(["retained", "buffered", "sync", "mogrify"])("preserves output when expa
     const args = ["/i.ppm", ...options, "/o.ppm"];
     const result = mode === "sync" ? runConvertCliSync(args, files)
         : mode === "mogrify" ? await runMogrifyCli([...options, "/i.ppm"], files)
-        : await runConvertCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+        : await runConvertCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
     expect(result.exitCode).toBe(1);
     expect(result.stderr).toContain("Local contrast radius exceeds 5000");
     expect(mode === "retained" ? await fs.readFile("/o.ppm") : files.get(mode === "mogrify" ? "/i.ppm" : "/o.ppm")).toEqual(input);

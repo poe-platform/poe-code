@@ -3,7 +3,7 @@ import type { FileSystem } from "../src/contracts/filesystem.js";
 import { DeviceFileSystem } from "../src/fs/devices/index.js";
 import { MemoryFileSystem } from "../src/fs/memory/index.js";
 import { MountFileSystem } from "../src/fs/mount/index.js";
-import { withObjectFileDescriptors } from "../src/fs/object-publication/index.js";
+import { scopeFuseFileSystem } from "../src/fs/fuse-scoped.js";
 import { withFileSystemQuota } from "../src/fs/quota/index.js";
 import { scopeFileSystem } from "../src/fs/scoped.js";
 import { S3FileSystem } from "../src/fs/s3/filesystem.js";
@@ -59,19 +59,11 @@ const backends = [
 ];
 
 for (const backend of backends) {
-  for (const composition of ["bare", "object-descriptors", "mounted-policy-wrappers"] as const) {
+  for (const composition of ["bare", "scope", "mounted-policy-wrappers"] as const) {
     it(`#749 ${backend.name} refuses authoritative Python tree cleanup through ${composition}`, async () => {
       const host = await backend.create();
-      const recursiveRemove = vi.spyOn(host.fs, "rm");
-      const emptyRemove = vi.spyOn(host.fs, "rmdir");
-      const acquire = vi.fn(async () => { throw new Error("tree cleanup must not open file descriptors"); });
       let fs: FileSystem = host.fs;
       let path = "/temporary";
-      if (composition !== "bare") {
-        fs = withObjectFileDescriptors(fs, { acquire });
-        expect(fs.capabilities.versionedDescriptors).toBe(true);
-        expect(fs.capabilities.open).toBe(true);
-      }
       if (composition === "mounted-policy-wrappers") {
         const root = new MemoryFileSystem();
         expect(root.capabilities.atomicTreeRemoval).toBe(true);
@@ -80,18 +72,16 @@ for (const backend of backends) {
         } }));
         path = "/remote/temporary";
       }
-      const service = new PythonFileSystem(fs, { cwd: "/" });
+      const core=composition === "scope" ? scopeFuseFileSystem(fs.fuse!,()=>{},new AbortController().signal):fs.fuse!;
+      const service = new PythonFileSystem(core, { cwd: "/" });
       try {
         expect(host.fs.capabilities.recursiveRemove).toBe(true);
         await expect(service.dispatch({ op: "rmtreeSupported", args: [path] })).resolves.toBe(false);
         await expect(service.dispatch({ op: "rmtree", args: [path] })).rejects.toMatchObject({ code: "ENOTSUP" });
-        expect(recursiveRemove).not.toHaveBeenCalled();
-        expect(emptyRemove).not.toHaveBeenCalled();
-        expect(acquire).not.toHaveBeenCalled();
         host.assertNoDestructiveRequests();
         expect(await host.fs.readFile("/temporary/keep")).toEqual(new Uint8Array([1, 2]));
         expect(await host.fs.readFile("/outside")).toEqual(new Uint8Array([3]));
-      } finally { await service.close(); }
+      } finally { await service.close(); await core.destroy(); }
     });
   }
 }

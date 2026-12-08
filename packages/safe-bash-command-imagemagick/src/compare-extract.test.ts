@@ -32,11 +32,11 @@ for (const mode of ["buffered", "sync", "retained", "compare", "magick"] as cons
       const command = mode === "magick" ? createMagickCommand() : createCompareCommand();
       const result = mode === "compare" || mode === "magick" ? await command.execute({
         command: command.name, args: createCommandArguments([...(mode === "magick" ? ["compare"] : []), ...args]).args,
-        cwd: "/", env: {}, fs: filesystem, stdin: (async function* () {})(), signal: new AbortController().signal,
+        cwd: "/", env: {}, fs: filesystem.fuse!, stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
       }) : mode === "sync" ? runCompareCliSync(args, files)
-        : await runCompareCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+        : await runCompareCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
       expect(result.exitCode).toBe(fixture.metric === "0 (0)" ? 0 : 1);
       expect("stderr" in result ? result.stderr : stderr).toBe(fixture.metric);
       expect("stdout" in result ? result.stdout : stdout).toBe("");
@@ -55,10 +55,10 @@ for (const mode of ["buffered", "sync", "retained", "compare", "magick"] as cons
       const command = mode === "magick" ? createMagickCommand() : createCompareCommand();
       const result = mode === "compare" || mode === "magick" ? await command.execute({
         command: command.name, args: createCommandArguments([...(mode === "magick" ? ["compare"] : []), ...args]).args,
-        cwd: "/", env: {}, fs: filesystem, stdin: (async function* () {})(), signal: new AbortController().signal,
+        cwd: "/", env: {}, fs: filesystem.fuse!, stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
       }) : mode === "sync" ? runCompareCliSync(args, files)
-        : await runCompareCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+        : await runCompareCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
       expect(result.exitCode).toBe(2);
       expect("stderr" in result ? result.stderr : stderr).toBe(options.length === 1
         ? "compare: missing an argument for option '-extract'\n"

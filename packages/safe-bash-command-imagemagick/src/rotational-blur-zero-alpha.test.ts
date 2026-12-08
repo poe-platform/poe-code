@@ -17,11 +17,11 @@ it(`matches native hidden RGB after zero-degree rotational blur (${mode}, ${oper
     if (mode === "command") {
         const command = createMagickCommand(), argumentValues = createCommandArguments(args);
         const result = await command.execute({ command: command.name, args: argumentValues.args, argumentValues,
-            cwd: "/", env: {}, fs: filesystem, signal: new AbortController().signal,
+            cwd: "/", env: {}, fs: filesystem.fuse!, signal: new AbortController().signal,
             stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write() {} } });
         expect(result.exitCode).toBe(0);
     } else {
-        const result = await runMagickCli(args, mode === "buffered" ? files : { filesystem, cwd: "/" });
+        const result = await runMagickCli(args, mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
         expect(result.exitCode, result.stderr).toBe(0);
     }
     // ImageMagick 7.1.2-35 Q16-HDRI clears hidden RGB at all 14 transparent pixels.

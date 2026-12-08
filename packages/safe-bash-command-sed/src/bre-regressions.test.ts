@@ -9,7 +9,7 @@ async function runSed(fixture: { args: string[]; stdin: string }, options: SedCo
   const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
   const result = await createSedCommand(options).execute({
     command: "sed", args: values.args, argumentValues: values,
-    cwd: "/", env: { LC_ALL: "C", LANG: "C", TZ: "UTC" }, fs: createMemoryFileSystem(),
+    cwd: "/", env: { LC_ALL: "C", LANG: "C", TZ: "UTC" }, fs: createMemoryFileSystem().fuse!,
     stdin: toByteSource(fixture.stdin), signal: new AbortController().signal,
     stdout: { async write(chunk) { stdout.push(chunk.slice()); } },
     stderr: { async write(chunk) { stderr.push(chunk.slice()); } },

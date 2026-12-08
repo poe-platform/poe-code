@@ -6,7 +6,7 @@ import { standardCommands } from "../../../src/commands/index.js";
 
 for (const [producer, failureStatus] of [["grep foo /nonexistent", 2], ["find /nonexistent -name '*.txt'", 1]] as const) {
   test(`${producer} still runs downstream stages and publishes PIPESTATUS`, async () => {
-    const shell = new Shell({ fs: createMemoryFileSystem() }).use(standardCommands());
+    const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(standardCommands());
     try {
       const result = await shell.exec(`${producer} | wc -l; printf '%s\\n' "\${PIPESTATUS[@]}"`);
       assert.equal(result.exitCode, 0);
@@ -15,7 +15,7 @@ for (const [producer, failureStatus] of [["grep foo /nonexistent", 2], ["find /n
     } finally { await shell.dispose(); }
   });
   test(`${producer} respects pipefail and errexit`, async () => {
-    const shell = new Shell({ fs: createMemoryFileSystem() }).use(standardCommands());
+    const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(standardCommands());
     try {
       const result = await shell.exec(`set -eo pipefail; ${producer} | wc -l; echo unreachable`);
       assert.equal(result.exitCode, failureStatus);
@@ -27,7 +27,7 @@ for (const [producer, failureStatus] of [["grep foo /nonexistent", 2], ["find /n
 test("large grep output flows through every downstream stage without overflowing", async () => {
   const fs = createMemoryFileSystem();
   await fs.writeFile("/large.txt", new TextEncoder().encode(("a".repeat(100) + "\n").repeat(800)));
-  const shell = new Shell({ fs }).use(standardCommands());
+  const shell = new Shell({ fs: fs.fuse! }).use(standardCommands());
   try {
     for (const pipeline of ["wc -l", "cut -d: -f1 | tr a b | sort | wc -l", "head -n 3 | wc -l"]) {
       const result = await shell.exec(`grep a /large.txt | ${pipeline}`);

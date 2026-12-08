@@ -24,7 +24,7 @@ async function execute(input: Uint8Array, args: unknown, route: Route, rejection
  const memory = Volume.fromJSON({ "/out": "" }), sink = { async write(bytes: Uint8Array) { memory.appendFileSync("/out", bytes); } };
  if (route === "model") { if (rejection) await expect(api.applyStyleModelBatch(input, batch(args), textContext)).rejects.toMatchObject({ code: "usage" }); else { const model = await api.applyStyleModelBatch(input, batch(args), textContext); await model.save(sink); } }
  else if (route === "sdk") { const result = api.executeDocumentBatch(input, batch(args), { output: "-" }, { ...textContext, encoding: { order: "input", compression: "store" }, stdout: sink }); if (rejection) await expect(result).rejects.toMatchObject({ code: "usage" }); else await result; }
- else { const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+ else { const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
   try { const result = await shell.exec(`docx batch /input --ops-json '${JSON.stringify(batch(args))}' --output - > /out`); expect(result.exitCode, result.stdout + result.stderr).toBe(rejection ? 2 : 0); if (rejection) expect(result.stderr).toContain("Formatting set requires an effect field."); expect(await fs.readFile("/input")).toEqual(input); memory.writeFileSync("/out", await fs.readFile("/out")); } finally { await shell.dispose(); }
  }
  if (rejection) { expect(memory.readFileSync("/out")).toHaveLength(0); return input; }

@@ -20,7 +20,7 @@ for (const mode of ["buffered", "sync", "retained"]) {
       const fs = createMemoryFileSystem();
       await fs.writeFile("/in.pdf", doc.save());
       const argumentValues = createCommandArguments(args);
-      const result = await createPdftocairoCommand().execute({ command: "pdftocairo", args: argumentValues.args, argumentValues, cwd: "/", env: { TMPDIR: "/scratch" }, fs, stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write() {} }, signal: new AbortController().signal });
+      const result = await createPdftocairoCommand().execute({ command: "pdftocairo", args: argumentValues.args, argumentValues, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs.fuse!, stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write() {} }, signal: new AbortController().signal });
       expect(result.exitCode).toBe(0);
       files.set("out.pdf", await fs.readFile("/out.pdf"));
       expect(await fs.readdir("/scratch")).toEqual([]);

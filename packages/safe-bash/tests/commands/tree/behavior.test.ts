@@ -211,7 +211,7 @@ test("broken links remain entries, while denied stat/readlink/readdir remain fai
 test("actual shell pipelines, files, substitutions and literal invocation preserve state", async () => {
   const fs = createMemoryFileSystem();
   await fs.mkdir("/data"); await fs.writeFile("/data/a.txt", new Uint8Array());
-  const shell = new Shell({ fs, cwd: "/data", env: { KEPT: "parent" } }).use(standardCommands()).use(treeCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/data", env: { KEPT: "parent" } }).use(standardCommands()).use(treeCommands());
   shell.commands.register({ name: "call-tree", async execute(context) {
     return context.invoke!("tree", ["-fi", "--noreport", "."], { replaceEnv: true, env: {} });
   } });

@@ -14,13 +14,13 @@ async function run(
 ) {
   const output: Uint8Array[] = [],
     errors: Uint8Array[] = [];
-  const fs = extra.fs ?? createMemoryFileSystem();
+  const fs = createMemoryFileSystem();
   const result = await createQrencodeCommand({ limits }).execute({
     command: "qrencode",
     args: createCommandArguments(args).args,
     cwd: "/",
     env: {},
-    fs,
+    fs: extra.fs ?? fs.fuse!,
     stdin: toByteSource(input),
     stdout: {
       async write(b) {
@@ -75,7 +75,7 @@ test("VFS input, output, PNG colors and density", async () => {
       "--background=00FF00FF"
     ],
     "",
-    { fs }
+    { fs: fs.fuse! }
   );
   assert.equal(result.exitCode, 0, result.stderr);
   const png = decodeImage(await fs.readFile("/qr.png"));

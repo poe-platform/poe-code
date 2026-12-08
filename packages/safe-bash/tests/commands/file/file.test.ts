@@ -21,7 +21,7 @@ test("printable Latin-1 is text through Shell, stdin, and MIME modes", async () 
   const bytes = Uint8Array.from([99, 97, 102, 233, 10]);
   const fs = createMemoryFileSystem();
   await fs.writeFile("/input", bytes);
-  const shell = new Shell({ fs }); shell.use(fileCommands());
+  const shell = new Shell({ fs: fs.fuse! }); shell.use(fileCommands());
   try {
     const result = await shell.exec("file -bi /input");
     assert.equal(result.exitCode, 0); assert.equal(result.stderr, "");
@@ -72,7 +72,7 @@ test("missing operands use native stdout diagnostics through Shell pipelines and
   await fs.writeFile("/input", Buffer.from("hello\n"));
   await fs.symlink!("input", "/link");
   await fs.symlink!("absent", "/dangling");
-  const shell = new Shell({ fs }); shell.use(standardCommands()).use(fileCommands());
+  const shell = new Shell({ fs: fs.fuse! }); shell.use(standardCommands()).use(fileCommands());
   const missing = "cannot open `absent' (No such file or directory)\n";
   try {
     for (const [source, stdout] of [
@@ -94,7 +94,7 @@ test("missing operands use native stdout diagnostics through Shell pipelines and
 test("file detects media, executable and archive headers written by shell printf", async () => {
   const fs = createMemoryFileSystem();
   await fs.mkdir("/work", { recursive: true });
-  const shell = new Shell({ fs, cwd: "/work" }).use(standardCommands()).use(fileCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(standardCommands()).use(fileCommands());
   try {
     const result = await shell.exec(String.raw`
 printf '<svg xmlns="http://www.w3.org/2000/svg"></svg>\n' > s.svg
@@ -114,7 +114,7 @@ file -b --mime-type s.svg w.wav w.webp b.bmp v.mp4 e s.7z r.rar
 });
 
 test("manual plugin registration works in actual binary/stdin/output/error Shell pipelines", async () => {
-  const fs = createMemoryFileSystem(); const shell = new Shell({ fs });
+  const fs = createMemoryFileSystem(); const shell = new Shell({ fs: fs.fuse! });
   assert.equal(shell.commands.has("file"), false);
   shell.use(standardCommands()).use(fileCommands());
   const png = fixtures.find(specimen => specimen.name === "png")!.bytes;

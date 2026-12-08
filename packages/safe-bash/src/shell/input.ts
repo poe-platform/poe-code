@@ -1,6 +1,6 @@
 import { latin1Text } from "../byte-encoding.js";
-import { FsError, toByteSource } from "../contracts/index.js";
-import type { ByteSource, CommandInput, FileReadHandle, FileStat, FileSystem, FileSystemCapabilities, InvocationCleanup } from "../contracts/index.js";
+import { FsError } from "../contracts/index.js";
+import type { ByteSource, CommandInput, FuseStat } from "../contracts/index.js";
 import { hasRegisteredYieldCheckpoint } from "../contracts/yield.js";
 import { monotonicNow, yieldTurn } from "../contracts/yield.js";
 import { addAbortSignalWaiter, interruptible, removeAbortSignalWaiter, type AbortSignalWaiter } from "../fs/creation-mask.js";
@@ -127,8 +127,6 @@ export async function prepareFileInput(
     & { readonly cleanupFailurePrioritySignal?: AbortSignal | undefined; readonly readwrite?: boolean },
   path: string,
   budget: Budget,
-  inputProfile: Pick<FileSystem, "readStream" | "capabilities"> = context.fs,
-  admittedStat?: FileStat,
 ): Promise<PreparedShellInput> {
   const { fs, signal: parent, registerCleanup: register, cleanupFailurePrioritySignal } = context;
   const registerCleanup = register.bind(context);
@@ -136,14 +134,12 @@ export async function prepareFileInput(
   const readerController = new AbortController();
   const readSignal = AbortSignal.any([signal, readerController.signal]);
   let descriptor: CommandFileDescriptor | undefined;
-  let legacy: AsyncIterator<Uint8Array> | undefined;
-  let legacySource: (ByteSource & InputProvenance) | undefined;
-  let stat: FileStat | undefined;
+  let stat: FuseStat | undefined;
   let accepting = true;
   let ended = false;
   let buffer: InputBufferLease | undefined;
   let size = 0;
-  let descriptorPosition: number | undefined;
+  let descriptorPosition = 0n;
   let pendingReads = 0;
   let work: Promise<void> = Promise.resolve();
   let admitted!: () => void;
@@ -157,16 +153,13 @@ export async function prepareFileInput(
       await acquisition;
       await work;
       try {
-        if (descriptor) await descriptor.close();
-        else await legacy?.return?.();
+        await descriptor?.release();
       } catch (error) {
         teardownFailed = true;
         (cleanupFailurePrioritySignal ?? signal).throwIfAborted();
         throw error;
       } finally {
         descriptor = undefined;
-        legacy = undefined;
-        legacySource = undefined;
         buffer?.release();
         buffer = undefined;
         removeAbortSignalWaiter(signal, aborted);
@@ -191,28 +184,14 @@ export async function prepareFileInput(
     });
     addAbortSignalWaiter(signal, aborted);
     check();
-    const capabilities = await fs.capabilitiesFor?.(path, { signal }) ?? fs.capabilities;
+    descriptor = await openCommandFile({ fs, signal, registerCleanup, cleanupFailurePrioritySignal }, path,
+      { flag: context.readwrite ? "a" : "r", access: context.readwrite ? "readwrite" : "read", signal });
     check();
-    let provenance: NonNullable<ShellInputOptions["provenance"]> = "unknown";
-    if (capabilities.open === true || capabilities.open !== false && typeof fs.open === "function") {
-      descriptor = await openCommandFile({ fs, signal, registerCleanup, cleanupFailurePrioritySignal }, path, { access: context.readwrite ? "readwrite" : "read", ...(context.readwrite ? { creation: "ifMissing" as const } : {}), signal });
-    } else {
-      if (context.readwrite) throw new FsError("ENOTSUP", { syscall: "open", path });
-      stat = admittedStat ?? await fs.stat(path, { signal });
-      check();
-      legacySource = await fileInput(fs, path, budget.limits.maxInputBytes, readSignal, inputProfile, { stat, registerCleanup });
-      legacy = legacySource[Symbol.asyncIterator]();
-      stat = legacySource.stat ?? stat;
-    }
+    stat = descriptor.attr;
+    if (stat.type === "directory") throw new FsError("EISDIR", { syscall: "read", path });
+    const info = await descriptor.fileInfo({ signal });
     check();
-    if (descriptor) {
-      stat = await descriptor.stat({ signal });
-      check();
-    }
-    if (stat) {
-      if (stat.type === "directory") throw new FsError("EISDIR", { syscall: "read", path });
-      if (descriptor || legacySource?.stat) provenance = stat.type === "file" ? "regular" : stat.type === "character" ? "stream" : "unknown";
-    }
+    const provenance = info?.seekable && stat.type === "file" ? "regular" : info?.seekable === false || stat.type === "character" ? "stream" : "unknown";
     const source = {
       [Symbol.asyncIterator](): AsyncIterableIterator<Uint8Array> { return this; },
       next(maximum = 64 * 1024): Promise<IteratorResult<Uint8Array>> {
@@ -228,34 +207,26 @@ export async function prepareFileInput(
           signal.throwIfAborted();
           if (ended) return { done: true, value: undefined };
           check();
-          if (legacy) {
-            const result = await (legacySource?.readChunk ? legacySource.readChunk(maximum) : legacy.next());
-            check();
-            ended = result.done === true && provenance !== "regular";
-            return result;
-          }
-          if (!buffer) {
-            const capacity = Math.min(64 * 1024, budget.limits.maxInputBytes) || 1;
-            buffer = new InputBufferLease(budget, capacity, () => new Uint8Array(capacity));
-          }
-          const bytes = buffer.bytes!;
-          const remaining = budget.limits.maxInputBytes - size;
-          const chunk = bytes.subarray(0, Math.min(maximum, remaining >= bytes.length ? bytes.length : remaining + 1));
-          const length = await descriptor!.read(chunk, descriptorPosition ?? null, { signal: readSignal });
+          buffer?.release();
+          buffer = undefined;
+          const maximumChunk = Math.min(maximum, 65536, budget.limits.maxInputBytes - size + 1);
+          const bytes = await descriptor!.read(descriptorPosition, maximumChunk, { signal: readSignal });
           check();
-          if (!Number.isSafeInteger(length) || length < 0 || length > chunk.length) throw new FsError("EIO", { syscall: "read", path });
+          if (!(bytes instanceof Uint8Array)) throw new FsError("EIO", { syscall: "read", path });
+          const length = bytes.byteLength;
+          if (length > maximumChunk) throw new FsError("EIO", { syscall: "read", path });
           if (length > budget.limits.maxInputBytes - size) throw new FsError("EFBIG", { syscall: "read", path });
+          if (length) buffer = new InputBufferLease(budget, length, () => new Uint8Array(bytes));
           size += length;
-          if (descriptorPosition !== undefined) descriptorPosition += length;
+          descriptorPosition += BigInt(length);
           const done = length === 0;
           ended = done && provenance !== "regular";
-          return done ? { done: true, value: undefined } : { done: false, value: chunk.subarray(0, length) };
+          return done ? { done: true, value: undefined } : { done: false, value: buffer!.bytes! };
         });
         work = operation.then(() => { pendingReads--; }, () => { pendingReads--; });
         return operation.then(async result => {
           if (result.done && provenance !== "regular") {
-            if (legacy) await close();
-            else { buffer?.release(); buffer = undefined; }
+            buffer?.release(); buffer = undefined;
           }
           signal.throwIfAborted();
           return result;
@@ -268,21 +239,19 @@ export async function prepareFileInput(
       async return() { await close(); return { done: true as const, value: undefined }; },
     };
     admitted();
-    const seek = legacySource?.seek;
-    const positioned = provenance === "regular" && descriptor?.capabilities.positionedRead;
+    const positioned = info?.seekable === true;
     return Object.freeze({ source, close, options: Object.freeze({
       provenance, eof: provenance === "regular" ? "retryable" : "terminal",
       ...(descriptor ? { descriptor } : {}), ...(stat ? { stat } : {}),
       readChunk: source.next.bind(source),
-      ...(seek || positioned ? { async seek(position: number, callerSignal: AbortSignal) {
+      ...(positioned ? { async seek(position: number, callerSignal: AbortSignal) {
         callerSignal.throwIfAborted();
         check();
         await work;
         check();
         callerSignal.throwIfAborted();
         if (!Number.isSafeInteger(position) || position < 0) throw new RangeError("Input position must be a nonnegative safe integer");
-        if (positioned) descriptorPosition = position;
-        else await seek!.call(legacySource, position, callerSignal);
+        descriptorPosition = BigInt(position);
         check();
         ended = false;
       } } : {}),
@@ -298,144 +267,6 @@ export async function prepareFileInput(
 type InputProvenance = Pick<CommandInput, "stat" | "seek"> & {
   readonly readChunk?: (maxBytes?: number) => Promise<IteratorResult<Uint8Array>>;
 };
-
-export async function fileInput(fs: FileSystem, path: string, maxBytes: number, signal: AbortSignal, inputProfile: Pick<FileSystem, "readStream" | "capabilities"> = fs, ownership?: { stat: FileStat; registerCleanup: (cleanup: InvocationCleanup) => void }): Promise<ByteSource & InputProvenance> {
-  let admittedCapabilities: FileSystemCapabilities | undefined;
-  if (ownership?.stat.type === "file") {
-    let handle: FileReadHandle | undefined;
-    let closing: Promise<void> | undefined;
-    let closed = false;
-    const pending = new Set<Promise<unknown>>();
-    const close = (): Promise<void> => {
-      closed = true;
-      closing ??= (async () => {
-        await Promise.allSettled([...pending]);
-        await handle?.close();
-      })();
-      return closing;
-    };
-    const work = async <Value>(operation: () => Promise<Value>): Promise<Value> => {
-      signal.throwIfAborted();
-      if (closed) throw new FsError("EBADF", { path });
-      const task = Promise.resolve().then(operation);
-      pending.add(task);
-      void task.finally(() => { pending.delete(task); }).catch(() => undefined);
-      return interruptible(task, signal);
-    };
-    try {
-      const capabilities = admittedCapabilities = await work(() => Promise.resolve(fs.capabilitiesFor?.(path, { signal }) ?? fs.capabilities));
-      if (capabilities.retainedRead === true && fs.openReadFile) {
-        ownership.registerCleanup(close);
-        try {
-          await work(async () => { handle = await fs.openReadFile!(path, { signal }); });
-        } catch (error) {
-          signal.throwIfAborted();
-          if (!(error instanceof FsError) || error.code !== "ENOTSUP") throw error;
-        }
-        if (handle) {
-          const stat = await work(() => handle!.stat({ signal }));
-          signal.throwIfAborted();
-          let position = 0;
-          let size = 0;
-          const readChunk = async (maximum = 64 * 1024): Promise<IteratorResult<Uint8Array>> => {
-            const count = Math.min(maximum, 64 * 1024, maxBytes - size + 1, Number.MAX_SAFE_INTEGER - position);
-            if (count === 0) return { done: true, value: undefined };
-            const bytes = await work(async () => {
-              const result = await handle!.read(position, count, { signal });
-              if (!(result instanceof Uint8Array) || result.byteLength > count) throw new FsError("EIO", { syscall: "read", path });
-              if (result.byteLength > maxBytes - size) throw new FsError("EFBIG", { syscall: "read", path });
-              return new Uint8Array(result);
-            });
-            signal.throwIfAborted();
-            size += bytes.byteLength;
-            position += bytes.byteLength;
-            return bytes.byteLength ? { done: false, value: bytes } : { done: true, value: undefined };
-          };
-          return {
-            stat,
-            readChunk,
-            ...(stat.type === "file" ? { async seek(absolutePosition: number, callerSignal: AbortSignal) {
-              callerSignal.throwIfAborted();
-              signal.throwIfAborted();
-              if (closed) throw new FsError("EBADF", { path });
-              position = absolutePosition;
-            } } : {}),
-            [Symbol.asyncIterator]: () => ({
-              next: readChunk,
-              async return() { await close(); return { done: true, value: undefined }; },
-            }),
-          };
-        }
-      }
-    } catch (error) {
-      await close();
-      throw error;
-    }
-  }
-  signal.throwIfAborted();
-  async function bufferedInput(): Promise<ByteSource> {
-    signal.throwIfAborted();
-    const bytes = await interruptible(fs.readFile(path, { signal, ...(maxBytes === Infinity ? {} : { maxBytes }) }), signal);
-    signal.throwIfAborted();
-    if (bytes.byteLength > maxBytes) throw new FsError("EFBIG", { syscall: "readFile", path });
-    return toByteSource(bytes);
-  }
-  const readStream = fs.readStream;
-  const capabilities = admittedCapabilities ?? await interruptible(Promise.resolve(fs.capabilitiesFor?.(path, { signal }) ?? fs.capabilities), signal);
-  if (!readStream || capabilities.streamingRead === false) {
-    if (!inputProfile.readStream || inputProfile.capabilities.streamingRead === false) return bufferedInput();
-    return { async *[Symbol.asyncIterator]() { yield* await bufferedInput(); } };
-  }
-  let iterator: AsyncIterator<Uint8Array>;
-  try { iterator = readStream.call(fs, path, { signal })[Symbol.asyncIterator](); }
-  catch (error) {
-    signal.throwIfAborted();
-    if (!(error instanceof FsError) || error.code !== "ENOTSUP") throw error;
-    return bufferedInput();
-  }
-  let size = 0;
-  let buffered = false;
-  let closed = false;
-  let returned: Promise<IteratorResult<Uint8Array>> | undefined;
-  function closeIterator(): Promise<IteratorResult<Uint8Array>> {
-    returned ??= Promise.resolve().then(() => iterator.return?.() ?? { done: true, value: undefined });
-    return returned;
-  }
-  return {
-    [Symbol.asyncIterator]: () => ({
-      async next() {
-        signal.throwIfAborted();
-        if (closed) return { done: true, value: undefined };
-        let result: IteratorResult<Uint8Array>;
-        try { result = await interruptible(Promise.resolve(iterator.next()), signal); }
-        catch (error) {
-          signal.throwIfAborted();
-          if (buffered || size > 0 || !(error instanceof FsError) || error.code !== "ENOTSUP") throw error;
-          await interruptible(closeIterator(), signal);
-          signal.throwIfAborted();
-          if (closed) return { done: true, value: undefined };
-          const source = await bufferedInput();
-          if (closed) return { done: true, value: undefined };
-          iterator = source[Symbol.asyncIterator]();
-          buffered = true;
-          returned = undefined;
-          result = await iterator.next();
-        }
-        signal.throwIfAborted();
-        if (!result.done) {
-          if (!(result.value instanceof Uint8Array)) throw new TypeError("Shell stdin must yield Uint8Array");
-          if (result.value.byteLength > maxBytes - size) throw new FsError("EFBIG", { syscall: "readFile", path });
-          size += result.value.byteLength;
-        }
-        return result;
-      },
-      return() {
-        closed = true;
-        return closeIterator();
-      },
-    }),
-  };
-}
 
 export type InputReadiness = "ready" | "eof" | "blocked" | "unknown";
 
@@ -593,7 +424,7 @@ class InputCursor {
   declare private readonly _clock: InputClock;
   declare private readonly _readChunk: InputProvenance["readChunk"];
   declare private readonly _budget: Budget;
-  declare readonly stat?: FileStat;
+  declare readonly stat?: FuseStat;
   declare readonly seek?: CommandInput["seek"];
 
   get identity(): object {
@@ -1066,7 +897,7 @@ export class ShellInput implements ByteSource, CommandInput {
   declare private _closeWaiters: Set<AbortSignalWaiter> | undefined;
   declare private readonly _cleanupSignal: AbortSignal;
   declare private _reads: Set<() => Promise<void>> | undefined;
-  declare readonly stat?: FileStat;
+  declare readonly stat?: FuseStat;
   declare readonly seek?: NonNullable<CommandInput["seek"]>;
   declare private _closing: Promise<void> | undefined;
 

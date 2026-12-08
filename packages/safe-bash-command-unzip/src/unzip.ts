@@ -1,9 +1,10 @@
+import { realpathFusePath, type FuseEntry, type FuseStat, type FuseInode, type FuseRevision } from "@poe-code/safe-fs/runtime-core";
 import { createZipScratchFactory } from "safe-bash-zip-engine/zip/scratch";
 import { ZipMetadataMap } from "safe-bash-zip-engine/zip/metadata";
-import { hasZipIdentity, spoolZipSource } from "safe-bash-zip-engine/zip/safety";
+import { spoolZipSource } from "safe-bash-zip-engine/zip/safety";
 import { withArchiveInputByteBudget } from "safe-bash-io-engine/commands/archive/internal";
 import { Extraction } from "./unzip/safety.js";
-import { collectBytes,dirname,readBytes,resolvePath,writeBytes,type CommandContext,type CommandDefinition,type FileStat } from "safe-bash-contracts";
+import { collectBytes,dirname,readBytes,resolvePath,writeBytes,type CommandContext,type CommandDefinition } from "safe-bash-contracts";
 import { PublicDiagnostic,publicDiagnosticMessage } from "safe-bash-contracts/diagnostics";
 import { writeFileOutput } from "safe-bash-contracts/filesystem-output";
 import { createOutputOperation,type OutputOperation } from "safe-bash-contracts/output";
@@ -84,13 +85,13 @@ export function createUnzipCommand(options: ArchiveCommandsOptions = {}): Comman
       const selection = new Selection(parsed.patterns, limits, context.signal, { caseInsensitive: parsed.caseInsensitive });
       const exclusions = new Selection(parsed.exclusions, limits, context.signal, { caseInsensitive: parsed.caseInsensitive });
       let archive = parsed.archive;
-      let archiveStat: FileStat | undefined;
+      let archiveStat: FuseEntry | undefined;
       let archivePath: string;
       if (archive === "-") {
         const spool = await extraction.operation(() => spoolZipSource({ context, limits, operation: action => extraction.operation(async () => action()) }, context.cwd, extraction.source(context.stdin), limits.maxArchiveBytes));
-        archivePath = spool.path;
+        archivePath = "-";
         archiveStat = spool.stat;
-        archiveInput = { source: spool.source, paths: [spool.path], volumes: [{ path: spool.path, stat: spool.stat }], close: spool.close };
+        archiveInput = { source: spool.source, paths: [], volumes: [], close: spool.close };
         if ((!parsed.pipe || parsed.pipeHeaders) && !parsed.names && !parsed.quiet) await budget.output(`Archive:  -\n`);
       } else {
         for (const candidate of [archive, `${archive}.zip`, `${archive}.ZIP`]) {
@@ -102,20 +103,16 @@ export function createUnzipCommand(options: ArchiveCommandsOptions = {}): Comman
           if (!parsed.pipe) await budget.output(`unzip:  cannot find or open ${archive}, ${archive}.zip or ${archive}.ZIP.\n`, true);
           return { exitCode: 9 };
         }
-        archivePath = await extraction.operation(() => context.fs.realpath(vfsPath(context.cwd, archive), { signal: context.signal }));
-        archiveStat = await extraction.operation(() => context.fs.stat(archivePath, { signal: context.signal }));
-        if (archiveStat.type !== "file") fail("input archive is not a regular file");
-        if (!Number.isSafeInteger(archiveStat.size) || archiveStat.size < 0 || archiveStat.size > limits.maxArchiveBytes) fail("archive byte limit exceeded");
+        archivePath = await extraction.operation(() => realpathFusePath(context.fs, vfsPath(context.cwd, archive), { signal: context.signal }));
+        archiveStat = (await extraction.stat(archivePath, true))!;
+        if (archiveStat.attr.type !== "file") fail("input archive is not a regular file");
+        if (archiveStat.attr.size < 0n || archiveStat.attr.size > BigInt(Number.MAX_SAFE_INTEGER) || Number(archiveStat.attr.size) > limits.maxArchiveBytes) fail("archive byte limit exceeded");
         if ((!parsed.pipe || parsed.pipeHeaders) && !parsed.names && !parsed.quiet) await budget.output(`Archive:  ${filtered(archive)}\n`);
-        archiveInput = await extraction.operation(() => openZipVolumes({ context, limits, operation: action => extraction.operation(async () => action()), stat: path => extraction.stat(path) }, archivePath, options.zipHost));
+        archiveInput = await extraction.operation(() => openZipVolumes({ context, limits, operation: action => extraction.operation(async () => action()) }, archivePath, options.zipHost));
       }
       extraction.inputVolumes = archiveInput.volumes;
       const scope = { context, limits, operation: <T>(action: () => Promise<T> | T) => extraction.operation(async () => action()) };
-      const capabilities = await extraction.operation(async () => await context.fs.capabilitiesFor?.(context.cwd, { signal: context.signal }) ?? context.fs.capabilities);
-      if (capabilities.retainedRead && capabilities.retainedStagingWrite && capabilities.retainedStagingCleanup) {
-        const parent = await extraction.operation(() => context.fs.stat(context.cwd, { signal: context.signal }));
-        if (hasZipIdentity(parent)) scratch = createZipScratchFactory(scope, context.cwd);
-      }
+      if (context.fs.createAnonymous && context.fs.write) scratch = createZipScratchFactory(scope, context.cwd);
       const profile = archiveInput.disks ? { disks: archiveInput.disks } : { prefix: true };
       const zip = scratch
         ? indexed = await readZipIndexedArchive(archiveInput.source, limits, context.signal, scratch, profile)
@@ -195,18 +192,17 @@ export function createUnzipCommand(options: ArchiveCommandsOptions = {}): Comman
           yield chunk;
         }
       };
-      type StoredStat = Omit<FileStat, "identityScope"> & { identityScopeIndex?: number };
-      const identityScopes: NonNullable<FileStat["identityScope"]>[] = [];
-      const storeStat = (stat: FileStat): StoredStat => {
-        const { identityScope, ...rest } = stat;
-        if (identityScope === undefined) return rest;
-        let index = identityScopes.indexOf(identityScope);
-        if (index < 0) { index = identityScopes.length; identityScopes.push(identityScope); }
-        return { ...rest, identityScopeIndex: index };
+      type StoredStat = { attr: Omit<FuseStat, "revision">; authority: number };
+      const authorities: Array<{ ino: FuseInode; revision?: FuseRevision }> = [];
+      const storeStat = (stat: FuseEntry): StoredStat => {
+        const { revision, ...attr } = stat.attr;
+        const authority = authorities.length;
+        authorities.push({ ino: stat.ino, ...(revision === undefined ? {} : { revision }) });
+        return { attr, authority };
       };
-      const restoreStat = (stat: StoredStat): FileStat => {
-        const { identityScopeIndex, ...rest } = stat;
-        return identityScopeIndex === undefined ? rest : { ...rest, identityScope: identityScopes[identityScopeIndex]! };
+      const restoreStat = (stat: StoredStat): FuseEntry => {
+        const { ino, revision } = authorities[stat.authority]!;
+        return { ino, attr: { ...stat.attr, ...(revision === undefined ? {} : { revision }) } };
       };
       type Link = { path: string; shown: string; target: string; existing: StoredStat | undefined; parent: StoredStat; mode: number; modified: Date };
       type Directory = { path: string; identity: StoredStat; parent: StoredStat; mode: number; modified: Date; accessed?: Date };
@@ -257,22 +253,23 @@ export function createUnzipCommand(options: ArchiveCommandsOptions = {}): Comman
             for await (const chunk of payload(entry)) {
               await writeFileOutput(context, chunk, async () => { if (chunk.length) fail("directory has nonempty payload"); });
             }
-            const parent = await extraction.operation(() => context.fs.lstat(dirname(path), { signal: context.signal }));
+            const parent = (await extraction.stat(dirname(path)))!;
             const existing = await extraction.stat(path);
             let identity = existing;
-            if (existing && existing.type !== "directory") fail("directory destination is not a directory");
+            if (existing && existing.attr.type !== "directory") fail("directory destination is not a directory");
             if (!existing) {
               identity = await extraction.createDirectory(path, parent);
               if (!parsed.quiet) await budget.output(`   creating: ${filtered(shown)}\n`);
             }
-            if (!identity || identity.type !== "directory") fail("directory changed during creation");
+            if (!identity || identity.attr.type !== "directory") fail("directory changed during creation");
             await directories.set(String(directories.size), { path, mode: entry.mode, modified: entry.modified, accessed: entry.accessed ?? entry.modified, identity: storeStat(identity), parent: storeStat(parent) });
             continue;
           }
-          let parent = await extraction.operation(() => context.fs.lstat(dirname(path), { signal: context.signal }));
+          let parent = (await extraction.stat(dirname(path)))!;
           let existing = await extraction.destination(path, archivePath, archiveStat);
           if (parsed.update && existing) {
-            const seconds = Math.floor(existing.mtimeMs / 1000);
+            if (existing.attr.mtimeNs === undefined) fail("filesystem lacks modification time required for update");
+            const seconds = Number(existing.attr.mtimeNs / 1_000_000_000n);
             const modified = entry.extendedTimestamp ? seconds * 1000 : Math.ceil(seconds / 2) * 2000;
             if (modified >= entry.modified.getTime()) continue;
           }
@@ -302,7 +299,7 @@ export function createUnzipCommand(options: ArchiveCommandsOptions = {}): Comman
               path = extraction.member(root, renamed);
               shown = parsed.destination === undefined ? renamed : `${parsed.destination.endsWith("/") ? parsed.destination : `${parsed.destination}/`}${renamed}`;
               await extraction.parents(root, path, true);
-              parent = await extraction.operation(() => context.fs.lstat(dirname(path), { signal: context.signal }));
+              parent = (await extraction.stat(dirname(path)))!;
               existing = await extraction.destination(path, archivePath, archiveStat);
               continue;
             }
@@ -315,7 +312,7 @@ export function createUnzipCommand(options: ArchiveCommandsOptions = {}): Comman
             await writeFileOutput(context, bytes, async () => {});
             const target = text(bytes);
             await extraction.target(root, path, target);
-            if (!context.fs.symlink || context.fs.capabilities.symlinks === false) fail("filesystem does not support symlinks");
+            if (!context.fs.publishSymlink) fail("filesystem does not support symlinks");
             await links.set(String(links.size), { path, shown, target, existing: existing && storeStat(existing), parent: storeStat(parent), mode: entry.mode, modified: entry.modified });
             if (!parsed.quiet) await budget.output(`    linking: ${padded(filtered(shown))}  -> ${filtered(target)} \n`);
           } else {

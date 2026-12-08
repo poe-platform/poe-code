@@ -12,7 +12,7 @@ import { ShellLimitError } from "../../../../src/shell/types.js";
 import { authenticateOracle, nativeOptions, runNative } from "../trap/oracle.js";
 
 function setup(extensions: readonly ShellExtension[] = [arraysExtension()]) {
-  const shell = new Shell({ fs: createMemoryFileSystem(), env: { LC_ALL: "C" }, extensions });
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, env: { LC_ALL: "C" }, extensions });
   for (const command of basicCommands()) shell.register(command);
   shell.register({ name: "emit", async execute(context) {
     for await (const chunk of readBytes(context.stdin, context.signal)) await context.stdout.write(chunk);

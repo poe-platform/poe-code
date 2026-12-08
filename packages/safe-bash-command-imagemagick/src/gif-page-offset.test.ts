@@ -14,7 +14,7 @@ for (const retained of [false, true]) {
     const input = await sharp(data, { raw: { width: 3, height: 2, channels: 4 } }).gif().toBuffer();
     const files = new Map([["/in.gif", input]]), filesystem = new MemoryFileSystem();
     await filesystem.writeFile("/in.gif", input);
-    const backend = retained ? { filesystem, cwd: "/" } : files;
+    const backend = retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files;
     for (const format of ["gif", "png"]) {
       const output = `/out.${format}`;
       expect(await runMagickCli(["/in.gif", "-repage", page, output], backend)).toMatchObject({ exitCode: 0 });

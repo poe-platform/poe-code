@@ -22,7 +22,7 @@ it(`core lastPrinted native calendar epoch refusal; strict=${strict}; kind=${kin
  if(route==="sdk")await expect(api.editDocumentProperties(input,{operation:"properties.set",...options,output:"-"},{...context,stdout:sink})).rejects.toMatchObject({code:"usage"});
  else if(route==="sdk-batch")await expect(api.executeDocumentBatch(input,ops,{output:"-"},{...context,stdout:sink})).rejects.toMatchObject({code:"usage"});
  else{
-  const fs=new MemoryFileSystem();await fs.writeFile("/input",input);await fs.writeFile("/output",enc("Retained destination"));const shell=new Shell({fs}).use(docxCommands({engine:api.createDocxInspectionCommandEngine({limits:context.limits})}));
+  const fs=new MemoryFileSystem();await fs.writeFile("/input",input);await fs.writeFile("/output",enc("Retained destination"));const shell=new Shell({fs: fs.fuse!}).use(docxCommands({engine:api.createDocxInspectionCommandEngine({limits:context.limits})}));
   try{const result=await shell.exec(route==="cli"?"docx properties set /input --name core:lastPrinted --value 0000-03-01T00:00:00Z --type date --output /output --force --json":`docx batch /input --ops-json '${JSON.stringify(ops)}' --output /output --force --json`);expect(result.exitCode,result.stdout+result.stderr).toBe(2);expect(JSON.parse(result.stdout)).toMatchObject({affected:0,errors:[{code:"usage"}]});expect(await fs.readFile("/input")).toEqual(input);expect(await fs.readFile("/output")).toEqual(enc("Retained destination"));}finally{await shell.dispose();}
  }
  expect(memory.readFileSync("/output")).toHaveLength(0);

@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { it } from "node:test";
@@ -13,18 +14,14 @@ async function run(graph: string) {
   volume.writeFileSync("/steps.wav", encodeWav({ sampleRate: 8000,
     channels: [Float64Array.from({ length: 2048 }, (_, i) => Math.floor(i / 512) % 2 * 20000 / 32768)] }));
   let stderr = "";
-  const result = await createFfmpegCommand().execute({
+  const result = await executeWithVolume(createFfmpegCommand(), {
     args: ["-y", "-v", "error", "-i", "/a.wav", "-i", "/steps.wav", "-filter_complex", graph,
       "-map", "[o]", "-c:a", "pcm_s16le", "/out.wav"],
     cwd: "/", env: {}, signal: new AbortController().signal,
-    fs: {
-      async readFile(path: string) { return volume.readFileSync(path); },
-      async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-      async stat(path: string) { return volume.statSync(path); }
-    },
+
     stdin: (async function* () {})(), stdout: { async write() {} },
     stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-  } as never);
+  } as never, volume);
   return { result, stderr, output: volume.readFileSync("/out.wav") as Buffer };
 }
 

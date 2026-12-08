@@ -188,7 +188,7 @@ test("provider errors and aborts preserve meaning; operations receive signal", a
 test("actual shell opt-in, quoted modifier and binary file", async () => {
   const fs = createMemoryFileSystem();
   await fs.writeFile("/file", Uint8Array.of(255, 128, 0));
-  const shell = new Shell({ fs }).use(truncateCommands());
+  const shell = new Shell({ fs: fs.fuse! }).use(truncateCommands());
   try {
     assert.equal((await shell.exec("truncate -s '%4' file")).exitCode, 0);
     assert.deepEqual(await fs.readFile("/file"), Uint8Array.of(255, 128, 0, 0));

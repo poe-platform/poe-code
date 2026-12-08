@@ -25,7 +25,7 @@ for (const name of ["gainonly", "albumtext", "native-v4", "peakonly", "flat"]) {
         const fs = new MemoryFileSystem();
         await fs.writeFile("/input.mp3", bytes);
         const result = await createFfprobeCommand().execute({
-          command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs,
+          command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs:fs.fuse!,
           signal: new AbortController().signal,
           stdin: { async *[Symbol.asyncIterator]() {
             for (let offset = 0; offset < bytes.length; offset += 7) yield bytes.subarray(offset, offset + 7);

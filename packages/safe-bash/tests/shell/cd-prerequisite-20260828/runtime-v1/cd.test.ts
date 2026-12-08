@@ -22,7 +22,7 @@ async function fixture() {
 }
 
 async function execute(fs: FileSystem, script: string, options: Partial<ShellOptions> = {}, exec: ShellExecOptions = {}) {
-  const shell = new Shell({ fs, cwd: "/work", env: { HOME: "/", PATH: "", OLDPWD: "/" }, limits: { maxCdPathBytes: 65536, maxCdPathComponents: 4096, maxCdProbes: 4097, maxCdWork: 8388608, maxDirectoryDiagnosticBytes: 65792 }, ...options }).use(standardCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work", env: { HOME: "/", PATH: "", OLDPWD: "/" }, limits: { maxCdPathBytes: 65536, maxCdPathComponents: 4096, maxCdProbes: 4097, maxCdWork: 8388608, maxDirectoryDiagnosticBytes: 65792 }, ...options }).use(standardCommands());
   try { return await shell.exec(script, exec); } finally { await shell.dispose(); }
 }
 

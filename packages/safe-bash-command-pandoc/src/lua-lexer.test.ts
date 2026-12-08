@@ -8,8 +8,8 @@ import {LuaLexer} from "./lua-lexer.js";
 
 const encoder = new TextEncoder();
 async function usingLexer(source: string | AsyncIterable<Uint8Array>, run: (lexer: LuaLexer, heap: LuaStorage) => Promise<void>, signal?: AbortSignal, work?: number) {
-  const fs = new MemoryFileSystem(), context = new ExecutionContext("convert", {...(signal ? {signal} : {}), ...(work === undefined ? {} : {limits: {work}})});
-  const storage = new PagedStorage({fs, cwd: "/", env: {}, signal: signal ?? new AbortController().signal}, 1);
+  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, context = new ExecutionContext("convert", {...(signal ? {signal} : {}), ...(work === undefined ? {} : {limits: {work}})});
+  const storage = new PagedStorage({fs: nativeFs, cwd: "/", env: {}, signal: signal ?? new AbortController().signal}, 1);
   const heap = new LuaStorage(storage, units => context.cooperate(units));
   const chunks = typeof source === "string" ? (async function* () {
     // Every byte boundary is also a source boundary, including escape sequences.

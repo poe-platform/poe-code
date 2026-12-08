@@ -25,14 +25,14 @@ for (const execution of ["sync", "buffered", "retained", "command"]) {
                 command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {},
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write(chunk) { chunks.push(Buffer.from(chunk)); } },
-                stderr: { async write(chunk) { stderr += Buffer.from(chunk).toString(); } }, fs: filesystem
+                stderr: { async write(chunk) { stderr += Buffer.from(chunk).toString(); } }, fs: filesystem.fuse!
             });
             expect(result.exitCode).toBe(0);
             expect(stderr).toBe("");
             bytes = Buffer.concat(chunks);
         } else {
             const result = execution === "sync" ? runMagickCliSync(argv, files)
-                : await runMagickCli(argv, execution === "retained" ? { filesystem, cwd: "/" } : files);
+                : await runMagickCli(argv, execution === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
             expect(result).toMatchObject({ exitCode: 0, stderr: "" });
             bytes = result.stdoutBytes!;
         }

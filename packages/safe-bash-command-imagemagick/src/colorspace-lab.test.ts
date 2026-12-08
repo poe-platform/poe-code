@@ -16,7 +16,7 @@ for (const retained of [false, true]) {
         const original = new Uint8Array([1, 2, 3]);
         const files = new Map<string, Uint8Array>([["out.tiff", original]]);
         await fs.writeFile("/out.tiff", original);
-        const context = retained ? { filesystem: fs, cwd: "/" } : files;
+        const context = retained ? { filesystem: fs.fuse!, cwd: "/" } : files;
         for (const output of ["out.tiff", "tiff:-"]) {
             const result = await runConvertCli(["png:-", "-colorspace", space, output], context, input);
             expect(result.exitCode).toBe(1);

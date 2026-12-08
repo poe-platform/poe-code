@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createMemoryFileSystem } from "@poe-code/safe-fs";
-import { createCommandArguments, toByteSource, type CommandContext, type FileSystem } from "safe-bash-contracts";
+import { createCommandArguments, toByteSource, type CommandContext, type FuseFileSystem } from "safe-bash-contracts";
 import { createTarCommand } from "./index.js";
 
-async function run(fs: FileSystem, args: string[], registerCleanup?: CommandContext["registerCleanup"]) {
+async function run(fs: FuseFileSystem, args: string[], registerCleanup?: CommandContext["registerCleanup"]) {
   const values = createCommandArguments(args);
   let stderr = "";
   const result = await createTarCommand().execute({
@@ -26,27 +26,28 @@ function deferred() {
 for (const timing of ["acquire", "write"] as const) test(`tar mutation registered cleanup drains ${timing} before removing staging`, async () => {
   const fs = createMemoryFileSystem();
   await fs.writeFile("/a", new Uint8Array(4096).fill(42));
-  assert.equal((await run(fs, ["-cf", "/archive.tar", "a"])).exitCode, 0);
+  assert.equal((await run(fs.fuse!, ["-cf", "/archive.tar", "a"])).exitCode, 0);
   const original = await fs.readFile("/archive.tar");
   const reached = deferred();
   const release = deferred();
   const callbacks: Array<() => void | Promise<void>> = [];
   let removed = 0, acquired = 0;
   let busy = false;
-  const view = new Proxy(fs, { get(target, property) {
-    if (property === "createStagedFile") return async (...args: Parameters<NonNullable<FileSystem["createStagedFile"]>>) => {
-      const stage = await fs.createStagedFile!(...args);
+  const view = new Proxy(fs.fuse!, { get(target, property) {
+    if (property === "createAnonymous") return async (...args: Parameters<NonNullable<FuseFileSystem["createAnonymous"]>>) => {
+      const file = await fs.fuse!.createAnonymous!(...args);
       acquired++;
-      const pause = async () => { busy = true; reached.resolve(); await release.promise; busy = false; };
-      if (timing === "acquire") await pause();
-      return { ...stage, cleanup: { async remove() {
-        assert.equal(busy, false, "removed staging with admitted work still in flight");
-        removed++;
-        await stage.cleanup!.remove();
-      } }, writer: { ...stage.writer!, async write(...args: Parameters<NonNullable<typeof stage.writer>["write"]>) {
-        if (timing === "write") await pause();
-        return stage.writer!.write(...args);
-      } } };
+      if (timing === "acquire") { busy = true; reached.resolve(); await release.promise; busy = false; }
+      return file;
+    };
+    if (property === "write") return async (...args: Parameters<NonNullable<FuseFileSystem["write"]>>) => {
+      if (timing === "write") { busy = true; reached.resolve(); await release.promise; busy = false; }
+      return fs.fuse!.write!(...args);
+    };
+    if (property === "release") return async (...args: Parameters<FuseFileSystem["release"]>) => {
+      assert.equal(busy, false, "released handle with admitted work still in flight");
+      if ((await fs.fuse!.getattr(args[0], args[1])).nlink === 0n) removed++;
+      return fs.fuse!.release(...args);
     };
     const value: unknown = Reflect.get(target, property);
     return typeof value === "function" ? value.bind(target) : value;
@@ -74,7 +75,7 @@ for (const prefix of [[31, 139], [66, 90, 104], [253, 55, 122, 88, 90, 0]]) test
   const fs = createMemoryFileSystem();
   await fs.writeFile("/archive.tar", Uint8Array.from([...prefix, ...new Array<number>(1024).fill(0)]));
   const original = await fs.readFile("/archive.tar");
-  const result = await run(fs, ["--delete", "-f", "/archive.tar", "a"]);
+  const result = await run(fs.fuse!, ["--delete", "-f", "/archive.tar", "a"]);
   assert.equal(result.exitCode, 2);
   assert.match(result.stderr, /cannot modify compressed archives/);
   assert.deepEqual(await fs.readFile("/archive.tar"), original);

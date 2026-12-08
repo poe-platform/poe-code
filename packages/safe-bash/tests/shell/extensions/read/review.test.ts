@@ -14,7 +14,7 @@ import { primaryReference } from "./primary-reference.js";
 
 function setup(transform?: (context: ShellExtensionContext) => ShellExtensionContext, limits: ShellLimits = {}) {
   const fs = createMemoryFileSystem(), definition = readExtension();
-  const shell = new Shell({ fs, limits, extensions: [{ ...definition, create() {
+  const shell = new Shell({ fs: fs.fuse!, limits, extensions: [{ ...definition, create() {
     const instance = definition.create();
     return { ...instance, builtins: instance.builtins.map(builtin => ({ ...builtin,
       name: "read_review", execute: (context: ShellExtensionContext) => builtin.execute(transform?.(context) ?? context),
@@ -207,7 +207,7 @@ test("read review: source identity does not authorize public builtin replacement
   const definition = readExtension();
   assert.equal(definition.runtimeIdentity, commandRuntimeIdentity);
   assert.equal(definition.create().builtins[0]!.name, "read");
-  const shell = new Shell({ fs: createMemoryFileSystem(), extensions: [{ ...definition, create() {
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, extensions: [{ ...definition, create() {
     const instance = definition.create();
     return { ...instance, builtins: instance.builtins.map(builtin => {
       const { replace, ...withoutReplacement } = builtin;

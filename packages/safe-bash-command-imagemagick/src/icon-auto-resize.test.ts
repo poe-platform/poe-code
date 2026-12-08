@@ -21,7 +21,7 @@ it.each(["sync", "buffered", "retained"] as const)("writes requested ICO sizes f
     const files = new Map([["input.png", source]]), fs = new MemoryFileSystem();
     await fs.writeFile("/input.png", source);
     const args = ["input.png", ...test.options, test.output ?? "out.ico"];
-    const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+    const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
     expect(result).toMatchObject({ exitCode: 0, stderr: "" });
     const bytes = mode === "retained" ? await fs.readFile("/out.ico") : files.get("out.ico")!;
     expect([...bytes.slice(0, 6)]).toEqual([0, 0, 1, 0, test.sizes.length, 0]);
@@ -45,7 +45,7 @@ it.each(["sync", "buffered", "retained"] as const)("rejects out-of-range icon li
             const files = new Map<string, Uint8Array>(), fs = new MemoryFileSystem();
             if (original) { files.set("out.ico", original); await fs.writeFile("/out.ico", original); }
             const args = ["-size", "32x32", "gradient:red-blue", "-define", `icon:auto-resize=${sizes}`, "out.ico"];
-            const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+            const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
             expect(result.exitCode, sizes).toBe(1);
             expect(result.stderr).toContain("icon:auto-resize");
             if (mode === "retained") {
@@ -61,7 +61,7 @@ it.each(["sync", "buffered", "retained"] as const)("preserves ordinary small ICO
     const files = new Map([["input.ppm", source]]), fs = new MemoryFileSystem();
     await fs.writeFile("/input.ppm", source);
     const args = ["input.ppm", "out.ico"];
-    const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+    const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
     expect(result).toMatchObject({ exitCode: 0, stderr: "" });
     const bytes = mode === "retained" ? await fs.readFile("/out.ico") : files.get("out.ico")!;
     const image = decodeImage(bytes);

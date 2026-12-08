@@ -1,3 +1,4 @@
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
 import { createGzipCommand } from "./index.js";
@@ -70,10 +71,10 @@ test("Unix compress stops at the output budget across output chunks", async () =
 
 test("gunzip decodes a .Z file and zcat decodes stdin", async () => {
   const fs = (await run("gzip")).fs;
-  await fs.writeFile("/input.Z", compressed);
-  const result = await run("gunzip", ["/input.Z"], chunks(), { fs });
+  await writeFuseFile(fs, "/input.Z", compressed);
+  const result = await run("gunzip", ["/input.Z"], chunks(), { fs: fs });
   assert.equal(result.exitCode, 0, result.stderr);
-  assert.deepEqual(Buffer.from(await fs.readFile("/input")), payload);
+  assert.deepEqual(Buffer.from(await readFuseFile(fs, "/input")), payload);
   const cat = await run("zcat", [], chunks(compressed));
   assert.equal(cat.exitCode, 0, cat.stderr);
   assert.deepEqual(cat.stdout, payload);

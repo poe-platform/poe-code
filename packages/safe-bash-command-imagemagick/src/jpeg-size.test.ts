@@ -19,10 +19,10 @@ for (const api of ["command", "sync", "async", "retained"] as const) {
         const args = ["-define", "jpeg:fancy-upsampling=off", ...(control === "late" ? ["in.jpg", ...setting] : [...setting, ...(control === "clear" ? ["+define", "jpeg:size"] : []), "in.jpg"]), "PNG24:out.png"];
         let stderr = "";
         const result = api === "command" ? await createMagickCommand().execute({
-          command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+          command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
           stdin: (async function* () {})(), signal: new AbortController().signal, registerCleanup() {},
           stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
-        }) : api === "sync" ? runMagickCliSync(args, files) : await runMagickCli(args, api === "retained" ? { filesystem: fs, cwd: "/" } : files);
+        }) : api === "sync" ? runMagickCliSync(args, files) : await runMagickCli(args, api === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
         expect(result.exitCode, "stderr" in result ? result.stderr : stderr).toBe(0);
         const image = decodeImage(api === "retained" || api === "command" ? await fs.readFile("/out.png") : files.get("out.png")!);
         expect([image.width, image.height], `${control}: ${sample.geometry}`).toEqual(control === "hint" ? [sample.width, sample.height] : [128, 16]);
@@ -42,7 +42,7 @@ for (const api of ["sync", "retained"] as const) {
       const fs = new MemoryFileSystem(), files = new Map([["in.jpg", bytes]]);
       await fs.writeFile("/in.jpg", bytes);
       const args = ["-define", `jpeg:size=${sample.geometry}`, "-define", `jpeg:fancy-upsampling=${sample.fancy}`, "in.jpg", "PNG24:out.png"];
-      const result = api === "sync" ? runMagickCliSync(args, files) : await runMagickCli(args, { filesystem: fs, cwd: "/" });
+      const result = api === "sync" ? runMagickCliSync(args, files) : await runMagickCli(args, { filesystem: fs.fuse!, cwd: "/" });
       expect(result.exitCode, result.stderr).toBe(0);
       const image = decodeImage(api === "retained" ? await fs.readFile("/out.png") : files.get("out.png")!);
       expect([image.width, image.height]).toEqual([sample.width, sample.height]);

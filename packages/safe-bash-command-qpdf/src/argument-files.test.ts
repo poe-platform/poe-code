@@ -1,3 +1,4 @@
+import type {FuseFileSystem} from "@poe-code/safe-fs/contracts";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { createMemoryFileSystem } from "@poe-code/safe-fs";
@@ -11,12 +12,13 @@ for (const mode of ["lines", "input-limit", "expanded-limit", "cancel", "missing
   const text = mode === "nested" ? "@nested\n" : `${"\n".repeat(16383)}é.pdf\r\n\n--show-npages\r\n`;
   const encoded = new TextEncoder().encode(text); if (mode !== "missing") await fs.writeFile("/args", encoded);
   let reads = 0, closes = 0, largest = 0; const controller = new AbortController(), reason = new Error("cancel argument read");
-  const guarded = new Proxy(fs, { get(owner, key) {
+  const paths = new Map<unknown,string>(), observed = new Set<unknown>();
+  const guarded = new Proxy(fs.fuse!, { get(owner, key) {
     if (key === "readFile" || key === "writeFile") return () => { throw new Error("whole-file argument I/O forbidden"); };
-    if (key === "openReadFile") return async (...params: Parameters<NonNullable<typeof fs.openReadFile>>) => {
-      const handle = await fs.openReadFile!(...params); if (params[0] !== "/args") return handle;
-      return { ...handle, async read(...range: Parameters<typeof handle.read>) { reads++; if (mode === "read") throw new Error("broken range read"); largest = Math.max(largest, range[1]); if (mode === "cancel") controller.abort(reason); return handle.read(...range); }, async close() { closes++; await handle.close(); } };
-    };
+    if (key === "lookup") return async (...args: Parameters<FuseFileSystem["lookup"]>) => { const entry=await fs.fuse!.lookup(...args); paths.set(entry.ino,"/"+new TextDecoder().decode(args[1])); return entry; };
+if (key === "open") return async (...args: Parameters<FuseFileSystem["open"]>) => { const handle=await fs.fuse!.open(...args); const path=paths.get(args[0]); if (path === "/args") { observed.add(handle);  } return handle; };
+if (key === "read") return async (...args: Parameters<FuseFileSystem["read"]>) => { if(observed.has(args[1])) { const path=paths.get(args[0]); void path; reads++; if(mode === "read") throw new Error("broken range read"); largest=Math.max(largest,args[3]); if(mode === "cancel") controller.abort(reason); } return fs.fuse!.read(...args); };
+if (key === "release") return async (...args: Parameters<FuseFileSystem["release"]>) => { if(observed.delete(args[1])) { closes++; } await fs.fuse!.release(...args); };
     const value = Reflect.get(owner, key); return typeof value === "function" ? value.bind(owner) : value;
   } });
   const carrier = createCommandArguments(["@args"]), stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];

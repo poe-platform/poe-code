@@ -29,7 +29,7 @@ it(`${route} ${action} identifies the real numbering root with ${carrier} ${enco
   if (route === "sdk") await editDocumentLists(input, action === "restart" ? {operation: "lists.set", options: {paragraph: 1, restart: true, start: 0, output: "-"}} : {operation: "lists.add", options: {paragraph: 1, kind: "bullet", text: "Added count", start: 0, output: "-"}}, {...textContext, encoding: {order: "input", compression: "store"}, stdout: {async write(bytes) {memory.appendFileSync("/output", bytes);}}});
   else {
     const fs = new MemoryFileSystem(); await fs.writeFile("/input", input);
-    const result = await new Shell({fs}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: textContext.limits})})).exec(`docx lists ${action === "restart" ? 'set /input --paragraph 1 --restart true --start 0' : "add /input --paragraph 1 --kind bullet --text 'Added count' --start 0"} --output - > /output`);
+    const result = await new Shell({fs: fs.fuse!}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: textContext.limits})})).exec(`docx lists ${action === "restart" ? 'set /input --paragraph 1 --restart true --start 0' : "add /input --paragraph 1 --kind bullet --text 'Added count' --start 0"} --output - > /output`);
     expect(result.exitCode, result.stderr).toBe(0); expect(result.stdout).toBe(""); expect(await fs.readFile("/input")).toEqual(input); memory.writeFileSync("/output", await fs.readFile("/output"));
   }
   const output = new Uint8Array(memory.readFileSync("/output") as Buffer), saved = readPackage(output);

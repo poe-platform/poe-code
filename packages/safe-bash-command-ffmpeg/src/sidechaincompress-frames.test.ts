@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -18,18 +19,14 @@ for (const sampleRate of [8000, 16000]) for (const stereo of [false, true]) {
       volume.writeFileSync("/a.wav", encodeWav({ sampleRate, channels: stereo ? [program, program] : [program] }));
       volume.writeFileSync("/b.wav", encodeWav({ sampleRate, channels: [new Float64Array(2048)] }));
       let stderr = "";
-      const result = await createFfmpegCommand().execute({
+      const result = await executeWithVolume(createFfmpegCommand(), {
         args: ["-i", "/a.wav", "-i", "/b.wav", "-filter_complex",
           `[0:a][1:a]sidechaincompress,${filter}[o]`, "-map", "[o]", "-c:a", "pcm_s16le", "/out.wav"],
         cwd: "/", env: {}, signal: new AbortController().signal,
-        fs: {
-          async readFile(path: string) { return volume.readFileSync(path); },
-          async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-          async stat(path: string) { return volume.statSync(path); }
-        },
+
         stdin: (async function* () {})(), stdout: { async write() {} },
         stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-      } as never);
+      } as never, volume);
       assert.equal(result.exitCode, 0, stderr);
       const audio = parseWav(volume.readFileSync("/out.wav") as Buffer).tracks[0]!.decodedAudio!;
       assert.equal(audio.channels, stereo ? 2 : 1);
@@ -48,19 +45,15 @@ it("sidechaincompress splits unequal input frames, clips EOF, and resets timesta
   volume.writeFileSync("/a.wav", encodeWav({ sampleRate: 8000, channels: [new Float64Array(2300).fill(0.125)] }));
   volume.writeFileSync("/b.wav", encodeWav({ sampleRate: 8000, channels: [new Float64Array(2048)] }));
   let stderr = "";
-  const result = await createFfmpegCommand().execute({
+  const result = await executeWithVolume(createFfmpegCommand(), {
     args: ["-itsoffset", "1", "-i", "/a.wav", "-i", "/b.wav", "-filter_complex",
       "[0:a]asetnsamples=n=300:p=0[a];[a][1:a]sidechaincompress,ashowinfo[o]",
       "-map", "[o]", "-c:a", "pcm_s16le", "/out.wav"],
     cwd: "/", env: {}, signal: new AbortController().signal,
-    fs: {
-      async readFile(path: string) { return volume.readFileSync(path); },
-      async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-      async stat(path: string) { return volume.statSync(path); }
-    },
+
     stdin: (async function* () {})(), stdout: { async write() {} },
     stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-  } as never);
+  } as never, volume);
   assert.equal(result.exitCode, 0, stderr);
   // Native FFmpeg drains the shorter buffered frame, retaining the other input's remainder.
   const counts = [300, 212, 88, 300, 124, 176, 300, 36, 264, 248];

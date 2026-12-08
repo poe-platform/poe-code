@@ -82,7 +82,7 @@ test("sleep timer creation failure and successful completion remove abort listen
 
 test("actual Shell date loop, sorting pipeline, references and null-delimited environment publication", async () => {
   const fs = createMemoryFileSystem();
-  const shell = new Shell({ fs, env: { B: "two", A: "one" } }).use(standardCommands()).use(timeEnvCommands({ clock: () => 0 }));
+  const shell = new Shell({ fs: fs.fuse!, env: { B: "two", A: "one" } }).use(standardCommands()).use(timeEnvCommands({ clock: () => 0 }));
   try {
     const dates = await shell.exec("for instant in 0 86400 -1; do date -ud@$instant +%F; done | sort -u > dates; cat dates");
     assert.equal(dates.exitCode, 0, dates.stderr);

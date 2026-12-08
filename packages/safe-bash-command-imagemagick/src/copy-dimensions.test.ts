@@ -24,11 +24,11 @@ for (const mode of ["command", "sync", "buffered", "retained"]) for (const outpu
         const args = ["in.ppm", "-copy", geometry, offset, "-format", "%wx%h", output];
         let stderr = "";
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
         }) : mode === "sync" ? runMagickCliSync(args, files)
-            : await runMagickCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+            : await runMagickCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
         expect(result.exitCode).toBe(expected === undefined ? 1 : 0);
         const error = "stderr" in result ? result.stderr : stderr;
         if (expected === undefined) expect(error).toContain("geometry does not contain image");

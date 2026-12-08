@@ -1,3 +1,4 @@
+import { nativeSource } from './test-filesystem.js';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createCommandArguments, type CommandContext, type CommandDefinition } from 'safe-bash-contracts/command';
@@ -18,11 +19,7 @@ async function run(command: CommandDefinition, args: readonly string[], env: Rec
     stdin: { [Symbol.asyncIterator]() { return source('-')[Symbol.asyncIterator](); } },
     stdout: { async write(bytes: Uint8Array) { stdout.push(...bytes); } },
     stderr: { async write(bytes: Uint8Array) { stderr.push(...bytes); } },
-    fs: {
-      capabilities: { streamingRead: true },
-      async stat() { return { type: 'file' }; },
-      readStream: source,
-    },
+    fs: await nativeSource(args.filter(value => value !== '-').map(value => '/vfs/' + value), path => source(path)),
   } as unknown as CommandContext;
   const result = await command.execute(context);
   return { exitCode: result.exitCode, stdout: new TextDecoder().decode(Uint8Array.from(stdout)), stderr: new TextDecoder().decode(Uint8Array.from(stderr)) };

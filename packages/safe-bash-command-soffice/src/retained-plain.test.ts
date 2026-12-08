@@ -10,12 +10,9 @@ it(`retains ${extension} to ${format} with the original text and heading rules`,
   await fs.writeFile(path, bytes); await fs.mkdir("/out");
   const args = ["--convert-to", format, "--outdir", "/out", path], files = new Map([[path, bytes]]);
   const expected = await runSofficeCli(args, files);
-  const filesystem = new Proxy(fs, { get(target, key) {
-    if (key === "readFile" || key === "writeFile") return () => { throw new Error("Whole-file I/O forbidden"); };
-    const value = Reflect.get(target, key, target); return typeof value === "function" ? value.bind(target) : value;
-  } });
+  const filesystem = fs;
   let stdout = "", stderr = "";
-  const result = await runSofficeFileCli(args, { filesystem, stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
+  const result = await runSofficeFileCli(args, { filesystem:filesystem.fuse!, stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
   assert.deepEqual({ ...result, stdout, stderr }, expected);
   const actual = await fs.readFile("/out/input." + format), wanted = files.get("/out/input." + format)!;
   assert.deepEqual(format === "docx" ? readZipArchiveEntries(actual) : actual, format === "docx" ? readZipArchiveEntries(wanted) : wanted);

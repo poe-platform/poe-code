@@ -40,6 +40,81 @@ test("native path helpers remove ordinary files and directory trees", async cont
   assert.deepEqual(await readdir(f.root), []);
 });
 
+test("native Shell removes ordinary files and directories without requiring conditional mutation", async context => {
+  const f = await fixture(context);
+  const { Shell } = await import("../../../safe-bash/src/shell/shell.ts");
+  const { filesystemCommands } = await import("../../../safe-bash/src/commands/filesystem.ts");
+  const shell = new Shell({ fs: await f.open() });
+  for (const command of filesystemCommands()) shell.commands.register(command);
+  context.after(() => shell.dispose());
+  for (const command of ["rm file", "rm -f file", "rm -r file", "rm -r folder", "rm -rf folder", "rm -ri folder", "rm -d empty"]) {
+    await writeFile(join(f.root, "file"), "old");
+    await mkdir(join(f.root, "folder"), { recursive: true });
+    await writeFile(join(f.root, "folder/child"), "old");
+    await mkdir(join(f.root, "empty"), { recursive: true });
+    const result = await shell.exec(command, { stdin: "y\ny\ny\n" });
+    assert.equal(result.exitCode, 0, `${command}: ${result.stderr}`);
+    await assert.rejects(stat(join(f.root, command.split(" ").at(-1))), { code: "ENOENT" });
+  }
+});
+
+test("native Shell bounds read requests for huge head and cmp limits and streamed redirection", async context => {
+  const f = await fixture(context);
+  await writeFile(join(f.root, "file"), "inside\n");
+  await writeFile(join(f.root, "equal"), "inside\n");
+  const core = await f.open(), requests = [], read = core.read;
+  core.read = (...args) => { requests.push(args[3]); return read(...args); };
+  const { Shell } = await import("../../../safe-bash/src/shell/shell.ts");
+  const { createStandardCommandsWithGrep } = await import("../../../safe-bash/src/commands/standard.ts");
+  const shell = new Shell({ fs: core });
+  for (const command of createStandardCommandsWithGrep({}, [])) shell.commands.register(command);
+  context.after(() => shell.dispose());
+  for (const [command, maximum, output] of [
+    ["head -c 9007199254740991 /file", 65536, "inside\n"],
+    ["cmp -n 9007199254740991 /file /equal", 4096, ""],
+    ["cat /file > /target", 65536, ""],
+  ]) {
+    requests.length = 0;
+    const result = await shell.exec(command);
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.equal(result.stdout, output);
+    assert.ok(requests.length > 0);
+    assert.ok(requests.every(size => size <= maximum));
+  }
+  assert.deepEqual(await readFuseFile(core, "/target"), bytes("inside\n"));
+});
+
+test("native Shell reads ZIP archives but refuses unsupported conditional publication", async context => {
+  const f = await fixture(context);
+  const { settings } = await import("../../../safe-bash-io-engine/src/commands/archive/internal.ts");
+  const { makeZipEntry, writeZipArchive } = await import("../../../safe-bash-zip-engine/src/zip-format.ts");
+  const signal = new AbortController().signal, limits = settings({});
+  const entry = await makeZipEntry("file", bytes("inside\n"), {
+    modified: new Date(1_700_000_000_000), mode: 0o100640, directory: false, symlink: false,
+  }, limits, signal);
+  const archive = await writeZipArchive({ entries: [entry], comment: new Uint8Array() }, limits, signal);
+  await writeFile(join(f.root, "archive.zip"), archive);
+  await writeFile(join(f.root, "file"), "original\n");
+  await mkdir(join(f.root, "out"));
+  const core = await f.open();
+  const { Shell } = await import("../../../safe-bash/src/shell/shell.ts");
+  const { archiveCommands } = await import("../../../safe-bash/src/commands/archive/index.ts");
+  const shell = new Shell({ fs: core }).use(archiveCommands());
+  context.after(() => shell.dispose());
+  const read = await shell.exec("unzip -p /archive.zip file");
+  assert.equal(read.exitCode, 0, read.stderr);
+  assert.equal(read.stdout, "inside\n");
+  for (const command of ["zip /new.zip /file", "zip /archive.zip /file", "unzip /archive.zip -d /out"]) {
+    const result = await shell.exec(command);
+    assert.notEqual(result.exitCode, 0, command);
+    assert.match(result.stderr, /ENOTSUP|not supported|unavailable|requires atomic (?:inode|file) publication/i);
+    assert.deepEqual((await readdir(f.root)).sort(), ["archive.zip", "file", "out"]);
+    assert.deepEqual(await readdir(join(f.root, "out")), []);
+    assert.deepEqual(await readFuseFile(core, "/archive.zip"), archive);
+    assert.deepEqual(await readFuseFile(core, "/file"), bytes("original\n"));
+  }
+});
+
 async function fixture(context) {
   const root = await mkdtemp(join(process.cwd(), ".fuse-real-test-"));
   let core;

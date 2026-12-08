@@ -353,8 +353,7 @@ export function filesystemCommands(maxDirectoryEntries?: number, maxRecursiveDir
               return true;
             }
           } else {
-            await removeFusePath(context.fs, path, { recursive: recursive && stat.type === "directory", force: parsed.flags.has("f"),
-              ...(recursive || stat.revision === undefined ? {} : { expected: stat.revision }), signal: context.signal });
+            await removeFusePath(context.fs, path, { recursive: recursive && stat.type === "directory", force: parsed.flags.has("f"), signal: context.signal });
           }
           if (parsed.flags.has("v")) await output(context, `removed ${stat.type === "directory" ? "directory " : ""}'${escapeText(operand, "display")}'\n`);
           return true;

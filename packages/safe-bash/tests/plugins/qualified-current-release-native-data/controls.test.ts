@@ -212,6 +212,15 @@ function approvedCompilerConfiguration(): CompilerConfiguration {
         "@poe-code/safe-fs/fs/memory": [
           "../safe-fs/src/fs/memory/index.ts"
         ],
+        "@poe-code/safe-fs/fs/s3": [
+          "../safe-fs/src/fs/s3/index.ts"
+        ],
+        "@poe-code/safe-fs/fs/webdav": [
+          "../safe-fs/src/fs/webdav/index.ts"
+        ],
+        "@poe-code/safe-fs/storage": [
+          "../safe-fs/src/storage.ts"
+        ],
         "@poe-code/safe-fs/node": [
           "../safe-fs/src/node-host.ts"
         ],

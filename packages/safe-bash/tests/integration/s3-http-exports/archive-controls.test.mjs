@@ -775,11 +775,13 @@ test("private archive offline installation uses only owned pinned tarballs witho
     const tools = resolveTools();
     const bindings = await distChecks.prepareArchiveDependencies(fixture, tools, fixture.output);
     const staging = join(fixture.output, "private");
-    mkdirSync(join(staging, "package/dist"), { recursive: true });
+    mkdirSync(join(staging, "package/dist/fs/s3/http"), { recursive: true });
     writeFileSync(join(staging, "package/package.json"), JSON.stringify(fixture.manifest));
-    writeFileSync(join(staging, "package/dist/index.js"), 'import { sha256 } from "@noble/hashes/sha2.js"; import { gzip } from "pako"; export const verified = sha256(new Uint8Array()).length === 32 && gzip(new Uint8Array()).length > 0;');
+    writeFileSync(join(staging, "package/dist/index.js"), 'import { sha256 } from "@noble/hashes/sha2.js"; import { ecb } from "@noble/ciphers/aes.js"; export const verified = sha256(new Uint8Array()).length === 32 && ecb(new Uint8Array(16), { disablePadding: true }).encrypt(new Uint8Array(16)).length === 16;');
+    writeFileSync(join(staging, "package/dist/fs/s3/http/index.js"), 'export {};');
+    const packed = ["package.json", "dist/index.js", "dist/fs/s3/http/index.js"];
     const archive = join(fixture.output, "private.tgz");
-    tools.tar.c({ cwd: staging, file: archive, gzip: true, sync: true, portable: true, noPax: true }, ["package/package.json", "package/dist/index.js"]);
+    tools.tar.c({ cwd: staging, file: archive, gzip: true, sync: true, portable: true, noPax: true }, packed.map(path => `package/${path}`));
     const consumer = join(fixture.output, "consumer");
     mkdirSync(consumer);
     writeFileSync(join(consumer, "package.json"), '{"name":"private-dependency-control","private":true,"type":"module"}');
@@ -788,6 +790,7 @@ test("private archive offline installation uses only owned pinned tarballs witho
     assert.ifError(installed.error);
     assert.equal(installed.status, 0, installed.stderr);
     distChecks.assertArchiveDependencies(bindings, consumer);
+    verifier.bindPackedConsumer(consumer, packed, { entries: {}, files: [] }, { publicEntries: new Map(), declarations: new Map() }, ts, undefined, bindings);
     const runtime = spawnSync(process.execPath, ["--input-type=module", "-e", 'import { verified } from "@poe-platform/safe-bash"; if (!verified) process.exitCode = 1;'], { cwd: consumer, env: environment, encoding: "utf8", timeout: 10000, maxBuffer: 1048576 });
     assert.ifError(runtime.error);
     assert.equal(runtime.status, 0, runtime.stderr);

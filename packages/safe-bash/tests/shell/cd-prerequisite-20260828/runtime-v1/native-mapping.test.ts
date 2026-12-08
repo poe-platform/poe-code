@@ -16,12 +16,14 @@ for (const item of history.native) test(`preserved native mapping ${item.id}`, a
   await fs.writeFile("/fixture/p1/problem", new TextEncoder().encode("candidate file"));
   await fs.writeFile("/fixture/work/localfile", new TextEncoder().encode("fallback file"));
   await fs.symlink("p1", "/fixture/alias");
-  const access = fs.access.bind(fs);
-  fs.access = async (path, mode, options) => {
+  const native = fs.fuse!;
+  const access = native.access;
+  native.access = async (ino, mode, options) => {
+    const path = new TextDecoder().decode((await native.getpath!(ino)).bytes());
     if (path === "/fixture/p1/denied") throw new FsError("EACCES", { path });
-    return access(path, mode, options);
+    return access(ino, mode, options);
   };
-  const shell = new Shell({ fs: fs.fuse!, cwd: "/fixture/work", env: { ROOT: "/fixture", HOME: "/fixture/work/home", OLDPWD: "/fixture", PATH: "" } }).use(standardCommands());
+  const shell = new Shell({ fs: native, cwd: "/fixture/work", env: { ROOT: "/fixture", HOME: "/fixture/work/home", OLDPWD: "/fixture", PATH: "" } }).use(standardCommands());
   try {
     const result = await shell.exec(item.script + '\nstatus=$?; printf "status=%s\\nPWD=%s\\nOLDPWD=%s\\n" "$status" "$PWD" "$OLDPWD"');
     assert.equal(result.exitCode, 0, "the final snapshot command, not the cd status");

@@ -58,6 +58,21 @@ test("native Shell removes ordinary files and directories without requiring cond
   }
 });
 
+test("native Shell searches CDPATH through retained host directories", async context => {
+  const f = await fixture(context);
+  await mkdir(join(f.root, "work"));
+  await mkdir(join(f.root, "one/target"), { recursive: true });
+  const { Shell } = await import("../../../safe-bash/src/shell/shell.ts");
+  const { basicCommands } = await import("../../../safe-bash/src/commands/basic.ts");
+  const shell = new Shell({ fs: await f.open(), cwd: "/work" });
+  for (const command of basicCommands()) shell.commands.register(command);
+  context.after(() => shell.dispose());
+  const result = await shell.exec("CDPATH=/absent:/one; cd target; pwd");
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.equal(result.stdout, "/one/target\n/one/target\n");
+  assert.equal(result.stderr, "");
+});
+
 test("native Shell bounds read requests for huge head and cmp limits and streamed redirection", async context => {
   const f = await fixture(context);
   await writeFile(join(f.root, "file"), "inside\n");

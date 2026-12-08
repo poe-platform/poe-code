@@ -803,7 +803,7 @@ for (const action of ["accept", "cancel", "reject"] as const) {
     if (action !== "cancel") {
       const result = await execution;
       assert.equal(result.exitCode, action === "accept" ? 0 : 1);
-      assert.equal(result.stderr, action === "accept" ? "" : "head: EIO: sink stopped\n");
+      assert.equal(result.stderr, action === "accept" ? "" : "head: EIO: sink stopped '/work/input'\n");
       if (action === "accept") assert.deepEqual([...result.stdoutBytes], [65, 66, 67, 68]);
     }
     await finalization;

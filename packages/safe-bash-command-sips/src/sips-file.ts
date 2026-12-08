@@ -47,6 +47,7 @@ export async function runSipsFiles(argv:readonly string[],input:SipsFileInput,si
  const publish=async(path:string,source:ImageByteSource,last:boolean,guards:readonly FusePublicationTarget[]):Promise<void>=>{
   if(!fs.publish)throw new FsError("ENOTSUP",{path});
   const target=await prepareOutput(path),expected=target.entry;
+  if(expected?.attr.preserveIdentityPublication===false&&expected.attr.nlink!==1n)throw new FsError("ENOTSUP",{path});
   let complete=false;
   const chunks=(async function*(){
    for await(const bytes of images.chunks(source)){
@@ -56,7 +57,7 @@ export async function runSipsFiles(argv:readonly string[],input:SipsFileInput,si
   })();
   try{
    await fs.publish(target.parent,target.name,chunks,{expected:expected?.attr.revision??null,
-    ancestors:guards.flatMap(guard=>guard.ancestors),preserveIdentity:expected!==undefined,
+    ancestors:guards.flatMap(guard=>guard.ancestors),preserveIdentity:expected!==undefined&&expected.attr.preserveIdentityPublication!==false,
     ...(expected?.attr.mode===undefined?{}:{mode:expected.attr.mode&0o7777}),signal});
    if(!complete)throw new FsError("EIO",{path,message:"Image publisher did not consume output"});
   }finally{await chunks.return();}

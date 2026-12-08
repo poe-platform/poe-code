@@ -1,7 +1,7 @@
 import {expect,it} from "vitest";
 import sharp from "@poe-code/image-ast";
-import {MemoryFileSystem} from "@poe-code/safe-fs/core";
-import type {FuseFileHandle,FuseInode,FuseRevision} from "@poe-code/safe-fs/contracts";
+import {MemoryFileSystem,createOverlayFileSystem} from "@poe-code/safe-fs/core";
+import {FsError,type FuseFileHandle,type FuseInode,type FuseRevision} from "@poe-code/safe-fs/contracts";
 import {runSipsCli} from "./index.js";
 
 it("propagates pixel backing failures without publishing output",async()=>{
@@ -65,4 +65,40 @@ for(const fail of [false,true])it(`retires native publication resources (${fail?
  if(fail){await expect(result).rejects.toBe(failure);await expect(fs.stat("/out")).rejects.toMatchObject({code:"ENOENT"});}else{expect((await result).exitCode).toBe(0);expect(await fs.stat("/out")).toMatchObject({type:"file"});}
  expect(retired).toBe(1);expect(closed).toBe(1);
  expect((await fs.readdir("/")).map(entry=>entry.name).sort()).toEqual(fail?["in"]:["in","out"]);
+});
+
+for(const inPlace of [false,true])for(const changed of [false,true])it(`uses guarded replacement when native output cannot preserve identity: inPlace=${inPlace}, changed=${changed}`,async()=>{
+ const fs=new MemoryFileSystem(),bytes=await sharp({create:{width:3,height:2,channels:3,background:"red"}}).png().toBuffer(),foreign=new Uint8Array([7,8,9]);
+ await fs.writeFile("/in",bytes);if(!inPlace)await fs.writeFile("/out",bytes);
+ const destination=inPlace?"/in":"/out",before=await fs.stat(destination),native=fs.fuse!;let published=0;
+ const filesystem=new Proxy(native,{get(target,key){
+  if(key==="lookup")return async(...args:Parameters<typeof native.lookup>)=>{const entry=await native.lookup(...args);return {...entry,attr:{...entry.attr,preserveIdentityPublication:false}};};
+  if(key==="getattr")return async(...args:Parameters<typeof native.getattr>)=>({...await native.getattr(...args),preserveIdentityPublication:false});
+  if(key==="publish")return async(...args:Parameters<NonNullable<typeof native.publish>>)=>{
+   if(args[3].preserveIdentity)throw new FsError("ENOTSUP");
+   expect(args[3].expected).toBeDefined();expect(args[3].expected).not.toBeNull();published++;
+   if(changed)await fs.writeFile(destination,foreign);
+   return native.publish!(...args);
+  };
+  const value=Reflect.get(target,key,target);return typeof value==="function"?value.bind(target):value;
+ }});
+ const result=runSipsCli(["-r","90","in",...(!inPlace?["-o","out"]:[])],{filesystem,cwd:"/"});
+ if(changed){await expect(result).rejects.toMatchObject({code:"EAGAIN"});expect(await fs.readFile(destination)).toEqual(foreign);}
+ else{expect((await result).exitCode).toBe(0);expect(await sharp(await fs.readFile(destination)).metadata()).toMatchObject({width:2,height:3});expect((await fs.stat(destination)).ino).not.toBe(before.ino);}
+ expect(published).toBe(1);expect((await fs.readdir("/")).map(entry=>entry.name).sort()).toEqual(inPlace?["in"]:["in","out"]);
+});
+
+for(const inPlace of [false,true])it(`refuses non-preserving publication over lower hardlinks: inPlace=${inPlace}`,async()=>{
+ const lower=new MemoryFileSystem(),upper=new MemoryFileSystem(),bytes=await sharp({create:{width:3,height:2,channels:3,background:"red"}}).png().toBuffer();
+ await lower.writeFile("/in",bytes);if(!inPlace)await lower.writeFile("/out",bytes);
+ const destination=inPlace?"/in":"/out";await lower.link(destination,"/alias");
+ const native=createOverlayFileSystem({lower,upper}).fuse!;let published=0;
+ const filesystem=new Proxy(native,{get(target,key){
+  if(key==="publish")return async(...args:Parameters<NonNullable<typeof native.publish>>)=>{published++;return native.publish!(...args);};
+  const value=Reflect.get(target,key,target);return typeof value==="function"?value.bind(target):value;
+ }});
+ try{
+  await expect(runSipsCli(["-r","90","in",...(!inPlace?["-o","out"]:[])],{filesystem,cwd:"/"})).rejects.toMatchObject({code:"ENOTSUP"});
+  expect(published).toBe(0);expect(await lower.readFile(destination)).toEqual(bytes);expect(await lower.readFile("/alias")).toEqual(bytes);expect(await upper.readdir("/")).toEqual([]);
+ }finally{await native.destroy();await lower.fuse!.destroy();await upper.fuse!.destroy();}
 });

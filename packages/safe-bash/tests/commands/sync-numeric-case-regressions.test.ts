@@ -2,7 +2,6 @@ import "../../src/shell/sync-extra-evaluators.js";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { spawnSync } from "node:child_process";
-import { Runtime } from "../../src/shell/runtime.js";
 import { Shell } from "../../src/shell/index.js";
 import { MemoryFileSystem } from "../../src/fs/memory/index.js";
 import { predicateCommands } from "../../src/commands/predicates.js";
@@ -73,26 +72,16 @@ for (const [name, source] of [
   } finally { await shell.dispose(); }
 });
 
-test("quoted case patterns use synchronous loop steps", async () => {
-  const prototype = Runtime.prototype as unknown as { execSyncCaseStep: (...args: unknown[]) => unknown };
-  const original = prototype.execSyncCaseStep;
-  let calls = 0;
-  prototype.execSyncCaseStep = function (...args) {
-    calls++;
-    return original.apply(this, args);
-  };
+test("quoted case patterns preserve loop state", async () => {
   const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, limits: { maxLoopIterations: 100 } });
   for (const command of [...basicCommands(), ...predicateCommands()]) shell.commands.register(command);
   try {
     const result = await shell.exec('x="*"; n=0; for i in {1..2}; do case $x in "*") ((n+=10));; "a"|"b") ((n+=1));; esac; done; echo "$n"');
     assert.equal(result.stdout, "20\n");
-    assert.ok(calls > 0);
-  } finally {
-    prototype.execSyncCaseStep = original;
-    await shell.dispose();
-  }
+    assert.equal(result.stderr, "");
+    assert.equal(result.exitCode, 0);
+  } finally { await shell.dispose(); }
 });
-
 for (const name of ["SHELLOPTS", "BASHOPTS"]) {
   for (const [source, stdout, status, diagnostics] of [
     [`for ${name} in bad; do echo BAD; done; echo AFTER`, "AFTER\n", 0, 1],

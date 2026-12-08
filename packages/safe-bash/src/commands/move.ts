@@ -1,4 +1,4 @@
-import { scopeFuseFileSystem, resolveFusePath, resolveFuseParent, readFuseDirectory, realpathFusePath, symlinkFusePath, removeFusePath } from "@poe-code/safe-fs/runtime-core";
+import { scopeFuseFileSystem, resolveFusePath, resolveFuseParent, readFuseDirectory, realpathFusePath } from "@poe-code/safe-fs/runtime-core";
 import { PublicDiagnostic } from "../diagnostics.js";
 import { yieldTurn } from "../contracts/yield.js";
 import { dirname, FsError, isPathWithin, joinPath, type CommandContext, type FuseEntry, type FuseInode, type FuseStat } from "../contracts/index.js";
@@ -82,14 +82,18 @@ export async function moveAcrossDevices(original: CommandContext, source: string
       }
       if (entry.attr.type === "directory" ? !fs.rmdir : !fs.unlink) throw new FsError("ENOTSUP", { path: origin });
       const parent = await resolveFuseParent(fs, origin, options);
+      if (parent.attr.treeRemoval !== true) throw new FsError("ENOTSUP", { path: origin,
+        message: "move source lacks conditional removal" });
       const link = entry.attr.type === "symlink" ? await fs.readlink(entry.ino, options) : undefined;
-      if (link && !fs.symlink || entry.attr.type === "directory" && !fs.mkdir) throw new FsError("ENOTSUP", { path: destination });
+      if (entry.attr.type === "directory" && !fs.mkdir) throw new FsError("ENOTSUP", { path: destination });
       if (entry.attr.type !== "directory" && entry.attr.type !== "symlink" && entry.attr.type !== "file") throw new FsError("ENOTSUP", { path: origin });
-      const staging = entry.attr.type === "file" ? await prepareMoveStaging(context, origin, entry, destination, existing, parent, budget) : undefined;
+      const staging = entry.attr.type !== "directory" ? await prepareMoveStaging(context, origin, entry, destination, existing, parent, budget) : undefined;
       plan.push({ source: origin, target: destination, entry, parent, targetEntry: existing, link, staging });
       if (entry.attr.type === "directory") {
         for (const child of await readFuseDirectory(fs, origin, options)) {
-          const name = new TextDecoder("utf-8", { fatal: true }).decode(child.name);
+          let name;
+          try { name = new TextDecoder("utf-8", { fatal: true }).decode(child.name); }
+          catch { throw new FsError("ENOTSUP", { path: origin, message: "move child name cannot be represented as UTF-8" }); }
           const childSource = joinPath(origin, name), childTarget = joinPath(destination, name);
           await visit(childSource, childTarget, await resolveFusePath(fs, childSource, options), await optional(childTarget));
         }
@@ -113,9 +117,10 @@ export async function moveAcrossDevices(original: CommandContext, source: string
           item.published = await fs.mkdir!(parent.ino, parent.name, 0o700, options);
         }
       } else if (item.entry.attr.type === "symlink") {
-        if (item.targetEntry) await removeFusePath(fs, item.target, { signal: context.signal,
-          ...(item.targetEntry.attr.revision === undefined ? {} : { expected: item.targetEntry.attr.revision }) });
-        await symlinkFusePath(fs, item.link!, item.target, options);
+        const parent = item.staging!.parent ?? await resolveFuseParent(fs, item.target, options);
+        item.published = await fs.publishSymlink!(parent.ino, parent.name, item.link!, {
+          expected: item.targetEntry?.attr.revision ?? null, ancestors: parent.ancestors, signal: context.signal,
+        });
       } else item.published = await stageMoveReplacement(context, item.source, item.target, item.entry, item.staging!, budget);
     }
     for (const item of [...plan].reverse()) {

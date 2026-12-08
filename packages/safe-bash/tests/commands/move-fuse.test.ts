@@ -1,13 +1,122 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { MemoryFileSystem } from "../../../safe-fs/src/fs/memory/index.js";
-import { toByteSource, type CommandContext } from "../../src/contracts/index.js";
+import { FsError, toByteSource, type CommandContext } from "../../src/contracts/index.js";
 import { MoveBudget, moveAcrossDevices } from "../../src/commands/move.js";
 
 function context(fs: CommandContext["fs"]): CommandContext {
   return { command: "mv", args: [], cwd: "/", env: {}, fs, signal: new AbortController().signal,
     stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write() {} } };
 }
+
+for (const capability of ["atomicPublication", "treeRemoval"] as const) test(`cross-device recursive move rejects unsupported ${capability} before destination effects`, async () => {
+  const backing = new MemoryFileSystem();
+  await backing.mkdir("/source/sub", { recursive: true });
+  await backing.writeFile("/source/sub/file", Uint8Array.of(1, 2));
+  await backing.mkdir("/destination");
+  const core = backing.fuse!;
+  let mutations = 0;
+  const fs = { ...core,
+    async lookup(...args: Parameters<typeof core.lookup>) {
+      const entry = await core.lookup(...args);
+      return { ...entry, attr: { ...entry.attr, [capability]: false } };
+    },
+    async getattr(...args: Parameters<typeof core.getattr>) {
+      const attr = await core.getattr(...args);
+      return { ...attr, [capability]: false };
+    },
+    async mkdir(...args: Parameters<NonNullable<typeof core.mkdir>>) { mutations++; return core.mkdir!(...args); },
+    async publish(...args: Parameters<NonNullable<typeof core.publish>>) {
+      mutations++;
+      if (capability === "atomicPublication") throw new FsError("ENOTSUP");
+      return core.publish!(...args);
+    },
+    async unlink(...args: Parameters<NonNullable<typeof core.unlink>>) {
+      mutations++;
+      if (capability === "treeRemoval") throw new FsError("ENOTSUP");
+      return core.unlink!(...args);
+    },
+  };
+  const command = context(fs);
+  await assert.rejects(moveAcrossDevices(command, "/source", "/destination/new", false, new MoveBudget(command.signal)), { code: "ENOTSUP" });
+  assert.deepEqual(await backing.readdir("/destination"), []);
+  assert.deepEqual(await backing.readFile("/source/sub/file"), Uint8Array.of(1, 2));
+  assert.equal(mutations, 0);
+  await core.destroy();
+});
+
+test("cross-device symlink replacement keeps the destination when atomic publication fails", async () => {
+  const backing = new MemoryFileSystem();
+  await backing.symlink("/new", "/source");
+  await backing.symlink("/old", "/target");
+  const core = backing.fuse!;
+  const failure = new FsError("EACCES");
+  const command = context({ ...core, async publishSymlink() { throw failure; } });
+  await assert.rejects(moveAcrossDevices(command, "/source", "/target", false, new MoveBudget(command.signal)), error => error === failure);
+  assert.equal(await backing.readlink("/source"), "/new");
+  assert.equal(await backing.readlink("/target"), "/old");
+  await core.destroy();
+});
+
+for (const existing of [true, false]) test(`cross-device symlink move publishes the link target atomically: existing=${existing}`, async () => {
+  const backing = new MemoryFileSystem();
+  await backing.symlink("../new", "/source");
+  if (existing) await backing.symlink("/old", "/target");
+  const command = context(backing.fuse!);
+  assert.equal(await moveAcrossDevices(command, "/source", "/target", false, new MoveBudget(command.signal)), true);
+  assert.equal(await backing.readlink("/target"), "../new");
+  await assert.rejects(backing.lstat("/source"), { code: "ENOENT" });
+  await command.fs.destroy();
+});
+
+test("cross-device recursive symlink move refuses absent atomic publication before creating directories", async () => {
+  const backing = new MemoryFileSystem();
+  await backing.mkdir("/source/sub", { recursive: true });
+  await backing.symlink("/value", "/source/sub/link");
+  const core = backing.fuse!;
+  const fs = { ...core };
+  delete fs.publishSymlink;
+  const command = context(fs);
+  await assert.rejects(moveAcrossDevices(command, "/source", "/target", false, new MoveBudget(command.signal)), { code: "ENOTSUP" });
+  assert.equal(await backing.readlink("/source/sub/link"), "/value");
+  await assert.rejects(backing.lstat("/target"), { code: "ENOENT" });
+  await core.destroy();
+});
+
+test("cross-device recursive move refuses non-UTF8 child names before destination effects", async () => {
+  const backing = new MemoryFileSystem();
+  await backing.mkdir("/source");
+  await backing.writeFile("/source/file", Uint8Array.of(1));
+  const core = backing.fuse!;
+  const command = context({ ...core, async readdir(...args: Parameters<typeof core.readdir>) {
+    const page = await core.readdir(...args);
+    return { ...page, entries: page.entries.map(entry => ({ ...entry, name: Uint8Array.of(255) })) };
+  } });
+  await assert.rejects(moveAcrossDevices(command, "/source", "/target", false, new MoveBudget(command.signal)), { code: "ENOTSUP" });
+  await assert.rejects(backing.lstat("/target"), { code: "ENOENT" });
+  assert.deepEqual(await backing.readFile("/source/file"), Uint8Array.of(1));
+  await core.destroy();
+});
+
+for (const primaryFails of [true, false]) test(`cross-device move reader cleanup preserves primary failure: ${primaryFails}`, async () => {
+  const backing = new MemoryFileSystem();
+  await backing.writeFile("/source", Uint8Array.of(1));
+  const core = backing.fuse!;
+  const primary = new FsError("EACCES"), cleanup = new Error("release failed");
+  let released = 0;
+  const command = context({ ...core,
+    async publish(...args: Parameters<NonNullable<typeof core.publish>>) {
+      if (primaryFails) throw primary;
+      return core.publish!(...args);
+    },
+    async release(...args: Parameters<typeof core.release>) { released++; await core.release(...args); throw cleanup; },
+  });
+  await assert.rejects(moveAcrossDevices(command, "/source", "/target", false, new MoveBudget(command.signal)),
+    error => error === (primaryFails ? primary : cleanup));
+  assert.equal(released, 1);
+  assert.deepEqual(await backing.readFile("/source"), Uint8Array.of(1));
+  await core.destroy();
+});
 
 test("cross-device move publishes atomically and retains the old destination handle", async () => {
   const backing = new MemoryFileSystem();

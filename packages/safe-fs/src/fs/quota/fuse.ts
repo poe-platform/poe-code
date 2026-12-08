@@ -137,7 +137,10 @@ export function createQuotaFuseFileSystem(backing: FuseFileSystem, options: Fuse
     try {
       let total = state.total;
       for (const [other, previous] of state.sizes) {
-        const same = await compareFuseInodes(owned, ino, owned, other, controls);
+        // Namespace tokens have scan-owned lookups. Retained-only tokens can
+        // be retired by their callers while this mutation is awaiting I/O.
+        const same = ino === other ? true : state.counts.has(other)
+          ? await compareFuseInodes(owned, ino, owned, other, controls) : undefined;
         const delta = next - previous;
         if (same === true || same === undefined && delta > 0n)
           total += delta * (state.counts.get(other) ?? 1n);
@@ -145,13 +148,14 @@ export function createQuotaFuseFileSystem(backing: FuseFileSystem, options: Fuse
       assertTotal(total);
     } finally { await state.release(); }
   };
-  const creation = async (parent: FuseInode, size: bigint, controls: FsOptions) => {
+  const creation = async (parent: FuseInode, size: bigint, controls: FsOptions, anonymous?: FuseInode) => {
     assertFileSize(size);
     if (limits.maxBytes === Infinity) return;
     const state = await scan(controls);
     try {
       const count = await state.aliases(parent, true, true);
-      assertTotal(state.total + size * (count || 1n));
+      const retained = anonymous === undefined ? 0n : state.sizes.get(anonymous) ?? 0n;
+      assertTotal(state.total - retained + size * (count || 1n));
     } finally { await state.release(); }
   };
   const publication = async (parent: FuseInode, name: Uint8Array, controls: FusePublicationOptions, retiring?: (name: Uint8Array) => boolean) => {
@@ -288,7 +292,9 @@ export function createQuotaFuseFileSystem(backing: FuseFileSystem, options: Fuse
   };
   if (owned.mkdir) core.mkdir = (parent, name, mode, controls = {}) => { name = name.slice(); return wrap(controls, async () => retain(await owned.mkdir!(parent, name, mode, controls))); };
   if (owned.link) core.link = (ino, parent, name, controls = {}) => { name = name.slice(); return wrap(controls, async () => {
-    await creation(parent, (await owned.getattr(ino, undefined, controls)).size, controls); return retain(await owned.link!(ino, parent, name, controls));
+    const attr = await owned.getattr(ino, undefined, controls);
+    await creation(parent, attr.size, controls, attr.nlink === 0n ? ino : undefined);
+    return retain(await owned.link!(ino, parent, name, controls));
   }); };
   if (owned.symlink) core.symlink = (parent, name, input, controls = {}) => {
     name = name.slice(); const target = input.slice();

@@ -293,8 +293,9 @@ export interface FuseFileSystem {
   create?(parent: FuseInode, name: Uint8Array, options: FuseCreateOptions): Promise<FuseCreatedEntry>;
   /** Create a private regular file in the retained directory's storage domain.
    * Acquires one lookup reference and a readwrite handle, with nlink zero and no
-   * namespace entry at any time. Absent support rejects ENOTSUP; never emulate
-   * with named creation followed by unlink. Final release/forget reclaims it. */
+   * namespace entry until explicitly linked. Absent support rejects ENOTSUP;
+   * never emulate with named creation followed by unlink. Final release/forget
+   * reclaims an unpublished file. Linking a previously removed file is refused. */
   createAnonymous?(parent: FuseInode, mode: number, options?: FsOptions): Promise<FuseCreatedEntry>;
   mkdir?(parent: FuseInode, name: Uint8Array, mode: number, options?: FuseMkdirOptions): Promise<FuseDirectoryCreation>;
   unlink?(parent: FuseInode, name: Uint8Array, options?: FuseRemoveOptions): Promise<FuseRemovalReceipt | void>;

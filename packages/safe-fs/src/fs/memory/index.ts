@@ -778,6 +778,7 @@ export class MemoryFileSystem implements FileSystem {
     const root = Object.freeze({}) as FuseInode;
     const inodes = new Map<FuseInode, Inode>([[root, { node: this.root, lookups: 0, handles: 0, operations: 0 }]]);
     const identities = new WeakMap<MemoryNode, FuseInode>([[this.root, root]]);
+    const anonymous = new WeakSet<MemoryNode>();
     type OutputOwnership = { target: Location; revision: number };
     const handles = new Map<FuseFileHandle, { ino: FuseInode; inode: Inode; access: "read" | "write" | "readwrite"; ownership?: OutputOwnership }>();
     const directories = new Map<FuseDirectoryHandle, { ino: FuseInode; inode: Inode; generation: number }>();
@@ -1009,6 +1010,7 @@ export class MemoryFileSystem implements FileSystem {
           const allocation = new MemoryAllocation(new Uint8Array(), this.ledger);
           node = new MemoryFileNode(typeModes.file | permissions, this.nextInode++, Date.now(), 0, allocation, allocation.data);
           node.nlink = 0;
+          anonymous.add(node);
         } catch (error) { this.ledger.release(0, 1); throw error; }
         const entry = retain(node), retained = inodes.get(entry.ino)!;
         const fh = Object.freeze({}) as FuseFileHandle;
@@ -1161,7 +1163,7 @@ export class MemoryFileSystem implements FileSystem {
         const node = inode(ino, "link").node;
         const target = location(parent, bytes, "link", options);
         if (node.type === "directory") return fail("EPERM", "link");
-        if (!node.nlink) return fail("ENOENT", "link");
+        if (!node.nlink && !anonymous.has(node)) return fail("ENOENT", "link");
         checkExpected(target.node, options.expected, "link");
         if (target.node && options.expected === undefined) return fail("EEXIST", "link");
         if (target.node?.type === "directory") return fail("EISDIR", "link");
@@ -1174,6 +1176,7 @@ export class MemoryFileSystem implements FileSystem {
           target.node.revision = Math.min(Number.MAX_SAFE_INTEGER + 1, target.node.revision + 1);
           this.releaseNode(target.node);
         }
+        anonymous.delete(node);
         node.nlink++; node.ctimeMs = Date.now();
         node.revision = Math.min(Number.MAX_SAFE_INTEGER + 1, node.revision + 1);
         this.changed(target.parent);

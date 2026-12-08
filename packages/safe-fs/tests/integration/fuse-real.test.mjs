@@ -1069,3 +1069,20 @@ for (const nested of [false, true]) test(`native Shell cp restores directory mod
     await chmod(join(f.root, target), 0o750).catch(error => { if (error.code !== "ENOENT") throw error; });
   }
 });
+
+test("native anonymous publication links exclusively without a temporary namespace entry", async context => {
+  if (process.platform !== "linux") return context.skip("anonymous native files require Linux");
+  const f = await fixture(context);
+  const core = await f.open();
+  const file = await core.createAnonymous(core.root, 0o600);
+  await core.write(file.ino, file.fh, 0n, bytes("complete"));
+  await core.fsync(file.ino, file.fh, false);
+  assert.deepEqual(await readdir(f.root), []);
+  const linked = await core.link(file.ino, core.root, bytes("result"));
+  await core.forget(linked.ino, 1);
+  await assert.rejects(core.link(file.ino, core.root, bytes("result")), { code: "EEXIST" });
+  await core.release(file.ino, file.fh);
+  await core.forget(file.ino, 1);
+  assert.deepEqual(await readFuseFile(core, "/result"), bytes("complete"));
+  assert.deepEqual(await readdir(f.root), ["result"]);
+});

@@ -507,3 +507,41 @@ for (const operation of ['write', 'append', 'resize', 'symlink', 'publish'] as c
     } finally { await parent.forget(); await core.destroy(); await mounted.destroy(); await storage.destroy(); }
   });
 }
+
+test('publishing an anonymous inode transfers its retained quota charge to its first name', async () => {
+  const { core } = fixture(4);
+  const file = await core.createAnonymous!(core.root, 0o600);
+  try {
+    await core.write!(file.ino, file.fh, 0n, bytes('full'));
+    const linked = await core.link!(file.ino, core.root, bytes('published'));
+    await core.forget(linked.ino, 1);
+    await assert.rejects(core.link!(file.ino, core.root, bytes('alias')), { code: 'ENOSPC' });
+    assert.deepEqual(await readFuseFile(core, '/published'), bytes('full'));
+  } finally { await core.destroy(); }
+});
+
+for (const mutation of ['write', 'append'] as const) test(`quota ${mutation} survives unrelated anonymous retirement during identity checks`, async () => {
+  const { core, raw } = fixture(100);
+  await writeFuseFile(core, '/other', bytes('other'));
+  await writeFuseFile(core, '/file', bytes('data'));
+  const file = await core.lookup(core.root, bytes('file'));
+  const fh = await core.open(file.ino, { access: 'readwrite' });
+  const anonymous = await core.createAnonymous!(core.root, 0o600);
+  await core.write!(anonymous.ino, anonymous.fh, 0n, bytes('private'));
+  let enter!: () => void, resume!: () => void;
+  const entered = new Promise<void>(resolve => { enter = resolve; });
+  const gate = new Promise<void>(resolve => { resume = resolve; });
+  const compare = raw.fuse!.sameInode!;
+  raw.fuse!.sameInode = async (...args) => { enter(); await gate; return compare(...args); };
+  const writing = mutation === 'write'
+    ? core.write!(file.ino, fh, 0n, bytes('new'))
+    : core.append!(file.ino, fh, bytes('!'));
+  try {
+    await entered;
+    await core.release(anonymous.ino, anonymous.fh);
+    await core.forget(anonymous.ino, 1);
+    resume();
+    await writing;
+    assert.deepEqual(await readFuseFile(core, '/file'), bytes(mutation === 'write' ? 'newa' : 'data!'));
+  } finally { resume(); await core.destroy(); }
+});

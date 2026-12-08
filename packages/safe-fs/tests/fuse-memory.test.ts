@@ -441,3 +441,17 @@ test("runtime preserves a primary read failure if the owning core is destroyed",
   const failing: FuseFileSystem = { ...core, async read() { await core.destroy(); throw reason; } };
   await assert.rejects(readFuseFile(failing, "/dir/file"), error => error === reason);
 });
+
+test("an anonymous file can be published once without resurrecting removed files", async () => {
+  const core = new MemoryFileSystem().fuse!;
+  const file = await core.createAnonymous!(core.root, 0o600);
+  await core.write!(file.ino, file.fh, 0n, bytes("ready"));
+  const linked = await core.link!(file.ino, core.root, bytes("published"));
+  await core.forget(linked.ino, 1);
+  assert.equal(text(await readFuseFile(core, "/published")), "ready");
+  await core.unlink!(core.root, bytes("published"));
+  await assert.rejects(core.link!(file.ino, core.root, bytes("resurrected")), { code: "ENOENT" });
+  await core.release(file.ino, file.fh);
+  await core.forget(file.ino, 1);
+  await core.destroy();
+});

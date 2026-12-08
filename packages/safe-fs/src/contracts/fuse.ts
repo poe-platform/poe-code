@@ -130,6 +130,8 @@ export interface FuseFileSystem {
   /** Consume source privately with backpressure, then compare the current entry
    * revision and publish atomically in the retained parent. Conflicts and source
    * failures leave the namespace unchanged. Never emulate with lookup/write.
+   * Iteration is acquired only after admission; unstarted producer resources
+   * remain caller-owned when validation or policy refuses the operation.
    * Existing handles keep their original inode and bytes after replacement.
    * Return the committed receipt even if cancellation arrives after commit. */
   publish?(parent: FuseInode, name: Uint8Array, source: ByteSource, options: FusePublicationOptions): Promise<FuseEntry>;

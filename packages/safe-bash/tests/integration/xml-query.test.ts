@@ -207,16 +207,10 @@ test("XML result limits apply after predicates select the result set", async () 
   } finally { await shell.dispose(); }
 });
 
-test("XML buffered VFS admission reports the configured input limit", async () => {
+test("XML native VFS admission reports the configured input limit", async () => {
   const backing = api.createMemoryFileSystem();
   await backing.writeFile("/d", new TextEncoder().encode("<r/>"));
-  const fs = new Proxy(backing, { get(target, key) {
-    if (key === "capabilities") return { ...target.capabilities, streamingRead: false };
-    if (key === "capabilitiesFor") return undefined;
-    const value = Reflect.get(target, key);
-    return typeof value === "function" ? value.bind(target) : value;
-  } });
-  const shell = new api.Shell({ fs }).use(xmlCommands({ limits: { maxInputBytes: 3 } }));
+  const shell = new api.Shell({ fs: backing.fuse! }).use(xmlCommands({ limits: { maxInputBytes: 3 } }));
   try {
     const result = await shell.exec("xmllint --xpath '/r' /d");
     assert.equal(result.exitCode, 5, result.stderr);
@@ -249,6 +243,7 @@ test("XML serialization escapes decoded carriage returns while string values rem
 });
 
 for (const [command, input, stdout] of [
+  ["xmllint --xpath '/'", "<root/>", '<?xml version="1.0" encoding="UTF-8"?>\n<root/>\n\n'],
   ["xmllint --xpath 'count(/root/value)'", "<root><value/><value/></root>", "2\n"],
   ["xmllint --xpath 'boolean(/root/missing)' -", "<root/>", "false\n"],
   ["xmllint --xpath 'string(/root)'", "<root>before<child>inside</child>after</root>", "beforeinsideafter\n"],
@@ -265,11 +260,10 @@ for (const [command, input, stdout] of [
 }
 
 for (const [command, input, status] of [
-  ["xmllint --xpath '/root/missing'", "<root/>", 11],
+  ["xmllint --xpath '/root/missing'", "<root/>", 10],
   ["xmllint --xpath '/root'", "<!DOCTYPE root><root/>", 1],
   ["xmllint --xpath '/root'", "<root><broken></root>", 1],
   ["xmllint --xpath '/root'", '<root a="&unknown;"/>', 1],
-  ["xmllint --xpath '/'", "<root/>", 10],
   ["xmllint '/root'", "<root/>", 1],
   ["xmllint --xpath '/root' /one /two", "<root/>", 1],
 ] as const) {

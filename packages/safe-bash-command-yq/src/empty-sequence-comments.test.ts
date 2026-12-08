@@ -8,7 +8,7 @@ import cases from "./empty-sequence-comments-cases.json" with {type: "json"};
 async function run(args: string[], input: string, fs = createMemoryFileSystem()) {
   let stdout = "", stderr = "";
   const result = await createYqCommand().execute({
-    command: "yq", ...createCommandArguments(args), cwd: "/", env: {}, fs: fs.fuse,
+    command: "yq", ...createCommandArguments(args), cwd: "/", env: {}, fs: fs.fuse!,
     stdin: toByteSource(input), signal: new AbortController().signal,
     stdout: {async write(bytes) {stdout += new TextDecoder().decode(bytes);}},
     stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}},

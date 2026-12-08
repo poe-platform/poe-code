@@ -10,7 +10,7 @@ for (const item of cases) test(`yq object keys: ${item.args.at(-1)}`, async () =
   let stdout = "", stderr = "";
   const result = await createYqCommand().execute({
     command: "yq", ...createCommandArguments(item.args),
-    cwd: "/", env: {}, fs: createMemoryFileSystem().fuse, stdin: toByteSource(item.input), signal: new AbortController().signal,
+    cwd: "/", env: {}, fs: createMemoryFileSystem().fuse!, stdin: toByteSource(item.input), signal: new AbortController().signal,
     stdout: {async write(bytes) {stdout += new TextDecoder().decode(bytes);}},
     stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}},
   });
@@ -23,7 +23,7 @@ for (const args of [["-i", `{value: 1}`, "/data.yaml"], ["-s", `{value: 1}`, "."
   await fs.writeFile("/0.yml", new TextEncoder().encode("old\n"));
   let stdout = "", stderr = "";
   const result = await createYqCommand().execute({
-    command: "yq", ...createCommandArguments(args), cwd: "/", env: {}, fs: fs.fuse,
+    command: "yq", ...createCommandArguments(args), cwd: "/", env: {}, fs: fs.fuse!,
     stdin: toByteSource(""), signal: new AbortController().signal,
     stdout: {async write(bytes) {stdout += new TextDecoder().decode(bytes);}},
     stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}},

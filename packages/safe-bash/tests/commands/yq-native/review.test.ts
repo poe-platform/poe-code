@@ -84,7 +84,7 @@ for (const request of requests) {
     // Retain the native capture; the documented atomic-staging contract now
     // refuses hardlinks and replaces the resolved symlink target's inode.
     const hardlink = request.id === "hardlink";
-    assert.deepEqual(await run(request.args, "", { fs }), hardlink
+    assert.deepEqual(await run(request.args, "", { fs: fs.fuse! }), hardlink
       ? { status: 1, stdout: "", stderr: "Error: in-place update requires a singly linked regular file\n" }
       : { status: expected.status, stdout: expected.stdout, stderr: expected.stderr });
     const afterEntries = hardlink ? expected.before : expected.after;
@@ -118,7 +118,7 @@ test("review: in-place output-limit refusal preserves the original and leaves no
   const fs = createMemoryFileSystem();
   await fs.writeFile("/input.yaml", Buffer.from("a: 1\n"));
   const before = await fs.stat("/input.yaml");
-  assert.deepEqual(await run(["-i", '.a = "long value"', "/input.yaml"], "", { fs }, { limits: { maxOutputBytes: 5 } }), {
+  assert.deepEqual(await run(["-i", '.a = "long value"', "/input.yaml"], "", { fs: fs.fuse! }, { limits: { maxOutputBytes: 5 } }), {
     status: 1, stdout: "", stderr: "Error: yq limit exceeded: maxOutputBytes\n",
   });
   assert.equal((await fs.stat("/input.yaml")).ino, before.ino);
@@ -170,21 +170,21 @@ for (const scenario of [
 }
 
 for (const code of ["EXDEV", "EIO", "ENOENT"] as const) {
-  test(`review: failed ${code} atomic publication never falls back to a pathname write`, async context => {
+  test(`review: failed ${code} atomic publication never falls back to a pathname write`, async () => {
     const fs = createMemoryFileSystem();
     await fs.writeFile("/input.yaml", Buffer.from("a: 1\n"), { mode: 0o640 });
     const original = await fs.stat("/input.yaml");
-    const publication = context.mock.method(fs, "publishStagedFile", async () => {
-      throw new FsError(code, { message: "publication refused" });
-    });
-    const writes = context.mock.method(fs, "writeFile", async () => { throw new Error("unexpected pathname write"); });
-    const renames = context.mock.method(fs, "rename", async () => { throw new Error("unexpected pathname rename"); });
-    assert.deepEqual(await run(["-i", ".a = 2", "/input.yaml"], "", { fs }), {
+    const native = fs.fuse!;
+    let publications = 0, writes = 0, renames = 0;
+    native.publish = async () => { publications++; throw new FsError(code, { message: "publication refused" }); };
+    native.write = async () => { writes++; throw new Error("unexpected direct write"); };
+    native.rename = async () => { renames++; throw new Error("unexpected rename"); };
+    assert.deepEqual(await run(["-i", ".a = 2", "/input.yaml"], "", { fs: fs.fuse! }), {
       status: 1, stdout: "", stderr: `Error: ${code}: publication refused\n`,
     });
-    assert.equal(publication.mock.callCount(), 1);
-    assert.equal(writes.mock.callCount(), 0);
-    assert.equal(renames.mock.callCount(), 0);
+    assert.equal(publications, 1);
+    assert.equal(writes, 0);
+    assert.equal(renames, 0);
     assert.equal((await fs.stat("/input.yaml")).ino, original.ino);
     assert.equal(Buffer.from(await fs.readFile("/input.yaml")).toString(), "a: 1\n");
     assert.deepEqual((await fs.readdir("/")).map(entry => entry.name), ["input.yaml"]);

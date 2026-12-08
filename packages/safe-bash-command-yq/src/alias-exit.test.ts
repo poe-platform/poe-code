@@ -8,7 +8,7 @@ import cases from "./alias-exit-cases.json" with {type: "json"};
 for (const c of cases) test(`yq alias exit status: ${c.args.join(" ")} ${c.input.split("\n")[0]}`, async () => {
   let stdout = "", stderr = "";
   const result = await createYqCommand().execute({
-    command: "yq", ...createCommandArguments(c.args), cwd: "/", env: {}, fs: createMemoryFileSystem().fuse,
+    command: "yq", ...createCommandArguments(c.args), cwd: "/", env: {}, fs: createMemoryFileSystem().fuse!,
     stdin: toByteSource(c.input), signal: new AbortController().signal,
     stdout: {async write(bytes) {stdout += new TextDecoder().decode(bytes);}},
     stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}},

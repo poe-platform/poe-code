@@ -24,10 +24,11 @@ for (const file of [false, true]) for (const stop of ["none", "abort", "sink"] a
     const fs = createMemoryFileSystem();
     await fs.writeFile("/input.json", new Uint8Array());
     const iterator = source[Symbol.asyncIterator]();
-    const injected = { ...fs.fuse,
+    const native = fs.fuse!;
+    const injected = { ...native,
       async read() { const next = await iterator.next(); return next.done ? new Uint8Array() : next.value; },
-      async release(...args: Parameters<typeof fs.fuse.release>) {
-        try { await iterator.return?.(); } finally { await fs.fuse.release(...args); }
+      async release(...args: Parameters<typeof native.release>) {
+        try { await iterator.return?.(); } finally { await native.release(...args); }
       },
     };
     const result = Promise.resolve(createMikeYqCommand().execute({ command: "yq",
@@ -59,7 +60,7 @@ for (const width of [1, 2, 7, 4096]) test(`JSON framing preserves UTF-8, escapes
   let output = "", diagnostic = "";
   const result = await createMikeYqCommand().execute({ command: "yq",
     ...createCommandArguments(["-p=json", "-o=json", "-I=0", "[documentIndex, .]"]), cwd: "/", env: {},
-    fs: createMemoryFileSystem().fuse, signal: new AbortController().signal,
+    fs: createMemoryFileSystem().fuse!, signal: new AbortController().signal,
     stdin: { async *[Symbol.asyncIterator]() {
       const reused = new Uint8Array(width);
       for (let offset = 0; offset < input.length; offset += width) {
@@ -78,7 +79,7 @@ for (const ending of [new Uint8Array([0xc3]), new TextEncoder().encode('{"bad":'
   let output = "", diagnostic = "", closed = false;
   const result = await createMikeYqCommand().execute({ command: "yq",
     ...createCommandArguments(["-p=json", "-o=json", "-I=0", "."]), cwd: "/", env: {},
-    fs: createMemoryFileSystem().fuse, signal: new AbortController().signal,
+    fs: createMemoryFileSystem().fuse!, signal: new AbortController().signal,
     stdin: { async *[Symbol.asyncIterator]() { try { yield new TextEncoder().encode("42\n"); yield ending; } finally { closed = true; } } },
     stdout: { async write(bytes) { output += new TextDecoder().decode(bytes); } },
     stderr: { async write(bytes) { diagnostic += new TextDecoder().decode(bytes); } },
@@ -93,7 +94,7 @@ for (const mode of ["eval", "eval-all"]) test(`JSON ${mode} preserves multi-docu
   let output = "";
   const result = await createMikeYqCommand().execute({ command: "yq",
     ...createCommandArguments([mode, "-p=json", "-o=json", "-I=0", mode === "eval" ? "documentIndex" : "[.] | length"]),
-    cwd: "/", env: {}, fs: createMemoryFileSystem().fuse, signal: new AbortController().signal,
+    cwd: "/", env: {}, fs: createMemoryFileSystem().fuse!, signal: new AbortController().signal,
     stdin: { async *[Symbol.asyncIterator]() { yield new TextEncoder().encode("1\n2\n3\n"); } },
     stdout: { async write(bytes) { output += new TextDecoder().decode(bytes); } }, stderr: { async write() {} },
   });
@@ -105,7 +106,7 @@ test("JSON streaming preserves source failure identity and closes its iterator",
   const failure = new Error("source failed");
   let closed = false, writes = 0;
   await assert.rejects(async () => createMikeYqCommand().execute({ command: "yq",
-    ...createCommandArguments(["-p=json", "."]), cwd: "/", env: {}, fs: createMemoryFileSystem().fuse, signal: new AbortController().signal,
+    ...createCommandArguments(["-p=json", "."]), cwd: "/", env: {}, fs: createMemoryFileSystem().fuse!, signal: new AbortController().signal,
     stdin: { async *[Symbol.asyncIterator]() { try { yield new TextEncoder().encode("1\n"); throw failure; } finally { closed = true; } } },
     stdout: { async write() { writes++; } }, stderr: { async write() {} },
   }), error => error === failure);
@@ -117,7 +118,7 @@ test("JSON in-place parsing failure preserves the original file", async () => {
   const fs = createMemoryFileSystem(), input = new TextEncoder().encode('{"n":1}\n{"n":');
   await fs.writeFile("/input.json", input);
   const result = await createMikeYqCommand().execute({ command: "yq",
-    ...createCommandArguments(["-i", ".n = 2", "/input.json"]), cwd: "/", env: {}, fs: fs.fuse, signal: new AbortController().signal,
+    ...createCommandArguments(["-i", ".n = 2", "/input.json"]), cwd: "/", env: {}, fs: fs.fuse!, signal: new AbortController().signal,
     stdin: { async *[Symbol.asyncIterator]() {} }, stdout: { async write() { assert.fail("in-place writes must stay staged"); } }, stderr: { async write() {} },
   });
   assert.equal(result.exitCode, 1);

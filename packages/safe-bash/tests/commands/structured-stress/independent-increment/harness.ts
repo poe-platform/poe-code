@@ -56,7 +56,7 @@ export async function executeBytes(
   const context: CommandContext = {
     command: "jq", args: argv, stdin: input instanceof Uint8Array ? bytesSource(input) : input,
     stdinIsDefault: false, stdout: sink("stdout"), stderr: sink("stderr"),
-    fs: new MemoryFileSystem(), cwd: "/", env: {}, signal: AbortSignal.timeout(1500), ...overrides,
+    fs: new MemoryFileSystem().fuse!, cwd: "/", env: {}, signal: AbortSignal.timeout(1500), ...overrides,
   };
   const result = await createStructuredCommands({ ...options, limits: {
     maxInputBytes: 65536, maxOutputBytes: 65536, maxValueBytes: 32768, maxResults: 4096, maxSteps: 100000, ...options.limits,
@@ -68,7 +68,7 @@ export async function executeVector(vector: Vector): Promise<BytesResult> {
   const fs = new MemoryFileSystem();
   for (const [name, hex] of Object.entries(vector.files ?? {})) await fs.writeFile(`/${name}`, Buffer.from(hex, "hex"));
   const input = Buffer.from(vector.inputHex, "hex");
-  if (!vector.stages) return executeBytes(vector.argv!, bytesSource(input, vector.transport === "bytewise" ? 1 : input.length || 1), {}, { fs });
+  if (!vector.stages) return executeBytes(vector.argv!, bytesSource(input, vector.transport === "bytewise" ? 1 : input.length || 1), {}, { fs: fs.fuse! });
   const quote = (value: string) => `'${value.replaceAll("'", "'\\''")}'`;
   const script = vector.stages.map(stage => ["jq", ...stage.argv.map(quote)].join(" ")).join(" | ");
   const shell = new Shell({ fs: fs.fuse!, limits: { pipeHighWaterMark: 1 } }).use(structuredCommands({ limits: { maxOutputBytes: 65536, maxResults: 4096, maxSteps: 100000 } }));

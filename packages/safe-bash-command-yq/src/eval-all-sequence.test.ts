@@ -31,7 +31,7 @@ for (const [expression, expected] of [
   let stdout = "", stderr = "";
   const result = await createYqCommand().execute({
     command: "yq", ...createCommandArguments(["eval-all", "-ojson", "-I0", expression]), cwd: "/", env: {},
-    fs: createMemoryFileSystem().fuse, stdin: toByteSource("a: 1\nb: 10\n---\na: 2\nb: 20\n"), signal: new AbortController().signal,
+    fs: createMemoryFileSystem().fuse!, stdin: toByteSource("a: 1\nb: 10\n---\na: 2\nb: 20\n"), signal: new AbortController().signal,
     stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
   });
@@ -52,7 +52,7 @@ for (const [expression, expected] of [
   let stdout = "", stderr = "";
   const result = await createYqCommand().execute({
     command: "yq", ...createCommandArguments(["eval-all", "-ojson", "-I0", expression, "/a.yml", "/b.yml"]), cwd: "/", env: {},
-    fs: fs.fuse, stdin: toByteSource(""), signal: new AbortController().signal,
+    fs: fs.fuse!, stdin: toByteSource(""), signal: new AbortController().signal,
     stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
   });
@@ -63,7 +63,7 @@ for (const count of [200, 800]) test(`yq eval-all bounds ${count} collected valu
   let stderr = "";
   const result = await createYqCommand({limits: {maxNodes: 100}}).execute({
     command: "yq", ...createCommandArguments(["ea", `[${Array(count).fill(".a").join(",")}]`]), cwd: "/", env: {},
-    fs: createMemoryFileSystem().fuse, stdin: toByteSource("a: 1\n---\na: 2\n"), signal: new AbortController().signal,
+    fs: createMemoryFileSystem().fuse!, stdin: toByteSource("a: 1\n---\na: 2\n"), signal: new AbortController().signal,
     stdout: { async write() {} },
     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
   });

@@ -361,7 +361,7 @@ async function run(args: readonly string[], input = ""): Promise<{ status: numbe
     stderr,
     cwd: "/",
     env: {},
-    fs: createMemoryFileSystem(),
+    fs: createMemoryFileSystem().fuse!,
     signal: new AbortController().signal,
   };
   const result = await createYqCommand().execute(context);
@@ -379,7 +379,7 @@ async function executeWith(overrides: Partial<CommandContext>): Promise<{ readon
     stderr,
     cwd: "/",
     env: {},
-    fs: createMemoryFileSystem(),
+    fs: createMemoryFileSystem().fuse!,
     signal: new AbortController().signal,
     ...overrides,
   };
@@ -858,7 +858,7 @@ test("literal VFS order and repetitions use the configured filesystem", async ()
   const result = await executeWith({
     args: ["-o", "json", "-c", ".", "/v/b", "-", "/v/a", "/v/b"],
     stdin: toByteSource("3\n"),
-    fs: filesystem,
+    fs: filesystem.fuse!,
   });
   assert.deepEqual({ status: result.result.exitCode, stdout: result.stdout, stderr: result.stderr }, { status: 0, stdout: "2\n3\n1\n2\n", stderr: "" });
 });

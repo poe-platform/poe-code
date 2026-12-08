@@ -12,7 +12,7 @@ async function run(input: string, filter = ".", signal = new AbortController().s
     stdin: afterInput ? { async *[Symbol.asyncIterator]() { yield Buffer.from(input); afterInput(); } } : toByteSource(input),
     stdout: { async write(chunk) { stdout.push(new Uint8Array(chunk)); } },
     stderr: { async write(chunk) { stderr.push(new Uint8Array(chunk)); } },
-    cwd: "/", env: {}, fs: createMemoryFileSystem(), signal,
+    cwd: "/", env: {}, fs: createMemoryFileSystem().fuse!, signal,
   };
   const result = await createYqCommand().execute(context);
   return { status: result.exitCode, stdout: Buffer.concat(stdout).toString(), stderr: Buffer.concat(stderr).toString() };
@@ -104,7 +104,7 @@ for (const filename of ["/\ufffd.toml", "/\ufeff.toml"]) test(`TOML VFS filename
     command: "yq", args: carrier.args, argumentValues: carrier, stdin: toByteSource(""),
     stdout: { async write(chunk) { output.push(new Uint8Array(chunk)); } },
     stderr: { async write(chunk) { assert.fail(Buffer.from(chunk).toString()); } },
-    cwd: "/", env: {}, fs, signal: new AbortController().signal,
+    cwd: "/", env: {}, fs: fs.fuse!, signal: new AbortController().signal,
   };
   assert.equal((await createYqCommand().execute(context)).exitCode, 0);
   assert.equal(Buffer.concat(output).toString(), "42\n");

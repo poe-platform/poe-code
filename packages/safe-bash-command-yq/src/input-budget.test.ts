@@ -17,7 +17,7 @@ for (const factory of [createYqCommand, createPortableYqCommand]) {
         const totals: number[] = [];
         const context: CommandContext = {
           command: "yq", args: createCommandArguments([...["."], ...(mode === "stdin" ? [] : ["/input"])]).args,
-          cwd: "/", env: {}, fs: fs.fuse, signal: new AbortController().signal,
+          cwd: "/", env: {}, fs: fs.fuse!, signal: new AbortController().signal,
           stdin: (async function* () { yield bytes.subarray(0, 2); yield bytes.subarray(2); })(),
           stdout: { async write() {} }, stderr: { async write() {} },
           inputBudget: { maxBytes: maximum, check(total) { totals.push(total); if (total > maximum) throw failure; } },
@@ -34,7 +34,7 @@ for (const factory of [createYqCommand, createPortableYqCommand]) {
         const failure = Object.assign(new Error(name), { name });
         const fs = createMemoryFileSystem();
         await fs.writeFile("/input", bytes);
-        const core = { ...fs.fuse, async read() { throw failure; } };
+        const core = { ...fs.fuse!, async read() { throw failure; } };
         const context: CommandContext = {
           command: "yq", args: createCommandArguments([...["."], ...(mode === "stdin" ? [] : ["/input"])]).args,
           cwd: "/", env: {}, fs: core, signal: new AbortController().signal,
@@ -55,7 +55,7 @@ for (const factory of [createYqCommand, createPortableYqCommand]) {
     const totals: number[] = [];
     await assert.rejects(async () => factory().execute({
       command: "yq", args: createCommandArguments([".", "-", "/input"]).args,
-      cwd: "/", env: {}, fs: fs.fuse, signal: new AbortController().signal,
+      cwd: "/", env: {}, fs: fs.fuse!, signal: new AbortController().signal,
       stdin: (async function* () { yield bytes; })(),
       stdout: { async write() {} }, stderr: { async write() {} },
       inputBudget: { maxBytes: bytes.length, check(total) { totals.push(total); if (total > bytes.length) throw failure; } },

@@ -14,11 +14,19 @@ async function* partition(bytes: Uint8Array, transport: string) {
 export async function execute(vector: Vector, route: "direct" | "shell", transport: string) {
   const fs = new MemoryFileSystem();
   for (const [name, hex] of Object.entries(vector.files ?? {})) await fs.writeFile(`/${name}`, Buffer.from(hex, "hex"));
+  const native = fs.fuse!;
   if (transport !== "whole") {
-    fs.readStream = async function* (path, options) {
-      const bytes = await fs.readFile(path, options);
-      const fileTransport = transport.startsWith("split:") && Number(transport.slice(6)) >= bytes.length ? "bytewise" : transport;
-      yield* partition(bytes, fileTransport);
+    const read = native.read.bind(native);
+    native.read = async (ino, fh, offset, size, options) => {
+      if (transport === "bytewise") size = Math.min(size, 1);
+      else if (transport.startsWith("size:")) size = Math.min(size, Number(transport.slice(5)));
+      else if (transport.startsWith("split:")) {
+        const boundary = BigInt(transport.slice(6));
+        const attr = await native.getattr(ino, fh, options);
+        if (boundary >= attr.size) size = Math.min(size, 1);
+        else if (offset < boundary) size = Math.min(size, Number(boundary - offset));
+      }
+      return read(ino, fh, offset, size, options);
     };
   }
   const stdout = collector();
@@ -27,7 +35,7 @@ export async function execute(vector: Vector, route: "direct" | "shell", transpo
   const signal = AbortSignal.timeout(1500);
   const options = { limits: { maxInputBytes: 65536, maxOutputBytes: 65536, maxValueBytes: 32768, maxResults: 4096, maxSteps: 100000 } };
   const result = route === "direct"
-    ? await createStructuredCommands(options).find(command => command.name === "jq")!.execute({ command: "jq", args: vector.argv!, fs, cwd: "/", env: {}, stdin, stdinIsDefault: false, stdout: stdout.sink, stderr: stderr.sink, signal })
-    : await new Shell({ fs: fs.fuse!, cwd: "/", env: {}, limits: { maxOutputBytes: 65536 } }).use(structuredCommands(options)).exec(["jq", ...vector.argv!.map(quote)].join(" "), { stdin, stdout: stdout.sink, stderr: stderr.sink, signal });
+    ? await createStructuredCommands(options).find(command => command.name === "jq")!.execute({ command: "jq", args: vector.argv!, fs: native, cwd: "/", env: {}, stdin, stdinIsDefault: false, stdout: stdout.sink, stderr: stderr.sink, signal })
+    : await new Shell({ fs: native, cwd: "/", env: {}, limits: { maxOutputBytes: 65536 } }).use(structuredCommands(options)).exec(["jq", ...vector.argv!.map(quote)].join(" "), { stdin, stdout: stdout.sink, stderr: stderr.sink, signal });
   return { status: result.exitCode, stdoutHex: stdout.hex(), stderrHex: stderr.hex() };
 }

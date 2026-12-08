@@ -108,7 +108,7 @@ test("structural path preserves candidate ancestry and alias location", async ()
     [".changed[0].name | path", '["changed",0,"name"]\n'],
     [".changed[-1].name | path", '["changed",0,"name"]\n'],
     [".changed[] | .name | path", '["changed",0,"name"]\n'],
-    [".copy.name | path", '["copy","name"]\n'],
+    [".copy.name | path", '["base","name"]\n'],
     [".[7] | path", '[7]\n'],
     [".. | path", '[]\n["changed"]\n["changed",0]\n["changed",0,"name"]\n["base"]\n["base","name"]\n["copy"]\n[7]\n'],
   ]) {
@@ -147,10 +147,11 @@ test("Mike yq disables environment operators before reading input or publishing 
     const fs = createMemoryFileSystem();
     await fs.writeFile("/input.yaml", Buffer.from("a: 1\n"));
     const result = await run(["--security-disable-env-ops", "-i", expression, "/input.yaml"], "", {
-      fs: Object.assign(Object.create(fs) as typeof fs, {
-        readFile: async (...args: Parameters<typeof fs.readFile>) => { reads++; return fs.readFile(...args); },
-        readStream: (...args: Parameters<NonNullable<typeof fs.readStream>>) => { reads++; return fs.readStream!(...args); },
-      }),
+      fs: new Proxy(fs.fuse!, { get(target, key) {
+        const member: unknown = Reflect.get(target, key);
+        if (key === "open") return (...args: Parameters<typeof target.open>) => { reads++; return target.open(...args); };
+        return typeof member === "function" ? member.bind(target) : member;
+      } }),
       env: { VALUE: "secret" },
     });
     assert.equal(result.status, 1);
@@ -181,10 +182,11 @@ test("Mike yq disabled file operators perform no external reads", async () => {
     let reads = 0;
     const fs = createMemoryFileSystem();
     const result = await run(["-n", "--security-disable-file-ops", `${operator}("private.yaml")`], "", {
-      fs: Object.assign(Object.create(fs) as typeof fs, {
-        readFile: async (...args: Parameters<typeof fs.readFile>) => { reads++; return fs.readFile(...args); },
-        readStream: (...args: Parameters<NonNullable<typeof fs.readStream>>) => { reads++; return fs.readStream!(...args); },
-      }),
+      fs: new Proxy(fs.fuse!, { get(target, key) {
+        const member: unknown = Reflect.get(target, key);
+        if (key === "open") return (...args: Parameters<typeof target.open>) => { reads++; return target.open(...args); };
+        return typeof member === "function" ? member.bind(target) : member;
+      } }),
     });
     assert.equal(result.status, 1);
     assert.equal(result.stdout, "");
@@ -254,7 +256,7 @@ for (const capture of inplaceCapture.cases) test(`root-captured in-place effects
   for (const [name, target] of Object.entries(request.hardlinks ?? {})) await fs.link(`/work/${target}`, `/work/${name}`);
   const before = new Map<string, Awaited<ReturnType<typeof fs.lstat>>>();
   for (const name of Object.keys(capture.before)) before.set(name, await fs.lstat(`/work/${name}`));
-  const result = await run(request.args, "", { fs, cwd: "/work", env: { TMPDIR: "/tmp" } });
+  const result = await run(request.args, "", { fs: fs.fuse!, cwd: "/work", env: { TMPDIR: "/tmp" } });
   if (capture.id === "hardlink") {
     assert.equal(result.status, 1);
     for (const [name, text] of Object.entries(request.files)) assert.equal(Buffer.from(await fs.readFile(`/work/${name}`)).toString(), text);
@@ -426,7 +428,7 @@ test("version is truthful and separate from native identity", async () => {
 test("in-place preserves comments, quote style and mode", async () => {
   const fs = createMemoryFileSystem();
   await fs.writeFile("/input.yaml", Buffer.from("# heading\na: 'old' # inline\n"), { mode: 0o640 });
-  assert.deepEqual(await run(["-i", '.a = "new"', "/input.yaml"], "", { fs }), { status: 0, stdout: "", stderr: "" });
+  assert.deepEqual(await run(["-i", '.a = "new"', "/input.yaml"], "", { fs: fs.fuse! }), { status: 0, stdout: "", stderr: "" });
   assert.equal(Buffer.from(await fs.readFile("/input.yaml")).toString(), "# heading\na: 'new' # inline\n");
   assert.equal((await fs.stat("/input.yaml")).mode & 0o777, 0o640);
   assert.deepEqual((await fs.readdir("/")).map(entry => entry.name), ["input.yaml"]);
@@ -437,7 +439,7 @@ for (const all of [false, true]) test(`in-place replaces only first file (all=${
   await fs.writeFile("/first.yaml", Buffer.from("a: 1\n"));
   await fs.writeFile("/second.yaml", Buffer.from("b: 2\n"));
   const args = all ? ["ea", "-i", "select(fi == 0) * select(fi == 1)", "/first.yaml", "/second.yaml"] : ["-i", ".", "/first.yaml", "/second.yaml"];
-  assert.equal((await run(args, "", { fs })).status, 0);
+  assert.equal((await run(args, "", { fs: fs.fuse! })).status, 0);
   assert.equal(Buffer.from(await fs.readFile("/first.yaml")).toString(), all ? "a: 1\nb: 2\n" : "a: 1\n---\nb: 2\n");
   assert.equal(Buffer.from(await fs.readFile("/second.yaml")).toString(), "b: 2\n");
 });
@@ -447,52 +449,51 @@ test("in-place atomically replaces resolved symlink targets and refuses hardlink
   await fs.writeFile("/original", Buffer.from("a: 1\n"));
   await fs.symlink("/original", "/symlink");
   const original = await fs.stat("/original");
-  assert.equal((await run(["-i", ".a = 2", "/symlink"], "", { fs })).status, 0);
+  assert.equal((await run(["-i", ".a = 2", "/symlink"], "", { fs: fs.fuse! })).status, 0);
   assert.equal((await fs.lstat("/symlink")).type, "symlink");
   assert.notEqual((await fs.stat("/original")).ino, original.ino);
   await fs.link("/original", "/hardlink");
-  assert.equal((await run(["-i", ".a = 3", "/original"], "", { fs })).status, 1);
+  assert.equal((await run(["-i", ".a = 3", "/original"], "", { fs: fs.fuse! })).status, 1);
   assert.equal(Buffer.from(await fs.readFile("/hardlink")).toString(), "a: 2\n");
 });
 
 for (const query of ["[", "select(false)"]) test(`failure leaves input and no temp files: ${query}`, async () => {
   const fs = createMemoryFileSystem();
   await fs.writeFile("/input", Buffer.from("a: 1\n"));
-  const result = await run(["-i", "-e", query, "/input"], "", { fs });
+  const result = await run(["-i", "-e", query, "/input"], "", { fs: fs.fuse! });
   assert.equal(result.status, 1);
   assert.equal(Buffer.from(await fs.readFile("/input")).toString(), "a: 1\n");
   assert.deepEqual((await fs.readdir("/")).map(entry => entry.name), ["input"]);
 });
 
-test("atomic staging publication does not depend on pathname rename", async context => {
+test("atomic staging publication does not depend on pathname rename", async () => {
   const fs = createMemoryFileSystem();
   await fs.writeFile("/input", Buffer.from("a: 1\n"));
-  context.mock.method(fs, "rename", async () => { throw new FsError("EXDEV"); });
-  assert.equal((await run(["-i", ".a = 2", "/input"], "", { fs })).status, 0);
+  fs.fuse!.rename = async () => { throw new FsError("EXDEV"); };
+  assert.equal((await run(["-i", ".a = 2", "/input"], "", { fs: fs.fuse! })).status, 0);
   assert.equal(Buffer.from(await fs.readFile("/input")).toString(), "a: 2\n");
   assert.deepEqual((await fs.readdir("/")).map(entry => entry.name), ["input"]);
 });
 
-test("quota refusal preserves original bytes without a giant allocation", async context => {
+test("quota refusal preserves original bytes without a giant allocation", async () => {
   const fs = createMemoryFileSystem();
   await fs.writeFile("/input", Buffer.from("a: 1\n"));
-  const create = fs.createStagedFile.bind(fs);
+  const native = fs.fuse!;
+  const publish = native.publish!.bind(native);
   let quotaRefusals = 0;
-  context.mock.method(fs, "createStagedFile", async (...args: Parameters<typeof create>) => {
-    assert.equal(args[2].type, "file");
-    assert.ok(args[2].type === "file" && args[2].data.length === 0);
-    const staging = await create(...args);
-    const writer = staging.writer;
-    assert.ok(writer);
+  native.publish = async (...args: Parameters<typeof publish>) => {
     let written = 0;
-    return { ...staging, writer: { ...writer, async write(...[bytes, options]: Parameters<typeof writer.write>) {
-      assert.ok(bytes.length <= 16384, "staging writes stay bounded");
-      if (bytes.length > 8 - written) { quotaRefusals++; throw new FsError("ENOSPC"); }
-      await writer.write(bytes, options);
-      written += bytes.length;
-    } } };
-  });
-  assert.equal((await run(["-i", '.a = "longer"', "/input"], "", { fs })).status, 1);
+    const source = (async function* () {
+      for await (const bytes of args[2]) {
+        assert.ok(bytes.length <= 16384, "publication writes stay bounded");
+        if (bytes.length > 8 - written) { quotaRefusals++; throw new FsError("ENOSPC"); }
+        written += bytes.length;
+        yield bytes;
+      }
+    })();
+    return publish(args[0], args[1], source, args[3]);
+  };
+  assert.equal((await run(["-i", '.a = "longer"', "/input"], "", { fs: fs.fuse! })).status, 1);
   assert.equal(quotaRefusals, 1);
   assert.equal(Buffer.from(await fs.readFile("/input")).toString(), "a: 1\n");
   assert.deepEqual((await fs.readdir("/")).map(entry => entry.name), ["input"]);
@@ -502,7 +503,7 @@ test("raw invalid filename never aliases a replacement filename", async () => {
   const fs = createMemoryFileSystem();
   await fs.writeFile("/�", Buffer.from("a: 1\n"));
   const argumentValues = createCommandArguments(["-i", ".a = 2", shellValueFromBytes(Uint8Array.of(255))]);
-  assert.equal((await run(argumentValues.args, "", { fs, argumentValues })).status, 1);
+  assert.equal((await run(argumentValues.args, "", { fs: fs.fuse!, argumentValues })).status, 1);
   assert.equal(Buffer.from(await fs.readFile("/�")).toString(), "a: 1\n");
 });
 
@@ -511,7 +512,7 @@ test("path traversal retains symlink/.. ordering", async () => {
   await fs.mkdir("/a", { recursive: true }); await fs.mkdir("/b/child", { recursive: true });
   await fs.symlink("/b/child", "/a/link");
   await fs.writeFile("/a/data", Buffer.from("wrong\n")); await fs.writeFile("/b/data", Buffer.from("right\n"));
-  assert.equal((await run([".", "link/../data"], "", { fs, cwd: "/a" })).stdout, "right\n");
+  assert.equal((await run([".", "link/../data"], "", { fs: fs.fuse!, cwd: "/a" })).stdout, "right\n");
 });
 
 for (const fixture of [

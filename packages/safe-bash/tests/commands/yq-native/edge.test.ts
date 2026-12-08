@@ -23,7 +23,8 @@ export const edges: readonly { args: readonly string[]; input: string; expected?
   { args: ["-n", ".a |= select(false)"], input: "" },
   { args: [".a | tag"], input: "a: !thing 1" },
   { args: ["-o=json", ".a"], input: "a: !thing 1" },
-  { args: ["."], input: "base: &base {x: 1}\nitem: {<<: *base, y: 2}" },
+  // Mike yq 4.54.3 omits the redundant merge tag; retain the older capture.
+  { args: ["."], input: "base: &base {x: 1}\nitem: {<<: *base, y: 2}", expected: { status: 0, stdout: "base: &base {x: 1}\nitem: {<<: *base, y: 2}\n", stderr: "" } },
 ];
 
 const capture = JSON.parse(await readFile(new URL("./ORACLE_EDGE.json", import.meta.url), "utf8")) as { results: { status: number; stdout: string; stderr: string }[] };
@@ -55,8 +56,8 @@ test("live oracle confirms malformed YAML and selected alias", nativeOptions, as
 const mergeInput = "base: &base {x: 1, z: 4}\nother: &other {x: 8, y: 2}\nitem: {x: 3, <<: [*base, *other]}\n";
 const merges = [
   [".item.x", "3\n"], [".item.z", "4\n"], [".item | .[]", "3\n2\n4\n"],
-  [".item.z = 9", "base: &base {x: 1, z: 9}\nother: &other {x: 8, y: 2}\nitem: {x: 3, !!merge <<: [*base, *other]}\n"],
-  [".item.z |= . + 1", "base: &base {x: 1, z: 5}\nother: &other {x: 8, y: 2}\nitem: {x: 3, !!merge <<: [*base, *other]}\n"],
+  [".item.z = 9", "base: &base {x: 1, z: 9}\nother: &other {x: 8, y: 2}\nitem: {x: 3, <<: [*base, *other]}\n"],
+  [".item.z |= . + 1", "base: &base {x: 1, z: 5}\nother: &other {x: 8, y: 2}\nitem: {x: 3, <<: [*base, *other]}\n"],
 ] as const;
 for (const [query, stdout] of merges) test(`spec merge: ${query}`, async () => {
   assert.deepEqual(await run(["--yaml-fix-merge-anchor-to-spec", query], mergeInput), { status: 0, stdout, stderr: "" });

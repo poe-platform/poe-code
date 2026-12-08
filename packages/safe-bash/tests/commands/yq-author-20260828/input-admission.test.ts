@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { type ByteSource, type CommandContext, type InvocationCleanup } from "../../../src/contracts/index.js";
-import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
+import type { FuseInode, FuseFileSystem } from "@poe-code/safe-fs/runtime-core";
 import { createMemoryFileSystem } from "../../../src/fs/memory/index.js";
 import { defaultJqLimits } from "../../../src/commands/structured/limits.js";
 import { createYqQuerySession } from "../../../src/commands/structured/query-core.js";
@@ -22,7 +22,7 @@ async function run(overrides: Partial<CommandContext> = {}) {
     stdin: (async function* () { yield Buffer.from("1\n"); })(),
     stdout: { async write(chunk) { stdout += new TextDecoder().decode(chunk); } },
     stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } },
-    cwd: "/", env: {}, fs: overrides.fs ?? createMemoryFileSystem(), signal: new AbortController().signal,
+    cwd: "/", env: {}, fs: overrides.fs ?? createMemoryFileSystem().fuse!, signal: new AbortController().signal,
     ...overrides,
   };
   const result = await createYqCommand().execute(context);
@@ -67,49 +67,44 @@ test("yq numeric admission rejects invalid counts on a fresh session", async () 
   } finally { await session.close(); }
 });
 
-for (const streaming of [true, false]) {
-  test(`yq cumulative multi-source input above the former cap retains owned copies: ${streaming ? "stream" : "readFile"}`, async context => {
-    const first = syntheticChunk("1\n", 8_000_000);
-    const second = syntheticChunk("2\n", 8_000_000);
-    const third = syntheticChunk("3\n", 1);
-    const chunks = new Map([["/first", first], ["/second", second], ["/third", third]]);
-    const copied: Uint8Array[] = [];
-    const opened: string[] = [];
-    let closed = 0;
-    const fs: FileSystem = createMemoryFileSystem();
-    context.mock.method(globalThis, "Uint8Array", new Proxy(Uint8Array, {
-      construct(target, args, newTarget) {
-        if (typeof args[0] === "number" && args[0] > 64 * 1024) {
-          assert.fail("unexpected large allocation");
-        }
-        if (args[0] === first || args[0] === second || args[0] === third) copied.push(args[0]);
-        return Reflect.construct(target, args, newTarget);
-      },
-    }));
-    if (streaming) {
-      fs.readStream = async function* (path) {
-        opened.push(path);
-        const chunk = chunks.get(path);
-        assert.ok(chunk, "must only open requested operands");
-        try { yield chunk; } finally { closed++; }
-      };
-    } else {
-      Object.defineProperty(fs, "readStream", { value: undefined });
-      context.mock.method(fs, "readFile", async (path: string, options?: Parameters<FileSystem["readFile"]>[1]) => {
-        opened.push(path);
-        assert.equal(options?.maxBytes, undefined);
-        return chunks.get(path)!;
-      });
-    }
-    const result = await run({ fs, args: ["-o", "json", "-c", ".", "/first", "/second", "/third"] });
-    assert.equal(result.status, 0);
-    assert.equal(result.stdout, "1\n2\n3\n");
-    assert.equal(result.stderr, "");
-    assert.deepEqual(opened, ["/first", "/second", "/third"]);
-    assert.deepEqual(copied, [first, second, third]);
-    assert.equal(closed, streaming ? 3 : 0);
+test("yq cumulative native file input above the former cap retains owned copies", async context => {
+  const first = syntheticChunk("1\n", 8_000_000);
+  const second = syntheticChunk("2\n", 8_000_000);
+  const third = syntheticChunk("3\n", 1);
+  const chunks = new Map([["first", first], ["second", second], ["third", third]]);
+  const copied: Uint8Array[] = [];
+  const opened: string[] = [];
+  let closed = 0;
+  const memory = createMemoryFileSystem();
+  for (const name of chunks.keys()) await memory.writeFile(`/${name}`, new Uint8Array());
+  const fs = memory.fuse!;
+  const contents = new Map<FuseInode, Uint8Array>();
+  const lookup = fs.lookup.bind(fs);
+  context.mock.method(fs, "lookup", async (...args: Parameters<typeof lookup>) => {
+    const entry = await lookup(...args);
+    const name = Buffer.from(args[1]).toString();
+    const chunk = chunks.get(name);
+    assert.ok(chunk, "must only open requested operands");
+    opened.push(name);
+    contents.set(entry.ino, chunk);
+    return entry;
   });
-}
+  context.mock.method(fs, "read", async (...[ino, _fh, offset]: Parameters<FuseFileSystem["read"]>) => offset === 0n ? contents.get(ino)! : new Uint8Array());
+  const release = fs.release.bind(fs);
+  context.mock.method(fs, "release", async (...args: Parameters<typeof release>) => { closed++; await release(...args); });
+  context.mock.method(globalThis, "Uint8Array", new Proxy(Uint8Array, {
+    construct(target, args, newTarget) {
+      if (typeof args[0] === "number" && args[0] > 64 * 1024) assert.fail("unexpected large allocation");
+      if (args[0] === first || args[0] === second || args[0] === third) copied.push(args[0]);
+      return Reflect.construct(target, args, newTarget);
+    },
+  }));
+  const result = await run({ fs, args: ["-o", "json", "-c", ".", "/first", "/second", "/third"] });
+  assert.deepEqual(result, { status: 0, stdout: "1\n2\n3\n", stderr: "" });
+  assert.deepEqual(opened, ["first", "second", "third"]);
+  assert.deepEqual(copied, [first, second, third]);
+  assert.equal(closed, 3);
+});
 
 test("yq owns a synthetic first chunk above the former cap and closes stdin", async context => {
   const rejected = syntheticChunk("1\n", 16_000_001);

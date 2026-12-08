@@ -18,7 +18,7 @@ for (const mode of ["eval", "eval-all"]) for (const input of ["", "a: 1\n---\na:
     let stdout = "", stderr = "";
     const result = await createYqCommand().execute({
       command: "yq", ...createCommandArguments([mode, "-e", "-ojson", "-I0", expression]),
-      cwd: "/", env: {}, fs: createMemoryFileSystem().fuse, stdin: toByteSource(input), signal: new AbortController().signal,
+      cwd: "/", env: {}, fs: createMemoryFileSystem().fuse!, stdin: toByteSource(input), signal: new AbortController().signal,
       stdout: {async write(bytes) {stdout += new TextDecoder().decode(bytes);}},
       stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}},
     });

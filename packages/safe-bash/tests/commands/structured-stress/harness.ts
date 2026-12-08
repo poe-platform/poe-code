@@ -28,7 +28,7 @@ export async function executeWithBytes(
     command: "jq", args: argv,
     stdin: typeof input === "string" || input instanceof Uint8Array ? toByteSource(input) : input,
     stdout: sink("stdout"), stderr: sink("stderr"),
-    fs: new MemoryFileSystem(), cwd: "/", env: {}, signal: AbortSignal.timeout(2000), ...overrides,
+    fs: new MemoryFileSystem().fuse!, cwd: "/", env: {}, signal: AbortSignal.timeout(2000), ...overrides,
   };
   const result = await createStructuredCommands({ ...options, limits: {
     maxOutputBytes: 64 * 1024, maxResults: 4096, maxSteps: 100000, ...options.limits,

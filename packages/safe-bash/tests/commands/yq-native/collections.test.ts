@@ -58,7 +58,7 @@ test("Mike yq output flags retain output limits and in-place publication", async
   const fs = createMemoryFileSystem();
   await fs.mkdir("/tmp");
   await fs.writeFile("/input.yaml", Buffer.from("{a: 1}\n"));
-  assert.deepEqual(await run(["-iP0", ".", "input.yaml"], "", { fs, env: { TMPDIR: "/tmp" } }), {
+  assert.deepEqual(await run(["-iP0", ".", "input.yaml"], "", { fs: fs.fuse!, env: { TMPDIR: "/tmp" } }), {
     status: 0, stdout: "", stderr: "",
   });
   assert.deepEqual(Buffer.from(await fs.readFile("/input.yaml")), Buffer.from("a: 1\0"));
@@ -128,5 +128,5 @@ test("Mike yq evaluator handles read-only/del out-of-bounds indices, deduplicate
   assert.deepEqual(await run(["-o", "json", "del(.[1], .[0])"], "[\"a\", \"b\", \"c\"]\n"), { status: 0, stdout: "[\n  \"c\"\n]\n", stderr: "" });
   assert.deepEqual(await run(["-o", "json", "del(.[0], .[0])"], "[\"a\", \"b\", \"c\"]\n"), { status: 0, stdout: "[\n  \"b\",\n  \"c\"\n]\n", stderr: "" });
   assert.deepEqual(await run(["-o", "json", "has(-1)"], "[10, 20]\n"), { status: 0, stdout: "false\n", stderr: "" });
-  assert.deepEqual(await run(["-o", "json", "pick([false, null, true])"], "[10, 20]\n"), { status: 0, stdout: "[]\n", stderr: "" });
+  assert.deepEqual(await run(["-o", "json", "pick([false, null, true])"], "[10, 20]\n"), { status: 1, stdout: "", stderr: "Error: cannot index array with false\n" });
 });

@@ -9,7 +9,7 @@ for(const mode of ['success','limit','cancel','publish','replace','write','finis
  const fs=createMemoryFileSystem(),controller=new AbortController(),failure=new Error('stopped'),source=new TextEncoder().encode('a: 1\n');
  await fs.writeFile('/input.yml',source);await fs.chmod('/input.yml',0o640);
  const text='é😀'.repeat(20000);let largest=0,created=0,closed=0,diagnostic='';
- const filesystem={...fs.fuse,
+ const filesystem={...fs.fuse!,
   async publish(parent, name, data, options) {
    if(mode==='publish')throw failure;
    if(mode==='replace'){await fs.unlink('/input.yml');await fs.writeFile('/input.yml',new TextEncoder().encode('replacement'));}
@@ -25,7 +25,7 @@ for(const mode of ['success','limit','cancel','publish','replace','write','finis
      if(mode==='finish')throw failure;
     } finally {closed++;}
    })();
-   return fs.fuse.publish!(parent,name,source,options);
+   return fs.fuse!.publish!(parent,name,source,options);
   },
  } satisfies import('@poe-code/safe-fs').FuseFileSystem;
  const result=createMikeYqCommand({limits:mode==='limit'?{maxOutputBytes:100}:{}}).execute({command:'yq',...createCommandArguments(['-i','strenv(TEXT)','/input.yml']),cwd:'/',env:{TEXT:text},fs:filesystem,signal:controller.signal,
@@ -40,7 +40,7 @@ for(const mode of ['success','limit','cancel','publish','replace','write','finis
 
 test('preserves document separators across staged result batches',async()=>{
  const fs=createMemoryFileSystem();await fs.writeFile('/input.yml',new TextEncoder().encode('a: first\n---\na: second\n'));
- const result=await createMikeYqCommand().execute({command:'yq',...createCommandArguments(['-i','.a','/input.yml']),cwd:'/',env:{},fs: fs.fuse,signal:new AbortController().signal,stdin:{async *[Symbol.asyncIterator](){}},stdout:{async write(){assert.fail();}},stderr:{async write(bytes){assert.fail(new TextDecoder().decode(bytes));}}});
+ const result=await createMikeYqCommand().execute({command:'yq',...createCommandArguments(['-i','.a','/input.yml']),cwd:'/',env:{},fs: fs.fuse!,signal:new AbortController().signal,stdin:{async *[Symbol.asyncIterator](){}},stdout:{async write(){assert.fail();}},stderr:{async write(bytes){assert.fail(new TextDecoder().decode(bytes));}}});
  assert.equal(result.exitCode,0);assert.equal(new TextDecoder().decode(await fs.readFile('/input.yml')),'first\n---\nsecond\n');
 });
 
@@ -55,7 +55,7 @@ for (const reject of [false, true]) test(`charges retained output to invocation 
   if (reject) throw failure;
   return write();
  });
- const result = Promise.resolve(createMikeYqCommand().execute({command:'yq', ...createCommandArguments(['-i', '.a', '/input.yml']), cwd:'/', env:{}, fs: fs.fuse, ...context,
+ const result = Promise.resolve(createMikeYqCommand().execute({command:'yq', ...createCommandArguments(['-i', '.a', '/input.yml']), cwd:'/', env:{}, fs: fs.fuse!, ...context,
   signal:new AbortController().signal, stdin:{async *[Symbol.asyncIterator](){}}, stdout:{async write(){assert.fail();}}, stderr:{async write(){}}}));
  if (reject) await assert.rejects(result, error => error === failure);
  else assert.equal((await result).exitCode, 0);

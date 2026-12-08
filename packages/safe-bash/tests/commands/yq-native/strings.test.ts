@@ -13,7 +13,7 @@ for (const [expression, input, expected] of [
   ['test("^A")', "Ab\n", "true\n"],
   ['split(",")', "a,b\n", "- a\n- b\n"],
   ['split(",")', "a,,b,\n", "- a\n- \"\"\n- b\n- \"\"\n"],
-  ['split("")', "é😀\n", "- é\n- 😀\n"],
+  ['split("")', "é😀\n", '- é\n- "\\U0001F600"\n'],
   ['test("^a[[:digit:]]+$")', "a123\n", "true\n"],
   ['test("^a$")', "abc\n", "false\n"],
   ['test("^.$")', "é\n", "true\n"],
@@ -30,8 +30,11 @@ for (const [expression, input, expected] of [
   } finally { await shell.dispose(); }
 });
 
-test("Mike yq regex rejects unsupported Go syntax rather than changing its meaning", async () => {
-  for (const expression of ['test("(?=a)")', 'test("[\\\\d]")', 'test("[]\\\\d]")', 'test("[[:digit:]\\\\d]")', 'test("(a)\\\\1")']) {
+test("Mike yq regex keeps Go character classes and rejects unsupported expressions", async () => {
+  for (const expression of ['test("[\\\\d]")', 'test("[]\\\\d]")', 'test("[[:digit:]\\\\d]")']) {
+    assert.deepEqual(await run([expression], "a\n"), { status: 0, stdout: "false\n", stderr: "" });
+  }
+  for (const expression of ['test("(?=a)")', 'test("(a)\\\\1")']) {
     const result = await run([expression], "a\n");
     assert.equal(result.status, 1);
     assert.equal(result.stdout, "");

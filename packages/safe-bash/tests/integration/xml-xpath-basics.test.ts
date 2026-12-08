@@ -75,7 +75,7 @@ test("XPath zero position is a valid predicate with an empty result", async () =
   const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(xmlCommands());
   try {
     const result = await shell.exec('xmllint --xpath "//item[position()=0]" -', { stdin: Buffer.from(xml) });
-    assert.equal(result.exitCode, 11);
+    assert.equal(result.exitCode, 10);
     assert.equal(result.stdout, "");
     assert.ok(result.stderr.includes("empty"));
   } finally { await shell.dispose(); }

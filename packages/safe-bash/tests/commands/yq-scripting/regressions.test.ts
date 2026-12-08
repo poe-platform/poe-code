@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { commandRuntimeIdentity, createCommandArguments, toByteSource, type ByteSource } from "../../../src/contracts/index.js";
-import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
+import { commandRuntimeIdentity, createCommandArguments, type ByteSource } from "../../../src/contracts/index.js";
 import { shellValueFromBytes } from "../../../src/contracts/value.js";
 import { registerYieldCheckpoint } from "../../../src/contracts/yield.js";
 import { createYqCommand, createYqCommands, yqCommands } from "safe-bash-command-yq/query";
@@ -36,22 +35,15 @@ for (const input of ["[foo # comment\nbar]", "[foo\n# comment\nbar]"]) test(`com
   assert.match(result.stderr, /INPUT_YAML_SYNTAX/u);
 });
 
-for (const streaming of [true, false]) test(`symlink/.. traversal belongs to VFS (stream=${streaming})`, async () => {
+test("symlink/.. traversal belongs to native VFS", async () => {
   const memory = createMemoryFileSystem();
   await memory.mkdir("/a", { recursive: true });
   await memory.mkdir("/b/child", { recursive: true });
   await memory.symlink!("/b/child", "/a/link");
   await memory.writeFile("/a/data.yaml", Buffer.from("label: wrong\n"));
   await memory.writeFile("/b/data.yaml", Buffer.from("label: right\n"));
-  const fallback: FileSystem = new Proxy(memory, {
-    get(target, property) {
-      if (property === "readStream") return undefined;
-      const value: unknown = Reflect.get(target, property);
-      return typeof value === "function" ? value.bind(target) : value;
-    },
-  });
   for (const operand of ["link/../data.yaml", "/a/link/../data.yaml"]) {
-    assert.deepEqual(await run(["-o", "json", ".label", operand], "", { cwd: "/a", fs: streaming ? memory : fallback }), {
+    assert.deepEqual(await run(["-o", "json", ".label", operand], "", { cwd: "/a", fs: memory.fuse! }), {
       status: 0, stdout: '"right"\n', stderr: "",
     });
   }
@@ -61,12 +53,11 @@ test("invalid raw filename is rejected before any replacement-name access", asyn
   const fs = createMemoryFileSystem();
   await fs.writeFile("/�", Buffer.from("label: replacement-file\n"));
   let accessed = false;
-  const readFile = fs.readFile.bind(fs);
-  const readStream = fs.readStream.bind(fs);
-  context.mock.method(fs, "readStream", (...args: Parameters<typeof readStream>) => { accessed = true; return readStream(...args); });
-  context.mock.method(fs, "readFile", (...args: Parameters<typeof readFile>) => { accessed = true; return readFile(...args); });
+  const native = fs.fuse!;
+  const lookup = native.lookup.bind(native);
+  context.mock.method(native, "lookup", (...args: Parameters<typeof lookup>) => { accessed = true; return lookup(...args); });
   const argumentValues = createCommandArguments(["-o", "json", ".label", shellValueFromBytes(Uint8Array.of(255))]);
-  const result = await run(argumentValues.args, "", { argumentValues, fs });
+  const result = await run(argumentValues.args, "", { argumentValues, fs: fs.fuse! });
   assert.deepEqual(result, { status: 2, stdout: "", stderr: "yq: cli: CLI_INVALID_UNICODE\n" });
   assert.equal(accessed, false);
 });
@@ -75,7 +66,7 @@ for (const filename of ["�", "\ufeffdata.yaml", "café.yaml"]) test(`valid raw
   const fs = createMemoryFileSystem();
   await fs.writeFile(`/${filename}`, Buffer.from("label: right\n"));
   const argumentValues = createCommandArguments(["-o", "json", ".label", shellValueFromBytes(Buffer.from(filename))]);
-  assert.deepEqual(await run(argumentValues.args, "", { fs, argumentValues }), { status: 0, stdout: '"right"\n', stderr: "" });
+  assert.deepEqual(await run(argumentValues.args, "", { fs: fs.fuse!, argumentValues }), { status: 0, stdout: '"right"\n', stderr: "" });
 });
 
 test("empty chunks charge cooperative work rather than growing retained chunk storage", async () => {
@@ -87,7 +78,7 @@ test("empty chunks charge cooperative work rather than growing retained chunk st
   assert.ok(checkpoints > 0, "zero-byte chunks must consume work and yield");
 });
 
-for (const vfs of [false, true]) test(`empty producer allows timer cancellation and is returned (vfs=${vfs})`, async context => {
+test("empty producer allows timer cancellation and is returned", async () => {
   const controller = new AbortController();
   const reason = new Error("timer cancellation");
   let produced = 0;
@@ -96,17 +87,21 @@ for (const vfs of [false, true]) test(`empty producer allows timer cancellation 
     try { for (; produced < 4096; produced++) yield new Uint8Array(); }
     finally { closed = true; }
   })();
-  const fs = createMemoryFileSystem();
-  context.mock.method(fs, "readStream", () => source);
   const timer = setTimeout(() => controller.abort(reason), 0);
   try {
-    await assert.rejects(run(vfs ? [".", "/data.yaml"] : ["."], "", {
-      signal: controller.signal,
-      ...(vfs ? { fs } : { stdin: source }),
-    }), error => error === reason);
+    await assert.rejects(run(["."], "", { signal: controller.signal, stdin: source }), error => error === reason);
     assert.ok(produced < 4096);
     assert.equal(closed, true);
   } finally { clearTimeout(timer); }
+});
+
+test("empty native files release their descriptor at EOF", async context => {
+  const memory = createMemoryFileSystem();
+  await memory.writeFile("/empty.yaml", new Uint8Array());
+  const fs = memory.fuse!;
+  const release = context.mock.method(fs, "release");
+  assert.deepEqual(await run([".", "/empty.yaml"], "", { fs }), { status: 0, stdout: "", stderr: "" });
+  assert.equal(release.mock.callCount(), 1);
 });
 
 test("factories carry the command runtime identity", () => {
@@ -164,14 +159,12 @@ test("opt-in Shell invocation uses the owned byte carrier and corrected parser",
   } finally { await shell.dispose(); }
 });
 
-test("relative operands do not introduce a new double-leading-slash namespace", async context => {
+test("relative operands resolve from the native cwd", async () => {
   for (const [cwd, expected] of [["/", "/data.yaml"], ["/a/", "/a/data.yaml"], ["/a", "/a/data.yaml"]]) {
-    const fs = createMemoryFileSystem();
-    context.mock.method(fs, "readStream", (pathname: string) => {
-      assert.equal(pathname, expected);
-      return toByteSource("1");
-    });
-    assert.equal((await run([".", "data.yaml"], "", { fs, cwd: cwd! })).status, 0);
+    const memory = createMemoryFileSystem();
+    await memory.mkdir("/a");
+    await memory.writeFile(expected!, Buffer.from("1"));
+    assert.equal((await run([".", "data.yaml"], "", { fs: memory.fuse!, cwd: cwd! })).stdout, "1\n");
   }
 });
 

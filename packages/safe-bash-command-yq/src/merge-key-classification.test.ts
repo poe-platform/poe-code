@@ -22,7 +22,7 @@ for (const [key, tag, merge] of [
     let stdout = "", stderr = "";
     const result = await createYqCommand().execute({
       command: "yq", ...createCommandArguments(["--yaml-fix-merge-anchor-to-spec=true", expression!]),
-      cwd: "/", env: {}, fs: createMemoryFileSystem().fuse, stdin: toByteSource(input), signal: new AbortController().signal,
+      cwd: "/", env: {}, fs: createMemoryFileSystem().fuse!, stdin: toByteSource(input), signal: new AbortController().signal,
       stdout: {async write(bytes) {stdout += new TextDecoder().decode(bytes);}},
       stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}},
     });

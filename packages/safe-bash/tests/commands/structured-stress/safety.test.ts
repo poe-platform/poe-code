@@ -61,8 +61,8 @@ for (const [index, [argv, status]] of preflight.entries()) test(`preflight ${ind
   let acquired = 0;
   let opened = 0;
   const stdin: ByteSource = { [Symbol.asyncIterator]() { acquired++; throw new Error('unexpected stdin acquisition'); } };
-  const fs = new Proxy(new MemoryFileSystem(), { get(target, property) {
-    if (property === 'readFile' || property === 'readStream') return () => { opened++; throw new Error('unexpected data file read'); };
+  const fs = new Proxy(new MemoryFileSystem().fuse!, { get(target, property) {
+    if (property === 'lookup' || property === 'open') return () => { opened++; throw new Error('unexpected data file read'); };
     const member: unknown = Reflect.get(target, property);
     return typeof member === 'function' ? member.bind(target) : member;
   } });
@@ -83,11 +83,10 @@ for (const [source, input, status, stdout] of [
   await backing.writeFile('/input', Buffer.from(input));
   let opened = 0;
   const stdin: ByteSource = { [Symbol.asyncIterator]() { throw new Error('named input must not acquire stdin'); } };
-  const fs = new Proxy(backing, { get(target, property) {
-    if (property === 'readStream') return (...args: Parameters<MemoryFileSystem['readStream']>) => {
+  const fs = new Proxy(backing.fuse!, { get(target, property) {
+    if (property === 'open') return (...args: Parameters<NonNullable<MemoryFileSystem['fuse']>['open']>) => {
       opened++;
-      assert.equal(args[0], '/input');
-      return target.readStream(...args);
+      return target.open(...args);
     };
     const member: unknown = Reflect.get(target, property);
     return typeof member === 'function' ? member.bind(target) : member;

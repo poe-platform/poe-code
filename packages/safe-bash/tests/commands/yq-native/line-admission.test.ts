@@ -9,7 +9,7 @@ import type { YqOwnedWork } from "../../../src/commands/structured/query-core.js
 test("native YAML rejects many short lines below the document byte cap", async () => {
   const fs = createMemoryFileSystem();
   await fs.writeFile("/payload", new TextEncoder().encode("\n".repeat(1_600_000) + "a: b\n"));
-  const result = await run(["-o", "json", "-c", ".", "/payload"], "", { fs, limits: { maxSourceLines: 65_536 } });
+  const result = await run(["-o", "json", "-c", ".", "/payload"], "", { fs: fs.fuse!, limits: { maxSourceLines: 65_536 } });
   assert.equal(result.status, 5);
   assert.equal(result.stdout, "");
   assert.match(result.stderr, /LIMIT_MAX_SOURCE_LINES/u);

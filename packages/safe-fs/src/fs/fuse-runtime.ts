@@ -6,8 +6,8 @@ import { BytePath } from "../contracts/object.js";
 const arrayType = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(Uint8Array.prototype), Symbol.toStringTag)!.get!;
 const byteLength = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(Uint8Array.prototype), "byteLength")!.get!;
 
-function fail(code: "EINVAL" | "ENOENT" | "ENOTDIR" | "ENAMETOOLONG" | "ELOOP" | "EFBIG" | "EIO" | "EACCES", syscall: string): never {
-  throw new FsError(code, { syscall });
+function fail(code: "EINVAL" | "ENOENT" | "ENOTDIR" | "ENAMETOOLONG" | "ELOOP" | "EFBIG" | "EIO" | "EACCES", syscall: string, path?: FusePath): never {
+  throw new FsError(code, { syscall, ...(typeof path === "string" ? { path } : {}) });
 }
 function pathBytes(path: FusePath): Uint8Array {
   if (typeof path !== "string") {
@@ -404,7 +404,7 @@ async function* readChunks(fs: FuseFileSystem, path: FusePath, options: ReadStre
     }
     signal?.throwIfAborted();
     if (start && info?.seekable !== true) throw new FsError("ESPIPE", { syscall: "readStream" });
-    if (info?.seekable === true && maxBytes !== Infinity && attr.size > BigInt(maxBytes)) fail("EFBIG", "readFile");
+    if (info?.seekable === true && maxBytes !== Infinity && attr.size > BigInt(maxBytes)) fail("EFBIG", "readFile", path);
     const needsStreamBound = wholeFile && maxBytes === Infinity && (info?.seekable !== true || attr.type !== "file");
     let position = BigInt(start), total = 0;
     while (position < BigInt(end)) {
@@ -418,9 +418,9 @@ async function* readChunks(fs: FuseFileSystem, path: FusePath, options: ReadStre
       const length = byteLength.call(chunk) as number;
       if (length > maximum) fail("EIO", "read");
       if (!length) break;
-      if (needsStreamBound) throw new FsError("EFBIG", { syscall: "readFile",
+      if (needsStreamBound) throw new FsError("EFBIG", { syscall: "readFile", ...(typeof path === "string" ? { path } : {}),
         message: "whole-stream input requires a finite maxBytes; use readFuseFileStream for streaming input" });
-      if (length > maxBytes - total) fail("EFBIG", "readFile");
+      if (length > maxBytes - total) fail("EFBIG", "readFile", path);
       total += length;
       position += BigInt(length);
       yield chunk;

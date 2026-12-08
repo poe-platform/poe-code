@@ -35,7 +35,7 @@ async function execute({ fixture, options }: Request): Promise<Execution> {
       captured[stream].push(bytes.slice());
     } });
     const context: CommandContext = { command: fixture.tool, args: fixture.args, stdin,
-      fs, cwd: "/work", env: { LC_ALL: "C", LANG: "C", TZ: "UTC", PATH: "/usr/bin:/bin" },
+      fs: fs.fuse!, cwd: "/work", env: { LC_ALL: "C", LANG: "C", TZ: "UTC", PATH: "/usr/bin:/bin" },
       signal: new AbortController().signal, stdout: sink("stdout"), stderr: sink("stderr") };
     let exitCode: number;
     if (fixture.tool === "pipeline") {

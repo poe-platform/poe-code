@@ -1,3 +1,4 @@
+import { scopeFuseFileSystem } from "@poe-code/safe-fs/core";
 import { writeFuseFile } from "safe-bash-contracts/filesystem";
 import { AwkInspection,type AwkInspectionOptions } from "./awk-inspection.js";
 import { prettyAwk } from "./awk-pretty.js";
@@ -43,10 +44,14 @@ function tryExecuteAwkFastSync(
 }
 
 export function awkCommand(options: TextProgramOptions = {}): CommandDefinition {
-  return command("awk", context => {
-    const fastRes = tryExecuteAwkFastSync(context, options);
-    if (fastRes !== undefined) return fastRes;
-    return executeAwkSlow(context, options);
+  return command("awk", async context => {
+    const fs = scopeFuseFileSystem(context.fs, () => {}, context.signal);
+    context.registerCleanup?.(() => fs.destroy());
+    const work = Object.create(context, { fs: { value: fs } }) as typeof context;
+    try {
+      const fastRes = tryExecuteAwkFastSync(work, options);
+      return fastRes !== undefined ? await fastRes : await executeAwkSlow(work, options);
+    } finally { await fs.destroy(); }
   });
 }
 

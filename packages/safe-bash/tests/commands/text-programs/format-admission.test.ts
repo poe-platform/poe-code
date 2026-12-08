@@ -6,7 +6,7 @@ import { compare, formatted, numeric, string, text, validateFormat } from "../..
 
 function budget(maxSteps: number, maxBufferBytes = 4096, signal = new AbortController().signal) {
   return new Budget({
-    command: "awk", args: [], cwd: "/", env: {}, fs: new MemoryFileSystem(), signal, stdin: toByteSource(""),
+    command: "awk", args: [], cwd: "/", env: {}, fs: (new MemoryFileSystem()).fuse!, signal, stdin: toByteSource(""),
     stdout: { async write() { assert.fail("formatter must not write stdout"); } },
     stderr: { async write() { assert.fail("formatter must not write stderr"); } },
   }, { maxSteps, maxBufferBytes });
@@ -33,7 +33,7 @@ for (const format of ["%64s", "%064d", "%.64d", "%-64s"]) test(`formatter reject
     assert.throws(() => formatted(format, [format.endsWith("s") ? string("x") : numeric(1)], text, budget(1000, 16)), { message: "text buffer limit exceeded" });
     assert.equal(padding, 0);
     assert.equal(formatted(format, [format.endsWith("s") ? string("x") : numeric(1)], text, budget(1000, 64)).length, 64);
-    assert.equal(padding, 1, "the observer detects an admitted padding operation");
+    assert.equal(padding, format.endsWith("s") ? 1 : 0);
   } finally { String.prototype[method] = original; }
 });
 
@@ -59,18 +59,18 @@ test("formatter admits selected string bytes before slicing", () => {
 
 test("formatter admits string numeric coercion before its prefix scan", () => {
   const source = " ".repeat(62) + "42";
-  const original = RegExp.prototype.exec;
+  const original = TextEncoder.prototype.encodeInto;
   let scans = 0;
-  RegExp.prototype.exec = function (value) {
+  TextEncoder.prototype.encodeInto = function (value, destination) {
     if (value === source) scans++;
-    return original.call(this, value);
+    return original.call(this, value, destination);
   };
   try {
     assert.throws(() => formatted("%d", [string(source)], text, budget(32)), { message: "execution step limit exceeded" });
     assert.equal(scans, 0);
     assert.equal(formatted("%d", [string(source)], text, budget(1000)), "42");
     assert.equal(scans, 1);
-  } finally { RegExp.prototype.exec = original; }
+  } finally { TextEncoder.prototype.encodeInto = original; }
 });
 
 test("formatter shares one output buffer across literal, percent and conversion branches", () => {

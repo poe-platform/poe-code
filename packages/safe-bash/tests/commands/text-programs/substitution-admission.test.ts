@@ -11,7 +11,7 @@ import { runVirtual } from "./helpers.js";
 
 function createBudget(maxSteps = 10000, maxBufferBytes = 4096, signal = new AbortController().signal): Budget {
   return new Budget({
-    command: "sed", args: [], cwd: "/", env: {}, fs: new MemoryFileSystem(), signal, stdin: toByteSource(""),
+    command: "sed", args: [], cwd: "/", env: {}, fs: (new MemoryFileSystem()).fuse!, signal, stdin: toByteSource(""),
     stdout: { async write() { assert.fail("substitution must not emit stdout"); } },
     stderr: { async write() { assert.fail("substitution must not emit stderr"); } },
   }, { maxSteps, maxBufferBytes });

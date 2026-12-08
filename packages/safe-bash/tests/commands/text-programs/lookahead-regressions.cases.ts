@@ -14,7 +14,7 @@ test("sed prints and quits before requesting a second producer chunk", async () 
   })();
   const stdout: Uint8Array[] = [];
   const result = await createTextProgramCommands().find(command => command.name === "sed")!.execute({
-    command: "sed", args: ["1q"], cwd: "/work", env: {}, fs: await makeFileSystem(), signal: new AbortController().signal,
+    command: "sed", args: ["1q"], cwd: "/work", env: {}, fs: (await makeFileSystem()).fuse!, signal: new AbortController().signal,
     stdin: source, stdout: { async write(bytes) { stdout.push(bytes.slice()); } }, stderr: { async write() {} },
   });
   assert.equal(result.exitCode, 0);

@@ -29,7 +29,7 @@ export async function runVirtual(tool: "sed" | "awk", fixture: OracleCase, optio
   const definition = createTextProgramCommands(options).find(command => command.name === tool);
   assert(definition, `${tool} must be registered`);
   const result = await definition.execute({
-    command: tool, args: fixture.args, cwd: "/work", env: { LC_ALL: "C", LANG: "C", TZ: "UTC" }, fs,
+    command: tool, args: fixture.args, cwd: "/work", env: { LC_ALL: "C", LANG: "C", TZ: "UTC" }, fs: fs.fuse!,
     stdin: source ?? toByteSource(fixture.stdin ?? ""), signal: new AbortController().signal,
     stdout: { async write(chunk) { stdout.push(chunk.slice()); } },
     stderr: { async write(chunk) { stderr.push(chunk.slice()); } },

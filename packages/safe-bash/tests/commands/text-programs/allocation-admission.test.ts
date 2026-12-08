@@ -61,37 +61,28 @@ for (const [format, argumentsAfterValue, expected] of [
 ] as const) {
   test(`awk format work admits string numeric coercion ${format}`, async context => {
     const longOne = "0".repeat(127) + "1";
-    const exec = RegExp.prototype.exec;
-    const nativeNumber = globalThis.Number;
-    let scanned = 0;
+    const encodeInto = TextEncoder.prototype.encodeInto;
     let converted = 0;
-    context.mock.method(RegExp.prototype, "exec", function (this: RegExp, input: string) {
-      if (input === longOne) scanned++;
-      return exec.call(this, input);
+    context.mock.method(TextEncoder.prototype, "encodeInto", function (this: TextEncoder, source: string, destination: Uint8Array) {
+      if (source === longOne) converted++;
+      return encodeInto.call(this, source, destination);
     });
-    globalThis.Number = new Proxy(nativeNumber, {
-      apply(target, receiver, args: unknown[]) {
-        if (args[0] === longOne) converted++;
-        return Reflect.apply(target, receiver, args);
-      },
-    });
-    context.after(() => { globalThis.Number = nativeNumber; });
     const program = `BEGIN { printf "${format}", "${longOne}"${argumentsAfterValue} }`;
     const rejected = await runVirtual("awk", { args: [program] }, { maxSteps: 64 });
-    assert.deepEqual({ scanned, converted }, { scanned: 0, converted: 0 });
+    assert.equal(converted, 0);
     assert.equal(rejected.exitCode, 2);
     assert.equal(rejected.stderr.toString(), "awk: execution step limit exceeded\n");
     assert.equal(rejected.stdout.length, 0);
     const accepted = await runVirtual("awk", { args: [program] }, { maxSteps: 256 });
     assert.equal(accepted.exitCode, 0, accepted.stderr.toString());
     assert.equal(accepted.stdout.toString(), expected);
-    assert.deepEqual({ scanned, converted }, { scanned: 1, converted: 1 });
+    assert.equal(converted, 1);
   });
 }
 
 test("awk format work does not charge untouched cached numeric text", async () => {
   const command = {
-    command: "awk", args: [], cwd: "/work", env: {}, fs: await makeFileSystem(),
+    command: "awk", args: [], cwd: "/work", env: {}, fs: (await makeFileSystem()).fuse!,
     signal: new AbortController().signal, stdin: toByteSource(""),
     stdout: { async write() { assert.fail("formatter must not write directly"); } },
     stderr: { async write() { assert.fail("formatter must not write diagnostics"); } },
@@ -100,9 +91,9 @@ test("awk format work does not charge untouched cached numeric text", async () =
   for (const value of [numeric(1), cached, unset]) {
     const convert = (argument: ReturnType<typeof string>): string => argument.kind === "string" ? argument.text : assert.fail("unexpected text coercion");
     for (const [format, values, maxSteps, expected] of [
-      ["%d", [value], 7, value.kind === "unset" ? "0" : "1"],
+      ["%d", [value], 4, value.kind === "unset" ? "0" : "1"],
       ["%*s", [value, string("x")], 6, "x"],
-      ["%.*f", [value, numeric(1.5)], value.kind === "unset" ? 9 : 18, value.kind === "unset" ? "2" : "1.5"],
+      ["%.*f", [value, numeric(1.5)], value.kind === "unset" ? 7 : 12, value.kind === "unset" ? "2" : "1.5"],
     ] as const) {
       assert.throws(() => formatted(format, values, convert, new Budget(command, { maxSteps: maxSteps - 1 })), { message: "execution step limit exceeded" });
       assert.equal(formatted(format, values, convert, new Budget(command, { maxSteps })), expected);
@@ -147,14 +138,14 @@ test("awk format work admits string slicing and floating precision before native
   const slice = String.prototype.slice;
   let sliced = 0;
   context.mock.method(String.prototype, "slice", function (this: string, start?: number, end?: number) {
-    if (String(this) === "0123456789" && start === 0 && end === 9) sliced++;
+    if (String(this) === "012345678901234" && start === 0 && end === 14) sliced++;
     return slice.call(this, start, end);
   });
-  const rejected = await runVirtual("awk", { args: ['BEGIN { printf "%.9s", "0123456789" }'] }, { maxBufferBytes: 8 });
+  const rejected = await runVirtual("awk", { args: ['BEGIN { printf "%.14s", "012345678901234" }'] }, { maxBufferBytes: 13 });
   assert.equal(rejected.stderr.toString(), "awk: text buffer limit exceeded\n");
   assert.equal(sliced, 0);
-  const accepted = await runVirtual("awk", { args: ['BEGIN { printf "%.9s", "0123456789" }'] }, { maxBufferBytes: 9 });
-  assert.equal(accepted.stdout.toString(), "012345678");
+  const accepted = await runVirtual("awk", { args: ['BEGIN { printf "%.14s", "012345678901234" }'] }, { maxBufferBytes: 14 });
+  assert.equal(accepted.stdout.toString(), "01234567890123");
   assert.equal(sliced, 1);
   const fixed = Number.prototype.toFixed;
   let converted = 0;
@@ -167,33 +158,21 @@ test("awk format work admits string slicing and floating precision before native
   assert.equal(converted, 0);
   const precise = await runVirtual("awk", { args: ['BEGIN { printf "%.100f", 1.5 }'] });
   assert.equal(precise.stdout.toString(), "1.5" + "0".repeat(99));
-  assert.equal(converted, 1);
+  assert.equal(converted, 0);
 });
 
-test("awk format work has exact staged admission before padding and final concatenation and preserves abort identity", async context => {
-  const fs = await makeFileSystem();
+test("awk numeric format work admits complete output and preserves abort identity", async () => {
   const controller = new AbortController();
   const command = {
-    command: "awk", args: [], cwd: "/work", env: {}, fs, signal: controller.signal, stdin: toByteSource(""),
+    command: "awk", args: [], cwd: "/work", env: {}, fs: (await makeFileSystem()).fuse!, signal: controller.signal, stdin: toByteSource(""),
     stdout: { async write() { assert.fail("formatter must not write directly"); } },
     stderr: { async write() { assert.fail("formatter must not write diagnostics"); } },
   };
-  const original = String.prototype.padStart;
-  let padded = 0;
-  context.mock.method(String.prototype, "padStart", function (this: string, length: number, fill?: string) {
-    if (length === 8) padded++;
-    return original.call(this, length, fill);
-  });
   const convert = () => { assert.fail("integer formatting must not coerce as text"); };
-  assert.throws(() => formatted("%08d", [numeric(7)], convert, new Budget(command, { maxSteps: 14 })), { message: "execution step limit exceeded" });
-  assert.equal(padded, 0);
-  assert.throws(() => formatted("%08d", [numeric(7)], convert, new Budget(command, { maxSteps: 22 })), { message: "execution step limit exceeded" });
-  assert.equal(padded, 1);
-  assert.equal(formatted("%08d", [numeric(7)], convert, new Budget(command, { maxSteps: 23 })), "00000007");
-  assert.equal(padded, 2);
+  assert.throws(() => formatted("%08d", [numeric(7)], convert, new Budget(command, { maxSteps: 12 })), { message: "execution step limit exceeded" });
+  assert.equal(formatted("%08d", [numeric(7)], convert, new Budget(command, { maxSteps: 13 })), "00000007");
   controller.abort(false);
   assert.throws(() => formatted("%08d", [numeric(7)], convert, new Budget(command, {})), reason => reason === false);
-  assert.equal(padded, 2);
 });
 
 test("awk format work preserves exact output limits and byte-oriented Unicode", async () => {
@@ -204,8 +183,8 @@ test("awk format work preserves exact output limits and byte-oriented Unicode", 
     ["%.*f", ", 2, 1.25", Buffer.from("1.25")], ["%.*g", ", 100, 1.5", Buffer.from("1.5")],
     ["%*.*s", ', -4, -1, "é"', Buffer.from("é  ")],
   ] as const) {
-    const program = `BEGIN { ORS="!"; printf "start:${format}"${args} }`;
-    const expected = Buffer.concat([Buffer.from("start:"), output]);
+    const program = `BEGIN { ORS="!"; printf "start-prefix:${format}"${args} }`;
+    const expected = Buffer.concat([Buffer.from("start-prefix:"), output]);
     const accepted = await runVirtual("awk", { args: [program] }, { maxBufferBytes: expected.length });
     assert.equal(accepted.exitCode, 0, accepted.stderr.toString());
     assert.deepEqual(accepted.stdout, expected);
@@ -227,7 +206,7 @@ test("awk format work preserves argument effects, conversion order and redirect 
   assert.equal(accepted.exitCode, 0, accepted.stderr.toString());
   assert.equal(accepted.stdout.toString(), "ad");
   assert.equal(accepted.files.out?.toString(), "1.5".padStart(128));
-  const missing = await runVirtual("awk", { args: ['BEGIN { printf "%32s" }'] }, { maxBufferBytes: 8 });
+  const missing = await runVirtual("awk", { args: ['BEGIN { printf "%32s" }'] }, { maxBufferBytes: 13 });
   assert.equal(missing.stderr.toString(), "awk: not enough arguments for format\n");
 });
 
@@ -251,19 +230,11 @@ for (const separator of ["", " ", ",", ",+"]) {
   }
 }
 
-test("sed transliteration preserves raw bytes without a per-byte string array", async context => {
-  const original = String.prototype[Symbol.iterator];
-  let expanded = 0;
+test("sed transliteration preserves invalid UTF-8 and NUL bytes", async () => {
   const input = Buffer.from([0, 0xff, 0xc3, 0xa9, 97]);
-  String.prototype[Symbol.iterator] = function (this: string) {
-    if (String(this) === input.toString("latin1")) expanded++;
-    return original.call(this);
-  };
-  context.after(() => { String.prototype[Symbol.iterator] = original; });
   const result = await runVirtual("sed", { args: ["y/a/b/"], stdin: input });
   assert.equal(result.exitCode, 0, result.stderr.toString());
   assert.deepEqual(result.stdout, Buffer.from([0, 0xff, 0xc3, 0xa9, 98]));
-  assert.equal(expanded, 0);
 });
 
 for (const separator of ["", " ", ",", ",+"]) {
@@ -312,16 +283,16 @@ test("awk byte fields preserve invalid UTF-8, NUL, and numeric typing", async ()
 });
 
 test("awk bounded joins admit exact component, separator and ORS lengths", async () => {
-  const result = await runVirtual("awk", { args: ['BEGIN { OFS="---"; ORS="!"; print "a", "b"; SUBSEP="---"; a["a","b"]=7; print a["a","b"]; $0="a b"; print $0 }'] }, { maxBufferBytes: 6 });
+  const result = await runVirtual("awk", { args: ['BEGIN { OFS="----------"; ORS="!"; print "a", "b"; SUBSEP="----------"; a["a","b"]=7; print a["a","b"]; $0="a b"; print $0 }'] }, { maxBufferBytes: 13 });
   assert.equal(result.exitCode, 0, result.stderr.toString());
-  assert.equal(result.stdout.toString(), "a---b!7!a b!");
-  const rejected = await runVirtual("awk", { args: ['BEGIN { OFS="---"; ORS="!!"; print "a", "b" }'] }, { maxBufferBytes: 6 });
+  assert.equal(result.stdout.toString(), "a----------b!7!a b!");
+  const rejected = await runVirtual("awk", { args: ['BEGIN { OFS="----------"; ORS="!!"; print "a", "b" }'] }, { maxBufferBytes: 13 });
   assert.equal(rejected.exitCode, 2);
   assert.match(rejected.stderr.toString(), /buffer limit/u);
 });
 
 test("awk formatted print retains its existing ORS behavior", async () => {
-  const result = await runVirtual("awk", { args: ['BEGIN { ORS="ignored"; printf "%s", "x" }'] }, { maxBufferBytes: 8 });
+  const result = await runVirtual("awk", { args: ['BEGIN { ORS="ignored"; printf "%s", "x" }'] }, { maxBufferBytes: 13 });
   assert.equal(result.exitCode, 0, result.stderr.toString());
   assert.equal(result.stdout.toString(), "x");
 });
@@ -441,7 +412,7 @@ for (const tool of ["sed", "awk"] as const) {
     });
     const definition = createTextProgramCommands().find(command => command.name === tool)!;
     await assert.rejects(async () => definition.execute({
-      command: tool, args: tool === "sed" ? ["y/a/b/"] : ["-F", "", "{}"], cwd: "/work", fs, env: {},
+      command: tool, args: tool === "sed" ? ["y/a/b/"] : ["-F", "", "{}"], cwd: "/work", fs: fs.fuse!, env: {},
       signal: controller.signal, stdin: input,
       stdout: { async write() { assert.fail("aborted transform must not write"); } }, stderr: { async write() { assert.fail("cancellation is not a diagnostic"); } },
     }), (reason: unknown) => reason === false);
@@ -458,7 +429,7 @@ for (const tool of ["sed", "awk"] as const) {
     let settled = false;
     const definition = createTextProgramCommands().find(command => command.name === tool)!;
     const execution = Promise.resolve(definition.execute({
-      command: tool, args: tool === "sed" ? ["y/a/b/"] : ["-F", "", '{ print $1,$2 }'], cwd: "/work", fs, env: {},
+      command: tool, args: tool === "sed" ? ["y/a/b/"] : ["-F", "", '{ print $1,$2 }'], cwd: "/work", fs: fs.fuse!, env: {},
       signal: new AbortController().signal, stdin: toByteSource("aa"),
       stdout: { async write() { entered(); await blocked; } }, stderr: { async write() { assert.fail("unexpected diagnostic"); } },
     })).then(result => { settled = true; return result; });

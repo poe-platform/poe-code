@@ -43,7 +43,7 @@ test("AWK builtin fixtures match GNU awk", { skip: spawnSync("gawk", ["--version
 });
 
 test("mktime honors virtual timezone, DST selection, and normalized calendar fields", async () => {
-  const shell = new Shell({ fs: await makeFileSystem(), env: { TZ: "America/New_York" } }).use(textProgramCommands());
+  const shell = new Shell({ fs: (await makeFileSystem()).fuse!, env: { TZ: "America/New_York" } }).use(textProgramCommands());
   try {
     const result = await shell.exec(`awk 'BEGIN { printf "%.0f %.0f %.0f\\n",mktime("2024 07 01 12 00 00 -1"),mktime("2024 07 01 12 00 00 0"),mktime("2024 07 01 12 00 00 1"); printf "%.0f\\n",mktime("2024 03 10 02 30 00 -1") }'`);
     assert.equal(result.exitCode, 0, result.stderr);

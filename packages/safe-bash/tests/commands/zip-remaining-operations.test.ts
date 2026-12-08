@@ -1,3 +1,4 @@
+import { readFuseFile, type FuseFileSystem } from "@poe-code/safe-fs/runtime-core";
 import { Shell } from "../../src/shell/shell.js";
 import { archiveCommands } from "../../src/commands/archive/index.js";
 import assert from "node:assert/strict";
@@ -108,15 +109,15 @@ test("zip temp path uses requested authorized VFS directory", async () => {
   const fs = await sources();
   await fs.mkdir("/scratch");
   const paths: string[] = [];
-  const guarded = new Proxy(fs, { get(target, property) {
+  const guarded = new Proxy(fs.fuse!, { get(target, property) {
     const value = Reflect.get(target, property);
-    if (property === "createStagedFile") return (path: string, ...args: unknown[]) => { paths.push(path); return Reflect.apply(value, target, [path, ...args]); };
+    if (property === "createAnonymous") return async (...args: Parameters<NonNullable<FuseFileSystem["createAnonymous"]>>) => { paths.push(new TextDecoder().decode((await fs.fuse!.getpath!(args[0])).bytes())); return Reflect.apply(value, target, args); };
     return typeof value === "function" ? value.bind(target) : value;
   } });
   const result = await execute("zip", guarded, ["-b", "/scratch", "sample.zip", "b"]);
   assert.equal(result.exitCode, 0, result.stderr + result.stdout);
-  assert.ok(paths.includes("/scratch/.zip-1"));
-  assert.ok(paths.every(path => path.startsWith("/scratch/.zip-")), JSON.stringify(paths));
+  assert.ok(paths.includes("/scratch"));
+  assert.ok(paths.every(path => path === "/scratch"), JSON.stringify(paths));
   assert.deepEqual(await fs.readdir("/scratch"), []);
 });
 test("zip junk-sfx removes a prefix only after validating the archive", async () => {
@@ -137,9 +138,12 @@ test("zip -TT invokes the supplied virtual command on staged archive before publ
   const fs = await sources();
   const calls: string[][] = [];
   const result = await execute("zip", fs, ["-T", "-TT", "verify --check {}", "sample.zip", "b"], {}, {
-    async invoke(command, args) {
+    async invoke(command, args, invocation) {
       calls.push([command, ...args]);
-      assert.deepEqual(await names(fs, args[1]!), ["a", "b"]);
+      const lease = await invocation!.admittedHandles!.acquire(2147483647, ["read"], new AbortController().signal);
+      const chunks: Uint8Array[] = [];
+      try { for (;;) { const chunk = await lease.read!(65536, new AbortController().signal); if (chunk.done) break; chunks.push(chunk.value); } } finally { await lease.close(); }
+      assert.deepEqual((await readZipArchive(Buffer.concat(chunks), settings({}), new AbortController().signal)).entries.map(entry => entry.name), ["a", "b"]);
       assert.deepEqual(await names(fs, "/work/sample.zip"), ["a"]);
       return { exitCode: 0 };
     },
@@ -180,9 +184,9 @@ for (const flag of ["-DF", "-g", "-b.", "-J"]) {
     const before = await fs.readFile("/work/sample.zip");
     const controller = new AbortController();
     const reason = new Error("root cancellation");
-    const guarded = new Proxy(fs, { get(target, property) {
+    const guarded = new Proxy(fs.fuse!, { get(target, property) {
       const value = Reflect.get(target, property);
-      if (property === "publishStagedFile") return () => { controller.abort(reason); throw reason; };
+      if (property === "publish") return () => { controller.abort(reason); throw reason; };
       return typeof value === "function" ? value.bind(target) : value;
     } });
     const args = flag === "-DF" ? [flag, "sample.zip", "b", "-O", "diff.zip"] : [flag, "sample.zip", "b"];
@@ -193,9 +197,9 @@ for (const flag of ["-DF", "-g", "-b.", "-J"]) {
   test(`${flag} publication failure preserves archive and move sources`, async () => {
     const fs = await sources();
     const before = await fs.readFile("/work/sample.zip");
-    const guarded = new Proxy(fs, { get(target, property) {
+    const guarded = new Proxy(fs.fuse!, { get(target, property) {
       const value = Reflect.get(target, property);
-      if (property === "publishStagedFile") return () => { throw new Error("publication refused"); };
+      if (property === "publish") return () => { throw new Error("publication refused"); };
       return typeof value === "function" ? value.bind(target) : value;
     } });
     const args = flag === "-DF" ? [flag, "-m", "sample.zip", "b", "-O", "diff.zip"] : [flag, "-m", "sample.zip", "b"];
@@ -266,14 +270,18 @@ for (const path of ["/missing", "/work/a"]) test(`temp path ${path} is refused`,
 test("temp path capability must be truthful at staging location", async () => {
   const fs = await sources();
   await fs.mkdir("/scratch");
-  const guarded = new Proxy(fs, { get(target, property) {
-    if (property === "capabilitiesFor") return (path: string) => ({ ...fs.capabilities, atomicFileStaging: !path.startsWith("/scratch") });
+  const guarded = new Proxy(fs.fuse!, { get(target, property) {
+    if (property === "lookup") return async (...args: Parameters<FuseFileSystem["lookup"]>) => { const entry = await fs.fuse!.lookup(...args); return new TextDecoder().decode(args[1]) === "scratch" ? { ...entry, attr: { ...entry.attr, anonymousFiles: false } } : entry; };
+    if (property === "createAnonymous") return async (...args: Parameters<NonNullable<FuseFileSystem["createAnonymous"]>>) => {
+      if (new TextDecoder().decode((await fs.fuse!.getpath!(args[0])).bytes()) === "/scratch") throw Object.assign(new Error("anonymous files unavailable"), { code: "ENOTSUP" });
+      return fs.fuse!.createAnonymous!(...args);
+    };
     const value = Reflect.get(target, property);
     return typeof value === "function" ? value.bind(target) : value;
   } });
   const result = await execute("zip", guarded, ["-b/scratch", "sample.zip", "b"]);
   assert.equal(result.exitCode, 2);
-  assert.match(result.stderr, /temporary path requires atomic owned file staging/);
+  assert.equal(result.stderr, "zip: internal error\n");
   assert.deepEqual(await fs.readdir("/scratch"), []);
 });
 for (const corruption of ["crc", "trailing", "fake"]) test(`junk-sfx refuses ${corruption} without stripping bytes`, async () => {
@@ -356,11 +364,13 @@ test("log cancellation preserves root identity and drains admitted VFS write", a
   const controller = new AbortController();
   const reason = new Error("log cancellation");
   let settled = false;
-  const guarded = new Proxy(fs, { get(target, property) {
+  let log: Awaited<ReturnType<NonNullable<FuseFileSystem["create"]>>>["ino"] | undefined;
+  const guarded = new Proxy(fs.fuse!, { get(target, property) {
     const value = Reflect.get(target, property);
-    if (property === "writeFileConditional") return async (path: string, data: Uint8Array, ...args: unknown[]) => {
-      if (path === "/work/run.log" && data.length) { controller.abort(reason); await Promise.resolve(); settled = true; throw reason; }
-      return Reflect.apply(value, target, [path, data, ...args]);
+    if (property === "create") return async (...args: Parameters<NonNullable<FuseFileSystem["create"]>>) => { const entry = await fs.fuse!.create!(...args); if (new TextDecoder().decode(args[1]) === "run.log") log = entry.ino; return entry; };
+    if (property === "append") return async (...args: Parameters<NonNullable<FuseFileSystem["append"]>>) => {
+      if (args[0] === log && args[2].length) { controller.abort(reason); await Promise.resolve(); settled = true; throw reason; }
+      return Reflect.apply(value, target, args);
     };
     return typeof value === "function" ? value.bind(target) : value;
   } });
@@ -401,7 +411,7 @@ for (const flag of ["-DF", "-g", "-b.", "-J", "-lf=run"]) test(`${flag} pre-abor
   const fs = await sources();
   const controller = new AbortController();
   controller.abort(false);
-  const guarded = new Proxy(fs, { get(target, property) {
+  const guarded = new Proxy(fs.fuse!, { get(target, property) {
     const value = Reflect.get(target, property);
     return typeof value === "function" ? () => assert.fail("pre-abort touched VFS") : value;
   } });
@@ -485,7 +495,7 @@ test("actual Shell registry dispatch tests staged default and custom archives", 
   shell.commands.register({ name: "verify", async execute(context) {
     assert.deepEqual(context.args.slice(0, 2), ["--check", "two words"]);
     paths.push(context.args[2]!);
-    const archive = await readZipArchive(await fs.readFile(context.args[2]!), settings({}), context.signal);
+    const archive = await readZipArchive(await readFuseFile(context.fs, context.args[2]!, { signal: context.signal }), settings({}), context.signal);
     assert.deepEqual(archive.entries.map(entry => entry.name), ["a", "b"]);
     return { exitCode: 0 };
   } });
@@ -544,17 +554,24 @@ for (const outcome of ["reject", "cancel"]) test(`piped stdout ${outcome} preser
   assert.equal(Buffer.from(await fs.readFile("/work/b")).toString(), "new");
   assert.deepEqual(await fs.readdir("/scratch"), []);
 });
-test("test command cannot replace staged bytes and still publish with stale identity", async () => {
+test("test command cannot write the anonymous staged archive", async () => {
   const fs = await sources();
   const before = await fs.readFile("/work/sample.zip");
+  let refused = false;
   const result = await execute("zip", fs, ["-T", "-TT", "verify {}", "sample.zip", "b"], {}, {
-    async invoke(_name, args) { await fs.writeFile(args[0]!, Buffer.from("corrupt")); return { exitCode: 0 }; },
+    async invoke(_name, args, invocation) {
+      assert.deepEqual(args, ["/dev/fd/2147483647"]);
+      await assert.rejects(invocation!.admittedHandles!.acquire(2147483647, ["write"], new AbortController().signal), { code: "EBADF" });
+      refused = true;
+      return { exitCode: 1 };
+    },
   });
-  assert.equal(result.exitCode, 2);
+  assert.equal(refused, true);
+  assert.equal(result.exitCode, 8);
   assert.deepEqual(await fs.readFile("/work/sample.zip"), before);
-  // External mutation invalidates the cleanup identity too: preserve those bytes.
-  assert.equal(Buffer.from(await fs.readFile("/work/.zip-1/archive.zip")).toString(), "corrupt");
+  assert.ok((await fs.readdir("/work")).every(entry => !entry.name.startsWith(".zip-")));
 });
+
 test("grow refuses overlapping input before retaining any local payload records", async () => {
   const { zipGrowRecords } = await import("../../src/commands/archive/zip/grow.js");
   const bytes = await archiveBytes([{ name: "a", body: Buffer.from("one") }, { name: "a", body: Buffer.from("one") }]);
@@ -619,9 +636,9 @@ test("deferred log opening refusal preserves existing log, archive and move sour
   const fs = await sources();
   await fs.writeFile("/work/run.log", Buffer.from("old log"));
   const before = await fs.readFile("/work/sample.zip");
-  const guarded = new Proxy(fs, { get(target, property) {
+  const guarded = new Proxy(fs.fuse!, { get(target, property) {
     const value = Reflect.get(target, property);
-    if (property === "writeFileConditional") return () => { throw new Error("log opening refused"); };
+    if (property === "open") return (...args: Parameters<FuseFileSystem["open"]>) => { if (args[1]?.access === "write") throw new Error("log opening refused"); return fs.fuse!.open(...args); };
     return typeof value === "function" ? value.bind(target) : value;
   } });
   const result = await execute("zip", guarded, ["-lf", "run", "-m", "sample.zip", "b"]);
@@ -646,7 +663,7 @@ for (const flag of ["-DF", "-g", "-b.", "-J"]) test(`${flag} exact archive byte 
 });
 for (const short of [false, true]) test(`test-command expanded argv boundary, short=${short}`, async () => {
   const fs = await sources();
-  const expected = "/work/.zip-1/archive.zip".repeat(20);
+  const expected = "/dev/fd/2147483647".repeat(20);
   let called = false;
   const result = await execute("zip", fs, ["-T", "-TT", `verify ${"{}".repeat(20)}`, "sample.zip", "b"], { limits: { maxArgumentBytes: Buffer.byteLength(expected) + 1 - Number(short) } }, {
     async invoke(_name, args) { called = true; assert.deepEqual(args, [expected]); return { exitCode: 0 }; },
@@ -661,7 +678,7 @@ for (const flag of ["-g", "-DF"]) test(`${flag} does not silently lose untouched
   assert.equal(result.exitCode, 0, result.stderr + result.stdout);
   assert.deepEqual(await names(fs, flag === "-DF" ? "/work/out.zip" : "/work/sample.zip"), flag === "-DF" ? ["b"] : ["a", "a", "b"]);
 });
-test("registered cleanup waits for named archive staging retirement", async () => {
+test("registered cleanup waits for anonymous archive staging retirement", async () => {
   const fs = await sources();
   await fs.mkdir("/scratch");
   let release!: () => void;
@@ -671,15 +688,13 @@ test("registered cleanup waits for named archive staging retirement", async () =
   const callbacks: (() => void | Promise<void>)[] = [];
   const controller = new AbortController();
   const reason = new Error("cancel staged archive test");
-  const guarded = new Proxy(fs, { get(target, property) {
+  const anonymous = new Set<Awaited<ReturnType<NonNullable<FuseFileSystem["createAnonymous"]>>>["ino"]>();
+  const guarded = new Proxy(fs.fuse!, { get(target, property) {
     const value = Reflect.get(target, property);
-    if (property === "createStagedFile") return async (...args: Parameters<NonNullable<typeof fs.createStagedFile>>) => {
-      const staging = await fs.createStagedFile!(...args);
-      assert.ok(staging.cleanup);
-      return { ...staging, cleanup: {
-        close: () => staging.cleanup!.close(),
-        async remove() { if (controller.signal.aborted) { acquired(); await gate; } await staging.cleanup!.remove(); },
-      } };
+    if (property === "createAnonymous") return async (...args: Parameters<NonNullable<FuseFileSystem["createAnonymous"]>>) => { const entry = await fs.fuse!.createAnonymous!(...args); anonymous.add(entry.ino); return entry; };
+    if (property === "release") return async (...args: Parameters<FuseFileSystem["release"]>) => {
+      if (anonymous.has(args[0]) && controller.signal.aborted) { acquired(); await gate; }
+      await fs.fuse!.release(...args);
     };
     return typeof value === "function" ? value.bind(target) : value;
   } });

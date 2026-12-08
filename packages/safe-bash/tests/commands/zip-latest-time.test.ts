@@ -58,13 +58,13 @@ for (const action of ["-u", "-f"]) {
   });
 }
 
-test("zip latest timestamp is supplied to staging before publication", async () => {
+test("zip latest timestamp is supplied to atomic publication", async () => {
   const fs = await fixture();
   let stagedTime: number | undefined;
-  const observed = new Proxy(fs, { get(target, property) {
+  const observed = new Proxy(fs.fuse!, { get(target, property) {
     const value = Reflect.get(target, property);
-    if (property === "createStagedFile") return (...args: Parameters<NonNullable<typeof fs.createStagedFile>>) => {
-      if (args[1] === "archive.zip") stagedTime = args[3].mtimeMs;
+    if (property === "publish") return (...args: Parameters<NonNullable<NonNullable<typeof fs.fuse>["publish"]>>) => {
+      stagedTime = args[3].mtimeNs === undefined ? undefined : Number(args[3].mtimeNs / 1_000_000n);
       return value.apply(target, args);
     };
     return typeof value === "function" ? value.bind(target) : value;
@@ -74,21 +74,21 @@ test("zip latest timestamp is supplied to staging before publication", async () 
   assert.equal(stagedTime, modified.getTime());
 });
 
-test("zip latest timestamp rejected by staging preserves destination and cleans up", async () => {
+test("zip latest timestamp rejected by publication preserves destination and cleans up", async () => {
   const fs = await fixture();
   const before = await fs.readFile("/work/sample.zip");
   const prior = await fs.stat("/work/sample.zip");
-  const ignored = new Proxy(fs, { get(target, property) {
+  const ignored = new Proxy(fs.fuse!, { get(target, property) {
     const value = Reflect.get(target, property);
-    if (property === "createStagedFile") return (...args: Parameters<NonNullable<typeof fs.createStagedFile>>) => {
-      const { mtimeMs: ignoredTime, ...options } = args[3];
-      return value.apply(target, [args[0], args[1], args[2], options]);
+    if (property === "publish") return (...args: Parameters<NonNullable<NonNullable<typeof fs.fuse>["publish"]>>) => {
+      assert.equal(args[3].mtimeNs, BigInt(modified.getTime()) * 1_000_000n);
+      throw Object.assign(new Error("archive timestamp unsupported"), { code: "ENOTSUP" });
     };
     return typeof value === "function" ? value.bind(target) : value;
   } });
   const result = await execute("zip", ignored, ["-qo", "sample.zip"]);
   assert.equal(result.exitCode, 2, result.stderr);
-  assert.match(result.stderr, /did not retain archive modification time/);
+  assert.equal(result.stderr, "zip: internal error\n");
   assert.deepEqual(await fs.readFile("/work/sample.zip"), before);
   assert.equal((await fs.stat("/work/sample.zip")).mtimeMs, prior.mtimeMs);
   assert.equal((await fs.readdir("/work")).some(entry => entry.name.startsWith(".zip-")), false);

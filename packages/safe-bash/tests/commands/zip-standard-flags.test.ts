@@ -8,32 +8,25 @@ import { archiveCommands } from "../../src/commands/archive/index.js";
 import { standardCommands } from "../../src/commands/index.js";
 import { bindFileOutputBudget } from "../../src/contracts/filesystem-output.js";
 import type { InvocationCleanup } from "../../src/contracts/index.js";
-import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
+import { resolveFusePath, type FuseFileSystem } from "@poe-code/safe-fs/runtime-core";
 import { archiveBytes, binary, compressed, execute, fixture, members, readOnlyArchive } from "./zip-standard-flags.helpers.js";
 import { decodeZipEntry, readZipArchive } from "../../src/commands/archive/zip-format.js";
 import { settings } from "../../src/commands/archive/internal.js";
 import { deflateRawSync } from "node:zlib";
 import { collectBytes, toByteSource } from "../../src/contracts/index.js";
 
-test("zip uses checked pathname reads without retained-read support", async () => {
+test("zip refuses unavailable native source reads without pathname fallback", async () => {
   const fs = await fixture();
-  let pathnameReads = 0;
-  const view = new Proxy(fs, { get(target, property) {
-    if (property === "capabilitiesFor") return async (path: string) => ({ ...fs.capabilities, retainedRead: path !== "/work/binary" });
-    if (property === "readStream") return (...args: Parameters<NonNullable<FileSystem["readStream"]>>) => { pathnameReads++; return fs.readStream!(...args); };
-    const value: unknown = Reflect.get(target, property);
-    return typeof value === "function" ? value.bind(target) : value;
-  } });
+  let opens = 0;
+  const view: FuseFileSystem = { ...fs.fuse!, async open() { opens++; throw Object.assign(new Error("native reads unavailable"), { code: "ENOTSUP" }); } };
   const result = await execute("zip", view, ["bundle", "binary"]);
-  assert.equal(result.exitCode, 0, result.stderr);
-  assert.equal(pathnameReads, 1);
-  const extracted = await execute("unzip", fs, ["-p", "bundle.zip", "binary"]);
-  assert.equal(extracted.exitCode, 0, extracted.stderr);
-  assert.deepEqual(extracted.stdout, binary);
+  assert.notEqual(result.exitCode, 0);
+  assert.equal(opens, 1);
+  await assert.rejects(fs.stat("/work/bundle.zip"), { code: "ENOENT" });
 });
 
 for (const args of [["bundle", "sub/a"], ["-0", "bundle", "sub/a"], ["-", "sub/a"]]) {
-  test(`zip rejects a different opened source before reading: ${args.join(" ")}`, async () => {
+  test(`zip rejects source mutation during handle acquisition before reading: ${args.join(" ")}`, async () => {
     const fs = await fixture();
     await fs.mkdir("/work/sub");
     await fs.mkdir("/private");
@@ -41,28 +34,23 @@ for (const args of [["bundle", "sub/a"], ["-0", "bundle", "sub/a"], ["-", "sub/a
     await fs.writeFile("/private/a", Buffer.from("SECRET-SECRET!\n"));
     let reads = 0;
     let closed = 0;
-    const view = new Proxy(fs, { get(target, property) {
-      if (property === "openReadFile") return async (path: string, options: Parameters<NonNullable<FileSystem["openReadFile"]>>[1]) => {
-        if (path !== "/work/sub/a") return fs.openReadFile!(path, options);
-        await fs.rename("/work/sub", "/work/retired");
-        await fs.symlink!("/private", "/work/sub");
-        const handle = await fs.openReadFile!(path, options);
-        await fs.rm("/work/sub");
-        await fs.rename("/work/retired", "/work/sub");
-        return {
-          ...handle,
-          async read(position: number, size: number) { reads++; return handle.read(position, size); },
-          async close() { closed++; await handle.close(); },
-        };
-      };
-      const value: unknown = Reflect.get(target, property);
-      return typeof value === "function" ? value.bind(target) : value;
-    } });
+    const source = await resolveFusePath(fs.fuse!, "/work/sub/a");
+    const core = fs.fuse!;
+    const view: FuseFileSystem = { ...core,
+      async open(ino, options) {
+        const handle = await core.open(ino, options);
+        if (ino === source.ino) await fs.writeFile("/work/sub/a", Buffer.from("SECRET-SECRET!\n"));
+        return handle;
+      },
+      async read(...args) { if (args[0] === source.ino) reads++; return core.read(...args); },
+      async release(...args) { if (args[0] === source.ino) closed++; await core.release(...args); },
+    };
     const result = await execute("zip", view, args);
     assert.notEqual(result.exitCode, 0);
     assert.match(result.stderr, /source changed while opening/);
     assert.equal(reads, 0);
     assert.equal(closed, 1);
+    await source.forget();
     await assert.rejects(fs.stat("/work/bundle.zip"), { code: "ENOENT" });
   });
   test(`zip pins source bytes through a restored ancestry swap: ${args.join(" ")}`, async () => {
@@ -84,22 +72,12 @@ for (const args of [["bundle", "sub/a"], ["-0", "bundle", "sub/a"], ["-", "sub/a
         await fs.rename("/work/retired", "/work/sub");
       }
     };
-    const view = new Proxy(fs, { get(target, property) {
-      if (property === "readStream") return async function* (path: string) {
-        yield path === "/work/sub/a" ? await swap(() => fs.readFile(path)) : await fs.readFile(path);
-      };
-      if (property === "openReadFile") return async (path: string, options: Parameters<NonNullable<FileSystem["openReadFile"]>>[1]) => {
-        const handle = await fs.openReadFile!(path, options);
-        return {
-          ...handle,
-          read: (position: number, size: number) => path === "/work/sub/a" && !swapped
-            ? swap(() => handle.read(position, size)) : handle.read(position, size),
-          async close() { if (path === "/work/sub/a") closed++; await handle.close(); },
-        };
-      };
-      const value: unknown = Reflect.get(target, property);
-      return typeof value === "function" ? value.bind(target) : value;
-    } });
+    const source = await resolveFusePath(fs.fuse!, "/work/sub/a");
+    const core = fs.fuse!;
+    const view: FuseFileSystem = { ...core,
+      async read(...args) { return args[0] === source.ino && !swapped ? swap(() => core.read(...args)) : core.read(...args); },
+      async release(...args) { if (args[0] === source.ino) closed++; await core.release(...args); },
+    };
     const result = await execute("zip", view, args);
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(swapped, true);
@@ -109,6 +87,7 @@ for (const args of [["bundle", "sub/a"], ["-0", "bundle", "sub/a"], ["-", "sub/a
     const archive = await readZipArchive(bytes, limits, signal);
     assert.deepEqual(Buffer.from(await collectBytes(decodeZipEntry(archive.entries[0]!, limits, signal), { signal })), safe);
     assert.equal(closed, 1);
+    await source.forget();
   });
 }
 
@@ -127,7 +106,7 @@ test("zip stdout archive uses binary stdout and stderr progress with descriptors
 
 test("zip default filter creates stdout archive from binary stdin without filesystem operations", async () => {
   const fs = await fixture();
-  const unavailable = new Proxy(fs, { get(target, property) {
+  const unavailable = new Proxy(fs.fuse!, { get(target, property) {
     const value = Reflect.get(target, property);
     if (typeof value === "function") return () => { throw new Error(`unexpected filesystem operation ${String(property)}`); };
     return value;
@@ -450,18 +429,17 @@ test("zip update skips unchanged payload reads and freshen does not create missi
   const fs = await fixture();
   const old = Date.parse("2024-01-02T03:04:06Z");
   await fs.utimes!("/work/binary", old, old);
-  const view = new Proxy(fs, { get(target, property) {
-    const value: unknown = Reflect.get(target, property);
-    if (property === "readStream" || property === "readFile" || property === "openReadFile") return (path: string, ...args: unknown[]) => {
-      assert.notEqual(path, "/work/binary", "unchanged source payload read");
-      return Reflect.apply(value as (...args: unknown[]) => unknown, target, [path, ...args]);
-    };
-    return typeof value === "function" ? value.bind(target) : value;
-  } });
+  const source = await resolveFusePath(fs.fuse!, "/work/binary");
+  const core = fs.fuse!;
+  const view: FuseFileSystem = { ...core,
+    async open(...args) { assert.notEqual(args[0], source.ino, "unchanged source payload read"); return core.open(...args); },
+    async read(...args) { assert.notEqual(args[0], source.ino, "unchanged source payload read"); return core.read(...args); },
+  };
   assert.deepEqual(await execute("zip", view, ["-u", "sample.zip", "binary"]), { exitCode: 12, stdout: Buffer.alloc(0), stderr: "" });
   const missing = await execute("zip", view, ["-f", "missing.zip", "binary"]);
   assert.deepEqual(missing, { exitCode: 12, stdout: Buffer.from("\tzip warning: missing.zip not found or empty\n"), stderr: "" });
   await assert.rejects(fs.stat("/work/missing.zip"), { code: "ENOENT" });
+  await source.forget();
 });
 
 for (const flags of [["-uf"], ["-d", "-u"], ["-df"]]) {
@@ -597,18 +575,18 @@ test("zip -y detects replacement of a symlink while reading and preserves the ar
   const fs = await fixture();
   await fs.symlink!("binary", "/work/link");
   const before = await fs.readFile("/work/sample.zip");
-  const readlink = fs.readlink!.bind(fs);
+  const readlink = fs.fuse!.readlink.bind(fs.fuse!);
   let changed = false;
-  Object.defineProperty(fs, "readlink", { value: async (path: string) => {
-    const target = await readlink(path);
-    if (!changed && path === "/work/link") {
+  const view: FuseFileSystem = { ...fs.fuse!, async readlink(...args) {
+    const target = await readlink(...args);
+    if (!changed) {
       changed = true;
-      await fs.rm(path);
-      await fs.symlink!("folder", path);
+      await fs.rm("/work/link");
+      await fs.symlink!("folder", "/work/link");
     }
     return target;
-  } });
-  const result = await execute("zip", fs, ["-qy", "sample.zip", "link"]);
+  } };
+  const result = await execute("zip", view, ["-qy", "sample.zip", "link"]);
   assert.equal(result.exitCode, 2);
   assert.match(result.stderr, /source changed while reading/u);
   assert.deepEqual(await fs.readFile("/work/sample.zip"), before);
@@ -776,21 +754,19 @@ test("zip filters preserve unselected existing members and avoid reading exclude
   const fs = await fixture();
   const original = await fs.readFile("/work/sample.zip");
   await fs.writeFile("/work/binary", Buffer.from("replacement"));
-  const view = new Proxy(fs, { get(target, property) {
-    const value: unknown = Reflect.get(target, property);
-    if (typeof value !== "function") return value;
-    if (["readFile", "readStream", "openReadFile"].includes(String(property))) return (path: string, ...args: unknown[]) => {
-      assert.notEqual(path, "/work/folder/data", "excluded payload read");
-      return Reflect.apply(value, target, [path, ...args]);
-    };
-    return value.bind(target);
-  } });
+  const source = await resolveFusePath(fs.fuse!, "/work/folder/data");
+  const core = fs.fuse!;
+  const view: FuseFileSystem = { ...core,
+    async open(...args) { assert.notEqual(args[0], source.ino, "excluded payload read"); return core.open(...args); },
+    async read(...args) { assert.notEqual(args[0], source.ino, "excluded payload read"); return core.read(...args); },
+  };
   const result = await execute("zip", view, ["-qr", "sample.zip", "folder", "binary", "-x", "folder/*"]);
   assert.equal(result.exitCode, 0, result.stdout.toString() + result.stderr);
   const before = await readZipArchive(original, settings({}), new AbortController().signal);
   const after = await readZipArchive(await fs.readFile("/work/sample.zip"), settings({}), new AbortController().signal);
   assert.deepEqual(after.entries.find(entry => entry.name === "folder/data"), before.entries.find(entry => entry.name === "folder/data"));
   assert.deepEqual((await execute("unzip", fs, ["-p", "sample.zip", "binary"])).stdout, Buffer.from("replacement"));
+  await source.forget();
 });
 
 for (const { flags, source } of [
@@ -870,7 +846,7 @@ for (const flags of [["-p"], ["-pp"], ["-lp"], ["-pl"], ["-l", "-p"], ["-p", "-l
     assert.deepEqual(result, { exitCode: 0, stdout: Buffer.concat(members.map(member => member.body)), stderr: "" });
     assert.equal(stdinRead, false);
     assert.ok(observed.calls.length > 0);
-    assert.ok(observed.calls.every(call => call.path === "/work/sample.zip" || call.method === "capabilitiesFor" && call.path === "/work"), JSON.stringify(observed.calls));
+    assert.ok(observed.calls.every(call => ["/", "/work", "/work/sample.zip"].includes(String(call.path))), JSON.stringify(observed.calls));
   });
 }
 
@@ -879,7 +855,7 @@ test("unzip -p ignores -d with a diagnostic even when combined with -l and -o", 
   assert.deepEqual(await execute("unzip", observed.fs, ["-plod/absent/path", "sample.zip", "binary"]), {
     exitCode: 0, stdout: binary, stderr: "caution:  not extracting; -d ignored\n",
   });
-  assert.ok(observed.calls.every(call => call.path === "/work/sample.zip" || call.method === "capabilitiesFor" && call.path === "/work"));
+  assert.ok(observed.calls.every(call => ["/", "/work", "/work/sample.zip"].includes(String(call.path))));
 });
 
 for (const selection of [
@@ -1013,22 +989,17 @@ for (const streaming of [false, true]) {
     const held = new Promise<void>(resolve => { release = resolve; });
     const started = new Promise<void>(resolve => { entered = resolve; });
     let closed = false;
-    const readOnly = streaming ? fs : readOnlyArchive(fs).fs;
-    const overrides: Partial<FileSystem> = {
-      capabilities: { ...readOnly.capabilities, retainedRead: true, streamingRead: streaming },
-      capabilitiesFor: async path => ({ ...readOnly.capabilities, retainedRead: path !== "/work/sample.zip" || !streaming, streamingRead: true }),
-      async openReadFile(path, options) { if (path !== "/work/sample.zip") return fs.openReadFile!(path, options); return {
-        async stat() { return fs.stat("/work/sample.zip"); },
-        async read(position, maximum) { entered(); await held; return bytes.subarray(position, position + maximum); },
-        async close() { closed = true; },
-      }; },
-      readStream() { return { async *[Symbol.asyncIterator]() { try { entered(); await held; yield bytes; } finally { closed = true; } } }; },
+    const source = await resolveFusePath(fs.fuse!, "/work/sample.zip");
+    const core = streaming ? fs.fuse! : readOnlyArchive(fs).fs;
+    const delayed: FuseFileSystem = { ...core,
+      async fileInfo(...args) { return args[0] === source.ino ? { seekable: !streaming } : fs.fuse!.fileInfo!(...args); },
+      async read(...args) {
+        if (args[0] !== source.ino) return core.read(...args);
+        entered(); await held;
+        return bytes.subarray(Number(args[2]), Number(args[2]) + args[3]);
+      },
+      async release(...args) { if (args[0] === source.ino) closed = true; await core.release(...args); },
     };
-    const delayed = new Proxy(readOnly, { get(target, property) {
-      if (Object.hasOwn(overrides, property)) return Reflect.get(overrides, property);
-      const value: unknown = Reflect.get(target, property);
-      return typeof value === "function" ? value.bind(target) : value;
-    } });
     const controller = new AbortController();
     let settled = false;
     const pending = execute("unzip", delayed, ["-p", "sample.zip"], {}, { signal: controller.signal }).then(
@@ -1042,6 +1013,7 @@ for (const streaming of [false, true]) {
     } finally { release(); }
     assert.equal(await pending, false);
     assert.equal(closed, true);
+    await source.forget();
   });
 }
 
@@ -1562,18 +1534,17 @@ test("zip output-only invocation copies all entries and replaces existing output
 test("zip copy does not read member source files", async () => {
   const fs = await fixture();
   const reads: string[] = [];
-  const view = new Proxy(fs, { get(target, property) {
-    const value = Reflect.get(target, property);
-    if (property === "readFile" || property === "readStream" || property === "openReadFile") return (path: string, options: unknown) => {
-      if (path === "/work/sample.zip") reads.push(path);
-      else assert.ok(path.startsWith("/work/.zip-metadata-"), `member source read: ${path}`);
-      return value.call(target, path, options);
-    };
-    return typeof value === "function" ? value.bind(target) : value;
-  } });
+  const source = await resolveFusePath(fs.fuse!, "/work/sample.zip");
+  const core = fs.fuse!;
+  const view: FuseFileSystem = { ...core, async open(ino, options) {
+    if (ino === source.ino) reads.push("/work/sample.zip");
+    else assert.equal((await core.getattr(ino)).nlink, 0n, "member source opened");
+    return core.open(ino, options);
+  } };
   const result = await execute("zip", view, ["-qU", "sample.zip", "-Ocopy.zip"]);
   assert.equal(result.exitCode, 0, result.stderr);
   assert.deepEqual(reads, ["/work/sample.zip"]);
+  await source.forget();
 });
 test("zip copy with absent input directory returns native file-not-found status", async () => {
   const fs = await fixture();
@@ -1671,21 +1642,16 @@ for (const failure of ["inspect", "read"]) {
     const fs = await fixture();
     const original = await fs.readFile("/work/sample.zip");
     const denied = Object.assign(new Error("denied"), { code: "EACCES" });
-    const view = new Proxy(fs, { get(target, property) {
-      const value = Reflect.get(target, property);
-      if (failure === "inspect" && property === "realpath") return (path: string, options: unknown) => {
-        if (path === "/work/binary") throw denied;
-        return value.call(target, path, options);
-      };
-      if (failure === "read" && property === "openReadFile") return (path: string, options: unknown) => {
-        if (path === "/work/binary") throw denied;
-        return value.call(target, path, options);
-      };
-      return typeof value === "function" ? value.bind(target) : value;
-    } });
+    const source = await resolveFusePath(fs.fuse!, "/work/binary");
+    const core = fs.fuse!;
+    const view: FuseFileSystem = { ...core,
+      async lookup(...args) { if (failure === "inspect" && new TextDecoder().decode(args[1]) === "binary") throw denied; return core.lookup(...args); },
+      async open(...args) { if (failure === "read" && args[0] === source.ino) throw denied; return core.open(...args); },
+    };
     const result = await execute("zip", view, ["-qMM", "sample.zip", "folder/data", "binary"]);
     assert.equal(result.exitCode, 18);
     assert.deepEqual(await fs.readFile("/work/sample.zip"), original);
+    await source.forget();
   });
 }
 

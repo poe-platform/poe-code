@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { archiveBytes, execute, binary, compressed, modified } from "./zip-standard-flags.helpers.js";
 import { MemoryFileSystem } from "../../../safe-fs/src/fs/memory/index.js";
+import type { FuseFileSystem } from "@poe-code/safe-fs/runtime-core";
 import { toByteSource } from "../../src/contracts/index.js";
 
 async function fixture(bytes?: Uint8Array) {
@@ -74,8 +75,8 @@ test("zip move does not delete sources when integrity rejects retained payload",
 
 test("zip move does not delete sources when publication fails", async () => {
   const fs = await fixture();
-  const rejected = new Proxy(fs, { get(target, property) {
-    if (property === "publishStagedFile") return async () => { throw Error("publication rejected"); };
+  const rejected = new Proxy(fs.fuse!, { get(target, property) {
+    if (property === "publish") return async () => { throw Error("publication rejected"); };
     const value = Reflect.get(target, property);
     return typeof value === "function" ? value.bind(target) : value;
   } });
@@ -86,12 +87,13 @@ test("zip move does not delete sources when publication fails", async () => {
 
 test("zip move refuses replacement source after publication", async () => {
   const fs = await fixture();
-  const replaced = new Proxy(fs, { get(target, property) {
+  const replaced = new Proxy(fs.fuse!, { get(target, property) {
     const value = Reflect.get(target, property);
-    if (property === "publishStagedFile") return async (...args: Parameters<NonNullable<typeof fs.publishStagedFile>>) => {
-      await value.apply(target,args);
+    if (property === "publish") return async (...args: Parameters<NonNullable<FuseFileSystem["publish"]>>) => {
+      const result = await value.apply(target,args);
       await fs.rename("/work/binary", "/work/original");
       await fs.writeFile("/work/binary", Buffer.from("replacement"));
+      return result;
     };
     return typeof value === "function" ? value.bind(target) : value;
   } });
@@ -127,14 +129,14 @@ test("zip move archives and removes multiple hardlinks without adopting unrelate
 
 test("zip move refuses unsupported removal capability before publication", async () => {
   const fs = await fixture();
-  const unsupported = new Proxy(fs, { get(target, property) {
-    if (property === "capabilities") return { ...fs.capabilities, atomicEntryRemoval: false };
+  const unsupported = new Proxy(fs.fuse!, { get(target, property) {
+    if (property === "unlink") return undefined;
     const value = Reflect.get(target, property);
     return typeof value === "function" ? value.bind(target) : value;
   } });
   const result = await execute("zip", unsupported, ["-qm", "out.zip", "binary"]);
   assert.equal(result.exitCode, 2, result.stderr);
-  assert.match(result.stderr, /atomic conditional source removal/);
+  assert.match(result.stderr, /conditional source removal/);
   assert.equal((await fs.lstat("/work/binary")).type, "file");
   await assert.rejects(fs.lstat("/work/out.zip"), { code: "ENOENT" });
 });
@@ -154,11 +156,12 @@ for (const quiet of [false, true]) {
 test("zip move never adopts foreign hardlink mutation during snapshot refresh", async () => {
   const fs = await fixture();
   await fs.link!("/work/binary", "/work/alias");
-  const mutated = new Proxy(fs, { get(target, property) {
+  const mutated = new Proxy(fs.fuse!, { get(target, property) {
     const value = Reflect.get(target, property);
-    if (property === "removeEntryConditional") return async (...args: Parameters<typeof fs.removeEntryConditional>) => {
-      await value.apply(target,args);
-      if (args[0] === "/work/binary") await fs.writeFile("/work/alias", Buffer.from("changed"));
+    if (property === "unlink") return async (...args: Parameters<NonNullable<FuseFileSystem["unlink"]>>) => {
+      const result = await value.apply(target,args);
+      if (new TextDecoder().decode(args[1]) === "binary") await fs.writeFile("/work/alias", Buffer.from("changed"));
+      return result;
     };
     return typeof value === "function" ? value.bind(target) : value;
   } });
@@ -171,11 +174,12 @@ test("zip move never adopts foreign hardlink mutation during snapshot refresh", 
 test("zip move cancellation after publication preserves source pathname", async () => {
   const fs = await fixture();
   const controller = new AbortController();
-  const cancelled = new Proxy(fs, { get(target, property) {
+  const cancelled = new Proxy(fs.fuse!, { get(target, property) {
     const value = Reflect.get(target, property);
-    if (property === "publishStagedFile") return async (...args: Parameters<typeof fs.publishStagedFile>) => {
-      await value.apply(target,args);
+    if (property === "publish") return async (...args: Parameters<NonNullable<FuseFileSystem["publish"]>>) => {
+      const result = await value.apply(target,args);
       controller.abort(false);
+      return result;
     };
     return typeof value === "function" ? value.bind(target) : value;
   } });

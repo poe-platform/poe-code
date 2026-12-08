@@ -1,8 +1,9 @@
 import { createMemoryFileSystem } from "../../src/fs/memory/index.js";
 import { CommandRegistry, toByteSource, type CommandContext } from "../../src/contracts/index.js";
-import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
+import type { FileSystem, FuseFileSystem } from "@poe-code/safe-fs/runtime-core";
 import { settings, type ArchiveCommandsOptions } from "../../src/commands/archive/internal.js";
 import { makeZipEntry, writeZipArchive, type ZipEntry } from "../../src/commands/archive/zip-format.js";
+import { descriptorFileSystem } from "../../src/shell/descriptor-filesystem.js";
 import { createZipCommand } from "../../src/commands/archive/zip.js";
 import { createUnzipCommand } from "../../src/commands/archive/unzip.js";
 
@@ -37,11 +38,11 @@ export async function fixture(bytes?: Uint8Array) {
   return fs;
 }
 
-export async function execute(command: "zip" | "unzip", fs: FileSystem, args: readonly string[], options: ArchiveCommandsOptions = {}, overrides: Partial<CommandContext> = {}) {
+export async function execute(command: "zip" | "unzip", fs: FileSystem | FuseFileSystem, args: readonly string[], options: ArchiveCommandsOptions = {}, overrides: Partial<CommandContext> = {}) {
   const stdout: Uint8Array[] = [];
   const stderr: Uint8Array[] = [];
   const context: CommandContext = {
-    command, args, fs, cwd: "/work", env: {}, signal: new AbortController().signal, stdin: toByteSource(""),
+    command, args, fs: "fuse" in fs ? fs.fuse! : fs as FuseFileSystem, cwd: "/work", env: {}, signal: new AbortController().signal, stdin: toByteSource(""),
     stdout: { async write(chunk) { stdout.push(Uint8Array.from(chunk)); } },
     stderr: { async write(chunk) { stderr.push(Uint8Array.from(chunk)); } }, ...overrides,
   };
@@ -50,7 +51,9 @@ export async function execute(command: "zip" | "unzip", fs: FileSystem, args: re
     const definition = registry.get(name);
     if (!definition) return { exitCode: 127 };
     const { argumentValues: ignoredValues, ...base } = context;
-    return definition.execute({ ...base, ...invocation, signal: invocation.signal ?? context.signal, command: name, args });
+    const child = { ...base, ...invocation, signal: invocation.signal ?? context.signal, command: name, args };
+    const descriptors = descriptorFileSystem(context.fs, child, settings(options).maxArchiveBytes, () => { throw new Error("input byte limit"); });
+    try { return await definition.execute({ ...child, fs: descriptors }); } finally { await descriptors.destroy(); }
   }) };
   const definition = command === "zip" ? createZipCommand(options) : createUnzipCommand(options);
   const result = await definition.execute(registeredContext);
@@ -59,19 +62,22 @@ export async function execute(command: "zip" | "unzip", fs: FileSystem, args: re
 
 export function readOnlyArchive(fs: FileSystem) {
   const calls: { method: string; path: unknown }[] = [];
-  const readable = new Set(["lstat", "stat", "realpath", "readFile", "readStream", "openReadFile", "capabilitiesFor"]);
-  const view = new Proxy(fs, { get(target, property) {
-    if (property === "capabilities") return { streamingRead: true, retainedRead: true, permissions: false, symlinks: false };
-    if (property === "capabilitiesFor") return (path: string) => {
-      calls.push({ method: "capabilitiesFor", path });
-      return { streamingRead: true, retainedRead: true, permissions: false, symlinks: false };
-    };
+  const core = fs.fuse!;
+  const readable = new Set(["lookup", "forget", "access", "getattr", "getpath", "open", "fileInfo", "seekEnd", "probeRead", "read", "release", "destroy"]);
+  const paths = new Map([[core.root, "/"]]);
+  const view = new Proxy(core, { get(target, property) {
     const value: unknown = Reflect.get(target, property);
     if (typeof value !== "function") return value;
-    return (...args: unknown[]) => {
-      calls.push({ method: String(property), path: args[0] });
+    return async (...args: unknown[]) => {
+      const path = property === "lookup"
+        ? `${paths.get(args[0] as typeof core.root) === "/" ? "" : paths.get(args[0] as typeof core.root)}/${new TextDecoder().decode(args[1] as Uint8Array)}`
+        : paths.get(args[0] as typeof core.root);
+      calls.push({ method: String(property), path });
       if (!readable.has(String(property))) throw new Error(`forbidden filesystem operation: ${String(property)}`);
-      return Reflect.apply(value, target, args);
+      const result = await Reflect.apply(value, target, args);
+      if (property === "lookup") { paths.set(result.ino, path!); return { ...result, attr: { ...result.attr, anonymousFiles: false } }; }
+      if (property === "getattr") return { ...result, anonymousFiles: false };
+      return result;
     };
   } });
   return { fs: view, calls };

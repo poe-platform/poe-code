@@ -116,6 +116,15 @@ it.each([false, true])("treats bare relative asset URLs as URLs rather than depe
 });
 
 const bashManifest = JSON.parse(readFileSync(new URL("../packages/safe-bash/package.json", import.meta.url), "utf8"));
+it("ships built worker filesystem exports without checkout-only source conditions", async () => {
+  const { volume, options } = optionalLeftovers();
+  await packageSafeLibraries({ ...options, outDir: "/output" });
+  const manifest = JSON.parse(volume.readFileSync("/output/safe-bash/package.json", "utf8").toString());
+  expect(manifest.exports["./worker-filesystem"]).toEqual({
+    types: "./dist/safe-bash/worker/filesystem.d.ts",
+    import: "./dist/safe-bash/worker/filesystem.js",
+  });
+});
 it.each(["csplit", "llm", "split"])("keeps portable %s adapters linked to their canonical owner", async command => {
   const { volume, options } = optionalLeftovers();
   const name = `safe-bash-command-${command}`;
@@ -946,9 +955,10 @@ describe("isolated private command consumers", () => {
     volume.writeFileSync("/repo/packages/safe-fs/dist/core.js", fs.outputFiles[0]!.contents);
     // The command type fixture models only its external filesystem contracts;
     // complete published declarations are checked by the installed consumer.
-    volume.writeFileSync("/repo/packages/safe-fs/dist/core.d.ts", ['errors', 'filesystem', 'io'].map(name => `export * from "./contracts/${name}.js";`).join("\n") + '\nexport { assertPathWithin, isPathWithin, normalizePath, relativePath, resolvePath, validatePath } from "./contracts/virtual-path.js";\nexport { basename, dirname, extname, isAbsolutePath, joinPath, posixPath } from "./contracts/portable-path.js";\nexport { readFileStream } from "./fs/read-file-stream.js";\nexport { readFuseFileStream, iterateFuseDirectory } from "./fs/fuse-runtime.js";');
+    volume.writeFileSync("/repo/packages/safe-fs/dist/core.d.ts", ['errors', 'filesystem', 'fuse', 'io'].map(name => `export * from "./contracts/${name}.js";`).join("\n") + '\nexport { assertPathWithin, isPathWithin, normalizePath, relativePath, resolvePath, validatePath } from "./contracts/virtual-path.js";\nexport { basename, dirname, extname, isAbsolutePath, joinPath, posixPath } from "./contracts/portable-path.js";\nexport { readFileStream } from "./fs/read-file-stream.js";\nexport * from "./fs/fuse-runtime.js";');
     volume.appendFileSync("/repo/packages/safe-fs/dist/core.d.ts", '\nexport { PagedStorage, IntegerTable } from "./storage.js";\n');
-    const declarationQueue = ["storage.ts", "contracts/virtual-path.ts", "contracts/portable-path.ts", "contracts/errors.ts", "contracts/filesystem.ts", "contracts/io.ts", "fs/read-file-stream.ts", "fs/fuse-runtime.ts", "platform/browser.ts", "platform/node.ts"], declared = new Set<string>();
+    volume.appendFileSync("/repo/packages/safe-fs/dist/core.d.ts", 'export * from "./fs/fuse-path-mutations.js";\n');
+    const declarationQueue = ["storage.ts", "contracts/virtual-path.ts", "contracts/portable-path.ts", "contracts/errors.ts", "contracts/filesystem.ts", "contracts/io.ts", "fs/read-file-stream.ts", "fs/fuse-runtime.ts", "fs/fuse-path-mutations.ts", "platform/browser.ts", "platform/node.ts"], declared = new Set<string>();
     while (declarationQueue.length) {
       const relative = declarationQueue.pop()!;
       if (declared.has(relative)) continue;
@@ -1090,7 +1100,7 @@ describe("isolated private command consumers", () => {
       export async function run() {
         const fs = new MemoryFileSystem();
         await fs.writeFile("/SPEC.md", new TextEncoder().encode("# Authentication\\n\\nUse tokens.\\n\\n## Token expiry\\n\\nOne hour.\\n"));
-        const shell = new Shell({ fs }).use(mdqCommands());
+        const shell = new Shell({ fs: fs.fuse }).use(mdqCommands());
         shell.commands.register({ name: "sdk-mdq", execute: context => mdq(context, { selectors: "# Authentication | # Token expiry", files: ["/SPEC.md"], output: "json" }) });
         try { return [await shell.exec("mdq '# Authentication | # Token expiry' < /SPEC.md"), await shell.exec("sdk-mdq")]; }
         finally { await shell.dispose(); }
@@ -1684,7 +1694,7 @@ describe("scoped safe package artifacts", () => {
     const manifest = JSON.parse(volume.readFileSync("/output/safe-bash/package.json", "utf8").toString());
     expect(Object.keys(manifest.exports)).toEqual(Object.keys(bashManifest.exports));
     for (const [key, target] of Object.entries(bashManifest.exports)) {
-      expect(manifest.exports[key]).toEqual(JSON.parse(JSON.stringify(target, (_key, value: unknown) => typeof value === "string" ? value.replace("./dist/", "./dist/safe-bash/") : value)));
+      expect(manifest.exports[key]).toEqual(JSON.parse(JSON.stringify(target, (condition, value: unknown) => condition === "poe-code-source" ? undefined : typeof value === "string" ? value.replace("./dist/", "./dist/safe-bash/") : value)));
     }
   });
 

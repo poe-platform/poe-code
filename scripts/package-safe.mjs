@@ -464,7 +464,7 @@ export async function packageSafeLibraries({ rootDir, outDir, version, files = f
       }
     }
     const imports = {};
-    const workspaceTarget = value => typeof value === "string" ? value.replace("./dist/", `./packages/${name}/dist/`) : value && typeof value === "object" ? Object.fromEntries(Object.entries(value).map(([key, item]) => [key, workspaceTarget(item)])) : value;
+    const workspaceTarget = value => typeof value === "string" ? value.replace("./dist/", `./packages/${name}/dist/`) : value && typeof value === "object" ? Object.fromEntries(Object.entries(value).filter(([key]) => key !== "poe-code-source").map(([key, item]) => [key, workspaceTarget(item)])) : value;
     const importTarget = (value, types = false, owner = name) => {
       if (value && typeof value === "object") return Object.fromEntries(Object.entries(value)
         .map(([condition, target]) => [condition, importTarget(target, types || condition === "types", owner)]));

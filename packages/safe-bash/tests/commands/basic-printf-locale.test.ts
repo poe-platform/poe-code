@@ -52,7 +52,7 @@ const cases = [
   { input: "ffc3a9", quoted: "24275c333737c3a927" },
   { input: "eda080c3a9", quoted: "24275c3335355c3234305c323030c3a927" },
   { input: "c2a0", quoted: "c2a0" },
-  { input: "e280a8", quoted: "e280a8" },
+  { input: "e280a8", quoted: "24275c3334325c3230305c32353027" },
   { input: "e2808b", quoted: "e2808b" },
   { input: "c285", quoted: "24275c3330325c32303527" },
   { input: "", quoted: "2727" },
@@ -63,7 +63,7 @@ for (const entry of cases) for (const precision of [undefined, 0, 1, 3, 8]) {
     const chunks: Uint8Array[] = [];
     const result = await formatPrintf({
       command: "printf", args: argumentValues.args, argumentValues, cwd: "/work", env: { LC_ALL: "C.UTF-8" },
-      fs: await fixture(), signal: new AbortController().signal, stdin: toByteSource(""),
+      fs: (await fixture()).fuse!, signal: new AbortController().signal, stdin: toByteSource(""),
       stdout: { async write(bytes) { chunks.push(bytes.slice()); } },
       stderr: { async write(bytes) { assert.equal(bytes.length, 0); } },
     });
@@ -103,7 +103,7 @@ test("printf q checks cancellation while quoting before writing output", async (
   const argumentValues = createCommandArguments(["%q", "a".repeat(8192)]);
   await assert.rejects(formatPrintf({
     command: "printf", args: argumentValues.args, argumentValues, cwd: "/work", env: {},
-    fs: await fixture(), signal: controller.signal, stdin: toByteSource(""),
+    fs: (await fixture()).fuse!, signal: controller.signal, stdin: toByteSource(""),
     stdout: { async write() { writes++; } }, stderr: { async write() { writes++; } },
   }), error => error === expired);
   assert.equal(checkpoints, 4);

@@ -50,19 +50,19 @@ test("numeric check mode keeps exact duplicate diagnostic", async () => {
   assert.equal(result.exitCode, 1); assert.equal(result.stdout, ""); assert.equal(result.stderr, "sort: disorder at record 2\n");
 });
 
-test("entry saturation includes empty records without changing unique or stable ties", async () => {
-  const stdin = "\n".repeat(16_390) + "1\n-1\n0\n";
-  for (const args of [["-ns"], ["-nu"]]) {
+test("spilled empty records preserve unique and stable numeric ties", async () => {
+  const stdin = "\n".repeat(2_054) + "1\n-1\n0\n";
+  for (const args of [["-ns", "-S1M"], ["-nu", "-S1M"]]) {
     const result = await run("sort", args, { stdin });
     assert.equal(result.exitCode, 0); assert.equal(result.stderr, "");
-    assert.equal(result.stdout, args[0] === "-nu" ? "-1\n\n1\n" : "-1\n" + "\n".repeat(16_390) + "0\n1\n");
+    assert.equal(result.stdout, args[0] === "-nu" ? "-1\n\n1\n" : "-1\n" + "\n".repeat(2_054) + "0\n1\n");
   }
 });
 
-test("character saturation and oversized normalized backing preserve exact fallback", async () => {
-  const large = "9".repeat(180_000);
-  const zeroPrefix = "0".repeat(180_000) + "2";
-  const fractions = Array.from({ length: 8 }, (_, index) => `0.${"1".repeat(24_000)}${index + 1}`);
+test("paged numeric records preserve exact ordering", async () => {
+  const large = "9".repeat(18_000);
+  const zeroPrefix = "0".repeat(18_000) + "2";
+  const fractions = Array.from({ length: 3 }, (_, index) => `0.${"1".repeat(17_000)}${index + 1}`);
   const ordered = ["0", ...fractions, zeroPrefix, large, large + "0"];
   const result = await run("sort", ["-ns"], { stdin: [...ordered].reverse().join("\n") });
   assert.equal(result.exitCode, 0); assert.equal(result.stderr, ""); assert.equal(result.stdout, ordered.join("\n") + "\n");
@@ -72,27 +72,36 @@ for (const delimiter of [10, 0]) test(`numeric cache owns reused Buffer input, d
   const fs = new MemoryFileSystem();
   const bytes = Buffer.from([50, 255, delimiter, 49, 128, delimiter]);
   await fs.writeFile("/input", bytes);
-  const original = fs.readStream.bind(fs);
-  fs.readStream = (path, options) => path !== "/input" ? original(path, options) : (async function* () {
-    const allocation = Buffer.alloc(12, 255);
-    const view = allocation.subarray(5, 7);
-    for (let offset = 0; offset < bytes.length; offset += view.length) { view.set(bytes.subarray(offset, offset + view.length)); yield view; }
-    allocation.fill(0);
-  })();
+  const core = fs.fuse!;
+  const entry = await core.lookup(core.root, Buffer.from("input"));
+  const original = core.read;
+  const allocation = Buffer.alloc(12, 255);
+  const view = allocation.subarray(5, 7);
+  let reads = 0;
+  core.read = async (ino, fh, offset, size, options) => {
+    if (ino !== entry.ino) return original(ino, fh, offset, size, options);
+    reads++;
+    if (offset === BigInt(bytes.length)) { allocation.fill(0); return new Uint8Array(); }
+    const chunk = bytes.subarray(Number(offset), Number(offset) + Math.min(view.length, size));
+    view.set(chunk);
+    return view.subarray(0, chunk.length);
+  };
   const shell = new Shell({ fs: fs.fuse! }).use(standardCommands());
   try {
     const result = await shell.exec(`sort ${delimiter === 0 ? "-nz" : "-n"} -o /output /input`);
     assert.equal(result.exitCode, 0); assert.equal(result.stderr, ""); assert.equal(result.stdout, "");
     assert.deepEqual(Buffer.from(await fs.readFile("/output")), Buffer.from([49, 128, delimiter, 50, 255, delimiter]));
     assert.deepEqual(Buffer.from(await fs.readFile("/input")), bytes);
-  } finally { await shell.dispose(); }
+    assert.ok(reads >= 3);
+    assert.ok(allocation.every(byte => byte === 0));
+  } finally { await core.forget(entry.ino, 1); await shell.dispose(); }
 });
 
 test("numeric sort input failures preserve destination and exact status", async () => {
   const fs = await fixture({ kept: "unchanged" });
   const result = await run("sort", ["-n", "-o", "kept", "missing"], { fs });
   assert.equal(result.exitCode, 2); assert.equal(result.stdout, "");
-  assert.equal(result.stderr, "sort: ENOENT: no such file or directory, readStream '/work/missing'\n");
+  assert.equal(result.stderr, "sort: ENOENT: no such file or directory, lookup\n");
   assert.equal(Buffer.from(await fs.readFile("/work/kept")).toString(), "unchanged");
   const failed = await run("sort", ["-n", "-o", "kept"], { fs, stdin: (async function* () {
     yield Buffer.from("2\n1\n"); throw new FsError("EIO", { message: "source failed" });
@@ -107,7 +116,7 @@ test("numeric sort respects cancellation during backpressured output", async () 
   let first!: () => void;
   const started = new Promise<void>(resolve => { first = resolve; });
   const context: CommandContext = {
-    command: "sort", args: ["-n"], cwd: "/work", env: {}, fs: await fixture(), signal: controller.signal,
+    command: "sort", args: ["-n"], cwd: "/work", env: {}, fs: (await fixture()).fuse!, signal: controller.signal,
     stdin: toByteSource("2\n1\n"), stderr: { async write() {} },
     stdout: { async write() { writes++; first(); await new Promise<void>(() => {}); } },
   };

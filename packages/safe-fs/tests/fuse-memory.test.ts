@@ -244,6 +244,14 @@ test("subclasses and arbitrary proxies cannot inherit a bypass around their path
   assert.equal(new Proxy(new MemoryFileSystem(), {}).fuse, undefined);
 });
 
+test.each(["readFile", "readStream", "openReadFile", "open", "stat", "lstat", "access", "realpath", "readdir", "readlink"] as const)("replaced %s policy cannot expose the memory core", async method => {
+  const fs = await fixture();
+  const retained = fs.fuse!;
+  Object.defineProperty(fs, method, { value() { throw new Error("denied"); } });
+  assert.equal(fs.fuse, undefined);
+  await retained.destroy();
+});
+
 test("early stream return surfaces cleanup failure and still forgets lookups", async () => {
   const fs = await fixture();
   const core = fs.fuse!;

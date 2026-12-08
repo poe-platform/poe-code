@@ -26,9 +26,9 @@ async function grant(files: Record<string, string> = {"/grant/dep.js": "export c
 it.each(["acorn", "node:fs", "/grant/dep.js", "file:///grant/dep.js", "https://allowed.test/dep.js",
   "../outside/secret.js", "./../../outside/secret.js"])("denies %s before filesystem access", async specifier => {
   const {adapter, resolver} = await grant();
-  const realpath = vi.spyOn(adapter, "realpath");
   const lookup = vi.spyOn(adapter.fuse!, "lookup");
   const open = vi.spyOn(adapter.fuse!, "open");
+  const realpath = vi.spyOn(adapter, "realpath");
   expect(await resolver(specifier, "/grant/entry.js", {})).toBeUndefined();
   expect(realpath).not.toHaveBeenCalled();
   expect(lookup).not.toHaveBeenCalled();

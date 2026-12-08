@@ -47,6 +47,7 @@ it("loads portable source through FUSE without legacy retained-read methods", as
   const adapter = new MemoryFileSystem();
   await adapter.mkdir("/source");
   await adapter.writeFile("/source/value.ajs", new TextEncoder().encode("export const value = 42;"));
+  Object.defineProperty(adapter, "fuse", { value: adapter.fuse });
   const legacy = vi.spyOn(adapter, "openReadFile").mockRejectedValue(new Error("legacy source open"));
   const resolver = await createResolver("/source", adapter);
   expect(await resolver("./value.ajs", "/source/entry.ajs", {})).toEqual({ id: "/source/value.ajs", source: "export const value = 42;" });

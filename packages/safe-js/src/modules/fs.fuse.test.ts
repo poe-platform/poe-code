@@ -6,6 +6,7 @@ import { makeFsModule } from "./fs.js";
 it.each(["host", "guest"])("reads memory through the FUSE core from %s without legacy pathname reads", async caller => {
   const adapter = createMemoryFileSystem();
   await adapter.writeFile("/input", new TextEncoder().encode("shared bytes"));
+  Object.defineProperty(adapter, "fuse", { value: adapter.fuse });
   const legacyRead = vi.spyOn(adapter, "readFile").mockRejectedValue(new Error("legacy readFile called"));
   const legacyOpen = vi.spyOn(adapter, "openReadFile").mockRejectedValue(new Error("legacy openReadFile called"));
   const fs = makeFsModule({ adapter });

@@ -766,7 +766,8 @@ export class MemoryFileSystem implements FileSystem {
 
   get fuse(): FuseFileSystem | undefined {
     const owner = ownedStores.get(this);
-    if (!owner || Object.getPrototypeOf(this) !== MemoryFileSystem.prototype || owner.root !== this.root || owner.ledger !== this.ledger) return undefined;
+    if (!owner || Object.getPrototypeOf(this) !== MemoryFileSystem.prototype || owner.root !== this.root || owner.ledger !== this.ledger
+      || !isStockMemoryMethods(this, memoryFusePathMethods)) return undefined;
     return this.nativeFuse ??= this.createFuseFileSystem();
   }
 
@@ -3280,6 +3281,7 @@ export class MemoryFileSystem implements FileSystem {
 }
 
 const memoryImplementation = Object.getOwnPropertyDescriptors(MemoryFileSystem.prototype);
+const memoryFusePathMethods = ["readFile", "readStream", "openReadFile", "open", "stat", "lstat", "access", "realpath", "readdir", "readlink"] as const;
 const memoryImplementationKeys = Object.keys(memoryImplementation);
 const memoryImplementationDescriptors = memoryImplementationKeys.map(key => memoryImplementation[key]!);
 const MEMORY_DESCRIPTOR_CAPABILITIES = Object.freeze({

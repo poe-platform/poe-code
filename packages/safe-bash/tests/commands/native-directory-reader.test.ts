@@ -9,6 +9,7 @@ async function fixture() {
   await fs.mkdir("/dir");
   for (const name of ["z", "a", "é", "\ufeffbom"]) await fs.writeFile(`/dir/${name}`, encoder.encode("x"));
   await fs.symlink("/dir", "/alias");
+  Object.defineProperty(fs, "fuse", { value: fs.fuse, configurable: true });
   Object.defineProperty(fs, "readdir", { value: () => { throw new Error("legacy readdir disabled"); } });
   return fs;
 }

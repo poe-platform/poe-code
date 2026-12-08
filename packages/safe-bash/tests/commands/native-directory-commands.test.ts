@@ -21,6 +21,7 @@ async function fixture() {
   await fs.mkdir("/work/empty");
   await fs.writeFile("/work/dir/b",new Uint8Array());
   await fs.writeFile("/work/dir/a",new Uint8Array());
+  Object.defineProperty(fs, "fuse", { value: fs.fuse, configurable: true });
   Object.defineProperty(fs,"readdir",{value:()=>{throw new Error("legacy readdir disabled");}});
   return fs;
 }

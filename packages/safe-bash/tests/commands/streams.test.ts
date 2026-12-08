@@ -303,6 +303,7 @@ test("Shell native input resolves symlinks before dotdot and follows device alia
   await fs.mkdir("/work/right/sub");
   await fs.symlink("right/sub", "/work/alias");
   await fs.symlink("/dev/zero", "/work/zero");
+  Object.defineProperty(fs, "fuse", { value: fs.fuse });
   for (const name of ["readFile", "readStream", "openReadFile", "open"] as const) {
     Object.defineProperty(fs, name, { value: () => { throw new Error(`legacy ${name} reached`); } });
   }
@@ -877,6 +878,8 @@ test("cat numbering, blank squeezing and visible bytes survive chunk boundaries"
 for (const mode of ["missing", "denied", "cancelled", "same"] as const) {
   test(`cat checks ${mode} output identity before reading input`, async () => {
     const fs = await fixture({ input: "payload" });
+    const core = fs.fuse;
+    assert.ok(core);
     const caller = new AbortController();
     const failure = new FsError(mode === "denied" ? "EACCES" : "ENOENT", { syscall: "stat", path: "/output" });
     const stat = fs.stat.bind(fs);
@@ -887,8 +890,6 @@ for (const mode of ["missing", "denied", "cancelled", "same"] as const) {
       throw failure;
     };
     let reads = 0;
-    const core = fs.fuse;
-    assert.ok(core);
     Object.defineProperty(fs, "fuse", { value: {
       ...core,
       async open(...args: Parameters<typeof core.open>) { reads++; return core.open(...args); },

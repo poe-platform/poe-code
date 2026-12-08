@@ -11,6 +11,7 @@ async function fixture() {
 }
 it("derives grant and source IDs from native walks without legacy realpath", async () => {
   const fs = await fixture();
+  Object.defineProperty(fs, "fuse", { value: fs.fuse });
   vi.spyOn(fs, "realpath").mockRejectedValue(new Error("legacy path authority"));
   const lookup = vi.spyOn(fs.fuse!, "lookup"),
     resolver = await createRootedSourceResolver("/grant", fs);

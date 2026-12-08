@@ -378,7 +378,9 @@ export interface ExtractionOptions extends FsOptions {
 }
 
 export interface FileSystem {
-  /** Native inode operations; exposed only when this view preserves their authority. */
+  /** Native inode operations; exposed only when this view preserves their authority.
+   * Wrappers that change path policy must hide this grant or supply an equivalent
+   * core. Explicitly forwarding a core also forwards its authority. */
   readonly fuse?: FuseFileSystem | undefined;
   /** Atomically move one whole entry into provider-owned trash. Never follows the final symlink. */
   trashPut?(path: string, options?: FsOptions): Promise<void>;

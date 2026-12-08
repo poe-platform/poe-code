@@ -203,6 +203,9 @@ test("CONTROL FsError's explicit public message survives; native cause stays pri
 
 for (const [source, exitCode, diagnostic] of [
   ["cat /missing", 1, "cat: ENOENT: no such file or directory, lookup '/missing'\n"],
+  ["cat -n /missing", 1, "cat: ENOENT: no such file or directory, lookup '/missing'\n"],
+  ["head /missing", 1, "head: ENOENT: no such file or directory, lookup '/missing'\n"],
+  ["tail /missing", 1, "tail: ENOENT: no such file or directory, lookup '/missing'\n"],
   ["cat --bad-option", 1, "cat: unrecognized option '--bad-option'\nTry 'cat --help' for more information.\n"],
   ["cat < /missing", 1, "shell: line 1: /missing: No such file or directory\n"],
   ["printf '%s' x >&9", 1, "shell: line 1: 9: Bad file descriptor\n"],

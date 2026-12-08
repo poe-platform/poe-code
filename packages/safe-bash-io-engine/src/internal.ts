@@ -193,9 +193,10 @@ export function output(context: CommandContext, text: string | Uint8Array): Prom
   return writeBytes(context.stdout, bytes, context.signal);
 }
 
-export async function diagnostic(context: CommandContext, error: unknown): Promise<void> {
+export async function diagnostic(context: CommandContext, error: unknown, operand?: string): Promise<void> {
   context.signal.throwIfAborted();
-  await writeDiagnostic(context.stderr, `${context.command}: ${publicDiagnosticMessage(error, context.onInternalError)}\n`, context.signal);
+  const path = error instanceof FsError && error.path === undefined && operand !== undefined && operand !== "-" ? ` '${operand}'` : "";
+  await writeDiagnostic(context.stderr, `${context.command}: ${publicDiagnosticMessage(error, context.onInternalError)}${path}\n`, context.signal);
 }
 
 function finishDefineInfoAsync(

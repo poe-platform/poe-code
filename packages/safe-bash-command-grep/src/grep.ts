@@ -345,7 +345,7 @@ async function tryFastGrepAsciiAsync(
     if (pending) await pending;
     context.signal.throwIfAborted();
     if (error instanceof RegexExecutionError) throw error;
-    await diagnostic(context, error);
+    await diagnostic(context, error, fileArg);
     return { exitCode: 2 };
   }
 }
@@ -844,7 +844,7 @@ inspect the resulting state before repeating the action.
           context.signal.throwIfAborted();
           if (error instanceof RegexExecutionError) throw error;
           failed = true;
-          if (!parsed.flags.has("s")) await diagnostic(context, error);
+          if (!parsed.flags.has("s")) await diagnostic(context, error, name);
         }
       }
       return { exitCode: failed ? 2 : anySelected ? 0 : 1 };

@@ -59,7 +59,7 @@ export async function* grepFiles(context: CommandContext, parsed: ParsedOptions,
     } catch (error) {
       context.signal.throwIfAborted();
       report();
-      if (!parsed.flags.has("s")) await diagnostic(context, error);
+      if (!parsed.flags.has("s")) await diagnostic(context, error, name);
     }
   }
   const names = parsed.operands.length ? parsed.operands : [directories === "recurse" ? "." : "-"];

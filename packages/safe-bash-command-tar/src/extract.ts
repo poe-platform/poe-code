@@ -117,13 +117,14 @@ async function checkSymlinkTarget(context: CommandContext, root: string, path: s
   }
 }
 
-function attributes(entry: ReadEntry, options: TarOptions): FuseAttributes {
+function attributes(entry: ReadEntry, options: TarOptions, permissions: boolean | undefined): FuseAttributes {
+  if (permissions === false && options.metadata.permissions === true) fail("filesystem does not support restoring archive permissions");
   const nanoseconds = (seconds: number) => {
     const [whole, fraction = ""] = Math.abs(seconds).toLocaleString("en-US", { useGrouping: false, maximumFractionDigits: 9 }).split(".");
     return (BigInt(whole!) * 1_000_000_000n + BigInt(fraction.padEnd(9, "0"))) * (seconds < 0 ? -1n : 1n);
   };
   return {
-    ...(entry.type === "2" ? {} : { mode: entry.mode & (options.metadata.permissions === false ? 0o755 : 0o777) }),
+    ...(entry.type === "2" || permissions === false ? {} : { mode: entry.mode & (options.metadata.permissions === false ? 0o755 : 0o777) }),
     ...(options.metadata.touch ? {} : {
       ...(entry.atime === undefined && (entry.atimeDeleted || entry.mtime === undefined) ? {} : { atimeNs: nanoseconds(entry.atime ?? entry.mtime!) }),
       ...(entry.mtime === undefined ? {} : { mtimeNs: nanoseconds(entry.mtime) }),
@@ -138,7 +139,7 @@ async function metadata(context: CommandContext, path: string, entry: ReadEntry,
   const ino = ancestors.at(-1)?.ino ?? fs.root;
   const expected = await fs.getattr(ino, undefined, { signal });
   if (!expected.revision) fail("extraction requires conditional metadata");
-  await fs.setattr(ino, attributes(entry, options), undefined, { signal, expected: expected.revision, ancestors });
+  await fs.setattr(ino, attributes(entry, options, expected.permissions), undefined, { signal, expected: expected.revision, ancestors });
 }
 
 async function stageEntry(context: CommandContext, path: string, source: ByteSource, existing: FuseStat | undefined, entry: ReadEntry, options: TarOptions, budget: Budget, preparedAncestors?: FuseAncestorBinding[]): Promise<FuseEntry> {
@@ -147,7 +148,8 @@ async function stageEntry(context: CommandContext, path: string, source: ByteSou
   const ancestors = preparedAncestors ?? await parents(context, "/", path, false);
   const parent = ancestors.at(-1)?.ino ?? fs.root;
   const name = new TextEncoder().encode(path.slice(path.lastIndexOf("/") + 1));
-  const settings = { signal, expected: existing?.revision ?? null, ancestors, ...attributes(entry, options), maxBytes: budget.limits.maxEntryBytes };
+  const parentStat = await fs.getattr(parent, undefined, { signal });
+  const settings = { signal, expected: existing?.revision ?? null, ancestors, ...attributes(entry, options, parentStat.permissions), maxBytes: budget.limits.maxEntryBytes };
   if (entry.type === "2") {
     if (!fs.publishSymlink) fail("filesystem does not support atomic symlink publication");
     return fs.publishSymlink(parent, name, new TextEncoder().encode(entry.linkname), settings);
@@ -217,7 +219,10 @@ export async function readArchive(context: CommandContext, source: ByteSource, o
       for (const root of new Set([options.cwd, ...options.operands.map(operand => operand.cwd)])) {
         const directory = await resolveFusePath(context.fs, root, { signal: context.signal, followFinal: false });
         let failed = false;
-        try { if (directory.attr.atomicPublication !== true) fail("filesystem does not support atomic file publication"); }
+        try {
+          if (directory.attr.atomicPublication !== true) fail("filesystem does not support atomic file publication");
+          if (directory.attr.permissions === false && options.metadata.permissions === true) fail("filesystem does not support restoring archive permissions");
+        }
         catch (error) { failed = true; throw error; }
         finally { await directory.forget().catch(error => { if (!failed) throw error; }); }
       }

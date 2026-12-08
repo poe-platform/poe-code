@@ -14,6 +14,7 @@ export function createQuotaFuseFileSystem(backing: FuseFileSystem, limits: FileS
   const owned = scopeFuseFileSystem(backing, () => {}, new AbortController().signal);
   const references = new Map<FuseInode, number>();
   const handles = new Map<FuseFileHandle, FuseInode>();
+  const releases = new Map<FuseFileHandle, Promise<void>>();
   let closed = false;
   let destruction: Promise<void> | undefined;
   const check = (controls: FsOptions = {}) => { if (closed) throw new FsError('EBADF'); controls.signal?.throwIfAborted(); };
@@ -60,8 +61,11 @@ export function createQuotaFuseFileSystem(backing: FuseFileSystem, limits: FileS
     };
     try {
     await visit(owned.root, 0, new Set());
+    while (releases.size) await Promise.allSettled([...releases.values()]);
     for (const ino of new Set([...references.keys(), ...handles.values()])) {
+      while (releases.size) await Promise.allSettled([...releases.values()]);
       const opened = [...handles].filter(([, node]) => node === ino);
+      if (!opened.length && !references.has(ino)) continue;
       const metadata = opened.length ? await Promise.all(opened.map(([fh]) => owned.getattr(ino, fh, controls))) : [await owned.getattr(ino, undefined, controls)];
       for (const attr of metadata) if (attr.type !== 'directory') {
         if (attr.size < 0n) throw new FsError('EIO');
@@ -127,7 +131,16 @@ export function createQuotaFuseFileSystem(backing: FuseFileSystem, limits: FileS
       return fh;
     },
     // A publication source can close a reader while the mutation queue is held.
-    async release(ino, fh) { check(); try { await owned.release(ino, fh); } finally { handles.delete(fh); } },
+    async release(ino, fh) {
+      check();
+      if (handles.get(fh) !== ino || releases.has(fh)) throw new FsError('EBADF');
+      const releasing = Promise.resolve().then(() => owned.release(ino, fh)).finally(() => {
+        handles.delete(fh);
+        releases.delete(fh);
+      });
+      releases.set(fh, releasing);
+      await releasing;
+    },
   };
   if (owned.create) core.create = (parent, name, controls) => {
     name = name.slice(); controls = { ...controls };

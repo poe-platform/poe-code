@@ -30,14 +30,6 @@
     "@poe-code/safe-fs": "*",
     "@poe-platform/tesseract": "^0.1.0"
   },
-  "peerDependencies": {
-    "@poe-platform/tesseract": "^0.1.0"
-  },
-  "peerDependenciesMeta": {
-    "@poe-platform/tesseract": {
-      "optional": true
-    }
-  },
   "poeCode": {
     "safeLibraryExports": {
       "safe-bash": {

@@ -3,9 +3,8 @@
 Read images and make scanned PDFs searchable using the original Tesseract engine,
 implemented in Rust with asynchronous Node.js bindings. English is included;
 additional languages are supplied as model bytes. No Python, subprocesses, model
-downloads, or system Tesseract installation are needed at runtime. This is a
-private workspace package, not a separately published npm package. Build the
-local binding before using the workspace-linked JavaScript API or CLIs:
+downloads, or system Tesseract installation are needed at runtime. Safe Bash bundles this private workspace in its published package. For standalone
+workspace development, build the local binding before using the JavaScript API or CLIs:
 
 ```sh
 npm run build:workspaces -- --workspace=@poe-platform/tesseract
@@ -101,11 +100,11 @@ const result = await run(`
 For virtual files, register `tesseractCommands()` from
 `@poe-platform/safe-bash/commands/tesseract` and `ocrmypdfCommands()` from
 `@poe-platform/safe-bash/commands/ocrmypdf`. Both accept `models` and `limits`.
-The commands only read and write the configured virtual filesystem. They require
-the built private `@poe-platform/tesseract` workspace to be linked locally.
+The commands only read and write the configured virtual filesystem. The published Safe Bash package includes the engine; no separate install or
+local workspace link is required.
 
-OCR is an optional peer of Safe Bash and is absent from default commands.
-Importing SafeJS or Safe Bash does not install the models or native engine.
+OCR is an opt-in Safe Bash command, absent from default commands.
+The English model and native engine ship with Safe Bash and load on first use.
 Unused OCR imports can be tree-shaken; native loading happens on the first OCR
 or parser call, using the local binary with English embedded. Native builds have
 been verified on Node.js 22+, macOS ARM64/x64 and glibc Linux ARM64/x64. Browser,

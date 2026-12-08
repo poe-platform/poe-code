@@ -1,8 +1,8 @@
 # Tesseract for Safe Bash
 
 Recognize image text and block, line and word positions from virtual files.
-Build and link the private `@poe-platform/tesseract` workspace, then register the
-optional plugin. The OCR binding is not published separately to npm:
+Register the plugin from Safe Bash. Its published package includes the native OCR
+engine and English model for macOS and glibc Linux on ARM64/x64:
 
 ```js
 import { tesseractCommands } from '@poe-platform/safe-bash/commands/tesseract';

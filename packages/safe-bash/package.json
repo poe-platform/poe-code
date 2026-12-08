@@ -2252,14 +2252,6 @@
             "safe-bash-contracts": "*",
             "@poe-code/safe-fs": "*",
             "@poe-platform/tesseract": "^0.1.0"
-          },
-          "peerDependencies": {
-            "@poe-platform/tesseract": "^0.1.0"
-          },
-          "peerDependenciesMeta": {
-            "@poe-platform/tesseract": {
-              "optional": true
-            }
           }
         },
         "safe-bash-command-ocrmypdf": {
@@ -2269,14 +2261,6 @@
             "safe-bash-contracts": "*",
             "@poe-code/safe-fs": "*",
             "@poe-platform/tesseract": "^0.1.0"
-          },
-          "peerDependencies": {
-            "@poe-platform/tesseract": "^0.1.0"
-          },
-          "peerDependenciesMeta": {
-            "@poe-platform/tesseract": {
-              "optional": true
-            }
           }
         },
         "safe-bash-command-trash": {
@@ -3918,15 +3902,11 @@
   "peerDependenciesMeta": {
     "yaml": {
       "optional": true
-    },
-    "@poe-platform/tesseract": {
-      "optional": true
     }
   },
   "peerDependencies": {
     "poe-code": ">=13.0.0",
-    "yaml": "2.9.0",
-    "@poe-platform/tesseract": "^0.1.0"
+    "yaml": "2.9.0"
   },
   "devDependencies": {
     "@poe-code/safe-js": "*",
@@ -4158,7 +4138,8 @@
     "safe-bash-command-ls": "*",
     "safe-bash-byte-codec-engine": "*",
     "@poe-code/compression": "*",
-    "safe-bash-command-printf": "*"
+    "safe-bash-command-printf": "*",
+    "@poe-platform/tesseract": "^0.1.0"
   },
   "main": "./dist/index.js",
   "imports": {

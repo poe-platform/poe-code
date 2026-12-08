@@ -1,8 +1,8 @@
 # Searchable PDFs for Safe Bash
 
 Add searchable text to scanned PDF pages in the virtual filesystem.
-Build and link the private `@poe-platform/tesseract` workspace, then register the
-optional plugin. The OCR binding is not published separately to npm:
+Register the plugin from Safe Bash. Its published package includes the native OCR
+engine and English model for macOS and glibc Linux on ARM64/x64:
 
 ```js
 import { ocrmypdfCommands } from '@poe-platform/safe-bash/commands/ocrmypdf';

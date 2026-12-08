@@ -1,6 +1,4 @@
-import { createRequire } from 'node:module';
-
-const require = createRequire(import.meta.url);
+import { loadNative } from './native-loader.js';
 let native;
 
 function validateNumbers(options) {
@@ -12,19 +10,19 @@ function validateNumbers(options) {
 }
 
 export function parseTesseract(args) {
-  native ??= require('./poe-tesseract.node');
+  native ??= loadNative();
   return native.parseTesseract(args);
 }
 
 export function parseOcrmypdf(args) {
-  native ??= require('./poe-tesseract.node');
+  native ??= loadNative();
   return native.parseOcrmypdf(args);
 }
 
 export async function recognize(image, { signal, ...options } = {}) {
   signal?.throwIfAborted();
   validateNumbers(options);
-  native ??= require('./poe-tesseract.node');
+  native ??= loadNative();
   const cancellation = new native.Cancellation();
   const cancel = () => cancellation.cancel();
   signal?.addEventListener('abort', cancel, { once: true });
@@ -43,7 +41,7 @@ export async function recognize(image, { signal, ...options } = {}) {
 export async function recognizePdf(pdf, { signal, skipText = false, maxPages = 100, ...options } = {}) {
   signal?.throwIfAborted();
   validateNumbers({ ...options, maxPages });
-  native ??= require('./poe-tesseract.node');
+  native ??= loadNative();
   const cancellation = new native.Cancellation();
   const cancel = () => cancellation.cancel();
   signal?.addEventListener('abort', cancel, { once: true });

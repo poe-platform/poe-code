@@ -4,7 +4,7 @@ import { createWhichCommand, createWhichCommands, whichCommands } from "../../..
 import { CommandRegistry, FsError, type ErrnoCode, type PluginHost } from "../../../src/contracts/index.js";
 import { ReadOnlyFileSystem } from "../../../src/fs/readonly/index.js";
 import { Shell } from "../../../src/shell/shell.js";
-import { controlled, file, run, seed } from "./helpers.js";
+import { controlled, run, seed } from "./helpers.js";
 
 test("internal factories and real registry collision/replacement snapshot", async () => {
   assert.equal(createWhichCommand().name, "which");
@@ -24,7 +24,8 @@ test("internal factories and real registry collision/replacement snapshot", asyn
 });
 
 test("first hits, all hits, duplicate operands, misses and quiet bundles", async () => {
-  const fs = await seed();
+  const memory = await seed();
+  const fs = memory.fuse!;
   for (const [args, expected, status] of [
     [["p"], "/a/p\n", 0],
     [["-aa", "-a", "p", "p"], "/a/p\n/b/p\n/a/p\n/b/p\n", 0],
@@ -41,7 +42,8 @@ test("first hits, all hits, duplicate operands, misses and quiet bundles", async
 });
 
 test("literal stop-at-operand grammar, dash and terminator", async () => {
-  const fs = await seed();
+  const memory = await seed();
+  const fs = memory.fuse!;
   for (const args of [["p", "-a", "--"], ["--", "p", "-a", "--"]]) {
     const result = await run(args, {}, { fs, env: { PATH: "" } });
     assert.equal(result.stdout, "./p\n./-a\n./--\n");
@@ -51,7 +53,7 @@ test("literal stop-at-operand grammar, dash and terminator", async () => {
 });
 
 test("usage and first illegal Unicode option are a single diagnostic", async () => {
-  const { fs, calls } = controlled();
+  const { fs, calls } = await controlled();
   for (const args of [[], ["--"], ["-as"], ["-s", "-aa"]]) {
     const result = await run(args, {}, { fs });
     assert.equal(result.stderr, "usage: which [-as] program ...\n");
@@ -68,33 +70,36 @@ test("usage and first illegal Unicode option are a single diagnostic", async () 
 });
 
 test("absent PATH misses even slash operands; empty and duplicate components retain spelling", async () => {
-  const { fs, calls } = controlled();
+  const { fs, calls } = await controlled();
   assert.equal((await run(["/a/p", "p"], {}, { fs, env: {} })).exitCode, 1);
   assert.deepEqual(calls, []);
   const result = await run(["-a", "p"], {}, { fs, cwd: "/v/", env: { PATH: ":/a/:/a::rel:" } });
   assert.equal(result.stdout, "./p\n/a//p\n/a/p\n./p\nrel/p\n./p\n");
   assert.deepEqual(calls, [
-    "stat /v//./p", "access /v//./p", "stat /a//p", "access /a//p",
-    "stat /a/p", "access /a/p", "stat /v//./p", "access /v//./p",
-    "stat /v//rel/p", "access /v//rel/p", "stat /v//./p", "access /v//./p",
+    "access /v", "lookup /v/p", "access /v", "lookup /v/p", "access /v/p",
+    "lookup /a/p", "lookup /a/p", "access /a/p", "lookup /a/p", "lookup /a/p", "access /a/p",
+    "access /v", "lookup /v/p", "access /v", "lookup /v/p", "access /v/p",
+    "lookup /v/rel/p", "lookup /v/rel/p", "access /v/rel/p",
+    "access /v", "lookup /v/p", "access /v", "lookup /v/p", "access /v/p",
   ]);
   assert.equal((await run(["p"], {}, { fs, cwd: "/", env: { PATH: "/" } })).stdout, "//p\n");
 });
 
 test("slash operands are considered once and directory suffixes never stat", async () => {
-  const { fs, calls } = controlled();
+  const { fs, calls } = await controlled();
   const result = await run(["-a", "rel//p", "/a//p", "p/", "p/.", "p/.."], {}, { fs });
   assert.equal(result.stdout, "rel//p\n/a//p\n");
   assert.equal(result.exitCode, 1);
-  assert.deepEqual(calls, ["stat /v/rel//p", "access /v/rel//p", "stat /a//p", "access /a//p"]);
+  assert.deepEqual(calls, ["lookup /v/rel/p", "lookup /v/rel/p", "access /v/rel/p", "lookup /a/p", "lookup /a/p", "access /a/p"]);
 });
 
 test("actual memory symlinks follow; dangling/loop/nonregular entries miss", async () => {
-  const fs = await seed();
-  await fs.symlink("/a/p", "/a/link");
-  await fs.symlink("/missing", "/a/dangling");
-  await fs.symlink("/a/loop", "/a/loop");
-  await fs.mkdir("/a/directory");
+  const memory = await seed();
+  const fs = memory.fuse!;
+  await memory.symlink("/a/p", "/a/link");
+  await memory.symlink("/missing", "/a/dangling");
+  await memory.symlink("/a/loop", "/a/loop");
+  await memory.mkdir("/a/directory");
   const result = await run(["link", "dangling", "loop", "directory"], {}, { fs });
   assert.equal(result.stdout, "/a/link\n");
   assert.equal(result.stderr, "");
@@ -103,35 +108,41 @@ test("actual memory symlinks follow; dangling/loop/nonregular entries miss", asy
 
 test("real readonly memory permits X_OK; effective access overrides mode bits", async () => {
   const memory = await seed();
-  const fs = new ReadOnlyFileSystem(memory);
-  assert.equal(fs.capabilities.permissions, false);
+  const fs = new ReadOnlyFileSystem(memory).fuse!;
   assert.equal((await run(["p"], {}, { fs })).stdout, "/a/p\n");
   await memory.chmod("/a/p", 0o001);
   await memory.chmod("/b/p", 0o001);
   assert.equal((await run(["p"], {}, { fs })).exitCode, 1);
-  for (const capabilities of [{}, { permissions: false }, { permissions: true, readOnly: true }]) {
-    const provider = controlled({ capabilities, async stat() { return { ...file, mode: 0 }; } });
-    assert.equal((await run(["p"], {}, { fs: provider.fs })).exitCode, 0);
-    assert.deepEqual(provider.calls, ["access /a/p"]);
-  }
+  const provider = await controlled();
+  const lookup = provider.fs.lookup;
+  provider.fs.lookup = async (...args) => {
+    const entry = await lookup(...args);
+    return entry.attr.type === "file" ? { ...entry, attr: { ...entry.attr, mode: 0 } } : entry;
+  };
+  assert.equal((await run(["p"], {}, { fs: provider.fs })).exitCode, 0);
+  assert.deepEqual(provider.calls, ["lookup /a/p", "lookup /a/p", "access /a/p"]);
 });
 
-test("nonregular metadata never accesses and metadata is not a mode gate", async () => {
-  for (const type of ["directory", "symlink"] as const) {
-    const { fs, calls } = controlled({ async stat() { return { ...file, type }; } });
-    assert.equal((await run(["p"], {}, { fs })).exitCode, 1);
-    assert.deepEqual(calls, []);
-  }
-  const { fs } = controlled({ async stat() { return { ...file, get mode(): number { throw new Error("mode was read"); } }; } });
-  assert.equal((await run(["p"], {}, { fs })).exitCode, 0);
+test("nonregular metadata never accesses and mode does not replace native access", async () => {
+  const { fs, calls } = await controlled();
+  const lookup = fs.lookup;
+  fs.lookup = async (...args) => {
+    const entry = await lookup(...args);
+    return new TextDecoder().decode(args[1]) === "p" ? { ...entry, attr: { ...entry.attr, type: "directory" } } : entry;
+  };
+  assert.equal((await run(["p"], {}, { fs })).exitCode, 1);
+  assert.ok(calls.every(call => call.startsWith("lookup ")));
 });
 
 test("six typed miss classes at either operation continue; nothing arbitrary is swallowed", async () => {
   const codes: readonly ErrnoCode[] = ["ENOENT", "ENOTDIR", "EACCES", "EPERM", "ELOOP", "ENAMETOOLONG"];
-  for (const code of codes) for (const operation of ["stat", "access"] as const) {
-    const { fs } = controlled({ [operation]: async (path: string) => {
+  for (const code of codes) for (const operation of ["lookup", "access"] as const) {
+    const { fs, paths } = await controlled();
+    const original = fs[operation]!;
+    Object.assign(fs, { [operation]: async (...args: unknown[]) => {
+      const path = operation === "lookup" ? `${paths.get(args[0] as never)}/${new TextDecoder().decode(args[1] as Uint8Array)}` : paths.get(args[0] as never)!;
       if (path.startsWith("/a/")) throw new FsError(code);
-      return file;
+      return Reflect.apply(original, fs, args);
     } });
     const result = await run(["p"], {}, { fs });
     assert.equal(result.stdout, "/b/p\n");
@@ -141,12 +152,15 @@ test("six typed miss classes at either operation continue; nothing arbitrary is 
 });
 
 test("fatal stat/access diagnostics preserve prior bytes, first-hit semantics and quiet failures", async () => {
-  for (const operation of ["stat", "access"] as const) for (const [code, description] of [
+  for (const operation of ["lookup", "access"] as const) for (const [code, description] of [
     ["ENOTSUP", "operation not supported"], ["EROFS", "read-only file system"], ["EIO", "input/output error"], ["ESPIPE", "invalid seek"],
   ] as const) {
-    const { fs } = controlled({ [operation]: async (path: string) => {
+    const { fs, paths } = await controlled();
+    const original = fs[operation]!;
+    Object.assign(fs, { [operation]: async (...args: unknown[]) => {
+      const path = operation === "lookup" ? `${paths.get(args[0] as never)}/${new TextDecoder().decode(args[1] as Uint8Array)}` : paths.get(args[0] as never)!;
       if (path.startsWith("/b/")) throw new FsError(code, { message: "SECRET /host/file", path: "/host/file" });
-      return file;
+      return Reflect.apply(original, fs, args);
     } });
     assert.equal((await run(["p"], {}, { fs })).exitCode, 0);
     for (const flags of ["-a", "-as"]) {
@@ -171,11 +185,13 @@ test("all remaining typed codes use fixed descriptions; raw/code-shaped failures
   };
   for (const [code, description] of Object.entries(descriptions)) {
     const error = Reflect.construct(FsError, [code]);
-    const { fs } = controlled({ async stat() { throw error; } });
+    const { fs } = await controlled();
+    fs.lookup = async () => { throw error; };
     assert.equal((await run(["p"], {}, { fs })).stderr, `which: /a/p: ${description}\n`);
   }
   for (const failure of [{ code: "ENOENT", message: "SECRET" }, new Error("SECRET"), null, undefined, false, "SECRET", 0]) {
-    const { fs } = controlled({ async access() { throw failure; } });
+    const { fs } = await controlled();
+    fs.access = async () => { throw failure; };
     assert.equal((await run(["p"], {}, { fs })).stderr, "which: /a/p: filesystem operation failed\n");
   }
 });

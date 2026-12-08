@@ -2,13 +2,13 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createWhichCommand } from "../../../src/commands/which/index.js";
 import { FsError } from "../../../src/contracts/index.js";
-import { context, controlled, deferred, file, rejectsExactly, run } from "./helpers.js";
+import { context, controlled, deferred, rejectsExactly, run } from "./helpers.js";
 
 test("preaborted exact reasons precede every validation and provider operation", async () => {
   for (const reason of [new Error("abort"), new FsError("ENOENT"), { code: "EACCES" }, "stop", 0, false, null]) {
     const controller = new AbortController();
     controller.abort(reason);
-    const { fs, calls } = controlled();
+    const { fs, calls } = await controlled();
     await rejectsExactly(() => run(["\0"], {}, { fs, signal: controller.signal }), reason);
     assert.deepEqual(calls, []);
   }
@@ -23,7 +23,7 @@ test("preaborted exact reasons precede every validation and provider operation",
 
 test("bounded scan cancellation checkpoints interrupt long inputs before providers", async () => {
   const reason = { stop: "scan" };
-  const { fs, calls } = controlled();
+  const { fs, calls } = await controlled();
   let checks = 0;
   const signal = new Proxy(new AbortController().signal, {
     get(target, key) {
@@ -38,13 +38,14 @@ test("bounded scan cancellation checkpoints interrupt long inputs before provide
 test("abort after stat success/failure wins and prevents access", async () => {
   for (const shouldThrow of [false, true]) for (const reason of [null, false, { code: "ENOENT" }]) {
     const controller = new AbortController();
-    const { fs, calls } = controlled({ async stat(path, options) {
-      assert.equal(path, "/a/p");
+    const { fs, calls } = await controlled();
+    fs.lookup = async (_parent, _name, options) => {
       assert.equal(options?.signal, controller.signal);
       controller.abort(reason);
       if (shouldThrow) throw new FsError("ENOENT");
-      return file;
-    } });
+      options?.signal?.throwIfAborted();
+      assert.fail("aborted lookup returned");
+    };
     await rejectsExactly(() => run(["p"], {}, { fs, signal: controller.signal }), reason);
     assert.deepEqual(calls, []);
   }
@@ -54,18 +55,19 @@ test("abort after access success/failure wins and prevents output", async () => 
   for (const shouldThrow of [false, true]) {
     const controller = new AbortController();
     const reason = new FsError("EACCES");
-    const { fs, calls } = controlled({ async access(path, mode, options) {
-      assert.equal(path, "/a/p");
+    const { fs, calls, paths } = await controlled();
+    fs.access = async (inode, mode, options) => {
+      assert.equal(paths.get(inode), "/a/p");
       assert.equal(mode, 1);
       assert.equal(options?.signal, controller.signal);
       controller.abort(reason);
       if (shouldThrow) throw new FsError("ENOTSUP");
-    } });
+    };
     const capture = context(["-a", "p"], { fs, signal: controller.signal });
     await rejectsExactly(() => createWhichCommand().execute(capture.invocation), reason);
     assert.deepEqual(capture.stdout, []);
     assert.deepEqual(capture.stderr, []);
-    assert.deepEqual(calls, ["stat /a/p"]);
+    assert.deepEqual(calls, ["lookup /a/p", "lookup /a/p"]);
   }
 });
 
@@ -76,12 +78,14 @@ test("cooperative provider teardown is awaited; opaque metadata is not forcibly 
   let settled = false;
   let cleaned = false;
   const reason = { stop: "provider" };
-  const { fs } = controlled({ async stat(path, options) {
-    assert.equal(options?.signal, controller.signal);
+  const { fs } = await controlled();
+  const lookup = fs.lookup;
+  fs.lookup = async (...args) => {
+    assert.equal(args[2]?.signal, controller.signal);
     admitted.resolve();
-    try { await release.promise; options?.signal?.throwIfAborted(); return file; }
+    try { await release.promise; args[2]?.signal?.throwIfAborted(); return lookup(...args); }
     finally { cleaned = true; }
-  } });
+  };
   const operation = rejectsExactly(() => run(["p"], {}, { fs, signal: controller.signal }), reason).then(() => { settled = true; });
   await admitted.promise;
   controller.abort(reason);
@@ -98,12 +102,12 @@ test("stdout/stderr sync and async sink failures retain identity without retries
     for (const reason of [new FsError("ENOENT"), { code: "EACCES" }, null, undefined, false, "sink"]) {
       let writes = 0;
       const sink = { write() { writes++; if (synchronous) throw reason; return Promise.reject(reason); } };
-      const { fs, calls } = controlled();
+      const { fs, calls } = await controlled();
       const capture = context(destination === "stdout" ? ["-a", "p"] : [], { fs, [destination]: sink });
       await rejectsExactly(() => createWhichCommand().execute(capture.invocation), reason);
       assert.equal(writes, 1);
       assert.deepEqual(capture.stderr, []);
-      assert.equal(calls.length, destination === "stdout" ? 2 : 0);
+      assert.equal(calls.length, destination === "stdout" ? 3 : 0);
     }
   }
 });
@@ -112,7 +116,7 @@ test("abort during sink completion wins over sink failure and stops further work
   for (const destination of ["stdout", "stderr"] as const) {
     const controller = new AbortController();
     const reason = { stop: "sink" };
-    const { fs } = controlled();
+    const { fs } = await controlled();
     await rejectsExactly(() => run(destination === "stdout" ? ["p"] : [], {}, {
       fs, signal: controller.signal,
       [destination]: { async write() { controller.abort(reason); throw new Error("secondary"); } },
@@ -121,7 +125,7 @@ test("abort during sink completion wins over sink failure and stops further work
 });
 
 test("backpressure serializes probes and each retained output chunk owns stable bytes", async () => {
-  const { fs, calls } = controlled();
+  const { fs, calls } = await controlled();
   const entered = deferred<void>();
   const release = deferred<void>();
   const chunks: Uint8Array[] = [];
@@ -130,7 +134,7 @@ test("backpressure serializes probes and each retained output chunk owns stable 
     if (chunks.length === 1) { entered.resolve(); await release.promise; }
   } } });
   await entered.promise;
-  assert.deepEqual(calls, ["stat /a/p", "access /a/p"]);
+  assert.deepEqual(calls, ["lookup /a/p", "lookup /a/p", "access /a/p"]);
   assert.equal(Buffer.from(chunks[0]!).toString(), "/a/p\n");
   release.resolve();
   assert.equal((await operation).exitCode, 0);
@@ -146,7 +150,7 @@ test("aborted pending sink has its late rejection observed, with no additional w
   const release = deferred<void>();
   const reason = { stop: "pending-sink" };
   let writes = 0;
-  const { fs, calls } = controlled();
+  const { fs, calls } = await controlled();
   const operation = rejectsExactly(() => run(["-a", "p"], {}, { fs, signal: controller.signal, stdout: {
     async write() { writes++; entered.resolve(); await release.promise; },
   } }), reason);
@@ -156,11 +160,11 @@ test("aborted pending sink has its late rejection observed, with no additional w
   release.reject(new Error("observed late rejection"));
   await new Promise<void>(resolve => setImmediate(resolve));
   assert.equal(writes, 1);
-  assert.deepEqual(calls, ["stat /a/p", "access /a/p"]);
+  assert.deepEqual(calls, ["lookup /a/p", "lookup /a/p", "access /a/p"]);
 });
 
 test("borrowed input, capabilities, mode and output ownership are never inspected", async () => {
-  const { fs } = controlled();
+  const { fs } = await controlled();
   Object.defineProperty(fs, "capabilities", { get() { throw new Error("capabilities read"); } });
   assert.equal((await run(["p", "-"], {}, { fs })).exitCode, 0);
 });

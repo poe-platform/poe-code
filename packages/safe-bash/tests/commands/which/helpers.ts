@@ -1,38 +1,35 @@
 import assert from "node:assert/strict";
 import { createWhichCommand, type WhichCommandsOptions } from "../../../src/commands/which/index.js";
 import { ACCESS_MODES, type CommandContext } from "../../../src/contracts/index.js";
-import type { FileStat, FileSystem } from "@poe-code/safe-fs/runtime-core";
+import type { FuseFileSystem, FuseInode } from "@poe-code/safe-fs/contracts";
 import { createMemoryFileSystem } from "../../../src/fs/memory/index.js";
 
-export const file: FileStat = { type: "file", size: 0, mode: 0, atimeMs: 0, mtimeMs: 0, ctimeMs: 0 };
-
-export function controlled(overrides: Partial<FileSystem> = {}) {
+export async function controlled() {
+  const memory = await seed();
+  for (const directory of ["/v/rel", "/rel", "/空"]) await memory.mkdir(directory);
+  for (const path of ["/p", "/雪", "/空/p", "/rel/p", "/v/rel/p", "/😀", "/�", "/a/雪", "/a/😀", "/a/�", "/a/-"]) {
+    await memory.writeFile(path, new Uint8Array());
+    await memory.chmod(path, 0o700);
+  }
+  const core = memory.fuse!;
+  const paths = new Map<FuseInode, string>([[core.root, ""]]);
   const calls: string[] = [];
-  const base: FileSystem = {
-    capabilities: {},
-    async stat(path, options) {
-      assert.ok(options?.signal);
-      calls.push(`stat ${path}`);
-      return file;
+  const fs: FuseFileSystem = { ...core,
+    async lookup(...args) {
+      const entry = await core.lookup(...args);
+      const path = `${paths.get(args[0])}/${new TextDecoder().decode(args[1])}`;
+      paths.set(entry.ino, path);
+      if (entry.attr.type === "file") calls.push(`lookup ${path}`);
+      return entry;
     },
-    async access(path, mode, options) {
+    async access(inode, mode, options) {
       assert.equal(mode, ACCESS_MODES.X_OK);
       assert.ok(options?.signal);
-      calls.push(`access ${path}`);
+      calls.push(`access ${paths.get(inode)}`);
+      return core.access!(inode, mode, options);
     },
-    async readFile() { throw new Error("forbidden readFile"); },
-    async writeFile() { throw new Error("forbidden writeFile"); },
-    async appendFile() { throw new Error("forbidden appendFile"); },
-    async lstat() { throw new Error("forbidden lstat"); },
-    async readdir() { throw new Error("forbidden readdir"); },
-    async mkdir() { throw new Error("forbidden mkdir"); },
-    async rm() { throw new Error("forbidden rm"); },
-    async rename() { throw new Error("forbidden rename"); },
-    async copyFile() { throw new Error("forbidden copyFile"); },
-    async realpath() { throw new Error("forbidden realpath"); },
-    ...overrides,
   };
-  return { fs: base, calls };
+  return { fs, calls, paths, memory };
 }
 
 export function context(args: readonly string[], overrides: Partial<CommandContext> = {}) {
@@ -40,7 +37,7 @@ export function context(args: readonly string[], overrides: Partial<CommandConte
   const stderr: Uint8Array[] = [];
   const invocation: CommandContext = {
     command: "which", args, cwd: "/v", env: { PATH: "/a:/b" },
-    fs: createMemoryFileSystem(), signal: new AbortController().signal,
+    fs: createMemoryFileSystem().fuse!, signal: new AbortController().signal,
     get stdin(): never { throw new Error("forbidden stdin property"); },
     get stdinIsDefault(): never { throw new Error("forbidden stdin provenance"); },
     invoke() { throw new Error("forbidden invoke"); },

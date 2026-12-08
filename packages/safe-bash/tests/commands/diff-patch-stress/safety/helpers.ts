@@ -44,6 +44,8 @@ export async function snapshot(backing: MemoryFileSystem): Promise<unknown[]> {
 export interface Operation {
   readonly method: keyof FuseFileSystem;
   readonly path: string;
+  readonly destination?: string;
+  readonly flag?: string;
   readonly signal: AbortSignal | undefined;
 }
 

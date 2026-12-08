@@ -4,6 +4,49 @@ import { createMemoryFileSystem } from "@poe-code/safe-fs";
 import { toByteSource, type FuseFileSystem } from "safe-bash-contracts";
 import { createZipCommand } from "./index.js";
 
+test("ZIP stdout uses streaming storage when its cwd cannot create anonymous files", async () => {
+  const memory = createMemoryFileSystem();
+  await memory.writeFile("/input", Uint8Array.of(1, 2, 3));
+  const core = memory.fuse!;
+  let scratch = 0, output = 0;
+  const fs: FuseFileSystem = { ...core,
+    async getattr(...args) { return { ...await core.getattr(...args), anonymousFiles: false }; },
+    async lookup(...args) { const entry = await core.lookup(...args); return { ...entry, attr: { ...entry.attr, anonymousFiles: false } }; },
+    async createAnonymous() { scratch++; throw new Error("scratch is unavailable in this directory"); },
+  };
+  let stderr = "";
+  const result = await createZipCommand().execute({ command: "zip", args: ["-q", "-", "input"], cwd: "/", env: {}, fs,
+    signal: new AbortController().signal, stdin: toByteSource(""), stdout: { async write(bytes) { output += bytes.length; } },
+    stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
+  });
+  assert.equal(result.exitCode, 0, stderr);
+  assert.equal(scratch, 0);
+  assert.ok(output > 3);
+});
+
+test("ZIP releases per-member inode references during recursive archiving", async () => {
+  const memory = createMemoryFileSystem();
+  await memory.mkdir("/input");
+  for (let index = 0; index < 300; index++) await memory.writeFile(`/input/file-${index}`, Uint8Array.of(1));
+  const core = memory.fuse!;
+  let live = 0, peak = 0;
+  const acquire = () => { peak = Math.max(peak, ++live); };
+  const fs: FuseFileSystem = { ...core,
+    async lookup(...args) { const result = await core.lookup(...args); acquire(); return result; },
+    async createAnonymous(...args) { const result = await core.createAnonymous!(...args); acquire(); return result; },
+    async publish(...args) { const result = await core.publish!(...args); acquire(); return result; },
+    async forget(ino, count) { await core.forget(ino, count); live -= count; },
+  };
+  let stderr = "";
+  const result = await createZipCommand().execute({ command: "zip", args: ["-qr", "/archive.zip", "input"], cwd: "/", env: {}, fs,
+    signal: new AbortController().signal, stdin: toByteSource(""), stdout: { async write() {} },
+    stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
+  });
+  assert.equal(result.exitCode, 0, stderr);
+  assert.equal(live, 0);
+  assert.ok(peak < 64, `retained inode reference high-water: ${peak}`);
+});
+
 for (const size of [131071, 2097153]) test(`hardlinked ZIP update streams ${size} bytes with bounded outstanding I/O`, async () => {
   // MemoryFileSystem supplies test backing storage; these counters measure
   // command I/O admission, not external-spool or process-RSS qualification.

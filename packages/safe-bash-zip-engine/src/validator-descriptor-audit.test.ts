@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { MemoryFileSystem } from "../../safe-fs/src/fs/memory/index.js";
+import { MemoryFileSystem } from "@poe-code/safe-fs";
 import { toByteSource, type AdmittedHandles, type CommandContext } from "safe-bash-contracts";
 import { DEFAULT_ARCHIVE_LIMITS, type Budget } from "safe-bash-io-engine/commands/archive/internal";
 import { spoolZipSource, ZipScope } from "./zip/safety.js";

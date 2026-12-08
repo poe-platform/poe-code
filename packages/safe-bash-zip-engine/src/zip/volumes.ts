@@ -42,7 +42,7 @@ export function zipEndOffset(bytes: Uint8Array): number {
 }
 
 /** Input disks are supplied by the host, then read solely through the invocation VFS. */
-export async function resolveZipVolumes(scope: Pick<ZipScope, "context" | "limits" | "operation" | "stat" | "input">, archive: string, final: Uint8Array, host?: ZipHost): Promise<{ bytes: Uint8Array; disks?: ZipDisks; paths: readonly string[]; volumes?: readonly { path: string; stat: FuseEntry }[] }> {
+export async function resolveZipVolumes(scope: Pick<ZipScope, "context" | "limits" | "operation" | "stat" | "input" | "forget">, archive: string, final: Uint8Array, host?: ZipHost): Promise<{ bytes: Uint8Array; disks?: ZipDisks; paths: readonly string[]; volumes?: readonly { path: string; stat: FuseEntry }[] }> {
   const { fs, signal, cwd } = scope.context;
   const end = zipEndOffset(final);
   const view = new DataView(final.buffer, final.byteOffset, final.byteLength);
@@ -90,12 +90,14 @@ export async function resolveZipVolumes(scope: Pick<ZipScope, "context" | "limit
       if (size !== lengths[index]) fail("ZIP input volume changed while reading");
     }
     const before = stats[index]!, after = await scope.stat(paths[index]!);
-    if (!after || !unchangedZipSource(before, after)) fail("ZIP input volume changed while reading");
+    try { if (!after || !unchangedZipSource(before, after)) fail("ZIP input volume changed while reading"); }
+    finally { if (after) await scope.forget(after); }
   }
   // Resolver callbacks and reads may change an earlier disk or the final disk.
   for (let index = 0; index < paths.length; index++) {
     const before = stats[index]!, after = await scope.stat(paths[index]!);
-    if (!after || !unchangedZipSource(before, after)) fail("ZIP input volume changed while reading");
+    try { if (!after || !unchangedZipSource(before, after)) fail("ZIP input volume changed while reading"); }
+    finally { if (after) await scope.forget(after); }
   }
   return { bytes, disks: { starts, lengths }, paths, volumes: paths.map((path, index) => ({ path, stat: stats[index]! })) };
 }
@@ -318,7 +320,8 @@ export async function publishZipVolumes(scope: ZipScope, publication: ZipPublica
       if (path === output) fail("ZIP split output aliases an input volume");
       if (existing) {
         const stat = await scope.stat(path);
-        if (stat && stat.ino === existing.ino) fail("ZIP split destination is not a safe regular file");
+        try { if (stat && stat.ino === existing.ino) fail("ZIP split destination is not a safe regular file"); }
+        finally { if (stat) await scope.forget(stat); }
       }
     }
     if (existing && (existing.attr.type !== "file" || existing.attr.nlink !== 1n || !existing.attr.revision)) fail("ZIP split destination is not a safe regular file");

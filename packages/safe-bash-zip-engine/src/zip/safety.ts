@@ -12,7 +12,8 @@ export function unchangedZipSource(before: FuseEntry, after: FuseEntry): boolean
 
 export async function safeZipFile(scope: ZipScope, _path: string, entry: FuseEntry, allowHardlinked = false): Promise<boolean> {
   scope.context.signal.throwIfAborted();
-  return entry.attr.type === "file" && (entry.attr.nlink === 1n || allowHardlinked && entry.attr.nlink !== undefined && entry.attr.nlink > 1n && !!scope.context.fs.publish);
+  return entry.attr.type === "file" && (entry.attr.nlink === 1n || allowHardlinked && entry.attr.nlink !== undefined && entry.attr.nlink > 1n
+    && entry.attr.preserveIdentityPublication === true && !!scope.context.fs.publish);
 }
 
 export class ZipScope {
@@ -20,7 +21,7 @@ export class ZipScope {
   private readonly controller = new AbortController();
   private readonly pending = new Set<Promise<unknown>>();
   private readonly readers = new Set<() => Promise<void>>();
-  private readonly references = new Set<() => Promise<void>>();
+  private readonly references = new Map<FuseEntry, () => Promise<void>>();
   private readonly closedReason = new Error("ZIP command is closed");
   private drain: Promise<void> | undefined;
   private inputDrain: Promise<void> | undefined;
@@ -38,7 +39,8 @@ export class ZipScope {
       this.controller.abort(this.original.signal.aborted ? this.original.signal.reason : this.closedReason);
       this.drain = Promise.resolve().then(async () => {
         while (this.pending.size) await Promise.allSettled([...this.pending]);
-        const results = await Promise.allSettled([this.closeInputs(), ...[...this.references].map(close => close())]);
+        const inputs = await Promise.allSettled([this.closeInputs()]);
+        const results = [...inputs, ...await Promise.allSettled([...this.references.values()].map(close => close()))];
         this.references.clear();
         const errors = results.filter(result => result.status === "rejected").map(result => result.reason);
         if (errors.length === 1) throw errors[0];
@@ -50,6 +52,11 @@ export class ZipScope {
   retain(close: () => Promise<void>): void {
     if (this.inputDrain) fail("ZIP inputs are closed");
     this.readers.add(close);
+  }
+  async forget(entry: FuseEntry): Promise<void> {
+    const forget = this.references.get(entry);
+    this.references.delete(entry);
+    await forget?.();
   }
   closeInputs(): Promise<void> {
     return this.inputDrain ??= Promise.allSettled([...this.readers].map(close => close())).then(results => {
@@ -70,7 +77,7 @@ export class ZipScope {
     try {
       return await this.operation(async () => {
         const entry = await resolveFusePath(this.context.fs, path, { signal: this.context.signal, followFinal });
-        this.references.add(entry.forget);
+        this.references.set(entry, entry.forget);
         return entry;
       });
     } catch (error) {
@@ -109,7 +116,7 @@ export class ZipScope {
     const close = (): Promise<void> => closing ??= (async () => {
       await acquisition?.catch(() => {}); await reading?.catch(() => {});
       try { if (fh !== undefined) await fs.release(entry.ino, fh); }
-      finally { this.readers.delete(close); }
+      finally { this.readers.delete(close); if (!expected) await this.forget(entry); }
     })();
     this.retain(close);
     try {
@@ -185,6 +192,9 @@ export async function publishZip(scope: ZipScope, prepared: ZipPublication): Pro
   const { fs, signal } = scope.context;
   if (!fs.publish) fail("ZIP publication requires atomic inode publication");
   if (prepared.existing && !prepared.existing.attr.revision) fail("ZIP publication requires a revision receipt");
+  if (prepared.existing && (prepared.existing.attr.nlink ?? 1n) > 1n && prepared.existing.attr.preserveIdentityPublication !== true) {
+    fail("ZIP hardlink update requires identity-preserving publication");
+  }
   const commit = async (source: ByteSource): Promise<void> => {
     if (prepared.stagingName !== undefined && await realpathFusePath(fs, prepared.stagingName, { signal }) !== prepared.stagingParent) fail("ZIP temporary path changed before publication");
     const parent = await resolveFusePath(fs, prepared.parentName, { signal });

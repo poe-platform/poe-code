@@ -1,4 +1,4 @@
-import { realpathFusePath, iterateFuseDirectory } from "@poe-code/safe-fs/runtime-core";
+import { realpathFusePath, statFusePath, iterateFuseDirectory } from "@poe-code/safe-fs/runtime-core";
 import { ZipStateList, ZipStateMap } from "./state.js";
 import { createZipScratchFactory } from "safe-bash-zip-engine/zip/scratch";
 import { withArchiveInputByteBudget } from "safe-bash-io-engine/commands/archive/internal";
@@ -524,10 +524,12 @@ async function inspectSource(scope: ZipScope, path: string, storeLinks: boolean)
   const { fs, signal } = scope.context;
   const stat = await scope.stat(path, !storeLinks);
   if (!stat) throw new FsError("ENOENT", { path });
-  const canonical = storeLinks && stat.attr.type === "symlink"
-    ? `${await realpathFusePath(fs, dirname(path), { signal })}/${path.slice(path.lastIndexOf("/") + 1)}`
-    : await realpathFusePath(fs, path, { signal });
-  return { canonical, stat };
+  try {
+    const canonical = storeLinks && stat.attr.type === "symlink"
+      ? `${await realpathFusePath(fs, dirname(path), { signal })}/${path.slice(path.lastIndexOf("/") + 1)}`
+      : await realpathFusePath(fs, path, { signal });
+    return { canonical, stat };
+  } catch (error) { await scope.forget(stat); throw error; }
 }
 
 async function filterName(name: string, selection: Selection, includeCount: number): Promise<boolean> {
@@ -599,6 +601,7 @@ async function prepare(scope: ZipScope, parsed: ZipOptions, budget: Budget, log?
   const streamingStdout = parsed.archive === "-" && !context.stdoutFile?.seekable;
   const directStdin = streamingStdout && parsed.operands.length === 1 && parsed.operands[0] === "-" && !parsed.archiveComment && !parsed.entryComments;
   const scratch = !directStdin && context.fs.createAnonymous && context.fs.write
+    && (await scope.operation(() => statFusePath(context.fs, scratchParent, { signal: context.signal }))).anonymousFiles === true
     ? createZipScratchFactory(scope, scratchParent) : undefined;
   if (scratch) scope.retain(scratch.close);
   let originalSource: ZipReadSource | undefined;
@@ -613,7 +616,7 @@ async function prepare(scope: ZipScope, parsed: ZipOptions, budget: Budget, log?
     const result: Record<string, unknown> = {};
     for (const [key, item] of Object.entries(value)) {
       if (typeof item === "function" || key === "source" && typeof item !== "string") continue;
-      if ((key === "ino" || key === "revision") && item !== undefined) {
+      if ((key === "ino" || key === "revision" || key === "inputStat") && item !== undefined) {
         let id = identityScopes.indexOf(item);
         if (id < 0) { id = identityScopes.length; identityScopes.push(item); }
         result[`${key}ReceiptIndex`] = id;
@@ -626,7 +629,7 @@ async function prepare(scope: ZipScope, parsed: ZipOptions, budget: Budget, log?
     if (Array.isArray(value)) return value.map(decodeState);
     const result: Record<string, unknown> = {};
     for (const [key, item] of Object.entries(value)) {
-      if (key === "inoReceiptIndex" || key === "revisionReceiptIndex") result[key.slice(0, -12)] = identityScopes[item as number];
+      if (key === "inoReceiptIndex" || key === "revisionReceiptIndex" || key === "inputStatReceiptIndex") result[key.slice(0, -12)] = identityScopes[item as number];
       else result[key] = decodeState(item);
     }
     if ("method" in result && "crc32" in result && "data" in result) {
@@ -654,6 +657,7 @@ async function prepare(scope: ZipScope, parsed: ZipOptions, budget: Budget, log?
         const raw = (async function* (): ByteSource {
           if (name === "-") { yield* scope.stdin; return; }
           const path = vfsPath(context.cwd, name);
+          try {
           try { yield* scope.input(path, entry.inputFifo, entry.inputFifo ? undefined : entry.inputStat); }
           catch (error) {
             context.signal.throwIfAborted();
@@ -661,7 +665,9 @@ async function prepare(scope: ZipScope, parsed: ZipOptions, budget: Budget, log?
             throw error;
           }
           const current = await inspectSource(scope, path, parsed.storeLinks);
-          if (current.canonical !== entry.inputCanonical || !unchanged(entry.inputStat!, current.stat)) fail(`source changed while reading: ${name}`);
+          try { if (current.canonical !== entry.inputCanonical || !unchanged(entry.inputStat!, current.stat)) fail(`source changed while reading: ${name}`); }
+          finally { await scope.forget(current.stat); }
+          } finally { if (entry.inputStat) await scope.forget(entry.inputStat); }
         })();
         entry.source = parsed.toCrlf || parsed.fromCrlf ? zipLineEndingStream(raw, parsed.fromCrlf, entry.method === 0, limits.maxEntryBytes, context.signal, entry.level, converted => { entry.converted = converted; }) : raw;
       }
@@ -688,7 +694,8 @@ async function prepare(scope: ZipScope, parsed: ZipOptions, budget: Budget, log?
     if (resolved.disks && resolved.disks.starts.length > 1) inputSplit = Math.max(65536, ...resolved.disks.lengths.slice(0, -1));
     if (publication && parsed.output !== undefined) for (const path of inputPaths) {
       const stat = await scope.stat(path);
-      if (publication.output === path || stat && publication.existing && stat.ino === publication.existing.ino) fail("ZIP output aliases an input volume");
+      try { if (publication.output === path || stat && publication.existing && stat.ino === publication.existing.ino) fail("ZIP output aliases an input volume"); }
+      finally { if (stat) await scope.forget(stat); }
     }
     if ((parsed.split || resolved.disks) && parsed.output === undefined && parsed.showFiles === undefined) throw new ZipFailure(16, "Invalid command arguments", "split archives require a separate --out destination");
     if (parsed.repair || parsed.adjust) {
@@ -713,7 +720,8 @@ async function prepare(scope: ZipScope, parsed: ZipOptions, budget: Budget, log?
         })();
       }
       const current = await scope.stat(input);
-      if (!current || !unchanged(existing, current)) fail("archive changed while reading");
+      try { if (!current || !unchanged(existing, current)) fail("archive changed while reading"); }
+      finally { if (current) await scope.forget(current); }
       const progress: string[] = [];
       if (!parsed.quiet) progress.push(parsed.repair ? `Fix archive (-${parsed.repair}) - verified recovered members\n` : "Zip entry offsets adjusted\n");
       if (partial) progress.push("\tzip warning: partial recovery; some entries were not recovered\n");
@@ -721,7 +729,8 @@ async function prepare(scope: ZipScope, parsed: ZipOptions, budget: Budget, log?
     }
     archive = parsed.junkSfx ? await readZipSfx(retained.source, limits, context.signal, parsed.password, scratch) : scratch ? await readZipIndexedArchive(retained.source, limits, context.signal, scratch, { grow: parsed.grow, ...(resolved.disks ? { disks: resolved.disks } : {}) }) : await readZipArchive(retained.source, limits, context.signal, { grow: parsed.grow, ...(resolved.disks ? { disks: resolved.disks } : {}) });
     const current = await scope.stat(input);
-    if (!current || !unchanged(existing, current)) fail("archive changed while reading");
+    try { if (!current || !unchanged(existing, current)) fail("archive changed while reading"); }
+    finally { if (current) await scope.forget(current); }
   }
   const logStat = parsed.logPath === undefined ? undefined : await scope.stat(vfsPath(context.cwd, parsed.logPath));
   const old = stateMap<ZipEntry>();
@@ -868,6 +877,8 @@ async function prepare(scope: ZipScope, parsed: ZipOptions, budget: Budget, log?
       if (!parsed.quiet && !storedName) await budget.output(`\tzip warning: name not matched: ${zipPublicText(source)}\n`);
       return;
     }
+    let deferredInput = false;
+    try {
     checkPath(canonical, limits);
     if (stat.attr.size < 0n || stat.attr.size > BigInt(Number.MAX_SAFE_INTEGER)) fail("ZIP source size is unsupported");
     const size = Number(stat.attr.size);
@@ -924,6 +935,7 @@ async function prepare(scope: ZipScope, parsed: ZipOptions, budget: Budget, log?
         } else {
           if (fifoSource) {
             const input = (async function* (): ByteSource {
+              try {
               let size = 0;
               for await (const chunk of scope.input(path, true)) {
                 if (chunk.length > Math.min(limits.maxEntryBytes, limits.maxTotalBytes - budget.totalBytes) - size) fail("input byte limit exceeded");
@@ -931,14 +943,18 @@ async function prepare(scope: ZipScope, parsed: ZipOptions, budget: Budget, log?
                 yield chunk;
               }
               const current = await inspectSource(scope, path, parsed.storeLinks);
-              if (current.canonical !== canonical || !unchanged(stat, current.stat)) fail(`source changed while reading: ${source}`);
+              try { if (current.canonical !== canonical || !unchanged(stat, current.stat)) fail(`source changed while reading: ${source}`); }
+              finally { await scope.forget(current.stat); }
               budget.totalBytes += size;
+              } finally { await scope.forget(stat); }
             })();
+            deferredInput = true;
             await encodeSelected(source, name, input, { ...(stat.attr.uid === undefined ? {} : { uid: stat.attr.uid }), ...(stat.attr.gid === undefined ? {} : { gid: stat.attr.gid }), modified: new Date(mtimeMs), ...(stat.attr.atimeNs === undefined ? {} : { accessed: new Date(Number(stat.attr.atimeNs) / 1e6) }), mode: 0o100644, directory: false, symlink: false }, undefined, stat, canonical, true);
             return;
           }
           if (!directory && !symlink) {
             const input = (async function* (): ByteSource {
+              try {
               try { yield* scope.input(path, false, stat); }
               catch (error) {
                 context.signal.throwIfAborted();
@@ -946,8 +962,11 @@ async function prepare(scope: ZipScope, parsed: ZipOptions, budget: Budget, log?
                 throw error;
               }
               const current = await inspectSource(scope, path, parsed.storeLinks);
-              if (current.canonical !== canonical || !unchanged(stat, current.stat)) fail(`source changed while reading: ${source}`);
+              try { if (current.canonical !== canonical || !unchanged(stat, current.stat)) fail(`source changed while reading: ${source}`); }
+              finally { await scope.forget(current.stat); }
+              } finally { await scope.forget(stat); }
             })();
+            deferredInput = true;
             await encodeSelected(source, name, input, { ...(stat.attr.uid === undefined ? {} : { uid: stat.attr.uid }), ...(stat.attr.gid === undefined ? {} : { gid: stat.attr.gid }), modified: new Date(mtimeMs), ...(stat.attr.atimeNs === undefined ? {} : { accessed: new Date(Number(stat.attr.atimeNs) / 1e6) }), mode: stat.attr.mode, directory, symlink }, size, stat, canonical);
             return;
           }
@@ -968,7 +987,8 @@ async function prepare(scope: ZipScope, parsed: ZipOptions, budget: Budget, log?
           }
           if (!directory && bytes.length !== size) fail(`source changed while reading: ${source}`);
           const current = await inspectSource(scope, path, parsed.storeLinks);
-          if (current.canonical !== canonical || !unchanged(stat, current.stat)) fail(`source changed while reading: ${source}`);
+          try { if (current.canonical !== canonical || !unchanged(stat, current.stat)) fail(`source changed while reading: ${source}`); }
+          finally { await scope.forget(current.stat); }
           await encodeSelected(source, name, bytes, { ...(stat.attr.uid === undefined ? {} : { uid: stat.attr.uid }), ...(stat.attr.gid === undefined ? {} : { gid: stat.attr.gid }), modified: new Date(mtimeMs), ...(stat.attr.atimeNs === undefined ? {} : { accessed: new Date(Number(stat.attr.atimeNs) / 1e6) }), mode: stat.attr.mode, directory, symlink });
         }
       }
@@ -1012,6 +1032,7 @@ async function prepare(scope: ZipScope, parsed: ZipOptions, budget: Budget, log?
         } finally { await ordered?.close(); }
       } finally { ancestors.pop(); }
     }
+    } finally { if (!deferredInput) await scope.forget(stat); }
   };
   const editComment = parsed.archiveComment && parsed.action !== "delete" && parsed.action !== "copy";
   const editEntries = parsed.entryComments && parsed.action !== "delete" && parsed.action !== "copy";

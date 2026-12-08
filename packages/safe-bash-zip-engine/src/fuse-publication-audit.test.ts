@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { MemoryFileSystem } from "../../safe-fs/src/fs/memory/index.js";
+import { MemoryFileSystem } from "@poe-code/safe-fs";
 import { toByteSource, type CommandContext, type FuseEntry } from "safe-bash-contracts";
 import { DEFAULT_ARCHIVE_LIMITS, type Budget } from "safe-bash-io-engine/commands/archive/internal";
 import { publishZip, ZipScope } from "./zip/safety.js";
@@ -11,6 +11,29 @@ function context(fs: CommandContext["fs"], signal = new AbortController().signal
   return { fs, command: "zip", args: [], env: {}, cwd: "/", signal, stdin: toByteSource(""),
     stdout: { async write() {} }, stderr: { async write() {} } };
 }
+
+test("ZIP rejects unsupported hardlink preservation before staging or publication", async () => {
+  const backing = new MemoryFileSystem();
+  await backing.writeFile("/a.zip", Uint8Array.of(9));
+  await backing.link!("/a.zip", "/alias.zip");
+  const core = backing.fuse!;
+  let reads = 0, staged = 0, published = 0;
+  const fs = { ...core,
+    async createAnonymous(...args: Parameters<NonNullable<typeof core.createAnonymous>>) { staged++; return core.createAnonymous!(...args); },
+    async publish(...args: Parameters<NonNullable<typeof core.publish>>) { published++; return core.publish!(...args); },
+  };
+  const scope = new ZipScope(context(fs), DEFAULT_ARCHIVE_LIMITS);
+  try {
+    const parent = (await scope.stat("/"))!;
+    const existing = (await scope.stat("/a.zip"))!;
+    await assert.rejects(publishZip(scope, { output: "/a.zip", parent: "/", parentName: "/", parentStat: { ...parent, attr: { ...parent.attr, preserveIdentityPublication: false } },
+      existing: { ...existing, attr: { ...existing.attr, preserveIdentityPublication: false } },
+      source: { async *[Symbol.asyncIterator]() { reads++; yield Uint8Array.of(1); } }, validate: async () => {},
+    }), /identity|hardlink/);
+    assert.deepEqual({ reads, staged, published }, { reads: 0, staged: 0, published: 0 });
+    assert.deepEqual(await backing.readFile("/alias.zip"), Uint8Array.of(9));
+  } finally { await scope.close(); await core.destroy(); }
+});
 
 for (const split of [false, true]) test(`ZIP publication rejects parent replacement during commit, split=${split}`, async () => {
   const backing = new MemoryFileSystem();

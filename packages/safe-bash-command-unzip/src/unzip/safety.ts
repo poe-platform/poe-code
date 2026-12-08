@@ -10,7 +10,8 @@ export class Extraction {
   private readonly readers = new Set<() => Promise<void>>();
   private closed = false;
   private work = 0;
-  private readonly references = new Set<() => Promise<void>>();
+  private readonly references = new Map<FuseEntry, () => Promise<void>>();
+  private readonly retained = new Set<FuseEntry>();
   private closing: Promise<void> | undefined;
   constructor(readonly context: CommandContext, readonly limits: ArchiveLimits) {}
   async operation<Value>(action: () => Promise<Value>): Promise<Value> {
@@ -28,12 +29,21 @@ export class Extraction {
       while (this.pending.size) await Promise.allSettled([...this.pending]);
       while (this.publications.size) await Promise.allSettled([...this.publications]);
       const readers = await Promise.allSettled([...this.readers].map(close => close()));
-      const references = await Promise.allSettled([...this.references].map(close => close()));
+      const references = await Promise.allSettled([...this.references.values()].map(close => close()));
       this.references.clear();
+      this.retained.clear();
       const errors = [...readers, ...references].filter(result => result.status === "rejected").map(result => result.reason);
       if (errors.length === 1) throw errors[0];
       if (errors.length) throw new AggregateError(errors, "unzip cleanup failed");
     });
+  }
+  retain(entry: FuseEntry): void { this.retained.add(entry); }
+  async release(): Promise<void> {
+    for (const [entry, forget] of this.references) {
+      if (this.retained.has(entry)) continue;
+      this.references.delete(entry);
+      await forget();
+    }
   }
   source(source: ByteSource): ByteSource {
     return { [Symbol.asyncIterator]: () => {
@@ -59,7 +69,7 @@ export class Extraction {
   async stat(path: string, followFinal = false): Promise<FuseEntry | undefined> {
     try { return await this.operation(async () => {
       const entry = await resolveFusePath(this.context.fs, path, { signal: this.context.signal, followFinal });
-      this.references.add(entry.forget);
+      this.references.set(entry, entry.forget);
       return entry;
     }); }
     catch (error) {
@@ -88,7 +98,7 @@ export class Extraction {
           entry = await fs.mkdir(parent, name, 0o755, { signal, expected: null, ancestors });
         }
         const ino = entry.ino;
-        this.references.add(() => fs.forget(ino, 1));
+        this.references.set(entry, () => fs.forget(ino, 1));
         return entry;
       });
       if (node.attr.type !== "directory") fail(`unsafe non-directory or symlink ancestor: ${display(current)}`);
@@ -105,7 +115,7 @@ export class Extraction {
     if (!fs.mkdir) fail("extraction requires atomic directory creation");
     return this.operation(async () => {
       const entry = await fs.mkdir!(parent.ino, new TextEncoder().encode(path.slice(path.lastIndexOf("/") + 1)), 0o755, { signal, expected: null, ancestors });
-      this.references.add(() => fs.forget(entry.ino, 1));
+      this.references.set(entry, () => fs.forget(entry.ino, 1));
       return entry;
     });
   }
@@ -214,7 +224,7 @@ export class Extraction {
         if (!fs.publishSymlink) fail("extraction requires atomic symlink publication");
         entry = await fs.publishSymlink(parent.ino, name, new TextEncoder().encode(target), settings);
       }
-      this.references.add(() => fs.forget(entry.ino, 1));
+      await fs.forget(entry.ino, 1);
     });
   }
 }

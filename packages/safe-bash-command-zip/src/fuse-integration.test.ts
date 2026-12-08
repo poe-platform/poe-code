@@ -3,11 +3,11 @@ import test from "node:test";
 import { createMemoryFileSystem } from "@poe-code/safe-fs";
 import { readFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { CommandRegistry } from "safe-bash-contracts";
-import { Shell } from "../../safe-bash/src/shell/index.js";
+import { Shell } from "@poe-platform/safe-bash";
 import { readZipArchive } from "safe-bash-zip-engine/zip-format";
 import { settings } from "safe-bash-io-engine/commands/archive/internal";
 import { createZipCommand } from "./index.js";
-import { createUnzipCommand } from "../../safe-bash-command-unzip/src/index.js";
+import { createUnzipCommand } from "safe-bash-command-unzip";
 
 for (const accepted of [false, true]) test(`ZIP validates anonymous output through Shell before publication and move (accepted=${accepted})`, async t => {
   const backing = createMemoryFileSystem();

@@ -1,7 +1,18 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createDeviceFuseFileSystem } from "@poe-code/safe-fs/runtime-core";
 import { bytes, run } from "./helpers.js";
+
+test("dd existing-only output writes character devices without truncating them", async () => {
+  const backing = createMemoryFileSystem();
+  const fs = createDeviceFuseFileSystem(backing.fuse!);
+  try {
+    const result = await run(["of=/dev/null", "conv=nocreat", "status=none"], bytes("XY"), { fs });
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.equal(result.stderr, "");
+  } finally { await fs.destroy(); await backing.fuse!.destroy(); }
+});
 
 test("dd supports sequential native writes without optional file information", async () => {
   const backing = createMemoryFileSystem();

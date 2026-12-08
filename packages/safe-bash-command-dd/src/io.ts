@@ -54,7 +54,7 @@ async function openDescriptor(context: CommandContext, path: string, request: Dd
     ...(request.flags.has("nofollow") ? { noFollow: true } : {}),
   });
   try {
-    if (!input && request.creation === "never" && request.truncate) await descriptor.setattr({ size: 0n });
+    if (!input && request.creation === "never" && request.truncate && descriptor.attr.type === "file") await descriptor.setattr({ size: 0n });
     const stat = await descriptor.getattr();
     const info = await descriptor.fileInfo();
     let position = 0n;

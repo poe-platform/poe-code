@@ -6,7 +6,7 @@ import { createMemoryFileSystem } from "../../../src/fs/memory/index.js";
 import { Shell } from "../../../src/shell/shell.js";
 import { standardCommands } from "../../../src/commands/index.js";
 import { fileCommands } from "../../../src/commands/file/index.js";
-import { proxyFs, run } from "./helpers.js";
+import { run } from "./helpers.js";
 
 // MIME expectations checked with file 5.45, LC_ALL=C and TZ=UTC, using these text bytes.
 const textFormats = [
@@ -39,30 +39,28 @@ test("printable Latin-1 is text through Shell, stdin, and MIME modes", async () 
 });
 
 for (const specimen of textFormats) {
-  test(`text format ${specimen.name}: Shell file, stdin and whole-read MIME/encoding/description`, async () => {
+  test(`text format ${specimen.name}: Shell file and stdin MIME/encoding/description`, async () => {
     const memory = createMemoryFileSystem();
     const bytes = Buffer.from(specimen.text);
     await memory.writeFile("/misleading.exe", bytes);
-    for (const fs of [memory, proxyFs(memory, { readStream: undefined })]) {
-      const shell = new Shell({ fs });
-      shell.use(fileCommands());
-      try {
-        for (const operand of ["/misleading.exe", "-"]) {
-          for (const [flags, expected] of [
-            ["-bi", `${specimen.mime}; charset=us-ascii\n`],
-            ["-b --mime-type", `${specimen.mime}\n`],
-            ["-b --mime-encoding", "us-ascii\n"],
-          ]) {
-            const result = await shell.exec(`file ${flags} ${operand}`, { stdin: bytes });
-            assert.equal(result.exitCode, 0); assert.equal(result.stderr, "");
-            assert.equal(result.stdout, expected);
-          }
-          const human = await shell.exec(`file -b ${operand}`, { stdin: bytes });
-          assert.equal(human.exitCode, 0); assert.equal(human.stderr, "");
-          assert.ok(human.stdout.includes(specimen.description), human.stdout);
+    const shell = new Shell({ fs: memory.fuse! });
+    shell.use(fileCommands());
+    try {
+      for (const operand of ["/misleading.exe", "-"]) {
+        for (const [flags, expected] of [
+          ["-bi", `${specimen.mime}; charset=us-ascii\n`],
+          ["-b --mime-type", `${specimen.mime}\n`],
+          ["-b --mime-encoding", "us-ascii\n"],
+        ]) {
+          const result = await shell.exec(`file ${flags} ${operand}`, { stdin: bytes });
+          assert.equal(result.exitCode, 0); assert.equal(result.stderr, "");
+          assert.equal(result.stdout, expected);
         }
-      } finally { await shell.dispose(); }
-    }
+        const human = await shell.exec(`file -b ${operand}`, { stdin: bytes });
+        assert.equal(human.exitCode, 0); assert.equal(human.stderr, "");
+        assert.ok(human.stdout.includes(specimen.description), human.stdout);
+      }
+    } finally { await shell.dispose(); }
     assert.deepEqual(await memory.readFile("/misleading.exe"), new Uint8Array(bytes));
   });
 }

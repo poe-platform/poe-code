@@ -82,11 +82,15 @@ export function registerBashCommand(program: Command): Command {
       ui?.on('error', error => { uiError = error; });
       try {
         if (ui) await once(ui, 'open');
-        const { MemoryFileSystem, RealFileSystem } = await import('@poe-platform/safe-bash/node');
+        const { MemoryFileSystem } = await import('@poe-platform/safe-bash/node');
+        const { openRealFuseFileSystem } = await import('@poe-code/safe-fs/node');
+        const filesystem = flags.root && !dryRun ? await openRealFuseFileSystem(flags.root) : new MemoryFileSystem().fuse!;
+        let failed = false;
+        try {
         const totals = { upload: 0, download: 0 };
         const result = await runBash({
           ...(dryRun ? { dryRun: true } : {}),
-          fs: flags.root ? new RealFileSystem({ root: flags.root }) : new MemoryFileSystem(),
+          fs: filesystem,
           ...(flags.command !== undefined ? { source: flags.command } : { command: argv[0]!, args: argv.slice(1) }),
           ...(flags.cwd !== undefined ? { cwd: flags.cwd } : {}),
           env: flags.env === undefined ? {} : parseJsonOption(flags.env, '--env') as Record<string, string>,
@@ -107,6 +111,11 @@ export function registerBashCommand(program: Command): Command {
         });
         if (uiError) throw uiError;
         process.exitCode = result.exitCode;
+        } catch (error) { failed = true; throw error; }
+        finally {
+          if (failed) await filesystem.destroy().catch(() => {});
+          else await filesystem.destroy();
+        }
       } finally {
         if (ui && !ui.destroyed) { ui.end(); await once(ui, 'finish'); }
       }

@@ -18,7 +18,7 @@ for (const directory of ["/", "/nested/work"]) {
     await lower.writeFile("/file.txt", bytes("hello world\n"));
     const fs = new OverlayFileSystem({ lower, upper });
     const output = `${directory === "/" ? "" : directory}/out.zip`;
-    const shell = new Shell({ fs }).use(archiveCommands());
+    const shell = new Shell({ fs: fs.fuse! }).use(archiveCommands());
     try {
       const zipped = await shell.exec(`zip ${output} /file.txt`);
       assert.equal(zipped.exitCode, 0, zipped.stderr);
@@ -42,7 +42,7 @@ for (const compression of ["", "z", "j", "J"]) {
     await lower.mkdir("/out/tree", { recursive: true });
     await lower.writeFile("/out/tree/file", bytes("previous\n"));
     const fs = new OverlayFileSystem({ lower, upper });
-    const shell = new Shell({ fs }).use(archiveCommands());
+    const shell = new Shell({ fs: fs.fuse! }).use(archiveCommands());
     try {
       for (const command of [
         `tar -c${compression}f /archive.tar -C /source tree`,
@@ -72,7 +72,7 @@ for (const [compress, decompress, suffix] of [
       await lower.mkdir("/nested/work", { recursive: true });
       await lower.writeFile("/nested/work/file", bytes("hello world\n"));
       const fs = new OverlayFileSystem({ lower, upper });
-      const shell = new Shell({ fs }).use(gzipCommands()).use(bzip2Commands()).use(xzCommands());
+      const shell = new Shell({ fs: fs.fuse! }).use(gzipCommands()).use(bzip2Commands()).use(xzCommands());
       try {
         const compressed = await shell.exec(`${compress} ${keep ? "-k " : ""}/nested/work/file`);
         assert.equal(compressed.exitCode, 0, compressed.stderr);
@@ -95,7 +95,7 @@ test("sed -i preserves lower files and replaces nested lower backups", async () 
   await lower.writeFile("/nested/work/file", bytes("hello world\n"), { mode: 0o640 });
   await lower.writeFile("/nested/work/file.bak", bytes("old backup\n"));
   const fs = new OverlayFileSystem({ lower, upper });
-  const shell = new Shell({ fs }).use(sedCommands());
+  const shell = new Shell({ fs: fs.fuse! }).use(sedCommands());
   try {
     const result = await shell.exec("sed -i.bak 's/hello/HI/' /nested/work/file");
     assert.equal(result.exitCode, 0, result.stderr);

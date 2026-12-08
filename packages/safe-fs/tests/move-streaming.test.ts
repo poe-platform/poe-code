@@ -2,34 +2,57 @@ import { createMemoryFileSystem } from "../src/fs/memory/index.js";
 import { createMountFileSystem } from "../src/fs/mount/index.js";
 import { expect, it } from "vitest";
 import type { CommandContext } from "safe-bash-contracts";
-import type { FileStat, FileStaging } from "@poe-code/safe-fs/runtime-core";
+import { resolveFusePath } from "../src/fs/fuse-runtime.js";
+import { resolveFuseParent } from "../src/fs/fuse-path-mutations.js";
 import { stageMoveReplacement } from "../../safe-bash/src/commands/move-staging.js";
 
-for (const failure of ["none", "read", "write", "finish", "publish", "abort"]) it(`retained move staging preserves bounded I/O and cleanup: ${failure}`, async () => {
+for (const failure of ["none", "read", "write", "publish", "abort"]) it(`native move publication preserves bounded I/O and cleanup: ${failure}`, async () => {
   const controller = new AbortController();
   const fault = new Error(failure);
   const size = 1024 * 1024;
-  const stat = { type: "file", size, revision: 1, dev: 1, ino: 1, identityScope: {}, mode: 0o600 } as FileStat;
-  let read = 0, written = 0, closes = 0, removes = 0, published = false;
-  const buffer = new Uint8Array(65536).fill(9);
-  const staging = { parent: { path: "/", stat }, directory: { path: "/.stage", stat }, file: { path: "/.stage/entry", stat: { ...stat, size: 0 } },
-    cleanup: { async remove() { removes++; }, async close() {} },
-    writer: { async write(bytes: Uint8Array) { await Promise.resolve(); if (failure === "write") throw fault; if (failure === "abort") controller.abort(fault); expect(bytes[0]).toBe(9); written += bytes.length; }, async finish() { if (failure === "finish") throw fault; return { ...stat, revision: 2, size: written }; } },
-  } as FileStaging;
-  const context = { signal: controller.signal, fs: {
-    async openReadFile() { return { async stat() { return stat; }, async close() { closes++; }, async read(position: number, maximum: number) {
-      if (failure === "read") throw fault;
-      expect(read - written).toBeLessThanOrEqual(buffer.length); expect(position).toBe(read); expect(maximum).toBeLessThanOrEqual(buffer.length);
-      const length = Math.min(maximum, size - position); read += length; return buffer.subarray(0, length);
-    } }; },
-    async lstat() { return stat; },
-    async createStagedFile(_directory: string, _name: string, content: { data: Uint8Array }) { expect(content.data.length).toBe(0); return staging; },
-    async publishStagedFile(receipt: FileStaging) { if (failure === "publish") throw fault; expect(written).toBe(size); expect(receipt.file.stat.revision).toBe(2); published = true; },
-  } } as unknown as CommandContext;
-  const work = stageMoveReplacement(context, "/source", "/target", stat, stat,
-    { target: "/target", parent: stat, ancestors: [], metadata: {} }, { async step() {} } as never);
-  if (failure === "none") await work; else await expect(work).rejects.toBe(fault);
-  expect(published).toBe(failure === "none"); expect(closes).toBe(1); expect(removes).toBe(1);
+  const memory = createMemoryFileSystem();
+  await memory.writeFile("/source", new Uint8Array(size).fill(9));
+  const fs = memory.fuse!;
+  const entry = await resolveFusePath(fs, "/source");
+  const sourceParent = await resolveFuseParent(fs, "/source");
+  const parent = await resolveFuseParent(fs, "/target");
+  let read = 0, written = 0, closes = 0, published = false;
+  const readNative = fs.read, release = fs.release, publish = fs.publish!;
+  fs.read = async (ino, fh, position, maximum, options) => {
+    if (failure === "read") throw fault;
+    expect(read - written).toBeLessThanOrEqual(65536);
+    expect(position).toBe(BigInt(read));
+    expect(maximum).toBeLessThanOrEqual(65536);
+    const bytes = await readNative(ino, fh, position, maximum, options);
+    read += bytes.length;
+    return bytes;
+  };
+  fs.release = async (...args) => { closes++; await release(...args); };
+  fs.publish = async (ino, name, source, options) => {
+    const admitted = (async function* () {
+      for await (const bytes of source) {
+        if (failure === "write") throw fault;
+        if (failure === "abort") controller.abort(fault);
+        controller.signal.throwIfAborted();
+        expect(bytes[0]).toBe(9);
+        written += bytes.length;
+        yield bytes;
+      }
+      if (failure === "publish") throw fault;
+    })();
+    const result = await publish(ino, name, admitted, options);
+    published = true;
+    return result;
+  };
+  const context = { signal: controller.signal, fs } as CommandContext;
+  try {
+    const work = stageMoveReplacement(context, "/source", "/target", entry,
+      { parent, destination: undefined, sourceParent }, { async step() {} } as never);
+    if (failure === "none") await work; else await expect(work).rejects.toBe(fault);
+    expect(published).toBe(failure === "none");
+    expect(closes).toBe(1);
+    expect((await memory.readdir("/")).map(entry => entry.name).sort()).toEqual(failure === "none" ? ["source", "target"] : ["source"]);
+  } finally { await entry.forget(); await parent.forget(); await sourceParent.forget(); await fs.destroy(); }
 });
 
 it("mounted retained staging writers seal receipts that publish through the same mount", async () => {

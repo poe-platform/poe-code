@@ -35,9 +35,9 @@ for (const timing of ["subclass-before", "base-before", "instance-after", "base-
       const before = structuredClone(mock.files);
       class ForwardingView extends WebDavFileSystem {}
       const forward = function(this: WebDavFileSystem, ...args: unknown[]) {
-        return Reflect.apply(descriptor.value, this, args);
+        return Reflect.apply(descriptor.get ?? descriptor.value, this, args);
       };
-      const replacement = { ...descriptor, value: forward };
+      const replacement = descriptor.get ? { ...descriptor, get: forward } : { ...descriptor, value: forward };
       const normal = new WebDavFileSystem({ baseUrl, fetch: mock.fetch, requestStreamSupport: true });
       let view: WebDavFileSystem;
       try {
@@ -49,6 +49,7 @@ for (const timing of ["subclass-before", "base-before", "instance-after", "base-
         if (earlier) assert.ok(getOwnedWebDavEntry(earlier));
         if (timing === "instance-after") Object.defineProperty(view, name, replacement);
         if (timing === "base-after") Object.defineProperty(WebDavFileSystem.prototype, name, replacement);
+        if (descriptor.get) assert.equal(Reflect.get(view, name), descriptor.get.call(view));
         if (earlier) assert.equal(getOwnedWebDavEntry(earlier)?.storage, mock.files);
         assert.equal(getOwnedWebDavEntry(await resolveEntryView(view, "/source"))?.storage, mock.files);
         assert.equal(await view.compareEntry("/source", normal, "/target"), "distinct");

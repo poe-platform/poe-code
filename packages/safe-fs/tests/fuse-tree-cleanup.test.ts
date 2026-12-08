@@ -165,7 +165,7 @@ test("owned output checks the entry receipt before truncation", async () => {
   await writeFuseFile(fs, "/part", bytes("old"));
   const entry = await fs.lookup(fs.root, bytes("part"));
   await writeFuseFile(fs, "/part", bytes("foreign"));
-  await assert.rejects(fs.create!(fs.root, bytes("part"), {flag: "w", expected: entry.attr.revision, ownCleanup: true}), {code: "EAGAIN"});
+  await assert.rejects(fs.create!(fs.root, bytes("part"), {flag: "w", expected: entry.attr.revision!, ownCleanup: true}), {code: "EAGAIN"});
   assert.deepEqual(await readFuseFile(fs, "/part"), bytes("foreign"));
   await fs.forget(entry.ino, 1); await fs.destroy();
 });

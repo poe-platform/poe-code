@@ -322,10 +322,11 @@ test("overlay reader acquisition waits for an identity-preserving copy-up before
     return result;
   };
   const fs = new OverlayFileSystem({ lower, upper }).fuse!, original = await fs.lookup(fs.root, bytes("file"));
+  let reader: ReturnType<typeof fs.open> | undefined = undefined;
   const writing = fs.publish!(fs.root, bytes("file"), (async function* () { await reader; yield bytes("new"); })(),
     { expected: original.attr.revision!, preserveIdentity: true });
   await entered;
-  const reader = fs.open(original.ino);
+  reader = fs.open(original.ino);
   resume(); await writing;
   assert.equal(text(await fs.read(original.ino, await reader, 0n, 3)), "new");
   await fs.destroy();

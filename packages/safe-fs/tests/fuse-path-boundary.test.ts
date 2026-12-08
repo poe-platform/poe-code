@@ -82,7 +82,7 @@ test("symlink expansion precedes original dotdot and nested links keep the first
   } finally { await raw.destroy(); }
 });
 
-test("a narrower held or scoped root clamps absolute and dotdot targets without widening authority", async () => {
+test("a narrower root rebases absolute links and explicit grants reject upward escape", async () => {
   const { memory, raw, core, mounted } = await fixture();
   const held = await core.lookup(mounted.ino, bytes("sub"));
   try {
@@ -90,7 +90,11 @@ test("a narrower held or scoped root clamps absolute and dotdot targets without 
     await memory.symlink("../file", "/mnt/sub/up");
     for (const scoped of [false, true]) {
       const view = scoped ? { ...core, root: held.ino } : core;
-      for (const path of ["/absolute", "/up"]) {
+      for (const path of ["/absolute", "/up", "/deep/../file"]) {
+        if (!scoped && path === "/up") {
+          await assert.rejects(resolveFusePath(view, path, { root: held.ino }), code("EACCES"));
+          continue;
+        }
         const entry = await resolveFusePath(view, path, scoped ? {} : { root: held.ino });
         assert.equal(canonical(entry), "/file");
         const fh = await view.open(entry.ino);

@@ -1,3 +1,4 @@
+import { readFuseFile, writeFuseFile } from "../src/fs/fuse-runtime.js";
 import { expect, it, vi } from "vitest";
 import { FsError } from "../src/contracts/errors.js";
 import type { FileSystem } from "../src/contracts/filesystem.js";
@@ -27,9 +28,10 @@ async function fixture(historical = true) {
   const other = new MemoryFileSystem();
   await other.writeFile("/ordinary", bytes("readonly"));
   const mounted = createMountFileSystem({ root, mounts: { "/other": createReadOnlyFileSystem(other) } });
+  const native = mounted.fuse!;
   const mutations = ["writeFile", "writeStream", "appendFile", "copyFile", "rm", "rmdir", "rename", "mkdir", "symlink", "link", "chmod", "utimes", "truncate"] as const;
   const spies = mutations.map(method => vi.spyOn(root, method));
-  return { root, mounted, untouched() { for (const spy of spies) expect(spy).not.toHaveBeenCalled(); } };
+  return { root, mounted, native, untouched() { for (const spy of spies) expect(spy).not.toHaveBeenCalled(); } };
 }
 
 it("masks aliases in a mixed mount whose global symlink creation capability is unknown", async () => {
@@ -135,11 +137,11 @@ it("does not fall back to ordinary delegation when metadata becomes unsupported 
 });
 
 it("protects mixed-mount aliases at the actual Shell filesystem boundary", async () => {
-  const { root, mounted, untouched } = await fixture();
-  const shell = new Shell({ fs: mounted });
+  const { root, native, untouched } = await fixture();
+  const shell = new Shell({ fs: native });
   shell.register({ name: "probe", async execute({ fs, stdout }) {
-    await stdout.write(await fs.readFile("/alias"));
-    await fs.writeFile("/alias", bytes("must-discard"));
+    await stdout.write(await readFuseFile(fs, "/alias"));
+    await writeFuseFile(fs, "/alias", bytes("must-discard"));
     return { exitCode: 0 };
   } });
   shell.register({ name: "emit", async execute({ stdout }) { await stdout.write(bytes("must-discard")); return { exitCode: 0 }; } });

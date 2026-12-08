@@ -25,12 +25,12 @@ it("omitted XML quotas stay unlimited when another limit is supplied", () => {
 it("omitted Python handle quotas stay unlimited while explicit ones are honored", async () => {
   const fs = new MemoryFileSystem();
   await fs.writeFile("/f", new Uint8Array());
-  const bridge = new PythonFileSystem(fs, { cwd: "/", maxDirectoryEntries: 1 });
-  const limited = new PythonFileSystem(fs, { cwd: "/", maxOpenFiles: 1 });
+  const bridge = new PythonFileSystem(fs.fuse!, { cwd: "/", maxDirectoryEntries: 1 });
+  const limited = new PythonFileSystem(fs.fuse!, { cwd: "/", maxOpenFiles: 1 });
   try {
-    for (let i = 0; i < 257; i++) await bridge.dispatch({ op: "open", args: ["/f", { access: "read" }] });
-    await limited.dispatch({ op: "open", args: ["/f", { access: "read" }] });
-    await expect(limited.dispatch({ op: "open", args: ["/f", { access: "read" }] })).rejects.toMatchObject({ code: "EMFILE" });
+    for (let i = 0; i < 257; i++) await bridge.dispatch({ op: "open", args: ["/f", 0] });
+    await limited.dispatch({ op: "open", args: ["/f", 0] });
+    await expect(limited.dispatch({ op: "open", args: ["/f", 0] })).rejects.toMatchObject({ code: "EMFILE" });
   } finally { await bridge.close(); await limited.close(); }
 });
 
@@ -103,8 +103,8 @@ it("Python directory listings do not forward an omitted quota to the backend", a
   const fs = new MemoryFileSystem();
   await fs.writeFile("/a", new Uint8Array());
   await fs.writeFile("/b", new Uint8Array());
-  const bridge = new PythonFileSystem(fs, { cwd: "/", maxOpenFiles: 1 });
-  const limited = new PythonFileSystem(fs, { cwd: "/", maxDirectoryEntries: 1 });
+  const bridge = new PythonFileSystem(fs.fuse!, { cwd: "/", maxOpenFiles: 1 });
+  const limited = new PythonFileSystem(fs.fuse!, { cwd: "/", maxDirectoryEntries: 1 });
   try {
     expect(await bridge.dispatch({ op: "readdir", args: ["/"] })).toHaveLength(2);
     await expect(limited.dispatch({ op: "readdir", args: ["/"] })).rejects.toMatchObject({ code: "EFBIG" });

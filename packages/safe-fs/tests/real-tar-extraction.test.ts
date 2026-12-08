@@ -56,7 +56,7 @@ it("extracts npm-shaped archives through the native CLI workspace mount", async 
   await backing.writeFile("/source/package/package.json", new TextEncoder().encode('{"name":"fixture"}'));
   await backing.writeFile("/source/package/index.js", new TextEncoder().encode("export default 42;"));
   let errors = "";
-  const options = { workspaceRoot: "/host", cwd: "/host", homeDir: "/home", workspaceBackend: backing.fuse,
+  const options = { workspaceRoot: "/host", cwd: "/host", homeDir: "/home", workspaceBackend: backing.fuse!,
     stdout: () => {}, stderr: (bytes: Uint8Array) => { errors += new TextDecoder().decode(bytes); } };
   expect(await runSafeBashCli(["-c", "tar -czf archive.tgz -C source package"], options), errors).toBe(0);
   expect(await runSafeBashCli(["-c", "tar -xzf archive.tgz -C out"], options), errors).toBe(0);

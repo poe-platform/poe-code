@@ -50,6 +50,7 @@ async function openDescriptor(context: CommandContext, path: string, request: Dd
   const append = !input && request.flags.has("append");
   const descriptor = await openCommandFile({ ...context, descriptorCleanup: "caller" }, path, {
     access: input ? "read" : "write",
+    ...(!input ? { writeOperation: append ? "append" as const : "write" as const } : {}),
     flag: input || request.creation === "never" ? "r" : request.creation === "exclusive" ? "wx" : request.truncate ? "w" : "a",
     ...(request.flags.has("nofollow") ? { noFollow: true } : {}),
   });

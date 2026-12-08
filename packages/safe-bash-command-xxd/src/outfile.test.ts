@@ -19,6 +19,18 @@ async function run(args: string[], input = new Uint8Array(), fs = createMemoryFi
   return { ...result, bytes: Buffer.concat(chunks), error: Buffer.concat(errors).toString(), fs };
 }
 
+for (const existing of [false, true]) {
+  test(`reverse refuses unavailable positioned writes before creating output (existing=${existing})`, async () => {
+    const fs = createMemoryFileSystem();
+    if (existing) await fs.writeFile("/out", Uint8Array.of(1, 2));
+    Object.defineProperty(fs.fuse!, "write", { value: undefined });
+    const result = await run(["-r", "-p", "-", "/out"], new TextEncoder().encode("4142"), fs);
+    assert.notEqual(result.exitCode, 0);
+    if (existing) assert.deepEqual(await fs.readFile("/out"), Uint8Array.of(1, 2));
+    else await assert.rejects(fs.stat("/out"), { code: "ENOENT" });
+  });
+}
+
 test("reverse output supports sequential native writes without optional file information", async () => {
   const fs = createMemoryFileSystem();
   Object.defineProperty(fs.fuse!, "fileInfo", { value: undefined });

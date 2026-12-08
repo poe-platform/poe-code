@@ -567,7 +567,7 @@ export function createXxdCommand(optionsOrMaxBytes?: number | XxdCommandOptions)
     if (reverse) {
       const outfile = parsed.operands[1];
       const descriptor = outfile !== undefined && outfile !== "-"
-        ? await openCommandFile(context, pathOf(context, outfile), { access: "write", flag: "a" })
+        ? await openCommandFile(context, pathOf(context, outfile), { access: "write", flag: "a", writeOperation: "write" })
         : undefined;
       try {
         let position = 0;

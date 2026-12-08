@@ -4,6 +4,27 @@ import { createMemoryFileSystem } from "@poe-code/safe-fs";
 import { createDeviceFuseFileSystem } from "@poe-code/safe-fs/runtime-core";
 import { bytes, run } from "./helpers.js";
 
+for (const [operation, flags] of [
+  ["write", []], ["write", ["conv=excl"]], ["write", ["conv=nocreat"]],
+  ["append", ["oflag=append"]],
+] as const) {
+  for (const existing of [false, true]) {
+    test(`dd refuses unavailable ${operation} before output mutation (${flags.join(",")}, existing=${existing})`, async () => {
+      const backing = createMemoryFileSystem();
+      if (existing) await backing.writeFile("/out", bytes("keep"));
+      const fs = new Proxy(backing.fuse!, { get(target, key) {
+        if (key === operation) return undefined;
+        const value = Reflect.get(target, key);
+        return typeof value === "function" ? value.bind(target) : value;
+      } });
+      const result = await run(["of=/out", "status=none", ...flags], bytes("XY"), { fs });
+      assert.notEqual(result.exitCode, 0);
+      if (existing) assert.deepEqual(await backing.readFile("/out"), bytes("keep"));
+      else await assert.rejects(backing.stat("/out"), { code: "ENOENT" });
+    });
+  }
+}
+
 test("dd existing-only output writes character devices without truncating them", async () => {
   const backing = createMemoryFileSystem();
   const fs = createDeviceFuseFileSystem(backing.fuse!);

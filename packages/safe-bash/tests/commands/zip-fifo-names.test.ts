@@ -333,6 +333,22 @@ test("regex active cancellation at bounded matcher yield prevents publication", 
   await assert.rejects(fs.stat("/work/out.zip"), { code: "ENOENT" });
 });
 
+test("FIFO endless nonempty reads hit the work budget and retire their producer", async () => {
+  const fs = await fixture();
+  await fs.writeFile("/work/pipe", new Uint8Array());
+  let closed = false, pulls = 0;
+  const view = fifoView(fs, async function* () {
+    try { while (true) { pulls++; yield Uint8Array.of(65); } }
+    finally { closed = true; }
+  });
+  const result = await execute("zip", view, ["-qFI", "out.zip", "pipe"], { limits: { maxPatternSteps: 64 } });
+  assert.notEqual(result.exitCode, 0);
+  assert.match(result.stdout.toString() + result.stderr, /work limit/);
+  assert.ok(pulls > 0 && pulls <= 64);
+  assert.equal(closed, true);
+  await assert.rejects(fs.stat("/work/out.zip"), { code: "ENOENT" });
+});
+
 test("FIFO zero-byte native read is EOF and retires its producer", async () => {
   const fs = await fixture();
   await fs.writeFile("/work/pipe", new Uint8Array());

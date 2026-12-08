@@ -11,7 +11,7 @@ for (const scenario of ["success", "ancestor", "ancestor-symlink", "failure"]) {
     if (scenario === "failure") await fs.writeFile("/work/sub/a", Buffer.from("original"));
     let publications = 0;
     const view = wrapped(fs, {
-      create: undefined, write: undefined, append: undefined,
+      create: undefined, write: undefined, append: undefined, mkdir: undefined, setattr: undefined,
       async publish(...args) {
         publications++;
         if (scenario.startsWith("ancestor")) {

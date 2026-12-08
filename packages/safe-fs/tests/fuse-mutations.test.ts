@@ -238,13 +238,12 @@ test("shared write traversal creates dangling symlink targets inside the retaine
   await core.destroy();
 });
 
-test("publication preserves the producer failure and retires every allocation after cleanup errors", async () => {
+for (const cleanup of [new Error("cleanup"), undefined, null, false, 0, ""]) test(`publication preserves the producer failure and retires every allocation after cleanup error ${String(cleanup)}`, async () => {
   const fs = new MemoryFileSystem();
   const core = fs.fuse!;
   const ledger = Reflect.get(fs, "ledger");
   const original = ledger.release.bind(ledger);
   const primary = new Error("producer");
-  const cleanup = new Error("cleanup");
   let released = 0;
   ledger.release = (size: number, units: number) => {
     original(size, units);

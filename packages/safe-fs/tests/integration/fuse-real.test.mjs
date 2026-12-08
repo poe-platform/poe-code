@@ -130,6 +130,55 @@ test("native Shell reads ZIP archives but refuses unsupported conditional public
   }
 });
 
+test("native Shell tar reads archives and refuses extraction before filesystem effects", async context => {
+  const f = await fixture(context);
+  const { archive, member } = await import("../../../safe-bash/tests/commands/archive/helpers.ts");
+  const contents = archive(member("nested/", new Uint8Array(), "5"), member("nested/file", bytes("payload")));
+  await writeFile(join(f.root, "archive.tar"), contents);
+  await mkdir(join(f.root, "out"));
+  const core = await f.open();
+  const { Shell } = await import("../../../safe-bash/src/shell/shell.ts");
+  const { createTarCommand } = await import("../../../safe-bash-command-tar/src/index.ts");
+  const shell = new Shell({ fs: core });
+  shell.commands.register(createTarCommand());
+  context.after(() => shell.dispose());
+  const read = await shell.exec("tar -xOf /archive.tar nested/file");
+  assert.equal(read.exitCode, 0, read.stderr);
+  assert.equal(read.stdout, "payload");
+  const extracted = await shell.exec("tar -xf /archive.tar -C /out");
+  assert.equal(extracted.exitCode, 2);
+  assert.match(extracted.stderr, /atomic.*publication|ENOTSUP/);
+  assert.deepEqual(await readdir(join(f.root, "out")), []);
+  assert.deepEqual(Buffer.from(await readFuseFile(core, "/archive.tar")), contents);
+});
+
+test("native Shell curl streams output inside its root and cannot follow host escape links", async context => {
+  const f = await fixture(context), outside = await fixture(context);
+  await writeFile(join(outside.root, "secret"), "untouched");
+  await symlink(outside.root, join(f.root, "escape"));
+  const core = await f.open();
+  const { Shell } = await import("../../../safe-bash/src/shell/shell.ts");
+  const { networkCommands } = await import("../../../safe-bash/src/commands/network/index.ts");
+  let disposed = 0, chunks = 0;
+  const shell = new Shell({ fs: core }).use(networkCommands({
+    authorize: () => true,
+    transport: async () => ({ status: 200, statusText: "OK", headers: [],
+      body: (async function* () { chunks++; yield bytes("streamed "); chunks++; yield bytes("payload"); })(),
+      async dispose() { disposed++; },
+    }),
+  }));
+  context.after(() => shell.dispose());
+  const result = await shell.exec("curl -s -o /output https://example.test/file");
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.equal(chunks, 2);
+  assert.equal(disposed, 1);
+  assert.deepEqual(await readFuseFile(core, "/output"), bytes("streamed payload"));
+  const escaped = await shell.exec("curl -s -o /escape/secret https://example.test/file");
+  assert.notEqual(escaped.exitCode, 0);
+  assert.deepEqual(await readFuseFile(await outside.open(), "/secret"), bytes("untouched"));
+  assert.deepEqual((await readdir(f.root)).sort(), ["escape", "output"]);
+});
+
 async function fixture(context) {
   const root = await mkdtemp(join(process.cwd(), ".fuse-real-test-"));
   let core;

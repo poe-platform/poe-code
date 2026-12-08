@@ -156,10 +156,11 @@ test("no-cd operations require neither metadata nor writable filesystem", async 
   const { shell } = await fixture({ fs: native });
   shell.use(async (context, next) => {
     if (!["pushd", "popd", "dirs"].includes(context.command)) return next();
-    const getattr = native.getattr, access = native.access;
+    const getattr = native.getattr, access = native.access, lookup = native.lookup;
     native.getattr = async () => { throw new Error("unexpected getattr"); };
     native.access = async () => { throw new Error("unexpected access"); };
-    try { return await next(); } finally { native.getattr = getattr; native.access = access; }
+    native.lookup = async () => { throw new Error("unexpected lookup"); };
+    try { return await next(); } finally { native.getattr = getattr; native.access = access; native.lookup = lookup; }
   });
   try {
     const result = await shell.exec("readonly PWD OLDPWD; pushd -n /missing; dirs -l -p; popd -n; dirs -c");

@@ -183,6 +183,7 @@ test("I06 opaque PAX hardlinks share writes and unsupported publication never co
     const result = await execute(fs, bytes, missing);
     assert.notEqual(result.exitCode, 0);
     assert.match(result.stderr, missing ? /support.*hardlink/i : /ENOTSUP/);
+    // An available native link can reject this storage domain only when called.
     assert.equal(linkCalls, missing ? 0 : 1);
     assert.deepEqual(Buffer.from(await fs.readFile("/output/a")), fileData);
     assert.equal((await fs.stat("/output/a")).nlink, 1);

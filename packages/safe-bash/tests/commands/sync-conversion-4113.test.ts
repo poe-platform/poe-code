@@ -849,9 +849,9 @@ test("evaluates tar --exclude/--wildcards/--strip-components, unzip wildcards/-x
     [
       "mkdir -p /tmp/w196/sub && printf \"keep\\n\" > /tmp/w196/sub/a.txt && printf \"skip\\n\" > /tmp/w196/sub/b.bak",
       "tar -cf /tmp/w196.tar -C /tmp w196",
-      "tar_res=$(tar -tf /tmp/w196.tar --exclude=\"*.bak\" --strip-components=2 --wildcards \"*.txt\")",
+      "tar_res=$(tar -tf /tmp/w196.tar --exclude=\"*.bak\" --strip-components=2 --show-transformed-names --wildcards \"*.txt\")",
       "zip -qr /tmp/w196.zip /tmp/w196",
-      "uz_res=$(unzip -Z1 /tmp/w196.zip \"*.txt\" -x \"*.bak\")",
+      "uz_res=$(unzip -Z1 /tmp/w196.zip \"*.*\" -x \"*.bak\")",
       "printf \"abcd\\nefgh\\nijkl\\n\" > /tmp/w196.in",
       "sp_res=$(split --verbose -C 6 /tmp/w196.in /tmp/w196_part_ | tr \"\\n\" \",\")",
       "p1=$(cat /tmp/w196_part_aa)",
@@ -859,6 +859,7 @@ test("evaluates tar --exclude/--wildcards/--strip-components, unzip wildcards/-x
     ].join("\n")
   );
   assert.equal(r.exitCode, 0, r.stderr);
+  assert.equal(r.stderr, "");
   assert.equal(
     r.stdout,
     "a.txt#tmp/w196/sub/a.txt#creating file '/tmp/w196_part_aa',creating file '/tmp/w196_part_ab',creating file '/tmp/w196_part_ac',#abcd\n",
@@ -1215,9 +1216,10 @@ test("evaluates md5sum/sha256sum/cksum file operands and --check, base32 file st
     printf "%s#%s#%s#%s#%s#%s#%s\\n" "$m1" "$m2" "$mc" "$ck" "$b32" "$c1" "$c2"
   `);
   assert.equal(res.exitCode, 0, res.stderr);
+  assert.equal(res.stderr, "");
   assert.equal(
     res.stdout.trim(),
-    "b1946ac92492d2347c6235b4d2611184  /tmp/a.txt#b1946ac92492d2347c6235b4d2611184  /tmp/a.txt|591785b794601e212b260e25925636fd  /tmp/b.txt|#/tmp/a.txt: OK#3015617425 6 /tmp/a.txt#hello#score  name|   95  alice|  100  bob|#{\"users\":[{\"name\":\"alice\",\"score\":\"95\"}]}"
+    "b1946ac92492d2347c6235b4d2611184  /tmp/a.txt#b1946ac92492d2347c6235b4d2611184  /tmp/a.txt|591785b794601e212b260e25925636fd  /tmp/b.txt|#/tmp/a.txt: OK#3015617425 6 /tmp/a.txt#hello#score  name| 95  alice|100  bob|#{\"users\":[{\"name\":\"alice\",\"score\":\"95\"}]}"
   );
 });
 
@@ -1241,9 +1243,10 @@ test("evaluates join -o auto, numfmt --format and whitespace --field, and bc sqr
     printf "%s#%s#%s#%s\\n" "$j" "$nf1" "$nf2" "$b"
   `);
   assert.equal(res.exitCode, 0, res.stderr);
+  assert.equal(res.stderr, "");
   assert.equal(
     res.stdout.trim(),
-    "id name role|1 alice admin|2 bob NULL|3 NULL guest|#item 002.0K#2.0Ki#15.00:5:2:"
+    "id name role|1 alice admin|2 bob NULL|3 NULL guest|#item 0002.0K#2.0Ki#15.00:5:2:"
   );
 });
 
@@ -1388,7 +1391,7 @@ test("Wave 216: jq -R/-Rs/-j/-S/--tab/--indent, multi-path del, 2-arg any/all, f
   );
 });
 
-test("Wave 217: yq nested YAML mappings/sequences and mdq ordered lists, multi-hash headings, and --no-br in sync substitutions", async () => {
+test("Wave 217: yq nested YAML mappings/sequences and mdq ordered lists, heading levels, and --no-br in sync substitutions", async () => {
   const memFs = new MemoryFileSystem();
   await memFs.mkdir("/tmp");
   const shell = new Shell({ fs: (memFs).fuse!, cwd: "/tmp" }).use(standardCommands()).use(tableTextCommands()).use(yqCommands()).use(mdqCommands());
@@ -1417,7 +1420,7 @@ EOF
       y1=$(yq -o json -I0 '.items | map(.name)' /tmp/items.yaml)
       y2=$(yq -n '{"a": {"b": 1, "c": [2, 3]}}' | paste -sd"|")
       m1=$(mdq -o plain --no-br '1.' /tmp/doc.md | paste -sd",")
-      m2=$(mdq -o plain --no-br '## Section Two | 1.' /tmp/doc.md)
+      m2=$(mdq -o plain --no-br '#{2} Section Two | 1.' /tmp/doc.md)
       out="$y1#$y2#$m1#$m2"
     done
     printf "%s\n" "$out"
@@ -1430,7 +1433,7 @@ EOF
   );
 });
 
-test("Wave 218: xmllint --xpath= union/child/text/position predicates and xq -cS/-j in sync substitutions", async () => {
+test("Wave 218: xmllint --xpath union/child/text/position predicates and xq -cS/-j in sync substitutions", async () => {
   const memFs = new MemoryFileSystem();
   await memFs.mkdir("/tmp");
   const shell = new Shell({ fs: (memFs).fuse!, cwd: "/tmp" }).use(standardCommands()).use(tableTextCommands()).use(xmlCommands());
@@ -1444,7 +1447,7 @@ test("Wave 218: xmllint --xpath= union/child/text/position predicates and xq -cS
 EOF
     out=""
     for i in 1 2 3 4 5; do
-      x1=$(xmllint --xpath='string(//item[status="active"][position()=2]/name)' /tmp/data.xml)
+      x1=$(xmllint --xpath 'string(//item[status="active"][position()=2]/name)' /tmp/data.xml)
       x2=$(xmllint --xpath '//item[@id="a"]/name/text() | //item[@id="c"]/name/text()' /tmp/data.xml | paste -sd",")
       x3=$(xmllint --xpath 'string(//item[@role!="admin"][name="beta"]/@id)' /tmp/data.xml)
       xq1=$(printf '<r><z>1</z><a>2</a></r>' | xq -cS '.r')
@@ -1454,6 +1457,7 @@ EOF
     printf "%s\n" "$out"
   `);
   assert.equal(res.exitCode, 0, res.stderr);
+  assert.equal(res.stderr, "");
   assert.equal(
     res.stdout.trim(),
     `gamma#alpha,gamma#b#{"a":"2","z":"1"}#foobar`
@@ -1505,15 +1509,18 @@ EOF
     for i in 1 2 3 4 5; do
       xh=$(xan headers --csv /tmp/metrics.csv | paste -sd",")
       xs=$(xan slice -S 'score >= 20' -E 'name == "delta"' /tmp/metrics.csv | paste -sd"|")
-      xc=$(xan count -c -a -t 2 /tmp/metrics.csv)
-      out="$xh#$xs#$xc"
+      xc=$(xan count -c /tmp/metrics.csv)
+      xa=$(xan count -a /tmp/metrics.csv)
+      xt=$(xan count -t 2 /tmp/metrics.csv)
+      out="$xh#$xs#$xc#$xa#$xt"
     done
     printf "%s\\n" "$out"
   `);
   assert.equal(res.exitCode, 0, res.stderr);
+  assert.equal(res.stderr, "nothing is actually parallelized!\n".repeat(5));
   assert.equal(
     res.stdout.trim(),
-    `/tmp/metrics.csv,id,name,score#id,name,score|2,beta,20|3,gamma,30#4`
+    `/tmp/metrics.csv,id,name,score#id,name,score|2,beta,20|3,gamma,30#4#4#4`
   );
 });
 
@@ -1832,9 +1839,10 @@ test("Wave 230: mkdir symbolic modes (-m u=rwx,go=rx), ln -sr relative symlinks,
     printf "%s\\n" "$out"
   `);
   assert.equal(res.exitCode, 0, res.stderr);
+  assert.equal(res.stderr, "");
   assert.equal(
     res.stdout.trim(),
-    "mkdir: created directory '/tmp/w230_symdir'\n750|'/tmp/w230_tree/a/c/link.txt' -> '../b/file.txt'|../b/file.txt|removed '/tmp/w230_tree/a/c/link.txt'|removed '/tmp/w230_tree/a/b/file.txt'|removed '/tmp/w230_tree/a/b'|removed '/tmp/w230_tree/a/c'|removed '/tmp/w230_tree/a'|",
+    "mkdir: created directory '/tmp/w230_symdir'\n750|'/tmp/w230_tree/a/c/link.txt' -> '../b/file.txt'|../b/file.txt|removed '/tmp/w230_tree/a/c/link.txt'|removed '/tmp/w230_tree/a/b/file.txt'|removed directory '/tmp/w230_tree/a/b'|removed directory '/tmp/w230_tree/a/c'|removed directory '/tmp/w230_tree/a'|",
   );
 });
 

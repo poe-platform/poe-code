@@ -13,13 +13,13 @@ function shell() {
 }
 
 for (const [operands, expected] of [
-  ["-", ""],
-  ["- -", ""],
-  ["/empty /f1 /empty", "alpha\n"],
+  ["-", "\n"],
+  ["- -", "\n\n"],
+  ["/empty /f1 /empty", "\nalpha\n\n"],
 ] as const) {
   for (const zero of [false, true]) {
     for (const pipeline of [false, true]) {
-      test(`serial paste skips empty streams: ${operands}, zero=${zero}, pipeline=${pipeline}`, async () => {
+      test(`serial paste preserves empty records: ${operands}, zero=${zero}, pipeline=${pipeline}`, async () => {
         const command = `paste -s${zero ? "z" : ""} ${operands}`;
         const script = `printf '' > /empty; printf 'alpha${zero ? "\\0" : "\\n"}' > /f1; printf '' | ${command}${pipeline ? " | cat" : ""}`;
         const result = await shell().exec(script);

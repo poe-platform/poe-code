@@ -51,13 +51,14 @@ for (const [name, setup, condition] of conditions) {
   }
 }
 
-for (const operator of ["-r", "-w", "-x"]) {
-  test(`${operator}: device permissions retain the unsupported-profile diagnostic`, async () => {
+for (const [operator, status] of [["-r", 0], ["-w", 0], ["-x", 1]] as const) {
+  test(`${operator}: device permissions are observable`, async () => {
     const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands: new CommandRegistry(createStandardCommands()) });
     try {
       const result = await shell.exec(`for i in 1 2; do [[ ${operator} /dev/null ]]; echo $?; done`);
-      assert.equal(result.stdout, "2\n2\n");
-      assert.equal(result.stderr.split("unobservable access permission").length - 1, 2);
+      assert.equal(result.stdout, `${status}\n${status}\n`);
+      assert.equal(result.stderr, "");
+      assert.equal(result.exitCode, 0);
     } finally { await shell.dispose(); }
   });
 }

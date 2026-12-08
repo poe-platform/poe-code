@@ -152,11 +152,20 @@ for (const beforeTail of [true, false]) test(`output failure ${beforeTail ? "req
 test("no-cd operations require neither metadata nor writable filesystem", async () => {
   const { fs, shell: setup } = await fixture();
   await setup.dispose();
-  fs.stat = async () => { throw new Error("unexpected stat"); };
-  fs.access = async () => { throw new Error("unexpected access"); };
-  const result = await run("readonly PWD OLDPWD; pushd -n /missing; dirs -l -p; popd -n; dirs -c", { fs: new ReadOnlyFileSystem(fs) });
-  assert.equal(result.stdout, "/c /missing\n/c\n/missing\n/c\n");
-  assert.equal(result.stderr, "");
+  const native = new ReadOnlyFileSystem(fs).fuse!;
+  const { shell } = await fixture({ fs: native });
+  shell.use(async (context, next) => {
+    if (!["pushd", "popd", "dirs"].includes(context.command)) return next();
+    const getattr = native.getattr, access = native.access;
+    native.getattr = async () => { throw new Error("unexpected getattr"); };
+    native.access = async () => { throw new Error("unexpected access"); };
+    try { return await next(); } finally { native.getattr = getattr; native.access = access; }
+  });
+  try {
+    const result = await shell.exec("readonly PWD OLDPWD; pushd -n /missing; dirs -l -p; popd -n; dirs -c");
+    assert.equal(result.stdout, "/c /missing\n/c\n/missing\n/c\n");
+    assert.equal(result.stderr, "");
+  } finally { await shell.dispose(); }
 });
 
 test("builtin discovery, function shadowing and LET/getopts state remain integrated", async () => {
@@ -188,7 +197,7 @@ test("inclusive raw UTF8 cap and 16KiB scalar-safe output", async () => {
 for (const reason of [false, 0, "", new FsError("ENOENT")]) test(`exact caller cancellation ${String(reason)}`, async () => {
   const { fs, shell } = await fixture();
   const controller = new AbortController();
-  fs.access = async () => { controller.abort(reason); throw new FsError("EACCES"); };
+  fs.fuse!.access = async () => { controller.abort(reason); throw new FsError("EACCES"); };
   try { await assert.rejects(shell.exec("pushd /a", { signal: controller.signal }), error => Object.is(error, reason)); }
   finally { await shell.dispose(); }
 });
@@ -196,7 +205,12 @@ for (const reason of [false, 0, "", new FsError("ENOENT")]) test(`exact caller c
 test("long helper scans yield to cancellation without provider effects", async () => {
   const { fs, shell } = await fixture({ env: { RAW: "x".repeat(65_536) } });
   let called = false;
-  fs.stat = async () => { called = true; throw new Error("unexpected"); };
+  shell.use(async (context, next) => {
+    if (context.command !== "pushd") return next();
+    const native = fs.fuse!, getattr = native.getattr;
+    native.getattr = async () => { called = true; throw new Error("unexpected"); };
+    try { return await next(); } finally { native.getattr = getattr; }
+  });
   const controller = new AbortController();
   const reason = { cancel: "scan" };
   const pending = shell.exec('pushd -n "$RAW"', { signal: controller.signal });

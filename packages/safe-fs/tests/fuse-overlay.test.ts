@@ -419,3 +419,34 @@ test(`overlay publication rejects ${visibility} ${changed} target at commit`, as
     assert.equal(text(await lower.readFile("/dir/backup")), "prior");
   } finally { await fs.destroy(); }
 });
+
+for (const writeOperation of ["write", "append"] as const) for (const existing of [false, true]) {
+  test(`overlay refuses missing ${writeOperation} before copy-up or creation, existing ${existing}`, async () => {
+    const lower = new MemoryFileSystem(), upper = new MemoryFileSystem();
+    if (existing) await lower.writeFile("/file", bytes("original"));
+    const native = { ...upper.fuse! };
+    delete native[writeOperation];
+    Object.defineProperty(upper, "fuse", { value: native });
+    const fs = new OverlayFileSystem({ lower, upper }).fuse!;
+    try {
+      await assert.rejects(openFuseFile(fs, "/file", { flag: writeOperation === "append" ? "a" : "w", writeOperation }), { code: "ENOTSUP" });
+      await assert.rejects(upper.stat("/file"), { code: "ENOENT" });
+      if (existing) assert.equal(text(await lower.readFile("/file")), "original");
+      else await assert.rejects(lower.stat("/file"), { code: "ENOENT" });
+    } finally { await fs.destroy(); }
+  });
+}
+
+test("overlay refuses invalid requested payload operations before copy-up", async () => {
+  const lower = new MemoryFileSystem(), upper = new MemoryFileSystem();
+  await lower.writeFile("/file", bytes("original"));
+  const fs = new OverlayFileSystem({ lower, upper }).fuse!;
+  const entry = await fs.lookup(fs.root, bytes("file"));
+  try {
+    await assert.rejects(async () => fs.open(entry.ino, { access: "write", writeOperation: "destroy" as never }), { code: "EINVAL" });
+    await assert.rejects(async () => fs.create!(fs.root, bytes("new"), { flag: "w", writeOperation: "destroy" as never }), { code: "EINVAL" });
+    await assert.rejects(upper.stat("/file"), { code: "ENOENT" });
+    await assert.rejects(upper.stat("/new"), { code: "ENOENT" });
+    assert.equal(text(await lower.readFile("/file")), "original");
+  } finally { await fs.forget(entry.ino, 1); await fs.destroy(); }
+});

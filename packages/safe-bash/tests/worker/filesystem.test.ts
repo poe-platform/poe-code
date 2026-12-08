@@ -211,3 +211,29 @@ test("worker compares mount aliases using native retained authority without wire
     await alias.forget();
   } finally { await client.destroy(); await fs.destroy(); await backing.destroy(); }
 });
+
+for (const writeOperation of ["write", "append"] as const) test(`worker admission forwards required ${writeOperation} before acquisition`, async () => {
+  const memory = createMemoryFileSystem();
+  await memory.writeFile("/file", new TextEncoder().encode("old"));
+  const backing = { ...memory.fuse! };
+  delete backing[writeOperation];
+  let acquired = 0;
+  backing.open = async (...args) => { acquired++; return memory.fuse!.open(...args); };
+  backing.create = async (...args) => { acquired++; return memory.fuse!.create!(...args); };
+  const host = createFilesystemHost(backing);
+  const client = createFilesystemClient(structuredClone(host.data), async (operation, args, signal, receive) => {
+    const value = structuredClone(await host.invoke(operation, structuredClone(args), signal));
+    receive?.(value); return value;
+  });
+  try {
+    const entry = await resolveFusePath(client, "/file");
+    await assert.rejects(client.open(entry.ino, { access: "write", writeOperation }), { code: "ENOTSUP" });
+    await assert.rejects(client.create!(client.root, new TextEncoder().encode("new"), { flag: "w", writeOperation }), { code: "ENOTSUP" });
+    assert.equal(acquired, 0);
+    assert.equal(new TextDecoder().decode(await memory.readFile("/file")), "old");
+    await assert.rejects(memory.stat("/new"), { code: "ENOENT" });
+    const metadata = await client.open(entry.ino, { access: "write" });
+    await client.release(entry.ino, metadata);
+    await entry.forget();
+  } finally { await client.destroy(); }
+});

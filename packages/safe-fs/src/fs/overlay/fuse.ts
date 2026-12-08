@@ -458,7 +458,9 @@ export function createOverlayFuseFileSystem(upper: FuseFileSystem, lower: FuseFi
       } finally { await resolved.forget(); }
     },
     async open(ino, options = {}) {
+      if (options.writeOperation !== undefined && options.writeOperation !== "write" && options.writeOperation !== "append") fail("EINVAL");
       const entry = node(ino), requested = options.access ?? "read";
+      if (options.writeOperation !== undefined && !(requested === "read" ? selected(entry).core : upper)[options.writeOperation]) fail("ENOTSUP");
       const operation = async () => {
         const current = selected(entry);
         await access(entry, requested === "read" ? 4 : requested === "write" ? 2 : 6, options);
@@ -530,7 +532,9 @@ export function createOverlayFuseFileSystem(upper: FuseFileSystem, lower: FuseFi
       held.node.handles--; await retire(held.node); if (failed) throw failed;
     },
     create(parent, input, options) {
+      if (options.writeOperation !== undefined && options.writeOperation !== "write" && options.writeOperation !== "append") fail("EINVAL");
       options = guarded(options);
+      if (options.writeOperation !== undefined && !upper[options.writeOperation]) fail("ENOTSUP");
       const { bytes, name } = component(input), entry = node(parent);
       return state.mutate(options, async () => {
         let existing: Node | undefined;

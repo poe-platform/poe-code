@@ -493,13 +493,14 @@ export function createDeviceFuseFileSystem(backing?: FuseFileSystem,
       }
     },
     async create(parent, input, options) {
+      if (options.writeOperation !== undefined && options.writeOperation !== "write" && options.writeOperation !== "append") fail("EINVAL");
       options = { ...options };
       options.signal?.throwIfAborted();
       const parentNode = inode(parent);
       if (descriptors && (parentNode.kind === "descriptors" && input.length > 0 && input.every(byte => byte >= 48 && byte <= 57)
         || parentNode.kind === "directory" && ["stdin", "stdout", "stderr"].some(name => named(input, name)))) fail("ENOENT");
       const { node, name } = mutationParent(parent, input);
-      if (!backing!.create) fail("ENOTSUP");
+      if (!backing!.create || options.writeOperation !== undefined && !backing![options.writeOperation]) fail("ENOTSUP");
       const acquired = await dispatch(backing!.create!, options, node.backing!, name, mutationOptions(options));
       try {
         const entry = publish(acquired);
@@ -643,6 +644,7 @@ export function createDeviceFuseFileSystem(backing?: FuseFileSystem,
       if (node.kind === "directory" || node.kind === "descriptors" ? mask & 2 : mask & 1) fail("EACCES");
     },
     async open(ino, options = {}) {
+      if (options.writeOperation !== undefined && options.writeOperation !== "write" && options.writeOperation !== "append") fail("EINVAL");
       options = { ...options };
       options.signal?.throwIfAborted();
       const node = inode(ino);
@@ -651,7 +653,10 @@ export function createDeviceFuseFileSystem(backing?: FuseFileSystem,
       let acquired: FuseFileHandle | undefined;
       let descriptor: Awaited<ReturnType<FuseDescriptorSource["open"]>> | undefined;
       const opening = Promise.resolve().then(async () => {
-        if (node.backing !== undefined) acquired = await dispatch(backing!.open!, options, node.backing, options);
+        if (node.backing !== undefined) {
+          if (options.writeOperation !== undefined && !backing![options.writeOperation]) fail("ENOTSUP");
+          acquired = await dispatch(backing!.open!, options, node.backing, options);
+        }
         else if (node.source) descriptor = await node.source.open(options);
         else {
           if (node.kind === "directory" || node.kind === "descriptors") fail("EISDIR");

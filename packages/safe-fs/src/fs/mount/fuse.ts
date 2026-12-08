@@ -553,12 +553,13 @@ export function createMountFuseFileSystem(inputs: readonly Mount[]): FuseFileSys
       });
     },
     create(parent, input, options) {
+      if (options.writeOperation !== undefined && options.writeOperation !== "write" && options.writeOperation !== "append") fail("EINVAL");
       options = { ...options };
       return invoke(async () => {
         options.signal?.throwIfAborted();
         const { node, name } = mutationParent(parent, input);
         return invoke(async () => {
-          if (!node.mount.core.create) fail("ENOTSUP");
+          if (!node.mount.core.create || options.writeOperation !== undefined && !node.mount.core[options.writeOperation]) fail("ENOTSUP");
           const acquired = await dispatch(node.mount.core, node.mount.core.create!, options, node.backing!, name, mutationOptions(options, node.mount));
           try {
             const entry = publish(node.mount, acquired.ino, undefined, acquired.attr, true, boundaryOf(node, acquired));
@@ -754,6 +755,7 @@ export function createMountFuseFileSystem(inputs: readonly Mount[]): FuseFileSys
       });
     },
     open(ino, options = {}) {
+      if (options.writeOperation !== undefined && options.writeOperation !== "write" && options.writeOperation !== "append") fail("EINVAL");
       options = { ...options };
       return invoke(async () => {
         const node = inode(ino);
@@ -762,6 +764,7 @@ export function createMountFuseFileSystem(inputs: readonly Mount[]): FuseFileSys
           if (options.access !== undefined && !["read", "write", "readwrite"].includes(options.access)) fail("EINVAL");
           if (options.access !== undefined && options.access !== "read" && node.mount.readOnly) fail("EROFS");
           if (node.backing === undefined) fail("EISDIR");
+          if (options.writeOperation !== undefined && !node.mount.core[options.writeOperation]) fail("ENOTSUP");
           const acquired = await dispatch(node.mount.core, node.mount.core.open!, options, node.backing, options);
           try {
             options.signal?.throwIfAborted();

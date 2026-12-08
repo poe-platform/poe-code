@@ -23,6 +23,7 @@ function fixture(chunks: readonly Uint8Array[], options: {
   appendOnly?: boolean;
   noAppend?: boolean;
   maxOutputBytes?: number;
+  maxWallClockMs?: number;
   body?: (signal: AbortSignal) => ByteSource;
 } = {}) {
   const backing = createMemoryFileSystem();
@@ -61,6 +62,7 @@ function fixture(chunks: readonly Uint8Array[], options: {
   if (options.appendOnly) delete fs.write;
   if (options.noAppend) delete fs.append;
   const shell = new Shell({ fs, limits: {
+    ...(options.maxWallClockMs === undefined ? {} : { maxWallClockMs: options.maxWallClockMs }),
     ...(options.maxOutputBytes === undefined ? {} : { maxOutputBytes: options.maxOutputBytes }),
   } }).use(agentCommands()).use(networkCommands({
     authorize: () => true,
@@ -264,4 +266,90 @@ test("curl headers use native output without consuming the terminal budget", asy
     assert.equal(state.opens, 1);
     assert.equal(handles.size, 0);
   } finally { await shell.dispose(); }
+});
+
+for (const command of ["printf x >/out", "printf x | tee /out", "curl -o /out https://example.invalid/body", "curl -D /out https://example.invalid/body", "printf x | sed 'w /out'"]) {
+  for (const existing of [false, true]) test(`append-only core refuses overwrite before mutation: ${command}, existing ${existing}`, async () => {
+    const { backing, shell, handles, state } = fixture([Uint8Array.of(1)], { appendOnly: true });
+    if (existing) await backing.writeFile("/out", original);
+    try {
+      assert.notEqual((await shell.exec(command)).exitCode, 0);
+      if (existing) assert.deepEqual(await backing.readFile("/out"), original);
+      else await assert.rejects(backing.stat("/out"), { code: "ENOENT" });
+      assert.equal(state.opens, 0);
+      assert.equal(state.writes + state.appends, 0);
+      assert.equal(handles.size, 0);
+    } finally { await shell.dispose(); }
+  });
+}
+
+for (const route of routes) test(`${route.name}: wall-clock cancellation closes a blocked response and all output handles`, async () => {
+  const watchdog = setTimeout(() => { assert.fail("wall-clock cancellation did not settle"); }, 500);
+  let closed = false;
+  const { shell, handles, state } = fixture([], { maxWallClockMs: 30, body: signal => ({
+    [Symbol.asyncIterator]() { return this; },
+    next() { return new Promise<IteratorResult<Uint8Array>>((_, reject) => {
+      if (signal.aborted) reject(signal.reason);
+      else signal.addEventListener("abort", () => reject(signal.reason), { once: true });
+    }); },
+    async return() { closed = true; return { done: true, value: undefined }; },
+  }) });
+  try {
+    await assert.rejects(shell.exec(route.command), error => error instanceof ShellLimitError && error.limit === "maxWallClockMs");
+    assert.equal(closed, true);
+    assert.equal(state.disposed, 1);
+    assert.equal(handles.size, 0);
+  } finally { clearTimeout(watchdog); await shell.dispose(); }
+});
+
+for (const route of routes.filter(route => !route.name.startsWith("tee"))) test(`${route.name}: failed writer closes the network producer without requesting more bytes`, async () => {
+  let closed = false, produced = 0;
+  const { shell, handles, state } = fixture([], { failWrite: "ENOSPC", body: () => ({
+    [Symbol.asyncIterator]() { return this; },
+    async next() { produced++; return { done: false, value: Uint8Array.of(1) }; },
+    async return() { closed = true; return { done: true, value: undefined }; },
+  }) });
+  try {
+    assert.notEqual((await shell.exec(route.command)).exitCode, 0);
+    assert.equal(closed, true);
+    assert.equal(state.disposed, 1);
+    assert.equal(handles.size, 0);
+    assert.ok(produced <= 2, "backpressure bounds producer reads after failure");
+  } finally { await shell.dispose(); }
+});
+
+test("a swallowed curl source failure still fails native shell redirection", async () => {
+  const failure = new Error("broken network response");
+  const { backing, shell, state, handles } = fixture([], { body: () => (async function* () {
+    yield Uint8Array.of(1);
+    throw failure;
+  })() });
+  await backing.writeFile("/out", original);
+  try {
+    const result = await shell.exec("{ curl https://example.invalid/body; true; } >/out");
+    assert.notEqual(result.exitCode, 0);
+    assert.deepEqual(await backing.readFile("/out"), Uint8Array.of(1));
+    assert.equal(handles.size, 0);
+    assert.equal(state.disposed, 1);
+  } finally { await shell.dispose(); }
+});
+
+test("tee preserves successful destinations when one native writer fails", async () => {
+  const { backing, shell, fs, handles } = fixture([Uint8Array.of(1), Uint8Array.of(2)]);
+  const bad = await fs.create!(fs.root, new TextEncoder().encode("bad"), { flag: "w" });
+  await fs.release(bad.ino, bad.fh);
+  const write = fs.write!;
+  fs.write = async (ino, ...args) => {
+    if (ino === bad.ino) throw new FsError("ENOSPC");
+    return write(ino, ...args);
+  };
+  try {
+    const result = await shell.exec("curl https://example.invalid/body | tee /out /bad /last");
+    assert.equal(result.exitCode, 1);
+    assert.deepEqual(result.stdoutBytes, Uint8Array.of(1, 2));
+    assert.deepEqual(await backing.readFile("/out"), Uint8Array.of(1, 2));
+    assert.deepEqual(await backing.readFile("/last"), Uint8Array.of(1, 2));
+    assert.deepEqual(await backing.readFile("/bad"), new Uint8Array());
+    assert.equal(handles.size, 0);
+  } finally { await fs.forget(bad.ino, 1); await shell.dispose(); }
 });

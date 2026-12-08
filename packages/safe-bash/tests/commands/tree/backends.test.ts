@@ -36,11 +36,11 @@ for (const backend of ["memory", "readonly", "mount", "overlay", "mock-s3"] as c
   });
 }
 
-test("mount aliases retain distinct traversal domains", async () => {
+test("mount aliases identify the same active directory", async () => {
   const memory = createMemoryFileSystem(); await seed(memory);
   const mounted = createMountFileSystem({ root: memory, mounts: { "/alias": memory } });
   const result = await shellRun(mounted, ["-i", "--noreport"]);
   assert.equal(result.exitCode, 0, result.stderr);
-  assert.doesNotMatch(result.stdout, /recursive, not followed/u);
-  assert.equal(result.stdout.split("c.md\n").length - 1, 2);
+  assert.match(result.stdout, /recursive, not followed/u);
+  assert.equal(result.stdout.split("c.md\n").length - 1, 1);
 });

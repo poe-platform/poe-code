@@ -89,7 +89,7 @@ test("single numeric key source errors preserve destination and status", async (
   const fs = await fixture({ kept: "unchanged" });
   const missing = await run("sort", ["-k2,2n", "-o", "kept", "missing"], { fs });
   assert.equal(missing.exitCode, 2); assert.equal(missing.stdout, "");
-  assert.equal(missing.stderr, "sort: ENOENT: no such file or directory, lookup\n");
+  assert.equal(missing.stderr, "sort: ENOENT: no such file or directory, lookup '/work/missing'\n");
   const failed = await run("sort", ["-k2,2n", "-o", "kept"], { fs, stdin: (async function* () {
     yield Buffer.from("a 2\nb 1\n"); throw new FsError("EIO", { message: "key source failed" });
   })() });

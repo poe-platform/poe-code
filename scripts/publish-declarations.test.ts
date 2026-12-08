@@ -1,7 +1,23 @@
 import { expect, it, vi } from "vitest";
 import { createFsFromVolume, Volume } from "memfs";
+import { readFileSync } from "node:fs";
 import { publishDeclarations } from "./publish-declarations.mjs";
 vi.mock("../packages/package-lint/dist/source-files.js", () => import("../packages/package-lint/src/source-files.js"));
+
+it("publishes the relocated native loader with its shared FUSE contract", async () => {
+  const volume = Volume.fromJSON({
+    "/repo/dist/shared/safe-js/native/fs-seek/loader.d.ts": readFileSync(new URL("../packages/safe-fs/src/native/loader.d.ts", import.meta.url), "utf8"),
+    "/repo/packages/safe-fs/dist/contracts/index.d.ts": "export interface FuseAttributes { size?: bigint; }",
+  });
+  await publishDeclarations("/repo", {
+    imports: { "#safe-fs-native-seek": { types: "./dist/shared/safe-js/native/fs-seek/loader.d.ts" } },
+  }, [{ dir: "safe-fs", pkg: { name: "@poe-code/safe-fs", exports: {
+    "./contracts": { types: "./dist/contracts/index.d.ts" },
+  } } }], { files: createFsFromVolume(volume).promises });
+  expect(volume.readFileSync("/repo/dist/shared/safe-js/native/fs-seek/loader.d.ts", "utf8"))
+    .toContain('import("../../../../types/safe-fs/contracts/index.js").FuseAttributes');
+  expect(volume.existsSync("/repo/dist/types/safe-fs/contracts/index.d.ts")).toBe(true);
+});
 
 it("publishes only the reachable declaration closure and survives workspace rebuilds", async () => {
   const original = 'export { Xml } from "xml-owner"; export type Literal = "xml-owner";';

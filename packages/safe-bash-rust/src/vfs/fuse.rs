@@ -1,0 +1,220 @@
+//! Inode operations shared by filesystem providers and the shell runtime.
+//!
+//! Names are single byte components. Lookups and open handles own independent
+//! references; an inode's former pathname never grants authority to a replacement.
+use super::{FileStat, VfsEntryKind};
+use crate::CancellationToken;
+use std::sync::atomic::{AtomicU64, Ordering};
+
+static NEXT_SCOPE: AtomicU64 = AtomicU64::new(1);
+
+/// Allocate a process-local qualification domain for one filesystem session.
+pub fn next_fuse_scope() -> u64 {
+    NEXT_SCOPE.fetch_add(1, Ordering::Relaxed)
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct FuseInode {
+    pub scope: u64,
+    pub id: u64,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct FuseFileHandle {
+    pub scope: u64,
+    pub id: u64,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct FuseDirectoryHandle {
+    pub scope: u64,
+    pub id: u64,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FuseAccess {
+    Read,
+    Write,
+    ReadWrite,
+}
+
+impl FuseAccess {
+    pub(crate) fn readable(self) -> bool {
+        self != Self::Write
+    }
+    pub(crate) fn writable(self) -> bool {
+        self != Self::Read
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FuseSpecialType {
+    Character,
+    Block,
+    Fifo,
+    Socket,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct FuseOpenOptions {
+    pub access: FuseAccess,
+    pub special: Option<FuseSpecialType>,
+}
+
+#[derive(Default)]
+pub struct FuseOptions<'a> {
+    pub cancel: Option<&'a CancellationToken>,
+}
+
+impl FuseOptions<'_> {
+    pub fn check(&self) -> Result<(), String> {
+        if self.cancel.is_some_and(CancellationToken::is_cancelled) {
+            Err("ECANCELED: filesystem operation cancelled".into())
+        } else {
+            Ok(())
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct FuseEntry {
+    pub ino: FuseInode,
+    pub stat: FileStat,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct FuseFileInfo {
+    pub seekable: bool,
+    pub append_position: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FuseReadiness {
+    Ready,
+    Blocked,
+    Unknown,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct FuseAppendResult {
+    pub count: usize,
+    /// Captured by the append operation; never reconstructed from a later stat.
+    pub position: Option<u64>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FuseDirectoryEntry {
+    pub name: Vec<u8>,
+    pub kind: VfsEntryKind,
+    pub cookie: u64,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FuseDirectoryPage {
+    pub entries: Vec<FuseDirectoryEntry>,
+    pub eof: bool,
+}
+
+pub(crate) fn validate_name(name: &[u8]) -> Result<(), String> {
+    if name.is_empty() || name == b"." || name == b".." || name.contains(&0) || name.contains(&b'/')
+    {
+        Err("EINVAL: expected one filesystem name component".into())
+    } else if name.len() > 255 {
+        Err("ENAMETOOLONG: name exceeds 255 bytes".into())
+    } else {
+        Ok(())
+    }
+}
+
+pub(crate) fn validate_offset(offset: u64) -> Result<(), String> {
+    if offset > i64::MAX as u64 {
+        Err("EINVAL: offset exceeds signed off_t".into())
+    } else {
+        Ok(())
+    }
+}
+
+/// Synchronous provider operations. Closing rejects new admissions before draining
+/// existing operations. Cleanup transfers ownership once, including on failure.
+/// Unsupported operations return ENOTSUP; consumers must not retry by pathname.
+pub trait FuseFileSystem: Send + Sync {
+    fn root(&self) -> FuseInode;
+    fn destroy(&self) -> Result<(), String>;
+    fn lookup(
+        &self,
+        parent: FuseInode,
+        name: &[u8],
+        options: &FuseOptions<'_>,
+    ) -> Result<FuseEntry, String>;
+    fn forget(&self, ino: FuseInode, count: u64) -> Result<(), String>;
+    fn access(&self, ino: FuseInode, mask: u32, options: &FuseOptions<'_>) -> Result<(), String>;
+    fn getattr(
+        &self,
+        ino: FuseInode,
+        fh: Option<FuseFileHandle>,
+        options: &FuseOptions<'_>,
+    ) -> Result<FileStat, String>;
+    fn open(
+        &self,
+        ino: FuseInode,
+        open: &FuseOpenOptions,
+        options: &FuseOptions<'_>,
+    ) -> Result<FuseFileHandle, String>;
+    fn file_info(
+        &self,
+        ino: FuseInode,
+        fh: FuseFileHandle,
+        options: &FuseOptions<'_>,
+    ) -> Result<FuseFileInfo, String>;
+    fn seek_end(
+        &self,
+        ino: FuseInode,
+        fh: FuseFileHandle,
+        options: &FuseOptions<'_>,
+    ) -> Result<u64, String>;
+    fn probe_read(
+        &self,
+        ino: FuseInode,
+        fh: FuseFileHandle,
+        options: &FuseOptions<'_>,
+    ) -> Result<FuseReadiness, String>;
+    fn read(
+        &self,
+        ino: FuseInode,
+        fh: FuseFileHandle,
+        offset: u64,
+        size: usize,
+        options: &FuseOptions<'_>,
+    ) -> Result<Vec<u8>, String>;
+    fn write(
+        &self,
+        ino: FuseInode,
+        fh: FuseFileHandle,
+        offset: u64,
+        bytes: &[u8],
+        options: &FuseOptions<'_>,
+    ) -> Result<usize, String>;
+    fn append(
+        &self,
+        ino: FuseInode,
+        fh: FuseFileHandle,
+        bytes: &[u8],
+        options: &FuseOptions<'_>,
+    ) -> Result<FuseAppendResult, String>;
+    fn release(&self, ino: FuseInode, fh: FuseFileHandle) -> Result<(), String>;
+    fn readlink(&self, ino: FuseInode, options: &FuseOptions<'_>) -> Result<Vec<u8>, String>;
+    fn opendir(
+        &self,
+        ino: FuseInode,
+        options: &FuseOptions<'_>,
+    ) -> Result<FuseDirectoryHandle, String>;
+    fn readdir(
+        &self,
+        ino: FuseInode,
+        dh: FuseDirectoryHandle,
+        offset: u64,
+        max_entries: usize,
+        options: &FuseOptions<'_>,
+    ) -> Result<FuseDirectoryPage, String>;
+    fn releasedir(&self, ino: FuseInode, dh: FuseDirectoryHandle) -> Result<(), String>;
+}

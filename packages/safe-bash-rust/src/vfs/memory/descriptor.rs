@@ -4,6 +4,7 @@ use super::*;
 // that location; unlink leaves final metadata without retaining the pathname.
 #[derive(Debug)]
 pub(super) struct DirectoryReadState {
+    pub(super) generation: u64,
     pub(super) path: Option<String>,
     pub(super) stat: FileStat,
 }

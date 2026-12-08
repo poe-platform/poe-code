@@ -1,3 +1,5 @@
+mod fuse;
+pub use fuse::MemoryFuse;
 mod descriptor;
 mod staged;
 mod transfer;
@@ -21,6 +23,7 @@ enum MemoryNode {
     },
     Directory {
         revision: u64,
+        generation: u64,
         retained: std::sync::Weak<std::sync::Mutex<DirectoryReadState>>,
         ino: u64,
         mode: u32,
@@ -60,6 +63,7 @@ impl MemoryNode {
     fn directory(ino: u64, mode: u32, now: f64) -> Self {
         Self::Directory {
             revision: 0,
+            generation: 0,
             retained: Default::default(),
             ino,
             mode,
@@ -89,6 +93,7 @@ impl MemoryNode {
     fn detach_directory_reads(&self) {
         if let Self::Directory {
             retained,
+            generation,
             mode,
             atime_ms,
             mtime_ms,
@@ -100,6 +105,7 @@ impl MemoryNode {
         {
             let mut state = handle.lock().unwrap();
             state.path = None;
+            state.generation = *generation;
             state.stat.revision = Some(*revision);
             state.stat.mode = *mode;
             state.stat.atime_ms = *atime_ms;
@@ -389,10 +395,12 @@ impl MemoryState {
             mtime_ms,
             ctime_ms,
             revision,
+            generation,
             ..
         }) = self.nodes.get_mut(path)
         {
             *revision += 1;
+            *generation += 1;
             *mtime_ms = now;
             *ctime_ms = now;
         }
@@ -1449,6 +1457,7 @@ impl MemoryVfs {
                 parent.to_owned(),
                 MemoryNode::Directory {
                     revision: 0,
+                    generation: 0,
                     retained: Default::default(),
                     ino,
                     mode: if parent == path { st.mode } else { mode },
@@ -2291,11 +2300,12 @@ impl SafeBashFs for MemoryVfs {
             if st.mode & 0o400 == 0 {
                 return Err("EACCES: permission denied".into());
             }
-            let Some(MemoryNode::Directory { retained, .. }) = state.nodes.get_mut(&path) else {
+            let Some(MemoryNode::Directory { retained, generation, .. }) = state.nodes.get_mut(&path) else {
                 return Err("ENOTSUP: operation not supported".into());
             };
             let location = retained.upgrade().unwrap_or_else(|| {
                 let handle = Arc::new(std::sync::Mutex::new(DirectoryReadState {
+                    generation: *generation,
                     path: Some(path),
                     stat: st,
                 }));

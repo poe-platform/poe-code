@@ -1,3 +1,4 @@
+pub mod fuse;
 pub mod memory;
 mod mkdir;
 pub mod mount;

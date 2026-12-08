@@ -807,6 +807,9 @@ it("ships the native OCR engine with scoped command artifacts", async () => {
   volume.writeFileSync(provider + "/dist/index.d.ts", 'export interface Options { language: string }');
   for (const target of ['darwin-arm64', 'linux-x64']) volume.writeFileSync(provider + `/dist/poe-tesseract-${target}.node`, target);
   volume.writeFileSync(provider + "/dist/THIRD_PARTY_NOTICES.txt", "OCR and English model licenses");
+  volume.mkdirSync(provider + "/licenses");
+  volume.writeFileSync(provider + "/licenses/LICENSE.DejaVu", "Embedded font license");
+  volume.writeFileSync(provider + "/licenses/LICENSE.leptonica", "Imaging engine license");
 
   await packageSafeLibraries({ ...options, outDir: "/output" });
   const root = "/output/safe-bash";
@@ -819,6 +822,8 @@ it("ships the native OCR engine with scoped command artifacts", async () => {
   expect(manifest.dependencies["@poe-platform/tesseract"]).toBeUndefined();
   for (const target of ['darwin-arm64', 'linux-x64']) expect(volume.readFileSync(root + `/dist/tesseract-rust/poe-tesseract-${target}.node`, "utf8")).toBe(target);
   expect(volume.readFileSync(root + "/dist/tesseract-rust/THIRD_PARTY_NOTICES.txt", "utf8")).toBe("OCR and English model licenses");
+  expect(volume.readFileSync(root + "/dist/tesseract-rust/licenses/LICENSE.DejaVu", "utf8")).toBe("Embedded font license");
+  expect(volume.readFileSync(root + "/dist/tesseract-rust/licenses/LICENSE.leptonica", "utf8")).toBe("Imaging engine license");
 });
 
 it.each([false, true])("admits asset-only contract owners against the full private profile: private=%s", async privateFlag => {

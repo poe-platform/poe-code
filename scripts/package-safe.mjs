@@ -346,7 +346,7 @@ export async function packageSafeLibraries({ rootDir, outDir, version, files = f
       // Keep it out of independently built browser and opt-in command bundles.
       const canonical = [...new Set([
         ...Object.keys(source.poeCode?.integration?.privateWorkspaces ?? {}),
-        // Preserve the native loader's import.meta.url beside its bundled binaries.
+        // Preserve the native loader's paths relative to its bundled binaries.
         "@poe-platform/tesseract",
         // Public companion entries and commands must use the same runtime.
         // Inlining a companion into a command duplicates its engine and state.
@@ -623,6 +623,12 @@ export async function packageSafeLibraries({ rootDir, outDir, version, files = f
       if (name === "safe-bash" && filename === path.join(rootDir, "packages/tesseract-rust/dist/index.js")) {
         // The native engine includes its English model and third-party Rust code.
         pending.push(path.join(rootDir, "packages/tesseract-rust/dist/THIRD_PARTY_NOTICES.txt"));
+        const licenses = path.join(rootDir, "packages/tesseract-rust/licenses");
+        for (const notice of await files.readdir(licenses)) {
+          const target = path.join(rootDir, "packages/tesseract-rust/dist/licenses", notice);
+          bundled.set(target, await files.readFile(path.join(licenses, notice)));
+          pending.push(target);
+        }
       }
       if ((name === "safe-bash" || name === "safe-js") && filename === bundledYaml) {
         const yamlRoot = path.join(rootDir, "node_modules/yaml");

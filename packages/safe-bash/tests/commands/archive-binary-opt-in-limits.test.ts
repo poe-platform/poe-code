@@ -46,16 +46,11 @@ import { createIconvCommand } from "../../src/commands/iconv/index.js";
 import { createMemoryFileSystem } from "../../src/fs/memory/index.js";
 import { toByteSource, type CommandDefinition } from "../../src/contracts/index.js";
 
-async function execute(command: CommandDefinition, args: string[], input = "", fallback = false) {
+async function execute(command: CommandDefinition, args: string[], input = "") {
   const memory = createMemoryFileSystem();
   await memory.writeFile("/input", Buffer.from(input));
-  const fs = fallback ? new Proxy(memory, { get(target, key) {
-    if (key === "readStream") return undefined;
-    const value: unknown = Reflect.get(target, key);
-    return typeof value === "function" ? value.bind(target) : value;
-  } }) : memory;
   const output: Uint8Array[] = [], errors: Uint8Array[] = [];
-  const result = await command.execute({ command: command.name, args, cwd: "/", env: {}, fs,
+  const result = await command.execute({ command: command.name, args, cwd: "/", env: {}, fs: memory.fuse!,
     signal: new AbortController().signal, stdin: toByteSource(input),
     stdout: { async write(bytes) { output.push(Uint8Array.from(bytes)); } },
     stderr: { async write(bytes) { errors.push(Uint8Array.from(bytes)); } },
@@ -67,16 +62,16 @@ test("archive retained reads avoid buffering with an independent member limit", 
   const input = "a".repeat(1024 * 1024 + 1);
   for (const limits of [undefined, { maxMembers: 8 }]) {
     const command = createArchiveCommands(limits ? { limits } : {}).find(command => command.name === "tar")!;
-    const result = await execute(command, ["-cf", "/result.tar", "input"], input, true);
+    const result = await execute(command, ["-cf", "/result.tar", "input"], input);
     assert.equal(result.exitCode, 0, result.stderr);
     assert.ok((await result.fs.stat("/result.tar")).size > input.length);
   }
   const command = createArchiveCommands({ limits: { maxBufferedFileBytes: 1024 * 1024 } }).find(command => command.name === "tar")!;
-  const result = await execute(command, ["-cf", "/result.tar", "input"], input, true);
+  const result = await execute(command, ["-cf", "/result.tar", "input"], input);
   assert.equal(result.exitCode, 0, result.stderr);
   assert.ok((await result.fs.stat("/result.tar")).size > input.length);
   const limited = createArchiveCommands({ limits: { maxEntryBytes: 1024 * 1024 } }).find(command => command.name === "tar")!;
-  assert.equal((await execute(limited, ["-cf", "/result.tar", "input"], input, true)).exitCode, 2);
+  assert.equal((await execute(limited, ["-cf", "/result.tar", "input"], input)).exitCode, 2);
 });
 
 test("split permits suffixes beyond the old quota and honors an explicit suffix limit", async () => {
@@ -87,13 +82,13 @@ test("split permits suffixes beyond the old quota and honors an explicit suffix 
   assert.equal(limited.exitCode, 1);
 });
 
-test("iconv fallback reads preserve omitted and explicit input limits", async () => {
+test("iconv native reads preserve omitted and explicit input limits", async () => {
   for (const limits of [undefined, { maxOutputBytes: 64 }]) {
-    const result = await execute(createIconvCommand(limits ? { limits } : {}), ["-f", "UTF-8", "-t", "UTF-8", "/input"], "abc", true);
+    const result = await execute(createIconvCommand(limits ? { limits } : {}), ["-f", "UTF-8", "-t", "UTF-8", "/input"], "abc");
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(result.stdout, "abc");
   }
-  const result = await execute(createIconvCommand({ limits: { maxInputBytes: 2 } }), ["-f", "UTF-8", "-t", "UTF-8", "/input"], "abc", true);
+  const result = await execute(createIconvCommand({ limits: { maxInputBytes: 2 } }), ["-f", "UTF-8", "-t", "UTF-8", "/input"], "abc");
   assert.equal(result.exitCode, 1);
 });
 
@@ -114,8 +109,8 @@ for (const [family, create, args, expected] of [
   ["hexdump", createHexdumpCommand, ["-C", "/input"], "00000000"],
   ["line endings", createDos2unixCommand, ["-O", "/input"], "abc\n"],
 ] as const) {
-  test(`${family}: fallback buffer accounting supports unlimited quotas`, async () => {
-    const result = await execute(create(), [...args], "abc\r\n", true);
+  test(`${family}: native input accounting supports unlimited quotas`, async () => {
+    const result = await execute(create(), [...args], "abc\r\n");
     assert.equal(result.exitCode, 0, result.stderr);
     assert.ok(result.stdout.includes(expected));
   });

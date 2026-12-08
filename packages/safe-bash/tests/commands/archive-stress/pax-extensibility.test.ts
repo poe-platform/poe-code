@@ -159,7 +159,11 @@ test("P09 immutable formerly rejected BSD PAX archives now extract exact content
     const listing = await tar(fs, [gzip ? "-tzf" : "-tf", "-"], { stdin: source(bytes) });
     success(listing);
     assert.equal(listing.stdout.toString(), `deep/leaf\nspace name\n${crossName}\nsymbol\n`);
-    success(await tar(fs, [gzip ? "-xzf" : "-xf", "-", "-C", "/output"], { stdin: source(bytes) }));
+    const unsupported = await tar(fs, [gzip ? "-xzf" : "-xf", "-", "-C", "/output"], { stdin: source(bytes) });
+    assert.equal(unsupported.exitCode, 2);
+    assert.match(unsupported.stderr, /not supported/);
+    await assert.rejects(fs.lstat("/output/symbol"), { code: "ENOENT" });
+    success(await tar(fs, [gzip ? "-xmzf" : "-xmf", "-", "-C", "/output"], { stdin: source(bytes) }));
     for (const [name, expected] of [["deep/leaf", pattern(1237, 713)], ["space name", pattern(0)], [crossName, pattern(65563, 81)]] as const) assert.deepEqual(Buffer.from(await fs.readFile(`/output/${name}`)), expected);
     assert.equal(await fs.readlink!("/output/symbol"), crossName);
     assert.equal((await fs.lstat("/output/symbol")).type, "symlink");

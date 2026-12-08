@@ -35,7 +35,7 @@ export async function tar(fs: FileSystem, args: readonly string[], overrides: Pa
     destination.push(Buffer.from(chunk));
   } });
   const result = await createTarCommand(options).execute({
-    command: "tar", args, fs, cwd: "/input", env: {},
+    command: "tar", args, fs: fs.fuse!, cwd: "/input", env: {},
     signal: AbortSignal.timeout(5000), stdin: source(Buffer.alloc(0)),
     stdout: collect(stdout), stderr: collect(stderr), ...overrides,
   });

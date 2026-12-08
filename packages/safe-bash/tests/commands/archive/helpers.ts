@@ -1,6 +1,7 @@
 
+import type { FileSystem, FuseFileSystem } from "@poe-code/safe-fs/runtime-core";
 import { fileURLToPath } from "node:url";
-import { Shell, agentCommands, createMemoryFileSystem, type ByteSource, type CommandContext, type FileSystem } from "../../../src/index.js";
+import { Shell, agentCommands, createMemoryFileSystem, type ByteSource, type CommandContext } from "../../../src/index.js";
 import { createTarCommand, type ArchiveCommandsOptions } from "../../../src/commands/archive/index.js";
 
 export const directory = fileURLToPath(new URL("./", import.meta.url));
@@ -23,7 +24,7 @@ export async function direct(args: readonly string[], fs: FileSystem, overrides:
   const stdout: Uint8Array[] = [];
   const stderr: Uint8Array[] = [];
   const context: CommandContext = {
-    command: "tar", args, fs, cwd: "/work", env: {}, signal: new AbortController().signal,
+    command: "tar", args, fs: fs.fuse!, cwd: "/work", env: {}, signal: new AbortController().signal,
     stdin: source(new Uint8Array()), stdout: { async write(bytes) { stdout.push(bytes.slice()); } }, stderr: { async write(bytes) { stderr.push(bytes.slice()); } }, ...overrides,
   };
   const result = await createTarCommand(options).execute(context);
@@ -68,10 +69,10 @@ export function gate() {
   return { promise, resolve };
 }
 
-export function wrapped(fs: FileSystem, overrides: Partial<FileSystem>): FileSystem {
+export function wrapped(fs: FileSystem, overrides: { [Key in keyof FuseFileSystem]?: FuseFileSystem[Key] | undefined }): FileSystem {
+  const core = { ...fs.fuse!, ...overrides };
   return new Proxy(fs, { get(target, property) {
-    if (Object.hasOwn(overrides, property)) return Reflect.get(overrides, property);
-    if (property === "confineExtraction" && fs.confineExtraction) return async (roots: readonly string[], options?: Parameters<NonNullable<FileSystem["confineExtraction"]>>[1]) => wrapped(await fs.confineExtraction!(roots, options), overrides);
+    if (property === "fuse") return core;
     const value: unknown = Reflect.get(target, property);
     return typeof value === "function" ? value.bind(target) : value;
   } });

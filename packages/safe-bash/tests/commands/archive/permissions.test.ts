@@ -1,61 +1,39 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemoryFileSystem, FsError, type FileSystem, type FileSystemCapabilities, type CreateStagedFileOptions, type WriteFileOptions } from "../../../src/index.js";
+import { createMemoryFileSystem, FsError } from "../../../src/index.js";
+import type { FusePublicationOptions, FuseStat } from "@poe-code/safe-fs/runtime-core";
 import { binary, fixture, wrapped } from "./helpers.js";
 
-const profiles = [
-  { name: "global false", global: false, path: undefined, scoped: false, expected: undefined },
-  { name: "path false overrides global true", global: true, path: false, scoped: true, expected: undefined },
-  { name: "path true overrides global false", global: false, path: true, scoped: true, expected: 0o600 },
-  { name: "path unknown overrides global false", global: false, path: undefined, scoped: true, expected: 0o600 },
-  { name: "global true", global: true, path: undefined, scoped: false, expected: 0o600 },
-  { name: "unknown permissions", global: undefined, path: undefined, scoped: false, expected: 0o600 },
-] as const;
-
-for (const streaming of [true, false]) for (const profile of profiles) {
-  test(`tar publication honors ${profile.name} through ${streaming ? "streaming" : "buffered"} writes`, async () => {
+for (const permissions of [false, true, undefined]) {
+  test(`tar native publication honors directory permissions=${permissions}`, async () => {
     const base = createMemoryFileSystem();
-    const { permissions: ignoredPermissions, ...baseCapabilities } = base.capabilities;
-    const capabilities: FileSystemCapabilities = { ...baseCapabilities, ...(profile.global === undefined ? {} : { permissions: profile.global }), streamingWrite: streaming };
-    const writes: WriteFileOptions[] = [];
-    const stages: CreateStagedFileOptions[] = [];
-    const admission = (options: WriteFileOptions | undefined) => {
-      assert.ok(options);
-      writes.push(options);
-      if (profile.expected === undefined && Object.hasOwn(options, "mode")) throw new FsError("ENOTSUP");
+    const publications: FusePublicationOptions[] = [];
+    const project = (attr: FuseStat): FuseStat => {
+      const { permissions: ignored, ...rest } = attr;
+      return permissions === undefined ? rest : { ...rest, permissions };
     };
-    const overrides: Partial<FileSystem> = {
-      capabilities,
-      async createStagedFile(path, name, content, options) { stages.push(options); return base.createStagedFile!(path, name, content, options); },
-      ...(profile.scoped ? { capabilitiesFor: async () => ({ ...baseCapabilities, ...(profile.path === undefined ? {} : { permissions: profile.path }), streamingWrite: streaming }) } : {}),
-      writeFile: async (path, bytes, options) => { admission(options); await base.writeFile(path, bytes, options); },
-      ...(streaming ? { writeStream: async (path, bytes, options) => { admission(options); await base.writeStream(path, bytes, options); } } : {}),
-    };
-    if (!streaming) Object.defineProperty(overrides, "writeStream", { value: undefined });
-    if (!profile.scoped) Object.defineProperty(overrides, "capabilitiesFor", { value: undefined });
-    const filesystem = wrapped(base, overrides);
-    if (!streaming) assert.equal(filesystem.writeStream, undefined);
-    if (!profile.scoped) assert.equal(filesystem.capabilitiesFor, undefined);
+    const filesystem = wrapped(base, {
+      async lookup(...args) { const entry = await base.fuse!.lookup(...args); return { ...entry, attr: project(entry.attr) }; },
+      async getattr(...args) { return project(await base.fuse!.getattr(...args)); },
+      async publish(parent, name, source, options) {
+        publications.push(options);
+        if (permissions === false && options.mode !== undefined) throw new FsError("ENOTSUP");
+        return base.fuse!.publish!(parent, name, source, options);
+      },
+    });
     const { shell } = await fixture({}, filesystem);
     try {
       await base.writeFile("/work/image.bin", binary);
-      const result = await shell.exec("tar -cf /photos.tar image.bin");
-      assert.equal(result.exitCode, 0, result.stderr);
-      assert.equal(writes.length, 1);
-      assert.equal(writes[0]!.flag, "wx");
-      assert.equal(writes[0]!.mode, profile.expected);
-      assert.equal(Object.hasOwn(writes[0]!, "mode"), profile.expected !== undefined);
-      assert.ok(writes[0]!.signal instanceof AbortSignal);
+      const created = await shell.exec("tar -cf /photos.tar image.bin");
+      assert.equal(created.exitCode, 0, created.stderr);
+      assert.equal(publications.length, 1);
       const extracted = await shell.exec("tar -xf /photos.tar -C /out");
       assert.equal(extracted.exitCode, 0, extracted.stderr);
-      assert.equal(writes.length, 1);
-      assert.equal(stages.length, 1);
-      assert.equal(stages[0]!.mode, profile.expected === undefined ? undefined : 0o666);
-      assert.equal(Object.hasOwn(stages[0]!, "mode"), profile.expected !== undefined);
+      assert.equal(publications.length, 2);
+      assert.equal(publications[1]!.mode, permissions === false ? undefined : 0o666);
+      assert.ok(publications[1]!.signal instanceof AbortSignal);
       assert.deepEqual(await base.readFile("/out/image.bin"), binary);
-    } finally {
-      await shell.dispose();
-    }
+    } finally { await shell.dispose(); }
   });
 }
 
@@ -72,17 +50,27 @@ test("explicit permission policies mask ordinary write bits without enabling spe
   } finally { await shell.dispose(); }
 });
 
-test("permission restoration refuses an unsupported destination before replacing it", async () => {
+test("explicit permission restoration refuses before directory and publication effects", async () => {
   const base = createMemoryFileSystem();
-  const filesystem = wrapped(base, { capabilities: { ...base.capabilities, permissions: false }, capabilitiesFor: async () => ({ ...base.capabilities, permissions: false }) });
+  let effects = 0;
+  const filesystem = wrapped(base, {
+    async lookup(...args) { const entry = await base.fuse!.lookup(...args); return { ...entry, attr: { ...entry.attr, permissions: false } }; },
+    async getattr(...args) { return { ...await base.fuse!.getattr(...args), permissions: false }; },
+    async mkdir(...args) { effects++; return base.fuse!.mkdir!(...args); },
+    async publish(...args) { effects++; return base.fuse!.publish!(...args); },
+  });
   const { shell } = await fixture({}, filesystem);
   try {
-    await base.writeFile("/work/file", binary);
+    await base.mkdir("/work/nested");
+    await base.writeFile("/work/nested/file", binary);
     await base.writeFile("/out/file", Buffer.from("existing"));
-    assert.equal((await shell.exec("tar -cf archive file")).exitCode, 0);
+    assert.equal((await shell.exec("tar -cf archive nested")).exitCode, 0);
+    effects = 0;
     const result = await shell.exec("tar -xf archive -C /out --same-permissions");
     assert.equal(result.exitCode, 2);
     assert.match(result.stderr, /does not support restoring archive permissions/);
+    assert.equal(effects, 0);
+    assert.deepEqual((await base.readdir("/out")).map(entry => entry.name), ["file"]);
     assert.equal(Buffer.from(await base.readFile("/out/file")).toString(), "existing");
   } finally { await shell.dispose(); }
 });

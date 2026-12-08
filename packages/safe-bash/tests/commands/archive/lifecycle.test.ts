@@ -38,7 +38,7 @@ async function settle<Value>(promise: Promise<Value>): Promise<Value> {
 test("pre-abort performs no FS or stream work", async () => {
   const { fs, shell } = await fixture(); await shell.dispose();
   let calls = 0;
-  const adapter = wrapped(fs, { async lstat() { calls++; throw new Error("unexpected FS access"); } });
+  const adapter = wrapped(fs, { async getattr() { calls++; throw new Error("unexpected FS access"); } });
   const controller = new AbortController(); const reason = new Error("pre-abort"); controller.abort(reason);
   await assert.rejects(direct(["cf", "-", "file"], adapter, { signal: controller.signal }), error => error === reason);
   assert.equal(calls, 0);
@@ -60,7 +60,7 @@ for (const stage of ["header", "body"]) test(`cancellation while reading ${stage
 test("blocked stdout backpressures before payload acquisition and abort settles", async () => {
   const { fs, shell } = await fixture(); await shell.dispose(); await fs.writeFile("/work/file", binary);
   let reads = 0;
-  const adapter = wrapped(fs, { openReadFile(path, options) { reads++; return fs.openReadFile!(path, options); } });
+  const adapter = wrapped(fs, { open(ino, options) { reads++; return fs.fuse!.open(ino, options); } });
   const controller = new AbortController(); const entered = gate();
   const reason = new Error("blocked archive output");
   const checked = assert.rejects(direct(["cf", "-", "file"], adapter, { signal: controller.signal, stdout: { async write() { entered.resolve(); await pause(controller.signal); } } }), error => error === reason);
@@ -78,8 +78,9 @@ for (const toStdout of [false, true]) test(`blocked extractor ${toStdout ? "stdo
   const input: ByteSource = { async *[Symbol.asyncIterator]() { try {
     for (let offset = 0; offset < bytes.length; offset += 1024) { produced++; yield bytes.subarray(offset, offset + 1024); }
   } finally { closed.resolve(); } } };
-  const adapter = wrapped(fs, { async publishStagedFile(_staging, _path, options) {
-    entered.resolve(); await pause(options.signal!);
+  const adapter = wrapped(fs, { async publish(_parent, _name, input, options) {
+    for await (const ignoredChunk of input) { /* Consume privately before the blocked commit. */ }
+    entered.resolve(); return pause(options.signal!);
   } });
   const reason = new Error("cancel extraction write");
   const checked = assert.rejects(direct([toStdout ? "xOf" : "xf", "-", "-C", "/out"], adapter, {
@@ -96,12 +97,8 @@ test("gzip compressor has bounded read-ahead at a blocked output sink", async ()
   const payload = randomBytes(2 * 1024 * 1024); await fs.writeFile("/work/file", payload);
   const controller = new AbortController(); const entered = gate(); const closed = gate();
   let produced = 0;
-  const adapter = wrapped(fs, { async openReadFile(path, options) {
-    const handle = await fs.openReadFile!(path, options);
-    return { stat: handle.stat.bind(handle),
-      async read(position, size, readOptions) { produced++; return handle.read(position, Math.min(size, 4096), readOptions); },
-      async close() { try { await handle.close(); } finally { closed.resolve(); } } };
-  } });
+  const adapter = wrapped(fs, { async read(ino, fh, offset, size, options) { produced++; return fs.fuse!.read(ino, fh, offset, Math.min(size, 4096), options); },
+    async release(ino, fh) { try { await fs.fuse!.release(ino, fh); } finally { closed.resolve(); } } });
   const reason = new Error("cancel gzip output");
   const checked = assert.rejects(direct(["czf", "-", "file"], adapter, { signal: controller.signal, stdout: { async write() { entered.resolve(); await pause(controller.signal); } } }), error => error === reason);
   await settle(entered.promise); await new Promise(resolve => setTimeout(resolve, 30));
@@ -113,12 +110,8 @@ test("gzip compressor has bounded read-ahead at a blocked output sink", async ()
 test("cancellation during compressor source read closes the source task", async () => {
   const { fs, shell } = await fixture(); await shell.dispose(); await fs.writeFile("/work/file", binary);
   const entered = gate(); const closed = gate(); const controller = new AbortController();
-  const adapter = wrapped(fs, { async openReadFile(path, options) {
-    const handle = await fs.openReadFile!(path, options);
-    return { stat: handle.stat.bind(handle),
-      async read(_position, _size, readOptions) { entered.resolve(); return pause(readOptions!.signal!); },
-      async close() { try { await handle.close(); } finally { closed.resolve(); } } };
-  } });
+  const adapter = wrapped(fs, { async read(_ino, _fh, _offset, _size, options) { entered.resolve(); return pause(options!.signal!); },
+    async release(ino, fh) { try { await fs.fuse!.release(ino, fh); } finally { closed.resolve(); } } });
   const reason = new Error("cancel gzip producer");
   const checked = assert.rejects(direct(["czf", "-", "file"], adapter, { signal: controller.signal }), error => error === reason);
   await settle(entered.promise); controller.abort(reason); await settle(checked); await settle(closed.promise);
@@ -127,12 +120,8 @@ test("cancellation during compressor source read closes the source task", async 
 for (const gzip of [false, true]) test(`early consumer sink rejection closes ${gzip ? "gzip" : "plain"} producer`, async () => {
   const { fs, shell } = await fixture(); await shell.dispose(); await fs.writeFile("/work/file", binary);
   let closed = false; let opened = false;
-  const adapter = wrapped(fs, { async openReadFile(path, options) {
-    opened = true;
-    const handle = await fs.openReadFile!(path, options);
-    return { stat: handle.stat.bind(handle), read: handle.read.bind(handle),
-      async close() { try { await handle.close(); } finally { closed = true; } } };
-  } });
+  const adapter = wrapped(fs, { async open(ino, options) { opened = true; return fs.fuse!.open(ino, options); },
+    async release(ino, fh) { try { await fs.fuse!.release(ino, fh); } finally { closed = true; } } });
   const result = await settle(direct([gzip ? "czf" : "cf", "-", "file"], adapter, { stdout: { async write() { throw new Error("EPIPE early consumer"); } } }));
   assert.equal(result.exitCode, 2, result.stderr);
   await new Promise<void>(resolve => setImmediate(resolve));

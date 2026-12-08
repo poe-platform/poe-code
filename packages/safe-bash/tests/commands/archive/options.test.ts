@@ -89,7 +89,10 @@ test("name sorting orders directory children while preserving operand order", as
   await fs.mkdir("/work/dir");
   for (const name of ["z", "a", "B"]) await fs.writeFile(`/work/dir/${name}`, binary);
   const { shell } = await fixture({}, wrapped(fs, {
-    readdir: async (path, options) => (await fs.readdir(path, options)).sort((a, b) => b.name.localeCompare(a.name)),
+    readdir: async (...args) => {
+      const page = await fs.fuse!.readdir(...args);
+      return { ...page, entries: [...page.entries].reverse() };
+    },
   }));
   try {
     const result = await shell.exec("tar -cf archive --sort=name dir/z dir");
@@ -417,9 +420,9 @@ test("strip-components uses original names for selectors/excludes, including ./"
 
 test("PAX global/local precedence, deletion and embedded newline", async () => {
   const { fs, shell } = await fixture();
-  const create = fs.createStagedFile!.bind(fs);
-  fs.createStagedFile = (path, name, content, options) => create(path, name, content,
-    { atimeMs: 1_600_000_006_250, mtimeMs: 1_600_000_007_125, ...options });
+  const publish = fs.fuse!.publish!.bind(fs.fuse!);
+  fs.fuse!.publish = (parent, name, input, options) => publish(parent, name, input,
+    { atimeNs: 1_600_000_006_250_000_000n, mtimeNs: 1_600_000_007_125_000_000n, ...options });
   try {
     const bytes = archive(
       member("global", record("mtime", "1700000100.125"), "g"),
@@ -516,13 +519,15 @@ test("atime preservation includes directory traversal and file reads", async () 
   await fs.writeFile("/work/dir/file", binary);
   await fs.utimes!("/work/dir", 1000, 2000);
   await fs.utimes!("/work/dir/file", 3000, 4000);
-  const accessed = new Set<string>();
+  const accessed = new Set<Parameters<NonNullable<typeof fs.fuse>["getattr"]>[0]>();
   const filesystem = wrapped(fs, {
-    readdir: async (path, options) => { accessed.add(path); return fs.readdir(path, options); },
-    readStream: (path, options) => { accessed.add(path); return fs.readStream!(path, options); },
-    lstat: async (path, options) => { const stat = await fs.lstat(path, options); return accessed.has(path) ? { ...stat, atimeMs: 9999 } : stat; },
-    stat: async (path, options) => { const stat = await fs.stat(path, options); return accessed.has(path) ? { ...stat, atimeMs: 9999 } : stat; },
-    utimes: async (path, atime, mtime, options) => { await fs.utimes!(path, atime, mtime, options); accessed.delete(path); },
+    async readdir(...args) { accessed.add(args[0]); return fs.fuse!.readdir(...args); },
+    async read(...args) { accessed.add(args[0]); return fs.fuse!.read(...args); },
+    async getattr(...args) {
+      const attr = await fs.fuse!.getattr(...args);
+      return accessed.has(args[0]) ? { ...attr, atimeNs: 9_999_000_000n } : attr;
+    },
+    async setattr(...args) { const attr = await fs.fuse!.setattr!(...args); accessed.delete(args[0]); return attr; },
   });
   const { shell } = await fixture({}, filesystem);
   try {
@@ -530,6 +535,7 @@ test("atime preservation includes directory traversal and file reads", async () 
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal((await filesystem.stat("/work/dir")).atimeMs, 1000);
     assert.equal((await filesystem.stat("/work/dir/file")).atimeMs, 3000);
+    assert.equal(accessed.size, 0);
   } finally { await shell.dispose(); }
 });
 
@@ -537,11 +543,16 @@ for (const delay of [true, false]) test(`directory restoration ${delay ? "waits 
   const { fs } = await fixture();
   const restored: string[] = [];
   const filesystem = wrapped(fs, {
-    publishStagedFile: async (staging, path, options) => { await fs.publishStagedFile!(staging, path, options); restored.push(path); },
-    prepareDirectory: async (path, options) => {
-      const stat = await fs.prepareDirectory!(path, options);
-      if (options.expected !== null) restored.push(path);
-      return stat;
+    async publish(parent, name, input, options) {
+      const entry = await fs.fuse!.publish!(parent, name, input, options);
+      const path = new TextDecoder().decode((await fs.fuse!.getpath!(parent)).bytes());
+      restored.push(`${path}/${new TextDecoder().decode(name)}`);
+      return entry;
+    },
+    async setattr(...args) {
+      const attr = await fs.fuse!.setattr!(...args);
+      restored.push(new TextDecoder().decode((await fs.fuse!.getpath!(args[0])).bytes()));
+      return attr;
     },
   });
   const { shell } = await fixture({}, filesystem);

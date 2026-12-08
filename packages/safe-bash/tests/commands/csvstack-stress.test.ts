@@ -91,27 +91,39 @@ test("csvstack stress: reopen failure happens after union header and preceding f
   const fs = new MemoryFileSystem();
   const events: string[] = [];
   const opens = new Map<string, number>();
-  Object.assign(fs, {
-    async readFile() { assert.fail("stream-capable VFS must not bulk-read"); },
-    readStream(path: string) {
+  await fs.mkdir("/work");
+  await fs.writeFile("/work/one.csv", new TextEncoder().encode("a\nfirst\n"));
+  await fs.writeFile("/work/two.csv", new TextEncoder().encode("b\nsecond\n"));
+  const core = fs.fuse!;
+  const names = new Map<Parameters<typeof core.open>[0], string>();
+  const readers = new Map<Awaited<ReturnType<typeof core.open>>, { path: string; attempt: number }>();
+  const native = {
+    ...core,
+    async lookup(...args: Parameters<typeof core.lookup>) {
+      const entry = await core.lookup(...args);
+      names.set(entry.ino, `/work/${new TextDecoder().decode(args[1])}`);
+      return entry;
+    },
+    async open(...args: Parameters<typeof core.open>) {
+      const handle = await core.open(...args);
+      const path = names.get(args[0])!;
       const attempt = (opens.get(path) ?? 0) + 1;
-      opens.set(path, attempt);
+      opens.set(path, attempt); readers.set(handle, { path, attempt });
       events.push(`open:${path}:${attempt}`);
-      return { [Symbol.asyncIterator]() {
-        let yielded = false;
-        return {
-          async next() {
-            if (path === "/work/two.csv" && attempt === 2) throw Object.assign(new Error("reopen denied"), { code: "EACCES" });
-            if (yielded) return { done: true as const, value: undefined };
-            yielded = true;
-            return { done: false as const, value: new TextEncoder().encode(path.endsWith("one.csv") ? "a\nfirst\n" : "b\nsecond\n") };
-          },
-          async return() { events.push(`close:${path}:${attempt}`); return { done: true as const, value: undefined }; }
-        };
-      } };
+      return handle;
+    },
+    async read(...args: Parameters<typeof core.read>) {
+      const { path, attempt } = readers.get(args[1])!;
+      if (path === "/work/two.csv" && attempt === 2) throw Object.assign(new Error("reopen denied"), { code: "EACCES" });
+      return core.read(...args);
+    },
+    async release(...args: Parameters<typeof core.release>) {
+      const { path, attempt } = readers.get(args[1])!;
+      readers.delete(args[1]); events.push(`close:${path}:${attempt}`);
+      await core.release(...args);
     }
-  });
-  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(csvkitCommands(options));
+  };
+  const shell = new Shell({ fs: native, cwd: "/work" }).use(csvkitCommands(options));
   try {
     const result = await shell.exec("csvstack one.csv two.csv");
     assert.deepEqual({ stdout: result.stdout, stderr: result.stderr, status: result.exitCode }, {
@@ -124,16 +136,16 @@ test("csvstack stress: reopen failure happens after union header and preceding f
 test("csvstack stress: first-pass close failure prevents union output and later acquisitions", async () => {
   const fs = new MemoryFileSystem();
   let returned = 0;
-  Object.assign(fs, {
-    readStream(path: string) {
-      assert.equal(path, "/one.csv");
-      return { [Symbol.asyncIterator]: () => ({
-        next: async () => ({ done: false as const, value: new TextEncoder().encode("a\nx\n") }),
-        return: async () => { returned++; throw Object.assign(new Error("close denied"), { code: "EACCES" }); }
-      }) };
-    }
-  });
-  const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands(options));
+  await fs.writeFile("/one.csv", new TextEncoder().encode("a\nx\n"));
+  await fs.writeFile("/two.csv", new TextEncoder().encode("b\ny\n"));
+  const core = fs.fuse!;
+  const native = { ...core,
+    async read() { return new TextEncoder().encode("a\nx\n"); },
+    async release(...args: Parameters<typeof core.release>) {
+    returned++; await core.release(...args);
+    throw Object.assign(new Error("close denied"), { code: "EACCES" });
+  } };
+  const shell = new Shell({ fs: native }).use(csvkitCommands(options));
   try {
     const result = await shell.exec("csvstack one.csv two.csv");
     assert.deepEqual({ stdout: result.stdout, stderr: result.stderr, status: result.exitCode }, {
@@ -172,20 +184,24 @@ test("csvstack stress: cancellation during header acquisition returns cooperativ
   let started!: () => void;
   const admitted = new Promise<void>(resolve => { started = resolve; });
   let release!: () => void;
-  const pending = new Promise<IteratorResult<Uint8Array>>(resolve => {
-    release = () => { resolve({ done: true, value: undefined }); };
+  const pending = new Promise<Uint8Array>(resolve => {
+    release = () => { resolve(new Uint8Array()); };
   });
   let returned = 0;
-  Object.assign(fs, {
-    readStream(path: string) {
-      assert.equal(path, "/pending.csv");
-      return { [Symbol.asyncIterator]: () => ({
-        next: () => { started(); return pending; },
-        return: async () => { returned++; release(); return { done: true, value: undefined }; }
-      }) };
-    }
-  });
-  const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands(options));
+  await fs.writeFile("/pending.csv", new Uint8Array());
+  const core = fs.fuse!;
+  const native = {
+    ...core,
+    async read(...args: Parameters<typeof core.read>) {
+      const signal = args[4]?.signal;
+      signal?.addEventListener("abort", release, { once: true });
+      started();
+      try { return await pending; }
+      finally { signal?.removeEventListener("abort", release); }
+    },
+    async release(...args: Parameters<typeof core.release>) { returned++; await core.release(...args); }
+  };
+  const shell = new Shell({ fs: native }).use(csvkitCommands(options));
   const execution = shell.exec("csvstack pending.csv", {
     signal: controller.signal,
     stdin: { async *[Symbol.asyncIterator]() { assert.fail("named input must not acquire stdin"); yield new Uint8Array(); } }
@@ -217,26 +233,26 @@ test("csvstack stress: cancellation also closes a pending second-pass reopen", a
   let started!: () => void;
   const admitted = new Promise<void>(resolve => { started = resolve; });
   let release!: () => void;
-  const pending = new Promise<IteratorResult<Uint8Array>>(resolve => {
-    release = () => { resolve({ done: true, value: undefined }); };
+  const pending = new Promise<Uint8Array>(resolve => {
+    release = () => { resolve(new Uint8Array()); };
   });
   let opens = 0;
   let returned = 0;
-  Object.assign(fs, {
-    readStream(path: string) {
-      assert.equal(path, "/pending.csv");
-      const attempt = ++opens;
-      return { [Symbol.asyncIterator]: () => ({
-        next: async () => {
-          if (attempt === 1) return { done: false as const, value: new TextEncoder().encode("a\nx\n") };
-          started();
-          return pending;
-        },
-        return: async () => { returned++; if (attempt === 2) release(); return { done: true, value: undefined }; }
-      }) };
-    }
-  });
-  const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands(options));
+  await fs.writeFile("/pending.csv", new TextEncoder().encode("a\nx\n"));
+  const core = fs.fuse!;
+  const native = { ...core,
+    async open(...args: Parameters<typeof core.open>) { opens++; return core.open(...args); },
+    async read(...args: Parameters<typeof core.read>) {
+      if (opens === 1) return core.read(...args);
+      const signal = args[4]?.signal;
+      signal?.addEventListener("abort", release, { once: true });
+      started();
+      try { return await pending; }
+      finally { signal?.removeEventListener("abort", release); }
+    },
+    async release(...args: Parameters<typeof core.release>) { returned++; await core.release(...args); }
+  };
+  const shell = new Shell({ fs: native }).use(csvkitCommands(options));
   const execution = shell.exec("csvstack pending.csv", { signal: controller.signal });
   const rejection = assert.rejects(execution, reason => reason === null);
   try {

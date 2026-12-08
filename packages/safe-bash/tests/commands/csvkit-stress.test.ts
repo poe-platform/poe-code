@@ -112,23 +112,24 @@ test("csvkit named pending reads reach cooperative return during caller cancella
   let started!: () => void;
   const admitted = new Promise<void>(resolve => { started = resolve; });
   let release!: () => void;
-  const pending = new Promise<IteratorResult<Uint8Array>>(resolve => {
-    release = () => { resolve({ done: true, value: undefined }); };
+  const pending = new Promise<Uint8Array>(resolve => {
+    release = () => { resolve(new Uint8Array()); };
   });
   let returned = 0;
-  Object.assign(fs, {
-    async readFile() { assert.fail("stream-capable input must not bulk-read"); },
-    readStream(path: string) {
-      assert.equal(path, "/pending.csv");
-      // This producer cooperates through return(), without its own signal
-      // listener. A generator wrapper must not queue return behind next().
-      return { [Symbol.asyncIterator]: () => ({
-        next: () => { started(); return pending; },
-        return: async () => { returned++; release(); return { done: true, value: undefined }; }
-      }) };
-    }
-  });
-  const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands(options));
+  await fs.writeFile("/pending.csv", new Uint8Array());
+  const core = fs.fuse!;
+  const native = {
+    ...core,
+    async read(...args: Parameters<typeof core.read>) {
+      const signal = args[4]?.signal;
+      signal?.addEventListener("abort", release, { once: true });
+      started();
+      try { return await pending; }
+      finally { signal?.removeEventListener("abort", release); }
+    },
+    async release(...args: Parameters<typeof core.release>) { returned++; await core.release(...args); }
+  };
+  const shell = new Shell({ fs: native }).use(csvkitCommands(options));
   const execution = shell.exec("csvcut pending.csv", {
     signal: controller.signal,
     stdin: { async *[Symbol.asyncIterator]() { assert.fail("named input must not acquire stdin"); yield new Uint8Array(); } }
@@ -194,7 +195,7 @@ test("csvkit enrolled stdout closure returns a pending stdin iterator before any
   const definition = createCsvkitCommands(options).find(command => command.name === "csvcut")!;
   const write = async () => { assert.fail("closed output must not write"); };
   const execution = Promise.resolve(definition.execute({
-    command: "csvcut", args: [], cwd: "/", env: {}, fs: new MemoryFileSystem(), signal: caller.signal,
+    command: "csvcut", args: [], cwd: "/", env: {}, fs: (new MemoryFileSystem()).fuse!, signal: caller.signal,
     stdin: { [Symbol.asyncIterator]: () => ({ next: () => { started(); return pending; }, return: async () => {
       returned++; release(); return { done: true, value: undefined };
     } }) },
@@ -410,7 +411,7 @@ test("csvgrep Shell missing match file fails without acquiring CSV input", async
     } });
     assert.deepEqual({ status: result.exitCode, stdout: result.stdout, stderr: result.stderr }, {
       status: 2, stdout: "", stderr: reference.commands.find(item => item.name === "csvgrep")!.usage
-        + "csvgrep: error: argument -f/--file: can't open 'matches': ENOENT: no such file or directory, stat '/matches'\n"
+        + "csvgrep: error: argument -f/--file: can't open 'matches': ENOENT: no such file or directory, lookup '/matches'\n"
     });
     const help = await shell.exec("csvgrep --help -f matches");
     assert.equal(help.exitCode, 0);
@@ -469,7 +470,7 @@ test("csvkit cancellation forwards cooperative stdin return while next is pendin
   const cleanups: (() => void | Promise<void>)[] = [];
   const definition = createCsvkitCommands(options).find(command => command.name === "csvcut")!;
   const execution = Promise.resolve(definition.execute({
-    command: "csvcut", args: [], cwd: "/", env: {}, fs: new MemoryFileSystem(), signal: controller.signal,
+    command: "csvcut", args: [], cwd: "/", env: {}, fs: (new MemoryFileSystem()).fuse!, signal: controller.signal,
     stdin: { [Symbol.asyncIterator]: () => ({ next: () => { started(); return pending; }, return: async () => {
       returned++; release(); return { done: true, value: undefined };
     } }) },
@@ -898,7 +899,7 @@ for (const [label, limits, incoming, diagnostic] of [
     try {
       const result = await definition.execute({
         command: "csvcut", args: argumentValues.args, argumentValues, cwd: "/", env: {},
-        fs: new MemoryFileSystem(), signal: new AbortController().signal,
+        fs: (new MemoryFileSystem()).fuse!, signal: new AbortController().signal,
         stdin: { async *[Symbol.asyncIterator]() { assert.fail("admission refusal must not acquire stdin"); yield new Uint8Array(); } },
         stdout: { write: async bytes => { stdout += new TextDecoder().decode(bytes); } },
         stderr: { write: async bytes => { stderr += new TextDecoder().decode(bytes); } },
@@ -1302,7 +1303,7 @@ test("sql2csv stdout consumer closure returns pending driver rows and drains eac
   const writes: string[] = [];
   const write = async (bytes: Uint8Array) => { writes.push(new TextDecoder().decode(bytes)); };
   const execution = Promise.resolve(definition.execute({ command: "sql2csv", args: ["--db", "bound://owned", "--query", "select 1"],
-    cwd: "/", env: {}, fs: new MemoryFileSystem(), signal: caller.signal,
+    cwd: "/", env: {}, fs: (new MemoryFileSystem()).fuse!, signal: caller.signal,
     stdin: { async *[Symbol.asyncIterator]() { assert.fail("explicit query must not consume stdin"); yield new Uint8Array(); } },
     stdout: { write, ownedOutput: { consumerClosed: consumer.signal, write } }, stderr: { async write() { assert.fail("consumer closure must not emit diagnostics"); } },
     registerCleanup: cleanup => { cleanups.push(cleanup); }

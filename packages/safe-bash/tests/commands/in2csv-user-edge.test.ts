@@ -80,13 +80,13 @@ test('in2csv user named workbook reopens after stdout and preserves files when r
   await fs.writeFile('/book.xlsx', workbook());
   const previous = new TextEncoder().encode('existing export');
   await fs.writeFile('/book_0.csv', previous);
-  const read = fs.readStream!.bind(fs);
+  const core = fs.fuse!;
   let opens = 0;
-  Object.assign(fs, { readStream(path: string, settings: Parameters<typeof read>[1]) {
-    if (path === '/book.xlsx' && ++opens === 2) throw new FsError('EACCES', { syscall: 'readStream', path });
-    return read(path, settings);
-  } });
-  const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands(options));
+  const native = { ...core, async open(...args: Parameters<typeof core.open>) {
+    if (args[1]?.access === 'read' && ++opens === 2) throw new FsError('EACCES', { syscall: 'open', path: '/book.xlsx' });
+    return core.open(...args);
+  } };
+  const shell = new Shell({ fs: native }).use(csvkitCommands(options));
   try {
     const result = await shell.exec('in2csv --write-sheets - /book.xlsx');
     assert.deepEqual({ stdout: result.stdout, stderr: result.stderr, status: result.exitCode },

@@ -61,13 +61,18 @@ test('in2csv DBF actual Shell named stream preserves reused producer bytes and a
   const fs = new MemoryFileSystem(); const input = dbf('C', [ascii('alpha'), ascii('omega')]);
   await fs.writeFile('/input.dbf', input);
   let returns = 0;
-  fs.readStream = () => ({ [Symbol.asyncIterator]() {
-    const chunk = new Uint8Array(1); let offset = 0;
-    return { async next() { if (offset === input.length) { chunk[0] = 0; return { done: true as const, value: undefined }; } chunk[0] = input[offset++]!; return { done: false as const, value: chunk }; }, async return() { returns++; chunk[0] = 0; return { done: true as const, value: undefined }; } };
-  } });
+  const core = fs.fuse!;
+  const chunk = new Uint8Array(1);
+  const native = { ...core,
+    async read(...args: Parameters<typeof core.read>) {
+      if (args[2] >= BigInt(input.length)) { chunk[0] = 0; return new Uint8Array(); }
+      chunk[0] = input[Number(args[2])]!; return chunk;
+    },
+    async release(...args: Parameters<typeof core.release>) { returns++; chunk[0] = 0; await core.release(...args); }
+  };
   let release!: () => void; let started!: () => void;
   const gate = new Promise<void>(resolve => { release = resolve; }); const writing = new Promise<void>(resolve => { started = resolve; });
-  const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands(options)); let settled = false;
+  const shell = new Shell({ fs: native }).use(csvkitCommands(options)); let settled = false;
   const pending = shell.exec('in2csv -f dbf /input.dbf', { stdout: { async write() { started(); await gate; } } }).then(result => { settled = true; return result; });
   try {
     await writing; assert.equal(settled, false); release();
@@ -84,11 +89,18 @@ test('in2csv DBF actual Shell cancellation drains admitted cooperative named inp
   const cleanupStarted = new Promise<void>(resolve => { closing = resolve; });
   const cleanupGate = new Promise<void>(resolve => { finishCleanup = resolve; });
   const reading = new Promise<void>(resolve => { started = resolve; }); const gate = new Promise<void>(resolve => { release = resolve; });
-  fs.readStream = () => ({ [Symbol.asyncIterator]() { return {
-    async next() { started(); await gate; return { done: true as const, value: undefined }; },
-    async return() { returns++; release(); closing(); await cleanupGate; return { done: true as const, value: undefined }; }
-  }; } });
-  const caller = new AbortController(); const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands(options));
+  const core = fs.fuse!;
+  const native = { ...core,
+    async read(...args: Parameters<typeof core.read>) {
+      const signal = args[4]?.signal;
+      signal?.addEventListener('abort', release, { once: true });
+      started();
+      try { await gate; return new Uint8Array(); }
+      finally { signal?.removeEventListener('abort', release); }
+    },
+    async release(...args: Parameters<typeof core.release>) { returns++; closing(); await cleanupGate; await core.release(...args); }
+  };
+  const caller = new AbortController(); const shell = new Shell({ fs: native }).use(csvkitCommands(options));
   let settled = false;
   const pending = shell.exec('in2csv -f dbf /input.dbf', { signal: caller.signal });
   void pending.then(() => { settled = true; }, () => { settled = true; });

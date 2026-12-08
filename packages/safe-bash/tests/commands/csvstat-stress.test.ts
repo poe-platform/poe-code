@@ -86,18 +86,24 @@ for (const operation of ["count", "sum"] as const) {
   let started!: () => void;
   const admitted = new Promise<void>(resolve => { started = resolve; });
   let release!: () => void;
-  const pending = new Promise<IteratorResult<Uint8Array>>(resolve => {
-    release = () => { resolve({ done: true, value: undefined }); };
+  const pending = new Promise<Uint8Array>(resolve => {
+    release = () => { resolve(new Uint8Array()); };
   });
   let returned = 0;
-  Object.assign(fs, { readStream(path: string) {
-    assert.equal(path, "/pending.csv");
-    return { [Symbol.asyncIterator]: () => ({
-      next: () => { started(); return pending; },
-      return: async () => { returned++; release(); return { done: true, value: undefined }; }
-    }) };
-  } });
-  const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands(options));
+  await fs.writeFile("/pending.csv", new Uint8Array());
+  const core = fs.fuse!;
+  const native = {
+    ...core,
+    async read(...args: Parameters<typeof core.read>) {
+      const signal = args[4]?.signal;
+      signal?.addEventListener("abort", release, { once: true });
+      started();
+      try { return await pending; }
+      finally { signal?.removeEventListener("abort", release); }
+    },
+    async release(...args: Parameters<typeof core.release>) { returned++; await core.release(...args); }
+  };
+  const shell = new Shell({ fs: native }).use(csvkitCommands(options));
   const execution = shell.exec(`csvstat -y 0 --${operation} pending.csv`, { signal: controller.signal });
   const rejection = assert.rejects(execution, reason => reason === false);
   try {
@@ -122,7 +128,7 @@ test("csvstat stress registered count awaits sink backpressure and idempotent cl
   let settled = false;
   const execution = Promise.resolve(definition.execute({
     command: "csvstat", args: ["--count", "-y0"], cwd: "/", env: {},
-    fs: new MemoryFileSystem(), signal: new AbortController().signal,
+    fs: (new MemoryFileSystem()).fuse!, signal: new AbortController().signal,
     stdin: { [Symbol.asyncIterator]: () => ({
       async next() {
         assert.ok(cleanups.length > 0, "cleanup must precede acquisition");
@@ -162,7 +168,7 @@ test("csvstat stress formatter failure remains observable instead of omitted sta
   try {
     await assert.rejects(Promise.resolve(definition.execute({
       command: "csvstat", args: ["-y0", "--sum"], cwd: "/", env: {},
-      fs: new MemoryFileSystem(), signal: new AbortController().signal,
+      fs: (new MemoryFileSystem()).fuse!, signal: new AbortController().signal,
       stdin: { async *[Symbol.asyncIterator]() { yield new TextEncoder().encode("x\n2\n3\n"); } },
       stdout: { async write() { assert.fail("failed formatter must not output a statistic"); } },
       stderr: { async write() { assert.fail("host failure must propagate"); } },

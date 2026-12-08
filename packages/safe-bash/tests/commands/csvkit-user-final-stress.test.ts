@@ -14,12 +14,11 @@ const bindings = {
 
 test("all fourteen version commands leave borrowed input unread and named files untouched", async () => {
   const fs = new MemoryFileSystem();
-  Object.assign(fs, {
-    readStream() { assert.fail("version must not acquire named input"); },
-    async readFile() { assert.fail("version must not bulk-read named input"); },
+  const native = { ...fs.fuse!,
+    async read() { assert.fail("version must not read named input"); },
     async open() { assert.fail("version must not probe named input"); }
-  });
-  const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands(bindings));
+  };
+  const shell = new Shell({ fs: native }).use(csvkitCommands(bindings));
   try {
     for (const name of ["csvclean", "csvcut", "csvformat", "csvgrep", "csvjoin", "csvjson", "csvlook", "csvpy", "csvsort", "csvsql", "csvstack", "csvstat", "in2csv", "sql2csv"]) {
       const result = await shell.exec(`${name} /unused.csv --version`, {
@@ -58,21 +57,28 @@ test("csvcut accepts empty chunks between split UTF-8 bytes without requiring an
   } finally { await shell.dispose(); }
 });
 
-test("csvcut cancellation rejects late named bytes and closes the admitted iterator exactly once", async () => {
+test("csvcut cancellation rejects late named bytes and releases the admitted handle exactly once", async () => {
   const fs = new MemoryFileSystem();
   let announce!: () => void, release!: () => void;
   const admitted = new Promise<void>(resolve => { announce = resolve; });
-  const next = new Promise<IteratorResult<Uint8Array>>(resolve => {
-    release = () => resolve({ done: false, value: new TextEncoder().encode("a\nlate\n") });
+  const next = new Promise<Uint8Array>(resolve => {
+    release = () => resolve(new TextEncoder().encode("a\nlate\n"));
   });
   let returns = 0, written = "";
-  Object.assign(fs, { readStream() { return { [Symbol.asyncIterator]() {
-    return {
-      next() { announce(); return next; },
-      async return() { returns++; release(); return { done: true as const, value: undefined }; }
-    };
-  } }; } });
-  const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands(bindings));
+  await fs.writeFile("/late.csv", new Uint8Array());
+  const core = fs.fuse!;
+  const native = {
+    ...core,
+    async read(...args: Parameters<typeof core.read>) {
+      const signal = args[4]?.signal;
+      signal?.addEventListener("abort", release, { once: true });
+      announce();
+      try { return await next; }
+      finally { signal?.removeEventListener("abort", release); }
+    },
+    async release(...args: Parameters<typeof core.release>) { returns++; await core.release(...args); }
+  };
+  const shell = new Shell({ fs: native }).use(csvkitCommands(bindings));
   const controller = new AbortController();
   const reason = new Error("cancel before late bytes");
   const execution = shell.exec("csvcut /late.csv", {

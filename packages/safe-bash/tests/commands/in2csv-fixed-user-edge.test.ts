@@ -42,7 +42,7 @@ test("in2csv fixed user closing header output releases schema without acquiring 
   const writes: string[] = [];
   const write = async (bytes: Uint8Array) => { writes.push(new TextDecoder().decode(bytes)); consumer.abort(reason); };
   await assert.rejects(Promise.resolve(command.execute({
-    command: "in2csv", args: ["-f", "fixed", "-s", "/schema.csv"], cwd: "/", env: {}, fs, signal: caller.signal,
+    command: "in2csv", args: ["-f", "fixed", "-s", "/schema.csv"], cwd: "/", env: {}, fs: fs.fuse!, signal: caller.signal,
     stdin: { [Symbol.asyncIterator]() { assert.fail("header cancellation must not acquire borrowed input"); } },
     stdout: { write, ownedOutput: { write, consumerClosed: consumer.signal } },
     stderr: { async write() { assert.fail("consumer closure must not print a diagnostic"); } },
@@ -62,7 +62,7 @@ test("in2csv fixed user owns bytes when borrowed producer reuses its buffer", as
   let index = 0; let returns = 0;
   const writes: string[] = []; const cleanups: (() => void | Promise<void>)[] = [];
   const result = await command.execute({
-    command: "in2csv", args: ["-f", "fixed", "-s", "/schema.csv"], cwd: "/", env: {}, fs, signal: new AbortController().signal,
+    command: "in2csv", args: ["-f", "fixed", "-s", "/schema.csv"], cwd: "/", env: {}, fs: fs.fuse!, signal: new AbortController().signal,
     stdin: { [Symbol.asyncIterator]() { return {
       async next() {
         if (index++ === 0) return { done: false as const, value: bytes };

@@ -84,21 +84,19 @@ test("csvkit null-value stores only the last occurrence and consumes apparent fi
 test("typed csvformat reads fragmented streams and closes a failed named producer before returning", async () => {
   const fs = new MemoryFileSystem();
   let closed = 0;
-  Object.assign(fs, {
-    async readFile() { assert.fail("stream-capable input must not use bulk readFile"); },
-    async *readStream(path: string, settings: { signal: AbortSignal }) {
-      assert.equal(path, "/input.csv");
-      settings.signal.throwIfAborted();
-      try {
-        for (const byte of bytes("a\n001\n002\n")) {
-          yield new Uint8Array();
-          yield Uint8Array.of(byte);
-        }
-        throw Object.assign(new Error("late denied read"), { code: "EACCES" });
-      } finally { closed++; }
-    }
-  });
-  const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands(options));
+  const input = bytes("a\n001\n002\n");
+  await fs.writeFile("/input.csv", input);
+  const core = fs.fuse!;
+  const native = {
+    ...core,
+    async read(...args: Parameters<typeof core.read>) {
+      const offset = Number(args[2]);
+      if (offset < input.length) return input.subarray(offset, offset + 1);
+      throw Object.assign(new Error("late denied read"), { code: "EACCES" });
+    },
+    async release(...args: Parameters<typeof core.release>) { closed++; await core.release(...args); }
+  };
+  const shell = new Shell({ fs: native }).use(csvkitCommands(options));
   try {
     const result = await shell.exec("csvformat -U 2 /input.csv");
     assert.deepEqual({ stdout: result.stdout, stderr: result.stderr, status: result.exitCode }, {

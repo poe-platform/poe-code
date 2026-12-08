@@ -92,7 +92,7 @@ test("in2csv fixed stress awaits row backpressure and drains registered stdin cl
   const paused = new Promise<void>(resolve => { release = resolve; });
   const rowAdmitted = new Promise<void>(resolve => { admitted = resolve; });
   const writes: string[] = [];
-  const execution = Promise.resolve(command.execute({ command: "in2csv", args: ["-f", "fixed", "-s", "/schema.csv"], cwd: "/", env: {}, fs,
+  const execution = Promise.resolve(command.execute({ command: "in2csv", args: ["-f", "fixed", "-s", "/schema.csv"], cwd: "/", env: {}, fs: fs.fuse!,
     signal: controller.signal,
     stdin: { [Symbol.asyncIterator]() {
       assert.ok(cleanups.length > 0, "register cleanup before acquiring input");

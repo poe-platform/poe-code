@@ -159,8 +159,11 @@ jobs:
       - name: Install Rust WebAssembly target
         if: steps.queue-check.outputs.publish == 'true'
         run: rustup target add wasm32-unknown-unknown
-      - run: npm run build
+      - run: |
+          npm run build:workspaces -- --workspace=@poe-platform/safe-bash
+          npm run build:workspaces -- --workspace=@poe-code/safe-playwright-cloudflare
         if: steps.queue-check.outputs.publish == 'true'
+        name: Build published safe packages
       - name: Save check cache
         if: always() && steps.queue-check.outputs.publish == 'true' && steps.check-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@v4

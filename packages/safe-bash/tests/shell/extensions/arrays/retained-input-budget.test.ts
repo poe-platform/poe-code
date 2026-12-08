@@ -60,7 +60,7 @@ test("input retention budget: simultaneous canonical files keep separate caps an
   await fs.writeFile("/first", Buffer.from("first"));
   await fs.writeFile("/second", Buffer.from("other"));
   await fs.writeFile("/excess", Buffer.from("excess"));
-  const context = { fs, signal: subject.budget.signal, registerCleanup(cleanup: () => void | Promise<void>) { subject.cleanups.push(cleanup); } };
+  const context = { fs: fs.fuse!, signal: subject.budget.signal, registerCleanup(cleanup: () => void | Promise<void>) { subject.cleanups.push(cleanup); } };
   try {
     const first = await prepareFileInput(context, "/first", subject.budget);
     const second = await prepareFileInput(context, "/second", subject.budget);
@@ -78,7 +78,7 @@ test("input retention budget: simultaneous canonical files keep separate caps an
     assert.deepEqual(inputBufferUsage(subject.budget), { bytes: 5, buffers: 1 });
     assert.deepEqual(retained.value, new TextEncoder().encode("other"));
     assert.equal((await secondIterator.next()).done, true);
-    assert.deepEqual(inputBufferUsage(subject.budget), { bytes: 5, buffers: 1 });
+    assert.deepEqual(inputBufferUsage(subject.budget), { bytes: 0, buffers: 0 });
     assert.deepEqual(subject.budget.values.usage, { bytes: 0, slots: 0 });
   } finally { await subject.close(); }
 });
@@ -130,21 +130,19 @@ for (const reason of [false, null, 0, ""]) test(`input retention budget: live fi
   } finally { await subject.close(prepared); }
 });
 
-for (const size of [0, 1, 5, 65_537]) test(`input retention budget: canonical cap ${size} bounds transport and overflow scratch before allocation`, async context => {
+for (const size of [0, 1, 5, 65_537]) test(`input retention budget: canonical cap ${size} bounds native reads and owned bytes`, async context => {
   const subject = budgetFixture(size);
   const fs = new MemoryFileSystem();
   await fs.writeFile("/input", new Uint8Array(size));
-  const prepared = await prepareFileInput({ fs, signal: subject.budget.signal, registerCleanup(cleanup) { subject.cleanups.push(cleanup); } }, "/input", subject.budget);
-  const NativeBytes = Uint8Array;
-  const capacities: number[] = [];
-  context.mock.method(globalThis, "Uint8Array", new Proxy(NativeBytes, { construct(target, args, receiver) {
-    if (typeof args[0] === "number") {
-      capacities.push(args[0]);
-      assert.equal(args[0], Math.min(65_536, size) || 1);
-      assert.deepEqual(inputBufferUsage(subject.budget), { bytes: args[0], buffers: 1 });
-    }
-    return Reflect.construct(target, args, receiver);
-  } }));
+  const core = fs.fuse!, read = core.read;
+  const requests: number[] = [];
+  context.mock.method(core, "read", async (...args: Parameters<typeof read>) => {
+    requests.push(args[3]);
+    assert.ok(args[3] > 0 && args[3] <= 65536);
+    assert.ok(BigInt(args[3]) <= BigInt(size) - args[2] + 1n);
+    return read(...args);
+  });
+  const prepared = await prepareFileInput({ fs: core, signal: subject.budget.signal, registerCleanup(cleanup) { subject.cleanups.push(cleanup); } }, "/input", subject.budget);
   try {
     const iterator = prepared.source[Symbol.asyncIterator]();
     let consumed = 0;
@@ -152,14 +150,15 @@ for (const size of [0, 1, 5, 65_537]) test(`input retention budget: canonical ca
       const result = await iterator.next();
       if (result.done) break;
       consumed += result.value.byteLength;
+      assert.deepEqual(inputBufferUsage(subject.budget), { bytes: result.value.byteLength, buffers: 1 });
     }
     assert.equal(consumed, size);
-    assert.deepEqual(capacities, [Math.min(65_536, size) || 1]);
-    context.mock.restoreAll();
+    assert.ok(requests.length > 0);
+    assert.deepEqual(inputBufferUsage(subject.budget), { bytes: 0, buffers: 0 });
     await fs.appendFile("/input", Uint8Array.of(1));
     await assert.rejects(iterator.next(), error => error instanceof FsError && error.code === "EFBIG");
     assert.deepEqual(inputBufferUsage(subject.budget), { bytes: 0, buffers: 0 });
-  } finally { context.mock.restoreAll(); await subject.close(prepared); }
+  } finally { await subject.close(prepared); }
 });
 
 test("input retention budget: zero-cap finite sources allocate nothing and reject nonempty input", async context => {
@@ -197,7 +196,7 @@ for (const reason of [false, null, 0, ""]) test(`input retention budget: allocat
   } finally { await subject.close(); }
 });
 
-for (const reason of [false, null, 0, ""]) test(`input retention budget: canonical cancellation drains before releasing its active buffer ${JSON.stringify(reason)}`, { timeout: 1500 }, async () => {
+for (const reason of [false, null, 0, ""]) test(`input retention budget: canonical cancellation drains native reads before closing ${JSON.stringify(reason)}`, { timeout: 1500 }, async () => {
   const subject = budgetFixture();
   const fs = new MemoryFileSystem();
   await fs.writeFile("/input", Uint8Array.of(255, 10));
@@ -205,21 +204,10 @@ for (const reason of [false, null, 0, ""]) test(`input retention budget: canonic
   const admitted = new Promise<void>(resolve => { entered = resolve; });
   const gate = new Promise<void>(resolve => { release = resolve; });
   let closes = 0;
-  const originalOpen = fs.open.bind(fs);
-  fs.open = async (...args) => {
-    const descriptor = await originalOpen(...args);
-    return new Proxy(descriptor, { get(target, key) {
-      if (key === "read") return async (...readArgs: Parameters<typeof descriptor.read>) => {
-        entered();
-        await gate;
-        return descriptor.read(...readArgs);
-      };
-      if (key === "close") return async () => { closes++; await descriptor.close(); };
-      const value: unknown = Reflect.get(target, key, target);
-      return typeof value === "function" ? value.bind(target) : value;
-    } });
-  };
-  const prepared = await prepareFileInput({ fs, signal: subject.budget.signal, registerCleanup(cleanup) { subject.cleanups.push(cleanup); } }, "/input", subject.budget);
+  const core = fs.fuse!, read = core.read, releaseFile = core.release;
+  core.read = async (...args) => { entered(); await gate; return read(...args); };
+  core.release = async (...args) => { closes++; await releaseFile(...args); };
+  const prepared = await prepareFileInput({ fs: fs.fuse!, signal: subject.budget.signal, registerCleanup(cleanup) { subject.cleanups.push(cleanup); } }, "/input", subject.budget);
   const reading = prepared.source[Symbol.asyncIterator]().next();
   const rejected = assert.rejects(reading, error => Object.is(error, reason));
   try {
@@ -227,7 +215,7 @@ for (const reason of [false, null, 0, ""]) test(`input retention budget: canonic
     subject.controller.abort(reason);
     const closing = prepared.close();
     void closing.catch(() => {});
-    assert.deepEqual(inputBufferUsage(subject.budget), { bytes: 5, buffers: 1 });
+    assert.deepEqual(inputBufferUsage(subject.budget), { bytes: 0, buffers: 0 });
     assert.equal(closes, 0);
     release();
     await rejected;
@@ -275,7 +263,7 @@ test("input retention budget: canonical file transport buffer does not exhaust e
   await fs.writeFile("/input", Buffer.from("éé\n"));
   let prepared: PreparedShellInput | undefined;
   try {
-    prepared = await prepareFileInput({ fs, signal: subject.budget.signal, registerCleanup(cleanup) { subject.cleanups.push(cleanup); } }, "/input", subject.budget);
+    prepared = await prepareFileInput({ fs: fs.fuse!, signal: subject.budget.signal, registerCleanup(cleanup) { subject.cleanups.push(cleanup); } }, "/input", subject.budget);
     assert.deepEqual(await collectBytes(prepared.source, { maxBytes: 5, signal: subject.budget.signal }), new TextEncoder().encode("éé\n"));
     assert.deepEqual(subject.budget.values.usage, { bytes: 0, slots: 0 });
   } finally { await subject.close(prepared); }

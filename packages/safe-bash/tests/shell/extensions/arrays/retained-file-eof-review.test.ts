@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import type { FileDescriptor, FileSystem, FsOptions } from "poe-code/safe-fs";
+import type { FuseFileSystem } from "@poe-code/safe-fs/runtime-core";
 import { FsError } from "../../../../src/contracts/errors.js";
 import { shellValueBytes } from "../../../../src/contracts/value.js";
 import { MemoryFileSystem } from "../../../../src/fs/memory/index.js";
@@ -22,8 +22,8 @@ function intercept<Target extends object>(target: Target, overrides: Partial<Tar
 }
 
 interface Hooks {
-  read?: (descriptor: FileDescriptor, buffer: Uint8Array, position: number | null, options?: FsOptions) => Promise<number>;
-  close?: (descriptor: FileDescriptor) => Promise<void>;
+  read?: FuseFileSystem["read"];
+  close?: FuseFileSystem["release"];
 }
 
 async function retained(initial: Uint8Array = new Uint8Array()) {
@@ -32,31 +32,25 @@ async function retained(initial: Uint8Array = new Uint8Array()) {
   await fs.writeFile("/input", initial);
   const hooks: Hooks = {}, cleanups: (() => void | Promise<void>)[] = [], allowedCleanup: unknown[] = [];
   let opens = 0, reads = 0, stats = 0, closes = 0;
-  let descriptor: FileDescriptor | undefined;
-  const observed: FileSystem = intercept(fs, {
-    async open(path, options) {
-      opens++;
-      const opened = await fs.open(path, options);
-      descriptor = opened;
-      return intercept(opened, {
-        async stat(options) { stats++; return opened.stat(options); },
-        async read(buffer, position, options) {
-          reads++;
-          assert.equal(position, null, "Retained input must use the shared descriptor position");
-          return hooks.read ? hooks.read(opened, buffer, position, options) : opened.read(buffer, position, options);
-        },
-        async close() { closes++; if (hooks.close) await hooks.close(opened); else await opened.close(); },
-      });
+  const core = fs.fuse!;
+  let position = 0n;
+  const observed: FuseFileSystem = intercept(core, {
+    async open(...args) { opens++; return core.open(...args); },
+    async getattr(...args) { if (args[1] !== undefined) stats++; return core.getattr(...args); },
+    async read(...args) {
+      reads++;
+      assert.equal(args[2], position, "Retained input must preserve its shared position");
+      const bytes = await (hooks.read ?? core.read)(...args);
+      position += BigInt(bytes.length);
+      return bytes;
     },
-    async stat() { throw new Error("No path restat after descriptor acquisition"); },
-    async readFile() { throw new Error("No buffered fallback after retained descriptor acquisition"); },
-    readStream() { throw new Error("No stream fallback after retained descriptor acquisition"); },
+    async release(...args) { closes++; await (hooks.close ?? core.release)(...args); },
   });
   const prepared = await prepareFileInput({ fs: observed, signal: budget.signal, registerCleanup(cleanup) { cleanups.push(cleanup); } }, "/input", budget);
   const input = new ShellInput(prepared.source, budget, budget.signal, prepared.options);
   return { fs, budget, controller, hooks, prepared, input, allowedCleanup,
     get opens() { return opens; }, get reads() { return reads; }, get stats() { return stats; }, get closes() { return closes; },
-    position() { assert.ok(descriptor?.getPosition); return descriptor.getPosition(); },
+    position() { return position; },
     async close() {
       try {
         const outcomes = await Promise.allSettled([input.close(), prepared.close(), ...cleanups.map(cleanup => Promise.resolve().then(cleanup))]);
@@ -95,7 +89,7 @@ for (const kind of ["line", "record", "sourceLine", "next"] as const) test(`EOF 
   } else if (kind === "record") await record(subject.input, Uint8Array.of(255, 10), "delimiter");
   else if (kind === "sourceLine") assert.deepEqual(await subject.input.sourceLine(), Uint8Array.of(255, 10));
   else assert.deepEqual(await subject.input.next(), { done: false, value: Uint8Array.of(255, 10) });
-  assert.equal(await subject.position(), 2);
+  assert.equal(await subject.position(), 2n);
   assert.equal(subject.reads, reads + 1);
   assert.equal(subject.opens, 1);
   assert.equal(subject.stats, 1);
@@ -112,7 +106,7 @@ test("EOF review: zero-count read never retries the descriptor and append remain
   assert.equal(subject.reads, 1);
   await subject.fs.appendFile("/input", Uint8Array.of(65, 0, 255, 10));
   await record(subject.input, Uint8Array.of(65, 0, 255, 10), "delimiter");
-  assert.equal(await subject.position(), 4);
+  assert.equal(await subject.position(), 4n);
 });
 
 test("EOF review: next cannot overtake a queued record over retained bytes", async context => {
@@ -133,7 +127,7 @@ test("EOF review: next cannot overtake a queued record over retained bytes", asy
   assert.deepEqual(await second, { done: true, value: undefined });
   assert.equal(subject.input.readiness(), "eof");
   assert.equal(subject.input.bufferedBytes, 0);
-  assert.equal(await subject.position(), 4);
+  assert.equal(await subject.position(), 4n);
   assert.equal(subject.opens, 1);
   assert.equal(subject.reads, 2);
 });
@@ -142,9 +136,9 @@ for (const firstKind of ["record", "next"] as const) test(`EOF review: ${firstKi
   const subject = await retained(Uint8Array.of(65, 10, 66, 10, 67, 10));
   const entered = deferred<void>(), gate = deferred<void>();
   context.after(() => subject.close());
-  subject.hooks.read = async (descriptor, buffer, position, options) => {
+  subject.hooks.read = async (...args) => {
     if (subject.reads === 2) { entered.resolve(); await gate.promise; }
-    return descriptor.read(buffer.subarray(0, 2), position, options);
+    return subject.fs.fuse!.read(args[0], args[1], args[2], Math.min(args[3], 2), args[4]);
   };
   const first = firstKind === "record" ? record(subject.input, Uint8Array.of(65, 10), "delimiter")
     : subject.input.next().then(result => { assert.deepEqual(result, { done: false, value: Uint8Array.of(65, 10) }); });
@@ -162,7 +156,7 @@ for (const firstKind of ["record", "next"] as const) test(`EOF review: ${firstKi
     assert.equal(subject.input.readiness(), "eof");
     assert.equal(subject.input.bufferedBytes, 0);
     assert.equal(subject.reads, 4);
-    assert.equal(await subject.position(), 6);
+    assert.equal(await subject.position(), 6n);
   } finally { gate.resolve(); await Promise.all([first, second]); }
 });
 
@@ -180,7 +174,7 @@ test("EOF review: unlink and replacement cannot redirect a retained reader or it
   await record(subject.input, new Uint8Array(), "eof");
   await writer.write(Uint8Array.of(128, 10), null);
   await record(subject.input, Uint8Array.of(128, 10), "delimiter");
-  assert.equal(await subject.position(), 5);
+  assert.equal(await subject.position(), 5n);
   assert.equal(subject.opens, 1);
   assert.equal(subject.stats, 1);
   assert.deepEqual(Buffer.from(await subject.fs.readFile("/input")), Buffer.from("replacement\n"));
@@ -197,7 +191,7 @@ test("EOF review: truncate and regrow preserve byte offset and counted-read rema
   try { assert.equal(counted.reason, "count"); assert.deepEqual(shellValueBytes(counted.shellValue), Uint8Array.of(195, 169)); }
   finally { await counted.release(); }
   await record(subject.input, Uint8Array.of(0, 255, 10), "delimiter");
-  assert.equal(await subject.position(), 7);
+  assert.equal(await subject.position(), 7n);
   assert.equal(subject.opens, 1);
 });
 
@@ -211,7 +205,7 @@ test("EOF review: an unreleased partial EOF record owns its bytes across later d
     await subject.fs.appendFile("/input", Uint8Array.of(128, 10));
     await record(subject.input, Uint8Array.of(128, 10), "delimiter");
     assert.deepEqual(shellValueBytes(partial.shellValue), Uint8Array.of(255, 0, 254));
-    assert.equal(await subject.position(), 5);
+    assert.equal(await subject.position(), 5n);
     assert.equal(subject.opens, 1);
   } finally { await partial.release(); }
 });
@@ -277,10 +271,10 @@ for (const reason of [false, null, 0, ""]) test(`EOF review: root cancellation $
   const entered = deferred<void>(), gate = deferred<void>();
   context.after(() => subject.close());
   await record(subject.input, new Uint8Array(), "eof");
-  subject.hooks.read = async (descriptor, buffer, position, options) => {
+  subject.hooks.read = async (...args) => {
     entered.resolve();
     await gate.promise;
-    return descriptor.read(buffer, position, options);
+    return subject.fs.fuse!.read(...args);
   };
   const reading = assert.rejects(subject.input.record(), error => Object.is(error, reason));
   await entered.promise;
@@ -306,7 +300,7 @@ for (const target of ["cursor", "prepared"] as const) test(`EOF review: ${target
   const entered = deferred<void>(), gate = deferred<void>();
   context.after(() => subject.close());
   await record(subject.input, new Uint8Array(), "eof");
-  subject.hooks.close = async descriptor => { entered.resolve(); await gate.promise; await descriptor.close(); };
+  subject.hooks.close = async (...args) => { entered.resolve(); await gate.promise; await subject.fs.fuse!.release(...args); };
   const closing = target === "cursor" ? subject.input.close() : subject.prepared.close();
   let settled = false;
   void closing.then(() => { settled = true; }, () => { settled = true; });
@@ -340,7 +334,7 @@ for (const reason of [false, null, new Error("close after EOF")]) test(`EOF revi
   context.after(() => subject.close());
   await record(subject.input, new Uint8Array(), "eof");
   subject.allowedCleanup.push(reason);
-  subject.hooks.close = async descriptor => { await descriptor.close(); throw reason; };
+  subject.hooks.close = async (...args) => { await subject.fs.fuse!.release(...args); throw reason; };
   const first = subject.input.close();
   assert.equal(subject.input.close(), first);
   await assert.rejects(first, error => Object.is(error, reason));

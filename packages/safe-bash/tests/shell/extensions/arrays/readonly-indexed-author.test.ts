@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import type { FuseFileSystem } from "@poe-code/safe-fs/runtime-core";
 import { basicCommands } from "../../../../src/commands/basic.js";
 import { shellValueBytes } from "../../../../src/contracts/value.js";
 import { createMemoryFileSystem } from "../../../../src/fs/memory/index.js";
@@ -100,7 +101,7 @@ for (const [name, source, output] of [
   ["append preserves tail", `a=(old tail); readonly -a a+=new; printf '<%s>' "\${a[@]}"`, "<oldnew><tail>"],
   ["sparse listing of user bindings", `a=([3]='one two' [9]=''); readonly -a a; readonly -ap`, 'declare -ar a=([3]="one two" [9]="")\n'],
   ["unset indexed declaration is absent from indexed listing", `readonly -a empty; readonly -a`, ""],
-  ["unset declaration retains scalar listing", `readonly -a empty; readonly -p`, 'declare -r BASHOPTS="globskipdots:patsub_replacement:sourcepath"\ndeclare -r SHELLOPTS="braceexpand:hashall"\ndeclare -r empty\n'],
+  ["unset declaration retains scalar listing", `readonly -a empty; readonly -p`, 'declare -r BASHOPTS="globskipdots:patsub_replacement:sourcepath"\ndeclare -ir EUID="1000"\ndeclare -ir PPID="0"\ndeclare -r SHELLOPTS="braceexpand:hashall"\ndeclare -ir UID="1000"\ndeclare -r empty\n'],
   ["empty initialized array listing", `readonly -a a=(); readonly -a`, "declare -ar a=()\n"],
   ["explicit p operand declares without printing", `readonly -a a=(one two); readonly -p a`, ""],
   ["quoted compound stops without executing trailing source", `a=(OLD TAIL); readonly -a a='(one); printf INJECTED'; printf 'status=%s;' "$?"; printf '<%s>' "\${a[@]}"`, "status=0;<one>"],
@@ -529,18 +530,18 @@ for (const reason of [false, 0, "", null]) {
     const controller = new AbortController();
     let opens = 0;
     let closes = 0;
-    const fs = new Proxy(memory, { get(target, key, receiver) {
-      if (key !== "open") return Reflect.get(target, key, receiver);
-      return async (...args: Parameters<NonNullable<typeof memory.open>>) => {
+    const fs = new Proxy(memory.fuse!, { get(target, key) {
+      if (key === "create") return async (...args: Parameters<NonNullable<FuseFileSystem["create"]>>) => {
         opens++;
-        const descriptor = await memory.open!(...args);
-        const close = async () => { closes++; await descriptor.close(); controller.abort(reason); };
-        return new Proxy(descriptor, { get(target, key, receiver) {
-          if (key === "close") return close;
-          const value: unknown = Reflect.get(target, key, receiver);
-          return typeof value === "function" ? value.bind(target) : value;
-        } });
+        return target.create!(...args);
       };
+      if (key === "release") return async (...args: Parameters<FuseFileSystem["release"]>) => {
+        closes++;
+        await target.release(...args);
+        controller.abort(reason);
+      };
+      const value: unknown = Reflect.get(target, key, target);
+      return typeof value === "function" ? value.bind(target) : value;
     } });
     const shell = new Shell({ fs, extensions: [arraysExtension()] });
     context.after(() => shell.dispose());

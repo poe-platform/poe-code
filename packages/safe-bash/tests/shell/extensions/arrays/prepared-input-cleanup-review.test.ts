@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import type { FileSystem, FsOptions } from "poe-code/safe-fs";
+import type { FuseFileSystem } from "@poe-code/safe-fs/runtime-core";
 import { FsError } from "../../../../src/contracts/errors.js";
 import { openCommandFile } from "../../../../src/contracts/filesystem-descriptor.js";
 import { MemoryFileSystem } from "../../../../src/fs/memory/index.js";
 import { inputBufferUsage, prepareFileInput } from "../../../../src/shell/input.js";
 import { Budget, defaultLimits } from "../../../../src/shell/runtime.js";
 
-type Kind = "descriptor" | "prepared" | "legacy";
+type Kind = "descriptor" | "prepared" | "stream";
 type Mode = "omitted" | "undefined" | "supplied";
 type Context = Parameters<typeof prepareFileInput>[0] & { cleanupFailurePrioritySignal?: AbortSignal | undefined };
 
@@ -32,27 +32,17 @@ async function fixture(kind: Kind, mode: Mode = "supplied", priorityIsBudgetRoot
   const cleanups: (() => void | Promise<void>)[] = [];
   const hooks: {
     open?: () => Promise<void>;
-    read?: (buffer: Uint8Array, options?: FsOptions) => Promise<number>;
-    legacyRead?: () => Promise<IteratorResult<Uint8Array>>;
+    read?: FuseFileSystem["read"];
     close?: () => Promise<void>;
   } = {};
   let opens = 0, reads = 0, closes = 0;
-  const fs: FileSystem = kind === "legacy" ? intercept<FileSystem>(memory, {
-    capabilities: { ...memory.capabilities, open: false, retainedRead: false },
-    readStream() { return { [Symbol.asyncIterator]() { opens++; return {
-      async next() { reads++; return hooks.legacyRead ? hooks.legacyRead() : reads === 1 ? { done: false, value: Uint8Array.of(255, 0, 10) } : { done: true, value: undefined }; },
-      async return() { closes++; await hooks.close?.(); return { done: true, value: undefined }; },
-    }; } }; },
-  }) : intercept<FileSystem>(memory, { async open(path, options) {
-    await hooks.open?.();
-    opens++;
-    const descriptor = await memory.open(path, options);
-    return intercept(descriptor, {
-      async read(buffer, position, options) { reads++; return hooks.read ? hooks.read(buffer, options) : descriptor.read(buffer, position, options); },
-      async close() { closes++; await descriptor.close(); await hooks.close?.(); },
-    });
-  } });
-  if (kind === "legacy") Object.defineProperty(fs, "open", { value: undefined });
+  const core = memory.fuse!;
+  const fs: FuseFileSystem = intercept(core, {
+    ...(kind === "stream" ? { async fileInfo() { return { seekable: false }; } } : {}),
+    async open(...args) { await hooks.open?.(); opens++; return core.open(...args); },
+    async read(...args) { reads++; return (hooks.read ?? core.read)(...args); },
+    async release(...args) { closes++; await core.release(...args); await hooks.close?.(); },
+  });
   const context: Context = { fs, signal: parent.signal, registerCleanup(cleanup) { cleanups.push(cleanup); } };
   if (mode !== "omitted") context.cleanupFailurePrioritySignal = mode === "supplied" ? priority.signal : undefined;
   let close: (() => Promise<void>) | undefined;
@@ -60,11 +50,11 @@ async function fixture(kind: Kind, mode: Mode = "supplied", priorityIsBudgetRoot
     get opens() { return opens; }, get reads() { return reads; }, get closes() { return closes; },
     async acquire() {
       if (kind === "descriptor") {
-        const descriptor = await openCommandFile(context, "/input", { access: "read", signal: parent.signal });
-        close = descriptor.close;
-        return { close: descriptor.close, descriptor, next: async () => {
-          const bytes = new Uint8Array(3), length = await descriptor.read(bytes, null);
-          return length ? { done: false as const, value: bytes.subarray(0, length) } : { done: true as const, value: undefined };
+        const descriptor = await openCommandFile(context, "/input", { flag: "r", access: "read", signal: parent.signal });
+        close = descriptor.release;
+        return { close: descriptor.release, descriptor, next: async () => {
+          const bytes = await descriptor.read(0n, 3);
+          return bytes.length ? { done: false as const, value: bytes } : { done: true as const, value: undefined };
         } };
       }
       const prepared = await prepareFileInput(context, "/input", budget);
@@ -81,7 +71,7 @@ async function fixture(kind: Kind, mode: Mode = "supplied", priorityIsBudgetRoot
   };
 }
 
-const kinds: readonly Kind[] = ["descriptor", "prepared", "legacy"];
+const kinds: readonly Kind[] = ["descriptor", "prepared", "stream"];
 const failures = [undefined, null, false, 0, -0, "", NaN, new FsError("EIO"), new FsError("EPIPE")];
 
 for (const kind of kinds) for (const reason of failures) test(`cleanup review: ${kind} supplied priority retains raw ${String(reason)} negative-zero=${Object.is(reason, -0)}`, async context => {
@@ -93,11 +83,11 @@ for (const kind of kinds) for (const reason of failures) test(`cleanup review: $
   const closing = resource.close();
   assert.equal(resource.close(), closing);
   await assert.rejects(closing, error => Object.is(error, reason));
-  for (const [index, cleanup] of subject.cleanups.entries()) await assert.rejects(Promise.resolve().then(cleanup), error => Object.is(error, kind === "legacy" && index === 1 ? subject.parent.signal.reason : reason));
+  for (const cleanup of subject.cleanups) await assert.rejects(Promise.resolve().then(cleanup), error => Object.is(error, reason));
   assert.equal(subject.closes, 1);
 });
 
-for (const kind of kinds) for (const mode of ["omitted", "undefined"] as const) test(`cleanup review: ${kind} ${mode} preserves the legacy direct-versus-registered cancellation behavior`, async context => {
+for (const kind of kinds) for (const mode of ["omitted", "undefined"] as const) test(`cleanup review: ${kind} ${mode} preserves direct-versus-registered cancellation behavior`, async context => {
   const subject = await fixture(kind, mode);
   context.after(() => subject.dispose());
   const failure = new FsError("EIO");
@@ -122,7 +112,7 @@ for (const kind of kinds) test(`cleanup review: ${kind} captures priority once a
   subject.hooks.close = async () => { throw 0; };
   subject.parent.abort(new Error("handled local stop"));
   await assert.rejects(resource.close(), error => Object.is(error, 0));
-  for (const [index, cleanup] of subject.cleanups.entries()) await assert.rejects(Promise.resolve().then(cleanup), error => Object.is(error, kind === "legacy" && index === 1 ? subject.parent.signal.reason : 0));
+  for (const cleanup of subject.cleanups) await assert.rejects(Promise.resolve().then(cleanup), error => Object.is(error, 0));
   assert.equal(captures, 1);
   assert.equal(subscriptions, 0);
 });
@@ -156,15 +146,13 @@ for (const kind of kinds) test(`cleanup review: ${kind} ordinary read failure is
   context.after(() => subject.dispose());
   subject.priority.abort(new Error("cleanup priority only"));
   subject.hooks.read = async () => { throw false; };
-  subject.hooks.legacyRead = async () => { throw false; };
   const failure = new FsError("EIO");
   subject.hooks.close = async () => { throw failure; };
   const resource = await subject.acquire();
   await assert.rejects(resource.next(), error => error === false);
   await assert.rejects(resource.close(), error => error === (kind === "descriptor" ? failure : subject.priority.signal.reason));
-  for (const [index, cleanup] of subject.cleanups.entries()) {
-    if (kind === "legacy" && index === 1) await cleanup();
-    else await assert.rejects(Promise.resolve().then(cleanup), error => error === subject.priority.signal.reason);
+  for (const cleanup of subject.cleanups) {
+    await assert.rejects(Promise.resolve().then(cleanup), error => error === subject.priority.signal.reason);
   }
 });
 
@@ -173,12 +161,11 @@ for (const kind of kinds) test(`cleanup review: ${kind} local operation cancella
   context.after(() => subject.dispose());
   const failure = new FsError("EIO");
   subject.hooks.read = async () => { subject.parent.abort(false); throw null; };
-  subject.hooks.legacyRead = async () => { subject.parent.abort(false); throw null; };
   subject.hooks.close = async () => { throw failure; };
   const resource = await subject.acquire();
   await assert.rejects(resource.next(), error => error === false);
   await assert.rejects(resource.close(), error => error === failure);
-  for (const [index, cleanup] of subject.cleanups.entries()) await assert.rejects(Promise.resolve().then(cleanup), error => error === (kind === "legacy" && index === 1 ? subject.parent.signal.reason : failure));
+  for (const cleanup of subject.cleanups) await assert.rejects(Promise.resolve().then(cleanup), error => error === (failure));
 });
 
 for (const kind of kinds) for (const reason of [false, null, 0, ""]) test(`cleanup review: ${kind} captured root reason ${JSON.stringify(reason)} wins while genuine close is pending`, async context => {
@@ -194,7 +181,7 @@ for (const kind of kinds) for (const reason of [false, null, 0, ""]) test(`clean
   subject.priority.abort(reason);
   gate.resolve();
   await rejection;
-  for (const [index, cleanup] of subject.cleanups.entries()) await assert.rejects(Promise.resolve().then(cleanup), error => Object.is(error, kind === "legacy" && index === 1 ? subject.parent.signal.reason : reason));
+  for (const cleanup of subject.cleanups) await assert.rejects(Promise.resolve().then(cleanup), error => Object.is(error, reason));
 });
 
 for (const kind of kinds) test(`cleanup review: ${kind} late root cancellation wins in registered cleanup without changing cached close rejection`, async context => {
@@ -218,11 +205,11 @@ test("cleanup review: acknowledgement retains successful-cleanup checks instead 
   subject.hooks.close = async () => { throw failure; };
   const resource = await subject.acquire();
   assert.ok(resource.descriptor);
-  assert.equal(resource.descriptor.acknowledgeCloseFailure(failure), false);
+  assert.equal(resource.descriptor.acknowledgeReleaseFailure(failure), false);
   const closing = resource.close();
   await assert.rejects(closing, error => error === failure);
-  assert.equal(resource.descriptor.acknowledgeCloseFailure(new FsError("EIO")), false);
-  assert.equal(resource.descriptor.acknowledgeCloseFailure(failure), true);
+  assert.equal(resource.descriptor.acknowledgeReleaseFailure(new FsError("EIO")), false);
+  assert.equal(resource.descriptor.acknowledgeReleaseFailure(failure), true);
   for (const cleanup of subject.cleanups) await cleanup();
   subject.priority.abort(null);
   for (const cleanup of subject.cleanups) await cleanup();
@@ -240,7 +227,7 @@ test("cleanup review: supplied priority does not authorize acknowledgement after
   assert.ok(resource.descriptor);
   await assert.rejects(resource.close(), error => error === false);
   subject.parent.abort(new Error("local canceled"));
-  assert.equal(resource.descriptor.acknowledgeCloseFailure(false), false);
+  assert.equal(resource.descriptor.acknowledgeReleaseFailure(false), false);
   for (const cleanup of subject.cleanups) await assert.rejects(Promise.resolve().then(cleanup), error => error === false);
 });
 
@@ -252,9 +239,7 @@ for (const kind of kinds) test(`cleanup review: ${kind} concurrent registered cl
   const closing = resource.close();
   const rejected = assert.rejects(closing, error => error === false);
   await entered.promise;
-  const drainingCleanups = kind === "legacy" ? subject.cleanups.slice(0, 1) : subject.cleanups;
-  if (kind === "legacy") await subject.cleanups[1]?.();
-  const pending = drainingCleanups.map(cleanup => Promise.resolve().then(cleanup));
+  const pending = subject.cleanups.map(cleanup => Promise.resolve().then(cleanup));
   let settled = 0;
   for (const work of [closing, ...pending]) void work.then(() => { settled++; }, () => { settled++; });
   const checks = pending.map(work => assert.rejects(work, error => error === false));

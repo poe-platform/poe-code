@@ -41,7 +41,6 @@ for (const [source, stdout] of cases) test(`indexed array compatibility: ${sourc
 for (const source of [
   'a=(x y); a[]=z',
   'a=(x y); printf "%s" "${a[]}"',
-  'a=(x y); printf "%s" "${a[-3]}"',
   'a=(x y); a[-3]=z',
   'a=(x y); a[2147483648]=z',
   'a=(x y); printf "%s" "${a[4294967296]}"',
@@ -55,6 +54,16 @@ for (const source of [
   for (const command of basicCommands()) shell.register(command);
   const result = await shell.exec(source);
   assert.notEqual(result.exitCode, 0);
+});
+
+test("an out-of-bounds negative read diagnoses the subscript without failing printf", async context => {
+  const shell = new Shell({ fs: createMemoryFileSystem().fuse!, extensions: [arraysExtension()] });
+  context.after(() => shell.dispose());
+  for (const command of basicCommands()) shell.register(command);
+  const result = await shell.exec('a=(x y); printf "%s" "${a[-3]}"');
+  assert.equal(result.exitCode, 0);
+  assert.equal(result.stdout, "");
+  assert.equal(result.stderr, "shell: line 1: a: bad array subscript\n");
 });
 
 test("indexed slices preserve raw bytes and empty members", async context => {

@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import type { FileDescriptor, FileSystem } from "poe-code/safe-fs";
+import type { FuseFileSystem } from "@poe-code/safe-fs/runtime-core";
 import { FsError } from "../../../../src/contracts/errors.js";
 import { createBytePipe } from "../../../../src/contracts/io.js";
 import { shellValueBytes } from "../../../../src/contracts/value.js";
 import { MemoryFileSystem } from "../../../../src/fs/memory/index.js";
-import { fileInput, inputBufferUsage, prepareBytesInput, prepareFileInput, ShellInput } from "../../../../src/shell/input.js";
+import { inputBufferUsage, prepareBytesInput, prepareFileInput, ShellInput } from "../../../../src/shell/input.js";
 import { Budget, defaultLimits } from "../../../../src/shell/runtime.js";
 
 const turn = () => new Promise<void>(resolve => setImmediate(resolve));
@@ -16,7 +16,7 @@ function fixture(limits: Partial<typeof defaultLimits> = {}) {
   const cleanups: (() => void | Promise<void>)[] = [];
   const fs = new MemoryFileSystem();
   return { controller, budget, fs, cleanups,
-    context: { fs: fs as FileSystem, signal: budget.signal, registerCleanup(cleanup: () => void | Promise<void>) { cleanups.push(cleanup); } },
+    context: { fs: fs.fuse! as FuseFileSystem, signal: budget.signal, registerCleanup(cleanup: () => void | Promise<void>) { cleanups.push(cleanup); } },
     async close() {
       try { await Promise.allSettled(cleanups.map(cleanup => Promise.resolve().then(cleanup))); }
       finally { budget.close(); budget.values.close(); }
@@ -164,17 +164,11 @@ test("canonical preparation enrolls before open, stats and reads one retained no
   await subject.fs.writeFile("/input", Uint8Array.of(65, 10));
   let closes = 0;
   let stats = 0;
-  const fs = intercept(subject.fs, {
-    async open(path, options) {
-      assert.ok(subject.cleanups.length > 0);
-      const descriptor = await subject.fs.open(path, options);
-      return intercept(descriptor, {
-        async stat(options) { stats++; return descriptor.stat(options); },
-        async close() { closes++; await descriptor.close(); },
-      });
-    },
-    async stat() { throw new Error("pathname stat must not classify the open source"); },
-    readStream() { throw new Error("canonical source must not reopen by path"); },
+  const core = subject.fs.fuse!;
+  const fs = intercept(core, {
+    async open(...args) { assert.ok(subject.cleanups.length > 0); return core.open(...args); },
+    async getattr(...args) { if (args[1] !== undefined) stats++; return core.getattr(...args); },
+    async release(...args) { closes++; await core.release(...args); },
   });
   const prepared = await prepareFileInput({ ...subject.context, fs }, "/input", subject.budget);
   try {
@@ -201,61 +195,48 @@ test("canonical preparation enrolls before open, stats and reads one retained no
 test("cleanup during pending open waits for and closes the late descriptor exactly once", async () => {
   const subject = fixture();
   await subject.fs.writeFile("/input", Uint8Array.of(65));
-  const descriptor = await subject.fs.open("/input", { access: "read" });
-  let resolve!: (descriptor: FileDescriptor) => void;
+  const core = subject.fs.fuse!;
+  let resolve!: () => void;
   let closes = 0;
-  const fs = intercept(subject.fs, { open: () => new Promise(done => { resolve = done; }) });
+  const fs = intercept(core, {
+    async open(...args) { const fh = await core.open(...args); await new Promise<void>(done => { resolve = done; }); return fh; },
+    async release(...args) { closes++; await core.release(...args); },
+  });
   const pending = prepareFileInput({ ...subject.context, fs }, "/input", subject.budget);
   const rejected = assert.rejects(pending);
   await turn();
   const closing = subject.cleanups[0]!();
-  resolve(intercept(descriptor, { async close() { closes++; await descriptor.close(); } }));
+  resolve();
   await rejected;
   await closing;
   assert.equal(closes, 1);
   await subject.close();
 });
 
-for (const code of ["ENOENT", "EACCES", "EIO"] as const) test(`canonical ${code} is not legacy fallback`, async () => {
+for (const code of ["ENOENT", "EACCES", "EIO", "ENOTSUP"] as const) test(`native open ${code} never falls back`, async () => {
   const subject = fixture();
+  await subject.fs.writeFile("/input", Uint8Array.of(65));
   const failure = new FsError(code, { syscall: "open" });
-  let legacy = 0;
-  const fs = intercept(subject.fs, { async open() { throw failure; }, readStream() { legacy++; throw new Error("legacy"); } });
+  let reads = 0;
+  const fs = intercept(subject.fs.fuse!, { async open() { throw failure; }, async read() { reads++; throw new Error("unexpected read"); } });
   try {
     await assert.rejects(prepareFileInput({ ...subject.context, fs }, "/input", subject.budget), error => error === failure);
-    assert.equal(legacy, 0);
+    assert.equal(reads, 0);
   } finally { await subject.close(); }
 });
 
-test("disabled canonical open retains opened-reader provenance and bytes", async () => {
-  const subject = fixture();
-  await subject.fs.writeFile("/input", Uint8Array.of(65, 10));
-  const fs = intercept<FileSystem>(subject.fs, { capabilities: { ...subject.fs.capabilities, open: false }, async open() { throw new FsError("ENOTSUP", { syscall: "open" }); } });
-  const prepared = await prepareFileInput({ ...subject.context, fs }, "/input", subject.budget);
-  const input = new ShellInput(prepared.source, subject.budget, subject.budget.signal, prepared.options);
-  try {
-    assert.equal(prepared.options.provenance, "regular");
-    assert.equal(prepared.options.stat?.type, "file");
-    assert.equal(typeof prepared.options.seek, "function");
-    assert.equal(input.readiness(), "ready");
-    const result = await input.line(true, { timeoutMs: 0.000001 });
-    assert.equal(result.value, "A");
-    await result.release();
-    const legacy = await fileInput(fs, "/input", 100, subject.budget.signal);
-    assert.deepEqual((await legacy[Symbol.asyncIterator]().next()).value, Uint8Array.of(65, 10));
-  } finally { await input.close(); await prepared.close(); await subject.close(); }
-});
 
 for (const reason of [false, null, 0, ""]) test(`cancelled acquisition preserves ${JSON.stringify(reason)} without fallback`, async () => {
   const subject = fixture();
-  let legacy = 0;
-  const fs = intercept(subject.fs, {
+  await subject.fs.writeFile("/input", Uint8Array.of(65));
+  let reads = 0;
+  const fs = intercept(subject.fs.fuse!, {
     async open() { subject.controller.abort(reason); throw new FsError("ENOTSUP"); },
-    readStream() { legacy++; throw new Error("legacy"); },
+    async read() { reads++; throw new Error("unexpected read"); },
   });
   try {
     await assert.rejects(prepareFileInput({ ...subject.context, fs }, "/input", subject.budget), error => Object.is(error, reason));
-    assert.equal(legacy, 0);
+    assert.equal(reads, 0);
   } finally { await subject.close(); }
 });
 
@@ -265,19 +246,17 @@ test("closing a prepared file cancels its cooperative pending read without abort
   let supplied: AbortSignal | undefined;
   let finish!: () => void;
   let closes = 0;
-  const fs = intercept(subject.fs, { async open(path, options) {
-    const descriptor = await subject.fs.open(path, options);
-    return intercept(descriptor, {
-      read(_buffer, _position, options) {
-        supplied = options?.signal;
-        return new Promise<number>((resolve, reject) => {
-          finish = () => resolve(0);
-          supplied?.addEventListener("abort", () => reject(supplied?.reason), { once: true });
-        });
-      },
-      async close() { closes++; await descriptor.close(); },
-    });
-  } });
+  const core = subject.fs.fuse!;
+  const fs = intercept(core, {
+    read(_ino, _fh, _offset, _size, options) {
+      supplied = options?.signal;
+      return new Promise<Uint8Array>((resolve, reject) => {
+        finish = () => resolve(new Uint8Array());
+        supplied?.addEventListener("abort", () => reject(supplied?.reason), { once: true });
+      });
+    },
+    async release(...args) { closes++; await core.release(...args); },
+  });
   const prepared = await prepareFileInput({ ...subject.context, fs }, "/input", subject.budget);
   const reading = prepared.source[Symbol.asyncIterator]().next();
   const rejected = assert.rejects(reading);
@@ -324,31 +303,27 @@ test("EOF polling cannot hide an in-flight result retained after timeout", async
   } finally { release(); await input.close(); await prepared.close(); await subject.close(); }
 });
 
-for (const stage of ["stat", "read"] as const) test(`ENOTSUP at ${stage} is not permission to reopen by path`, async () => {
+for (const stage of ["getattr", "read"] as const) test(`ENOTSUP at ${stage} is not permission to reopen by path`, async () => {
   const subject = fixture();
   await subject.fs.writeFile("/input", Uint8Array.of(65));
   const failure = new FsError("ENOTSUP", { syscall: stage });
-  let closes = 0;
-  let legacy = 0;
-  const fs = intercept(subject.fs, {
-    async open(path, options) {
-      const descriptor = await subject.fs.open(path, options);
-      return intercept(descriptor, {
-        [stage]: async () => { throw failure; },
-        async close() { closes++; await descriptor.close(); },
-      });
-    },
-    readStream() { legacy++; throw new Error("unexpected fallback"); },
+  let closes = 0, opens = 0;
+  const core = subject.fs.fuse!;
+  const fs = intercept(core, {
+    async open(...args) { opens++; return core.open(...args); },
+    async getattr(...args) { if (stage === "getattr" && args[1] !== undefined) throw failure; return core.getattr(...args); },
+    async read() { throw failure; },
+    async release(...args) { closes++; await core.release(...args); },
   });
   try {
-    if (stage === "stat") await assert.rejects(prepareFileInput({ ...subject.context, fs }, "/input", subject.budget), error => error === failure);
+    if (stage === "getattr") await assert.rejects(prepareFileInput({ ...subject.context, fs }, "/input", subject.budget), error => error === failure);
     else {
       const prepared = await prepareFileInput({ ...subject.context, fs }, "/input", subject.budget);
       await assert.rejects(prepared.source[Symbol.asyncIterator]().next(), error => error === failure);
       await prepared.close();
     }
     assert.equal(closes, 1);
-    assert.equal(legacy, 0);
+    assert.equal(opens, 1);
     assert.deepEqual(subject.budget.values.usage, { bytes: 0, slots: 0 });
   } finally { await subject.close(); }
 });
@@ -357,7 +332,7 @@ for (const closing of [false, true]) test(`cleanup enrollment ${closing ? "close
   const subject = fixture();
   let opens = 0;
   let completion: void | Promise<void> = undefined;
-  const fs = intercept(subject.fs, { async open() { opens++; throw new Error("must not open"); } });
+  const fs = intercept(subject.fs.fuse!, { async open() { opens++; throw new Error("must not open"); } });
   try {
     await assert.rejects(prepareFileInput({ ...subject.context, fs, registerCleanup(cleanup) {
       if (closing) completion = cleanup();
@@ -384,14 +359,15 @@ for (const maximum of [0, 1, 3]) test(`canonical input limit ${maximum} checks b
   } finally { await input.close(); await prepared.close(); await subject.close(); }
 });
 
-for (const count of [-1, 0.5, NaN, 100000]) test(`invalid descriptor count ${count} closes and releases`, async () => {
+for (const bytes of [-1, 0.5, NaN, new Uint8Array(100000)]) test(`invalid native read result ${typeof bytes === "number" ? bytes : bytes.length} closes and releases`, async () => {
   const subject = fixture();
   await subject.fs.writeFile("/input", Uint8Array.of(65));
   let closes = 0;
-  const fs = intercept(subject.fs, { async open(path, options) {
-    const descriptor = await subject.fs.open(path, options);
-    return intercept(descriptor, { async read() { return count; }, async close() { closes++; await descriptor.close(); } });
-  } });
+  const core = subject.fs.fuse!;
+  const fs = intercept(core, {
+    async read() { return bytes as Uint8Array; },
+    async release(...args) { closes++; await core.release(...args); },
+  });
   try {
     const prepared = await prepareFileInput({ ...subject.context, fs }, "/input", subject.budget);
     await assert.rejects(prepared.source[Symbol.asyncIterator]().next(), error => error instanceof FsError && error.code === "EIO");
@@ -403,13 +379,11 @@ for (const count of [-1, 0.5, NaN, 100000]) test(`invalid descriptor count ${cou
 for (const reason of [false, null, 0, ""]) test(`root cancellation outranks explicit cleanup failure after regular EOF ${JSON.stringify(reason)}`, async () => {
   const subject = fixture();
   await subject.fs.writeFile("/input", new Uint8Array());
-  const fs = intercept(subject.fs, { async open(path, options) {
-    const descriptor = await subject.fs.open(path, options);
-    return intercept(descriptor, { async close() {
-      await descriptor.close();
-      subject.controller.abort(reason);
-      throw new Error("cleanup failure");
-    } });
+  const core = subject.fs.fuse!;
+  const fs = intercept(core, { async release(...args) {
+    await core.release(...args);
+    subject.controller.abort(reason);
+    throw new Error("cleanup failure");
   } });
   try {
     const prepared = await prepareFileInput({ ...subject.context, fs }, "/input", subject.budget);
@@ -420,45 +394,14 @@ for (const reason of [false, null, 0, ""]) test(`root cancellation outranks expl
   } finally { await subject.close(); }
 });
 
-test("legacy pending read receives owner-close cancellation and returns its iterator", async () => {
-  const subject = fixture();
-  await subject.fs.writeFile("/input", Uint8Array.of(65));
-  let supplied: AbortSignal | undefined;
-  let finish!: () => void;
-  let returns = 0;
-  const fs = intercept<FileSystem>(subject.fs, {
-    capabilities: { ...subject.fs.capabilities, open: false, retainedRead: false },
-    async open() { throw new FsError("ENOTSUP"); },
-    readStream(_path, options) {
-      supplied = options?.signal;
-      return { [Symbol.asyncIterator]() { return {
-        next() { return new Promise<IteratorResult<Uint8Array>>((resolve, reject) => {
-          finish = () => resolve({ done: true, value: undefined });
-          supplied?.addEventListener("abort", () => reject(supplied?.reason), { once: true });
-        }); },
-        async return() { returns++; return { done: true as const, value: undefined }; },
-      }; } };
-    },
-  });
-  const prepared = await prepareFileInput({ ...subject.context, fs }, "/input", subject.budget);
-  const reading = prepared.source[Symbol.asyncIterator]().next();
-  const rejected = assert.rejects(reading);
-  await turn();
-  const closing = prepared.close();
-  try {
-    await turn();
-    assert.equal(supplied?.aborted, true);
-    assert.equal(subject.budget.signal.aborted, false);
-  } finally { finish(); await rejected; await closing; await subject.close(); }
-  assert.equal(returns, 1);
-});
 
 test("character descriptor grants stream deadlines but no invented readiness", async () => {
   const subject = fixture();
   await subject.fs.writeFile("/input", Uint8Array.of(65, 10));
-  const fs = intercept(subject.fs, { async open(path, options) {
-    const descriptor = await subject.fs.open(path, options);
-    return intercept(descriptor, { async stat(options) { return { ...await descriptor.stat(options), type: "character" }; } });
+  const core = subject.fs.fuse!;
+  const fs = intercept(core, { async getattr(...args) {
+    const attr = await core.getattr(...args);
+    return args[1] === undefined ? attr : { ...attr, type: "character" };
   } });
   const prepared = await prepareFileInput({ ...subject.context, fs }, "/input", subject.budget);
   let timers = 0;
@@ -479,10 +422,8 @@ test("borrowed regular cursor retains descriptor ownership and ignores timer cre
   const subject = fixture();
   await subject.fs.writeFile("/input", Uint8Array.of(65, 10, 66, 10));
   let closes = 0;
-  const fs = intercept(subject.fs, { async open(path, options) {
-    const descriptor = await subject.fs.open(path, options);
-    return intercept(descriptor, { async close() { closes++; await descriptor.close(); } });
-  } });
+  const core = subject.fs.fuse!;
+  const fs = intercept(core, { async release(...args) { closes++; await core.release(...args); } });
   const prepared = await prepareFileInput({ ...subject.context, fs }, "/input", subject.budget);
   const input = new ShellInput(prepared.source, subject.budget, subject.budget.signal, {
     ...prepared.options, clock: { now() { throw new Error("regular file consulted clock"); }, schedule() { throw new Error("regular file set timer"); } },
@@ -506,19 +447,20 @@ test("borrowed regular cursor retains descriptor ownership and ignores timer cre
 for (const reason of [false, null, 0, ""]) test(`late open after root cancellation ${JSON.stringify(reason)} closes without stat or read`, async () => {
   const subject = fixture();
   await subject.fs.writeFile("/input", Uint8Array.of(65));
-  const descriptor = await subject.fs.open("/input", { access: "read" });
-  let resolve!: (descriptor: FileDescriptor) => void;
+  const core = subject.fs.fuse!;
+  let resolve!: () => void;
   let closes = 0;
-  const fs = intercept(subject.fs, { open: () => new Promise(done => { resolve = done; }) });
+  const fs = intercept(core, {
+    async open(...args) { const fh = await core.open(...args); await new Promise<void>(done => { resolve = done; }); return fh; },
+    async getattr(...args) { assert.equal(args[1], undefined, "late handle must not be inspected"); return core.getattr(...args); },
+    async read() { assert.fail("late handle must not be consumed"); },
+    async release(...args) { closes++; await core.release(...args); },
+  });
   const pending = prepareFileInput({ ...subject.context, fs }, "/input", subject.budget);
   const rejected = assert.rejects(pending, error => Object.is(error, reason));
   await turn();
   subject.controller.abort(reason);
-  resolve(intercept(descriptor, {
-    async stat() { assert.fail("late descriptor must not be inspected"); },
-    async read() { assert.fail("late descriptor must not be consumed"); },
-    async close() { closes++; await descriptor.close(); },
-  }));
+  resolve();
   await rejected;
   assert.equal(closes, 1);
   await subject.close();

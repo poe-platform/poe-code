@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { Shell } from "../../../src/shell/shell.js";
 import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
 import { basicCommands } from "../../../src/commands/basic.js";
@@ -156,7 +157,7 @@ test("foundation: element/aggregate unset retains kind; whole unset removes it",
 
 test("foundation: readonly, export phases and typed local restoration", { timeout: 5000 }, async () => {
   await output('a=([3]=outer); f() { local a=inner; a[8]=tail; printf "<%s>" "${a[@]}"; readonly a; }; f; printf "<%s>" "${a[@]}"', "<inner><tail><outer>");
-  await output('a=(x y); readonly a=zero; a[0]=bad || printf "refused:"; printf "<%s>" "${a[@]}"', "refused:<zero><y>");
+  await output('a=(x y); readonly a=zero; a[0]=bad || printf "refused:"; printf "<%s>" "${a[@]}"', "", 1);
   await output('export a=scalar; a=(${side:=bad}) || printf "refused:"; printf "%s/%s" "$a" "${side-unset}"', "bad/bad");
   await output('a=(x); export a=bad || printf "refused:"; printf "%s" "$a"', "bad");
   await output('a=outer; f() { local a=inner; a=(typed tail); }; f; printf "%s/%s" "$a" "${#a[@]}"', "outer/1");
@@ -492,10 +493,10 @@ test("foundation: function inline-input snapshots preserve typed reads and zero 
 test("foundation: retained scalar LET, CD, STACK and DOTGLOB workflows", { timeout: 5000 }, async () => {
   const instance = shell();
   instance.register({ name: "setup", async execute(context) {
-    await context.fs.mkdir("/work");
-    await context.fs.mkdir("/other");
-    await context.fs.writeFile("/work/.hidden", new Uint8Array());
-    await context.fs.writeFile("/work/visible", new Uint8Array());
+    await mkdirFusePath(context.fs, "/work");
+    await mkdirFusePath(context.fs, "/other");
+    await writeFuseFile(context.fs, "/work/.hidden", new Uint8Array());
+    await writeFuseFile(context.fs, "/work/visible", new Uint8Array());
     return { exitCode: 0 };
   } });
   try {

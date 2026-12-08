@@ -21,7 +21,7 @@ const sharedExports = Object.freeze({
   "./zip-sync": { types: "./dist/zip-sync.d.ts", import: "./dist/zip-sync.js" },
 });
 const sharedWorkspaces = [
-  { name: "@poe-code/compression", prefix: "packages/compression", paths: ["tsconfig.json", ...["package.json", "tsconfig.json", "LICENSE", "src/index.ts", "src/runtime.ts", "src/bytes.ts"].map(path => "packages/compression/" + path)], exports: { ".": { types: "./dist/index.d.ts", import: "./dist/index.js" } }, dependencies: { pako: "3.0.1", "safe-bash-byte-codec-engine": "*" } },
+  { name: "@poe-code/compression", prefix: "packages/compression", paths: ["tsconfig.json", ...["package.json", "tsconfig.json", "LICENSE", "src/index.ts", "src/runtime.ts", "src/bytes.ts"].map(path => "packages/compression/" + path)], exports: { ".": { types: "./dist/index.d.ts", import: "./dist/index.js" } }, dependencies: { "safe-bash-byte-codec-engine": "*" } },
   { name: sharedName, prefix: sharedPrefix, paths: sharedPaths, exports: sharedExports, dependencies: { "@poe-code/compression": "*", "safe-bash-checksum-engine": "*" } },
 ];
 const capturedPaths = [...new Set(sharedWorkspaces.flatMap(workspace => workspace.paths))];
@@ -234,7 +234,9 @@ export function assertArchiveDependencyContract(manifest) {
   const dependencies = runtime ? manifest.dependencies : Object.fromEntries(
     Object.entries(manifest.devDependencies ?? {}).filter(([name]) => Object.hasOwn(approvedDependencies, name) || name === sharedName));
   if (Object.keys(dependencies).length) assert.deepEqual(dependencies, {
-    ...Object.fromEntries(Object.entries(approvedDependencies).map(([name, entry]) => [name, entry.version])),
+    ...Object.fromEntries(Object.entries(approvedDependencies)
+      .filter(([name]) => name !== "pako" || Object.hasOwn(dependencies, "pako"))
+      .map(([name, entry]) => [name, entry.version])),
     ...(Object.hasOwn(dependencies, sharedName) ? { [sharedName]: "*" } : {}),
   }, runtime ? "unapproved runtime dependency contract" : "unapproved development dependency contract");
   for (const key of ["optionalDependencies", "bundledDependencies", "bundleDependencies"]) assert.equal(Object.keys(manifest[key] ?? {}).length, 0, `runtime dependency: ${key}`);
@@ -278,6 +280,7 @@ export function assertArchiveDependencyLock(manifest, lock) {
     }
   }
   for (const [name, approved] of Object.entries(approvedDependencies)) {
+    if (!Object.hasOwn(dependencies, name)) continue;
     const entry = lock.packages[`node_modules/${name}`];
     assert.ok(entry, `missing dependency lock: ${name}`);
     for (const field of ["version", "resolved", "integrity"]) assert.equal(entry[field], approved[field], `dependency lock ${field}: ${name}`);
@@ -543,6 +546,7 @@ export async function prepareArchiveDependencies(candidate, tools, directory, { 
   fileSystem.mkdirSync(ownedRoot);
   const bindings = [];
   for (const [name, approved] of Object.entries(approvedDependencies)) {
+    if (!names.includes(name)) continue;
     const source = Object.hasOwn(artifacts, name) ? artifacts[name] : tools.dependencyArtifactPath(approved.integrity);
     assert.ok(typeof source === "string" && isAbsolute(source) && resolve(source) === source, `dependency artifact must have a canonical absolute path: ${name}`);
     assertCanonicalRoot(dirname(source), fileSystem);

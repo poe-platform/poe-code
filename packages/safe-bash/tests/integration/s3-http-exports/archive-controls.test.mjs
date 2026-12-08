@@ -528,6 +528,9 @@ test("archive peer contract admits the exact current required peer and approved 
 function dependencyFixture() {
   const manifest = JSON.parse(readRegularInput(authority, "package.json", 300000));
   const lock = JSON.parse(readRegularInput(resolve(authority, "../.."), "package-lock.json", 16 * 1024 * 1024));
+  // This fixture independently exercises explicit pinned package artifacts.
+  manifest.devDependencies.pako = "3.0.1";
+  lock.packages[packagePrefix].devDependencies.pako = "3.0.1";
   const tools = resolveTools();
   const artifacts = {};
   const files = {};
@@ -670,9 +673,9 @@ test("private archive dependency contract binds only the approved exact versions
     { "@noble/hashes": "2.4.0" },
   ]) assert.throws(() => distChecks.assertArchiveDependencyContract({ ...manifest, dependencies }), /runtime dependency/);
   for (const change of [
-    entry => { entry.version = "3.0.2"; },
+    entry => { entry.version = "2.4.1"; },
     entry => { entry.integrity = `sha512-${Buffer.alloc(64).toString("base64")}`; },
-    entry => { entry.resolved = "https://unapproved.invalid/pako-3.0.1.tgz"; },
+    entry => { entry.resolved = "https://unapproved.invalid/hashes-2.4.0.tgz"; },
     entry => { entry.dependencies = { hidden: "1.0.0" }; },
     entry => { entry.optionalDependencies = { hidden: "1.0.0" }; },
     entry => { entry.peerDependencies = { hidden: "1.0.0" }; },
@@ -680,11 +683,11 @@ test("private archive dependency contract binds only the approved exact versions
     entry => { entry.hasInstallScript = true; },
   ]) {
     const changed = structuredClone(lock);
-    change(changed.packages["node_modules/pako"]);
+    change(changed.packages["node_modules/@noble/hashes"]);
     assert.throws(() => distChecks.assertArchiveDependencyLock(manifest, changed), /dependency/);
   }
   const shadowed = structuredClone(lock);
-  shadowed.packages[`${packagePrefix}/node_modules/pako`] = { ...lock.packages["node_modules/pako"] };
+  shadowed.packages[`${packagePrefix}/node_modules/@noble/hashes`] = { ...lock.packages["node_modules/@noble/hashes"] };
   assert.throws(() => distChecks.assertArchiveDependencyLock(manifest, shadowed), /dependency/);
 });
 
@@ -749,7 +752,7 @@ test("private archive dependency artifacts stage exact authenticated bytes and r
   assert.equal(closure.entries["@poe-code/office-package/zip-sync"], "node_modules/@poe-code/office-package/dist/zip-sync.js");
   assert.equal(closure.edges["node_modules/@poe-code/office-package/dist/zip-sync.js"]["@poe-code/compression"], "node_modules/@poe-code/compression/dist/index.js");
   assert.equal(closure.edges["node_modules/@poe-code/office-package/dist/compression.js"]["@poe-code/compression"], "node_modules/@poe-code/compression/dist/index.js");
-  for (const name of ["index", "bytes"]) assert.equal(closure.edges[`node_modules/@poe-code/compression/dist/${name}.js`].pako, "node_modules/pako/dist/pako.mjs");
+  for (const name of ["index", "bytes"]) assert.equal(closure.edges[`node_modules/@poe-code/compression/dist/${name}.js`].pako, undefined);
   for (const name of ["index", "bytes"]) assert.equal(closure.edges[`node_modules/@poe-code/compression/dist/${name}.js`]["safe-bash-byte-codec-engine"], "node_modules/safe-bash-byte-codec-engine/dist/index.js");
   for (const name of ["byte-codec", "checksum"]) assert.equal(closure.edges[`node_modules/safe-bash-${name}-engine/dist/runtime.js`][`#${name}-wasm`], `node_modules/safe-bash-${name}-engine/dist/module.js`);
   assert.equal(closure.entries["@noble/hashes/argon2.js"], undefined);
@@ -1673,7 +1676,7 @@ async function withRepository(change, run, { localTypes = false } = {}) {
   };
   try {
     const manifest = JSON.parse(readRegularInput(authority, "package.json", 300000));
-    manifest.dependencies = { "@noble/ciphers": "2.4.0", "@noble/hashes": "2.4.0", pako: "3.0.1" };
+    manifest.dependencies = { "@noble/ciphers": "2.4.0", "@noble/hashes": "2.4.0" };
     manifest.exports = Object.fromEntries(Object.entries(manifest.exports).filter(([path]) => [".", "./fs/s3", "./fs/s3/http"].includes(path)));
     // This synthetic S3 fixture has no Playwright sources or public peer entries.
     delete manifest.devDependencies["@poe-code/safe-playwright"];
@@ -1725,7 +1728,7 @@ async function withRepository(change, run, { localTypes = false } = {}) {
     put(`${packagePrefix}/README.md`, "Synthetic committed archive control, not a product qualification.\n");
     for (const path of boundaries.heldSourceFiles) put(`${packagePrefix}/${path}`, "SYNTHETIC_WITHHELD_SENTINEL\n");
     for (const path of boundaries.heldEvidenceDirectories) put(`${packagePrefix}/${path}/synthetic-held.ts`, "SYNTHETIC_WITHHELD_EVIDENCE_SENTINEL\n");
-    put(`${packagePrefix}/src/index.ts`, 'export * from "./fs/s3/http/index.js";\nexport { FsError, MemoryFileSystem } from "poe-code/safe-fs";\nexport type { S3Transport } from "./fs/s3/index.js";\nimport { sha256 } from "@noble/hashes/sha2.js";\nimport { gzip } from "pako";\nexport { ecb } from "@noble/ciphers/aes.js";\nexport const dependencyControl = sha256(new Uint8Array()).length + gzip(new Uint8Array()).length;\n');
+    put(`${packagePrefix}/src/index.ts`, 'export * from "./fs/s3/http/index.js";\nexport { FsError, MemoryFileSystem } from "poe-code/safe-fs";\nexport type { S3Transport } from "./fs/s3/index.js";\nimport { sha256 } from "@noble/hashes/sha2.js";\nexport { ecb } from "@noble/ciphers/aes.js";\nexport const dependencyControl = sha256(new Uint8Array()).length;\n');
     put(`${packagePrefix}/src/core.ts`, 'export * from "./index.js";\n');
     put(`${packagePrefix}/src/core.browser.ts`, 'export * from "./core.js";\n');
     const transport = 'export interface S3Transport { headObject(): void; getObject(): void; putObject(): void; copyObject(): void; deleteObject(): void; listObjectsV2(): void }\n';
@@ -2059,11 +2062,11 @@ for (const [profile, localTypes] of [["packed-root", false], ["checkout-root", f
     assert.equal(report.status, "pass", JSON.stringify(report));
     assert.equal(report.qualification, "synthetic-committed-fixture-not-release-qualification");
     assert.deepEqual(report.package.peerDependencies, { "poe-code": ">=13.0.0", yaml: "2.9.0", "@poe-platform/tesseract": "^0.1.0" });
-    assert.deepEqual(report.package.runtimeDependencies, { "@noble/ciphers": "2.4.0", "@noble/hashes": "2.4.0", pako: "3.0.1" });
-    assert.deepEqual(report.dependencies.map(binding => binding.name), ["@noble/ciphers", "@noble/hashes", "pako"]);
+    assert.deepEqual(report.package.runtimeDependencies, { "@noble/ciphers": "2.4.0", "@noble/hashes": "2.4.0" });
+    assert.deepEqual(report.dependencies.map(binding => binding.name), ["@noble/ciphers", "@noble/hashes"]);
     assert.ok(report.steps.find(step => step.label === "offline tarball install without lifecycles").args.includes(report.dependencies[0].tarball));
     assert.equal(report.peerRuntimeBinding.edges["node_modules/@poe-platform/safe-bash/dist/index.js"]["@noble/hashes/sha2.js"], "node_modules/@noble/hashes/sha2.js");
-    assert.equal(report.peerRuntimeBinding.edges["node_modules/@poe-platform/safe-bash/dist/index.js"].pako, "node_modules/pako/dist/pako.mjs");
+    assert.equal(report.peerRuntimeBinding.edges["node_modules/@poe-platform/safe-bash/dist/index.js"].pako, undefined);
     assert.equal(report.peer.profile, profile);
     assert.equal(report.peer.version, fixture.root.version);
     assert.equal(report.peer.integrity, null);

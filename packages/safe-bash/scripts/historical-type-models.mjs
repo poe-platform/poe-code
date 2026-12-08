@@ -7,6 +7,7 @@ import ts from "typescript";
 import { selectConditionalTarget } from "../../../scripts/package-export-target.mjs";
 import { loadBoundaries } from "./integration-inputs.mjs";
 import { assertAdmittedInputPath, assertLiteralInputPath, readRegularInput } from "./typecheck-integration-inputs.mjs";
+import { currentProfile } from "../tests/plugins/stream-five-public/current-profile.mjs";
 
 export const historicalTypeModelDefinitions = Object.freeze([
   {
@@ -85,6 +86,48 @@ export const historicalMemoryTypeModelDefinition = Object.freeze({
     "scripts/historical-type-models/memory-filesystem.mts",
     "scripts/historical-type-models/memory-filesystem.mjs",
   ]),
+});
+
+export const historicalPruningTypeModelDefinition = Object.freeze({
+  "path": "scripts/historical-type-models/pruning-root.d.mts.fixture",
+  "bytes": 489,
+  "sha256": "c7ae8ef5aae4c8cc83c0e5427b2040d055c9c5784265a35bc77f1bfe28ede1ee",
+  "originalHarnessSha256": "732f2187542b6ff5cf157b2f9ee63ca56e48e656cfe9115e5293c0f1e5177c7b",
+  "qualification": "Compile-only retired facade API. Imported harness bytes already differ from the original seal; no original-evidence or current-runtime qualification.",
+  "inputs": [
+    {
+      "path": "tests/commands/diff-patch-stress/pruning-adversarial/harness.ts",
+      "specifier": "../../../../src/index.js",
+      "bytes": 11349,
+      "sha256": "ccf98d2edf1079a6eb8f272b2d45349fb4a18ddfc8aca816b5d57e07a95a894d"
+    },
+    {
+      "path": "tests/commands/diff-patch-stress/pruning-adversarial/pruning.acceptance.ts",
+      "specifier": "../../../../src/index.js",
+      "bytes": 19143,
+      "sha256": "8356af070de69ed3c87cdf400a936192171cfb53b928ccacb5de7983092148f4"
+    },
+    {
+      "path": "tests/commands/diff-patch-stress/pruning-adversarial/run.ts",
+      "bytes": 4957,
+      "sha256": "415af2fc6e4adb7bddd2400c727b77e418390ff9fc43bcef6e168a48b3c2c6ab"
+    }
+  ]
+});
+
+export const historicalWebDavTypeModelDefinition = Object.freeze({
+  "path": "scripts/historical-type-models/webdav-filesystem.d.mts.fixture",
+  "bytes": 140,
+  "sha256": "cdb81cd8bb890bbe7e0788764f229ddc783f7c89f41528a7d9870302e8faca40",
+  "qualification": "Compile-only historical public filesystem type import; no runtime qualification.",
+  "inputs": [
+    {
+      "path": "tests/fs/webdav/directory-access-independent-20260828/typed-inputs.ts",
+      "bytes": 2352,
+      "sha256": "ed7561849eb048fafabba46fb80201fd006be5fb62a442f307e69c1812700614",
+      "specifier": "virtual-bash"
+    }
+  ]
 });
 
 function assertAbsentInput(root, path, fileSystem, boundaries) {
@@ -180,7 +223,8 @@ export function createHistoricalCompilerHost(options, admission, baseHost = ts.c
         }
         if (!caller || literal.text !== caller.specifier) return resolution;
         assert.equal(containingSourceFile.text, caller.text, `historical compiler caller changed: ${containingFile}`);
-        assert.equal(resolution.resolvedModule, undefined, `retired historical import must remain unresolved: ${containingFile}`);
+        if (caller.resolvedPath) assert.equal(resolution.resolvedModule?.resolvedFileName, caller.resolvedPath, `historical import resolution changed: ${containingFile}`);
+        else assert.equal(resolution.resolvedModule, undefined, `retired historical import must remain unresolved: ${containingFile}`);
         return { resolvedModule: { resolvedFileName: caller.modelFileName, extension: ts.Extension.Dmts, isExternalLibraryImport: false } };
       });
     },
@@ -204,6 +248,20 @@ export function checkHistoricalSources(root, { fileSystem = fs, system = ts.sys,
   });
   if (!parsed) return { status: 1, diagnostics: configDiagnostics };
   assert.equal(parsed.options.strict, true, "historical source typecheck requires existing strict configuration");
+  for (const definition of [historicalPruningTypeModelDefinition, historicalWebDavTypeModelDefinition]) {
+    if (!definition.inputs.some(input => parsed.fileNames.includes(join(root, input.path)))) continue;
+    const modelFileName = join(root, definition.path.slice(0, -".fixture".length));
+    for (const extension of [".d.mts", ".mts", ".mjs"]) assertAbsentInput(root, definition.path.replace(".d.mts.fixture", extension), fileSystem, boundaries);
+    admission.models.set(modelFileName, readBoundInput(root, definition, fileSystem, boundaries));
+    for (const input of definition.inputs) {
+      const text = readBoundInput(root, input, fileSystem, boundaries);
+      if (!input.specifier) continue;
+      const source = ts.createSourceFile(input.path, text, ts.ScriptTarget.Latest, true);
+      const specifier = input.specifier;
+      assert.equal(source.statements.filter(statement => ts.isImportDeclaration(statement) && ts.isStringLiteral(statement.moduleSpecifier) && statement.moduleSpecifier.text === specifier).length, 1, `historical import edge changed: ${input.path}`);
+      admission.callers.set(join(root, input.path), { text, specifier, modelFileName, resolvedPath: join(root, "src/index.ts") });
+    }
+  }
   for (const path of parsed.fileNames) assert.ok(!admission.models.has(resolve(path)), `historical model cannot be a source root: ${path}`);
   const engineIndex = [resolve(root, "../safe-js/dist/index.d.ts")];
   const engineCore = [resolve(root, "../safe-js/dist/core.d.ts")];
@@ -260,6 +318,12 @@ export function checkHistoricalSources(root, { fileSystem = fs, system = ts.sys,
     ...Object.fromEntries(Object.entries(engineAliases).filter(([specifier]) => Object.hasOwn(paths, specifier))),
   } } : parsedOptions;
   const host = createHistoricalCompilerHost(compilerOptions, admission, baseHost);
+  const getHistoricalSourceFile = host.getSourceFile;
+  host.getSourceFile = (fileName, languageVersion, ...args) => {
+    const source = getHistoricalSourceFile(fileName, languageVersion, ...args);
+    if (fileName !== join(root, "tests/commands/stream-next-stress/independent.review.ts") || !source) return source;
+    return ts.createSourceFile(fileName, currentProfile(source.text).source, languageVersion, true);
+  };
   const filesystemRoot = resolve(root, "../safe-fs");
   const sourceCore = join(filesystemRoot, "src/core.ts");
   const sourceFilesystem = ["poe-code/safe-fs/core", "@poe-code/safe-fs/core"]
@@ -322,7 +386,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       getCurrentDirectory: () => root,
       getNewLine: () => ts.sys.newLine,
     }));
-    process.stdout.write("historical models: six authenticated retired edges and one raw-memory type edge; compile-only, no runtime availability or qualification\n");
+    process.stdout.write("historical models: six retired edges, one raw-memory edge, and selected authenticated historical facade and WebDAV type edges; compile-only, no runtime availability or original-evidence qualification\n");
     process.exitCode = result.status;
   } catch (error) {
     process.stderr.write(`historical source typecheck: ${error.message}\n`);

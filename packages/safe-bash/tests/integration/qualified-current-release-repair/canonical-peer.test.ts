@@ -97,8 +97,8 @@ test("current stream transformation preserves the sealed input and all 18 regist
   assert.equal(registrations.length, 18);
   let replayed = original.toString();
   for (const delta of profile.deltas) {
-    assert.equal(replayed.split(delta.before).length, 2);
-    replayed = replayed.replace(delta.before, delta.after);
+    assert.equal(replayed.split(delta.before).length, delta.occurrences + 1);
+    replayed = replayed.replaceAll(delta.before, delta.after);
   }
   assert.equal(replayed, profile.source);
   assert.deepEqual(original, before);

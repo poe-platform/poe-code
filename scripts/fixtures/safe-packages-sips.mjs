@@ -11,7 +11,14 @@ import { createMemoryFileSystem } from "@poe-platform/safe-fs";
 export const verification = (async () => {
   assert.equal(RootShell, Shell);
   assert.equal(createRootSipsCommand().runtimeIdentity, createSipsCommand().runtimeIdentity);
-  const heif = await sharp({create: {width: 3, height: 2, channels: 4, background: "blue"}}).heif().toBuffer();
+  // HEIF metadata boxes: ftyp, meta, iprp, ipco, and a 3-by-2 ispe property.
+  const heif = new Uint8Array([
+    0, 0, 0, 20, 102, 116, 121, 112, 104, 101, 105, 99, 0, 0, 0, 0, 104, 101, 105, 99,
+    0, 0, 0, 48, 109, 101, 116, 97, 0, 0, 0, 0,
+    0, 0, 0, 36, 105, 112, 114, 112,
+    0, 0, 0, 28, 105, 112, 99, 111,
+    0, 0, 0, 20, 105, 115, 112, 101, 0, 0, 0, 0, 0, 0, 0, 3, 0, 0, 0, 2,
+  ]);
   class BorrowedBytes extends Uint8Array {slice(start, end) {return this.subarray(start, end);}}
   const loan = new BorrowedBytes(4096);
   const metadata = await readHeifMetadataFromSource({size: heif.length, async read(position, length) {loan.fill(0);loan.set(heif.subarray(position, position + length));return loan.subarray(0, length);}}, new AbortController().signal);

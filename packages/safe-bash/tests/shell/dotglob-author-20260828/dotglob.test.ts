@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { Shell, MemoryFileSystem, ShellLimitError, standardCommands, createAgentCommands, writeText } from "../../../src/index.js";
-import type { ShellOptions, ShellCommandContext, FsOptions } from "../../../src/index.js";
+import type { ShellOptions, ShellCommandContext } from "../../../src/index.js";
 
 const line = (enabled: boolean, print = false): string => print ? `shopt -${enabled ? "s" : "u"} dotglob\n` : `dotglob             \t${enabled ? "on" : "off"}\n`;
 const optionNames = ["cdable_vars", "checkhash", "dotglob", "expand_aliases", "extglob", "failglob", "globskipdots", "globstar", "inherit_errexit", "lastpipe", "nocaseglob", "nocasematch", "nullglob", "patsub_replacement", "shift_verbose", "sourcepath", "varredir_close", "xpg_echo", "extdebug"];
@@ -114,30 +114,47 @@ for (const [pattern, off, on] of globs) test(`actual glob execution-time off/on/
   assert.equal(result.exitCode, 0);
 });
 
-for (const cwd of ["/", "/work"]) test(`custom provider dot entries never become wildcard candidates; order is retained until final sort (${cwd})`, async () => {
-  class DottedFileSystem extends MemoryFileSystem {
-    readonly probes: string[] = [];
-    override async readdir(path: string, options?: FsOptions) {
-      this.probes.push(path);
-      assert(options?.signal instanceof AbortSignal);
-      return [{ name: ".", type: "directory" as const }, { name: "..", type: "directory" as const }, ...(await super.readdir(path, options)).reverse()];
-    }
-  }
-  const fs = new DottedFileSystem();
+for (const cwd of ["/", "/work"]) test(`native provider order is retained until final glob sort (${cwd})`, async () => {
+  const fs = new MemoryFileSystem(), native = fs.fuse!, probes: string[] = [];
   const prefix = cwd === "/" ? "" : cwd;
   if (prefix) await fs.mkdir(prefix);
   for (const path of ["/z", "/a", "/.z", "/.a"]) await fs.mkdir(`${prefix}${path}`);
-  const { shell } = await fixture({ fs, cwd });
+  const readdir = native.readdir;
+  native.readdir = async (...args) => {
+    assert(args[4]?.signal instanceof AbortSignal);
+    probes.push(new TextDecoder().decode((await native.getpath!(args[0])).bytes()));
+    const page = await readdir(...args);
+    return { ...page, entries: [...page.entries].sort((a, b) => Buffer.compare(b.name, a.name)) };
+  };
+  const { shell } = await fixture({ fs: native, cwd });
   try {
     const result = await shell.exec("argv .*; argv .?; argv *; shopt -s dotglob; argv .*; argv *; argv */*; argv . ..");
     assert.equal(result.stdout, encode(
       [".a", ".z"], [".a", ".z"], cwd === "/" ? ["a", "dev", "z"] : ["a", "z"], [".a", ".z"],
-      cwd === "/" ? [".a", ".z", "a", "dev", "z"] : [".a", ".z", "a", "z"], cwd === "/" ? ["dev/null"] : ["*/*"], [".", ".."],
+      cwd === "/" ? [".a", ".z", "a", "dev", "z"] : [".a", ".z", "a", "z"], cwd === "/" ? ["dev/null", "dev/random", "dev/urandom", "dev/zero"] : ["*/*"], [".", ".."],
     ));
     assert.equal(result.stderr, "");
     assert.equal(result.exitCode, 0);
-    const traversal = [cwd === "/" ? "/" : `${cwd}/.`, ...["/z", "/a", "/.z", "/.a"].map(path => `${prefix}${path}`), ...(cwd === "/" ? ["/dev"] : [])];
-    assert.deepEqual(fs.probes.slice(-traversal.length), traversal);
+    const traversal = [cwd, ...["/z", "/a", "/.z", "/.a"].map(path => `${prefix}${path}`)];
+    assert.deepEqual(probes.slice(-traversal.length), traversal);
+  } finally { await shell.dispose(); }
+});
+
+for (const name of [".", ".."]) test(`malformed native dot entry ${name} cannot become a wildcard candidate`, async () => {
+  const fs = new MemoryFileSystem(), native = fs.fuse!;
+  await fs.mkdir("/work");
+  let opened = 0, closed = 0;
+  const opendir = native.opendir, releasedir = native.releasedir;
+  native.opendir = async (...args) => { const handle = await opendir(...args); opened++; return handle; };
+  native.readdir = async () => ({ entries: [{ name: new TextEncoder().encode(name), type: "directory", nextOffset: 1n }], eof: true });
+  native.releasedir = async (...args) => { await releasedir(...args); closed++; };
+  const { shell } = await fixture({ fs: native });
+  try {
+    const result = await shell.exec("shopt -s dotglob; argv *");
+    assert.equal(result.exitCode, 1);
+    assert.equal(result.stdout, "");
+    assert.match(result.stderr, /EIO/);
+    assert.equal(opened, 1); assert.equal(closed, opened);
   } finally { await shell.dispose(); }
 });
 

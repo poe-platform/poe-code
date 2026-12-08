@@ -81,8 +81,10 @@ export async function openFileOutput(context: FileOutputContext, path: string, o
   };
   const cleanup = async (): Promise<void> => {
     await retire().catch(() => {});
-    (cleanupFailurePrioritySignal ?? context.signal).throwIfAborted();
-    if (retirementFailure && !closeFailureAcknowledged && (!failure || cleanupFailurePrioritySignal !== undefined && failure.cancellation)) throw retirementFailure.reason;
+    if (retirementFailure && !closeFailureAcknowledged && (!failure || cleanupFailurePrioritySignal !== undefined && failure.cancellation)) {
+      (cleanupFailurePrioritySignal ?? context.signal).throwIfAborted();
+      throw retirementFailure.reason;
+    }
   };
   try {
     registerCleanup?.(cleanup);
@@ -92,7 +94,7 @@ export async function openFileOutput(context: FileOutputContext, path: string, o
       context.signal.addEventListener("abort", interrupted, { once: true });
     }
     check();
-    descriptor = await openCommandFile({ fs: context.fs, ...(registerCleanup === undefined ? {} : { registerCleanup }), signal, descriptorCleanup: "caller", preserveWriteReceipt: true,
+    descriptor = await openCommandFile({ fs: context.fs, ...(registerCleanup === undefined || context.outputBudget === "independent" ? {} : { registerCleanup }), signal, descriptorCleanup: "caller", preserveWriteReceipt: true,
       cleanupFailurePrioritySignal: cleanupFailurePrioritySignal ?? context.signal }, path,
       { access: "write", flag, ...(mode === undefined ? {} : { mode }) });
     settleAcquisition();

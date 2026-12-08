@@ -13,7 +13,7 @@ function deferred<Value = void>() {
 }
 
 function context() {
-  return { fs: new MemoryFileSystem(), cwd: '/', signal: new AbortController().signal };
+  const files = new MemoryFileSystem(); return { files, fs: { ...files.fuse! }, cwd: '/', signal: new AbortController().signal };
 }
 
 async function assertPending(work: Promise<unknown>) {
@@ -81,20 +81,21 @@ test('host disposal drains an admitted manifest read and rejects new preparation
 
 test('host disposal waits for a requirements read without publishing a prepared session', { timeout: 2000 }, async () => {
   const host = context();
-  await host.fs.writeFile('/requirements.txt', new TextEncoder().encode('demo==1\n'));
-  const readFile = host.fs.readFile.bind(host.fs);
+  await host.files.writeFile('/requirements.txt', new TextEncoder().encode('demo==1\n'));
+  const read = host.fs.read.bind(host.fs);
   const entered = deferred<AbortSignal>();
   const release = deferred();
   let completed = false;
   let reads = 0;
-  host.fs.readFile = async (path, options) => {
+  host.fs.read = async (inode, handle, offset, size, options) => {
+    const signal = options?.signal;
     reads++;
-    assert.ok(options?.signal);
-    entered.resolve(options.signal);
+    assert.ok(signal);
+    entered.resolve(signal);
     try {
       await release.promise;
-      options.signal.throwIfAborted();
-      return await readFile(path, options);
+      signal.throwIfAborted();
+      return await read(inode, handle, offset, size, options);
     } finally { completed = true; }
   };
   const environment = python.createPythonPackageEnvironment({ requirementFiles: ['/requirements.txt', '/not-admitted.txt'] });

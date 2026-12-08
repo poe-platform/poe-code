@@ -16,7 +16,7 @@ test('async executor performs canonical binary I/O without shared memory and pre
       async run(start) {
         starts.push(start);
         start.onReady();
-        const handle = await start.dispatch({ op: 'open', args: ['/input', { access: 'read' }] });
+        const handle = await start.dispatch({ op: 'open', args: ['/input', 0] });
         const bytes = await start.dispatch({ op: 'read', args: [handle, 3, 0] });
         await start.dispatch({ op: 'stdout', args: [Array.from(bytes as Uint8Array)] });
         await start.dispatch({ op: 'close', args: [handle] });
@@ -57,7 +57,7 @@ test('Shell cancellation lets the asynchronous executor release descriptors befo
   const shell = new Shell({fs: filesystem.fuse!}).use(pythonCommands({createExecutor: () => ({
     async run(start) {
       try {
-        const handle = await start.dispatch({op:'open',args:['/input',{access:'read'}]});
+        const handle = await start.dispatch({op:'open',args:['/input',0]});
         entered();
         await new Promise<void>(resolve => { start.signal.addEventListener('abort', () => resolve(), {once:true}); });
         await start.dispatch({op:'close',args:[handle]});

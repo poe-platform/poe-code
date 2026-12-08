@@ -80,12 +80,14 @@ test("source-map reads preserve caller cancellation and map byte limits", async 
   } finally { await bounded.dispose(); }
   const controller = new AbortController();
   const reason = new Error("cancel map read");
-  const readStream = fs.readStream.bind(fs);
-  fs.readStream = (path, options) => {
-    if (path.endsWith(".map")) controller.abort(reason);
-    return readStream(path, options);
-  };
-  const shell = new Shell({ fs: fs.fuse! }).use(nodeCommands({ runtime }));
+  const core = fs.fuse!;
+  const mapInode = (await core.lookup(core.root, new TextEncoder().encode("compiled.map"))).ino;
+  const shell = new Shell({ fs: { ...core,
+    async open(inode, options) {
+      if (inode === mapInode) controller.abort(reason);
+      return core.open(inode, options);
+    },
+  } }).use(nodeCommands({ runtime }));
   try {
     await assert.rejects(shell.exec("node --enable-source-maps compiled.js", { signal: controller.signal }), error => error === reason);
   } finally { await shell.dispose(); }

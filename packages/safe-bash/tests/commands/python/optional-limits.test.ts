@@ -34,7 +34,7 @@ test('package downloads have no implicit total byte cap', async () => {
     status: 200, statusText: 'OK', headers: [['content-length', String(64 * 1024 * 1024 + 1)]],
     body: (async function* () { yield new Uint8Array([1]); })(), async dispose() {},
   }) });
-  const context = { fs: new MemoryFileSystem(), cwd: '/', signal: new AbortController().signal };
+  const context = { fs: new MemoryFileSystem().fuse!, cwd: '/', signal: new AbortController().signal };
   const start = await env.prepare(context);
   try {
     const result = await env.dispatch('package-open', [start.session, 'https://example.org/demo.whl'], context) as { size: number };
@@ -66,7 +66,7 @@ test('a download budget does not impose a requirements or manifest budget', asyn
   const fs = new MemoryFileSystem();
   await fs.writeFile('/requirements.txt', new TextEncoder().encode('demo==1.0'));
   const env = createPythonPackageEnvironment({ maxDownloadBytes: 1, requirementFiles: ['/requirements.txt'] });
-  const context = { fs, cwd: '/', signal: new AbortController().signal };
+  const context = { fs: fs.fuse!, cwd: '/', signal: new AbortController().signal };
   const start = await env.prepare(context);
   try {
     assert.deepEqual(start.requirements, ['demo==1.0']);

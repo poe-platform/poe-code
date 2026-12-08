@@ -81,17 +81,18 @@ for (const limits of [{ stringLength: 1024 }, { arrayLength: 2 }, { maxOutputByt
 test("node JSON loading propagates caller cancellation to the virtual read", async () => {
   let started!: () => void;
   const reading = new Promise<void>(resolve => { started = resolve; });
-  class PendingFileSystem extends MemoryFileSystem {
-    override async *readStream(path: string, options?: Parameters<MemoryFileSystem["readStream"]>[1]): AsyncIterable<Uint8Array> {
-      if (path !== "/data.json") { yield* super.readStream(path, options); return; }
+  const fs = new MemoryFileSystem();
+  await fs.writeFile("/data.json", Buffer.from("pending"));
+  const core = fs.fuse!;
+  const shell = new Shell({ fs: { ...core,
+    async read(_inode, _handle, _offset, _size, options) {
       const signal = options?.signal;
       assert.ok(signal);
       signal.throwIfAborted();
       started();
-      await new Promise((_, reject) => { signal.addEventListener("abort", () => reject(signal.reason), { once: true }); });
-    }
-  }
-  const shell = new Shell({ fs: new PendingFileSystem() }).use(nodeCommands({ runtime }));
+      return new Promise<Uint8Array>((_, reject) => { signal.addEventListener("abort", () => reject(signal.reason), { once: true }); });
+    },
+  } }).use(nodeCommands({ runtime }));
   const controller = new AbortController();
   const reason = new Error("cancel virtual JSON read");
   try {

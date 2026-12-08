@@ -28,15 +28,15 @@ test("cat refuses stdin that is also its output without looping", () => {
   const result = spawnSync(process.execPath, ["--import", "tsx", "--conditions=poe-code-source", "--input-type=module", "-e", `
     import { Shell, agentCommands } from ${JSON.stringify(source)};
     import { fixture } from ${JSON.stringify(helpers)};
-    const shell = new Shell({ fs: await fixture(), cwd: "/work" }).use(agentCommands());
-    const result = await shell.exec('echo hi > g; cat < g >> g; echo "st=$?"; cat - < g >> g; echo "st=$?"; cat g');
+    const shell = new Shell({ fs: (await fixture()).fuse, cwd: "/work" }).use(agentCommands());
+    const result = await shell.exec('echo hi > g; cat < g >> g; echo "st=$?"; cat - < g >> g; echo "st=$?"; cat /dev/stdin < g >> g; echo "st=$?"; cat /dev/fd/0 < g >> g; echo "st=$?"; cat g');
     process.stdout.write(JSON.stringify({ stdout: result.stdout, stderr: result.stderr, exitCode: result.exitCode }));
   `], { encoding: "utf8", timeout: 10_000, maxBuffer: 1024 * 1024 });
   assert.ifError(result.error);
   assert.equal(result.status, 0, result.stderr);
   assert.deepEqual(JSON.parse(result.stdout), {
-    stdout: "st=1\nst=1\nhi\n",
-    stderr: "cat: -: input file is output file\ncat: -: input file is output file\n",
+    stdout: "st=1\nst=1\nst=1\nst=1\nhi\n",
+    stderr: "cat: -: input file is output file\ncat: -: input file is output file\ncat: /dev/stdin: input file is output file\ncat: /dev/fd/0: input file is output file\n",
     exitCode: 0,
   });
 });

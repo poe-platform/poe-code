@@ -1,6 +1,7 @@
 import { bytesToHex } from "../byte-encoding.js";
 import { dynamicVariableNames, initializeIdentityVariables } from "./dynamic-variables.js";
 import { shellOptions } from "./options.js";
+import { sameDescriptorFile } from "./descriptor-filesystem.js";
 import type { ConditionalExpression } from "./conditional.js";
 import { writeDiagnostic } from "../escaping.js";
 import { validateExitCode } from "../contracts/index.js";
@@ -2892,7 +2893,7 @@ export class FastShellCommandContext {
   }
   get shellPredicates(): NonNullable<CommandContext["shellPredicates"]> {
     const self = this._self ?? this;
-    return self._cachedPredicates ??= self._runtime.createShellPredicatesForFast(self._state, self._io);
+    return self._cachedPredicates ??= self._runtime.createShellPredicatesForFast(self._state, self._io, self._getScopedSignal());
   }
   set shellPredicates(replacement: NonNullable<CommandContext["shellPredicates"]>) {
     (this._self ?? this)._cachedPredicates = replacement;
@@ -3173,7 +3174,7 @@ const syncExtraRuntimeMethods = {
   getContextFsForFast(umask: number, signal: AbortSignal): FuseFileSystem {
     return this.getContextFsFor(umask, signal);
   },
-  createShellPredicatesForFast(state: State, io: IO): NonNullable<CommandContext["shellPredicates"]> {
+  createShellPredicatesForFast(state: State, io: IO, signal: AbortSignal): NonNullable<CommandContext["shellPredicates"]> {
     const predicates: NonNullable<CommandContext["shellPredicates"]> = {
       variable: name => this.variable(state, name) !== undefined, reference: name => state.variableAttributes?.get(name)?.includes("n") ?? false, option: name => {
         const extension = state.extensions?.options.get(name);
@@ -3183,7 +3184,7 @@ const syncExtraRuntimeMethods = {
         if (name === "allexport") return !!state.allexport;
         if (["errexit", "noclobber", "noglob", "noexec", "nounset", "physical", "pipefail"].includes(name)) return !!state[name as "nounset"];
         return shellOptions(state, true).get(name)?.enabled ?? false;
-      }, terminal: () => false, };
+      }, terminal: () => false, sameFile: (left, right) => sameDescriptorFile(this.fs, io, left, right, signal), };
     variablePresence.set(predicates, name => this.variablePresent(state, name, io));
     return predicates;
   },

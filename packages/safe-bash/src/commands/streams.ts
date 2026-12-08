@@ -765,7 +765,12 @@ Concatenate FILEs to standard output. With no FILE, or FILE -, read standard inp
   }
   const checkInput = async (name: string): Promise<void> => {
     if (outputEntry?.attr.type !== "file") return;
-    const inputEntry = await resolveFusePath(context.fs, name === "-" ? "/dev/stdin" : pathOf(context, name), {signal:context.signal});
+    const path = name === "-" ? "/dev/stdin" : pathOf(context, name);
+    if (context.shellPredicates?.sameFile) {
+      if (await context.shellPredicates.sameFile(path, "/dev/stdout")) throw new PublicDiagnostic(`${name}: input file is output file`);
+      return;
+    }
+    const inputEntry = await resolveFusePath(context.fs, path, {signal:context.signal});
     try {
       if (compareCopyIdentity(inputEntry, outputEntry) === "same") throw new PublicDiagnostic(`${name}: input file is output file`);
     } finally { await inputEntry.forget(); }

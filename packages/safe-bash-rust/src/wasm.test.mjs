@@ -365,7 +365,8 @@ for (const suffix of ["", ".bak", ".new"]) test(`native Rust sed edits host moun
     assert.equal(Buffer.from(await reader.read(0, 4)).toString(), "old\n");
     assert.equal(Buffer.from(await backing.readFile("/peer")).toString(), "old\n");
     if (suffix) {
-      assert.equal((await backing.stat("/file" + suffix)).ino, (await reader.stat()).ino);
+      assert.notEqual((await backing.stat("/file" + suffix)).ino, (await reader.stat()).ino);
+      assert.equal(Buffer.from(await backing.readFile("/file" + suffix)).toString(), "old\n");
       assert.equal((await backing.stat("/file" + suffix)).mode & 0o7777, 0o640);
     }
     assert.deepEqual((await backing.readdir("/")).map(entry => entry.name).sort(), ["file", ...(suffix ? ["file" + suffix] : []), "peer"]);
@@ -510,20 +511,27 @@ test("stat -f reports the filesystem type supplied for each host path", {skip: !
 });
 
 
-test("sed backup on a caller filesystem keeps the original inode and open readers", {skip:typeof WebAssembly.Suspending !== "function"}, async () => {
+test("sed backup on a caller filesystem isolates its snapshot from retained original writers", {skip:typeof WebAssembly.Suspending !== "function"}, async () => {
   const {MemoryFileSystem} = await import("@poe-platform/safe-bash");
   const fs = new MemoryFileSystem(), bash = new RustWasmBash({cwd:"/",forceNative:true});
   await fs.writeFile("/file", Buffer.from("old\n"));
   await fs.link("/file", "/peer");
-  const reader = await fs.openReadFile("/file");
+  const originalStat = await fs.stat("/file");
+  const core = fs.fuse;
+  const original = await core.lookup(core.root, new TextEncoder().encode("file"));
+  const handle = await core.open(original.ino, {access:"readwrite"});
   try {
     const result = await bash.exec("sed -i.bak s/old/new/ file", {fs});
     assert.equal(result.exitCode, 0, result.stderr);
-    assert.equal((await fs.stat("/file.bak")).ino, (await reader.stat()).ino);
-    assert.equal((await fs.stat("/peer")).ino, (await reader.stat()).ino);
+    assert.notEqual((await fs.stat("/file.bak")).ino, originalStat.ino);
+    assert.equal((await fs.stat("/peer")).ino, originalStat.ino);
     assert.equal(Buffer.from(await fs.readFile("/file")).toString(), "new\n");
-    assert.equal(Buffer.from(await reader.read(0, 4)).toString(), "old\n");
-  } finally { await reader.close(); await bash.dispose(); }
+    assert.equal(Buffer.from(await core.read(original.ino, handle, 0n, 4)).toString(), "old\n");
+    await core.write(original.ino, handle, 0n, Buffer.from("bad\n"));
+    assert.equal(Buffer.from(await fs.readFile("/peer")).toString(), "bad\n");
+    assert.equal(Buffer.from(await fs.readFile("/file")).toString(), "new\n");
+    assert.equal(Buffer.from(await fs.readFile("/file.bak")).toString(), "old\n");
+  } finally { await core.release(original.ino, handle); await core.forget(original.ino, 1); await bash.dispose(); }
 });
 
 

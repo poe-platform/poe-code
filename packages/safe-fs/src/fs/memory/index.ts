@@ -1240,6 +1240,7 @@ export class MemoryFileSystem implements FileSystem {
         pending.add(operation);
         const chunks: MemoryAllocation[] = [];
         let allocation: MemoryAllocation | undefined;
+        let backupNode: FileNode | SymlinkNode | undefined;
         let length = 0;
         let failed = false;
         let published: FuseEntry & {readonly cleanup?: FuseTreeCleanup};
@@ -1271,6 +1272,7 @@ export class MemoryFileSystem implements FileSystem {
             if (backupTarget.node?.type === "directory") return fail("EISDIR", "publish");
           }
           const removed = removals();
+          if (backupTarget) backupNode = this.snapshotBackup(current as FileNode | SymlinkNode, "publish", backupTarget.name);
           this.admitSize(!backup && current?.type === "file" && (preserveIdentity || current.nlink === 1 && current.references === 0) ? current : undefined, length, "publish", target.name);
           allocation = chunks.length === 1 ? chunks.pop()! : this.allocate(length, "publish", target.name);
           if (chunks.length) {
@@ -1290,7 +1292,7 @@ export class MemoryFileSystem implements FileSystem {
             this.ledger.reserve(reservedBytes, reservedNodes, "publish", target.name);
             node = new MemoryFileNode(typeModes.file | mode, this.nextInode++, Date.now(), length, allocation);
             try {
-              if (backupTarget) backupTarget.parent.entries.set(backupTarget.name, current!);
+              if (backupTarget) backupTarget.parent.entries.set(backupTarget.name, backupNode!);
               target.parent.entries.set(target.name, node);
             } catch (error) {
               if (backupTarget) {
@@ -1299,10 +1301,11 @@ export class MemoryFileSystem implements FileSystem {
               }
               this.ledger.release(reservedBytes, reservedNodes); throw error;
             }
+            backupNode = undefined;
             allocation = undefined;
             this.totalBytes += length;
             if (current) {
-              if (!backupTarget) current.nlink--;
+              current.nlink--;
               current.ctimeMs = Date.now();
               current.revision = Math.min(Number.MAX_SAFE_INTEGER + 1, current.revision + 1);
               this.releaseNode(current);
@@ -1321,6 +1324,7 @@ export class MemoryFileSystem implements FileSystem {
           published = options.ownCleanup ? {...retain(node), cleanup: treeCleanup({...target, node}, node, {revision: node.revision})} : retain(node);
         } catch (error) { failed = true; throw error; }
         finally {
+          if (backupNode) { backupNode.nlink = 0; this.releaseNode(backupNode); }
           for (const chunk of allocation ? [...chunks, allocation] : chunks) {
             try { chunk.release(); } catch (reason) { cleanup ??= { reason }; }
           }
@@ -1789,6 +1793,28 @@ export class MemoryFileSystem implements FileSystem {
       mode, ino: this.nextInode++, nlink: 1, references: 0, revision: 0,
       atimeMs: now, mtimeMs: now, ctimeMs: now, birthtimeMs: now,
     };
+  }
+
+  private snapshotBackup(original: FileNode | SymlinkNode, syscall: string, path: string): FileNode | SymlinkNode {
+    if (original.type === "file") this.admitSize(undefined, original.byteLength, syscall, path);
+    const retainedBytes = original.type === "symlink" ? original.target.length * 2 : 0;
+    this.ledger.reserve(retainedBytes, 1, syscall, path);
+    let allocation: MemoryAllocation | undefined;
+    try {
+      const node = original.type === "file"
+        ? new MemoryFileNode(original.mode, this.nextInode++, Date.now(), original.byteLength,
+          allocation = this.bytes(original.data, syscall, path))
+        : { ...this.metadata(original.mode), type: "symlink" as const, target: original.target };
+      node.atimeMs = original.atimeMs;
+      node.mtimeMs = original.mtimeMs;
+      if (node.type === "file") this.totalBytes += node.byteLength;
+      else this.symlinkCount++;
+      return node;
+    } catch (error) {
+      allocation?.release();
+      this.ledger.release(retainedBytes, 1);
+      throw error;
+    }
   }
 
   private directory(mode: number, now = Date.now()): DirectoryNode {
@@ -3199,11 +3225,22 @@ export class MemoryFileSystem implements FileSystem {
     const newName = !target.node ? target.name : backup && !backup.node ? backup.name : undefined;
     const nameGrowth = newName === undefined ? 0 : (newName.length - file.name.length) * 2;
     this.ledger.reserve(Math.max(0, nameGrowth), 0, syscall, destination);
+    let backupNode: FileNode | SymlinkNode | undefined;
     try {
-      if (backup) backup.parent.entries.set(backup.name, target.node!);
+      if (backup) {
+        backupNode = this.snapshotBackup(target.node as FileNode | SymlinkNode, syscall, backup.name);
+        backup.parent.entries.set(backup.name, backupNode);
+      }
       target.parent.entries.set(target.name, node);
     }
-    catch (error) { this.ledger.release(Math.max(0, nameGrowth), 0); throw error; }
+    catch (error) {
+      if (backupNode) {
+        if (backup!.node) backup!.parent.entries.set(backup!.name, backup!.node);
+        else backup!.parent.entries.delete(backup!.name);
+        backupNode.nlink = 0; this.releaseNode(backupNode);
+      }
+      this.ledger.release(Math.max(0, nameGrowth), 0); throw error;
+    }
     memoryCaches.get(this.ledger)!.clearWrites();
     file.parent.entries.delete(file.name);
     const unlink = (entry: Location): void => {
@@ -3212,11 +3249,8 @@ export class MemoryFileSystem implements FileSystem {
       entry.node!.revision = Math.min(Number.MAX_SAFE_INTEGER + 1, entry.node!.revision + 1);
       this.releaseNode(entry.node!);
     };
-    if (backup) {
-      target.node!.ctimeMs = now;
-      target.node!.revision = Math.min(Number.MAX_SAFE_INTEGER + 1, target.node!.revision + 1);
-      if (backup.node) unlink(backup);
-    } else if (target.node) unlink(target);
+    if (target.node) unlink(target);
+    if (backup?.node) unlink(backup);
     if (newName === undefined) this.ledger.release(file.name.length * 2, 1);
     else if (nameGrowth < 0) this.ledger.release(-nameGrowth, 0);
     for (const entry of retired) {

@@ -38,7 +38,7 @@ test("publishes a database and retires its checked source set together", async (
   } finally { await wal.close(); }
 });
 
-for (const exists of [false, true]) test(`backs up the displaced inode to a ${exists ? "used" : "new"} sibling name`, async () => {
+for (const exists of [false, true]) test(`snapshots the displaced inode to a ${exists ? "used" : "new"} sibling name`, async () => {
   const { fs, staged, options } = await fixture();
   const path = exists ? "/db/logs.db-wal" : "/db/missing";
   await fs.link("/db/logs.db", "/db/input-peer");
@@ -49,9 +49,10 @@ for (const exists of [false, true]) test(`backs up the displaced inode to a ${ex
     ...options, destination, companions: [{ path, expected, remove: false, keepDestination: true }],
   });
   const backup = await fs.lstat(path);
-  assert.equal(backup.ino, destination.ino);
-  assert.equal(backup.nlink, 2);
-  assert.deepEqual(await fs.readFile("/db/input-peer"), Uint8Array.of(1));
+  assert.notEqual(backup.ino, destination.ino);
+  assert.equal(backup.nlink, 1);
+  await fs.writeFile("/db/input-peer", Uint8Array.of(9));
+  assert.deepEqual(await fs.readFile(path), Uint8Array.of(1));
   assert.deepEqual(await fs.readFile("/db/logs.db"), Uint8Array.of(3));
   if (exists) assert.deepEqual(await fs.readFile("/db/backup-peer"), Uint8Array.of(2));
   await fs.removeStagedFile(staged);

@@ -725,7 +725,10 @@ pub trait SafeBashFs: Send + Sync {
     ) -> Result<(), String> {
         self.replace_file_entry_with_metadata(path, data, mode, (None, None), version)
     }
-    /// Install a new file and move the inspected original to a guarded sibling in one commit.
+    /// Atomically install a new file and a fresh-inode snapshot of the inspected original
+    /// at the guarded backup sibling. Retained handles keep the detached original inode;
+    /// neither those handles nor stale path identities gain authority over the backup.
+    /// Unsupported implementations must refuse before changing either name.
     fn replace_file_with_backup(
         &self,
         _path: &str,

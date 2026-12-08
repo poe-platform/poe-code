@@ -1,6 +1,6 @@
 import { registerFuseIdentity, resolveFuseIdentity } from "../fuse-identity.js";
 import type { FsOptions } from '../../contracts/filesystem.js';
-import type { FuseEntry, FuseFileHandle, FuseFileSystem, FuseInode } from '../../contracts/fuse.js';
+import type { FuseEntry, FuseFileHandle, FuseFileSystem, FuseInode, FusePublicationOptions } from '../../contracts/fuse.js';
 import { FsError } from '../../contracts/errors.js';
 import type { ByteSource } from '../../contracts/io.js';
 import { readBytes } from '../../contracts/io.js';
@@ -87,18 +87,32 @@ export function createQuotaFuseFileSystem(backing: FuseFileSystem, limits: FileS
     const state = await scan(controls);
     try { assertTotal(state.total + size * (state.counts.get(parent) ?? 1n)); } finally { await state.release(); }
   };
-  const publication = async (parent: FuseInode, name: Uint8Array, controls: FsOptions & { preserveIdentity?: boolean; backup?: unknown }) => {
+  const publication = async (parent: FuseInode, name: Uint8Array, controls: FusePublicationOptions) => {
     const state = await scan(controls);
+    const acquired: FuseEntry[] = [];
+    const lookup = async (directory: FuseInode, entryName: Uint8Array) => {
+      try { const entry = await owned.lookup(directory, entryName, controls); acquired.push(entry); return entry; }
+      catch (error) { if (!(error instanceof FsError) || error.code !== 'ENOENT') throw error; return undefined; }
+    };
     try {
-    let prior: FuseEntry | undefined;
-    try { prior = await owned.lookup(parent, name, controls); }
-    catch (error) { if (!(error instanceof FsError) || error.code !== 'ENOENT') throw error; }
-    const priorSize = prior && prior.attr.type !== 'directory' ? state.sizes.get(prior.ino) ?? prior.attr.size : 0n;
-    const count = controls.preserveIdentity && prior ? state.counts.get(prior.ino) ?? 1n : state.counts.get(parent) ?? 1n;
-    const credit = prior && (controls.preserveIdentity || !controls.backup && !live(prior.ino)) ? priorSize * count : 0n;
-    if (prior) await owned.forget(prior.ino, 1);
-    return (size: bigint) => assertTotal(state.total - credit + size * count);
-    } finally { await state.release(); }
+      const prior = await lookup(parent, name);
+      const priorSize = prior && prior.attr.type !== 'directory' ? state.sizes.get(prior.ino) ?? prior.attr.size : 0n;
+      const count = controls.preserveIdentity && prior ? state.counts.get(prior.ino) ?? 1n : state.counts.get(parent) ?? 1n;
+      const backupCount = controls.backup ? state.counts.get(controls.backup.parent) ?? 1n : 0n;
+      const backup = controls.backup ? await lookup(controls.backup.parent, controls.backup.name) : undefined;
+      let credit = controls.preserveIdentity ? priorSize * count : 0n;
+      if (!controls.preserveIdentity) {
+        const removed = new Map<FuseInode, bigint>();
+        if (prior) removed.set(prior.ino, count);
+        if (backup) removed.set(backup.ino, (removed.get(backup.ino) ?? 0n) + backupCount);
+        for (const [ino, removedCount] of removed) {
+          // Removing the final name leaves one charged inode while callers retain it.
+          const retained = (state.counts.get(ino) ?? removedCount) === removedCount && live(ino) ? 1n : 0n;
+          credit += (state.sizes.get(ino) ?? 0n) * (removedCount - retained);
+        }
+      }
+      return (size: bigint) => assertTotal(state.total - credit + priorSize * backupCount + size * count);
+    } finally { await Promise.all([...acquired.map(entry => owned.forget(entry.ino, 1)), state.release()]); }
   };
   const wrap = <Value>(controls: FsOptions, operation: () => Promise<Value>) => { check(controls); return mutate(async () => { controls.signal?.throwIfAborted(); return operation(); }); };
   const core: FuseFileSystem = {
@@ -176,15 +190,20 @@ export function createQuotaFuseFileSystem(backing: FuseFileSystem, limits: FileS
     return wrap(controls, async () => { await creation(parent, BigInt(target.length), controls); return retain(await owned.symlink!(parent, name, target, controls)); });
   };
   if (owned.publish) core.publish = (parent, name, source, controls) => {
-    name = name.slice(); controls = { ...controls };
+    name = name.slice(); controls = { ...controls, ...(controls.backup === undefined ? {} : {
+      backup: { ...controls.backup, name: controls.backup.name.slice() },
+    }) };
     return wrap(controls, async () => {
       const assertSize = await publication(parent, name, controls);
+      assertSize(0n);
       const bounded: ByteSource = { async *[Symbol.asyncIterator]() { let size = 0n; for await (const bytes of readBytes(source, controls.signal)) { size += BigInt(bytes.length); assertSize(size); yield bytes; } } };
       return retain(await owned.publish!(parent, name, bounded, controls));
     });
   };
   if (owned.publishSymlink) core.publishSymlink = (parent, name, input, controls) => {
-    name = name.slice(); const target = input.slice(); controls = { ...controls };
+    name = name.slice(); const target = input.slice(); controls = { ...controls, ...(controls.backup === undefined ? {} : {
+      backup: { ...controls.backup, name: controls.backup.name.slice() },
+    }) };
     return wrap(controls, async () => { const assertSize = await publication(parent, name, controls); assertSize(BigInt(target.length)); return retain(await owned.publishSymlink!(parent, name, target, controls)); });
   };
   for (const method of ['unlink', 'rmdir', 'removeTree', 'rename', 'trashPut', 'flush', 'fsync'] as const) {

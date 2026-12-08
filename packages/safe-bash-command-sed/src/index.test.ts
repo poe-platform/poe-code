@@ -17,7 +17,7 @@ async function run(command: CommandDefinition, args: string[], input = "", fs: F
   return { ...result, stdout, stderr };
 }
 
-for (const [suffix, backup] of [["bak_*", "bak_f1"], ["bk/*.orig", "bk/f1.orig"], ["*-copy-*", "f1-copy-f1"], [".bak", "f1.bak"]]) {
+for (const [suffix, backup] of [["bak_*", "bak_f1"], ["*.orig", "f1.orig"], ["*-copy-*", "f1-copy-f1"], [".bak", "f1.bak"]]) {
   test(`sed expands in-place backup suffix ${suffix}`, async () => {
     const fs = createMemoryFileSystem();
     await fs.mkdir("/bk");
@@ -31,16 +31,15 @@ for (const [suffix, backup] of [["bak_*", "bak_f1"], ["bk/*.orig", "bk/f1.orig"]
   });
 }
 
-test("sed directory backups preserve permissions and replace an existing backup", async () => {
+test("sed backups beside nested inputs preserve permissions and replace an existing backup", async () => {
   const fs = createMemoryFileSystem();
-  await fs.mkdir("/bk/dir", { recursive: true });
   await fs.mkdir("/dir");
   await fs.writeFile("/dir/f1", Buffer.from("a\n"), { mode: 0o640 });
-  await fs.writeFile("/bk/dir/f1.orig", Buffer.from("previous\n"), { mode: 0o600 });
-  const result = await run(createSedCommand(), ["-ibk/*.orig", "s/a/b/", "dir/f1"], "", fs);
+  await fs.writeFile("/dir/f1.orig", Buffer.from("previous\n"), { mode: 0o600 });
+  const result = await run(createSedCommand(), ["-i.orig", "s/a/b/", "dir/f1"], "", fs);
   assert.equal(result.exitCode, 0, result.stderr);
-  assert.equal(Buffer.from(await fs.readFile("/bk/dir/f1.orig")).toString(), "a\n");
-  assert.equal((await fs.stat("/bk/dir/f1.orig")).mode & 0o777, 0o640);
+  assert.equal(Buffer.from(await fs.readFile("/dir/f1.orig")).toString(), "a\n");
+  assert.equal((await fs.stat("/dir/f1.orig")).mode & 0o777, 0o640);
   assert.equal(Buffer.from(await fs.readFile("/dir/f1")).toString(), "b\n");
 });
 

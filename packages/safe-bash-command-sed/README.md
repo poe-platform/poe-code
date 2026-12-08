@@ -18,16 +18,17 @@ Supported operations include addressed substitutions, print/delete, hold space,
 branches, program files (`-f`), extended regular expressions (`-E`), null-delimited
 records (`-z`), and in-place edits with optional backups (`-i.bak`). Every `*` in
 a backup suffix expands to the input filename: `-i'bak_*'` adds a prefix and
-`-i'bk/*.orig'` writes to an existing backup directory. In-place
+`-i'*.orig'` adds a suffix. Backups must stay in the input directory. In-place
 editing replaces the named file, leaving other hard links to its previous contents
 intact. It replaces a symbolic link with an edited regular file by default;
 `--follow-symlinks` edits the resolved target and keeps the link. The new file
-inherits the input file's permissions. It requires filesystem support for guarded
-staging and cleanup.
-On the memory filesystem, backups in the same directory move the original file
-to the backup name, including its hard links, symbolic links and open readers.
-Backups in another directory and filesystems without atomic backup support use
-a copy and refuse backups involving known hard links or symbolic links.
+inherits the input file's permissions. It requires filesystem support for atomic
+conditional publication. A backup and its edited replacement are published
+together. The backup gets a fresh inode containing the original bytes and
+metadata; symbolic links are copied as symbolic links. Other hard links and
+open handles keep the replaced inode, so writing through them cannot change
+the backup. Filesystems without atomic backup support refuse the edit without
+changing either the input or backup.
 The `w` command and `s///w` flag accept `/dev/stdout` and `/dev/stderr` to write
 to the command's output streams, including when redirected by the shell.
 

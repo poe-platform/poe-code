@@ -4,6 +4,7 @@ import { createMemoryFileSystem } from '../src/fs/memory/index.js';
 import { withFileSystemQuota } from '../src/fs/quota/index.js';
 import { readFuseFile, readFuseFileStream, writeFuseFile } from '../src/fs/fuse-runtime.js';
 import { toByteSource } from '../src/contracts/io.js';
+import { FsError } from '../src/contracts/errors.js';
 
 const bytes = (value: string) => new TextEncoder().encode(value);
 function fixture(maxBytes: number) {
@@ -136,3 +137,169 @@ test('quota release preserves a falsey close failure and retires its accounting'
   await writeFuseFile(core, '/new', bytes('1234'));
   await core.destroy();
 });
+
+for (const retention of ['lookup', 'handle'] as const) for (const contents of ['', 'x']) {
+  test(`quota backup snapshot charges the detached original retained by ${retention} for ${contents.length} new bytes`, async () => {
+    const { core } = fixture(7);
+    await writeFuseFile(core, '/file', bytes('1234'));
+    const original = await core.lookup(core.root, bytes('file'));
+    const fh = retention === 'handle' ? await core.open(original.ino) : undefined;
+    if (fh) await core.forget(original.ino, 1);
+    let acquired = false;
+    const source = { async *[Symbol.asyncIterator]() { acquired = true; if (contents) yield bytes(contents); } };
+    try {
+      await assert.rejects(core.publish!(core.root, bytes('file'), source, {
+        expected: original.attr.revision!, backup: { parent: core.root, name: bytes('backup'), expected: null },
+      }), { code: 'ENOSPC' });
+      assert.equal(acquired, false);
+      assert.deepEqual(await readFuseFile(core, '/file'), bytes('1234'));
+      await assert.rejects(core.lookup(core.root, bytes('backup')), { code: 'ENOENT' });
+      if (fh) assert.deepEqual(await core.read(original.ino, fh, 0n, 4), bytes('1234'));
+    } finally { await core.destroy(); }
+  });
+}
+
+test('quota backup snapshot releases the detached original charge after its final handle closes', async () => {
+  const { core } = fixture(9);
+  try {
+    await writeFuseFile(core, '/file', bytes('1234'));
+    const original = await core.lookup(core.root, bytes('file'));
+    const fh = await core.open(original.ino);
+    await core.forget(original.ino, 1);
+    const published = await core.publish!(core.root, bytes('file'), toByteSource('x'), {
+      expected: original.attr.revision!, backup: { parent: core.root, name: bytes('backup'), expected: null },
+    });
+    await core.forget(published.ino, 1);
+    await assert.rejects(writeFuseFile(core, '/extra', bytes('!')), { code: 'ENOSPC' });
+    await core.release(original.ino, fh);
+    await writeFuseFile(core, '/extra', bytes('1234'));
+    assert.deepEqual(await readFuseFile(core, '/backup'), bytes('1234'));
+    assert.deepEqual(await readFuseFile(core, '/file'), bytes('x'));
+  } finally { await core.destroy(); }
+});
+
+test('quota backup snapshot counts surviving hardlinks without duplicating retained charges', async () => {
+  const { core } = fixture(10);
+  try {
+    await writeFuseFile(core, '/file', bytes('1234'));
+    const original = await core.lookup(core.root, bytes('file'));
+    const alias = await core.link!(original.ino, core.root, bytes('alias'));
+    await core.forget(alias.ino, 1);
+    const published = await core.publish!(core.root, bytes('file'), toByteSource('x'), {
+      expected: alias.attr.revision!, backup: { parent: core.root, name: bytes('backup'), expected: null },
+    });
+    await core.forget(published.ino, 1);
+    const fh = await core.open(original.ino, { access: 'readwrite' });
+    await core.append!(original.ino, fh, bytes('!'));
+    await assert.rejects(core.append!(original.ino, fh, bytes('?')), { code: 'ENOSPC' });
+    assert.deepEqual(await readFuseFile(core, '/alias'), bytes('1234!'));
+    assert.deepEqual(await readFuseFile(core, '/backup'), bytes('1234'));
+    assert.deepEqual(await readFuseFile(core, '/file'), bytes('x'));
+  } finally { await core.destroy(); }
+});
+
+for (const aliasesOriginal of [false, true]) {
+  test(`quota backup replacement credits removed entries when backup aliases original=${aliasesOriginal}`, async () => {
+    const { core } = fixture(aliasesOriginal ? 9 : 10);
+    try {
+      await writeFuseFile(core, '/file', bytes('1234'));
+      const original = await core.lookup(core.root, bytes('file'));
+      const backup = aliasesOriginal ? await core.link!(original.ino, core.root, bytes('backup'))
+        : await core.publish!(core.root, bytes('backup'), toByteSource('123456'), { expected: null });
+      await core.forget(backup.ino, 1);
+      const current = await core.lookup(core.root, bytes('file'));
+      await core.forget(current.ino, 1);
+      const published = await core.publish!(core.root, bytes('file'), toByteSource('x'), {
+        expected: current.attr.revision!, backup: { parent: core.root, name: bytes('backup'), expected: backup.attr.revision! },
+      });
+      await core.forget(published.ino, 1);
+      assert.deepEqual(await readFuseFile(core, '/backup'), bytes('1234'));
+      assert.deepEqual(await readFuseFile(core, '/file'), bytes('x'));
+      await assert.rejects(writeFuseFile(core, '/extra', bytes(aliasesOriginal ? '!' : '!!')), { code: 'ENOSPC' });
+      await core.forget(original.ino, 1);
+      await writeFuseFile(core, '/extra', bytes('1234'));
+    } finally { await core.destroy(); }
+  });
+}
+
+test('quota forwards unsupported backup refusal without consuming or changing the namespace', async () => {
+  const raw = createMemoryFileSystem(), backing = raw.fuse!;
+  await writeFuseFile(backing, '/file', bytes('before'));
+  backing.publish = async () => { throw new FsError('ENOTSUP'); };
+  const core = withFileSystemQuota(raw, { maxBytes: 100 }).fuse!;
+  let acquired = false;
+  try {
+    const original = await core.lookup(core.root, bytes('file'));
+    await assert.rejects(core.publish!(core.root, bytes('file'), { async *[Symbol.asyncIterator]() { acquired = true; yield bytes('after'); } }, {
+      expected: original.attr.revision!, backup: { parent: core.root, name: bytes('backup'), expected: null },
+    }), { code: 'ENOTSUP' });
+    assert.equal(acquired, false);
+    assert.deepEqual(await readFuseFile(core, '/file'), bytes('before'));
+    await assert.rejects(core.lookup(core.root, bytes('backup')), { code: 'ENOENT' });
+  } finally { await core.destroy(); }
+});
+
+test('quota snapshots the backup name before accounting can yield to its owner', async () => {
+  const raw = createMemoryFileSystem(), backing = raw.fuse!;
+  await writeFuseFile(backing, '/file', bytes('1234'));
+  await writeFuseFile(backing, '/backup', bytes('123456'));
+  const name = bytes('backup'), lookup = backing.lookup;
+  let backupLookups = 0, acquired = false;
+  backing.lookup = async (...args) => {
+    const entry = await lookup(...args);
+    if (new TextDecoder().decode(args[1]) === 'backup' && ++backupLookups === 2) name.set(bytes('absent'));
+    return entry;
+  };
+  const core = withFileSystemQuota(raw, { maxBytes: 10 }).fuse!;
+  try {
+    const original = await core.lookup(core.root, bytes('file'));
+    await assert.rejects(core.publish!(core.root, bytes('file'), { async *[Symbol.asyncIterator]() { acquired = true; yield bytes('x'); } }, {
+      expected: original.attr.revision!, backup: { parent: core.root, name, expected: null },
+    }), { code: 'EEXIST' });
+    assert.equal(acquired, false);
+    assert.deepEqual(await readFuseFile(core, '/file'), bytes('1234'));
+    assert.deepEqual(await readFuseFile(core, '/backup'), bytes('123456'));
+    await assert.rejects(core.lookup(core.root, bytes('absent')), { code: 'ENOENT' });
+  } finally { await core.destroy(); }
+});
+
+for (const race of ['before', 'source', 'backup'] as const) {
+  test(`quota backup publication preserves guarded refusal when mutation occurs ${race}`, async () => {
+    const { raw, core } = fixture(100);
+    try {
+      await writeFuseFile(core, '/file', bytes('before'));
+      const original = await core.lookup(core.root, bytes('file'));
+      if (race === 'before') await raw.writeFile('/file', bytes('racer'));
+      let acquired = false, closed = false;
+      const source = { async *[Symbol.asyncIterator]() {
+        acquired = true;
+        try { if (race !== 'before') await raw.writeFile(race === 'source' ? '/file' : '/backup', bytes('racer')); yield bytes('after'); }
+        finally { closed = true; }
+      } };
+      await assert.rejects(core.publish!(core.root, bytes('file'), source, {
+        expected: original.attr.revision!, backup: { parent: core.root, name: bytes('backup'), expected: null },
+      }), { code: race === 'backup' ? 'EEXIST' : 'EAGAIN' });
+      assert.equal(closed, acquired);
+      assert.deepEqual(await readFuseFile(core, '/file'), bytes(race === 'backup' ? 'before' : 'racer'));
+      if (race === 'backup') assert.deepEqual(await readFuseFile(core, '/backup'), bytes('racer'));
+      else await assert.rejects(core.lookup(core.root, bytes('backup')), { code: 'ENOENT' });
+    } finally { await core.destroy(); }
+  });
+}
+
+test('quota backup publication can finish and release a reader on the replaced inode', async () => {
+  const { core } = fixture(12);
+  try {
+    await writeFuseFile(core, '/file', bytes('1234'));
+    const original = await core.lookup(core.root, bytes('file'));
+    const source = readFuseFileStream(core, '/file');
+    const published = await core.publish!(core.root, bytes('file'), source, {
+      expected: original.attr.revision!, backup: { parent: core.root, name: bytes('backup'), expected: null },
+    });
+    await core.forget(original.ino, 1);
+    await core.forget(published.ino, 1);
+    await writeFuseFile(core, '/extra', bytes('1234'));
+    assert.deepEqual(await readFuseFile(core, '/file'), bytes('1234'));
+    assert.deepEqual(await readFuseFile(core, '/backup'), bytes('1234'));
+  } finally { await core.destroy(); }
+}, 1000);

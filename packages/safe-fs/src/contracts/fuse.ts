@@ -152,7 +152,10 @@ export interface FusePublicationOptions extends FuseMutationOptions {
   /** Atomically acquire cleanup for the published file. Removal checks the
    * committed revision, survives invocation cancellation, and retires once. */
   readonly ownCleanup?: boolean;
-  /** Atomically move the replaced inode to this guarded backup entry. */
+  /** Atomically snapshot the replaced entry into a fresh backup inode and detach
+   * the replaced name. Retained handles and other hardlinks keep working but
+   * cannot change backup bytes. Compare, snapshot and replacement are one commit;
+   * unsupported backends refuse before mutation. */
   readonly backup?: FusePublicationBackup;
   /** Remove these guarded file/symlink companions in the publication commit. */
   readonly remove?: readonly FuseEntryBinding[];

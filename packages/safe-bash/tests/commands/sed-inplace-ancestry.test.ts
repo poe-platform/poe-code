@@ -6,7 +6,6 @@ import { agentCommands } from "../../src/plugins/index.js";
 import { sedCommand } from "../../src/commands/text-programs/sed.js";
 import { toByteSource } from "../../src/contracts/index.js";
 import { editInPlace, prepareInPlace } from "../../src/commands/text-programs/inplace.js";
-import { Budget } from "../../src/commands/text-programs/shared.js";
 import { fixture } from "./helpers.js";
 
 for (const suffix of ["", ".bak"]) {
@@ -184,7 +183,7 @@ for (const primary of [false, 0, "", null, new Error("publication failed")]) {
         signal: new AbortController().signal, stdout: { async write() {} }, stderr: { async write() {} },
       };
       const [target] = await prepareInPlace(context, ["file"], ".bak");
-      await assert.rejects(editInPlace(context, target!, ".bak", new Budget(context, {}), async () => ({
+      await assert.rejects(editInPlace(context, target!, ".bak", async () => ({
         data: new TextEncoder().encode("new\n"), result: 0,
       })), error => {
         if (!cleanupFails) return Object.is(error, primary);

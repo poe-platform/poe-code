@@ -76,23 +76,29 @@ test("invalid publication metadata refuses producer acquisition and preserves by
 });
 
 for (const wrapper of ["memory", "scope", "mount", "devices"] as const) {
-  test(`${wrapper} publication atomically preserves the original inode as backup`, async () => {
+  for (const alias of [false, true]) test(`${wrapper} publication snapshots backup independently of retained handles: alias=${alias}`, async () => {
     const backing = new MemoryFileSystem().fuse!;
     const fs = wrapper === "memory" ? backing : wrapper === "scope" ? scopeFuseFileSystem(backing, () => {}, new AbortController().signal)
       : wrapper === "mount" ? createMountFuseFileSystem([{ path: "/", core: backing, readOnly: false }]) : createDeviceFuseFileSystem(backing);
     await writeFuseFile(fs, "/file", bytes("before"));
-    await linkFusePath(fs, "/file", "/alias");
+    if (alias) await linkFusePath(fs, "/file", "/alias");
     const original = await fs.lookup(fs.root, bytes("file"));
+    const fh = await fs.open(original.ino, { access: "readwrite" });
     const published = await fs.publish!(fs.root, bytes("file"), toByteSource(bytes("after")), {
       expected: original.attr.revision!, backup: { parent: fs.root, name: bytes("backup"), expected: null },
     });
     const backup = await fs.lookup(fs.root, bytes("backup"));
-    assert.equal(backup.ino, original.ino);
-    assert.equal(backup.attr.nlink, 2n);
+    assert.notEqual(backup.ino, original.ino);
+    assert.equal(backup.attr.nlink, 1n);
+    assert.equal((await fs.getattr(original.ino, fh)).nlink, alias ? 1n : 0n);
     assert.notEqual(published.ino, original.ino);
     assert.deepEqual(await readFuseFile(fs, "/backup"), bytes("before"));
-    assert.deepEqual(await readFuseFile(fs, "/alias"), bytes("before"));
+    await fs.write!(original.ino, fh, 0n, bytes("mutate"));
+    assert.deepEqual(await fs.read(original.ino, fh, 0n, 20), bytes("mutate"));
+    assert.deepEqual(await readFuseFile(fs, "/backup"), bytes("before"));
+    if (alias) assert.deepEqual(await readFuseFile(fs, "/alias"), bytes("mutate"));
     assert.deepEqual(await readFuseFile(fs, "/file"), bytes("after"));
+    await fs.release(original.ino, fh);
     await fs.forget(original.ino, 1); await fs.forget(backup.ino, 1); await fs.forget(published.ino, 1);
     await fs.destroy(); if (fs !== backing) await backing.destroy();
   });
@@ -109,4 +115,50 @@ test("stale backup refuses the entire publication after producer mutation", asyn
   assert.deepEqual(await readFuseFile(fs, "/file"), bytes("before"));
   assert.deepEqual(await readFuseFile(fs, "/backup"), bytes("racer"));
   await fs.forget(original.ino, 1); await fs.destroy();
+});
+
+test("backup publication snapshots symlink identity and metadata without dereferencing", async () => {
+  const fs = new MemoryFileSystem().fuse!;
+  const original = await fs.symlink!(fs.root, bytes("file"), bytes("missing"));
+  const published = await fs.publish!(fs.root, bytes("file"), toByteSource(bytes("after")), {
+    expected: original.attr.revision!, backup: { parent: fs.root, name: bytes("backup"), expected: null },
+  });
+  const backup = await fs.lookup(fs.root, bytes("backup"));
+  assert.notEqual(backup.ino, original.ino);
+  assert.equal(backup.attr.type, "symlink");
+  assert.equal(backup.attr.mode, original.attr.mode);
+  assert.equal(backup.attr.mtimeNs, original.attr.mtimeNs);
+  assert.deepEqual(await fs.readlink(backup.ino), bytes("missing"));
+  assert.deepEqual(await fs.readlink(original.ino), bytes("missing"));
+  assert.equal((await fs.getattr(original.ino)).nlink, 0n);
+  await fs.forget(original.ino, 1); await fs.forget(backup.ino, 1); await fs.forget(published.ino, 1);
+  await fs.destroy();
+});
+
+test("source mutation while producing replacement refuses both publications", async () => {
+  const fs = new MemoryFileSystem().fuse!;
+  await writeFuseFile(fs, "/file", bytes("before"));
+  const original = await fs.lookup(fs.root, bytes("file"));
+  const fh = await fs.open(original.ino, { access: "readwrite" });
+  const source = (async function* () { await fs.write!(original.ino, fh, 0n, bytes("racing")); yield bytes("after"); })();
+  await assert.rejects(fs.publish!(fs.root, bytes("file"), source, {
+    expected: original.attr.revision!, backup: { parent: fs.root, name: bytes("backup"), expected: null },
+  }), { code: "EAGAIN" });
+  assert.deepEqual(await readFuseFile(fs, "/file"), bytes("racing"));
+  await assert.rejects(fs.lookup(fs.root, bytes("backup")), { code: "ENOENT" });
+  await fs.release(original.ino, fh); await fs.forget(original.ino, 1); await fs.destroy();
+});
+
+test("backup allocation failure preserves names and releases unpublished snapshot storage", async () => {
+  const fs = new MemoryFileSystem({ maxBytes: 16 }).fuse!;
+  await writeFuseFile(fs, "/file", bytes("before"));
+  const original = await fs.lookup(fs.root, bytes("file"));
+  await assert.rejects(fs.publish!(fs.root, bytes("file"), toByteSource(bytes("after")), {
+    expected: original.attr.revision!, backup: { parent: fs.root, name: bytes("backup"), expected: null },
+  }), { code: "ENOSPC" });
+  assert.deepEqual(await readFuseFile(fs, "/file"), bytes("before"));
+  await assert.rejects(fs.lookup(fs.root, bytes("backup")), { code: "ENOENT" });
+  const published = await fs.publish!(fs.root, bytes("file"), toByteSource(bytes("after")), { expected: original.attr.revision! });
+  assert.deepEqual(await readFuseFile(fs, "/file"), bytes("after"));
+  await fs.forget(original.ino, 1); await fs.forget(published.ino, 1); await fs.destroy();
 });

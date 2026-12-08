@@ -351,7 +351,9 @@ export interface PublishStagedFileSetOptions extends PublishStagedFileOptions {
     readonly path: string;
     readonly expected: FileStat | null;
     readonly remove: boolean;
-    /** Move the displaced destination to this sibling. Requires atomicStagedFileBackup. */
+    /** Snapshot the displaced destination into a fresh sibling inode in the same
+     * commit. Retained original handles survive without changing backup bytes.
+     * Requires atomicStagedFileBackup. */
     readonly keepDestination?: boolean;
   }[];
 }

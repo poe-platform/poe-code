@@ -320,6 +320,51 @@ test(`overlay publication backs up ${sourceLayer} source over ${backupLayer} des
   await fs.destroy();
 });
 
+for (const sourceLayer of ["upper", "lower"] as const) test(`overlay backup snapshots ${sourceLayer} bytes independently of retained writers`, async () => {
+  const lower = new MemoryFileSystem(), upper = new MemoryFileSystem();
+  const backing = sourceLayer === "upper" ? upper : lower;
+  await backing.writeFile("/file", bytes("old"));
+  await upper.writeFile("/backup", bytes("prior"));
+  const fs = new OverlayFileSystem({ lower, upper }).fuse!;
+  const original = await fs.lookup(fs.root, bytes("file"));
+  const reader = await fs.open(original.ino);
+  const backingWriter = await openFuseFile(backing.fuse!, "/file", { flag: "a", access: "readwrite" });
+  const previousBackup = await fs.lookup(fs.root, bytes("backup"));
+  const backupWriter = await fs.open(previousBackup.ino, { access: "readwrite" });
+  try {
+    const published = await fs.publish!(fs.root, bytes("file"), (async function* () { yield bytes("new"); })(),
+      { expected: original.attr.revision!, backup: { parent: fs.root, name: bytes("backup"), expected: previousBackup.attr.revision! } });
+    const backup = await fs.lookup(fs.root, bytes("backup"));
+    assert.notEqual(backup.ino, original.ino);
+    assert.notEqual(backup.ino, previousBackup.ino);
+    assert.equal((await fs.getattr(original.ino)).nlink, 0n);
+    await backing.fuse!.write!(backingWriter.ino, backingWriter.fh, 0n, bytes("edit"));
+    await fs.write!(previousBackup.ino, backupWriter, 0n, bytes("other"));
+    assert.equal(text(await fs.read(original.ino, reader, 0n, 8)), "edit");
+    assert.equal(text(await readFuseFile(fs, "/backup")), "old");
+    assert.equal(text(await readFuseFile(fs, "/file")), "new");
+    await fs.forget(backup.ino, 1); await fs.forget(published.ino, 1);
+  } finally { await backingWriter.release(); await fs.destroy(); }
+});
+
+for (const sourceLayer of ["upper", "lower"] as const) test(`overlay retains writable ${sourceLayer} handles on a detached replacement inode`, async () => {
+  const lower = new MemoryFileSystem(), upper = new MemoryFileSystem();
+  await (sourceLayer === "upper" ? upper : lower).writeFile("/file", bytes("old"));
+  const fs = new OverlayFileSystem({ lower, upper }).fuse!;
+  const original = await fs.lookup(fs.root, bytes("file"));
+  const writer = await fs.open(original.ino, { access: "readwrite" });
+  try {
+    const expected = (await fs.getattr(original.ino, writer)).revision!;
+    await fs.publish!(fs.root, bytes("file"), (async function* () { yield bytes("new"); })(),
+      { expected, backup: { parent: fs.root, name: bytes("backup"), expected: null } });
+    assert.equal((await fs.getattr(original.ino, writer)).nlink, 0n);
+    await fs.write!(original.ino, writer, 0n, bytes("edit"));
+    assert.equal(text(await fs.read(original.ino, writer, 0n, 8)), "edit");
+    assert.equal(text(await readFuseFile(fs, "/backup")), "old");
+    assert.equal(text(await readFuseFile(fs, "/file")), "new");
+  } finally { await fs.destroy(); }
+});
+
 for (const changed of ["file", "backup"] as const) test(`overlay backup publication rejects ${changed} changed by its producer and retires copy-up`, async () => {
   const lower = new MemoryFileSystem(), upper = new MemoryFileSystem();
   await lower.writeFile("/file", bytes("old")); await lower.writeFile("/backup", bytes("prior"));
@@ -332,6 +377,49 @@ for (const changed of ["file", "backup"] as const) test(`overlay backup publicat
   assert.equal(text(await readFuseFile(fs, "/file")), changed === "file" ? "outsider" : "old");
   assert.equal(text(await readFuseFile(fs, "/backup")), changed === "backup" ? "outsider" : "prior");
   await fs.destroy();
+});
+
+for (const sourceLayer of ["upper", "lower"] as const) for (const changed of ["file", "backup"] as const)
+test(`overlay backup compares retained ${sourceLayer} ${changed} writes before its atomic commit`, async () => {
+  const lower = new MemoryFileSystem(), upper = new MemoryFileSystem();
+  const backing = sourceLayer === "upper" ? upper : lower;
+  await backing.writeFile("/file", bytes("old")); await backing.writeFile("/backup", bytes("prior"));
+  const writer = await openFuseFile(backing.fuse!, "/" + changed, { flag: "a", access: "readwrite" });
+  const fs = new OverlayFileSystem({ lower, upper }).fuse!;
+  const original = await fs.lookup(fs.root, bytes("file")), backup = await fs.lookup(fs.root, bytes("backup"));
+  try {
+    await assert.rejects(fs.publish!(fs.root, bytes("file"), (async function* () {
+      yield bytes("new");
+      await backing.fuse!.write!(writer.ino, writer.fh, 0n, bytes("outsider"));
+    })(), { expected: original.attr.revision!, backup: { parent: fs.root, name: bytes("backup"), expected: backup.attr.revision! } }), { code: "EAGAIN" });
+    assert.equal(text(await readFuseFile(fs, "/file")), changed === "file" ? "outsider" : "old");
+    assert.equal(text(await readFuseFile(fs, "/backup")), changed === "backup" ? "outsider" : "prior");
+    if (sourceLayer === "lower") assert.deepEqual(await upper.readdir("/"), []);
+  } finally { await writer.release(); await fs.destroy(); }
+});
+
+for (const missing of ["inspection", "backup"] as const) test(`overlay refuses unsupported ${missing} before backup publication consumes its producer`, async () => {
+  const lower = new MemoryFileSystem(), upper = new MemoryFileSystem();
+  await lower.writeFile("/file", bytes("old")); await lower.writeFile("/backup", bytes("prior"));
+  if (missing === "inspection") Object.defineProperty(lower, "fuse", { value: { ...lower.fuse! } });
+  else {
+    const core = upper.fuse!, publish = core.publish!;
+    core.publish = (parent, name, source, options) => {
+      if (options.backup) throw new FsError("ENOTSUP");
+      return publish(parent, name, source, options);
+    };
+  }
+  const fs = new OverlayFileSystem({ lower, upper }).fuse!;
+  const original = await fs.lookup(fs.root, bytes("file")), backup = await fs.lookup(fs.root, bytes("backup"));
+  let consumed = false;
+  try {
+    await assert.rejects(fs.publish!(fs.root, bytes("file"), (async function* () { consumed = true; yield bytes("new"); })(),
+      { expected: original.attr.revision!, backup: { parent: fs.root, name: bytes("backup"), expected: backup.attr.revision! } }), { code: "ENOTSUP" });
+    assert.equal(consumed, false);
+    assert.equal(text(await readFuseFile(fs, "/file")), "old");
+    assert.equal(text(await readFuseFile(fs, "/backup")), "prior");
+    assert.deepEqual(await upper.readdir("/"), []);
+  } finally { await fs.destroy(); }
 });
 
 test("overlay owned create follows its writes and refuses a replacement during cleanup", async () => {

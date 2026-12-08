@@ -27,7 +27,7 @@ export const sedRequirements: readonly CommandFileSystemRequirement[] = [
   { id: "script-read", description: "Read files referenced by sed r instructions", operations: ["open","read","release"] },
   { id: "script-output", description: "Write files referenced by sed w instructions", operations: ["create","write"], mutates: true },
   { id: "in-place", description: "Replace edited files while preserving their hard links (-i)", operations: ["getattr","write","open","read","release","publish"], mutates: true },
-  { id: "backup", description: "Conditionally write retained original bytes to backups (-iSUFFIX)", operations: ["write","publish"], mutates: true },
+  { id: "backup", description: "Atomically publish original snapshots with edited files (-iSUFFIX)", operations: ["write","publish"], mutates: true },
 ];
 
 export async function assertPathRequirements(

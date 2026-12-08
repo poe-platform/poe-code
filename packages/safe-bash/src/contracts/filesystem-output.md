@@ -387,9 +387,10 @@ Direct command hosts without a Shell budget binding retain their existing
 behavior and responsibility for limits; this extension introduces no additional
 public option or implicit standalone allowance. Host filesystem quotas remain
 an independent policy limiting stored size rather than cumulative write traffic.
-Existing sed backup-copy operations retain their separate filesystem semantics
-and backup-before-replacement ordering; this extension accounts assembled output
-bytes, not every filesystem mutation or copy operation.
+Sed publishes a fresh backup snapshot and the edited replacement in one guarded
+filesystem operation. Its output budget accounts assembled replacement bytes,
+not the filesystem-internal snapshot copy. Unsupported backup publication must
+leave both named entries unchanged.
 
 ## Descriptor-stream validation evidence (#616)
 

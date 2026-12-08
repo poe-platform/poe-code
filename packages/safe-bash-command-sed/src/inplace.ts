@@ -1,8 +1,7 @@
 import { resolveFusePath, resolveFuseParent, type FuseEntry, type FuseInode, type FuseAncestorBinding } from "@poe-code/safe-fs/core";
 import { FsError, dirname, relativePath, writeBytes, toByteSource, type ByteSource, type CommandContext } from "safe-bash-contracts";
 import { writeFileOutput } from "safe-bash-contracts/filesystem-output";
-import { decodeBytes, encodeBytes } from "safe-bash-io-engine/byte-encoding";
-import { Budget, bytes, virtualPath } from "safe-bash-io-engine/commands/text-programs/shared";
+import { bytes, virtualPath } from "safe-bash-io-engine/commands/text-programs/shared";
 import { assertPathRequirements, sedRequirements } from "safe-bash-io-engine/commands/search/requirements";
 
 interface Target {
@@ -17,7 +16,6 @@ interface Target {
   readonly backupParent: FuseInode;
   readonly backupName: Uint8Array;
   readonly backupAncestors: readonly FuseAncestorBinding[];
-  readonly moveBackup: boolean;
   readonly ancestors: readonly FuseAncestorBinding[];
 }
 
@@ -58,6 +56,7 @@ export async function prepareInPlace(context: CommandContext, files: readonly st
       if (backupDirectory !== dirname("/" + backupPath.split("/").filter(part => part && part !== ".").join("/"))) {
         throw new FsError("ENOTSUP", { path: backupPath, message: "in-place backups require directory ancestry without symlinks or dot-dot" });
       }
+      if (destination.ino !== binding.parent) throw new FsError("ENOTSUP", { path: backupPath, message: "in-place backups require the same directory as the input" });
       backupParent = destination.ino; backupName = destination.name; backupAncestors = [...destination.ancestors];
       try {
         const existing = await fs.lookup(backupParent, backupName, { signal: context.signal });
@@ -67,16 +66,12 @@ export async function prepareInPlace(context: CommandContext, files: readonly st
       } catch (error) { context.signal.throwIfAborted(); if (!(error instanceof FsError) || error.code !== "ENOENT") throw error; }
       if (backup && backup.type !== "file" && backup.type !== "directory") throw new FsError("ENOTSUP", { path: backupPath, message: "in-place backups require regular files" });
     }
-    const moveBackup = Boolean(suffix) && backupParent === binding.parent;
-    if (suffix && !moveBackup && (original.attr.type === "symlink" || original.attr.nlink === undefined || original.attr.nlink > 1n || backup && (backup.nlink === undefined || backup.nlink > 1n))) {
-      throw new FsError("ENOTSUP", { path, message: "preserving links in backups requires atomic backup publication" });
-    }
-    targets.push({ file, path, parent: binding.parent, name: binding.name, original, input, backup, backupPath, backupParent, backupName, backupAncestors, moveBackup, ancestors });
+    targets.push({ file, path, parent: binding.parent, name: binding.name, original, input, backup, backupPath, backupParent, backupName, backupAncestors, ancestors });
   }
   return targets;
 }
 
-export async function editInPlace<Result>(context: CommandContext, target: Target, suffix: string, budget: Budget,
+export async function editInPlace<Result>(context: CommandContext, target: Target, suffix: string,
   run: (input: ByteSource) => Promise<{ readonly data: Uint8Array; readonly result: Result }>): Promise<Result> {
   const fs = context.fs;
   const fh = await fs.open(target.input.ino, { access: "read", signal: context.signal });
@@ -95,24 +90,11 @@ export async function editInPlace<Result>(context: CommandContext, target: Targe
     };
     const edited = await run(source());
     result = edited.result;
-    if (suffix && !target.moveBackup) {
-      let original = "";
-      for await (const chunk of source()) {
-        budget.step();
-        original = budget.check(original + decodeBytes(encodeBytes(chunk), "latin1"));
-        await budget.checkpoint();
-      }
-      const backup = await fs.publish!(target.backupParent, target.backupName, toByteSource(bytes(original)), {
-        expected: target.backup?.revision ?? null, ancestors: target.backupAncestors,
-        mode: target.input.attr.mode! & 0o7777, signal: context.signal,
-      });
-      await fs.forget(backup.ino, 1);
-    }
     await writeFileOutput(context, edited.data, async chunk => {
       const replacement = await fs.publish!(target.parent, target.name, toByteSource(chunk), {
         expected: target.original.attr.revision!, ancestors: target.ancestors,
         mode: target.input.attr.mode! & 0o7777, signal: context.signal,
-        ...(target.moveBackup ? { backup: { parent: target.backupParent, name: target.backupName,
+        ...(suffix ? { backup: { parent: target.backupParent, name: target.backupName,
           expected: target.backup?.revision ?? null, ancestors: target.backupAncestors } } : {}),
       });
       await fs.forget(replacement.ino, 1);

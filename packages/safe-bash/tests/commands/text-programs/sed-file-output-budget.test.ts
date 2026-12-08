@@ -94,7 +94,7 @@ test("sed in-place replacements share capacity across files without partial repl
   assert.equal(Buffer.from(await fs.readFile("/two")).toString(), "abc\n");
 });
 
-test("sed in-place output admits exact capacity and preserves backup-before-replacement semantics", async () => {
+test("sed in-place output admits exact capacity with atomic backup snapshots", async () => {
   const { fs, shell } = fixture(8);
   for (const path of ["/one", "/two"]) await fs.writeFile(path, Buffer.from("abc\n"));
   const result = await shell.exec("sed -i.bak 's/a/b/' /one /two");

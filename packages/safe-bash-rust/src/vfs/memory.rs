@@ -2588,7 +2588,9 @@ impl SafeBashFs for MemoryVfs {
         let Some(MemoryNode::File { ino }) = state.nodes.get(&source) else {
             return Err("EINVAL: expected a regular file".into());
         };
-        let mode = state.files[ino].mode;
+        let original = &state.files[ino];
+        let mode = original.mode;
+        let times = (Some(original.atime_ms), Some(original.mtime_ms));
         match state.nodes.get(&dest) {
             None => {}
             Some(MemoryNode::File { ino: other }) if other != ino => {}
@@ -2599,16 +2601,34 @@ impl SafeBashFs for MemoryVfs {
             return Err("EACCES: permission denied".into());
         }
         state.admit_new_file(data.len())?;
+        state.admit_new_file(original.data.len())?;
+        if state.limits.max_entries.saturating_sub(state.entry_count()) < 2 {
+            return Err("ENOSPC: inode limit exceeded".into());
+        }
+        if original.data.len()
+            > state
+                .limits
+                .max_total_bytes
+                .saturating_sub(state.total_bytes)
+                .saturating_sub(data.len())
+        {
+            return Err("ENOSPC: file system byte budget exceeded".into());
+        }
+        let mut snapshot = Vec::new();
+        snapshot
+            .try_reserve_exact(original.data.len())
+            .map_err(|_| "ENOSPC: insufficient memory")?;
+        snapshot.extend_from_slice(&original.data);
         let mut contents = Vec::new();
         contents
             .try_reserve_exact(data.len())
             .map_err(|_| "ENOSPC: insufficient memory")?;
         contents.extend_from_slice(data);
         Self::unlink_locked(&mut state, &dest);
-        let mut original = state.take_node(&source).unwrap();
-        original.status_changed(&mut state.files, super::now_ms());
-        state.insert_node(dest, original);
-        state.total_bytes += contents.len();
+        Self::unlink_locked(&mut state, &source);
+        state.total_bytes += snapshot.len() + contents.len();
+        let backup_ino = state.insert_new_file(dest, snapshot, mode, None);
+        state.files.get_mut(&backup_ino).unwrap().set_times(times);
         state.insert_new_file(source, contents, mode, None);
         self.bump_generation();
         Ok(())
@@ -3843,7 +3863,98 @@ mod tests {
     }
 
     #[test]
-    fn backup_replacement_rejects_stale_and_over_budget_edits_before_moving_either_name() {
+    fn backup_replacement_snapshots_fresh_inodes_without_retargeting_retained_writers() {
+        for linked in [false, true] {
+            let fs = MemoryVfs::new();
+            fs.write_file("/file", b"old").unwrap();
+            fs.chmod("/file", 0o640).unwrap();
+            fs.set_mtime("/file", 123).unwrap();
+            fs.write_file("/backup", b"keep").unwrap();
+            if linked {
+                fs.hard_link("/file", "/alias").unwrap();
+            }
+            let original = fs.stat("/file").unwrap();
+            let old_backup = fs.stat("/backup").unwrap();
+            let writer = fs.retain_file("/file").unwrap();
+            let backup_writer = fs.retain_file("/backup").unwrap();
+            let version = fs.generation();
+            fs.replace_file_with_backup("/file", b"new", version, "/backup", version)
+                .unwrap();
+            let backup = fs.stat("/backup").unwrap();
+            let edited = fs.stat("/file").unwrap();
+            assert_ne!(backup.identity, original.identity);
+            assert_ne!(backup.identity, old_backup.identity);
+            assert_ne!(edited.identity, original.identity);
+            assert_ne!(edited.identity, backup.identity);
+            assert_eq!(backup.mode, original.mode);
+            assert_eq!(backup.mtime_ms, original.mtime_ms);
+            assert_eq!(writer.stat().nlink, Some(usize::from(linked)));
+            assert_eq!(backup_writer.stat().nlink, Some(0));
+            assert_eq!(writer.read(0, 3), b"old");
+            assert_eq!(backup_writer.read(0, 4), b"keep");
+            assert_eq!(fs.state.read().unwrap().total_bytes, 13);
+            assert!(
+                fs.commit_file_edit("/backup", &original, b"old", b"bad", true)
+                    .unwrap_err()
+                    .starts_with("EAGAIN:")
+            );
+            writer.write(Some(0), b"bad").unwrap();
+            backup_writer.write(Some(0), b"lost").unwrap();
+            assert_eq!(writer.read(0, 3), b"bad");
+            assert_eq!(backup_writer.read(0, 4), b"lost");
+            assert_eq!(fs.read_file("/file").unwrap(), b"new");
+            assert_eq!(fs.read_file("/backup").unwrap(), b"old");
+            if linked {
+                assert_eq!(fs.read_file("/alias").unwrap(), b"bad");
+            }
+            drop(writer);
+            drop(backup_writer);
+            assert_eq!(
+                fs.state.read().unwrap().total_bytes,
+                if linked { 9 } else { 6 }
+            );
+        }
+    }
+
+    #[test]
+    fn backup_replacement_admits_both_fresh_files_before_effects() {
+        for limit in ["bytes", "entries", "file-size"] {
+            let fs = MemoryVfs::new();
+            fs.write_file("/file", b"old").unwrap();
+            fs.write_file("/backup", b"keep").unwrap();
+            let original = fs.stat("/file").unwrap();
+            let backup = fs.stat("/backup").unwrap();
+            match limit {
+                "bytes" => fs.set_max_total_bytes(10),
+                "entries" => {
+                    let entries = fs.state.read().unwrap().entry_count();
+                    fs.set_max_entries(entries + 1);
+                }
+                _ => fs.set_max_file_bytes(2),
+            }
+            let version = fs.generation();
+            let error = fs
+                .replace_file_with_backup("/file", b"x", version, "/backup", version)
+                .unwrap_err();
+            assert!(
+                error.starts_with(if limit == "file-size" {
+                    "EFBIG:"
+                } else {
+                    "ENOSPC:"
+                }),
+                "{limit}: {error}"
+            );
+            assert_eq!(fs.stat("/file").unwrap().identity, original.identity);
+            assert_eq!(fs.stat("/backup").unwrap().identity, backup.identity);
+            assert_eq!(fs.read_file("/file").unwrap(), b"old");
+            assert_eq!(fs.read_file("/backup").unwrap(), b"keep");
+            assert_eq!(fs.generation(), version);
+            assert_eq!(fs.state.read().unwrap().total_bytes, 7);
+        }
+    }
+
+    #[test]
+    fn backup_replacement_rejects_stale_and_over_budget_edits_before_replacing_either_name() {
         let fs = MemoryVfs::with_limits(MemoryVfsLimits {
             max_total_bytes: 8,
             ..Default::default()

@@ -1232,7 +1232,7 @@ async function executeSedGeneral(
             await writeText(context.stderr, `sed: cannot rename ${target.file}: Is a directory\n`);
             return 4;
           }
-          const result = await editInPlace(context, target, inPlace, budget, async stdin => {
+          const result = await editInPlace(context, target, inPlace, async stdin => {
             let rewritten = "";
             const child = Object.assign(Object.create(Object.getPrototypeOf(context)), context, { stdin, stdout: { async write(chunk: Uint8Array) { rewritten = budget.check(rewritten + decodeBytes(encodeBytes(chunk), "latin1")); } } }) as CommandContext;
             outputState.stdoutUnterminated = false;

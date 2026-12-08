@@ -1,3 +1,4 @@
+import { filesystemOutputBudgets } from "safe-bash-contracts/filesystem-output-budget";
 import { writeFileOutput } from "safe-bash-contracts/filesystem-output";
 import { resolveFuseParent, scopeFuseFileSystem } from "@poe-code/safe-fs/runtime-core";
 import { withArchiveInputByteBudget } from "safe-bash-io-engine/commands/archive/internal";
@@ -7,7 +8,7 @@ import { readArchive } from "./extract.js";
 import { compareArchive,mutateArchive } from "./modes.js";
 import { parseOptions } from "./options.js";
 import { autodetected,compressed,recorded } from "./stream.js";
-import { readBytes,writeBytes,type ByteSource,type CommandDefinition,type VirtualShellPlugin } from "safe-bash-contracts";
+import { readBytes,writeBytes,type ByteSource,type CommandDefinition,type CommandContext,type VirtualShellPlugin } from "safe-bash-contracts";
 import { publicDiagnosticMessage } from "safe-bash-contracts/diagnostics";
 import { escapeText } from "safe-bash-contracts/escaping";
 import { encodeBytes } from "safe-bash-io-engine/byte-encoding";
@@ -25,8 +26,23 @@ export function createTarCommand(options: ArchiveCommandsOptions = {}): CommandD
     const controller = new AbortController();
     const signal = AbortSignal.any([original.signal, controller.signal]);
     const fs = scopeFuseFileSystem(original.fs, () => {}, signal);
-    const cleanup = () => { controller.abort(new Error("tar command finished")); return fs.destroy(); };
+    const cleanups: Array<() => void | Promise<void>> = [];
+    let closing: Promise<void> | undefined;
+    const cleanup = (): Promise<void> => {
+      controller.abort(new Error("tar command finished"));
+      return closing ??= Promise.resolve().then(async () => {
+        let failure: { reason: unknown } | undefined;
+        for (const close of cleanups.reverse()) {
+          try { await close(); } catch (reason) { failure ??= { reason }; }
+        }
+        try { await fs.destroy(); } catch (reason) { failure ??= { reason }; }
+        if (failure) throw failure.reason;
+      });
+    };
     original.registerCleanup?.(cleanup);
+    const registerCleanup: NonNullable<CommandContext["registerCleanup"]> = close => { cleanups.push(close); };
+    const outputBudget = original.registerCleanup && filesystemOutputBudgets.get(original.registerCleanup);
+    if (outputBudget) filesystemOutputBudgets.set(registerCleanup, outputBudget);
     try { return await withArchiveInputByteBudget(async context => {
     try {
       const parsed = await parseOptions(context, limits);
@@ -77,7 +93,7 @@ export function createTarCommand(options: ArchiveCommandsOptions = {}): CommandD
       await writeBytes(original.stderr, encodeBytes(`tar: ${message}\n`).subarray(0, limits.maxDiagnosticBytes), original.signal);
       return { exitCode: 2 };
     }
-    })({ ...original, fs, signal });
+    })({ ...original, fs, signal, registerCleanup });
     } finally { await cleanup(); }
   } };
   if (options.limits === undefined && options.zipHost === undefined) builtInDirectContextExecutors.add(def.execute);

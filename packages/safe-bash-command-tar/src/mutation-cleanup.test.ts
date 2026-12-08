@@ -80,3 +80,24 @@ for (const prefix of [[31, 139], [66, 90, 104], [253, 55, 122, 88, 90, 0]]) test
   assert.match(result.stderr, /cannot modify compressed archives/);
   assert.deepEqual(await fs.readFile("/archive.tar"), original);
 });
+
+test("tar cleanup drains the input-budget scope before its backing scope", async () => {
+  const fs = createMemoryFileSystem();
+  await fs.writeFile("/a", new Uint8Array(4096));
+  const entered = deferred();
+  const released = deferred();
+  const callbacks: Array<() => void | Promise<void>> = [];
+  const command = createTarCommand().execute({
+    command: "tar", args: ["-cf", "-", "a"], cwd: "/", env: {}, fs: fs.fuse!,
+    stdin: toByteSource(""),
+    stdout: { async write() { entered.resolve(); await released.promise; } },
+    stderr: { async write() {} }, signal: new AbortController().signal,
+    inputBudget: { maxBytes: Infinity, check() {} },
+    registerCleanup: close => { callbacks.push(close); },
+  });
+  const settled = assert.rejects(Promise.resolve(command), /tar command finished/);
+  await entered.promise;
+  try { await Promise.all(callbacks.map(close => close())); }
+  finally { released.resolve(); await settled; }
+  assert.equal((await fs.readFile("/a")).byteLength, 4096);
+});

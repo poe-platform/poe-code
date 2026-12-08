@@ -8,21 +8,15 @@ import { authenticateOracle, entropy, native, nativeOptions, run } from "./helpe
 
 test("review: entropy cleanup cannot replace an escaping output failure", async () => {
   const fs = createMemoryFileSystem();
-  Object.defineProperty(fs, "openReadFile", { value: undefined });
   await fs.writeFile("/random", entropy);
   const primary = new Error("primary output failure");
   const cleanup = new Error("entropy return failure");
   let returns = 0;
-  fs.readStream = () => ({
-    [Symbol.asyncIterator]() {
-      return {
-        async next() { assert.fail("single-choice output does not need entropy bytes"); },
-        async return() { returns++; throw cleanup; },
-      };
-    },
-  });
+  const release = fs.fuse!.release;
+  fs.fuse!.read = async () => { assert.fail("unused entropy"); };
+  fs.fuse!.release = async (...args) => { returns++; await release(...args); throw cleanup; };
   await assert.rejects(run(["-e", "x", "--random-source=/random"], undefined, undefined, {
-    fs, stdout: { async write() { throw primary; } },
+    fs: fs.fuse!, stdout: { async write() { throw primary; } },
   }), reason => reason === primary);
   assert.equal(returns, 1);
 });
@@ -30,19 +24,13 @@ test("review: entropy cleanup cannot replace an escaping output failure", async 
 test("review: falsey execution failures and diagnostic sink failures survive cleanup", async () => {
   for (const primary of [undefined, null, false, 0, "", new Error("diagnostic sink failure")]) {
     const fs = createMemoryFileSystem();
-    Object.defineProperty(fs, "openReadFile", { value: undefined });
     await fs.writeFile("/random", entropy);
     let returns = 0;
-    fs.readStream = () => ({
-      [Symbol.asyncIterator]() {
-        return {
-          async next() { assert.fail("unused entropy"); },
-          async return() { returns++; throw new Error("cleanup failure"); },
-        };
-      },
-    });
+    const release = fs.fuse!.release;
+    fs.fuse!.read = async () => { assert.fail("unused entropy"); };
+    fs.fuse!.release = async (...args) => { returns++; await release(...args); throw new Error("cleanup failure"); };
     const operation = run(["-e", "x", "--random-source=/random"], undefined, undefined, {
-      fs,
+      fs: fs.fuse!,
       stdout: { async write() { throw primary instanceof Error ? new FsError("EIO") : primary; } },
       stderr: { async write() { throw primary; } },
     });
@@ -53,40 +41,28 @@ test("review: falsey execution failures and diagnostic sink failures survive cle
 
 test("review: cleanup failure after successful execution remains observable", async () => {
   const fs = createMemoryFileSystem();
-  Object.defineProperty(fs, "openReadFile", { value: undefined });
   await fs.writeFile("/random", entropy);
   const cleanup = new Error("cleanup is the only failure");
   let returns = 0;
-  fs.readStream = () => ({
-    [Symbol.asyncIterator]() {
-      return {
-        async next() { assert.fail("unused entropy"); },
-        async return() { returns++; throw cleanup; },
-      };
-    },
-  });
-  await assert.rejects(run(["-e", "x", "--random-source=/random"], undefined, undefined, { fs }), reason => reason === cleanup);
+  const release = fs.fuse!.release;
+  fs.fuse!.read = async () => { assert.fail("unused entropy"); };
+  fs.fuse!.release = async (...args) => { returns++; await release(...args); throw cleanup; };
+  await assert.rejects(run(["-e", "x", "--random-source=/random"], undefined, undefined, { fs: fs.fuse! }), reason => reason === cleanup);
   assert.equal(returns, 1);
 });
 
 for (const reason of [undefined, null, false, 0, new FsError("EIO")]) {
   test(`review: caller cancellation outranks rejected entropy cleanup: ${String(reason)}`, async () => {
     const fs = createMemoryFileSystem();
-    Object.defineProperty(fs, "openReadFile", { value: undefined });
     await fs.writeFile("/random", entropy);
     const controller = new AbortController();
     const cleanup = new Error("entropy return failure");
     let returns = 0;
-    fs.readStream = () => ({
-      [Symbol.asyncIterator]() {
-        return {
-          async next() { assert.fail("unused entropy"); },
-          async return() { returns++; throw cleanup; },
-        };
-      },
-    });
+    const release = fs.fuse!.release;
+    fs.fuse!.read = async () => { assert.fail("unused entropy"); };
+    fs.fuse!.release = async (...args) => { returns++; await release(...args); throw cleanup; };
     const operation = run(["-e", "x", "--random-source=/random"], undefined, undefined, {
-      fs, signal: controller.signal,
+      fs: fs.fuse!, signal: controller.signal,
       stdout: { async write() { controller.abort(reason); } },
     });
     await assert.rejects(operation, error => error === controller.signal.reason);
@@ -96,15 +72,16 @@ for (const reason of [undefined, null, false, 0, new FsError("EIO")]) {
 
 test("review: nonregular named input uses GNU unknown-size reservoir selection", nativeOptions, async () => {
   const fs = createMemoryFileSystem();
-  Object.defineProperty(fs, "openReadFile", { value: undefined });
   const bytes = Buffer.from("a\nb\nc\nd\ne\nf\ng\n");
   await fs.writeFile("/input", bytes);
   await fs.writeFile("/random", entropy);
-  const stat = fs.stat.bind(fs);
-  fs.stat = async (path, options) => ({
-    ...await stat(path, options), ...(path === "/input" ? { type: "character" as const, size: 0 } : {}),
-  });
-  const actual = await run(["--random-source=/random", "-n2", "/input"], undefined, undefined, { fs });
+  const nativeCore = fs.fuse!, lookup = nativeCore.lookup, open = nativeCore.open;
+  nativeCore.lookup = async (parent, name, options) => {
+    const entry = await lookup(parent, name, options);
+    return new TextDecoder().decode(name) === "input" ? { ...entry, attr: { ...entry.attr, type: "character", size: 0n } } : entry;
+  };
+  nativeCore.open = (ino, options) => { const controls = { ...options }; delete controls.special; return open(ino, controls); };
+  const actual = await run(["--random-source=/random", "-n2", "/input"], undefined, undefined, { fs: fs.fuse! });
   const expected = await native(["--random-source=/dev/fd/3", "-n2"], bytes);
   assert.deepEqual({ exitCode: actual.exitCode, stdout: actual.stdout, stderr: actual.stderr, stderrHex: actual.stderrHex }, expected);
 });

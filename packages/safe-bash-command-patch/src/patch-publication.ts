@@ -44,7 +44,7 @@ export class PatchPublication {
     const parent = this.directories.get(dirname(path));
     if (!parent) throw new ToolError(`patch parent does not exist: ${dirname(path)}`);
     if (!fs.mkdir) throw new FsError("ENOTSUP", { syscall: "mkdir", path });
-    const entry = await fs.mkdir(parent.ino, new TextEncoder().encode(basename(path)), 0o777, { ancestors, signal: this.context.signal });
+    const entry = await fs.mkdir(parent.ino, new TextEncoder().encode(basename(path)), 0o777, { ancestors, trusted: parent.attr.trustedMutations === true, signal: this.context.signal });
     this.directories.set(path, entry);
   }
 
@@ -57,7 +57,7 @@ export class PatchPublication {
     const timestamp = mtimeMs === undefined ? undefined : BigInt(Math.trunc(mtimeMs * 1000000));
     await host(this.context, () => fs.publish!(parent.ino, new TextEncoder().encode(basename(path)),
       typeof source === "string" ? targetBytes(source) : source, {
-        expected: destination?.revision ?? null, ancestors, ...(mode === undefined ? {} : { mode }),
+        expected: destination?.revision ?? null, ancestors, trusted: parent.attr.trustedMutations === true, ...(mode === undefined ? {} : { mode }),
         ...(timestamp === undefined ? {} : { atimeNs: timestamp, mtimeNs: timestamp }), signal: this.context.signal,
       }));
 
@@ -68,7 +68,7 @@ export class PatchPublication {
     const fs = this.context.fs;
     const parent = this.directories.get(dirname(path));
     if (!parent || !fs.unlink || expected.revision === undefined) throw new ToolError(`conditional patch removal unavailable: ${path}`);
-    await host(this.context, () => fs.unlink!(parent.ino, new TextEncoder().encode(basename(path)), { expected: expected.revision!, ancestors, signal: this.context.signal }));
+    await host(this.context, () => fs.unlink!(parent.ino, new TextEncoder().encode(basename(path)), { expected: expected.revision!, ancestors, trusted: parent.attr.trustedMutations === true, signal: this.context.signal }));
   }
 
   async prune(path: string): Promise<void> {
@@ -79,7 +79,7 @@ export class PatchPublication {
     if (!parent || !directory || !fs.rmdir) throw new ToolError(`patch directory pruning was not admitted: ${path}`);
     const current = await fs.getattr(directory.ino, undefined, { signal: this.context.signal });
     if (current.revision === undefined) throw new ToolError(`conditional directory pruning unavailable: ${path}`);
-    await host(this.context, () => fs.rmdir!(parent.ino, new TextEncoder().encode(basename(path)), { expected: current.revision!, ancestors, signal: this.context.signal }));
+    await host(this.context, () => fs.rmdir!(parent.ino, new TextEncoder().encode(basename(path)), { expected: current.revision!, ancestors, trusted: parent.attr.trustedMutations === true, signal: this.context.signal }));
     this.directories.delete(path);
   }
 }

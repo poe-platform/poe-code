@@ -116,6 +116,19 @@ it.each([false, true])("treats bare relative asset URLs as URLs rather than depe
 });
 
 const bashManifest = JSON.parse(readFileSync(new URL("../packages/safe-bash/package.json", import.meta.url), "utf8"));
+it("omits compiled tests with checkout-relative resources from published packages", async () => {
+  const { volume, options } = optionalLeftovers();
+  const directory = "/repo/packages/safe-bash/dist/commands/python";
+  volume.mkdirSync(directory, { recursive: true });
+  volume.writeFileSync(directory + "/default-runtime.test.js", 'export const root = new URL("../../../../", import.meta.url);');
+  volume.writeFileSync(directory + "/default-runtime.test.d.ts", "export declare const root: URL;");
+  volume.writeFileSync(directory + "/default-runtime.js", "export const available = true;");
+  await packageSafeLibraries({ ...options, outDir: "/output" });
+  const output = "/output/safe-bash/dist/safe-bash/commands/python";
+  expect(volume.existsSync(output + "/default-runtime.test.js")).toBe(false);
+  expect(volume.existsSync(output + "/default-runtime.test.d.ts")).toBe(false);
+  expect(volume.readFileSync(output + "/default-runtime.js", "utf8")).toBe("export const available = true;");
+});
 it("ships built worker filesystem exports without checkout-only source conditions", async () => {
   const { volume, options } = optionalLeftovers();
   await packageSafeLibraries({ ...options, outDir: "/output" });

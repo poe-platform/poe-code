@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createMemoryFileSystem } from "@poe-code/safe-fs";
-import { readFuseFile, resolveFusePath } from "@poe-code/safe-fs/runtime-core";
+import { createMountFuseFileSystem, readFuseFile, resolveFusePath } from "@poe-code/safe-fs/runtime-core";
 import { createFilesystemHost, createFilesystemClient } from "../../src/worker/filesystem.js";
 
 test("worker filesystem preserves native inode, revision, handle and append receipts", async () => {
@@ -185,4 +185,29 @@ for (const rejected of [false, true]) test(`worker mkdir retains mode restoratio
     await host.close();
     assert.deepEqual(events, ["restore", "forget"]);
   } finally { await host.close(); await backing.destroy(); }
+});
+
+
+test("worker compares mount aliases using native retained authority without wire identity metadata", async () => {
+  const memory = createMemoryFileSystem();
+  await memory.writeFile("/file", Uint8Array.of(1));
+  const backing = memory.fuse!;
+  const fs = createMountFuseFileSystem([
+    { path: "/", core: backing, readOnly: false },
+    { path: "/alias", core: backing, readOnly: false },
+  ]);
+  const host = createFilesystemHost(fs);
+  const client = createFilesystemClient(structuredClone(host.data), async (operation, args, signal, receive) => {
+    const result = structuredClone(await host.invoke(operation, structuredClone(args), signal));
+    receive?.(result); return result;
+  });
+  try {
+    const first = await resolveFusePath(client, "/file"), alias = await resolveFusePath(client, "/alias/file");
+    assert.notEqual(first.ino, alias.ino);
+    assert.equal(await client.sameInode!(first.ino, alias.ino), true);
+    await assert.rejects(client.sameInode!(first.ino, alias.ino, { signal: AbortSignal.abort(false) }), reason => reason === false);
+    await first.forget();
+    await assert.rejects(client.sameInode!(first.ino, alias.ino), { code: "EBADF" });
+    await alias.forget();
+  } finally { await client.destroy(); await fs.destroy(); await backing.destroy(); }
 });

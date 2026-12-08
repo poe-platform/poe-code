@@ -28,6 +28,7 @@ export type {
 } from "./config.js";
 export { createNodeFileSystemAdapterRegistry } from "./config.node.js";
 export { scopeFuseFileSystem } from "./fs/fuse-scoped.js";
+export { compareFuseInodes } from "./fs/fuse-identity.js";
 
 export { createPortableFileSystemAdapterRegistry } from "./config.portable.js";
 

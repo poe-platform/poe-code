@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { FsError } from "../../src/contracts/index.js";
-import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
+import type { FileSystem, FuseFileSystem } from "@poe-code/safe-fs/runtime-core";
 import { createMemoryFileSystem } from "../../src/fs/memory/index.js";
 import { createMountFileSystem } from "../../src/fs/mount/index.js";
 import { MoveBudget } from "../../src/commands/move.js";
 import { run } from "./helpers.js";
 
-function proxy(base: FileSystem, methods: Partial<FileSystem>): FileSystem {
+function proxy(base: FuseFileSystem, methods: Partial<FuseFileSystem>): FuseFileSystem {
   return new Proxy(base, { get(target, key) {
     const owner = key in methods ? methods : target, value = Reflect.get(owner, key);
     return typeof value === "function" ? value.bind(owner) : value;
@@ -18,7 +18,7 @@ async function pair(existing = false, shared = false) {
   const left = createMemoryFileSystem(), right = shared ? left : createMemoryFileSystem();
   await left.writeFile("/source", Buffer.from("payload"));
   if (existing) await right.writeFile("/target", Buffer.from("previous"));
-  const fs = createMountFileSystem({ root: createMemoryFileSystem(), mounts: { "/left": left, "/right": right } });
+  const fs = createMountFileSystem({ root: createMemoryFileSystem(), mounts: { "/left": left, "/right": right } }).fuse!;
   return { left, right, fs };
 }
 
@@ -37,7 +37,7 @@ for (const shared of [false, true]) for (const existing of [false, true]) {
 for (const flags of [[], ["-u"], ["-n"]]) test(`cross-mount hardlink alias preserves same-file status: ${flags}`, async () => {
   const { fs, left } = await pair(false, true); await left.link("/source", "/target");
   let copies = 0, removals = 0;
-  const wrapped = proxy(fs, { writeStream: async () => { copies++; }, rm: async () => { removals++; } });
+  const wrapped = proxy(fs, { publish: async () => { copies++; assert.fail("unexpected publication"); }, unlink: async () => { removals++; } });
   const result = await run("mv", [...flags, "/left/source", "/right/target"], { fs: wrapped, cwd: "/" });
   assert.equal(result.exitCode, flags.includes("-n") ? 0 : 1, result.stderr); assert.equal(copies, 0); assert.equal(removals, 0);
   assert.equal(await contents(left, "/source"), "payload"); assert.equal(await contents(left, "/target"), "payload");
@@ -51,21 +51,24 @@ test("mv -u rejects an identical source and destination path", async () => {
   assert.equal(await contents(left, "/source"), "payload");
 });
 
-test("unknown existing identity rejects before a hypothetical no-op copy or deletion", async () => {
+test("missing destination revision rejects before publication or deletion", async () => {
   const { fs, left, right } = await pair(true); let copies = 0, removals = 0;
-  const wrapped = proxy(fs, { lstat: async (path, options) => {
-    const { identityScope: ignored, ...stat } = await fs.lstat(path, options); void ignored; return stat;
-  }, writeStream: async () => { copies++; }, rm: async () => { removals++; } });
+  const wrapped = proxy(fs, { async lookup(parent, name, options) {
+    const entry = await fs.lookup(parent, name, options);
+    if (Buffer.from(name).toString() !== "target") return entry;
+    const { revision: ignored, ...attr } = entry.attr; void ignored;
+    return { ...entry, attr };
+  }, publish: async () => { copies++; assert.fail("unguarded publication"); }, unlink: async () => { removals++; } });
   const result = await run("mv", ["/left/source", "/right/target"], { fs: wrapped, cwd: "/" });
-  assert.equal(result.exitCode, 1); assert.match(result.stderr, /authoritative distinctness/u);
+  assert.equal(result.exitCode, 1); assert.match(result.stderr, /conditional publication/u);
   assert.equal(copies, 0); assert.equal(removals, 0); assert.equal(await contents(left, "/source"), "payload"); assert.equal(await contents(right, "/target"), "previous");
 });
 
-test("raced missing destination uses actual exclusive creation", async () => {
+test("raced missing destination uses conditional publication", async () => {
   const { fs, left, right } = await pair(); let removals = 0;
-  const wrapped = proxy(fs, { writeStream: async (source, target, options) => {
-    assert.equal(options?.flag, "wx"); await right.writeFile("/target", Buffer.from("concurrent")); await fs.writeStream(source, target, options);
-  }, rm: async () => { removals++; } });
+  const wrapped = proxy(fs, { async publish(parent, name, source, options) {
+    assert.equal(options.expected, null); await right.writeFile("/target", Buffer.from("concurrent")); return fs.publish!(parent, name, source, options);
+  }, unlink: async () => { removals++; } });
   const result = await run("mv", ["/left/source", "/right/target"], { fs: wrapped, cwd: "/" });
   assert.equal(result.exitCode, 1); assert.equal(removals, 0);
   assert.equal(await contents(left, "/source"), "payload"); assert.equal(await contents(right, "/target"), "concurrent");
@@ -73,47 +76,53 @@ test("raced missing destination uses actual exclusive creation", async () => {
 
 for (const code of ["EIO", "EACCES", "ENOTSUP"] as const) test(`non-EXDEV rename ${code} never starts fallback`, async () => {
   const { fs, left } = await pair(); let copies = 0;
-  const wrapped = proxy(fs, { rename: async () => { throw new FsError(code); }, writeStream: async () => { copies++; } });
+  const wrapped = proxy(fs, { rename: async () => { throw new FsError(code); }, publish: async () => { copies++; assert.fail("unexpected publication"); } });
   const result = await run("mv", ["/left/source", "/right/target"], { fs: wrapped, cwd: "/" });
   assert.equal(result.exitCode, 1); assert.equal(copies, 0); assert.equal(await contents(left, "/source"), "payload");
 });
 
 test("EXDEV-shaped caller abort does not trigger fallback or mutate source", async () => {
   const { fs, left } = await pair(), controller = new AbortController(), reason = new FsError("EXDEV"); let copies = 0;
-  const wrapped = proxy(fs, { rename: async () => { controller.abort(reason); throw reason; }, writeStream: async () => { copies++; } });
+  const wrapped = proxy(fs, { rename: async () => { controller.abort(reason); throw reason; }, publish: async () => { copies++; assert.fail("unexpected publication"); } });
   await assert.rejects(run("mv", ["/left/source", "/right/target"], { fs: wrapped, cwd: "/", signal: controller.signal }), error => error === reason);
   assert.equal(copies, 0); assert.equal(await contents(left, "/source"), "payload");
 });
 
-test("failed publication may leave partial destination but never removes source", async () => {
+test("failed publication never removes source or exposes an incomplete destination", async () => {
   const { fs, left, right } = await pair(); let removals = 0;
-  const wrapped = proxy(fs, { writeStream: async (_source, _target, options) => {
-    assert.ok(options?.signal);
-    await right.writeFile("/target", Buffer.from("partial"), { signal: options.signal }); throw new FsError("EIO");
-  }, rm: async () => { removals++; } });
+  const wrapped = proxy(fs, { async publish(parent, name, source, options) {
+    assert.ok(options.signal);
+    return fs.publish!(parent, name, (async function* () {
+      for await (const bytes of source) { yield bytes.subarray(0, 1); throw new FsError("EIO"); }
+    })(), options);
+  }, unlink: async () => { removals++; } });
   const result = await run("mv", ["/left/source", "/right/target"], { fs: wrapped, cwd: "/" });
-  assert.equal(result.exitCode, 1); assert.equal(removals, 0); assert.equal(await contents(left, "/source"), "payload"); assert.equal(await contents(right, "/target"), "partial");
+  assert.equal(result.exitCode, 1); assert.equal(removals, 0); assert.equal(await contents(left, "/source"), "payload");
+  await assert.rejects(right.stat("/target"), { code: "ENOENT" });
 });
 
-test("source replacement after copy is retained, with explicit partial-move failure", async () => {
+test("source replacement after publication is retained with an explicit partial-move failure", async () => {
   const { fs, left, right } = await pair(); let removals = 0;
-  const wrapped = proxy(fs, { writeStream: async (source, target, options) => {
-    await fs.writeStream(source, target, options); await left.rm("/source"); await left.writeFile("/source", Buffer.from("changed"));
-  }, rm: async () => { removals++; } });
+  const wrapped = proxy(fs, { async publish(...args) {
+    const result = await fs.publish!(...args); await left.rm("/source"); await left.writeFile("/source", Buffer.from("changed")); return result;
+  }, unlink: async () => { removals++; } });
   const result = await run("mv", ["/left/source", "/right/target"], { fs: wrapped, cwd: "/" });
   assert.equal(result.exitCode, 1); assert.match(result.stderr, /source changed/u); assert.equal(removals, 0);
   assert.equal(await contents(left, "/source"), "changed"); assert.equal(await contents(right, "/target"), "payload");
 });
 
-test("one caller signal propagates through copy, metadata and removal", async () => {
+test("caller cancellation reaches publication and conditional removal signals", async () => {
   const { fs, left } = await pair(), controller = new AbortController();
   const seen: string[] = [];
+  const signals: AbortSignal[] = [];
   const wrapped = proxy(fs, {
-    writeStream: async (source, target, options) => { assert.equal(options?.signal, controller.signal); seen.push("copy"); await fs.writeStream(source, target, options); },
-    removeEntryConditional: async (path, options) => { assert.equal(options.signal, controller.signal); assert.ok(options.parent); assert.ok(options.expected); seen.push("remove"); await fs.removeEntryConditional!(path, options); },
+    async publish(parent, name, source, options) { assert.ok(options.signal); signals.push(options.signal); seen.push("copy"); return fs.publish!(parent, name, source, options); },
+    async unlink(parent, name, options) { assert.ok(options?.signal); signals.push(options.signal); assert.ok(options.expected); seen.push("remove"); return fs.unlink!(parent, name, options); },
   });
   const result = await run("mv", ["/left/source", "/right/target"], { fs: wrapped, cwd: "/", signal: controller.signal });
   assert.equal(result.exitCode, 0, result.stderr); assert.deepEqual(seen, ["copy", "remove"]); await assert.rejects(left.stat("/source"), { code: "ENOENT" });
+  const reason = new Error("caller cancellation"); controller.abort(reason);
+  for (const signal of signals) assert.equal(signal.reason, reason);
 });
 
 test("cross-mount symlink moves the link, not its referent", async () => {
@@ -133,32 +142,34 @@ test("destination symlink is replaced instead of modifying its referent", async 
 async function directoryPair() {
   const left = createMemoryFileSystem(), right = createMemoryFileSystem();
   await left.mkdir("/tree/deep", { recursive: true }); await left.writeFile("/tree/first", Buffer.from("first")); await left.writeFile("/tree/deep/last", Buffer.from("last"));
-  const fs = createMountFileSystem({ root: createMemoryFileSystem(), mounts: { "/left": left, "/right": right } });
+  const fs = createMountFileSystem({ root: createMemoryFileSystem(), mounts: { "/left": left, "/right": right } }).fuse!;
   return { fs, left, right };
 }
 
-test("directory move publishes all copied children before any nonrecursive source cleanup", async () => {
+test("directory move publishes all children before conditional source cleanup", async () => {
   const { fs, left, right } = await directoryPair(); const sequence: string[] = [];
   const wrapped = proxy(fs, {
-    writeStream: async (source, target, options) => { sequence.push("copy"); await fs.writeStream(source, target, options); },
-    removeEntryConditional: async (path, options) => { sequence.push("remove"); assert.equal(await contents(right, "/tree/first"), "first"); assert.equal(await contents(right, "/tree/deep/last"), "last"); await fs.removeEntryConditional!(path, options); },
+    async publish(...args) { sequence.push("copy"); return fs.publish!(...args); },
+    async unlink(...args) { sequence.push("remove"); assert.equal(await contents(right, "/tree/first"), "first"); assert.equal(await contents(right, "/tree/deep/last"), "last"); return fs.unlink!(...args); },
+    async rmdir(...args) { sequence.push("remove"); return fs.rmdir!(...args); },
   });
   const result = await run("mv", ["/left/tree", "/right/tree"], { fs: wrapped, cwd: "/" });
   assert.equal(result.exitCode, 0, result.stderr); assert.deepEqual(sequence.slice(0, 2), ["copy", "copy"]); await assert.rejects(left.lstat("/tree"), { code: "ENOENT" });
 });
 
-test("copy failure in a directory leaves every original entry present", async () => {
+test("publication failure in a directory leaves every original entry present", async () => {
   const { fs, left } = await directoryPair(); let calls = 0, removals = 0;
-  const wrapped = proxy(fs, { writeStream: async (source, target, options) => { if (++calls === 2) throw new FsError("ENOSPC"); await fs.writeStream(source, target, options); }, rm: async () => { removals++; }, rmdir: async () => { removals++; } });
+  const wrapped = proxy(fs, { async publish(...args) { if (++calls === 2) throw new FsError("ENOSPC"); return fs.publish!(...args); }, unlink: async () => { removals++; }, rmdir: async () => { removals++; } });
   const result = await run("mv", ["/left/tree", "/right/tree"], { fs: wrapped, cwd: "/" });
   assert.equal(result.exitCode, 1); assert.equal(removals, 0); assert.equal(await contents(left, "/tree/first"), "first"); assert.equal(await contents(left, "/tree/deep/last"), "last");
 });
 
 test("new source child during cleanup is never swept by recursive deletion", async () => {
   const { fs, left, right } = await directoryPair(); let inserted = false;
-  const wrapped = proxy(fs, { removeEntryConditional: async (path, options) => {
-    await fs.removeEntryConditional!(path, options);
+  const wrapped = proxy(fs, { async unlink(...args) {
+    const result = await fs.unlink!(...args);
     if (!inserted) { inserted = true; await left.writeFile("/tree/new-child", Buffer.from("must survive")); }
+    return result;
   } });
   const result = await run("mv", ["/left/tree", "/right/tree"], { fs: wrapped, cwd: "/" });
   assert.equal(result.exitCode, 1); assert.match(result.stderr, /ENOTEMPTY/u);
@@ -166,21 +177,21 @@ test("new source child during cleanup is never swept by recursive deletion", asy
 });
 
 test("directory self-traversal through repeated mounts is rejected before writes", async () => {
-  const { left } = await directoryPair(); const fs = createMountFileSystem({ root: createMemoryFileSystem(), mounts: { "/left": left, "/right": left } });
+  const { left } = await directoryPair(); const fs = createMountFileSystem({ root: createMemoryFileSystem(), mounts: { "/left": left, "/right": left } }).fuse!;
   const result = await run("mv", ["/left/tree", "/right/tree/inside"], { fs, cwd: "/" });
   assert.equal(result.exitCode, 1); assert.match(result.stderr, /into itself/u); await assert.rejects(left.stat("/tree/inside"), { code: "ENOENT" });
 });
 
 test("missing atomic entry removal method fails before copies", async () => {
   const { fs, right } = await directoryPair();
-  const wrapped = new Proxy(fs, { get(target, key) { const value = Reflect.get(target, key); return key === "removeEntryConditional" ? undefined : typeof value === "function" ? value.bind(target) : value; } });
+  const wrapped = new Proxy(fs, { get(target, key) { const value = Reflect.get(target, key); return key === "unlink" ? undefined : typeof value === "function" ? value.bind(target) : value; } });
   const result = await run("mv", ["/left/tree", "/right/tree"], { fs: wrapped, cwd: "/" });
   assert.equal(result.exitCode, 1); assert.match(result.stderr, /ENOTSUP/u); assert.deepEqual(await right.readdir("/"), []);
 });
 
 test("explicit unsupported timestamp preservation warns without making ordinary moves unusable", async () => {
   const { fs, left, right } = await pair();
-  const wrapped = proxy(fs, { utimes: async () => { throw new FsError("ENOTSUP"); } });
+  const wrapped = proxy(fs, { async setattr(ino, changes, fh, options) { if (changes.mtimeNs !== undefined) throw new FsError("ENOTSUP"); return fs.setattr!(ino, changes, fh, options); } });
   const result = await run("mv", ["/left/source", "/right/target"], { fs: wrapped, cwd: "/" });
   assert.equal(result.exitCode, 0); assert.match(result.stderr, /cannot preserve timestamps/u);
   assert.equal(await contents(right, "/target"), "payload"); await assert.rejects(left.stat("/source"), { code: "ENOENT" });
@@ -189,25 +200,30 @@ test("explicit unsupported timestamp preservation warns without making ordinary 
 for (const aborted of [false, true]) test(`timestamp errors are not broadly swallowed: aborted=${aborted}`, async () => {
   const { fs, left } = await pair(), controller = new AbortController();
   const reason = new FsError(aborted ? "ENOTSUP" : "EIO"); let removals = 0;
-  const wrapped = proxy(fs, { utimes: async () => { if (aborted) controller.abort(reason); throw reason; }, rm: async () => { removals++; } });
+  const wrapped = proxy(fs, { async setattr(ino, changes, fh, options) { if (changes.mtimeNs === undefined) return fs.setattr!(ino, changes, fh, options); if (aborted) controller.abort(reason); throw reason; }, unlink: async () => { removals++; } });
   const running = run("mv", ["/left/source", "/right/target"], { fs: wrapped, cwd: "/", signal: controller.signal });
   if (aborted) await assert.rejects(running, error => error === reason);
   else assert.equal((await running).exitCode, 1);
   assert.equal(removals, 0); assert.equal(await contents(left, "/source"), "payload");
 });
 
-test("identity downgrade after publication does not authorize source deletion", async () => {
+test("captured source revision guards removal when fresh metadata omits it", async () => {
   const { fs, left } = await pair(); let copied = false, removals = 0;
-  const wrapped = proxy(fs, { writeStream: async (source, target, options) => { await fs.writeStream(source, target, options); copied = true; },
-    lstat: async (path, options) => {
-      const stat = await fs.lstat(path, options);
-      if (!copied || path !== "/left/source") return stat;
-      const { identityScope: ignored, ...withoutIdentity } = stat; void ignored; return withoutIdentity;
-    }, rm: async () => { removals++; },
+  let revision: unknown;
+  const wrapped = proxy(fs, { async publish(...args) { const result = await fs.publish!(...args); copied = true; return result; },
+    async lookup(parent, name, options) {
+      const entry = await fs.lookup(parent, name, options);
+      if (Buffer.from(name).toString() !== "source") return entry;
+      if (!copied) { revision = entry.attr.revision; return entry; }
+      const { revision: ignored, ...attr } = entry.attr; void ignored;
+      return { ...entry, attr };
+    }, async unlink(parent, name, options) {
+      removals++; assert.ok(revision); assert.equal(options!.expected, revision); return fs.unlink!(parent, name, options);
+    },
   });
   const result = await run("mv", ["/left/source", "/right/target"], { fs: wrapped, cwd: "/" });
-  assert.equal(result.exitCode, 1); assert.match(result.stderr, /source changed/u); assert.equal(removals, 0);
-  assert.equal(await contents(left, "/source"), "payload");
+  assert.equal(result.exitCode, 0, result.stderr); assert.equal(removals, 1);
+  await assert.rejects(left.stat("/source"), { code: "ENOENT" });
 });
 
 test("move planning has no default entry quota and preserves its caller signal", async () => {

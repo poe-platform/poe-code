@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import test from "node:test";
-import { dirname, FsError, type MkdirOptions } from "../../src/contracts/index.js";
-import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
+import { FsError } from "../../src/contracts/index.js";
+import { resolveFusePath, type FuseFileSystem } from "@poe-code/safe-fs/runtime-core";
 import { fixture, run } from "./helpers.js";
 import { Shell } from "../../src/shell/index.js";
 import { agentCommands } from "../../src/plugins/index.js";
@@ -155,12 +155,15 @@ test("ls totals cover empty, filtered, recursive and human-readable directory li
 
 test("ls totals use reported allocation, including zero and partial KiB blocks", async () => {
   const fs = await fixture({ sparse: "content", small: "x", other: "y" });
-  const lstat = fs.lstat.bind(fs);
-  fs.lstat = async (path, options) => ({
-    ...await lstat(path, options),
-    allocatedBytes: path.endsWith("sparse") ? 0 : 512,
-  });
-  const result = await run("ls", ["-l"], { fs });
+  const native = fs.fuse!;
+  const sparse = await resolveFusePath(native, "/work/sparse");
+  const lookup = native.lookup.bind(native);
+  native.lookup = async (...args) => {
+    const entry = await lookup(...args);
+    return { ...entry, attr: { ...entry.attr, allocatedBytes: entry.ino === sparse.ino ? 0n : 512n } };
+  };
+  const result = await run("ls", ["-l"], { fs: native });
+  await sparse.forget();
   assert.equal(result.exitCode, 0, result.stderr);
   assert.equal(result.stdout.split("\n")[0], "total 1");
 });
@@ -305,7 +308,7 @@ test("cp link modes replace destinations, honor no-clobber and back up entries",
 test("cp refuses unsupported link modes before replacing a destination", async () => {
   for (const [option, method] of [["-l", "link"], ["-s", "symlink"]]) {
     const backing = await fixture({ input: "new", output: "old" });
-    const fs: FileSystem = new Proxy(backing, { get(target, property) {
+    const fs: FuseFileSystem = new Proxy(backing.fuse!, { get(target, property) {
       if (property === method) return undefined;
       const member: unknown = Reflect.get(target, property, target);
       return typeof member === "function" ? member.bind(target) : member;
@@ -400,8 +403,8 @@ test("cp recursively preserves directory modes and timestamps after copying chil
 
 test("cp refuses unsupported preservation before changing destination bytes", async () => {
   const backing = await fixture({ input: "new", output: "old" });
-  const fs: FileSystem = new Proxy(backing, { get(target, property) {
-    if (property === "chmod") return undefined;
+  const fs: FuseFileSystem = new Proxy(backing.fuse!, { get(target, property) {
+    if (property === "setattr") return undefined;
     const member: unknown = Reflect.get(target, property, target);
     return typeof member === "function" ? member.bind(target) : member;
   } });
@@ -412,167 +415,94 @@ test("cp refuses unsupported preservation before changing destination bytes", as
   }
 });
 
-async function prefixFixture() {
-  const backing = await fixture({ "reports/drafts/note": "draft", "other/note": "other", "explicit/note": "kept", collision: "file" });
-  await backing.chmod("/work/reports/drafts", 0o755);
-  await backing.chmod("/work/explicit", 0o755);
-  await backing.symlink("reports/drafts", "/work/link");
-  const explicit = new Set(["/", "/work", "/work/explicit"]);
-  const calls: { path: string; options: MkdirOptions | undefined }[] = [];
-  const overrides: { -readonly [Key in keyof FileSystem]?: FileSystem[Key] } = {
-    capabilities: { ...backing.capabilities, implicitDirectories: true, explicitDirectories: true },
-    async mkdir(path, options) {
-      calls.push({ path, options });
-      options?.signal?.throwIfAborted();
-      if (options?.mode !== undefined && overrides.capabilities?.permissions === false) throw new FsError("ENOTSUP", { syscall: "mkdir", path });
-      await backing.mkdir(path, options);
-      let current = await backing.realpath(path);
-      while (true) {
-        explicit.add(current);
-        if (!options?.recursive || current === "/") break;
-        current = dirname(current);
-      }
-    },
-    async rm(path, options) {
-      await backing.rm(path, options);
-      let current = dirname(path);
-      while (!explicit.has(current) && (await backing.readdir(current)).length === 0) {
-        await backing.rmdir(current, options);
-        current = dirname(current);
-      }
-    },
-  };
-  const fs: FileSystem = new Proxy(backing, { get(target, property) {
-    if (Object.hasOwn(overrides, property)) return Reflect.get(overrides, property);
-    if (property === "capabilitiesFor") return undefined;
-    const member: unknown = Reflect.get(target, property, target);
-    return typeof member === "function" ? member.bind(target) : member;
-  } });
-  return { fs, backing, calls, overrides };
+async function prefixFixture(readOnly = false) {
+  const { MockS3Client, S3FileSystem } = await import("@poe-code/safe-fs");
+  const transport = new MockS3Client({ buckets: ["bucket"] });
+  for (const key of ["work/reports/drafts/note", "work/other/note", "work/explicit/note", "work/explicit/"]) {
+    await transport.putObject({ Bucket: "bucket", Key: key, Body: new TextEncoder().encode(key.endsWith("/") ? "" : "kept") });
+  }
+  const backing = new S3FileSystem({ transport, bucket: "bucket", readOnly });
+  return { backing, fs: backing.fuse!, transport };
 }
 
-test("mkdir -p persists an implicit prefix after its last descendant is removed", async () => {
+test("mkdir -p persists a native S3 implicit prefix after its last descendant is removed", async () => {
   const control = await prefixFixture();
-  await control.fs.rm("/work/reports/drafts/note");
-  await assert.rejects(control.fs.stat("/work/reports/drafts"), { code: "ENOENT" });
-  await control.fs.rm("/work/explicit/note");
-  assert.equal((await control.fs.stat("/work/explicit")).type, "directory");
+  assert.equal((await run("rm", ["reports/drafts/note"], { fs: control.fs })).exitCode, 0);
+  assert.equal((await run("test", ["-d", "reports/drafts"], { fs: control.fs })).exitCode, 1);
+  await control.fs.destroy();
   const current = await prefixFixture();
-  const created = await run("mkdir", ["-p", "reports/drafts"], { fs: current.fs });
-  assert.equal(created.exitCode, 0, created.stderr);
-  assert.equal((await run("rm", ["reports/drafts/note"], { fs: current.fs })).exitCode, 0);
-  assert.equal((await run("test", ["-d", "reports/drafts"], { fs: current.fs })).exitCode, 0);
-  assert.equal((await current.fs.stat("/work/reports")).type, "directory");
-  assert.equal(current.calls.length, 1);
-  assert.deepEqual(current.calls[0], { path: "/work/reports/drafts", options: { recursive: true, signal: created.context.signal } });
+  try {
+    const created = await run("mkdir", ["-p", "reports/drafts"], { fs: current.fs });
+    assert.equal(created.exitCode, 0, created.stderr);
+    assert.equal((await run("rm", ["reports/drafts/note"], { fs: current.fs })).exitCode, 0);
+    assert.equal((await run("test", ["-d", "reports/drafts"], { fs: current.fs })).exitCode, 0);
+    assert.equal((await run("test", ["-d", "reports"], { fs: current.fs })).exitCode, 0);
+  } finally { await current.fs.destroy(); }
 });
 
-for (const operand of ["reports/drafts", "explicit", "link"]) {
-  test(`mkdir -pv -m 700 materializes ${operand} silently without changing existing mode`, async () => {
+for (const operand of ["reports/drafts", "explicit"]) {
+  test(`mkdir -pv -m 700 preserves existing native S3 directory mode: ${operand}`, async () => {
     const current = await prefixFixture();
-    current.overrides.capabilities = { ...current.fs.capabilities, permissions: false };
-    const result = await run("mkdir", ["-pv", "-m", "700", operand], { fs: current.fs });
-    assert.equal(result.exitCode, 0, result.stderr);
-    assert.equal(result.stdout, "");
-    assert.equal(result.stderr, "");
-    assert.equal((await current.fs.stat(`/work/${operand}`)).mode & 0o777, 0o755);
-    assert.equal(current.calls.length, 1);
-    assert.deepEqual(current.calls[0]!.options, { recursive: true, signal: result.context.signal });
-    await current.fs.rm(operand === "explicit" ? "/work/explicit/note" : "/work/reports/drafts/note");
-    assert.equal((await current.fs.stat(`/work/${operand}`)).type, "directory");
+    try {
+      const result = await run("mkdir", ["-pv", "-m", "700", operand], { fs: current.fs });
+      assert.equal(result.exitCode, 0, result.stderr);
+      assert.equal(result.stdout, "");
+      assert.equal(result.stderr, "");
+      assert.equal((await current.backing.stat(`/work/${operand}`)).mode & 0o777, 0o755);
+      assert.equal((await run("rm", [`${operand}/note`], { fs: current.fs })).exitCode, 0);
+      assert.equal((await run("test", ["-d", operand], { fs: current.fs })).exitCode, 0);
+    } finally { await current.fs.destroy(); }
   });
 }
 
-for (const global of [false, true, undefined]) for (const scoped of [false, true, undefined]) {
-  test(`mkdir -p uses path-scoped implicitDirectories=${scoped} over global=${global}`, async () => {
-    const current = await prefixFixture();
-    const capabilities = { ...current.fs.capabilities };
-    if (global === undefined) delete capabilities.implicitDirectories;
-    else capabilities.implicitDirectories = global;
-    current.overrides.capabilities = capabilities;
-    const selected = { ...capabilities };
-    if (scoped === undefined) delete selected.implicitDirectories;
-    else selected.implicitDirectories = scoped;
-    const operand = scoped === true ? "reports/drafts" : "explicit";
-    const queried: string[] = [];
-    current.overrides.capabilitiesFor = async (path, options) => {
-      assert.ok(options?.signal);
-      queried.push(path);
-      return selected;
-    };
-    const result = await run("mkdir", ["-p", operand], { fs: current.fs });
-    assert.equal(result.exitCode, 0, result.stderr);
-    assert.ok(queried.length > 0);
-    assert.ok(queried.every(path => path === `/work/${operand}`));
-    assert.equal(current.calls.length, scoped === true ? 1 : 0);
-  });
-}
-
-for (const implicit of [false, undefined]) {
-  test(`mkdir -p leaves explicit-only existing directories untouched when implicitDirectories=${implicit}`, async () => {
-    const current = await prefixFixture();
-    const capabilities = { ...current.fs.capabilities, readOnly: true };
-    if (implicit === undefined) delete capabilities.implicitDirectories;
-    else capabilities.implicitDirectories = implicit;
-    current.overrides.capabilities = capabilities;
+test("mkdir -p leaves an explicit native readonly directory untouched", async () => {
+  const current = await prefixFixture(true);
+  try {
+    const before = current.transport.requests.length;
     const result = await run("mkdir", ["-pv", "-m", "700", "explicit"], { fs: current.fs });
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(result.stdout, "");
-    assert.equal(current.calls.length, 0);
-    assert.equal((await current.fs.stat("/work/explicit")).mode & 0o777, 0o755);
-  });
-}
-
-test("mkdir -p preflights all implicit operands without mutation and calls the adapter once per execution", async () => {
-  const current = await prefixFixture();
-  const queries: { path: string; writes: number }[] = [];
-  current.overrides.capabilitiesFor = async path => { queries.push({ path, writes: current.calls.length }); return current.fs.capabilities; };
-  const result = await run("mkdir", ["-pv", "reports/drafts", "other"], { fs: current.fs });
-  assert.equal(result.exitCode, 0, result.stderr);
-  assert.equal(result.stdout, "");
-  for (const path of ["/work/reports/drafts", "/work/other"]) assert.ok(queries.some(query => query.path === path && query.writes === 0));
-  assert.deepEqual(current.calls.map(call => call.path), ["/work/reports/drafts", "/work/other"]);
+    assert.equal((await current.backing.stat("/work/explicit")).mode & 0o777, 0o755);
+    assert.ok(current.transport.requests.slice(before).every(request => request.operation !== "putObject"));
+  } finally { await current.fs.destroy(); }
 });
 
-for (const denied of ["global-readonly", "path-readonly", "recursiveMkdir", "explicitDirectories", "query-error"] as const) {
-  test(`mkdir -p ${denied} preflight refusal prevents every operand mutation`, async () => {
-    const current = await prefixFixture();
-    if (denied === "global-readonly") current.overrides.capabilities = { ...current.fs.capabilities, readOnly: true };
-    current.overrides.capabilitiesFor = async path => {
-      const capabilities = { ...current.fs.capabilities, readOnly: false };
-      if (path === "/work/reports/drafts") {
-        if (denied === "path-readonly") capabilities.readOnly = true;
-        else if (denied === "recursiveMkdir" || denied === "explicitDirectories") capabilities[denied] = false;
-        else if (denied === "query-error") throw new FsError("ENOTSUP", { syscall: "capabilitiesFor", path });
-      }
-      return capabilities;
-    };
-    const result = await run("mkdir", ["-p", "new", "reports/drafts"], { fs: current.fs });
+test("mkdir -p refuses native S3 implicit materialization on a readonly backend", async () => {
+  const current = await prefixFixture(true);
+  try {
+    const result = await run("mkdir", ["-p", "reports/drafts"], { fs: current.fs });
     assert.equal(result.exitCode, 1);
-    assert.match(result.stderr, denied.endsWith("readonly") ? /EROFS/u : /ENOTSUP/u);
-    assert.equal(result.stdout, "");
-    assert.equal(current.calls.length, 0);
-    await assert.rejects(current.fs.stat("/work/new"), { code: "ENOENT" });
-    await current.fs.rm("/work/reports/drafts/note");
-    await assert.rejects(current.fs.stat("/work/reports/drafts"), { code: "ENOENT" });
-  });
-}
+    assert.match(result.stderr, /EROFS/u);
+    assert.equal((await current.backing.stat("/work/reports/drafts/note")).type, "file");
+  } finally { await current.fs.destroy(); }
+});
 
-for (const args of [["reports/drafts"], ["explicit"], ["collision"], ["-p", "collision"]]) {
+test("mkdir -p admits the native mkdir operation before any operand mutation", async () => {
+  const backing = await fixture();
+  const fs = new Proxy(backing.fuse!, { get(target, key) { return key === "mkdir" ? undefined : Reflect.get(target, key); } });
+  const result = await run("mkdir", ["-p", "first", "second"], { fs });
+  assert.equal(result.exitCode, 1);
+  assert.match(result.stderr, /ENOTSUP/u);
+  await assert.rejects(backing.stat("/work/first"), { code: "ENOENT" });
+  await assert.rejects(backing.stat("/work/second"), { code: "ENOENT" });
+});
+
+for (const args of [["existing"], ["collision"], ["-p", "collision"]]) {
   test(`mkdir ${args.join(" ")} preserves existing-directory/file EEXIST errors`, async () => {
-    const current = await prefixFixture();
-    const result = await run("mkdir", args, { fs: current.fs });
+    const backing = await fixture({ "existing/file": "kept", collision: "file" }), fs = backing.fuse!;
+    fs.mkdir = async () => { assert.fail("existing operands must not be recreated"); };
+    const result = await run("mkdir", args, { fs });
     assert.equal(result.exitCode, 1);
     assert.match(result.stderr, /EEXIST/u);
     assert.equal(result.stdout, "");
-    assert.equal(current.calls.length, 0);
   });
 }
 
 for (const flags of ["-pv", "--parents --verbose"]) {
-  test(`mkdir ${flags} reports each new parent through Shell`, async () => {
+  test(`mkdir ${flags} reports each new parent through Shell`, async context => {
     const fs = await fixture({});
     const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
+    context.after(() => shell.dispose());
     const result = await shell.exec(`mkdir ${flags} outer/inner outer/second`);
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(result.stderr, "");
@@ -585,53 +515,55 @@ for (const flags of ["-pv", "--parents --verbose"]) {
   });
 }
 
-test("mkdir still passes mode and emits verbose output only for absent directories", async () => {
-  const current = await prefixFixture();
-  const result = await run("mkdir", ["-pv", "-m", "700", "reports/drafts", "new/deep"], { fs: current.fs });
+test("mkdir passes native creation modes only for absent directories", async () => {
+  const backing = await fixture({ "existing/file": "kept" }), fs = backing.fuse!, mkdir = fs.mkdir!;
+  await backing.chmod("/work/existing", 0o755);
+  const modes: number[] = [];
+  fs.mkdir = async (...args) => { modes.push(args[2]); return mkdir(...args); };
+  const result = await run("mkdir", ["-pv", "-m", "700", "existing", "new/deep"], { fs });
   assert.equal(result.exitCode, 0, result.stderr);
   assert.equal(result.stdout, "mkdir: created directory 'new'\nmkdir: created directory 'new/deep'\n");
-  assert.equal((await current.fs.stat("/work/new")).mode & 0o777, 0o755);
-  assert.equal((await current.fs.stat("/work/new/deep")).mode & 0o777, 0o700);
-  assert.equal((await current.fs.stat("/work/reports/drafts")).mode & 0o777, 0o755);
-  assert.deepEqual(current.calls.map(call => call.options), [
-    { recursive: true, signal: result.context.signal },
-    { recursive: true, mode: 0o755, signal: result.context.signal },
-    { recursive: true, mode: 0o700, signal: result.context.signal },
-  ]);
+  assert.equal((await backing.stat("/work/new")).mode & 0o777, 0o755);
+  assert.equal((await backing.stat("/work/new/deep")).mode & 0o777, 0o700);
+  assert.equal((await backing.stat("/work/existing")).mode & 0o777, 0o755);
+  assert.deepEqual(modes, [0o755, 0o700]);
 });
 
-test("mkdir preserves ordinary materialization errors and continues with other operands", async () => {
-  const current = await prefixFixture();
-  const mkdir = current.overrides.mkdir!;
-  current.overrides.mkdir = async (path, options) => {
-    if (path === "/work/reports/drafts") { current.calls.push({ path, options }); throw new FsError("EACCES", { syscall: "mkdir", path }); }
-    await mkdir(path, options);
+test("mkdir preserves ordinary native errors and continues with other operands", async () => {
+  const backing = await fixture(), fs = backing.fuse!, mkdir = fs.mkdir!;
+  const calls: string[] = [];
+  fs.mkdir = async (...args) => {
+    const name = new TextDecoder().decode(args[1]); calls.push(name);
+    if (name === "denied") throw new FsError("EACCES");
+    return mkdir(...args);
   };
-  const result = await run("mkdir", ["-pv", "reports/drafts", "new"], { fs: current.fs });
+  const result = await run("mkdir", ["-pv", "denied", "new"], { fs });
   assert.equal(result.exitCode, 1);
   assert.match(result.stderr, /EACCES/u);
   assert.equal(result.stdout, "mkdir: created directory 'new'\n");
-  assert.deepEqual(current.calls.map(call => call.path), ["/work/reports/drafts", "/work/new"]);
+  assert.deepEqual(calls, ["denied", "new"]);
 });
 
 for (const phase of ["preflight", "execution", "mkdir"]) for (const reason of [false, 0, "", null]) {
-  test(`mkdir -p preserves ${JSON.stringify(reason)} cancellation during ${phase}`, async () => {
-    const current = await prefixFixture();
+  test(`mkdir -p preserves ${JSON.stringify(reason)} cancellation during native ${phase}`, async () => {
+    const backing = await fixture(), fs = backing.fuse!, lookup = fs.lookup, mkdir = fs.mkdir!;
     const controller = new AbortController();
-    let observations = 0;
-    current.overrides.stat = async (path, options) => { observations++; return current.backing.stat(path, options); };
-    current.overrides.capabilitiesFor = async () => {
-      if (phase === "preflight" || phase === "execution" && observations === 2) controller.abort(reason);
-      return current.fs.capabilities;
+    let observations = 0, mutations = 0;
+    fs.lookup = async (...args) => {
+      if (new TextDecoder().decode(args[1]) === "new") {
+        observations++;
+        if (phase === "preflight" || phase === "execution" && observations === 2) controller.abort(reason);
+      }
+      return lookup(...args);
     };
-    if (phase === "mkdir") {
-      const mkdir = current.overrides.mkdir!;
-      current.overrides.mkdir = async (path, options) => { controller.abort(reason); await mkdir(path, options); };
-    }
-    await assert.rejects(run("mkdir", ["-p", "reports/drafts"], { fs: current.fs, signal: controller.signal }), error => Object.is(error, reason));
-    assert.equal(current.calls.length, phase === "mkdir" ? 1 : 0);
-    await current.fs.rm("/work/reports/drafts/note");
-    await assert.rejects(current.fs.stat("/work/reports/drafts"), { code: "ENOENT" });
+    fs.mkdir = async (...args) => {
+      mutations++;
+      if (phase === "mkdir") controller.abort(reason);
+      return mkdir(...args);
+    };
+    await assert.rejects(run("mkdir", ["-p", "new"], { fs, signal: controller.signal }), error => Object.is(error, reason));
+    assert.equal(mutations, phase === "mkdir" ? 1 : 0);
+    await assert.rejects(backing.stat("/work/new"), { code: "ENOENT" });
   });
 }
 
@@ -681,9 +613,8 @@ test("touch explicit timestamps work through Shell and stat", async () => {
 
 test("touch explicit timestamps refuse unsupported timestamp creation before writing", async () => {
   const backing = await fixture();
-  const fs: FileSystem = new Proxy(backing, { get(target, property) {
-    if (property === "capabilitiesFor") return undefined;
-    if (property === "capabilities") return { ...backing.capabilities, timestamps: false };
+  const fs: FuseFileSystem = new Proxy(backing.fuse!, { get(target, property) {
+    if (property === "setattr") return undefined;
     const member: unknown = Reflect.get(target, property, target);
     return typeof member === "function" ? member.bind(target) : member;
   } });
@@ -1079,12 +1010,13 @@ for (const code of ["EACCES", "ENOTSUP", "EROFS", "ENOTEMPTY"] as const) {
     const fs = await fixture({ "sub/input": "kept" });
     const controller = new AbortController();
     const reason = new FsError(code, { path: "/work/sub" });
-    fs.rmdir = async () => { throw reason; };
-    const result = await run("rmdir", ["--ignore-fail-on-non-empty", "sub"], { fs });
+    const native = fs.fuse!;
+    native.rmdir = async () => { throw reason; };
+    const result = await run("rmdir", ["--ignore-fail-on-non-empty", "sub"], { fs: native });
     assert.equal(result.exitCode, code === "ENOTEMPTY" ? 0 : 1);
     assert.equal(result.stderr === "", code === "ENOTEMPTY");
-    fs.rmdir = async () => { controller.abort(reason); throw reason; };
-    await assert.rejects(run("rmdir", ["--ignore-fail-on-non-empty", "sub"], { fs, signal: controller.signal }), error => error === reason);
+    native.rmdir = async () => { controller.abort(reason); throw reason; };
+    await assert.rejects(run("rmdir", ["--ignore-fail-on-non-empty", "sub"], { fs: native, signal: controller.signal }), error => error === reason);
     assert.equal((await fs.stat("/work/sub/input")).type, "file");
   });
 }
@@ -1327,7 +1259,7 @@ test("ln disabled backups preserve existing destinations and invalid controls ar
 
 test("ln restores a backup if hardlink creation fails after the rename", async () => {
   const backing = await fixture({ source: "new", dest: "old" });
-  const fs: FileSystem = new Proxy(backing, { get(target, property) {
+  const fs: FuseFileSystem = new Proxy(backing.fuse!, { get(target, property) {
     if (property === "link") return async () => { throw new FsError("EIO"); };
     const member: unknown = Reflect.get(target, property, target);
     return typeof member === "function" ? member.bind(target) : member;
@@ -1433,7 +1365,8 @@ test("readlink missing canonicalization bytes match the Linux oracle without hos
 
 test("readlink missing canonicalization preserves filesystem failures and cancellation", async context => {
   const fs = await fixture();
-  context.mock.method(fs, "lstat", async () => { throw new FsError("EACCES", { path: "/work" }); });
+  const native = fs.fuse!;
+  context.mock.method(native, "lookup", async () => { throw new FsError("EACCES", { path: "/work" }); });
   const denied = await run("readlink", ["-m", "missing"], { fs });
   assert.equal(denied.exitCode, 1);
   assert.equal(denied.stdout, "");
@@ -1444,7 +1377,7 @@ test("readlink missing canonicalization preserves filesystem failures and cancel
   assert.equal(verbose.stderr, "readlink: EACCES: permission denied '/work'\n");
   const controller = new AbortController();
   const reason = new Error("cancel canonicalization");
-  context.mock.method(fs, "lstat", async () => { controller.abort(reason); throw new FsError("ENOENT"); });
+  context.mock.method(native, "lookup", async () => { controller.abort(reason); throw new FsError("ENOENT"); });
   await assert.rejects(run("readlink", ["-m", "missing"], { fs, signal: controller.signal }), error => error === reason);
 });
 
@@ -1647,66 +1580,51 @@ test("readlink -v/-q/-s, realpath -s -P ordering, and ls --file-type/-B/--sort=n
   assert.equal((await run("ls", ["--sort=extension", "a.txt", "b.md"], { fs: vfs })).stdout, "b.md\na.txt\n");
 });
 
-test("#630: chmod rejects parent symlink swap between inspection and mutation", async () => {
-  const fs = await fixture({});
-  await fs.mkdir("/work/sub", { recursive: true });
-  await fs.mkdir("/private", { recursive: true });
-  await fs.writeFile("/work/sub/a", new Uint8Array(), { mode: 0o644 });
-  await fs.writeFile("/private/a", new Uint8Array(), { mode: 0o600 });
-  const origChmod = fs.chmod.bind(fs);
-  fs.chmod = async (path, mode, options) => {
-    if (path === "/work/sub/a") {
-      await fs.rename("/work/sub", "/work/held");
-      await fs.symlink("/private", "/work/sub");
-      try {
-        return await origChmod(path, mode, options);
-      } finally {
-        await fs.rm("/work/sub");
-        await fs.rename("/work/held", "/work/sub");
-      }
-    }
-    return origChmod(path, mode, options);
+test("chmod retains its original inode through a parent symlink swap", async () => {
+  const backing = await fixture({ "sub/a": "safe" });
+  await backing.mkdir("/private");
+  await backing.writeFile("/private/a", new Uint8Array(), { mode: 0o600 });
+  await backing.chmod("/work/sub/a", 0o644);
+  const fs = backing.fuse!, setattr = fs.setattr!;
+  let swapped = false;
+  fs.setattr = async (...args) => {
+    swapped = true;
+    await backing.rename("/work/sub", "/work/held");
+    await backing.symlink("/private", "/work/sub");
+    try { return await setattr(...args); }
+    finally { await backing.rm("/work/sub"); await backing.rename("/work/held", "/work/sub"); }
   };
-  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
+  const shell = new Shell({ fs, cwd: "/work" }).use(agentCommands());
   try {
     const result = await shell.exec("chmod 777 sub/a");
-    assert.notEqual(result.exitCode, 0);
-    assert.equal((await fs.lstat("/private/a")).mode & 0o777, 0o600);
-    assert.equal((await fs.lstat("/work/sub/a")).mode & 0o777, 0o644);
-  } finally {
-    await shell.dispose();
-  }
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.equal(swapped, true);
+    assert.equal((await backing.stat("/private/a")).mode & 0o777, 0o600);
+    assert.equal((await backing.stat("/work/sub/a")).mode & 0o777, 0o777);
+  } finally { await shell.dispose(); }
 });
 
-test("#701: rm -r rejects parent symlink swap between inspection and deletion", async () => {
-  const fs = await fixture({});
-  await fs.mkdir("/work/sub/tree", { recursive: true });
-  await fs.mkdir("/private/tree", { recursive: true });
-  await fs.writeFile("/work/sub/tree/a", Buffer.from("safe"));
-  await fs.writeFile("/private/tree/a", Buffer.from("secret"));
-  const origRm = fs.rm.bind(fs);
-  fs.rm = async (path, options) => {
-    if (path === "/work/sub/tree") {
-      await fs.rename("/work/sub", "/work/held");
-      await fs.symlink("/private", "/work/sub");
-      try {
-        return await origRm(path, options);
-      } finally {
-        await fs.rm("/work/sub");
-        await fs.rename("/work/held", "/work/sub");
-      }
-    }
-    return origRm(path, options);
+test("rm -r retains its original directory through a parent symlink swap", async () => {
+  const backing = await fixture({ "sub/tree/a": "safe" });
+  await backing.mkdir("/private/tree", { recursive: true });
+  await backing.writeFile("/private/tree/a", Buffer.from("secret"));
+  const fs = backing.fuse!, unlink = fs.unlink!;
+  let swapped = false;
+  fs.unlink = async (...args) => {
+    swapped = true;
+    await backing.rename("/work/sub", "/work/held");
+    await backing.symlink("/private", "/work/sub");
+    try { return await unlink(...args); }
+    finally { await backing.rm("/work/sub"); await backing.rename("/work/held", "/work/sub"); }
   };
-  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
+  const shell = new Shell({ fs, cwd: "/work" }).use(agentCommands());
   try {
     const result = await shell.exec("rm -r sub/tree");
-    assert.notEqual(result.exitCode, 0);
-    assert.equal(Buffer.from(await fs.readFile("/private/tree/a")).toString(), "secret");
-    assert.equal(Buffer.from(await fs.readFile("/work/sub/tree/a")).toString(), "safe");
-  } finally {
-    await shell.dispose();
-  }
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.equal(swapped, true);
+    assert.equal(Buffer.from(await backing.readFile("/private/tree/a")).toString(), "secret");
+    await assert.rejects(backing.stat("/work/sub/tree"), { code: "ENOENT" });
+  } finally { await shell.dispose(); }
 });
 
 test("#709: ls reuses directory listing metadata on S3 and bounds backend transport calls by maxFileSystemOperations", async () => {

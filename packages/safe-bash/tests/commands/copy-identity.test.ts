@@ -43,11 +43,11 @@ test("copy identity uses retained native tokens, never display metadata", async 
   const alias = await resolveFusePath(native, "/work/alias");
   const target = await resolveFusePath(native, "/work/target");
   try {
-    assert.equal(compareCopyIdentity(source, alias), "same");
-    assert.equal(compareCopyIdentity(source, { ...target, attr: source.attr }), "distinct");
-    assert.equal(compareCopyIdentity(source, { ...alias, attr: target.attr }), "same");
-    assert.equal(compareCopyIdentity(source, undefined), "unknown");
-    assert.equal(compareCopyIdentity(undefined, target), "unknown");
+    assert.equal(await compareCopyIdentity(native, source, alias), "same");
+    assert.equal(await compareCopyIdentity(native, source, { ...target, attr: source.attr }), "distinct");
+    assert.equal(await compareCopyIdentity(native, source, { ...alias, attr: target.attr }), "same");
+    assert.equal(await compareCopyIdentity(native, source, undefined), "unknown");
+    assert.equal(await compareCopyIdentity(native, undefined, target), "unknown");
     const fs = proxy(native, {
       async lookup(...args) { const entry = await native.lookup(...args); return { ...entry, attr: { ...entry.attr, ino: 1n, dev: 1n } }; },
       async getattr(...args) { return { ...await native.getattr(...args), ino: 1n, dev: 1n }; },
@@ -100,4 +100,28 @@ test("cp -f retains legitimate unlink retry, but uses exclusive replacement crea
   const result = await run("cp", ["-f", "source", "target"], { fs });
   assert.equal(result.exitCode, 0, result.stderr); assert.equal(copies, 2);
   assert.equal(Buffer.from(await base.readFile("/work/source")).toString(), "source"); assert.equal(Buffer.from(await base.readFile("/work/target")).toString(), "source");
+});
+
+test("cp refuses directory self-traversal through a second native mount before creating children", async () => {
+  const memory = await fixture({ "source/file": "sentinel" });
+  const mounted = createMountFileSystem({ root: memory, mounts: { "/alias": memory } });
+  mounted.fuse!.mkdir = async () => assert.fail("self-traversal must refuse before creating a destination");
+  const result = await run("cp", ["-r", "/work/source", "/alias/work/source/nested"], { fs: mounted });
+  assert.equal(result.exitCode, 1);
+  assert.match(result.stderr, /cannot copy a directory into itself/);
+  assert.deepEqual((await memory.readdir("/work/source")).map(entry => entry.name), ["file"]);
+});
+
+test("cp refuses unknown native identity before opening an existing destination", async () => {
+  const memory = await fixture({ source: "source", target: "target" });
+  const fs = memory.fuse!;
+  fs.sameInode = async () => undefined;
+  let opened = false;
+  const open = fs.open;
+  fs.open = async (...args) => { opened = true; return open(...args); };
+  const result = await run("cp", ["source", "target"], { fs });
+  assert.equal(result.exitCode, 1);
+  assert.match(result.stderr, /ENOTSUP/);
+  assert.equal(opened, false);
+  assert.equal(new TextDecoder().decode(await memory.readFile("/work/target")), "target");
 });

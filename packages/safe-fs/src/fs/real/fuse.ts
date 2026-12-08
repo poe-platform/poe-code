@@ -1,3 +1,4 @@
+import { registerFuseIdentity } from "../fuse-identity.js";
 import { getSystemErrorName } from "node:util";
 import { FsError, isErrnoCode, isFsError } from "../../contracts/errors.js";
 import { finishCleanup } from "../../contracts/cleanup.js";
@@ -70,7 +71,7 @@ function nativeSnapshot(stat: NativeRealStat | undefined): FuseStat {
   if (!type) throw new FsError("ENOTSUP");
   return { type, size: stat.size, allocatedBytes: stat.blocks * 512n, mode: stat.mode,
     identityDomain, permissions: true, dev: stat.dev, ino: stat.ino,
-    treeRemoval: false, treeCleanup: false,
+    conditionalRemoval: false, treeRemoval: false, treeCleanup: false,
     atomicPublication: false, preserveIdentityPublication: false,
     ...(stat.ioBlockSize === undefined ? {} : { ioBlockSize: stat.ioBlockSize, preferredIoBlockSize: stat.ioBlockSize }),
     ...(stat.rdevMajor === undefined ? {} : { rdevMajor: stat.rdevMajor }),
@@ -683,5 +684,6 @@ export async function openRealFuseFileSystem(rootPath: string, options: FsOption
   if (process.platform === "darwin") {
     delete core.link;
   }
+  registerFuseIdentity(core, ino => ({ domain: identityDomain, node: inode(ino).identity }));
   return core;
 }

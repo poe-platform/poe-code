@@ -110,6 +110,30 @@ for (const permissions of [false, true, undefined]) test(`creation masks respect
   } finally { await core.destroy(); }
 });
 
+for (const operation of ["create", "publish"] as const) test(`scoped ${operation} inspects permissions without forwarding mutation guards`, async () => {
+  const memory = new MemoryFileSystem(), backing = memory.fuse!;
+  const name = new TextEncoder().encode("dir");
+  await memory.mkdir("/dir");
+  const core = scopeFuseFileSystem({ ...backing,
+    async getattr(ino, fh, options) {
+      assert.deepEqual(Object.keys(options ?? {}).sort(), ["pathLimits", "signal"]);
+      return backing.getattr(ino, fh, options);
+    },
+  }, () => {}, new AbortController().signal, { creationMask: 0o077 });
+  try {
+    const parent = await core.lookup(core.root, name);
+    const settings = { expected: null, ancestors: [{ parent: core.root, name, ino: parent.ino }], pathLimits: { maxPathComponents: 10 } };
+    if (operation === "create") {
+      const entry = await core.create!(parent.ino, new TextEncoder().encode("file"), { ...settings, flag: "wx" });
+      await core.release(entry.ino, entry.fh);
+    } else {
+      await core.publish!(parent.ino, new TextEncoder().encode("file"),
+        (async function* () { yield Uint8Array.of(1); })(), settings);
+    }
+    assert.equal((await memory.stat("/dir/file")).mode! & 0o777, 0o600);
+  } finally { await core.destroy(); await backing.destroy(); }
+});
+
 async function backend() {
   const fs = new MemoryFileSystem();
   await fs.writeFile("/f", Uint8Array.of(1, 2, 3));
@@ -539,4 +563,18 @@ test("scoped destroy waits for an in-flight mode restoration without replaying a
   await assert.rejects(closing, reason => reason === false);
   assert.equal(restorations, 1);
   await backing.destroy();
+});
+
+for (const atomic of [false, true]) test(`writable scope removal admission reflects added namespace guards: atomic=${atomic}`, async () => {
+  const memory = new MemoryFileSystem(), backing = memory.fuse!;
+  const name = new TextEncoder().encode("allowed");
+  const allowed = await backing.mkdir!(backing.root, name, 0o700);
+  const core = scopeFuseFileSystem(atomic ? backing : { ...backing }, () => {}, new AbortController().signal,
+    { writableRoots: [{ ino: allowed.ino, ancestors: [{ parent: backing.root, name, ino: allowed.ino }] }] });
+  try {
+    assert.equal((await core.getattr(core.root)).conditionalRemoval, false);
+    assert.equal((await core.getattr(allowed.ino)).conditionalRemoval, atomic);
+    const entry = await core.lookup(core.root, name);
+    assert.equal(entry.attr.conditionalRemoval, atomic);
+  } finally { await core.destroy(); await backing.forget(allowed.ino, 1); await backing.destroy(); }
 });

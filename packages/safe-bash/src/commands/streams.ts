@@ -772,7 +772,7 @@ Concatenate FILEs to standard output. With no FILE, or FILE -, read standard inp
     }
     const inputEntry = await resolveFusePath(context.fs, path, {signal:context.signal});
     try {
-      if (compareCopyIdentity(inputEntry, outputEntry) === "same") throw new PublicDiagnostic(`${name}: input file is output file`);
+      if (await compareCopyIdentity(context.fs, inputEntry, outputEntry, { signal: context.signal }) === "same") throw new PublicDiagnostic(`${name}: input file is output file`);
     } finally { await inputEntry.forget(); }
   };
   if (parsed.flags.has("A")) for (const flag of ["v", "E", "T"]) parsed.flags.add(flag);

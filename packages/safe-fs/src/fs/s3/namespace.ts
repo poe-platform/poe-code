@@ -1,3 +1,4 @@
+import { registerFuseIdentity } from "../fuse-identity.js";
 import { FsError } from '../../contracts/errors.js';
 import type { FileStat, FileSystem, FsOptions, ConditionalRemoveEntryOptions } from '../../contracts/filesystem.js';
 import { collectBytes } from '../../contracts/io.js';
@@ -288,7 +289,7 @@ export async function createS3NamespaceFileSystem(options: S3NamespaceOptions): 
     }
     const time = BigInt(Math.trunc(value.time)) * 1000000n + BigInt(Math.round(value.time % 1 * 1000000));
     return { type: value.type, size: BigInt(value.bytes.length), identityDomain: scope, permissions: false, mode: (value.type === 'file' ? 0o100000 : 0o040000) | value.mode,
-      treeRemoval: value.type === 'directory', treeCleanup: value.type === 'directory', anonymousFiles: value.type === 'directory',
+      conditionalRemoval: value.type === 'directory', treeRemoval: value.type === 'directory', treeCleanup: value.type === 'directory', anonymousFiles: value.type === 'directory',
       atomicPublication: true, preserveIdentityPublication: true,
       dev: value.ino < 0 ? 1n : 0n, ino: BigInt(Math.abs(value.ino)), nlink: node.linked ? 1n : 0n, revision, atimeNs: time, mtimeNs: time, ctimeNs: time };
   };
@@ -818,5 +819,6 @@ export async function createS3NamespaceFileSystem(options: S3NamespaceOptions): 
       return version(published);
     },
   }, descriptorOptions);
+  registerFuseIdentity(fuse, ino => ({ domain: fuse, node: inode(ino) }));
   return Object.assign(Object.create(descriptors) as FileSystem, { fuse });
 }

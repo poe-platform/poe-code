@@ -1,3 +1,4 @@
+import { registerFuseIdentity, resolveFuseIdentity, compareFuseInodes } from "../fuse-identity.js";
 import { FsError } from "../../contracts/errors.js";
 import type { FuseAppendResult, FuseAttributes, FuseDirectoryEntry, FuseDirectoryHandle, FuseDirectoryPage, ResolvedFusePath, FuseEntry, FuseFileHandle, FuseFileInfo, FuseFileSystem, FuseInode, FuseReadiness, FuseStat, FuseModeRestore, FuseMutationOptions } from "../../contracts/fuse.js";
 import type { ExactFileStat, OpenFileObjectOptions } from "../../contracts/object.js";
@@ -63,11 +64,11 @@ interface DirectoryHandle {
 function named(bytes: Uint8Array, name: string): boolean {
   return bytes.length === name.length && bytes.every((byte, index) => byte === name.charCodeAt(index));
 }
-function virtualStat(node: Node): ExactFileStat {
+function virtualStat(node: Node): FuseStat {
   const directory = node.kind === "directory" || node.kind === "descriptors";
   return { type: directory ? "directory" : "character", size: 0n, allocatedBytes: 0n,
     mode: directory ? 0o040755 : 0o020666, uid: 0, gid: 0, nlink: directory ? 2n : 1n,
-    atimeNs: 0n, mtimeNs: 0n, ctimeNs: 0n };
+    atimeNs: 0n, mtimeNs: 0n, ctimeNs: 0n, ...(directory ? {} : { preferredIoBlockSize: 4096n }) };
 }
 function fail(code: "EBADF" | "EINVAL" | "ENOTDIR" | "EISDIR" | "EACCES" | "ENOTSUP" | "ENAMETOOLONG" | "ENOENT" | "EAGAIN" | "ENOSPC" | "EIO"): never {
   throw new FsError(code);
@@ -167,7 +168,7 @@ export function createDeviceFuseFileSystem(backing?: FuseFileSystem,
       options.signal?.throwIfAborted();
       node.references++;
       // Synthetic devices belong to this view's borrowed root domain.
-      return { ino: node.token, attr: {...attr,treeRemoval:false,...node===root?{}:{treeCleanup:false,anonymousFiles:false,atomicPublication:false,preserveIdentityPublication:false}}, boundary: root.token };
+      return { ino: node.token, attr: {...attr,treeRemoval:false,...node===root?{}:{conditionalRemoval:false,treeCleanup:false,anonymousFiles:false,atomicPublication:false,preserveIdentityPublication:false}}, boundary: root.token };
     } finally { node.pending.delete(acquiring); retire(node); }
   };
   const descriptorEntry = (fd: number, options: FsOptions): Promise<FuseEntry> => {
@@ -630,7 +631,7 @@ export function createDeviceFuseFileSystem(backing?: FuseFileSystem,
       const node = held?.node ?? inode(ino);
       const attr = node.backing !== undefined ? await dispatch(backing!.getattr!, options, node.backing, held?.backing, options)
         : node.source ? await node.source.getattr(options) : virtualStat(node);
-      return node.kind === "backing" ? attr : {...attr,treeRemoval:false,...node===root?{}:{treeCleanup:false,anonymousFiles:false,atomicPublication:false,preserveIdentityPublication:false}};
+      return node.kind === "backing" ? attr : {...attr,treeRemoval:false,...node===root?{}:{conditionalRemoval:false,treeCleanup:false,anonymousFiles:false,atomicPublication:false,preserveIdentityPublication:false}};
     },
     async access(ino, mask, options = {}) {
       options.signal?.throwIfAborted();
@@ -783,6 +784,10 @@ export function createDeviceFuseFileSystem(backing?: FuseFileSystem,
         if (held.access === "read") fail("EBADF");
         if (!held.descriptor.setattr) fail("ENOTSUP");
         return held.descriptor.setattr(changes, options);
+      }
+      if (changes.size !== undefined && deviceNames.some(name => node.kind === name)) {
+        if (held?.access === "read") fail("EBADF");
+        fail("EINVAL");
       }
       if (node.backing === undefined || !backing!.setattr) fail("ENOTSUP");
       return dispatch(backing!.setattr!, options, node.backing, changes, held?.backing, mutationOptions(options));
@@ -955,8 +960,18 @@ export function createDeviceFuseFileSystem(backing?: FuseFileSystem,
       return destruction;
     },
   };
-  for (const method of ["getpath", "create", "mkdir", "unlink", "rmdir", "removeTree", "prepareTreeCleanup", "checkTreeCleanup", "checkEntries", "trashPut", "trashList", "trashRestore", "rename", "link", "symlink", "publish", "publishSymlink"] as const) {
+  for (const method of ["getpath", "setattr", "create", "mkdir", "unlink", "rmdir", "removeTree", "prepareTreeCleanup", "checkTreeCleanup", "checkEntries", "trashPut", "trashList", "trashRestore", "rename", "link", "symlink", "publish", "publishSymlink"] as const) {
     if (!backing?.[method] && (backing || method !== "getpath")) delete core[method];
   }
+  registerFuseIdentity(core, (ino, options) => invoke(async () => {
+    const node = inode(ino);
+    return node.backing === undefined ? { domain: core, node, isolated: true } : resolveFuseIdentity(backing!, node.backing, options);
+  }, ino));
+  core.sameInode = (ino, other, options = {}) => invoke(() => invoke(async () => {
+    options.signal?.throwIfAborted();
+    const left = inode(ino), right = inode(other);
+    if (left.backing === undefined || right.backing === undefined) return left === right;
+    return compareFuseInodes(backing!, left.backing, backing!, right.backing, options);
+  }, other), ino);
   return core;
 }

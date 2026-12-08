@@ -1,0 +1,57 @@
+import { FsError } from "../contracts/errors.js";
+import type { FsOptions } from "../contracts/filesystem.js";
+import type { FuseFileSystem, FuseInode } from "../contracts/fuse.js";
+
+interface Identity {
+  readonly domain: object;
+  readonly node: object | string;
+  /** Private in-memory ledgers cannot alias a different native storage domain. */
+  readonly isolated?: true;
+}
+type Resolver = (ino: FuseInode, options: FsOptions) => Identity | undefined | Promise<Identity | undefined>;
+const identities = new WeakMap<FuseFileSystem, Resolver>();
+
+/** Private ownership proof; never expose it in metadata or across a worker. */
+export async function resolveFuseIdentity(fs: FuseFileSystem, ino: FuseInode, options: FsOptions): Promise<Identity | undefined> {
+  options.signal?.throwIfAborted();
+  const resolve = identities.get(fs);
+  if (!resolve) {
+    const getattr = fs.getattr; options.signal?.throwIfAborted();
+    await getattr.call(fs, ino, undefined, options); return undefined;
+  }
+  const identity = await resolve(ino, options);
+  options.signal?.throwIfAborted();
+  return identity;
+}
+
+/** Compare live inode references in their owning views; undefined means no proof. */
+export async function compareFuseInodes(left: FuseFileSystem, ino: FuseInode, right: FuseFileSystem, other: FuseInode, options: FsOptions): Promise<boolean | undefined> {
+  options.signal?.throwIfAborted();
+  const compare = left === right ? left.sameInode : undefined;
+  options.signal?.throwIfAborted();
+  if (compare) {
+    const result = await compare.call(left, ino, other, options);
+    options.signal?.throwIfAborted();
+    if (result !== undefined && typeof result !== "boolean") throw new FsError("EIO");
+    return result;
+  }
+  const first = await resolveFuseIdentity(left, ino, options), second = await resolveFuseIdentity(right, other, options);
+  options.signal?.throwIfAborted();
+  if (left === right && ino === other) return true;
+  if (!first || !second) return undefined;
+  return first.domain === second.domain ? first.node === second.node : first.isolated || second.isolated ? false : undefined;
+}
+
+export function registerFuseIdentity(fs: FuseFileSystem, resolve: Resolver): void {
+  identities.set(fs, resolve);
+  fs.sameInode = async (ino, other, options = {}) => {
+    options.signal?.throwIfAborted();
+    const first = await resolve(ino, options);
+    options.signal?.throwIfAborted();
+    const second = await resolve(other, options);
+    options.signal?.throwIfAborted();
+    if (ino === other) return true;
+    if (!first || !second) return undefined;
+    return first.domain === second.domain ? first.node === second.node : first.isolated || second.isolated ? false : undefined;
+  };
+}

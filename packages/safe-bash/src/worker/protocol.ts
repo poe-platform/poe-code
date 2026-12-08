@@ -19,6 +19,7 @@ export interface WorkerModule {
 }
 // Options retain their native positional slot, including omitted handles.
 export const filesystemOptionsIndex = {
+  sameInode: 2,
   destroy: -1, lookup: 2, forget: -1, access: 2, getattr: 2, getpath: 1,
   open: 1, fileInfo: 2, seekEnd: 2, probeRead: 2, read: 4, write: 4,
   append: 3, setattr: 3, flush: 2, fsync: 3, create: 2,

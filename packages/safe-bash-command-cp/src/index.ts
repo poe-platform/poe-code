@@ -78,10 +78,12 @@ async function copy(
       : await realpathFusePath(context.fs, dirname(target), { signal: context.signal }), basename(target))
     : await canonicalMissing(context, target, preflight ? "preflight" : "copy");
   const sameFile = () => new PublicDiagnostic(`${quoteShellOperand(displaySource)} and ${quoteShellOperand(displayTarget)} are the same file`);
-  if (physicalSource === physicalTarget || compareCopyIdentity(sourceEntry, targetEntry) === "same") {
+  const comparison = await compareCopyIdentity(context.fs, sourceEntry, targetEntry, { signal: context.signal });
+  if (physicalSource === physicalTarget || comparison === "same") {
     throw sameFile();
   }
   if (flags.has("n") && await maybeStat(context, target, false)) return 0;
+  if (targetEntry && comparison === "unknown") throw new FsError("ENOTSUP", { path: source, dest: target, message: "copy requires authoritative distinctness" });
   if (settings.update === "older" && sourceStat.type !== "directory" && targetStat && targetStat.type !== "directory"
     && sourceStat.mtimeNs !== undefined && targetStat.mtimeNs !== undefined && sourceStat.mtimeNs <= targetStat.mtimeNs) return 0;
   if (!preflight && !preserveLink && targetStat && await compareObservedEntries(context.fs, source, context.fs, target, { followFinal: !removeDestination && !linkMode, signal: context.signal }) === "same") {
@@ -103,7 +105,7 @@ async function copy(
     : undefined;
   await admitCopyPreservation(context, preserve, sourceStat, target, destinationMetadata, targetStat);
   const previousSource = settings.copiedTargets.get(physicalTarget);
-  if (previousSource && compareCopyIdentity(previousSource, sourceEntry) !== "same") {
+  if (previousSource && await compareCopyIdentity(context.fs, previousSource, sourceEntry, { signal: context.signal }) !== "same") {
     throw new PublicDiagnostic(`will not overwrite just-created '${displayTarget}' with '${displaySource}'`);
   }
   const links = preserve.has("links") && sourceStat.type !== "directory" ? copiedLinks : undefined;
@@ -117,18 +119,18 @@ async function copy(
     if (!preflight) {
       const prior = await resolveFusePath(context.fs, previous.path, { followFinal: false, signal: context.signal });
       retained.add(prior);
-      if (compareCopyIdentity(previous.entry, prior) !== "same") {
+      if (await compareCopyIdentity(context.fs, previous.entry, prior, { signal: context.signal }) !== "same") {
         throw new FsError("ENOTSUP", { syscall: "cp", path: previous.path, message: "copied hard-link source changed" });
       }
       if (existing) {
         const current = await resolveFusePath(context.fs, target, { followFinal: false, signal: context.signal });
         retained.add(current);
-        if (compareCopyIdentity(previous.entry, current) === "same") return 0;
+        if (await compareCopyIdentity(context.fs, previous.entry, current, { signal: context.signal }) === "same") return 0;
       }
     }
     if (existing) {
       await admitFilesystemModes(context, "cp", ["replace"]);
-      if (compareCopyIdentity(linkEntry, targetEntry) !== "distinct" || compareCopyIdentity(sourceEntry, targetEntry) !== "distinct") {
+      if (await compareCopyIdentity(context.fs, linkEntry, targetEntry, { signal: context.signal }) !== "distinct" || await compareCopyIdentity(context.fs, sourceEntry, targetEntry, { signal: context.signal }) !== "distinct") {
         throw new FsError("ENOTSUP", { path: target, message: "hard-link copy unlink lacks authoritative distinctness" });
       }
       if (backup) await backupCopyTarget(context, source, target, backup, readDirectory, preflight);
@@ -138,6 +140,21 @@ async function copy(
   } else if (sourceStat.type === "directory") {
     if (!flags.has("r") && !flags.has("R")) throw new FsError("EISDIR", { path: source, message: "omitting directory (use -R)" });
     if (isPathWithin(physicalSource, physicalTarget)) throw new FsError("EINVAL", { path: target, message: "cannot copy a directory into itself" });
+    if (top) {
+      for (let parent = dirname(target);; parent = dirname(parent)) {
+        let entry;
+        try { entry = await resolveFusePath(context.fs, parent, { signal: context.signal }); }
+        catch (error) { context.signal.throwIfAborted(); if (codeOf(error) !== "ENOENT") throw error; }
+        if (entry) {
+          try {
+            const identity = await compareCopyIdentity(context.fs, sourceEntry, entry, { signal: context.signal });
+            if (identity === "same") throw new FsError("EINVAL", { path: target, message: "cannot copy a directory into itself" });
+            if (identity === "unknown") throw new FsError("ENOTSUP", { path: target, message: "copy destination ancestry lacks native identity authority" });
+          } finally { await entry.forget(); }
+        }
+        if (parent === "/") break;
+      }
+    }
     if (ancestors.has(physicalSource)) throw new FsError("ELOOP", { path: source });
     if (targetStat && targetStat.type !== "directory") throw new FsError("ENOTDIR", { path: target });
     context.signal.throwIfAborted();
@@ -203,7 +220,7 @@ async function copy(
     if (targetStat) {
       if (targetStat.type === "directory") throw new FsError("EISDIR", { path: target });
       await admitFilesystemModes(context, "cp", ["replace"]);
-      if (compareCopyIdentity(linkEntry, targetEntry) !== "distinct" || compareCopyIdentity(sourceEntry, targetEntry) !== "distinct") {
+      if (await compareCopyIdentity(context.fs, linkEntry, targetEntry, { signal: context.signal }) !== "distinct" || await compareCopyIdentity(context.fs, sourceEntry, targetEntry, { signal: context.signal }) !== "distinct") {
         throw new FsError("ENOTSUP", { path: target, message: "link copy unlink lacks authoritative distinctness" });
       }
       if (backup) await backupCopyTarget(context, source, target, backup, readDirectory, preflight);
@@ -222,7 +239,7 @@ async function copy(
       if (attributesOnly && !backup && !removeDestination) throw new FsError("EEXIST", { syscall: "symlink", path: target });
       await admitFilesystemModes(context, "cp", ["replace"]);
       if (existing.type === "directory") throw new FsError("EISDIR", { path: target });
-      const identity = compareCopyIdentity(linkEntry, targetEntry);
+      const identity = await compareCopyIdentity(context.fs, linkEntry, targetEntry, { signal: context.signal });
       if (identity === "same") throw sameFile();
       if (identity === "unknown") throw new FsError("ENOTSUP", { path: source, dest: target, message: "symbolic link copy unlink lacks authoritative distinctness" });
       context.signal.throwIfAborted();
@@ -234,7 +251,7 @@ async function copy(
     await admitFilesystemModes(context, "cp", [targetStat && !backup && !removeDestination ? "attributes" : "attributes-create", ...removeDestination ? ["replace"] : []]);
     if (targetStat?.type === "directory") throw new FsError("EISDIR", { path: target });
     if (removeDestination && targetStat) {
-      const identity = targetStat.type === "symlink" ? compareCopyIdentity(sourceEntry, targetEntry)
+      const identity = targetStat.type === "symlink" ? await compareCopyIdentity(context.fs, sourceEntry, targetEntry, { signal: context.signal })
         : await compareObservedEntries(context.fs, source, context.fs, target, { signal: context.signal });
       if (identity === "same") throw sameFile();
       if (identity === "unknown") throw new FsError("ENOTSUP", { path: source, dest: target, message: "copy unlink lacks authoritative distinctness" });
@@ -250,7 +267,7 @@ async function copy(
     await admitFilesystemModes(context, "cp", ["file", ...replace ? ["replace", "exclusive"] : exclusive ? ["exclusive"] : []]);
     if (targetStat?.type === "directory") throw new FsError("EISDIR", { path: target });
     if (removeDestination && targetStat) {
-      const identity = targetStat.type === "symlink" ? compareCopyIdentity(sourceEntry, targetEntry)
+      const identity = targetStat.type === "symlink" ? await compareCopyIdentity(context.fs, sourceEntry, targetEntry, { signal: context.signal })
         : await compareObservedEntries(context.fs, source, context.fs, target, { signal: context.signal });
       if (identity === "same") throw sameFile();
       if (identity === "unknown") throw new FsError("ENOTSUP", { path: source, dest: target, message: "copy unlink lacks authoritative distinctness" });
@@ -277,7 +294,7 @@ async function copy(
       if (existing) {
         const currentTarget = await resolveFusePath(context.fs, target, { followFinal: false, signal: context.signal });
         retained.add(currentTarget);
-        if (compareCopyIdentity(linkEntry, currentTarget) === "same" || compareCopyIdentity(sourceEntry, currentTarget) === "same") throw sameFile();
+        if (await compareCopyIdentity(context.fs, linkEntry, currentTarget, { signal: context.signal }) === "same" || await compareCopyIdentity(context.fs, sourceEntry, currentTarget, { signal: context.signal }) === "same") throw sameFile();
         await removeFusePath(context.fs, target, { recursive: false, signal: context.signal });
       }
       await copyCheckedSource(context, physicalSource, target, sourceEntry, true, creationMode);

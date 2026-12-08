@@ -65,7 +65,7 @@ export function filesystemCommands(maxDirectoryEntries?: number, maxRecursiveDir
         const stat = await maybeStat(context, path, recursive);
         if (stat) {
           if (!recursive || stat.type !== "directory") throw new FsError("EEXIST", { syscall: "mkdir", path });
-          return;
+          if (!stat.implicitDirectory) return;
         }
         await admitFilesystemModes(context, "mkdir", [recursive ? "parents" : "directory"]);
         if (!preflight) {

@@ -223,7 +223,7 @@ export function createHistoricalCompilerHost(options, admission, baseHost = ts.c
         }
         if (!caller || literal.text !== caller.specifier) return resolution;
         assert.equal(containingSourceFile.text, caller.text, `historical compiler caller changed: ${containingFile}`);
-        if (caller.resolvedPath) assert.equal(resolution.resolvedModule?.resolvedFileName, caller.resolvedPath, `historical import resolution changed: ${containingFile}`);
+        if (caller.resolvedPaths) assert.ok(caller.resolvedPaths.includes(resolution.resolvedModule?.resolvedFileName), `historical import resolution changed: ${containingFile}`);
         else assert.equal(resolution.resolvedModule, undefined, `retired historical import must remain unresolved: ${containingFile}`);
         return { resolvedModule: { resolvedFileName: caller.modelFileName, extension: ts.Extension.Dmts, isExternalLibraryImport: false } };
       });
@@ -259,7 +259,9 @@ export function checkHistoricalSources(root, { fileSystem = fs, system = ts.sys,
       const source = ts.createSourceFile(input.path, text, ts.ScriptTarget.Latest, true);
       const specifier = input.specifier;
       assert.equal(source.statements.filter(statement => ts.isImportDeclaration(statement) && ts.isStringLiteral(statement.moduleSpecifier) && statement.moduleSpecifier.text === specifier).length, 1, `historical import edge changed: ${input.path}`);
-      admission.callers.set(join(root, input.path), { text, specifier, modelFileName, resolvedPath: join(root, "src/index.ts") });
+      const resolvedPaths = [join(root, "src/index.ts")];
+      if (specifier === "virtual-bash") resolvedPaths.push(join(root, "dist/index.d.ts"));
+      admission.callers.set(join(root, input.path), { text, specifier, modelFileName, resolvedPaths });
     }
   }
   for (const path of parsed.fileNames) assert.ok(!admission.models.has(resolve(path)), `historical model cannot be a source root: ${path}`);

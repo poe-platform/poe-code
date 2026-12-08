@@ -112,23 +112,30 @@ test("selected historical pruning callers use a hashed declaration without quali
   assert.throws(() => checkHistoricalSources(root, { ...specimen, boundaries }), /historical runtime\/model path must remain absent/);
 });
 
-test("sealed WebDAV public types resolve only their authenticated historical filesystem import", () => {
+for (const entry of ["src/index.ts", "dist/index.d.ts"]) test(`sealed WebDAV public types authenticate their historical filesystem import through ${entry}`, () => {
   const specimen = fixture(), definition = historicalWebDavTypeModelDefinition;
   for (const input of [definition, ...definition.inputs]) {
     specimen.fileSystem.mkdirSync(dirname(join(root, input.path)), { recursive: true });
     specimen.fileSystem.writeFileSync(join(root, input.path), readRegularInput(packageRoot, input.path, input.bytes));
   }
-  specimen.fileSystem.writeFileSync(join(root, "src/index.ts"), 'export {};\n');
+  specimen.fileSystem.mkdirSync(dirname(join(root, entry)), { recursive: true });
+  specimen.fileSystem.writeFileSync(join(root, entry), 'export {};\n');
   const input = definition.inputs[0], path = join(root, input.path);
   specimen.fileSystem.writeFileSync(join(root, "tsconfig.json"), JSON.stringify({
     compilerOptions: { strict: true, module: "NodeNext", target: "ES2023", types: [], noLib: true,
-      paths: { "virtual-bash": ["./src/index.ts"] } }, files: [input.path],
+      paths: { "virtual-bash": ["./" + entry] } }, files: [input.path],
   }));
   const result = checkHistoricalSources(root, { ...specimen, boundaries });
   const model = join(root, definition.path.slice(0, -".fixture".length));
   assert.ok(result.program.getSourceFile(model).isDeclarationFile);
   assert.equal(specimen.fileSystem.existsSync(model), false);
   assert.equal(result.program.getSourceFile(path).text, specimen.fileSystem.readFileSync(path, "utf8"));
+  const config = specimen.fileSystem.readFileSync(join(root, "tsconfig.json"), "utf8");
+  const redirected = JSON.parse(config);
+  redirected.compilerOptions.paths["virtual-bash"] = ["./tests/normal.ts"];
+  specimen.fileSystem.writeFileSync(join(root, "tsconfig.json"), JSON.stringify(redirected));
+  assert.throws(() => checkHistoricalSources(root, { ...specimen, boundaries }), /historical import resolution changed/);
+  specimen.fileSystem.writeFileSync(join(root, "tsconfig.json"), config);
   specimen.fileSystem.appendFileSync(path, "\n");
   assert.throws(() => checkHistoricalSources(root, { ...specimen, boundaries }), /historical input (size|hash) changed|unadmitted type-input/);
 });

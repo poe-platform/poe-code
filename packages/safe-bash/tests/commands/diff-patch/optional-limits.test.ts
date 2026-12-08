@@ -19,19 +19,15 @@ for (const [command, patch] of [
   const originalEntries = await fs.readdir("/work");
   const originalIdentity = (await fs.lstat("/work/left")).ino;
   let targetBytes = 0;
-  const observed = new Proxy(fs, { get(target, key) {
-    if (key === "openReadFile") return async (...args: Parameters<typeof fs.openReadFile>) => {
-      const handle = await target.openReadFile(...args);
-      return { ...handle, async read(...readArgs: Parameters<typeof handle.read>) {
-        const bytes = await handle.read(...readArgs);
-        if (args[0] === "/work/left") targetBytes += bytes.length;
-        return bytes;
-      } };
-    };
-    const value: unknown = Reflect.get(target, key, target);
-    return typeof value === "function" ? value.bind(target) : value;
-  } });
-  const shell = new Shell({ fs: observed, cwd: "/work" });
+  const core = fs.fuse!;
+  const target = await core.lookup((await core.lookup(core.root, Buffer.from("work"))).ino, Buffer.from("left"));
+  const read = core.read;
+  core.read = async (ino, fh, offset, size, options) => {
+    const bytes = await read(ino, fh, offset, size, options);
+    if (ino === target.ino) targetBytes += bytes.length;
+    return bytes;
+  };
+  const shell = new Shell({ fs: core, cwd: "/work" });
   for (const definition of createDiffPatchCommands()) shell.register(definition);
   shell.register(createApplyPatchCommand());
   try {
@@ -58,7 +54,7 @@ test("patch preserves Shell maxInputBytes failure while consuming stdin", async 
   const fs = await filesystem({ left: "old\n" });
   const entries = await fs.readdir("/work");
   const identity = (await fs.lstat("/work/left")).ino;
-  const shell = new Shell({ fs, cwd: "/work" });
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" });
   for (const definition of createDiffPatchCommands()) shell.register(definition);
   try {
     const patch = "--- left\n+++ left\n@@ -1 +1 @@\n-old\n+new\n";
@@ -72,7 +68,7 @@ test("patch preserves Shell maxInputBytes failure while consuming stdin", async 
 });
 
 function context(): CommandContext {
-  return { command: "diff", args: [], cwd: "/", env: {}, fs: new MemoryFileSystem(),
+  return { command: "diff", args: [], cwd: "/", env: {}, fs: new MemoryFileSystem().fuse!,
     stdin: toByteSource(""), signal: new AbortController().signal,
     stdout: { async write() {} }, stderr: { async write() {} } };
 }
@@ -88,18 +84,13 @@ test("diff/patch omitted quotas are unlimited and explicit settings are independ
   assert.throws(() => budget.file(), /file\/entry limit exceeded/);
 });
 
-test("diff handles more than the former line quota, including buffered fallback", async () => {
+test("diff handles more than the former line quota through native reads", async () => {
   const text = "a\n".repeat(50_001);
   for (const options of [{}, { maxFiles: 2 }, { maxLines: 10 }]) {
     const fs = await filesystem();
     await fs.writeFile("/left", Buffer.from(text + "a\n"));
     await fs.writeFile("/right", Buffer.from(text + "b\n"));
-    const view = new Proxy(fs, { get(target, key) {
-      if (key === "readStream") return undefined;
-      const value = Reflect.get(target, key, target);
-      return typeof value === "function" ? value.bind(target) : value;
-    } });
-    const result = await run("diff", ["/left", "/right"], { fs: view, options });
+    const result = await run("diff", ["/left", "/right"], { fs, options });
     assert.equal(result.exitCode, options.maxLines ? 2 : 1, result.stderr);
   }
 });

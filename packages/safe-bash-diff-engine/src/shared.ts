@@ -46,9 +46,6 @@ export class Budget {
 
   readonly context: CommandContext;
   constructor(context: CommandContext, options: DiffPatchOptions) {
-    const fs = scopeFuseFileSystem(context.fs, () => {}, context.signal);
-    this.context = { ...context, fs };
-    context.registerCleanup?.(() => fs.destroy());
     this.limits = {
       maxInputBytes: options.maxInputBytes ?? Infinity,
       maxOutputBytes: options.maxOutputBytes ?? Infinity,
@@ -63,6 +60,9 @@ export class Budget {
     for (const [name, value] of Object.entries(options).filter(([name]) => name !== "replace")) {
       if (value !== undefined && value !== Infinity && (typeof value !== "number" || !Number.isSafeInteger(value) || value < 1)) throw new ToolError(`${name} must be a positive safe integer or Infinity`);
     }
+    const fs = scopeFuseFileSystem(context.fs, () => {}, context.signal);
+    this.context = { ...context, fs };
+    context.registerCleanup?.(() => fs.destroy());
   }
   close(): Promise<void> { return this.context.fs.destroy(); }
   async clearInspected(): Promise<void> {
@@ -299,14 +299,17 @@ export function definition(name: string, options: DiffPatchOptions, run: (contex
     name,
     async execute(context) {
       context.signal.throwIfAborted();
-      const budget = new Budget(context, options);
-      try { return { exitCode: await run(budget.context, budget) }; }
+      let budget: Budget | undefined;
+      try {
+        budget = new Budget(context, options);
+        return { exitCode: await run(budget.context, budget) };
+      }
       catch (error) {
         context.signal.throwIfAborted();
         const message = publicDiagnosticMessage(error, context.onInternalError);
         await writeDiagnostic(context.stderr, `${name}: ${message.slice(0, 1000)}${message.length > 1000 ? "…" : ""}\n`, context.signal);
         return { exitCode: error instanceof ToolError ? error.exitCode : 2 };
-      } finally { await budget.close(); }
+      } finally { await budget?.close(); }
     },
   };
 }

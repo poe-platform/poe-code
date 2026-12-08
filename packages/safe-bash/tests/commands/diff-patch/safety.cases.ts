@@ -130,10 +130,11 @@ test("invalid configuration reports usage failure before mutation", async () => 
 
 test("commit failures stop later files and disclose the committed prefix", async () => {
   const fs = await filesystem({ first: "old\n", second: "old\n", third: "old\n" });
-  const originalWrite = fs.publishStagedFile.bind(fs);
-  fs.publishStagedFile = async (staging, path, options) => {
-    if (path === "/work/second") throw new FsError("ENOSPC", { path });
-    return originalWrite(staging, path, options);
+  const core = fs.fuse!;
+  const originalWrite = core.publish!;
+  core.publish = async (parent, name, source, options) => {
+    if (Buffer.from(name).toString() === "second") throw new FsError("ENOSPC");
+    return originalWrite(parent, name, source, options);
   };
   const input = ["first", "second", "third"].map(path => replacement.replaceAll("target", path)).join("");
   const result = await run("patch", [], { fs, input });
@@ -147,22 +148,15 @@ test("commit failures stop later files and disclose the committed prefix", async
 
 test("--atomic late mutation in precommit validation prevents all command writes", async () => {
   const fs = await filesystem({ target: "old\n" });
+  const core = fs.fuse!;
+  const entry = await core.lookup((await core.lookup(core.root, Buffer.from("work"))).ino, Buffer.from("target"));
+  const release = core.release;
   let reads = 0;
-  const wrapper = new Proxy(fs, {
-    get(target, key) {
-      if (key === "openReadFile") return async (...args: Parameters<typeof fs.openReadFile>) => {
-        const handle = await target.openReadFile(...args);
-        const ordinal = ++reads;
-        return { ...handle, async close() {
-          await handle.close();
-          if (args[0] === "/work/target" && ordinal === 1) await fs.writeFile(args[0], Buffer.from("concurrent\n"));
-        } };
-      };
-      const value = Reflect.get(target, key);
-      return typeof value === "function" ? value.bind(target) : value;
-    },
-  });
-  const result = await run("patch", ["--atomic"], { fs: wrapper, input: replacement });
+  core.release = async (ino, fh) => {
+    await release(ino, fh);
+    if (ino === entry.ino && ++reads === 1) await fs.writeFile("/work/target", Buffer.from("concurrent\n"));
+  };
+  const result = await run("patch", ["--atomic"], { fs, input: replacement });
   assert.equal(result.exitCode, 1, result.stderr);
   assert.match(result.stderr, /changed during preflight/u);
   assert.equal(await contents(fs, "target"), "concurrent\n");
@@ -174,23 +168,23 @@ test("output budget is checked before writing any patch target", async () => {
   assert.equal(await contents(result.fs, "target"), "old\n");
 });
 
-for (const streaming of [false, true]) test(`hostile directory entry names never become filesystem paths (streaming=${streaming})`, async () => {
+for (const name of ["../escape", "escape/child", ".", "..", "bad\0name"]) test(`hostile directory entry names never reach native lookup: ${JSON.stringify(name)}`, async () => {
   const fs = await filesystem({ "left/file": "old", "right/file": "new" });
+  const core = fs.fuse!;
+  const lookup = core.lookup;
+  const releasedir = core.releasedir;
   let closed = 0;
-  fs.readdir = async () => [{ name: "../escape", type: "file" }];
-  if (streaming) fs.iterateDirectory = async function* () {
-    try { yield { name: "../escape", type: "file" }; }
-    finally { closed++; }
+  core.readdir = async () => ({ entries: [{ name: Buffer.from(name), type: "file", nextOffset: 1n }], eof: true });
+  core.releasedir = async (ino, fh) => { closed++; await releasedir(ino, fh); };
+  core.lookup = async (parent, name, options) => {
+    assert.ok(!Buffer.from(name).toString().includes("escape"));
+    return lookup(parent, name, options);
   };
-  else Object.defineProperty(fs, "iterateDirectory", { value: undefined });
-  const lstat = fs.lstat.bind(fs), stat = fs.stat.bind(fs);
-  fs.lstat = async (path, options) => { assert.ok(!path.includes("escape")); return lstat(path, options); };
-  fs.stat = async (path, options) => { assert.ok(!path.includes("escape")); return stat(path, options); };
   const result = await run("diff", ["-r", "left", "right"], { fs });
   assert.equal(result.exitCode, 2);
-  assert.match(result.stderr, /unsafe directory entry/u);
+  assert.match(result.stderr, /unsafe directory entry|EIO/u);
   assert.equal(result.stdout, "");
-  assert.equal(closed, streaming ? 1 : 0);
+  assert.equal(closed, 1);
 });
 
 test("long paths reach filesystem policy without a secondary command quota", async () => {

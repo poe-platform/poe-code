@@ -7,7 +7,7 @@ import { filesystem, run } from "./helpers.js";
 
 test("diff rejects a newline-dense exclusion file with a normal limit diagnostic", async () => {
   const fs = await filesystem({ exclude: "a\n".repeat(8), left: "same\n", right: "same\n" });
-  const shell = new Shell({ fs, cwd: "/work" }).use(diffPatchCommands({ maxExcludePatterns: 4 }));
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(diffPatchCommands({ maxExcludePatterns: 4 }));
   const result = await shell.exec("diff -X exclude left right");
   assert.equal(result.exitCode, 2);
   assert.equal(result.stdout, "");
@@ -40,17 +40,13 @@ test("diff shares the UTF-8 exclusion byte limit across arguments, files and std
 
 test("diff bounds a single exclusion before compiling or comparing files", async () => {
   const backing = await filesystem({ exclude: "a".repeat(33), left: "same", right: "same" });
-  const fs = new Proxy(backing, {
-    get(target, property) {
-      if (property === "lstat") return async (...args: Parameters<typeof target.lstat>) => {
-        assert.notEqual(args[0], "/work/left", "comparison must not start after an exclusion limit failure");
-        return target.lstat(...args);
-      };
-      const value: unknown = Reflect.get(target, property, target);
-      return typeof value === "function" ? value.bind(target) : value;
-    },
-  });
-  const result = await run("diff", ["-X", "exclude", "left", "right"], { fs, options: { maxExcludePatternBytes: 32, maxExcludePatterns: 4 } });
+  const core = backing.fuse!;
+  const lookup = core.lookup;
+  core.lookup = async (parent, name, options) => {
+    assert.notEqual(Buffer.from(name).toString(), "left", "comparison must not start after an exclusion limit failure");
+    return lookup(parent, name, options);
+  };
+  const result = await run("diff", ["-X", "exclude", "left", "right"], { fs: backing, options: { maxExcludePatternBytes: 32, maxExcludePatterns: 4 } });
   assert.equal(result.exitCode, 2);
   assert.equal(result.stdout, "");
   assert.equal(result.stderr, "diff: exclusion pattern byte limit exceeded\n");

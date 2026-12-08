@@ -78,7 +78,7 @@ const dialectHunks = "@@ -1 +1,0 @@\n-a\n@@ -4,0 +4 @@\n+NEW\n@@ -7,0 +8 @@\n+b\
 
 test("GNU empty coordinates remain literal before reversal", async () => {
   const budget = new Budget({
-    command: "patch", args: [], cwd: "/work", env: {}, fs: await filesystem(), stdin: toByteSource(""),
+    command: "patch", args: [], cwd: "/work", env: {}, fs: (await filesystem()).fuse!, stdin: toByteSource(""),
     stdout: { async write() {} }, stderr: { async write() {} }, signal: new AbortController().signal,
   }, {});
   const parsed = await parseUnified(headers + dialectHunks, budget);

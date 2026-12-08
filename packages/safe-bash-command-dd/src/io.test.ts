@@ -1,10 +1,75 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createFsFromVolume, Volume } from "memfs";
-import { FsError, createMemoryFileSystem } from "@poe-code/safe-fs";
+import { FsError, createMemoryFileSystem, toByteSource } from "@poe-code/safe-fs";
+import type { CommandContext } from "safe-bash-contracts/command";
 import type { DdFileHandle, DdFileOpener, DdFileRequest } from "./io.js";
 import { openDdFile } from "./io.js";
 import { bytes, run } from "./helpers.js";
+
+for (const operation of ["setattr", "getattr", "fileInfo"] as const) {
+  for (const [primary, secondary, abortAt] of [
+    [new Error("setup"), new Error("release"), undefined],
+    [false, undefined, undefined], [undefined, false, undefined], [-0, null, undefined],
+    [new Error("setup"), undefined, "setup"],
+    [new Error("setup"), false, "release"],
+    [new Error("setup"), null, "cleanup"],
+  ] as const) {
+    test(`native ${operation} setup failure preserves primary ${String(primary)} and cleanup ${String(secondary)} (abort=${abortAt})`, async () => {
+      const backing = createMemoryFileSystem();
+      await backing.writeFile("/out", bytes("original"));
+      const core = backing.fuse!;
+      const controller = new AbortController();
+      const cleanups: (() => void | Promise<void>)[] = [];
+      let releases = 0;
+      let observations = 0;
+      const fail = (): never => {
+        if (abortAt === "setup") controller.abort(-0);
+        throw primary;
+      };
+      const context: CommandContext = {
+        command: "dd", args: [], cwd: "/", env: {}, stdin: toByteSource(bytes("")),
+        stdout: { async write() {} }, stderr: { async write() {} },
+        signal: controller.signal,
+        registerCleanup(cleanup) { cleanups.push(cleanup); },
+        fs: { ...core,
+          async setattr(...args) {
+            if (operation === "setattr") fail();
+            return core.setattr!(...args);
+          },
+          async getattr(...args) {
+            if (args[1] !== undefined && ++observations === 2 && operation === "getattr") fail();
+            return core.getattr(...args);
+          },
+          async fileInfo(...args) {
+            if (operation === "fileInfo") fail();
+            return core.fileInfo!(...args);
+          },
+          async release(...args) {
+            releases++;
+            await core.release(...args);
+            if (abortAt === "release") controller.abort(-0);
+            throw secondary;
+          },
+        },
+      };
+      try {
+        await assert.rejects(openDdFile(context, {
+          direction: "output", path: "/out", flags: new Set(), creation: "never", truncate: operation === "setattr",
+          seek: 0n, blockSize: 1, maxBufferBytes: 16, maxReadOperations: 16,
+        }), reason => Object.is(reason, abortAt === "setup" || abortAt === "release" ? -0 : primary));
+        assert.equal(releases, 1);
+        assert.equal(cleanups.length, 1);
+        if (abortAt === "cleanup") controller.abort(-0);
+        for (const cleanup of cleanups) {
+          await assert.rejects(async () => cleanup(), reason => Object.is(reason, abortAt ? -0 : secondary));
+        }
+        assert.equal(releases, 1);
+        assert.deepEqual(await backing.readFile("/out"), bytes("original"));
+      } finally { await core.destroy(); }
+    });
+  }
+}
 
 function fixture(initial: Record<string, string>) {
   const fs = createFsFromVolume(Volume.fromJSON(initial));

@@ -106,7 +106,13 @@ async function openDescriptor(context: CommandContext, path: string, request: Dd
     if (!input) countedHandles.add(handle);
     return handle;
   } catch (error) {
-    try { await descriptor.release(); } catch { /* Preserve the original failure; cancellation takes precedence below. */ }
+    try { await descriptor.release(); }
+    catch (reason) {
+      context.registerCleanup?.(async () => {
+        context.signal.throwIfAborted();
+        throw reason;
+      });
+    }
     context.signal.throwIfAborted();
     throw error;
   }

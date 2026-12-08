@@ -997,6 +997,10 @@ async function prepare(scope: ZipScope, parsed: ZipOptions, budget: Budget, log?
       if (ancestors.some(ancestor => ancestor.path === canonical || ancestor.stat.ino === stat.ino)) fail(`directory cycle while archiving: ${source}`);
       ancestors.push({ path: canonical, stat });
       try {
+        const directoryName = (bytes: Uint8Array): string => {
+          try { return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes); }
+          catch { throw new FsError("ENOTSUP", { message: "ZIP cannot represent a filename with invalid UTF-8" }); }
+        };
         let children: Iterable<{ name: string }> | AsyncIterable<{ name: string }>;
         let ordered: ZipStateMap<{ name: string }> | undefined;
         if (scratch) {
@@ -1008,7 +1012,7 @@ async function prepare(scope: ZipScope, parsed: ZipOptions, budget: Budget, log?
             for (;;) {
               const next = await scope.operation(() => iterator.next());
               if (next.done) break;
-              const child = { name: new TextDecoder("utf-8", { fatal: true }).decode(next.value.name) };
+              const child = { name: directoryName(next.value.name) };
               if (++count > limits.maxMembers - visits) fail("traversal member limit exceeded");
               await ordered.set(child.name, child);
             }
@@ -1018,7 +1022,7 @@ async function prepare(scope: ZipScope, parsed: ZipOptions, budget: Budget, log?
           const listed: { name: string }[] = [];
           for await (const entry of iterateFuseDirectory(context.fs, path, { signal: context.signal })) {
             if (listed.length >= limits.maxMembers - visits) fail("traversal member limit exceeded");
-            listed.push({ name: new TextDecoder("utf-8", { fatal: true }).decode(entry.name) });
+            listed.push({ name: directoryName(entry.name) });
           }
           if (listed.length > limits.maxMembers - visits) fail("traversal member limit exceeded");
           children = listed;

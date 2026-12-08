@@ -740,3 +740,34 @@ fn fuse_shared_payload_sizes_preserve_atomic_append_and_requested_reads() {
         fs.forget(file.ino, 1).unwrap();
     }
 }
+
+#[test]
+fn fuse_lookup_checks_parent_type_before_name() {
+    let storage = MemoryVfs::new();
+    storage.write_file("/file", b"abc").unwrap();
+    let fs = storage.fuse();
+    let file = fs.lookup(fs.root(), b"file", &FuseOptions::default()).unwrap();
+    assert!(fs.lookup(file.ino, b"..", &FuseOptions::default()).unwrap_err().starts_with("ENOTDIR:"));
+}
+
+#[test]
+fn fuse_failed_snapshot_preserves_root_metadata_and_directory_cookies() {
+    let storage = MemoryVfs::new();
+    storage.write_file("/file", b"abc").unwrap();
+    storage.chmod("/", 0o700).unwrap();
+    let fs = storage.fuse();
+    let root = fs.getattr(fs.root(), None, &FuseOptions::default()).unwrap();
+    let dh = fs.opendir(fs.root(), &FuseOptions::default()).unwrap();
+    let page = fs.readdir(fs.root(), dh, 0, 10, &FuseOptions::default()).unwrap();
+    let mut entries = storage.export_entries().unwrap();
+    entries.push(entries[0].clone());
+    assert!(storage.replace_entries(&entries).unwrap_err().starts_with("EINVAL:"));
+    assert_eq!(fs.getattr(fs.root(), None, &FuseOptions::default()).unwrap(), root);
+    assert_eq!(fs.readdir(fs.root(), dh, 0, 10, &FuseOptions::default()).unwrap(), page);
+    entries.pop();
+    storage.replace_entries(&entries).unwrap();
+    let replaced = fs.getattr(fs.root(), None, &FuseOptions::default()).unwrap();
+    assert_eq!(replaced.mode, root.mode);
+    assert_eq!(replaced.atime_ms, root.atime_ms);
+    assert_eq!(replaced.birthtime_ms, root.birthtime_ms);
+}

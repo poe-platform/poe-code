@@ -1,3 +1,4 @@
+import type { ResolvedFusePath } from "@poe-code/safe-fs/runtime-core";
 import { FsError, type CommandContext, type FuseStat, type FuseEntry, type FuseInode } from "safe-bash-contracts";
 import { options, UsageError, value } from "safe-bash-io-engine/internal";
 import { matchBackupMode, normalizeBackupSuffix, type CopyBackup } from "safe-bash-io-engine/commands/copy-backup";
@@ -78,6 +79,6 @@ export function copyOptions(context: CommandContext) {
   if (backup && parsed.flags.has("n")) throw new UsageError("options --backup and --no-clobber are mutually exclusive");
   const copiedLinks = new Map<FuseInode, { path: string; entry?: FuseEntry }>();
   const sourceMetadata = new Map<string, FuseStat>();
-  const copiedTargets = new Map<string, FuseEntry>();
+  const copiedTargets = new Map<string, ResolvedFusePath>();
   return { ...parsed, backup, preserve, update, copiedLinks, sourceMetadata, copiedTargets };
 }

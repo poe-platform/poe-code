@@ -1,4 +1,4 @@
-import { statFusePath, readFuseFile, setattrFusePath } from "@poe-code/safe-fs/runtime-core";
+import { statFusePath, readFuseFile, setattrFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createMemoryFileSystem } from "@poe-code/safe-fs";
@@ -67,4 +67,43 @@ test("cp preserves cancellation reason identity", async () => {
   const reason = new Error("cancel cp");
   controller.abort(reason);
   await assert.rejects(async () => createCpCommand().execute({ ...invocation, signal: controller.signal }), error => error === reason);
+});
+
+for (const files of [12, 180]) test(`cp releases recursive lookup references while traversing ${files} files`, async () => {
+  const invocation = await context(["-R", "/source", "/copy"]);
+  const native = invocation.fs;
+  for (let index = 0; index < files; index++) await writeFuseFile(native, `/source/file-${index}`, Uint8Array.of(index));
+  let outstanding = 0, highWater = 0;
+  const fs = new Proxy(native, { get(target, key) {
+    if (key === "lookup") return async (...args: Parameters<typeof native.lookup>) => {
+      const entry = await native.lookup(...args); outstanding++; highWater = Math.max(highWater, outstanding); return entry;
+    };
+    if (key === "create") return async (...args: Parameters<NonNullable<typeof native.create>>) => {
+      const entry = await native.create!(...args); outstanding++; highWater = Math.max(highWater, outstanding); return entry;
+    };
+    if (key === "mkdir") return async (...args: Parameters<NonNullable<typeof native.mkdir>>) => {
+      const entry = await native.mkdir!(...args); outstanding++; highWater = Math.max(highWater, outstanding); return entry;
+    };
+    if (key === "forget") return async (...args: Parameters<typeof native.forget>) => { outstanding -= args[1]; return native.forget(...args); };
+    const value = Reflect.get(target, key, target); return typeof value === "function" ? value.bind(target) : value;
+  } });
+  const result = await createCpCommand().execute({ ...invocation, fs });
+  assert.equal(result.exitCode, 0);
+  assert.equal(outstanding, 0);
+  assert.ok(highWater < 40, `retained ${highWater} lookup references for a shallow tree`);
+  assert.deepEqual(await readFuseFile(native, `/copy/file-${files - 1}`), Uint8Array.of(files - 1));
+});
+
+test("cp keeps the retained hard-link identity through preflight and publication", async () => {
+  const owner = createMemoryFileSystem();
+  await owner.mkdir("/source");
+  await owner.writeFile("/source/first", Uint8Array.of(7));
+  await owner.link("/source/first", "/source/second");
+  const values = createCommandArguments(["-R", "--preserve=links", "/source", "/copy"]);
+  const result = await createCpCommand().execute({ command: "cp", args: values.args, argumentValues: values, cwd: "/", env: {}, fs: owner.fuse!,
+    stdin: toByteSource(""), signal: new AbortController().signal, stdout: { async write() {} }, stderr: { async write() {} } });
+  assert.equal(result.exitCode, 0);
+  assert.equal((await owner.stat("/copy/first")).ino, (await owner.stat("/copy/second")).ino);
+  assert.notEqual((await owner.stat("/copy/first")).ino, (await owner.stat("/source/first")).ino);
+  assert.deepEqual(await owner.readFile("/copy/second"), Uint8Array.of(7));
 });

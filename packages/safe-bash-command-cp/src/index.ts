@@ -1,5 +1,5 @@
-import { resolveFusePath, scopeFuseFileSystem, realpathFusePath, readlinkFusePath, mkdirFusePath, removeFusePath, symlinkFusePath, linkFusePath, setattrFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
-import { basename, dirname, FsError, isPathWithin, joinPath, readBytes, writeBytes, commandRuntimeIdentity, type CommandContext, type CommandDefinition, type FuseStat, type FuseEntry, type VirtualShellPlugin } from "safe-bash-contracts";
+import { resolveFusePath, scopeFuseFileSystem, realpathFusePath, readlinkFusePath, mkdirFusePath, removeFusePath, symlinkFusePath, linkFusePath, setattrFusePath, writeFuseFile, type ResolvedFusePath } from "@poe-code/safe-fs/runtime-core";
+import { basename, dirname, FsError, isPathWithin, joinPath, readBytes, writeBytes, commandRuntimeIdentity, type CommandContext, type CommandDefinition, type FuseStat, type VirtualShellPlugin } from "safe-bash-contracts";
 import { codeOf, define, diagnostic, eachOperand, lines, output, pathOf, UsageError, value } from "safe-bash-io-engine/internal";
 import { escapeText, quoteShellOperand } from "safe-bash-contracts/escaping";
 import { compareCopyIdentity, compareObservedEntries } from "safe-bash-contracts/filesystem-identity";
@@ -46,6 +46,9 @@ async function copy(
   const attributesOnly = flags.has("attributes-only");
   const linkMode = flags.has("s") || flags.has("l");
   const linkEntry = await resolveFusePath(context.fs, source, { followFinal: false, signal: context.signal });
+  const retained = new Set<ResolvedFusePath>([linkEntry]);
+  let failed = false;
+  try {
   const link = linkEntry.attr;
   const preserveLink = link.type === "symlink" && (flags.has("P") || flags.has("H") && !top);
   // Archive copies preserve links without following them to mutate timestamps.
@@ -53,6 +56,7 @@ async function copy(
   const preserve = flags.has("a") && preserveLink
     ? new Set([...requestedPreserve].filter(attribute => attribute !== "timestamps")) : requestedPreserve;
   const sourceEntry = preserveLink ? linkEntry : await resolveFusePath(context.fs, source, { signal: context.signal });
+  retained.add(sourceEntry);
   const sourceStat = sourceEntry.attr;
   const mask = settings.umask;
   const creationMode = (sourceStat.mode ?? 0o666) & 0o777 & ~(preserve.has("mode") ? 0 : typeof mask === "number" ? mask : 0o022);
@@ -62,8 +66,8 @@ async function copy(
   }
   rootStat ??= sourceStat;
   const removeDestination = flags.has("remove-destination") && sourceStat.type !== "directory";
-  let targetEntry: FuseEntry | undefined;
-  try { targetEntry = await resolveFusePath(context.fs, target, { followFinal: !preserveLink && !removeDestination && !linkMode, signal: context.signal }); }
+  let targetEntry: ResolvedFusePath | undefined;
+  try { targetEntry = await resolveFusePath(context.fs, target, { followFinal: !preserveLink && !removeDestination && !linkMode, signal: context.signal }); retained.add(targetEntry); }
   catch (error) { context.signal.throwIfAborted(); if (codeOf(error) !== "ENOENT") throw error; }
   const targetStat = targetEntry?.attr;
   if (settings.update === "none" && sourceStat.type !== "directory" && await maybeStat(context, target, false)) return 0;
@@ -101,10 +105,18 @@ async function copy(
     needCapability(context, "link");
     const existing = await maybeStat(context, target, false);
     if (existing?.type === "directory") throw new FsError("EISDIR", { path: target });
-    if (!preflight && compareCopyIdentity(previous.entry, await resolveFusePath(context.fs, previous.path, { followFinal: false, signal: context.signal })) !== "same") {
-      throw new FsError("ENOTSUP", { syscall: "cp", path: previous.path, message: "copied hard-link source changed" });
+    if (!preflight) {
+      const prior = await resolveFusePath(context.fs, previous.path, { followFinal: false, signal: context.signal });
+      retained.add(prior);
+      if (compareCopyIdentity(previous.entry, prior) !== "same") {
+        throw new FsError("ENOTSUP", { syscall: "cp", path: previous.path, message: "copied hard-link source changed" });
+      }
+      if (existing) {
+        const current = await resolveFusePath(context.fs, target, { followFinal: false, signal: context.signal });
+        retained.add(current);
+        if (compareCopyIdentity(previous.entry, current) === "same") return 0;
+      }
     }
-    if (!preflight && existing && compareCopyIdentity(previous.entry, await resolveFusePath(context.fs, target, { followFinal: false, signal: context.signal })) === "same") return 0;
     if (existing) {
       await admitFilesystemModes(context, "cp", ["replace"]);
       if (compareCopyIdentity(linkEntry, targetEntry) !== "distinct" || compareCopyIdentity(sourceEntry, targetEntry) !== "distinct") {
@@ -226,7 +238,10 @@ async function copy(
     if (preflight) {
       if (links) {
         links.set(identity!, { path: target });
-        settings.copiedTargets.set(physicalTarget, sourceEntry);
+        if (!previousSource) {
+          settings.copiedTargets.set(physicalTarget, sourceEntry);
+          retained.delete(sourceEntry);
+        }
       }
       return 0;
     }
@@ -240,6 +255,7 @@ async function copy(
       const existing = await maybeStat(context, target, false);
       if (existing) {
         const currentTarget = await resolveFusePath(context.fs, target, { followFinal: false, signal: context.signal });
+        retained.add(currentTarget);
         if (compareCopyIdentity(linkEntry, currentTarget) === "same" || compareCopyIdentity(sourceEntry, currentTarget) === "same") throw sameFile();
         await removeFusePath(context.fs, target, { recursive: false, signal: context.signal });
       }
@@ -248,10 +264,19 @@ async function copy(
   }
   if (!preflight) await preserveCopyMetadata(context, preserve, metadata, target);
   context.signal.throwIfAborted();
-  if (links) settings.copiedTargets.set(physicalTarget, sourceEntry);
+  if (links && !previousSource) {
+    settings.copiedTargets.set(physicalTarget, sourceEntry);
+    retained.delete(sourceEntry);
+  }
   if (links && !previous) links.set(identity!, { path: target, ...preflight ? {} : { entry: await resolveFusePath(context.fs, target, { followFinal: false, signal: context.signal }) } });
   if (!preflight && flags.has("v")) await output(context, `'${escapeText(displaySource, "display")}' -> '${escapeText(displayTarget, "display")}'\n`);
   return exitCode;
+  } catch (error) { failed = true; throw error; }
+  finally {
+    const retired = await Promise.allSettled([...retained].map(entry => entry.forget()));
+    const failure = retired.find(result => result.status === "rejected");
+    if (!failed && failure?.status === "rejected") await Promise.reject(failure.reason);
+  }
 }
 
 export interface CpLimits {
@@ -285,6 +310,9 @@ export function createCpCommand(configuration: CpCommandsOptions = {}): CommandD
         await copy(context, source, destination.directory ? childOperand(destination.target, parents ? operand : basename(source)) : destination.target,
           parsed, readDirectory, true, new Set(), true, operand);
       });
+      const retired = await Promise.allSettled([...parsed.copiedTargets.values()].map(entry => entry.forget()));
+      const failure = retired.find(result => result.status === "rejected");
+      if (failure?.status === "rejected") throw failure.reason;
       parsed.copiedLinks.clear();
       parsed.copiedTargets.clear();
       const answers = lines(readBytes(context.stdin, context.signal));

@@ -1,3 +1,4 @@
+import { readFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
@@ -8,7 +9,7 @@ import { currentPasteStdout, runTable } from "./helpers.js";
 const evidence = JSON.parse(await readFile(new URL("gnu-evidence.json", import.meta.url), "utf8")) as { observations: Observation[] };
 assert.equal(evidence.observations.length, tableCases.length);
 for (const [index, fixture] of tableCases.entries()) {
-  const currentStdoutHex = currentPasteStdout(fixture, evidence.observations[index]!.stdoutHex);
+  const currentStdoutHex = currentPasteStdout(fixture);
   const currentOrderCheck = fixture.name === "comm: unsorted unpaired ";
   const sharedStdinArtifact = fixture.name === "comm: shared stdin";
   test(`${currentOrderCheck ? "current default order checking" : currentStdoutHex !== undefined ? "current paste profile" : sharedStdinArtifact ? "frozen GNU 9.7 shared-stdin regression" : "frozen GNU 9.7"} ${fixture.name}`, async () => {
@@ -38,6 +39,6 @@ for (const [index, fixture] of tableCases.entries()) {
       assert.equal(actual.exitCode, expected.exitCode, actual.stderr);
       assert.equal(Boolean(actual.stderr), Boolean(expected.stderrHex));
     }
-    for (const [name, hex] of Object.entries(fixture.files)) assert.equal(Buffer.from(await actual.fs.readFile(`/work/${name}`)).toString("hex"), hex);
+    for (const [name, hex] of Object.entries(fixture.files)) assert.equal(Buffer.from(await readFuseFile(actual.fs, `/work/${name}`)).toString("hex"), hex);
   });
 }

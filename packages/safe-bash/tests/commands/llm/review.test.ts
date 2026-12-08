@@ -27,7 +27,7 @@ async function fixture(complete: LlmProvider["complete"], options: {
     complete(request) { requests.push(request); return complete(request); },
   };
   const context: CommandContext = {
-    command: "llm", args: options.args ?? [], cwd: "/", env: {}, fs, signal: new AbortController().signal,
+    command: "llm", args: options.args ?? [], cwd: "/", env: {}, fs: fs.fuse!, signal: new AbortController().signal,
     stdin: options.stdin ?? toByteSource(""),
     stdout: { async write(chunk) { stdout.push(new Uint8Array(chunk)); } },
     stderr: { async write(chunk) { stderr.push(new Uint8Array(chunk)); } },
@@ -68,7 +68,7 @@ test("review: exact shell output boundary includes the final text newline and cl
   for (const text of ["123", "1234"]) {
     let closed = 0;
     const run = await fixture(async function* () { try { yield text; } finally { closed++; } });
-    const shell = new Shell({ fs: run.fs, limits: { maxOutputBytes: 4 } }).use(llmCommands({ providers: [run.provider], defaultModel: "model" }));
+    const shell = new Shell({ fs: run.fs.fuse!, limits: { maxOutputBytes: 4 } }).use(llmCommands({ providers: [run.provider], defaultModel: "model" }));
     try {
       if (text.length === 3) assert.equal((await shell.exec("llm")).stdout, "123\n");
       else await assert.rejects(shell.exec("llm"), /maxOutputBytes/);
@@ -99,7 +99,7 @@ test("review: attachment snapshots survive an adapter reusing its read buffer", 
   await run.fs.writeFile("/one", slab);
   await run.fs.writeFile("/two", slab);
   let reads = 0;
-  run.fs.readFile = async () => { slab.fill(++reads); return slab; };
+  run.fs.fuse!.read = async (_ino, _fh, offset) => { if (offset > 0n) return new Uint8Array(); slab.fill(++reads); return slab; };
   assert.equal((await run.execute()).exitCode, 0);
   assert.deepEqual(run.requests[0]?.attachments.map(({ bytes }) => {
     assert.ok(bytes);
@@ -113,9 +113,9 @@ test("review: duplicate attachment paths are admitted cumulatively rather than d
   });
   const limits: (number | undefined)[] = [];
   await run.fs.writeFile("/same", new Uint8Array(3));
-  run.fs.readFile = async (_path, options) => { limits.push(options?.maxBytes); return new Uint8Array(3); };
+  run.fs.fuse!.read = async (_ino, _fh, offset, size) => { if (offset > 0n) return new Uint8Array(); limits.push(size); return new Uint8Array(3); };
   assert.equal((await run.execute()).exitCode, 0);
-  assert.deepEqual(limits, [6, 3]);
+  assert.deepEqual(limits, [7, 4]);
   assert.equal(run.requests[0]?.attachments.length, 2);
 });
 

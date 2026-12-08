@@ -53,7 +53,7 @@ test('overloaded module functions preserve arities with includes and namespaces'
   const fs = new MemoryFileSystem();
   await fs.writeFile('/keys.jq', Buffer.from('def f: 10; def f($k): .[$k];'));
   for (const filter of ['include "keys"; [f, f("a")]', 'import "keys" as k; [k::f, k::f("a")]']) {
-    const result = await run(['-c', '-L', '/', filter], '{"a":42}', {}, {fs});
+    const result = await run(['-c', '-L', '/', filter], '{"a":42}', {}, {fs: fs.fuse!});
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(result.stdout, '[10,42]\n');
   }

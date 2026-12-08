@@ -11,7 +11,7 @@ test("private LLM command applies explicit byte limits without querying an overs
     name: "fixture", models: [{ id: "echo" }], async *complete() { requests++; yield "answer"; },
   }] });
   const context: CommandContext = {
-    command: "llm", args: [], fs: new MemoryFileSystem(), cwd: "/", env: {},
+    command: "llm", args: [], fs: new MemoryFileSystem().fuse!, cwd: "/", env: {},
     signal: new AbortController().signal, stdin: toByteSource("abc"),
     stdout: { async write(bytes) { output.push(bytes.slice()); } },
     stderr: { async write(bytes) { errors.push(bytes.slice()); } },

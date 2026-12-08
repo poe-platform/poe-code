@@ -75,11 +75,19 @@ test("cancellation interrupts pending stdin and observes late source rejection",
 test("pending program/data filesystem reads receive cancellation signal", { timeout: 2000 }, async () => {
   for (const args of [["-f", "/filter"], [".", "/data"]]) {
     const controller = new AbortController(); const reason = new Error("abort fs"); const fs = new MemoryFileSystem();
-    const input = pendingSource(); let seen = false;
-    fs.readStream = (_, options) => { assert.equal(options?.signal, controller.signal); seen = true; return input.source; };
-    const running = run(args, "", {}, { fs, signal: controller.signal });
+    await fs.writeFile(args[1]!, Buffer.from("1"));
+    let seen = false, closed = false;
+    const release = fs.fuse!.release.bind(fs.fuse!);
+    fs.fuse!.read = async (_ino, _fh, _offset, _size, options) => {
+      assert.equal(options?.signal, controller.signal); seen = true;
+      await new Promise<void>(resolve => options.signal!.addEventListener("abort", () => resolve(), { once: true }));
+      options.signal!.throwIfAborted(); return new Uint8Array();
+    };
+    fs.fuse!.release = async (...args) => { closed = true; await release(...args); };
+    const running = run(args, "", {}, { fs: fs.fuse!, signal: controller.signal });
     const rejection = assert.rejects(running, error => error === reason);
-    await delay(5); controller.abort(reason); await rejection; assert.ok(seen); assert.ok(input.closed());
+    await delay(5); controller.abort(reason); await rejection;
+    await delay(0); assert.ok(seen); assert.ok(closed);
   }
 });
 
@@ -110,24 +118,18 @@ test("abort interrupts stalled iterator return and ignores its late rejection", 
   await returnStarted; controller.abort(reason); await rejection; rejectReturn(new Error("late return")); await delay(0);
 });
 
-test("abort interrupts fallback readFile and pending stdout with late rejection", { timeout: 2000 }, async () => {
+test("abort interrupts native reads and pending stdout with late rejection", { timeout: 2000 }, async () => {
   for (const mode of ["program", "data", "stdout"] as const) {
     const controller = new AbortController(); const reason = new Error(`abort ${mode}`);
     let rejectHost!: (error: Error) => void; let started!: () => void;
     const ready = new Promise<void>(resolve => { started = resolve; });
     const operation = (): Promise<Uint8Array> => { started(); return new Promise((_, reject) => { rejectHost = reject; }); };
     const memory = new MemoryFileSystem();
-    const fs = new Proxy(memory, { get(target, property) {
-      if (property === "readStream") return undefined;
-      if (property === "readFile") return (_: string, options: { signal?: AbortSignal; maxBytes?: number }) => {
-        assert.equal(options.signal, controller.signal); assert.equal(options.maxBytes, undefined); return operation();
-      };
-      if (property === "openReadFile") return (_: string, options?: { signal?: AbortSignal }) => {
-        assert.equal(options?.signal, controller.signal);
-        return operation();
-      };
-      const value: unknown = Reflect.get(target, property); return typeof value === "function" ? value.bind(target) : value;
-    } });
+    await memory.writeFile("/program", Buffer.from(".")); await memory.writeFile("/data", Buffer.from("1"));
+    const fs = memory.fuse!;
+    fs.read = async (_ino, _fh, _offset, _size, options) => {
+      assert.equal(options?.signal, controller.signal); return operation();
+    };
     const args = mode === "program" ? ["-f", "/program"] : mode === "data" ? [".", "/data"] : ["-nc", "0"];
     const running = run(args, "", {}, { fs, signal: controller.signal, ...(mode === "stdout" ? { stdout: { async write() { await operation(); } } } : {}) });
     const rejection = assert.rejects(running, error => error === reason);

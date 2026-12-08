@@ -9,7 +9,7 @@ for (const flag of ["-s", "--silent", "-cs", "-sc"]) {
   test(`iconv accepts ${flag} without changing converted bytes`, async () => {
     const fs = new MemoryFileSystem();
     await fs.writeFile("/source", new TextEncoder().encode("Changed café\n"));
-    const result = await run([flag, "-f", "UTF-8", "-t", "UTF-16BE", "source"], new Uint8Array(), {}, { fs });
+    const result = await run([flag, "-f", "UTF-8", "-t", "UTF-16BE", "source"], new Uint8Array(), {}, { fs: fs.fuse! });
     assert.equal(result.exitCode, 0);
     assert.equal(result.stdoutHex, "004300680061006e006700650064002000630061006600e9000a");
     assert.equal(result.stderrHex, "");
@@ -20,7 +20,7 @@ test("verbose reports each input operand in order, excluding implicit stdin", as
   const fs = new MemoryFileSystem();
   await fs.writeFile("/first", Uint8Array.of(97));
   await fs.writeFile("/second", Uint8Array.of(98));
-  const result = await run(["--verbose", "-s", "first", "-", "second"], Uint8Array.of(99), {}, { fs });
+  const result = await run(["--verbose", "-s", "first", "-", "second"], Uint8Array.of(99), {}, { fs: fs.fuse! });
   assert.equal(result.exitCode, 0);
   assert.equal(result.stdoutHex, "616362");
   assert.equal(Buffer.from(result.stderrHex, "hex").toString(), "first:\nsecond:\n");

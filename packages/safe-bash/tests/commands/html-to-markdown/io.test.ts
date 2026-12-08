@@ -8,7 +8,7 @@ import { Inputs } from "safe-bash-command-html-to-markdown/input";
 import { standardCommands } from "../../../src/commands/index.js";
 import { networkCommands } from "../../../src/commands/network/index.js";
 import { FsError, type ByteSource, type CommandContext } from "../../../src/contracts/index.js";
-import { byteChunks, convert, readonlyFacade } from "./helpers.js";
+import { byteChunks, convert, nativeOverride } from "./helpers.js";
 
 test("files and repeated stdin share one cursor and preserve VFS", async () => {
   const fs = new MemoryFileSystem(); await fs.mkdir("/docs");
@@ -16,39 +16,37 @@ test("files and repeated stdin share one cursor and preserve VFS", async () => {
   await fs.writeFile("/docs/-name", Buffer.from("<b>B</b>"));
   let acquired = 0;
   const source: ByteSource = { [Symbol.asyncIterator]() { acquired++; return byteChunks("<p>stdin</p>")[Symbol.asyncIterator](); } };
-  const result = await convert(source, {}, { fs, cwd: "/docs", args: ["a", "-", "-", "--", "-name"] });
+  const result = await convert(source, {}, { fs: fs.fuse!, cwd: "/docs", args: ["a", "-", "-", "--", "-name"] });
   assert.equal(result.exitCode, 0, result.stderr); assert.equal(result.stdout, "# A\n\nstdin\n\n**B**\n"); assert.equal(acquired, 1);
   assert.equal(Buffer.from(await fs.readFile("/docs/a")).toString(), "<h1>A</h1>");
 });
-test("readFile-only backend receives remaining cap and the same owned operation signal", async () => {
+test("native reads retain the same owned operation signal and bounded requests", async () => {
   const original = new MemoryFileSystem(); const controller = new AbortController();
-  const calls: unknown[] = [];
+  await original.writeFile("/a", Buffer.from("<p>x</p>"));
+  await original.writeFile("/b", Buffer.from("<p>x</p>"));
+  const calls: number[] = [];
   let operationSignal: AbortSignal | undefined;
-  const fs = readonlyFacade(original, {
-    readFile: async () => { throw new Error("whole-file read"); },
-    openReadFile: async (path, options) => {
-      assert.ok(options?.signal instanceof AbortSignal); assert.notEqual(options.signal, controller.signal);
-      operationSignal ??= options.signal; assert.equal(options.signal, operationSignal);
-      assert.equal(options.signal.aborted, false);
-      const data = Buffer.from("<p>x</p>");
-      return {
-        stat: async () => { throw new Error("unexpected stat"); },
-        read: async (position, maximum, readOptions) => {
-          if (position === 0) calls.push([path, maximum]);
-          assert.equal(readOptions?.signal, operationSignal);
-          return data.subarray(position, position + maximum);
-        },
-        close: async () => {},
-      };
+  const fs = nativeOverride(original.fuse!, {
+    async open(...args) {
+      const signal = args[1]?.signal;
+      assert.ok(signal instanceof AbortSignal); assert.notEqual(signal, controller.signal);
+      operationSignal ??= signal; assert.equal(signal, operationSignal);
+      assert.equal(signal.aborted, false);
+      return original.fuse!.open(...args);
     },
-  }, ["readStream"]);
+    async read(...args) {
+      if (args[2] === 0n) calls.push(args[3]);
+      assert.equal(args[4]?.signal, operationSignal);
+      return original.fuse!.read(...args);
+    },
+  });
   const result = await convert("", { limits: { maxInputBytes: 16 } }, { fs, signal: controller.signal, args: ["a", "b"] });
-  assert.equal(result.exitCode, 0); assert.equal(result.stdout, "x\n\nx\n"); assert.deepEqual(calls, [["/a", 16384], ["/b", 16384]]);
+  assert.equal(result.exitCode, 0); assert.equal(result.stdout, "x\n\nx\n"); assert.deepEqual(calls, [16384, 16384]);
   assert.equal(controller.signal.aborted, false);
 });
 test("missing file produces status1 and leaves previous output explicit", async () => {
   const fs = new MemoryFileSystem(); await fs.writeFile("/a", Buffer.from("<p>A</p>"));
-  const result = await convert("", {}, { fs, args: ["/a", "/missing"] });
+  const result = await convert("", {}, { fs: fs.fuse!, args: ["/a", "/missing"] });
   assert.equal(result.exitCode, 1); assert.equal(result.stdout, "A\n"); assert.match(result.stderr, /html-to-markdown:/u);
 });
 test("borrowed byteOffset chunks copied before next/finalization", async () => {
@@ -198,7 +196,7 @@ for (const scenario of cleanupCases) {
     const commandContext: CommandContext = {
       command: "html-to-markdown", args: [], stdin: byteChunks("<p>text</p>"),
       stdout: { async write(bytes) { stdout.push(bytes.slice()); } }, stderr: { async write() { assert.fail("unexpected diagnostic"); } },
-      cwd: "/", env: {}, fs: new MemoryFileSystem(), signal: new AbortController().signal,
+      cwd: "/", env: {}, fs: new MemoryFileSystem().fuse!, signal: new AbortController().signal,
     };
     let settled = false;
     const pending = Promise.resolve(createHtmlToMarkdownCommand().execute(commandContext)).finally(() => { settled = true; });
@@ -248,7 +246,7 @@ for (const primary of ["producer", "diagnostic", "cancel"] as const)
       stdout: { async write() { assert.fail("unexpected output"); } },
       stderr: { async write(bytes) { if (primary === "diagnostic") throw reason; diagnostics.push(bytes.slice()); } },
       onInternalError(error) { internalErrors.push(error); },
-      cwd: "/", env: {}, fs: new MemoryFileSystem(), signal: controller.signal,
+      cwd: "/", env: {}, fs: new MemoryFileSystem().fuse!, signal: controller.signal,
     };
     let settled = false;
     const pending = Promise.resolve(createHtmlToMarkdownCommand().execute(commandContext)).finally(() => { settled = true; });

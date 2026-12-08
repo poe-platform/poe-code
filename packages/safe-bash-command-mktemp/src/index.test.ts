@@ -48,3 +48,31 @@ test("mktemp preserves explicit parent and dry-run behavior", async () => {
   assert.equal((await run(["prefix"], fs)).exitCode, 1);
   assert.equal((await run(["-t", "dir/prefix"], fs)).exitCode, 1);
 });
+
+for (const permissions of [false, undefined]) for (const directory of [false, true]) for (const existing of [false, true])
+test(`mktemp refuses private creation without enforced permissions (${permissions}, directory=${directory}, existing=${existing})`, async () => {
+  const owner = createMemoryFileSystem(), native = owner.fuse!;
+  if (existing) await owner.mkdir("/parent");
+  let effects = 0;
+  const fs = new Proxy(native, { get(target, key) {
+    if (key === "getattr") return async (...args: Parameters<typeof native.getattr>) => {
+      const { permissions: ignoredPermissions, ...attr } = await native.getattr(...args);
+      return { ...attr, ...(permissions === undefined ? {} : { permissions }) };
+    };
+    if (key === "lookup") return async (...args: Parameters<typeof native.lookup>) => {
+      const entry = await native.lookup(...args), { permissions: ignoredPermissions, ...attr } = entry.attr;
+      return { ...entry, attr: { ...attr, ...(permissions === undefined ? {} : { permissions }) } };
+    };
+    if (key === "mkdir") return async (...args: Parameters<NonNullable<typeof native.mkdir>>) => { effects++; return native.mkdir!(...args); };
+    if (key === "create") return async (...args: Parameters<NonNullable<typeof native.create>>) => { effects++; return native.create!(...args); };
+    const value = Reflect.get(target, key, target); return typeof value === "function" ? value.bind(target) : value;
+  } });
+  const values = createCommandArguments([...(directory ? ["-d"] : []), ...(existing ? ["-p", "/parent"] : [])]); let diagnostic = "";
+  const result = await createMktempCommand().execute({ command: "mktemp", args: values.args, argumentValues: values, cwd: "/", env: {}, fs,
+    stdin: toByteSource(""), signal: new AbortController().signal, stdout: { async write() {} }, stderr: { async write(bytes) { diagnostic += new TextDecoder().decode(bytes); } } });
+  assert.equal(result.exitCode, 1);
+  assert.match(diagnostic, /permission support/);
+  assert.equal(effects, 0);
+  assert.deepEqual((await owner.readdir("/")).map(entry => entry.name), existing ? ["parent"] : []);
+  if (existing) assert.deepEqual(await owner.readdir("/parent"), []);
+});

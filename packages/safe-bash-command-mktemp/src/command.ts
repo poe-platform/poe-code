@@ -1,9 +1,9 @@
 const mktempEncoder = new TextEncoder();
 import { creationUmask } from "safe-bash-contracts/runtime-control";
 import { randomInteger } from "safe-bash-metadata-engine/random";
-import { FsError, validatePath } from "safe-bash-contracts";
+import { dirname, FsError, validatePath } from "safe-bash-contracts";
 import { codeOf, diagnostic, pathOf, UsageError } from "safe-bash-io-engine/internal";
-import { mkdirFusePath, statFusePath, writeFuseFile } from "@poe-code/safe-fs";
+import { mkdirFusePath, statFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { MetadataBudget, metadataCommand, settings, type MetadataCommandsOptions } from "safe-bash-metadata-engine";
 
 function parse(args: readonly string[]) {
@@ -100,8 +100,14 @@ export function createMktempCommand(configuration: MetadataCommandsOptions = {})
             catch (error) {
               context.signal.throwIfAborted();
               if (codeOf(error) !== "ENOENT") throw error;
+              if ((await statFusePath(context.fs, dirname(parent), { signal: context.signal })).permissions !== true) {
+                throw new FsError("ENOTSUP", { message: "private temporary creation requires declared permission support" });
+              }
               await mkdirFusePath(context.fs, parent, { recursive: true, mode: 0o777, signal: context.signal });
             }
+          }
+          if ((await statFusePath(context.fs, dirname(path), { signal: context.signal })).permissions !== true) {
+            throw new FsError("ENOTSUP", { message: "private temporary creation requires declared permission support" });
           }
           try {
             const mask: unknown = configuredUmask ?? Reflect.get(context.fs, creationUmask);

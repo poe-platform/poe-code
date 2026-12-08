@@ -1,6 +1,6 @@
+import { trackFileOpens } from "./filesystem.js";
 import assert from "node:assert/strict";
 import test, { after, before, mock } from "node:test";
-import { Volume } from "memfs";
 import { SaxesParser } from "saxes";
 import { createPptxCommandEngine, createPresentation, mutateProperty, sanitizeProperties } from "safe-bash-pptx-engine";
 import { inspectZip } from "../../../../safe-bash-presentation-engine/tests/zip-reader.js";
@@ -30,15 +30,15 @@ async function fixture() {
     await createPresentation({ slides: [{ name: "Birch" }] }, context),
     "set", { name: "title", value: "Confidential itinerary" }, context
   )).bytes;
-  const volume = Volume.fromJSON({ "/work/deck.pptx": Buffer.from(original) });
-  const fs = new MemoryFileSystem();
+  const volume = new MemoryFileSystem();
+  await volume.mkdir("/work");
+  for (const [path, content] of Object.entries({ "/work/deck.pptx": Buffer.from(original) })) {
+    if (content === null) await volume.mkdir(path, { recursive: true });
+    else await volume.writeFile(path, typeof content === "string" ? new TextEncoder().encode(content) : content);
+  }
   const reads: string[] = [];
-  fs.readStream = async function* (path, options) {
-    options?.signal?.throwIfAborted();
-    reads.push(path);
-    yield new Uint8Array(volume.readFileSync(path) as Buffer);
-  };
-  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(pptxCommands({
+  const fs = trackFileOpens(volume.fuse!, reads);
+  const shell = new Shell({ fs, cwd: "/work" }).use(pptxCommands({
     engine: createPptxCommandEngine({ context, maxOutputBytes: 262144, maxArgumentBytes: 65536 })
   }));
   return { original, volume, reads, shell };
@@ -64,7 +64,7 @@ test("sanitization removes explicit properties without altering slide or layout 
     parser.on("opentag", tag => { elements.push(tag.local); });
     parser.write(new TextDecoder().decode(outputParts.get("docProps/core.xml")!)).close();
     assert.deepEqual(elements, ["coreProperties"]);
-    assert.deepEqual(new Uint8Array(f.volume.readFileSync("/work/deck.pptx") as Buffer), f.original);
+    assert.deepEqual(await f.volume.readFile("/work/deck.pptx"), f.original);
   } finally { await f.shell.dispose(); }
 });
 
@@ -75,6 +75,6 @@ test("sanitization rejects unknown categories before input reads or binary publi
     assert.equal(result.exitCode, 2);
     assert.equal(result.stdoutBytes.length, 0);
     assert.deepEqual(f.reads, []);
-    assert.deepEqual(new Uint8Array(f.volume.readFileSync("/work/deck.pptx") as Buffer), f.original);
+    assert.deepEqual(await f.volume.readFile("/work/deck.pptx"), f.original);
   } finally { await f.shell.dispose(); }
 });

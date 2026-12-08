@@ -8,9 +8,9 @@ import {fixture} from "./pandoc-fixture.js";
 const runtime = {run, makeFsModule, declareHostOperation, createBudget: (options: ConstructorParameters<typeof Budget>[0]) => new Budget(options)};
 
 test("pandoc executes ordered local JSON filters in the selected virtual interpreter", async () => {
-  const {shell, volume} = fixture();
-  volume.writeFileSync("/work/first.cjs", 'const ast = JSON.parse(await process.stdin.readText()); ast.blocks[0].c[0].c = process.argv[2] + ":" + ast.blocks[0].c[0].c.toUpperCase(); console.log(JSON.stringify(ast));');
-  volume.writeFileSync("/work/-second.cjs", 'const ast = JSON.parse(await process.stdin.readText()); ast.blocks[0].c[0].c += ":SECOND"; console.log(JSON.stringify(ast));');
+  const {shell, volume} = await fixture();
+  await volume.writeFile("/work/first.cjs", Buffer.from('const ast = JSON.parse(await process.stdin.readText()); ast.blocks[0].c[0].c = process.argv[2] + ":" + ast.blocks[0].c[0].c.toUpperCase(); console.log(JSON.stringify(ast));'));
+  await volume.writeFile("/work/-second.cjs", Buffer.from('const ast = JSON.parse(await process.stdin.readText()); ast.blocks[0].c[0].c += ":SECOND"; console.log(JSON.stringify(ast));'));
   shell.use(nodeCommands({runtime})).use(pandocCommands({replace: true, jsonFilterCommand: "node"}));
   try {
     const result = await shell.exec("pandoc -fcommonmark -thtml -Ffirst.cjs -F./-second.cjs b.md");
@@ -20,19 +20,19 @@ test("pandoc executes ordered local JSON filters in the selected virtual interpr
 });
 
 test("virtual interpreter errors leave Pandoc's output destination unchanged", async () => {
-  const {shell, volume} = fixture();
-  volume.writeFileSync("/work/broken.cjs", 'throw new Error("broken filter");');
+  const {shell, volume} = await fixture();
+  await volume.writeFile("/work/broken.cjs", Buffer.from('throw new Error("broken filter");'));
   shell.use(nodeCommands({runtime})).use(pandocCommands({replace: true, jsonFilterCommand: "node"}));
   try {
     const result = await shell.exec("pandoc -fcommonmark -thtml -Fbroken.cjs b.md -oout");
     assert.equal(result.exitCode, 9, result.stderr);
     assert.equal(result.stdout, "");
-    assert.equal(volume.readFileSync("/work/out", "utf8"), "Keep");
+    assert.equal(Buffer.from(await volume.readFile("/work/out")).toString("utf8"), "Keep");
   } finally {await shell.dispose();}
 });
 
 test("a JSON interpreter does not admit Lua or citeproc", async () => {
-  const {shell} = fixture();
+  const {shell} = await fixture();
   shell.use(pandocCommands({replace: true, jsonFilterCommand: "node"}));
   try {
     for (const flag of ["-Lmissing.lua", "-C"]) {
@@ -51,19 +51,19 @@ test("Pandoc rejects ambiguous filter configuration and invalid interpreter name
 });
 
 test("invalid JSON from a local filter cannot replace the destination", async () => {
-  const {shell, volume} = fixture();
-  volume.writeFileSync("/work/invalid.cjs", 'console.log("{}");');
+  const {shell, volume} = await fixture();
+  await volume.writeFile("/work/invalid.cjs", Buffer.from('console.log("{}");'));
   shell.use(nodeCommands({runtime})).use(pandocCommands({replace: true, jsonFilterCommand: "node"}));
   try {
     const result = await shell.exec("pandoc -fcommonmark -thtml -Finvalid.cjs b.md -oout");
     assert.equal(result.exitCode, 4, result.stderr);
     assert.equal(result.stdout, "");
-    assert.equal(volume.readFileSync("/work/out", "utf8"), "Keep");
+    assert.equal(Buffer.from(await volume.readFile("/work/out")).toString("utf8"), "Keep");
   } finally {await shell.dispose();}
 });
 
 test("filter invocation forwards cancellation and awaits interpreter cleanup", async () => {
-  const {shell, volume} = fixture();
+  const {shell, volume} = await fixture();
   const controller = new AbortController();
   let cleaned = false;
   shell.commands.register({name: "owned-interpreter", async execute(context) {
@@ -76,13 +76,13 @@ test("filter invocation forwards cancellation and awaits interpreter cleanup", a
   shell.use(pandocCommands({replace: true, jsonFilterCommand: "owned-interpreter"}));
   try {
     await assert.rejects(shell.exec("pandoc -fcommonmark -thtml -F'filter with spaces.cjs' b.md -oout", {signal: controller.signal}), {name: "AbortError"});
-    assert.equal(volume.readFileSync("/work/out", "utf8"), "Keep");
+    assert.equal(Buffer.from(await volume.readFile("/work/out")).toString("utf8"), "Keep");
     assert.equal(cleaned, true);
   } finally {await shell.dispose();}
 });
 
 test("closing Pandoc stdout cancels its filter interpreter", async () => {
-  const {fs, shell} = fixture();
+  const {fs, shell} = await fixture();
   const consumer = new AbortController();
   let interpreterCancelled = false;
   const write = async () => {};

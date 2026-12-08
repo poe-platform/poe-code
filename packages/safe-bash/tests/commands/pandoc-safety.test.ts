@@ -2,12 +2,12 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {Shell} from "../../src/shell/index.js";
 import { FsError } from "../../src/contracts/index.js";
-import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
 import {pandocCommands} from "../../src/commands/pandoc/index.js";
 import {fixture} from "./pandoc-fixture.js";
 import {convert} from "safe-bash-command-pandoc";
 
-function override(fs: FileSystem, changes: Partial<FileSystem>): FileSystem {
+function override(fs: FuseFileSystem, changes: Partial<FuseFileSystem>): FuseFileSystem {
   return new Proxy(fs, {get(target, key) {
     const value: unknown = Object.hasOwn(changes, key) ? Reflect.get(changes, key) : Reflect.get(target, key);
     return typeof value === "function" ? value.bind(target) : value;
@@ -20,7 +20,7 @@ function deferred<T>() {
 }
 
 test("pandoc actual command matches SDK bytes with seeded chunks and a reused buffer", async () => {
-  const {shell} = fixture();
+  const {shell} = await fixture();
   const bytes = new TextEncoder().encode("é😀\r\n" + "**original** [dangling] < & ".repeat(16));
   const expected = await convert([{bytes}], {from: "commonmark", to: "html"}, {yield: async () => {}});
   assert.equal(expected.kind, "text");
@@ -46,7 +46,7 @@ test("pandoc actual command matches SDK bytes with seeded chunks and a reused bu
 });
 
 test("pandoc closes stdout before its first write without acquiring input", async () => {
-  const {shell} = fixture();
+  const {shell} = await fixture();
   const consumer = new AbortController();
   consumer.abort(new FsError("EPIPE"));
   let acquired = 0, writes = 0;
@@ -63,7 +63,7 @@ test("pandoc closes stdout before its first write without acquiring input", asyn
 });
 
 test("pandoc actual command waits for a gated sink and never succeeds after rejection", async () => {
-  const {shell} = fixture();
+  const {shell} = await fixture();
   const entered = deferred<void>(), release = deferred<void>();
   let writes = 0, settled = false;
   const execution = shell.exec("pandoc -f commonmark -t plain b.md", {stdout: {async write() {
@@ -81,8 +81,8 @@ test("pandoc actual command waits for a gated sink and never succeeds after reje
 });
 
 test("pandoc rejects capped adversarial declarations before output publication", async () => {
-  const {fs, volume, shell: initial} = fixture();
-  const shell = new Shell({fs: fs.fuse!, cwd: "/work"}).use(pandocCommands({limits: {work: 512, depth: 4}}));
+  const {fs, volume, shell: initial} = await fixture();
+  const shell = new Shell({fs, cwd: "/work"}).use(pandocCommands({limits: {work: 512, depth: 4}}));
   const cases = [
     ["commonmark", "[".repeat(1024) + "missing" + "]".repeat(1024)],
     ["html", '<p title="' + "&amp;".repeat(512) + '">x</p>'],
@@ -93,106 +93,110 @@ test("pandoc rejects capped adversarial declarations before output publication",
   ];
   try {
     for (const [from, source] of cases) {
-      volume.writeFileSync("/work/adversarial", source!);
+      await volume.writeFile("/work/adversarial", Buffer.from(source!));
       const result = await shell.exec(`pandoc -f ${from} -t plain adversarial -o out`);
       assert.notEqual(result.exitCode, 0, from);
       assert.equal(result.stdout, "");
-      assert.equal(volume.readFileSync("/work/out", "utf8"), "Keep");
+      assert.equal(Buffer.from(await volume.readFile("/work/out")).toString("utf8"), "Keep");
     }
   } finally {await shell.dispose(); await initial.dispose();}
 });
 
-test("pandoc refuses unknown existing output identity before reading or writing", async () => {
-  const {fs, volume, shell: initial} = fixture();
+test("pandoc refuses existing output without a publication revision before reading or writing", async () => {
+  const {fs, volume, shell: initial} = await fixture();
   let reads = 0;
-  const stat: FileSystem["stat"] = async (path, options) => {
-    const value = await fs.stat(path, options);
-    return {type: value.type, size: value.size, mode: value.mode, mtimeMs: value.mtimeMs, atimeMs: value.atimeMs, ctimeMs: value.ctimeMs};
+  const lookup: FuseFileSystem["lookup"] = async (...args) => {
+    const entry = await fs.lookup(...args);
+    if (new TextDecoder().decode(args[1]) !== "out") return entry;
+    const { revision: ignoredRevision, ...attr } = entry.attr;
+    return { ...entry, attr };
   };
-  const shell = new Shell({fs: override(fs, {stat, lstat: stat, async readFile() {reads++; throw new Error("must not read");}}), cwd: "/work"}).use(pandocCommands());
+  const shell = new Shell({fs: override(fs, {lookup, async open() {reads++; throw new Error("must not read");}}), cwd: "/work"}).use(pandocCommands());
   try {
     const result = await shell.exec("pandoc -f commonmark -t plain b.md -o out");
-    assert.equal(result.exitCode, 9, result.stderr);
+    assert.equal(result.exitCode, 3, result.stderr);
+    assert.match(result.stderr, /E_CAPABILITY:/);
     assert.equal(reads, 0);
-    assert.equal(volume.readFileSync("/work/out", "utf8"), "Keep");
+    assert.equal(Buffer.from(await volume.readFile("/work/out")).toString("utf8"), "Keep");
   } finally {await shell.dispose(); await initial.dispose();}
 });
 
 test("pandoc refuses -o on providers lacking atomic publication without acquiring input", async () => {
-  const {fs, volume, shell: initial} = fixture();
-  const shell = new Shell({fs: override(fs, {capabilities: {...fs.capabilities, atomicFileMutation: false}}), cwd: "/work"}).use(pandocCommands());
+  const {fs, volume, shell: initial} = await fixture();
+  delete fs.publish;
+  const shell = new Shell({fs, cwd: "/work"}).use(pandocCommands());
   try {
     const result = await shell.exec("pandoc -f commonmark -t plain -o out", {stdin: {async *[Symbol.asyncIterator]() {assert.fail("input acquired"); yield new Uint8Array();}}});
     assert.equal(result.exitCode, 3, result.stderr);
-    assert.equal(volume.readFileSync("/work/out", "utf8"), "Keep");
+    assert.equal(Buffer.from(await volume.readFile("/work/out")).toString("utf8"), "Keep");
   } finally {await shell.dispose(); await initial.dispose();}
 });
 
 test("pandoc rejects command output aliasing redirected stdin", async () => {
-  const {shell, volume} = fixture();
+  const {shell, volume} = await fixture();
   try {
     const result = await shell.exec("pandoc -f commonmark -t plain -o b.md < b.md");
     assert.equal(result.exitCode, 9, result.stderr);
-    assert.equal(volume.readFileSync("/work/b.md", "utf8"), "Beta");
+    assert.equal(Buffer.from(await volume.readFile("/work/b.md")).toString("utf8"), "Beta");
   } finally {await shell.dispose();}
 });
 
 test("pandoc distinguishes filename stdin from stdin provenance", async () => {
-  const {shell, volume} = fixture();
-  volume.writeFileSync("/work/stdin", "Named");
+  const {shell, volume} = await fixture();
+  await volume.writeFile("/work/stdin", Buffer.from("Named"));
   try {
     const result = await shell.exec("pandoc -f commonmark -t plain stdin -o stdin");
     assert.equal(result.exitCode, 9, result.stderr);
-    assert.equal(volume.readFileSync("/work/stdin", "utf8"), "Named");
+    assert.equal(Buffer.from(await volume.readFile("/work/stdin")).toString("utf8"), "Named");
   } finally {await shell.dispose();}
 });
 
 test("pandoc preserves shell redirection truncation separately from -o validation", async () => {
-  const {shell, volume} = fixture();
+  const {shell, volume} = await fixture();
   try {
     const result = await shell.exec("pandoc --invalid > out");
     assert.equal(result.exitCode, 2);
-    assert.equal(volume.readFileSync("/work/out", "utf8"), "");
+    assert.equal(Buffer.from(await volume.readFile("/work/out")).toString("utf8"), "");
   } finally {await shell.dispose();}
 });
 
 test("pandoc reports filesystem errors without changing destination", async () => {
-  const {fs, volume, shell: initial} = fixture();
+  const {fs, volume, shell: initial} = await fixture();
   for (const changes of [
-    {readFile: async () => {throw new FsError("EACCES", {path: "/work/b.md"});}},
-    {writeFileConditional: async () => {throw new FsError("EIO", {path: "/work/out"});}}
+    {read: async () => {throw new FsError("EACCES", {path: "/work/b.md"});}},
+    {publish: async () => {throw new FsError("EIO", {path: "/work/out"});}}
   ]) {
     const shell = new Shell({fs: override(fs, changes), cwd: "/work"}).use(pandocCommands());
     try {
       const result = await shell.exec("pandoc -f commonmark -t plain b.md -o out");
       assert.equal(result.exitCode, 9, result.stderr);
       assert.match(result.stderr, /E_IO:/);
-      assert.equal(volume.readFileSync("/work/out", "utf8"), "Keep");
+      assert.equal(Buffer.from(await volume.readFile("/work/out")).toString("utf8"), "Keep");
     } finally {await shell.dispose();}
   }
   await initial.dispose();
 });
 
 test("pandoc rejects malformed retained byte argv instead of decoding replacement paths", async () => {
-  const {shell, volume} = fixture();
-  volume.writeFileSync("/work/�", "Wrong");
+  const {shell, volume} = await fixture();
+  await volume.writeFile("/work/�", Buffer.from("Wrong"));
   try {
     const result = await shell.exec("pandoc -f commonmark -t plain \"$(printf '\\377')\" -o out");
     assert.equal(result.exitCode, 2, result.stderr);
     assert.match(result.stderr, /E_OPTION:/);
-    assert.equal(volume.readFileSync("/work/out", "utf8"), "Keep");
+    assert.equal(Buffer.from(await volume.readFile("/work/out")).toString("utf8"), "Keep");
   } finally {await shell.dispose();}
 });
 
-for (const method of ["readFile", "writeFileConditional"] as const) {
+for (const method of ["read", "publish"] as const) {
   test(`pandoc abort drains admitted deferred ${method} before shell settlement`, async () => {
-    const {fs, volume, shell: initial} = fixture();
+    const {fs, volume, shell: initial} = await fixture();
     const entered = deferred<void>(), release = deferred<void>();
     let completed = false;
-    const changes: Partial<FileSystem> = method === "readFile" ? {
-      async readFile(path, options) {entered.resolve(); await release.promise; completed = true; return fs.readFile(path, options);}
+    const changes: Partial<FuseFileSystem> = method === "read" ? {
+      async read(...args) {entered.resolve(); await release.promise; completed = true; return fs.read(...args);}
     } : {
-      async writeFileConditional(path, bytes, options) {entered.resolve(); await release.promise; completed = true; return fs.writeFileConditional!(path, bytes, options);}
+      async publish(...args) {entered.resolve(); await release.promise; completed = true; return fs.publish!(...args);}
     };
     const shell = new Shell({fs: override(fs, changes), cwd: "/work"}).use(pandocCommands());
     const controller = new AbortController();
@@ -207,13 +211,13 @@ for (const method of ["readFile", "writeFileConditional"] as const) {
       release.resolve();
       await observed;
       assert.equal(completed, true);
-      assert.equal(volume.readFileSync("/work/out", "utf8"), "Keep");
+      assert.equal(Buffer.from(await volume.readFile("/work/out")).toString("utf8"), "Keep");
     } finally {release.resolve(); await observed; await shell.dispose(); await initial.dispose();}
   });
 }
 
 test("pandoc obeys aggregate shell input budget and early downstream closure", async () => {
-  const {shell} = fixture();
+  const {shell} = await fixture();
   try {
     await assert.rejects(shell.exec("pandoc -f commonmark -t plain 'a b.md' b.md", {limits: {maxInputBytes: 7}}), /maxInputBytes/);
     const piped = await shell.exec("pandoc -f commonmark -t plain 'a b.md' b.md | head -c 1");
@@ -222,31 +226,31 @@ test("pandoc obeys aggregate shell input budget and early downstream closure", a
 });
 
 test("pandoc information and usage paths never acquire files or publish output", async () => {
-  const {fs, volume, shell: initial} = fixture();
+  const {fs, volume, shell: initial} = await fixture();
   let reads = 0, writes = 0;
   const shell = new Shell({fs: override(fs, {
-    async readFile() {reads++; assert.fail("file acquired");},
-    async writeFileConditional() {writes++; assert.fail("output acquired");}
+    async open() {reads++; assert.fail("file acquired");},
+    async publish() {writes++; assert.fail("output acquired");}
   }), cwd: "/work"}).use(pandocCommands());
   try {
     for (const command of ["pandoc --help", "pandoc --version", "pandoc --list-input-formats", "pandoc --help b.md -o out", "pandoc --version b.md -o out", "pandoc -f commonmark -t plain --invalid b.md -o out", "pandoc -f commonmark -t plain - - b.md -o out"])
       await shell.exec(command);
     assert.equal(reads, 0);
     assert.equal(writes, 0);
-    assert.equal(volume.readFileSync("/work/out", "utf8"), "Keep");
+    assert.equal(Buffer.from(await volume.readFile("/work/out")).toString("utf8"), "Keep");
   } finally {await shell.dispose(); await initial.dispose();}
 });
 
 test("pandoc warning failure preserves destination while accepted warnings stay on stderr", async () => {
-  const {shell, volume} = fixture();
-  volume.writeFileSync("/work/raw.md", "left <b>middle</b> right");
+  const {shell, volume} = await fixture();
+  await volume.writeFile("/work/raw.md", Buffer.from("left <b>middle</b> right"));
   try {
     const args = "pandoc -f commonmark -t plain --raw-content=retain --lossy raw.md";
     const rejected = await shell.exec(`${args} --fail-if-warnings -o out`);
     assert.notEqual(rejected.exitCode, 0);
     assert.match(rejected.stderr, /E_WARNINGS:/);
     assert.equal(rejected.stdout, "");
-    assert.equal(volume.readFileSync("/work/out", "utf8"), "Keep");
+    assert.equal(Buffer.from(await volume.readFile("/work/out")).toString("utf8"), "Keep");
     const accepted = await shell.exec(args);
     assert.equal(accepted.exitCode, 0, accepted.stderr);
     assert.match(accepted.stderr, /W_RAW_CONTENT:/);
@@ -255,10 +259,10 @@ test("pandoc warning failure preserves destination while accepted warnings stay 
 });
 
 test("pandoc denied media and invalid font or style requests never publish output", async () => {
-  const {fs, volume, shell: initial} = fixture();
-  volume.writeFileSync("/work/image.md", "![unsafe](../secret.png)");
+  const {fs, volume, shell: initial} = await fixture();
+  await volume.writeFile("/work/image.md", Buffer.from("![unsafe](../secret.png)"));
   let published = 0;
-  const shell = new Shell({fs: override(fs, {async writeFileConditional() {published++; assert.fail("output published");}}), cwd: "/work"}).use(pandocCommands());
+  const shell = new Shell({fs: override(fs, {async publish() {published++; assert.fail("output published");}}), cwd: "/work"}).use(pandocCommands());
   try {
     for (const command of [
       "pandoc -f commonmark -t html --extract-media media image.md -o out",
@@ -267,7 +271,7 @@ test("pandoc denied media and invalid font or style requests never publish outpu
     ]) {
       const result = await shell.exec(command);
       assert.notEqual(result.exitCode, 0, command);
-      assert.equal(volume.readFileSync("/work/out", "utf8"), "Keep");
+      assert.equal(Buffer.from(await volume.readFile("/work/out")).toString("utf8"), "Keep");
     }
     assert.equal(published, 0);
   } finally {await shell.dispose(); await initial.dispose();}

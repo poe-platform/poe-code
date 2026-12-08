@@ -67,7 +67,7 @@ it("streams Sips mutation through the Shell filesystem without whole-file I/O", 
   const fs = createMemoryFileSystem();
   const bytes = await sharp({create: {width: 37, height: 29, channels: 4, background: "blue"}}).png().toBuffer();
   await fs.writeFile("/in.png", bytes);
-  const supplied = new Proxy(fs, {get(target, key) {
+  const supplied = new Proxy(fs.fuse!, {get(target, key) {
     if (key === "readFile" || key === "writeFile") return () => {throw new Error("whole-file I/O forbidden");};
     const value = Reflect.get(target, key, target);
     return typeof value === "function" ? value.bind(target) : value;

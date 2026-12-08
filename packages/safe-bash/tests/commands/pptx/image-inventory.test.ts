@@ -1,7 +1,7 @@
+import { trackFileOpens } from "./filesystem.js";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import test from "node:test";
-import { Volume } from "memfs";
 import { createPptxCommandEngine } from "safe-bash-pptx-engine";
 import { compileJsonSchema } from "toolcraft-schema";
 import { storedArchive } from "../../../../safe-bash-presentation-engine/tests/fixtures/archive.js";
@@ -47,23 +47,19 @@ function imageDeck() {
   return storedArchive(Object.entries(files).map(([name, value]) => ({ name, bytes: typeof value === "string" ? new TextEncoder().encode(value) : value })));
 }
 
-function setup() {
+async function setup() {
   const bytes = imageDeck();
-  const volume = Volume.fromJSON({ "/work": null });
-  volume.writeFileSync("/work/coastal deck.pptx", bytes);
+  const volume = new MemoryFileSystem();
+  await volume.mkdir("/work");
+  await volume.writeFile("/work/coastal deck.pptx", Buffer.from(bytes));
   const reads: string[] = [];
-  const fs = new MemoryFileSystem();
-  fs.readStream = async function* (path, options) {
-    options?.signal?.throwIfAborted();
-    reads.push(path);
-    yield new Uint8Array(volume.readFileSync(path) as Buffer);
-  };
-  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(pptxCommands({ engine: createPptxCommandEngine({ context, maxOutputBytes: 65536, maxArgumentBytes: 8192 }) }));
+  const fs = trackFileOpens(volume.fuse!, reads);
+  const shell = new Shell({ fs, cwd: "/work" }).use(pptxCommands({ engine: createPptxCommandEngine({ context, maxOutputBytes: 65536, maxArgumentBytes: 8192 }) }));
   return { shell, reads, volume, bytes };
 }
 
 test("pptx images list exposes occurrence metadata and deduplicates media only explicitly", async () => {
-  const { shell, reads, volume, bytes } = setup();
+  const { shell, reads, volume, bytes } = await setup();
   const schema = await shell.exec("pptx schema images list --json");
   assert.equal(schema.exitCode, 0, schema.stdout + schema.stderr);
   const validator = compileJsonSchema(JSON.parse(schema.stdout).data.operations["images.list"].result);
@@ -111,11 +107,11 @@ test("pptx images list exposes occurrence metadata and deduplicates media only e
     if (unique) assert.deepEqual(media.find((item: { contentType: string }) => item.contentType === "image/png").parts, ["/ppt/media/coast.png", "/ppt/media/copy.png"]);
   }
   assert.deepEqual(reads, ["/work/coastal deck.pptx", "/work/coastal deck.pptx"]);
-  assert.deepEqual(new Uint8Array(volume.readFileSync("/work/coastal deck.pptx") as Buffer), bytes);
+  assert.deepEqual(await volume.readFile("/work/coastal deck.pptx"), bytes);
 });
 
 test("pptx image inventory scopes isolate inherited master backgrounds and notes", async () => {
-  const { shell } = setup();
+  const { shell } = await setup();
   for (const [scope, count, shape] of [["masters", 2, "8"], ["notes", 1, "9"]] as const) {
     const result = await shell.exec(`pptx images list 'coastal deck.pptx' --scope ${scope} --slide 1 --json`);
     assert.equal(result.exitCode, 0, result.stdout + result.stderr);
@@ -134,7 +130,7 @@ test("pptx image inventory scopes isolate inherited master backgrounds and notes
 });
 
 test("pptx image inventory publishes its schema and rejects invalid selector combinations before reading", async () => {
-  const { shell, reads } = setup();
+  const { shell, reads } = await setup();
   const schema = await shell.exec("pptx schema images list --json");
   assert.equal(schema.exitCode, 0, schema.stdout + schema.stderr);
   assert.deepEqual(Object.keys(JSON.parse(schema.stdout).data.operations), ["images.list"]);
@@ -161,7 +157,7 @@ test("pptx image inventory publishes its schema and rejects invalid selector com
 });
 
 test("pptx image inventory human unique output lists hashes and all shared part names", async () => {
-  const { shell } = setup();
+  const { shell } = await setup();
   const result = await shell.exec("pptx images list 'coastal deck.pptx' --unique");
   assert.equal(result.exitCode, 0, result.stdout + result.stderr);
   assert.ok(result.stdout.includes(createHash("sha256").update(raster).digest("hex")), result.stdout);

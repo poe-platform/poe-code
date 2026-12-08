@@ -1,12 +1,9 @@
 import assert from "node:assert/strict";
 import test, { before, after, mock } from "node:test";
 import { compileJsonSchema } from "toolcraft-schema";
-import { Volume } from "memfs";
 import * as pptx from "safe-bash-pptx-engine";
 import { createPptxCommandEngine, createPresentation } from "safe-bash-pptx-engine";
 import { pptxCommands } from "../../../src/commands/pptx/index.js";
-import { FsError } from "../../../src/contracts/index.js";
-import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
 import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
 import { Shell } from "../../../src/shell/index.js";
 
@@ -32,65 +29,11 @@ before(() => {
     delay === 0 ? queueMicrotask(callback) : timer(callback, delay)) as typeof setTimeout);
 });
 after(() => mock.restoreAll());
-function fixture(engineContext = context) {
-  const volume = Volume.fromJSON({ "/work": null });
-  const fs: FileSystem = new MemoryFileSystem();
-  const identityScope = {};
-  fs.stat = async (path) => {
-    try {
-      const entry = volume.statSync(path);
-      return {
-        type: entry.isDirectory() ? "directory" : "file",
-        size: Number(entry.size),
-        mode: Number(entry.mode),
-        atimeMs: Number(entry.atimeMs),
-        mtimeMs: Number(entry.mtimeMs),
-        ctimeMs: Number(entry.ctimeMs),
-        identityScope,
-        dev: Number(entry.dev),
-        ino: Number(entry.ino),
-        revision: Number(entry.mtimeMs),
-        nlink: Number(entry.nlink)
-      };
-    } catch (error) {
-      throw new FsError((error as FsError).code);
-    }
-  };
-  fs.lstat = async (path) => {
-    const observed = await fs.stat(path);
-    return volume.lstatSync(path).isSymbolicLink() ? { ...observed, type: "symlink" } : observed;
-  };
-  fs.access = async (path, mode) => {
-    try {
-      volume.accessSync(path, mode);
-    } catch (error) {
-      throw new FsError((error as FsError).code);
-    }
-  };
-  fs.writeFileConditional = async (path, bytes, options) => {
-    options.signal?.throwIfAborted();
-    const current = volume.existsSync(path) ? await fs.lstat(path) : null;
-    if (
-      current?.ino !== options.expected?.ino ||
-      current?.size !== options.expected?.size ||
-      current?.revision !== options.expected?.revision
-    )
-      throw new FsError("EAGAIN");
-    volume.writeFileSync(path, bytes);
-    return fs.stat(path);
-  };
-  fs.readStream = async function* (path, options) {
-    options?.signal?.throwIfAborted();
-    yield new Uint8Array(volume.readFileSync(path) as Buffer);
-  };
-  fs.readFile = async (path, options) => {
-    options?.signal?.throwIfAborted();
-    const bytes = new Uint8Array(volume.readFileSync(path) as Buffer);
-    if (options?.maxBytes !== undefined && bytes.length > options.maxBytes)
-      throw new FsError("EFBIG");
-    return bytes;
-  };
-  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(
+async function fixture(engineContext = context) {
+  const volume = new MemoryFileSystem();
+  await volume.mkdir("/work");
+  const fs = { ...volume.fuse! };
+  const shell = new Shell({ fs, cwd: "/work" }).use(
     pptxCommands({
       engine: createPptxCommandEngine({
         context: engineContext,
@@ -145,9 +88,9 @@ for (const mediaPolicy of ["shared-media", "isolated-instance"] as const) {
     ]
   ] as const) {
     test(`repeat CLI replaces prototypes for ${label} records with ${mediaPolicy}`, async () => {
-      const { shell, volume } = fixture();
+      const { shell, volume } = await fixture();
       const input = await originalDeck();
-      volume.writeFileSync("/work/deck.pptx", input);
+      await volume.writeFile("/work/deck.pptx", Buffer.from(input));
       const data = repeat(values, mediaPolicy);
       try {
         const result = await shell.exec(
@@ -167,16 +110,16 @@ for (const mediaPolicy of ["shared-media", "isolated-instance"] as const) {
                 ...Array.from({ length: 2 * values.length }, () => "replace")
               ]
         );
-        const bytes = new Uint8Array(volume.readFileSync("/work/result.pptx") as Buffer);
+        const bytes = await volume.readFile("/work/result.pptx");
         assert.deepEqual(bytes, (await pptx.applyTemplateRepeat(input, data, context)).bytes);
         const text = await pptx.readPresentationText(bytes, {}, context);
         assert.equal(text.text, expected.join("\n"));
-        assert.deepEqual(new Uint8Array(volume.readFileSync("/work/deck.pptx") as Buffer), input);
+        assert.deepEqual(await volume.readFile("/work/deck.pptx"), input);
         const repeated = await shell.exec(
           `pptx template apply deck.pptx --data-json '${JSON.stringify(data)}' --output again.pptx --json`
         );
         assert.equal(repeated.exitCode, 0, repeated.stdout + repeated.stderr);
-        assert.deepEqual(new Uint8Array(volume.readFileSync("/work/again.pptx") as Buffer), bytes);
+        assert.deepEqual(await volume.readFile("/work/again.pptx"), bytes);
       } finally {
         await shell.dispose();
       }
@@ -185,13 +128,13 @@ for (const mediaPolicy of ["shared-media", "isolated-instance"] as const) {
 }
 
 test("repeat file input validates dry-run without publishing", async () => {
-  const { shell, fs, volume } = fixture();
-  const publication = mock.fn(fs.writeFileConditional!);
-  fs.writeFileConditional = publication;
+  const { shell, fs, volume } = await fixture();
+  const publication = mock.fn(fs.publish!);
+  fs.publish = publication;
   const input = await originalDeck();
   const data = JSON.stringify(repeat(["First", "Second"]));
-  volume.writeFileSync("/work/deck.pptx", input);
-  volume.writeFileSync("/work/records.json", data);
+  await volume.writeFile("/work/deck.pptx", Buffer.from(input));
+  await volume.writeFile("/work/records.json", Buffer.from(data));
   try {
     const result = await shell.exec(
       "pptx template apply deck.pptx --data-file records.json --output result.pptx --dry-run --json"
@@ -199,16 +142,16 @@ test("repeat file input validates dry-run without publishing", async () => {
     assert.equal(result.exitCode, 0, result.stdout + result.stderr);
     assert.equal(JSON.parse(result.stdout).ok, true);
     assert.equal(publication.mock.callCount(), 0);
-    assert.equal(volume.existsSync("/work/result.pptx"), false);
-    assert.equal(volume.readFileSync("/work/records.json", "utf8"), data);
-    assert.deepEqual(new Uint8Array(volume.readFileSync("/work/deck.pptx") as Buffer), input);
+    assert.equal((await volume.stat("/work/result.pptx").then(() => true, error => { if (error.code === "ENOENT") return false; throw error; })), false);
+    assert.equal(Buffer.from(await volume.readFile("/work/records.json")).toString("utf8"), data);
+    assert.deepEqual(await volume.readFile("/work/deck.pptx"), input);
     const applied = await shell.exec(
       "pptx template apply deck.pptx --data-file records.json --output result.pptx --json"
     );
     assert.equal(applied.exitCode, 0, applied.stdout + applied.stderr);
     assert.equal(publication.mock.callCount(), 1);
     assert.deepEqual(
-      new Uint8Array(volume.readFileSync("/work/result.pptx") as Buffer),
+      await volume.readFile("/work/result.pptx"),
       (await pptx.applyTemplateRepeat(input, repeat(["First", "Second"]), context)).bytes
     );
   } finally {
@@ -217,13 +160,13 @@ test("repeat file input validates dry-run without publishing", async () => {
 });
 
 test("repeat later invalid records preserve the source and existing destination atomically", async () => {
-  const { shell, fs, volume } = fixture();
-  const publication = mock.fn(fs.writeFileConditional!);
-  fs.writeFileConditional = publication;
+  const { shell, fs, volume } = await fixture();
+  const publication = mock.fn(fs.publish!);
+  fs.publish = publication;
   const input = await originalDeck();
   const sentinel = new Uint8Array([31, 41, 59]);
-  volume.writeFileSync("/work/deck.pptx", input);
-  volume.writeFileSync("/work/existing.pptx", sentinel);
+  await volume.writeFile("/work/deck.pptx", Buffer.from(input));
+  await volume.writeFile("/work/existing.pptx", Buffer.from(sentinel));
   const valid = repeat(["Ready", "Later"]);
   try {
     for (const [record, exitCode, code] of [
@@ -242,9 +185,9 @@ test("repeat later invalid records preserve the source and existing destination 
         assert.equal(envelope.data, null);
         assert.equal(envelope.errors[0].code, code);
         assert.equal(publication.mock.callCount(), 0);
-        assert.deepEqual(new Uint8Array(volume.readFileSync("/work/deck.pptx") as Buffer), input);
+        assert.deepEqual(await volume.readFile("/work/deck.pptx"), input);
         assert.deepEqual(
-          new Uint8Array(volume.readFileSync("/work/existing.pptx") as Buffer),
+          await volume.readFile("/work/existing.pptx"),
           sentinel
         );
       }
@@ -255,7 +198,7 @@ test("repeat later invalid records preserve the source and existing destination 
 });
 
 test("repeat schema admits explicit policies and rejects ambiguous or executable records", async () => {
-  const { shell } = fixture();
+  const { shell } = await fixture();
   try {
     const result = await shell.exec("pptx schema template apply --json");
     assert.equal(result.exitCode, 0, result.stdout + result.stderr);

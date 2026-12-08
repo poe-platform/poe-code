@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import test, { before, after, mock } from "node:test";
-import { Volume } from "memfs";
 import {
   createPptxCommandEngine,
   createPresentation,
@@ -8,8 +7,6 @@ import {
   readShapes
 } from "safe-bash-pptx-engine";
 import { pptxCommands } from "../../../src/commands/pptx/index.js";
-import { FsError } from "../../../src/contracts/index.js";
-import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
 import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
 import { Shell } from "../../../src/shell/index.js";
 
@@ -35,65 +32,11 @@ before(() => {
     delay === 0 ? setImmediate(callback) : timer(callback, delay)) as typeof setTimeout);
 });
 after(() => mock.restoreAll());
-function fixture(engineContext = context) {
-  const volume = Volume.fromJSON({ "/work": null });
-  const fs: FileSystem = new MemoryFileSystem();
-  const identityScope = {};
-  fs.stat = async (path) => {
-    try {
-      const entry = volume.statSync(path);
-      return {
-        type: entry.isDirectory() ? "directory" : "file",
-        size: Number(entry.size),
-        mode: Number(entry.mode),
-        atimeMs: Number(entry.atimeMs),
-        mtimeMs: Number(entry.mtimeMs),
-        ctimeMs: Number(entry.ctimeMs),
-        identityScope,
-        dev: Number(entry.dev),
-        ino: Number(entry.ino),
-        revision: Number(entry.mtimeMs),
-        nlink: Number(entry.nlink)
-      };
-    } catch (error) {
-      throw new FsError((error as FsError).code);
-    }
-  };
-  fs.lstat = async (path) => {
-    const observed = await fs.stat(path);
-    return volume.lstatSync(path).isSymbolicLink() ? { ...observed, type: "symlink" } : observed;
-  };
-  fs.access = async (path, mode) => {
-    try {
-      volume.accessSync(path, mode);
-    } catch (error) {
-      throw new FsError((error as FsError).code);
-    }
-  };
-  fs.writeFileConditional = async (path, bytes, options) => {
-    options.signal?.throwIfAborted();
-    const current = volume.existsSync(path) ? await fs.lstat(path) : null;
-    if (
-      current?.ino !== options.expected?.ino ||
-      current?.size !== options.expected?.size ||
-      current?.revision !== options.expected?.revision
-    )
-      throw new FsError("EAGAIN");
-    volume.writeFileSync(path, bytes);
-    return fs.stat(path);
-  };
-  fs.readStream = async function* (path, options) {
-    options?.signal?.throwIfAborted();
-    yield new Uint8Array(volume.readFileSync(path) as Buffer);
-  };
-  fs.readFile = async (path, options) => {
-    options?.signal?.throwIfAborted();
-    const bytes = new Uint8Array(volume.readFileSync(path) as Buffer);
-    if (options?.maxBytes !== undefined && bytes.length > options.maxBytes)
-      throw new FsError("EFBIG");
-    return bytes;
-  };
-  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(
+async function fixture(engineContext = context) {
+  const volume = new MemoryFileSystem();
+  await volume.mkdir("/work");
+  const fs = { ...volume.fuse! };
+  const shell = new Shell({ fs, cwd: "/work" }).use(
     pptxCommands({
       engine: createPptxCommandEngine({
         context: engineContext,
@@ -117,11 +60,11 @@ async function originalDeck() {
 }
 
 test("batch validates a later malformed target before acquiring document bytes", async () => {
-  const { shell, fs, volume } = fixture();
-  const reads = mock.fn(fs.readFile);
-  const streams = mock.fn(fs.readStream);
-  fs.readFile = reads;
-  fs.readStream = streams;
+  const { shell, fs, volume } = await fixture();
+  const reads = mock.fn(fs.open);
+  const streams = mock.fn(fs.read);
+  fs.open = reads;
+  fs.read = streams;
   const operations = { version: 1, operations: [add, {
     ...add, arguments: { ...add.arguments, target: "malformed" }
   }] };
@@ -134,18 +77,18 @@ test("batch validates a later malformed target before acquiring document bytes",
     assert.equal(body.data, null);
     assert.equal(reads.mock.callCount(), 0);
     assert.equal(streams.mock.callCount(), 0);
-    assert.deepEqual(volume.readdirSync("/work"), []);
+    assert.deepEqual((await volume.readdir("/work")).map(entry => entry.name), []);
   } finally { await shell.dispose(); }
 });
 
 test("batch semantic failure after an admitted edit preserves both destinations", async () => {
-  const { shell, fs, volume } = fixture();
+  const { shell, fs, volume } = await fixture();
   const input = await originalDeck();
   const sentinel = new Uint8Array([13, 21, 34]);
-  volume.writeFileSync("/work/deck.pptx", input);
-  volume.writeFileSync("/work/existing.pptx", sentinel);
-  const writes = mock.fn(fs.writeFileConditional!);
-  fs.writeFileConditional = writes;
+  await volume.writeFile("/work/deck.pptx", Buffer.from(input));
+  await volume.writeFile("/work/existing.pptx", Buffer.from(sentinel));
+  const writes = mock.fn(fs.publish!);
+  fs.publish = writes;
   const operations = { version: 1, operations: [add, {
     operation: "animations.remove", arguments: {}, options: { slide: 1, shape: "Absent" }
   }] };
@@ -159,22 +102,22 @@ test("batch semantic failure after an admitted edit preserves both destinations"
       assert.equal(body.affected, 0);
       assert.equal(body.errors[0].code, "missing-selection");
       assert.equal(writes.mock.callCount(), 0);
-      assert.deepEqual(new Uint8Array(volume.readFileSync("/work/deck.pptx") as Buffer), input);
-      assert.deepEqual(new Uint8Array(volume.readFileSync("/work/existing.pptx") as Buffer), sentinel);
+      assert.deepEqual(await volume.readFile("/work/deck.pptx"), input);
+      assert.deepEqual(await volume.readFile("/work/existing.pptx"), sentinel);
     }
   } finally { await shell.dispose(); }
 });
 
 test("batch rejects a foreign snapshot token without publishing earlier edits", async () => {
-  const { shell, fs, volume } = fixture();
+  const { shell, fs, volume } = await fixture();
   const input = await originalDeck();
   const foreign = await createPresentation({ slides: [{ shapes: [
     { name: "Beacon", text: "Inlet", x: 20, y: 30, width: 100, height: 80 }
   ] }] }, context);
   const location = (await readShapes(foreign, {}, context))[0]!.location;
-  volume.writeFileSync("/work/deck.pptx", input);
-  const writes = mock.fn(fs.writeFileConditional!);
-  fs.writeFileConditional = writes;
+  await volume.writeFile("/work/deck.pptx", Buffer.from(input));
+  const writes = mock.fn(fs.publish!);
+  fs.publish = writes;
   const operations = { version: 1, operations: [add, {
     operation: "animations.set", arguments: { delay: 17 }, options: { select: location }
   }] };
@@ -186,22 +129,22 @@ test("batch rejects a foreign snapshot token without publishing earlier edits", 
     assert.equal(body.affected, 0);
     assert.equal(body.data, null);
     assert.equal(writes.mock.callCount(), 0);
-    assert.deepEqual(new Uint8Array(volume.readFileSync("/work/deck.pptx") as Buffer), input);
+    assert.deepEqual(await volume.readFile("/work/deck.pptx"), input);
   } finally { await shell.dispose(); }
 });
 
 test("batch cancellation during input acquisition preserves the original reason and files", async () => {
-  const { shell, fs, volume } = fixture();
+  const { shell, fs, volume } = await fixture();
   const input = await originalDeck();
   const sentinel = new Uint8Array([55, 89]);
-  volume.writeFileSync("/work/deck.pptx", input);
-  volume.writeFileSync("/work/existing.pptx", sentinel);
+  await volume.writeFile("/work/deck.pptx", Buffer.from(input));
+  await volume.writeFile("/work/existing.pptx", Buffer.from(sentinel));
   const controller = new AbortController();
   const reason = new Error("Stopped by caller");
-  const writes = mock.fn(fs.writeFileConditional!);
-  fs.writeFileConditional = writes;
-  fs.readStream = async function* () {
-    yield input.slice(0, 64);
+  const writes = mock.fn(fs.publish!);
+  fs.publish = writes;
+  fs.read = async (_ino, _handle, offset) => {
+    if (offset === 0n) return input.slice(0, 64);
     controller.abort(reason);
     controller.signal.throwIfAborted();
   };
@@ -212,17 +155,17 @@ test("batch cancellation during input acquisition preserves the original reason 
       { signal: controller.signal }
     ), error => error === reason);
     assert.equal(writes.mock.callCount(), 0);
-    assert.deepEqual(new Uint8Array(volume.readFileSync("/work/deck.pptx") as Buffer), input);
-    assert.deepEqual(new Uint8Array(volume.readFileSync("/work/existing.pptx") as Buffer), sentinel);
+    assert.deepEqual(await volume.readFile("/work/deck.pptx"), input);
+    assert.deepEqual(await volume.readFile("/work/existing.pptx"), sentinel);
   } finally { await shell.dispose(); }
 });
 
 test("batch previews ordered effects deterministically and publishes one consistent package", async () => {
-  const { shell, fs, volume } = fixture();
+  const { shell, fs, volume } = await fixture();
   const input = await originalDeck();
-  volume.writeFileSync("/work/deck.pptx", input);
-  const writes = mock.fn(fs.writeFileConditional!);
-  fs.writeFileConditional = writes;
+  await volume.writeFile("/work/deck.pptx", Buffer.from(input));
+  const writes = mock.fn(fs.publish!);
+  fs.publish = writes;
   const operations = { version: 1, operations: [add, {
     operation: "animations.set", arguments: { delay: 17 }, options: { slide: 1, shape: "Beacon" }
   }] };
@@ -244,11 +187,11 @@ test("batch previews ordered effects deterministically and publishes one consist
       assert.equal(applied.exitCode, 0, applied.stdout + applied.stderr);
     }
     assert.equal(writes.mock.callCount(), 2);
-    const bytes = new Uint8Array(volume.readFileSync("/work/first.pptx") as Buffer);
-    assert.deepEqual(bytes, new Uint8Array(volume.readFileSync("/work/second.pptx") as Buffer));
+    const bytes = await volume.readFile("/work/first.pptx");
+    assert.deepEqual(bytes, await volume.readFile("/work/second.pptx"));
     const graph = await readAnimations(bytes, {}, context);
     assert.deepEqual(graph[0]!.targetShapeIds, ["2"]);
     assert.deepEqual(graph[0]!.diagnostics, []);
-    assert.deepEqual(new Uint8Array(volume.readFileSync("/work/deck.pptx") as Buffer), input);
+    assert.deepEqual(await volume.readFile("/work/deck.pptx"), input);
   } finally { await shell.dispose(); }
 });

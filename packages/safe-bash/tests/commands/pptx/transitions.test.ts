@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import test, { before, after, mock } from "node:test";
-import { Volume } from "memfs";
 import {
   createPptxCommandEngine,
   createPresentation,
@@ -8,8 +7,6 @@ import {
   mutateTransitions
 } from "safe-bash-pptx-engine";
 import { pptxCommands } from "../../../src/commands/pptx/index.js";
-import { FsError } from "../../../src/contracts/index.js";
-import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
 import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
 import { Shell } from "../../../src/shell/index.js";
 
@@ -35,67 +32,11 @@ before(() => {
     delay === 0 ? setImmediate(callback) : timer(callback, delay)) as typeof setTimeout);
 });
 after(() => mock.restoreAll());
-function fixture(engineContext = context) {
-  const volume = Volume.fromJSON({ "/work": null });
-  const fs: FileSystem = new MemoryFileSystem();
-  // The memfs adapter implements streaming reads, not retained memory handles.
-  fs.capabilitiesFor = async () => ({ ...fs.capabilities, retainedRead: false });
-  const identityScope = {};
-  fs.stat = async (path) => {
-    try {
-      const entry = volume.statSync(path);
-      return {
-        type: entry.isDirectory() ? "directory" : "file",
-        size: Number(entry.size),
-        mode: Number(entry.mode),
-        atimeMs: Number(entry.atimeMs),
-        mtimeMs: Number(entry.mtimeMs),
-        ctimeMs: Number(entry.ctimeMs),
-        identityScope,
-        dev: Number(entry.dev),
-        ino: Number(entry.ino),
-        revision: Number(entry.mtimeMs),
-        nlink: Number(entry.nlink)
-      };
-    } catch (error) {
-      throw new FsError((error as FsError).code);
-    }
-  };
-  fs.lstat = async (path) => {
-    const observed = await fs.stat(path);
-    return volume.lstatSync(path).isSymbolicLink() ? { ...observed, type: "symlink" } : observed;
-  };
-  fs.access = async (path, mode) => {
-    try {
-      volume.accessSync(path, mode);
-    } catch (error) {
-      throw new FsError((error as FsError).code);
-    }
-  };
-  fs.writeFileConditional = async (path, bytes, options) => {
-    options.signal?.throwIfAborted();
-    const current = volume.existsSync(path) ? await fs.lstat(path) : null;
-    if (
-      current?.ino !== options.expected?.ino ||
-      current?.size !== options.expected?.size ||
-      current?.revision !== options.expected?.revision
-    )
-      throw new FsError("EAGAIN");
-    volume.writeFileSync(path, bytes);
-    return fs.stat(path);
-  };
-  fs.readStream = async function* (path, options) {
-    options?.signal?.throwIfAborted();
-    yield new Uint8Array(volume.readFileSync(path) as Buffer);
-  };
-  fs.readFile = async (path, options) => {
-    options?.signal?.throwIfAborted();
-    const bytes = new Uint8Array(volume.readFileSync(path) as Buffer);
-    if (options?.maxBytes !== undefined && bytes.length > options.maxBytes)
-      throw new FsError("EFBIG");
-    return bytes;
-  };
-  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(
+async function fixture(engineContext = context) {
+  const volume = new MemoryFileSystem();
+  await volume.mkdir("/work");
+  const fs = { ...volume.fuse! };
+  const shell = new Shell({ fs, cwd: "/work" }).use(
     pptxCommands({
       engine: createPptxCommandEngine({
         context: engineContext,
@@ -108,13 +49,10 @@ function fixture(engineContext = context) {
 }
 
 test("slide transition scripts preserve integer timing through the public SDK", async () => {
-  const { shell, volume } = fixture();
+  const { shell, volume } = await fixture();
   const input = await createPresentation({ slides: [{}] }, context);
-  volume.writeFileSync("/work/input deck.pptx", input);
-  volume.writeFileSync(
-    "/work/transitions.sh",
-    "pptx transitions add 'input deck.pptx' --slide 1 --kind push --direction down --duration 1251 --advance-after 0 --advance-on-click false --output 'timed deck.pptx' --json\npptx transitions get 'timed deck.pptx' --slide 1 --json"
-  );
+  await volume.writeFile("/work/input deck.pptx", Buffer.from(input));
+  await volume.writeFile("/work/transitions.sh", Buffer.from("pptx transitions add 'input deck.pptx' --slide 1 --kind push --direction down --duration 1251 --advance-after 0 --advance-on-click false --output 'timed deck.pptx' --json\npptx transitions get 'timed deck.pptx' --slide 1 --json"));
   try {
     const output = await shell.exec("sh transitions.sh");
     assert.equal(output.exitCode, 0, output.stderr);
@@ -124,7 +62,7 @@ test("slide transition scripts preserve integer timing through the public SDK", 
       item.fields.map((field: { value: { value: unknown } }) => field.value.value),
       ["down", 1251, 0, false]
     );
-    const bytes = new Uint8Array(volume.readFileSync("/work/timed deck.pptx") as Buffer);
+    const bytes = await volume.readFile("/work/timed deck.pptx");
     const sdk = await mutateTransitions(
       input,
       "add",
@@ -144,7 +82,7 @@ test("slide transition scripts preserve integer timing through the public SDK", 
     );
     assert.equal(updated.exitCode, 0, updated.stderr);
     const records = await readTransitions(
-      new Uint8Array(volume.readFileSync("/work/timed deck.pptx") as Buffer),
+      await volume.readFile("/work/timed deck.pptx"),
       {},
       context
     );

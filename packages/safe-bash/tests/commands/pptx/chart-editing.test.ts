@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import test, { after, before, mock } from "node:test";
-import { Volume } from "memfs";
 import { createPresentation, createPptxCommandEngine, readCharts } from "safe-bash-pptx-engine";
 import { createDeckFixture } from "../../../../safe-bash-presentation-engine/tests/fixtures/decks.js";
 import { storedArchive } from "../../../../safe-bash-presentation-engine/tests/fixtures/archive.js";
@@ -79,14 +78,15 @@ function advancedDeck(unsafe = false) {
   return { parts, bytes: storedArchive(parts) };
 }
 
-function chartShell(files: Record<string, Buffer>) {
-  const volume = Volume.fromJSON(files);
-  const fs = new MemoryFileSystem();
-  fs.readStream = async function* (path, options) {
-    options?.signal?.throwIfAborted();
-    yield new Uint8Array(volume.readFileSync(path) as Buffer);
-  };
-  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(
+async function chartShell(files: Record<string, Buffer>) {
+  const volume = new MemoryFileSystem();
+  await volume.mkdir("/work");
+  for (const [path, content] of Object.entries(files)) {
+    if (content === null) await volume.mkdir(path, { recursive: true });
+    else await volume.writeFile(path, typeof content === "string" ? new TextEncoder().encode(content) : content);
+  }
+  const fs = { ...volume.fuse! };
+  const shell = new Shell({ fs, cwd: "/work" }).use(
     pptxCommands({
       engine: createPptxCommandEngine({ context, maxArgumentBytes: 16384, maxOutputBytes: 524288 })
     })
@@ -96,7 +96,7 @@ function chartShell(files: Record<string, Buffer>) {
 
 test("pptx text replacement retains every unrelated advanced chart resource hash", async () => {
   const source = advancedDeck();
-  const { shell, volume } = chartShell({ "/work/source.pptx": Buffer.from(source.bytes) });
+  const { shell, volume } = await chartShell({ "/work/source.pptx": Buffer.from(source.bytes) });
   const result = await shell.exec(
     "pptx text replace source.pptx --find 'Coastal observatory' --with 'Lantern station' --all --output -"
   );
@@ -120,7 +120,7 @@ test("pptx text replacement retains every unrelated advanced chart resource hash
     }
   }
   assert.deepEqual(
-    new Uint8Array(volume.readFileSync("/work/source.pptx") as Buffer),
+    await volume.readFile("/work/source.pptx"),
     source.bytes
   );
 });
@@ -128,7 +128,7 @@ test("pptx text replacement retains every unrelated advanced chart resource hash
 test("pptx slide import retains advanced chart bytes and transitive style image relationships", async () => {
   const source = advancedDeck();
   const destination = advancedDeck();
-  const { shell, volume } = chartShell({
+  const { shell, volume } = await chartShell({
     "/work/source.pptx": Buffer.from(source.bytes),
     "/work/destination.pptx": Buffer.from(destination.bytes)
   });
@@ -166,11 +166,11 @@ test("pptx slide import retains advanced chart bytes and transitive style image 
   assert.ok(styleLinks.includes('Id="rId7"'));
   assert.ok(styleLinks.includes('Target="../media/tile-import1.bmp"'));
   assert.deepEqual(
-    new Uint8Array(volume.readFileSync("/work/source.pptx") as Buffer),
+    await volume.readFile("/work/source.pptx"),
     source.bytes
   );
   assert.deepEqual(
-    new Uint8Array(volume.readFileSync("/work/destination.pptx") as Buffer),
+    await volume.readFile("/work/destination.pptx"),
     destination.bytes
   );
 });
@@ -178,7 +178,7 @@ test("pptx slide import retains advanced chart bytes and transitive style image 
 test("pptx slide import refuses unknown chart references before binary publication", async () => {
   const source = advancedDeck(true);
   const destination = advancedDeck();
-  const { shell, volume } = chartShell({
+  const { shell, volume } = await chartShell({
     "/work/source.pptx": Buffer.from(source.bytes),
     "/work/destination.pptx": Buffer.from(destination.bytes)
   });
@@ -198,11 +198,11 @@ test("pptx slide import refuses unknown chart references before binary publicati
   assert.equal(binary.stdoutBytes.length, 0);
   assert.ok(binary.stderr.includes("unsupported-edit"));
   assert.deepEqual(
-    new Uint8Array(volume.readFileSync("/work/source.pptx") as Buffer),
+    await volume.readFile("/work/source.pptx"),
     source.bytes
   );
   assert.deepEqual(
-    new Uint8Array(volume.readFileSync("/work/destination.pptx") as Buffer),
+    await volume.readFile("/work/destination.pptx"),
     destination.bytes
   );
 });
@@ -210,14 +210,11 @@ after(() => mock.restoreAll());
 
 test("pptx chart creation preserves scatter pairs through quoted virtual shell data and binary output", async () => {
   const original = await createPresentation({ slides: [{}] }, context);
-  const volume = Volume.fromJSON({ "/work": null });
-  volume.writeFileSync("/work/seed deck.pptx", original);
-  const fs = new MemoryFileSystem();
-  fs.readStream = async function* (path, options) {
-    options?.signal?.throwIfAborted();
-    yield new Uint8Array(volume.readFileSync(path) as Buffer);
-  };
-  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(
+  const volume = new MemoryFileSystem();
+  await volume.mkdir("/work");
+  await volume.writeFile("/work/seed deck.pptx", Buffer.from(original));
+  const fs = { ...volume.fuse! };
+  const shell = new Shell({ fs, cwd: "/work" }).use(
     pptxCommands({
       engine: createPptxCommandEngine({ context, maxArgumentBytes: 16384, maxOutputBytes: 524288 })
     })
@@ -243,7 +240,7 @@ test("pptx chart creation preserves scatter pairs through quoted virtual shell d
     { index: "0", value: "1" },
     { index: "2", value: "7" }
   ]);
-  assert.deepEqual(new Uint8Array(volume.readFileSync("/work/seed deck.pptx") as Buffer), original);
+  assert.deepEqual(await volume.readFile("/work/seed deck.pptx"), original);
   const malformed = await shell.exec(command + " --style 0 --dry-run --json");
   assert.equal(malformed.exitCode, 2, malformed.stdout + malformed.stderr);
 });

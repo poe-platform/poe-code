@@ -1,6 +1,6 @@
+import { trackFileOpens } from "./filesystem.js";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { Volume } from "memfs";
 import { createPptxCommandEngine, createPresentation } from "safe-bash-pptx-engine";
 import { opaqueContext, opaqueDeck } from "../../../../safe-bash-presentation-engine/tests/fixtures/opaque-deck.js";
 import { storedArchive } from "../../../../safe-bash-presentation-engine/tests/fixtures/archive.js";
@@ -10,21 +10,21 @@ import { pptxCommands } from "../../../src/commands/pptx/index.js";
 import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
 import { Shell } from "../../../src/shell/index.js";
 
-function setup() {
+async function setup() {
   const fixture = opaqueDeck();
-  const volume = Volume.fromJSON({ "/work/deck.pptx": Buffer.from(fixture.bytes) });
-  const fs = new MemoryFileSystem();
-  fs.capabilitiesFor = async () => ({ ...fs.capabilities, retainedRead: false });
-  fs.readStream = async function* (path, options) {
-    options?.signal?.throwIfAborted();
-    yield new Uint8Array(volume.readFileSync(path) as Buffer);
-  };
-  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(pptxCommands({ engine: createPptxCommandEngine({ context: opaqueContext, maxOutputBytes: 131072, maxArgumentBytes: 8192 }) }));
+  const volume = new MemoryFileSystem();
+  await volume.mkdir("/work");
+  for (const [path, content] of Object.entries({ "/work/deck.pptx": Buffer.from(fixture.bytes) })) {
+    if (content === null) await volume.mkdir(path, { recursive: true });
+    else await volume.writeFile(path, typeof content === "string" ? new TextEncoder().encode(content) : content);
+  }
+  const fs = { ...volume.fuse! };
+  const shell = new Shell({ fs, cwd: "/work" }).use(pptxCommands({ engine: createPptxCommandEngine({ context: opaqueContext, maxOutputBytes: 131072, maxArgumentBytes: 8192 }) }));
   return { shell, volume, fixture };
 }
 
 test("pptx lists opaque active content without interpreting payload bytes", async () => {
-  const { shell, volume, fixture } = setup();
+  const { shell, volume, fixture } = await setup();
   const result = await shell.exec("pptx objects list deck.pptx --scope shared --json");
   assert.equal(result.exitCode, 0, result.stdout + result.stderr);
   assert.equal(result.stderr, "");
@@ -38,10 +38,11 @@ test("pptx lists opaque active content without interpreting payload bytes", asyn
   assert.equal(object.activeContent, true);
   assert.equal(object.bytes, 11);
   assert.deepEqual(object.dependencies, ["/ppt/media/preview.bin"]);
-  assert.deepEqual(new Uint8Array(volume.readFileSync("/work/deck.pptx") as Buffer), fixture.bytes);
+  assert.deepEqual(await volume.readFile("/work/deck.pptx"), fixture.bytes);
 });
 
 test("pptx identifies parameterized active media types through an unknown relationship", async (t) => {
+  const fetch = t.mock.method(globalThis, "fetch", async () => { throw new Error("Network access forbidden"); });
   const contentType = "APPLICATION/VND.MS-OFFICE.VBAPROJECT;version=1";
   const encode = (value: string) => new TextEncoder().encode(value);
   const bytes = storedArchive([
@@ -51,17 +52,15 @@ test("pptx identifies parameterized active media types through an unknown relati
     { name: "ppt/_rels/presentation.xml.rels", bytes: encode('<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="note" Type="urn:opaque-note" Target="embeddings/note.dat"/></Relationships>') },
     { name: "ppt/embeddings/note.dat", bytes: new Uint8Array([5, 9, 17]) }
   ]);
-  const volume = Volume.fromJSON({ "/work/deck.pptx": Buffer.from(bytes) });
-  const fs = new MemoryFileSystem();
+  const volume = new MemoryFileSystem();
+  await volume.mkdir("/work");
+  for (const [path, content] of Object.entries({ "/work/deck.pptx": Buffer.from(bytes) })) {
+    if (content === null) await volume.mkdir(path, { recursive: true });
+    else await volume.writeFile(path, typeof content === "string" ? new TextEncoder().encode(content) : content);
+  }
   const reads: string[] = [];
-  fs.capabilitiesFor = async () => ({ ...fs.capabilities, retainedRead: false });
-  fs.readStream = async function* (path, options) {
-    options?.signal?.throwIfAborted();
-    reads.push(path);
-    yield new Uint8Array(volume.readFileSync(path) as Buffer);
-  };
-  const fetch = t.mock.method(globalThis, "fetch", () => { throw new Error("Network access denied"); });
-  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(pptxCommands({ engine: createPptxCommandEngine({ context: opaqueContext, maxOutputBytes: 131072, maxArgumentBytes: 8192 }) }));
+  const fs = trackFileOpens(volume.fuse!, reads);
+  const shell = new Shell({ fs, cwd: "/work" }).use(pptxCommands({ engine: createPptxCommandEngine({ context: opaqueContext, maxOutputBytes: 131072, maxArgumentBytes: 8192 }) }));
   const result = await shell.exec("pptx objects list deck.pptx --json");
   assert.equal(result.exitCode, 0, result.stdout + result.stderr);
   assert.equal(result.stderr, "");
@@ -85,11 +84,11 @@ test("pptx identifies parameterized active media types through an unknown relati
   assert.deepEqual(object.externalRelationships, []);
   assert.deepEqual(reads, ["/work/deck.pptx"]);
   assert.equal(fetch.mock.callCount(), 0);
-  assert.deepEqual(new Uint8Array(volume.readFileSync("/work/deck.pptx") as Buffer), bytes);
+  assert.deepEqual(await volume.readFile("/work/deck.pptx"), bytes);
 });
 
 test("pptx validates closure extraction without output and exposes font inventory", async () => {
-  const { shell } = setup();
+  const { shell } = await setup();
   const result = await shell.exec("pptx objects extract deck.pptx --part /ppt/embeddings/capsule.bin --dry-run --json");
   assert.equal(result.exitCode, 0, result.stdout + result.stderr);
   const output = JSON.parse(result.stdout);
@@ -106,7 +105,7 @@ test("pptx validates closure extraction without output and exposes font inventor
 });
 
 test("pptx rejects unsupported object selectors and undeclared extraction publication", async () => {
-  const { shell } = setup();
+  const { shell } = await setup();
   const selector = await shell.exec("pptx objects list deck.pptx --slide 1 --json");
   assert.equal(selector.exitCode, 2);
   const result = await shell.exec("pptx objects extract deck.pptx --part /ppt/embeddings/capsule.bin --output-dir /out --json");
@@ -115,7 +114,7 @@ test("pptx rejects unsupported object selectors and undeclared extraction public
 });
 
 test("pptx refuses slide import with an unsupported object reference before publication", async () => {
-  const { shell, volume } = setup();
+  const { shell, volume } = await setup();
   const target = await createPresentation({ slides: [{ name: "Landing" }] }, opaqueContext);
   const members = new Map<string, Uint8Array>(inspectZip(target).map(item => [item.name, item.payload]));
   const name = "ppt/slides/_rels/slide1.xml.rels";
@@ -129,23 +128,28 @@ test("pptx refuses slide import with an unsupported object reference before publ
     '<Override xmlns="http://schemas.openxmlformats.org/package/2006/content-types" PartName="/ppt/embeddings/capsule.bin" ContentType="application/octet-stream"/>'
   ]).bytes());
   const source = storedArchive([...members].map(([name, bytes]) => ({ name, bytes })));
-  volume.writeFileSync("/work/deck.pptx", target);
-  volume.writeFileSync("/work/source.pptx", source);
+  await volume.writeFile("/work/deck.pptx", Buffer.from(target));
+  await volume.writeFile("/work/source.pptx", Buffer.from(source));
   const result = await shell.exec("pptx slides import deck.pptx --source source.pptx --source-slides '[1]' --output -");
   assert.equal(result.exitCode, 1);
   assert.equal(result.stdoutBytes.length, 0);
   assert.ok(result.stderr.includes("unsupported-edit"));
-  assert.deepEqual(new Uint8Array(volume.readFileSync("/work/deck.pptx") as Buffer), target);
-  assert.deepEqual(new Uint8Array(volume.readFileSync("/work/source.pptx") as Buffer), source);
+  assert.deepEqual(await volume.readFile("/work/deck.pptx"), target);
+  assert.deepEqual(await volume.readFile("/work/source.pptx"), source);
 });
 
 test("pptx extracts exact closure bytes to the supplied virtual filesystem", async () => {
   const fixture = opaqueDeck();
-  const volume = Volume.fromJSON({ "/deck.pptx": Buffer.from(fixture.bytes) });
+  const volume = new MemoryFileSystem();
+  await volume.mkdir("/work");
+  for (const [path, content] of Object.entries({ "/deck.pptx": Buffer.from(fixture.bytes) })) {
+    if (content === null) await volume.mkdir(path, { recursive: true });
+    else await volume.writeFile(path, typeof content === "string" ? new TextEncoder().encode(content) : content);
+  }
   const fs = new MemoryFileSystem();
   await fs.mkdir("/work", { recursive: true });
   await fs.mkdir("/work/extracted objects", { recursive: true });
-  await fs.writeFile("/work/deck.pptx", new Uint8Array(volume.readFileSync("/deck.pptx") as Buffer));
+  await fs.writeFile("/work/deck.pptx", await volume.readFile("/deck.pptx"));
   const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(pptxCommands({ engine: createPptxCommandEngine({ context: opaqueContext, maxOutputBytes: 131072, maxArgumentBytes: 8192 }) }));
   const result = await shell.exec("pptx objects extract deck.pptx --part /ppt/embeddings/capsule.bin --output-dir 'extracted objects' --allow-partial-output --json");
   assert.equal(result.exitCode, 0, result.stdout + result.stderr);

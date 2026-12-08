@@ -1,22 +1,28 @@
 import { Command } from 'commander';
 import { EventEmitter } from 'node:events';
 import { expect, it, vi } from 'vitest';
-const { runBash, createWriteStream } = vi.hoisted(() => ({ runBash: vi.fn(async () => ({ exitCode: 0 })), createWriteStream: vi.fn() }));
+const { runBash, createWriteStream, memoryCore, realCore, openRealFuseFileSystem } = vi.hoisted(() => {
+  const memoryCore = { root: {}, destroy: vi.fn(async () => {}) };
+  const realCore = { root: {}, destroy: vi.fn(async () => {}) };
+  return { runBash: vi.fn(async () => ({ exitCode: 0 })), createWriteStream: vi.fn(), memoryCore, realCore,
+    openRealFuseFileSystem: vi.fn(async () => realCore) };
+});
 vi.mock('../../sdk/bash.js', () => ({ runBash }));
-vi.mock('@poe-platform/safe-bash', () => ({ MemoryFileSystem: class {} }));
-vi.mock('@poe-platform/safe-bash/node', () => ({ MemoryFileSystem: class {}, RealFileSystem: class { constructor(readonly options: { root: string }) {} } }));
+vi.mock('@poe-platform/safe-bash/node', () => ({ MemoryFileSystem: class { fuse = memoryCore; } }));
+vi.mock('@poe-code/safe-fs/node', () => ({ openRealFuseFileSystem }));
 vi.mock('node:fs', async importOriginal => ({ ...await importOriginal<typeof import('node:fs')>(), createWriteStream }));
 import { registerBashCommand } from './bash.js';
 
 it('forwards inherited dry run to the SDK without opening the progress destination', async () => {
-  runBash.mockClear(); createWriteStream.mockClear();
+  runBash.mockClear(); createWriteStream.mockClear(); openRealFuseFileSystem.mockClear();
   const program = new Command().option('--dry-run');
   registerBashCommand(program);
   const media = { service: 'https://media.test', authToken: 'token', buildDigest: 'pinned', resource: { namespaceId: 'work' } };
-  await program.parseAsync(['--dry-run', 'bash', '--media-config', JSON.stringify(media),
+  await program.parseAsync(['--dry-run', 'bash', '--root', '/workspace', '--media-config', JSON.stringify(media),
     '--media-progress', '/host-ui', '-c', 'printf changed > /proof.txt'], { from: 'user' });
   expect(runBash).toHaveBeenCalledWith(expect.objectContaining({ dryRun: true }));
   expect(createWriteStream).not.toHaveBeenCalled();
+  expect(openRealFuseFileSystem).not.toHaveBeenCalled();
 });
 
 it('deep merges explicit settings into media configuration without losing resource or provider options', async () => {
@@ -143,5 +149,25 @@ it('uses the explicit host filesystem entry when --root is supplied', async () =
   const program = new Command();
   registerBashCommand(program);
   await program.parseAsync(['bash', '--root', '/workspace', '-c', 'pwd'], { from: 'user' });
-  expect(runBash).toHaveBeenLastCalledWith(expect.objectContaining({ fs: expect.objectContaining({ options: { root: '/workspace' } }) }));
+  expect(openRealFuseFileSystem).toHaveBeenLastCalledWith('/workspace');
+  expect(runBash).toHaveBeenLastCalledWith(expect.objectContaining({ fs: realCore }));
+  expect(realCore.destroy).toHaveBeenCalled();
+});
+
+it('passes the memory core to the SDK and releases it', async () => {
+  const program = new Command();
+  registerBashCommand(program);
+  await program.parseAsync(['bash', '-c', 'pwd'], { from: 'user' });
+  expect(runBash).toHaveBeenLastCalledWith(expect.objectContaining({ fs: memoryCore }));
+  expect(memoryCore.destroy).toHaveBeenCalled();
+});
+
+it('releases the host core while preserving an SDK failure', async () => {
+  const failure = new Error('execution failed');
+  runBash.mockRejectedValueOnce(failure);
+  realCore.destroy.mockRejectedValueOnce(new Error('cleanup failed'));
+  const program = new Command();
+  registerBashCommand(program);
+  await expect(program.parseAsync(['bash', '--root', '/workspace', '-c', 'pwd'], { from: 'user' })).rejects.toBe(failure);
+  expect(realCore.destroy).toHaveBeenCalled();
 });

@@ -54,7 +54,7 @@ export interface NativeRealBinding {
   realRetain(fd: number): Promise<NativeRealResult>;
   realWrite(fd: number, offset: bigint, bytes: Uint8Array): Promise<NativeRealResult>;
   realAppend(fd: number, bytes: Uint8Array): Promise<NativeRealResult>;
-  realSetattr(fd: number, changes: import("../contracts/fuse.js").FuseAttributes): Promise<NativeRealResult>;
+  realSetattr(fd: number, changes: import("@poe-code/safe-fs/contracts").FuseAttributes): Promise<NativeRealResult>;
   realFsync(fd: number, dataOnly: number): Promise<NativeRealResult>;
   realClose(fd: number): Promise<NativeRealResult>;
   realOpendir(fd: number): Promise<NativeRealResult>;

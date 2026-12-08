@@ -1,5 +1,6 @@
 import type { FuseFileSystem } from "../../contracts/fuse.js";
 import { createMountFuseFileSystem } from "./fuse.js";
+export { createMountFuseFileSystem } from "./fuse.js";
 import type { ExtractionOptions } from "../../contracts/filesystem.js";
 import { FsError, isFsError, toFsError } from "../../contracts/errors.js";
 import type { ErrnoCode } from "../../contracts/errors.js";

@@ -152,8 +152,8 @@ export async function openFuseFile(fs: FuseFileSystem, path: FusePath,
   let releasing: Promise<void> | undefined;
   const release = () => releasing ??= (async () => {
     const results = await Promise.allSettled([
-      ...(fh === undefined ? [] : [fs.release(created?.ino ?? resolved!.ino, fh)]),
-      ...(resolved === undefined ? [] : [resolved.forget()]),
+      ...(fh === undefined ? [] : [Promise.resolve().then(() => fs.release(created?.ino ?? resolved!.ino, fh!))]),
+      ...(resolved === undefined ? [] : [Promise.resolve().then(() => resolved!.forget())]),
     ]);
     const failure = results.find(result => result.status === "rejected");
     if (failure?.status === "rejected") throw failure.reason;

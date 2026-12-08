@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { mkdtemp, writeFile, mkdir, rename, unlink, symlink, link, readdir, chmod, open, rm } from "node:fs/promises";
 import { join } from "node:path";
-import { openRealFuseFileSystem } from "../../src/fs/real/fuse.ts";
+import { openRealFuseFileSystem } from "../../src/node/index.ts";
 import { readFuseFile } from "../../src/fs/fuse-runtime.ts";
 
 const bytes = value => new TextEncoder().encode(value);

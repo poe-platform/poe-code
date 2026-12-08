@@ -5,7 +5,7 @@ import { toByteSource } from "../src/contracts/io.js";
 import { createDeviceFuseFileSystem } from "../src/fs/devices/fuse.js";
 import { scopeFileSystem } from "../src/fs/scoped.js";
 import { ReadOnlyFileSystem } from "../src/fs/readonly/index.js";
-import { createMountFuseFileSystem } from "../src/fs/mount/fuse.js";
+import { createMountFuseFileSystem } from "../src/fs/mount/index.js";
 import { readFuseFile, writeFuseFile } from "../src/fs/fuse-runtime.js";
 
 const bytes = (value: string) => new TextEncoder().encode(value);
@@ -79,6 +79,10 @@ for (const wrapper of ["scope", "mount", "readonly"] as const) {
     if (wrapper === "readonly") {
       await assert.rejects(core.setattr!(entry.ino, { mode: 0 }), code("EROFS"));
       await assert.rejects(core.open(entry.ino, { access: "write" }), code("EROFS"));
+      const fh = await core.open(entry.ino);
+      await core.flush!(entry.ino, fh);
+      await core.fsync!(entry.ino, fh, true);
+      await core.release(entry.ino, fh);
     } else {
       const fh = await core.open(entry.ino, { access: "readwrite" });
       assert.equal(await core.append!(entry.ino, fh, bytes("b")), 1);
@@ -247,4 +251,17 @@ test("publication preserves the producer failure and retires every allocation af
   })(), { expected: null }), error => error === primary);
   assert.equal(released, 2);
   await assert.rejects(core.destroy(), error => error === cleanup);
+});
+
+test("write traversal forgets its references when handle cleanup throws synchronously", async () => {
+  const fs = new MemoryFileSystem();
+  const core = fs.fuse!;
+  const release = core.release.bind(core), forget = core.forget.bind(core);
+  const cleanup = new Error("release failed after transfer");
+  let forgotten = 0;
+  core.release = (ino, fh) => { void release(ino, fh); throw cleanup; };
+  core.forget = async (ino, count) => { forgotten += count; await forget(ino, count); };
+  await assert.rejects(writeFuseFile(core, "/file", bytes("written")), error => error === cleanup);
+  assert.equal(forgotten, 1);
+  await core.destroy();
 });

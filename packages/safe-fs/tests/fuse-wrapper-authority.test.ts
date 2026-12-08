@@ -30,11 +30,16 @@ it("does not expose unmetered native operations through a quota view", async () 
   const core = view.fuse!;
   expect(core).toBeDefined();
   expect(core).not.toBe(fuse);
+  for (const operation of ["write", "append", "setattr", "create", "mkdir", "unlink", "rmdir", "rename", "link", "symlink", "publish"] as const) {
+    expect(core[operation]).toBeUndefined();
+  }
   try {
     const entry = await core.lookup(core.root, new TextEncoder().encode("file"));
     await expect(core.open(entry.ino, { access: "write" })).rejects.toMatchObject({ code: "ENOTSUP" });
     const fh = await core.open(entry.ino);
     expect(await core.read(entry.ino, fh, 0n, 2)).toEqual(Uint8Array.of(65, 66));
+    await core.flush!(entry.ino, fh);
+    await core.fsync!(entry.ino, fh, false);
   } finally { await core.destroy(); }
 });
 

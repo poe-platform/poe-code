@@ -100,9 +100,6 @@ async function load() {
     if (kernel.length !== 3 || !kernel.every(decimal) || Number(kernel[0]) < 22)
       throw failure("ENOTSUP", "Native filesystem requires macOS 13 or newer");
   } else {
-    const kernel = release().split(".");
-    if (!decimal(kernel[0]) || !decimal(kernel[1]) || Number(kernel[0]) < 5 || Number(kernel[0]) === 5 && Number(kernel[1]) < 8)
-      throw failure("ENOTSUP", "Native filesystem requires Linux 5.8 or newer");
     const report = process.report;
     const getReport = report?.getReport;
     if (typeof getReport !== "function") throw failure("ENOTSUP", "Native seek requires a known libc runtime");

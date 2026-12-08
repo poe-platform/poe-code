@@ -473,11 +473,11 @@ describe("native runtime targets", () => {
 });
 
 
-it.each(["4.19.0", "5.7.99", "unknown"])("rejects Linux kernel %s without faccessat2 before assets", async release => {
+it.each(["4.19.0", "5.4.0", "5.7.99", "unknown"])("preserves native seek on Linux kernel %s without faccessat2", async release => {
   hooks.release.mockReturnValue(release);
   const {loadBinding} = await import("../native/loader.mjs");
-  await expect(loadBinding()).rejects.toMatchObject({code: "ENOTSUP"});
-  expect(hooks.opened).toEqual([]);
+  const binding = await loadBinding();
+  await expect(binding.seekEnd(0)).resolves.toMatchObject({ offset: 0n, errno: 0 });
 });
 
 it.each(["5.8.0-generic", "6.1.0", "6.14.0-1014-aws"])("accepts supported Linux kernel %s independently of libc", async release => {

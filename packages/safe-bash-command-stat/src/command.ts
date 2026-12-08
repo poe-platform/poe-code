@@ -95,6 +95,7 @@ function available<T extends number | bigint>(value: T | undefined, field: strin
 }
 
 function timestamp(nanoseconds: bigint): string {
+  if (nanoseconds < -8_640_000_000_000_000_000_000n || nanoseconds > 8_640_000_000_000_000_000_000n) throw new FsError("EIO", { message: "invalid filesystem timestamp" });
   const remainder = ((nanoseconds % 1_000_000_000n) + 1_000_000_000n) % 1_000_000_000n;
   const seconds = (nanoseconds - remainder) / 1_000_000_000n;
   const date = new Date(Number(seconds * 1000n));

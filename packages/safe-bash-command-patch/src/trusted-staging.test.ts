@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { type FuseMutationOptions } from "@poe-code/safe-fs/contracts";
 import { contents, filesystem, replacement, run } from "./helpers.test.js";
 
 for (const failure of ["none", "write", "cancel", "publish", "destination"] as const) {
@@ -85,4 +86,38 @@ test("patch publication retains its parent when the pathname is replaced", async
   assert.equal(result.exitCode, 2, result.stderr);
   assert.equal(await contents(fs, "retained/target"), "old\n");
   assert.equal(await contents(fs, "dir/target"), "sentinel\n");
+});
+
+for (const trusted of [false, true]) test(`patch selects advertised native mutation policy for every output operation: trusted=${trusted}`, async () => {
+  const fs = await filesystem(), core = fs.fuse!, operations: string[] = [];
+  const check = (name: string, options: FuseMutationOptions) => {
+    assert.equal(options.trusted === true, trusted, `${name} trusted policy`);
+    assert.ok(options.ancestors?.length);
+    operations.push(name);
+  };
+  const fuse = new Proxy(core, { get(target, key) {
+    if (key === "lookup") return async (...args: Parameters<typeof core.lookup>) => {
+      const entry = await core.lookup(...args);
+      return { ...entry, attr: { ...entry.attr, trustedMutations: trusted } };
+    };
+    if (key === "getattr") return async (...args: Parameters<typeof core.getattr>) => ({ ...await core.getattr(...args), trustedMutations: trusted });
+    if (key === "mkdir") return async (...args: Parameters<NonNullable<typeof core.mkdir>>) => {
+      check("mkdir", args[3]!);
+      const entry = await core.mkdir!(...args);
+      return { ...entry, attr: { ...entry.attr, trustedMutations: trusted } };
+    };
+    if (key === "publish") return async (...args: Parameters<NonNullable<typeof core.publish>>) => { check("publish", args[3]); return core.publish!(...args); };
+    if (key === "unlink") return async (...args: Parameters<NonNullable<typeof core.unlink>>) => { check("unlink", args[2]!); return core.unlink!(...args); };
+    if (key === "rmdir") return async (...args: Parameters<NonNullable<typeof core.rmdir>>) => { check("rmdir", args[2]!); return core.rmdir!(...args); };
+    const value = Reflect.get(target, key, target);
+    return typeof value === "function" ? value.bind(target) : value;
+  } });
+  const creation = "--- /dev/null\n+++ dir/target\n@@ -0,0 +1 @@\n+new\n";
+  const created = await run("patch", ["-p0"], { fs, fuse, input: creation });
+  assert.equal(created.exitCode, 0, created.stderr);
+  assert.equal(await contents(fs, "dir/target"), "new\n");
+  const removed = await run("patch", ["-p0", "-R"], { fs, fuse, input: creation });
+  assert.equal(removed.exitCode, 0, removed.stderr);
+  assert.deepEqual(operations, ["mkdir", "publish", "unlink", "rmdir"]);
+  assert.deepEqual(await fs.readdir("/work"), []);
 });

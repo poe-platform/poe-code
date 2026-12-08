@@ -235,7 +235,7 @@ export async function openRealFuseFileSystem(rootPath: string, options: FsOption
     for (const entry of controls.ancestors ?? []) {
       const parent = inode(entry.parent), child = inode(entry.ino);
       const current = await inspect(parent, component(entry.name));
-      if (!current || current.type !== "directory" || `${current.dev}:${current.ino}` !== child.identity) throw new FsError("EAGAIN");
+      if (!current || `${current.dev}:${current.ino}` !== child.identity) throw new FsError("EAGAIN");
     }
     for (const entry of controls.entries ?? []) await expectEntry(inode(entry.parent), component(entry.name), entry.expected);
     (controls as FuseMutationOptions & { [fuseCommitGuard]?: () => void })[fuseCommitGuard]?.();
@@ -436,7 +436,7 @@ export async function openRealFuseFileSystem(rootPath: string, options: FsOption
           controls.signal?.throwIfAborted();
           success(await binding.realRename(directory.fd, temporary, directory.fd, name, controls.expected === null ? 1 : 0));
           committed = true;
-          return { ino: stage.ino, attr: await core.getattr(stage.ino) };
+          return { ino: stage.ino, attr: snapshot(success(await binding.realGetattr(inode(stage.ino).fd)).stat) };
         } catch (error) { failed = true; throw error; }
         finally {
           await settleCleanup(async () => {
@@ -471,7 +471,7 @@ export async function openRealFuseFileSystem(rootPath: string, options: FsOption
           controls.signal?.throwIfAborted();
           success(await binding.realRename(directory.fd, temporary, directory.fd, name, controls.expected === null ? 1 : 0));
           committed = true;
-          return { ino: stage.ino, attr: await core.getattr(stage.ino) };
+          return { ino: stage.ino, attr: snapshot(success(await binding.realGetattr(inode(stage.ino).fd)).stat) };
         } catch (error) { failed = true; throw error; }
         finally {
           if (!committed || failed) await settleCleanup(async () => {

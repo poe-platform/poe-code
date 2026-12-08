@@ -1,4 +1,4 @@
-import { openFuseFile, resolveFusePath, realpathFusePath, type FuseEntry, type FuseCreatedEntry, type FuseAttributes, type ResolvedFusePath } from "@poe-code/safe-fs/runtime-core";
+import { isFsError, openFuseFile, resolveFusePath, realpathFusePath, type FuseEntry, type FuseCreatedEntry, type FuseAttributes, type ResolvedFusePath } from "@poe-code/safe-fs/runtime-core";
 import { readBytes, type ByteSource, type CommandContext } from "safe-bash-contracts";
 import { writeFileOutput } from "safe-bash-contracts/filesystem-output";
 import { admitArchiveInput, archiveStorageContext, fail, type ArchiveLimits } from "safe-bash-io-engine/commands/archive/internal";
@@ -235,10 +235,13 @@ export async function openZipSource(scope: Pick<ZipScope, "context" | "limits" |
   let acquisition: Promise<void> | undefined;
   const pending = new Set<Promise<unknown>>();
   let closed: Promise<void> | undefined;
+  let spooling: Promise<ZipSpool> | undefined;
+  let spool: ZipSpool | undefined;
   const close = (): Promise<void> => closed ??= Promise.resolve().then(async () => {
     await acquisition?.catch(() => {});
+    await spooling?.catch(() => {});
     await Promise.allSettled([...pending]);
-    await file?.release();
+    try { await spool?.close(); } finally { await file?.release(); }
   });
   scope.context.registerCleanup?.(close);
   try {
@@ -248,6 +251,27 @@ export async function openZipSource(scope: Pick<ZipScope, "context" | "limits" |
       || maximum !== Infinity && attr.size > BigInt(maximum)) fail("ZIP invalid retained archive");
     const stat: FuseEntry = { ino: file!.ino, attr };
     const size = Number(attr.size);
+    let info;
+    try { info = await scope.operation(() => fs.fileInfo?.(file!.ino, file!.fh, { signal })); }
+    catch (error) { if (!isFsError(error, "ENOTSUP")) throw error; }
+    if (info?.seekable !== true) {
+      const stream = (async function* () {
+        let position = 0;
+        for (;;) {
+          if (closed) fail("ZIP retained archive is closed");
+          const bytes = await scope.operation(() => fs.read(file!.ino, file!.fh, BigInt(position), scope.limits.chunkSize, { signal }));
+          if (!(bytes instanceof Uint8Array) || bytes.length > scope.limits.chunkSize) fail("ZIP invalid archive stream");
+          if (bytes.buffer.byteLength > scope.limits.maxInputMemoryBytes) fail("ZIP input memory budget exceeded");
+          admitArchiveInput(scope.context, bytes.length);
+          if (bytes.length > maximum - position) fail("archive byte limit exceeded");
+          if (!bytes.length) break;
+          position += bytes.length;
+          yield bytes;
+        }
+      })();
+      spool = await (spooling = spoolZipSource(scope, scope.context.cwd, stream, maximum));
+      return { source: spool.source, stat, close };
+    }
     admitArchiveInput(scope.context, size);
     const source: ZipReadSource = { size, async read(offset, length) {
       if (closed) fail("ZIP retained archive is closed");
@@ -257,6 +281,7 @@ export async function openZipSource(scope: Pick<ZipScope, "context" | "limits" |
         if (!unchangedZipSource(stat, { ino: file!.ino, attr: before })) fail("ZIP archive changed while reading");
         const bytes = await fs.read(file!.ino, file!.fh, BigInt(offset), Math.min(length, scope.limits.chunkSize), { signal });
         if (!(bytes instanceof Uint8Array) || bytes.length > length) fail("ZIP invalid archive range");
+        if (bytes.buffer.byteLength > scope.limits.maxInputMemoryBytes) fail("ZIP input memory budget exceeded");
         const after = await fs.getattr(file!.ino, file!.fh, { signal });
         if (!unchangedZipSource(stat, { ino: file!.ino, attr: after })) fail("ZIP archive changed while reading");
         return bytes;

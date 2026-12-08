@@ -160,6 +160,9 @@ async function collectOperands(context: CommandContext, options: CompressionOpti
     if (options.format === "bzip2" && options.decompress && destination === realSource + ".out" && !options.quiet) await diagnostic(context, new PublicDiagnostic(`Can't guess original name for ${name} -- using ${name}.out`));
     if (!options.keep && !options.force && (sourceStat?.nlink ?? 1n) > 1n) throw new FsError("EINVAL", { path: source, message: "input has multiple links (use -k or -f)" });
     const sourceParent = !options.keep && realSource ? await resolveFuseParent(context.fs, realSource, { signal: context.signal }) : undefined;
+    if (sourceParent && (sourceParent.attr.permissions !== false || sourceParent.attr.conditionalRemoval !== true)) {
+      await context.fs.access(sourceParent.ino, 3, { signal: context.signal });
+    }
     if (sourceParent && (!context.fs.unlink || sourceStat?.revision === undefined || sourceParent.attr.conditionalRemoval !== true)) throw new FsError("ENOTSUP", { path: source, message: "conditional source removal unavailable (use -k or -c)" });
     if (!context.fs.publish) throw new FsError("ENOTSUP", { path: destination, message: "atomic publication unavailable (use -c)" });
     const destinationParent = await resolveFuseParent(context.fs, destination, { signal: context.signal });

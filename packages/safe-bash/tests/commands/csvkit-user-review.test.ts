@@ -32,18 +32,24 @@ test("csvkit user review gzip cancellation reaches cooperative pending compresse
   let started!: () => void;
   const admitted = new Promise<void>(resolve => { started = resolve; });
   let release!: () => void;
-  const pending = new Promise<IteratorResult<Uint8Array>>(resolve => {
-    release = () => resolve({ done: true, value: undefined });
+  const pending = new Promise<Uint8Array>(resolve => {
+    release = () => { resolve(new Uint8Array()); };
   });
   let returned = 0;
-  Object.assign(fs, { readStream(path: string) {
-    assert.equal(path, "/pending.gz");
-    return { [Symbol.asyncIterator]: () => ({
-      next: () => { started(); return pending; },
-      return: async () => { returned++; release(); return { done: true, value: undefined }; }
-    }) };
-  } });
-  const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands({ ...options,
+  await fs.writeFile("/pending.gz", new Uint8Array());
+  const core = fs.fuse!;
+  const native = {
+    ...core,
+    async read(...args: Parameters<typeof core.read>) {
+      const signal = args[4]?.signal;
+      signal?.addEventListener("abort", release, { once: true });
+      started();
+      try { return await pending; }
+      finally { signal?.removeEventListener("abort", release); }
+    },
+    async release(...args: Parameters<typeof core.release>) { returned++; await core.release(...args); }
+  };
+  const shell = new Shell({ fs: native }).use(csvkitCommands({ ...options,
     compression: [createGzipCompressionProvider(createCompressionCodec())] }));
   const execution = shell.exec("csvcut pending.gz", { signal: controller.signal });
   const rejected = assert.rejects(execution, reason => reason === false);
@@ -91,13 +97,14 @@ test("csvkit user review malformed gzip members stay explicit blockers and never
 test("csvkit user review gzip preserves upstream typed source failure rather than codec blocker", async () => {
   const fs = new MemoryFileSystem();
   let returned = 0;
-  Object.assign(fs, { readStream() {
-    return { [Symbol.asyncIterator]: () => ({
-      next: async () => { throw new FsError("EACCES", { path: "/private.gz" }); },
-      return: async () => { returned++; return { done: true, value: undefined }; }
-    }) };
-  } });
-  const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands({ ...options,
+  await fs.writeFile("/private.gz", new Uint8Array());
+  const core = fs.fuse!;
+  const native = {
+    ...core,
+    async read() { throw new FsError("EACCES", { path: "/private.gz" }); },
+    async release(...args: Parameters<typeof core.release>) { returned++; await core.release(...args); }
+  };
+  const shell = new Shell({ fs: native }).use(csvkitCommands({ ...options,
     compression: [createGzipCompressionProvider(createCompressionCodec())] }));
   try {
     const result = await shell.exec("csvcut private.gz");
@@ -112,13 +119,20 @@ test("csvkit user review common text decoder owns reusable compressed producer c
   const input = await gzip("a,b\nx,y\n");
   const fs = new MemoryFileSystem();
   let returned = 0;
-  Object.assign(fs, { async *readStream() {
-    const reusable = new Uint8Array(1);
-    try {
-      for (const byte of input) { reusable[0] = byte; yield reusable; reusable[0] = 0xff; }
-    } finally { reusable[0] = 0xff; returned++; }
-  } });
-  const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands({ ...options,
+  await fs.writeFile("/input.gz", input);
+  const core = fs.fuse!;
+  const reusable = new Uint8Array(1);
+  const native = {
+    ...core,
+    async read(...args: Parameters<typeof core.read>) {
+      reusable[0] = 0xff;
+      if (args[2] >= BigInt(input.length)) return new Uint8Array();
+      reusable[0] = input[Number(args[2])]!;
+      return reusable;
+    },
+    async release(...args: Parameters<typeof core.release>) { reusable[0] = 0xff; returned++; await core.release(...args); }
+  };
+  const shell = new Shell({ fs: native }).use(csvkitCommands({ ...options,
     compression: [createGzipCompressionProvider(createCompressionCodec())] }));
   try {
     const result = await shell.exec("csvcut -c b input.gz");

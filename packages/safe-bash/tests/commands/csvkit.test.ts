@@ -132,18 +132,18 @@ test("help and blocked operations do not acquire stdin", async () => {
 test("csvkit uses injected named byte streams and retains stdout before a late read error", async () => {
   const fs = new MemoryFileSystem();
   let returned = 0;
-  Object.assign(fs, {
-    async readFile() { assert.fail("streaming input must not use bulk readFile"); },
-    async *readStream(path: string, settings: { signal: AbortSignal }) {
-      assert.equal(path, "/work/input.csv");
-      settings.signal.throwIfAborted();
-      try {
-        yield new TextEncoder().encode("a\nx\n");
-        throw Object.assign(new Error("late denied read"), { code: "EACCES" });
-      } finally { returned++; }
-    }
-  });
-  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(csvkitCommands(options));
+  await fs.mkdir("/work");
+  await fs.writeFile("/work/input.csv", new TextEncoder().encode("a\nx\n"));
+  const core = fs.fuse!;
+  const native = {
+    ...core,
+    async read(...args: Parameters<typeof core.read>) {
+      if (args[2] === 0n) return core.read(...args);
+      throw Object.assign(new Error("late denied read"), { code: "EACCES" });
+    },
+    async release(...args: Parameters<typeof core.release>) { returned++; await core.release(...args); }
+  };
+  const shell = new Shell({ fs: native, cwd: "/work" }).use(csvkitCommands(options));
   try {
     const result = await shell.exec("csvcut input.csv");
     assert.deepEqual({ stdout: result.stdout, stderr: result.stderr, status: result.exitCode }, {
@@ -165,21 +165,20 @@ test("csvkit actual shell frozen I/O cases tolerate empty chunks and every byte 
     const fs = new MemoryFileSystem();
     const files = new Map(Object.entries(item.files).map(([name, text]) => [`/work/${name}`, text]));
     const before = [...files];
-    Object.assign(fs, {
-      async readFile() { assert.fail("stream-capable filesystem must not bulk-read"); },
-      readStream(path: string, settings: { signal: AbortSignal }) {
-        settings.signal.throwIfAborted();
-        assert.ok(files.has(path), `unexpected virtual path ${path}`);
-        return fragmented(files.get(path)!);
-      }
-    });
-    const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(csvkitCommands(options));
+    await fs.mkdir("/work");
+    for (const [path, text] of files) await fs.writeFile(path, new TextEncoder().encode(text));
+    const core = fs.fuse!;
+    const native = { ...core, async read(...args: Parameters<typeof core.read>) {
+      return core.read(args[0], args[1], args[2], 1, args[4]);
+    } };
+    const shell = new Shell({ fs: native, cwd: "/work" }).use(csvkitCommands(options));
     try {
       const result = await shell.exec([item.command, ...item.argv].join(" "), { stdin: fragmented(item.stdin) });
       assert.deepEqual({ stdout: result.stdout, stderr: result.stderr, status: result.exitCode }, {
         stdout: item.stdout, stderr: item.stderr, status: item.status
       }, `${item.command} ${item.argv.join(" ")}`);
       assert.deepEqual([...files], before);
+      for (const [path, text] of files) assert.deepEqual(await fs.readFile(path), new TextEncoder().encode(text));
     } finally { await shell.dispose(); }
   }
 });
@@ -187,22 +186,14 @@ test("csvkit actual shell frozen I/O cases tolerate empty chunks and every byte 
 test("csvkit actual shell keeps an admitted CSV parser diagnostic when named producer cleanup fails", async () => {
   const fs = new MemoryFileSystem();
   let returned = 0;
-  Object.assign(fs, {
-    async readFile() { assert.fail("stream-capable filesystem must not bulk-read"); },
-    readStream(path: string) {
-      assert.equal(path, "/work/input.csv");
-      let yielded = false;
-      return { [Symbol.asyncIterator]: () => ({
-        next: async () => {
-          if (yielded) return { done: true, value: undefined };
-          yielded = true;
-          return { done: false, value: new TextEncoder().encode("a\nxxx\n") };
-        },
-        return: async () => { returned++; throw new Error("producer cleanup failed"); }
-      }) };
-    }
-  });
-  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(csvkitCommands(options));
+  await fs.mkdir("/work");
+  await fs.writeFile("/work/input.csv", new TextEncoder().encode("a\nxxx\n"));
+  const core = fs.fuse!;
+  const native = { ...core, async release(...args: Parameters<typeof core.release>) {
+    returned++; await core.release(...args);
+    throw new Error("producer cleanup failed");
+  } };
+  const shell = new Shell({ fs: native, cwd: "/work" }).use(csvkitCommands(options));
   try {
     const result = await shell.exec("csvcut -z 2 input.csv");
     assert.equal(result.exitCode, 1);

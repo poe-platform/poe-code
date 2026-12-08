@@ -125,7 +125,7 @@ test("csvlook stress: consumer closure drains cooperative pending input with ide
   const write = async () => { assert.fail("loading must complete before table output"); };
   const execution = Promise.resolve(definition.execute({
     command: "csvlook", args: ["-y0"], cwd: "/", env: {},
-    fs: new MemoryFileSystem(), signal: caller.signal,
+    fs: (new MemoryFileSystem()).fuse!, signal: caller.signal,
     stdin: { [Symbol.asyncIterator]: () => ({
       async next() {
         assert.ok(cleanups.length > 0, "cleanup must be registered before input acquisition");
@@ -192,9 +192,8 @@ test("csvlook stress: headerless zero rows preserve missing named-file open erro
 test("csvlook stress: headerless zero rows open valid named input without reading its contents", async () => {
   const fs = new MemoryFileSystem();
   await fs.writeFile("/source.csv", new TextEncoder().encode("aa,bb\n"));
-  fs.readFile = async () => { assert.fail("zero headerless rows must not buffer a named file"); };
-  fs.readStream = () => { assert.fail("zero headerless rows must not read a named file stream"); };
-  const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands(options));
+  const native = { ...fs.fuse!, async read() { assert.fail("zero headerless rows must not read a named file"); } };
+  const shell = new Shell({ fs: native }).use(csvkitCommands(options));
   try {
     const result = await shell.exec("csvlook -y0 -H --max-rows 0 -z1 /source.csv");
     assert.deepEqual({ stdout: result.stdout, stderr: result.stderr, status: result.exitCode },
@@ -205,7 +204,7 @@ test("csvlook stress: headerless zero rows open valid named input without readin
 test("csvlook stress: cancellation drains an admitted delayed file open and closes it once", async () => {
   const fs = new MemoryFileSystem();
   await fs.writeFile("/source.csv", new TextEncoder().encode("aa,bb\n"));
-  const originalOpen = fs.open.bind(fs);
+  const core = fs.fuse!;
   const caller = new AbortController();
   const cleanups: (() => void | Promise<void>)[] = [];
   let admitted!: () => void;
@@ -213,21 +212,20 @@ test("csvlook stress: cancellation drains an admitted delayed file open and clos
   let release!: () => void;
   const pending = new Promise<void>(resolve => { release = resolve; });
   let closed = 0;
-  fs.open = async (path, settings) => {
-    assert.ok(cleanups.length > 0, "file-open cleanup must be enrolled before admission");
-    admitted();
-    await pending;
-    // A trusted host may complete admitted work after cancellation. Returning
-    // this resource must still enroll its close before invocation settlement.
-    const descriptor = await originalOpen(path, { access: settings.access, creation: "never" });
-    const close = descriptor.close.bind(descriptor);
-    descriptor.close = async () => { closed++; await close(); };
-    return descriptor;
+  const native = { ...core,
+    async open(...args: Parameters<typeof core.open>) {
+      assert.ok(cleanups.length > 0, "file-open cleanup must be enrolled before admission");
+      admitted();
+      await pending;
+      // Admitted work may finish after cancellation; its handle must still be released.
+      return core.open(args[0], { access: "read" });
+    },
+    async release(...args: Parameters<typeof core.release>) { closed++; await core.release(...args); }
   };
   const definition = createCsvkitCommands(options).find(command => command.name === "csvlook")!;
   const execution = Promise.resolve(definition.execute({
     command: "csvlook", args: ["-y0", "-H", "--max-rows", "0", "/source.csv"], cwd: "/", env: {},
-    fs, signal: caller.signal,
+    fs: native, signal: caller.signal,
     stdin: { async *[Symbol.asyncIterator]() { assert.fail("named zero-row open must not read stdin"); yield new Uint8Array(); } },
     stdout: { async write() { assert.fail("canceled open must not print a table"); } },
     stderr: { async write() { assert.fail("canceled open must not emit diagnostics"); } },

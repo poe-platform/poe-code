@@ -9,23 +9,18 @@ test('closing stdout during a side-file write drains sibling files through invoc
   const fs = new MemoryFileSystem();
   await fs.writeFile('/book.xlsx', Buffer.from(reference.binary['book.xlsx'], 'base64'));
   const consumer = new AbortController(); const caller = new AbortController(); const reason = new Error('stdout consumer closed');
-  const open = fs.open!.bind(fs); let triggered = false;
-  Object.assign(fs, { async open(path: string, settings: Parameters<typeof open>[1]) {
-    const descriptor = await open(path, settings);
-    return new Proxy(descriptor, { get(target, key) {
-      if (key === 'write' && path === '/book_0.csv') return async (...args: Parameters<typeof descriptor.write>) => {
-        if (!triggered) { triggered = true; consumer.abort(reason); }
-        await Promise.resolve(); return await descriptor.write(...args);
-      };
-      const value = Reflect.get(target, key); return typeof value === 'function' ? value.bind(target) : value;
-    } });
-  } });
+  const core = fs.fuse!; let triggered = false;
+  const native = { ...core, async write(...args: Parameters<NonNullable<typeof core.write>>) {
+    if (!triggered) { triggered = true; consumer.abort(reason); }
+    await Promise.resolve();
+    return core.write!(...args);
+  } };
   const command = createCsvkitCommands({ codecs: [utf8Codec], locale: { profile: 'C', timezone: 'UTC', formatNumber: () => '' },
     clock: { now: () => 0 }, terminal: { stdinIsTTY: false, stdoutIsTTY: false, stderrIsTTY: false, columns: 80, lines: 24 }
   }).find(item => item.name === 'in2csv')!;
   const cleanups: (() => void | Promise<void>)[] = []; const writes: string[] = [];
   const write = async (bytes: Uint8Array) => { writes.push(new TextDecoder().decode(bytes)); };
-  await assert.rejects(Promise.resolve(command.execute({ command: 'in2csv', args: ['--write-sheets','-','/book.xlsx'], cwd: '/', env: {}, fs,
+  await assert.rejects(Promise.resolve(command.execute({ command: 'in2csv', args: ['--write-sheets','-','/book.xlsx'], cwd: '/', env: {}, fs: native,
     signal: caller.signal, stdin: { async *[Symbol.asyncIterator]() { assert.fail('named workbook does not consume stdin'); yield new Uint8Array(); } },
     stdout: { write, ownedOutput: { write, consumerClosed: consumer.signal } }, stderr: { write: async () => { assert.fail('stdout closure cannot produce diagnostics'); } },
     registerCleanup: cleanup => { cleanups.push(cleanup); }

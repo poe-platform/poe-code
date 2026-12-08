@@ -1,6 +1,6 @@
 import type { DirectoryEntry, CreateStagedFileOptions, FileStaging, FileStagingEntry, FileStagingResolution, PrepareStagingResolutionOptions, FileStat, FileReadHandle, FileResizeHandle, FileSystem, FsOptions, OpenResizeFileOptions, PublishStagedFileOptions, PublishStagedFileSetOptions, RenameOptions } from "../contracts/filesystem.js";
 import type { FileDescriptor, OpenFileOptions } from "../contracts/descriptor.js";
-import type { FuseDirectoryHandle, FuseFileHandle, FuseFileSystem, FuseInode } from "../contracts/fuse.js";
+import type { FuseEntry, FuseDirectoryHandle, FuseFileHandle, FuseFileSystem, FuseInode } from "../contracts/fuse.js";
 import { FsError, toFsError } from "../contracts/errors.js";
 import { validatePath } from "../contracts/virtual-path.js";
 import type { ByteSource } from "../contracts/io.js";
@@ -219,6 +219,7 @@ export function scopeFileSystem(filesystem: FileSystem, charge: () => void, sign
     const pending = new Set<Promise<unknown>>();
     let cleanupFailure: { reason: unknown } | undefined;
     const recordCleanupFailure = (reason: unknown): void => { cleanupFailure ??= { reason }; };
+    const publicationAbort = new AbortController();
     let closed = false;
     let destroying: Promise<void> | undefined;
     const track = <Value>(operation: () => Promise<Value>): Promise<Value> => {
@@ -298,7 +299,7 @@ export function scopeFileSystem(filesystem: FileSystem, charge: () => void, sign
       return { ...(signal === undefined ? {} : { signal }), ...(pathLimits === undefined ? {} : { pathLimits: { ...pathLimits } }) };
     };
     const invoke = async <Value>(settings: FsOptions | undefined,
-      operation: (controls: FsOptions) => Promise<Value>, cleanup?: (value: Value) => Promise<void>): Promise<Value> => {
+      operation: (controls: FsOptions) => Promise<Value>, cleanup?: (value: Value) => Promise<void>, preserveReceipt = false): Promise<Value> => {
       if (closed) throw new FsError("EBADF");
       const controls = resizeOptions(settings ?? {});
       admit(controls);
@@ -310,7 +311,7 @@ export function scopeFileSystem(filesystem: FileSystem, charge: () => void, sign
           assertOpen(controls);
           value = await operation(controls);
           acquired = true;
-          assertOpen(controls);
+          if (!preserveReceipt) assertOpen(controls);
           if (closed && cleanup) throw new FsError("EBADF");
           return value;
         } catch (error) {
@@ -322,11 +323,23 @@ export function scopeFileSystem(filesystem: FileSystem, charge: () => void, sign
         }
       });
     };
-    return {
+    const retainEntry = <Entry extends FuseEntry>(entry: Entry): Entry => {
+        lookups.set(entry.ino, (lookups.get(entry.ino) ?? 0) + 1);
+        const boundary = entry.boundary === entry.ino || entry.boundary === fuse.root ? undefined : entry.boundary;
+        if (boundary !== undefined) {
+          const boundaries = entryBoundaries.get(entry.ino) ?? new Set<FuseInode>();
+          if (!boundaries.has(boundary)) borrowedBoundaries.set(boundary, (borrowedBoundaries.get(boundary) ?? 0) + 1);
+          boundaries.add(boundary);
+          entryBoundaries.set(entry.ino, boundaries);
+        }
+      return entry;
+    };
+    const scoped: FuseFileSystem = {
       get root() { return fuse.root; },
       destroy() {
         if (destroying) return destroying;
         closed = true;
+        publicationAbort.abort(new FsError("EBADF"));
         return destroying = Promise.resolve().then(async () => {
           await Promise.allSettled([...pending]);
           await Promise.all([...handles].map(([fh, held]) => release(held.ino, fh).catch(recordCleanupFailure)));
@@ -344,16 +357,56 @@ export function scopeFileSystem(filesystem: FileSystem, charge: () => void, sign
       lookup: (parent, name, settings) => invoke(settings, controls => onInode(parent, async () => {
         assertInode(parent);
         const entry = await fuse.lookup(parent, name, controls);
-        lookups.set(entry.ino, (lookups.get(entry.ino) ?? 0) + 1);
-        const boundary = entry.boundary === entry.ino || entry.boundary === fuse.root ? undefined : entry.boundary;
-        if (boundary !== undefined) {
-          const boundaries = entryBoundaries.get(entry.ino) ?? new Set<FuseInode>();
-          if (!boundaries.has(boundary)) borrowedBoundaries.set(boundary, (borrowedBoundaries.get(boundary) ?? 0) + 1);
-          boundaries.add(boundary);
-          entryBoundaries.set(entry.ino, boundaries);
-        }
+        retainEntry(entry);
         return entry;
       }), entry => forget(entry.ino, 1)),
+      create: (parent, name, settings) => invoke(creationOptions(settings), controls => onInode(parent, async () => {
+        assertInode(parent);
+        if (!fuse.create) throw new FsError("ENOTSUP");
+        const entry = retainEntry(await fuse.create(parent, name, { ...settings, ...controls }));
+        handles.set(entry.fh, { ino: entry.ino, pending: new Set() });
+        opens.set(entry.ino, (opens.get(entry.ino) ?? 0) + 1);
+        return entry;
+      }), async entry => {
+        const results = await Promise.allSettled([release(entry.ino, entry.fh), forget(entry.ino, 1)]);
+        const failure = results.find(result => result.status === "rejected");
+        if (failure?.status === "rejected") throw failure.reason;
+      }, true),
+      mkdir: (parent, name, mode, settings) => invoke(settings, controls => onInode(parent, async () => {
+        assertInode(parent);
+        if (!fuse.mkdir) throw new FsError("ENOTSUP");
+        return retainEntry(await fuse.mkdir(parent, name, creationOptions({ ...controls, mode }, true).mode, { ...controls, ...creationOptions({ ...controls, mode }, true) }));
+      }), entry => forget(entry.ino, 1), true),
+      symlink: (parent, name, target, settings) => invoke(settings, controls => onInode(parent, async () => {
+        assertInode(parent);
+        if (!fuse.symlink) throw new FsError("ENOTSUP");
+        return retainEntry(await fuse.symlink(parent, name, target, controls));
+      }), entry => forget(entry.ino, 1), true),
+      publish: (parent, name, source, settings) => invoke(creationOptions({ ...settings, signal: settings.signal ? AbortSignal.any([settings.signal, publicationAbort.signal]) : publicationAbort.signal }), controls => onInode(parent, async () => {
+        assertInode(parent);
+        if (!fuse.publish) throw new FsError("ENOTSUP");
+        return retainEntry(await fuse.publish(parent, name, source, { ...settings, ...controls }));
+      }), entry => forget(entry.ino, 1), true),
+      unlink: (parent, name, settings) => invoke(settings, controls => onInode(parent, async () => {
+        assertInode(parent);
+        if (!fuse.unlink) throw new FsError("ENOTSUP");
+        await fuse.unlink(parent, name, controls);
+      }), undefined, true),
+      rmdir: (parent, name, settings) => invoke(settings, controls => onInode(parent, async () => {
+        assertInode(parent);
+        if (!fuse.rmdir) throw new FsError("ENOTSUP");
+        await fuse.rmdir(parent, name, controls);
+      }), undefined, true),
+      rename: (parent, name, destination, newName, settings) => invoke(settings, controls => {
+        assertInode(parent); assertInode(destination);
+        if (!fuse.rename) throw new FsError("ENOTSUP");
+        return onInode(parent, () => onInode(destination, () => fuse.rename!(parent, name, destination, newName, controls)));
+      }, undefined, true),
+      link: (ino, parent, name, settings) => invoke(settings, controls => {
+        assertInode(ino); assertInode(parent);
+        if (!fuse.link) throw new FsError("ENOTSUP");
+        return onInode(ino, () => onInode(parent, async () => retainEntry(await fuse.link!(ino, parent, name, controls))));
+      }, entry => forget(entry.ino, 1), true),
       getattr: (ino, fh, settings) => invoke(settings, controls => {
         if (fh === undefined) assertInode(ino); else assertHandle(ino, fh);
         return fh === undefined ? onInode(ino, () => fuse.getattr(ino, fh, controls))
@@ -374,6 +427,32 @@ export function scopeFileSystem(filesystem: FileSystem, charge: () => void, sign
         assertHandle(ino, fh);
         return onHandle(ino, fh, () => fuse.read(ino, fh, offset, size, controls));
       }),
+      write: (ino, fh, offset, bytes, settings) => invoke(settings, controls => {
+        assertHandle(ino, fh);
+        if (!fuse.write) throw new FsError("ENOTSUP");
+        return onHandle(ino, fh, () => fuse.write!(ino, fh, offset, bytes, controls));
+      }, undefined, true),
+      append: (ino, fh, bytes, settings) => invoke(settings, controls => {
+        assertHandle(ino, fh);
+        if (!fuse.append) throw new FsError("ENOTSUP");
+        return onHandle(ino, fh, () => fuse.append!(ino, fh, bytes, controls));
+      }, undefined, true),
+      flush: (ino, fh, settings) => invoke(settings, controls => {
+        assertHandle(ino, fh);
+        if (!fuse.flush) throw new FsError("ENOTSUP");
+        return onHandle(ino, fh, () => fuse.flush!(ino, fh, controls));
+      }, undefined, true),
+      fsync: (ino, fh, dataOnly, settings) => invoke(settings, controls => {
+        assertHandle(ino, fh);
+        if (!fuse.fsync) throw new FsError("ENOTSUP");
+        return onHandle(ino, fh, () => fuse.fsync!(ino, fh, dataOnly, controls));
+      }, undefined, true),
+      setattr: (ino, changes, fh, settings) => invoke(settings, controls => {
+        if (fh === undefined) assertInode(ino); else assertHandle(ino, fh);
+        if (!fuse.setattr) throw new FsError("ENOTSUP");
+        return fh === undefined ? onInode(ino, () => fuse.setattr!(ino, changes, fh, controls))
+          : onHandle(ino, fh, () => fuse.setattr!(ino, changes, fh, controls));
+      }, undefined, true),
       readlink: (ino, settings) => invoke(settings, controls => {
         assertInode(ino);
         return onInode(ino, () => fuse.readlink(ino, controls));
@@ -428,6 +507,10 @@ export function scopeFileSystem(filesystem: FileSystem, charge: () => void, sign
       release: (ino, fh) => track(() => release(ino, fh)),
       forget: (ino, count) => track(() => forget(ino, count)),
     };
+    for (const method of ["write", "append", "setattr", "flush", "fsync", "create", "mkdir", "unlink", "rmdir", "rename", "link", "symlink", "publish"] as const) {
+      if (!fuse[method]) delete scoped[method];
+    }
+    return scoped;
   };
   let cachedRawCaps: FileSystem["capabilities"] | undefined;
   let cachedCreateStaged: unknown;

@@ -326,7 +326,7 @@ test("worker termination drains settled and pending native ownership without tou
           for (let i = 0; i < workerData.count; i++) {
             const root = await binding.realRoot(Buffer.from(workerData.root));
             const file = await binding.realLookup(root.fd, Buffer.from("file"));
-            await binding.realOpen(file.fd);
+            await binding.realOpen(file.fd, 0);
           }
         }
         parentPort.postMessage("ready");
@@ -407,7 +407,7 @@ test("native operations refuse a stale fd reused by a borrowed host file", async
       () => binding.realLookup(root.fd, bytes("child")),
       () => binding.realGetattr(root.fd),
       () => binding.realAccess(root.fd, 4),
-      () => binding.realOpen(root.fd),
+      () => binding.realOpen(root.fd, 0),
       () => binding.realRead(root.fd, 0n, 6),
       () => binding.realReadlink(root.fd),
       () => binding.realClose(root.fd),
@@ -454,4 +454,84 @@ test("native filename limits follow the host filesystem rather than UTF8 charact
   }
   await assert.rejects(core.lookup(core.root, bytes("a".repeat(256))), { code: "ENAMETOOLONG" });
   await assert.rejects(core.lookup(core.root, bytes("a".repeat(4097))), { code: "ENAMETOOLONG" });
+});
+
+test("native writes use captured handle authority after rename and unlink", { skip: process.platform !== "linux" }, async context => {
+  const f = await fixture(context);
+  await writeFile(join(f.root, "file"), "original");
+  const core = await f.open();
+  const entry = await core.lookup(core.root, bytes("file"));
+  const fh = await core.open(entry.ino, { access: "readwrite" });
+  await core.forget(entry.ino, 1);
+  await rename(join(f.root, "file"), join(f.root, "old"));
+  await unlink(join(f.root, "old"));
+  await writeFile(join(f.root, "file"), "replacement");
+  assert.equal(await core.write(entry.ino, fh, 0n, bytes("new")), 3);
+  assert.equal(await core.append(entry.ino, fh, bytes("!")), 1);
+  assert.deepEqual(await core.read(entry.ino, fh, 0n, 16), bytes("newginal!"));
+  await core.setattr(entry.ino, { size: 3n, mode: 0o600, mtimeNs: 1234567890123456789n }, fh);
+  assert.equal((await core.getattr(entry.ino, fh)).mtimeNs, 1234567890123456789n);
+  await core.flush(entry.ino, fh);
+  await core.fsync(entry.ino, fh, false);
+  assert.deepEqual(await readFuseFile(core, "/file"), bytes("replacement"));
+  await core.release(entry.ino, fh);
+});
+
+test("native namespace mutations retain renamed parents and preserve byte names", { skip: process.platform !== "linux" }, async context => {
+  const f = await fixture(context);
+  const core = await f.open();
+  const directory = await core.mkdir(core.root, bytes("directory"), 0o755);
+  await rename(join(f.root, "directory"), join(f.root, "moved"));
+  await mkdir(join(f.root, "directory"));
+  const name = Uint8Array.of(0xff, 0x61);
+  const created = await core.create(directory.ino, name, { flag: "wx", access: "readwrite", mode: 0o600 });
+  assert.equal(created.creation, "created");
+  await core.write(created.ino, created.fh, 0n, bytes("kept"));
+  const alias = await core.link(created.ino, directory.ino, bytes("alias"));
+  assert.equal(alias.ino, created.ino);
+  await core.rename(directory.ino, name, directory.ino, bytes("renamed"));
+  await core.unlink(directory.ino, bytes("renamed"));
+  await core.unlink(directory.ino, bytes("alias"));
+  assert.deepEqual(await core.read(created.ino, created.fh, 0n, 8), bytes("kept"));
+  const symlink = await core.symlink(directory.ino, bytes("link"), name);
+  assert.deepEqual(await core.readlink(symlink.ino), name);
+  await core.unlink(directory.ino, bytes("link"));
+  await core.rmdir(core.root, bytes("moved"));
+  assert.deepEqual(await readdir(join(f.root, "directory")), []);
+});
+
+test("native release and destroy drain admitted writes and preserve settled progress", { skip: process.platform !== "linux" }, async context => {
+  const f = await fixture(context);
+  await writeFile(join(f.root, "file"), "old");
+  const core = await f.open();
+  const entry = await core.lookup(core.root, bytes("file"));
+  const fh = await core.open(entry.ino, { access: "write" });
+  const { loadBinding } = await import("../../dist/native/fs-seek/loader.mjs");
+  const binding = await loadBinding(), original = binding.realWrite;
+  let resume, admit;
+  const gate = new Promise(resolve => { resume = resolve; });
+  const entered = new Promise(resolve => { admit = resolve; });
+  const controller = new AbortController();
+  binding.realWrite = async (...args) => {
+    const result = await original(...args);
+    admit();
+    await gate;
+    controller.abort();
+    return result;
+  };
+  try {
+    const writing = core.write(entry.ino, fh, 0n, bytes("new"), { signal: controller.signal });
+    await entered;
+    let released = false, destroyed = false;
+    const releasing = core.release(entry.ino, fh).then(() => { released = true; });
+    const destroying = core.destroy().then(() => { destroyed = true; });
+    await Promise.resolve();
+    assert.equal(released, false);
+    assert.equal(destroyed, false);
+    resume();
+    assert.equal(await writing, 3);
+    await releasing;
+    await destroying;
+    await assert.rejects(core.write(entry.ino, fh, 0n, bytes("bad")), { code: "EBADF" });
+  } finally { resume(); binding.realWrite = original; }
 });

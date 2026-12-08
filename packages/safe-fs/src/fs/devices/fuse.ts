@@ -13,6 +13,10 @@ export interface FuseDescriptorSource {
   access(mask: number, options?: FsOptions): Promise<void>;
   open(options?: OpenFileObjectOptions): Promise<{
     read(offset: bigint, size: number, options?: FsOptions): Promise<Uint8Array>;
+    write?(offset: bigint, bytes: Uint8Array, options?: FsOptions): Promise<number>;
+    append?(bytes: Uint8Array, options?: FsOptions): Promise<number>;
+    flush?(options?: FsOptions): Promise<void>;
+    fsync?(dataOnly: boolean, options?: FsOptions): Promise<void>;
     release(): Promise<void>;
   }>;
 }
@@ -75,6 +79,7 @@ export function createDeviceFuseFileSystem(backing: FuseFileSystem,
   const handles = new Map<FuseFileHandle, Handle>();
   const directories = new Map<FuseDirectoryHandle, DirectoryHandle>();
   const active = new Set<Promise<void>>();
+  const publicationAbort = new AbortController();
   let closed = false;
   let destruction: Promise<void> | undefined;
   let cleanupFailure: { reason: unknown } | undefined;
@@ -300,6 +305,15 @@ export function createDeviceFuseFileSystem(backing: FuseFileSystem,
     if (held.last.ordinal > held.highWater) held.highWater = held.last.ordinal;
     return result.page;
   };
+  const mutationParent = (ino: FuseInode, input: Uint8Array): { node: Node; name: Uint8Array } => {
+    const node = inode(ino);
+    if (!(input instanceof Uint8Array) || !input.length || input.includes(0) || input.includes(47)
+      || named(input, ".") || named(input, "..")) fail("EINVAL");
+    const name = new Uint8Array(input);
+    if (node.backing === undefined) fail("EACCES");
+    if (node === root && named(name, "dev")) throw new FsError("EBUSY");
+    return { node, name };
+  };
   const operations: Omit<FuseFileSystem, "destroy"> = {
     root: root.token,
     ...(backing.pathLimits === undefined ? {} : { pathLimits: backing.pathLimits }),
@@ -356,6 +370,96 @@ export function createDeviceFuseFileSystem(backing: FuseFileSystem,
         options.signal.throwIfAborted();
       }
       return publish(entry);
+    },
+    async mkdir(parent, input, mode, options = {}) {
+      options = { ...options };
+      options.signal?.throwIfAborted();
+      const { node, name } = mutationParent(parent, input);
+      if (!backing.mkdir) fail("ENOTSUP");
+      const acquired = await backing.mkdir(node.backing!, name, mode, options);
+      try {
+        const entry = publish(acquired);
+        return entry;
+      } catch (error) {
+        await retireAcquired(() => backing.forget(acquired.ino, 1), error);
+        throw error;
+      }
+    },
+    async symlink(parent, input, target, options = {}) {
+      options = { ...options };
+      options.signal?.throwIfAborted();
+      const { node, name } = mutationParent(parent, input);
+      if (!backing.symlink) fail("ENOTSUP");
+      const acquired = await backing.symlink(node.backing!, name, target, options);
+      try {
+        const entry = publish(acquired);
+        return entry;
+      } catch (error) {
+        await retireAcquired(() => backing.forget(acquired.ino, 1), error);
+        throw error;
+      }
+    },
+    async publish(parent, input, source, options) {
+      options = { ...options };
+      options = { ...options, signal: options.signal ? AbortSignal.any([options.signal, publicationAbort.signal]) : publicationAbort.signal };
+      options.signal?.throwIfAborted();
+      const { node, name } = mutationParent(parent, input);
+      if (!backing.publish) fail("ENOTSUP");
+      const acquired = await backing.publish(node.backing!, name, source, options);
+      try {
+        const entry = publish(acquired);
+        return entry;
+      } catch (error) {
+        await retireAcquired(() => backing.forget(acquired.ino, 1), error);
+        throw error;
+      }
+    },
+    async create(parent, input, options) {
+      options = { ...options };
+      options.signal?.throwIfAborted();
+      const { node, name } = mutationParent(parent, input);
+      if (!backing.create) fail("ENOTSUP");
+      const acquired = await backing.create(node.backing!, name, options);
+      try {
+        const entry = publish(acquired);
+        const fh = {} as FuseFileHandle, created = inode(entry.ino);
+        handles.set(fh, { node: created, backing: acquired.fh, access: options.access ?? "write", yield: createDeviceYield(), pending: new Set() });
+        created.opens++;
+        return { ...entry, fh, creation: acquired.creation };
+      } catch (error) {
+        await retireAcquired(() => backing.release(acquired.ino, acquired.fh), error);
+        await retireAcquired(() => backing.forget(acquired.ino, 1), error);
+        throw error;
+      }
+    },
+    async unlink(parent, input, options = {}) {
+      options.signal?.throwIfAborted();
+      const { node, name } = mutationParent(parent, input);
+      if (!backing.unlink) fail("ENOTSUP");
+      await backing.unlink(node.backing!, name, options);
+    },
+    async rmdir(parent, input, options = {}) {
+      options.signal?.throwIfAborted();
+      const { node, name } = mutationParent(parent, input);
+      if (!backing.rmdir) fail("ENOTSUP");
+      await backing.rmdir(node.backing!, name, options);
+    },
+    async rename(parent, input, destination, newInput, options = {}) {
+      const source = mutationParent(parent, input), target = mutationParent(destination, newInput);
+      options.signal?.throwIfAborted();
+      if (!backing.rename) fail("ENOTSUP");
+      await invoke(() => backing.rename!(source.node.backing!, source.name, target.node.backing!, target.name, options), destination);
+    },
+    async link(ino, parent, input, options = {}) {
+      const source = inode(ino), { node, name } = mutationParent(parent, input);
+      options.signal?.throwIfAborted();
+      if (source.backing === undefined) throw new FsError("EPERM");
+      if (!backing.link) fail("ENOTSUP");
+      return invoke(async () => {
+        const entry = await backing.link!(source.backing!, node.backing!, name, options);
+        try { return publish(entry); }
+        catch (error) { await retireAcquired(() => backing.forget(entry.ino, 1), error); throw error; }
+      }, parent);
     },
     async forget(ino, count) {
       const node = inode(ino);
@@ -440,6 +544,66 @@ export function createDeviceFuseFileSystem(backing: FuseFileSystem,
       options.signal?.throwIfAborted();
       return readDeviceBytes(`/dev/${held.node.kind}`, length);
     },
+    async write(ino, fh, offset, bytes, options = {}) {
+      options.signal?.throwIfAborted();
+      const held = handle(ino, fh);
+      if (held.access === "read") fail("EBADF");
+      if (!(bytes instanceof Uint8Array)) fail("EINVAL");
+      if (typeof offset !== "bigint") fail("EINVAL");
+      fileOffset(offset);
+      if (held.backing !== undefined) {
+        if (!backing.write) fail("ENOTSUP");
+        return backing.write(held.node.backing!, held.backing, offset, bytes, options);
+      }
+      if (held.descriptor) {
+        if (!held.descriptor.write) fail("ENOTSUP");
+        return held.descriptor.write(offset, bytes, options);
+      }
+      return bytes.length;
+    },
+    async append(ino, fh, bytes, options = {}) {
+      options.signal?.throwIfAborted();
+      const held = handle(ino, fh);
+      if (held.access === "read") fail("EBADF");
+      if (!(bytes instanceof Uint8Array)) fail("EINVAL");
+      if (held.backing !== undefined) {
+        if (!backing.append) fail("ENOTSUP");
+        return backing.append(held.node.backing!, held.backing, bytes, options);
+      }
+      if (held.descriptor) {
+        if (!held.descriptor.append) fail("ENOTSUP");
+        return held.descriptor.append(bytes, options);
+      }
+      return bytes.length;
+    },
+    async setattr(ino, changes, fh, options = {}) {
+      options.signal?.throwIfAborted();
+      const held = fh === undefined ? undefined : handle(ino, fh), node = held?.node ?? inode(ino);
+      if (node.backing === undefined || !backing.setattr) fail("ENOTSUP");
+      return backing.setattr(node.backing, changes, held?.backing, options);
+    },
+    async flush(ino, fh, options = {}) {
+      options.signal?.throwIfAborted();
+      const held = handle(ino, fh);
+      if (held.backing !== undefined) {
+        if (!backing.flush) fail("ENOTSUP");
+        return backing.flush(held.node.backing!, held.backing, options);
+      }
+      await held.descriptor?.flush?.(options);
+    },
+    async fsync(ino, fh, dataOnly, options = {}) {
+      options.signal?.throwIfAborted();
+      const held = handle(ino, fh);
+      if (typeof dataOnly !== "boolean") fail("EINVAL");
+      if (held.backing !== undefined) {
+        if (!backing.fsync) fail("ENOTSUP");
+        return backing.fsync(held.node.backing!, held.backing, dataOnly, options);
+      }
+      if (held.descriptor) {
+        if (!held.descriptor.fsync) fail("ENOTSUP");
+        await held.descriptor.fsync(dataOnly, options);
+      } else fail("ENOTSUP");
+    },
     async release(ino, fh) {
       const held = typeof fh === "object" && fh !== null ? handles.get(fh) : undefined;
       if (!held || held.node.token !== ino) fail("EBADF");
@@ -518,7 +682,7 @@ export function createDeviceFuseFileSystem(backing: FuseFileSystem,
       return backing.readlink(node.backing, options);
     },
   };
-  return {
+  const core: FuseFileSystem = {
     root: operations.root,
     ...(operations.pathLimits === undefined ? {} : { pathLimits: operations.pathLimits }),
     lookup: (parent, name, options) => invoke(() => operations.lookup(parent, name, options), parent),
@@ -527,6 +691,19 @@ export function createDeviceFuseFileSystem(backing: FuseFileSystem,
     access: (ino, mask, options) => invoke(() => operations.access(ino, mask, options), ino),
     open: (ino, options) => invoke(() => operations.open(ino, options), ino),
     read: (ino, fh, offset, size, options) => invoke(() => operations.read(ino, fh, offset, size, options), ino, fh),
+    write: (ino, fh, offset, bytes, options) => invoke(() => operations.write!(ino, fh, offset, bytes, options), ino, fh),
+    append: (ino, fh, bytes, options) => invoke(() => operations.append!(ino, fh, bytes, options), ino, fh),
+    setattr: (ino, changes, fh, options) => invoke(() => operations.setattr!(ino, changes, fh, options), ino, fh),
+    flush: (ino, fh, options) => invoke(() => operations.flush!(ino, fh, options), ino, fh),
+    fsync: (ino, fh, dataOnly, options) => invoke(() => operations.fsync!(ino, fh, dataOnly, options), ino, fh),
+    create: (parent, name, options) => invoke(() => operations.create!(parent, name, options), parent),
+    mkdir: (parent, name, mode, options) => invoke(() => operations.mkdir!(parent, name, mode, options), parent),
+    symlink: (parent, name, target, options) => invoke(() => operations.symlink!(parent, name, target, options), parent),
+    publish: (parent, name, source, options) => invoke(() => operations.publish!(parent, name, source, options), parent),
+    unlink: (parent, name, options) => invoke(() => operations.unlink!(parent, name, options), parent),
+    rmdir: (parent, name, options) => invoke(() => operations.rmdir!(parent, name, options), parent),
+    rename: (parent, name, destination, newName, options) => invoke(() => operations.rename!(parent, name, destination, newName, options), parent),
+    link: (ino, parent, name, options) => invoke(() => operations.link!(ino, parent, name, options), ino),
     release: (ino, fh) => invoke(() => operations.release(ino, fh)),
     readlink: (ino, options) => invoke(() => operations.readlink(ino, options), ino),
     opendir: (ino, options) => invoke(() => operations.opendir(ino, options), ino),
@@ -535,6 +712,7 @@ export function createDeviceFuseFileSystem(backing: FuseFileSystem,
     destroy: () => {
       if (destruction) return destruction;
       closed = true;
+      publicationAbort.abort(new FsError("EBADF"));
       destruction = Promise.resolve().then(async () => {
         await Promise.allSettled([...active]);
         const released = await Promise.allSettled([...handles].map(([fh, held]) => operations.release(held.node.token, fh)));
@@ -551,4 +729,8 @@ export function createDeviceFuseFileSystem(backing: FuseFileSystem,
       return destruction;
     },
   };
+  for (const method of ["create", "mkdir", "unlink", "rmdir", "rename", "link", "symlink", "publish"] as const) {
+    if (!backing[method]) delete core[method];
+  }
+  return core;
 }

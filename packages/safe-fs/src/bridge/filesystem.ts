@@ -1,7 +1,7 @@
 import type { DirectoryEntry, FileSystem, FsOptions } from "../contracts/filesystem.js";
 import { composeAbortSignals } from "../contracts/abort.js";
 import { FsError, toFsError } from "../contracts/errors.js";
-import { iterateFuseDirectory, readFuseFile } from "../fs/fuse-runtime.js";
+import { iterateFuseDirectory, readFuseFile, writeFuseFile } from "../fs/fuse-runtime.js";
 import { bridgeDirent, bridgeStats } from "./stats.js";
 import { booleanValue, checkSignal, onlyKeys, record, withSignal } from "./values.js";
 import { assertBridgePath, checkedBridgePath } from "./confinement.js";
@@ -198,7 +198,12 @@ export class FileSystemBridge<Binary extends Uint8Array> {
     if (typeof data === "string") bytes = this.#primitives.copyBytes(this.#codec.encode(data, codec));
     else if (ArrayBuffer.isView(data)) bytes = this.#primitives.copyBytes(new Uint8Array(data.buffer, data.byteOffset, data.byteLength));
     else throw new TypeError("writeFile accepts a string or ArrayBuffer view; streams and file handles are unsupported");
-    await this.#call([path], (signal, resolved) => this.#fs.writeFile(resolved[0]!, bytes, { ...signal, flag, mode }), options.signal);
+    await this.#call([path], (signal, resolved) => {
+      const core = this.#fs.fuse;
+      return core?.create && core.write && core.append && core.setattr
+        ? writeFuseFile(core, resolved[0]!, bytes, { ...signal, flag, mode })
+        : this.#fs.writeFile(resolved[0]!, bytes, { ...signal, flag, mode });
+    }, options.signal);
   }
 
   async writeFile(path: unknown, data: unknown, options?: unknown): Promise<void> {

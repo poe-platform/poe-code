@@ -23,6 +23,7 @@ export interface NativeRealStat {
 export interface NativeRealResult {
   readonly errno: number;
   readonly fd?: number;
+  readonly count?: number;
   readonly stat?: NativeRealStat;
   readonly bytes?: Uint8Array;
   readonly entries?: readonly { readonly name: Uint8Array; readonly mode: number; readonly nextOffset: bigint }[];
@@ -33,9 +34,20 @@ export interface NativeRealBinding {
   realLookup(parent: number, name: Uint8Array): Promise<NativeRealResult>;
   realGetattr(fd: number): Promise<NativeRealResult>;
   realAccess(fd: number, mask: number): Promise<NativeRealResult>;
-  realOpen(fd: number): Promise<NativeRealResult>;
+  realOpen(fd: number, access: number): Promise<NativeRealResult>;
   realRead(fd: number, offset: bigint, size: number): Promise<NativeRealResult>;
   realReadlink(fd: number): Promise<NativeRealResult>;
+  realCreate(parent: number, name: Uint8Array, mode: number, access: number): Promise<NativeRealResult>;
+  realMkdir(parent: number, name: Uint8Array, mode: number): Promise<NativeRealResult>;
+  realUnlink(parent: number, name: Uint8Array, directory: number): Promise<NativeRealResult>;
+  realRename(parent: number, name: Uint8Array, destination: number, newName: Uint8Array, noReplace: number): Promise<NativeRealResult>;
+  realLink(fd: number, parent: number, name: Uint8Array): Promise<NativeRealResult>;
+  realSymlink(parent: number, name: Uint8Array, target: Uint8Array): Promise<NativeRealResult>;
+  realRetain(fd: number): Promise<NativeRealResult>;
+  realWrite(fd: number, offset: bigint, bytes: Uint8Array): Promise<NativeRealResult>;
+  realAppend(fd: number, bytes: Uint8Array): Promise<NativeRealResult>;
+  realSetattr(fd: number, changes: import("../contracts/fuse.js").FuseAttributes): Promise<NativeRealResult>;
+  realFsync(fd: number, dataOnly: number): Promise<NativeRealResult>;
   realClose(fd: number): Promise<NativeRealResult>;
   realOpendir(fd: number): Promise<NativeRealResult>;
   realReaddir(fd: number, offset: bigint, maximum: number): Promise<NativeRealResult>;

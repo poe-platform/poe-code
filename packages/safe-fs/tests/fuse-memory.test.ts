@@ -162,7 +162,9 @@ test("read accepts exact offsets beyond the numeric range and validates access",
   assert.equal((await core.read(entry.ino, fh, 9007199254740993n, 1)).length, 0);
   await assert.rejects(core.read(entry.ino, fh, -1n, 1), code("EINVAL"));
   await assert.rejects(core.read(entry.ino, fh, 0n, -1), code("EINVAL"));
-  await assert.rejects(core.open(entry.ino, { access: "write" }), code("ENOTSUP"));
+  const writer = await core.open(entry.ino, { access: "write" });
+  await assert.rejects(core.read(entry.ino, writer, 0n, 1), code("EBADF"));
+  await core.release(entry.ino, writer);
   await assert.rejects(core.read(core.root, fh, 0n, 1), code("EBADF"));
   await core.release(entry.ino, fh);
   await entry.forget();

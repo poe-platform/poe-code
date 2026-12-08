@@ -1,7 +1,7 @@
-import { FsError } from "../contracts/errors.js";
+import { FsError, isFsError } from "../contracts/errors.js";
 import { finishCleanup } from "../contracts/cleanup.js";
-import type { ReadDirectoryOptions, ReadFileOptions, ReadStreamOptions } from "../contracts/filesystem.js";
-import type { FuseDirectoryEntry, FuseDirectoryHandle, FuseEntry, FuseFileHandle, FuseFileSystem, FuseInode, FusePath, ResolvedFusePath, ResolveFusePathOptions } from "../contracts/fuse.js";
+import type { ReadDirectoryOptions, ReadFileOptions, ReadStreamOptions, WriteFileOptions } from "../contracts/filesystem.js";
+import type { FuseCreatedEntry, FuseDirectoryEntry, FuseDirectoryHandle, FuseEntry, FuseFileHandle, FuseFileSystem, FuseInode, FusePath, ResolvedFusePath, ResolveFusePathOptions } from "../contracts/fuse.js";
 import { BytePath } from "../contracts/object.js";
 
 function fail(code: "EINVAL" | "ENOENT" | "ENOTDIR" | "ENAMETOOLONG" | "ELOOP" | "EFBIG" | "EIO" | "EACCES", syscall: string): never {
@@ -36,12 +36,17 @@ function admitPath(fs: FuseFileSystem, bytes: number, count: number): void {
 
 /** Resolve relative to a retained root. Symlinks expand before dotdot. */
 export async function resolveFusePath(fs: FuseFileSystem, path: FusePath, options: ResolveFusePathOptions = {}): Promise<ResolvedFusePath> {
-  const { signal, followFinal, root: retainedRoot } = options;
-  const controls = signal === undefined ? {} : { signal };
-  signal?.throwIfAborted();
+  options.signal?.throwIfAborted();
   const bytes = pathBytes(path);
   if (!bytes.length) fail("ENOENT", "resolve");
   if (bytes.includes(0)) fail("EINVAL", "resolve");
+  return walkFusePath(fs, bytes, options);
+}
+
+async function walkFusePath(fs: FuseFileSystem, bytes: Uint8Array, options: ResolveFusePathOptions,
+  missing?: (parent: FuseInode, name: Uint8Array) => Promise<FuseEntry>): Promise<ResolvedFusePath> {
+  const { signal, followFinal, root: retainedRoot } = options;
+  const controls = signal === undefined ? {} : { signal };
   let pending = components(bytes);
   let pathUnits = bytes.length, pathComponents = pending.length;
   admitPath(fs, pathUnits, pathComponents);
@@ -79,7 +84,12 @@ export async function resolveFusePath(fs: FuseFileSystem, path: FusePath, option
         }
         continue;
       }
-      const entry = await fs.lookup(parent.ino, name, controls);
+      let entry: FuseEntry;
+      try { entry = await fs.lookup(parent.ino, name, controls); }
+      catch (error) {
+        if (!missing || pending.length || requireDirectory || !isFsError(error, "ENOENT")) throw error;
+        entry = await missing(parent.ino, name);
+      }
       owned.push(entry.ino);
       signal?.throwIfAborted();
       if (boundary !== undefined && entry.boundary !== boundary) fail("EACCES", "resolve");
@@ -122,6 +132,71 @@ export async function resolveFusePath(fs: FuseFileSystem, path: FusePath, option
     await finishCleanup(forget, true);
     throw error;
   }
+}
+
+/** Create/open through the same retained symlink walk used by reads. Cleanup
+ * owns the entire walk and the independently acquired file handle. */
+export async function openFuseFile(fs: FuseFileSystem, path: FusePath,
+  options: WriteFileOptions & { readonly root?: FuseInode } = {}): Promise<FuseCreatedEntry & { release(): Promise<void> }> {
+  const { signal, root, mode, flag = "w" } = options;
+  signal?.throwIfAborted();
+  if (!["w", "wx", "a", "ax"].includes(flag)) throw new FsError("EINVAL");
+  if (!fs.create || flag === "w" && !fs.setattr) throw new FsError("ENOTSUP");
+  const bytes = pathBytes(path);
+  if (!bytes.length) fail("ENOENT", "open");
+  if (bytes.includes(0)) fail("EINVAL", "open");
+  const exclusive = flag === "wx" || flag === "ax";
+  let created: FuseCreatedEntry | undefined;
+  let resolved: ResolvedFusePath | undefined;
+  let fh: FuseFileHandle | undefined;
+  let releasing: Promise<void> | undefined;
+  const release = () => releasing ??= (async () => {
+    const results = await Promise.allSettled([
+      ...(fh === undefined ? [] : [fs.release(created?.ino ?? resolved!.ino, fh)]),
+      ...(resolved === undefined ? [] : [resolved.forget()]),
+    ]);
+    const failure = results.find(result => result.status === "rejected");
+    if (failure?.status === "rejected") throw failure.reason;
+  })();
+  try {
+    resolved = await walkFusePath(fs, bytes, { ...(signal === undefined ? {} : { signal }),
+      ...(root === undefined ? {} : { root }), followFinal: !exclusive }, async (parent, name) => {
+      created = await fs.create!(parent, name, { flag, access: "write", ...(mode === undefined ? {} : { mode }), ...(signal === undefined ? {} : { signal }) });
+      fh = created.fh;
+      return created;
+    });
+    if (created) return { ...created, release };
+    if (exclusive) throw new FsError("EEXIST");
+    fh = await fs.open(resolved.ino, { access: "write", ...(resolved.attr.type === "character" ? { special: "character" } : {}), ...(signal === undefined ? {} : { signal }) });
+    const attr = flag === "w" && resolved.attr.type === "file"
+      ? await fs.setattr!(resolved.ino, { size: 0n }, fh, options) : await fs.getattr(resolved.ino, fh, options);
+    return { ...resolved, attr, fh, creation: flag === "w" && attr.type === "file" ? "truncated" : "opened", release };
+  } catch (error) { await finishCleanup(release, true); throw error; }
+}
+
+/** Whole-file writes may expose settled prefixes, just like POSIX writeFile.
+ * Conditional atomic replacement uses publish(), never this convenience API. */
+export async function writeFuseFile(fs: FuseFileSystem, path: FusePath, bytes: Uint8Array,
+  options: WriteFileOptions & { readonly root?: FuseInode } = {}): Promise<void> {
+  if (!(bytes instanceof Uint8Array)) throw new FsError("EINVAL");
+  const owned = new Uint8Array(bytes), controls = { ...options };
+  const append = controls.flag === "a" || controls.flag === "ax";
+  if (append ? !fs.append : !fs.write) throw new FsError("ENOTSUP");
+  const file = await openFuseFile(fs, path, controls);
+  let failed = false;
+  try {
+    let offset = 0;
+    while (offset < owned.length) {
+      controls.signal?.throwIfAborted();
+      const chunk = owned.subarray(offset, Math.min(owned.length, offset + 65536));
+      const count = append ? await fs.append!(file.ino, file.fh, chunk, controls)
+        : await fs.write!(file.ino, file.fh, BigInt(offset), chunk, controls);
+      if (!Number.isSafeInteger(count) || count <= 0 || count > chunk.length) throw new FsError("EIO");
+      offset += count;
+    }
+    if (fs.flush) await fs.flush(file.ino, file.fh, controls);
+  } catch (error) { failed = true; throw error; }
+  finally { await finishCleanup(file.release, failed); }
 }
 
 function nonnegative(value: number): boolean { return Number.isSafeInteger(value) && value >= 0; }

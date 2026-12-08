@@ -1,6 +1,22 @@
 import type { FsOptions } from "./filesystem.js";
 import type { PathLimits } from "./virtual-path.js";
-import type { BytePath, ExactFileStat, ObjectFileType, OpenFileObjectOptions } from "./object.js";
+import type { ByteSource } from "./io.js";
+import type { BytePath, ExactFileStat, ObjectFileType, ObjectMetadata, SpecialFileType } from "./object.js";
+
+export interface FuseOpenOptions extends FsOptions {
+  readonly access?: "read" | "write" | "readwrite";
+  readonly special?: SpecialFileType;
+}
+
+export interface FuseCreateOptions extends FsOptions {
+  readonly flag: "w" | "wx" | "a" | "ax";
+  readonly access?: "read" | "write" | "readwrite";
+  readonly mode?: number;
+}
+
+export interface FuseAttributes extends ObjectMetadata {
+  readonly size?: bigint;
+}
 
 /** Qualified identity, owned by one filesystem instance and valid while retained. */
 declare const inodeBrand: unique symbol;
@@ -9,6 +25,24 @@ declare const directoryHandleBrand: unique symbol;
 export type FuseInode = { readonly [inodeBrand]: true };
 export type FuseFileHandle = { readonly [fileHandleBrand]: true };
 export type FuseDirectoryHandle = { readonly [directoryHandleBrand]: true };
+declare const revisionBrand: unique symbol;
+/** Backend-qualified comparison receipt, never an identity or pathname. */
+export type FuseRevision = { readonly [revisionBrand]: true };
+export interface FuseStat extends ExactFileStat {
+  readonly revision?: FuseRevision;
+}
+
+export interface FuseCreatedEntry extends FuseEntry {
+  readonly fh: FuseFileHandle;
+  readonly creation: "created" | "opened" | "truncated";
+}
+
+export interface FusePublicationOptions extends FsOptions {
+  /** null requires absence. A stale or foreign receipt rejects EAGAIN. */
+  readonly expected: FuseRevision | null;
+  readonly maxBytes?: number;
+  readonly mode?: number;
+}
 
 export interface FuseDirectoryEntry {
   readonly name: Uint8Array;
@@ -24,7 +58,7 @@ export interface FuseDirectoryPage {
 
 export interface FuseEntry {
   readonly ino: FuseInode;
-  readonly attr: ExactFileStat;
+  readonly attr: FuseStat;
   /** Borrowed root of this entry's symlink traversal domain, qualified by this
    * filesystem view and valid while the entry is retained. Every entry in the
    * domain, including aliases and its root, carries the same token. The root is
@@ -66,9 +100,39 @@ export interface FuseFileSystem {
   forget(ino: FuseInode, count: number): Promise<void>;
   /** POSIX F_OK=0, R_OK=4, W_OK=2, X_OK=1, checked against current authority. */
   access(ino: FuseInode, mask: number, options?: FsOptions): Promise<void>;
-  getattr(ino: FuseInode, fh?: FuseFileHandle, options?: FsOptions): Promise<ExactFileStat>;
-  open(ino: FuseInode, options?: OpenFileObjectOptions): Promise<FuseFileHandle>;
+  getattr(ino: FuseInode, fh?: FuseFileHandle, options?: FsOptions): Promise<FuseStat>;
+  open(ino: FuseInode, options?: FuseOpenOptions): Promise<FuseFileHandle>;
   read(ino: FuseInode, fh: FuseFileHandle, offset: bigint, size: number, options?: FsOptions): Promise<Uint8Array>;
+  /** Optional mutations operate on retained authority only. Absence means
+   * ENOTSUP, never permission to fall back to the inode's former pathname.
+   * Open access is captured by the handle; offsets are signed off_t values.
+   * Writes report actual settled progress, including after cancellation. */
+  write?(ino: FuseInode, fh: FuseFileHandle, offset: bigint, bytes: Uint8Array, options?: FsOptions): Promise<number>;
+  /** Select EOF and append in one backend operation, without stat/write emulation. */
+  append?(ino: FuseInode, fh: FuseFileHandle, bytes: Uint8Array, options?: FsOptions): Promise<number>;
+  /** Validate all fields before applying changes. A supplied handle must belong
+   * to ino; resizing requires its captured write access. Without a handle,
+   * validate current inode authority. Unsupported fields reject ENOTSUP. */
+  setattr?(ino: FuseInode, changes: FuseAttributes, fh?: FuseFileHandle, options?: FsOptions): Promise<FuseStat>;
+  /** Flush settles buffered publication; fsync additionally requests storage
+   * synchronization (dataOnly omits optional metadata synchronization). */
+  flush?(ino: FuseInode, fh: FuseFileHandle, options?: FsOptions): Promise<void>;
+  fsync?(ino: FuseInode, fh: FuseFileHandle, dataOnly: boolean, options?: FsOptions): Promise<void>;
+  /** Successful entry-returning mutations acquire one lookup reference. Create
+   * also acquires an independent open handle. Final symlinks are never followed. */
+  create?(parent: FuseInode, name: Uint8Array, options: FuseCreateOptions): Promise<FuseCreatedEntry>;
+  mkdir?(parent: FuseInode, name: Uint8Array, mode: number, options?: FsOptions): Promise<FuseEntry>;
+  unlink?(parent: FuseInode, name: Uint8Array, options?: FsOptions): Promise<void>;
+  rmdir?(parent: FuseInode, name: Uint8Array, options?: FsOptions): Promise<void>;
+  rename?(parent: FuseInode, name: Uint8Array, destination: FuseInode, newName: Uint8Array, options?: FsOptions & { readonly noReplace?: boolean }): Promise<void>;
+  link?(ino: FuseInode, parent: FuseInode, name: Uint8Array, options?: FsOptions): Promise<FuseEntry>;
+  symlink?(parent: FuseInode, name: Uint8Array, target: Uint8Array, options?: FsOptions): Promise<FuseEntry>;
+  /** Consume source privately with backpressure, then compare the current entry
+   * revision and publish atomically in the retained parent. Conflicts and source
+   * failures leave the namespace unchanged. Never emulate with lookup/write.
+   * Existing handles keep their original inode and bytes after replacement.
+   * Return the committed receipt even if cancellation arrives after commit. */
+  publish?(parent: FuseInode, name: Uint8Array, source: ByteSource, options: FusePublicationOptions): Promise<FuseEntry>;
   /** Same ownership-transfer and failure semantics as forget. */
   release(ino: FuseInode, fh: FuseFileHandle): Promise<void>;
   readlink(ino: FuseInode, options?: FsOptions): Promise<Uint8Array>;

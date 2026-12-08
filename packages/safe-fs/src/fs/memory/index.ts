@@ -1,5 +1,5 @@
-import type { FuseDirectoryEntry, FuseDirectoryHandle, FuseFileHandle, FuseFileSystem, FuseInode } from "../../contracts/fuse.js";
-import { fileOffset, type ExactFileStat } from "../../contracts/object.js";
+import type { FuseEntry, FuseRevision, FuseStat, FuseDirectoryEntry, FuseDirectoryHandle, FuseFileHandle, FuseFileSystem, FuseInode } from "../../contracts/fuse.js";
+import { fileOffset } from "../../contracts/object.js";
 import type { ExtractionOptions } from "../../contracts/filesystem.js";
 import { FsError } from "../../contracts/errors.js";
 import type { ErrnoCode } from "../../contracts/errors.js";
@@ -9,7 +9,7 @@ import type {
   FileDescriptor, OpenFileOptions, OpenReadFileOptions, OpenResizeFileOptions, WriteFileOptions,
   ConditionalWriteFileOptions, ConditionalRemoveFileOptions, ConditionalRemoveEntryOptions, ConditionalRemoveEntryReceiptOptions, CreateStagedFileOptions, FileStaging, FileStagingCleanup, FileStagingEntry, FileResolutionStep, FileStagingResolution, PrepareStagingResolutionOptions, PublishStagedFileOptions, PublishStagedFileSetOptions, PrepareDirectoryOptions, StagedFileContent,
 } from "../../contracts/filesystem.js";
-import type { ByteSource } from "../../contracts/io.js";
+import { readBytes, type ByteSource } from "../../contracts/io.js";
 import { normalizePath, validatePath, pathByteLength } from "../../contracts/virtual-path.js";
 import { assertCallbackAuthorityAllowed, compareEntries, registerEntryAuthority } from "../mount/comparison.js";
 import type { EntryAuthority } from "../mount/comparison.js";
@@ -772,12 +772,17 @@ export class MemoryFileSystem implements FileSystem {
   }
 
   private createFuseFileSystem(): FuseFileSystem {
-    type Inode = { node: MemoryNode; lookups: number; handles: number };
+    type Inode = { node: MemoryNode; lookups: number; handles: number; operations: number };
     const root = Object.freeze({}) as FuseInode;
-    const inodes = new Map<FuseInode, Inode>([[root, { node: this.root, lookups: 0, handles: 0 }]]);
+    const inodes = new Map<FuseInode, Inode>([[root, { node: this.root, lookups: 0, handles: 0, operations: 0 }]]);
     const identities = new WeakMap<MemoryNode, FuseInode>([[this.root, root]]);
-    const handles = new Map<FuseFileHandle, { ino: FuseInode; inode: Inode }>();
+    const handles = new Map<FuseFileHandle, { ino: FuseInode; inode: Inode; access: "read" | "write" | "readwrite" }>();
     const directories = new Map<FuseDirectoryHandle, { ino: FuseInode; inode: Inode; generation: number }>();
+    const pending = new Set<Promise<void>>();
+    const publicationAbort = new AbortController();
+    let suppressedCleanup: { reason: unknown } | undefined;
+    const revisions = new WeakMap<FuseRevision, { node: MemoryNode; ino: number; revision: number }>();
+    const revisionCache = new WeakMap<MemoryNode, FuseRevision>();
     let closed = false;
     let destruction: Promise<void> | undefined;
     const encoder = new TextEncoder();
@@ -794,7 +799,16 @@ export class MemoryFileSystem implements FileSystem {
       return opened.inode;
     };
     const nanoseconds = (milliseconds: number): bigint => BigInt(Math.trunc(milliseconds)) * 1000000n + BigInt(Math.round((milliseconds % 1) * 1000000));
-    const stat = (node: MemoryNode): ExactFileStat => ({
+    const revision = (node: MemoryNode): FuseRevision => {
+      const previous = revisionCache.get(node), captured = previous && revisions.get(previous);
+      if (captured?.ino === node.ino && captured.revision === node.revision) return previous!;
+      const token = Object.freeze({}) as FuseRevision;
+      revisions.set(token, { node, ino: node.ino, revision: node.revision });
+      revisionCache.set(node, token);
+      return token;
+    };
+    const stat = (node: MemoryNode): FuseStat => ({
+      revision: revision(node),
       type: node.type,
       size: BigInt(node.type === "file" ? node.byteLength : node.type === "symlink" ? encoder.encode(node.target).length : 0),
       nlink: BigInt(node.nlink), mode: node.mode,
@@ -803,23 +817,52 @@ export class MemoryFileSystem implements FileSystem {
       ctimeNs: nanoseconds(node.ctimeMs),
     });
     const retire = (ino: FuseInode, retained: Inode): void => {
-      if (ino !== root && retained.lookups === 0 && retained.handles === 0) {
+      if (ino !== root && retained.lookups === 0 && retained.handles === 0 && retained.operations === 0) {
         inodes.delete(ino);
         identities.delete(retained.node);
       }
       this.releaseNode(retained.node);
+    };
+    const retain = (node: MemoryNode): FuseEntry => {
+      let ino = identities.get(node);
+      if (ino === undefined) {
+        ino = Object.freeze({}) as FuseInode;
+        identities.set(node, ino);
+        inodes.set(ino, { node, lookups: 0, handles: 0, operations: 0 });
+      }
+      inodes.get(ino)!.lookups++;
+      node.references++;
+      return { ino, attr: stat(node) };
+    };
+    const component = (bytes: Uint8Array, syscall: string): string => {
+      if (!(bytes instanceof Uint8Array) || !bytes.length || bytes.includes(0) || bytes.includes(47)) return fail("EINVAL", syscall);
+      if (bytes.length > 255) return fail("ENAMETOOLONG", syscall);
+      let name: string;
+      try { name = decoder.decode(bytes); } catch { return fail("ENOTSUP", syscall); }
+      if (name === "." || name === "..") return fail("EINVAL", syscall);
+      return name;
+    };
+    const location = (parent: FuseInode, bytes: Uint8Array, syscall: string, options: FsOptions): Location => {
+      const directory = inode(parent, syscall).node;
+      options.signal?.throwIfAborted();
+      const name = component(bytes, syscall);
+      if (directory.type !== "directory") return fail("ENOTDIR", syscall);
+      if (!directory.nlink) return fail("ENOENT", syscall);
+      const node = directory.entries.get(name);
+      this.permission(directory, syscall === "create" && node ? 1 : 3, syscall, name);
+      return { parent: directory, name, path: name, node };
     };
     return {
       root,
       destroy: () => {
         if (destruction) return destruction;
         closed = true;
-        // Native memory operations finish synchronously before returning their
-        // promises. No operation can still borrow storage when retirement runs.
-        destruction = Promise.resolve().then(() => {
+        publicationAbort.abort(new FsError("EBADF"));
+        destruction = Promise.resolve().then(async () => {
+          await Promise.allSettled([...pending]);
           handles.clear();
           directories.clear();
-          let failure: { reason: unknown } | undefined;
+          let failure = suppressedCleanup;
           for (const [ino, retained] of inodes) {
             inodes.delete(ino);
             identities.delete(retained.node);
@@ -845,16 +888,183 @@ export class MemoryFileSystem implements FileSystem {
         this.permission(directory, 1, "lookup", name);
         const node = directory.entries.get(name);
         if (!node) return fail("ENOENT", "lookup");
-        const attr = stat(node);
-        let ino = identities.get(node);
-        if (ino === undefined) {
-          ino = Object.freeze({}) as FuseInode;
-          identities.set(node, ino);
-          inodes.set(ino, { node, lookups: 0, handles: 0 });
+        if (node.type === "directory") this.directoryLocations.set(node, { parent: directory, name });
+        return retain(node);
+      },
+      create: async (parent, bytes, options) => {
+        const target = location(parent, bytes, "create", options);
+        const { flag, access = "write" } = options;
+        if (!["w", "wx", "a", "ax"].includes(flag) || !["read", "write", "readwrite"].includes(access)) return fail("EINVAL", "create");
+        const mode = this.mode(options.mode, 0o666, "create", target.name);
+        let node = target.node;
+        if (node && (flag === "wx" || flag === "ax")) return fail("EEXIST", "create");
+        if (node?.type === "symlink") return fail("ELOOP", "create");
+        if (node && node.type !== "file") return fail("EISDIR", "create");
+        const creation = !node ? "created" : flag === "w" ? "truncated" : "opened";
+        if (node) {
+          this.permission(node, (access === "read" ? 4 : access === "write" ? 2 : 6) | (flag === "w" ? 2 : 0), "create", target.name);
+          if (flag === "w") this.resizeNode(node, 0, "create", target.name);
+        } else {
+          node = this.openWrite(target.name, {}, "create", { location: target, mode, append: flag === "a" || flag === "ax" });
         }
-        inodes.get(ino)!.lookups++;
-        node.references++;
-        return { ino, attr };
+        const entry = retain(node), retained = inodes.get(entry.ino)!;
+        const fh = Object.freeze({}) as FuseFileHandle;
+        handles.set(fh, { ino: entry.ino, inode: retained, access });
+        retained.handles++; node.references++;
+        return { ...entry, fh, creation };
+      },
+      mkdir: async (parent, bytes, mode, options = {}) => {
+        const target = location(parent, bytes, "mkdir", options);
+        const permissions = this.mode(mode, 0o777, "mkdir", target.name);
+        if (target.node) return fail("EEXIST", "mkdir");
+        const node = this.addDirectoryNode(target.parent, target.name, permissions, "mkdir", target.name);
+        this.directoryLocations.set(node, { parent: target.parent, name: target.name });
+        return retain(node);
+      },
+      unlink: async (parent, bytes, options = {}) => {
+        const target = location(parent, bytes, "unlink", options);
+        if (!target.node) return fail("ENOENT", "unlink");
+        this.removeLocation(target, target.name, "unlink", false);
+      },
+      rmdir: async (parent, bytes, options = {}) => {
+        const target = location(parent, bytes, "rmdir", options);
+        if (!target.node) return fail("ENOENT", "rmdir");
+        if (target.node.type !== "directory") return fail("ENOTDIR", "rmdir");
+        if (target.node.entries.size) return fail("ENOTEMPTY", "rmdir");
+        this.removeLocation(target, target.name, "rmdir", true);
+      },
+      rename: async (parent, bytes, destination, newBytes, options = {}) => {
+        if (options.noReplace !== undefined && typeof options.noReplace !== "boolean") return fail("EINVAL", "rename");
+        const origin = location(parent, bytes, "rename", options);
+        const target = location(destination, newBytes, "rename", options);
+        const node = origin.node;
+        if (!node) return fail("ENOENT", "rename");
+        if (options.noReplace && target.node) return fail("EEXIST", "rename");
+        if (target.node === node) return;
+        if (node.type === "directory") {
+          let ancestor = target.parent;
+          while (ancestor !== this.root) {
+            if (ancestor === node) return fail("EINVAL", "rename");
+            const binding = this.directoryLocations.get(ancestor);
+            if (!binding || binding.parent.entries.get(binding.name) !== ancestor) return fail("EAGAIN", "rename");
+            ancestor = binding.parent;
+          }
+        }
+        if (target.node) {
+          if (node.type === "directory" && target.node.type !== "directory") return fail("ENOTDIR", "rename");
+          if (node.type !== "directory" && target.node.type === "directory") return fail("EISDIR", "rename");
+          if (target.node.type === "directory" && target.node.entries.size) return fail("ENOTEMPTY", "rename");
+        }
+        const growth = target.node ? 0 : (target.name.length - origin.name.length) * 2;
+        this.ledger.reserve(Math.max(0, growth), 0, "rename", origin.name);
+        try { target.parent.entries.set(target.name, node); }
+        catch (error) { this.ledger.release(Math.max(0, growth), 0); throw error; }
+        memoryCaches.get(this.ledger)!.clearWrites();
+        origin.parent.entries.delete(origin.name);
+        if (target.node) {
+          this.ledger.release(origin.name.length * 2, 1);
+          target.node.nlink--;
+          target.node.ctimeMs = Date.now();
+          target.node.revision = Math.min(Number.MAX_SAFE_INTEGER + 1, target.node.revision + 1);
+          this.releaseNode(target.node);
+        } else if (growth < 0) this.ledger.release(-growth, 0);
+        this.changed(origin.parent); this.changed(target.parent);
+        node.ctimeMs = Date.now();
+        node.revision = Math.min(Number.MAX_SAFE_INTEGER + 1, node.revision + 1);
+        if (node.type === "directory") this.directoryLocations.set(node, { parent: target.parent, name: target.name });
+      },
+      link: async (ino, parent, bytes, options = {}) => {
+        const node = inode(ino, "link").node;
+        const target = location(parent, bytes, "link", options);
+        if (node.type === "directory") return fail("EPERM", "link");
+        if (!node.nlink) return fail("ENOENT", "link");
+        if (target.node) return fail("EEXIST", "link");
+        this.ledger.reserve(target.name.length * 2, 1, "link", target.name);
+        try { target.parent.entries.set(target.name, node); }
+        catch (error) { this.ledger.release(target.name.length * 2, 1); throw error; }
+        node.nlink++; node.ctimeMs = Date.now();
+        node.revision = Math.min(Number.MAX_SAFE_INTEGER + 1, node.revision + 1);
+        this.changed(target.parent);
+        return retain(node);
+      },
+      symlink: async (parent, bytes, targetBytes, options = {}) => {
+        const target = location(parent, bytes, "symlink", options);
+        if (!(targetBytes instanceof Uint8Array) || !targetBytes.length || targetBytes.includes(0)) return fail("EINVAL", "symlink");
+        let link: string;
+        try { link = decoder.decode(targetBytes); } catch { return fail("ENOTSUP", "symlink"); }
+        this.validatePath(link, "symlink");
+        if (target.node) return fail("EEXIST", "symlink");
+        return retain(this.addNode(target.parent, target.name, (): SymlinkNode => ({
+          ...this.metadata(typeModes.symlink | 0o777), type: "symlink", target: link,
+        }), "symlink", target.name, link.length * 2));
+      },
+      publish: async (parent, bytes, source, options) => {
+        const target = location(parent, bytes, "publish", options);
+        const { expected, maxBytes = Infinity } = options;
+        const signal = options.signal ? AbortSignal.any([options.signal, publicationAbort.signal]) : publicationAbort.signal;
+        const mode = this.mode(options.mode, 0o666, "publish", target.name);
+        if (maxBytes !== Infinity && (!Number.isSafeInteger(maxBytes) || maxBytes < 0)) return fail("EINVAL", "publish");
+        const receipt = expected === null ? undefined : revisions.get(expected);
+        if (expected !== null && !receipt) return fail("EAGAIN", "publish");
+        const retained = inodes.get(parent)!;
+        retained.operations++; retained.node.references++;
+        let finish!: () => void;
+        const operation = new Promise<void>(resolve => { finish = resolve; });
+        pending.add(operation);
+        const chunks: MemoryAllocation[] = [];
+        let allocation: MemoryAllocation | undefined;
+        let length = 0;
+        let failed = false;
+        let published: FuseEntry;
+        let cleanup: { reason: unknown } | undefined;
+        try {
+          for await (const chunk of readBytes(source, signal)) {
+            if (closed) return fail("EBADF", "publish");
+            if (chunk.length > maxBytes - length) return fail("EFBIG", "publish");
+            this.ledger.fileSize(length + chunk.length, "publish", target.name);
+            chunks.push(this.bytes(chunk, "publish", target.name));
+            length += chunk.length;
+          }
+          if (closed) return fail("EBADF", "publish");
+          signal?.throwIfAborted();
+          if (!target.parent.nlink) return fail("ENOENT", "publish");
+          this.permission(target.parent, 3, "publish", target.name);
+          const current = target.parent.entries.get(target.name);
+          if (expected === null ? current !== undefined : !current || receipt!.node !== current || receipt!.ino !== current.ino
+            || receipt!.revision !== current.revision || !Number.isSafeInteger(current.revision)) return fail(expected === null ? "EEXIST" : "EAGAIN", "publish");
+          if (current && current.type !== "file") return fail("EINVAL", "publish");
+          this.admitSize(current?.nlink === 1 && current.references === 0 ? current : undefined, length, "publish", target.name);
+          allocation = chunks.length === 1 ? chunks.pop()! : this.allocate(length, "publish", target.name);
+          if (chunks.length) {
+            let offset = 0;
+            for (const chunk of chunks) { allocation.data.set(chunk.data, offset); offset += chunk.data.length; }
+          }
+          this.ledger.reserve(current ? 0 : target.name.length * 2, current ? 1 : 2, "publish", target.name);
+          const node = new MemoryFileNode(typeModes.file | mode, this.nextInode++, Date.now(), length, allocation);
+          try { target.parent.entries.set(target.name, node); }
+          catch (error) { this.ledger.release(current ? 0 : target.name.length * 2, current ? 1 : 2); throw error; }
+          allocation = undefined;
+          this.totalBytes += length;
+          if (current) {
+            current.nlink--; current.ctimeMs = Date.now();
+            current.revision = Math.min(Number.MAX_SAFE_INTEGER + 1, current.revision + 1);
+            this.releaseNode(current);
+          }
+          memoryCaches.get(this.ledger)!.clearWrites();
+          this.changed(target.parent);
+          published = retain(node);
+        } catch (error) { failed = true; throw error; }
+        finally {
+          for (const chunk of allocation ? [...chunks, allocation] : chunks) {
+            try { chunk.release(); } catch (reason) { cleanup ??= { reason }; }
+          }
+          retained.operations--; retained.node.references--;
+          try { retire(parent, retained); } catch (reason) { cleanup ??= { reason }; }
+          pending.delete(operation); finish();
+          if (cleanup && failed) suppressedCleanup ??= cleanup;
+        }
+        if (cleanup) throw cleanup.reason;
+        return published;
       },
       forget: async (ino, count) => {
         const retained = inode(ino, "forget");
@@ -877,19 +1087,21 @@ export class MemoryFileSystem implements FileSystem {
       open: async (ino, options = {}) => {
         const retained = inode(ino, "open");
         options.signal?.throwIfAborted();
-        if (options.access !== undefined && options.access !== "read") return fail("ENOTSUP", "open");
+        const access = options.access ?? "read";
+        if (!["read", "write", "readwrite"].includes(access)) return fail("EINVAL", "open");
         if (options.special !== undefined) return fail("ENOTSUP", "open");
         if (retained.node.type === "symlink") return fail("ELOOP", "open");
         if (retained.node.type !== "file") return fail("EISDIR", "open");
-        this.permission(retained.node, 4, "open", "");
+        this.permission(retained.node, access === "read" ? 4 : access === "write" ? 2 : 6, "open", "");
         const fh = Object.freeze({}) as FuseFileHandle;
-        handles.set(fh, { ino, inode: retained });
+        handles.set(fh, { ino, inode: retained, access });
         retained.handles++;
         retained.node.references++;
         return fh;
       },
       read: async (ino, fh, offset, size, options = {}) => {
         const node = handle(ino, fh, "read").node as FileNode;
+        if (handles.get(fh)!.access === "write") return fail("EBADF", "read");
         options.signal?.throwIfAborted();
         if (typeof offset !== "bigint") return fail("EINVAL", "read");
         fileOffset(offset);
@@ -898,6 +1110,71 @@ export class MemoryFileSystem implements FileSystem {
         if (offset >= BigInt(node.byteLength)) return new Uint8Array();
         const start = Number(offset);
         return node.data.slice(start, start + Math.min(size, node.byteLength - start));
+      },
+      write: async (ino, fh, offset, bytes, options = {}) => {
+        const node = handle(ino, fh, "write").node as FileNode;
+        options.signal?.throwIfAborted();
+        if (handles.get(fh)!.access === "read") return fail("EBADF", "write");
+        if (typeof offset !== "bigint" || !(bytes instanceof Uint8Array)) return fail("EINVAL", "write");
+        fileOffset(offset);
+        if (offset > BigInt(Number.MAX_SAFE_INTEGER)) return fail("EFBIG", "write");
+        this.writeAt(node, bytes, Number(offset), "write", "");
+        return bytes.length;
+      },
+      append: async (ino, fh, bytes, options = {}) => {
+        const node = handle(ino, fh, "append").node as FileNode;
+        options.signal?.throwIfAborted();
+        if (handles.get(fh)!.access === "read") return fail("EBADF", "append");
+        if (!(bytes instanceof Uint8Array)) return fail("EINVAL", "append");
+        this.writeAt(node, bytes, node.byteLength, "append", "");
+        return bytes.length;
+      },
+      setattr: async (ino, changes, fh, options = {}) => {
+        const node = (fh === undefined ? inode(ino, "setattr") : handle(ino, fh, "setattr")).node;
+        options.signal?.throwIfAborted();
+        if (!changes || typeof changes !== "object" || Array.isArray(changes)) return fail("EINVAL", "setattr");
+        const attributes = { ...changes };
+        if (!Object.keys(attributes).length) return stat(node);
+        // Memory's legacy metadata clock is milliseconds. Refuse values it cannot
+        // represent rather than silently round native nanoseconds.
+        for (const [key, value] of Object.entries(attributes)) {
+          if (key === "size") {
+            if (typeof value !== "bigint") return fail("EINVAL", "setattr");
+            fileOffset(value);
+            if (value > BigInt(Number.MAX_SAFE_INTEGER)) return fail("EFBIG", "setattr");
+          } else if (key === "mode") {
+            if (typeof value !== "number") return fail("EINVAL", "setattr");
+            this.mode(value, 0, "setattr", "");
+          }
+          else if (key === "atimeNs" || key === "mtimeNs") {
+            if (typeof value !== "bigint") return fail("EINVAL", "setattr");
+            if (value % 1000000n !== 0n || value < 0n || value / 1000000n > BigInt(Number.MAX_SAFE_INTEGER)) return fail("ENOTSUP", "setattr");
+          } else return fail("ENOTSUP", "setattr");
+        }
+        if (attributes.size !== undefined) {
+          if (node.type !== "file") return fail(node.type === "directory" ? "EISDIR" : "EINVAL", "setattr");
+          if (fh === undefined) this.permission(node, 2, "setattr", "");
+          else if (handles.get(fh)!.access === "read") return fail("EBADF", "setattr");
+          this.resizeNode(node, Number(attributes.size), "setattr", "");
+        }
+        if (attributes.mode !== undefined) {
+          if (node.type === "directory") memoryCaches.get(this.ledger)!.clearWrites();
+          node.mode = (node.mode & ~0o7777) | attributes.mode;
+        }
+        if (attributes.atimeNs !== undefined) node.atimeMs = Number(attributes.atimeNs / 1000000n);
+        if (attributes.mtimeNs !== undefined) node.mtimeMs = Number(attributes.mtimeNs / 1000000n);
+        node.ctimeMs = Date.now();
+        node.revision = Math.min(Number.MAX_SAFE_INTEGER + 1, node.revision + 1);
+        return stat(node);
+      },
+      flush: async (ino, fh, options = {}) => {
+        handle(ino, fh, "flush");
+        options.signal?.throwIfAborted();
+      },
+      fsync: async (ino, fh, dataOnly, options = {}) => {
+        handle(ino, fh, "fsync");
+        options.signal?.throwIfAborted();
+        if (typeof dataOnly !== "boolean") return fail("EINVAL", "fsync");
       },
       release: async (ino, fh) => {
         const retained = handle(ino, fh, "release");
@@ -3281,7 +3558,7 @@ export class MemoryFileSystem implements FileSystem {
 }
 
 const memoryImplementation = Object.getOwnPropertyDescriptors(MemoryFileSystem.prototype);
-const memoryFusePathMethods = ["readFile", "readStream", "openReadFile", "open", "stat", "lstat", "access", "realpath", "readdir", "readlink"] as const;
+const memoryFusePathMethods = ["readFile", "readStream", "openReadFile", "open", "stat", "lstat", "access", "realpath", "readdir", "readlink", "writeFile", "appendFile", "writeStream", "openResizeFile", "truncate", "resizeFile", "chmod", "utimes", "mkdir", "unlink", "rmdir", "rename", "link", "symlink", "rm", "writeFileConditional", "publishStagedFile", "publishStagedFileSet"] as const;
 const memoryImplementationKeys = Object.keys(memoryImplementation);
 const memoryImplementationDescriptors = memoryImplementationKeys.map(key => memoryImplementation[key]!);
 const MEMORY_DESCRIPTOR_CAPABILITIES = Object.freeze({

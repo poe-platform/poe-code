@@ -97,11 +97,18 @@ export class ReadOnlyFileSystem implements FileSystem {
     const owned = scopeFileSystem(Object.create(this.#filesystem, { fuse: { value: backing } }) as FileSystem,
       () => {}, new AbortController().signal).fuse!;
     let closed = false;
+    const refuseMutation = async (): Promise<never> => {
+      if (closed) throw new FsError("EBADF");
+      throw new FsError("EROFS");
+    };
     return this.#fuse = {
       ...owned,
       get root() { return owned.root; },
       get pathLimits() { return owned.pathLimits; },
       destroy() { closed = true; return owned.destroy(); },
+      create: refuseMutation, mkdir: refuseMutation, unlink: refuseMutation, rmdir: refuseMutation,
+      rename: refuseMutation, link: refuseMutation, symlink: refuseMutation, publish: refuseMutation,
+      write: refuseMutation, append: refuseMutation, setattr: refuseMutation,
       async access(ino, mask, options) {
         if (closed) throw new FsError("EBADF");
         if (!Number.isInteger(mask) || mask < 0 || mask > 7) throw new FsError("EINVAL", { syscall: "access" });

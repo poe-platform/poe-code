@@ -98,23 +98,14 @@ export interface ExactFileSeekHandle {
   seek(position: bigint, options?: FsOptions): Promise<void>;
 }
 
-export interface OpenFileObjectOptions extends FsOptions {
-  /** Default read; retained handle access is independent of hardlink identity. */
-  readonly access?: "read" | "write" | "readwrite";
-  /** Separately authorized native endpoint; omission never admits a special file. */
-  readonly special?: SpecialFileType;
-}
+export type OpenFileObjectOptions = import("./fuse.js").FuseOpenOptions;
 
 /** Native creation admission on the same object that is returned. Exclusive
  * flags refuse every existing entry, including a symlink, without mutation.
  * w truncates during acquisition; a preserves existing bytes. Failure after a
  * completed truncation does not roll it back. Backend root/mount/readonly/quota
  * policy applies before acquisition; no caller-side existence or stat probe. */
-export interface CreateFileObjectOptions extends FsOptions {
-  readonly flag: "w" | "wx" | "a" | "ax";
-  readonly access?: "read" | "write" | "readwrite";
-  readonly mode?: number;
-}
+export type CreateFileObjectOptions = import("./fuse.js").FuseCreateOptions;
 
 export interface RetainedFileObject {
   /** Qualified retained identity: aliases share this token while any retain exists.

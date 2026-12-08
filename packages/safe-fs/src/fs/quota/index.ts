@@ -461,7 +461,7 @@ export function withFileSystemQuota(fs: FileSystem, options: FileSystemQuotaOpti
     const owned = scopeFileSystem(Object.create(fs, { fuse: { value: backing } }) as FileSystem,
       () => {}, new AbortController().signal).fuse!;
     let closed = false;
-    return fuse = {
+    fuse = {
       ...owned,
       get root() { return owned.root; },
       get pathLimits() { return owned.pathLimits; },
@@ -476,6 +476,10 @@ export function withFileSystemQuota(fs: FileSystem, options: FileSystemQuotaOpti
         return owned.open(ino, { access, ...(special === undefined ? {} : { special }), ...(signal === undefined ? {} : { signal }) });
       },
     };
+    // Storage-changing inode operations are absent until this view can account
+    // for retained, unlinked files. Never inherit an uncharged mutation.
+    for (const method of ["write", "append", "setattr", "create", "mkdir", "unlink", "rmdir", "rename", "link", "symlink", "publish"] as const) delete fuse[method];
+    return fuse;
   };
   // Backend descriptors may be frozen. An independent view lets us adapt
   // capabilities and methods without violating invariants on own properties.

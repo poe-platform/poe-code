@@ -55,8 +55,9 @@ describe("shared bridge and native oracle", () => {
     const adapter = new MemoryFileSystem();
     const retained = new Uint8Array([1, 128, 255]);
     await adapter.writeFile("/file", retained);
-    onTestFinished(() => adapter.fuse!.destroy());
-    vi.spyOn(adapter.fuse!, "read").mockResolvedValueOnce(retained);
+    const core = adapter.fuse!;
+    onTestFinished(() => core.destroy());
+    vi.spyOn(core, "read").mockResolvedValueOnce(retained);
     const bridge = node ? createNodeFsBridge(adapter) : createFsBridge(adapter, { codec: nativeCodec });
     const bytes = await bridge.readFile("/file");
     expect(Buffer.isBuffer(bytes)).toBe(node);

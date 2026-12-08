@@ -67,5 +67,5 @@ export function tryWriteMemoryFileInDirSync(fs: FileSystem, dirPrefix: string, n
 export { readFileStream } from "./fs/read-file-stream.js";
 
 export * from "./contracts/fuse.js";
-export { resolveFusePath, readFuseFile, readFuseFileStream, iterateFuseDirectory, readFuseDirectory } from "./fs/fuse-runtime.js";
+export { resolveFusePath, openFuseFile, writeFuseFile, readFuseFile, readFuseFileStream, iterateFuseDirectory, readFuseDirectory } from "./fs/fuse-runtime.js";
 export { createDeviceFuseFileSystem, type FuseDescriptorSource } from "./fs/devices/fuse.js";

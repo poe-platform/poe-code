@@ -74,8 +74,8 @@ for (const row of rows) {
           await check("redirected command diagnostic meaning/path", () => {
             const expected = row.backend === "webdav"
               ? "cat: ENOENT: WebDAV HTTP status 404, PROPFIND '/work/missing.txt'\n"
-              : row.backend === "memory" ? "cat: ENOENT: no such file or directory, lookup 'missing.txt'\n"
-              : "cat: ENOENT: no such file or directory 'missing.txt'\n";
+              : row.backend === "memory" ? "cat: ENOENT: no such file or directory, lookup '/work/missing.txt'\n"
+              : "cat: ENOENT: no such file or directory '/work/missing.txt'\n";
             assert.equal(diagnostic, expected);
           });
           await check("only expected diagnostic file is created", () => {

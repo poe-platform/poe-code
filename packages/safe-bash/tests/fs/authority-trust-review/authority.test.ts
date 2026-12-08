@@ -75,7 +75,7 @@ function deferred<Value>() {
   return { promise, resolve, reject };
 }
 
-test("01 faithful opaque S3 readonly source preserves Shell admission and direct-copy authority", options, async () => {
+test("01 opaque S3 views refuse native copy without cross-view identity before body or publication", options, async () => {
   const { store, fs } = s3();
   await seed(fs);
   const other = s3(store).fs;
@@ -85,20 +85,22 @@ test("01 faithful opaque S3 readonly source preserves Shell admission and direct
   let result;
   try { result = await shell.exec("cp /left/source /right/target"); }
   finally { await shell.dispose(); }
+  assert.equal(result.exitCode, 1, result.stderr);
   assert.ok(store.requests.length > offset);
-  assert.ok(store.requests.slice(offset).some(request => request.operation === "getObject"));
+  assert.ok(store.requests.slice(offset).every(request => request.operation === "headObject" || request.operation === "listObjectsV2"));
   observe("01", { result, files: await contents(fs) });
-  assert.equal(result.exitCode, 0, result.stderr);
   assert.equal(result.stdout, "");
-  assert.equal(result.stderr, "");
-  assert.deepEqual(await contents(fs), copied());
+  assert.equal(result.stderr, "cp: ENOTSUP: copy requires authoritative distinctness '/left/source' -> '/right/target'\n");
+  assert.deepEqual(await contents(fs), original());
+  // The historical facade has its own comparison authority; native views do not
+  // infer that authority from matching endpoint names or opaque wrappers.
   await mount.copyFile("/left/source", "/right/target");
   assert.deepEqual(await contents(fs), copied());
   await failure(mount.copyFile("/left/source", "/right/source"), "EINVAL");
   assert.deepEqual(await contents(fs), copied());
 });
 
-test("02 faithful opaque DAV instances preserve Shell admission and direct-copy aliases", options, async () => {
+test("02 independent DAV views refuse native copy without cross-view identity before body or publication", options, async () => {
   const { store, fs } = dav();
   await seed(fs);
   const mount = mounted(fs, dav(store).fs);
@@ -107,13 +109,13 @@ test("02 faithful opaque DAV instances preserve Shell admission and direct-copy 
   let result;
   try { result = await shell.exec("cp /left/source /right/target"); }
   finally { await shell.dispose(); }
+  assert.equal(result.exitCode, 1, result.stderr);
   assert.ok(store.requests.length > offset);
-  assert.ok(store.requests.slice(offset).some(request => request.init.method === "GET"));
+  assert.ok(store.requests.slice(offset).every(request => request.init.method === "PROPFIND"));
   observe("02", { result, files: await contents(fs) });
-  assert.equal(result.exitCode, 0, result.stderr);
   assert.equal(result.stdout, "");
-  assert.equal(result.stderr, "");
-  assert.deepEqual(await contents(fs), copied());
+  assert.equal(result.stderr, "cp: ENOTSUP: copy requires authoritative distinctness '/left/source' -> '/right/target'\n");
+  assert.deepEqual(await contents(fs), original());
   await mount.copyFile("/left/source", "/right/target");
   assert.deepEqual(await contents(fs), copied());
   await failure(mount.copyFile("/left/source", "/right/source"), "EINVAL");

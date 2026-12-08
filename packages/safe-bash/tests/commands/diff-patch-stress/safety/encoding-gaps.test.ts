@@ -22,7 +22,7 @@ for (const [name, encoded] of [
     await assertBytes(backing, name, "new\n");
     const published = (await backing.lstat(`${cwd}/${name}`)).ino;
     assert.notEqual(published, identity, "publication replaces the selected target with its staged file");
-    assert.deepEqual(observed.mutations().map(call => [call.method, call.path]), [["publishStagedFile", `${cwd}/${name}`]]);
+    assert.deepEqual(observed.mutations().map(call => [call.method, call.path]), [["publish", `${cwd}/${name}`]]);
     assert.deepEqual(await snapshot(backing), before.map(entry => {
       assert(typeof entry === "object" && entry !== null && "path" in entry);
       return entry.path === `${cwd}/${name}` ? { ...entry, ino: published, data: Buffer.from("new\n").toString("hex") } : entry;
@@ -59,7 +59,7 @@ test("adjacent slash strip publishes only a safe relative target", async () => {
   await assertBytes(backing, "target", "new\n");
   const published = (await backing.lstat(`${cwd}/target`)).ino;
   assert.notEqual(published, identity, "publication replaces the selected target with its staged file");
-  assert.deepEqual(observed.mutations().map(call => [call.method, call.path]), [["publishStagedFile", `${cwd}/target`]]);
+  assert.deepEqual(observed.mutations().map(call => [call.method, call.path]), [["publish", `${cwd}/target`]]);
   assert.deepEqual(await snapshot(backing), before.map(entry => {
     assert(typeof entry === "object" && entry !== null && "path" in entry);
     return entry.path === `${cwd}/target` ? { ...entry, ino: published, data: Buffer.from("new\n").toString("hex") } : entry;

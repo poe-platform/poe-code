@@ -28,7 +28,7 @@ export async function run(tool: "diff" | "patch", args: readonly string[], files
     chunks.push(chunk.slice());
   } });
   const command = createDiffPatchCommands().find(definition => definition.name === tool)!;
-  const result = await command.execute({ command: tool, args, fs: filesystem, cwd, env: {},
+  const result = await command.execute({ command: tool, args, fs: filesystem.fuse!, cwd, env: {},
     signal: new AbortController().signal, stdin: toByteSource(input), stdout: sink(stdout), stderr: sink(stderr) });
   return { status: result.exitCode, stdout: Buffer.concat(stdout), stderr: Buffer.concat(stderr) };
 }

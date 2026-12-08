@@ -2,7 +2,7 @@
 import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { toByteSource, type ByteSource } from "../../../../src/contracts/index.js";
-import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
+import type { FuseFileSystem, FuseInode } from "@poe-code/safe-fs/runtime-core";
 import { createDiffPatchCommands } from "../../../../src/commands/diff-patch/index.js";
 import { MemoryFileSystem } from "../../../../src/fs/memory/index.js";
 import type { ParserCase } from "./fixtures.js";
@@ -16,21 +16,20 @@ export async function product(fixture: ParserCase) {
   await memory.writeFile("/work/target", Buffer.from(fixture.before));
   await memory.writeFile("/work/other", Buffer.from("old\n"));
   const mutations: string[] = [];
-  const changing = new Set(["writeFile", "writeStream", "publishStagedFile", "rm", "rmdir", "rename", "mkdir", "symlink", "link", "chmod", "utimes"]);
-  const wrap = (backing: FileSystem): FileSystem => new Proxy(backing, {
-    get(target, property) {
-      if (property === "confineExtraction" && target.confineExtraction) {
-        return async (...args: Parameters<NonNullable<FileSystem["confineExtraction"]>>) => wrap(await target.confineExtraction!(...args));
-      }
-      const value: unknown = Reflect.get(target, property, target);
-      if (typeof value !== "function") return value;
-      return (...args: unknown[]) => {
-        if (changing.has(String(property))) mutations.push(`${String(property)}:${String(args[property === "publishStagedFile" ? 1 : 0])}`);
-        return Reflect.apply(value, target, args);
-      };
-    },
-  });
-  const fs = wrap(memory);
+  const fs = memory;
+  const core = memory.fuse!;
+  const anonymous = new Set<FuseInode>();
+  const createAnonymous = core.createAnonymous!;
+  core.createAnonymous = async (...args) => { const entry = await createAnonymous(...args); anonymous.add(entry.ino); return entry; };
+  const changing = new Set(["write", "append", "publish", "unlink", "rmdir", "rename", "mkdir", "symlink", "link", "setattr"]);
+  for (const method of Object.keys(core) as (keyof FuseFileSystem)[]) {
+    const original = core[method];
+    if (typeof original !== "function" || !changing.has(method)) continue;
+    Reflect.set(core, method, (...args: unknown[]) => {
+      if (!anonymous.has(args[0] as FuseInode)) mutations.push(method);
+      return Reflect.apply(original, core, args);
+    });
+  }
   const controller = new AbortController();
   const reason = new Error(`parser-verifier cancellation: ${fixture.id}`);
   let cancellationScheduled = false;
@@ -58,7 +57,7 @@ export async function product(fixture: ParserCase) {
   try {
     const command = createDiffPatchCommands(fixture.options).find(candidate => candidate.name === "patch")!;
     const result = await command.execute({
-      command: "patch", args: [...(fixture.args ?? []), "/work/target"], fs, cwd: "/work", env: {},
+      command: "patch", args: [...(fixture.args ?? []), "/work/target"], fs: fs.fuse!, cwd: "/work", env: {},
       signal: controller.signal, stdin,
       stdout: { async write(chunk) { stdout.push(Buffer.from(chunk)); } },
       stderr: { async write(chunk) { stderr.push(Buffer.from(chunk)); } },

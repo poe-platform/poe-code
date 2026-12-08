@@ -4,7 +4,7 @@ import { Shell } from "../../../../src/shell/index.js";
 import { MemoryFileSystem } from "../../../../src/fs/memory/index.js";
 import { diffPatchCommands, type DiffPatchOptions } from "../../../../src/commands/diff-patch/index.js";
 import type { ByteSource } from "../../../../src/contracts/index.js";
-import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
+import type { FileSystem, FuseInode, FsOptions } from "@poe-code/safe-fs/runtime-core";
 import type { Fixture, Step } from "./fixtures.js";
 import type { Namespace } from "./native.js";
 
@@ -57,15 +57,15 @@ export function requireAtomic(stderr: string): void {
   assert.doesNotMatch(stderr, /unsupported option.*atomic|unknown option.*atomic/u, "required --atomic option is missing; this is a failure, not a skip");
 }
 
-export function instrument(fs: MemoryFileSystem, intercept: (method: string, args: readonly unknown[]) => unknown | undefined): FileSystem {
-  return new Proxy(fs, {
-    get(target, property) {
-      const member = Reflect.get(target, property, target) as unknown;
-      if (typeof member !== "function") return member;
-      return (...args: unknown[]) => {
-        const replacement = intercept(String(property), args);
-        return replacement === undefined ? Reflect.apply(member, target, args) : replacement;
-      };
-    },
-  });
+export function instrument(fs: MemoryFileSystem, intercept: (path: string, options?: FsOptions) => Promise<never> | undefined): FileSystem {
+  const core = fs.fuse!;
+  const paths = new Map<FuseInode, string>([[core.root, "/"]]);
+  const lookup = core.lookup, open = core.open;
+  core.lookup = async (parent, name, options) => {
+    const entry = await lookup(parent, name, options);
+    paths.set(entry.ino, `${paths.get(parent) === "/" ? "" : paths.get(parent)}/${new TextDecoder("utf-8", { ignoreBOM: true }).decode(name)}`);
+    return entry;
+  };
+  core.open = (ino, options) => intercept(paths.get(ino)!, options) ?? open(ino, options);
+  return fs;
 }

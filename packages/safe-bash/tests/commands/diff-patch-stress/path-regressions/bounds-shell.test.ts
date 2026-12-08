@@ -85,7 +85,7 @@ test("Shell uses explicit diff -u headers through quoted-filename patch pipeline
   const backing = await memory({ left: "old\n", right: "new\n", [name]: "old\n", sentinel: "untouched\n" });
   const beforeIdentity = (await backing.lstat(`${cwd}/${name}`)).ino;
   const observed = instrument(backing);
-  const shell = new Shell({ fs: observed.fs, cwd }).use(diffPatchCommands());
+  const shell = new Shell({ fs: observed.fs.fuse!, cwd }).use(diffPatchCommands());
   const normal = await shell.exec("diff left right");
   assert.equal(normal.exitCode, 1, normal.stderr);
   assert.match(normal.stdout, /^1c1\n/u);

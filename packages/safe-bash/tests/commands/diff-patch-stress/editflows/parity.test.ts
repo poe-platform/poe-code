@@ -22,7 +22,7 @@ test("edit-flow parity: default diff emits exact normal-format bytes", async () 
 
 test("Shell plugin integration applies a saved mail patch through stdin redirection", async () => {
   const filesystem = await memory({ target: "old\n", "change.eml": mailPatch });
-  const shell = new Shell({ fs: filesystem, cwd }).use(diffPatchCommands());
+  const shell = new Shell({ fs: filesystem.fuse!, cwd }).use(diffPatchCommands());
   const result = await shell.exec("patch -p1 < change.eml");
   assert.deepEqual({ status: result.exitCode, stderr: result.stderr, files: await fileBytes(filesystem, ["target"]) },
     { status: 0, stderr: "", files: expectedBytes({ target: "new\n" }) });

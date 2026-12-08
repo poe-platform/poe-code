@@ -49,7 +49,7 @@ export async function virtual(tool: Tool, args: readonly string[], files: Files,
   const command = createDiffPatchCommands().find(definition => definition.name === tool);
   assert(command);
   const result = await command.execute({
-    command: tool, args, fs, cwd: "/work", env: { LANG: "C", LC_ALL: "C" },
+    command: tool, args, fs: fs.fuse!, cwd: "/work", env: { LANG: "C", LC_ALL: "C" },
     signal: AbortSignal.timeout(5000), stdin: toByteSource(input),
     stdout: { async write(chunk) { stdout.push(chunk.slice()); } },
     stderr: { async write(chunk) { stderr.push(chunk.slice()); } },

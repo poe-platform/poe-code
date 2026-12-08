@@ -63,7 +63,7 @@ test("repeated headers hit the section budget before any target read", async () 
   const result = await invoke(observed.fs, "patch", { input: replacement().repeat(128), options: { maxFiles: 16 } });
   assert.equal(result.exitCode, 2);
   assert.match(result.stderr, /file\/entry limit/u);
-  assert.deepEqual(observed.calls.map(call => [call.method, call.path]), [["lstat", "/"], ["lstat", "/sandbox"], ["lstat", cwd]], "only cwd ancestry is admitted; no target is inspected or read");
+  assert.deepEqual(observed.calls, [], "section limits reject before filesystem admission");
   assert.deepEqual(observed.mutations(), []);
   assert.deepEqual(await snapshot(backing), before);
   await assertBytes(backing, "target", "old\n");
@@ -97,18 +97,19 @@ test("atomic extension bounded work-limit sweep covers preflight, partial-commit
   const states = new Set<string>();
   for (let limit = 1; limit <= 1024 && !states.has("success"); limit++) {
     const backing = await memory({ first: "old\n", second: "old\n", third: "old\n" });
-    const observed = instrument(backing);
+    const completed: string[] = [];
+    const observed = instrument(backing, { after(call) { if (call.method === "publish") completed.push(call.path); } });
     const result = await invoke(observed.fs, "patch", { args: ["--atomic"], input: replacement("first") + replacement("second") + replacement("third"), options: { maxWork: limit } });
     const writes = observed.mutations();
     assert.deepEqual(writes.map(call => call.path), ["first", "second", "third"].slice(0, writes.length).map(name => `${cwd}/${name}`));
-    for (const [index, name] of ["first", "second", "third"].entries()) await assertBytes(backing, name, index < writes.length ? "new\n" : "old\n");
-    if (result.exitCode === 0) { assert.equal(writes.length, 3); states.add("success"); }
+    for (const [index, name] of ["first", "second", "third"].entries()) await assertBytes(backing, name, index < completed.length ? "new\n" : "old\n");
+    if (result.exitCode === 0) { assert.equal(completed.length, 3); states.add("success"); }
     else {
       assert.equal(result.exitCode, 2, result.stderr);
       assert.equal(result.stdout, "");
-      if (writes.length) {
+      if (completed.length) {
         states.add("partial");
-        assert.match(result.stderr, new RegExp(`${writes.length}/3 files committed`));
+        assert.match(result.stderr, new RegExp(`${completed.length}/3 files committed`));
       } else states.add("preflight");
     }
   }
@@ -130,7 +131,7 @@ for (const input of [bytes("other\n"), bytes("bad\0text\n"), new Uint8Array([0xf
         assert.match(result.stderr, /hunk.*(failed|match)/iu);
         assert.deepEqual(observed.mutations(), []);
         assert.deepEqual(await snapshot(backing), before);
-        const shell = new Shell({ fs: observed.fs, cwd }).use(diffPatchCommands());
+        const shell = new Shell({ fs: observed.fs.fuse!, cwd }).use(diffPatchCommands());
         try {
           const integrated = await shell.exec("patch --atomic -b < change");
           assert.equal(integrated.exitCode, 1, integrated.stderr);
@@ -149,7 +150,7 @@ test("provider path-length refusal prevents target reads and writes", async () =
     const observed = instrument(backing);
     const result = await invoke(observed.fs, "patch", { input: replacement(name) });
     assert.equal(result.exitCode, 2);
-    assert.deepEqual(observed.calls.map(call => [call.method, call.path]), [["lstat", "/"], ["lstat", "/sandbox"], ["lstat", cwd], ["stat", `${cwd}/${name}`]]);
+    assert.deepEqual(observed.calls.map(call => [call.method, call.path]), [["getattr", "/"], ["lookup", "/sandbox"], ["lookup", cwd], ["lookup", `${cwd}/${name}`], ["forget", cwd], ["forget", "/sandbox"]]);
     assert.match(result.stderr, /ENAMETOOLONG/);
     assert.deepEqual(observed.mutations(), []);
     assert.deepEqual(await snapshot(backing), before);

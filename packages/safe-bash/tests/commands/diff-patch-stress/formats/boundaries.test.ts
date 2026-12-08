@@ -90,7 +90,7 @@ for (const flags of [[], ["-C3"]]) {
 
 for (const format of ["normal", "context"]) test(`Shell plugin ${format} diff-to-patch pipeline`, async () => {
   const fs = await filesystem({ old: "head\nold\nlast", new: "head\nnew\nlast", target: "head\nold\nlast" });
-  const shell = new Shell({ fs, cwd: "/work" }).use(diffPatchCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(diffPatchCommands());
   const script = format === "normal" ? "diff old new | patch target" : "diff -c --label target --label target old new | patch";
   const result = await shell.exec(script);
   assert.equal(result.exitCode, 0, result.stderr);

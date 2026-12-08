@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { posix } from "node:path";
 import { setImmediate } from "node:timers/promises";
 import { toByteSource, type ByteSink, type ByteSource, type FsOptions } from "../../../../src/contracts/index.js";
-import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
+import type { FileSystem, FuseFileSystem, FuseInode, FuseEntry } from "@poe-code/safe-fs/runtime-core";
 import { MemoryFileSystem, type MemoryFileSystemOptions } from "../../../../src/fs/memory/index.js";
 import { createDiffPatchCommands, type DiffPatchOptions } from "../../../../src/commands/diff-patch/index.js";
 
@@ -42,82 +42,45 @@ export async function snapshot(backing: MemoryFileSystem): Promise<unknown[]> {
 }
 
 export interface Operation {
-  readonly method: keyof FileSystem | "retainedRead" | "closeReadFile";
+  readonly method: keyof FuseFileSystem;
   readonly path: string;
   readonly signal: AbortSignal | undefined;
-  readonly destination: string | undefined;
-  readonly flag: string | undefined;
 }
 
 export interface Hooks {
   readonly before?: (operation: Operation) => void | Promise<void>;
   readonly after?: (operation: Operation) => void | Promise<void>;
-  readonly streaming?: boolean;
 }
 
 export function instrument(backing: MemoryFileSystem, hooks: Hooks = {}) {
   const calls: Operation[] = [];
-  async function perform<Result>(method: Operation["method"], path: string, options: FsOptions | undefined, action: () => Promise<Result>, destination?: string, flag?: string): Promise<Result> {
-    const operation = { method, path, signal: options?.signal, destination, flag };
+  async function perform<Result>(method: Operation["method"], path: string, options: FsOptions | undefined, action: () => Promise<Result>): Promise<Result> {
+    const operation = { method, path, signal: options?.signal };
     calls.push(operation);
     await hooks.before?.(operation);
     const result = await action();
     await hooks.after?.(operation);
     return result;
   }
-  const fs: FileSystem = {
-    capabilities: { ...backing.capabilities, streamingRead: hooks.streaming ?? false },
-    open: (path, options) => perform("open", path, options, () => backing.open(path, options)),
-    removeFileConditional: (path, options) => perform("removeFileConditional", path, options,
-      () => backing.removeFileConditional(path, options)),
-    readFile: (path, options) => perform("readFile", path, options, () => backing.readFile(path, options)),
-    async openReadFile(path, options) {
-      const handle = await perform("openReadFile", path, options, () => backing.openReadFile(path, options));
-      return { ...handle,
-        read: (position, length, options) => perform("retainedRead", path, options, () => handle.read(position, length, options)),
-        close: () => perform("closeReadFile", path, undefined, () => handle.close()),
-      };
-    },
-    writeFile: (path, data, options) => perform("writeFile", path, options, () => backing.writeFile(path, data, options), undefined, options?.flag),
-    appendFile: (path, data, options) => perform("appendFile", path, options, () => backing.appendFile(path, data, options)),
-    stat: (path, options) => perform("stat", path, options, () => backing.stat(path, options)),
-    lstat: (path, options) => perform("lstat", path, options, () => backing.lstat(path, options)),
-    readdir: (path, options) => perform("readdir", path, options, () => backing.readdir(path, options)),
-    mkdir: (path, options) => perform("mkdir", path, options, () => backing.mkdir(path, options)),
-    rm: (path, options) => perform("rm", path, options, () => backing.rm(path, options)),
-    rename: (path, destination, options) => perform("rename", path, options, () => backing.rename(path, destination, options), destination),
-    copyFile: (path, destination, options) => perform("copyFile", path, options, () => backing.copyFile(path, destination, options), destination),
-    realpath: (path, options) => perform("realpath", path, options, () => backing.realpath(path, options)),
-    access: (path, mode, options) => perform("access", path, options, () => backing.access(path, mode, options)),
-    readlink: (path, options) => perform("readlink", path, options, () => backing.readlink(path, options)),
-    createStagedFile: (path, name, content, options) => perform("createStagedFile", path, options,
-      () => backing.createStagedFile(path, name, content, options)),
-    publishStagedFile: (staging, path, options) => perform("publishStagedFile", path, options,
-      () => backing.publishStagedFile(staging, path, options)),
-    removeStagedFile: (staging, options) => perform("removeStagedFile", staging.directory.path, options,
-      () => backing.removeStagedFile(staging, options)),
-    async confineExtraction(roots, options) {
-      const confined = await backing.confineExtraction(roots, options);
-      return new Proxy(confined, {
-        get(target, property) {
-          if (property === "mkdir" || property === "rm" || property === "rmdir") {
-            const method = target[property]!;
-            return (path: string, operationOptions?: FsOptions) => perform(property, path, operationOptions,
-              () => method.call(target, path, operationOptions));
-          }
-          const value: unknown = Reflect.get(target, property, target);
-          return typeof value === "function" ? value.bind(target) : value;
-        },
+  const fs = backing;
+  const core = backing.fuse!;
+  const paths = new Map<FuseInode, string>([[core.root, "/"]]);
+  const named = new Set(["lookup", "create", "mkdir", "unlink", "rmdir", "removeTree", "publish", "symlink", "publishSymlink"]);
+  const childPath = (parent: FuseInode, name: Uint8Array) => `${paths.get(parent) === "/" ? "" : paths.get(parent)}/${new TextDecoder("utf-8", { ignoreBOM: true }).decode(name)}`;
+  for (const method of Object.keys(core) as (keyof FuseFileSystem)[]) {
+    const original = core[method];
+    if (typeof original !== "function" || method === "destroy") continue;
+    Reflect.set(core, method, (...args: unknown[]) => {
+      const path = named.has(method) ? childPath(args[0] as FuseInode, args[1] as Uint8Array) : paths.get(args[0] as FuseInode) ?? "/";
+      const options = args.at(-1) as FsOptions | undefined;
+      return perform(method, path, options, async () => {
+        const result: unknown = await Reflect.apply(original, core, args);
+        if (result && typeof result === "object" && "ino" in result) paths.set((result as FuseEntry).ino, method === "createAnonymous" ? "<anonymous>" : path);
+        return result;
       });
-    },
-    ...(hooks.streaming ? {
-      async *readStream(path, options) {
-        yield await perform("readStream", path, options, () => backing.readFile(path, options));
-      },
-    } satisfies Pick<FileSystem, "readStream"> : {}),
-  };
-  // Target mutations are separate from staging acquisition/cleanup, both retained in calls.
-  const mutations = () => calls.filter(call => ["writeFile", "appendFile", "mkdir", "rm", "rmdir", "rename", "copyFile", "publishStagedFile"].includes(call.method));
+    });
+  }
+  const mutations = () => calls.filter(call => call.path !== "<anonymous>" && ["write", "append", "mkdir", "unlink", "rmdir", "rename", "publish", "setattr"].includes(call.method));
   return { fs, calls, mutations };
 }
 
@@ -138,7 +101,7 @@ export async function invoke(fs: FileSystem, tool: "diff" | "patch", invocation:
   assert(command);
   const input = invocation.input ?? "";
   const result = await command.execute({
-    command: tool, args: invocation.args ?? [], fs, cwd: invocation.cwd ?? cwd, env: {},
+    command: tool, args: invocation.args ?? [], fs: fs.fuse!, cwd: invocation.cwd ?? cwd, env: {},
     signal: invocation.signal ?? new AbortController().signal,
     stdin: typeof input === "string" || input instanceof Uint8Array ? toByteSource(input) : input,
     stdout: invocation.stdout ?? { async write(chunk) { stdout.push(chunk.slice()); } },

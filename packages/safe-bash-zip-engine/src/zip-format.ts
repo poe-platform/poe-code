@@ -703,7 +703,7 @@ export function setZipEntryComment(entry: ZipEntry, comment: Uint8Array, limits:
 }
 
 interface EncodedEntry {
-  entry: ZipEntry; rawName: Uint8Array; localExtra: Uint8Array; centralExtra: Uint8Array;
+  entry: Pick<ZipEntry, "size" | "crc32" | "method" | "mode" | "directory" | "symlink" | "zip64" | "versionMadeBy" | "internalAttributes" | "externalAttributes">; rawName: Uint8Array; localExtra: Uint8Array; centralExtra: Uint8Array;
   comment: Uint8Array; wide: boolean; flags: number; date: number; time: number; offset: number; compressedSize: number; growVersion?: number;
 }
 
@@ -752,7 +752,6 @@ async function writerMetadata(factory?: ZipMetadataFactory): Promise<{
           copied += chunk.length;
         }
         const item = JSON.parse(new TextDecoder().decode(bytes), (_key, value: unknown) => value && typeof value === "object" && "zipBytes" in value ? Uint8Array.from((value as { zipBytes: number[] }).zipBytes) : value) as EncodedEntry;
-        item.entry.modified = new Date(item.entry.modified);
         yield item;
         offset += 4 + size;
       }
@@ -896,10 +895,14 @@ export async function* streamZipArchive(archive: ZipArchive | Omit<ZipIndexedArc
     const localSize = record?.length ?? 30 + rawName.length + localExtra.length + compressedLength(entry) + (descriptor ? wide ? 24 : 16 : 0);
     length += localSize + 46 + rawName.length + centralExtra.length + comment.length;
     number(length, limits.maxArchiveBytes, "archive byte");
-    const metadata = { ...entry, data: new Uint8Array() };
-    delete metadata.source;
-    delete metadata.encryption;
-    delete metadata.compressedSource;
+    const metadata: EncodedEntry["entry"] = {
+      size: entry.size, crc32: entry.crc32, method: entry.method, mode: entry.mode,
+      directory: entry.directory, symlink: entry.symlink,
+      ...(entry.zip64 === undefined ? {} : { zip64: entry.zip64 }),
+      ...(entry.versionMadeBy === undefined ? {} : { versionMadeBy: entry.versionMadeBy }),
+      ...(entry.internalAttributes === undefined ? {} : { internalAttributes: entry.internalAttributes }),
+      ...(entry.externalAttributes === undefined ? {} : { externalAttributes: entry.externalAttributes }),
+    };
     const item: EncodedEntry = { entry: metadata, rawName, wide, flags, localExtra, centralExtra, comment, date, time, offset: localLength, compressedSize: compressedLength(entry) };
     if (record) item.growVersion = record instanceof Uint8Array ? new DataView(record.buffer, record.byteOffset, record.byteLength).getUint16(4, true) : record.version;
     await encoded.append(item);

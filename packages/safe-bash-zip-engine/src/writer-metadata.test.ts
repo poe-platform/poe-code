@@ -25,6 +25,9 @@ for (const profile of ["plain", "zip64", "aes", "traditional"] as const) test(`i
       async close() { closed++; }
     };
   };
+  // Caller-owned native authority must never enter the codec's metadata spool.
+  const authority = { ino: Object.freeze({}), attr: { size: 1n }, toJSON() { throw new Error("native authority was serialized"); } };
+  for (const entry of entries) Object.assign(entry, { inputStat: authority });
   const indexed = { length: entries.length, async get(i: number) { return entries[i]!; }, async *[Symbol.asyncIterator]() { yield* entries; } };
   const actual = await collectBytes(streamZipArchive({entries:indexed, comment:new Uint8Array()}, limits, signal, false, profile === "zip64", true, factory), {signal});
   assert.deepEqual(actual, expected);

@@ -6,6 +6,22 @@ import * as fileOutput from "./filesystem-output-budget.js";
 import { MemoryFileSystem } from "@poe-code/safe-fs/core";
 import { openFileOutput } from "./filesystem-output.js";
 
+test("independent file output preserves cleanup while bypassing shell byte admission", async () => {
+  const memory = new MemoryFileSystem();
+  const cleanups: (() => void | Promise<void>)[] = [];
+  const context = { fs: memory.fuse!, signal: new AbortController().signal,
+    registerCleanup(cleanup: () => void | Promise<void>) { cleanups.push(cleanup); } };
+  const refused = new Error("shell output limit");
+  fileOutput.bindFileOutputBudget(context, sink => sink, async () => { throw refused; });
+  const output = await openFileOutput({ ...context, outputBudget: "independent" }, "/out", { flag: "w" });
+  try {
+    await output.sink.write(Uint8Array.of(1, 2, 3));
+    await output.finish();
+    assert.deepEqual(await memory.readFile("/out"), Uint8Array.of(1, 2, 3));
+    assert.equal(cleanups.length, 1);
+  } finally { for (const cleanup of cleanups) await cleanup(); }
+});
+
 test("file output preserves a context filesystem exposed by a nonenumerable getter", async () => {
   const memory = new MemoryFileSystem();
   const context = { fs: memory.fuse!, signal: new AbortController().signal };
@@ -75,3 +91,22 @@ for (const reason of [false, 0, undefined, new Error("source failed")]) {
     } finally { await operation.close(); }
   });
 }
+
+test("cancelled file output cleanup drains a successful release without adding a failure", async () => {
+  const memory = new MemoryFileSystem();
+  const controller = new AbortController();
+  const callbacks: Array<() => void | Promise<void>> = [];
+  const core = memory.fuse!;
+  let releases = 0;
+  const output = await openFileOutput({
+    fs: { ...core, async release(...args) { releases++; await core.release(...args); } },
+    signal: controller.signal,
+    registerCleanup: close => { callbacks.push(close); },
+  }, "/out", { flag: "w" });
+  await output.sink.write(Uint8Array.of(65));
+  controller.abort(false);
+  await Promise.all(callbacks.map(close => close()));
+  await assert.rejects(output.finish(), reason => reason === false);
+  assert.equal(releases, 1);
+  assert.deepEqual(await memory.readFile("/out"), Uint8Array.of(65));
+});

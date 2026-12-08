@@ -1,7 +1,7 @@
-import { writeFuseFile, scopeFuseFileSystem } from "@poe-code/safe-fs/core";
+import { scopeFuseFileSystem } from "@poe-code/safe-fs/core";
 import { editInPlace,prepareInPlace } from "./inplace.js";
 import { FsError,writeBytes,writeText,type CommandContext,type CommandDefinition } from "safe-bash-contracts";
-import { writeFileOutput } from "safe-bash-contracts/filesystem-output";
+import { openFileOutput, type FileOutput } from "safe-bash-contracts/filesystem-output";
 import { decodeBytes,encodeBytes,writeEncodedBytes } from "safe-bash-io-engine/byte-encoding";
 import { assertPathRequirements,requiredFileInput,sedRequirements } from "safe-bash-io-engine/commands/search/requirements";
 import { Budget,ProgramError,byteString,bytes,command,input,lineRecordBatches,readProgram,virtualPath,type LineRecordBatch,type RecordLine,type TextProgramOptions } from "safe-bash-io-engine/commands/text-programs/shared";
@@ -29,6 +29,7 @@ interface Instruction {
 }
 
 interface SedFile {
+  readonly output: FileOutput;
   unterminated: boolean;
   pending: string[];
   length: number;
@@ -43,13 +44,13 @@ interface OutputState {
   flushStdout?: () => Promise<void> | undefined;
 }
 
-async function flushFile(context: CommandContext, path: string, file: SedFile): Promise<void> {
+async function flushFile(file: SedFile): Promise<void> {
   const pending = file.pending;
   file.pending = [];
   file.length = 0;
   // Preserve the output budget and partial writes at record boundaries.
   for (const text of pending) {
-    await writeFileOutput(context, bytes(text), chunk => writeFuseFile(context.fs, path, chunk, { flag: "a", signal: context.signal }));
+    await file.output.sink.write(bytes(text));
   }
 }
 
@@ -628,9 +629,9 @@ async function execute(program: readonly Instruction[], context: CommandContext,
       }
     }
     if (state.length + text.length > tail) {
-      if (state.length) await flushFile(context, path, state);
+      if (state.length) await flushFile(state);
       const visible = text.length - tail;
-      if (visible) await writeFileOutput(context, bytes(text.slice(0, visible)), chunk => writeFuseFile(context.fs, path, chunk, { flag: "a", signal: context.signal }));
+      if (visible) await state.output.sink.write(bytes(text.slice(0, visible)));
       if (tail) state.pending.push(text.slice(visible));
     } else state.pending.push(text);
     state.length = tail;
@@ -1213,8 +1214,8 @@ async function executeSedGeneral(
       for (const file of outputFiles) {
         const path = virtualPath(context, file);
         if (outputState.files.has(path)) continue;
-        await writeFileOutput(context, new Uint8Array(), chunk => writeFuseFile(context.fs, path, chunk, { signal: context.signal }));
-        outputState.files.set(path, { pending: [], length: 0, unterminated: false });
+        const output = await openFileOutput(context, path, { flag: "w" });
+        outputState.files.set(path, { output, pending: [], length: 0, unterminated: false });
       }
     };
     try {
@@ -1254,8 +1255,9 @@ async function executeSedGeneral(
       // GNU sed closes its script files before draining the final stdout buffer.
       // Keep each earlier separate-file execution and in-place result drained.
       try {
-        for (const [path, file] of outputState.files) {
-          if (file.length) await flushFile(context, path, file);
+        for (const file of outputState.files.values()) {
+          if (file.length) await flushFile(file);
+          await file.output.finish();
         }
       } finally { await outputState.flushStdout?.(); }
     }

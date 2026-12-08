@@ -4,6 +4,9 @@ import type { ByteSource } from "./io.js";
 import type { BytePath, ExactFileStat, ObjectFileType, ObjectMetadata, SpecialFileType } from "./object.js";
 
 export interface FuseOpenOptions extends FsOptions {
+  /** Require this payload operation before acquisition. Does not change positioned
+   * write semantics; omitted for metadata-only or truncate-only handles. */
+  readonly writeOperation?: "write" | "append";
   readonly access?: "read" | "write" | "readwrite";
   readonly special?: SpecialFileType;
 }
@@ -58,6 +61,8 @@ export interface FuseDirectoryCreation extends FuseEntry {
 }
 
 export interface FuseCreateOptions extends FuseEntryMutationOptions {
+  /** Require this payload operation before creating or truncating the entry. */
+  readonly writeOperation?: "write" | "append";
   /** Acquire revision-bound cleanup. Only mutations through the returned handle
    * advance its revision; foreign mutations invalidate further writes/removal. */
   readonly ownCleanup?: boolean;

@@ -97,7 +97,7 @@ export async function openFileOutput(context: FileOutputContext, path: string, o
     check();
     descriptor = await openCommandFile({ fs: context.fs, ...(registerCleanup === undefined || context.outputBudget === "independent" ? {} : { registerCleanup }), signal, descriptorCleanup: "caller", preserveWriteReceipt: true,
       cleanupFailurePrioritySignal: cleanupFailurePrioritySignal ?? context.signal }, path,
-      { access: "write", flag, ...(mode === undefined ? {} : { mode }), ...(ownCleanup ? { ownCleanup: true } : {}) });
+      { access: "write", flag, writeOperation: flag === "a" ? "append" : "write", ...(mode === undefined ? {} : { mode }), ...(ownCleanup ? { ownCleanup: true } : {}) });
     settleAcquisition();
     check();
     if (!accepting) throw new FsError("EBADF", { path, syscall: "open" });

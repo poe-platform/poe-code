@@ -46,17 +46,17 @@ for (const program of ["w /out", "s/a/b/w /out"]) {
     assert.equal((await fs.readFile("/out")).length, 8);
   });
 
-  test(`sed ${program} rejects before an over-budget append and closes its input`, async () => {
+  test(`sed ${program} rejects before an over-budget write and closes its input`, async () => {
     const { fs, shell } = fixture(8);
-    const original = fs.fuse!.append!.bind(fs.fuse!);
-    let appends = 0, closed = false;
-    fs.fuse!.append = async (...args) => { appends++; return original(...args); };
+    const original = fs.fuse!.write!.bind(fs.fuse!);
+    let writes = 0, closed = false;
+    fs.fuse!.write = async (...args) => { writes++; return original(...args); };
     const stdin = (async function* () {
       try { for (let index = 0; index < 3; index++) yield Buffer.from("abc\n"); }
       finally { closed = true; }
     })();
     await assert.rejects(shell.exec(`sed -n '${program}'`, { stdin }), outputLimit);
-    assert.equal(appends, 2);
+    assert.equal(writes, 2);
     assert.equal(closed, true);
     assert.equal((await fs.readFile("/out")).length, 8);
   });
@@ -134,14 +134,14 @@ test("sed direct file output preserves raw unterminated records", async () => {
   assert.deepEqual(await fs.readFile("/out"), Uint8Array.of(0, 255));
 });
 
-test("sed failed append is not retried and preserves its completed prefix", async () => {
+test("sed failed write is not retried and preserves its completed prefix", async () => {
   const { fs, shell } = fixture(1024);
-  const failure = new Error("injected append failure");
+  const failure = new Error("injected write failure");
   const errors: unknown[] = [];
-  const original = fs.fuse!.append!.bind(fs.fuse!);
-  let appends = 0, closed = false;
-  fs.fuse!.append = async (...args) => {
-    if (++appends === 2) throw failure;
+  const original = fs.fuse!.write!.bind(fs.fuse!);
+  let writes = 0, closed = false;
+  fs.fuse!.write = async (...args) => {
+    if (++writes === 2) throw failure;
     return original(...args);
   };
   const stdin = (async function* () {
@@ -153,18 +153,18 @@ test("sed failed append is not retried and preserves its completed prefix", asyn
   assert.equal(result.stderr, "sed: internal error\n");
   assert.equal(errors.length, 1);
   assert.equal(errors[0], failure);
-  assert.equal(appends, 2);
+  assert.equal(writes, 2);
   assert.equal(closed, true);
   assert.equal(Buffer.from(await fs.readFile("/out")).toString(), "abc\n");
 });
 
-test("sed command keeps its admitted append lifetime after Shell cancellation", async () => {
+test("sed command keeps its admitted write lifetime after Shell cancellation", async () => {
   const { fs, shell } = fixture(8);
   const controller = new AbortController();
   let entered!: () => void, release!: () => void;
   const started = new Promise<void>(resolve => { entered = resolve; });
   const gate = new Promise<void>(resolve => { release = resolve; });
-  let appends = 0, commandSettled = false, writerSettled = false;
+  let writes = 0, commandSettled = false, writerSettled = false;
   let commandDone: Promise<void> | undefined;
   const definition = sedCommand({ maxBufferBytes: 64 });
   shell.use({ name: "observe-sed-command-lifetime", setup(host) {
@@ -174,12 +174,12 @@ test("sed command keeps its admitted append lifetime after Shell cancellation", 
       return work;
     } }, { replace: true });
   } });
-  fs.fuse!.append = async (_ino, _fh, _bytes, options) => {
-    appends++;
+  fs.fuse!.write = async (_ino, _fh, _offset, _bytes, options) => {
+    writes++;
     entered();
     try { await gate; options!.signal!.throwIfAborted(); }
     finally { writerSettled = true; }
-    return { count: _bytes.length, position: BigInt(_bytes.length) };
+    return _bytes.length;
   };
   const running = shell.exec("sed -n 'w /out'", { stdin: "abc\nabc\n", signal: controller.signal });
   const result = running.then(() => ({ rejected: false, reason: undefined }), reason => ({ rejected: true, reason }));
@@ -196,17 +196,17 @@ test("sed command keeps its admitted append lifetime after Shell cancellation", 
   await commandDone;
   assert.equal(commandSettled, true);
   assert.equal(writerSettled, true);
-  assert.equal(appends, 1);
+  assert.equal(writes, 1);
 });
 
 for (const reason of [null, false, 0, ""]) {
   test(`sed file output preserves falsey cancellation and input cleanup: ${JSON.stringify(reason)}`, async () => {
     const { fs, shell } = fixture(16);
     const controller = new AbortController();
-    const original = fs.fuse!.append!.bind(fs.fuse!);
-    let appends = 0, closed = false;
-    fs.fuse!.append = async (...args) => {
-      if (++appends === 2) { controller.abort(reason); args[3]!.signal!.throwIfAborted(); }
+    const original = fs.fuse!.write!.bind(fs.fuse!);
+    let writes = 0, closed = false;
+    fs.fuse!.write = async (...args) => {
+      if (++writes === 2) { controller.abort(reason); args[4]!.signal!.throwIfAborted(); }
       return original(...args);
     };
     const stdin = (async function* () {
@@ -214,8 +214,43 @@ for (const reason of [null, false, 0, ""]) {
       finally { closed = true; }
     })();
     await assert.rejects(shell.exec("sed -n 'w /out'", { stdin, signal: controller.signal }), error => Object.is(error, reason));
-    assert.equal(appends, 2);
+    assert.equal(writes, 2);
     assert.equal(closed, true);
     assert.equal(Buffer.from(await fs.readFile("/out")).toString(), "abc\n");
   });
 }
+
+test("sed w retains one positioned output handle without requiring append", async () => {
+  const { fs, shell } = fixture(32);
+  delete fs.fuse!.append;
+  const create = fs.fuse!.create!.bind(fs.fuse!);
+  let creates = 0;
+  fs.fuse!.create = async (...args) => { creates++; return create(...args); };
+  try {
+    const result = await shell.exec("sed -un 'w /out'", { stdin: "abc\ndef\n" });
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.equal(Buffer.from(await fs.readFile("/out")).toString(), "abc\ndef\n");
+    assert.equal(creates, 1);
+  } finally { await shell.dispose(); }
+});
+
+test("sed w keeps its acquired output inode when the destination name is replaced", async () => {
+  const { fs, shell } = fixture(32);
+  const write = fs.fuse!.write!.bind(fs.fuse!);
+  let writes = 0;
+  fs.fuse!.write = async (...args) => {
+    const count = await write(...args);
+    if (++writes === 1) {
+      await fs.rename("/out", "/retained");
+      await fs.writeFile("/out", Buffer.from("replacement"));
+    }
+    return count;
+  };
+  try {
+    const result = await shell.exec("sed -un 'w /out'", { stdin: "abc\ndef\n" });
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.equal(Buffer.from(await fs.readFile("/retained")).toString(), "abc\ndef\n");
+    assert.equal(Buffer.from(await fs.readFile("/out")).toString(), "replacement");
+    assert.equal(writes, 2);
+  } finally { await shell.dispose(); }
+});

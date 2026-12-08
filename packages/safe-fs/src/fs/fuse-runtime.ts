@@ -241,6 +241,7 @@ async function walkFusePath(fs: FuseFileSystem, bytes: Uint8Array, options: Reso
 /** Create/open through the same retained symlink walk used by reads. Cleanup
  * owns the entire walk and the independently acquired file handle. */
 export interface OpenFuseFileOptions extends Omit<WriteFileOptions, "flag"> {
+  readonly writeOperation?: "write" | "append";
   readonly flag: "r" | NonNullable<WriteFileOptions["flag"]>;
   readonly access?: "read" | "write" | "readwrite";
   readonly root?: FuseInode;
@@ -253,11 +254,15 @@ export interface OpenFuseFileOptions extends Omit<WriteFileOptions, "flag"> {
 
 export async function openFuseFile(fs: FuseFileSystem, path: FusePath,
   options: OpenFuseFileOptions): Promise<FuseCreatedEntry & Pick<ResolvedFusePath, "canonicalPath" | "ancestors"> & { release(): Promise<void> }> {
-  const { signal, root, mode, flag, access = flag === "r" ? "read" : "write", noFollow, ownCleanup, cleanupFailures } = options;
+  const { signal, root, mode, flag, writeOperation, access = flag === "r" ? "read" : "write", noFollow, ownCleanup, cleanupFailures } = options;
   signal?.throwIfAborted();
   if (!["r", "w", "wx", "a", "ax"].includes(flag) || !["read", "write", "readwrite"].includes(access)
     || flag === "w" && access === "read") throw new FsError("EINVAL");
   if (flag !== "r" && !fs.create || flag === "w" && !fs.setattr) throw new FsError("ENOTSUP");
+  if (writeOperation !== undefined) {
+    if (writeOperation !== "write" && writeOperation !== "append") throw new FsError("EINVAL");
+    if (!fs[writeOperation]) throw new FsError("ENOTSUP");
+  }
   const bytes = pathBytes(path);
   if (!bytes.length) fail("ENOENT", "open");
   if (bytes.includes(0)) fail("EINVAL", "open");
@@ -284,7 +289,7 @@ export async function openFuseFile(fs: FuseFileSystem, path: FusePath,
       ...(root === undefined ? {} : { root }), followFinal: !exclusive && !noFollow }, flag === "r" ? undefined : async (parent, name) => {
       const create = fs.create!;
       signal?.throwIfAborted();
-      const receipt = await create.call(fs, parent, name, { flag, access, ...(mode === undefined ? {} : { mode }), ...(signal === undefined ? {} : { signal }), ...(ownCleanup ? { ownCleanup: true } : {}) });
+      const receipt = await create.call(fs, parent, name, { flag, access, ...(writeOperation === undefined ? {} : { writeOperation }), ...(mode === undefined ? {} : { mode }), ...(signal === undefined ? {} : { signal }), ...(ownCleanup ? { ownCleanup: true } : {}) });
       openedIno = receipt.ino;
       unclaimedIno = openedIno;
       fh = receipt.fh;
@@ -300,7 +305,7 @@ export async function openFuseFile(fs: FuseFileSystem, path: FusePath,
     const open = fs.open;
     signal?.throwIfAborted();
     openedIno = resolved.ino;
-    fh = await open.call(fs, resolved.ino, { access, ...(resolved.attr.type === "character" ? { special: "character" } : {}), ...(signal === undefined ? {} : { signal }) });
+    fh = await open.call(fs, resolved.ino, { access, ...(writeOperation === undefined ? {} : { writeOperation }), ...(resolved.attr.type === "character" ? { special: "character" } : {}), ...(signal === undefined ? {} : { signal }) });
     let attr: FuseStat;
     if (flag === "w" && resolved.attr.type === "file") {
       const setattr = fs.setattr!;
@@ -334,7 +339,7 @@ export async function writeFuseFile(fs: FuseFileSystem, path: FusePath, bytes: U
   const owned = new Uint8Array(bytes), controls = { ...options };
   const append = controls.flag === "a" || controls.flag === "ax";
   if (append ? !fs.append : !fs.write) throw new FsError("ENOTSUP");
-  const file = await openFuseFile(fs, path, { ...controls, flag: controls.flag ?? "w" });
+  const file = await openFuseFile(fs, path, { ...controls, flag: controls.flag ?? "w", writeOperation: append ? "append" : "write" });
   let failed = false;
   let offset = 0;
   try {

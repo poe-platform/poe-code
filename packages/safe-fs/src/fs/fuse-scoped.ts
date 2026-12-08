@@ -227,6 +227,10 @@ export function scopeFuseFileSystem(fuse: FuseFileSystem, charge: () => void, si
     }), entry => forget(entry.ino, 1)),
     create: async (parent, name, settings) => invoke(settings, controls => onInode(parent, async () => {
       assertInode(parent);
+      if (settings.writeOperation !== undefined) {
+        if (settings.writeOperation !== "write" && settings.writeOperation !== "append") throw new FsError("EINVAL");
+        if (!fuse[settings.writeOperation]) throw new FsError("ENOTSUP");
+      }
       if (!fuse.create) throw new FsError("ENOTSUP");
       const selected = settings.mode === undefined && creationMask !== undefined && (await dispatch(fuse.getattr, controls, parent, undefined, directoryOptions(controls))).permissions === false
         ? { ...settings, ...controls } : creationOptions({ ...settings, ...controls });
@@ -388,7 +392,11 @@ export function scopeFuseFileSystem(fuse: FuseFileSystem, charge: () => void, si
     }),
     open: (ino, settings) => invoke(settings, controls => onInode(ino, async () => {
       assertInode(ino);
-      const access = (controls as FuseOpenOptions).access;
+      const { access, writeOperation } = controls as FuseOpenOptions;
+      if (writeOperation !== undefined) {
+        if (writeOperation !== "write" && writeOperation !== "append") throw new FsError("EINVAL");
+        if (!fuse[writeOperation]) throw new FsError("ENOTSUP");
+      }
       const writableHandle = access === "write" || access === "readwrite";
       const fh = await dispatch(fuse.open!, controls, ino, writableHandle ? writeOptions(ino, controls) : controls);
       handles.set(fh, { ino, pending: new Set(), writable: writableHandle });

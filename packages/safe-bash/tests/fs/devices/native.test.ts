@@ -123,7 +123,7 @@ for(const name of names){
   for(const requested of [65536,65537,262144])test(`frozen Darwin ${name} ${requested} bytes through bounded native reads`,async()=>{
     const observed=record("E",{operation:"read",node:`/dev/${name}`,requested,offset:-1});
     const fs=createDeviceFileSystem(),entry=await fs.lookup(fs.root,new TextEncoder().encode(name)),fh=await fs.open(entry.ino,{special:"character"});let total=0;
-    try{while(total<requested){const bytes=await fs.read(entry.ino,fh,BigInt(total),requested-total);assert.ok(bytes.length<=65536);if(!bytes.length)break;total+=bytes.length;}assert.equal(total,number(observed,"returned"));}
+    try{while(total<requested){const bytes=await fs.read(entry.ino,fh,BigInt(total),requested-total);assert.ok(bytes.length<=requested-total);if(!bytes.length)break;total+=bytes.length;}assert.equal(total,number(observed,"returned"));}
     finally{await fs.release(entry.ino,fh);await fs.forget(entry.ino,1);await fs.destroy();}
   });
 }

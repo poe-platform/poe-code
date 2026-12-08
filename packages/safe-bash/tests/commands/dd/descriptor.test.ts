@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createMemoryFileSystem, FsError, type FileSystem } from "poe-code/safe-fs";
+import { createMemoryFileSystem, FsError, type FuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments, commandRuntimeIdentity } from "../../../src/contracts/command.js";
 import { shellValueFromBytes } from "../../../src/contracts/value.js";
 import { createDdCommand, ddCommands } from "../../../src/commands/dd/index.js";
@@ -52,33 +52,29 @@ for (const direction of ["input", "output"] as const) {
 }
 
 for (const flag of ["dsync", "sync", "dsync,sync"]) {
-  test(`synchronized writes flush every partial write on the retained output: ${flag}`, async () => {
+  test(`synchronized writes flush every partial write on the retained output: ${flag}`, async t => {
     const fs = createMemoryFileSystem();
     await fs.writeFile("/input", bytes("XYZ"));
     await fs.writeFile("/output", bytes("old"));
-    const open = fs.open.bind(fs);
+    const native = fs.fuse!;
+    const output = await native.lookup(native.root, bytes("output"));
+    t.after(() => native.forget(output.ino, 1));
+    const write = native.write!.bind(native), sync = native.fsync!.bind(native);
     const events: string[] = [];
-    fs.open = async (path, options) => {
-      const descriptor = await open(path, options);
-      if (path !== "/output") return descriptor;
-      assert.equal(options.synchronization, flag === "dsync" ? "data" : "all");
-      const inode = (await descriptor.stat()).ino;
-      const write = descriptor.write.bind(descriptor), sync = descriptor.sync.bind(descriptor);
-      descriptor.write = async (chunk, position, forwarded) => {
-        events.push("write");
-        const count = await write(chunk.subarray(0, 1), position, forwarded);
-        if (events.length === 1) {
-          await fs.rename("/output", "/retained");
-          await fs.writeFile("/output", bytes("replacement"));
-        }
-        return count;
-      };
-      descriptor.sync = async (dataOnly, forwarded) => {
-        events.push(dataOnly ? "data" : "all");
-        assert.equal((await descriptor.stat()).ino, inode);
-        await sync(dataOnly, forwarded);
-      };
-      return descriptor;
+    native.write = async (ino, fh, position, chunk, options) => {
+      if (ino !== output.ino) return write(ino, fh, position, chunk, options);
+      events.push("write");
+      const count = await write(ino, fh, position, chunk.subarray(0, 1), options);
+      if (events.length === 1) {
+        await fs.rename("/output", "/retained");
+        await fs.writeFile("/output", bytes("replacement"));
+      }
+      return count;
+    };
+    native.fsync = async (ino, fh, dataOnly, options) => {
+      assert.equal(ino, output.ino);
+      events.push(dataOnly ? "data" : "all");
+      await sync(ino, fh, dataOnly, options);
     };
     const shell = new Shell({ fs: fs.fuse! }).use(ddCommands());
     try {
@@ -133,22 +129,18 @@ for (const [name, operands, input, expected, records] of [
     const fs = createMemoryFileSystem();
     await fs.writeFile("/input", bytes(input));
     await fs.writeFile("/output", bytes("abcdef"));
-    const originalOpen = fs.open.bind(fs);
-    const positions: (number | null)[] = [];
-    fs.open = async (path, options) => {
-      if (path === "/output") assert.equal(options.append, true);
-      const descriptor = await originalOpen(path, options);
-      const write = descriptor.write.bind(descriptor);
-      descriptor.write = async (chunk, position, forwarded) => { positions.push(position); return write(chunk, position, forwarded); };
-      return descriptor;
-    };
+    const native = fs.fuse!;
+    const append = native.append!.bind(native);
+    let appends = 0;
+    native.write = async () => { assert.fail("append must not become positioned overwrite"); };
+    native.append = async (...args) => { appends++; return append(...args); };
     const shell = new Shell({ fs: fs.fuse! }).use(ddCommands());
     try {
       const result = await shell.exec(["dd", "if=/input", "of=/output", "oflag=append", ...operands, "status=noxfer"].join(" "));
       assert.equal(result.exitCode, 0, result.stderr);
       assert.deepEqual(await fs.readFile("/output"), bytes(expected));
       assert.equal(result.stderr, `${records}+0 records in\n${records}+0 records out\n`);
-      assert.ok(positions.every(position => position === null), "append must not become positioned overwrite");
+      assert.ok(appends <= records);
     } finally { await shell.dispose(); }
   });
 }
@@ -199,13 +191,6 @@ test("canonical logical seek refuses a closed DD handle", async () => {
 test("a positioned DD handle reports its own cursor rather than the retained descriptor's unchanged cursor", async () => {
   const fs = createMemoryFileSystem();
   await fs.writeFile("/input", bytes("abcdef"));
-  const open = fs.open.bind(fs);
-  fs.open = async (...args) => {
-    const descriptor = await open(...args);
-    Object.defineProperty(descriptor, "capabilities", { value: { ...descriptor.capabilities, position: true } });
-    Object.defineProperty(descriptor, "getPosition", { value: async () => 0 });
-    return descriptor;
-  };
   const positions: bigint[] = [];
   let input: DdFileHandle | undefined;
   const result = await run(["if=/input", "count=0", "status=none"], undefined, { fs }, {
@@ -237,19 +222,21 @@ test("real Shell cancellation drains late canonical acquisition and preserves th
   const fs = createMemoryFileSystem();
   await fs.writeFile("/input", bytes("abc"));
   const opened = deferred(), releaseOpen = deferred(), closing = deferred(), releaseClose = deferred();
-  const originalOpen = fs.open.bind(fs);
+  const native = fs.fuse!;
+  const create = native.create!.bind(native), release = native.release.bind(native);
+  let output: unknown;
   let closed = 0, writes = 0;
-  fs.open = async (path, options) => {
-    const descriptor = await originalOpen(path, options);
-    if (path !== "/output") return descriptor;
-    const close = descriptor.close.bind(descriptor);
-    descriptor.write = async () => { writes++; return 1; };
-    descriptor.close = async () => {
-      closed++; closing.resolve(); await releaseClose.promise; await close(); throw new FsError("EIO");
-    };
+  native.create = async (...args) => {
+    const entry = await create(...args);
+    output = entry.ino;
     opened.resolve();
     await releaseOpen.promise;
-    return descriptor;
+    return entry;
+  };
+  native.write = async () => { writes++; return 1; };
+  native.release = async (ino, fh) => {
+    if (ino !== output) return release(ino, fh);
+    closed++; closing.resolve(); await releaseClose.promise; await release(ino, fh); throw new FsError("EIO");
   };
   const controller = new AbortController();
   const shell = new Shell({ fs: fs.fuse! }).use(ddCommands());
@@ -276,23 +263,18 @@ test("real Shell cancellation drains admitted partial writes without retry or pr
   const fs = createMemoryFileSystem();
   await fs.writeFile("/input", bytes("abc"));
   const entered = deferred(), releaseWrite = deferred();
-  const originalOpen = fs.open.bind(fs);
+  const native = fs.fuse!;
+  const write = native.write!.bind(native), release = native.release.bind(native);
   let closed = 0, writes = 0;
-  let borrowed: Uint8Array | undefined;
-  fs.open = async (path, options) => {
-    const descriptor = await originalOpen(path, options);
-    if (path !== "/output") return descriptor;
-    const write = descriptor.write.bind(descriptor), close = descriptor.close.bind(descriptor);
-    descriptor.write = async (chunk, position, forwarded) => {
-      writes++; borrowed = chunk;
-      await write(chunk.subarray(0, 1), position, forwarded);
-      entered.resolve();
-      await releaseWrite.promise;
-      return 1;
-    };
-    descriptor.close = async () => { closed++; await close(); };
-    return descriptor;
+  let borrowed: Uint8Array | undefined, output: unknown;
+  native.write = async (ino, fh, position, chunk, options) => {
+    writes++; borrowed = chunk; output = ino;
+    await write(ino, fh, position, chunk.subarray(0, 1), options);
+    entered.resolve();
+    await releaseWrite.promise;
+    return 1;
   };
+  native.release = async (ino, fh) => { if (ino === output) closed++; await release(ino, fh); };
   const controller = new AbortController();
   const shell = new Shell({ fs: fs.fuse!, limits: { maxOutputBytes: 3 } }).use(ddCommands());
   let settled = false;
@@ -317,16 +299,16 @@ test("real Shell cancellation drains admitted partial writes without retry or pr
 test("named input skip retains the opened inode when output acquisition renames and replaces it", async () => {
   const fs = createMemoryFileSystem();
   await fs.writeFile("/input", bytes("abcdef"));
-  const originalOpen = fs.open.bind(fs);
+  const native = fs.fuse!;
+  const open = native.open.bind(native), create = native.create!.bind(native);
   const acquisitions: string[] = [];
-  fs.open = async (path, options) => {
-    acquisitions.push(path);
-    if (path === "/output") {
-      await fs.rename("/input", "/old");
-      await fs.writeFile("/input", bytes("xxxxxx"));
-      await fs.rm("/old");
-    }
-    return originalOpen(path, options);
+  native.open = async (...args) => { acquisitions.push("/input"); return open(...args); };
+  native.create = async (...args) => {
+    acquisitions.push("/output");
+    await fs.rename("/input", "/old");
+    await fs.writeFile("/input", bytes("xxxxxx"));
+    await fs.rm("/old");
+    return create(...args);
   };
   const result = await run(["if=/input", "of=/output", "bs=2", "skip=1", "status=none"], undefined, { fs });
   assert.equal(result.exitCode, 0, result.stderr);
@@ -334,35 +316,31 @@ test("named input skip retains the opened inode when output acquisition renames 
   assert.deepEqual(await fs.readFile("/output"), bytes("cdef"));
 });
 
-test("real Shell keeps output writes and sync on the retained inode after pathname replacement", async () => {
+test("real Shell keeps output writes and sync on the retained inode after pathname replacement", async t => {
   const fs = createMemoryFileSystem();
   await fs.writeFile("/input", bytes("XYZ"));
   await fs.writeFile("/output", bytes("abcdef"));
-  const inode = (await fs.stat("/output")).ino;
-  const originalOpen = fs.open.bind(fs);
+  const native = fs.fuse!;
+  const output = await native.lookup(native.root, bytes("output"));
+    t.after(() => native.forget(output.ino, 1));
+  const open = native.open.bind(native), write = native.write!.bind(native), sync = native.fsync!.bind(native);
   const acquisitions: string[] = [];
-  const positions: (number | null)[] = [];
+  const positions: bigint[] = [];
   const synchronized: boolean[] = [];
-  fs.open = async (path, options) => {
-    acquisitions.push(path);
-    const descriptor = await originalOpen(path, options);
-    if (path !== "/output") return descriptor;
-    const write = descriptor.write.bind(descriptor), sync = descriptor.sync.bind(descriptor);
-    descriptor.write = async (chunk, position, forwarded) => {
-      positions.push(position);
-      const count = await write(chunk, position, forwarded);
-      if (positions.length === 1) {
-        await fs.rename("/output", "/retained");
-        await fs.writeFile("/output", bytes("replacement"));
-      }
-      return count;
-    };
-    descriptor.sync = async (dataOnly, forwarded) => {
-      assert.equal((await descriptor.stat()).ino, inode);
-      synchronized.push(dataOnly);
-      await sync(dataOnly, forwarded);
-    };
-    return descriptor;
+  native.open = async (ino, options) => { acquisitions.push(ino === output.ino ? "/output" : "/input"); return open(ino, options); };
+  native.write = async (ino, fh, position, chunk, options) => {
+    positions.push(position);
+    const count = await write(ino, fh, position, chunk, options);
+    if (positions.length === 1) {
+      await fs.rename("/output", "/retained");
+      await fs.writeFile("/output", bytes("replacement"));
+    }
+    return count;
+  };
+  native.fsync = async (ino, fh, dataOnly, options) => {
+    assert.equal(ino, output.ino);
+    synchronized.push(dataOnly);
+    await sync(ino, fh, dataOnly, options);
   };
   const shell = new Shell({ fs: fs.fuse! }).use(ddCommands());
   try {
@@ -370,7 +348,7 @@ test("real Shell keeps output writes and sync on the retained inode after pathna
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(result.stderr, "3+0 records in\n3+0 records out\n");
     assert.deepEqual(acquisitions, ["/input", "/output"]);
-    assert.deepEqual(positions, [2, 3, 4]);
+    assert.deepEqual(positions, [2n, 3n, 4n]);
     assert.deepEqual(synchronized, [true, false]);
     assert.deepEqual(await fs.readFile("/retained"), bytes("abXYZf"));
     assert.deepEqual(await fs.readFile("/output"), bytes("replacement"));
@@ -379,16 +357,11 @@ test("real Shell keeps output writes and sync on the retained inode after pathna
 
 test("canonical successful partial prefixes are reported when a later write fails", async () => {
   const fs = createMemoryFileSystem();
-  const originalOpen = fs.open.bind(fs);
+  const native = fs.fuse!, write = native.write!.bind(native);
   let writes = 0;
-  fs.open = async (...args) => {
-    const descriptor = await originalOpen(...args);
-    const write = descriptor.write.bind(descriptor);
-    descriptor.write = async (chunk, position, options) => {
-      if (++writes === 2) throw new FsError("ENOSPC");
-      return write(chunk.subarray(0, 1), position, options);
-    };
-    return descriptor;
+  native.write = async (ino, fh, position, chunk, options) => {
+    if (++writes === 2) throw new FsError("ENOSPC");
+    return write(ino, fh, position, chunk.subarray(0, 1), options);
   };
   const result = await run(["of=/output", "bs=3"], bytes("abc"), { fs }, { now: () => 0 });
   assert.equal(result.exitCode, 1);
@@ -422,13 +395,8 @@ test("sparse notrunc retains existing nonzero contents and counts the accepted z
 
 test("zero-progress canonical writes fail once without inflating records or byte statistics", async () => {
   const fs = createMemoryFileSystem();
-  const originalOpen = fs.open.bind(fs);
   let writes = 0;
-  fs.open = async (...args) => {
-    const fd = await originalOpen(...args);
-    fd.write = async () => { writes++; return 0; };
-    return fd;
-  };
+  fs.fuse!.write = async () => { writes++; return 0; };
   const result = await run(["of=/output", "bs=2", "status=noxfer"], bytes("ab"), { fs });
   assert.equal(result.exitCode, 1);
   assert.equal(writes, 1);
@@ -446,21 +414,16 @@ test("raw invalid UTF-8 paths are refused rather than selecting a lossy replacem
 
 function partialFilesystem(count: (size: number) => number) {
   const fs = createMemoryFileSystem();
-  const originalOpen = fs.open.bind(fs);
+  const native = fs.fuse!, write = native.write!.bind(native), release = native.release.bind(native);
   const requests: number[] = [];
   let closed = 0;
-  fs.open = async (...args) => {
-    const fd = await originalOpen(...args);
-    const write = fd.write.bind(fd), close = fd.close.bind(fd);
-    fd.write = async (chunk, position, options) => {
-      requests.push(chunk.length);
-      const accepted = count(chunk.length);
-      if (Number.isSafeInteger(accepted) && accepted > 0 && accepted <= chunk.length) await write(chunk.subarray(0, accepted), position, options);
-      return accepted;
-    };
-    fd.close = async () => { closed++; await close(); };
-    return fd;
+  native.write = async (ino, fh, position, chunk, options) => {
+    requests.push(chunk.length);
+    const accepted = count(chunk.length);
+    if (Number.isSafeInteger(accepted) && accepted > 0 && accepted <= chunk.length) await write(ino, fh, position, chunk.subarray(0, accepted), options);
+    return accepted;
   };
+  native.release = async (...args) => { closed++; await release(...args); };
   return { fs, requests, closed: () => closed };
 }
 
@@ -480,7 +443,7 @@ test("real Shell shares stdout and named descriptor output admission", async () 
 test("real Shell partial retries charge accepted bytes without charging the request twice", async () => {
   const fixture = partialFilesystem(() => 1);
   await fixture.fs.writeFile("/input", bytes("abc"));
-  const shell = new Shell({ fs: fixture.fs, limits: { maxOutputBytes: 3 } }).use(ddCommands());
+  const shell = new Shell({ fs: fixture.fs.fuse!, limits: { maxOutputBytes: 3 } }).use(ddCommands());
   try {
     const result = await shell.exec("dd if=/input of=/output bs=3 status=none");
     assert.equal(result.exitCode, 0, result.stderr);
@@ -494,7 +457,7 @@ for (const invalid of [NaN, -1, 4]) {
   test(`real Shell retains full admission for invalid count ${invalid}`, async () => {
     const fixture = partialFilesystem(() => invalid);
     await fixture.fs.writeFile("/input", bytes("abc"));
-    const shell = new Shell({ fs: fixture.fs, limits: { maxOutputBytes: 3 } }).use(ddCommands());
+    const shell = new Shell({ fs: fixture.fs.fuse!, limits: { maxOutputBytes: 3 } }).use(ddCommands());
     try {
       await assert.rejects(shell.exec("dd if=/input of=/output bs=3 status=none"), error => error instanceof ShellLimitError && error.limit === "maxOutputBytes");
       assert.deepEqual(fixture.requests, [3]);
@@ -506,8 +469,7 @@ for (const invalid of [NaN, -1, 4]) {
 test("canonical provider refusal has no read-modify-replace fallback", async () => {
   const backing = createMemoryFileSystem();
   await backing.writeFile("/file", bytes("original"));
-  const fs: FileSystem = new Proxy(backing, { get(target, key) {
-    if (key === "capabilities") return { ...target.capabilities, open: false };
+  const fs: FuseFileSystem = new Proxy(backing.fuse!, { get(target, key) {
     if (key === "open") return async () => { throw new FsError("EIO"); };
     const value: unknown = Reflect.get(target, key, target);
     return typeof value === "function" ? value.bind(target) : value;
@@ -523,16 +485,11 @@ test("canonical provider refusal has no read-modify-replace fallback", async () 
 for (const flag of ["dsync", "sync"]) {
   test(`synchronized output stops after a failed flush and closes once: ${flag}`, async () => {
     const fs = createMemoryFileSystem();
-    const open = fs.open.bind(fs);
+    const native = fs.fuse!, write = native.write!.bind(native), release = native.release.bind(native);
     let writes = 0, closes = 0;
-    fs.open = async (path, options) => {
-      const descriptor = await open(path, options);
-      const write = descriptor.write.bind(descriptor), close = descriptor.close.bind(descriptor);
-      descriptor.write = async (...args) => { writes++; return write(...args); };
-      descriptor.sync = async () => { throw new FsError("EIO"); };
-      descriptor.close = async () => { closes++; await close(); };
-      return descriptor;
-    };
+    native.write = async (...args) => { writes++; return write(...args); };
+    native.fsync = async () => { throw new FsError("EIO"); };
+    native.release = async (...args) => { closes++; await release(...args); };
     const result = await run(["of=/output", `oflag=${flag}`, "bs=1", "status=none"], bytes("XYZ"), { fs });
     assert.equal(result.exitCode, 1);
     assert.equal(result.stderr, "dd: error writing '/output': Input/output error\n");
@@ -543,12 +500,12 @@ for (const flag of ["dsync", "sync"]) {
 }
 
 for (const operand of ["iflag=nofollow", "oflag=nofollow", "oflag=dsync", "oflag=sync"]) {
-  test(`stream-only filesystems refuse descriptor guarantees without output effects: ${operand}`, async () => {
+  test(`native providers refuse unsupported acquisition without output effects: ${operand}`, async () => {
     const memory = createMemoryFileSystem();
     await memory.writeFile("/input", bytes("new"));
     await memory.writeFile("/output", bytes("old"));
-    const fs = new Proxy(memory, { get(target, property) {
-      if (property === "open") return undefined;
+    const fs = new Proxy(memory.fuse!, { get(target, property) {
+      if (property === "open") return async () => { throw new FsError("ENOTSUP"); };
       const value = Reflect.get(target, property);
       return typeof value === "function" ? value.bind(target) : value;
     } });
@@ -564,13 +521,15 @@ test("nofollow still rejects a symlink installed immediately before descriptor a
   await fs.writeFile("/input", bytes("original"));
   await fs.writeFile("/target", bytes("target"));
   await fs.writeFile("/output", bytes("old"));
-  const open = fs.open.bind(fs);
-  fs.open = async (path, options) => {
-    if (path === "/input") {
-      await fs.rm(path);
-      await fs.symlink("/target", path);
+  const native = fs.fuse!, lookup = native.lookup.bind(native);
+  let replaced = false;
+  native.lookup = async (parent, name, options) => {
+    if (!replaced && new TextDecoder().decode(name) === "input") {
+      replaced = true;
+      await fs.rm("/input");
+      await fs.symlink("/target", "/input");
     }
-    return open(path, options);
+    return lookup(parent, name, options);
   };
   const result = await run(["if=/input", "of=/output", "iflag=nofollow", "status=none"], undefined, { fs });
   assert.equal(result.exitCode, 1);

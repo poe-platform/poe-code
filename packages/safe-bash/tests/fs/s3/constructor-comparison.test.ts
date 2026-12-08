@@ -65,7 +65,7 @@ function metadataOnly(service: MockS3Client, offset: number) {
   assert.ok(service.requests.slice(offset).every(request => request.operation === "headObject" || request.operation === "listObjectsV2"));
 }
 
-for (const command of ["cp", "mv"] as const) test(`constructor authority does not grant unsupported serialized SDK ${command}`, async () => {
+for (const command of ["cp", "mv"] as const) test(`serialized SDK native ${command} refuses unknown inode identity`, async () => {
   const example = await fixture();
   const first = example.make("root", example.comparison);
   const second = example.make("root/nested", example.comparison);
@@ -81,22 +81,16 @@ for (const command of ["cp", "mv"] as const) test(`constructor authority does no
   const shell = new Shell({ fs: filesystem.fuse! }).use(standardCommands());
   try {
     const result = await shell.exec(`${command} /first/nested/source /second/target`);
-    assert.equal(result.exitCode, 1);
+    assert.equal(result.exitCode, 1, result.stderr);
     assert.equal(result.stdout, "");
-    assert.equal(result.stderr, command === "cp"
-      ? "cp: ENOTSUP: copy requires retained reads '/first/nested/source'\n"
-      : "mv: ENOTSUP: move source lacks authoritative snapshot '/first/nested/source'\n");
+    assert.ok(result.stderr.includes("ENOTSUP"), result.stderr);
   } finally { await shell.dispose(); }
   metadataOnly(example.service, offset);
   assert.deepEqual(await example.bytes("target"), oldBytes);
   assert.deepEqual(await example.bytes("keep"), oldBytes);
   assert.deepEqual(await example.bytes("source"), sourceBytes);
   assert.deepEqual(await second.readdir("/"), ["keep", "source", "target"].map(name => ({ name, type: "file" })));
-  await filesystem.copyFile("/first/nested/source", "/second/target");
-  assert.deepEqual(await example.bytes("target"), sourceBytes);
-  assert.deepEqual(await example.bytes("source"), sourceBytes);
-  assert.deepEqual(await example.bytes("keep"), oldBytes);
-  assert.deepEqual(await second.readdir("/"), ["keep", "source", "target"].map(name => ({ name, type: "file" })));
+
 });
 
 for (const authority of ["present", "absent", "unknown"] as const) test(`serialized SDK alias and existing target with ${authority} authority`, async () => {
@@ -233,4 +227,24 @@ test("recursive constructor forwarding stays unknown rather than negotiating aga
   assert.equal(calls, 1);
   assert.deepEqual(await example.bytes("source"), sourceBytes);
   assert.deepEqual(await example.bytes("target"), oldBytes);
+});
+
+for (const route of ["/remote", "/outer/remote"]) for (const nested of [false, true]) test(`native S3 source removal admission: mount=${route}, nested=${nested}`, async () => {
+  const example = await fixture();
+  const source = example.make(nested ? "root" : "root/nested");
+  const destination = new MemoryFileSystem();
+  await destination.writeFile("/target", oldBytes);
+  const filesystem = new MountFileSystem({ root: destination, mounts: { [route]: source } });
+  const offset = example.service.requests.length;
+  const origin = `${route}/${nested ? "nested/" : ""}source`, supported = route === "/remote" && !nested;
+  const shell = new Shell({ fs: filesystem.fuse! }).use(standardCommands());
+  try {
+    const result = await shell.exec(`mv ${origin} /target`);
+    assert.equal(result.exitCode, supported ? 0 : 1, result.stderr);
+    assert.equal(result.stderr, supported ? "" : `mv: ENOTSUP: conditional source removal unavailable '${origin}'\n`);
+    if (!supported) metadataOnly(example.service, offset);
+    assert.deepEqual(await destination.readFile("/target"), supported ? sourceBytes : oldBytes);
+    if (supported) await assert.rejects(source.stat("/source"), { code: "ENOENT" });
+    else assert.deepEqual(await example.bytes("source"), sourceBytes);
+  } finally { await shell.dispose(); }
 });

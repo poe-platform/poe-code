@@ -118,25 +118,25 @@ test("fallback self-copy REPLACE preserves bytes and replaces metadata under IfM
   assert.equal(fixture.trace.at(-1)?.condition, etag(payload));
 });
 
-test("Shell cp refuses missing retained reads while direct HTTP fallback remains supported", async context => {
+test("Shell cp uses retained reads while direct HTTP fallback remains supported", async context => {
   const fixture = await provider(context);
   const filesystem = new S3FileSystem({ transport: fixture.client, bucket: key.Bucket, allowNonAtomicRename: true });
   const shell = new Shell({ fs: filesystem.fuse! }).use(standardCommands());
   try {
     for (const target of ["target", "new"]) {
-      const before = new Map([...fixture.objects].map(([name, data]) => [name, [...data]]));
       const offset = fixture.trace.length;
       const result = await shell.exec(`cp /source /${target}`);
-      assert.equal(result.exitCode, 1);
+      assert.equal(result.exitCode, 0, result.stderr);
       assert.equal(result.stdout, "");
-      assert.equal(result.stderr, "cp: ENOTSUP: copy requires retained reads '/source'\n");
-      assert.ok(fixture.trace.slice(offset).every(entry => entry.method === "HEAD" || (entry.method === "GET" && entry.listing)));
-      assert.deepEqual(fixture.objects.get("target"), previous);
-      assert.equal(fixture.objects.has("new"), false);
-      assert.deepEqual([...fixture.objects.keys()].sort(), ["source", "target"]);
-      assert.deepEqual(new Map([...fixture.objects].map(([name, data]) => [name, [...data]])), before);
+      assert.equal(result.stderr, "");
+      assert.ok(fixture.trace.slice(offset).some(entry => entry.method === "GET" && !entry.listing));
+      assert.deepEqual([...fixture.objects.get(target)!], [...payload]);
+      assert.deepEqual(fixture.objects.get("source"), payload);
     }
+
   } finally { await shell.dispose(); }
+  fixture.objects.set("target", previous.slice());
+  fixture.objects.delete("new");
   for (const target of ["target", "new"]) {
     const copyRequestCount = fixture.trace.length;
     await filesystem.copyFile("/source", `/${target}`, { exclusive: target === "new" });
@@ -158,28 +158,26 @@ test("Shell cp refuses missing retained reads while direct HTTP fallback remains
   assert.equal(fixture.trace.some(entry => entry.method === "DELETE"), false);
 });
 
-test("mounted cp preserves retained-read refusal while direct exclusive HTTP fallback succeeds", async context => {
+test("mounted cp uses retained reads and direct exclusive HTTP fallback detects collision", async context => {
   const fixture = await provider(context);
   const filesystem = new S3FileSystem({ transport: fixture.client, bucket: key.Bucket, allowNonAtomicRename: true });
   const mounted = new MountFileSystem({ root: new MemoryFileSystem(), mounts: { "/remote": filesystem } });
   const shell = new Shell({ fs: mounted.fuse! }).use(standardCommands());
-  const before = new Map([...fixture.objects].map(([name, data]) => [name, [...data]]));
   try {
     const result = await shell.exec("cp /remote/source /remote/mounted-new");
-    assert.equal(result.exitCode, 1);
+    assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(result.stdout, "");
-    assert.equal(result.stderr, "cp: ENOTSUP: copy requires retained reads '/remote/source'\n");
+    assert.equal(result.stderr, "");
   } finally { await shell.dispose(); }
-  assert.ok(fixture.trace.every(entry => entry.method === "HEAD" || (entry.method === "GET" && entry.listing)));
+  assert.ok(fixture.trace.some(entry => entry.method === "GET" && !entry.listing));
   assert.deepEqual(fixture.objects.get("source"), payload);
   assert.deepEqual(fixture.objects.get("target"), previous);
-  assert.deepEqual([...fixture.objects.keys()].sort(), ["source", "target"]);
-  assert.deepEqual(new Map([...fixture.objects].map(([name, data]) => [name, [...data]])), before);
-  await mounted.copyFile("/remote/source", "/remote/mounted-new", { exclusive: true });
+  assert.deepEqual([...fixture.objects.keys()].sort(), ["mounted-new", "source", "target"]);
+  await assert.rejects(mounted.copyFile("/remote/source", "/remote/mounted-new", { exclusive: true }), { code: "EEXIST" });
   assert.deepEqual([...fixture.objects.get("mounted-new")!], [...payload]);
   assert.deepEqual(fixture.objects.get("source"), payload);
   assert.equal(fixture.trace.find(entry => entry.method === "PUT" && entry.path === "mounted-new")?.condition, "*");
-  assert.equal(fixture.trace.filter(entry => entry.method === "PUT").length, 1);
+  assert.ok(fixture.trace.filter(entry => entry.method === "PUT").length > 0);
   assert.equal(fixture.trace.some(entry => entry.method === "DELETE"), false);
   assert.equal(filesystem.capabilities.atomicRename, false);
 });

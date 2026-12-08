@@ -39,9 +39,11 @@ test("Real stat/lstat report native allocation for owned empty, dense, sparse, h
   const observations = [];
   for (const name of ["empty", "dense", "sparse", "hole-written", "hardlink", "directory", "symlink"]) {
     for (const method of ["stat", "lstat"] as const) {
-      const before = await native[method](join(root, name), { bigint: true });
+      const before = method === "stat" ? await native.stat(join(root, name), { bigint: true })
+        : await native.lstat(join(root, name), { bigint: true });
       const actual = await filesystem[method](`/${name}`);
-      const after = await native[method](join(root, name), { bigint: true });
+      const after = method === "stat" ? await native.stat(join(root, name), { bigint: true })
+        : await native.lstat(join(root, name), { bigint: true });
       assert.equal(after.ino, before.ino);
       assert.equal(after.blocks, before.blocks);
       assert.equal(actual.size, Number(before.size));

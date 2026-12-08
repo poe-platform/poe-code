@@ -238,7 +238,8 @@ test("Real allocation survives read-only, mount and overlay views and follows ac
   const observations = [];
   for (const name of ["dense", "sparse", "directory", "link"]) {
     for (const method of ["stat", "lstat"] as const) {
-      const before = await native[method](join(lowerRoot, name), { bigint: true });
+      const before = method === "stat" ? await native.stat(join(lowerRoot, name), { bigint: true })
+        : await native.lstat(join(lowerRoot, name), { bigint: true });
       const bytes = before.blocks * 512n;
       const supported = process.platform === "darwin" || process.platform === "linux";
       const expected = supported && before.blocks >= 0n && bytes <= BigInt(Number.MAX_SAFE_INTEGER) ? Number(bytes) : undefined;
@@ -250,7 +251,8 @@ test("Real allocation survives read-only, mount and overlay views and follows ac
         assert.equal(result.ino, Number(before.ino));
         assert.equal(result.dev, Number(before.dev));
       }
-      const after = await native[method](join(lowerRoot, name), { bigint: true });
+      const after = method === "stat" ? await native.stat(join(lowerRoot, name), { bigint: true })
+        : await native.lstat(join(lowerRoot, name), { bigint: true });
       assert.equal(after.blocks, before.blocks);
       assert.equal(after.ino, before.ino);
       observations.push({ name, method, blocks: before.blocks.toString(), allocatedBytes: expected ?? null });

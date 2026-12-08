@@ -9,10 +9,10 @@ for(const name of ["random","urandom"])test(`native ${name} uses bounded secure 
   const fs=createDeviceFileSystem(),entry=await fs.lookup(fs.root,encode(name)),fh=await fs.open(entry.ino,{special:"character"});
   try{
     assert.deepEqual(calls,[]);assert.deepEqual(await fs.read(entry.ino,fh,0n,0),new Uint8Array());assert.deepEqual(calls,[]);
-    const first=await fs.read(entry.ino,fh,0n,65537);assert.equal(first.length,65536);assert.ok(first.every(byte=>byte===1));
-    await Promise.resolve();assert.deepEqual(calls,[65536]);
-    const second=await fs.read(entry.ino,fh,500n,7);assert.ok(second.every(byte=>byte===2));assert.ok(first.every(byte=>byte===1));
-    assert.deepEqual(calls,[65536,7]);
+    const first=await fs.read(entry.ino,fh,0n,65537);assert.equal(first.length,65537);assert.ok(first.subarray(0,65536).every(byte=>byte===1));assert.equal(first[65536],2);
+    await Promise.resolve();assert.deepEqual(calls,[65536,1]);
+    const second=await fs.read(entry.ino,fh,500n,7);assert.ok(second.every(byte=>byte===3));assert.ok(first.subarray(0,65536).every(byte=>byte===1));assert.equal(first[65536],2);
+    assert.deepEqual(calls,[65536,1,7]);
   }finally{await fs.release(entry.ino,fh);await fs.forget(entry.ino,1);await fs.destroy();}
 });
 

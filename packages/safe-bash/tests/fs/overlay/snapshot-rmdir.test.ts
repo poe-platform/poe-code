@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { FsError, MemoryFileSystem, MountFileSystem, createOverlayFileSystem, type FileSystem } from "../../../src/index.js";
+import { FsError, MemoryFileSystem, MountFileSystem, createOverlayFileSystem } from "../../../src/index.js";
+import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
 import { encode, snapshot, wrapped } from "./helpers.js";
 
 function snapshotUpper(storage: MemoryFileSystem, overrides: Partial<FileSystem> = {}): FileSystem {

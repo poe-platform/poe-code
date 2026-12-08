@@ -5,7 +5,6 @@ import { createDeviceFuseFileSystem } from "../src/fs/devices/fuse.js";
 import { MemoryFileSystem } from "../src/fs/memory/index.js";
 import { readFuseFile, readFuseFileStream } from "../src/fs/fuse-runtime.js";
 
-const code = (expected: string) => (error: unknown) => (error as { code?: string })?.code === expected;
 const devices = () => createDeviceFuseFileSystem(new MemoryFileSystem().fuse!);
 
 test("uncapped nonempty character reads require an explicit bound after one byte", async () => {
@@ -21,7 +20,7 @@ test("uncapped nonempty character reads require an explicit bound after one byte
       },
       async release(...args) { released++; await core.release(...args); },
     };
-    await assert.rejects(readFuseFile(watched, "/dev/zero", maxBytes === undefined ? {} : { maxBytes }), code("EFBIG"));
+    await assert.rejects(readFuseFile(watched, "/dev/zero", maxBytes === undefined ? {} : { maxBytes }), { code: "EFBIG", path: "/dev/zero" });
     assert.deepEqual(requested, [1]);
     assert.equal(released, 1);
   }
@@ -38,7 +37,7 @@ test("finite whole-file character caps detect overflow without truncating", asyn
   for (const maximum of [0, 5]) {
     const requested: number[] = [];
     const watched: FuseFileSystem = { ...core, async read(...args) { requested.push(args[3]); return core.read(...args); } };
-    await assert.rejects(readFuseFile(watched, "/dev/zero", { maxBytes: maximum }), code("EFBIG"));
+    await assert.rejects(readFuseFile(watched, "/dev/zero", { maxBytes: maximum }), { code: "EFBIG", path: "/dev/zero" });
     assert.deepEqual(requested, [maximum + 1]);
   }
 });
@@ -58,4 +57,15 @@ test("finite character input can be collected with an explicit sufficient cap", 
   const input = Uint8Array.of(65, 66, 67);
   const finite: FuseFileSystem = { ...core, async read(_ino, _fh, offset, size) { return input.slice(Number(offset), Number(offset) + size); } };
   assert.deepEqual(await readFuseFile(finite, "/dev/zero", { maxBytes: 3 }), input);
+});
+
+test("regular file and stream limits retain their requested pathname", async () => {
+  const memory = new MemoryFileSystem();
+  await memory.writeFile("/input", Uint8Array.of(1, 2));
+  const core = memory.fuse!;
+  try {
+    await assert.rejects(readFuseFile(core, "/input", { maxBytes: 1 }), { code: "EFBIG", path: "/input" });
+    const stream = readFuseFileStream(core, "/input", { maxBytes: 1 });
+    await assert.rejects(stream.next(), { code: "EFBIG", path: "/input" });
+  } finally { await core.destroy(); }
 });

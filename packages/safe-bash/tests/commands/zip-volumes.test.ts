@@ -1,3 +1,4 @@
+import { resolveFusePath, type FileSystem, type FuseFileSystem } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createZipCommand } from "../../src/commands/archive/zip.js";
@@ -13,18 +14,18 @@ import native from "./fixtures/zip-volumes-infozip.json" with { type: "json" };
 import { Shell, ShellLimitError } from "../../src/shell/index.js";
 import { archiveCommands } from "../../src/commands/archive/index.js";
 
-function hooked(fs: CommandContext["fs"], overrides: Partial<CommandContext["fs"]>): CommandContext["fs"] {
-  return new Proxy(fs, { get(target, property) {
+function hooked(fs: FileSystem, overrides: Partial<FuseFileSystem>): FuseFileSystem {
+  return new Proxy(fs.fuse!, { get(target, property) {
     if (Object.hasOwn(overrides, property)) return Reflect.get(overrides, property);
     const value: unknown = Reflect.get(target, property);
     return typeof value === "function" ? value.bind(target) : value;
   } });
 }
 
-async function run(fs: CommandContext["fs"], command: "zip" | "unzip", args: string[], options: ArchiveCommandsOptions = {}, signal = new AbortController().signal, registerCleanup?: CommandContext["registerCleanup"]) {
+async function run(fs: FileSystem | FuseFileSystem, command: "zip" | "unzip", args: string[], options: ArchiveCommandsOptions = {}, signal = new AbortController().signal, registerCleanup?: CommandContext["registerCleanup"]) {
   const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
   const result = await (command === "zip" ? createZipCommand(options) : createUnzipCommand(options)).execute({
-    command, args, cwd: "/", env: {}, fs, signal, stdin: toByteSource(new Uint8Array()), ...(registerCleanup ? { registerCleanup } : {}),
+    command, args, cwd: "/", env: {}, fs: "getattr" in fs ? fs : fs.fuse!, signal, stdin: toByteSource(new Uint8Array()), ...(registerCleanup ? { registerCleanup } : {}),
     stdout: { async write(bytes) { stdout.push(new Uint8Array(bytes)); } },
     stderr: { async write(bytes) { stderr.push(new Uint8Array(bytes)); } },
   });
@@ -53,15 +54,8 @@ test("split input reads bounded ranges within a budget smaller than the archive"
   const fs = createMemoryFileSystem();
   await fs.writeFile("/file", new Uint8Array(70000).fill(42));
   assert.equal((await run(fs, "zip", ["-q", "-0", "-s64k", "archive.zip", "file"])).exitCode, 0);
-  const open = fs.openReadFile!.bind(fs);
   const ranges: number[] = [];
-  const wrapped = hooked(fs, { openReadFile: async (...args) => {
-    const handle = await open(...args);
-    return { ...handle, async read(position, maximum, options) {
-      ranges.push(maximum);
-      return handle.read(position, maximum, options);
-    } };
-  } });
+  const wrapped = hooked(fs, { async read(...args) { ranges.push(args[3]); return fs.fuse!.read(...args); } });
   const result = await run(wrapped, "unzip", ["-t", "archive.zip"], {
     ...resolver, limits: { maxInputMemoryBytes: 68000 },
   });
@@ -70,18 +64,15 @@ test("split input reads bounded ranges within a budget smaller than the archive"
   assert.ok(ranges.every(maximum => maximum <= 65557), String(ranges));
 });
 
-test("split metadata admission includes the final disk before reading earlier disks", async () => {
+test("split metadata admission includes the final disk before reading earlier disks", async context => {
   const fs = createMemoryFileSystem();
   await fs.writeFile("/file", new Uint8Array(70000).fill(42));
   assert.equal((await run(fs, "zip", ["-q", "-0", "-s64k", "archive.zip", "file"])).exitCode, 0);
-  const original = fs.openReadFile!.bind(fs);
+  const earlier = await resolveFusePath(fs.fuse!, "/archive.z01"); context.after(earlier.forget);
   let earlierDiskReads = 0;
-  const wrapped = hooked(fs, { openReadFile: async (path, options) => {
-    const handle = await original(path, options);
-    return { ...handle, async read(position, maximum, options) {
-      if (path === "/archive.z01") earlierDiskReads++;
-      return handle.read(position, maximum, options);
-    } };
+  const wrapped = hooked(fs, { async read(...args) {
+    if (args[0] === earlier.ino) earlierDiskReads++;
+    return fs.fuse!.read(...args);
   } });
   const result = await run(wrapped, "unzip", ["-t", "archive.zip"], {
     ...resolver, limits: { maxArchiveBytes: 68000 },
@@ -178,8 +169,8 @@ for (const mode of ["reject-prompt", "cancel-prompt", "stage-error", "bad-destin
     assert.equal((await run(fs, "zip", ["-q", "-0", "input.zip", "file"])).exitCode, 0);
     const controller = new AbortController();
     if (mode === "stage-error") {
-      const create = fs.createStagedFile!.bind(fs); let calls = 0;
-      fs.createStagedFile = async (...args) => { if (++calls === 3) throw new Error("stage fault"); return create(...args); };
+      const core = fs.fuse!, create = core.createAnonymous!.bind(core); let calls = 0;
+      core.createAnonymous = async (...args) => { if (++calls === 3) throw new Error("stage fault"); return create(...args); };
     }
     if (mode === "bad-destination") { await fs.rm("/archive.z02"); await fs.mkdir("/archive.z02"); }
     const options: ArchiveCommandsOptions = { zipHost: { volumePrompt: () => { if (mode === "cancel-prompt") controller.abort(new Error("stop")); return mode !== "reject-prompt"; } } };
@@ -276,9 +267,17 @@ test("publication is per-volume, with every stage acquired before publishing", a
   const fs = createMemoryFileSystem(); await fs.writeFile("/file", new Uint8Array(150000));
   assert.equal((await run(fs, "zip", ["-q", "-0", "input.zip", "file"])).exitCode, 0);
   for (const suffix of ["z01", "z02", "zip"]) await fs.writeFile(`/archive.${suffix}`, Uint8Array.of(9));
-  const publish = fs.publishStagedFile!.bind(fs); let calls = 0;
-  fs.publishStagedFile = async (...args) => {
-    if (++calls === 1) assert.equal((await fs.readdir("/")).filter(entry => entry.name.startsWith(".zip-volume-")).length, 3);
+  const core = fs.fuse!, publish = core.publish!.bind(core), create = core.createAnonymous!.bind(core), release = core.release.bind(core);
+  const active = new Map<Parameters<typeof core.release>[1], Parameters<typeof core.release>[0]>();
+  core.createAnonymous = async (...args) => { const entry = await create(...args); active.set(entry.fh, entry.ino); return entry; };
+  core.release = async (...args) => { active.delete(args[1]); return release(...args); };
+  let calls = 0;
+  core.publish = async (...args) => {
+    if (++calls === 1) {
+      const sizes = await Promise.all([...active].map(async ([fh, ino]) => (await core.getattr(ino, fh)).size));
+      assert.equal(sizes.filter(size => size === 65536n).length, 2);
+      assert.ok(sizes.some(size => size > 0n && size < 65536n));
+    }
     if (calls === 2) throw new Error("publish fault");
     return publish(...args);
   };
@@ -333,12 +332,12 @@ test("registered cleanup waits for cooperative owned stage retirement", async ()
   let entered!: () => void, release!: () => void;
   const retiring = new Promise<void>(resolve => { entered = resolve; });
   const gate = new Promise<void>(resolve => { release = resolve; });
-  const create = fs.createStagedFile!.bind(fs);
-  fs.createStagedFile = async (...args) => {
-    const staging = await create(...args);
-    if (!args[0].startsWith("/.zip-volume-")) return staging;
-    assert.ok(staging.cleanup);
-    return { ...staging, cleanup: { close: () => staging.cleanup!.close(), async remove() { entered(); await gate; await staging.cleanup!.remove(); } } };
+  const core = fs.fuse!, create = core.createAnonymous!.bind(core), close = core.release.bind(core);
+  const scratch = new Set<Parameters<typeof core.release>[1]>();
+  core.createAnonymous = async (...args) => { const entry = await create(...args); scratch.add(entry.fh); return entry; };
+  core.release = async (...args) => {
+    if (scratch.has(args[1]) && controller.signal.aborted) { entered(); await gate; }
+    scratch.delete(args[1]); await close(...args);
   };
   const executing = run(fs, "zip", ["-q", "-0", "-s64k", "-sp", "archive.zip", "file"], { zipHost: { volumePrompt: () => { controller.abort(new Error("retire stop")); return false; } } }, controller.signal, close => cleanups.push(close));
   const rejected = assert.rejects(executing, /retire stop/);
@@ -535,24 +534,19 @@ for (const [size, finalSize] of [[65332, 42], [65312, 22]] as const) {
 }
 
 for (const command of ["zip", "unzip"] as const) {
-  test(`${command} cancellation during volume revalidation preserves inputs and destination`, async () => {
+  test(`${command} cancellation during volume revalidation preserves inputs and destination`, async context => {
     const fs = createMemoryFileSystem();
     await fs.writeFile("/file", new Uint8Array(70000).fill(42));
     assert.equal((await run(fs, "zip", ["-q", "-0", "-s64k", "archive.zip", "file"])).exitCode, 0);
     await fs.writeFile("/joined.zip", Uint8Array.of(9));
     const before = await fs.readFile("/archive.z01"), controller = new AbortController();
-    const open = fs.openReadFile!.bind(fs);
-    let revalidated = false;
-    const wrapped = hooked(fs, { openReadFile: async (path, options) => {
-      const handle = await open(path, options);
-      let stats = 0;
-      return { ...handle, async stat(options) {
-        if (path === "/archive.z01" && ++stats === 2) {
-          revalidated = true;
-          controller.abort(new Error("revalidate stop"));
-        }
-        return handle.stat(options);
-      } };
+    const input = await resolveFusePath(fs.fuse!, "/archive.z01"); context.after(input.forget);
+    let revalidated = false, stats = 0;
+    const wrapped = hooked(fs, { async getattr(...args) {
+      if (args[0] === input.ino && args[1] !== undefined && ++stats === 2) {
+        revalidated = true; controller.abort(new Error("revalidate stop"));
+      }
+      return fs.fuse!.getattr(...args);
     } });
     await assert.rejects(run(wrapped, command, command === "zip" ? ["-q", "-s0", "archive.zip", "-O", "joined.zip"] : ["archive.zip", "-d", "output"], resolver, controller.signal), /revalidate stop/);
     assert.equal(revalidated, true);

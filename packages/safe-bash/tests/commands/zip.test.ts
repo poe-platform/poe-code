@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { setImmediate } from "node:timers/promises";
 import { collectBytes, createCommandArguments, FsError, type CommandContext, type InvocationCleanup } from "../../src/contracts/index.js";
-import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
+import { resolveFusePath, scopeFuseFileSystem, type FuseFileSystem, type FileSystem } from "@poe-code/safe-fs/runtime-core";
 import { shellValueFromBytes } from "../../src/contracts/value.js";
 import { createMemoryFileSystem } from "../../src/fs/memory/index.js";
 import { Shell, ShellLimitError } from "../../src/shell/index.js";
@@ -22,11 +22,11 @@ async function fixture() {
   return fs;
 }
 
-async function run(fs: FileSystem, args: readonly string[], options: ArchiveCommandsOptions = {}, overrides: Partial<CommandContext> = {}) {
+async function run(fs: FileSystem | FuseFileSystem, args: readonly string[], options: ArchiveCommandsOptions = {}, overrides: Partial<CommandContext> = {}) {
   const stdout: Uint8Array[] = [];
   const stderr: Uint8Array[] = [];
   const context: CommandContext = {
-    command: "zip", args, fs, cwd: "/work", env: {}, signal,
+    command: "zip", args, fs: "getattr" in fs ? fs : fs.fuse!, cwd: "/work", env: {}, signal,
     stdin: { async *[Symbol.asyncIterator]() {} },
     stdout: { async write(chunk) { stdout.push(new Uint8Array(chunk)); } },
     stderr: { async write(chunk) { stderr.push(new Uint8Array(chunk)); } },
@@ -43,12 +43,12 @@ async function contents(fs: FileSystem, path = "/work/bundle.zip") {
   return { ...archive, payloads };
 }
 
-function wrapped(fs: FileSystem, overrides: Partial<FileSystem>): FileSystem {
-  return new Proxy(fs, { get(target, key) {
+function wrapped(fs: FileSystem, overrides: Partial<FuseFileSystem>): FuseFileSystem {
+  return scopeFuseFileSystem(new Proxy(fs.fuse!, { get(target, key) {
     if (Object.hasOwn(overrides, key)) return Reflect.get(overrides, key);
     const value: unknown = Reflect.get(target, key);
     return typeof value === "function" ? value.bind(target) : value;
-  } });
+  } }), () => {}, new AbortController().signal);
 }
 
 test("zip codec keeps selection order and empty, stored binary, and deflated payload bytes", async () => {
@@ -140,31 +140,29 @@ test("zip follows source symlinks and excludes the archive by path and backing i
   await fs.symlink!("file", "/work/link");
   assert.equal((await run(fs, ["bundle", "link"])).exitCode, 0);
   assert.deepEqual((await contents(fs)).payloads.get("link"), Buffer.from("hello\n"));
-  const aliasView = wrapped(fs, { async stat(path, options) {
-    if (path === "/work/alias") return fs.stat("/work/bundle.zip", options);
-    return fs.stat(path, options);
-  }, async realpath(path, options) {
-    if (path === "/work/alias") return path;
-    return fs.realpath(path, options);
-  } });
-  assert.deepEqual(await run(aliasView, ["bundle", "bundle.zip", "alias", "file"]), { exitCode: 0, stdout: "  adding: file (stored 0%)\n", stderr: "" });
+  await fs.link!("/work/bundle.zip", "/work/alias");
+  assert.deepEqual(await run(fs, ["bundle", "bundle.zip", "alias", "file"]), { exitCode: 0, stdout: "  adding: file (stored 0%)\n", stderr: "" });
   assert.deepEqual([...(await contents(fs)).payloads.keys()], ["link", "file"]);
 });
 
-test("zip source failure, limits, and unsafe aliases never destroy an existing archive", async () => {
+test("zip source failure, limits, and unsafe aliases never destroy an existing archive", async context => {
   const fs = await fixture();
   assert.equal((await run(fs, ["bundle", "file"])).exitCode, 0);
   const before = await fs.readFile("/work/bundle.zip");
-  const broken = wrapped(fs, { async openReadFile(path, options) {
-    const handle = await fs.openReadFile!(path, options);
-    return path === "/work/tree/child" ? { ...handle, async read() { throw new Error("read failure"); } } : handle;
+  const child = await resolveFusePath(fs.fuse!, "/work/tree/child"); context.after(child.forget);
+  const broken = wrapped(fs, { async read(...args) {
+    if (args[0] === child.ino) throw new Error("read failure");
+    return fs.fuse!.read(...args);
   } });
   assert.notEqual((await run(broken, ["bundle", "tree/child"])).exitCode, 0);
   assert.deepEqual(await fs.readFile("/work/bundle.zip"), before);
   assert.notEqual((await run(fs, ["bundle", "tree/child"], { limits: { maxEntryBytes: 512 } })).exitCode, 0);
   assert.deepEqual(await fs.readFile("/work/bundle.zip"), before);
   await fs.link!("/work/bundle.zip", "/work/hard.zip");
-  const noInPlace = wrapped(fs, { writeFileConditional: undefined as never });
+  const noInPlace = wrapped(fs, {
+    async lookup(...args) { const entry = await fs.fuse!.lookup(...args); return { ...entry, attr: { ...entry.attr, preserveIdentityPublication: false } }; },
+    async getattr(...args) { return { ...await fs.fuse!.getattr(...args), preserveIdentityPublication: false }; }
+  });
   assert.notEqual((await run(noInPlace, ["bundle", "file"])).exitCode, 0);
   assert.deepEqual(await fs.readFile("/work/hard.zip"), before);
   await fs.writeFile("/work/file", Buffer.from("updated longer contents\n"));
@@ -182,10 +180,7 @@ test("zip preserves falsey cancellation reasons during source reads", async () =
   for (const reason of [false, 0, "", null]) {
     const fs = await fixture();
     const controller = new AbortController();
-    const broken = wrapped(fs, { async openReadFile(path, options) {
-      const handle = await fs.openReadFile!(path, options);
-      return { ...handle, async read() { controller.abort(reason); throw reason; } };
-    } });
+    const broken = wrapped(fs, { async read() { controller.abort(reason); throw reason; } });
     await assert.rejects(run(broken, ["bundle", "file"], {}, { signal: controller.signal }), error => Object.is(error, reason));
     await assert.rejects(fs.stat("/work/bundle.zip"));
   }
@@ -253,7 +248,7 @@ test("zip uses native stored-suffix policy even for compressible inputs", async 
 test("zip rejects invalid raw UTF-8 and bounds raw arguments before filesystem access", async () => {
   const fs = await fixture();
   let operations = 0;
-  const guarded = wrapped(fs, { async realpath(path, options) { operations++; return fs.realpath(path, options); } });
+  const guarded = wrapped(fs, { async lookup(...args) { operations++; return fs.fuse!.lookup(...args); } });
   for (const value of [Uint8Array.of(0xff), Uint8Array.of(0xc0, 0xaf), Uint8Array.of(0)]) {
     const argumentValues = createCommandArguments(["bundle", shellValueFromBytes(value)]);
     assert.notEqual((await run(guarded, argumentValues.args, {}, { argumentValues })).exitCode, 0);
@@ -268,30 +263,19 @@ test("zip rejects invalid raw UTF-8 and bounds raw arguments before filesystem a
   assert.deepEqual((await contents(fs)).payloads.get("雪"), Buffer.from([0, 255, 10]));
 });
 
-test("zip copies reusable read fragments and prepares all files before publication", async () => {
-  const fs = await fixture();
-  let completed = false;
-  let writes = 0;
+test("zip copies reusable read fragments and prepares all files before publication", async context => {
+  const fs = await fixture(), core = fs.fuse!;
+  const input = await resolveFusePath(core, "/work/file"); context.after(input.forget);
+  let completed = false, writes = 0;
+  const chunk = Buffer.alloc(3);
   const observed = wrapped(fs, {
-    async openReadFile(path, options) {
-      const handle = await fs.openReadFile!(path, options);
-      if (path !== "/work/file") return handle;
-      const chunk = Buffer.alloc(3);
-      return { ...handle,
-        async read(position) {
-          chunk.set(Buffer.from(position === 0 ? "abc" : "def"));
-          return chunk;
-        },
-        async close() { chunk.fill(0); completed = true; await handle.close(); },
-      };
+    async read(...args) {
+      if (args[0] !== input.ino) return core.read(...args);
+      if (args[2] >= 6n) return new Uint8Array();
+      chunk.set(Buffer.from(args[2] === 0n ? "abc" : "def")); return chunk;
     },
-    async createStagedFile(path, name, content, options) {
-      if (name === "archive.zip") {
-        assert.equal(completed, true);
-        writes++;
-      }
-      return fs.createStagedFile!(path, name, content, options);
-    },
+    async release(...args) { if (args[0] === input.ino) { chunk.fill(0); completed = true; } return core.release(...args); },
+    async publish(...args) { assert.equal(completed, true); writes++; return core.publish!(...args); }
   });
   assert.equal((await run(observed, ["bundle", "file", "tree/child"])).exitCode, 0);
   assert.equal(writes, 1);
@@ -301,13 +285,10 @@ test("zip copies reusable read fragments and prepares all files before publicati
 test("zip refuses source growth, shrinkage and metadata changes without output", async () => {
   for (const behavior of ["grow", "shrink", "replace"]) {
     const fs = await fixture();
-    const changing = wrapped(fs, { async openReadFile(path, options) {
-      const handle = await fs.openReadFile!(path, options);
-      return { ...handle, async read(position, size, readOptions) {
-        await fs.writeFile(path, Buffer.from(behavior === "grow" ? "1234567" : behavior === "shrink" ? "123" : "same!!"));
-        await fs.utimes!(path, 1, 1);
-        return handle.read(position, size, readOptions);
-      } };
+    const changing = wrapped(fs, { async read(...args) {
+      await fs.writeFile("/work/file", Buffer.from(behavior === "grow" ? "1234567" : behavior === "shrink" ? "123" : "same!!"));
+      await fs.utimes!("/work/file", 1, 1);
+      return fs.fuse!.read(...args);
     } });
     assert.notEqual((await run(changing, ["bundle", "file"])).exitCode, 0);
     await assert.rejects(fs.stat("/work/bundle.zip"));
@@ -356,39 +337,38 @@ test("zip refuses malformed existing archives and output symlinks without replac
   assert.deepEqual(await fs.readFile("/work/bundle.zip"), malformed);
 });
 
-test("zip rechecks output identity and link count after capability resolution", async () => {
+test("zip rechecks output identity and link count before native publication", async () => {
   const fs = await fixture();
   assert.equal((await run(fs, ["bundle", "file"])).exitCode, 0);
   const before = await fs.readFile("/work/bundle.zip");
-  let outputQueries = 0;
-  const changing = wrapped(fs, { async capabilitiesFor(path) {
-    if (path === "/work/bundle.zip" && ++outputQueries === 2) await fs.link!(path, "/work/alias.zip");
-    return fs.capabilities;
+  let publications = 0;
+  const changing = wrapped(fs, { async publish(...args) {
+    publications++; await fs.link!("/work/bundle.zip", "/work/alias.zip");
+    return fs.fuse!.publish!(...args);
   } });
   assert.notEqual((await run(changing, ["bundle", "tree/child"])).exitCode, 0);
+  assert.equal(publications, 1);
   assert.deepEqual(await fs.readFile("/work/bundle.zip"), before);
   assert.deepEqual(await fs.readFile("/work/alias.zip"), before);
 });
 
-test("zip rejects unknown backing identity when updating before source payload reads", async () => {
+test("zip rejects missing destination revision before publication", async () => {
   const fs = await fixture();
   assert.equal((await run(fs, ["bundle", "file"])).exitCode, 0);
   const before = await fs.readFile("/work/bundle.zip");
-  let sourceReads = 0;
+  let writes = 0;
   const uncertain = wrapped(fs, {
-    async stat(path, options) {
-      const stat = await fs.stat(path, options);
-      if (path !== "/work/tree/child") return stat;
-      const { identityScope: ignoredScope, ino: ignoredInode, dev: ignoredDevice, ...unknown } = stat;
-      return unknown;
+    async lookup(...args) {
+      const entry = await fs.fuse!.lookup(...args);
+      if (new TextDecoder().decode(args[1]) !== "bundle.zip") return entry;
+      const { revision: ignoredRevision, ...attr } = entry.attr;
+      return { ...entry, attr };
     },
-    readStream(path, options) {
-      if (path === "/work/tree/child") sourceReads++;
-      return fs.readStream!(path, options);
-    },
+    async getattr(...args) { const { revision: ignoredRevision, ...attr } = await fs.fuse!.getattr(...args); return attr; },
+    async publish(...args) { writes++; return fs.fuse!.publish!(...args); }
   });
   assert.notEqual((await run(uncertain, ["bundle", "tree/child"])).exitCode, 0);
-  assert.equal(sourceReads, 0);
+  assert.equal(writes, 0);
   assert.deepEqual(await fs.readFile("/work/bundle.zip"), before);
 });
 
@@ -416,13 +396,11 @@ for (const stop of [false, 0, "", null, "dispose"]) test(`zip drains an admitted
   let disposed = false;
   let writeSignal: AbortSignal | undefined;
   let disposal: Promise<void> | undefined;
-  const observed = wrapped(fs, { async createStagedFile(path, name, content, options) {
+  const observed = wrapped(fs, { async publish(...args) {
     entered = true;
-    writeSignal = options?.signal;
-    try {
-      await held;
-      return await fs.createStagedFile!(path, name, content, options);
-    } finally { completed = true; finish(); }
+    writeSignal = args[3].signal;
+    try { await held; return await fs.fuse!.publish!(...args); }
+    finally { completed = true; finish(); }
   } });
   const shell = new Shell({ fs: observed, cwd: "/work" });
   shell.commands.register(createZipCommand());
@@ -456,30 +434,22 @@ for (const stop of [false, 0, "", null, "dispose"]) test(`zip drains an admitted
 test("zip registers cleanup before filesystem admission and rejects new publication after closure", async () => {
   const fs = await fixture();
   let cleanup: InvocationCleanup | undefined;
-  let closure: void | Promise<void> = undefined;
-  let repeatedClosure: void | Promise<void> = undefined;
+  let closure: void | Promise<void> = undefined, repeatedClosure: void | Promise<void> = undefined;
   let closingSignal: AbortSignal | undefined;
   let writes = 0;
   const observed = wrapped(fs, {
-    async realpath(path, options) {
+    async lookup(...args) {
       assert.equal(typeof cleanup, "function");
-      return fs.realpath(path, options);
-    },
-    async capabilitiesFor(path, options) {
-      if (path === "/work/bundle.zip") {
-        closingSignal = options?.signal;
-        closure = cleanup!();
-        repeatedClosure = cleanup!();
+      if (new TextDecoder().decode(args[1]) === "bundle.zip") {
+        closingSignal = args[2]?.signal; closure = cleanup!(); repeatedClosure = cleanup!();
       }
-      return fs.capabilities;
+      return fs.fuse!.lookup(...args);
     },
-    async createStagedFile(path, name, content, options) { if (name === "archive.zip") writes++; return fs.createStagedFile!(path, name, content, options); },
+    async publish(...args) { writes++; return fs.fuse!.publish!(...args); }
   });
   await assert.rejects(run(observed, ["bundle", "file"], {}, { registerCleanup(callback) { cleanup ??= callback; } }), reason => Object.is(reason, closingSignal?.reason));
-  assert.equal(closure, repeatedClosure);
-  await closure;
-  assert.equal(closingSignal?.aborted, true);
-  assert.equal(writes, 0);
+  assert.equal(closure, repeatedClosure); await closure;
+  assert.equal(closingSignal?.aborted, true); assert.equal(writes, 0);
   await assert.rejects(fs.stat("/work/bundle.zip"));
   assert.deepEqual((await fs.readdir("/work")).map(entry => entry.name), ["file", "tree"]);
 });
@@ -497,16 +467,10 @@ for (const stop of ["caller", "dispose"]) test(`zip drains an admitted source re
   let disposed = false;
   let readSignal: AbortSignal | undefined;
   let disposal: Promise<void> | undefined;
-  const observed = wrapped(fs, { async openReadFile(path, options) {
-    const handle = await fs.openReadFile!(path, options);
-    return { ...handle, async read(position, size, readOptions) {
-      entered = true;
-      readSignal = readOptions?.signal;
-      try {
-        await held;
-        return await handle.read(position, size, readOptions);
-      } finally { completed = true; finish(); }
-    } };
+  const observed = wrapped(fs, { async read(...args) {
+    entered = true; readSignal = args[4]?.signal;
+    try { await held; return await fs.fuse!.read(...args); }
+    finally { completed = true; finish(); }
   } });
   const shell = new Shell({ fs: observed, cwd: "/work" });
   shell.commands.register(createZipCommand());
@@ -540,9 +504,9 @@ test("zip stages failed writes without destroying the old archive or leaving tem
   assert.equal((await run(fs, ["bundle", "file"])).exitCode, 0);
   const before = await fs.readFile("/work/bundle.zip");
   let failedPath: string | undefined;
-  const broken = wrapped(fs, { async createStagedFile(path) {
-    failedPath = path;
-    throw new FsError("ENOSPC", { path, syscall: "createStagedFile" });
+  const broken = wrapped(fs, { async publish(_parent, name) {
+    failedPath = new TextDecoder().decode(name);
+    throw new FsError("ENOSPC", { syscall: "publish" });
   } });
   const result = await run(broken, ["bundle", "tree/child"]);
   assert.equal(result.exitCode, 2);
@@ -559,7 +523,7 @@ test("zip staged replacement preserves output mode and leaves temporary-name col
   const collision = new TextEncoder().encode("not owned by zip");
   await fs.writeFile("/work/.zip-1", collision);
   let source: string | undefined;
-  const observed = wrapped(fs, { async publishStagedFile(staging, to, options) { source = staging.file.path; return fs.publishStagedFile!(staging, to, options); } });
+  const observed = wrapped(fs, { async publish(...args) { source = new TextDecoder().decode(args[1]); return fs.fuse!.publish!(...args); } });
   assert.equal((await run(observed, ["bundle", "tree/child"])).exitCode, 0);
   assert.notEqual(source, undefined);
   assert.equal((await fs.stat("/work/bundle.zip")).mode & 0o7777, 0o640);
@@ -569,12 +533,10 @@ test("zip staged replacement preserves output mode and leaves temporary-name col
 
 test("zip new archives honor provider modes while updates preserve existing modes", async () => {
   const fs = await fixture();
-  const defaults = wrapped(fs, { async writeFile(path, bytes, options) {
-    await fs.writeFile(path, bytes, { ...options, mode: options?.mode ?? 0o644 });
-  }, async createStagedFile(path, name, content, options) {
-    return fs.createStagedFile!(path, name, content, { ...options, mode: options.mode ?? 0o644 });
+  const defaults = wrapped(fs, { async publish(parent, name, source, options) {
+    return fs.fuse!.publish!(parent, name, source, { ...options, mode: options.mode ?? 0o644 });
   } });
-  await defaults.writeFile("/work/control", Buffer.from("control"));
+  await fs.writeFile("/work/control", Buffer.from("control"), { mode: 0o644 });
   const shell = new Shell({ fs: defaults, cwd: "/work" });
   shell.commands.register(createZipCommand());
   try {
@@ -587,100 +549,71 @@ test("zip new archives honor provider modes while updates preserve existing mode
   } finally { await shell.dispose(); }
 });
 
-test("zip checks staging ownership after writes before restoring archive mode", async () => {
+test("zip checks retained publication ancestry before restoring archive mode", async () => {
   const fs = await fixture();
   assert.equal((await run(fs, ["bundle", "file"])).exitCode, 0);
   await fs.chmod!("/work/bundle.zip", 0o640);
   const original = await fs.readFile("/work/bundle.zip");
   await fs.mkdir("/outside");
-  let outside: Uint8Array | undefined;
-  let staging = "";
-  const replaced = wrapped(fs, { async createStagedFile(path, name, content, options) {
-    const receipt = await fs.createStagedFile!(path, name, content, options);
-    if (name !== "archive.zip") return receipt;
-    assert.equal(content.type, "file");
-    const bytes = content.type === "file" ? content.data : new Uint8Array();
-    outside = Uint8Array.from(bytes);
-    await fs.writeFile("/outside/archive.zip", bytes, { mode: 0o600 });
-    staging = path;
-    await fs.rename(staging, "/work/held-stage");
-    await fs.symlink!("/outside", staging);
-    return receipt;
+  const outside = new TextEncoder().encode("outside archive");
+  await fs.writeFile("/outside/bundle.zip", outside, { mode: 0o600 });
+  let replacedParent = false;
+  const replaced = wrapped(fs, { async publish(...args) {
+    replacedParent = true;
+    await fs.rename("/work", "/held-work"); await fs.symlink!("/outside", "/work");
+    return fs.fuse!.publish!(...args);
   } });
   const shell = new Shell({ fs: replaced, cwd: "/work" });
   shell.commands.register(createZipCommand());
   try {
     assert.equal((await shell.exec("zip bundle tree/child")).exitCode, 2);
-    assert.deepEqual(await fs.readFile("/work/bundle.zip"), original);
-    assert.deepEqual(await fs.readFile("/outside/archive.zip"), outside);
-    assert.equal(await fs.readlink!(staging), "/outside");
-    assert.equal((await fs.stat("/outside/archive.zip")).mode & 0o777, 0o600);
+    assert.equal(replacedParent, true);
+    assert.deepEqual(await fs.readFile("/held-work/bundle.zip"), original);
+    assert.deepEqual(await fs.readFile("/outside/bundle.zip"), outside);
+    assert.equal(await fs.readlink!("/work"), "/outside");
+    assert.equal((await fs.stat("/outside/bundle.zip")).mode & 0o777, 0o600);
   } finally { await shell.dispose(); }
 });
 
-for (const replacement of [false, true]) test(`zip atomic acquisition preserves ${replacement ? "foreign replacements" : "owned cleanup"} after draining cancellation`, async () => {
+for (const replacement of [false, true]) test(`zip native acquisition preserves ${replacement ? "foreign replacements" : "owned cleanup"} after draining cancellation`, async () => {
   const fs = await fixture();
   assert.equal((await run(fs, ["bundle", "file"])).exitCode, 0);
   await fs.chmod!("/work/bundle.zip", 0o640);
-  const original = await fs.readFile("/work/bundle.zip");
-  const source = await fs.readFile("/work/file");
+  const original = await fs.readFile("/work/bundle.zip"), source = await fs.readFile("/work/file");
   await fs.mkdir("/outside", { mode: 0o701 });
   const foreign = new TextEncoder().encode("foreign archive sentinel");
   await fs.writeFile("/outside/archive.zip", foreign, { mode: 0o600 });
   const controller = new AbortController();
   let release!: () => void;
   const held = new Promise<void>(resolve => { release = resolve; });
-  let entered = false;
-  let completed = false;
-  let settled = false;
-  let staging = "";
+  let entered = false, completed = false, settled = false;
   let acquisitionSignal: AbortSignal | undefined;
-  const acquired = wrapped(fs, { async createStagedFile(path, name, content, options) {
-    const receipt = await fs.createStagedFile!(path, name, content, options);
-    if (name !== "archive.zip") return receipt;
-    staging = path;
-    acquisitionSignal = options?.signal;
+  const acquired = wrapped(fs, { async createAnonymous(...args) {
+    const receipt = await fs.fuse!.createAnonymous!(...args);
+    acquisitionSignal = args[2]?.signal;
     if (replacement) {
-      await fs.rename(path, "/work/held-stage");
-      await fs.symlink!("/outside", path);
+      await fs.rename("/work/bundle.zip", "/work/held-archive");
+      await fs.symlink!("/outside/archive.zip", "/work/bundle.zip");
     }
-    entered = true;
-    controller.abort(false);
-    try { await held; return receipt; }
-    finally { completed = true; }
+    entered = true; controller.abort(false);
+    try { await held; return receipt; } finally { completed = true; }
   } });
-  const shell = new Shell({ fs: acquired, cwd: "/work" });
-  shell.commands.register(createZipCommand());
+  const shell = new Shell({ fs: acquired, cwd: "/work" }); shell.commands.register(createZipCommand());
   const execution = shell.exec("zip bundle tree/child", { signal: controller.signal });
   void execution.then(() => { settled = true; }, () => { settled = true; });
   try {
     for (let turn = 0; turn < 128 && !entered && !settled; turn++) await setImmediate();
     assert.equal(entered, true);
     for (let turn = 0; turn < 16; turn++) await setImmediate();
-    assert.equal(acquisitionSignal?.aborted, true);
-    assert.equal(acquisitionSignal?.reason, false);
+    assert.equal(acquisitionSignal?.aborted, true); assert.equal(acquisitionSignal?.reason, false);
     assert.deepEqual({ completed, settled }, { completed: false, settled: false });
-    release();
-    await assert.rejects(execution, reason => Object.is(reason, false));
-    assert.equal(completed, true);
-    assert.deepEqual(await fs.readFile("/work/bundle.zip"), original);
-    assert.equal((await fs.stat("/work/bundle.zip")).mode & 0o777, 0o640);
-    assert.deepEqual(await fs.readFile("/work/file"), source);
-    assert.deepEqual(await fs.readFile("/outside/archive.zip"), foreign);
-    assert.equal((await fs.stat("/outside/archive.zip")).mode & 0o777, 0o600);
-    assert.equal((await fs.stat("/outside")).mode & 0o777, 0o701);
-    if (replacement) assert.equal(await fs.readlink!(staging), "/outside");
-    if (replacement) {
-      const retained = "/work/held-stage";
-      assert.equal((await fs.lstat(retained)).type, "directory");
-      assert.equal((await fs.lstat(retained)).mode & 0o777, 0o700);
-      assert.deepEqual((await fs.readdir(retained)).map(entry => entry.name), ["archive.zip"]);
-    } else await assert.rejects(fs.lstat(staging));
-    assert.deepEqual((await fs.readdir("/work")).map(entry => entry.name), replacement ? [".zip-1", "bundle.zip", "file", "held-stage", "tree"] : ["bundle.zip", "file", "tree"]);
+    release(); await assert.rejects(execution, reason => Object.is(reason, false)); assert.equal(completed, true);
+    const originalPath = replacement ? "/work/held-archive" : "/work/bundle.zip";
+    assert.deepEqual(await fs.readFile(originalPath), original); assert.equal((await fs.stat(originalPath)).mode & 0o777, 0o640);
+    assert.deepEqual(await fs.readFile("/work/file"), source); assert.deepEqual(await fs.readFile("/outside/archive.zip"), foreign);
+    assert.equal((await fs.stat("/outside/archive.zip")).mode & 0o777, 0o600); assert.equal((await fs.stat("/outside")).mode & 0o777, 0o701);
+    if (replacement) assert.equal(await fs.readlink!("/work/bundle.zip"), "/outside/archive.zip");
+    assert.deepEqual((await fs.readdir("/work")).map(entry => entry.name), replacement ? ["bundle.zip", "file", "held-archive", "tree"] : ["bundle.zip", "file", "tree"]);
     assert.equal((await shell.exec(":")).exitCode, 0);
-  } finally {
-    release();
-    await execution.catch(() => {});
-    await shell.dispose();
-  }
+  } finally { release(); await execution.catch(() => {}); await shell.dispose(); }
 });

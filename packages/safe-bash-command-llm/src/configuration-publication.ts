@@ -5,7 +5,7 @@ export async function publishConfiguration(fs: FuseFileSystem, path: string, byt
   const parent = await resolveFuseParent(fs, path, {signal});
   let failed = false;
   try {
-    const result = await fs.publish(parent.ino, parent.name, toByteSource(bytes), {expected: expected?.revision ?? null, mode: 0o600, signal, maxBytes: bytes.byteLength});
+    const result = await fs.publish(parent.ino, parent.name, toByteSource(bytes), {expected: expected?.revision ?? null, ancestors: parent.ancestors, mode: 0o600, signal, maxBytes: bytes.byteLength});
     await fs.forget(result.ino, 1);
   } catch (error) { failed = true; throw error; }
   finally { await parent.forget().catch(error => {if (!failed) throw error;}); }

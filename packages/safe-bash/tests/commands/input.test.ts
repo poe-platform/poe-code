@@ -60,6 +60,7 @@ for (const readOnly of [false, true]) test(`native mounted commands and redirect
     }
     const write = await shell.exec("printf changed > /data/note");
     assert.equal(write.exitCode, readOnly ? 1 : 0, write.stderr);
+    if (readOnly) assert.match(write.stderr, /read-only file system/i);
     assert.equal(Buffer.from(await memory.readFile("/note")).toString(), readOnly ? "native\n" : "changed");
   } finally { await shell.dispose(); await fs.destroy(); }
 });
@@ -132,11 +133,49 @@ for (const reason of [false, 0, "", null, new FsError("ENOTSUP")]) {
   });
 }
 
-test("pre-aborted native input never opens or reads", async () => {
-  const memory = await backend(), fs = memory.fuse!, controller = new AbortController(), reason = new Error("stop");
-  fs.open = async () => assert.fail("pre-aborted open"); fs.read = async () => assert.fail("pre-aborted read");
-  controller.abort(reason);
-  await assert.rejects(collectBytes(input(context(fs, controller.signal), "/note"), { maxBytes: 100 }), error => error === reason);
+for (const reason of [undefined, null, false, 0, "", NaN, new FsError("ENOTSUP")]) {
+  for (const source of ["native", "buffered stdin", "streaming stdin"] as const) {
+    test(`pre-aborted ${source} preserves ${String(reason)} without acquiring input`, async () => {
+      const memory = await backend(), fs = memory.fuse!, controller = new AbortController();
+      fs.lookup = async () => assert.fail("pre-aborted lookup");
+      fs.open = async () => assert.fail("pre-aborted open"); fs.read = async () => assert.fail("pre-aborted read");
+      const owner = { ...context(fs, controller.signal), stdin: source === "streaming stdin"
+        ? { [Symbol.asyncIterator]() { assert.fail("pre-aborted iterator acquisition"); } } : toByteSource("unread") };
+      controller.abort(reason);
+      await assert.rejects(collectBytes(input(owner, source === "native" ? "/note" : "-"), { maxBytes: 100 }),
+        error => Object.is(error, controller.signal.reason));
+    });
+  }
+}
+
+test("native mounted acquisition failure preserves the guest path and provider cause", async () => {
+  const memory = await backend(), root = new MemoryFileSystem(), failure = new FsError("EACCES", { syscall: "open" });
+  memory.fuse!.open = async () => { throw failure; };
+  const fs = createMountFuseFileSystem([{ path: "/", core: root.fuse!, readOnly: false }, { path: "/data", core: memory.fuse!, readOnly: false }]);
+  try {
+    await assert.rejects(collectBytes(input(context(fs), "/data/note"), { maxBytes: 100 }), error =>
+      error instanceof FsError && error.code === failure.code && error.syscall === failure.syscall &&
+      error.path === "/data/note" && error.cause === failure);
+  } finally { await fs.destroy(); }
+});
+
+for (const reason of [null, false, 0, ""]) test(`native input retires a late acquired handle after cancellation ${String(reason)}`, async () => {
+  const memory = await backend(), fs = memory.fuse!, open = fs.open.bind(fs), release = fs.release.bind(fs);
+  const controller = new AbortController(), cleanups: (() => void | Promise<void>)[] = [];
+  let entered!: () => void, finish!: () => void, releases = 0;
+  const acquired = new Promise<void>(resolve => { entered = resolve; }), gate = new Promise<void>(resolve => { finish = resolve; });
+  fs.open = async (...args) => { const handle = await open(...args); entered(); await gate; return handle; };
+  fs.read = async () => assert.fail("cancelled acquisition must not dispatch a read");
+  fs.release = async (...args) => { releases++; await release(...args); throw new Error("secondary cleanup failure"); };
+  const owner = { ...context(fs, controller.signal), registerCleanup(cleanup: () => void | Promise<void>) { cleanups.push(cleanup); } };
+  const reading = assert.rejects(collectBytes(input(owner, "/note"), { maxBytes: 100 }), error => Object.is(error, reason));
+  try {
+    await acquired;
+    controller.abort(reason);
+  } finally { finish(); }
+  await reading;
+  await Promise.all(cleanups.map(cleanup => cleanup()));
+  assert.equal(releases, 1);
 });
 
 for (const size of [65_537, 65_538]) test(`native redirected input has an independent byte bound: ${size}`, async () => {

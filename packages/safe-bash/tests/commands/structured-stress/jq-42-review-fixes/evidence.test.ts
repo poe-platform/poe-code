@@ -7,11 +7,12 @@ const digest = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest(
 // Native fixture migrations preserve the historical evidence bytes below.
 // Authenticate each current fixture before reversing only its filesystem wiring.
 const nativeFixtureDigests = new Map([
+  ["tests/commands/structured-stress/jq-42-independent-review/failure-boundaries.test.ts", "d69de56fe9068dec40ed2a625bb1733c8a7587b93112f6489cc141ee0055207a"],
   ["tests/commands/structured-stress/harness.ts", "5c4ae387b2c04deb772107490861ad87da9f02996e975948c1841690a4f437d8"],
   ["tests/commands/structured-stress/independent-increment/harness.ts", "ac0b84578aef1cc48cd2149b1e93ff5bdbfcff0af1dd1a1f6022742381e6481c"],
   ["tests/commands/structured-stress/join-safety.test.ts", "ab8c61cddb883ac3258640b390088d6e78a937134840fcc90b1a28e424b91fc8"],
   ["tests/commands/structured-stress/jq-42-independent-review/harness.ts", "6982f3ece9c7ae96cd0e63e7704e977f13d78541d8fa63a6b94a05763c7b888b"],
-  ["tests/commands/structured-stress/jq-42-independent-review/legacy-proof.ts", "ba3f6cf54a173859227f4fe3f6cba06495a7e7d54512dea33c1a3134f50f9e13"],
+  ["tests/commands/structured-stress/jq-42-independent-review/legacy-proof.ts", "7cb519fcca94f648e6073b0dc2a2105739bd7e15f0d31864fa777c5951c329b6"],
   ["tests/commands/structured-stress/pipelines.test.ts", "65a22693a6f72075999b937a3c5ebe7be3960960bf6f96946f55afb1f0813e5b"],
   ["tests/commands/structured-stress/raw-input.test.ts", "55d8889092355311a5ba1ab18fc3c5c9b249823303d4196faaa6b5c7c0463401"],
   ["tests/commands/structured-stress/safety.test.ts", "5423041ffa5f116ee61bb2347a01d0cc89b1bed450d3f3ed54957d2b20e6e38e"],

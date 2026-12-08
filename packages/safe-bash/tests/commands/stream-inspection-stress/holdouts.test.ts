@@ -6,7 +6,7 @@ import test from "node:test";
 import { Shell } from "../../../src/shell/index.js";
 import { createMemoryFileSystem, MemoryFileSystem } from "../../../src/fs/memory/index.js";
 import { standardCommands } from "../../../src/commands/index.js";
-import { FsError, readBytes, writeBytes, type ByteSource, type FsOptions, type ReadStreamOptions } from "../../../src/contracts/index.js";
+import { FsError, readBytes, writeBytes, type ByteSource } from "../../../src/contracts/index.js";
 import { streamInspectionCommands, createStreamInspectionCommands, type StreamInspectionCommandsOptions } from "../../../src/commands/stream-inspection/index.js";
 
 interface Fixture {
@@ -143,7 +143,7 @@ for (const name of names) {
       const result = await instance.exec(`${name} missing directory good`);
       if (process.env.STREAM_RESULTS_DIR) writeFileSync(resolve(process.env.STREAM_RESULTS_DIR, `contract-directory-${name}.json`), JSON.stringify({ exitCode: result.exitCode, stdoutHex: Buffer.from(result.stdoutBytes).toString("hex"), stderrHex: Buffer.from(result.stderrBytes).toString("hex"), entries: await fs.readdir("/work"), goodHex: Buffer.from(await fs.readFile("/work/good")).toString("hex"), directoryEntries: await fs.readdir("/work/directory") }, null, 2) + "\n", { flag: "wx" });
       assert.equal(result.exitCode, 1);
-      assert.equal(result.stderr, `${name}: ENOENT: no such file or directory, stat '/work/missing'\n${name}: EISDIR: illegal operation on a directory '/work/directory'\n`);
+      assert.equal(result.stderr, `${name}: ENOENT: no such file or directory, lookup '/work/missing'\n${name}: EISDIR: illegal operation on a directory, read\n`);
       assert.equal(result.stdout, "ABCD\n");
       assert.deepEqual((await fs.readdir("/work")).sort((left, right) => left.name.localeCompare(right.name)), [{ name: "directory", type: "directory" }, { name: "good", type: "file" }]);
       assert.deepEqual(await fs.readdir("/work/directory"), []);
@@ -158,7 +158,6 @@ for (const name of names) {
       [{ maxFiles: 1 }, "file"],
       [{ maxArgumentBytes: 5 }, "argument"],
       [{ maxSteps: 1 }, "step"],
-      [{ maxChunkBytes: 2 }, "chunk"],
     ] satisfies [StreamInspectionCommandsOptions["limits"], string][]) {
       const fs = await workspace();
       await fs.writeFile("/work/one", encode("ABCD\n"));
@@ -172,6 +171,28 @@ for (const name of names) {
         if (limits?.maxOutputBytes) assert.ok(result.stdoutBytes.length <= limits.maxOutputBytes);
       } finally { await instance.dispose(); }
     }
+  });
+
+  test(`native file reads respect chunk bounds and oversized producers refuse: ${name}`, async () => {
+    const fs = await workspace();
+    await fs.writeFile("/work/input", encode("ABCD\n"));
+    const read = fs.fuse!.read.bind(fs.fuse!);
+    const requests: number[] = [];
+    fs.fuse!.read = async (ino, handle, offset, maximum, options) => {
+      requests.push(maximum);
+      return read(ino, handle, offset, maximum, options);
+    };
+    const instance = shell(fs, { limits: { maxChunkBytes: 2 } });
+    try {
+      const result = await instance.exec(`${name} input`);
+      assert.equal(result.exitCode, 0, result.stderr);
+      assert.equal(result.stdout, "ABCD\n");
+      assert.ok(requests.length > 0);
+      assert.ok(requests.every(maximum => maximum <= 2));
+      const rejected = await instance.exec(name, { stdin: chunked(encode("ABCD\n"), 5) });
+      assert.notEqual(rejected.exitCode, 0);
+      assert.match(rejected.stderr, /chunk.*limit/i);
+    } finally { await instance.dispose(); }
   });
 
   test(`preabort does not touch source: ${name}`, async () => {
@@ -329,20 +350,15 @@ test("factory collision preflight and explicit replacement", async () => {
 
 test("VFS streamed read abort propagates supplied signal", { timeout: 3000 }, async () => {
   const entered = deferred<AbortSignal>();
-  const blocked = deferred<IteratorResult<Uint8Array>>();
+  const blocked = deferred<Uint8Array>();
   let reads = 0;
-  class BlockingFs extends MemoryFileSystem {
-    override readStream(_path: string, options: ReadStreamOptions = {}): ByteSource {
-      const signal = options.signal;
-      assert.ok(signal);
-      return { [Symbol.asyncIterator]() { return { next() {
-        reads++;
-        entered.resolve(signal);
-        return blocked.promise;
-      } }; } };
-    }
-  }
-  const fs = new BlockingFs();
+  const fs = new MemoryFileSystem();
+  fs.fuse!.read = async (_ino, _handle, _offset, _maximum, options) => {
+    assert.ok(options?.signal);
+    reads++;
+    entered.resolve(options.signal);
+    return blocked.promise;
+  };
   await fs.mkdir("/work");
   await fs.writeFile("/work/input", encode("ABCD"));
   const instance = shell(fs);
@@ -353,22 +369,21 @@ test("VFS streamed read abort propagates supplied signal", { timeout: 3000 }, as
     const supplied = await entered.promise;
     assert.equal(reads, 1);
     controller.abort(new FsError("EIO", { message: "VFS abort" }));
-    await checked;
     assert.equal(supplied.aborted, true);
     blocked.reject(new Error("late VFS rejection"));
+    await checked;
     await tick();
     assert.equal(reads, 1);
-  } finally { controller.abort(); blocked.resolve({ done: true, value: undefined }); await instance.dispose(); }
+  } finally { controller.abort(); blocked.resolve(new Uint8Array()); await instance.dispose(); }
 });
 
 test("VFS permission diagnostic preserves path and continuation", async () => {
-  class DeniedFs extends MemoryFileSystem {
-    override async stat(path: string, options?: FsOptions) {
-      if (path === "/work/denied") throw new FsError("EACCES", { path, syscall: "stat" });
-      return super.stat(path, options);
-    }
-  }
-  const fs = new DeniedFs();
+  const fs = new MemoryFileSystem();
+  const lookup = fs.fuse!.lookup.bind(fs.fuse!);
+  fs.fuse!.lookup = async (parent, name, options) => {
+    if (new TextDecoder().decode(name) === "denied") throw new FsError("EACCES", { path: "/work/denied", syscall: "lookup" });
+    return lookup(parent, name, options);
+  };
   await fs.mkdir("/work");
   await fs.writeFile("/work/good", encode("ABCD\n"));
   const instance = shell(fs);

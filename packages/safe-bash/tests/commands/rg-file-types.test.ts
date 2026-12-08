@@ -209,8 +209,8 @@ test("rg preserves unrelated filesystem errors at bounded directory enumeration"
     Object.assign(new Error("foreign directory failure"), { code: "EFBIG", syscall: "readdir" }),
   ]) {
     const fs = await makeFileSystem({ args: [] });
-    fs.readdir = async () => { throw error; };
-    const result = await virtual({ args: ["--files", "."] }, { maxFiles: 1 }, { fs });
+    fs.fuse!.readdir = async () => { throw error; };
+    const result = await virtual({ args: ["--files", "."] }, { maxFiles: 1 }, { fs: fs.fuse! });
     assert.equal(result.code, 2);
     assert.equal(result.stdout.length, 0);
     assert.equal(result.stderr.toString(), `rg: ${error instanceof FsError ? error.message : "internal error"}\n`);
@@ -221,14 +221,14 @@ test("rg bounded directory refusal preserves falsey cancellation reasons", async
   for (const reason of [false, null, 0, ""]) {
     const controller = new AbortController(), fs = await makeFileSystem({ args: [] });
     let enumerations = 0;
-    fs.readdir = async (path, options) => {
+    fs.fuse!.readdir = async (_ino, _handle, _offset, maximum, options) => {
       enumerations++;
-      assert.equal(options?.maxEntries, 0);
+      assert.equal(maximum, 1);
       assert.equal(options?.signal, controller.signal);
       controller.abort(reason);
-      throw new FsError("EFBIG", { syscall: "readdir", path, message: "directory entry limit exceeded" });
+      throw new FsError("EFBIG", { syscall: "readdir", path: "/work", message: "directory entry limit exceeded" });
     };
-    await assert.rejects(virtual({ args: ["--files", "."] }, { maxFiles: 1 }, { fs, signal: controller.signal }),
+    await assert.rejects(virtual({ args: ["--files", "."] }, { maxFiles: 1 }, { fs: fs.fuse!, signal: controller.signal }),
       error => error === reason);
     assert.equal(enumerations, 1);
   }

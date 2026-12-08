@@ -9,7 +9,7 @@ import { createMemoryFileSystem } from "../../src/fs/memory/index.js";
 function context(signal = new AbortController().signal) {
   const chunks: Uint8Array[] = [];
   const command: CommandContext = {
-    command: "output-buffering", args: [], cwd: "/", env: {}, fs: createMemoryFileSystem(), signal,
+    command: "output-buffering", args: [], cwd: "/", env: {}, fs: createMemoryFileSystem().fuse!, signal,
     stdin: (async function* () { yield* []; })(),
     stdout: { async write(bytes) { chunks.push(bytes.slice()); } },
     stderr: { async write() { assert.fail("unexpected stderr"); } },

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemoryFileSystem, FsError } from "poe-code/safe-fs";
+import { createMemoryFileSystem, FsError } from "@poe-code/safe-fs";
 import type { InvocationCleanup } from "../../src/contracts/command.js";
 import { openCommandFile, type CommandFileDescriptor } from "../../src/contracts/filesystem-descriptor.js";
 import { bindFileOutputBudget, openFileOutput } from "../../src/contracts/filesystem-output.js";
@@ -65,6 +65,7 @@ for (const closing of ["finish", "registered cleanup"]) for (const operation of 
         calls++;
         requests.push(bytes.length);
         if (calls === 1) { entered.resolve(); await release.promise; }
+        assert.ok(backing.fuse!.write);
         return backing.fuse!.write(ino, fh, position, calls === 1 ? bytes.subarray(0, Math.max(1, bytes.length - 1)) : bytes, forwarded);
       },
       async release(ino, fh) { closes++; await backing.fuse!.release(ino, fh); },

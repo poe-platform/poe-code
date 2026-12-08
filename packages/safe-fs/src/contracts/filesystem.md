@@ -1309,8 +1309,11 @@ staging does not imply it. In addition to the regular-file replacement it checks
 (or `null` for absence), and a `remove` boolean. All bindings and permissions are
 validated before an indivisible commit replaces the destination and removes the
 selected companions. With `atomicStagedFileBackup: true`, one non-removed
-companion can specify `keepDestination: true` to receive the displaced regular
-file, preserving its inode, links, mode and open readers. Other check-only
+companion can specify `keepDestination: true` to receive a fresh inode containing
+the original file's bytes and metadata. Comparison, snapshot creation and
+replacement are atomic. The original destination name detaches from its inode;
+retained handles and other hardlinks remain valid, and writes through them cannot
+change the backup snapshot. Other check-only
 companions remain unchanged. Duplicate paths,
 non-siblings, and aliases of the staged inode are rejected. Source conflicts,
 cancellation, guard failures, and resource admission failures leave every entry
@@ -1318,7 +1321,8 @@ unchanged. Existing retained readers keep their original objects. The caller
 still owns cleanup of the now-empty staging directory. The returned `FileStat`
 is the committed replacement receipt, captured inside the atomic operation.
 
-MemoryFileSystem implements this operation without copying file payloads. Scoped
+MemoryFileSystem transfers the staged payload and allocates independent storage
+for a requested backup snapshot, accounting for retained original storage. Scoped
 views admit the operation budget and paths and compose cancellation into the
 commit guard; device views revalidate every source route at commit. Both preserve
 a committed receipt even if cancellation arrives afterward. Other hosts and forwarding views must omit it until they can preserve the entire

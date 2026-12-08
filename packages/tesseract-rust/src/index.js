@@ -1,4 +1,4 @@
-import { loadNative } from './native-loader.js';
+import { loadNative } from './native-loader.cjs';
 let native;
 
 function validateNumbers(options) {

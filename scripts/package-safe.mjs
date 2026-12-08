@@ -643,7 +643,7 @@ export async function packageSafeLibraries({ rootDir, outDir, version, files = f
       if (declaration && !excluded(declaration) && (await exists(declaration) || await exists(declaration.replace("/dist/", "/src/")))) pending.push(declaration);
       const destination = path.join(directory, artifactPath(rootDir, filename));
       let contents = bundled.has(filename) ? Buffer.from(bundled.get(filename)) : await files.readFile(await exists(filename) ? filename : filename.replace("/dist/", "/src/"));
-      if (filename.endsWith(".js") || filename.endsWith(".mjs") || filename.endsWith(".ts")) {
+      if (filename.endsWith(".js") || filename.endsWith(".mjs") || filename.endsWith(".cjs") || filename.endsWith(".ts")) {
         const declaration = filename.endsWith(".d.ts") || filename.endsWith(".d.mts");
         // Copied command facades bypass the browser build plugin. Expand their
         // private stars too, before specifiers become relative: otherwise a

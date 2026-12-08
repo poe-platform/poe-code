@@ -797,10 +797,8 @@ it("ships the native OCR engine with scoped command artifacts", async () => {
   volume.writeFileSync(command + "/dist/index.js", 'export const load = () => import("@poe-platform/tesseract");');
   volume.writeFileSync(command + "/dist/index.d.ts", 'export type Options = import("@poe-platform/tesseract").Options;');
   volume.writeFileSync(provider + "/package.json", readFileSync(new URL("../packages/tesseract-rust/package.json", import.meta.url), "utf8"));
-  volume.writeFileSync(provider + "/dist/index.js", 'export { loadNative } from "./native-loader.js";');
-  volume.writeFileSync(provider + "/dist/native-loader.js", `import { createRequire } from 'node:module';
-    const require = createRequire(import.meta.url);
-    export function loadNative() {
+  volume.writeFileSync(provider + "/dist/index.js", 'export { loadNative } from "./native-loader.cjs";');
+  volume.writeFileSync(provider + "/dist/native-loader.cjs", `exports.loadNative = function() {
       switch (process.platform + '-' + process.arch) {
         case 'darwin-arm64': return require('./poe-tesseract-darwin-arm64.node');
         case 'linux-x64': return require('./poe-tesseract-linux-x64.node');

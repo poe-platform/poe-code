@@ -8,9 +8,7 @@ const available = targets.filter(target => files.has(`poe-tesseract-${target}.no
 if (!available.length || process.argv.includes('--release') && available.length !== targets.length) {
   throw new Error('Build the OCR binaries before preparing the native loader: ' + targets.filter(target => !available.includes(target)).join(', '));
 }
-writeFileSync(new URL('../dist/native-loader.js', import.meta.url), `import { createRequire } from 'node:module';
-const require = createRequire(import.meta.url);
-export function loadNative() {
+writeFileSync(new URL('../dist/native-loader.cjs', import.meta.url), `exports.loadNative = function() {
   if (process.platform === 'linux' && !process.report?.getReport().header.glibcVersionRuntime) {
     throw new Error('OCR requires glibc on Linux; musl is not supported.');
   }

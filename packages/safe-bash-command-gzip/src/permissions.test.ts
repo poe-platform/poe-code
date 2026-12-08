@@ -79,17 +79,37 @@ for (const permissions of [false, undefined]) {
   });
 }
 
-test("gzip refuses readonly native publication before acquiring source bytes", async () => {
+for (const args of [["a"], ["-k", "a"]]) test(`gzip ${args.join(" ")} refuses readonly native publication before acquiring source bytes`, async () => {
   const memory = createMemoryFileSystem();
   await memory.writeFile("/a", Buffer.from("payload"));
   const fs = createReadOnlyFileSystem(memory).fuse!;
   let reads = 0;
   fs.read = async () => { reads++; assert.fail("readonly output must be rejected before source reads"); };
-  const result = await run("gzip", ["-k", "a"], undefined, { fs });
+  const result = await run("gzip", args, undefined, { fs });
   assert.equal(result.exitCode, 1);
   assert.match(result.stderr, /EROFS/u);
   assert.equal(reads, 0);
   await assert.rejects(memory.stat("/a.gz"), { code: "ENOENT" });
+});
+
+test("gzip checks source directory write and search permission before removal capability", async () => {
+  const memory = createMemoryFileSystem();
+  await memory.writeFile("/input", Buffer.from("payload"));
+  const fs = memory.fuse!, getattr = fs.getattr.bind(fs), access = fs.access.bind(fs);
+  fs.getattr = async (...args) => ({ ...await getattr(...args), conditionalRemoval: false });
+  let checks = 0;
+  fs.access = async (ino, mask, options) => {
+    if (mask === 3) { checks++; throw new FsError("EACCES", { path: "/" }); }
+    return access(ino, mask, options);
+  };
+  fs.read = async () => { assert.fail("source permission denial must precede reads"); };
+  fs.publish = async () => { assert.fail("source permission denial must precede publication"); };
+  const result = await run("gzip", ["input"], undefined, { fs });
+  assert.equal(result.exitCode, 1);
+  assert.match(result.stderr, /EACCES/u);
+  assert.equal(checks, 1);
+  assert.deepEqual(await memory.readFile("/input"), new TextEncoder().encode("payload"));
+  await assert.rejects(memory.stat("/input.gz"), { code: "ENOENT" });
 });
 
 test("gzip refuses a provider without atomic publication admission before reading", async () => {

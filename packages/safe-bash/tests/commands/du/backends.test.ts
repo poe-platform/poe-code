@@ -5,6 +5,7 @@ import test from "node:test";
 import { FsError } from "../../../src/contracts/index.js";
 import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
 import { createMemoryFileSystem } from "../../../src/fs/memory/index.js";
+import { openRealFuseFileSystem } from "@poe-code/safe-fs";
 import { createRealFileSystem } from "../../../src/fs/real/index.js";
 import { createReadOnlyFileSystem } from "../../../src/fs/readonly/index.js";
 import { createMountFileSystem } from "../../../src/fs/mount/index.js";
@@ -22,6 +23,7 @@ for (const backend of ["memory", "real", "readonly", "mount", "overlay", "s3-moc
       const root = await mkdtemp(fileURLToPath(new URL(".native-real-", import.meta.url)));
       context.after(() => rm(root, { recursive: true, force: true }));
       fs = await createRealFileSystem({ root });
+      Object.defineProperty(fs, "fuse", { value: await openRealFuseFileSystem(root) });
     }
     if (backend === "s3-mock") {
       s3 = new MockS3Client({ buckets: ["du"], pageSize: 1 });
@@ -47,7 +49,7 @@ for (const backend of ["memory", "real", "readonly", "mount", "overlay", "s3-moc
       assert.equal(allocated.exitCode, 1); assert.equal(allocated.stdout, "");
       assert.match(allocated.stderr, /allocated bytes unknown/u);
     }
-    assert.ok(checked.calls.every(call => call.method === "lstat" || call.method === "readdir"));
+    assert.ok(checked.calls.every(call => call.method === "lookup" || call.method === "opendir"));
     assert.ok(checked.calls.every(call => call.signal instanceof AbortSignal));
     if (s3) assert.ok(s3.requests.slice(startS3).every(request => ["headObject", "listObjectsV2"].includes(request.operation)));
     if (dav) assert.ok(dav.requests.slice(startDav).every(request => request.init.method === "PROPFIND"));
@@ -58,11 +60,12 @@ test("real allocation survives readonly/mount/overlay selected-entry wrappers", 
   const root = await mkdtemp(fileURLToPath(new URL(".native-wrapper-", import.meta.url)));
   context.after(() => rm(root, { recursive: true, force: true }));
   const real = await createRealFileSystem({ root }); await seed(real);
+  Object.defineProperty(real, "fuse", { value: await openRealFuseFileSystem(root) });
   const expected = await shellRun(real, ["-sB1", "tree"]);
   for (const fs of [createReadOnlyFileSystem(real), createMountFileSystem({ root: real }), createOverlayFileSystem({ lower: real, upper: createMemoryFileSystem() })]) {
     const checked = trace(fs); const result = await shellRun(checked.fs, ["-sB1", "tree"]);
     assert.equal(result.exitCode, expected.exitCode); assert.equal(result.stdout, expected.stdout);
-    assert.ok(checked.calls.every(call => ["lstat", "readdir"].includes(call.method)));
+    assert.ok(checked.calls.every(call => ["lookup", "opendir"].includes(call.method)));
   }
 });
 
@@ -94,9 +97,9 @@ test("explicit Overlay cleanup retries pending garbage deletion after metadata-o
   const checked = trace(overlay); const result = await shellRun(checked.fs, ["-bs", "tree"]);
   assert.equal(result.exitCode, 0, result.stderr);
   assert.deepEqual(checked.calls.map(({ method, path }) => ({ method, path })), [
-    { method: "lstat", path: "/tree" },
-    { method: "lstat", path: "/tree" },
-    { method: "readdir", path: "/tree" },
+    { method: "lookup", path: "/tree" },
+    { method: "lookup", path: "/tree" },
+    { method: "opendir", path: "/tree" },
   ]);
   assert.ok(checked.calls.every(call => call.signal instanceof AbortSignal));
   assert.deepEqual(mutations, []);

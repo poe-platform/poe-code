@@ -1,10 +1,10 @@
 import { createDuCommand, duCommands, type DuCommandsOptions } from "../../../src/commands/du/index.js";
 import type { CommandContext } from "../../../src/contracts/index.js";
-import type { FileStat, FileSystem } from "@poe-code/safe-fs/runtime-core";
+import type { FuseStat, FuseFileSystem, FuseInode, FileSystem } from "@poe-code/safe-fs/runtime-core";
 import { createMemoryFileSystem } from "../../../src/fs/memory/index.js";
 import { Shell } from "../../../src/shell/index.js";
 
-export function wrapped(fs: FileSystem, overrides: Partial<FileSystem>): FileSystem {
+export function wrapped<FS extends FileSystem | FuseFileSystem>(fs: FS, overrides: Partial<FS>): FS {
   return new Proxy(fs, { get(target, property) {
     const value = Object.hasOwn(overrides, property) ? Reflect.get(overrides, property) : Reflect.get(target, property);
     return typeof value === "function" ? value.bind(target) : value;
@@ -17,42 +17,58 @@ export async function seed(fs: FileSystem): Promise<void> {
   await fs.writeFile("/tree/sub/b", new TextEncoder().encode("12345"));
 }
 
-export function metadata(fs: FileSystem, transform: (stat: FileStat, path: string) => FileStat): FileSystem {
-  return wrapped(fs, { async lstat(path, options) { return transform(await fs.lstat(path, options), path); } });
+export function metadata(base: FileSystem, transform: (stat: FuseStat, path: string) => FuseStat): FuseFileSystem {
+  const fs = base.fuse!;
+  const paths = new Map<FuseInode, string>([[fs.root, ""]]);
+  return wrapped(fs, { async lookup(parent, name, options) {
+    const entry = await fs.lookup(parent, name, options);
+    const path = `${paths.get(parent)}/${new TextDecoder().decode(name)}`;
+    paths.set(entry.ino, path);
+    return { ...entry, attr: transform(entry.attr, path) };
+  }, async getattr(ino, fh, options) {
+    return transform(await fs.getattr(ino, fh, options), paths.get(ino) || "/");
+  } });
 }
 
-export function trace(fs: FileSystem): { fs: FileSystem; trackedDirectories: string[]; calls: { method: string; path: string; signal?: AbortSignal }[] } {
+export function trace(base: FileSystem | FuseFileSystem): { fs: FuseFileSystem; calls: { method: string; path: string; signal?: AbortSignal }[] } {
+  const fs = "getattr" in base ? base : base.fuse!;
   const calls: { method: string; path: string; signal?: AbortSignal }[] = [];
-  const trackedDirectories: string[] = [];
-  return { calls, trackedDirectories, fs: new Proxy(fs, { get(target, property) {
-    const value = Reflect.get(target, property);
-    if (typeof value !== "function") return value;
-    return (path: string, options?: { signal?: AbortSignal }) => {
-      // Shell CWD references are separate from du's metadata traversal.
-      if (property === "trackDirectory") {
-        trackedDirectories.push(path);
-        return value.call(target, path);
-      }
-      calls.push({ method: String(property), path, ...(options?.signal ? { signal: options.signal } : {}) });
-      if (property !== "lstat" && property !== "readdir") throw new Error(`forbidden command operation: ${String(property)}`);
-      return value.call(target, path, options);
-    };
+  const paths = new Map<FuseInode, string>([[fs.root, ""]]);
+  const view = wrapped(fs, {
+    async lookup(parent, name, options) {
+      const path = `${paths.get(parent)}/${new TextDecoder().decode(name)}`;
+      calls.push({ method: "lookup", path, ...(options?.signal ? { signal: options.signal } : {}) });
+      const entry = await fs.lookup(parent, name, options);
+      paths.set(entry.ino, path);
+      return entry;
+    },
+    async opendir(ino, options) {
+      calls.push({ method: "opendir", path: paths.get(ino) || "/", ...(options?.signal ? { signal: options.signal } : {}) });
+      return fs.opendir(ino, options);
+    },
+  });
+  return { calls, fs: new Proxy(view, { get(target, property) {
+    if (typeof property === "string" && ["open", "read", "write", "create", "publish", "mkdir", "unlink", "rmdir", "setattr", "rename"].includes(property)) {
+      return () => { throw new Error(`forbidden filesystem operation: ${property}`); };
+    }
+    return Reflect.get(target, property);
   } }) };
 }
 
-export async function run(args: readonly string[], options: DuCommandsOptions = {}, overrides: Partial<CommandContext> = {}) {
+export async function run(args: readonly string[], options: DuCommandsOptions = {}, overrides: Omit<Partial<CommandContext>, "fs"> & { fs?: FileSystem | FuseFileSystem } = {}) {
   const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
-  const context: CommandContext = { command: "du", args, cwd: "/", env: {}, fs: createMemoryFileSystem(),
+  const { fs = createMemoryFileSystem(), ...contextOverrides } = overrides;
+  const context: CommandContext = { command: "du", args, cwd: "/", env: {}, fs: "getattr" in fs ? fs : fs.fuse!,
     signal: new AbortController().signal, stdin: (async function* () { throw new Error("stdin must remain unread"); })(),
-    stdout: { async write(bytes) { stdout.push(new Uint8Array(bytes)); } }, stderr: { async write(bytes) { stderr.push(new Uint8Array(bytes)); } }, ...overrides };
+    stdout: { async write(bytes) { stdout.push(new Uint8Array(bytes)); } }, stderr: { async write(bytes) { stderr.push(new Uint8Array(bytes)); } }, ...contextOverrides };
   const result = await createDuCommand(options).execute(context);
   return { ...result, stdout: Buffer.concat(stdout).toString(), stderr: Buffer.concat(stderr).toString() };
 }
 
 export function quote(value: string): string { return `'${value.replaceAll("'", "'\\''")}'`; }
 
-export async function shellRun(fs: FileSystem, args: readonly string[], env: Record<string, string> = {}, options: DuCommandsOptions = {}) {
-  const shell = new Shell({ fs: fs.fuse!, env }).use(duCommands(options));
+export async function shellRun(fs: FileSystem | FuseFileSystem, args: readonly string[], env: Record<string, string> = {}, options: DuCommandsOptions = {}) {
+  const shell = new Shell({ fs: "getattr" in fs ? fs : fs.fuse!, env }).use(duCommands(options));
   try { return await shell.exec(`du ${args.map(quote).join(" ")}`); }
   finally { await shell.dispose(); }
 }

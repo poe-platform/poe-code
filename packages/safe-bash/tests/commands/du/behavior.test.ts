@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { FsError } from "../../../src/contracts/index.js";
-import type { FileStat } from "@poe-code/safe-fs/runtime-core";
+import { resolveFusePath } from "@poe-code/safe-fs/runtime-core";
+import type { FuseStat } from "@poe-code/safe-fs/runtime-core";
 import { createMemoryFileSystem } from "../../../src/fs/memory/index.js";
 import { metadata, seed, shellRun, trace, wrapped } from "./helpers.js";
 
@@ -62,11 +63,14 @@ test("exclusion brackets support POSIX classes, mixtures and negation", async ()
 test("separate directories preserve complete own rows after subdirectory failure", async () => {
   const base = createMemoryFileSystem(); await seed(base);
   for (const failed of ["/tree/sub", "/tree"]) {
-    const fs = wrapped(base, { async readdir(path, options) {
-      if (path === failed) throw new FsError("EACCES", { path });
-      return base.readdir(path, options);
+    const core = base.fuse!;
+    const node = await resolveFusePath(core, failed);
+    const fs = wrapped(core, { async opendir(ino, options) {
+      if (ino === node.ino) throw new FsError("EACCES", { path: failed });
+      return core.opendir(ino, options);
     } });
     const result = await shellRun(fs, ["-bSc", "/tree"]);
+    await node.forget();
     assert.equal(result.exitCode, 1);
     assert.match(result.stderr, /permission denied/u);
     assert.equal(result.stdout, failed === "/tree/sub" ? "3\t/tree\n" : "");
@@ -93,13 +97,11 @@ test("exclusions prune files, directories and explicit operands before metadata 
   const result = await shellRun(checked.fs, ["-bc", "--exclude=sub", "--exclude=a", "--exclude=*.skip", "tree"]);
   assert.equal(result.exitCode, 0, result.stderr);
   assert.equal(result.stdout, "0\ttree\n0\ttotal\n");
-  assert.deepEqual(checked.trackedDirectories, ["/"]);
-  assert.deepEqual(checked.calls.map(({ method, path }) => [method, path]), [["lstat", "/tree"], ["lstat", "/tree"], ["readdir", "/tree"]]);
+  assert.deepEqual(checked.calls.map(({ method, path }) => [method, path]), [["lookup", "/tree"], ["lookup", "/tree"], ["opendir", "/tree"]]);
   const excluded = trace(fs);
   const missing = await shellRun(excluded.fs, ["-b", "--exclude=missing", "missing"]);
   assert.equal(missing.exitCode, 0, missing.stderr);
   assert.equal(missing.stdout, "");
-  assert.deepEqual(excluded.trackedDirectories, ["/"]);
   assert.deepEqual(excluded.calls, []);
 });
 
@@ -139,15 +141,15 @@ test("dereference aliases follow operand or descendant links according to the se
 
 test("one filesystem skips foreign directories and refuses unknown device metadata", async () => {
   const fs = createMemoryFileSystem(); await seed(fs);
-  const foreign = metadata(fs, (stat, path) => ({ ...stat, dev: path.startsWith("/tree/sub") ? 2 : 1 }));
+  const foreign = metadata(fs, (stat, path) => ({ ...stat, dev: path.startsWith("/tree/sub") ? 2n : 1n }));
   assert.equal((await shellRun(foreign, ["-bx", "tree"])).stdout, "3\ttree\n");
   const unknown = metadata(fs, stat => {
     const copy = { ...stat }; delete copy.dev; return copy;
   });
   const result = await shellRun(unknown, ["-bx", "tree"]);
   assert.equal(result.exitCode, 1); assert.match(result.stderr, /device.*unknown/u);
-  for (const identityScope of [null, "untrusted"]) {
-    const invalid = metadata(fs, stat => ({ ...stat, identityScope }) as unknown as FileStat);
+  for (const identityDomain of [null, "untrusted"]) {
+    const invalid = metadata(fs, stat => ({ ...stat, identityDomain }) as unknown as FuseStat);
     assert.equal((await shellRun(invalid, ["-bx", "tree"])).exitCode, 1);
   }
 });
@@ -181,20 +183,20 @@ for (const [args, stdout] of [
 test("known zero, unknown, and invalid allocation never fall back to logical size", async () => {
   const base = createMemoryFileSystem(); await seed(base);
   for (const value of [undefined, -1, NaN, Infinity, 0.5, Number.MAX_SAFE_INTEGER + 1]) {
-    const fs = metadata(base, (stat, path) => path === "/tree/a" ? { ...stat, ...(value === undefined ? {} : { allocatedBytes: value }) } : { ...stat, allocatedBytes: 0 });
+    const fs = metadata(base, (stat, path) => path === "/tree/a" ? { ...stat, ...(value === undefined ? {} : { allocatedBytes: value }) } as unknown as FuseStat : { ...stat, allocatedBytes: 0n });
     const result = await shellRun(fs, ["-ac", "tree"]);
     assert.equal(result.exitCode, 1);
     assert.match(result.stderr, /allocated bytes (unknown|invalid)/u);
     assert.equal(result.stdout, "0\ttree/sub/b\n0\ttree/sub\n");
     assert.equal((await shellRun(fs, ["-bs", "tree"])).stdout, "8\ttree\n");
   }
-  const measured = metadata(base, stat => ({ ...stat, allocatedBytes: 0 }));
+  const measured = metadata(base, stat => ({ ...stat, allocatedBytes: 0n }));
   assert.equal((await shellRun(measured, ["-sc", "tree"])).stdout, "0\ttree\n0\ttotal\n");
 });
 
 test("unknown directory allocation preserves known descendants but suppresses ancestors", async () => {
   const base = createMemoryFileSystem(); await seed(base);
-  const fs = metadata(base, (stat, path) => path === "/tree" ? stat : { ...stat, allocatedBytes: 1024 });
+  const fs = metadata(base, (stat, path) => path === "/tree" ? stat : { ...stat, allocatedBytes: 1024n });
   const result = await shellRun(fs, ["-ac", "tree"]);
   assert.equal(result.stdout, "1\ttree/a\n1\ttree/sub/b\n2\ttree/sub\n");
   assert.equal(result.exitCode, 1);
@@ -204,12 +206,11 @@ test("unknown directory allocation preserves known descendants but suppresses an
 test("apparent directories contribute zero, final symlinks contribute their own length", async () => {
   const base = createMemoryFileSystem(); await seed(base);
   await base.symlink!("tree", "/link"); await base.symlink!("absent", "/broken");
-  const checked = trace(metadata(base, stat => stat.type === "directory" ? { ...stat, size: NaN } : stat));
+  const checked = trace(metadata(base, stat => stat.type === "directory" ? { ...stat, size: -1n } : stat));
   const result = await shellRun(checked.fs, ["-bc", "tree", "link", "broken"]);
   assert.equal(result.exitCode, 0, result.stderr);
   assert.equal(result.stdout, "5\ttree/sub\n8\ttree\n4\tlink\n6\tbroken\n18\ttotal\n");
-  assert.deepEqual(checked.trackedDirectories, ["/"]);
-  assert.ok(checked.calls.every(call => call.method === "lstat" || call.method === "readdir"));
+  assert.ok(checked.calls.every(call => call.method === "lookup" || call.method === "opendir"));
   assert.ok(checked.calls.every(call => call.signal instanceof AbortSignal));
 });
 
@@ -217,12 +218,12 @@ test("invocation-wide hardlink dedup uses complete scoped identity; count-links 
   const fs = createMemoryFileSystem(); await seed(fs); await fs.link!("/tree/a", "/alias");
   assert.equal((await shellRun(fs, ["-bc", "tree/a", "alias"])).stdout, "3\ttree/a\n3\ttotal\n");
   assert.equal((await shellRun(fs, ["-blc", "tree/a", "alias"])).stdout, "3\ttree/a\n3\talias\n6\ttotal\n");
-  for (const fields of [{ identityScope: undefined }, { dev: -1 }, { ino: 0.5 }, { ino: Number.MAX_SAFE_INTEGER + 1 }, { identityScope: "untrusted" }]) {
-    const unknown = metadata(fs, stat => ({ ...stat, ...fields }) as FileStat);
+  for (const fields of [{ identityDomain: undefined }, { dev: -1n }, { ino: -1n }]) {
+    const unknown = metadata(fs, stat => ({ ...stat, ...fields }) as FuseStat);
     assert.equal((await shellRun(unknown, ["-bc", "tree/a", "alias"])).stdout, "3\ttree/a\n3\talias\n6\ttotal\n");
   }
-  for (const scope of [{}, Symbol("equal-description")]) {
-    const identities = metadata(fs, (stat, path) => ({ ...stat, identityScope: path === "/alias" ? typeof scope === "symbol" ? Symbol("equal-description") : {} : scope, dev: 0, ino: 0 }));
+  for (const scope of [{}, { description: "same" }]) {
+    const identities = metadata(fs, (stat, path) => ({ ...stat, identityDomain: path === "/alias" ? { description: "same" } : scope, dev: 0n, ino: 0n }));
     assert.equal((await shellRun(identities, ["-bc", "tree/a", "alias"])).stdout, "3\ttree/a\n3\talias\n6\ttotal\n");
   }
 });
@@ -235,7 +236,7 @@ test("repeated directories are deduplicated by identity", async () => {
 
 test("known identity never hides an unknown allocation observation on a later alias", async () => {
   const base = createMemoryFileSystem(); await seed(base); await base.link!("/tree/a", "/alias");
-  const fs = metadata(base, (stat, path) => path === "/alias" ? stat : { ...stat, allocatedBytes: 512 });
+  const fs = metadata(base, (stat, path) => path === "/alias" ? stat : { ...stat, allocatedBytes: 512n });
   const result = await shellRun(fs, ["-cB1", "tree/a", "alias"]);
   assert.equal(result.exitCode, 1); assert.equal(result.stdout, "512\ttree/a\n");
   assert.match(result.stderr, /alias.*allocated bytes unknown/u);
@@ -255,14 +256,13 @@ test("literal names, --, stable sort, missing and empty operands preserve useful
   assert.ok(ordered.stdout.indexOf("/a\n") < ordered.stdout.indexOf("/z\n"));
 });
 
-test("checked aggregation and invalid logical size suppress incomplete totals", async () => {
+test("bigint aggregation remains exact and invalid logical sizes suppress totals", async () => {
   const base = createMemoryFileSystem(); await seed(base);
-  const fs = metadata(base, stat => ({ ...stat, size: Number.MAX_SAFE_INTEGER }));
+  const fs = metadata(base, stat => ({ ...stat, size: BigInt(Number.MAX_SAFE_INTEGER) }));
   const result = await shellRun(fs, ["-bac", "tree"]);
-  assert.equal(result.exitCode, 1);
-  assert.equal(result.stdout, `${Number.MAX_SAFE_INTEGER}\ttree/a\n${Number.MAX_SAFE_INTEGER}\ttree/sub/b\n${Number.MAX_SAFE_INTEGER}\ttree/sub\n`);
-  assert.match(result.stderr, /aggregate exceeds safe integer/u);
-  const invalid = metadata(base, stat => ({ ...stat, size: -1 }));
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.equal(result.stdout, `${Number.MAX_SAFE_INTEGER}\ttree/a\n${Number.MAX_SAFE_INTEGER}\ttree/sub/b\n${Number.MAX_SAFE_INTEGER}\ttree/sub\n18014398509481982\ttree\n18014398509481982\ttotal\n`);
+  const invalid = metadata(base, stat => ({ ...stat, size: -1n }));
   assert.equal((await shellRun(invalid, ["-bsc", "tree"])).stdout, "");
   const separate = await shellRun(fs, ["-b", "tree/a", "tree/sub/b"]);
   assert.equal(separate.exitCode, 0, separate.stderr);
@@ -271,11 +271,11 @@ test("checked aggregation and invalid logical size suppress incomplete totals", 
 
 test("typed listing errors propagate meaning and preserve known unrelated operands", async () => {
   const base = createMemoryFileSystem(); await seed(base);
-  const fs = wrapped(base, { async readdir() { throw new FsError("EACCES", { path: "/tree", syscall: "readdir" }); } });
+  const fs = wrapped(base.fuse!, { async opendir() { throw new FsError("EACCES", { path: "/tree", syscall: "opendir" }); } });
   const result = await shellRun(fs, ["-bc", "tree", "tree/a"]);
   assert.equal(result.exitCode, 1);
   assert.equal(result.stdout, "3\ttree/a\n");
-  assert.match(result.stderr, /permission denied.*readdir.*tree/u);
+  assert.match(result.stderr, /permission denied.*opendir.*tree/u);
 });
 
 test("accepts +SIZE thresholds and rejects double signs", async () => {

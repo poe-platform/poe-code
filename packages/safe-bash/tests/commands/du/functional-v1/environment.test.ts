@@ -19,7 +19,7 @@ for (const observation of captured.results) {
     assert.equal(result.stdout, observation.stdout);
     assert.equal(result.stderr, explicitDiagnostics[observation.id] ?? observation.stderr);
     if (observation.id.startsWith("explicit-invalid") || observation.id === "empty-only") assert.equal(checked.calls.length, 0);
-    else assert.deepEqual(checked.calls.map(call => [call.method, call.path]), [["lstat", "/file"]]);
+    else assert.deepEqual(checked.calls.map(call => [call.method, call.path]), [["lookup", "/file"]]);
   });
 }
 
@@ -60,11 +60,11 @@ test("environment byte and work limits stay fatal, never formatting fallback", a
 
 test("fallback retains unknown allocation rejection and does not use file length", async () => {
   const base = createMemoryFileSystem(); await base.writeFile("/file", new Uint8Array(1025));
-  for (const fs of [base, metadata(base, stat => ({ ...stat, allocatedBytes: -1 }))]) {
+  for (const fs of [base, metadata(base, stat => ({ ...stat, allocatedBytes: -1n }))]) {
     const result = await run(["file"], {}, { fs, env: { DU_BLOCK_SIZE: "bad" } });
     assert.equal(result.exitCode, 1); assert.equal(result.stdout, ""); assert.match(result.stderr, /allocated bytes (unknown|invalid)/u);
   }
-  const zero = metadata(base, stat => ({ ...stat, allocatedBytes: 0 }));
+  const zero = metadata(base, stat => ({ ...stat, allocatedBytes: 0n }));
   assert.equal((await run(["file"], {}, { fs: zero, env: { DU_BLOCK_SIZE: "" } })).stdout, "0\tfile\n");
 });
 
@@ -91,7 +91,7 @@ test("empty operand diagnoses invalid name without any empty/root lookup and pre
   const fs = createMemoryFileSystem(); const checked = trace(fs);
   const result = await run(["-bc", "", "missing"], {}, { fs: checked.fs });
   assert.equal(result.exitCode, 1); assert.equal(result.stdout, "");
-  assert.equal(result.stderr, "du: invalid zero-length file name\ndu: \"missing\": no such file or directory, lstat '/missing'\n");
+  assert.equal(result.stderr, "du: invalid zero-length file name\ndu: \"missing\": no such file or directory, lookup '/missing'\n");
   assert.deepEqual(checked.calls.map(call => call.path), ["/missing"]);
 });
 

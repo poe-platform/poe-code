@@ -67,3 +67,34 @@ test("default trash backend uses retained directory authority and releases looku
   assert.deepEqual(await backing.readFile("/work/a"), Uint8Array.of(1));
   await core.forget(directory.ino, 1);
 });
+
+for (const command of ["trash-put", "trash-list", "trash-restore"] as const) {
+  for (const primaryFails of [true, false]) test(`${command} preserves primary failure and surfaces standalone cleanup failure: ${primaryFails}`, async () => {
+    const { MemoryFileSystem } = await import("@poe-code/safe-fs");
+    const backing = new MemoryFileSystem();
+    await backing.mkdir("/work");
+    const core = backing.fuse!;
+    let forgotten = 0;
+    const operation = async () => { if (primaryFails) throw new Error("primary trash failure"); };
+    const fs = { ...core,
+      async forget(...args: Parameters<typeof core.forget>) {
+        forgotten += args[1];
+        await core.forget(...args);
+        throw new Error("cleanup failure");
+      },
+      trashPut: operation,
+      async trashList() { await operation(); return []; },
+      trashRestore: operation,
+    };
+    let stderr = "";
+    const result = await createTrashCommand({}, command).execute({ command,
+      args: command === "trash-list" ? [] : ["item"], cwd: "/work", env: {}, fs,
+      stdin: toByteSource(""), signal: new AbortController().signal,
+      stdout: { async write() {} }, stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } },
+    });
+    assert.equal(result.exitCode, 1);
+    assert.equal(stderr, `${command}: ${primaryFails ? "primary trash failure" : "cleanup failure"}\n`);
+    assert.equal(forgotten, 1);
+    await core.destroy();
+  });
+}

@@ -19,20 +19,26 @@ const filesystemBackend: TrashBackend = {
   async put(path, context) {
     if (!context.fs.trashPut) throw new Error("filesystem does not support atomic trash");
     const parent = await resolveFuseParent(context.fs, path, { signal: context.signal });
+    let failed = false;
     try { await context.fs.trashPut(parent.ino, parent.name, { signal: context.signal }); }
-    finally { await parent.forget(); }
+    catch (error) { failed = true; throw error; }
+    finally { await parent.forget().catch(error => { if (!failed) throw error; }); }
   },
   async list(context) {
     if (!context.fs.trashList) throw new Error("filesystem does not support atomic trash");
     const directory = await resolveFusePath(context.fs, context.cwd, { signal: context.signal });
+    let failed = false;
     try { return await context.fs.trashList(directory.ino, { signal: context.signal }); }
-    finally { await directory.forget(); }
+    catch (error) { failed = true; throw error; }
+    finally { await directory.forget().catch(error => { if (!failed) throw error; }); }
   },
   async restore(item, context) {
     if (!context.fs.trashRestore) throw new Error("filesystem does not support atomic trash");
     const directory = await resolveFusePath(context.fs, context.cwd, { signal: context.signal });
+    let failed = false;
     try { await context.fs.trashRestore(directory.ino, item, { signal: context.signal }); }
-    finally { await directory.forget(); }
+    catch (error) { failed = true; throw error; }
+    finally { await directory.forget().catch(error => { if (!failed) throw error; }); }
   },
 };
 export function createTrashCommand(options: TrashCommandsOptions = {}, name = "trash-put"): CommandDefinition {

@@ -112,7 +112,7 @@ const streamRequirements: Readonly<Record<string, readonly CommandFileSystemRequ
 async function* combinedInput(context: CommandContext, names: readonly string[], state: { exitCode: number }, checkInput: (name: string) => Promise<void>): ByteSource {
   for (const name of names.length ? names : ["-"]) {
     try { await checkInput(name); yield* input(context, name); }
-    catch (error) { await diagnostic(context, error); state.exitCode = 1; }
+    catch (error) { await diagnostic(context, error, name); state.exitCode = 1; }
   }
 }
 
@@ -457,7 +457,7 @@ async function executeHeadTailSlow(
         }
         else if (name === "tail" && positive) await prefix(context, input(context, file), Math.max(0, count - 1), bytes, true, delimiter);
         else await suffix(context, input(context, file), count, bytes, name === "head", delimiter);
-      } catch (error) { await diagnostic(context, error); exitCode = 1; }
+      } catch (error) { await diagnostic(context, error, file); exitCode = 1; }
     }
     return { exitCode };
 }
@@ -615,8 +615,7 @@ export function streamCommands(maxTeeTargets = Infinity, maxTailFollowHandles = 
           }
           catch (error) {
             context.signal.throwIfAborted();
-            await diagnostic(context, error instanceof FsError && error.path === undefined
-              ? new PublicDiagnostic(`${error.message} '${operand}'`) : error);
+            await diagnostic(context, error, operand);
             exitCode = 1;
             if (exitOnError) return { exitCode };
           }
@@ -816,7 +815,7 @@ Concatenate FILEs to standard output. With no FILE, or FILE -, read standard inp
             }
           }
         } catch (error) {
-          await diagnostic(context, error);
+          await diagnostic(context, error, name);
           state.exitCode = 1;
         }
       }

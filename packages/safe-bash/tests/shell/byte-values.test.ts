@@ -198,7 +198,7 @@ for (const [name, script] of portableByteScripts) {
     test(`${name} preserves unrelated decoder failure ${failure.message}`, async context => {
       const decode = TextDecoder.prototype.decode;
       context.mock.method(TextDecoder.prototype, "decode", function (this: InstanceType<typeof TextDecoder>, ...args: Parameters<typeof decode>) {
-        if (this.fatal) throw failure;
+        if (this.fatal && args[0] instanceof Uint8Array && args[0].includes(255)) throw failure;
         return decode.apply(this, args);
       });
       const { shell } = fixture();
@@ -219,7 +219,7 @@ for (const [name, script] of portableByteScripts) {
     const decode = TextDecoder.prototype.decode;
     const controller = new AbortController();
     context.mock.method(TextDecoder.prototype, "decode", function (this: InstanceType<typeof TextDecoder>, ...args: Parameters<typeof decode>) {
-      if (this.fatal) { controller.abort(reason); throw new TypeError("Failed to decode input."); }
+      if (this.fatal && args[0] instanceof Uint8Array && args[0].includes(255)) { controller.abort(reason); throw new TypeError("Failed to decode input."); }
       return decode.apply(this, args);
     });
     const { shell } = fixture();

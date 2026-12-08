@@ -3668,7 +3668,7 @@ const syncExtraRuntimeMethods = {
   canSyncArithmeticOperands(this: any, tree: ArithmeticProgram["tree"], state: State, line?: number, depth = 0): boolean {
     if (!tree || depth > 128 || hasNonNamerefAttributes(state)) return false;
     for (const name of state.readonlyVariables ?? []) {
-      if (name !== "SHELLOPTS" && name !== "BASHOPTS") return false;
+      if (name !== "SHELLOPTS" && name !== "BASHOPTS" && name !== "UID" && name !== "EUID" && name !== "PPID") return false;
     }
     switch (tree.kind) {
       case "invalid-write": return false;
@@ -3916,12 +3916,14 @@ const syncExtraRuntimeMethods = {
             let wordValues: ShellValue[] | undefined;
             let fastFailed = false;
             try {
-              wordValues = this.fastValueWords(command.words, state, originalIO, false, false, diagnosticLine);
+              if (w0Plain.length > this.budget.limits.maxExpansionBytes) this.budget.fail("maxExpansionBytes");
+              wordValues = this.fastValueWords(command.words.slice(1), state, originalIO, false, false, diagnosticLine);
+              if (wordValues && wordValues.length >= this.budget.limits.maxExpansionFields) this.budget.fail("maxExpansionFields");
             } catch {
               fastFailed = true;
             }
             if (!fastFailed && wordValues !== undefined && wordValues.every(v => typeof v === "string")) {
-              const fastPred = tryFastPredicate(w0Plain, wordValues as readonly string[], 1);
+              const fastPred = tryFastPredicate(w0Plain, wordValues as readonly string[]);
               if (fastPred !== undefined) {
                 state.substitutionStatus = 0;
                 const rawState = stateMonitor(state)?.raw ?? state;

@@ -3,7 +3,7 @@ import { test } from "node:test";
 import {
   Shell, agentCommands, createMemoryFileSystem, createReadOnlyFileSystem,
   archiveCommands, fileCommands, streamFormatCommands, streamInspectionCommands,
-  structuredCommands, textProgramCommands, type FileSystem, type FsOptions,
+  structuredCommands, textProgramCommands, type FsOptions, type FuseInode,
 } from "../../src/index.js";
 
 async function fixture(mode: "disabled" | "absent", readOnly = false, beforeQuery?: (path: string, options?: FsOptions) => Promise<void>) {
@@ -16,61 +16,49 @@ async function fixture(mode: "disabled" | "absent", readOnly = false, beforeQuer
   await memory.mkdir("/dev");
   await memory.writeFile("/dev/null", new TextEncoder().encode("historical backing row"));
   const backing = readOnly ? createReadOnlyFileSystem(memory) : memory;
-  const reads: { path: string; maxBytes: number | undefined; retained?: boolean }[] = [];
+  const reads: { path: string; maxBytes: number }[] = [];
   const queries: string[] = [];
   const traps: string[] = [];
   const writes: string[] = [];
-  const wrap = (backing: FileSystem): FileSystem => new Proxy(backing, {
-    get(target, property) {
-      const capabilities = { ...target.capabilities, streamingRead: true, streamingWrite: true, retainedRead: true };
-      if (property === "capabilities") return capabilities;
-      if (property === "capabilitiesFor") return async (path: string, options?: FsOptions) => {
-        options?.signal?.throwIfAborted();
-        queries.push(path);
-        await beforeQuery?.(path, options);
-        return mode === "absent" ? capabilities : {
-          ...capabilities, streamingRead: false, streamingWrite: false,
-        };
-      };
-      if (property === "readStream" || property === "writeStream") {
-        return mode === "absent" ? undefined : () => {
-          traps.push(property);
-          throw new Error(`disabled ${property} called`);
-        };
-      }
-      if (property === "openReadFile" && target.openReadFile) return async (path: string, options?: FsOptions) => {
-        const handle = await target.openReadFile!(path, options);
-        let recorded = false;
-        return {
-          ...handle,
-          async read(position: number, maxBytes: number, readOptions?: FsOptions) {
-            if (!recorded) {
-              recorded = true;
-              reads.push({ path, maxBytes, retained: true });
-            }
-            return handle.read(position, maxBytes, readOptions);
-          },
-        };
-      };
-      if (property === "readFile") return async (...args: Parameters<FileSystem["readFile"]>) => {
-        reads.push({ path: args[0], maxBytes: args[1]?.maxBytes });
-        return target.readFile(...args);
-      };
-      if (property === "writeFile" || property === "appendFile") return async (...args: Parameters<FileSystem["writeFile"]>) => {
-        writes.push(args[0]);
-        return target[property](...args);
-      };
-      if (property === "publishStagedFile" && target.publishStagedFile) return async (...args: Parameters<NonNullable<FileSystem["publishStagedFile"]>>) => {
-        writes.push(args[1]);
-        return target.publishStagedFile!(...args);
-      };
-      if (property === "confineExtraction" && target.confineExtraction) return async (...args: Parameters<NonNullable<FileSystem["confineExtraction"]>>) =>
-        wrap(await target.confineExtraction!(...args));
-      const value: unknown = Reflect.get(target, property);
-      return typeof value === "function" ? value.bind(target) : value;
-    },
+  const core = backing.fuse!;
+  const lookup = core.lookup.bind(core), getattr = core.getattr.bind(core), read = core.read.bind(core);
+  const paths = new Map<FuseInode, string>([[core.root, "/"]]);
+  const pathOf = (ino: FuseInode) => paths.get(ino) ?? "<anonymous>";
+  const query = async (path: string, options?: FsOptions) => {
+    options?.signal?.throwIfAborted();
+    queries.push(path);
+    await beforeQuery?.(path, options);
+    options?.signal?.throwIfAborted();
+  };
+  core.lookup = async (parent, name, options) => {
+    const base = pathOf(parent);
+    const path = `${base === "/" ? "" : base}/${new TextDecoder().decode(name)}`;
+    await query(path, options);
+    const entry = await lookup(parent, name, options);
+    paths.set(entry.ino, path);
+    return entry;
+  };
+  core.getattr = async (ino, fh, options) => { await query(pathOf(ino), options); return getattr(ino, fh, options); };
+  core.read = async (...args) => { reads.push({ path: pathOf(args[0]), maxBytes: args[3] }); return read(...args); };
+  const create = core.create?.bind(core), publish = core.publish?.bind(core);
+  if (create) core.create = async (...args) => {
+    const base = pathOf(args[0]);
+    writes.push(`${base === "/" ? "" : base}/${new TextDecoder().decode(args[1])}`);
+    const entry = await create(...args);
+    paths.set(entry.ino, writes.at(-1)!);
+    return entry;
+  };
+  if (publish) core.publish = async (...args) => {
+    const base = pathOf(args[0]);
+    writes.push(`${base === "/" ? "" : base}/${new TextDecoder().decode(args[1])}`);
+    const entry = await publish(...args);
+    paths.set(entry.ino, writes.at(-1)!);
+    return entry;
+  };
+  for (const name of ["readStream", "writeStream"] as const) Object.defineProperty(backing, name, {
+    value: mode === "absent" ? undefined : () => { traps.push(name); throw new Error(`legacy ${name} called`); },
   });
-  const shell = new Shell({ fs: wrap(backing) }).use(agentCommands());
+  const shell = new Shell({ fs: core }).use(agentCommands());
   return { shell, memory, reads, queries, traps, writes };
 }
 
@@ -79,7 +67,7 @@ const ordinaryCases = [
   ["jq", "jq -r -f /filter.jq /input.json", "ok\n", structuredCommands({ replace: true, limits: { maxSourceBytes: readLimit, maxInputBytes: readLimit } })],
   ["yq", "yq -o json -r .name /input.yaml", "ok\n", undefined],
   ["yq expression file", "yq -o json -r --from-file /filter.jq /input.yaml", "ok\n", undefined],
-  ["file", "file -b --mime-type /input.txt", "text/plain\n", fileCommands({ replace: true, limits: { maxReadFileBytes: readLimit } })],
+  ["file", "file -b --mime-type /input.txt", "text/plain\n", fileCommands({ replace: true, limits: { maxSniffBytes: readLimit } })],
   ["tac", "tac /input.txt", "second\nfirst\n", streamInspectionCommands({ replace: true, limits: { maxInputBytes: readLimit } })],
   ["nl", "nl -ba /input.txt", "     1\tfirst\n     2\tsecond\n", streamFormatCommands({ replace: true, limits: { maxInputBytes: readLimit } })],
   ["awk", 'awk \'BEGIN { getline line < "/input.txt"; print line }\'', "first\n", textProgramCommands({ replace: true, maxBufferBytes: readLimit })],
@@ -87,7 +75,7 @@ const ordinaryCases = [
 
 for (const mode of ["disabled", "absent"] as const) {
   for (const [name, command, stdout, plugin] of ordinaryCases) for (const maxBytes of plugin ? [undefined, readLimit] : [undefined]) {
-    test(`${mode}: ${name} uses the ordinary-file fallback with ${maxBytes === undefined ? "no quota" : "an explicit quota"}`, async () => {
+    test(`${mode}: ${name} uses native retained reads with ${maxBytes === undefined ? "no quota" : "an explicit quota"}`, async () => {
       const state = await fixture(mode);
       try {
         if (maxBytes !== undefined && plugin) state.shell.use(plugin);
@@ -98,14 +86,13 @@ for (const mode of ["disabled", "absent"] as const) {
         assert.ok(state.reads.length > 0);
         for (const read of state.reads) {
           assert.ok(state.queries.includes(read.path), read.path);
-          if (read.retained) assert.ok(read.maxBytes !== undefined && read.maxBytes <= 65536, read.path);
-          else assert.equal(read.maxBytes, maxBytes, read.path);
+          assert.ok(read.maxBytes <= 65536, read.path);
         }
       } finally { await state.shell.dispose(); }
     });
   }
 
-  test(`${mode}: tar creates, lists and extracts archives with buffered I/O`, async () => {
+  test(`${mode}: tar creates, lists and extracts archives with native I/O`, async () => {
     for (const maxBufferedFileBytes of [undefined, 1024 * 1024]) {
       const state = await fixture(mode);
       try {
@@ -125,8 +112,7 @@ for (const mode of ["disabled", "absent"] as const) {
         assert.ok(state.writes.includes("/out/input.txt"));
         assert.ok(state.reads.length > 0);
         for (const read of state.reads) {
-          if (read.retained) assert.ok(read.maxBytes !== undefined && read.maxBytes <= 65536, read.path);
-          else assert.equal(read.maxBytes, maxBufferedFileBytes, read.path);
+          assert.ok(read.maxBytes <= 65536, read.path);
         }
       } finally { await state.shell.dispose(); }
     }
@@ -160,16 +146,20 @@ for (const mode of ["disabled", "absent"] as const) {
   });
 }
 
-test("disabled: capped fallbacks keep rejecting oversized inputs", async () => {
+test("disabled: native quotas reject oversized inputs and bound file sniffing", async () => {
   const state = await fixture("disabled");
   try {
     state.shell.use(structuredCommands({ replace: true, limits: { maxSourceBytes: 2 } }))
-      .use(fileCommands({ replace: true, limits: { maxReadFileBytes: 2 } }))
+      .use(fileCommands({ replace: true, limits: { maxSniffBytes: 2 } }))
       .use(streamInspectionCommands({ replace: true, limits: { maxInputBytes: 2 } }))
       .use(streamFormatCommands({ replace: true, limits: { maxInputBytes: 2 } }))
       .use(textProgramCommands({ replace: true, maxBufferBytes: 2 }))
       .use(archiveCommands({ replace: true, limits: { maxBufferedFileBytes: 2, maxEntryBytes: 2 } }));
-    for (const command of ["jq -f /filter.jq /input.json", "file /input.txt", "tac /input.txt", "nl /input.txt", 'awk \'BEGIN { getline line < "/input.txt"; print line }\'', "tar -cf /bundle.tar /input.txt"]) {
+    const file = await state.shell.exec("file /input.txt");
+    assert.equal(file.exitCode, 0, file.stderr);
+    assert.ok(state.reads.length > 0);
+    assert.ok(state.reads.every(read => read.maxBytes <= 2));
+    for (const command of ["jq -f /filter.jq /input.json", "tac /input.txt", "nl /input.txt", 'awk \'BEGIN { getline line < "/input.txt"; print line }\'', "tar -cf /bundle.tar /input.txt"]) {
       const result = await state.shell.exec(command);
       assert.notEqual(result.exitCode, 0, command);
     }
@@ -178,7 +168,7 @@ test("disabled: capped fallbacks keep rejecting oversized inputs", async () => {
 });
 
 for (const [name, command] of [...ordinaryCases, ["tar", "tar -cf /bundle.tar /input.txt"]] as const) {
-  test(`disabled: ${name} cancellation during capability admission does not start fallback I/O`, async () => {
+  test(`disabled: ${name} cancellation during native metadata admission does not start I/O`, async () => {
     const controller = new AbortController();
     let entered!: () => void;
     let release!: () => void;

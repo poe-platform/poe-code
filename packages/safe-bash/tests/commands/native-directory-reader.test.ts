@@ -13,7 +13,7 @@ async function fixture() {
   Object.defineProperty(fs, "readdir", { value: () => { throw new Error("legacy readdir disabled"); } });
   return fs;
 }
-const context = (fs: MemoryFileSystem, signal = new AbortController().signal) => ({ fs, signal });
+const context = (fs: MemoryFileSystem, signal = new AbortController().signal) => ({ fs: fs.fuse!, signal });
 test("native directory reader preserves Unicode, leading BOM, aliases and sorting", async () => {
   const fs = await fixture();
   const entries = await createDirectoryReader()(context(fs), "/alias", true);

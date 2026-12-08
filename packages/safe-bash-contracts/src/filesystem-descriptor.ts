@@ -112,7 +112,9 @@ export async function openCommandFile(
     if (access !== "read") assertCountedFileOutput(context);
     file = await openFuseFile(fs, path, { ...request, signal: scope });
     const budgeted = (fs as typeof fs & { [budgetedFileOutput]?: (path: string) => boolean })[budgetedFileOutput];
-    alreadyBudgeted = budgeted?.(new TextDecoder("utf-8", { fatal: true }).decode(file.canonicalPath.bytes())) ?? false;
+    // This only recognizes ASCII shell descriptor paths; replacement characters
+    // cannot alias one, and the retained native handle keeps byte-path authority.
+    alreadyBudgeted = budgeted?.(new TextDecoder("utf-8", { ignoreBOM: true }).decode(file.canonicalPath.bytes())) ?? false;
     settleAcquisition();
     check();
     if (!accepting) throw new FsError("EBADF", { syscall: "open", path });

@@ -48,7 +48,7 @@ async function openDescriptor(context: CommandContext, path: string, request: Dd
   const input = request.direction === "input";
   const writeSync = !input && request.flags.has("sync") ? "all" : !input && request.flags.has("dsync") ? "data" : undefined;
   const append = !input && request.flags.has("append");
-  const descriptor = await openCommandFile(context, path, {
+  const descriptor = await openCommandFile({ ...context, descriptorCleanup: "caller" }, path, {
     access: input ? "read" : "write",
     flag: input || request.creation === "never" ? "r" : request.creation === "exclusive" ? "wx" : request.truncate ? "w" : "a",
     ...(request.flags.has("nofollow") ? { noFollow: true } : {}),
@@ -216,7 +216,8 @@ export async function openDdFile(context: CommandContext, request: DdFileRequest
         while (position < offset) {
           const count = Number(offset - position < BigInt(zeros.length) ? offset - position : BigInt(zeros.length));
           await writeBytes(context.stdout, zeros.subarray(0, count), signal);
-            await yieldTurn(signal);
+          position += BigInt(count);
+          await yieldTurn(signal);
         }
       },
       async close() {},

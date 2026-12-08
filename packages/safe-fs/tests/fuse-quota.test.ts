@@ -369,3 +369,73 @@ test('quota refuses backup publication without synchronous backend inspection', 
     await assert.rejects(core.lookup(core.root, bytes('backup')), { code: 'ENOENT' });
   } finally { await core.destroy(); }
 });
+
+for (const cleanup of ['release', 'forget'] as const) for (const maxBytes of [5, 12]) test(`quota backup accounts a producer-started ${cleanup} at quota ${maxBytes}`, async () => {
+  const { raw, core } = fixture(maxBytes);
+  let resume!: () => void, enter!: () => void;
+  const gate = new Promise<void>(resolve => { resume = resolve; });
+  const entered = new Promise<void>(resolve => { enter = resolve; });
+  let closing: Promise<void> | undefined;
+  try {
+    await writeFuseFile(core, '/file', bytes('1234'));
+    const original = await core.lookup(core.root, bytes('file'));
+    await core.forget(original.ino, 1);
+    const source = { async *[Symbol.asyncIterator]() {
+      const held = await core.lookup(core.root, bytes('file'));
+      if (cleanup === 'release') {
+        const fh = await core.open(held.ino);
+        await core.forget(held.ino, 1);
+        const release = raw.fuse!.release;
+        raw.fuse!.release = async (...args) => { enter(); await gate; await release(...args); };
+        closing = core.release(held.ino, fh);
+      } else {
+        const forget = raw.fuse!.forget;
+        raw.fuse!.forget = async (...args) => { enter(); await gate; await forget(...args); };
+        closing = core.forget(held.ino, 1);
+      }
+      await entered;
+      yield bytes('x');
+    } };
+    const publishing = core.publish!(core.root, bytes('file'), source, {
+      expected: original.attr.revision!, backup: { parent: core.root, name: bytes('backup'), expected: null },
+    });
+    if (maxBytes === 5) await assert.rejects(publishing, { code: 'ENOSPC' });
+    const published = maxBytes === 5 ? undefined : await publishing;
+    resume();
+    await closing;
+    if (published) await core.forget(published.ino, 1);
+    assert.deepEqual(await readFuseFile(core, '/file'), bytes(maxBytes === 5 ? '1234' : 'x'));
+    if (maxBytes === 5) await assert.rejects(core.lookup(core.root, bytes('backup')), { code: 'ENOENT' });
+    else assert.deepEqual(await readFuseFile(core, '/backup'), bytes('1234'));
+  } finally { resume(); await closing; await core.destroy(); }
+}, 1000);
+
+test('quota backup drains a forget already pending before publication accounting', async () => {
+  const { raw, core } = fixture(5);
+  let resume!: () => void;
+  const gate = new Promise<void>(resolve => { resume = resolve; });
+  let closing: Promise<void> | undefined;
+  let publishing: Promise<unknown> | undefined;
+  try {
+    await writeFuseFile(core, '/file', bytes('1234'));
+    const original = await core.lookup(core.root, bytes('file'));
+    const forget = raw.fuse!.forget;
+    let first = true;
+    raw.fuse!.forget = async (...args) => {
+      if (first) { first = false; await gate; }
+      await forget(...args);
+    };
+    closing = core.forget(original.ino, 1);
+    let settled = false;
+    publishing = core.publish!(core.root, bytes('file'), toByteSource('x'), {
+      expected: original.attr.revision!, backup: { parent: core.root, name: bytes('backup'), expected: null },
+    }).then(entry => { settled = true; return entry; }, error => { settled = true; throw error; });
+    await new Promise<void>(resolve => setImmediate(resolve));
+    assert.equal(settled, false, 'accounting must drain storage whose scope token is already retired');
+    resume();
+    await closing;
+    await publishing;
+    assert.deepEqual(await readFuseFile(core, '/file'), bytes('x'));
+    assert.deepEqual(await readFuseFile(core, '/backup'), bytes('1234'));
+  } finally { resume(); await closing; await publishing; await core.destroy(); }
+}, 1000);

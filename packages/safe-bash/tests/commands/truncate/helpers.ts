@@ -1,9 +1,9 @@
 import { createMemoryFileSystem } from "../../../src/fs/memory/index.js";
 import type { CommandContext } from "../../../src/contracts/index.js";
-import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
 import { createTruncateCommand, type TruncateCommandsOptions } from "../../../src/commands/truncate/index.js";
 
-export async function run(args: readonly string[], fs: FileSystem = createMemoryFileSystem(), options: TruncateCommandsOptions = {}, overrides: Partial<CommandContext> = {}) {
+export async function run(args: readonly string[], fs: FuseFileSystem = createMemoryFileSystem().fuse!, options: TruncateCommandsOptions = {}, overrides: Partial<CommandContext> = {}) {
   const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
   const context: CommandContext = {
     command: "truncate", args, fs, cwd: "/", env: {}, signal: new AbortController().signal,
@@ -15,18 +15,17 @@ export async function run(args: readonly string[], fs: FileSystem = createMemory
   return { ...result, stdout: Buffer.concat(stdout).toString(), stderr: Buffer.concat(stderr).toString() };
 }
 
-export function wrapped(fs: FileSystem, overrides: { [Key in keyof FileSystem]?: FileSystem[Key] | undefined }): FileSystem {
-  return new Proxy(fs, { get(target, key) {
-    if (Object.hasOwn(overrides, key)) return Reflect.get(overrides, key);
-    const value = Reflect.get(target, key);
-    return typeof value === "function" ? value.bind(target) : value;
-  } });
+export function wrapped(fs: FuseFileSystem, overrides: Partial<FuseFileSystem>): FuseFileSystem {
+  return { ...fs, ...overrides };
 }
 
-export function withoutBlockMetadata(fs: FileSystem): FileSystem {
-  return wrapped(fs, { async stat(path, options) {
-    const metadata = { ...await fs.stat(path, options) };
-    Reflect.deleteProperty(metadata, "ioBlockSize");
-    return metadata;
-  } });
+export function withoutBlockMetadata(fs: FuseFileSystem): FuseFileSystem {
+  return { ...fs, async getattr(...args) {
+    const { ioBlockSize: ignoredBlockSize, preferredIoBlockSize: ignoredPreferredBlockSize, ...attr } = await fs.getattr(...args);
+    return attr;
+  }, async lookup(...args) {
+    const entry = await fs.lookup(...args);
+    const { ioBlockSize: ignoredBlockSize, preferredIoBlockSize: ignoredPreferredBlockSize, ...attr } = entry.attr;
+    return { ...entry, attr };
+  } };
 }

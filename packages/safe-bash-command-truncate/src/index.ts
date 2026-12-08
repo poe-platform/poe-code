@@ -156,6 +156,14 @@ function observedSize(stat: FuseStat, label: string): bigint {
   return stat.size;
 }
 
+async function seekSize(handle: CommandFileDescriptor, signal: AbortSignal, label: string): Promise<bigint> {
+  let size: bigint;
+  try { size = await handle.seekEnd({ signal }); }
+  catch (error) { signal.throwIfAborted(); throw ioError(error, `cannot get the size of ${label}`); }
+  if (typeof size !== "bigint" || size < 0n || size > signedMaximum) throw new PublicDiagnostic("invalid retained end-seek offset");
+  return size;
+}
+
 function createDefinition(shellDialect: boolean, options: TruncateCommandsOptions = {}): CommandDefinition {
   const configured = settings(options);
   const configuredUmask = options.umask === undefined ? undefined : configured.umask;
@@ -216,9 +224,9 @@ function createDefinition(shellDialect: boolean, options: TruncateCommandsOption
         let reference: bigint | undefined;
         if (settings.reference !== undefined) {
           const label = quote(settings.reference, true, unicode);
-          const path = filePath(context, settings.reference);
+          let path: string;
           let stat: FuseStat;
-          try { stat = await root.acquire(signal => statFusePath(context.fs, path, { signal }), () => {}); }
+          try { path = filePath(context, settings.reference); stat = await root.acquire(signal => statFusePath(context.fs, path, { signal }), () => {}); }
           catch (error) { signal.throwIfAborted(); throw ioError(error, `cannot stat ${label}`); }
           if (stat.type === "file") reference = observedSize(stat, label);
           else if (options.seekEnd) {
@@ -228,12 +236,12 @@ function createDefinition(shellDialect: boolean, options: TruncateCommandsOption
           } else {
             let handle: CommandFileDescriptor | undefined;
             try {
-              handle = await openCommandFile({ ...context, signal }, path, { flag: "r" });
-              reference = await handle.seekEnd({ signal });
+              handle = await openCommandFile({ ...context, signal, registerCleanup: root.registerCleanup }, path, { flag: "r" });
+              reference = await seekSize(handle, signal, label);
             } catch (error) {
               signal.throwIfAborted();
               throw ioError(error instanceof FsError && error.code === "EISDIR" ? new FsError("ENOTSUP") : error, `cannot get the size of ${label}`);
-            } finally { await handle?.release().catch(() => {}); }
+            } finally { await handle?.release().catch(reason => { handle!.acknowledgeReleaseFailure(reason); }); }
           }
         }
         let exitCode = 0;
@@ -246,7 +254,9 @@ function createDefinition(shellDialect: boolean, options: TruncateCommandsOption
           let handle: CommandFileDescriptor;
           try {
             if (!context.fs.setattr) throw new FsError("ENOTSUP");
-            handle = await openCommandFile({ ...context, signal }, filePath(context, name), {
+            const path = filePath(context, name);
+            if (!settings.noCreate && path.endsWith("/")) throw new FsError("EISDIR");
+            handle = await openCommandFile({ ...context, signal, registerCleanup: root.registerCleanup }, path, {
               flag: settings.noCreate ? "r" : "a", access: "write", mode: creationMode(context),
             });
           } catch (error) {
@@ -272,7 +282,7 @@ function createDefinition(shellDialect: boolean, options: TruncateCommandsOption
               size *= block;
             }
             if (settings.modifier !== "absolute") {
-              const base = reference ?? (stat!.type === "file" ? observedSize(stat!, label) : await handle.seekEnd({ signal }));
+              const base = reference ?? (stat!.type === "file" ? observedSize(stat!, label) : await seekSize(handle, signal, label));
               if (settings.modifier === "minimum") size = base > size ? base : size;
               else if (settings.modifier === "maximum") size = base < size ? base : size;
               else if (settings.modifier === "down") size = base / size * size;
@@ -290,7 +300,7 @@ function createDefinition(shellDialect: boolean, options: TruncateCommandsOption
             } catch (error) { signal.throwIfAborted(); throw ioError(error, `failed to truncate ${label} at ${size} bytes`); }
           } catch (error) { await report(error); exitCode = 1; }
           try { await handle.release(); }
-          catch (error) { await report(ioError(error, `failed to close ${label}`)); exitCode = 1; }
+          catch (error) { handle.acknowledgeReleaseFailure(error); await report(ioError(error, `failed to close ${label}`)); exitCode = 1; }
         }
         outcome = { exitCode };
       }

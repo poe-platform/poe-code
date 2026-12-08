@@ -3,7 +3,7 @@ import test from "node:test";
 import { setImmediate as turn } from "node:timers/promises";
 import { truncateCommand } from "../../src/commands/truncate.js";
 import { FsError, type CommandContext, type InvocationCleanup } from "../../src/contracts/index.js";
-import type { FileReadHandle, FileSystem } from "@poe-code/safe-fs/runtime-core";
+import { resolveFusePath, type FuseFileSystem } from "@poe-code/safe-fs/runtime-core";
 import { MemoryFileSystem } from "../../src/fs/memory/index.js";
 
 const encode = (text: string): Uint8Array => new TextEncoder().encode(text);
@@ -19,106 +19,47 @@ function deferred() {
   return { promise, resolve, reject };
 }
 
-async function fixture(offset = 0n, boundary: "both" | "capabilities" | "open" = "both") {
+async function fixture(offset = 0n) {
   const memory = new MemoryFileSystem();
   await memory.mkdir("/work/reference", { recursive: true });
   await memory.writeFile("/work/target", encode("abcdef"), { mode: 0o640 });
+  const backing = memory.fuse!;
+  const reference = await resolveFusePath(backing, "/work/reference");
   const callbacks: InvocationCleanup[] = [];
   const events: string[] = [];
-  const admissions: {
-    phase: string;
-    allowDirectory: boolean | undefined;
-    signal: AbortSignal | undefined;
-  }[] = [];
-  let acquired: FileReadHandle | undefined;
-  const handle: FileReadHandle = {
-    async stat() {
-      assert.fail("directory end must not use retained stat size");
+  const admissions: { access: string | undefined; signal: AbortSignal | undefined }[] = [];
+  const fs: FuseFileSystem = {
+    ...backing,
+    async getattr(ino, fh, options) {
+      if (ino === reference.ino) events.push("reference-stat");
+      return backing.getattr(ino, fh, options);
     },
-    async read() {
-      assert.fail("directory end must not read bytes");
+    async open(ino, options) {
+      assert.ok(callbacks.length, "cleanup must be registered before acquisition");
+      if (ino === reference.ino) {
+        events.push("reference-open");
+        admissions.push({ access: options?.access, signal: options?.signal });
+      } else events.push("target-open");
+      return backing.open(ino, options);
     },
-    async seekEnd(options) {
-      assert.equal(this, handle);
+    async seekEnd(ino, _fh, options) {
+      assert.equal(this, fs);
+      assert.equal(ino, reference.ino);
       options?.signal?.throwIfAborted();
       events.push("reference-seek");
       return offset;
     },
-    async close() {
-      assert.equal(this, handle);
-      events.push("reference-close");
-      assert.ok(acquired);
-      await acquired.close();
-    }
+    async setattr(ino, attributes, fh, options) {
+      events.push(`truncate:${attributes.size}`);
+      return backing.setattr!(ino, attributes, fh, options);
+    },
+    async release(ino, fh) {
+      assert.equal(this, fs);
+      events.push(ino === reference.ino ? "reference-close" : "target-close");
+      await backing.release(ino, fh);
+    },
   };
-  const overrides: Partial<FileSystem> = {};
-  const fs = new Proxy(overrides as FileSystem, {
-    get(target, key, receiver) {
-      if (Reflect.has(target, key)) return Reflect.get(target, key, receiver);
-      const value: unknown = Reflect.get(memory, key, memory);
-      return typeof value === "function" ? value.bind(memory) : value;
-    }
-  });
-  fs.stat = async function (path, options) {
-    assert.equal(this, fs);
-    events.push(path === "/work/reference" ? "reference-stat" : "target-path-stat");
-    return memory.stat(path, options);
-  };
-  fs.capabilitiesFor = async function (path, options) {
-    assert.equal(this, fs);
-    assert.equal(callbacks.length, 1);
-    options?.signal?.throwIfAborted();
-    if (path === "/work/reference") {
-      events.push("reference-capabilities");
-      admissions.push({
-        phase: "capabilities",
-        allowDirectory: options?.allowDirectory,
-        signal: options?.signal
-      });
-      if (boundary !== "open" && options?.allowDirectory !== true)
-        return { ...memory.capabilities, retainedRead: false };
-    } else {
-      events.push("target-capabilities");
-      assert.equal(options?.create, true);
-      assert.equal(options?.allowDirectory, undefined);
-    }
-    return memory.capabilities;
-  };
-  fs.openReadFile = async function (path, options) {
-    assert.equal(this, fs);
-    assert.equal(callbacks.length, 1);
-    assert.equal(path, "/work/reference");
-    events.push("reference-open");
-    admissions.push({
-      phase: "open",
-      allowDirectory: options?.allowDirectory,
-      signal: options?.signal
-    });
-    if (boundary !== "capabilities" && options?.allowDirectory !== true)
-      throw new FsError("EISDIR");
-    acquired = await memory.openReadFile(path, { ...options, allowDirectory: true });
-    return handle;
-  };
-  fs.openResizeFile = async function (path, options) {
-    assert.equal(this, fs);
-    events.push("target-open");
-    const writable = await memory.openResizeFile(path, options);
-    return {
-      async stat(options) {
-        events.push("target-stat");
-        return writable.stat(options);
-      },
-      async truncate(length, options) {
-        events.push(`truncate:${length}`);
-        return writable.truncate(length, options);
-      },
-      async close() {
-        events.push("target-close");
-        await writable.close();
-      }
-    };
-  };
-  return { memory, fs, handle, callbacks, events, admissions };
+  return { memory, fs, backing, reference, callbacks, events, admissions };
 }
 
 async function execute(
@@ -164,43 +105,20 @@ async function execute(
   };
 }
 
-for (const boundary of ["capabilities", "open", "both"] as const)
-  test(`truncate explicitly opts into directory reference ${boundary} admission`, async () => {
-    const setup = await fixture(0n, boundary);
-    await assert.rejects(
-      setup.memory.openReadFile("/work/reference"),
-      (error) => error instanceof FsError && error.code === "EISDIR"
-    );
-    assert.deepEqual(await execute(setup), {
-      exitCode: 0,
-      stdout: encode(""),
-      stderr: encode(""),
-      target: encode("")
-    });
-    assert.deepEqual(
-      setup.admissions.map(({ phase, allowDirectory }) => ({ phase, allowDirectory })),
-      [
-        { phase: "capabilities", allowDirectory: true },
-        { phase: "open", allowDirectory: true }
-      ]
-    );
-    assert.ok(setup.admissions.every((admission) => admission.signal instanceof AbortSignal));
-    assert.deepEqual(setup.events, [
-      "registered",
-      "reference-stat",
-      "reference-capabilities",
-      "reference-open",
-      "reference-seek",
-      "reference-close",
-      "target-capabilities",
-      "target-open",
-      "truncate:0",
-      "target-close"
-    ]);
-    await Promise.all(setup.callbacks.map((cleanup) => cleanup()));
-    assert.equal(setup.events.filter((event) => event === "reference-close").length, 1);
-    assert.equal((await setup.memory.stat("/work/target")).mode & 0o777, 0o640);
+test("truncate admits native readonly directory references before targets", async () => {
+  const setup = await fixture();
+  assert.deepEqual(await execute(setup), {
+    exitCode: 0, stdout: encode(""), stderr: encode(""), target: encode("")
   });
+  assert.deepEqual(setup.admissions.map(({ access }) => access), ["read"]);
+  assert.ok(setup.admissions.every(({ signal }) => signal instanceof AbortSignal));
+  assert.deepEqual(setup.events.filter(event => event !== "registered" && event !== "reference-stat"), [
+    "reference-open", "reference-seek", "reference-close", "target-open", "truncate:0", "target-close"
+  ]);
+  await Promise.all(setup.callbacks.map(cleanup => cleanup()));
+  assert.equal(setup.events.filter(event => event === "reference-close").length, 1);
+  assert.equal((await setup.memory.stat("/work/target")).mode & 0o777, 0o640);
+});
 
 for (const entry of [
   { offset: 0n, size: "+2", expected: "ab" },
@@ -250,27 +168,16 @@ test("truncate snapshots one directory reference before ordered repeated targets
     stderr: encode(""),
     target: encode("ab")
   });
-  assert.deepEqual(setup.events, [
-    "registered",
-    "reference-stat",
-    "reference-capabilities",
-    "reference-open",
-    "reference-seek",
-    "reference-close",
-    "target-capabilities",
-    "target-open",
-    "truncate:2",
-    "target-close",
-    "target-capabilities",
-    "target-open",
-    "truncate:2",
-    "target-close"
+  assert.deepEqual(setup.events.filter(event => event !== "registered" && event !== "reference-stat"), [
+    "reference-open", "reference-seek", "reference-close",
+    "target-open", "truncate:2", "target-close",
+    "target-open", "truncate:2", "target-close"
   ]);
 });
 
 test("truncate uses Memory ext4 directory end rather than its stat size", async () => {
   const setup = await fixture();
-  setup.fs.openReadFile = (path, options) => setup.memory.openReadFile(path, options);
+  setup.fs.seekEnd = setup.backing.seekEnd!;
   assert.deepEqual(await execute(setup), {
     exitCode: 1,
     stdout: encode(""),
@@ -279,14 +186,14 @@ test("truncate uses Memory ext4 directory end rather than its stat size", async 
   });
   assert.ok(setup.events.includes("target-open"));
   assert.ok(setup.events.includes("target-close"));
-  assert.ok(!setup.events.some(event => event.startsWith("truncate:")));
+  assert.deepEqual(setup.events.filter(event => event.startsWith("truncate:")), [`truncate:${maximum}`]);
 });
 
 test("truncate regular reference never requests retained directory admission", async () => {
   const setup = await fixture();
   await setup.memory.rm("/work/reference", { recursive: true });
   await setup.memory.writeFile("/work/reference", encode("123"));
-  Object.defineProperty(setup.fs, "openReadFile", {
+  Object.defineProperty(setup.fs, "seekEnd", {
     get() {
       assert.fail("regular reference read lookup");
     }
@@ -300,13 +207,13 @@ test("truncate regular reference never requests retained directory admission", a
   assert.deepEqual(setup.admissions, []);
 });
 
-for (const method of ["capabilitiesFor", "openReadFile", "seekEnd"] as const)
-  test(`truncate captures directory ${method} callable without an unnecessary lookup`, async () => {
+for (const method of ["open", "seekEnd"] as const)
+  test(`truncate captures directory ${method} callable once per operation`, async () => {
     const setup = await fixture();
     let lookups = 0,
       calls = 0;
-    const owner = method === "seekEnd" ? setup.handle : setup.fs;
-    const original = method === "seekEnd" ? setup.handle.seekEnd! : setup.fs[method]!;
+    const owner = setup.fs;
+    const original = setup.fs[method]!;
     Object.defineProperty(owner, method, {
       get() {
         lookups++;
@@ -318,17 +225,17 @@ for (const method of ["capabilitiesFor", "openReadFile", "seekEnd"] as const)
       }
     });
     assert.equal((await execute(setup)).exitCode, 0);
-    assert.equal(calls, method === "capabilitiesFor" ? 2 : 1);
+    assert.equal(calls, method === "open" ? 2 : 1);
     assert.equal(lookups, calls);
   });
 
 for (const reason of [false, null, 0, "", NaN])
-  for (const method of ["capabilitiesFor", "openReadFile", "seekEnd"] as const)
+  for (const method of ["open", "seekEnd"] as const)
     test(`truncate directory ${method} getter abort ${String(reason)} does not dispatch`, async () => {
       const setup = await fixture();
       const controller = new AbortController();
       let calls = 0;
-      const owner = method === "seekEnd" ? setup.handle : setup.fs;
+      const owner = setup.fs;
       Object.defineProperty(owner, method, {
         get() {
           controller.abort(reason);
@@ -341,7 +248,8 @@ for (const reason of [false, null, 0, "", NaN])
       await assert.rejects(execute(setup, undefined, controller.signal), (error) =>
         Object.is(error, reason)
       );
-      await Promise.all(setup.callbacks.map((cleanup) => cleanup()));
+      const retired = await Promise.allSettled(setup.callbacks.map(cleanup => cleanup()));
+      for (const result of retired) if (result.status === "rejected") assert.ok(Object.is(result.reason, reason));
       assert.equal(calls, 0);
       assert.ok(!setup.events.includes("target-open"));
       assert.equal(
@@ -352,49 +260,34 @@ for (const reason of [false, null, 0, "", NaN])
     });
 
 for (const reason of [false, null, 0, ""])
-  test(`truncate directory opaque capability metadata does not retain cancellation ${String(reason)}`, async () => {
-    const setup = await fixture();
-    const entered = deferred(),
-      gate = deferred();
-    const controller = new AbortController();
-    setup.fs.capabilitiesFor = async function (path, options) {
-      assert.equal(this, setup.fs);
-      assert.equal(path, "/work/reference");
-      assert.equal(options?.allowDirectory, true);
-      entered.resolve();
-      await gate.promise;
-      return setup.memory.capabilities;
-    };
-    let settled = false,
-      drained = false;
-    const execution = execute(setup, undefined, controller.signal).then(
-      (value) => {
-        settled = true;
-        return { value };
-      },
-      (error) => {
-        settled = true;
-        return { error };
-      }
-    );
-    await Promise.race([
-      entered.promise,
-      execution.then(() => assert.fail("directory capability query was not entered"))
-    ]);
-    controller.abort(reason);
-    const retirement = Promise.all(setup.callbacks.map((cleanup) => cleanup())).then(() => {
-      drained = true;
+  for (const phase of ["lookup", "getattr"] as const)
+    test(`truncate drains admitted directory ${phase} before cancellation ${String(reason)}`, async () => {
+      const setup = await fixture();
+      const entered = deferred(), gate = deferred();
+      const controller = new AbortController();
+      const original = setup.fs[phase];
+      Object.defineProperty(setup.fs, phase, { value: async (...args: unknown[]) => {
+        entered.resolve();
+        await gate.promise;
+        return Reflect.apply(original, setup.fs, args);
+      } });
+      let settled = false, drained = false;
+      const execution = execute(setup, undefined, controller.signal).then(
+        value => { settled = true; return { value }; },
+        error => { settled = true; return { error }; }
+      );
+      await Promise.race([entered.promise, execution.then(() => assert.fail(`${phase} was not entered`))]);
+      controller.abort(reason);
+      const retirement = Promise.all(setup.callbacks.map(cleanup => cleanup())).then(() => { drained = true; });
+      await turn();
+      assert.equal(settled, false);
+      assert.equal(drained, false);
+      gate.reject(new Error("late native metadata failure"));
+      assert.deepEqual(await execution, { error: reason });
+      await retirement;
+      assert.ok(!setup.events.includes("reference-open"));
+      assert.ok(!setup.events.includes("target-open"));
     });
-    await turn();
-    assert.equal(settled, true);
-    assert.equal(drained, true);
-    assert.deepEqual(await execution, { error: reason });
-    gate.reject(new Error("late opaque metadata failure"));
-    await retirement;
-    await turn();
-    assert.ok(!setup.events.includes("reference-open"));
-    assert.ok(!setup.events.includes("target-open"));
-  });
 
 for (const reason of [false, null, 0, ""])
   for (const phase of ["open", "seek", "close"] as const)
@@ -404,26 +297,26 @@ for (const reason of [false, null, 0, ""])
         gate = deferred();
       const controller = new AbortController();
       if (phase === "open") {
-        const open = setup.fs.openReadFile!;
-        setup.fs.openReadFile = async function (path, options) {
-          const handle = await Reflect.apply(open, this, [path, options]);
+        const open = setup.fs.open;
+        setup.fs.open = async function (ino, options) {
+          const handle = await Reflect.apply(open, this, [ino, options]);
           entered.resolve();
           await gate.promise;
           return handle;
         };
       } else if (phase === "seek") {
-        setup.handle.seekEnd = async function () {
-          assert.equal(this, setup.handle);
+        setup.fs.seekEnd = async function () {
+          assert.equal(this, setup.fs);
           entered.resolve();
           await gate.promise;
           return 0n;
         };
       } else {
-        const close = setup.handle.close;
-        setup.handle.close = async function () {
+        const close = setup.fs.release;
+        setup.fs.release = async function (ino, fh) {
           entered.resolve();
           await gate.promise;
-          await Reflect.apply(close, this, []);
+          await Reflect.apply(close, this, [ino, fh]);
         };
       }
       let settled = false,
@@ -443,9 +336,8 @@ for (const reason of [false, null, 0, ""])
         execution.then(() => assert.fail(`directory ${phase} was not entered`))
       ]);
       controller.abort(reason);
-      const first = setup.callbacks[0]!();
-      assert.equal(setup.callbacks[0]!(), first);
-      const retirement = Promise.resolve(first).then(() => {
+      const retirement = Promise.allSettled([...setup.callbacks, ...setup.callbacks].map(cleanup => cleanup())).then(results => {
+        for (const result of results) if (result.status === "rejected") assert.ok(Object.is(result.reason, reason));
         drained = true;
       });
       await turn();
@@ -463,10 +355,10 @@ for (const reason of [false, null, 0, ""])
 for (const failure of [false, null, 0, "", new Error("ignored reference close")])
   test(`truncate ignores directory reference close failure ${String(failure)} once before target dispatch`, async () => {
     const setup = await fixture();
-    const close = setup.handle.close;
-    setup.handle.close = async function () {
-      await Reflect.apply(close, this, []);
-      throw failure;
+    const close = setup.fs.release;
+    setup.fs.release = async function (ino, fh) {
+      await Reflect.apply(close, this, [ino, fh]);
+      if (ino === setup.reference.ino) throw failure;
     };
     assert.deepEqual(await execute(setup), {
       exitCode: 0,
@@ -481,12 +373,12 @@ for (const failure of [false, null, 0, "", new Error("ignored reference close")]
 
 test("truncate preserves directory ESPIPE over ignored close and never attempts targets", async () => {
   const setup = await fixture();
-  setup.handle.seekEnd = async () => {
+  setup.fs.seekEnd = async () => {
     throw new FsError("ESPIPE");
   };
-  const close = setup.handle.close;
-  setup.handle.close = async function () {
-    await Reflect.apply(close, this, []);
+  const close = setup.fs.release;
+  setup.fs.release = async function (ino, fh) {
+    await Reflect.apply(close, this, [ino, fh]);
     throw new FsError("EIO");
   };
   assert.deepEqual(await execute(setup, ["-r", "reference", "target", "new"]), {

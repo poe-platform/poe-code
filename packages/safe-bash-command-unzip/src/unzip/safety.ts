@@ -39,11 +39,15 @@ export class Extraction {
   }
   retain(entry: FuseEntry): void { this.retained.add(entry); }
   async release(): Promise<void> {
+    const pending: Promise<void>[] = [];
     for (const [entry, forget] of this.references) {
       if (this.retained.has(entry)) continue;
       this.references.delete(entry);
-      await forget();
+      pending.push(Promise.resolve().then(forget));
     }
+    const errors = (await Promise.allSettled(pending)).filter(result => result.status === "rejected").map(result => result.reason);
+    if (errors.length === 1) throw errors[0];
+    if (errors.length) throw new AggregateError(errors, "unzip cleanup failed");
   }
   source(source: ByteSource): ByteSource {
     return { [Symbol.asyncIterator]: () => {

@@ -891,3 +891,20 @@ for (const mode of ["-t", "-tq", "-tqq"]) test(`unzip ${mode} reports zero teste
   assert.deepEqual(result, { exitCode: 11, stderr: "", stdout:
     (mode === "-t" ? heading : "") + (mode === "-tqq" ? "" : "Caution:  zero files tested in sample.zip.\n") });
 });
+
+test("unzip keeps the checksum failure when per-member forget also rejects", async () => {
+  const memory = await fixture([{ name: 'nested/file', body: 'payload', crc: 1 }]), core = memory.fuse!;
+  let publishing = false, rejected = false;
+  const fs = { ...core,
+    async publish(...args: Parameters<NonNullable<typeof core.publish>>) { publishing = true; return core.publish!(...args); },
+    async forget(...args: Parameters<typeof core.forget>) {
+      await core.forget(...args);
+      if (publishing && !rejected) { rejected = true; throw new Error('secondary forget failure'); }
+    },
+  };
+  const result = await run(fs, ['-qq', 'sample.zip']);
+  assert.equal(rejected, true);
+  assert.equal(result.exitCode, 2);
+  assert.match(result.stderr, /CRC|checksum/i);
+  assert.doesNotMatch(result.stderr, /internal error|secondary/);
+});

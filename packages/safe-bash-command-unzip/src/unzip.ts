@@ -223,6 +223,7 @@ export function createUnzipCommand(options: ArchiveCommandsOptions = {}): Comman
         if (!await selection.matches(entry.name, true)) continue;
         if (parsed.exclusions.length && await exclusions.matches(entry.name, true)) continue;
         selected++; total += entry.size;
+        let failed = false;
         try {
           if (parsed.test) {
             for await (const chunk of payload(entry)) { if (chunk.length) context.signal.throwIfAborted(); }
@@ -329,11 +330,13 @@ export function createUnzipCommand(options: ArchiveCommandsOptions = {}): Comman
             if (!parsed.quiet) await budget.output(`${entry.method === 0 ? " extracting" : "  inflating"}: ${padded(filtered(shown))}  \n`);
           }
         } catch (error) {
+          failed = true;
           context.signal.throwIfAborted();
           if (!(error instanceof PublicDiagnostic) || error.message !== "ZIP incorrect password") throw error;
           badPasswords++;
           await budget.output(`skipping: ${filtered(entry.name)}  incorrect password\n`, true);
-        } finally { await extraction.release(); }
+          failed = false;
+        } finally { if (failed) await extraction.release().catch(() => {}); else await extraction.release(); }
       }
       if (parsed.list) {
         if (parsed.quiet < 2) await budget.output(parsed.verbose
@@ -342,18 +345,22 @@ export function createUnzipCommand(options: ArchiveCommandsOptions = {}): Comman
       } else {
         if (links.size && !parsed.quiet) await budget.output("finishing deferred symbolic links:\n");
         for await (const link of links.values()) {
+          let failed = false;
           try {
           await extraction.parents(root, link.path, false);
           await extraction.target(root, link.path, link.target);
           await extraction.destination(link.path, archivePath, archiveStat);
           await extraction.publish(root, link.path, [], link.existing && restoreStat(link.existing), restoreStat(link.parent), link.mode, link.modified, link.target);
           if (!parsed.quiet) await budget.output(`  ${padded(filtered(link.shown))} -> ${filtered(link.target)}\n`);
-          } finally { await extraction.release(); }
+          } catch (error) { failed = true; throw error; }
+          finally { if (failed) await extraction.release().catch(() => {}); else await extraction.release(); }
         }
         for (let ordinal = directories.size - 1; ordinal >= 0; ordinal--) {
           const directory = (await directories.get(String(ordinal)))!;
+          let failed = false;
           try { await extraction.metadata(root, directory.path, restoreStat(directory.identity), restoreStat(directory.parent), directory.mode, directory.modified, directory.accessed); }
-          finally { await extraction.release(); }
+          catch (error) { failed = true; throw error; }
+          finally { if (failed) await extraction.release().catch(() => {}); else await extraction.release(); }
         }
       }
       for (let index = 0; !parsed.list && index < parsed.patterns.length; index++) if (!selection.matched.has(index)) {

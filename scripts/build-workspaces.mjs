@@ -93,11 +93,14 @@ function validateBuildConfiguration(configuration, names) {
     if (name !== "build" && !name.endsWith("#build")) continue;
     if (name !== "build") assert.ok(names.has(name.slice(0, -6)), `Unknown build override: ${name}`);
     assert.ok(task && typeof task === "object" && !Array.isArray(task));
-    assert.ok(Object.keys(task).every(key => ["dependsOn", "inputs", "outputs", "cache"].includes(key)), `Unsupported build task configuration: ${name}`);
+    assert.ok(Object.keys(task).every(key => ["dependsOn", "inputs", "outputs", "cache", "env"].includes(key)), `Unsupported build task configuration: ${name}`);
     assert.deepEqual(task.dependsOn, ["^build"], `Unsupported build dependencies: ${name}`);
     for (const field of ["inputs", "outputs"]) {
       if (task[field] !== undefined) assert.ok(Array.isArray(task[field]) && task[field].every(value => typeof value === "string"));
     }
+    if (task.env !== undefined) assert.ok(Array.isArray(task.env) && task.env.every(value => typeof value === "string"
+      && value.length > 0 && !"0123456789".includes(value[0])
+      && [...value].every(character => "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_".includes(character))), `Unsupported build environment: ${name}`);
     if (task.cache !== undefined) assert.equal(typeof task.cache, "boolean");
   }
 }

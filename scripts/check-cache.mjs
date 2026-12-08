@@ -254,6 +254,7 @@ export function createTaskFingerprints(plan, {
   };
   const hashRootInputs = (hash, name, task) => {
     const settings = { ...turboTasks?.[task], ...turboTasks?.[name + "#" + task] };
+    if (settings.env?.length) hash.update(JSON.stringify([...settings.env].sort().map(name => [name, environment[name] ?? null])));
     const patterns = (settings.inputs ?? []).filter(input => input.startsWith("$TURBO_ROOT$/"))
       .map(input => input.slice("$TURBO_ROOT$/".length))
       .map(pattern => [pattern, pattern.split(/[*?{[]/u, 1)[0]]);

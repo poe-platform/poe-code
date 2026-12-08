@@ -45,7 +45,7 @@ describe("maintained literal workspace test selectors", () => {
     const manifest = JSON.parse(fs.readFileSync(path.join(root, "packages", workspace, "package.json"), "utf8"));
     const memory = createMemoryFileSystem();
     await memory.mkdir(`/packages/${workspace}`, { recursive: true });
-    const shell = new Shell({ fs: memory, cwd: `/packages/${workspace}`, env: { PATH: "" } });
+    const shell = new Shell({ fs: memory.fuse!, cwd: `/packages/${workspace}`, env: { PATH: "" } });
     let captured: string[] | undefined;
     shell.commands.register({ name: "vitest", execute({ args }) {
       captured = [...args];
@@ -213,6 +213,21 @@ describe("workspace graph admission", () => {
     } finally { owned.remove(); }
   });
 
+  it("passes declared literal build environment variables through unchanged", async () => {
+    const root = "/repo", mock = mockExecution();
+    const fileSystem = createFsFromVolume(Volume.fromJSON({
+      "/repo/package.json": JSON.stringify({ workspaces: ["packages/*"] }),
+      "/repo/turbo.json": JSON.stringify({ tasks: {
+        build: { dependsOn: ["^build"] },
+        "native#build": { dependsOn: ["^build"], env: ["SAFE_FS_FUSE_HEADERS"] }
+      } }),
+      "/repo/packages/native/package.json": JSON.stringify({ name: "native", scripts: { build: "node owned.cjs" } })
+    }));
+    const environment = { ...mock.environment, SAFE_FS_FUSE_HEADERS: "/owned/fuse3" };
+    await expect(buildWorkspaces(root, { ...mock, fileSystem, environment })).resolves.toMatchObject({ builds: 1 });
+    expect(mock.start.mock.calls[0][2].env).toEqual(environment);
+  });
+
   for (const kind of ["cycle", "duplicate", "invalid-json", "missing-name", "empty-build", "local-config", "bad-layout", "bad-override", "unknown-override", "global-env", "local-env", "peer", "invalid-peers", "range", "conflict", "jsonc"]) {
     it(`refuses ${kind} before every spawn`, async () => {
       const owned = fixture(), mock = mockExecution();
@@ -227,7 +242,7 @@ describe("workspace graph admission", () => {
         if (kind === "bad-override") writeJson(path.join(owned.root, "turbo.json"), { tasks: { build: { dependsOn: ["^build"] }, "beta#build": { dependsOn: [] } } });
         if (kind === "unknown-override") writeJson(path.join(owned.root, "turbo.json"), { tasks: { build: { dependsOn: ["^build"] }, "missing#build": { dependsOn: ["^build"] } } });
         if (kind === "global-env") writeJson(path.join(owned.root, "turbo.json"), { globalEnv: ["TOKEN"], tasks: { build: { dependsOn: ["^build"] } } });
-        if (kind === "local-env") writeJson(path.join(owned.root, "turbo.json"), { tasks: { build: { dependsOn: ["^build"], env: ["TOKEN"] } } });
+        if (kind === "local-env") writeJson(path.join(owned.root, "turbo.json"), { tasks: { build: { dependsOn: ["^build"], env: [42] } } });
         if (kind === "peer") owned.write("alpha", { name: "alpha", peerDependencies: { beta: "*" } });
         if (kind === "invalid-peers") owned.write("alpha", { name: "alpha", peerDependencies: [] });
         if (kind === "range") owned.write("alpha", { name: "alpha", dependencies: { beta: "workspace:*" } });

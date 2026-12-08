@@ -71,7 +71,7 @@ for (const options of ["--parents", "-p"]) {
     const fs = new MemoryFileSystem();
     await fs.mkdir("/work");
     await fs.writeFile("/work/file", new TextEncoder().encode("preserved"));
-    const mkdir = t.mock.method(fs.fuse!, "mkdir");
+    const mkdir = t.mock.method(fs.fuse!, "mkdir", {});
     const shell = new Shell({ fs: fs.fuse!, limits: { maxFileSystemOperations: 64 } }).use(standardCommands());
     t.after(() => shell.dispose());
     const result = await shell.exec(`mkdir ${options} /work/one /work/two /work/three /work/file`);
@@ -92,7 +92,7 @@ for (const options of ["--recursive --force", "-rf"]) {
     await fs.mkdir("/sealed");
     await fs.writeFile("/sealed/keep", new TextEncoder().encode("preserved"));
     await fs.chmod!("/sealed", 0o555);
-    const unlink = t.mock.method(fs.fuse!, "unlink");
+    const unlink = t.mock.method(fs.fuse!, "unlink", {});
     const shell = new Shell({ fs: fs.fuse!, limits: { maxFileSystemOperations: 64 } }).use(standardCommands());
     t.after(() => shell.dispose());
     const result = await shell.exec(`rm ${options} /one /two /sealed/keep`);
@@ -196,7 +196,7 @@ for (const redirects of ["3<$(target) 4<input", ">$(target) >out", "<<<$(target)
     let expanded = 0, executed = 0;
     commands.register({ name: "target", async execute({ stdout }) { expanded++; await stdout.write(new TextEncoder().encode("input")); return { exitCode: 0 }; } });
     commands.register({ name: "body", execute() { executed++; return { exitCode: 0 }; } });
-    const open = t.mock.method(fs.fuse!, "open"), create = t.mock.method(fs.fuse!, "create"), write = t.mock.method(fs.fuse!, "write"), read = t.mock.method(fs.fuse!, "read");
+    const open = t.mock.method(fs.fuse!, "open"), create = t.mock.method(fs.fuse!, "create", {}), write = t.mock.method(fs.fuse!, "write", {}), read = t.mock.method(fs.fuse!, "read");
     await assert.rejects(shell.exec(`body ${redirects}`), redirectLimit);
     assert.equal(expanded, 0);
     assert.equal(executed, 0);

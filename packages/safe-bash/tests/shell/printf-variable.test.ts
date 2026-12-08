@@ -505,7 +505,7 @@ test("standalone printf still refuses -v without shell-state capability", async 
   const stderr: number[] = [];
   try {
     const result = await basicCommands().find(command => command.name === "printf")!.execute({
-      command: "printf", args: ["-v", "value", "%s", "new"], env, fs, cwd: "/",
+      command: "printf", args: ["-v", "value", "%s", "new"], env, fs: fs.fuse!, cwd: "/",
       signal: new AbortController().signal, stdin: (async function* () {})(),
       stdout: { write: async chunk => { stdout.push(...chunk); } },
       stderr: { write: async chunk => { stderr.push(...chunk); } },

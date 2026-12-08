@@ -284,10 +284,10 @@ test("PATH access denial is never cached and cannot be bypassed by a positive hi
   const { fs, shell } = fixture(context, "/");
   await fs.writeFile("/tool", script, { mode: 0o755 });
   let calls = 0;
-  context.mock.method(fs.fuse!, "access", async (ino, mask) => {
+  context.mock.method(fs.fuse!, "access", async (...[ino, mask]: Parameters<NonNullable<NonNullable<typeof fs.fuse>["access"]>>) => {
     if (mask !== 1 || ino === fs.fuse!.root) return;
     if (++calls === 2) throw new FsError("EACCES", { path: "/tool" });
-  });
+  }, {});
   const result = await shell.exec("type -ap tool; type -ap tool; type -ap tool");
   assert.equal(result.stdout, "/tool\n/tool\n");
   assert.equal(calls, 3);

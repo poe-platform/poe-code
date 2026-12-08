@@ -476,11 +476,11 @@ test("middleware, asynchronous plugins and filesystem factories compose", async 
   shell.use({ name: "test", async setup(host) {
     await Promise.resolve();
     host.commands.register({ name: "plugin-command", async execute({ stdout }) { await writeText(stdout, "plugin"); return { exitCode: 4 }; } });
-    host.registerFileSystem("test", () => fs);
+    host.registerFileSystem("test", () => fs.fuse!);
   }, dispose() { events.push("dispose"); } });
   assert.equal((await shell.exec("plugin-command")).stdout, "plugin");
   assert.deepEqual(events, ["before:plugin-command", "after:4"]);
-  assert.equal(await shell.createFileSystem("test"), fs);
+  assert.equal(await shell.createFileSystem("test"), fs.fuse!);
   await shell.dispose();
   assert.equal(events.at(-1), "dispose");
   await assert.rejects(shell.exec("true"), /disposed/u);

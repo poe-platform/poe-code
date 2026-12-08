@@ -89,7 +89,7 @@ commands.register({ name: "stream", async execute(context) {
       await writeText(operation.output, "first\n");
       await pendingRead(operation.signal);
     } else {
-      const source = await operation.acquire(signal => readFuseFileStream(fs, "/input", { signal })[Symbol.asyncIterator](), async source => { await source.return?.(); });
+      const source = await operation.acquire(signal => readFuseFileStream(fs, "/input", { signal })[Symbol.asyncIterator](), async source => { await source.return?.(undefined); });
       await pipeBytes({ [Symbol.asyncIterator]: () => source }, operation.output, operation.signal);
     }
     return { exitCode: scenario === "completed-failure" ? 7 : 0 };

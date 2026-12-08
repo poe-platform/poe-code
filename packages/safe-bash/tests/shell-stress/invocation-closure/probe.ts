@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { dirname } from "node:path";
 import { CommandRegistry, FsError, pipeBytes, toByteSource, writeText } from "../../../src/contracts/index.js";
 import type { ByteSource } from "../../../src/contracts/index.js";
-import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
+import type { FuseFileSystem } from "@poe-code/safe-fs/runtime-core";
 import { createStandardCommands } from "../../../src/commands/index.js";
 import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
 import { Shell, ShellLimitError } from "../../../src/shell/index.js";
@@ -99,15 +99,15 @@ async function host(id: string) {
     const controller = new AbortController();
     const reason = new FsError("EACCES", { path: "query-caller" });
     let entered = false;
-    const delayed = new Proxy(fs, { get(target, property) {
-      if (property === "stat") return (_path: string, options: { signal?: AbortSignal }) => {
-        assert.ok(options.signal); entered = true;
+    const delayed = new Proxy(fs.fuse!, { get(target, property) {
+      if (property === "lookup") return (...[_parent, _name, options]: Parameters<FuseFileSystem["lookup"]>) => {
+        assert.ok(options?.signal); entered = true;
         setTimeout(() => controller.abort(reason), 5);
         return new Promise((_accept, reject) => setTimeout(() => reject(new Error("late lookup")), 35));
       };
       const value: unknown = Reflect.get(target, property);
       return typeof value === "function" ? value.bind(target) : value;
-    } }) as FileSystem;
+    } }) as FuseFileSystem;
     await assert.rejects(shell.exec("PATH=tools command -v closuretool", { fs: delayed, signal: controller.signal }), error => error === reason);
     assert.equal(entered, true); await new Promise(accept => setTimeout(accept, 60));
   } else if (id === "host-sh-profile-never-global") {
@@ -117,11 +117,13 @@ async function host(id: string) {
     assert.equal(later.stdout, "before\n");
   } else if (id === "host-unknown-permission-discovery") {
     await fs.writeFile("/work/tool", Buffer.from("#!/bin/bash\ntrue\n"), { mode: 0o755 });
-    const unknown = new Proxy(fs, { get(target, property) {
-      if (property === "capabilities") return { ...target.capabilities, permissions: false };
+    const unknown = new Proxy(fs.fuse!, { get(target, property) {
+      if (property === "access") return async (...args: Parameters<FuseFileSystem["access"]>) => { if (args[1] === 1) throw new FsError("ENOTSUP"); return target.access(...args); };
+      if (property === "getattr") return async (...args: Parameters<FuseFileSystem["getattr"]>) => ({ ...await target.getattr(...args), permissions: false });
+      if (property === "lookup") return async (...args: Parameters<FuseFileSystem["lookup"]>) => { const entry = await target.lookup(...args); return { ...entry, attr: { ...entry.attr, permissions: false } }; };
       const value: unknown = Reflect.get(target, property);
       return typeof value === "function" ? value.bind(target) : value;
-    } }) as FileSystem;
+    } }) as FuseFileSystem;
     for (const source of ['PATH="" command -v tool', 'PATH="" type -p tool']) {
       const result = await shell.exec(source, { fs: unknown });
       assert.notEqual(result.exitCode, 0); assert.equal(result.stdout, "");

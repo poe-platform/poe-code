@@ -335,7 +335,7 @@ test("HOST native compression publication retains original aggregate causes", as
   const { shell, fs } = fixture(context, [], { onInternalError(error) { seen.push(error); } });
   await fs.writeFile("/input", encoder.encode("retained input"));
   const aggregate = new AggregateError([failure, cleanupFailure], secret);
-  context.mock.method(fs.fuse!, "publish", async () => { throw aggregate; });
+  context.mock.method(fs.fuse!, "publish", async () => { throw aggregate; }, {});
   const result = await shell.exec("gzip /input");
   assert.equal(result.exitCode, 1);
   assert.equal(result.stdout, "");

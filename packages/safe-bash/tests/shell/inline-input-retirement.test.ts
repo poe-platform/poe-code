@@ -60,7 +60,7 @@ for (const cancellation of [undefined, null, false, 0, ""]) {
       outputSignal = args[2]?.signal;
       try { await flush(...args); consumed = true; }
       finally { finishing.resolve(); await release.promise; }
-    });
+    }, {});
     const execution = shell.exec("cat >out <<EOF\nx\nEOF\nsay after", { signal: controller.signal });
     const observed = execution.then(result => ({ result }), (error: unknown) => ({ error })).finally(() => { settled = true; });
     await finishing.promise;

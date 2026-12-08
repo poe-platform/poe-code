@@ -7,6 +7,7 @@ import { MemoryFileSystem } from "../../src/fs/memory/index.js";
 import { Shell } from "../../src/shell/node.js";
 import { ShellLimitError } from "../../src/shell/types.js";
 import type { ByteSource, ShellLimits } from "../../src/index.js";
+import { writeFuseFile } from "@poe-code/safe-fs";
 
 export const probeNames = [
   "preaborted-execution-has-no-input-command-or-file-effects",
@@ -45,7 +46,7 @@ export async function runProbe(name: string): Promise<void> {
   let marks = 0;
   commands.register({ name: "mark", async execute(context) {
     marks++;
-    await context.fs.writeFile(`/mark-${marks}`, new Uint8Array([marks]), { signal: context.signal });
+    await writeFuseFile(context.fs, `/mark-${marks}`, new Uint8Array([marks]), { signal: context.signal });
     return { exitCode: 0 };
   } });
   const controller = new AbortController();

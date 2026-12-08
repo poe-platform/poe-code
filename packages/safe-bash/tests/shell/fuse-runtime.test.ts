@@ -2,9 +2,11 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { MemoryFileSystem } from "../../src/fs/memory/index.js";
 import { Shell } from "../../src/shell/shell.js";
+import { ShellLimitError } from "../../src/shell/types.js";
 import { createPrintfCommands } from "safe-bash-command-printf";
 import { openFileOutput } from "../../src/contracts/filesystem-output.js";
 import { BytePath } from "../../../safe-fs/src/contracts/object.js";
+import { predicateCommands } from "../../src/commands/predicates.js";
 
 async function fixture() {
   const backing = new MemoryFileSystem();
@@ -29,6 +31,62 @@ test("FUSE shell cwd follows an ancestor rename and ignores a reused pathname", 
     assert.equal(result.stdout, "original/moved\n");
     assert.equal(new TextDecoder().decode(await backing.readFile("/moved/note")), "updated");
     assert.equal(new TextDecoder().decode(await backing.readFile("/work/note")), "replacement\n");
+  } finally { await shell.dispose(); }
+});
+
+test("pure arithmetic and predicates do not refresh cwd for every loop iteration", async () => {
+  const { backing, shell } = await fixture();
+  for (const command of predicateCommands()) shell.commands.register(command);
+  let paths = 0;
+  const getpath = backing.fuse!.getpath!;
+  backing.fuse!.getpath = (...args) => { paths++; return getpath(...args); };
+  try {
+    const result = await shell.exec("sum=0; for ((i=0;i<64;i++)); do ((sum+=i)); [ \"$i\" -lt 64 ]; done; printf '%s' \"$sum\"");
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.equal(result.stdout, "2016");
+    assert.ok(paths < 10, `pure loop performed ${paths} cwd refreshes`);
+  } finally { await shell.dispose(); }
+});
+
+for (const [source, fields] of [["[ 0 -lt 1 ]; :", 5], ["test 0 -lt 1; :", 4]] as const) {
+  test(`pure predicate still counts its command name in expansion limits: ${source}`, async () => {
+    const { shell } = await fixture();
+    for (const command of predicateCommands()) shell.commands.register(command);
+    try {
+      await assert.rejects(shell.exec(source, { limits: { maxExpansionFields: fields - 1 } }),
+        error => error instanceof ShellLimitError && error.limit === "maxExpansionFields");
+      assert.equal((await shell.exec(source, { limits: { maxExpansionFields: fields } })).exitCode, 0);
+    } finally { await shell.dispose(); }
+  });
+}
+
+test("pure predicate still bounds expansion of its command name", async () => {
+  const { shell } = await fixture();
+  for (const command of predicateCommands()) shell.commands.register(command);
+  try {
+    await assert.rejects(shell.exec("test ''; :", { limits: { maxExpansionBytes: 3 } }),
+      error => error instanceof ShellLimitError && error.limit === "maxExpansionBytes");
+    assert.equal((await shell.exec("test ''; :", { limits: { maxExpansionBytes: 4 } })).exitCode, 0);
+  } finally { await shell.dispose(); }
+});
+
+for (const [assignment, expected] of [
+  ["value=$(read -r line < note; printf '%s' \"$line\")", "original"],
+  ["((value=$(read -r line < note; printf '%s' \"${#line}\")))", "8"],
+]) test(`pure commands preserve logical PWD and retained cwd before ${assignment}`, async () => {
+  const { backing, shell } = await fixture();
+  for (const command of predicateCommands()) shell.commands.register(command);
+  await backing.writeFile("/work/note", new TextEncoder().encode("original\n"));
+  shell.commands.register({ name: "relocate", async execute() {
+    await backing.rename("/work", "/moved");
+    await backing.mkdir("/work");
+    await backing.writeFile("/work/note", new TextEncoder().encode("replacement\n"));
+    return { exitCode: 0 };
+  } });
+  try {
+    const result = await shell.exec(`initial=$PWD; relocate; ((n=1)); saved=$PWD; [ "$n" -eq 1 ]; ${assignment}; printf '%s|%s|%s|' "$initial" "$saved" "$value"; pwd -P`);
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.equal(result.stdout, `/work|/work|${expected}|/moved\n`);
   } finally { await shell.dispose(); }
 });
 

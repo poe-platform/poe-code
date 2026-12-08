@@ -97,7 +97,10 @@ for (const limits of [{}, { maxExpansionBytes: 65536 }]) {
 }
 
 for (const name of ["UID", "EUID", "PPID"]) {
-  for (const source of [`${name}=99`, `unset ${name}`]) {
+  for (const source of [
+    `${name}=99`, `unset ${name}`, `((${name}++))`, `declare -i ${name}=99`,
+    `declare -n alias=${name}; alias=99`, `declare -n alias=${name}; ((alias++))`,
+  ]) {
     test(`${source} respects readonly identity`, async context => {
       const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(agentCommands());
       context.after(() => shell.dispose());

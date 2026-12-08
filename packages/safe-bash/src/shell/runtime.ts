@@ -1719,6 +1719,7 @@ export function hasActiveVariableAttributes(state: State): boolean {
   for (const [name, val] of attrs) {
     // OPTIND already has dedicated assignment and scanner guards in fast paths.
     if (name === "OPTIND" && val === "i") continue;
+    if ((name === "UID" || name === "EUID" || name === "PPID") && val === "i" && state.readonlyVariables?.has(name)) continue;
     if (val.length > 0) return true;
   }
   return false;
@@ -2987,6 +2988,7 @@ export class Runtime {
         this.budget.parsing.restore(snap);
       }
     }
+    await this.refreshCwd(state);
     const allocation = this.budget.values.scope();
     try {
       if (program.error) {
@@ -4891,7 +4893,7 @@ export class Runtime {
     }
     return status;
   }
-  async executeCommand(command: Command, state: State, originalIO: IO, fileShortcut = false): Promise<number> {
+  private async refreshCwd(state: State): Promise<void> {
     if (this.sourceFs.getpath) {
       // Tracking shell state did not consume command filesystem admissions in
       // the synchronous runtime. Retain that accounting while owning native
@@ -4938,6 +4940,12 @@ export class Runtime {
         }
       }
     }
+  }
+  async executeCommand(command: Command, state: State, originalIO: IO, fileShortcut = false): Promise<number> {
+    const retainedCwd = this.directoryReferences.get(stateMonitor(state)?.raw ?? state)?.path === state.cwd;
+    // Pin cwd before any command can rename it. Pure computations can then use
+    // shell state without asking the backend for the same directory path again.
+    if (!retainedCwd) await this.refreshCwd(state);
     originalIO = this.persistentIO(state, originalIO);
     const terminal = originalIO.terminal?.target === command ? originalIO.terminal : undefined;
     if (!state._readOnlyStage) state = trackState(state, this.budget, originalIO[invocationScope]);
@@ -4960,6 +4968,8 @@ export class Runtime {
     this.signal.throwIfAborted();
     const fastCmdRes = this.tryFastExecuteCommandSync(command, state, originalIO, fileShortcut, terminal, diagnosticLine);
     if (fastCmdRes !== undefined) return await fastCmdRes;
+    if (retainedCwd && !(command.kind === "arithmetic" && command.redirects.length === 0 && !fileShortcut
+      && this.middleware.length === 0 && !state.xtrace && !hasActiveExtensions(state))) await this.refreshCwd(state);
     const hasRedirects = command.redirects.length > 0 || fileShortcut || command.kind === "subshell";
     const inputs = hasRedirects ? new Set<{ close(): void | Promise<void> }>() : emptyInputs;
     const outputs = hasRedirects ? new Set<OutputFinalizer>() : emptyOutputs;

@@ -957,7 +957,7 @@ export class ErgonomicVmMatcher {
   private readonly hasBackreferences: boolean;
   private readonly lookMatchers = new Map<number, ErgonomicVmMatcher>();
 
-  constructor(rootAst: AstNode, multiline: boolean, private readonly captureCount = 0, private readonly captureNames: ReadonlyMap<string, number> = new Map(), private readonly binaryText = false, private readonly unicodeWord = false) {
+  constructor(rootAst: AstNode, multiline: boolean, private readonly captureCount = 0, private readonly captureNames: ReadonlyMap<string, number> = new Map(), private readonly binaryText = false, private readonly unicodeWord = false, private readonly longest = false) {
     this.insts = compileAstToNfa(rootAst);
     this.hasBackreferences = this.insts.some(inst => inst.op === "backref");
     this.multiline = multiline;
@@ -1121,6 +1121,7 @@ export class ErgonomicVmMatcher {
       stamp: number,
       slots?: readonly number[],
     ): boolean => {
+      if (this.longest && matchedStart >= 0 && startPos > matchedStart) return false;
       if (visited[stateId] === stamp) return false;
       visited[stateId] = stamp;
       const inst = insts[stateId]!;
@@ -1167,10 +1168,12 @@ export class ErgonomicVmMatcher {
       }
       if (inst.op === "accept") {
         if (requiredEnd !== undefined && pos !== requiredEnd) return false;
-        matchedStart = startPos;
-        matchedEnd = pos;
-        matchedSlots = slots;
-        return true;
+        if (!this.longest || matchedStart < 0 || startPos < matchedStart || startPos === matchedStart && pos > matchedEnd) {
+          matchedStart = startPos;
+          matchedEnd = pos;
+          matchedSlots = slots;
+        }
+        return !this.longest;
       }
       nlistStates[nlistLen] = stateId;
       nlistStarts[nlistLen] = startPos;
@@ -1350,7 +1353,7 @@ export function prepareErgonomicRegex(
       let root: AstNode = branches.length === 1 ? branches[0]! : { type: "alt", branches };
       if (config.whole) root = { type: "seq", children: [{ type: "assert", kind: "bol" }, root, { type: "assert", kind: "eol" }] };
       else if (config.word) root = { type: "seq", children: [{ type: "assert", kind: "bow" }, root, { type: "assert", kind: "eow" }] };
-      return { mode: "vm", vm: new ErgonomicVmMatcher(root, Boolean(multiline && hasNewline), 0, new Map(), Boolean(config.binaryText), config.kind === "rg"), crossLine: Boolean(multiline && hasNewline) };
+      return { mode: "vm", vm: new ErgonomicVmMatcher(root, Boolean(multiline && hasNewline), 0, new Map(), Boolean(config.binaryText), config.kind === "rg", config.kind === "grep" && !config.perl), crossLine: Boolean(multiline && hasNewline) };
     }
     return { mode: "delegated", patterns, extended: Boolean(config.extended) };
   }
@@ -1399,7 +1402,7 @@ export function prepareErgonomicRegex(
     }
     result = {
       mode: "vm",
-      vm: new ErgonomicVmMatcher(root, multiline, config.captures || config.perl ? captureCount : 0, captureNames, Boolean(config.binaryText), config.kind === "rg"),
+      vm: new ErgonomicVmMatcher(root, multiline, config.captures || config.perl ? captureCount : 0, captureNames, Boolean(config.binaryText), config.kind === "rg", config.kind === "grep" && !config.perl),
       crossLine: multiline && anyCrossLine,
     };
   }

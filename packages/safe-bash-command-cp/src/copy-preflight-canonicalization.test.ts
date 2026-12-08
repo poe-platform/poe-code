@@ -103,3 +103,31 @@ for (const cancellation of [false, true]) test(`cp preserves an inode traversal 
   }
   assert.equal(writes, 0);
 });
+
+test("cp refuses descendants when a provider violates the mkdir mode-restoration contract", async () => {
+  const memory = await fixture(), core = memory.fuse!;
+  await memory.chmod("/s", 0o555);
+  let children = 0, removals = 0;
+  const fs: FuseFileSystem = { ...core,
+    async mkdir(...args) {
+      assert.equal(args[3]?.restoreMode, 0o555);
+      const created = await core.mkdir!(...args);
+      assert.ok(created.modeRestore);
+      // This provider deliberately violates restoreMode's receipt-or-refuse contract.
+      const result = { ...created };
+      delete result.modeRestore;
+      return result;
+    },
+    async create() { children++; assert.fail("invalid mkdir receipt must stop copying"); },
+    async rmdir() { removals++; assert.fail("missing ownership must not authorize removal"); },
+  };
+  try {
+    const result = await execute(fs);
+    assert.equal(result.exitCode, 1);
+    assert.match(result.stderr, /ENOTSUP.*owned mode restoration/u);
+    assert.equal(children, 0);
+    assert.equal(removals, 0);
+    assert.deepEqual(await memory.readdir("/d"), []);
+    assert.deepEqual(await memory.readFile("/s/n/n/f"), Uint8Array.of(65));
+  } finally { await core.destroy(); }
+});

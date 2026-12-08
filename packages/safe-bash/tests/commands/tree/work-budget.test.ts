@@ -13,7 +13,7 @@ class CountedBudget extends WalkBudget {
 }
 
 function budget(maxSteps = 100000): CountedBudget {
-  return new CountedBudget({ command: "tree", args: [], cwd: "/", env: {}, fs: createMemoryFileSystem(),
+  return new CountedBudget({ command: "tree", args: [], cwd: "/", env: {}, fs: createMemoryFileSystem().fuse!,
     signal: new AbortController().signal, stdin: (async function* () {})(),
     stdout: { async write() {} }, stderr: { async write() {} } }, settings({ limits: { maxSteps } }));
 }

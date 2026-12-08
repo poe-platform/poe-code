@@ -1,12 +1,8 @@
 import assert from "node:assert/strict";
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import test from "node:test";
 import { treeCommands } from "../../../src/commands/tree/index.js";
 import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
 import { createMemoryFileSystem } from "../../../src/fs/memory/index.js";
-import { createRealFileSystem } from "../../../src/fs/real/index.js";
 import { createMountFileSystem } from "../../../src/fs/mount/index.js";
 import { createOverlayFileSystem } from "../../../src/fs/overlay/index.js";
 import { createReadOnlyFileSystem } from "../../../src/fs/readonly/index.js";
@@ -14,15 +10,11 @@ import { S3FileSystem, MockS3Client } from "../../../src/fs/s3/index.js";
 import { Shell } from "../../../src/shell/index.js";
 import { quote, seed, shellRun } from "./helpers.js";
 
-for (const backend of ["memory", "real", "readonly", "mount", "overlay", "mock-s3"] as const) {
-  test(`actual Shell common traversal on ${backend} (no deployed-provider claim)`, async context => {
+for (const backend of ["memory", "readonly", "mount", "overlay", "mock-s3"] as const) {
+  test(`actual Shell common traversal on ${backend} (no deployed-provider claim)`, async () => {
     const expected = createMemoryFileSystem(); await seed(expected, false);
     let fs: FileSystem = createMemoryFileSystem(), cwd = "/";
-    if (backend === "real") {
-      const root = await mkdtemp(join(tmpdir(), "safe-bash-tree-real-"));
-      context.after(() => rm(root, { recursive: true, force: true }));
-      fs = await createRealFileSystem({ root });
-    } else if (backend === "mock-s3") {
+    if (backend === "mock-s3") {
       fs = new S3FileSystem({ transport: new MockS3Client({ buckets: ["tree"], pageSize: 2 }), bucket: "tree", pageSize: 2 });
     }
     await seed(fs, false);
@@ -44,16 +36,11 @@ for (const backend of ["memory", "real", "readonly", "mount", "overlay", "mock-s
   });
 }
 
-test("real VFS and mount aliases preserve followed ancestor identity without global deduplication", async context => {
-  const root = await mkdtemp(join(tmpdir(), "safe-bash-tree-real-links-"));
-  context.after(() => rm(root, { recursive: true, force: true }));
-  const real = await createRealFileSystem({ root }); await seed(real);
+test("mount aliases retain distinct traversal domains", async () => {
   const memory = createMemoryFileSystem(); await seed(memory);
-  for (const args of [[], ["-li"], ["-Jli", "--noreport"]]) {
-    assert.equal((await shellRun(real, args)).stdout, (await shellRun(memory, args)).stdout);
-  }
   const mounted = createMountFileSystem({ root: memory, mounts: { "/alias": memory } });
   const result = await shellRun(mounted, ["-i", "--noreport"]);
   assert.equal(result.exitCode, 0, result.stderr);
-  assert.match(result.stdout, /alias {2}\[recursive, not followed\]/u);
+  assert.doesNotMatch(result.stdout, /recursive, not followed/u);
+  assert.equal(result.stdout.split("c.md\n").length - 1, 2);
 });

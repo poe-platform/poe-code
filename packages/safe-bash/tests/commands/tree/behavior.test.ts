@@ -24,7 +24,7 @@ test("standalone API, replacement preflight, snapshot options and positive integ
 });
 
 test("unsupported/invalid options preflight before any VFS or stdin access", async () => {
-  const fs = wrapped(createMemoryFileSystem(), { async lstat() { throw new Error("unexpected lstat"); } });
+  const fs = wrapped(createMemoryFileSystem(), { async getattr() { throw new Error("unexpected getattr"); } });
   for (const args of [["--du"], ["-s"], ["--prune"], ["-C"], ["--filelimit=-1"], ["--filelimit=wat"], ["--filelimit"], ["-L0"], ["-L"],
     ["--sort=size"], ["--charset=ANSI"], ["-P", "**"], ["-P", "dir/*"], ["-I", "[x"], ["-P", "[z-a]"],
     ["--help", "--du"], [""], ["\0"], ["\ud800"]]) {
@@ -39,9 +39,11 @@ test("explicit name/version sorting, reverse and enumeration order", async () =>
   const backing = createMemoryFileSystem();
   await backing.mkdir("/dir");
   for (const name of ["v10", "v2", "v1"]) await backing.writeFile(`/dir/${name}`, new Uint8Array());
-  const fs = wrapped(backing, { async readdir(path, options) {
-    const entries = await backing.readdir(path, options);
-    return path === "/dir" ? ["v10", "v2", "v1"].map(name => entries.find(entry => entry.name === name)!) : entries;
+  const core = backing.fuse!;
+  const dir = await core.lookup(core.root, new TextEncoder().encode("dir"));
+  const fs = wrapped(backing, { async readdir(inode, handle, cookie, count, options) {
+    const page = await core.readdir(inode, handle, cookie, count, options);
+    return inode === dir.ino && cookie === 0n ? { ...page, entries: ["v10", "v2", "v1"].map(name => page.entries.find(entry => new TextDecoder().decode(entry.name) === name)!) } : page;
   } });
   for (const [options, names] of [
     [["--sort=name"], ["v1", "v10", "v2"]],
@@ -53,6 +55,7 @@ test("explicit name/version sorting, reverse and enumeration order", async () =>
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(result.stdout, `dir\n|-- ${names[0]}\n|-- ${names[1]}\n\`-- ${names[2]}\n`);
   }
+  await core.forget(dir.ino, 1);
 });
 
 test("filelimit skips oversized directories successfully and respects visible filters", async () => {
@@ -128,7 +131,7 @@ test("Unicode, newline, terminal controls and link targets round-trip without co
   for (const name of names) await fs.writeFile(`/${name}`, new Uint8Array());
   await fs.symlink!("line\nfeed", "/symlink");
   const text = await shellRun(fs, ["--noreport"]);
-  assert.equal(text.stdout.split("\n").length, names.length + 8);
+  assert.equal(text.stdout.split("\n").length, names.length + 15);
   assert.match(text.stdout, /\\033\[31m/u);
   assert.match(text.stdout, /symlink -> line\\nfeed/u);
   assert.doesNotMatch(text.stdout, /[\u001b\u0085\u202e\u2028]/u);
@@ -136,7 +139,10 @@ test("Unicode, newline, terminal controls and link targets round-trip without co
   assert.doesNotMatch(result.stdout, /[\u001b\u0085\u202e\u2028]/u);
   assert.deepEqual(JSON.parse(result.stdout)[0].contents.map((entry: { name: string }) => entry.name).sort(), [...names, "symlink", "dev"].sort());
   assert.deepEqual(JSON.parse(result.stdout)[0].contents.find((entry: { name: string }) => entry.name === "dev"),
-    { type: "directory", name: "dev", contents: ["null", "random", "urandom", "zero"].map(name => ({ type: "character", name })) });
+    { type: "directory", name: "dev", contents: [
+      { type: "directory", name: "fd", contents: ["0", "1", "2"].map(name => ({ type: "character", name })) },
+      ...["null", "random", "stderr", "stdin", "stdout", "urandom", "zero"].map(name => ({ type: "character", name })),
+    ] });
 });
 
 test("default nofollow includes operands; -l skips ancestors and later symlink aliases", async () => {
@@ -172,29 +178,30 @@ test("followed aliases use visit order, including at the depth limit, in text an
   ] }]);
   const reversed = await shellRun(fs, ["-lri", "--noreport", "data"]);
   assert.equal(reversed.stdout, "data\nb -> a\nx\na\nx\n");
-  const unknown = wrapped(fs, {
-    async lstat(path, options) {
-      const stat = { ...await fs.lstat(path, options) };
-      delete stat.identityScope;
-      return stat;
-    },
-    async stat(path, options) {
-      const stat = { ...await fs.stat(path, options) };
-      delete stat.identityScope;
-      return stat;
-    },
-    compareEntry: undefined,
-  });
-  assert.equal((await shellRun(unknown, ["-li", "--noreport", "data"])).stdout,
-    "data\na\nx\nb -> a\nx\n");
+  const core = fs.fuse!;
+  const withoutDisplayIdentity = wrapped(fs, { async lookup(...args: Parameters<typeof core.lookup>) {
+    const entry = await core.lookup(...args);
+    const attr = { ...entry.attr };
+    delete attr.identityDomain; delete attr.dev; delete attr.ino;
+    return { ...entry, attr };
+  }, async getattr(...args: Parameters<typeof core.getattr>) {
+    const stat = { ...await core.getattr(...args) };
+    delete stat.identityDomain; delete stat.dev; delete stat.ino;
+    return stat;
+  } });
+  assert.equal((await shellRun(withoutDisplayIdentity, ["-li", "--noreport", "data"])).stdout,
+    "data\na\nx\nb -> a  [recursive, not followed]\n");
+
 });
 
 test("broken links remain entries, while denied stat/readlink/readdir remain failures", async () => {
   const backing = createMemoryFileSystem();
   await seed(backing);
-  const denied = wrapped(backing, { async readdir(path, options) {
-    if (path === "/dir") throw new FsError("EACCES", { path, syscall: "readdir" });
-    return backing.readdir(path, options);
+  const core = backing.fuse!;
+  const dir = await core.lookup(core.root, new TextEncoder().encode("dir"));
+  const denied = wrapped(backing, { async readdir(inode, ...args: Parameters<typeof core.readdir> extends [unknown, ...infer Rest] ? Rest : never) {
+    if (inode === dir.ino) throw new FsError("EACCES", { syscall: "readdir" });
+    return core.readdir(inode, ...args);
   } });
   const result = await shellRun(denied, ["-Ji", "--noreport"]);
   assert.equal(result.exitCode, 1);
@@ -202,10 +209,11 @@ test("broken links remain entries, while denied stat/readlink/readdir remain fai
   assert.match(contents.find((entry: { name: string }) => entry.name === "dir").error, /permission denied/u);
   assert.equal(contents.find((entry: { name: string }) => entry.name === "broken").error, undefined);
   assert.ok(contents.some((entry: { name: string }) => entry.name === "雪"));
-  const statDenied = wrapped(backing, { async stat() { throw new FsError("EPERM"); } });
+  const statDenied = wrapped(backing, { async getattr() { throw new FsError("EPERM"); } });
   assert.equal((await run(["link"], {}, { fs: statDenied })).exitCode, 1);
   const noReadlink = wrapped(backing, { readlink: undefined });
   assert.match((await run(["link"], {}, { fs: noReadlink })).stderr, /operation not supported/u);
+  await core.forget(dir.ino, 1);
 });
 
 test("actual shell pipelines, files, substitutions and literal invocation preserve state", async () => {

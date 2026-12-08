@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemoryFileSystem, createMountFileSystem, createDeviceFileSystem } from "../../../safe-fs/src/core.js";
+import { createMemoryFileSystem, createMountFuseFileSystem, createDeviceFuseFileSystem } from "../../../safe-fs/src/core.js";
 import { Shell } from "../../src/shell/index.js";
 import { baseAgentCommands } from "../../src/registry-entry.js";
 
@@ -12,17 +12,30 @@ for (const mounted of [false, true]) test(`ordinary removal stays separate from 
   await backing.writeFile('/denied', new Uint8Array([1]));
   const puts: string[] = [];
   let stored = false;
-  const backend = new Proxy(backing, {get(target, key) {
-    if (key === 'capabilities') return {...target.capabilities, atomicTrash: true};
-    if (key === 'trashPut') return async (path: string) => {puts.push(path); if (path === '/denied') throw new Error('EACCES'); await target.rename(path, '/saved'); stored = true;};
-    if (key === 'trashList') return async () => stored ? [{item: 'one', path: '/folder', deletionDate: '2026-11-25T12:00:00'}] : [];
-    if (key === 'trashRestore') return async (_path: string, item: string) => {assert.equal(item, 'one'); await target.rename('/saved', '/folder'); stored = false;};
-    const value = Reflect.get(target, key, target); return typeof value === 'function' ? value.bind(target) : value;
-  }});
-  const cwd = mounted ? '/org' : '/';
-  const fs = mounted ? createDeviceFileSystem(createMountFileSystem({root: createMemoryFileSystem(), mounts: {'/org': backend}})) : backend;
-  const shell = new Shell({fs, cwd}).use(baseAgentCommands());
   const core = backing.fuse!;
+  const backend = { ...core,
+    async trashPut(parent: typeof core.root, name: Uint8Array) {
+      assert.equal(parent, core.root);
+      const path = '/' + new TextDecoder().decode(name);
+      puts.push(path);
+      if (path === '/denied') throw new Error('EACCES');
+      await core.rename!(parent, name, core.root, new TextEncoder().encode('saved'));
+      stored = true;
+    },
+    async trashList(directory: typeof core.root) {
+      assert.equal(directory, core.root);
+      return stored ? [{item: 'one', path: '/folder', deletionDate: '2026-11-25T12:00:00'}] : [];
+    },
+    async trashRestore(directory: typeof core.root, item: string) {
+      assert.equal(directory, core.root);
+      assert.equal(item, 'one');
+      await core.rename!(core.root, new TextEncoder().encode('saved'), core.root, new TextEncoder().encode('folder'));
+      stored = false;
+    },
+  };
+  const cwd = mounted ? '/org' : '/';
+  const fs = mounted ? createDeviceFuseFileSystem(createMountFuseFileSystem([{path: '/', core: createMemoryFileSystem().fuse!, readOnly: false}, {path: '/org', core: backend, readOnly: false}])) : backend;
+  const shell = new Shell({fs, cwd}).use(baseAgentCommands());
   const directory = await core.lookup(core.root, new TextEncoder().encode('folder'));
   const entry = await core.lookup(directory.ino, new TextEncoder().encode('note'));
   const handle = await core.open(entry.ino);
@@ -74,17 +87,18 @@ for (const mounted of [false, true]) test(`ordinary removal stays separate from 
 });
 
 test('trash restore selects a mount without mutating its root and rejects read-only mounts', async () => {
-  const backing = createMemoryFileSystem();
-  let readOnly = false, restored = 0;
-  const backend = new Proxy(backing, {get(target, key) {
-    if (key === 'capabilities') return {...target.capabilities, atomicTrash: true, readOnly};
-    if (key === 'trashRestore') return async (path: string) => {assert.equal(path, '/'); restored++;};
-    const value = Reflect.get(target, key, target); return typeof value === 'function' ? value.bind(target) : value;
-  }});
-  const fs = createMountFileSystem({root: createMemoryFileSystem(), mounts: {'/org': backend}});
-  await fs.trashRestore!('/org', 'item');
-  assert.equal(restored, 1);
-  readOnly = true;
-  await assert.rejects(fs.trashRestore!('/org', 'item'), {code: 'EROFS'});
-  assert.equal(restored, 1);
+  const backing = createMemoryFileSystem().fuse!;
+  let restored = 0;
+  const backend = { ...backing,
+    async trashRestore(directory: typeof backing.root) { assert.equal(directory, backing.root); restored++; },
+  };
+  for (const readOnly of [false, true]) {
+    const fs = createMountFuseFileSystem([{path: '/', core: createMemoryFileSystem().fuse!, readOnly: false}, {path: '/org', core: backend, readOnly}]);
+    const mounted = await fs.lookup(fs.root, new TextEncoder().encode('org'));
+    try {
+      if (readOnly) await assert.rejects(fs.trashRestore!(mounted.ino, 'item'), {code: 'EROFS'});
+      else await fs.trashRestore!(mounted.ino, 'item');
+      assert.equal(restored, 1);
+    } finally { await fs.forget(mounted.ino, 1); await fs.destroy(); }
+  }
 });

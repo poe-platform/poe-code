@@ -362,7 +362,14 @@ export function createOverlayFuseFileSystem(upper: FuseFileSystem, lower: FuseFi
         }
         for (const target of [{ entry: existing, stat: observed, bytes, name },
           ...(backupName ? [{ entry: priorBackup, stat: backupStat, ...backupName }] : [])]) {
-          if (!target.entry?.upper && parentNode.lower && lowerVisible(childPath(parentNode, target.name))) {
+          const lowerTarget = !target.entry?.upper;
+          const visible = lowerVisible(childPath(parentNode, target.name));
+          guards.push(() => {
+            const path = childPath(parentNode, target.name);
+            if (hidden(path) || lowerTarget && lowerVisible(path) !== visible
+              || target.entry && parentNode.children.get(target.name) !== target.entry) fail("EAGAIN");
+          });
+          if (lowerTarget && parentNode.lower && visible) {
             const inspection = fuseAtomicInspections.get(lower);
             if (!inspection || !fuseAtomicInspections.has(upper)) return fail("ENOTSUP");
             const lowParent = parentNode.lower.ino;

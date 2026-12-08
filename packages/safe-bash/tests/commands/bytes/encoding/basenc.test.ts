@@ -34,7 +34,7 @@ for (const [encoding, raw, encoded] of [
 
 test("basenc options, streaming files, garbage and invalid quanta", async () => {
   assert.notEqual((await run("basenc", [], "hello")).exitCode, 0);
-  assert.equal((await run("basenc", ["--base16", "-w0", "input"], "", { fs: withStream(sliced(Buffer.from("hello"))) })).stdout, "68656C6C6F");
+  assert.equal((await run("basenc", ["--base16", "-w0", "input"], "", { fs: await withStream(sliced(Buffer.from("hello"))) })).stdout, "68656C6C6F");
   assert.equal((await run("basenc", ["--base16", "-di"], "68!65\n6C6C6F")).stdout, "hello");
   for (const [encoding, input] of [["base16", "6"], ["base16", "6="], ["base2msbf", "000"], ["z85", "####"], ["z85", "#####"]]) {
     assert.notEqual((await run("basenc", [`--${encoding}`, "-d"], input)).exitCode, 0);

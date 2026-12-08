@@ -42,7 +42,7 @@ for (const [name, column] of [["base64", 1], ["base32", 2]] as const) {
   });
 
   test(`${name}: invalid flags and operands fail before reading`, async () => {
-    for (const args of [["--unknown"], ["-w"], ["-w-1"], ["-w1.5"], ["-w9007199254740992"], ["-wbad", "-w0"], ["--decode=yes"], ["one", "two"]]) {
+    for (const args of [["--unknown"], ["-w"], ["-w-1"], ["-w1.5"], ["-wbad", "-w0"], ["--decode=yes"], ["one", "two"]]) {
       const result = await run(name, args, { async *[Symbol.asyncIterator]() { throw new Error("input read before validation"); } });
       assert.equal(result.exitCode, 2, `${args}: ${result.stderr}`);
       assert.equal(result.stdout, "");
@@ -68,17 +68,24 @@ for (const [name, column] of [["base64", 1], ["base32", 2]] as const) {
     assert.equal(unpadded.stdout, "f");
   });
 
+  test(`${name}: wrap widths larger than a safe integer remain valid`, async () => {
+    const result = await run(name, ["-w9007199254740992"], "foo");
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.equal(result.stdout, vectors[3][column] + "\n");
+  });
+
   test(`${name}: independently padded blocks concatenate`, async () => {
     assert.equal((await run(name, ["-d"], vectors[1][column] + vectors[2][column])).stdout, "ffo");
   });
 
-  test(`${name}: CRLF wrapping is accepted without ignoring other garbage`, async () => {
+  test(`${name}: CRLF wrapping requires ignore-garbage`, async () => {
     const encoded = vectors[3][column];
     for (const width of [1, 3, 100]) {
-      const result = await run(name, ["-d"], sliced(Buffer.from(encoded.slice(0, 2) + "\r\n" + encoded.slice(2) + "\r\n"), width));
+      const result = await run(name, ["-di"], sliced(Buffer.from(encoded.slice(0, 2) + "\r\n" + encoded.slice(2) + "\r\n"), width));
       assert.equal(result.exitCode, 0, result.stderr);
       assert.equal(result.stdout, "foo");
     }
+    assert.equal((await run(name, ["-d"], encoded + "\r\n")).exitCode, 1);
     assert.equal((await run(name, ["-d"], encoded + " ")).exitCode, 1);
   });
 }

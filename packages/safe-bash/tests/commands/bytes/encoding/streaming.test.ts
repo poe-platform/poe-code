@@ -12,10 +12,10 @@ const commands = ["base64", "base32", "xxd", "od"] as const;
 for (const name of commands) {
   test(`${name}: VFS streaming with signal and no readFile fallback`, async () => {
     const controller = new AbortController();
-    const fs = withStream(sliced(allBytes, 3), (path, signal) => {
+    const fs = await withStream(sliced(allBytes, 3), (path, signal) => {
       assert.equal(path, "/work/file");
       assert.equal(signal, controller.signal);
-    });
+    }, "/work/file");
     const actual = await run(name, ["file"], "", { fs, cwd: "/work", signal: controller.signal });
     assert.equal(actual.exitCode, 0, actual.stderr);
     assert.deepEqual(actual.bytes, (await run(name, [], allBytes)).bytes);
@@ -24,21 +24,22 @@ for (const name of commands) {
   test(`${name}: filesystem capabilities and VFS errors stay explicit`, async () => {
     const base = new MemoryFileSystem();
     await base.writeFile("/file", allBytes);
-    const fs = new Proxy(base, {
+    const fs = new Proxy(base.fuse!, {
       get(target, property) {
-        if (property === "readStream") return undefined;
+        if (property === "read") return async () => { throw new FsError("ENOTSUP", { syscall: "read" }); };
         const value = Reflect.get(target, property, target);
         return typeof value === "function" ? value.bind(target) : value;
       },
     });
     const withoutStreaming = await run(name, ["file"], "", { fs });
-    if (name === "xxd" || name === "od") {
-      assert.equal(withoutStreaming.exitCode, 0, withoutStreaming.stderr);
-      assert.deepEqual(withoutStreaming.bytes, (await run(name, [], allBytes)).bytes);
-      assert.match((await run(name, ["missing"], "", { fs })).stderr, /ENOENT.*missing/u);
-    } else assert.match(withoutStreaming.stderr, /ENOTSUP.*streaming-read/u);
+    assert.equal(withoutStreaming.exitCode, 1);
+    assert.match(withoutStreaming.stderr, /ENOTSUP.*read/u);
+    const native = await run(name, ["file"], "", { fs: base.fuse! });
+    assert.equal(native.exitCode, 0, native.stderr);
+    assert.deepEqual(native.bytes, (await run(name, [], allBytes)).bytes);
+    assert.match((await run(name, ["missing"], "", { fs })).stderr, /ENOENT.*missing/u);
     assert.match((await run(name, ["missing"])).stderr, /ENOENT.*missing/u);
-    const denied = withStream({ async *[Symbol.asyncIterator]() { throw new FsError("EACCES", { path: "/denied" }); } });
+    const denied = await withStream({ async *[Symbol.asyncIterator]() { throw new FsError("EACCES", { path: "/denied" }); } }, undefined, "/denied");
     const result = await run(name, ["denied"], "", { fs: denied });
     assert.equal(result.exitCode, 1);
     assert.match(result.stderr, /EACCES.*denied/u);

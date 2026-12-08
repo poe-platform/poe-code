@@ -16,7 +16,7 @@ test("shuf entropy, explicit traps, and node path contracts work without Node gl
     }
     export class Shell extends BaseShell {
       constructor() {
-        super({ fs: new MemoryFileSystem(), extensions: [trapExtension()] });
+        super({ fs: new MemoryFileSystem().fuse, extensions: [trapExtension()] });
         for (const command of basicCommands()) this.register(command);
         this.use(shufCommands());
       }

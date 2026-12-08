@@ -67,7 +67,7 @@ test("root exposes delivered wrapper constructors and package subpaths", async (
   assert.equal(root.createXmllintCommand().name, "xmllint");
   assert.equal(root.createXmllintCommands()[0]?.name, "xmllint");
   assert.equal(root.xmllintCommands().name, "xmllint-commands");
-  for (const [name, version] of Object.entries({ "@noble/hashes": "2.4.0", pako: "3.0.1", "@poe-code/office-package": "*" }))
+  for (const [name, version] of Object.entries({ "@noble/hashes": "2.4.0", "@poe-code/compression": "*", "@poe-code/office-package": "*" }))
     assert.equal(manifest.devDependencies[name], version);
   assert.equal(root.createStructuredCommands()[0]?.name, "jq");
 });

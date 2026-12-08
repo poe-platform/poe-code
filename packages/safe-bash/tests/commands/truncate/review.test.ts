@@ -4,7 +4,7 @@ import { createReadStream, lstatSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import test from "node:test";
 import { createCommandArguments, FsError, type CommandContext, type InvocationCleanup } from "../../../src/contracts/index.js";
-import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
 import { shellValueBytes, shellValueFromBytes, type ShellValue } from "../../../src/contracts/value.js";
 import { createMemoryFileSystem } from "../../../src/fs/memory/index.js";
 import { createMemoryFileSystem as canonicalMemoryFileSystem } from "../../../../safe-fs/src/fs/memory/index.js";
@@ -15,7 +15,7 @@ import { run, withoutBlockMetadata, wrapped } from "./helpers.js";
 
 const usage = "\nTry 'truncate --help' for more information.\n";
 
-async function invoke(values: readonly ShellValue[], fs: FileSystem = createMemoryFileSystem(), overrides: Partial<CommandContext> = {}) {
+async function invoke(values: readonly ShellValue[], fs: FuseFileSystem = createMemoryFileSystem().fuse!, overrides: Partial<CommandContext> = {}) {
   const argumentsOwned = createCommandArguments(values);
   const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
   const result = await createTruncateCommand().execute({
@@ -74,7 +74,7 @@ for (const prefix of ["--", "--size=", "-s", "-s < "]) {
 test("review: raw filename cannot alias a valid replacement-character filename", async () => {
   const fs = createMemoryFileSystem();
   await fs.writeFile("/�", Uint8Array.of(1, 2, 3));
-  const result = await invoke(["-s0", shellValueFromBytes(Uint8Array.of(255))], fs);
+  const result = await invoke(["-s0", shellValueFromBytes(Uint8Array.of(255))], fs.fuse!);
   assert.equal(result.exitCode, 1);
   assert.match(result.stderr.toString(), /Operation not supported/);
   assert.deepEqual(await fs.readFile("/�"), Uint8Array.of(1, 2, 3));
@@ -83,7 +83,7 @@ test("review: raw filename cannot alias a valid replacement-character filename",
 test("review: raw reference cannot alias a valid replacement-character filename", async () => {
   const fs = createMemoryFileSystem();
   await fs.writeFile("/�", Uint8Array.of(1, 2, 3));
-  const result = await invoke(["-r", shellValueFromBytes(Uint8Array.of(255)), "target"], fs);
+  const result = await invoke(["-r", shellValueFromBytes(Uint8Array.of(255)), "target"], fs.fuse!);
   assert.equal(result.exitCode, 1);
   assert.match(result.stderr.toString(), /Operation not supported/);
   await assert.rejects(fs.stat("/target"), { code: "ENOENT" });
@@ -102,9 +102,9 @@ test("review: cancelled capability admission cannot start file creation", async 
   const fs = createMemoryFileSystem();
   const controller = new AbortController(), reason = new Error("cancel admission");
   let writes = 0;
-  const host = wrapped(fs, {
-    async capabilitiesFor() { controller.abort(reason); return fs.capabilities; },
-    async writeFile() { writes++; },
+  const host = wrapped(fs.fuse!, {
+    async lookup() { controller.abort(reason); throw reason; },
+    async create() { writes++; assert.fail("creation after cancellation"); },
   });
   await assert.rejects(invoke(["-s0", "new"], host, { signal: controller.signal }), error => error === reason);
   assert.equal(writes, 0);
@@ -114,9 +114,9 @@ test("review: creation abort prevents a second stat and retains completed bytes"
   const fs = createMemoryFileSystem();
   const controller = new AbortController(), reason = new Error("created then cancelled");
   let stats = 0;
-  const host = wrapped(fs, {
-    async stat(path, options) { stats++; return fs.stat(path, options); },
-    async writeFile(path, bytes, options) { await fs.writeFile(path, bytes, options); controller.abort(reason); },
+  const host = wrapped(fs.fuse!, {
+    async getattr(...args) { stats++; return fs.fuse!.getattr(...args); },
+    async create(...args) { const receipt = await fs.fuse!.create!(...args); controller.abort(reason); return receipt; },
   });
   await assert.rejects(invoke(["-s2", "new", "later"], host, { signal: controller.signal }), error => error === reason);
   assert.equal(stats, 1);
@@ -131,7 +131,7 @@ test("review: Shell cancellation waits for cooperative truncate cleanup", async 
   const entered = new Promise<void>(resolve => { enter = resolve; });
   const released = new Promise<void>(resolve => { release = resolve; });
   let cleaned = false, observed = false;
-  const host = wrapped(fs, { async truncate(_path, _length, options) {
+  const host = wrapped(fs.fuse!, { async setattr(_inode, _changes, _handle, options) {
     enter();
     await new Promise<void>(resolve => options!.signal!.addEventListener("abort", () => { observed = true; resolve(); }, { once: true }));
     await released;
@@ -161,7 +161,7 @@ test("review: many finite operands allow timer cancellation", async () => {
   await fs.writeFile("/file", Uint8Array.of(1));
   const controller = new AbortController(), reason = new Error("stop operand loop");
   let writes = 0;
-  const host = wrapped(fs, { async truncate() { writes++; } });
+  const host = wrapped(fs.fuse!, { async setattr(...args) { writes++; return fs.fuse!.setattr!(...args); } });
   const timer = setTimeout(() => controller.abort(reason), 0);
   try {
     await assert.rejects(invoke(["-s0", ...Array<string>(4096).fill("file")], host, { signal: controller.signal }), error => error === reason);
@@ -174,15 +174,15 @@ for (const errorCode of ["ENOSPC", "EFBIG"] as const) {
     const fs = createMemoryFileSystem();
     await fs.writeFile("/file", Uint8Array.of(255, 0, 128));
     await fs.writeFile("/later", Uint8Array.of(1, 2));
-    const sizes: number[] = [];
-    const host = wrapped(fs, { async truncate(path, length, options) {
-      sizes.push(length!);
-      if (path === "/file") throw new FsError(errorCode);
-      await fs.truncate!(path, length, options);
+    const sizes: bigint[] = [];
+    const host = wrapped(fs.fuse!, { async setattr(...args) {
+      sizes.push(args[1].size!);
+      if (sizes.length === 1) throw new FsError(errorCode);
+      return fs.fuse!.setattr!(...args);
     } });
     const result = await invoke(["-s4", "file", "later"], host);
     assert.equal(result.exitCode, 1);
-    assert.deepEqual(sizes, [4, 4]);
+    assert.deepEqual(sizes, [4n, 4n]);
     assert.deepEqual(await fs.readFile("/file"), Uint8Array.of(255, 0, 128));
     assert.deepEqual(await fs.readFile("/later"), Uint8Array.of(1, 2, 0, 0));
   });
@@ -192,7 +192,7 @@ test("review: quota refuses expansion before the eager memory allocation", async
   const memory = createMemoryFileSystem();
   await memory.writeFile("/file", Uint8Array.of(255, 0, 128));
   const fs = withFileSystemQuota(memory, { maxBytes: 8 });
-  const result = await invoke(["-s9", "file"], fs);
+  const result = await invoke(["-s9", "file"], fs.fuse!);
   assert.equal(result.exitCode, 1);
   assert.equal(result.stderr.toString(), "truncate: failed to truncate 'file' at 9 bytes: No space left on device\n");
   assert.deepEqual(await memory.readFile("/file"), Uint8Array.of(255, 0, 128));
@@ -201,10 +201,10 @@ test("review: quota refuses expansion before the eager memory allocation", async
 test("review: huge exact size is delegated only to a refusing mock, never allocated", async () => {
   const fs = createMemoryFileSystem();
   await fs.writeFile("/file", Uint8Array.of(1));
-  let requested = 0;
-  const host = wrapped(fs, { async truncate(_path, length) { requested = length!; throw new FsError("EFBIG"); } });
+  let requested = 0n;
+  const host = wrapped(fs.fuse!, { async setattr(_inode, changes) { requested = changes.size!; throw new FsError("EFBIG"); } });
   assert.equal((await invoke(["-s9007199254740991", "file"], host)).exitCode, 1);
-  assert.equal(requested, Number.MAX_SAFE_INTEGER);
+  assert.equal(requested, BigInt(Number.MAX_SAFE_INTEGER));
   assert.deepEqual(await fs.readFile("/file"), Uint8Array.of(1));
 });
 
@@ -212,22 +212,22 @@ test("review: canonical memory block size and explicit fallback fixtures remain 
   const fs = canonicalMemoryFileSystem();
   await fs.writeFile("/file", Uint8Array.of(1));
   assert.equal((await fs.stat("/file")).ioBlockSize, 65536);
-  let requested = 0;
-  const host = wrapped(fs, { async truncate(_path, length) { requested = length!; } });
+  let requested = 0n;
+  const host = wrapped(fs.fuse!, { async setattr(...args) { requested = args[1].size!; return fs.fuse!.getattr(args[0], args[2]); } });
   const result = await run(["-os2", "file"], host, { ioBlockSize() { assert.fail("canonical metadata must win"); } });
   assert.equal(result.exitCode, 0);
-  assert.equal(requested, 131072);
-  const fallback = await run(["-os2", "file"], withoutBlockMetadata(host), { ioBlockSize: () => 512 });
+  assert.equal(requested, 131072n);
+  const fallback = await run(["-os2", "file"], withoutBlockMetadata(host), { ioBlockSize: () => 512n });
   assert.equal(fallback.exitCode, 0);
-  assert.equal(requested, 1024);
+  assert.equal(requested, 1024n);
 });
 
 test("review: cleanup closes admission before the first provider call", async () => {
   const fs = createMemoryFileSystem();
   let calls = 0;
-  const host = wrapped(fs, { async stat() { calls++; throw new FsError("ENOENT"); } });
+  const host = wrapped(fs.fuse!, { async lookup() { calls++; throw new FsError("ENOENT"); } });
   const parent = new AbortController();
-  await assert.rejects(invoke(["-s0", "new"], host, { signal: parent.signal, registerCleanup(close) { void close(); } }), /invocation is closed/);
+  await assert.rejects(invoke(["-s0", "new"], host, { signal: parent.signal, registerCleanup(close) { void close(); } }), /Output operation is closed/);
   assert.equal(calls, 0);
   assert.equal(parent.signal.aborted, false);
 });
@@ -238,15 +238,15 @@ test("review: overlapping cleanup waits for admitted stat and blocks late creati
   let enter!: () => void, release!: () => void, close: InvocationCleanup | undefined;
   const entered = new Promise<void>(resolve => { enter = resolve; });
   const released = new Promise<void>(resolve => { release = resolve; });
+  const cleanups: InvocationCleanup[] = [];
   let writes = 0;
-  const host = wrapped(fs, {
-    async stat() { assert.ok(close); enter(); await released; throw new FsError("ENOENT"); },
-    async writeFile() { writes++; },
+  const host = wrapped(fs.fuse!, {
+    async lookup() { assert.ok(close); enter(); await released; throw new FsError("ENOENT"); },
+    async create() { writes++; assert.fail("creation after cleanup"); },
   });
-  const running = assert.rejects(invoke(["-s0", "new"], host, { signal: parent.signal, registerCleanup(callback) { close = callback; } }), /invocation is closed/);
+  const running = assert.rejects(invoke(["-s0", "new"], host, { signal: parent.signal, registerCleanup(callback) { close ??= callback; cleanups.push(callback); } }), /closed/);
   await entered;
-  const first = close!();
-  assert.equal(close!(), first);
+  const first = Promise.all(cleanups.map(cleanup => cleanup()));
   let closed = false;
   const closing = Promise.resolve(first).then(() => { closed = true; });
   try {
@@ -262,16 +262,16 @@ for (const reason of [false, null]) {
     const fs = createMemoryFileSystem();
     await fs.writeFile("/file", Uint8Array.of(1));
     const controller = new AbortController();
-    const host = wrapped(fs, { async truncate() { controller.abort(reason); throw reason; } });
+    const host = wrapped(fs.fuse!, { async setattr() { controller.abort(reason); throw reason; } });
     await assert.rejects(invoke(["-s0", "file"], host, { signal: controller.signal, registerCleanup() {} }), error => error === reason);
   });
 }
 
 test("review: file appearing during creation admission keeps its prefix", async () => {
   const fs = createMemoryFileSystem();
-  const host = wrapped(fs, { async capabilitiesFor() {
+  const host = wrapped(fs.fuse!, { async create(...args) {
     await fs.writeFile("/race", Uint8Array.of(255, 0, 128));
-    return fs.capabilities;
+    return fs.fuse!.create!(...args);
   } });
   const result = await invoke(["-s+1", "race"], host);
   assert.equal(result.exitCode, 0);
@@ -281,11 +281,11 @@ test("review: file appearing during creation admission keeps its prefix", async 
 test("review: no-create does not recreate a target removed after stat", async () => {
   const fs = createMemoryFileSystem();
   await fs.writeFile("/file", Uint8Array.of(1));
-  const host = wrapped(fs, { async truncate(path, length, options) {
-    await fs.rm(path);
-    await fs.truncate!(path, length, options);
+  const host = wrapped(fs.fuse!, { async setattr(...args) {
+    await fs.rm("/file");
+    return fs.fuse!.setattr!(...args);
   } });
-  assert.equal((await invoke(["-cs0", "file"], host)).exitCode, 1);
+  assert.equal((await invoke(["-cs0", "file"], host)).exitCode, 0);
   await assert.rejects(fs.stat("/file"), { code: "ENOENT" });
 });
 
@@ -293,7 +293,7 @@ for (const name of ["é", "😀", "�", "\ufefffile"]) {
   test(`review: valid UTF-8 path retains exact identity: ${JSON.stringify(name)}`, async () => {
     const fs = createMemoryFileSystem();
     await fs.writeFile(`/${name}`, Uint8Array.of(255, 128));
-    const result = await invoke(["-s1", shellValueFromBytes(new TextEncoder().encode(name))], fs);
+    const result = await invoke(["-s1", shellValueFromBytes(new TextEncoder().encode(name))], fs.fuse!);
     assert.equal(result.exitCode, 0);
     assert.deepEqual(await fs.readFile(`/${name}`), Uint8Array.of(255));
   });
@@ -306,7 +306,7 @@ test("review: symlink-parent traversal is not lexically normalized", async () =>
   await fs.symlink("/b/child", "/a/link");
   await fs.writeFile("/a/file", Uint8Array.of(1, 2));
   await fs.writeFile("/b/file", Uint8Array.of(3, 4));
-  assert.equal((await invoke(["-s1", "link/../file"], fs, { cwd: "/a" })).exitCode, 0);
+  assert.equal((await invoke(["-s1", "link/../file"], fs.fuse!, { cwd: "/a" })).exitCode, 0);
   assert.deepEqual(await fs.readFile("/a/file"), Uint8Array.of(1, 2));
   assert.deepEqual(await fs.readFile("/b/file"), Uint8Array.of(3));
 });

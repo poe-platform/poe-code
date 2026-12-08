@@ -40,7 +40,7 @@ for (const {name, code, wrap} of policies) describe(name, () => {
     await core.release(entry.ino, fh);
   });
 
-  it.each([
+  if (name === "readonly") it.each([
     {access: "write"}, {access: "readwrite"}, {truncate: true}, {append: true},
     {creation: "ifMissing"}, {create: true}, {flag: "w"}, {mode: 0o666}
   ])("rejects non-read open settings before backend effects: %j", async settings => {
@@ -50,6 +50,19 @@ for (const {name, code, wrap} of policies) describe(name, () => {
     await expect(core.open(entry.ino, settings as OpenFileObjectOptions)).rejects.toMatchObject({code});
     expect(open).not.toHaveBeenCalled();
     expect(await memory.readFile("/value")).toEqual(encode("abc"));
+  });
+
+  if (name === "quota") it.each(["write", "readwrite"] as const)("admits %s handles while enforcing quota before growth", async access => {
+    const {core, backing, memory} = await fixture();
+    const entry = await core.lookup(core.root, encode("value"));
+    const fh = await core.open(entry.ino, {access});
+    const write = vi.spyOn(backing, "write");
+    await expect(core.write!(entry.ino, fh, 3n, encode("d"))).rejects.toMatchObject({code: "ENOSPC"});
+    expect(write).not.toHaveBeenCalled();
+    expect(await memory.readFile("/value")).toEqual(encode("abc"));
+    await core.write!(entry.ino, fh, 0n, encode("xyz"));
+    expect(await memory.readFile("/value")).toEqual(encode("xyz"));
+    await core.release(entry.ino, fh);
   });
 
   it("snapshots declared open fields once, including inherited access, before awaiting", async () => {
@@ -67,7 +80,13 @@ for (const {name, code, wrap} of policies) describe(name, () => {
     expect([accessReads, signalReads, specialReads]).toEqual([1, 1, 1]);
     expect(open.mock.calls[0]![1]).toMatchObject({access: "read"});
     await core.release(entry.ino, fh);
-    await expect(core.open(entry.ino, Object.create({access: "write"}))).rejects.toMatchObject({code});
+    if (name === "readonly") await expect(core.open(entry.ino, Object.create({access: "write"}))).rejects.toMatchObject({code});
+    else {
+      const writable = await core.open(entry.ino, Object.create({access: "write"}));
+      expect(open.mock.calls[1]![1]).toMatchObject({access: "write"});
+      await core.write!(entry.ino, writable, 0n, encode("xyz"));
+      await core.release(entry.ino, writable);
+    }
   });
 
   it("snapshots open controls before pending work and preserves special-file opt-in", async () => {

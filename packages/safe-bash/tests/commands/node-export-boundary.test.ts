@@ -3,12 +3,22 @@ import test from "node:test";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
-import { build } from "esbuild";
+import { build, type Plugin } from "esbuild";
+import { readFile } from "node:fs/promises";
 import ts from "typescript";
 import * as nodeCommands from "../../src/commands/node/index.js";
 import * as root from "../../src/index.js";
 import { createSafeJsNodeCommand, createSafeJsNodeCommands, safeJsNodeCommands } from "../../src/commands/node/safejs.js";
 import { MemoryFileSystem } from "../../src/fs/memory/index.js";
+
+const nativeWasmModules: Plugin = {
+  name: "native-wasm-test-modules",
+  setup(builder) {
+    builder.onLoad({ filter: /\.wasm$/ }, async args => ({
+      contents: `export default new WebAssembly.Module(Uint8Array.from(${JSON.stringify([...await readFile(args.path)])}));`, loader: "js"
+    }));
+  }
+};
 
 test("default portable Node executes VFS operations and guest failures without Node globals", async () => {
   const bundled = await build({
@@ -19,7 +29,7 @@ test("default portable Node executes VFS operations and guest failures without N
         const stdout = [], stderr = [];
         const result = await createNodeCommand().execute({
           command: "node", args: ["-e", source], cwd: "/", env: {},
-          fs: new MemoryFileSystem(), signal: new AbortController().signal,
+          fs: new MemoryFileSystem().fuse, signal: new AbortController().signal,
           stdin: { async *[Symbol.asyncIterator]() {} },
           stdout: { async write(bytes) { stdout.push(new TextDecoder().decode(bytes)); } },
           stderr: { async write(bytes) { stderr.push(new TextDecoder().decode(bytes)); } },
@@ -27,7 +37,7 @@ test("default portable Node executes VFS operations and guest failures without N
         return { ...result, stdout: stdout.join(""), stderr: stderr.join("") };
       }
     ` },
-    bundle: true, write: false, platform: "neutral", conditions: ["workerd"],
+    bundle: true, write: false, mainFields: ["browser", "module", "main"], plugins: [nativeWasmModules], platform: "neutral", conditions: ["workerd"],
     format: "esm", target: "es2022", logLevel: "silent",
   });
   const url = "data:text/javascript;base64," + Buffer.from(bundled.outputFiles[0]!.text).toString("base64");
@@ -81,7 +91,7 @@ test("node command entry and root omit the host-only Worker provider", () => {
 test("node command module graph excludes worker_threads without replacing supported native modules", async () => {
   const result = await build({
     entryPoints: [fileURLToPath(new URL("../../../safe-bash-command-node/src/commands/node/index.ts", import.meta.url))],
-    bundle: true, write: false, metafile: true, platform: "neutral", format: "esm", target: "es2022",
+    bundle: true, write: false, mainFields: ["browser", "module", "main"], plugins: [nativeWasmModules], metafile: true, platform: "neutral", format: "esm", target: "es2022",
     conditions: ["workerd", "worker", "browser"], external: ["node:*"], logLevel: "silent",
   });
   const imports = Object.values(result.metafile!.outputs).flatMap(output => output.imports.map(entry => entry.path));

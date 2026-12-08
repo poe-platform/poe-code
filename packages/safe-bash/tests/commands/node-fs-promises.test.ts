@@ -117,17 +117,18 @@ for (const source of ['import {readFile} from "node:fs/promises"; await readFile
   test(`node filesystem calls propagate caller cancellation to VFS reads: ${source}`, async () => {
     let started!: () => void;
     const reading = new Promise<void>(resolve => { started = resolve; });
-    class PendingFileSystem extends MemoryFileSystem {
-      override async readFile(path: string, options?: Parameters<MemoryFileSystem["readFile"]>[1]): Promise<Uint8Array> {
-        if (path !== "/input") return super.readFile(path, options);
-        const signal = options?.signal;
+    const fs = new MemoryFileSystem();
+    await fs.writeFile("/input", Buffer.from("pending"));
+    const core = fs.fuse!;
+    const shell = new Shell({ fs: { ...core,
+      async read(_inode, _handle, _offset, _size, options) {
+      const signal = options?.signal;
         assert.ok(signal);
         signal.throwIfAborted();
         started();
-        return new Promise((_, reject) => { signal.addEventListener("abort", () => reject(signal.reason), { once: true }); });
-      }
-    }
-    const shell = new Shell({ fs: new PendingFileSystem() }).use(nodeCommands({ runtime }));
+        return new Promise<Uint8Array>((_, reject) => { signal.addEventListener("abort", () => reject(signal.reason), { once: true }); });
+      },
+    } }).use(nodeCommands({ runtime }));
     const controller = new AbortController();
     const reason = new Error("cancel virtual read");
     try {

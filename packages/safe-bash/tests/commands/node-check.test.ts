@@ -104,22 +104,18 @@ test("node syntax checking preserves source limits", async () => {
 test("node syntax checking propagates cancellation during a virtual source read", async () => {
   let started!: () => void;
   const reading = new Promise<void>(resolve => { started = resolve; });
-  class PendingFileSystem extends MemoryFileSystem {
-    override async *readStream(path: string, options?: Parameters<MemoryFileSystem["readStream"]>[1]): AsyncGenerator<Uint8Array> {
-      yield await this.readFile(path, options);
-    }
-    override async readFile(path: string, options?: Parameters<MemoryFileSystem["readFile"]>[1]): Promise<Uint8Array> {
-      if (path !== "/pending.js") return super.readFile(path, options);
+  const fs = new MemoryFileSystem();
+  await fs.writeFile("/pending.js", Buffer.from("pending"));
+  const core = fs.fuse!;
+  const shell = new Shell({ fs: { ...core,
+    async read(_inode, _handle, _offset, _size, options) {
       const signal = options?.signal;
       assert.ok(signal);
       signal.throwIfAborted();
       started();
-      return new Promise((_, reject) => { signal.addEventListener("abort", () => reject(signal.reason), { once: true }); });
-    }
-  }
-  const fs = new PendingFileSystem();
-  await fs.writeFile("/pending.js", Buffer.from("console.log(1)"));
-  const shell = new Shell({ fs }).use(nodeCommands({ runtime }));
+      return new Promise<Uint8Array>((_, reject) => { signal.addEventListener("abort", () => reject(signal.reason), { once: true }); });
+    },
+  } }).use(nodeCommands({ runtime }));
   const controller = new AbortController();
   const reason = new Error("cancel syntax source read");
   try {

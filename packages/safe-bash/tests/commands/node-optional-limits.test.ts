@@ -81,7 +81,11 @@ test('Node transfer counters preserve safe integers above signed 32-bit range', 
 test('Worker transport streams large metadata and payloads beyond former total budgets', async () => {
   const { createNodeWorkerProvider } = await import('@poe-platform/safe-bash/commands/node/host');
   const provider = createNodeWorkerProvider({ entry: new URL('./node-optional-limits-adapter.ts', import.meta.url).href, identity: 'optional-transport-fixture' });
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(nodeCommands({ provider, grants: { dataRead: true, jsonModules: true, stdoutWrite: true } }));
+  const fs = new MemoryFileSystem().fuse!;
+  const shell = new Shell({ fs: { ...fs, async lookup(parent, name, options) {
+    if (name.length > 70_000) throw new FsError('ENOENT', { path: '/' + new TextDecoder().decode(name), syscall: 'lookup' });
+    return fs.lookup(parent, name, options);
+  } } }).use(nodeCommands({ provider, grants: { dataRead: true, jsonModules: true, stdoutWrite: true } }));
   const source = ' '.repeat(70_000);
   try {
     const result = await shell.exec(`node -e '${source}'`);

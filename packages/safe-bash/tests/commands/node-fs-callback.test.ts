@@ -160,14 +160,15 @@ test("node cancels an in-flight callback read without delivering output", async 
   const controller = new AbortController();
   const reason = new Error("cancel callback read");
   let delivered = false;
-  class PendingFileSystem extends MemoryFileSystem {
-    override async readFile(path: string, options?: Parameters<MemoryFileSystem["readFile"]>[1]): Promise<Uint8Array> {
-      if (path !== "/input") return super.readFile(path, options);
+  const fs = new MemoryFileSystem();
+  await fs.writeFile("/input", Buffer.from("late"));
+  const core = fs.fuse!;
+  const shell = new Shell({ fs: { ...core,
+    async read(...args: Parameters<typeof core.read>) {
       controller.abort(reason);
-      return Buffer.from("late");
-    }
-  }
-  const shell = new Shell({ fs: new PendingFileSystem() }).use(nodeCommands({ runtime:{
+      return core.read(...args);
+    },
+  } }).use(nodeCommands({ runtime:{
     ...runtime,
     run(source, options) {
       return run(source, { ...options, sink: { log() { delivered = true; }, error() {} } });

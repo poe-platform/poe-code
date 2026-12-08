@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { FsError } from '../../../src/contracts/errors.js';
 import { test } from 'node:test';
 import { MemoryFileSystem } from '@poe-code/safe-fs/core';
 import { Shell } from '../../../src/core.js';
@@ -72,10 +73,10 @@ test('portable Python preflight identifies absent executors without loading one'
 
 test('Python preflight reports missing handles only when file access is required', () => {
   const fs = new MemoryFileSystem();
-  Object.defineProperty(fs, 'open', { value: undefined });
+  const core = { ...fs.fuse!, open: undefined };
   const createWorker = () => endpoint();
-  assert.equal(python.inspectPythonCapabilities({ createWorker, fs }).configurationValid, true);
-  const report = python.inspectPythonCapabilities({ createWorker, fs, requiredFileSystem: ['open'] });
+  assert.equal(python.inspectPythonCapabilities({ createWorker, fs: core as unknown as NonNullable<typeof fs.fuse> }).configurationValid, true);
+  const report = python.inspectPythonCapabilities({ createWorker, fs: core as unknown as NonNullable<typeof fs.fuse>, requiredFileSystem: ['open'] });
   assert.equal(report.configurationValid, false);
   assert.equal(report.failures[0]?.category, 'filesystem-open');
 });
@@ -124,7 +125,7 @@ test('cleanup is observed even when a prior runtime failure wins the direct comm
     onDiagnostic(event) { diagnostics.push(event); },
   });
   const output: string[] = [];
-  const context: CommandContext = { command: 'python', args: ['-c', 'pass'], cwd: '/', env: {}, fs: new MemoryFileSystem(),
+  const context: CommandContext = { command: 'python', args: ['-c', 'pass'], cwd: '/', env: {}, fs: new MemoryFileSystem().fuse!,
     signal: new AbortController().signal, stdin: { async *[Symbol.asyncIterator]() {} },
     stdout: { async write() {} }, stderr: { async write(bytes) { output.push(new TextDecoder().decode(bytes)); } } };
   assert.equal((await commands[0]!.execute(context)).exitCode, 1);
@@ -136,9 +137,9 @@ test('cleanup is observed even when a prior runtime failure wins the direct comm
 test('missing retained open is diagnosed on use without blocking inline commands', async () => {
   const fs = new MemoryFileSystem();
   await fs.writeFile('/input', new Uint8Array());
-  Object.defineProperty(fs, 'open', { value: undefined });
+  const core = { ...fs.fuse!, async open() { throw new FsError('ENOTSUP', { syscall: 'open' }); } };
   const diagnostics: python.PythonDiagnostic[] = [];
-  const shell = new Shell({ fs: fs.fuse! }).use(python.pythonCommands({
+  const shell = new Shell({ fs: core as unknown as NonNullable<typeof fs.fuse> }).use(python.pythonCommands({
     createWorker() {
       let send!: (message: unknown) => void;
       return {
@@ -146,7 +147,7 @@ test('missing retained open is diagnosed on use without blocking inline commands
         postMessage(start) {
           const message = start as python.PythonWorkerStart;
           if (message.invocation.args.includes('pass')) { send({ type: 'exit', exitCode: 0 }); return; }
-          send({ op: 'open', args: ['/input', { access: 'read', creation: 'never' }] });
+          send({ op: 'open', args: ['/input', 0] });
           const control = new Int32Array(message.shared, 0, 2);
           const observe = () => {
             if (Atomics.load(control, 0) === 0) { setImmediate(observe); return; }
@@ -171,8 +172,8 @@ test('missing retained open is diagnosed on use without blocking inline commands
 
 test('preflight distinguishes explicit read/write restrictions and unsupported retained directories', () => {
   const fs = new MemoryFileSystem();
-  Object.defineProperty(fs, 'capabilities', { value: { ...fs.capabilities, read: false, write: false } });
-  const result = python.inspectPythonCapabilities({ createWorker: () => endpoint(), fs, requiredFileSystem: ['read', 'write', 'directory'], runtimeVersion: 'other' });
+  const core = { ...fs.fuse!, read: undefined, write: undefined, opendir: undefined };
+  const result = python.inspectPythonCapabilities({ createWorker: () => endpoint(), fs: core as unknown as NonNullable<typeof fs.fuse>, requiredFileSystem: ['read', 'write', 'directory'], runtimeVersion: 'other' });
   assert.equal(result.configurationValid, false);
   assert.deepEqual(result.failures.map(failure => failure.category), ['runtime-abi', 'filesystem-read', 'filesystem-write', 'filesystem-directory']);
 });
@@ -196,13 +197,14 @@ for (const message of [null, { type: 'exit', exitCode: secret }, { type: 'reques
 test('a filesystem diagnostic sink failure preserves caller identity and releases capacity', async () => {
   const failure = new Error('host output budget');
   const fs = new MemoryFileSystem();
-  Object.defineProperty(fs, 'open', { value: undefined });
+  await fs.writeFile('/input', new Uint8Array());
+  const core = { ...fs.fuse!, async open() { throw new FsError('ENOTSUP', { syscall: 'open' }); } };
   let attempts = 0;
   const commands = python.createPythonCommands({ maxConcurrentWorkers: 1,
-    createWorker: () => endpoint(++attempts === 1 ? { op: 'open', args: ['/input', { access: 'read', creation: 'never' }] } : { type: 'exit', exitCode: 0 }),
+    createWorker: () => endpoint(++attempts === 1 ? { op: 'open', args: ['/input', 0] } : { type: 'exit', exitCode: 0 }),
   });
   const cleanups: InvocationCleanup[] = [];
-  const context: CommandContext = { command: 'python', args: ['-c', 'pass'], cwd: '/', env: {}, fs,
+  const context: CommandContext = { command: 'python', args: ['-c', 'pass'], cwd: '/', env: {}, fs: core as unknown as NonNullable<typeof fs.fuse>,
     signal: new AbortController().signal, stdin: { async *[Symbol.asyncIterator]() {} },
     registerCleanup(cleanup) { cleanups.push(cleanup); },
     stdout: { async write() {} }, stderr: { async write() { throw failure; } } };

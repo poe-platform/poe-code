@@ -87,7 +87,7 @@ test('worker descriptor writes immediately reach the injected application filesy
       return JSON.parse(new TextDecoder().decode(payload.slice(0, Atomics.load(control, 1))));
     };
     void (async () => {
-      const handle = await request('open', ['/shared.bin', { access: 'readwrite', creation: 'exclusive' }]);
+      const handle = await request('open', ['/shared.bin', 194]);
       await request('write', [handle, [0, 1, 255], 0]);
       assert.deepEqual(Array.from(await fs.readFile('/shared.bin')), [0, 1, 255]);
       observed = true;
@@ -116,7 +116,7 @@ test('Python descriptor writes consume the shared shell output budget', async ()
       return JSON.parse(new TextDecoder().decode(payload.slice(0, Atomics.load(control, 1))));
     };
     void (async () => {
-      const handle = await request('open', ['/budget.bin', { access: 'write', creation: 'exclusive' }]);
+      const handle = await request('open', ['/budget.bin', 193]);
       await request('write', [handle, [1, 2, 3], 0]);
       send({ type: 'exit', exitCode: 0 });
     })().catch(error => send({ type: 'error', message: String(error) }));

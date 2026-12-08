@@ -5,7 +5,7 @@ import { createPythonPackageEnvironment } from '../../../src/commands/python/pro
 import type { HttpTransport } from '../../../src/commands/network/types.js';
 
 const bytes = new TextEncoder().encode('wheel fixture');
-const context = () => ({fs:createMemoryFileSystem(),cwd:'/',signal:new AbortController().signal});
+const context = () => {const files=createMemoryFileSystem();return {files,fs:{...files.fuse!},cwd:'/',signal:new AbortController().signal};};
 function transport(onRequest: (url:string) => void = () => {}): HttpTransport {
  return async request => { onRequest(request.url); return {status:200,statusText:'OK',headers:[['content-type','application/octet-stream']],body:(async function*(){yield bytes;})(),async dispose(){}}; };
 }
@@ -33,11 +33,11 @@ test('package hashes reject corrupt downloads and permit retry',async()=>{
  await env.dispatch('package-open',[s.session,'https://example.org/x'],ctx);assert.equal(count,2);
 });
 test('requirements read canonical files, reject pip options, and support local wheels',async()=>{
- const ctx=context(); await ctx.fs.writeFile('/requirements.txt',new TextEncoder().encode('# comment\ndemo==1.0\n./demo-1.0-py3-none-any.whl\n'));await ctx.fs.writeFile('/demo-1.0-py3-none-any.whl',bytes);
+ const ctx=context(); await ctx.files.writeFile('/requirements.txt',new TextEncoder().encode('# comment\ndemo==1.0\n./demo-1.0-py3-none-any.whl\n'));await ctx.files.writeFile('/demo-1.0-py3-none-any.whl',bytes);
  const env=createPythonPackageEnvironment({requirementFiles:['/requirements.txt']});const s=await env.prepare(ctx);
  assert.deepEqual(s.requirements,['demo==1.0','file:///demo-1.0-py3-none-any.whl']);
  const result=await env.dispatch('package-open',[s.session,s.requirements[1]],ctx) as {size:number};assert.equal(result.size,bytes.length);
- await ctx.fs.writeFile('/requirements.txt',new TextEncoder().encode('--trusted-host example.org'));
+ await ctx.files.writeFile('/requirements.txt',new TextEncoder().encode('--trusted-host example.org'));
  await assert.rejects(env.prepare(ctx),/unsupported/i);
 });
 test('failed installation does not commit environment and cancellation is preserved',async()=>{
@@ -47,7 +47,7 @@ test('failed installation does not commit environment and cancellation is preser
 test('requirements strip whitespace-delimited comments and join continued lines',async()=>{
  const ctx=context();
  const wheel='https://example.org/demo-1.0-py3-none-any.whl#sha256='+'a'.repeat(64);
- await ctx.fs.writeFile('/requirements.txt',new TextEncoder().encode([
+ await ctx.files.writeFile('/requirements.txt',new TextEncoder().encode([
   'demo==1.0\t# pinned dependency',
   'other'+String.fromCharCode(92)+'\n==2.0 # continued requirement',
   wheel+'\t# retain integrity fragment',
@@ -58,7 +58,7 @@ test('requirements strip whitespace-delimited comments and join continued lines'
  env.finish(start);
 });
 test('canonical wheel URLs preserve special characters and missing requirements explain path',async()=>{
- const ctx=context();await ctx.fs.writeFile('/a#?-1.0-py3-none-any.whl',bytes);
+ const ctx=context();await ctx.files.writeFile('/a#?-1.0-py3-none-any.whl',bytes);
  const env=createPythonPackageEnvironment({requirements:['/a#?-1.0-py3-none-any.whl']});const s=await env.prepare(ctx);
  assert.equal((await env.dispatch('package-open',[s.session,s.requirements[0]],ctx) as {size:number}).size,bytes.length);
  await assert.rejects(createPythonPackageEnvironment({requirementFiles:['/missing.txt']}).prepare(ctx),error=>error instanceof Error && 'code' in error && error.code==='EPACKAGE' && error.message.includes('/missing.txt'));
@@ -176,9 +176,9 @@ test('preparation binds prior requirements and conflict detection to the same ma
  const oldManifest=Buffer.from('["old==1"]');const newManifest=Buffer.from('["new==1"]');let writes=0;
  const snapshot={revision:'old',bytes:oldManifest};
  const manifestStore={async get(){return snapshot;},async compareAndSet(_scope:string,revision:string|undefined){if(revision!==snapshot.revision)return false;writes++;return true;}};
- const base=context();await base.fs.writeFile('/requirements.txt',new TextEncoder().encode('extra==1'));
- const readFile=base.fs.readFile.bind(base.fs);
- base.fs.readFile=async(...args:Parameters<typeof base.fs.readFile>)=>{newManifest.copy(oldManifest);snapshot.revision='new';return readFile(...args);};
+ const base=context();await base.files.writeFile('/requirements.txt',new TextEncoder().encode('extra==1'));
+ const read=base.fs.read.bind(base.fs);
+ base.fs.read=async(...args:Parameters<typeof base.fs.read>)=>{newManifest.copy(oldManifest);snapshot.revision='new';return read(...args);};
  const ctx=base;const env=createPythonPackageEnvironment({manifestStore,scope:'test',requirementFiles:['/requirements.txt']});const start=await env.prepare(ctx);
  assert.deepEqual(start.requirements,['old==1','extra==1']);
  await assert.rejects(env.dispatch('package-commit',[start.session,['old==1','extra==1']],ctx),/changed.*retry/i);
@@ -197,7 +197,7 @@ test('memory cache evicts artifacts within its byte budget and offline misses re
  assert.throws(()=>createPythonPackageEnvironment({maxCacheBytes:0}),/maxCacheBytes/);
 });
 test('package sessions retire prior artifact bytes and close makes them unreadable',async()=>{
- const ctx=context();await ctx.fs.writeFile('/one.whl',new Uint8Array([1]));await ctx.fs.writeFile('/two.whl',new Uint8Array([2]));
+ const ctx=context();await ctx.files.writeFile('/one.whl',new Uint8Array([1]));await ctx.files.writeFile('/two.whl',new Uint8Array([2]));
  const env=createPythonPackageEnvironment();const start=await env.prepare(ctx);
  const first=await env.dispatch('package-open',[start.session,'file:///one.whl'],ctx) as {key:string};
  const second=await env.dispatch('package-open',[start.session,'file:///two.whl'],ctx) as {key:string};

@@ -1,3 +1,4 @@
+import { wrapped } from "../archive/helpers.js";
 import assert from "node:assert/strict";
 import { setTimeout as sleep } from "node:timers/promises";
 import { test } from "node:test";
@@ -264,21 +265,15 @@ test("stdin replay storage overflow fails honestly instead of sending a prefix",
   const host = await server();
   try {
     const fs = await fixture();
-    const createStagedFile = fs.createStagedFile.bind(fs);
     let stagedBytes = 0;
-    fs.createStagedFile = async (...args) => {
-      const stage = await createStagedFile(...args);
-      const writer = stage.writer;
-      assert.ok(writer);
-      return { ...stage, writer: { ...writer, async write(bytes, options) {
-        if (stagedBytes + bytes.length > 128) throw new FsError("ENOSPC");
-        await writer.write(bytes, options);
-        stagedBytes += bytes.length;
-      } } };
-    };
+    const view = wrapped(fs, { async write(...args) {
+      if (stagedBytes + args[3].length > 128) throw new FsError("ENOSPC");
+      const count = await fs.fuse!.write!(...args);
+      stagedBytes += count; return count;
+    } });
     const payload = Buffer.alloc(400, 97);
     const stdin = (async function* () { yield payload.subarray(0, 100); yield payload.subarray(100); })();
-    const result = await run(["-L", "-T", "-", host.origin + "/redirect/307"], { fs, stdin, options: { limits: { maxBufferBytes: 128 } } });
+    const result = await run(["-L", "-T", "-", host.origin + "/redirect/307"], { fs: view, stdin, options: { limits: { maxBufferBytes: 128 } } });
     assert.equal(result.exitCode, 65); assert.equal(host.requests.filter(request => request.path === "/echo").length, 0);
     assert.equal(stagedBytes, 100);
     assert.deepEqual(host.requests.map(({ path, body }) => ({ path, body })), [{ path: "/redirect/307", body: payload }]);
@@ -324,8 +319,8 @@ test("empty-chunk producers do not starve timeout cancellation", { timeout: 2000
 
 test("VFS output errors remain failure and dispose the response", async () => {
   const fs = await fixture(); let disposed = 0;
-  fs.writeStream = async () => { throw new FsError("ENOSPC"); };
-  const result = await run(["-o", "out", "http://127.0.0.1/"], { fs, options: { transport: async () => ({ ...response(), async dispose() { disposed++; } }) } });
+  const view = wrapped(fs, { async create() { throw new FsError("ENOSPC"); } });
+  const result = await run(["-o", "out", "http://127.0.0.1/"], { fs: view, options: { transport: async () => ({ ...response(), async dispose() { disposed++; } }) } });
   assert.equal(result.exitCode, 23); assert.equal(disposed, 1);
 });
 

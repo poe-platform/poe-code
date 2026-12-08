@@ -37,15 +37,23 @@ async function fixture(mode: Mode, limits: Partial<NetworkLimits>, replies: read
     uploads: [] as Buffer[], stdinOpens: 0, stdinReads: 0, stdinCloses: 0,
     fileOpens: 0, fileReads: 0, fileBytes: 0, responseReads: 0, disposed: [] as number[],
   };
-  const originalReadStream = fs.readStream.bind(fs);
-  fs.readStream = function (path, options): ByteSource {
-    if (path !== "/work/upload") return originalReadStream(path, options);
-    state.fileOpens++;
-    return (async function* () {
-      for await (const chunk of originalReadStream(path, options)) {
-        state.fileReads++; state.fileBytes += chunk.length; yield chunk;
-      }
-    })();
+  const core = fs.fuse!;
+  let upload: Parameters<typeof core.open>[0] | undefined;
+  const native = { ...core,
+    async lookup(...args: Parameters<typeof core.lookup>) {
+      const entry = await core.lookup(...args);
+      if (new TextDecoder().decode(args[1]) === "upload") upload = entry.ino;
+      return entry;
+    },
+    async open(...args: Parameters<typeof core.open>) {
+      if (args[0] === upload) state.fileOpens++;
+      return core.open(...args);
+    },
+    async read(...args: Parameters<typeof core.read>) {
+      const chunk = await core.read(...args);
+      if (args[0] === upload && chunk.length) { state.fileReads++; state.fileBytes += chunk.length; }
+      return chunk;
+    }
   };
   const stdin: ByteSource = {
     [Symbol.asyncIterator]() {
@@ -86,7 +94,7 @@ async function fixture(mode: Mode, limits: Partial<NetworkLimits>, replies: read
     },
   };
   const command = mode === "direct" ? createCurlCommand(options) : undefined;
-  const shell = mode === "shell" ? new Shell({ fs: fs.fuse!, cwd: "/work" }).use(networkCommands(options)) : undefined;
+  const shell = mode === "shell" ? new Shell({ fs: native, cwd: "/work" }).use(networkCommands(options)) : undefined;
   return {
     fs, state, controller, reason, options,
     async run(args: readonly string[]) {
@@ -99,7 +107,7 @@ async function fixture(mode: Mode, limits: Partial<NetworkLimits>, replies: read
         });
         const stdout: Buffer[] = []; const stderr: Buffer[] = [];
         const context: CommandContext = {
-          command: "curl", args: argv, cwd: "/work", env: {}, fs, stdin: input, signal: controller.signal,
+          command: "curl", args: argv, cwd: "/work", env: {}, fs: native, stdin: input, signal: controller.signal,
           stdout: { async write(chunk) { stdout.push(Buffer.from(chunk)); } },
           stderr: { async write(chunk) { stderr.push(Buffer.from(chunk)); } },
         };

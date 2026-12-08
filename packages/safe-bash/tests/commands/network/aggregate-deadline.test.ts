@@ -1,3 +1,4 @@
+import { readFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
 import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
@@ -29,7 +30,7 @@ function reply(overrides: Partial<HttpResponse> = {}): HttpResponse {
 
 function invocation(executionScope?: object, overrides: Partial<CommandContext> = {}): CommandContext {
   return {
-    command: "curl", args: [url], cwd: "/", env: {}, fs: new MemoryFileSystem(),
+    command: "curl", args: [url], cwd: "/", env: {}, fs: (new MemoryFileSystem()).fuse!,
     stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write() {} },
     signal: new AbortController().signal, ...(executionScope ? { executionScope } : {}), ...overrides,
   };
@@ -74,7 +75,7 @@ test("deadline write-out preserves preclosed stdout EPIPE after required file ou
   });
   const command = createCurlCommand({ authorize: () => true, limits: limits(), async transport() { return reply(); } });
   assert.equal((await command.execute(input)).exitCode, 141);
-  assert.equal(new TextDecoder().decode(await input.fs.readFile("/body")), "payload");
+  assert.equal(new TextDecoder().decode(await readFuseFile(input.fs, "/body")), "payload");
   assert.deepEqual(diagnostics, []);
   time.advance(1_000);
 });

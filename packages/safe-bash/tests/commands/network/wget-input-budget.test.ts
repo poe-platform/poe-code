@@ -27,16 +27,19 @@ for (const lines of [1024, 4095, 4096, 4097]) test(`wget bounds Worker URL-list 
   assert.ok(turns < 32, `scheduled ${turns} Worker turns`);
 });
 
-test("wget total deadline bounds a stalled URL-list read before authorization", async context => {
+test("wget total deadline bounds a stalled URL-list read before authorization", async () => {
   const fs = new MemoryFileSystem();
-  context.mock.method(fs, "readFile", async (_path: string, options: { signal: AbortSignal }) => {
+  await fs.writeFile("/urls", new Uint8Array());
+  const core = fs.fuse!;
+  const native = { ...core, async read(...args: Parameters<typeof core.read>) {
+    const signal = args[4]!.signal!;
     await new Promise<void>((_resolve, reject) => {
-      options.signal.addEventListener('abort', () => reject(options.signal.reason), { once: true });
+      signal.addEventListener('abort', () => reject(signal.reason), { once: true });
     });
     return new Uint8Array();
-  });
+  } };
   let authorized = 0;
-  const shell = new Shell({ fs: fs.fuse! }).use(networkCommands({
+  const shell = new Shell({ fs: native }).use(networkCommands({
     authorize: () => { authorized++; return false; }, limits: { maxTotalTimeMs: 10 },
   }));
   const result = await shell.exec('wget -i urls');
@@ -49,12 +52,14 @@ test("wget charges completed URL-list parsing to the transfer budget", async con
   let now = 0;
   context.mock.method(performance, "now", () => now);
   const fs = new MemoryFileSystem();
-  context.mock.method(fs, "readFile", async () => {
+  await fs.writeFile("/urls", new Uint8Array());
+  const core = fs.fuse!;
+  const native = { ...core, async read(...args: Parameters<typeof core.read>) {
     now = 11;
-    return new TextEncoder().encode('https://example.test/');
-  });
+    return args[2] === 0n ? new TextEncoder().encode('https://example.test/') : new Uint8Array();
+  } };
   let authorized = 0;
-  const shell = new Shell({ fs: fs.fuse! }).use(networkCommands({
+  const shell = new Shell({ fs: native }).use(networkCommands({
     authorize: () => { authorized++; return false; }, limits: { maxTotalTimeMs: 10 },
   }));
   const result = await shell.exec('wget -i urls');

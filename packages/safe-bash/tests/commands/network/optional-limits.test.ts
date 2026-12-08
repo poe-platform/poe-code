@@ -114,7 +114,7 @@ test("wget zero timeout and unlimited tries reach transport in SDK and shell", a
     let result;
     if (mode === "shell") result = shell.exec("wget -q -O - --timeout=0 --tries=0 https://offline.invalid");
     else result = createWgetCommand(options).execute({ command: "wget", args: ["-q", "-O", "-", "--timeout=0", "--tries=0", "https://offline.invalid"],
-      cwd: "/", env: {}, fs, stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write() {} }, signal: new AbortController().signal });
+      cwd: "/", env: {}, fs: fs.fuse!, stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write() {} }, signal: new AbortController().signal });
     let finished = false;
     void Promise.resolve(result).finally(() => { finished = true; });
     for (let i = 0; i < 100 && !finished; i++) {

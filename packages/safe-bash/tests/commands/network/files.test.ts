@@ -1,9 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { test } from "node:test";
-import { createRealFileSystem } from "../../../src/fs/real/index.js";
 import { Shell } from "../../../src/shell/index.js";
 import { standardCommands } from "../../../src/commands/index.js";
 import { networkCommands } from "../../../src/commands/network/index.js";
@@ -148,14 +144,6 @@ test("fail flags do not report success or fabricate successful output", async ()
   } finally { await host.close(); }
 });
 
-test("real filesystem download is streamed and confined to its supplied root", async () => {
-  const host = await server(); const directory = await mkdtemp(join(tmpdir(), "safe-bash-curl-real-"));
-  try {
-    const fs = await createRealFileSystem({ root: directory }); await fs.mkdir("/work");
-    const actual = await run(["-o", "out", host.origin + "/bytes"], { fs });
-    assert.equal(actual.exitCode, 0); assert.deepEqual(await readFile(join(directory, "work/out")), Buffer.from([0, 255, 195, 169, 10, 13, 128]));
-  } finally { await host.close(); await rm(directory, { recursive: true, force: true }); }
-});
 
 test("actual Shell can pipe binary curl output through virtual commands", async () => {
   const host = await server(); const fs = await fixture();

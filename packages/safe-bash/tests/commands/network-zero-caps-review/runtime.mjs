@@ -61,15 +61,18 @@ async function runCase(root, network, spec, mode) {
   let uploadBytes = 0;
   let disposals = 0;
   let responseReads = 0;
-  const originalRead = fs.readStream.bind(fs);
-  fs.readStream = (path, options) => {
-    assert.equal(path, '/upload');
-    assert.ok(options.signal instanceof AbortSignal);
-    opens++;
-    events.push('upload-open');
-    return (async function* () {
-      for await (const chunk of originalRead(path, options)) { reads++; uploadBytes += chunk.length; yield chunk; }
-    })();
+  const core = fs.fuse;
+  const native = { ...core,
+    async open(...args) {
+      assert.ok(args[1].signal instanceof AbortSignal);
+      opens++; events.push('upload-open');
+      return core.open(...args);
+    },
+    async read(...args) {
+      const chunk = await core.read(...args);
+      if (chunk.length) { reads++; uploadBytes += chunk.length; }
+      return chunk;
+    }
   };
   const controller = new AbortController();
   const abortReason = new Error('independent-cooperative-abort');
@@ -125,14 +128,14 @@ async function runCase(root, network, spec, mode) {
   try {
     if (mode === 'direct') {
       const result = await network.createCurlCommand(options).execute({
-        command: 'curl', args, fs, cwd: '/', env: {}, signal: controller.signal,
+        command: 'curl', args, fs: native, cwd: '/', env: {}, signal: controller.signal,
         stdin: root.toByteSource(''), stdinIsDefault: true,
         stdout: { async write(chunk) { stdout.push(Buffer.from(chunk)); } },
         stderr: { async write(chunk) { stderr.push(Buffer.from(chunk)); } },
       });
       exit = result.exitCode;
     } else {
-      shell = new root.Shell({ fs }).use(network.networkCommands(options));
+      shell = new root.Shell({ fs: native }).use(network.networkCommands(options));
       const result = await shell.exec(['curl', ...args].map(quote).join(' '), { signal: controller.signal });
       exit = result.exitCode;
       stdout.push(Buffer.from(result.stdoutBytes));

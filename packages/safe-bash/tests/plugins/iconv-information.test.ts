@@ -25,7 +25,7 @@ for (const flags of [["--list", "-l"], ["--help", "-?"], ["--version", "-V"], ["
         if (flag.includes("list") || flag === "-l") {
           const names = result.stdout.trim().split("\n").map(name => name.slice(0, -2));
           assert.ok(names.includes("UTF-16BE"));
-          assert.ok(!names.includes("SHIFT_JIS"));
+          assert.ok(names.includes("SHIFT_JIS"));
           for (const name of names) {
             const conversion = await shell.exec(`iconv -f ${name} -t UTF-8`, { stdin: Uint8Array.of(65, 0) });
             assert.ok(!conversion.stderr.includes("unsupported encoding"), name);

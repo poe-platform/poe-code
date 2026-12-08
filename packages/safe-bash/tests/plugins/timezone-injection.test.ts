@@ -71,9 +71,10 @@ test('virtual shell TZ overrides the configured default and stays isolated betwe
     assert.equal(eastern.stdout, '1970-01-01 09:00:00 +0900\n');
     assert.equal(western.stdout, '1969-12-31 19:00:00 -0500\n');
     assert.equal((await east.exec('TZ= date +%z')).stdout, '+0000\n');
-    const invalid = await east.exec('TZ=Not/A_Zone date');
-    assert.equal(invalid.exitCode, 1);
-    assert.ok(invalid.stderr.includes('unsupported virtual TZ'));
+    const unknown = await east.exec('TZ=Not/A_Zone date +"%F %T %z"');
+    assert.equal(unknown.exitCode, 0);
+    assert.equal(unknown.stderr, '');
+    assert.equal(unknown.stdout, '1970-01-01 00:00:00 +0000\n');
     assert.equal((await east.exec('date +%z')).stdout, '+0900\n');
   } finally { await Promise.all([east.dispose(), west.dispose()]); }
 });

@@ -77,7 +77,7 @@ test('parent replacement refuses deletion even when the selected tree inode is m
   await fs.mkdir('/parent/tree', { recursive: true });
   await fs.writeFile('/parent/tree/keep', new Uint8Array([4]));
   const removeTree = core.removeTree!;
-  context.mock.method(core, 'removeTree', async (...args: Parameters<typeof removeTree>) => {
+  core.removeTree = context.mock.fn(async (...args: Parameters<typeof removeTree>) => {
     await fs.rename('/parent', '/old-parent');
     await fs.mkdir('/parent');
     await fs.rename('/old-parent/tree', '/parent/tree');
@@ -98,7 +98,7 @@ test('an ancestor symlink retargeted at the mutation boundary cannot redirect cl
   await fs.writeFile('/outside/tree/file', new Uint8Array([2]));
   await fs.symlink('/owned', '/alias');
   const removeTree = core.removeTree!;
-  context.mock.method(core, 'removeTree', async (...args: Parameters<typeof removeTree>) => {
+  core.removeTree = context.mock.fn(async (...args: Parameters<typeof removeTree>) => {
     await fs.unlink('/alias');
     await fs.symlink('/outside', '/alias');
     return removeTree(...args);
@@ -118,7 +118,7 @@ test('a child replaced by an outside symlink before atomic deletion is not trave
   await fs.writeFile('/temporary/child/keep', new Uint8Array([1]));
   await fs.writeFile('/outside/keep', new Uint8Array([2]));
   const removeTree = core.removeTree!;
-  context.mock.method(core, 'removeTree', async (...args: Parameters<typeof removeTree>) => {
+  core.removeTree = context.mock.fn(async (...args: Parameters<typeof removeTree>) => {
     await fs.rename('/temporary/child', '/retained');
     await fs.symlink('/outside', '/temporary/child');
     return removeTree(...args);
@@ -161,7 +161,7 @@ for (const phase of ['lookup', 'getattr', 'removeTree'] as const) {
       const release = deferred();
       if (phase === 'removeTree') {
         const original = core.removeTree!;
-        context.mock.method(core, phase, async (...args: Parameters<typeof original>) => {
+        core.removeTree = context.mock.fn(async (...args: Parameters<typeof original>) => {
           const signal = args[2]!.signal!; entered.resolve(signal);
           await release.promise;
           return original(...args);
@@ -208,7 +208,7 @@ test('close drains admitted tree removal, rejects new work, and retires descript
   const entered = deferred<AbortSignal>();
   const release = deferred();
   const removeTree = core.removeTree!;
-  context.mock.method(core, 'removeTree', async (...args: Parameters<typeof removeTree>) => {
+  core.removeTree = context.mock.fn(async (...args: Parameters<typeof removeTree>) => {
     const options = args[2]!;
     assert.ok(options.signal);
     entered.resolve(options.signal);
@@ -246,7 +246,7 @@ test('cancellation after deletion commits does not resurrect the tree or bypass 
   const committed = deferred();
   const release = deferred();
   const removeTree = core.removeTree!;
-  context.mock.method(core, 'removeTree', async (...args: Parameters<typeof removeTree>) => {
+  core.removeTree = context.mock.fn(async (...args: Parameters<typeof removeTree>) => {
     const options = args[2]!;
     await removeTree(...args);
     committed.resolve();
@@ -279,7 +279,7 @@ test('rmtree observes cancellation after an uncooperative retained lookup resolv
   context.mock.method(core, 'lookup', async (...args: Parameters<typeof lookup>) => {
     const entry = await lookup(...args); entered.resolve(); await release.promise; return entry;
   });
-  const removed = context.mock.method(core, 'removeTree', async () => { assert.fail('aborted lookup must not authorize deletion'); });
+  const removed = core.removeTree = context.mock.fn(async () => { assert.fail('aborted lookup must not authorize deletion'); });
   const controller = new AbortController(), reason = new FsError('ENOENT');
   const service = new PythonFileSystem(core, { cwd: '/', signal: controller.signal });
   const operation = assert.rejects(service.dispatch({ op: 'rmtree', args: ['/temporary'] }), error => error === reason);
@@ -411,7 +411,7 @@ test('cleanup refuses a missing atomic method without a recursive unlink fallbac
   await fs.writeFile('/temporary/keep', new Uint8Array([9]));
   const core: FuseFileSystem = { ...fs.fuse! };
   delete core.removeTree;
-  const removed = context.mock.method(core, 'unlink', async () => { assert.fail('unchecked unlink must not be called'); });
+  const removed = core.unlink = context.mock.fn(async () => { assert.fail('unchecked unlink must not be called'); });
   const service = new PythonFileSystem(core, { cwd: '/' });
   context.after(() => service.close());
   assert.equal(await service.dispatch({ op: 'rmtreeSupported', args: ['/temporary'] }), false);

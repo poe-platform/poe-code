@@ -96,7 +96,7 @@ for(const noCache of [false,true])for(const outcome of ['success','integrity','u
   const client=new MockS3Client({buckets:['packages']}),root=new MemoryFileSystem();
   const core=root.fuse!,activeScratch=new Set<FuseFileHandle>();
   const createAnonymous=core.createAnonymous!,release=core.release;
-  testContext.mock.method(core,'createAnonymous',async(...args:Parameters<typeof createAnonymous>)=>{
+  core.createAnonymous=testContext.mock.fn(async(...args:Parameters<typeof createAnonymous>)=>{
    assert.equal(args[0],core.root);
    const created=await createAnonymous(...args);activeScratch.add(created.fh);return created;
   });
@@ -170,7 +170,7 @@ for(const strongCache of [false,true])test(`extraction and ZIP index storage adm
  testContext.after(()=>scratchParent.forget());
  const activeScratch=new Set<FuseFileHandle>();let scratchFiles=0;
  const createAnonymous=scratchCore.createAnonymous!,release=scratchCore.release;
- testContext.mock.method(scratchCore,'createAnonymous',async(...args:Parameters<typeof createAnonymous>)=>{
+ scratchCore.createAnonymous=testContext.mock.fn(async(...args:Parameters<typeof createAnonymous>)=>{
   assert.equal(args[0],scratchParent.ino);
   const created=await createAnonymous(...args);activeScratch.add(created.fh);scratchFiles++;return created;
  });

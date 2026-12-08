@@ -4,8 +4,27 @@ import {MemoryFileSystem,createMountFuseFileSystem} from '@poe-code/safe-fs/core
 import {createPythonPackageEnvironment} from './provisioning.js';
 import {MockS3Client,S3FileSystem} from '@poe-code/safe-fs/fs/s3';
 import {pythonPackageRuntimeKey} from './cache.js';
+import {FsError} from '@poe-code/safe-fs/runtime-core';
 
 const filename=pythonPackageRuntimeKey+'-environment';
+test('configured manifests require atomic publication even when anonymous storage is available',async()=>{
+ const backing=new MemoryFileSystem(),cache=new MemoryFileSystem(),core=cache.fuse!;
+ const weak={...core,
+  async lookup(...args:Parameters<typeof core.lookup>){const entry=await core.lookup(...args);return {...entry,attr:{...entry.attr,atomicPublication:false}};},
+  async getattr(...args:Parameters<typeof core.getattr>){return {...await core.getattr(...args),atomicPublication:false};},
+  async publish(){throw new FsError('ENOTSUP');},
+ };
+ const fs=createMountFuseFileSystem([{path:'/',core:backing.fuse!,readOnly:false},{path:'/cache',core:weak,readOnly:false}]);
+ const context={fs,cwd:'/',signal:new AbortController().signal},environment=createPythonPackageEnvironment({cacheDirectory:'/cache'});
+ const first=await environment.prepare(context);
+ try{
+  await environment.dispatch('package-commit',[first.session,['fixture==1']],context);
+  const restored=await environment.prepare(context);
+  try{assert.deepEqual(restored.restore,['fixture==1']);}finally{await environment.finish(restored);}
+  await assert.rejects(cache.stat('/'+pythonPackageRuntimeKey+'/'+filename),{code:'ENOENT'});
+  assert.ok((await backing.readdir('/.python-packages/manifests')).length>0);
+ }finally{await environment.finish(first);await environment.dispose();}
+});
 test('configured manifests preserve the legacy file and restore without whole-file IO',async()=>{
  const backing=new MemoryFileSystem(),directory='/cache/'+pythonPackageRuntimeKey;
  await backing.mkdir(directory,{recursive:true});

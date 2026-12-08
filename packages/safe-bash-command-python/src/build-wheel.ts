@@ -30,6 +30,7 @@ export async function publishPythonBuildWheel(source:string|{filename:string;art
   if(maxBytes!==Infinity&&(!Number.isSafeInteger(maxBytes)||maxBytes<0))throw new RangeError('Invalid Python wheel size limit');
   const filename=typeof source==='string'?basename(source):source.filename;
   if(basename(filename)!==filename||!filename.endsWith('.whl')||filename.includes('\\')||filename.includes('\0'))throw new TypeError('Invalid Python build wheel filename');
+  if(!fs.mkdir||!fs.publish)throw new FsError('ENOTSUP',{message:'Python wheel publication requires directory creation and atomic publication'});
   if(typeof source==='string')artifact=await openPythonPackageFile(context,resolvePath(context.cwd,source),maxBytes);
   if(!artifact)throw new Error('Python wheel publication requires retained source reads');
   if(artifact.size>maxBytes)throw new Error('Canonical package exceeds maxDownloadBytes');
@@ -38,7 +39,7 @@ export async function publishPythonBuildWheel(source:string|{filename:string;art
   let target:FuseEntry|undefined;
   try{
    const name=new TextEncoder().encode(artifact.key);
-   try{target=await fs.mkdir!(root.ino,name,0o700,settings);}
+   try{target=await fs.mkdir(root.ino,name,0o700,settings);}
    catch(error){if(!(error instanceof FsError)||error.code!=='EEXIST')throw error;target=await fs.lookup(root.ino,name,settings);}
    if(target.attr.type!=='directory')throw new Error('Python wheel publication directory changed');
    const output=resolvePath(new TextDecoder('utf-8',{fatal:true}).decode(root.canonicalPath.bytes()),artifact.key,filename);

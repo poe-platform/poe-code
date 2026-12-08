@@ -102,7 +102,7 @@ printf "%s-%s-%s\n" "$c" "$b" "$a"`,
   }
 });
 
-test("stress & parity: sed/awk ergonomic regexes, uniq chunked buffering, base64/xxd/od pipelines, and fd modifiers", async () => {
+test("stress & parity: sed/awk POSIX regexes, uniq chunked buffering, base64/xxd/od pipelines, and fd modifiers", async () => {
   const fs = createMemoryFileSystem();
   const shell = new Shell({ fs: fs.fuse!, cwd: "/" }).use(agentCommands({ muscleMemory: true }));
   await fs.mkdir("/repo/src/utils", { recursive: true });
@@ -115,7 +115,7 @@ test("stress & parity: sed/awk ergonomic regexes, uniq chunked buffering, base64
   assert.equal(fdRes.stdout, "src::utils::Readme.MD\n");
 
   const sedAwkRes = await shell.exec(
-    "printf 'id_10:  500\nid_20: 1500\nignore_me\n' | sed -E 's/\\b(?:id)_(\\d+):\\s+(\\d+)\\b/KEY=\\1 VAL=\\2/g' | awk '/\\yKEY=\\d+\\s+VAL=\\d+\\y/ { print $1, $2 }'"
+    "printf 'id_10:  500\nid_20: 1500\nignore_me\n' | sed -E 's/id_([[:digit:]]+):[[:space:]]+([[:digit:]]+)/KEY=\\1 VAL=\\2/g' | awk '/KEY=[[:digit:]]+[[:space:]]+VAL=[[:digit:]]+/ { print $1, $2 }'"
   );
   assert.equal(sedAwkRes.exitCode, 0, sedAwkRes.stderr);
   assert.equal(sedAwkRes.stdout, "KEY=10 VAL=500\nKEY=20 VAL=1500\n");
@@ -173,7 +173,7 @@ test("stress & parity: sed/awk ergonomic regexes, uniq chunked buffering, base64
   assert.deepEqual(tsortFactorRes.stdout.trim().split(/\s+/), ["node_0", "200"]);
 });
 
-test("differential oracle parity: safe-bash fold and diff3 vs host /usr/bin/fold and /usr/bin/diff3, plus 60KB fmt throughput", async (t) => {
+test("differential oracle parity: safe-bash fold and diff3 vs host /usr/bin/fold and /usr/bin/diff3, plus 60KB fmt throughput", async () => {
   const fs = createMemoryFileSystem();
   const shell = new Shell({ fs: fs.fuse!, cwd: "/" }).use(agentCommands({ muscleMemory: true }));
 

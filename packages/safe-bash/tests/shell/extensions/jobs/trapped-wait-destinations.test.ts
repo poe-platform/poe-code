@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { TestContext } from "node:test";
 import { MemoryFileSystem } from "../../../../src/fs/memory/index.js";
-import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
+import type { FuseFileHandle, FuseInode } from "@poe-code/safe-fs/runtime-core";
 import { shellValueText } from "../../../../src/contracts/value.js";
 import { basicCommands } from "../../../../src/commands/basic.js";
 import { Shell } from "../../../../src/shell/shell.js";
@@ -60,35 +60,44 @@ async function control(context: TestContext, scenario: Scenario) {
   const totalChildren = scenario.transition ? 2 : 1;
   const memory = new MemoryFileSystem();
   await memory.writeFile("/gate", Buffer.from("release\n"));
-  const fs: FileSystem = new Proxy(memory, { get(target, member) {
-    if (member === "open") return async (...args: Parameters<MemoryFileSystem["open"]>) => {
-      const descriptor = await target.open(...args);
-      const record = { closes: 0 };
-      descriptors.push(record);
-      return new Proxy(descriptor, { get(resource, property) {
-        if (property === "close") return async () => { record.closes++; await resource.close(); };
-        if (property === "read" && args[0] === "/gate") return async (...operation: Parameters<typeof descriptor.read>) => {
-          blocked.resolve();
-          const signal = operation[2]?.signal;
-          let abort!: () => void;
-          try {
-            await new Promise<void>((resolve, reject) => {
-              abort = () => { reject(signal?.reason); };
-              if (signal?.aborted) abort();
-              else signal?.addEventListener("abort", abort, { once: true });
-              void gate.promise.then(resolve);
-            });
-            signal?.throwIfAborted();
-            return await resource.read(...operation);
-          } finally { signal?.removeEventListener("abort", abort); }
-        };
-        const value: unknown = Reflect.get(resource, property, resource);
-        return typeof value === "function" ? value.bind(resource) : value;
-      } });
-    };
-    const value: unknown = Reflect.get(target, member, target);
-    return typeof value === "function" ? value.bind(target) : value;
-  } });
+  const fs = memory.fuse!;
+  let gateInode: FuseInode | undefined;
+  const lookup = fs.lookup;
+  fs.lookup = async (...args) => {
+    const entry = await lookup(...args);
+    if (new TextDecoder().decode(args[1]) === "gate") gateInode = entry.ino;
+    return entry;
+  };
+  const resources = new Map<FuseFileHandle, { record: { closes: number } }>();
+  const nativeOpen = fs.open, nativeRead = fs.read, nativeRelease = fs.release;
+  fs.open = async (...args) => {
+    const fh = await nativeOpen(...args);
+    const record = { closes: 0 };
+    descriptors.push(record);
+    resources.set(fh, { record });
+    return fh;
+  };
+  fs.release = async (...args) => {
+    resources.get(args[1])!.record.closes++;
+    await nativeRelease(...args);
+
+  };
+  fs.read = async (...operation) => {
+    if (operation[0] !== gateInode) return nativeRead(...operation);
+    blocked.resolve();
+    const signal = operation[4]?.signal;
+    let abort!: () => void;
+    try {
+      await new Promise<void>((resolve, reject) => {
+        abort = () => { reject(signal?.reason); };
+        if (signal?.aborted) abort();
+        else signal?.addEventListener("abort", abort, { once: true });
+        void gate.promise.then(resolve);
+      });
+      signal?.throwIfAborted();
+      return await nativeRead(...operation);
+    } finally { signal?.removeEventListener("abort", abort); }
+  };
   const deliver = (expected = true) => {
     deliveries++;
     events.push(`deliver:${phase}`);
@@ -173,7 +182,7 @@ async function control(context: TestContext, scenario: Scenario) {
     if (!scenario.action || phase === 2) gate.resolve();
     return 0;
   } }] }) };
-  owner.shell = new Shell({ fs: fs.fuse!, extensions: [arraysExtension(), jobs, observer, trapExtension({ signalNames: { SIGUSR1: 30 }, signalHost: {
+  owner.shell = new Shell({ fs: fs, extensions: [arraysExtension(), jobs, observer, trapExtension({ signalNames: { SIGUSR1: 30 }, signalHost: {
     subscribe(deliver) { const entry = { deliver, closes: 0 }; subscriptions.push(entry); return () => { entry.closes++; }; },
   } })] });
   for (const command of basicCommands()) owner.shell.register(command);

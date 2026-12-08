@@ -110,7 +110,7 @@ export class Reader {
           this.lifecycle.assertOpen();
           if (stat.type === "directory") throw new TsortError(`${fileQuote(this.name, budget.context.env)}: read error: Is a directory`);
           if (stat.type !== "file" && stat.type !== "character") throw new FsError("ENOTSUP", { path });
-          source = readFuseFileStream(fs, path, { signal: budget.signal, chunkSize: 16384 });
+          source = readFuseFileStream(fs, path, { signal: budget.signal, chunkSize: 16384, maxBytes: budget.remainingInputBytes });
         }
         this.lifecycle.assertOpen();
         const factory = source[Symbol.asyncIterator];
@@ -144,6 +144,7 @@ export class Reader {
         });
       }
       catch (error) {
+        if (error instanceof FsError && error.code === "EFBIG" && error.syscall === "readFile") throw new TsortError("input bytes limit exceeded");
         if (error instanceof FsError) throw new TsortError(`${fileQuote(this.name, budget.context.env)}: read error: ${fsDetail(error)}`);
         throw error;
       }

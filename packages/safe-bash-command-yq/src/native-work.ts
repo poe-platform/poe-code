@@ -67,6 +67,8 @@ export class NativeWork {
     }
   }
 
+  get remainingInputBytes(): number { return this.limits.maxInputBytes - this.#input; }
+
   input(bytes: number): void {
     this.assertOpen();
     if (bytes > this.limits.maxInputBytes - this.#input) throw new MikeError("yq limit exceeded: maxInputBytes");
@@ -130,7 +132,7 @@ export class NativeWork {
 
   async readFile(path: string): Promise<Uint8Array> {
     this.assertOpen();
-    return this.collect(() => readFuseFileStream(this.context.fs, path, { signal: this.signal }));
+    return this.collect(() => readFuseFileStream(this.context.fs, path, { signal: this.signal, maxBytes: this.remainingInputBytes }));
   }
 
   async *chunks(start: () => ByteSource): AsyncGenerator<Uint8Array> {

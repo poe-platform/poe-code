@@ -20,10 +20,13 @@ export async function captureInPlace(path: string, work: NativeWork): Promise<In
   const fh = await work.acquire(() => fs.open(original.ino, { access: "read", signal: work.signal }),
     handle => fs.release(original.ino, handle));
   const source = (async function* (): ByteSource {
+    if (Number.isFinite(work.remainingInputBytes) && original.attr.size > BigInt(work.remainingInputBytes)) {
+      throw new MikeError("yq limit exceeded: maxInputBytes");
+    }
     let offset = 0n;
     while (true) {
       work.assertOpen();
-      const bytes = await work.track(fs.read(original.ino, fh, offset, 16384, { signal: work.signal }));
+      const bytes = await work.track(fs.read(original.ino, fh, offset, Math.min(16384, work.remainingInputBytes + 1), { signal: work.signal }));
       if (!bytes.length) return;
       offset += BigInt(bytes.length);
       yield bytes;

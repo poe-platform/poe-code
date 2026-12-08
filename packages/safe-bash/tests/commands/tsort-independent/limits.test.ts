@@ -60,7 +60,7 @@ for (const raw of [false, true]) {
   });
 }
 
-test("tsort native reads enforce input caps before ordering", async () => {
+test("tsort retained metadata refuses oversized input before provider reads", async () => {
   const fs = new MemoryFileSystem();
   await fs.writeFile("/input", new Uint8Array(301).fill(65));
   let reads = 0;
@@ -71,7 +71,7 @@ test("tsort native reads enforce input caps before ordering", async () => {
     const result = await shell.exec("tsort input");
     assert.equal(result.exitCode, 1);
     assert.ok(result.stderr.includes("input bytes limit exceeded"), result.stderr);
-    assert.equal(reads, 1);
+    assert.equal(reads, 0);
   } finally { await shell.dispose(); }
 });
 
@@ -86,7 +86,7 @@ test("tsort bounded native reads preserve input under input and memory caps", as
     const result = await shell.exec("tsort input");
     assert.deepEqual({ status: result.exitCode, stdout: result.stdout, stderr: result.stderr }, { status: 0, stdout: "b\na\n", stderr: "" });
     assert.equal(maximums.length, 2);
-    assert.ok(maximums.every(size => size > 0 && size <= 16384));
+    assert.deepEqual(maximums, [301, 298]);
     assert.equal(Buffer.from(await original("/input")).toString(), "b a");
   } finally { await shell.dispose(); }
 });

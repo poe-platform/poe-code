@@ -207,3 +207,28 @@ for (const registered of [false, true]) test(`input budget drains nested filesys
   assert.equal(cleaned, 2);
   assert.deepEqual(await fs.readFile("/in"), Uint8Array.of(65));
 });
+
+for (const host of [false, true]) test(`native reads admit only remaining input plus one overflow byte (host ${host})`, async () => {
+  const memory = createMemoryFileSystem();
+  await memory.writeFile("/in", Uint8Array.of(65, 66));
+  const sizes: number[] = [];
+  const read = memory.fuse!.read.bind(memory.fuse!);
+  memory.fuse!.read = async (ino, handle, offset, maximum, controls) => {
+    sizes.push(maximum);
+    return read(ino, handle, offset, maximum, controls);
+  };
+  const failure = new Error("host input exceeded");
+  const budget = new InputByteBudget(host ? Infinity : 3, host ? {
+    maxBytes: 3, check(total) { if (total > 3) throw failure; },
+  } : undefined);
+  await assert.rejects(budget.run({
+    command: "probe", args: [], cwd: "/", env: {}, fs: memory.fuse!, signal: new AbortController().signal,
+    stdin: (async function* () { yield Uint8Array.of(67, 68); })(),
+    stdout: { async write() {} }, stderr: { async write() {} },
+  }, async limited => {
+    for await (const chunk of limited.stdin) void chunk;
+    await readFuseFile(limited.fs, "/in");
+    return { exitCode: 0 };
+  }), error => host ? error === failure : error instanceof Error && error.message.includes("input byte limit"));
+  assert.deepEqual(sizes, [2]);
+});

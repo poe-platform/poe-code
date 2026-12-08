@@ -113,6 +113,104 @@ test('raw S3 FUSE closes a read response acquired during cancellation and drains
   await core.destroy();
 });
 
+test('raw S3 FUSE cancels a pending read before uncooperative next and return settle', async () => {
+  const { fs, core, client } = fixture();
+  await fs.writeFile('/file', bytes('x'));
+  const entry = await core.lookup(core.root, bytes('file'));
+  const original = client.getObjectStream.bind(client);
+  let rejectNext!: (reason: unknown) => void;
+  let rejectReturn!: (reason: unknown) => void;
+  let enter!: () => void;
+  const entered = new Promise<void>(resolve => { enter = resolve; });
+  const next = new Promise<IteratorResult<Uint8Array>>((_, reject) => { rejectNext = reject; });
+  const returned = new Promise<IteratorResult<Uint8Array>>((_, reject) => { rejectReturn = reject; });
+  let closed = 0;
+  client.getObjectStream = async (...args) => ({ ...await original(...args), Body: {
+    [Symbol.asyncIterator]() { return {
+      next() { enter(); return next; },
+      return() { closed++; return returned; },
+    }; },
+  } });
+  const fh = await core.open(entry.ino);
+  const controller = new AbortController();
+  let result: { error: unknown } | undefined;
+  const reading = core.read(entry.ino, fh, 0n, 1, { signal: controller.signal }).catch(error => { result = { error }; });
+  await entered;
+  controller.abort(null);
+  try {
+    await new Promise<void>(resolve => setImmediate(resolve));
+    assert.deepEqual(result, { error: null });
+    assert.equal(closed, 1);
+    await assert.rejects(core.read(entry.ino, fh, 0n, 1), error => error === null);
+    await core.release(entry.ino, fh);
+    assert.equal(closed, 1);
+    await core.destroy();
+    rejectNext(new Error('late next failure'));
+    rejectReturn(new Error('late return failure'));
+    await new Promise<void>(resolve => setImmediate(resolve));
+  } finally {
+    rejectNext(new Error('late next failure'));
+    rejectReturn(new Error('late return failure'));
+    // The producer's promises may settle after cancellation has completed.
+    await Promise.allSettled([next, returned, reading]);
+    await Promise.allSettled([core.destroy()]);
+  }
+});
+
+test('raw S3 FUSE release drains an admitted read before returning its producer', async () => {
+  const { fs, core, client } = fixture();
+  await fs.writeFile('/file', bytes('x'));
+  const entry = await core.lookup(core.root, bytes('file'));
+  const original = client.getObjectStream.bind(client);
+  let resolveNext!: (result: IteratorResult<Uint8Array>) => void;
+  let enter!: () => void;
+  const entered = new Promise<void>(resolve => { enter = resolve; });
+  const next = new Promise<IteratorResult<Uint8Array>>(resolve => { resolveNext = resolve; });
+  let closed = 0;
+  client.getObjectStream = async (...args) => ({ ...await original(...args), Body: {
+    [Symbol.asyncIterator]() { return {
+      next() { enter(); return next; },
+      async return() { closed++; return { done: true as const, value: undefined }; },
+    }; },
+  } });
+  const fh = await core.open(entry.ino);
+  const reading = core.read(entry.ino, fh, 0n, 1);
+  await entered;
+  const releasing = core.release(entry.ino, fh);
+  try {
+    await new Promise<void>(resolve => setImmediate(resolve));
+    assert.equal(closed, 0);
+    resolveNext({ done: false, value: bytes('x') });
+    assert.deepEqual(await reading, bytes('x'));
+    await releasing;
+    assert.equal(closed, 1);
+  } finally {
+    resolveNext({ done: true, value: undefined });
+    await Promise.allSettled([reading, releasing]);
+    await core.destroy();
+  }
+});
+
+test('raw S3 FUSE preserves a producer TypeError when iterator cleanup also rejects', async () => {
+  const { fs, core, client } = fixture();
+  await fs.writeFile('/file', bytes('x'));
+  const entry = await core.lookup(core.root, bytes('file'));
+  const original = client.getObjectStream.bind(client);
+  const failure = new TypeError('producer failed');
+  let closed = 0;
+  client.getObjectStream = async (...args) => ({ ...await original(...args), Body: {
+    [Symbol.asyncIterator]() { return {
+      async next(): Promise<IteratorResult<Uint8Array>> { throw failure; },
+      async return(): Promise<IteratorResult<Uint8Array>> { closed++; throw null; },
+    }; },
+  } });
+  const fh = await core.open(entry.ino);
+  await assert.rejects(core.read(entry.ino, fh, 0n, 1), error => error === failure);
+  await core.release(entry.ino, fh);
+  assert.equal(closed, 1);
+  await core.destroy();
+});
+
 test('raw S3 publication streams bounded chunks directly into conditional transport', async () => {
   const { core, client } = fixture();
   const put = client.putObjectStream.bind(client), sizes: number[] = [];

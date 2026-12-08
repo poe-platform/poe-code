@@ -86,15 +86,16 @@ export function createPptxCommand(options: PptxCommandsOptions = {}): CommandDef
             try { parent = await resolveFuseParent(fs, output, { signal }); }
             catch (error) {
               if (!(error instanceof FsError) || error.code !== "ENOENT" || !arguments_.args.includes("--output-dir")) throw error;
-              if (publication.dryRun) {
+              {
                 let ancestorPath = parentPath;
                 for (;;) {
                   ancestorPath = ancestorPath.slice(0, ancestorPath.lastIndexOf("/")) || "/";
                   try {
                     const ancestor = await resolveFusePath(fs, ancestorPath, { signal });
                     if (ancestor.attr.type !== "directory") throw new FsError("ENOTDIR");
-                    if (ancestor.attr.atomicPublication === false) throw new FsError("ENOTSUP");
-                    return;
+                    if (ancestor.attr.atomicPublication !== true) throw new FsError("ENOTSUP");
+                    if (publication.dryRun) return;
+                    break;
                   } catch (ancestorError) {
                     if (!(ancestorError instanceof FsError) || ancestorError.code !== "ENOENT" || ancestorPath === "/") throw ancestorError;
                   }
@@ -103,7 +104,7 @@ export function createPptxCommand(options: PptxCommandsOptions = {}): CommandDef
               await mkdirFusePath(fs, parentPath, { recursive: true, signal });
               parent = await resolveFuseParent(fs, output, { signal });
             }
-            if (parent.attr.atomicPublication === false) throw new FsError("ENOTSUP");
+            if (parent.attr.atomicPublication !== true) throw new FsError("ENOTSUP");
             let destination: FuseEntry | null;
             try { destination = await fs.lookup(parent.ino, parent.name, { signal }); }
             catch (error) {

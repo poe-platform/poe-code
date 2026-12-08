@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
 import { createMemoryFileSystem } from '../src/fs/memory/index.js';
-import { withFileSystemQuota } from '../src/fs/quota/index.js';
+import { createQuotaFuseFileSystem } from '../src/fs/quota/index.js';
 import { readFuseFile, readFuseFileStream, writeFuseFile } from '../src/fs/fuse-runtime.js';
 import { toByteSource } from '../src/contracts/io.js';
 import { FsError } from '../src/contracts/errors.js';
@@ -11,7 +11,7 @@ const bytes = (value: string) => new TextEncoder().encode(value);
 for (const retention of ['lookup', 'release', 'forget'] as const) {
   test(`ordinary quota publication accounts producer retention during ${retention}`, async () => {
     const raw = createMemoryFileSystem();
-    const core = withFileSystemQuota(raw, { maxBytes: 4 }).fuse!;
+    const core = createQuotaFuseFileSystem((raw).fuse!, { maxBytes: 4 });
     let resume!: () => void;
     const gate = new Promise<void>(resolve => { resume = resolve; });
     let closing: Promise<void> | undefined;
@@ -46,7 +46,7 @@ for (const retention of ['lookup', 'release', 'forget'] as const) {
 
 function fixture(maxBytes: number) {
   const raw = createMemoryFileSystem();
-  const core = withFileSystemQuota(raw, { maxBytes }).fuse!;
+  const core = createQuotaFuseFileSystem((raw).fuse!, { maxBytes });
   return { raw, core };
 }
 
@@ -112,7 +112,7 @@ test('whole-file quota cleanup never removes a concurrent replacement', async ()
     await backing.forget(entry.ino, 1); await backing.forget(replacement.ino, 1);
     throw Object.assign(new Error('quota exceeded'), { code: 'ENOSPC' });
   };
-  const core = withFileSystemQuota(raw, { maxBytes: 10 }).fuse!;
+  const core = createQuotaFuseFileSystem((raw).fuse!, { maxBytes: 10 });
   await assert.rejects(writeFuseFile(core, '/file', bytes('x')), { code: 'ENOSPC' });
   assert.deepEqual(await readFuseFile(core, '/file'), bytes('other'));
   await core.destroy();
@@ -263,7 +263,7 @@ test('quota forwards unsupported backup refusal without consuming or changing th
   const raw = createMemoryFileSystem(), backing = raw.fuse!;
   await writeFuseFile(backing, '/file', bytes('before'));
   backing.publish = async () => { throw new FsError('ENOTSUP'); };
-  const core = withFileSystemQuota(raw, { maxBytes: 100 }).fuse!;
+  const core = createQuotaFuseFileSystem((raw).fuse!, { maxBytes: 100 });
   let acquired = false;
   try {
     const original = await core.lookup(core.root, bytes('file'));
@@ -287,7 +287,7 @@ test('quota snapshots the backup name before accounting can yield to its owner',
     if (new TextDecoder().decode(args[1]) === 'backup' && ++backupLookups === 2) name.set(bytes('absent'));
     return entry;
   };
-  const core = withFileSystemQuota(raw, { maxBytes: 10 }).fuse!;
+  const core = createQuotaFuseFileSystem((raw).fuse!, { maxBytes: 10 });
   try {
     const original = await core.lookup(core.root, bytes('file'));
     await assert.rejects(core.publish!(core.root, bytes('file'), { async *[Symbol.asyncIterator]() { acquired = true; yield bytes('x'); } }, {
@@ -394,7 +394,7 @@ test('quota refuses backup publication without synchronous backend inspection', 
   const raw = createMemoryFileSystem();
   await raw.writeFile('/file', bytes('before'));
   Object.defineProperty(raw, 'fuse', { value: new Proxy(raw.fuse!, {}) });
-  const core = withFileSystemQuota(raw, { maxBytes: 100 }).fuse!;
+  const core = createQuotaFuseFileSystem((raw).fuse!, { maxBytes: 100 });
   let acquired = false;
   try {
     const original = await core.lookup(core.root, bytes('file'));
@@ -476,3 +476,34 @@ test('quota backup drains a forget already pending before publication accounting
     assert.deepEqual(await readFuseFile(core, '/backup'), bytes('1234'));
   } finally { resume(); await closing; await publishing; await core.destroy(); }
 }, 1000);
+
+for (const operation of ['write', 'append', 'resize', 'symlink', 'publish'] as const) {
+  test(`quota counts repeated mount aliases during ${operation}`, async () => {
+    const { createMountFuseFileSystem } = await import('../src/fs/mount/fuse.js');
+    const { resolveFusePath } = await import('../src/fs/fuse-runtime.js');
+    const storage = createMemoryFileSystem().fuse!;
+    const mounted = createMountFuseFileSystem([
+      { path: '/', core: createMemoryFileSystem().fuse!, readOnly: false },
+      { path: '/left', core: storage, readOnly: false }, { path: '/right', core: storage, readOnly: false },
+    ]);
+    const core = createQuotaFuseFileSystem(mounted, { maxBytes: 4 });
+    const parent = await resolveFusePath(core, '/left');
+    try {
+      if (operation === 'symlink') {
+        await assert.rejects(core.symlink!(parent.ino, bytes('alias'), bytes('abc')), { code: 'ENOSPC' });
+      } else if (operation === 'publish') {
+        await assert.rejects(core.publish!(parent.ino, bytes('file'), toByteSource('abc'), { expected: null }), { code: 'ENOSPC' });
+      } else {
+        await writeFuseFile(core, '/left/file', bytes('x'));
+        const file = await core.lookup(parent.ino, bytes('file'));
+        const fh = await core.open(file.ino, { access: 'write' });
+        try {
+          await assert.rejects(operation === 'write' ? core.write!(file.ino, fh, 0n, bytes('abc'))
+            : operation === 'append' ? core.append!(file.ino, fh, bytes('bc'))
+            : core.setattr!(file.ino, { size: 3n }, fh), { code: 'ENOSPC' });
+          assert.deepEqual(await readFuseFile(core, '/right/file'), bytes('x'));
+        } finally { await core.release(file.ino, fh); await core.forget(file.ino, 1); }
+      }
+    } finally { await parent.forget(); await core.destroy(); await mounted.destroy(); await storage.destroy(); }
+  });
+}

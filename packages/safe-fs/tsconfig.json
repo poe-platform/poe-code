@@ -11,10 +11,6 @@
     "verbatimModuleSyntax": true,
     "outDir": "dist",
     "rootDir": "src",
-    "baseUrl": ".",
-    "paths": {
-      "@poe-code/safe-fs/contracts": ["src/contracts/index.ts"]
-    },
     "noEmit": false,
     "declaration": true,
     "types": ["node"]

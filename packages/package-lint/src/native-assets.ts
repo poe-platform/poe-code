@@ -42,7 +42,7 @@ export interface NativeByteHandle {
 
 const collected = new WeakSet<NativeClosure>();
 const metadataLimit = 16384;
-const sourceLimit = 65536;
+const sourceLimit = 262144;
 const binaryLimit = 1048576;
 
 function invalid(message: string): never {
@@ -106,35 +106,27 @@ function sha256(bytes: Uint8Array): string {
 }
 
 function target(value: unknown, binary: boolean): string {
-  const record = object(value, [
-    "platform",
-    "arch",
-    "libc",
-    "minimumLibc",
-    ...(binary ? ["size", "sha256"] : [])
-  ]);
-  for (const key of ["platform", "arch", "libc"]) {
-    const identifier = text(record[key], 32);
-    if (
-      ![...identifier].every((character) =>
-        "abcdefghijklmnopqrstuvwxyz0123456789_".includes(character)
-      )
-    )
-      invalid("invalid target identifier");
-  }
-  const version = text(record.minimumLibc, 16).split(".");
-  if (
-    version.length !== 2 ||
-    version.some(
-      (part) => !part.length || ![...part].every((character) => "0123456789".includes(character))
-    )
-  )
-    invalid("invalid libc version");
+  const record = object(value);
+  if (record.platform !== "linux" && record.platform !== "darwin" ||
+      record.arch !== "x64" && record.arch !== "arm64") invalid("invalid target identifier");
+  const darwin = record.platform === "darwin";
+  object(record, ["platform", "arch",
+    ...(darwin ? ["minimumOS"] : ["libc", ...(record.libc === "glibc" ? ["minimumLibc"] : [])]),
+    ...(binary ? ["size", "sha256", "build"] : [])]);
+  if (darwin) {
+    if (record.minimumOS !== "13.0") invalid("invalid Darwin version");
+  } else if (record.libc === "glibc") {
+    const version = text(record.minimumLibc, 32).split(".");
+    if (version.length !== 2 || version.some(part => !part.length ||
+        ![...part].every(character => "0123456789".includes(character))) ||
+        !(Number(version[0]) > 2 || Number(version[0]) === 2 && Number(version[1]) >= 31))
+      invalid("invalid libc version");
+  } else if (record.libc !== "musl") invalid("invalid target libc");
   if (binary) {
     integer(record.size, binaryLimit);
     hash(record.sha256);
   }
-  return `${record.platform}-${record.arch}-${record.libc}.node`;
+  return `${record.platform}-${record.arch}${darwin ? "" : `-${record.libc}`}.node`;
 }
 
 async function validateImports(
@@ -216,19 +208,25 @@ async function validateImports(
       )
         return false;
       const template = url.arguments[0]!;
-      return (
-        compiler.isTemplateExpression(template) &&
-        template.head.text === "" &&
-        template.templateSpans.length === 3 &&
-        template.templateSpans.every(
-          (span, index) =>
-            compiler.isPropertyAccessExpression(span.expression) &&
-            span.expression.name.text === ["platform", "arch", "libc"][index] &&
-            compiler.isIdentifier(span.expression.expression) &&
-            span.expression.expression.text === "target" &&
-            span.literal.text === (index === 2 ? ".node" : "-")
-        )
-      );
+      if (!compiler.isTemplateExpression(template) || template.head.text !== "" ||
+          template.templateSpans.length !== 3) return false;
+      const property = (node: ts.Expression, name: string): boolean =>
+        compiler.isPropertyAccessExpression(node) && node.name.text === name &&
+        compiler.isIdentifier(node.expression) && node.expression.text === "target";
+      const [platform, arch, libc] = template.templateSpans;
+      if (!property(platform!.expression, "platform") || platform!.literal.text !== "-" ||
+          !property(arch!.expression, "arch") || libc!.literal.text !== ".node") return false;
+      if (arch!.literal.text === "-") return property(libc!.expression, "libc");
+      const suffix = libc!.expression;
+      return arch!.literal.text === "" && compiler.isConditionalExpression(suffix) &&
+        compiler.isBinaryExpression(suffix.condition) && property(suffix.condition.left, "libc") &&
+        suffix.condition.operatorToken.kind === compiler.SyntaxKind.EqualsEqualsEqualsToken &&
+        compiler.isIdentifier(suffix.condition.right) && suffix.condition.right.text === "undefined" &&
+        compiler.isStringLiteral(suffix.whenTrue) && suffix.whenTrue.text === "" &&
+        compiler.isBinaryExpression(suffix.whenFalse) &&
+        compiler.isStringLiteral(suffix.whenFalse.left) && suffix.whenFalse.left.text === "-" &&
+        suffix.whenFalse.operatorToken.kind === compiler.SyntaxKind.PlusToken &&
+        property(suffix.whenFalse.right, "libc");
     };
     const builtin = (node: ts.Node | undefined): void => {
       if (!node || !compiler.isStringLiteralLike(node) || !publicationNodeBuiltins.has(node.text))
@@ -403,7 +401,7 @@ export async function collectCanonicalNativeAssets(
     manifest.napi !== registry.napi ||
     manifest.maxBinaryBytes !== registry.maxBinaryBytes ||
     !Array.isArray(manifest.targets) ||
-    (manifest.targets.length !== 0 && manifest.targets.length !== registryTargets.size)
+    manifest.targets.length > registryTargets.size
   )
     invalid("manifest does not match registry");
   const binaries = new Map<string, Record<string, unknown>>();
@@ -419,18 +417,10 @@ export async function collectCanonicalNativeAssets(
       invalid("foreign or duplicate manifest target");
     binaries.set(name, actual);
   }
-  const build = object(manifest.build, [
-    "sourceSha256",
-    "loaderSha256",
-    "declarationSha256",
-    "headers",
-    "compiler"
-  ]);
-  if (binaries.size === 0) {
-    if (build.headers !== null || build.compiler !== null)
-      invalid("empty targets require null toolchain provenance");
-  } else {
-    const headers = object(build.headers, ["version", "files"]);
+  const build = object(manifest.build, ["sourceSha256", "loaderSha256", "declarationSha256"]);
+  for (const target of binaries.values()) {
+    const provenance = object(target.build, ["headers", "compiler"]);
+    const headers = object(provenance.headers, ["version", "files"]);
     if (headers.version !== "1.9.0") invalid("unsupported header provenance");
     const headerFiles = object(headers.files);
     if (!Object.keys(headerFiles).length || Object.keys(headerFiles).length > 32)
@@ -438,13 +428,13 @@ export async function collectCanonicalNativeAssets(
     for (const [name, entry] of Object.entries(headerFiles)) {
       if (relative(name).includes("/") || !name.endsWith(".h")) invalid("invalid header basename");
       const header = object(entry, ["size", "sha256"]);
-      integer(header.size, binaryLimit);
+      integer(header.size, sourceLimit);
       hash(header.sha256);
     }
-    const compiler = object(build.compiler, ["path", "sha256", "version"]);
+    const compiler = object(provenance.compiler, ["path", "sha256", "version"]);
     if (compiler.path !== "/usr/bin/cc") invalid("invalid compiler path");
     hash(compiler.sha256);
-    text(compiler.version, 8192);
+    text(compiler.version, 4096);
   }
   const expectedNames = ["loader.mjs", "loader.d.ts", "manifest.json", ...binaries.keys()];
   const entries = await files.readdir(path.join(root, directory));

@@ -4,7 +4,8 @@ import { Volume, createFsFromVolume } from "memfs";
 import { expect, it, vi } from "vitest";
 import * as policy from "./bundle-policy.js";
 import * as nativeAssets from "./native-assets.js";
-import { constants } from "node:fs";
+import { constants, readFileSync } from "node:fs";
+import { buildNativeAssets, copyNativeAssets } from "../../safe-fs/scripts/native-assets.mjs";
 import { canonicalBundleFixture } from "./fixtures.js";
 import { loadBuildView, type LintFs } from "./model.js";
 
@@ -34,17 +35,14 @@ function fixture(empty = false) {
     version: 1,
     napi: 6,
     maxBinaryBytes: 1048576,
-    targets: empty ? [] : [{ ...registry.targets[0], size: binary.length, sha256: digest(binary) }],
+    targets: empty ? [] : [{ ...registry.targets[0], size: binary.length, sha256: digest(binary), build: {
+      headers: { version: "1.9.0", files: { "node_api.h": { size: 100, sha256: digest("headers") } } },
+      compiler: { path: "/usr/bin/cc", sha256: digest("compiler"), version: "cc test fixture" }
+    } }],
     build: {
       sourceSha256: digest(source),
       loaderSha256: digest(loader),
-      declarationSha256: digest(declaration),
-      headers: empty
-        ? null
-        : { version: "1.9.0", files: { "node_api.h": { size: 100, sha256: digest("headers") } } },
-      compiler: empty
-        ? null
-        : { path: "/usr/bin/cc", sha256: digest("compiler"), version: "cc test fixture" }
+      declarationSha256: digest(declaration)
     }
   };
   const volume = Volume.fromJSON({
@@ -270,10 +268,10 @@ for (const mutate of [
     value.nativeManifest.targets[0]!.size = 1048577;
   },
   (value: ReturnType<typeof fixture>) => {
-    value.nativeManifest.build.headers = null;
+    Object.assign(value.nativeManifest.targets[0]!.build, { headers: null });
   },
   (value: ReturnType<typeof fixture>) => {
-    value.nativeManifest.build.compiler = null;
+    Object.assign(value.nativeManifest.targets[0]!.build, { compiler: null });
   },
   (value: ReturnType<typeof fixture>) => {
     value.nativeManifest.targets.push({ ...value.nativeManifest.targets[0]! });
@@ -286,10 +284,9 @@ for (const mutate of [
     await expect(policy.collectCanonicalNativeAssets("/repo", setup.fs)).rejects.toThrow();
   });
 
-it("rejects an empty target set with nonnull toolchain provenance", async () => {
-  const setup = fixture();
-  setup.nativeManifest.targets = [];
-  setup.volume.unlinkSync(`/repo/${assetRoot}/linux-x64-glibc.node`);
+it("rejects misplaced root-level toolchain provenance", async () => {
+  const setup = fixture(true);
+  Object.assign(setup.nativeManifest.build, { headers: null, compiler: null });
   setup.saveManifest();
   await expect(policy.collectCanonicalNativeAssets("/repo", setup.fs)).rejects.toThrow();
 });
@@ -621,10 +618,10 @@ for (const key of [
 
 it("rejects one-null toolchain provenance with empty targets", async () => {
   const setup = fixture(true);
-  setup.nativeManifest.build.headers = {
+  Object.assign(setup.nativeManifest.build, { headers: {
     version: "1.9.0",
     files: { "node_api.h": { size: 100, sha256: digest("headers") } }
-  };
+  } });
   setup.saveManifest();
   await expect(policy.collectCanonicalNativeAssets("/repo", setup.fs)).rejects.toThrow();
 });
@@ -648,3 +645,94 @@ it("cannot mutate or clone a collected closure into fresh authorization", async 
     ).length
   ).toBeGreaterThan(0);
 });
+
+for (const profile of ["portable", "single", "all"]) {
+  it(`collects the maintained native builder output with real source inputs: ${profile}`, async () => {
+    const setup = fixture(true);
+    for (const filename of ["native/assets.json", "native/seek.c", "native/loader.mjs", "src/native/loader.d.ts"]) {
+      setup.volume.writeFileSync(`/repo/packages/safe-fs/${filename}`,
+        readFileSync(new URL(`../../safe-fs/${filename}`, import.meta.url)));
+    }
+    for (const name of ["node_api.h", "node_api_types.h", "js_native_api.h", "js_native_api_types.h",
+      "fuse_lowlevel.h", "fuse_common.h", "fuse_opt.h", "fuse_log.h", "libfuse_config.h"]) {
+      setup.volume.mkdirSync("/headers", { recursive: true });
+      setup.volume.writeFileSync(`/headers/${name}`, `header ${name}`);
+    }
+    setup.volume.mkdirSync("/usr/bin", { recursive: true });
+    setup.volume.writeFileSync("/usr/bin/cc", "compiler fixture");
+    setup.volume.mkdirSync("/repo/packages/safe-fs/dist", { recursive: true });
+    setup.volume.writeFileSync("/repo/packages/safe-fs/dist/package.json", JSON.stringify({ type: "module" }));
+    const files = createFsFromVolume(setup.volume).promises;
+    const compile = vi.fn(async (_command: string, args: string[]) => {
+      if (args.includes("--version")) return { stdout: "cc generated fixture", stderr: "" };
+      const output = args[args.indexOf("-o") + 1]!;
+      const bytes = Buffer.alloc(128);
+      bytes.set([0x7f, 0x45, 0x4c, 0x46, 2, 1, 1]);
+      bytes.writeUInt16LE(3, 16);
+      bytes.writeUInt16LE(output.includes("arm64") ? 183 : 62, 18);
+      bytes.writeBigUInt64LE(64n, 40);
+      bytes.writeUInt16LE(64, 58);
+      bytes.writeUInt16LE(1, 60);
+      await files.writeFile(output, bytes);
+      return { stdout: "", stderr: "" };
+    });
+    const options = { rootDir: "/repo", files, compile,
+      headers: { directory: "/headers", version: "1.9.0" }, fuseHeaders: "/headers" };
+    const registry = JSON.parse(String(setup.volume.readFileSync("/repo/packages/safe-fs/native/assets.json")));
+    if (profile === "portable") await buildNativeAssets({ ...options, portable: true });
+    else for (const target of registry.targets.slice(0, profile === "single" ? 1 : undefined)) {
+      await buildNativeAssets({ ...options, host: { ...target, libcVersion: "2.31", kernelRelease: "22.0.0" } });
+    }
+    await copyNativeAssets({ rootDir: "/repo", outDir: "/repo/dist/shared/safe-js", files });
+    const facts = await policy.collectCanonicalNativeAssets("/repo", setup.fs);
+    const count = profile === "portable" ? 0 : profile === "single" ? 1 : registry.targets.length;
+    expect(facts.canonicalNativeAssets?.assets).toHaveLength(count + 3);
+    for (const asset of facts.canonicalNativeAssets!.assets) setup.packed.add(asset.path);
+    expect(policy.findBundleIssues(setup.manifest, new Set(), { ...setup.metafile, ...facts }, setup.packed)).toEqual([]);
+    expect(compile).toHaveBeenCalledTimes(count * 2);
+  });
+}
+
+for (const target of [
+  { platform: "windows", arch: "x64", libc: "glibc", minimumLibc: "2.31" },
+  { platform: "linux", arch: "ia32", libc: "glibc", minimumLibc: "2.31" },
+  { platform: "linux", arch: "x64", libc: "glibc", minimumLibc: "2.30" },
+  { platform: "linux", arch: "x64", libc: "glibc", minimumLibc: "2.31", minimumOS: "13.0" },
+  { platform: "linux", arch: "x64", libc: "musl", minimumLibc: "1.2" },
+  { platform: "darwin", arch: "arm64", minimumOS: "12.0" },
+  { platform: "darwin", arch: "arm64", minimumOS: "13.0", libc: "glibc" },
+  { platform: "darwin", arch: "arm64", minimumOS: "13.0", extra: true }
+]) it(`rejects malformed target platform metadata: ${JSON.stringify(target)}`, async () => {
+  const setup = fixture();
+  setup.volume.writeFileSync("/repo/packages/safe-fs/native/assets.json", JSON.stringify({ ...setup.registry, targets: [target] }));
+  await expect(policy.collectCanonicalNativeAssets("/repo", setup.fs)).rejects.toThrow();
+  expect(vi.mocked(setup.fs.readBytes!).mock.calls.some(([filename]) => filename.endsWith(".node"))).toBe(false);
+});
+
+for (const field of ["headers", "compiler"]) it(`requires each target's own ${field} provenance`, async () => {
+  const setup = fixture();
+  Reflect.deleteProperty(setup.nativeManifest.targets[0]!.build, field);
+  setup.saveManifest();
+  await expect(policy.collectCanonicalNativeAssets("/repo", setup.fs)).rejects.toThrow();
+});
+
+it("rejects unknown target-level toolchain fields", async () => {
+  const setup = fixture();
+  Object.assign(setup.nativeManifest.targets[0]!.build, { foreign: true });
+  setup.saveManifest();
+  await expect(policy.collectCanonicalNativeAssets("/repo", setup.fs)).rejects.toThrow();
+});
+
+for (const suffix of ['target.libc === undefined ? "" : "/" + target.libc',
+  'target.libc === undefined ? "../../foreign" : "-" + target.libc',
+  'target.libc === undefined ? "" : "-" + foreign.libc']) {
+  it(`rejects non-registry optional libc filename expressions: ${suffix}`, async () => {
+    const setup = fixture();
+    const loader = 'import { createRequire } from "node:module"; import { fileURLToPath } from "node:url"; export function loadBinding(target) { const filename = fileURLToPath(new URL(`${target.platform}-${target.arch}${' + suffix + '}.node`, import.meta.url)); const require = createRequire(import.meta.url); return require(filename); }';
+    setup.volume.writeFileSync("/repo/packages/safe-fs/native/loader.mjs", loader);
+    setup.volume.writeFileSync(`/repo/${assetRoot}/loader.mjs`, loader);
+    setup.nativeManifest.build.loaderSha256 = digest(loader);
+    setup.saveManifest();
+    await expect(policy.collectCanonicalNativeAssets("/repo", setup.fs)).rejects.toThrow();
+  });
+}

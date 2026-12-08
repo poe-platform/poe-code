@@ -105,7 +105,7 @@ test("chmod capabilities, cancellation and traversal quotas remain explicit", as
   const fs = new MemoryFileSystem();
   await fs.mkdir("/work/tree", { recursive: true });
   await fs.writeFile("/work/tree/file", Uint8Array.of(7));
-  const unsupported = new Proxy(fs, { get(target, property) { return property === "chmod" ? undefined : Reflect.get(target, property); } });
+  const unsupported = new Proxy(fs.fuse!, { get(target, property) { return property === "setattr" ? undefined : Reflect.get(target, property); } });
   const denied = await runMetadata("chmod", ["777", "tree"], unsupported);
   assert.equal(denied.exitCode, 1);
   assert.match(denied.stderr, /ENOTSUP/u);

@@ -286,7 +286,7 @@ for (const command of ["printf x >/out", "printf x | tee /out", "curl -o /out ht
 for (const route of routes) test(`${route.name}: wall-clock cancellation closes a blocked response and all output handles`, async () => {
   const watchdog = setTimeout(() => { assert.fail("wall-clock cancellation did not settle"); }, 500);
   let closed = false;
-  const { shell, handles, state } = fixture([], { maxWallClockMs: 30, body: signal => ({
+  const { shell, handles, state } = fixture([], { maxWallClockMs: 30, body: (signal): AsyncIterableIterator<Uint8Array> => ({
     [Symbol.asyncIterator]() { return this; },
     next() { return new Promise<IteratorResult<Uint8Array>>((_, reject) => {
       if (signal.aborted) reject(signal.reason);
@@ -304,7 +304,7 @@ for (const route of routes) test(`${route.name}: wall-clock cancellation closes 
 
 for (const route of routes.filter(route => !route.name.startsWith("tee"))) test(`${route.name}: failed writer closes the network producer without requesting more bytes`, async () => {
   let closed = false, produced = 0;
-  const { shell, handles, state } = fixture([], { failWrite: "ENOSPC", body: () => ({
+  const { shell, handles, state } = fixture([], { failWrite: "ENOSPC", body: (): AsyncIterableIterator<Uint8Array> => ({
     [Symbol.asyncIterator]() { return this; },
     async next() { produced++; return { done: false, value: Uint8Array.of(1) }; },
     async return() { closed = true; return { done: true, value: undefined }; },

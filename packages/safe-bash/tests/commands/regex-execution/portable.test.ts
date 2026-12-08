@@ -67,26 +67,25 @@ test("portable pack preserves adversarial regex deadlines and sed step budgets",
   await shell.dispose();
 });
 
-async function capabilityShell(capabilities: browser.FileSystemCapabilities, paths: Readonly<Record<string, browser.FileSystemCapabilities>> = {}) {
+async function capabilityShell(unavailable: readonly (keyof browser.FuseFileSystem)[]) {
   const backing = new browser.MemoryFileSystem();
   for (const [path, text] of Object.entries({ "/input": "first\nsecond\n", "/patterns": "second\n", "/script": "s/second/changed/", "/output": "keep", "/denied": "keep denied", "/extra": "extra\n" })) {
     await backing.writeFile(path, new TextEncoder().encode(text));
   }
   const calls: string[] = [];
-  const fs = new Proxy(backing, {
+  const fs = new Proxy(backing.fuse!, {
     get(target, property) {
-      if (property === "capabilities") return { ...target.capabilities, ...capabilities };
-      if (property === "capabilitiesFor") return async (path: string) => ({ ...target.capabilities, ...capabilities, ...paths[path] });
+      if (unavailable.includes(property as keyof browser.FuseFileSystem)) return property === "read" || property === "readdir" ? async () => { throw new browser.FsError("ENOTSUP"); } : undefined;
       const member = Reflect.get(target, property);
       if (typeof member !== "function") return member;
       return (...args: unknown[]) => {
-        calls.push(`${String(property)}:${String(args[0])}`);
+        calls.push(String(property));
         return Reflect.apply(member, target, args);
       };
     },
   });
   const shell = new browser.Shell({ fs }).use(browser.agentCommands({ regexExecutor: provider }));
-  return { shell, backing, calls };
+  return { shell, backing, calls, fs };
 }
 
 test("portable search help declares separate supported, unsupported, and unknown modes", async () => {
@@ -96,26 +95,26 @@ test("portable search help declares separate supported, unsupported, and unknown
   try {
     for (const name of ["grep", "rg", "sed"]) {
       const command = commands.get(name)!;
-      const help = browser.evaluateCommandSupport(command, new Proxy(new MemoryFileSystem().fuse!, { get(target, key) { return key === "read" || key === "write" || key === "append" ? undefined : Reflect.get(target, key); } }));
+      const help = browser.evaluateCommandSupport(command, new Proxy(new browser.MemoryFileSystem().fuse!, { get(target, key) { return key === "read" || key === "write" || key === "append" ? undefined : Reflect.get(target, key); } }));
       assert.equal(help.declared, true, name);
       assert.equal(help.modes.find(mode => mode.id === "stdin")?.status, "supported", name);
       assert.equal(help.modes.find(mode => mode.id === "file")?.status, "unsupported", name);
-      assert.equal(browser.evaluateCommandSupport(command, new MemoryFileSystem().fuse!).modes.find(mode => mode.id === "file")?.status, "unknown", name);
+      assert.equal(browser.evaluateCommandSupport(command, new browser.MemoryFileSystem().fuse!).modes.find(mode => mode.id === "file")?.status, "unknown", name);
     }
-    const help = browser.evaluateCommandSupport(commands.get("sed")!, new Proxy(new MemoryFileSystem().fuse!, { get(target, key) { return key === "publish" || key === "append" ? undefined : Reflect.get(target, key); } }));
+    const help = browser.evaluateCommandSupport(commands.get("sed")!, new Proxy(new browser.MemoryFileSystem().fuse!, { get(target, key) { return key === "publish" || key === "append" ? undefined : Reflect.get(target, key); } }));
     for (const id of ["in-place", "backup", "script-output"]) assert.equal(help.modes.find(mode => mode.id === id)?.status, "unsupported", id);
   } finally { await plugin.dispose?.(); }
 });
 
 test("portable search rejects denied file operands and pattern/script files before reads", async () => {
-  const { shell, calls } = await capabilityShell({ read: false, streamingRead: false, retainedRead: false });
+  const { shell, calls } = await capabilityShell(["read"]);
   try {
     for (const source of ["grep second /input", "grep -f /patterns -", "rg second /input", "rg -f /patterns -", "sed p /input", "sed -f /script"]) {
       const result = await shell.exec(source, { stdin: "second\n" });
       assert.notEqual(result.exitCode, 0, source);
       assert.match(result.stderr, /ENOTSUP/, source);
     }
-    assert.equal(calls.some(call => call.startsWith("readFile:") || call.startsWith("readStream:")), false);
+    assert.equal(calls.some(call => call === "read"), false);
     for (const source of ["grep second", "rg second -", "sed -n '/second/p'"]) {
       const result = await shell.exec(source, { stdin: "second\n" });
       assert.equal(result.exitCode, 0, result.stderr);
@@ -124,70 +123,82 @@ test("portable search rejects denied file operands and pattern/script files befo
   } finally { await shell.dispose(); }
 });
 
-test("buffered script/pattern modes do not claim streaming-only read support", async () => {
-  const { shell, calls } = await capabilityShell({ read: false, streamingRead: true });
+test("script and pattern modes require native read support", async () => {
+  const { shell, calls } = await capabilityShell(["read"]);
   try {
     for (const source of ["rg -f /patterns -", "sed -f /script"]) {
       const result = await shell.exec(source, { stdin: "second\n" });
       assert.match(result.stderr, /ENOTSUP/, source);
     }
-    assert.equal(calls.some(call => call.startsWith("readFile:")), false);
-    assert.equal((await shell.exec("grep -f /patterns /input")).stdout, "second\n");
+    assert.equal(calls.some(call => call === "read"), false);
+    assert.match((await shell.exec("grep -f /patterns /input")).stderr, /ENOTSUP/);
   } finally { await shell.dispose(); }
 });
 
 test("rg traversal admission is conditional and precedes unsupported directory methods", async () => {
-  const { shell, calls } = await capabilityShell({ readdir: false });
+  const { shell, calls } = await capabilityShell(["readdir"]);
   try {
     assert.equal((await shell.exec("rg second /input")).stdout, "second\n");
     calls.length = 0;
     const result = await shell.exec("rg --no-ignore second /");
     assert.match(result.stderr, /ENOTSUP/);
-    assert.equal(calls.some(call => call.startsWith("readdir:")), false);
+    assert.equal(calls.some(call => call === "readdir"), false);
   } finally { await shell.dispose(); }
-  const listing = await capabilityShell({ read: false, streamingRead: false, retainedRead: false });
+  const listing = await capabilityShell(["read"]);
+  await listing.backing.writeFile("/.ignore", Buffer.from("absent\n"));
   try {
     assert.equal((await listing.shell.exec("rg --files --no-ignore /")).exitCode, 0);
     const result = await listing.shell.exec("rg --files /");
     assert.match(result.stderr, /ENOTSUP/);
-    assert.equal(listing.calls.some(call => call.startsWith("readFile:")), false);
+    assert.equal(listing.calls.some(call => call === "read"), false);
   } finally { await listing.shell.dispose(); }
 });
 
-test("sed required writes and backups are rejected before any truncation or stdin read", async () => {
-  for (const [capabilities, source] of [
-    [{ append: false }, "sed 'w /output'"],
-    [{ write: false, streamingWrite: true }, "sed 'w /output'"],
-    [{ atomicFileMutation: false }, "sed -i.bak -e 'w /output' /input"],
-    [{ readOnly: true }, "sed -i -e 'w /output' /input"],
+test("sed distinguishes native publication refusal from output operation failures", async () => {
+  for (const { unavailable, source, exitCode, pulls: expectedPulls, output, mutations } of [
+    { unavailable: "append", source: "sed 'w /output'", exitCode: 1, pulls: 1, output: "", mutations: ["setattr"] },
+    { unavailable: "write", source: "sed 'w /output'", exitCode: 0, pulls: 1, output: "second\n", mutations: ["setattr", "append"] },
+    { unavailable: "publish", source: "sed -i.bak -e 'w /output' /input", exitCode: 1, pulls: 0, output: "keep", mutations: [] },
+    { unavailable: "write", source: "sed -i -e 'w /output' /input", exitCode: 0, pulls: 0, output: "first\nsecond\n", mutations: ["setattr", "publish", "append", "append"] },
   ] as const) {
-    const { shell, backing, calls } = await capabilityShell(capabilities);
+    const { shell, backing, calls } = await capabilityShell([unavailable]);
+    await backing.writeFile("/input.bak", Buffer.from("original backup"));
     let pulls = 0;
     const stdin = { async *[Symbol.asyncIterator]() { pulls++; yield new TextEncoder().encode("second\n"); } };
     try {
       const result = await shell.exec(source, { stdin });
-      assert.notEqual(result.exitCode, 0, source);
-      assert.match(result.stderr, /ENOTSUP|EROFS/, source);
-      assert.equal(pulls, 0, source);
-      assert.equal(calls.some(call => call.startsWith("writeFile:") || call.startsWith("appendFile:") || call.startsWith("copyFile:")), false, source);
-      assert.equal(new TextDecoder().decode(await backing.readFile("/output")), "keep");
+      assert.equal(result.exitCode, exitCode, source);
+      if (exitCode !== 0) assert.match(result.stderr, /ENOTSUP/, source);
+      else assert.equal(result.stderr, "", source);
+      assert.equal(result.stdout, expectedPulls ? "second\n" : "", source);
+      assert.equal(pulls, expectedPulls, source);
+      assert.deepEqual(calls.filter(call => ["write", "append", "publish", "create", "setattr"].includes(call)), mutations, source);
+      assert.equal(calls.filter(call => call === "open").length, calls.filter(call => call === "release").length, source);
+      assert.equal(new TextDecoder().decode(await backing.readFile("/output")), output);
+      assert.equal(new TextDecoder().decode(await backing.readFile("/input")), "first\nsecond\n");
+      assert.equal(new TextDecoder().decode(await backing.readFile("/input.bak")), "original backup");
     } finally { await shell.dispose(); }
   }
 });
 
-test("sed preflights all path-specific script reads, outputs, and backup destinations", async () => {
-  for (const [paths, source] of [
-    [{ "/denied": { readOnly: true } }, "sed -e 'w /output' -e 'w /denied' /input"],
-    [{ "/extra": { read: false, streamingRead: false, retainedRead: false } }, "sed -e 'w /output' -e 'r /extra' /input"],
-    [{ "/input.bak": { atomicFileMutation: false } }, "sed -i.bak -e 'w /output' /input"],
-  ] as const) {
-    const { shell, backing, calls } = await capabilityShell({}, paths);
-    try {
-      const result = await shell.exec(source);
-      assert.notEqual(result.exitCode, 0, source);
-      assert.match(result.stderr, /ENOTSUP|EROFS/, source);
-      assert.equal(calls.some(call => call.startsWith("writeFile:") || call.startsWith("appendFile:") || call.startsWith("copyFile:")), false, source);
-      assert.equal(new TextDecoder().decode(await backing.readFile("/output")), "keep");
-    } finally { await shell.dispose(); }
-  }
+for (const target of ["input", "input.bak"]) test(`sed rejects missing native revision on ${target} before output initialization`, async () => {
+  const { shell, backing, calls, fs } = await capabilityShell([]);
+  await backing.writeFile("/input.bak", Buffer.from("original backup"));
+  const lookup = fs.lookup.bind(fs);
+  backing.fuse!.lookup = async (parent, name, options) => {
+    const entry = await lookup(parent, name, options);
+    if (Buffer.from(name).toString() === target) {
+      const { revision: ignoredRevision, ...attr } = entry.attr;
+      return { ...entry, attr };
+    }
+    return entry;
+  };
+  try {
+    const result = await shell.exec("sed -i.bak -e 'w /output' /input");
+    assert.notEqual(result.exitCode, 0);
+    assert.match(result.stderr, /ENOTSUP/);
+    assert.equal(calls.some(call => ["write", "append", "publish", "create"].includes(call)), false);
+    assert.equal(new TextDecoder().decode(await backing.readFile("/output")), "keep");
+    assert.equal(new TextDecoder().decode(await backing.readFile("/input.bak")), "original backup");
+  } finally { await shell.dispose(); }
 });

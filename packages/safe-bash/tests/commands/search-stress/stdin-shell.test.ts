@@ -10,7 +10,7 @@ import { discovered, inputFileSystem } from "./stdin-helpers.js";
 async function inputShell() {
   const fs = await inputFileSystem();
   const seen: { metadata: boolean | undefined; args: readonly string[] }[] = [];
-  const shell = new Shell({ fs, cwd: "/work" }).use(standardCommands({ regexExecutor: createNodeRegexProvider() })).use(searchCommands({ regexExecutor: createNodeRegexProvider() }));
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(standardCommands({ regexExecutor: createNodeRegexProvider() })).use(searchCommands({ regexExecutor: createNodeRegexProvider() }));
   shell.use(async (context, next) => {
     if (context.command === "rg") seen.push({ metadata: context.stdinIsDefault, args: [...context.args] });
     return next();

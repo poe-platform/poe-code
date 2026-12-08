@@ -21,7 +21,7 @@ test("legacy unknown metadata does not infer provenance from nonempty bytes", as
 
 for (const kind of ["empty string", "empty bytes", "empty iterator"]) test(`direct nondefault ${kind} never discovers cwd`, async () => {
   const fs = await inputFileSystem();
-  fs.readdir = async () => { assert.fail("connected input triggered filesystem discovery"); };
+  fs.fuse!.readdir = async () => { assert.fail("connected input triggered filesystem discovery"); };
   const stdin = kind === "empty string" ? toByteSource("") : kind === "empty bytes" ? toByteSource(new Uint8Array()) : (async function* () {})();
   assert.deepEqual(await searchInput(fs, { stdin, stdinIsDefault: false }), emptyResult);
 });

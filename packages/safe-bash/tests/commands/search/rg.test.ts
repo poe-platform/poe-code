@@ -9,8 +9,8 @@ for (const option of ["-h", "--help", "-V", "--version"]) {
   test(`Shell rg ${option} succeeds without searching or reading pattern files`, async () => {
     const { shell, commands, fs } = setup();
     commands.register(rgCommand());
-    fs.readFile = async () => { throw new Error("informational options must not read files"); };
-    fs.readdir = async () => { throw new Error("informational options must not traverse files"); };
+    fs.fuse!.read = async () => { throw new Error("informational options must not read files"); };
+    fs.fuse!.readdir = async () => { throw new Error("informational options must not traverse files"); };
     const result = await shell.exec(`rg ${option} -f missing /missing`);
     assert.equal(result.exitCode, 0);
     assert.equal(result.stderr, "");

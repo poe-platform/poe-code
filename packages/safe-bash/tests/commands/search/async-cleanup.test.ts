@@ -47,9 +47,8 @@ test("rg inventory emits large initial output exactly once", async () => {
   const chunks: Uint8Array[] = [];
   const stdout = { writeSync() { return false; }, async write(bytes: Uint8Array) { chunks.push(bytes.slice()); } };
   const result = await createSearchCommands()[0]!.execute({
-    command: "rg", args: ["--files", "/"], cwd: "/", env: {}, fs,
+    command: "rg", args: ["--files", "/"], cwd: "/", env: {}, fs: fs.fuse!,
     stdin: toByteSource(""), stdinIsDefault: true, signal: new AbortController().signal,
-    ...{ _fastMemoryBackingFs: fs, _hasInfiniteFsOpsLimit: true },
     stdout,
     stderr: { async write() {} },
   });
@@ -70,9 +69,8 @@ for (const failure of [undefined, Object.assign(new Error("closed"), { code: "EP
     const writing = new Promise<void>(resolve => { started = resolve; });
     const deferred = new Promise<void>(resolve => { finish = resolve; });
     const context = {
-      command: "rg", args: ["--files", "/"], cwd: "/", env: {}, fs,
+      command: "rg", args: ["--files", "/"], cwd: "/", env: {}, fs: fs.fuse!,
       stdin: toByteSource(""), stdinIsDefault: true, signal: new AbortController().signal,
-      _fastMemoryBackingFs: fs, _hasInfiniteFsOpsLimit: true,
       stdout: { writeSync() { return false; }, async write(bytes: Uint8Array) {
         assert.equal(new TextDecoder().decode(bytes), "/input\n");
         started();

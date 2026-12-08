@@ -7,7 +7,7 @@ import { after, beforeEach, test } from "node:test";
 import type { Worker } from "node:worker_threads";
 import { RegexExecutor } from "../../../../src/commands/regex-execution/client.js";
 import { inputBytes, type GlobDescriptor, type Request } from "../../../../src/commands/regex-execution/protocol.js";
-import { agentCommands, MemoryFileSystem, Shell, type FileSystem } from "../../../../src/index.js";
+import { agentCommands, MemoryFileSystem, Shell } from "../../../../src/index.js";
 
 const workerModule = createRequire(import.meta.url)("node:worker_threads") as { Worker: typeof Worker };
 const NativeWorker = workerModule.Worker;
@@ -131,16 +131,12 @@ for (const failure of ["messageerror", "match"] as const) test(`public ignore ${
   await backing.mkdir("/work/nested");
   await backing.writeFile("/work/nested/beta.ts", Buffer.from("hit\n"));
   const listings: { path: string; afterRequest: boolean }[] = [];
-  const fs = new Proxy(backing, {
-    get(target, property) {
-      if (property === "readdir") return (...args: Parameters<FileSystem["readdir"]>) => {
-        listings.push({ path: args[0], afterRequest: workers.some(worker => worker.requests.length > 0) });
-        return target.readdir(...args);
-      };
-      const value: unknown = Reflect.get(target, property);
-      return typeof value === "function" ? value.bind(target) : value;
-    },
-  });
+  const fs = backing.fuse!;
+  const opendir = fs.opendir.bind(fs);
+  fs.opendir = async (ino, options) => {
+    listings.push({ path: new TextDecoder().decode((await fs.getpath!(ino)).bytes()), afterRequest: workers.some(worker => worker.requests.length > 0) });
+    return opendir(ino, options);
+  };
   requestFailure = failure;
   const shell = new Shell({ fs, cwd: "/work" }).use(agentCommands({ regexExecutor: createNodeRegexProvider() }));
   try {
@@ -164,13 +160,13 @@ test("errno-shaped abort during ignore loading preserves identity and stops VFS 
   const controller = new AbortController();
   const reason = Object.assign(new Error("abort is not a missing ignore file"), { code: "ENOENT" });
   let afterAbortCalls = 0;
-  const fs = new Proxy(backing, {
+  const fs = new Proxy(backing.fuse!, {
     get(target, property) {
       const value: unknown = Reflect.get(target, property);
       if (typeof value !== "function") return value;
       return (...args: unknown[]) => {
-        if (controller.signal.aborted) afterAbortCalls++;
-        if (property === "readFile" && String(args[0]).endsWith("/.ignore")) { controller.abort(reason); throw reason; }
+        if (controller.signal.aborted && !["forget", "release", "releasedir", "destroy"].includes(String(property))) afterAbortCalls++;
+        if (property === "lookup" && Buffer.from(args[1] as Uint8Array).toString() === ".ignore") { controller.abort(reason); throw reason; }
         return value.apply(target, args);
       };
     },

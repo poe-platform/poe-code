@@ -16,7 +16,7 @@ async function run(definition: CommandDefinition, args: readonly string[], stdin
   const stdout: Uint8Array[] = [];
   const stderr: Uint8Array[] = [];
   const context: CommandContext = {
-    command: definition.name, args, fs: new MemoryFileSystem(), cwd: "/", env: {},
+    command: definition.name, args, fs: new MemoryFileSystem().fuse!, cwd: "/", env: {},
     signal: new AbortController().signal, stdinIsDefault: false,
     stdin: typeof stdin === "string" || stdin instanceof Uint8Array ? toByteSource(stdin) : stdin,
     stdout: { async write(bytes) { stdout.push(bytes.slice()); } },
@@ -30,7 +30,7 @@ const cases: readonly { name: string; tool: "grep" | "rg"; args: string[]; input
   { name: "grep ordered alternatives", tool: "grep", args: ["-Eo", "a|ab"], input: "ab\n", stdout: "a\n" },
   { name: "grep numeric backreference capture", tool: "grep", args: ["-Eo", "(ab)\\1"], input: "abab ab\n", stdout: "abab\n" },
   { name: "grep pattern ordering longest same-start", tool: "grep", args: ["-o", "-e", "a", "-e", "ab"], input: "abab\n", stdout: "ab\nab\n" },
-  { name: "grep byte dot", tool: "grep", args: ["-Eo", "."], input: Buffer.from([0xff, 10]), stdout: Buffer.from([0xff, 10]) },
+  { name: "grep byte dot", tool: "grep", args: ["-aEo", "."], input: Buffer.from([0xff, 10]), stdout: Buffer.from([0xff, 10]) },
   { name: "grep word filter before early return", tool: "grep", args: ["-wo", "cat"], input: "cat1 cat!\n", stdout: "cat\n" },
   { name: "grep empty match selection no output", tool: "grep", args: ["-o", ""], input: "x\n", stdout: "" },
   { name: "grep NUL byte records", tool: "grep", args: ["-zn", "cat"], input: "no\0cat\0", stdout: "2:cat\0" },
@@ -104,7 +104,7 @@ for (const tool of ["grep", "rg"] as const) {
       apply(_target, _receiver, args): RegExp { attempts.push(args); throw new Error("host regex forbidden"); },
     });
     try {
-      const result = await run(definition, tool === "grep" ? ["-Eo", "a"] : ["-ao", "a", "-"], Buffer.from([255, 97, 255, 10]));
+      const result = await run(definition, tool === "grep" ? ["-aEo", "a"] : ["-ao", "a", "-"], Buffer.from([255, 97, 255, 10]));
       assert.equal(result.code, 0);
       assert.equal(result.stdout.toString(), "a\n");
       const invalid = await run(definition, ["[", "-"], "x\n");
@@ -187,8 +187,9 @@ for (const tool of ["grep", "rg"] as const) {
     let resume!: () => void;
     const reading = new Promise<void>(resolve => { entered = resolve; });
     const paused = new Promise<void>(resolve => { resume = resolve; });
-    fs.readStream = async function* () { entered(); await paused; yield Buffer.from("a\n"); };
-    const initial = run(definition, ["a", "/file"], "", { fs });
+    const read = fs.fuse!.read.bind(fs.fuse!);
+    fs.fuse!.read = async (...args) => { entered(); await paused; return read(...args); };
+    const initial = run(definition, ["a", "/file"], "", { fs: fs.fuse! });
     await reading;
     try { assert.equal((await run(definition, ["a", "-"], "a\n")).code, 0); }
     finally { resume(); }

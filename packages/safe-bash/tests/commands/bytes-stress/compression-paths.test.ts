@@ -18,20 +18,8 @@ for (const mode of ["-c", "-k"]) test(`gzip ${mode} pins source across a transie
   };
   let closed = 0;
   const wrapped = wrap(fs, {
-    readStream: (path, options) => (async function* () {
-      const chunks = await swap(async () => {
-        const data: Uint8Array[] = [];
-        for await (const chunk of fs.readStream(path, options)) data.push(chunk);
-        return data;
-      });
-      yield* chunks;
-    })(),
-    async openReadFile(path, options) {
-      const handle = await fs.openReadFile(path, options);
-      return { stat: handle.stat.bind(handle),
-        read: (offset, length, readOptions) => swap(() => handle.read(offset, length, readOptions)),
-        async close() { closed++; await handle.close(); } };
-    },
+    read: (...args) => swap(() => fs.fuse!.read(...args)),
+    async release(...args) { closed++; await fs.fuse!.release(...args); },
   });
   const actual = await run("gzip", [mode, "sub/a"], "", {}, { fs: wrapped });
   assert.equal(actual.exitCode, 0, actual.stderr.toString());
@@ -45,16 +33,23 @@ for (const mode of ["-c", "-k"]) test(`gzip ${mode} rejects a different file ope
   const fs = await memory({ files: { "sub/a": "ordinary", "private/a": "topsecret" } });
   let reads = 0;
   let closes = 0;
-  const wrapped = wrap(fs, { async openReadFile(_path, options) {
-    const handle = await fs.openReadFile("/work/private/a", options);
-    return { stat: handle.stat.bind(handle),
-      async read(offset, length, readOptions) { reads++; return handle.read(offset, length, readOptions); },
-      async close() { closes++; await handle.close(); } };
-  } });
+  const wrapped = wrap(fs, {
+    async lookup(...args) {
+      const entry = await fs.fuse!.lookup(...args);
+      if (new TextDecoder().decode(args[1]) === 'a' && ++closes === 2) {
+        await fs.rm('/work/sub/a');
+        await fs.writeFile('/work/sub/a', Buffer.from('replacement'));
+        await fs.fuse!.forget(entry.ino, 1);
+        return fs.fuse!.lookup(...args);
+      }
+      return entry;
+    },
+    async read(...args) { reads++; return fs.fuse!.read(...args); },
+  });
   const actual = await run("gzip", [mode, "sub/a"], "", {}, { fs: wrapped });
   assert.equal(actual.exitCode, 1);
   assert.equal(reads, 0);
-  assert.equal(closes, 1);
+  assert.ok(closes >= 2);
   assert.equal(actual.stdout.length, 0);
   await assert.rejects(fs.lstat("/work/sub/a.gz"), { code: "ENOENT" });
   assert.deepEqual((await fs.readdir("/work/sub")).map(entry => entry.name), ["a"]);
@@ -62,10 +57,10 @@ for (const mode of ["-c", "-k"]) test(`gzip ${mode} rejects a different file ope
 
 test("gzip refuses a backend without retained reads before acquiring source or output", async () => {
   const fs = await memory({ files: { a: "ordinary" } });
-  const capabilities = { ...fs.capabilities, retainedRead: false };
-  const wrapped = wrap(fs, { capabilities, async capabilitiesFor() { return capabilities; },
-    async openReadFile() { assert.fail("unsupported source acquired"); },
-    async mkdir() { assert.fail("output stage acquired"); } });
+  const wrapped = wrap(fs, {
+    async open() { throw Object.assign(new Error('native retained reads unavailable'), { code: 'ENOTSUP' }); },
+    async publish(_parent, _name, source) { for await (const chunk of source) { void chunk; } assert.fail('unsupported source published'); },
+  });
   for (const mode of ["-c", "-k"]) {
     const actual = await run("gzip", [mode, "a"], "", {}, { fs: wrapped });
     assert.equal(actual.exitCode, 1);

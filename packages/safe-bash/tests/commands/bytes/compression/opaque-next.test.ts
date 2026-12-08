@@ -4,44 +4,25 @@ import { setImmediate } from 'node:timers/promises';
 import { run, wrap, deferred } from './helpers.js';
 import { createMemoryFileSystem } from '../../../../src/fs/memory/index.js';
 
-for (const late of ['rejection', 'result'] as const) test(`file cancellation drains return but not opaque next ${late}`, async () => {
+for (const late of ['rejection', 'result'] as const) test(`file cancellation drains admitted native read ${late} before release`, async () => {
   const memory = createMemoryFileSystem();
   const original = Uint8Array.of(65, 10);
   await memory.writeFile('/input', original);
-  const controller = new AbortController();
-  const entered = deferred(), returning = deferred(), releaseReturn = deferred();
-  const rawNext = deferred<IteratorResult<Uint8Array>>();
-  let returns = 0, reads = 0, settled = false, lateGetters = 0;
+  const controller = new AbortController(), entered = deferred(), rawRead = deferred<Uint8Array>();
+  let closes = 0, settled = false;
   const fs = wrap(memory, {
-    readStream() {
-      return { [Symbol.asyncIterator]() { return {
-        next() { reads++; entered.resolve(); return rawNext.promise; },
-        async return() { returns++; returning.resolve(); await releaseReturn.promise; return { done: true as const, value: undefined }; },
-      }; } };
-    },
+    async read() { entered.resolve(); return rawRead.promise; },
+    async release(...args) { closes++; await memory.fuse!.release(...args); },
   });
   const pending = run('gzip', ['input'], undefined, { fs, signal: controller.signal }).then(value => ({ value }), reason => ({ reason }));
   void pending.then(() => { settled = true; });
-  try {
-    await entered.promise;
-    controller.abort(false);
-    await returning.promise;
-    for (let turn = 0; turn < 5; turn++) await setImmediate();
-    assert.equal(settled, false, 'cooperative return must drain before public rejection');
-    releaseReturn.resolve();
-    for (let turn = 0; turn < 5; turn++) await setImmediate();
-    assert.equal(settled, true, 'completed return must not wait for opaque raw next');
-    assert.deepEqual(await pending, { reason: false });
-    assert.deepEqual((await memory.readdir('/')).map(entry => entry.name), ['input']);
-    assert.deepEqual(await memory.readFile('/input'), original);
-  } finally {
-    releaseReturn.resolve();
-    if (late === 'rejection') rawNext.reject(new Error('late opaque next rejection'));
-    else rawNext.resolve({ get done() { lateGetters++; return false as const; }, get value() { lateGetters++; return original; } });
-    await pending;
-    for (let turn = 0; turn < 5; turn++) await setImmediate();
-  }
-  assert.equal(reads, 1);
-  assert.equal(returns, 1);
-  assert.equal(lateGetters, 0);
+  await entered.promise;
+  controller.abort(false);
+  await setImmediate();
+  assert.equal(settled, false); assert.equal(closes, 0);
+  if (late === 'rejection') rawRead.reject(new Error('late native read rejection')); else rawRead.resolve(original);
+  assert.deepEqual(await pending, { reason: false });
+  assert.equal(closes, 1);
+  assert.deepEqual(await memory.readFile('/input'), original);
+  assert.deepEqual((await memory.readdir('/')).map(entry => entry.name), ['input']);
 });

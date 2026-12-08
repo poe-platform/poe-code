@@ -71,81 +71,71 @@ test("multioperand destination/source aliases fail before mutation", async () =>
   assert.deepEqual(await fs.readFile("/input.gz"), new Uint8Array(helloMember));
 });
 
-test("staging write failure cleans its private directory and keeps source", async () => {
+test("publication producer failure keeps source and leaves no partial target", async () => {
   const memory = createMemoryFileSystem();
   await memory.writeFile("/input", binary);
-  const fs = wrap(memory, {
-    async writeStream(path, source, options) {
-      await memory.writeFile(path, Buffer.from("partial"), options);
-      for await (const chunk of source) { assert.ok(chunk.length); break; }
-      throw new FsError("EIO");
-    },
-  });
-  const result = await run("gzip", ["input"], undefined, { fs });
-  assert.equal(result.exitCode, 1);
+  const fs = wrap(memory, { async publish(parent, name, source, options) {
+    return memory.fuse!.publish!(parent, name, { async *[Symbol.asyncIterator]() {
+      for await (const chunk of source) { yield chunk; throw new FsError("EIO"); }
+    } }, options);
+  } });
+  assert.equal((await run("gzip", ["input"], undefined, { fs })).exitCode, 1);
   assert.deepEqual(await memory.readFile("/input"), binary);
-  assert.deepEqual((await memory.readdir("/")).map((entry) => entry.name), ["input"]);
+  assert.deepEqual((await memory.readdir("/")).map(entry => entry.name), ["input"]);
 });
 
-test("exclusive publication failure never deletes a concurrently created target", async () => {
+test("exclusive publication never deletes a concurrently created target", async () => {
   const memory = createMemoryFileSystem();
   await memory.writeFile("/input", binary);
-  const fs = wrap(memory, {
-    async rename(_source, destination, options) {
-      assert.equal(options?.noReplace, true);
-      await memory.writeFile(destination, Buffer.from("concurrent"));
-      throw new FsError("EEXIST");
-    },
-  });
+  const fs = wrap(memory, { async publish(...args) {
+    assert.equal(args[3].expected, null);
+    await memory.writeFile("/input.gz", Buffer.from("concurrent"));
+    return memory.fuse!.publish!(...args);
+  } });
   assert.equal((await run("gzip", ["input"], undefined, { fs })).exitCode, 1);
   assert.deepEqual(await memory.readFile("/input"), binary);
   assert.equal(Buffer.from(await memory.readFile("/input.gz")).toString(), "concurrent");
-  assert.equal((await memory.readdir("/")).length, 2);
 });
 
-test("forced rename failure preserves previous destination and source", async () => {
+test("failed forced publication preserves previous destination and source", async () => {
   const memory = createMemoryFileSystem();
   await memory.writeFile("/input", binary);
   await memory.writeFile("/input.gz", Buffer.from("existing"));
-  const fs = wrap(memory, { async rename() { throw new FsError("EIO"); } });
+  const fs = wrap(memory, { async publish() { throw new FsError("EIO"); } });
   assert.equal((await run("gzip", ["-f", "input"], undefined, { fs })).exitCode, 1);
   assert.deepEqual(await memory.readFile("/input"), binary);
   assert.equal(Buffer.from(await memory.readFile("/input.gz")).toString(), "existing");
-  assert.equal((await memory.readdir("/")).length, 2);
 });
 
-test("non-atomic providers support absent targets but refuse forced replacement", async () => {
-  const memory = createMemoryFileSystem();
-  const fs = wrap(memory, { capabilities: { ...memory.capabilities, atomicRename: false } });
-  await fs.writeFile("/input", binary);
-  assert.equal((await run("gzip", ["-k", "input"], undefined, { fs })).exitCode, 0);
-  assert.equal((await run("gzip", ["-f", "input"], undefined, { fs })).exitCode, 1);
-  assert.deepEqual(await fs.readFile("/input"), binary);
-});
-
-test("stream capability failure never falls back to readFile", async () => {
+test("missing native publication refuses absent and existing targets before reading", async () => {
   const memory = createMemoryFileSystem();
   await memory.writeFile("/input", binary);
-  const fs = wrap(memory, {
-    capabilities: { ...memory.capabilities, retainedRead: false },
-    async readFile() { assert.fail("unbounded fallback"); },
-  });
+  const fs = wrap(memory, { publish: undefined, async read() { assert.fail("source consumed"); } });
+  for (const args of [["-k", "input"], ["-f", "input"]]) {
+    const result = await run("gzip", args, undefined, { fs });
+    assert.equal(result.exitCode, 1); assert.match(result.stderr, /ENOTSUP/);
+  }
+  assert.deepEqual(await memory.readFile("/input"), binary);
+});
+
+test("native read failure never retries an unbounded facade", async () => {
+  const memory = createMemoryFileSystem();
+  await memory.writeFile("/input", binary);
+  const fs = wrap(memory, { async open() { throw new FsError("ENOTSUP"); } });
   const result = await run("gzip", ["input"], undefined, { fs });
-  assert.equal(result.exitCode, 1);
-  assert.match(result.stderr, /retained/i);
+  assert.equal(result.exitCode, 1); assert.match(result.stderr, /ENOTSUP/);
   assert.equal((await memory.readdir("/")).length, 1);
 });
 
 test("source replacement during encoding is not published or deleted", async () => {
   const memory = createMemoryFileSystem();
   await memory.writeFile("/input", binary);
-  const fs = wrap(memory, {
-    async *readStream(path, options) {
-      yield* memory.readStream(path, options);
-      await memory.rm(path);
-      await memory.writeFile(path, Buffer.from("replacement"));
-    },
-  });
+  let replaced = false;
+  const fs = wrap(memory, { async read(...args) {
+    const bytes = await memory.fuse!.read(...args);
+    if (!replaced) { replaced = true; await memory.rm("/input"); await memory.writeFile("/input", Buffer.from("replacement")); }
+    return bytes;
+  } });
   assert.equal((await run("gzip", ["input"], undefined, { fs })).exitCode, 1);
   assert.equal(Buffer.from(await memory.readFile("/input")).toString(), "replacement");
   assert.equal((await memory.readdir("/")).length, 1);
@@ -154,80 +144,31 @@ test("source replacement during encoding is not published or deleted", async () 
 test("source mutation after publication is not deleted", async () => {
   const memory = createMemoryFileSystem();
   await memory.writeFile("/input", binary);
-  const fs = wrap(memory, {
-    async rename(source, destination, options) {
-      await memory.rename(source, destination, options);
-      await memory.writeFile("/input", Buffer.from("changed"));
-    },
-  });
+  const fs = wrap(memory, { async publish(...args) {
+    const entry = await memory.fuse!.publish!(...args);
+    await memory.writeFile("/input", Buffer.from("changed"));
+    return entry;
+  } });
   assert.equal((await run("gzip", ["input"], undefined, { fs })).exitCode, 1);
   assert.equal(Buffer.from(await memory.readFile("/input")).toString(), "changed");
   assert.equal((await memory.readdir("/")).length, 2);
 });
 
-test("temporary directory collisions are not removed", async () => {
+for (const replacement of ["file", "directory"]) test(`failed native publication preserves a foreign ${replacement}`, async () => {
   const memory = createMemoryFileSystem();
   await memory.writeFile("/input", binary);
-  let collision: string | undefined;
-  const fs = wrap(memory, {
-    async mkdir(path, options) {
-      if (!collision) {
-        collision = path;
-        await memory.mkdir(path);
-        await memory.writeFile(`${path}/owner`, binary);
-        throw new FsError("EEXIST");
-      }
-      await memory.mkdir(path, options);
-    },
-  });
-  assert.equal((await run("gzip", ["-k", "input"], undefined, { fs })).exitCode, 0);
-  assert.ok(collision);
-  assert.deepEqual(await memory.readFile(`${collision}/owner`), binary);
-  assert.equal((await memory.readdir("/")).length, 3);
-});
-
-test("cleanup leaves foreign staging entries and retains the source", async () => {
-  const memory = createMemoryFileSystem();
-  await memory.writeFile("/input", binary);
-  let directory = "";
-  const fs = wrap(memory, {
-    async writeStream(path, source, options) {
-      directory = path.slice(0, path.lastIndexOf("/"));
-      await memory.writeStream(path, source, options);
-      await memory.writeFile(`${directory}/foreign`, binary);
-    },
-  });
-  const result = await run("gzip", ["input"], undefined, { fs });
-  assert.equal(result.exitCode, 1);
-  assert.match(result.stderr, /unexpected staging entries/);
-  assert.deepEqual(await memory.readFile(`${directory}/foreign`), binary);
-  assert.deepEqual(await memory.readFile("/input"), binary);
-  assert.deepEqual(gunzipSync(await memory.readFile("/input.gz")), Buffer.from(binary));
-  assert.deepEqual((await memory.readdir(directory)).map((entry) => entry.name), ["foreign"]);
-});
-
-for (const replacement of ["file", "directory"]) {
-  test(`cleanup refuses a replaced staging ${replacement}`, async () => {
-    const memory = createMemoryFileSystem();
-    await memory.writeFile("/input", binary);
-    let staged = "";
-    const fs = wrap(memory, {
-      async writeStream(path) {
-        staged = path;
-        const directory = path.slice(0, path.lastIndexOf("/"));
-        if (replacement === "directory") {
-          await memory.rm(directory, { recursive: true });
-          await memory.mkdir(directory);
-        } else await memory.rm(path);
-        await memory.writeFile(path, Buffer.from("foreign"));
+  const fs = wrap(memory, { async publish(parent, name, source, options) {
+    return memory.fuse!.publish!(parent, name, { async *[Symbol.asyncIterator]() {
+      for await (const chunk of source) {
+        yield chunk;
+        if (replacement === "directory") await memory.mkdir("/input.gz");
+        else await memory.writeFile("/input.gz", Buffer.from("foreign"));
         throw new FsError("EIO");
-      },
-    });
-    const result = await run("gzip", ["input"], undefined, { fs });
-    assert.equal(result.exitCode, 1);
-    assert.match(result.stderr, /cleanup failed; input retained/);
-    assert.equal(Buffer.from(await memory.readFile(staged)).toString(), "foreign");
-    assert.deepEqual(await memory.readFile("/input"), binary);
-    await assert.rejects(memory.stat("/input.gz"), { code: "ENOENT" });
-  });
-}
+      }
+    } }, options);
+  } });
+  assert.equal((await run("gzip", ["input"], undefined, { fs })).exitCode, 1);
+  assert.deepEqual(await memory.readFile("/input"), binary);
+  assert.equal((await memory.stat("/input.gz")).type, replacement);
+  if (replacement === "file") assert.equal(Buffer.from(await memory.readFile("/input.gz")).toString(), "foreign");
+});

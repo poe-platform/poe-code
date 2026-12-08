@@ -163,6 +163,7 @@ async function collectOperands(context: CommandContext, options: CompressionOpti
     if (sourceParent && (!context.fs.unlink || sourceStat?.revision === undefined)) throw new FsError("ENOTSUP", { path: source, message: "conditional source removal unavailable (use -k or -c)" });
     if (!context.fs.publish) throw new FsError("ENOTSUP", { path: destination, message: "atomic publication unavailable (use -c)" });
     const destinationParent = await resolveFuseParent(context.fs, destination, { signal: context.signal });
+    await context.fs.access(destinationParent.ino, 3, { signal: context.signal });
     const destinationEntry = await existing(context, destination);
     if (destinationEntry) {
       if (destinationEntry.attr.type !== "file" || destinationEntry.ino === sourceEntry?.ino) throw new FsError("EINVAL", { path: destination, message: "destination is not a distinct regular file" });

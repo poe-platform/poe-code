@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { gunzipSync, gzipSync } from "node:zlib";
-import { FsError, readBytes } from "../../../src/contracts/index.js";
+import { FsError } from "../../../src/contracts/index.js";
 import { Shell } from "../../../src/shell/shell.js";
 import { byteCommands } from "../../../src/commands/bytes/index.js";
 import { bytes, chunks, memory, run, wrap } from "./helpers.js";
@@ -171,15 +171,11 @@ test("publication follows keep/force suffix flags without appending old destinat
 
 test("source append during streaming is detected before file publication", async () => {
   const fs = await memory({ files: { input: "original" } });
-  const wrapped = wrap(fs, { async openReadFile(path, options) {
-    const handle = await fs.openReadFile(path, options);
-    let appended = false;
-    return { stat: handle.stat.bind(handle), close: handle.close.bind(handle),
-      async read(offset, length, readOptions) {
-        const chunk = await handle.read(offset, length, readOptions);
-        if (!appended) { appended = true; await fs.appendFile("/work/input", Buffer.from("changed"), readOptions); }
-        return chunk;
-      } };
+  let appended = false;
+  const wrapped = wrap(fs, { async read(...args) {
+    const chunk = await fs.fuse!.read(...args);
+    if (!appended) { appended = true; await fs.appendFile("/work/input", Buffer.from("changed")); }
+    return chunk;
   } });
   const result = await run("gzip", ["input"], "", {}, { fs: wrapped });
   assert.notEqual(result.exitCode, 0); assert.match(result.stderr.toString(), /changed/u);
@@ -193,16 +189,16 @@ test("configured decoded output cap protects existing files without retaining ex
   const archive = Buffer.concat(Array.from({ length: 257 }, () => member));
   const fs = await memory({ files: { "input.gz": archive, input: "PROTECTED" } });
   let consumed = 0;
-  let writeFlag: string | undefined;
-  const wrapped = wrap(fs, { async writeStream(_path, source, options) {
-    writeFlag = options?.flag;
-    for await (const chunk of readBytes(source, options?.signal)) consumed += chunk.length;
+  const wrapped = wrap(fs, { async publish(parent, name, source, options) {
+    return fs.fuse!.publish!(parent, name, { async *[Symbol.asyncIterator]() {
+      for await (const chunk of source) { consumed += chunk.length; yield chunk; }
+    } }, options);
   } });
   const shell = new Shell({ fs: wrapped, cwd: "/work" }).use(byteCommands({ compression: { maxDecodedBytes: 256 * 1024 } }));
   context.after(() => shell.dispose());
   const result = await shell.exec("gunzip -f input.gz");
   assert.equal(result.exitCode, 1); assert.match(result.stderr, /decompression decoded byte limit exceeded/u);
-  assert.equal(consumed, 256 * 1024); assert.equal(writeFlag, "w");
+  assert.equal(consumed, 256 * 1024);
   assert.equal(Buffer.from(await fs.readFile("/work/input")).toString(), "PROTECTED");
   assert.deepEqual(Buffer.from(await fs.readFile("/work/input.gz")), archive);
   assert.deepEqual((await fs.readdir("/work")).map(entry => entry.name).sort(), ["input", "input.gz"]);
@@ -210,7 +206,7 @@ test("configured decoded output cap protects existing files without retaining ex
 
 test("publication failure keeps source and previous destination without staging remnants", async () => {
   const fs = await memory({ files: { input: "new body", "input.gz": "old body" } });
-  const wrapped = wrap(fs, { async rename() { throw new FsError("EACCES", { message: "independent publication failure" }); } });
+  const wrapped = wrap(fs, { async publish() { throw new FsError("EACCES", { message: "independent publication failure" }); } });
   const result = await run("gzip", ["-f", "input"], "", {}, { fs: wrapped });
   assert.equal(result.exitCode, 1); assert.match(result.stderr.toString(), /publication failure/u);
   assert.equal(Buffer.from(await fs.readFile("/work/input")).toString(), "new body");

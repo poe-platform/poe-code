@@ -188,7 +188,8 @@
     "typecheck:tests": "tsc -p tsconfig.tests.json --noEmit",
     "test:staging-native": "node --import tsx --test tests/integration/real-staging-hardlinks.test.mjs",
     "test:unit": "cd ../.. && vitest run packages/safe-fs",
-    "test:kernel-fuse": "node scripts/test-kernel-fuse.mjs"
+    "test:kernel-fuse": "node scripts/test-kernel-fuse.mjs",
+    "test:fuse-native": "node --import tsx --test tests/integration/fuse-real.test.mjs"
   },
   "repository": {
     "type": "git",

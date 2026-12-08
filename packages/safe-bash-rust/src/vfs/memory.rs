@@ -44,6 +44,7 @@ enum MemoryNode {
 
 #[derive(Debug)]
 struct SymlinkStatus {
+    nlink: AtomicU64,
     mode: AtomicU32,
     revision: AtomicU64,
     ctime_bits: AtomicU64,
@@ -52,6 +53,7 @@ struct SymlinkStatus {
 impl SymlinkStatus {
     fn new(mode: u32, now: f64) -> Arc<Self> {
         Arc::new(Self {
+            nlink: 1.into(),
             mode: mode.into(),
             revision: 0.into(),
             ctime_bits: now.to_bits().into(),
@@ -316,6 +318,7 @@ struct LinkGroup {
 struct MemoryState {
     next_ino: u64,
     devices: Devices,
+    device_generation: u64,
     nodes: BTreeMap<String, MemoryNode>,
     symlink_entries: usize,
     files: HashMap<u64, MemoryFile>,
@@ -391,6 +394,7 @@ impl MemoryState {
     }
 
     fn directory_changed(&mut self, path: &str, now: f64) {
+        if self.devices.entry(path) == Some("") { self.device_generation += 1; }
         if let Some(MemoryNode::Directory {
             mtime_ms,
             ctime_ms,
@@ -567,7 +571,10 @@ impl MemoryVfs {
     }
 
     pub(crate) fn set_devices(&self, devices: Devices) {
-        self.state.write().unwrap().devices = devices;
+        let mut state = self.state.write().unwrap();
+        state.devices = devices;
+        state.device_generation += 1;
+        state.directory_changed("/", super::now_ms());
         self.bump_generation();
     }
 
@@ -609,6 +616,7 @@ impl MemoryVfs {
             state: Arc::new(RwLock::new(MemoryState {
                 next_ino: 2,
                 devices: Devices::Extended,
+                device_generation: 0,
                 nodes,
                 symlink_entries: 0,
                 files: HashMap::new(),
@@ -1138,6 +1146,7 @@ impl MemoryVfs {
                 snapshot_id: NEXT_LINK_GROUP.fetch_add(1, Ordering::Relaxed),
             })
             .extra += 1;
+        if let MemoryNode::Symlink { status, .. } = &node { status.nlink.fetch_add(1, Ordering::Relaxed); }
         let now = super::now_ms();
         state.parent_changed(&dst, now);
         node.status_changed(&mut state.files, now);
@@ -1987,6 +1996,7 @@ impl MemoryVfs {
         let now = super::now_ms();
         guard.parent_changed(k, now);
         node.status_changed(&mut guard.files, now);
+        if let MemoryNode::Symlink { status, .. } = &node { status.nlink.fetch_sub(1, Ordering::Relaxed); }
         if matches!(node, MemoryNode::Directory { .. }) {
             node.detach_directory_reads();
             guard.removed_directory(k);
@@ -3435,6 +3445,7 @@ impl SafeBashFs for MemoryVfs {
         let mut guard = MemoryState {
             next_ino: current.next_ino,
             devices: current.devices,
+            device_generation: current.device_generation + 1,
             nodes: BTreeMap::new(),
             symlink_entries: 0,
             files: HashMap::new(),
@@ -3444,14 +3455,19 @@ impl SafeBashFs for MemoryVfs {
             staged_entries: current.staged_entries,
             limits: current.limits.clone(),
         };
-        let root_ino = guard.allocate_ino();
-        guard.insert_directory(
-            "/".to_string(),
-            MemoryNode::directory(root_ino, 0o40755, super::now_ms()),
-        );
+        // Namespace replacement keeps the retained root authority. Ordinary
+        // child directories and files still detach and retain their old bytes.
+        guard.insert_directory("/".to_string(), current.nodes["/"].clone());
+        guard.directory_changed("/", super::now_ms());
         for entry in entries {
             if entry.kind == VfsEntryKind::Directory {
                 let norm = normalize_posix_path(&entry.path);
+                if norm == "/" {
+                    if let MemoryNode::Directory { mode, .. } = guard.nodes.get_mut("/").unwrap() {
+                        *mode = if entry.mode != 0 { entry.mode } else { 0o40755 };
+                    }
+                    continue;
+                }
                 Self::ensure_parent_dirs_locked(&mut guard, &norm).map_err(|e| e.message)?;
                 let ino = guard.allocate_ino();
                 guard.insert_directory(
@@ -3522,8 +3538,9 @@ impl SafeBashFs for MemoryVfs {
             file.linked = false;
             guard.files.insert(ino, file);
         }
-        for node in current.nodes.values() {
-            node.detach_directory_reads();
+        for (path, node) in &current.nodes {
+            if path != "/" { node.detach_directory_reads(); }
+            if let MemoryNode::Symlink { status, .. } = node { status.nlink.store(0, Ordering::Relaxed); }
         }
         *current = guard;
         self.bump_generation();

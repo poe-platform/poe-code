@@ -26,3 +26,21 @@ for (const [index, fixture] of fixtures.entries()) {
     } finally { await fs.destroy(); }
   });
 }
+
+for (const value of readFileSync(new URL("./fixtures/fuse-payload-sizes.txt", import.meta.url), "utf8").trim().split("\n")) {
+  test(`shared retained payload size ${value}`, async () => {
+    const size = Number(value), payload = new Uint8Array(size).fill(97);
+    const storage = new MemoryFileSystem();
+    await storage.writeFile("/file", new Uint8Array());
+    const fs = storage.fuse!;
+    try {
+      const entry = await fs.lookup(fs.root, encode("file"));
+      const fh = await fs.open(entry.ino, { access: "readwrite" });
+      assert.deepEqual(await fs.append!(entry.ino, fh, payload), { count: size, position: BigInt(size) });
+      assert.deepEqual(await fs.read(entry.ino, fh, 0n, size), payload);
+      assert.deepEqual(await fs.append!(entry.ino, fh, encode("!")), { count: 1, position: BigInt(size + 1) });
+      await fs.release(entry.ino, fh);
+      await fs.forget(entry.ino, 1);
+    } finally { await fs.destroy(); }
+  });
+}

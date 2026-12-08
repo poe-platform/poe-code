@@ -756,6 +756,28 @@ for (const graph of ["workspace-package", "root-rewritten"]) test(`source filesy
   assert.deepEqual(JSON.parse(specimen.fileSystem.readFileSync(join(root, "tsconfig.json"), "utf8")), config);
 });
 
+test("source inode identities remain compatible with rewritten dependency declarations", () => {
+  const specimen = fixture();
+  addStandardLibrary(specimen.fileSystem);
+  specimen.fileSystem.mkdirSync("/safe-js/dist", { recursive: true });
+  for (const directory of ["src", "dist"]) {
+    specimen.fileSystem.mkdirSync(`/safe-fs/${directory}/contracts`, { recursive: true });
+    specimen.fileSystem.writeFileSync(`/safe-fs/${directory}/contracts/fuse.${directory === "src" ? "ts" : "d.ts"}`,
+      "declare const inodeBrand: unique symbol; export type FuseInode = { readonly [inodeBrand]: true };\n");
+  }
+  for (const directory of ["safe-js", "safe-fs"]) specimen.fileSystem.writeFileSync(`/${directory}/package.json`, '{"type":"module"}');
+  specimen.fileSystem.writeFileSync("/safe-fs/src/core.ts", 'export type { FuseInode } from "./contracts/fuse.js";\n');
+  specimen.fileSystem.writeFileSync("/safe-js/dist/index.d.ts", 'export declare function accept(inode: import("../../safe-fs/dist/contracts/fuse.js").FuseInode): void;\n');
+  specimen.fileSystem.writeFileSync(join(root, "tsconfig.json"), JSON.stringify({
+    compilerOptions: { strict: true, module: "NodeNext", target: "ES2023", types: [], paths: {
+      "@poe-code/safe-js": ["../safe-js/src/index.ts"], "@poe-code/safe-fs/core": ["../safe-fs/src/core.ts"],
+    } }, files: ["tests/check.ts"],
+  }));
+  specimen.fileSystem.writeFileSync(join(root, "tests/check.ts"), 'import { accept } from "@poe-code/safe-js";\nimport type { FuseInode } from "@poe-code/safe-fs/core";\ndeclare const inode: FuseInode;\naccept(inode);\n');
+  const result = checkHistoricalSources(root, { ...specimen, boundaries });
+  assert.equal(result.status, 0, ts.formatDiagnostics(result.diagnostics, { getCanonicalFileName: value => value, getCurrentDirectory: () => root, getNewLine: () => "\n" }));
+});
+
 for (const [sourceDependencies, compilerTimeout] of [[false, 3600000], [true, 180000]]) test(`maintained reporting preserves failure routing and compiler policy with source dependencies ${sourceDependencies}`, () => {
   const text = readRegularInput(packageRoot, "scripts/typecheck.mjs", 20000, fs, actualBoundaries).toString("utf8");
   const source = ts.createSourceFile("typecheck.mjs", text, ts.ScriptTarget.Latest, true, ts.ScriptKind.JS);

@@ -265,7 +265,7 @@ export function checkHistoricalSources(root, { fileSystem = fs, system = ts.sys,
   const sourceFilesystem = ["poe-code/safe-fs/core", "@poe-code/safe-fs/core"]
     .some(specifier => parsed.options.paths?.[specifier]?.some(path => resolve(root, path) === sourceCore));
   if (sourceFilesystem) {
-    const owners = new Map(["core", "index", "xml", "contracts/object"].map(name => [
+    const owners = new Map(["core", "index", "xml", "contracts/object", "contracts/fuse"].map(name => [
       join(filesystemRoot, "dist", `${name}.d.ts`), join(filesystemRoot, "src", `${name}.ts`),
     ]));
     const originalResolve = host.resolveModuleNameLiterals;

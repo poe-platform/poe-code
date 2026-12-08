@@ -14,7 +14,7 @@ for (const size of profile.sizes) await fs.writeFile(`/size-${size}`, new Uint8A
 const diagnosticProfile: Readonly<Record<string, string>> = {
   "tree:-as": "du: cannot combine --all and --summarize\n",
   "tree:-s -d1": "du: --summarize conflicts with --max-depth\n",
-  "-b missing tree/a": "du: \"missing\": no such file or directory, lstat '/missing'\n",
+  "-b missing tree/a": "du: \"missing\": no such file or directory, lookup '/missing'\n",
   "-b ": "du: invalid zero-length file name\n",
   "-b tree/a --unsupported": "du: unrecognized option '--unsupported'\n",
   "block:b": "du: invalid block size 'b'\n",

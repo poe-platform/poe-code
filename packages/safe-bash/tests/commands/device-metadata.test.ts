@@ -1,8 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import type { DirectoryEntry, FsOptions, ReadDirectoryOptions } from "../../src/contracts/index.js";
-import type { FileStat } from "@poe-code/safe-fs/runtime-core";
-import type { FileStat as SharedFileStat } from "@poe-code/safe-fs/runtime-core";
+import type { FuseStat, FuseInode } from "@poe-code/safe-fs/runtime-core";
 import { MemoryFileSystem } from "../../src/fs/memory/index.js";
 import { Shell } from "../../src/shell/shell.js";
 import { filesystemCommands } from "../../src/commands/filesystem.js";
@@ -11,35 +9,33 @@ import { findCommands } from "../../src/commands/find.js";
 import { createStatCommand } from "../../src/commands/metadata/stat.js";
 
 const characterMetadata = {
-  type: "character", size: 987654, mode: 0o020666,
-  atimeMs: 0, mtimeMs: 0, ctimeMs: 0, dev: 999,
-} satisfies SharedFileStat;
+  type: "character", size: 987654n, mode: 0o020666,
+  atimeNs: 0n, mtimeNs: 0n, ctimeNs: 0n, dev: 999n,
+} satisfies Partial<FuseStat>;
 
-class DeviceMetadataFileSystem extends MemoryFileSystem {
-  constructor(readonly device: SharedFileStat) { super(); }
-
-  override async stat(path: string, options?: FsOptions): Promise<FileStat> {
-    options?.signal?.throwIfAborted();
-    return path === "/character" || path === "/link" ? { ...this.device } : super.stat(path, options);
-  }
-
-  override async lstat(path: string, options?: FsOptions): Promise<FileStat> {
-    options?.signal?.throwIfAborted();
-    return path === "/character" ? { ...this.device } : super.lstat(path, options);
-  }
-
-  override async readdir(path: string, options?: ReadDirectoryOptions): Promise<DirectoryEntry[]> {
-    const entries = await super.readdir(path, options);
-    return path === "/" ? [...entries, { name: "character", type: "character" }] : entries;
-  }
-}
-
-async function fixture(metadata: SharedFileStat = { ...characterMetadata, rdevMajor: 12, rdevMinor: 34 }): Promise<Shell> {
-  const fs = new DeviceMetadataFileSystem(metadata);
-  await fs.writeFile("/regular", new TextEncoder().encode("data"), { mode: 0o644 });
-  await fs.mkdir("/directory");
-  await fs.symlink("/character", "/link");
-  await fs.symlink("/absent", "/dangling");
+async function fixture(metadata: Partial<FuseStat> = { ...characterMetadata, rdevMajor: 12n, rdevMinor: 34n }): Promise<Shell> {
+  const memory = new MemoryFileSystem();
+  await memory.writeFile("/character", new Uint8Array());
+  await memory.writeFile("/regular", new TextEncoder().encode("data"), { mode: 0o644 });
+  await memory.mkdir("/directory");
+  await memory.symlink("/character", "/link");
+  await memory.symlink("/absent", "/dangling");
+  const core = memory.fuse!;
+  const devices = new Set<FuseInode>();
+  const fs = new Proxy(core, { get(target, key) {
+    if (key === "lookup") return async (...args: Parameters<typeof core.lookup>) => {
+      const entry = await target.lookup(...args);
+      if (new TextDecoder().decode(args[1]) !== "character") return entry;
+      devices.add(entry.ino);
+      return { ...entry, attr: { ...entry.attr, ...metadata } };
+    };
+    if (key === "getattr") return async (...args: Parameters<typeof core.getattr>) => {
+      const attr = await target.getattr(...args);
+      return devices.has(args[0]) ? { ...attr, ...metadata } : attr;
+    };
+    const value = Reflect.get(target, key);
+    return typeof value === "function" ? value.bind(target) : value;
+  } });
   const shell = new Shell({ fs });
   for (const command of [
     ...filesystemCommands(), ...predicateCommands(), createStatCommand(),
@@ -74,12 +70,12 @@ test("stat describes character devices without fabricating regular-file metadata
 });
 
 for (const [label, numbers, expected] of [
-  ["known", { rdevMajor: 12, rdevMinor: 34 }, "12, 34"],
-  ["zero", { rdevMajor: 0, rdevMinor: 0 }, "0, 0"],
+  ["known", { rdevMajor: 12n, rdevMinor: 34n }, "12, 34"],
+  ["zero", { rdevMajor: 0n, rdevMinor: 0n }, "0, 0"],
   ["absent", {}, "?, ?"],
-  ["partial", { rdevMajor: 12 }, "12, ?"],
-  ["minor only", { rdevMinor: 34 }, "?, 34"],
-  ["maximum", { rdevMajor: Number.MAX_SAFE_INTEGER, rdevMinor: Number.MAX_SAFE_INTEGER }, "9007199254740991, 9007199254740991"],
+  ["partial", { rdevMajor: 12n }, "12, ?"],
+  ["minor only", { rdevMinor: 34n }, "?, 34"],
+  ["maximum", { rdevMajor: 9007199254740993n, rdevMinor: 9007199254740993n }, "9007199254740993, 9007199254740993"],
 ] as const) {
   test(`ls long format uses ${label} device numbers instead of size or filesystem identity`, async context => {
     const shell = await fixture({ ...characterMetadata, ...numbers });
@@ -93,7 +89,7 @@ for (const [label, numbers, expected] of [
   });
 }
 
-for (const invalid of [-1, 1.5, Number.NaN, Number.POSITIVE_INFINITY, Number.MAX_SAFE_INTEGER + 1]) {
+for (const invalid of [-1n]) {
   for (const field of ["rdevMajor", "rdevMinor"] as const) {
     test(`ls rejects invalid ${field} ${invalid}`, async context => {
       const shell = await fixture({ ...characterMetadata, [field]: invalid });
@@ -110,7 +106,7 @@ test("find -type c distinguishes entries and follows links only when requested",
   const shell = await fixture();
   context.after(() => shell.dispose());
   for (const [source, expected] of [
-    ["find / -type c", "/character\n/dev/null\n/dev/random\n/dev/urandom\n/dev/zero\n"],
+    ["find / -type c", "/character\n/dev/fd/0\n/dev/fd/1\n/dev/fd/2\n/dev/null\n/dev/random\n/dev/stderr\n/dev/stdin\n/dev/stdout\n/dev/urandom\n/dev/zero\n"],
     ["find -L /character /link /regular -type c", "/character\n/link\n"],
     ["find /character -type f", ""],
   ] as const) {

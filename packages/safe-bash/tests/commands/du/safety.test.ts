@@ -13,7 +13,9 @@ test("actual Shell caller abort preserves reason and stops later DU metadata adm
   const controller = new AbortController(); const reason = new FsError("ENOSPC");
   let entered!: () => void, calls = 0, rejectHost!: (error: unknown) => void;
   const admitted = new Promise<void>(resolve => { entered = resolve; });
-  const fs = wrapped(base, { async lstat(_path, options) {
+  const core = base.fuse!;
+  const fs = wrapped(core, { async lookup(parent, name, options) {
+    if (new TextDecoder().decode(name) !== "tree") return core.lookup(parent, name, options);
     calls++; assert.ok(options?.signal); entered();
     return new Promise((_resolve, reject) => { rejectHost = reject; });
   } });
@@ -21,7 +23,8 @@ test("actual Shell caller abort preserves reason and stops later DU metadata adm
   try {
     const execution = shell.exec("du -bs tree", { signal: controller.signal });
     await admitted; controller.abort(reason);
-    await assert.rejects(execution, error => error === reason);
-    assert.equal(calls, 1); rejectHost(new Error("late public-boundary host failure")); await turn();
+    const rejection = assert.rejects(execution, error => error === reason);
+    assert.equal(calls, 1); rejectHost(new Error("late public-boundary host failure"));
+    await rejection; await turn();
   } finally { await shell.dispose(); }
 });

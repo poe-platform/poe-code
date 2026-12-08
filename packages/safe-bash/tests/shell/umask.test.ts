@@ -99,7 +99,9 @@ for (const flag of ["r", "w", "wx"] as const) {
           async create() { creates++; throw new Error("refused lookup cannot create"); },
         };
         const core = scopeFuseFileSystem(host, () => {}, controller.signal, { creationMask: 0o077 });
-        try { await assert.rejects(openFuseFile(core, "/new", { flag }), error => Object.is(error, reason)); }
+        try { await assert.rejects(openFuseFile(core, "/new", { flag, signal: controller.signal }), error => !preAbort && reason instanceof FsError
+          ? error instanceof FsError && error.code === reason.code && error.syscall === reason.syscall && error.path === "/new" && error.cause === reason
+          : Object.is(error, reason)); }
         finally { await core.destroy(); }
         assert.equal(creates, 0);
         await assert.rejects(backing.stat("/new"), { code: "ENOENT" });

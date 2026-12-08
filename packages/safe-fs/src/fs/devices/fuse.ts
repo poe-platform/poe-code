@@ -730,14 +730,11 @@ export function createDeviceFuseFileSystem(backing?: FuseFileSystem,
       if (held.node.kind === "null" || size === 0) return new Uint8Array();
       if (held.node.kind !== "zero" && typeof globalThis.crypto?.getRandomValues !== "function") fail("ENOTSUP");
       try {
-        const bytes = new Uint8Array(size);
-        for (let offset = 0; offset < size; offset += 65536) {
-          const chunk = bytes.subarray(offset, offset + 65536);
-          await held.yield(chunk.length, options.signal);
-          handle(ino, fh);
-          options.signal?.throwIfAborted();
-          if (held.node.kind !== "zero") globalThis.crypto.getRandomValues(chunk);
-        }
+        const bytes = new Uint8Array(Math.min(size, 65536));
+        await held.yield(bytes.length, options.signal);
+        handle(ino, fh);
+        options.signal?.throwIfAborted();
+        if (held.node.kind !== "zero") globalThis.crypto.getRandomValues(bytes);
         return bytes;
       } catch (cause) {
         options.signal?.throwIfAborted();

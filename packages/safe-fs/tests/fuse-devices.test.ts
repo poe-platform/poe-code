@@ -6,14 +6,16 @@ import { readFuseFile, readFuseFileStream, resolveFusePath } from "../src/fs/fus
 
 const bytes = (value: string) => new TextEncoder().encode(value);
 
-for (const name of ["zero", "urandom"]) it(`fills native /dev/${name} reads larger than the entropy API limit`, async () => {
+for (const name of ["zero", "random", "urandom"]) it(`bounds native /dev/${name} reads to 64 KiB`, async () => {
   const fs = createDeviceFileSystem(new MemoryFileSystem()).fuse!;
   const entry = await resolveFusePath(fs, `/dev/${name}`);
   const fh = await fs.open(entry.ino, { special: "character" });
   try {
-    const result = await fs.read(entry.ino, fh, 0n, 1024 * 1024);
-    expect(result.length).toBe(1024 * 1024);
-    if (name === "zero") expect(result.every(value => value === 0)).toBe(true);
+    for (const size of [65537, 1024 * 1024, Number.MAX_SAFE_INTEGER]) {
+      const result = await fs.read(entry.ino, fh, 0n, size);
+      expect(result.length).toBe(65536);
+      if (name === "zero") expect(result.every(value => value === 0)).toBe(true);
+    }
   } finally {
     await fs.release(entry.ino, fh);
     await entry.forget();

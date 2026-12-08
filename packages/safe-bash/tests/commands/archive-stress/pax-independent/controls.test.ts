@@ -3,7 +3,7 @@ import test from "node:test";
 import { gzipSync } from "node:zlib";
 import { createTarCommand, type ArchiveCommandsOptions } from "../../../../src/commands/archive/index.js";
 import { createMemoryFileSystem } from "../../../../src/fs/memory/index.js";
-import type { ByteSource } from "../../../../src/contracts/index.js";
+import { FsError, type ByteSource } from "../../../../src/contracts/index.js";
 import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
 import { archive, extended, fileData, member, opaque, record } from "./fixtures.js";
 
@@ -30,7 +30,7 @@ async function execute(fs: FileSystem, bytes: Uint8Array, gzip = false, options:
   } });
   const result = await createTarCommand(options).execute({
     command: "tar", args: [`-${listing ? "t" : "x"}${gzip ? "z" : ""}f`, "-", ...(listing ? [] : ["-C", "/output"]), ...extra],
-    fs, cwd: "/", env: {}, signal: AbortSignal.timeout(4000), stdin, stdout: sink(stdout), stderr: sink(stderr),
+    fs: fs.fuse!, cwd: "/", env: {}, signal: AbortSignal.timeout(4000), stdin, stdout: sink(stdout), stderr: sink(stderr),
   });
   return { ...result, stdout: Buffer.concat(stdout), stderr: Buffer.concat(stderr).toString() };
 }
@@ -177,17 +177,13 @@ test("I06 opaque PAX hardlinks share writes and unsupported publication never co
     const fs = await filesystem();
     await fs.writeFile("/output/b", Buffer.from("keep b"));
     let linkCalls = 0;
-    const restrictHardlinks = (fs: FileSystem): FileSystem => new Proxy(fs, { get(target, key) {
-      if (key === "capabilities") return { ...target.capabilities, hardlinks: missing };
-      if (key === "link") return missing ? undefined : async () => { linkCalls++; throw new Error("forbidden link invocation"); };
-      if (key === "confineExtraction") return async (...args: Parameters<NonNullable<FileSystem['confineExtraction']>>) => restrictHardlinks(await target.confineExtraction!(...args));
-      const value: unknown = Reflect.get(target, key);
-      return typeof value === "function" ? value.bind(target) : value;
-    } });
-    const result = await execute(restrictHardlinks(fs), bytes, missing);
+    const native = fs.fuse!;
+    if (missing) delete native.link;
+    else native.link = async () => { linkCalls++; throw new FsError("ENOTSUP"); };
+    const result = await execute(fs, bytes, missing);
     assert.notEqual(result.exitCode, 0);
-    assert.match(result.stderr, /support.*hardlink/i);
-    assert.equal(linkCalls, 0);
+    assert.match(result.stderr, missing ? /support.*hardlink/i : /ENOTSUP/);
+    assert.equal(linkCalls, missing ? 0 : 1);
     assert.deepEqual(Buffer.from(await fs.readFile("/output/a")), fileData);
     assert.equal((await fs.stat("/output/a")).nlink, 1);
     assert.equal(Buffer.from(await fs.readFile("/output/b")).toString(), "keep b");

@@ -13,26 +13,24 @@ const extended = (type: "x" | "g", ...pairs: [string, string][]) => member("meta
 
 async function observed() {
   const fs = createMemoryFileSystem();
-  const originalCreate = fs.createStagedFile!.bind(fs);
-  const originalPublish = fs.publishStagedFile!.bind(fs);
-  const originalPrepare = fs.prepareDirectory!.bind(fs);
+  const native = fs.fuse!, publish = native.publish!, mkdir = native.mkdir!, setattr = native.setattr!;
   const calls: { path: string; atime: number; mtime: number }[] = [];
-  const times = new Map<string, { atime: number; mtime: number }>();
-  fs.createStagedFile = async (path, name, content, options) => {
-    const staging = await originalCreate(path, name, content, { atimeMs: createdAtime, mtimeMs: createdMtime, ...options });
-    if (options.atimeMs !== undefined || options.mtimeMs !== undefined)
-      times.set(staging.file.path, { atime: options.atimeMs ?? createdAtime, mtime: options.mtimeMs ?? createdMtime });
-    return staging;
+  native.publish = async (parent, name, source, options) => {
+    const entry = await publish(parent, name, source, { atimeNs: BigInt(createdAtime) * 1_000_000n, mtimeNs: BigInt(createdMtime) * 1_000_000n, ...options });
+    if (options.atimeNs !== undefined || options.mtimeNs !== undefined)
+      calls.push({ path: `${new TextDecoder().decode((await native.getpath!(parent)).bytes())}/${new TextDecoder().decode(name)}`, atime: Number(entry.attr.atimeNs! / 1_000_000n), mtime: Number(entry.attr.mtimeNs! / 1_000_000n) });
+    return entry;
   };
-  fs.publishStagedFile = async (staging, path, options) => {
-    await originalPublish(staging, path, options);
-    const time = times.get(staging.file.path);
-    if (time) calls.push({ path, ...time });
+  native.mkdir = async (...args) => {
+    const entry = await mkdir(...args);
+    const attr = await setattr(entry.ino, { atimeNs: BigInt(createdAtime) * 1_000_000n, mtimeNs: BigInt(createdMtime) * 1_000_000n });
+    return { ...entry, attr };
   };
-  fs.prepareDirectory = async (path, options) => {
-    const stat = await originalPrepare(path, options.expected === null ? { atimeMs: createdAtime, mtimeMs: createdMtime, ...options } : options);
-    if (options.atimeMs !== undefined || options.mtimeMs !== undefined) calls.push({ path, atime: stat.atimeMs, mtime: stat.mtimeMs });
-    return stat;
+  native.setattr = async (...args) => {
+    const attr = await setattr(...args);
+    if (args[1].atimeNs !== undefined || args[1].mtimeNs !== undefined)
+      calls.push({ path: new TextDecoder().decode((await native.getpath!(args[0])).bytes()), atime: Number(attr.atimeNs! / 1_000_000n), mtime: Number(attr.mtimeNs! / 1_000_000n) });
+    return attr;
   };
   return { ...await fixture({}, fs), calls };
 }
@@ -189,7 +187,7 @@ test("D09 paired timestamp restoration preserves the missing counterpart and pro
       assert.deepEqual(calls, atime === createdAtime && mtime === createdMtime ? [] : [{ path: "/out/file", atime, mtime }]);
     } finally { await shell.dispose(); }
   }
-  for (const stage of ["createStagedFile", "publishStagedFile"] as const) for (const abort of [false, true]) {
+  for (const stage of ["admission", "finalization"] as const) for (const abort of [false, true]) {
     const { fs, shell } = await observed();
     const controller = new AbortController();
     const reason = new Error("deleted-time cancellation");
@@ -200,7 +198,11 @@ test("D09 paired timestamp restoration preserves the missing counterpart and pro
       throw failure;
     };
     try {
-      fs[stage] = async () => deny();
+      const native = fs.fuse!, publish = native.publish!;
+      native.publish = async (parent, name, source, options) => {
+        if (stage === "admission") return deny();
+        return publish(parent, name, (async function* () { for await (const bytes of source) yield bytes; deny(); })(), options);
+      };
       const execution = direct(["xf", "-", "-C", "/out"], fs, { signal: controller.signal, onInternalError(error) { reported.push(error); }, stdin: source(archive(extended("x", ["mtime", ""], ["atime", String(localTime)]), member("file", data), member("later", data))) });
       if (abort) await assert.rejects(execution, error => error === reason);
       else {

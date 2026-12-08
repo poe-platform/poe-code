@@ -76,3 +76,44 @@ test("fsdir filesystem errors leave mutation targets unchanged", async () => {
   assert.equal(result.stdout, "kept\n");
   assert.ok(result.stderr.includes("cannot stat file: missing"));
 });
+
+test("fsdir rejects non-UTF-8 entries without reading a replacement filename", async () => {
+  const memory = createMemoryFileSystem();
+  await memory.writeFile("/�", new TextEncoder().encode("keep"));
+  const native = memory.fuse!;
+  let reads = 0, stdout = "", stderr = "";
+  const fs = new Proxy(native, {get(target, key) {
+    if (key === "readdir") return async (...args: Parameters<typeof native.readdir>) => {
+      const page = await native.readdir(...args);
+      return {entries: [...page.entries, {name: Uint8Array.of(0xff), type: "file" as const, nextOffset: (page.entries.at(-1)?.nextOffset ?? 0n) + 1n}], eof: true};
+    };
+    if (key === "read") return async (...args: Parameters<typeof native.read>) => { reads++; return native.read(...args); };
+    const value = Reflect.get(target, key, target); return typeof value === "function" ? value.bind(target) : value;
+  }});
+  const result = await createSqlite3Command().execute({
+    command: "sqlite3", ...createCommandArguments([":memory:"]), cwd: "/", env: {}, fs,
+    stdin: toByteSource("SELECT name FROM fsdir('/');"), signal: new AbortController().signal,
+    stdout: {async write(bytes) {stdout += new TextDecoder().decode(bytes);}},
+    stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}}
+  });
+  assert.equal(result.exitCode, 1);
+  assert.match(stderr, /ENOTSUP.*UTF-8/);
+  assert.equal(stdout, "");
+  assert.equal(reads, 0);
+  assert.equal(new TextDecoder().decode(await memory.readFile("/�")), "keep");
+});
+
+test("fsdir preserves a leading UTF-8 BOM in a directory entry name", async () => {
+  const memory = createMemoryFileSystem();
+  await memory.writeFile("/\ufeffentry", new TextEncoder().encode("original"));
+  await memory.writeFile("/entry", new TextEncoder().encode("different"));
+  let stdout = "", stderr = "";
+  const result = await createSqlite3Command().execute({
+    command: "sqlite3", ...createCommandArguments([":memory:"]), cwd: "/", env: {}, fs: memory.fuse!,
+    stdin: toByteSource("SELECT hex(name),hex(data) FROM fsdir('/') WHERE typeof(data)='blob' ORDER BY name;"), signal: new AbortController().signal,
+    stdout: {async write(bytes) {stdout += new TextDecoder().decode(bytes);}},
+    stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}}
+  });
+  assert.equal(result.exitCode, 0, stderr);
+  assert.equal(stdout, "2F2F656E747279|646966666572656E74\n2F2FEFBBBF656E747279|6F726967696E616C\n");
+});

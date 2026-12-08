@@ -1,3 +1,4 @@
+import {FsError} from "@poe-code/safe-fs/contracts";
 import type {CommandContext} from "safe-bash-contracts";
 import {readFuseDirectory, readlinkFusePath, statFusePath} from "@poe-code/safe-fs/core";
 import type {SqlValue} from "./engine.js";
@@ -39,7 +40,9 @@ export async function readFsdir(
       const children = await readFuseDirectory(context.fs, full, {signal: context.signal});
       checkRows(rows.length + pending.length + children.length);
       for (let i = children.length - 1; i >= 0; i--) {
-        const name = new TextDecoder('utf-8', {fatal:true}).decode(children[i]!.name);
+        let name: string;
+        try { name = new TextDecoder("utf-8", {fatal: true, ignoreBOM: true}).decode(children[i]!.name); }
+        catch { throw new FsError("ENOTSUP", {syscall: "readdir", path: full, message: "Directory entry is not valid UTF-8"}); }
         if (name !== "." && name !== "..") {
           const path = `${entry.path}/${name}`;
           accountInput(encoder.encode(path).byteLength + 32);

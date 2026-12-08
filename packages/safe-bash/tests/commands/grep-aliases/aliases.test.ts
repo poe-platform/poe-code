@@ -28,7 +28,7 @@ test("rgrep searches cwd by default and preserves explicit stdin through shell p
   try {
     const recursive = await shell.exec("rgrep -n -i --include='*.ts' needle", { stdin: "unrelated\n" });
     assert.equal(recursive.exitCode, 0, recursive.stderr);
-    assert.equal(recursive.stdout, "./nested/a.ts:1:Needle\n./nested/a.ts:2:needle\n");
+    assert.equal(recursive.stdout, "nested/a.ts:1:Needle\nnested/a.ts:2:needle\n");
     const pipeline = await shell.exec("fgrep needle | rgrep -n needle -", { stdin: "needle\nother\n" });
     assert.equal(pipeline.exitCode, 0, pipeline.stderr);
     assert.equal(pipeline.stdout, "1:needle\n");
@@ -100,8 +100,8 @@ for (const name of ["egrep", "fgrep"] as const) {
     await fs.writeFile("/data", Buffer.from("a\nno\n"));
     await fs.writeFile("/empty", new Uint8Array());
     await fs.writeFile("/patterns", Buffer.from("a\n"));
-    const expected = await run(grepCommands({ regexExecutor: createNodeRegexProvider() })[0]!, [mode, ...fixture.args], fixture.input, { fs, command: name });
-    const actual = await run(factory({ regexExecutor: createNodeRegexProvider() }), fixture.args, fixture.input, { fs });
+    const expected = await run(grepCommands({ regexExecutor: createNodeRegexProvider() })[0]!, [mode, ...fixture.args], fixture.input, { fs: fs.fuse!, command: name });
+    const actual = await run(factory({ regexExecutor: createNodeRegexProvider() }), fixture.args, fixture.input, { fs: fs.fuse! });
     assert.deepEqual(actual, expected);
   });
   test(`${name} reports matcher conflict with alias diagnostic`, async () => {

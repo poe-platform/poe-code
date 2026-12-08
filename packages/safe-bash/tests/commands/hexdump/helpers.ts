@@ -5,7 +5,7 @@ import { createHexdumpCommand, createHdCommand, type HexdumpCommandsOptions } fr
 export async function run(args: string[] = [], input: Uint8Array = new Uint8Array(), options: HexdumpCommandsOptions = {}, overrides: Partial<CommandContext> = {}, name = "hexdump") {
   const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
   const result = await (name === "hd" ? createHdCommand(options) : createHexdumpCommand(options)).execute({
-    command: name, args, cwd: "/", env: { LC_ALL: "C" }, fs: new MemoryFileSystem(),
+    command: name, args, cwd: "/", env: { LC_ALL: "C" }, fs: new MemoryFileSystem().fuse!,
     signal: new AbortController().signal, stdin: toByteSource(input),
     stdout: { async write(value) { stdout.push(Uint8Array.from(value)); } },
     stderr: { async write(value) { stderr.push(Uint8Array.from(value)); } }, ...overrides,

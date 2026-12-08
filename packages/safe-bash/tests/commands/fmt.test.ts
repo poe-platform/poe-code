@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
 import { createCommandArguments, FsError, toByteSource, type ByteSource, type CommandContext, type InvocationCleanup } from "../../src/contracts/index.js";
-import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
+import type { FuseFileSystem } from "@poe-code/safe-fs/runtime-core";
 import { shellValueFromBytes } from "../../src/contracts/value.js";
 import { fmtCommand, type FmtLimits, type FmtProfile } from "../../src/commands/fmt/index.js";
 import { fixture } from "./helpers.js";
@@ -11,7 +11,7 @@ async function format(args: readonly string[], input: string | Uint8Array | Byte
   const stdout: Uint8Array[] = [];
   const stderr: Uint8Array[] = [];
   const context: CommandContext = {
-    command: "fmt", args, cwd: "/work", env: { LC_ALL: "C" }, fs: await fixture(),
+    command: "fmt", args, cwd: "/work", env: { LC_ALL: "C" }, fs: (await fixture()).fuse!,
     stdin: typeof input === "string" || input instanceof Uint8Array ? toByteSource(input) : input,
     stdout: { async write(bytes) { stdout.push(new Uint8Array(bytes)); } },
     stderr: { async write(bytes) { stderr.push(new Uint8Array(bytes)); } },
@@ -47,7 +47,8 @@ test("fmt defaults to 75 columns and supports equivalent option forms", async ()
 });
 
 test("fmt reads only supplied VFS files, handles stdin once, and preserves file paragraph boundaries", async () => {
-  const fs = await fixture({ first: "one two", second: "three four" });
+  const memory = await fixture({ first: "one two", second: "three four" });
+  const fs = memory.fuse!;
   assert.deepEqual(await format(["first", "-", "second", "-"], "stdin text", { fs }), {
     exitCode: 0, stdout: Buffer.from("one two\nstdin text\nthree four\n"), stderr: Buffer.alloc(0),
   });
@@ -66,8 +67,9 @@ test("fmt matches prefixes by immutable raw argument bytes rather than decoded t
 });
 
 test("fmt reads metadata-free VFS streams", async () => {
-  const fs: FileSystem = await fixture({ file: "one two" });
-  fs.stat = async () => { throw new Error("metadata not permitted"); };
+  const memory = await fixture({ file: "one two" });
+  const fs = memory.fuse!;
+  delete fs.fileInfo;
   assert.equal((await format(["file"], "", { fs })).stdout.toString(), "one two\n");
 });
 
@@ -88,7 +90,8 @@ test("fmt matches immutable GNU coreutils 8.30 stdout, stderr and status snapsho
     cases: { args: string[]; stdin: string; files: Record<string, string>; env: Record<string, string>; expected: { exitCode: number; signal: null; stdout: string; stderr: string } }[];
   };
   for (const [index, entry] of snapshot.cases.entries()) {
-    const fs = await fixture(Object.fromEntries(Object.entries(entry.files).map(([name, bytes]) => [name, Buffer.from(bytes, "base64")])));
+    const memory = await fixture(Object.fromEntries(Object.entries(entry.files).map(([name, bytes]) => [name, Buffer.from(bytes, "base64")])));
+    const fs = memory.fuse!;
     const actual = await format(entry.args, Buffer.from(entry.stdin, "base64"), { fs, env: { LC_ALL: "C", ...entry.env } }, "gnu-coreutils-8.30-C-bytes");
     assert.deepEqual(actual, { exitCode: entry.expected.exitCode, stdout: Buffer.from(entry.expected.stdout, "base64"), stderr: Buffer.from(entry.expected.stderr, "base64") }, `native case ${index}: ${JSON.stringify(entry.args)}`);
   }
@@ -195,9 +198,11 @@ test("fmt yields during paragraph optimization so cancellation can interrupt CPU
   await assert.rejects(pending, error => error === reason);
 });
 
-test("fmt cleanup closes admission without awaiting opaque capabilities metadata", async () => {
+test("fmt cleanup drains native lookup and prevents later handle acquisition", async () => {
   for (const cancelParent of [false, true]) {
-    const fs: FileSystem = await fixture();
+    const memory = await fixture({ file: "unexpected" });
+    const fs = memory.fuse!;
+    const lookup = fs.lookup.bind(fs);
     const controller = new AbortController();
     let cleanup: InvocationCleanup | undefined;
     let started!: () => void;
@@ -208,8 +213,8 @@ test("fmt cleanup closes admission without awaiting opaque capabilities metadata
     let acquisitionFinished = false;
     let commandSettled = false;
     let cleanupSettled = false;
-    fs.capabilitiesFor = async () => { started(); await wait; acquisitionFinished = true; return fs.capabilities; };
-    fs.readStream = () => { opened++; return toByteSource("no"); };
+    fs.lookup = async (...args) => { started(); await wait; acquisitionFinished = true; return lookup(...args); };
+    fs.open = async () => { opened++; throw new Error("unadmitted open"); };
     const pending = format(["file"], "", { fs, signal: controller.signal, registerCleanup(handler) { cleanup = handler; } }).then(
       result => { commandSettled = true; return { result }; },
       (error: unknown) => { commandSettled = true; return { error }; },
@@ -223,7 +228,7 @@ test("fmt cleanup closes admission without awaiting opaque capabilities metadata
     try {
       await new Promise<void>(resolve => setImmediate(resolve));
       assert.equal(acquisitionFinished, false);
-      assert.equal(cleanupSettled, true);
+      assert.equal(cleanupSettled, false);
       assert.equal(commandSettled, false);
       assert.equal(opened, 0);
     } finally { finish(); }
@@ -244,25 +249,16 @@ test("fmt cleanup closes admission without awaiting opaque capabilities metadata
   }
 });
 
-for (const retainedBytes of [undefined, 12000]) test(`fmt supports declared readFile fallback without metadata with retained limit ${retainedBytes}`, async () => {
+for (const retainedBytes of [undefined, 12000]) test(`fmt bounds native reads without optional metadata with retained limit ${retainedBytes}`, async () => {
   const backing = await fixture({ file: "one two" });
+  const fs: FuseFileSystem = backing.fuse!;
+  delete fs.fileInfo;
   let maximum: number | undefined;
-  const fs = new Proxy(backing, { get(target, key) {
-    if (key === "capabilities") return { ...target.capabilities, streamingRead: false, stat: false };
-    if (key === "stat" || key === "readStream") return () => { throw new Error("disabled capability"); };
-    if (key === "openReadFile") return async (path: string, options?: { signal?: AbortSignal }) => {
-      const handle = await backing.openReadFile!(path, options);
-      return {
-        ...handle,
-        async read(position: number, maxBytes: number, readOptions?: { signal?: AbortSignal }) {
-          maximum ??= maxBytes;
-          return handle.read(position, maxBytes, readOptions);
-        },
-      };
-    };
-    const member: unknown = Reflect.get(target, key);
-    return typeof member === "function" ? member.bind(target) : member;
-  } });
+  const read = fs.read.bind(fs);
+  fs.read = async (ino, handle, offset, size, options) => {
+    maximum ??= size;
+    return read(ino, handle, offset, size, options);
+  };
   assert.equal((await format(["file"], "", { fs }, undefined, retainedBytes === undefined ? {} : { retainedBytes })).stdout.toString(), "one two\n");
   assert.equal(maximum, retainedBytes === undefined ? 4096 : retainedBytes - 10120);
 });

@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { CommandRegistry, createCommandArguments, toByteSource, type ByteSource, type CommandContext, type InvocationCleanup } from "../../src/contracts/index.js";
-import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
 import { shellValueFromBytes } from "../../src/contracts/value.js";
 import { fmtCommand } from "../../src/commands/fmt.js";
 import type { FmtProfile } from "../../src/commands/fmt/index.js";
@@ -35,7 +34,7 @@ async function format(input: ByteSource, overrides: Partial<CommandContext> = {}
   const stdout: Uint8Array[] = [];
   const stderr: Uint8Array[] = [];
   const result = await fmtCommand(profile === undefined ? {} : { profile }).execute({
-    command: "fmt", args: [], cwd: "/", env: { LC_ALL: "C" }, fs: new MemoryFileSystem(),
+    command: "fmt", args: [], cwd: "/", env: { LC_ALL: "C" }, fs: new MemoryFileSystem().fuse!,
     stdin: input, signal: new AbortController().signal,
     stdout: { async write(bytes) { stdout.push(new Uint8Array(bytes)); } },
     stderr: { async write(bytes) { stderr.push(new Uint8Array(bytes)); } },
@@ -72,7 +71,7 @@ for (const entry of snapshot.cases) test(`fmt independent GNU 8.30 bytes: ${entr
   const expected = { status: entry.status, stdout: Buffer.from(entry.stdout, "base64"), stderr: Buffer.from(entry.stderr, "base64") };
   const partitions = input.length < 1024 ? [[1], [7, 2, 1]] : [[4999, 1, 1, 997, 1, 1], [5000, 998, 3]];
   for (const sizes of partitions) {
-    assert.deepEqual(await format(partition(input, sizes), { fs, args: argumentValues.args, argumentValues, env: { LC_ALL: entry.locale } }, 'gnu-coreutils-8.30-C-bytes'), expected, `chunk sizes ${sizes.join(",")}`);
+    assert.deepEqual(await format(partition(input, sizes), { fs: fs.fuse!, args: argumentValues.args, argumentValues, env: { LC_ALL: entry.locale } }, 'gnu-coreutils-8.30-C-bytes'), expected, `chunk sizes ${sizes.join(",")}`);
   }
 });
 
@@ -88,9 +87,11 @@ for (const [profile, entries] of [["apostrophe-question-mark", quotingSnapshot.c
   } finally { await shell.dispose(); }
 });
 
-for (const reason of [false, 0, "", null, undefined, NaN]) test(`fmt Shell cancellation ${String(reason)} does not drain opaque metadata`, async () => {
-  for (const streamingRead of [true, false]) for (const rejectQuery of [false, true]) {
-    const fs: FileSystem = new MemoryFileSystem();
+for (const reason of [false, 0, "", null, undefined, NaN]) test(`fmt Shell cancellation ${String(reason)} drains admitted native lookup`, async () => {
+  for (const rejectQuery of [false, true]) {
+    const memory = new MemoryFileSystem();
+    await memory.writeFile("/file", Buffer.from("input"));
+    const fs = memory.fuse!;
     const admitted = deferred();
     const release = deferred();
     const controller = new AbortController();
@@ -103,18 +104,18 @@ for (const reason of [false, 0, "", null, undefined, NaN]) test(`fmt Shell cance
     let execSettled = false;
     let disposeSettled = false;
     let runtimeCleanups = 0;
-    fs.capabilitiesFor = async () => {
+    const lookup = fs.lookup.bind(fs);
+    fs.lookup = async (...args) => {
       admitted.resolve();
       await release.promise;
       metadataSettled = true;
       if (rejectQuery) throw false;
-      return { ...fs.capabilities, streamingRead };
+      return lookup(...args);
     };
-    fs.readStream = () => { acquisitions++; return toByteSource("not admitted"); };
-    fs.readFile = async () => { acquisitions++; return Buffer.from("not admitted"); };
+    fs.open = async () => { acquisitions++; throw new Error("unadmitted open"); };
     const definition = fmtCommand();
     let handler: Promise<unknown> | undefined;
-    const shell = new Shell({ fs: fs.fuse!, commands: new CommandRegistry([{ ...definition, execute(context) {
+    const shell = new Shell({ fs, commands: new CommandRegistry([{ ...definition, execute(context) {
       const pending = definition.execute({
         ...context,
         registerCleanup(callback) {
@@ -150,7 +151,7 @@ for (const reason of [false, 0, "", null, undefined, NaN]) test(`fmt Shell cance
     await observedClosing;
     await disposing;
     await handler;
-    assert.deepEqual(beforeRelease, { metadataSettled: false, handlerSettled: false, cleanupSettled: true, execSettled: true, disposeSettled: true, acquisitions: 0, outputBytes: 0 });
+    assert.deepEqual(beforeRelease, { metadataSettled: false, handlerSettled: false, cleanupSettled: false, execSettled: false, disposeSettled: false, acquisitions: 0, outputBytes: 0 });
     assert.ok("error" in outcome);
     assert.equal(outcome.error, controller.signal.reason);
     assert.equal(metadataSettled, true);
@@ -162,8 +163,10 @@ for (const reason of [false, 0, "", null, undefined, NaN]) test(`fmt Shell cance
   }
 });
 
-for (const reason of [false, 0, "", null, undefined, NaN]) test(`fmt drains reentrant iterator acquisition after cancellation ${String(reason)}`, async () => {
-  const fs: FileSystem = new MemoryFileSystem();
+for (const reason of [false, 0, "", null, undefined, NaN]) test(`fmt drains reentrant native handle acquisition after cancellation ${String(reason)}`, async () => {
+  const memory = new MemoryFileSystem();
+  await memory.writeFile("/file", Buffer.from("input"));
+  const fs = memory.fuse!;
   const retirement = deferred();
   const release = deferred();
   const controller = new AbortController();
@@ -173,17 +176,18 @@ for (const reason of [false, 0, "", null, undefined, NaN]) test(`fmt drains reen
   let settled = false;
   let cleanupSettled = false;
   let observedClosing: Promise<void> | undefined;
-  fs.capabilitiesFor = async () => fs.capabilities;
-  fs.readStream = () => ({ [Symbol.asyncIterator]() {
+  const open = fs.open.bind(fs);
+  const releaseHandle = fs.release.bind(fs);
+  fs.open = async (...args) => {
+    const handle = await open(...args);
     controller.abort(reason);
     closing = cleanup();
     assert.equal(cleanup(), closing);
     observedClosing = Promise.resolve(closing).then(() => { cleanupSettled = true; });
-    return {
-      async next(): Promise<IteratorResult<Uint8Array>> { assert.fail("read after closed admission"); },
-      async return() { returns++; retirement.resolve(); await release.promise; return { done: true, value: undefined }; },
-    };
-  } });
+    return handle;
+  };
+  fs.read = async () => assert.fail("read after closed admission");
+  fs.release = async (...args) => { returns++; retirement.resolve(); await release.promise; await releaseHandle(...args); };
   const pending = format(toByteSource(""), { fs, args: ["file"], signal: controller.signal, registerCleanup(callback) { cleanup = callback; } }).then(
     result => { settled = true; return { result }; },
     (error: unknown) => { settled = true; return { error }; },
@@ -204,7 +208,9 @@ for (const reason of [false, 0, "", null, undefined, NaN]) test(`fmt drains reen
 });
 
 test("fmt Shell cancellation and disposal drain acquired reader retirement", async () => {
-  const fs: FileSystem = new MemoryFileSystem();
+  const memory = new MemoryFileSystem();
+  await memory.writeFile("/file", Buffer.from("input"));
+  const fs = memory.fuse!;
   const admitted = deferred();
   const retirement = deferred();
   const release = deferred();
@@ -212,17 +218,15 @@ test("fmt Shell cancellation and disposal drain acquired reader retirement", asy
   let returns = 0;
   let settled = false;
   let disposed = false;
-  fs.capabilitiesFor = async () => fs.capabilities;
-  fs.readStream = (_path, options) => ({ [Symbol.asyncIterator]() { return {
-    next() {
-      admitted.resolve();
-      return new Promise<IteratorResult<Uint8Array>>((_resolve, reject) => {
-        options!.signal!.addEventListener("abort", () => reject(options!.signal!.reason), { once: true });
-      });
-    },
-    async return() { returns++; retirement.resolve(); await release.promise; return { done: true, value: undefined }; },
-  }; } });
-  const shell = new Shell({ fs: fs.fuse!, commands: new CommandRegistry([fmtCommand()]) });
+  const releaseHandle = fs.release.bind(fs);
+  fs.read = async (_ino, _handle, _offset, _size, options) => {
+    admitted.resolve();
+    return new Promise<Uint8Array>((_resolve, reject) => {
+      options!.signal!.addEventListener("abort", () => reject(options!.signal!.reason), { once: true });
+    });
+  };
+  fs.release = async (...args) => { returns++; retirement.resolve(); await release.promise; await releaseHandle(...args); };
+  const shell = new Shell({ fs, commands: new CommandRegistry([fmtCommand()]) });
   const pending = shell.exec("fmt /file", { signal: controller.signal }).then(
     result => { settled = true; return { result }; },
     (error: unknown) => { settled = true; return { error }; },

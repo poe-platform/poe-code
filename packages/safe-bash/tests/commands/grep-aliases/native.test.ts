@@ -17,7 +17,7 @@ for (const fixture of nativeCases) test(`native-derived ${fixture.id}${productPr
   const fs = new MemoryFileSystem();
   for (const [name, content] of Object.entries(fixture.files)) await fs.writeFile(`/${name}`, Buffer.from(content));
   const definition = createGrepAliasCommands({ regexExecutor: createNodeRegexProvider() }).find(command => command.name === fixture.alias)!;
-  const result = await run(definition, fixture.args, fixture.stdin, { fs });
+  const result = await run(definition, fixture.args, fixture.stdin, { fs: fs.fuse! });
   const actual = { code: result.code, stdoutBase64: result.stdout.toString("base64"), stderrBase64: result.stderr.toString("base64") };
   const profile = productProfile(fixture);
   if (profile.product) {

@@ -469,7 +469,7 @@ export function createOverlayFuseFileSystem(upper: FuseFileSystem, lower: FuseFi
     },
     async fileInfo(ino, fh, options) { const held = file(ino, fh); if (!held.side.core.fileInfo) return fail("ENOTSUP"); return held.side.core.fileInfo(held.side.ino, held.fh, options); },
     async seekEnd(ino, fh, options) { const held = file(ino, fh); if (!held.side.core.seekEnd) return fail("ENOTSUP"); return held.side.core.seekEnd(held.side.ino, held.fh, options); },
-    async probeRead(ino, fh, options) { const held = file(ino, fh); return held.side.core.probeRead?.(held.side.ino, held.fh, options) ?? "unknown"; },
+    async probeRead(ino, fh, options) { const held = file(ino, fh); if (!held.side.core.probeRead) return fail("ENOTSUP"); return held.side.core.probeRead(held.side.ino, held.fh, options); },
     read(ino, fh, offset, size, options) { const held = file(ino, fh); return held.side.core.read(held.side.ino, held.fh, offset, size, options); },
     async write(ino, fh, offset, bytes, options) { const held = file(ino, fh); if (!held.side.core.write) return fail("ENOTSUP"); return held.side.core.write(held.side.ino, held.fh, offset, bytes, options); },
     async append(ino, fh, bytes, options) { const held = file(ino, fh); if (!held.side.core.append) return fail("ENOTSUP"); return held.side.core.append(held.side.ino, held.fh, bytes, options); },

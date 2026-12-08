@@ -6,9 +6,31 @@ import { createOverlayFuseFileSystem } from "../src/fs/overlay/fuse.js";
 import { ReadOnlyFileSystem } from "../src/fs/readonly/index.js";
 import { readFuseFile, openFuseFile, statFusePath } from "../src/fs/fuse-runtime.js";
 import { removeFusePath } from "../src/fs/fuse-path-mutations.js";
+import { FsError } from "../src/contracts/errors.js";
 
 const bytes = (text: string) => new TextEncoder().encode(text);
 const text = (value: Uint8Array) => new TextDecoder().decode(value);
+
+for (const layer of ["upper", "lower"] as const) for (const readiness of ["absent", "ENOTSUP", "unknown", "blocked", "ready"] as const) {
+  test(`overlay retains ${layer} ${readiness} read observation`, async () => {
+    const upper = new MemoryFileSystem(), lower = new MemoryFileSystem();
+    const selected = layer === "upper" ? upper : lower;
+    await selected.writeFile("/file", bytes("data"));
+    const backing = { ...selected.fuse! };
+    if (readiness === "absent") delete backing.probeRead;
+    else backing.probeRead = async () => {
+      if (readiness === "ENOTSUP") throw new FsError("ENOTSUP");
+      return readiness;
+    };
+    Object.defineProperty(selected, "fuse", { value: backing });
+    const fs = new OverlayFileSystem({ upper, lower }).fuse!;
+    const file = await openFuseFile(fs, "/file", { flag: "r" });
+    try {
+      if (readiness === "absent" || readiness === "ENOTSUP") await assert.rejects(fs.probeRead!(file.ino, file.fh), { code: "ENOTSUP" });
+      else assert.equal(await fs.probeRead!(file.ino, file.fh), readiness);
+    } finally { await file.release(); await fs.destroy(); }
+  });
+}
 
 test("overlay FUSE copies retained lower inodes for writes and preserves previously opened readers", async () => {
   const lower = new MemoryFileSystem(), upper = new MemoryFileSystem();

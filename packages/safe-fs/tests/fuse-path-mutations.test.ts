@@ -6,6 +6,7 @@ import { readFuseFile, writeFuseFile, readlinkFusePath } from "../src/fs/fuse-ru
 import { scopeFuseFileSystem } from "../src/fs/fuse-scoped.js";
 import { createMountFuseFileSystem } from "../src/fs/mount/fuse.js";
 import { createDeviceFuseFileSystem } from "../src/fs/devices/fuse.js";
+import { FsError } from "../src/contracts/errors.js";
 
 const bytes = (value: string) => new TextEncoder().encode(value);
 const code = (expected: string) => (error: unknown) => (error as { code?: string }).code === expected;
@@ -45,6 +46,31 @@ test("recursive removal restarts directory pages after mutations and never calls
   await removeFusePath(fs, "/tree", { recursive: true });
   await assert.rejects(memory.stat("/tree"), code("ENOENT"));
   await fs.destroy();
+});
+
+test("ordinary removal does not require conditional deletion support", async () => {
+  const memory = new MemoryFileSystem(), backing = memory.fuse!;
+  await memory.mkdir("/tree/sub", { recursive: true });
+  await memory.writeFile("/tree/sub/file", bytes("data"));
+  await memory.writeFile("/file", bytes("data"));
+  const fs = new Proxy(backing, { get(target, property) {
+    if (property === "unlink" || property === "rmdir") return async (...args: Parameters<NonNullable<typeof target.unlink>>) => {
+      if (args[2]?.expected !== undefined) throw new FsError("ENOTSUP");
+      return target[property]!(...args);
+    };
+    const value: unknown = Reflect.get(target, property);
+    return typeof value === "function" ? value.bind(target) : value;
+  } });
+  try {
+    const retained = await backing.lookup(backing.root, bytes("file"));
+    try {
+      await assert.rejects(removeFusePath(fs, "/file", { expected: retained.attr.revision! }), code("ENOTSUP"));
+      assert.deepEqual(await memory.readFile("/file"), bytes("data"));
+    } finally { await backing.forget(retained.ino, 1); }
+    await removeFusePath(fs, "/file");
+    await removeFusePath(fs, "/tree", { recursive: true });
+    assert.deepEqual(await memory.readdir("/"), []);
+  } finally { await backing.destroy(); }
 });
 
 test("recursive mkdir traverses symlinks before dotdot and creates missing prefixes", async () => {

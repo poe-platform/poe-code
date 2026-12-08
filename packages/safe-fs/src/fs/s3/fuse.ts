@@ -282,10 +282,21 @@ export function createS3FuseFileSystem(options: S3FileSystemOptions, admit: (opt
       if (typeof offset !== 'bigint' || !Number.isSafeInteger(size) || size < 0) throw new FsError('EINVAL'); fileOffset(offset);
       return run(held.node, controls, () => queued(held, async () => {
         controls.signal?.throwIfAborted();
+        if (held.failure) throw held.failure.error;
         if (held.data) return offset >= BigInt(held.data.length) ? new Uint8Array() : held.data.slice(Number(offset), Number(offset) + size);
         if (offset !== held.position) throw new FsError('ESPIPE');
         if (!size) return new Uint8Array();
-        while (!held.remainder?.length && !held.eof) { const next = await held.iterator!.next(); held.eof = !!next.done; if (!next.done) { if (!(next.value instanceof Uint8Array)) throw new FsError('EIO'); held.remainder = next.value; } }
+        const iterator = held.iterator!;
+        const reader = readBytes({ [Symbol.asyncIterator]: () => iterator }, controls.signal);
+        try {
+          while (!held.remainder?.length && !held.eof) { const next = await reader.next(); held.eof = !!next.done; if (!next.done) held.remainder = next.value; }
+        } catch (error) {
+          // readBytes owns cancellation cleanup, including a late return rejection.
+          // Do not return the same producer again when the handle is released.
+          delete held.iterator;
+          held.failure = { error };
+          throw error;
+        }
         controls.signal?.throwIfAborted();
         const result = held.remainder?.slice(0, Math.min(size, 65536)) ?? new Uint8Array();
         if (held.remainder) held.remainder = held.remainder.subarray(result.length); held.position += BigInt(result.length);

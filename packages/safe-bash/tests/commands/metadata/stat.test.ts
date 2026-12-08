@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
-import type { FileStat, FileSystem } from "@poe-code/safe-fs/runtime-core";
+import type { FuseStat, FuseFileSystem } from "@poe-code/safe-fs/runtime-core";
 import { runMetadata } from "./helpers.js";
 import { Shell } from "../../../src/shell/shell.js";
 import { createStatCommand } from "../../../src/commands/metadata/stat.js";
@@ -16,11 +16,12 @@ async function fixture() {
 
 test("stat terse options print GNU field order and truthfully mark unavailable metadata", async () => {
   const backing = await fixture();
-  const metadata: FileStat = { type: "file", size: 3, allocatedBytes: 4096, mode: 0o100644,
-    uid: 12, gid: 34, dev: 0x10301, ino: 567, nlink: 1, rdevMajor: 0, rdevMinor: 0,
-    atimeMs: 1000, mtimeMs: 2000, ctimeMs: 3000, birthtimeMs: 4000, ioBlockSize: 4096 };
-  const fs: FileSystem = new Proxy(backing, { get(target, property) {
-    if (property === "lstat") return async () => metadata;
+  await backing.writeFile("/work/second file", new Uint8Array());
+  const metadata: FuseStat = { type: "file", size: 3n, allocatedBytes: 4096n, mode: 0o100644,
+    uid: 12, gid: 34, dev: 0x10301n, ino: 567n, nlink: 1n, rdevMajor: 0n, rdevMinor: 0n,
+    atimeNs: 1000000000n, mtimeNs: 2000000000n, ctimeNs: 3000000000n, birthtimeNs: 4000000000n, ioBlockSize: 4096n };
+  const fs: FuseFileSystem = new Proxy(backing.fuse!, { get(target, property) {
+    if (property === "lookup") return async (...args: Parameters<FuseFileSystem["lookup"]>) => { const entry = await target.lookup(...args); return entry.attr.type === "file" ? { ...entry, attr: metadata } : entry; };
     const member: unknown = Reflect.get(target, property, target);
     return typeof member === "function" ? member.bind(target) : member;
   } });
@@ -65,9 +66,8 @@ test("stat terse through Shell preserves link following, later operands, limits 
     assert.equal(lines[0]!.split(" ")[3], options === "-t" ? "a1ff" : "81e9");
   }
   assert.equal((await runMetadata("stat", ["-t", "file"], fs, { limits: { maxOutputBytes: 1 } })).exitCode, 1);
-  const unknown: FileSystem = new Proxy(fs, { get(target, property) {
-    if (property === "lstat") return async () => ({ type: "file", size: 4, mode: 0o100644,
-      atimeMs: 0, mtimeMs: 0, ctimeMs: 0 } satisfies FileStat);
+  const unknown: FuseFileSystem = new Proxy(fs.fuse!, { get(target, property) {
+    if (property === "lookup") return async (...args: Parameters<FuseFileSystem["lookup"]>) => { const entry = await target.lookup(...args); return entry.attr.type === "file" ? { ...entry, attr: { type: "file", size: 4n, mode: 0o100644, atimeNs: 0n, mtimeNs: 0n, ctimeNs: 0n } satisfies FuseStat } : entry; };
     const member: unknown = Reflect.get(target, property, target);
     return typeof member === "function" ? member.bind(target) : member;
   } });
@@ -160,11 +160,11 @@ test("stat scans repeated escapes without slicing format suffixes", async contex
 
 test("stat missing fields fail rather than becoming zero; mutation capability does not erase provided modes", async () => {
   const backing = await fixture();
-  const fs: FileSystem = new Proxy(backing, { get(target, property) {
-    if (property === "capabilities") return { ...target.capabilities, permissions: false };
-    if (property === "lstat") return async (path: string) => {
-      const { ino: ignoredIno, uid: ignoredUid, birthtimeMs: ignoredBirthtimeMs, ...stat } = await target.lstat(path);
-      return stat satisfies FileStat;
+  const fs: FuseFileSystem = new Proxy(backing.fuse!, { get(target, property) {
+    if (property === "lookup") return async (...args: Parameters<FuseFileSystem["lookup"]>) => {
+      const entry = await target.lookup(...args);
+      const { ino: ignoredIno, uid: ignoredUid, birthtimeNs: ignoredBirthtimeNs, ...stat } = entry.attr;
+      return { ...entry, attr: { ...stat, permissions: false } };
     };
     const member: unknown = Reflect.get(target, property, target);
     return typeof member === "function" ? member.bind(target) : member;
@@ -252,10 +252,11 @@ test("stat filesystem mode follows links, validates operands and refuses unavail
     assert.equal(unsupported.stdout, "", code);
     assert.match(unsupported.stderr, /ENOTSUP/u);
   }
-  const unknown: FileSystem = new Proxy(fs, { get(target, property) {
-    if (property === "stat") return async (path: string) => {
-      const { filesystemType: ignoredType, ...stat } = await target.stat(path);
-      return stat;
+  const unknown: FuseFileSystem = new Proxy(fs.fuse!, { get(target, property) {
+    if (property === "lookup") return async (...args: Parameters<FuseFileSystem["lookup"]>) => {
+      const entry = await target.lookup(...args);
+      const { filesystemType: ignoredType, ...stat } = entry.attr;
+      return { ...entry, attr: stat };
     };
     const member: unknown = Reflect.get(target, property, target);
     return typeof member === "function" ? member.bind(target) : member;
@@ -274,9 +275,11 @@ test("stat supports %B block size and escaped double quotes in --printf", async 
 
 test("stat supports nine-digit and implicit epoch precision for every timestamp", async () => {
   const backing = await fixture();
-  const fs: FileSystem = new Proxy(backing, { get(target, property) {
-    if (property === "lstat") return async () => ({ type: "file", size: 0, mode: 0o644,
-      atimeMs: -1, mtimeMs: 1700000000123.456, ctimeMs: 1234, birthtimeMs: 0 } satisfies FileStat);
+  const fs: FuseFileSystem = new Proxy(backing.fuse!, { get(target, property) {
+    if (property === "lookup") return async (...args: Parameters<FuseFileSystem["lookup"]>) => {
+      const entry = await target.lookup(...args);
+      return entry.attr.type === "file" ? { ...entry, attr: { type: "file", size: 0n, mode: 0o644, atimeNs: -1000000n, mtimeNs: 1700000000123456000n, ctimeNs: 1234000000n, birthtimeNs: 0n } satisfies FuseStat } : entry;
+    };
     const member: unknown = Reflect.get(target, property, target);
     return typeof member === "function" ? member.bind(target) : member;
   } });

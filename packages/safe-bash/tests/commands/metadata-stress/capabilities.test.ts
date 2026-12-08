@@ -95,4 +95,9 @@ test("recursive chmod refuses a protected mount root before adding permissions",
   assert.equal((await backing.stat("/")).mode & 0o777, 0o755);
   assert.equal((await backing.stat("/file")).mode & 0o777, 0o640);
   assert.equal((await root.stat("/")).mode & 0o777, 0o755);
+  const allowed = await run("chmod", ["-R", "--no-preserve-root", "777", "/work"], fs);
+  assert.equal(allowed.exitCode, 0, allowed.stderr);
+  assert.equal((await backing.stat("/")).mode & 0o777, 0o777);
+  assert.equal((await backing.stat("/file")).mode & 0o777, 0o777);
+  assert.equal((await root.stat("/")).mode & 0o777, 0o755);
 });

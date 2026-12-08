@@ -99,7 +99,7 @@ test("aggregate shell stat filesystem mode reads backend metadata through filesy
     createMountFileSystem({ root: backing }),
     createOverlayFileSystem({ upper: createMemoryFileSystem(), lower: backing }),
   ]) {
-    const shell = new Shell({ fs, cwd: "/work" }).use(agentCommands());
+    const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
     try {
       const result = await shell.exec("stat --file-system --format=%T . | cat");
       assert.equal(result.exitCode, 0, result.stderr);
@@ -139,7 +139,7 @@ test("actual S3 metadata is readable but private-mode creation is not fabricated
     assert.equal(result.exitCode, 1);
     assert.match(result.stderr, /ENOTSUP/u);
   }
-  assert.equal(transport.requests.length, before);
+  assert.ok(transport.requests.slice(before).every(request => ["headObject", "listObjectsV2"].includes(request.operation)), JSON.stringify(transport.requests.slice(before)));
   assert.deepEqual(await fs.readFile("/work/file"), Uint8Array.of(1, 2, 3));
 });
 

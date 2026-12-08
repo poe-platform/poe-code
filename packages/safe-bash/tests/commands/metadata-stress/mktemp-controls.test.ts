@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { readFile } from "node:fs/promises";
 import ts from "typescript";
-import { FsError, type MkdirOptions, type WriteFileOptions } from "../../../src/contracts/index.js";
-import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
+import { FsError } from "../../../src/contracts/index.js";
+import type { FuseFileSystem } from "@poe-code/safe-fs/runtime-core";
 import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
 import { run, snapshot } from "./helpers.js";
 
@@ -101,17 +101,17 @@ test("mktemp directory collision retries never delete competing entries", async 
   const backing = new MemoryFileSystem();
   await backing.mkdir("/work");
   const paths: string[] = [];
-  const fs: FileSystem = new Proxy(backing, { get(target, property) {
-    if (property === "mkdir") return async (path: string, options?: MkdirOptions) => {
-      assert.equal(options?.recursive, false);
-      assert.equal(options.mode, 0o700);
+  const fs: FuseFileSystem = new Proxy(backing.fuse!, { get(target, property) {
+    if (property === "mkdir") return async (...args: Parameters<NonNullable<FuseFileSystem["mkdir"]>>) => {
+      const path = `${new TextDecoder().decode((await target.getpath!(args[0])).bytes()).replace(/\/$/u, "")}/${new TextDecoder().decode(args[1])}`;
+      assert.equal(args[2], 0o700);
       paths.push(path);
       if (paths.length < 3) {
-        await target.mkdir(path);
-        await target.writeFile(`${path}/competitor`, Uint8Array.of(paths.length));
+        await backing.mkdir(path);
+        await backing.writeFile(`${path}/competitor`, Uint8Array.of(paths.length));
         throw new FsError("EEXIST", { path });
       }
-      await target.mkdir(path, options);
+      return target.mkdir!(...args);
     };
     const member: unknown = Reflect.get(target, property, target);
     return typeof member === "function" ? member.bind(target) : member;
@@ -131,12 +131,14 @@ test("mktemp post-create cancellation leaves one entry, never unsafe cleanup or 
   const controller = new AbortController();
   const reason = new FsError("ENOENT", { message: "caller cancelled after creation" });
   let writes = 0;
-  const fs: FileSystem = new Proxy(backing, { get(target, property) {
-    if (property === "writeFile") return async (path: string, bytes: Uint8Array, options?: WriteFileOptions) => {
+  const fs: FuseFileSystem = new Proxy(backing.fuse!, { get(target, property) {
+    if (property === "create") return async (...args: Parameters<NonNullable<FuseFileSystem["create"]>>) => {
+      const options = args[2];
       assert.equal(options?.signal, controller.signal);
       writes++;
-      await target.writeFile(path, bytes, options);
+      const entry = await target.create!(...args);
       controller.abort(reason);
+      return entry;
     };
     const member: unknown = Reflect.get(target, property, target);
     return typeof member === "function" ? member.bind(target) : member;
@@ -155,14 +157,16 @@ test("mktemp exclusive file creation cannot follow a competing symlink", async (
   await backing.mkdir("/work");
   await backing.writeFile("/work/sentinel", Uint8Array.of(0, 255, 77), { mode: 0o640 });
   let competitor: string | undefined;
-  const fs: FileSystem = new Proxy(backing, { get(target, property) {
-    if (property === "writeFile") return async (path: string, bytes: Uint8Array, options?: WriteFileOptions) => {
+  const fs: FuseFileSystem = new Proxy(backing.fuse!, { get(target, property) {
+    if (property === "create") return async (...args: Parameters<NonNullable<FuseFileSystem["create"]>>) => {
+      const path = `${new TextDecoder().decode((await target.getpath!(args[0])).bytes()).replace(/\/$/u, "")}/${new TextDecoder().decode(args[1])}`;
+      const options = args[2];
       assert.equal(options?.flag, "wx");
       if (competitor === undefined) {
         competitor = path;
-        await target.symlink("sentinel", path);
+        await backing.symlink("sentinel", path);
       }
-      await target.writeFile(path, bytes, options);
+      return target.create!(...args);
     };
     const member: unknown = Reflect.get(target, property, target);
     return typeof member === "function" ? member.bind(target) : member;

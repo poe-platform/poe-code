@@ -6,7 +6,7 @@ import { createMemoryFileSystem } from "../../src/fs/memory/index.js";
 import type { CommandContext } from "../../src/contracts/command.js";
 import { writeText } from "../../src/contracts/io.js";
 
-test("registration and discovery do not load; concurrent first executions share code only", async () => {
+test("registration and discovery do not load; concurrent first executions share definitions and keep separate contexts", async () => {
   let loads = 0,
     factories = 0;
   const contexts: unknown[] = [];
@@ -40,7 +40,7 @@ test("registration and discovery do not load; concurrent first executions share 
     shell.exec("MARK=two lazy second")
   ]);
   assert.equal(loads, 1);
-  assert.equal(factories, 2);
+  assert.equal(factories, 1);
   assert.notEqual(contexts[0], contexts[1]);
   assert.equal(results[0]!.stdout, "/:one:a b|$literal");
   assert.equal(results[1]!.stdout, "/:two:second");

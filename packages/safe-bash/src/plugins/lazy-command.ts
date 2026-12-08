@@ -30,7 +30,7 @@ async function waitForCode<T>(pending: Promise<T>, signal: AbortSignal): Promise
   }
 }
 
-/** Factories run per invocation; only the loader's immutable code is shared. */
+/** Each command collection shares definitions; invocation contexts remain separate. */
 export function createLazyCommands(
   metadata: readonly LazyCommandMetadata[],
   load: () => Promise<LazyCommandFactory>,
@@ -47,7 +47,7 @@ export function createLazyCommands(
           if (!resolvedDefinitions) {
             const factory = await waitForCode(load(), context.signal);
             context.signal.throwIfAborted();
-            resolvedDefinitions = factory();
+            resolvedDefinitions ??= factory();
           }
           const definition = resolvedDefinitions.find((command) => command.name === item.name);
           if (!definition) throw new Error(`Lazy command loader did not provide ${item.name}`);

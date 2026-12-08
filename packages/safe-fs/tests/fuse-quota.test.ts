@@ -545,3 +545,13 @@ for (const mutation of ['write', 'append'] as const) test(`quota ${mutation} sur
     assert.deepEqual(await readFuseFile(core, '/file'), bytes(mutation === 'write' ? 'newa' : 'data!'));
   } finally { resume(); await core.destroy(); }
 });
+
+test('unrelated anonymous files do not multiply namespace growth charges', async () => {
+  const { core } = fixture(100);
+  try {
+    await writeFuseFile(core, '/file', new Uint8Array());
+    for (let index = 0; index < 10; index++) await core.createAnonymous!(core.root, 0o600);
+    await writeFuseFile(core, '/file', new Uint8Array(10));
+    assert.equal((await readFuseFile(core, '/file')).length, 10);
+  } finally { await core.destroy(); }
+});

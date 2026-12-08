@@ -1,7 +1,7 @@
 import { registerFuseIdentity, resolveFuseIdentity, compareFuseInodes } from "../fuse-identity.js";
 import type { FsOptions } from '../../contracts/filesystem.js';
 import type { FuseEntry, FuseFileHandle, FuseFileSystem, FuseInode, FusePublicationOptions } from '../../contracts/fuse.js';
-import { FsError } from '../../contracts/errors.js';
+import { FsError, isFsError } from '../../contracts/errors.js';
 import type { ByteSource } from '../../contracts/io.js';
 import { readBytes } from '../../contracts/io.js';
 import { scopeFuseFileSystem } from '../fuse-scoped.js';
@@ -137,10 +137,16 @@ export function createQuotaFuseFileSystem(backing: FuseFileSystem, options: Fuse
     try {
       let total = state.total;
       for (const [other, previous] of state.sizes) {
-        // Namespace tokens have scan-owned lookups. Retained-only tokens can
-        // be retired by their callers while this mutation is awaiting I/O.
-        const same = ino === other ? true : state.counts.has(other)
-          ? await compareFuseInodes(owned, ino, owned, other, controls) : undefined;
+        let same;
+        try { same = ino === other || await compareFuseInodes(owned, ino, owned, other, controls); }
+        catch (error) {
+          controls.signal?.throwIfAborted();
+          // Only caller-owned references can disappear during the comparison.
+          // Keep their scanned bytes charged, but do not grow a retired file.
+          if (!isFsError(error, 'EBADF') || state.counts.has(other) || references.has(other)
+            || [...handles].some(([fh, node]) => node === other && !releases.has(fh))) throw error;
+          continue;
+        }
         const delta = next - previous;
         if (same === true || same === undefined && delta > 0n)
           total += delta * (state.counts.get(other) ?? 1n);

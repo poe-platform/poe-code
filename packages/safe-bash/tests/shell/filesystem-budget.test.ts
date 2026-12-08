@@ -331,7 +331,7 @@ for (const source of ["test -e /", "cd /", "printf x > /out", "echo /*"]) {
     const core=fs.fuse!;
     const { shell } = fixture(context, 0, core);
     const methods = ["getattr", "access", "lookup", "opendir", "create", "write"] as const;
-    const spies = methods.map(name => context.mock.method(core, name));
+    const spies = methods.map(name => context.mock.method(core, name, {}));
     await assert.rejects(shell.exec(source), operationLimit);
     for (const spy of spies) assert.equal(spy.mock.callCount(), 0);
   });
@@ -351,7 +351,7 @@ test("native optional operations charge before backend dispatch", async () => {
   const core=new MemoryFileSystem().fuse!, reason=new ShellLimitError("maxFileSystemOperations");
   let calls=0;
   const fs=scopeFuseFileSystem({...core,async publish(){calls++;throw new Error("dispatched");}},()=>{throw reason;},new AbortController().signal);
-  try{await assert.rejects(fs.publish!(fs.root,encoder.encode("new"),(async function*(){throw new Error("consumed");})(),{expected:null}),error=>error===reason);assert.equal(calls,0);}
+  try{await assert.rejects(fs.publish!(fs.root,encoder.encode("new"),{[Symbol.asyncIterator](){throw new Error("consumed");}},{expected:null}),error=>error===reason);assert.equal(calls,0);}
   finally{await fs.destroy();}
 });
 

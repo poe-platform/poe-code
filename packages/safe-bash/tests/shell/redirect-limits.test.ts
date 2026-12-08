@@ -78,7 +78,11 @@ for (const options of ["--parents", "-p"]) {
     assert.equal(result.exitCode, 1);
     assert.equal(result.stdout, "");
     assert.equal(result.stderr, "mkdir: EEXIST: file already exists, mkdir '/work/file'\n");
-    assert.deepEqual(mkdir.mock.calls.map(call => new TextDecoder().decode(call.arguments[1])), ["one", "two", "three"]);
+    assert.deepEqual(mkdir.mock.calls.map(call => {
+      const name = call.arguments[1];
+      assert.ok(name instanceof Uint8Array);
+      return new TextDecoder().decode(name);
+    }), ["one", "two", "three"]);
     for (const name of ["one", "two", "three"]) assert.equal((await fs.stat(`/work/${name}`)).type, "directory");
     assert.equal(new TextDecoder().decode(await fs.readFile("/work/file")), "preserved");
   });
@@ -99,7 +103,11 @@ for (const options of ["--recursive --force", "-rf"]) {
     assert.equal(result.exitCode, 1);
     assert.equal(result.stdout, "");
     assert.match(result.stderr, /[Pp]ermission denied/u);
-    assert.deepEqual(unlink.mock.calls.map(call => new TextDecoder().decode(call.arguments[1])), ["one", "two", "keep"]);
+    assert.deepEqual(unlink.mock.calls.map(call => {
+      const name = call.arguments[1];
+      assert.ok(name instanceof Uint8Array);
+      return new TextDecoder().decode(name);
+    }), ["one", "two", "keep"]);
     for (const path of ["/one", "/two"]) await assert.rejects(fs.stat(path), { code: "ENOENT" });
     assert.equal(new TextDecoder().decode(await fs.readFile("/sealed/keep")), "preserved");
   });

@@ -64,7 +64,7 @@ describe("process substitution", () => {
   }
 
   it("flushes exec process substitutions on explicit shell exit", async () => {
-    const shell = new Shell({ fs: new MemoryFileSystem().fuse }).use(agentCommands());
+    const shell = new Shell({ fs: new MemoryFileSystem().fuse! }).use(agentCommands());
     const result = await shell.exec("exec > >(tr a-z A-Z); echo before; exit 7");
     assert.equal(result.stdout, "BEFORE\n");
     assert.equal(result.stderr, "");

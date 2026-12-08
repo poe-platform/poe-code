@@ -6,6 +6,7 @@ import { withFileSystemQuota } from "../src/fs/quota/index.js";
 import { withObjectFileDescriptors } from "../src/fs/object-publication/index.js";
 import { MountFileSystem } from "../src/fs/mount/index.js";
 import { OverlayFileSystem } from "../src/fs/overlay/index.js";
+import { ReadOnlyFileSystem } from "../src/fs/readonly/index.js";
 import { descriptorFileSystem } from "../../safe-bash/src/shell/descriptor-filesystem.js";
 import { scopeFuseFileSystem } from "../src/fs/fuse-scoped.js";
 import { FsError } from "../src/contracts/errors.js";
@@ -22,6 +23,24 @@ async function fixture() {
   Object.defineProperty(fs, "fuse", { value: fuse, configurable: true });
   return { fs, fuse, read };
 }
+
+for (const wrapper of ["readonly", "quota"] as const) it(`${wrapper} safely compares retained inodes when the backend omits sameInode`, async () => {
+  const memory = new MemoryFileSystem();
+  await memory.writeFile("/first", Uint8Array.of(1));
+  await memory.writeFile("/second", Uint8Array.of(2));
+  const backing = { ...memory.fuse! };
+  delete backing.sameInode;
+  Object.defineProperty(memory, "fuse", { value: backing });
+  const fs = wrapper === "readonly" ? new ReadOnlyFileSystem(memory).fuse! : withFileSystemQuota(memory, { maxBytes: 10 }).fuse!;
+  const first = await fs.lookup(fs.root, new TextEncoder().encode("first"));
+  const second = await fs.lookup(fs.root, new TextEncoder().encode("second"));
+  try {
+    expect(await fs.sameInode!(first.ino, first.ino)).toBe(true);
+    expect(await fs.sameInode!(first.ino, second.ino)).toBeUndefined();
+    await expect(fs.sameInode!(first.ino, {} as typeof first.ino)).rejects.toMatchObject({ code: "EBADF" });
+  } finally { await fs.forget(first.ino, 1); await fs.forget(second.ino, 1); await fs.destroy(); }
+  await expect(fs.sameInode!(first.ino, second.ino)).rejects.toMatchObject({ code: "EBADF" });
+});
 
 it("does not expose unmetered native operations through a quota view", async () => {
   const { fs, fuse } = await fixture();

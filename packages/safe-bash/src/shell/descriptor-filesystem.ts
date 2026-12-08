@@ -1,10 +1,12 @@
 import { FsError, type FuseAttributes, type FuseFileSystem, type FsOptions } from "../contracts/index.js";
 import { readBytes, writeBytes } from "../contracts/io.js";
-import { createDeviceFuseFileSystem, resolveFusePath, type FuseDescriptorSource } from "@poe-code/safe-fs/runtime-core";
+import { compareFuseInodes, createDeviceFuseFileSystem, resolveFusePath, type FuseDescriptorSource } from "@poe-code/safe-fs/runtime-core";
 import type { Descriptor, IO } from "./runtime.js";
 import { ShellInput } from "./input.js";
 import { yieldTurn } from "../contracts/yield.js";
 import type { AdmittedHandles, DescriptorRight } from "../contracts/command.js";
+
+export const descriptorFileSystems = new WeakMap<NonNullable<Descriptor["file"]>, FuseFileSystem>();
 
 function admittedSource(handles: AdmittedHandles, fd: number, maxInputBytes: number, failInputLimit: () => never): FuseDescriptorSource {
   const identity = {};
@@ -94,23 +96,28 @@ export function descriptorPath(target: string): number | undefined {
   return name.length > 0 && [...name].every(character => character >= "0" && character <= "9") ? Number(name) : undefined;
 }
 
-/** Compare borrowed descriptor inodes and retained pathname entries in one view. */
+/** Compare retained entries through the filesystem view that owns each inode. */
 export async function sameDescriptorFile(fs: FuseFileSystem, io: Pick<IO, "descriptors">, left: string, right: string, signal: AbortSignal): Promise<boolean> {
   const retained: Awaited<ReturnType<typeof resolveFusePath>>[] = [];
   const inode = async (path: string) => {
     const number = descriptorPath(path);
     if (number !== undefined) {
       const descriptor = io.descriptors?.get(number);
-      return descriptor?.closed ? undefined : descriptor?.file?.ino;
+      if (!descriptor || descriptor.closed || !descriptor.file) return undefined;
+      await descriptor.file.getattr({ signal });
+      const owner = descriptorFileSystems.get(descriptor.file);
+      if (!owner) throw new FsError("ENOTSUP");
+      return { fs: owner, ino: descriptor.file.ino };
     }
     const entry = await resolveFusePath(fs, path, { signal });
     retained.push(entry);
-    return entry.ino;
+    return { fs, ino: entry.ino };
   };
   try {
     const first = await inode(left);
     const second = await inode(right);
-    return first !== undefined && first === second;
+    return first !== undefined && second !== undefined
+      && await compareFuseInodes(first.fs, first.ino, second.fs, second.ino, { signal }) === true;
   } finally {
     for (const entry of retained) await entry.forget();
   }

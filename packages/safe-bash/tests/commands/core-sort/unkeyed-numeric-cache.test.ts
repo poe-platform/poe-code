@@ -101,7 +101,7 @@ test("numeric sort input failures preserve destination and exact status", async 
   const fs = await fixture({ kept: "unchanged" });
   const result = await run("sort", ["-n", "-o", "kept", "missing"], { fs });
   assert.equal(result.exitCode, 2); assert.equal(result.stdout, "");
-  assert.equal(result.stderr, "sort: ENOENT: no such file or directory, lookup\n");
+  assert.equal(result.stderr, "sort: ENOENT: no such file or directory, lookup '/work/missing'\n");
   assert.equal(Buffer.from(await fs.readFile("/work/kept")).toString(), "unchanged");
   const failed = await run("sort", ["-n", "-o", "kept"], { fs, stdin: (async function* () {
     yield Buffer.from("2\n1\n"); throw new FsError("EIO", { message: "source failed" });

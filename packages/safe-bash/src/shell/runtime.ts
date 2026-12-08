@@ -3,7 +3,7 @@ import { budgetedFileOutput } from "../contracts/filesystem-output-budget.js";
 import { readDirectory } from "safe-bash-io-engine/commands/directory-admission";
 import { pwdBuiltinHelp } from "./pwd-help.js";
 import { formatTime } from "./time-format.js";
-import { descriptorFileSystem, descriptorPath, sameDescriptorFile } from "./descriptor-filesystem.js";
+import { descriptorFileSystem, descriptorFileSystems, descriptorPath, sameDescriptorFile } from "./descriptor-filesystem.js";
 import { isShellIdentifier, protectedReadArrays, variableTarget } from "./variable-target.js";
 export { isShellIdentifier } from "./variable-target.js";
 import { defaultPredicateExecutors } from "../commands/predicates.js";
@@ -5745,6 +5745,7 @@ export class Runtime {
           const input = new ShellInput(prepared.source, this.budget, this.commandSignal, prepared.options);
           inputOwner.input = input;
           const file = prepared.options.descriptor;
+          if (file) descriptorFileSystems.set(file, resourceFs);
           const output = readwrite && file ? this.budget.sink({ async write(chunk) {
             // Reads can buffer ahead; writes must start at the consumed position.
             const positioned = input.seek !== undefined;
@@ -5788,6 +5789,7 @@ export class Runtime {
             bindFileOutputBudget(context, sink => this.budget.sink(sink, this.commandSignal),
               (chunk, write, preserveReceipt) => this.budget.writeCounted(chunk, write, this.commandSignal, preserveReceipt));
             target = await openFileOutput(context, path, { flag });
+            descriptorFileSystems.set(target.descriptor, resourceFs);
           } catch (error) {
             release();
             if (flag === "wx" && error instanceof FsError && error.code === "EEXIST") throw new PublicDiagnostic(`${errorTarget}: cannot overwrite existing file`);

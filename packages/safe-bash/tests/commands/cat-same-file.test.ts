@@ -3,6 +3,7 @@ import { spawnSync } from "node:child_process";
 import test from "node:test";
 import { Shell, agentCommands } from "../../src/index.js";
 import { fixture } from "./helpers.js";
+import { createMountFuseFileSystem } from "@poe-code/safe-fs/runtime-core";
 
 test("cat skips its output operand and continues copying other files", async () => {
   const shell = new Shell({ fs: (await fixture()).fuse!, cwd: "/work" }).use(agentCommands());
@@ -39,4 +40,36 @@ test("cat refuses stdin that is also its output without looping", () => {
     stderr: "cat: -: input file is output file\ncat: -: input file is output file\ncat: /dev/stdin: input file is output file\ncat: /dev/fd/0: input file is output file\n",
     exitCode: 0,
   });
+});
+
+for (const source of [
+  "exec 3>>f; umask 077; cat f >&3",
+  "exec 3>>f; (cat f >&3)",
+  "exec 3>>f; copy() { cat f >&3; }; copy",
+]) {
+  test(`cat compares retained output across filesystem scopes: ${source}`, async t => {
+    const fs = await fixture({ f: "kept\n" });
+    const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
+    t.after(() => shell.dispose());
+    const result = await shell.exec(source);
+    assert.equal(result.exitCode, 1, result.stderr);
+    assert.equal(result.stdout, "");
+    assert.equal(result.stderr, "cat: f: input file is output file\n");
+    assert.equal(Buffer.from(await fs.readFile("/work/f")).toString(), "kept\n");
+  });
+}
+
+test("cat detects a mounted alias of its retained output", async t => {
+  const fs = await fixture({ f: "kept\n" });
+  const mounted = createMountFuseFileSystem([
+    { path: "/", core: fs.fuse!, readOnly: false },
+    { path: "/alias", core: fs.fuse!, readOnly: false },
+  ]);
+  const shell = new Shell({ fs: mounted, cwd: "/work" }).use(agentCommands());
+  t.after(async () => { await shell.dispose(); await mounted.destroy(); });
+  const result = await shell.exec("cat /alias/work/f >>f");
+  assert.equal(result.exitCode, 1, result.stderr);
+  assert.equal(result.stdout, "");
+  assert.equal(result.stderr, "cat: /alias/work/f: input file is output file\n");
+  assert.equal(Buffer.from(await fs.readFile("/work/f")).toString(), "kept\n");
 });

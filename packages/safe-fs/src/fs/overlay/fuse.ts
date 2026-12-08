@@ -36,7 +36,7 @@ export function createOverlayFuseFileSystem(upper: FuseFileSystem, lower: FuseFi
 }): FuseFileSystem {
   const nodes = new Map<FuseInode, Node>(), files = new Map<FuseFileHandle, File>(), directories = new Map<FuseDirectoryHandle, Directory>();
   const revisions = new WeakMap<FuseRevision, Revision>();
-  const revisionCache = new WeakMap<Node, Map<Side, FuseRevision>>();
+  const revisionCache = new Map([upper, lower].map(layer => [layer, new WeakMap<FuseRevision, FuseRevision>()]));
   const cleanups = new WeakMap<FuseTreeCleanup, Node>();
   let generation = 0;
   let cleanupFailure: unknown;
@@ -104,14 +104,13 @@ export function createOverlayFuseFileSystem(upper: FuseFileSystem, lower: FuseFi
         && (side.core === upper || stat.type === "directory" || stat.nlink === 1n && entry.handles === 0),
     };
     if (!stat.revision) return { ...stat, ...admission };
-    let cached = revisionCache.get(entry);
-    if (!cached) revisionCache.set(entry, cached = new Map());
-    let revision = cached.get(side);
+    const cached = revisionCache.get(side.core)!;
+    let revision = cached.get(stat.revision);
     const prior = revision && revisions.get(revision);
     if (!revision || prior?.revision !== stat.revision || stat.type === "directory" && prior.generation !== generation) {
       revision = {} as FuseRevision;
       revisions.set(revision, { side, revision: stat.revision, ...(stat.type === "directory" ? { generation } : {}) });
-      cached.set(side, revision);
+      cached.set(stat.revision, revision);
     }
     return { ...stat, revision, ...admission };
   };

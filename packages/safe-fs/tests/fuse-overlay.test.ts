@@ -2,10 +2,12 @@ import assert from "node:assert/strict";
 import { test } from "vitest";
 import { MemoryFileSystem } from "../src/fs/memory/index.js";
 import { OverlayFileSystem } from "../src/fs/overlay/index.js";
+import { MountFileSystem } from "../src/fs/mount/index.js";
 import { createOverlayFuseFileSystem } from "../src/fs/overlay/fuse.js";
 import { ReadOnlyFileSystem } from "../src/fs/readonly/index.js";
 import { readFuseFile, openFuseFile, statFusePath } from "../src/fs/fuse-runtime.js";
 import { removeFusePath } from "../src/fs/fuse-path-mutations.js";
+import { scopeFuseFileSystem } from "../src/fs/fuse-scoped.js";
 import { FsError } from "../src/contracts/errors.js";
 
 const bytes = (text: string) => new TextEncoder().encode(text);
@@ -204,6 +206,57 @@ test("overlay revisions stay stable and upper in-place publication updates retai
   assert.equal((await fs.getattr(file.ino)).revision, next.attr.revision);
   await fs.destroy();
 });
+
+for (const layer of ["upper", "lower"] as const) for (const routed of [false, true]) for (const scoped of [false, true]) {
+  test(`overlay ${layer} revision survives forgotten lookup (routed=${routed}, scoped=${scoped})`, async () => {
+    const memory = new MemoryFileSystem();
+    await memory.writeFile("/file", bytes("old"));
+    const selected = routed ? new MountFileSystem({ root: memory }) : memory;
+    if (scoped) Object.defineProperty(selected, "fuse", { value: scopeFuseFileSystem(selected.fuse!, () => {}, new AbortController().signal) });
+    const fs = new OverlayFileSystem({ upper: layer === "upper" ? selected : new MemoryFileSystem(),
+      lower: layer === "lower" ? selected : new MemoryFileSystem() }).fuse!;
+    try {
+      const first = await statFusePath(fs, "/file");
+      const next = await openFuseFile(fs, "/file", { flag: "r" });
+      assert.equal(next.attr.revision, first.revision);
+      await next.release();
+      await memory.writeFile("/file", bytes("new"));
+      const changed = await statFusePath(fs, "/file");
+      assert.notEqual(changed.revision, first.revision);
+      await memory.rename("/file", "/old");
+      await memory.writeFile("/file", bytes("new"));
+      assert.notEqual((await statFusePath(fs, "/file")).revision, changed.revision);
+    } finally { await fs.destroy(); await selected.fuse!.destroy(); }
+  });
+}
+
+test("overlay receipt changes when an identical upper file replaces the lower view", async () => {
+  const upper = new MemoryFileSystem(), lower = new MemoryFileSystem();
+  await lower.writeFile("/file", bytes("same"));
+  const fs = new OverlayFileSystem({ upper, lower }).fuse!;
+  try {
+    const previous = (await statFusePath(fs, "/file")).revision;
+    await upper.writeFile("/file", bytes("same"));
+    assert.notEqual((await statFusePath(fs, "/file")).revision, previous);
+    await assert.rejects(fs.publish!(fs.root, bytes("file"), (async function* () { yield new Uint8Array(); })(), { expected: previous! }), { code: "EAGAIN" });
+    assert.equal(text(await readFuseFile(fs, "/file")), "same");
+  } finally { await fs.destroy(); }
+});
+
+for (const mutation of ["create", "publish"] as const) test(`overlay ${mutation} receipt survives forgetting before observation`, async () => {
+  const fs = new OverlayFileSystem({ upper: new MemoryFileSystem(), lower: new MemoryFileSystem() }).fuse!;
+  try {
+    const file = mutation === "create" ? await fs.create!(fs.root, bytes("file"), { flag: "wx" }) : undefined;
+    if (file) await fs.release(file.ino, file.fh);
+    const created = file ?? await fs.publish!(fs.root, bytes("file"), (async function* () { yield bytes("old"); })(), { expected: null });
+    await fs.forget(created.ino, 1);
+    assert.equal((await statFusePath(fs, "/file")).revision, created.attr.revision);
+    const next = await fs.publish!(fs.root, bytes("file"), (async function* () { yield bytes("new"); })(), { expected: created.attr.revision! });
+    await fs.forget(next.ino, 1);
+    assert.equal(text(await readFuseFile(fs, "/file")), "new");
+  } finally { await fs.destroy(); }
+});
+
 
 test("overlay refuses stale guarded create before copy-up", async () => {
   const lower = new MemoryFileSystem(), upper = new MemoryFileSystem();

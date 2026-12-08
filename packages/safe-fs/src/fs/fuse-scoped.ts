@@ -28,7 +28,7 @@ export function scopeFuseFileSystem(fuse: FuseFileSystem, charge: () => void, si
       [...ancestors, { parent, name: name.slice(), ino: entry.ino }]);
   };
   const scopedStat = (ino: FuseInode, stat: FuseStat): FuseStat => writeRoots === undefined || writable.has(ino) ? stat : {
-    ...stat, treeRemoval: false, treeCleanup: false, anonymousFiles: false, atomicPublication: false, trustedMutations: false, preserveIdentityPublication: false,
+    ...stat, treeRemoval: false, treeCleanup: false, anonymousFiles: false, atomicPublication: false, preserveIdentityPublication: false,
   };
   if (maxPathComponents !== undefined && maxPathComponents !== Infinity
     && (!Number.isSafeInteger(maxPathComponents) || maxPathComponents < 0)) throw new RangeError("maxPathComponents must be a nonnegative safe integer or Infinity");
@@ -64,7 +64,7 @@ export function scopeFuseFileSystem(fuse: FuseFileSystem, charge: () => void, si
   const pending = new Set<Promise<unknown>>();
   let cleanupFailure: { reason: unknown } | undefined;
   const recordCleanupFailure = (reason: unknown): void => { cleanupFailure ??= { reason }; };
-  const publicationAbort = new AbortController();
+  const publications = new Set<AbortController>();
   let closed = false;
   let destroying: Promise<void> | undefined;
   const track = <Value>(operation: () => Promise<Value>): Promise<Value> => {
@@ -194,7 +194,7 @@ export function scopeFuseFileSystem(fuse: FuseFileSystem, charge: () => void, si
     destroy() {
       if (destroying) return destroying;
       closed = true;
-      publicationAbort.abort(new FsError("EBADF"));
+      for (const controller of publications) controller.abort(new FsError("EBADF"));
       return destroying = Promise.resolve().then(async () => {
         await Promise.allSettled([...pending]);
         await Promise.all([...handles].map(([fh, held]) => release(held.ino, fh).catch(recordCleanupFailure)));
@@ -261,25 +261,31 @@ export function scopeFuseFileSystem(fuse: FuseFileSystem, charge: () => void, si
       const entry = retainEntry(await dispatch(fuse.symlink!, controls, parent, name, target, writeOptions(parent, controls)));
       inheritWriteAuthority(entry, parent, name); return entry;
     }), entry => forget(entry.ino, 1), true),
-    publish: async (parent, name, source, settings) => invoke(creationOptions({ ...settings, signal: settings.signal ? AbortSignal.any([settings.signal, publicationAbort.signal]) : publicationAbort.signal }), controls => onInode(parent, async () => {
-      assertInode(parent);
-      const removalGuards = (settings.remove ?? []).flatMap(binding => {
-        assertInode(binding.parent); return writeOptions(binding.parent, { ...settings, ...controls }).ancestors ?? [];
-      });
-      if (settings.backup) {
-        assertInode(settings.backup.parent);
-        for (const binding of settings.backup.ancestors ?? []) { assertInode(binding.parent); assertInode(binding.ino); }
-      }
-      if (!fuse.publish) throw new FsError("ENOTSUP");
-      const selected = writeOptions(parent, { ...settings, ...controls, ancestors: [...(settings.ancestors ?? []), ...removalGuards] });
-      const entry = retainEntry(await dispatch(fuse.publish!, controls, parent, name, source, settings.backup === undefined ? selected :
-        { ...selected, backup: writeOptions(settings.backup.parent, settings.backup) }));
-      inheritWriteAuthority(entry, parent, name); return entry;
-    }), async entry => {
-      const results = await Promise.allSettled([entry.cleanup?.remove(), forget(entry.ino, 1)]);
-      const failure = results.find(result => result.status === "rejected");
-      if (failure?.status === "rejected") throw failure.reason;
-    }, true),
+    publish: async (parent, name, source, settings) => {
+      const controller = new AbortController();
+      publications.add(controller);
+      try {
+        return await invoke(creationOptions({ ...settings, signal: settings.signal ? AbortSignal.any([settings.signal, controller.signal]) : controller.signal }), controls => onInode(parent, async () => {
+          assertInode(parent);
+          const removalGuards = (settings.remove ?? []).flatMap(binding => {
+            assertInode(binding.parent); return writeOptions(binding.parent, { ...settings, ...controls }).ancestors ?? [];
+          });
+          if (settings.backup) {
+            assertInode(settings.backup.parent);
+            for (const binding of settings.backup.ancestors ?? []) { assertInode(binding.parent); assertInode(binding.ino); }
+          }
+          if (!fuse.publish) throw new FsError("ENOTSUP");
+          const selected = writeOptions(parent, { ...settings, ...controls, ancestors: [...(settings.ancestors ?? []), ...removalGuards] });
+          const entry = retainEntry(await dispatch(fuse.publish!, controls, parent, name, source, settings.backup === undefined ? selected :
+            { ...selected, backup: writeOptions(settings.backup.parent, settings.backup) }));
+          inheritWriteAuthority(entry, parent, name); return entry;
+        }), async entry => {
+          const results = await Promise.allSettled([entry.cleanup?.remove(), forget(entry.ino, 1)]);
+          const failure = results.find(result => result.status === "rejected");
+          if (failure?.status === "rejected") throw failure.reason;
+        }, true);
+      } finally { publications.delete(controller); }
+    },
     publishSymlink: (parent, name, target, settings) => invoke(settings, controls => onInode(parent, async () => {
       assertInode(parent);
       if (!fuse.publishSymlink) throw new FsError("ENOTSUP");

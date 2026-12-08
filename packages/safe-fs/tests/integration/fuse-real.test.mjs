@@ -8,127 +8,10 @@ import { mkdtemp, writeFile, mkdir, rename, unlink, symlink, link, readdir, chmo
 import { join } from "node:path";
 import { openRealFuseFileSystem } from "../../src/node/index.ts";
 import { readFuseFile } from "../../src/fs/fuse-runtime.ts";
+import { removeFusePath } from "../../src/fs/fuse-path-mutations.ts";
 
 const bytes = value => new TextEncoder().encode(value);
 const fdDirectory = process.platform === "darwin" ? "/dev/fd" : "/proc/self/fd";
-
-test("native publication requires explicit trusted-host semantics and preserves replaced ancestry", async context => {
-  const f = await fixture(context);
-  await mkdir(join(f.root, "out"));
-  await writeFile(join(f.root, "out/file"), "old");
-  const core = await f.open();
-  const parent = await core.lookup(core.root, bytes("out"));
-  const original = await core.lookup(parent.ino, bytes("file"));
-  const ancestors = [{ parent: core.root, name: bytes("out"), ino: parent.ino }];
-  const source = { async *[Symbol.asyncIterator]() { yield bytes("new"); } };
-  assert.equal(parent.attr.atomicPublication, false);
-  assert.equal(parent.attr.trustedMutations, true);
-  await assert.rejects(core.publish(parent.ino, bytes("file"), source, { expected: original.attr.revision, ancestors }), { code: "ENOTSUP" });
-  const published = await core.publish(parent.ino, bytes("file"), source, { trusted: true, expected: original.attr.revision, ancestors });
-  assert.deepEqual(await readFuseFile(core, "/out/file"), bytes("new"));
-  await assert.rejects(core.publish(parent.ino, bytes("file"), source, { trusted: true, expected: original.attr.revision, ancestors }), { code: "EAGAIN" });
-  await assert.rejects(core.publish(parent.ino, bytes("failed"), { async *[Symbol.asyncIterator]() { yield bytes("partial"); throw null; } }, { trusted: true, expected: null, ancestors }), error => error === null);
-  await assert.rejects(core.publish(parent.ino, bytes("escaped"), { async *[Symbol.asyncIterator]() {
-    yield bytes("partial");
-    await rename(join(f.root, "out"), join(f.root, "moved"));
-    await mkdir(join(f.root, "out"));
-    await writeFile(join(f.root, "out/foreign"), "keep");
-  } }, { trusted: true, expected: null, ancestors }), { code: "EAGAIN" });
-  assert.deepEqual(await readdir(join(f.root, "out")), ["foreign"]);
-  assert.deepEqual(await readdir(join(f.root, "moved")), ["file"]);
-  await core.forget(published.ino, 1); await core.forget(original.ino, 1); await core.forget(parent.ino, 1);
-});
-
-test("native failed publication preserves a replaced staging entry", async context => {
-  const f = await fixture(context);
-  const core = await f.open();
-  await assert.rejects(core.publish(core.root, bytes("file"), { async *[Symbol.asyncIterator]() {
-    yield bytes("partial");
-    const [stage] = await readdir(f.root);
-    assert.ok(stage.startsWith(".safe-fs-"));
-    await unlink(join(f.root, stage));
-    await writeFile(join(f.root, stage), "foreign");
-    throw null;
-  } }, { trusted: true, expected: null }), error => error === null);
-  const [stage] = await readdir(f.root);
-  assert.ok(stage.startsWith(".safe-fs-"));
-  assert.deepEqual(await readFuseFile(core, `/${stage}`), bytes("foreign"));
-});
-
-test("trusted native publication validates outer mount ancestry at commit", async context => {
-  const f = await fixture(context);
-  const native = await f.open();
-  const { createMemoryFileSystem } = await import("../../src/fs/memory/index.ts");
-  const { createMountFuseFileSystem } = await import("../../src/fs/mount/fuse.ts");
-  const { resolveFuseParent } = await import("../../src/fs/fuse-path-mutations.ts");
-  const outer = createMemoryFileSystem();
-  await outer.mkdir("/outer");
-  const mounted = createMountFuseFileSystem([
-    { path: "/", core: outer.fuse, readOnly: false },
-    { path: "/outer/host", core: native, readOnly: false },
-  ]);
-  context.after(async () => { await mounted.destroy(); await outer.fuse.destroy(); });
-  const parent = await resolveFuseParent(mounted, "/outer/host/file");
-  await assert.rejects(mounted.publish(parent.ino, parent.name, { async *[Symbol.asyncIterator]() {
-    yield bytes("partial");
-    await outer.rename("/outer", "/moved");
-    await outer.mkdir("/outer");
-  } }, { trusted: true, expected: null, ancestors: parent.ancestors }), { code: "EAGAIN" });
-  assert.deepEqual(await readdir(f.root), []);
-  await parent.forget();
-});
-
-test("native worker transport preserves trusted publication controls and revision authority", async context => {
-  const f = await fixture(context);
-  await writeFile(join(f.root, "file"), "old");
-  const native = await f.open();
-  const { createFilesystemHost, createFilesystemClient } = await import("../../../safe-bash/src/worker/filesystem.ts");
-  const host = createFilesystemHost(native);
-  const sources = new Map();
-  let sequence = 0;
-  const client = createFilesystemClient(structuredClone(host.data), async (operation, args, signal, receive) => {
-    const value = structuredClone(await host.invoke(operation, structuredClone(args), signal, id => sources.get(id)));
-    receive?.(value); return value;
-  }, source => { const id = ++sequence; sources.set(id, source); return { id, close: async () => { sources.delete(id); } }; });
-  context.after(() => client.destroy());
-  const original = await client.lookup(client.root, bytes("file"));
-  assert.equal(original.attr.trustedMutations, true);
-  assert.equal(original.attr.atomicPublication, false);
-  const source = { async *[Symbol.asyncIterator]() { yield bytes("new"); } };
-  await assert.rejects(client.publish(client.root, bytes("file"), source, { expected: original.attr.revision }), { code: "ENOTSUP" });
-  const changed = await client.publish(client.root, bytes("file"), source, { trusted: true, expected: original.attr.revision });
-  await assert.rejects(client.publish(client.root, bytes("file"), source, { trusted: true, expected: original.attr.revision }), { code: "EAGAIN" });
-  assert.deepEqual(await readFuseFile(client, "/file"), bytes("new"));
-  assert.equal(sources.size, 0);
-  await client.forget(original.ino, 1); await client.forget(changed.ino, 1);
-});
-
-test("tar creates and extracts npm-shaped archives through native trusted host authority", { skip: process.platform !== "linux" }, async context => {
-  const f = await fixture(context);
-  await mkdir(join(f.root, "source/package"), { recursive: true });
-  await mkdir(join(f.root, "out"));
-  await writeFile(join(f.root, "source/package/package.json"), '{"name":"fixture"}');
-  await writeFile(join(f.root, "source/package/index.js"), "export default 42;");
-  await symlink("index.js", join(f.root, "source/package/link.js"));
-  await link(join(f.root, "source/package/index.js"), join(f.root, "source/package/copy.js"));
-  const core = await f.open();
-  const { createTarCommand } = await import("../../../safe-bash-command-tar/src/index.ts");
-  for (const args of [["-czf", "archive.tgz", "-C", "source", "package"], ["-xzf", "archive.tgz", "-C", "out"], ["-xzf", "archive.tgz", "-C", "out"]]) {
-    let stderr = "";
-    const result = await createTarCommand().execute({ command: "tar", args, fs: core, cwd: "/", env: {}, signal: new AbortController().signal,
-      stdin: { async *[Symbol.asyncIterator]() {} }, stdout: { async write() {} }, stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } } });
-    assert.equal(result.exitCode, 0, `${args.join(" ")}: ${stderr}`);
-  }
-  const { runSafeBashCli } = await import("../../../../src/cli/safe-bash-main.ts");
-  let stderr = "";
-  assert.equal(await runSafeBashCli(["-c", "tar -xzf archive.tgz -C out"], {
-    workspaceRoot: f.root, cwd: f.root, homeDir: f.root,
-    stdout() {}, stderr(chunk) { stderr += new TextDecoder().decode(chunk); },
-  }), 0, stderr);
-  assert.deepEqual(await readFuseFile(core, "/out/package/index.js"), bytes("export default 42;"));
-  assert.deepEqual(await readFuseFile(core, "/out/package/link.js"), bytes("export default 42;"));
-  assert.equal((await stat(join(f.root, "out/package/index.js"))).ino, (await stat(join(f.root, "out/package/copy.js"))).ino);
-});
 
 test("native guarded removal refuses unsupported atomic comparison before mutation", async context => {
   const f = await fixture(context);
@@ -146,6 +29,17 @@ test("native guarded removal refuses unsupported atomic comparison before mutati
   assert.deepEqual(await readdir(f.root), []);
 });
 
+test("native path helpers remove ordinary files and directory trees", async context => {
+  const f = await fixture(context);
+  await writeFile(join(f.root, "file"), "old");
+  await mkdir(join(f.root, "tree/nested"), { recursive: true });
+  await writeFile(join(f.root, "tree/nested/file"), "old");
+  const core = await f.open();
+  await removeFusePath(core, "/file");
+  await removeFusePath(core, "/tree", { recursive: true });
+  assert.deepEqual(await readdir(f.root), []);
+});
+
 async function fixture(context) {
   const root = await mkdtemp(join(process.cwd(), ".fuse-real-test-"));
   let core;
@@ -158,6 +52,7 @@ test("native anonymous scratch remains private and survives retained parent repl
   await mkdir(join(f.root, "scratch"));
   const core = await f.open();
   const parent = await core.lookup(core.root, bytes("scratch"));
+  assert.equal(parent.attr.anonymousFiles, process.platform === "linux" ? undefined : false);
   if (process.platform !== "linux") {
     await assert.rejects(core.createAnonymous(parent.ino, 0o600), { code: "ENOTSUP" });
     return;
@@ -881,7 +776,7 @@ test("Darwin writes and appends through retained native inodes", { skip: process
 });
 
 for (const mounted of [false, true]) for (const named of [false, true]) {
-  test(`patch preserves trusted native host publication, mounted=${mounted}, named=${named}`, async context => {
+  test(`patch refuses non-atomic native host publication, mounted=${mounted}, named=${named}`, async context => {
     const f = await fixture(context);
     await mkdir(join(f.root, "work"));
     await writeFile(join(f.root, "work/target"), "old\n");
@@ -903,40 +798,23 @@ for (const mounted of [false, true]) for (const named of [false, true]) {
     const result = await createPatchCommand().execute({ command: "patch", args: named ? ["-i", "change.diff"] : [], fs, cwd, env: {}, signal: new AbortController().signal,
       stdin: { async *[Symbol.asyncIterator]() { if (!named) yield bytes(patch); } },
       stdout: { async write() {} }, stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } } });
-    assert.equal(result.exitCode, 0, stderr);
-    assert.deepEqual(await readFuseFile(native, "/work/target"), bytes("new\n"));
+    assert.equal(result.exitCode, 2, stderr);
+    assert.deepEqual(await readFuseFile(native, "/work/target"), bytes("old\n"));
     assert.equal((await stat(join(f.root, "work/target"))).mode & 0o777, 0o640);
     assert.deepEqual((await readdir(join(f.root, "work"))).sort(), ["change.diff", "target"]);
-    const creation = "--- /dev/null\n+++ newdir/target\n@@ -0,0 +1 @@\n+created\n";
-    for (const reverse of [false, true]) {
-      const changed = await createPatchCommand().execute({ command: "patch", args: ["-p0", ...(reverse ? ["-R"] : [])], fs, cwd, env: {}, signal: new AbortController().signal,
-        stdin: { async *[Symbol.asyncIterator]() { yield bytes(creation); } },
+    for (const input of [
+      "--- /dev/null\n+++ newdir/target\n@@ -0,0 +1 @@\n+created\n",
+      "--- target\n+++ /dev/null\n@@ -1 +0,0 @@\n-old\n",
+    ]) {
+      const changed = await createPatchCommand().execute({ command: "patch", args: ["-p0"], fs, cwd, env: {}, signal: new AbortController().signal,
+        stdin: { async *[Symbol.asyncIterator]() { yield bytes(input); } },
         stdout: { async write() {} }, stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } } });
-      assert.equal(changed.exitCode, 0, stderr);
-      if (!reverse) assert.deepEqual(await readFuseFile(native, "/work/newdir/target"), bytes("created\n"));
+      assert.equal(changed.exitCode, 2, stderr);
+      assert.deepEqual(await readFuseFile(native, "/work/target"), bytes("old\n"));
+      assert.deepEqual((await readdir(join(f.root, "work"))).sort(), ["change.diff", "target"]);
     }
-    assert.deepEqual((await readdir(join(f.root, "work"))).sort(), ["change.diff", "target"]);
   });
 }
-
-test("trusted native publication retains followed symlink guards", async context => {
-  const f = await fixture(context);
-  await mkdir(join(f.root, "target"));
-  await symlink("target", join(f.root, "alias"));
-  const core = await f.open();
-  const { resolveFuseParent } = await import("../../src/fs/fuse-path-mutations.ts");
-  const parent = await resolveFuseParent(core, "/alias/file");
-  const published = await core.publish(parent.ino, parent.name, { async *[Symbol.asyncIterator]() { yield bytes("new"); } },
-    { trusted: true, expected: null, ancestors: parent.ancestors });
-  assert.deepEqual(await readFuseFile(core, "/target/file"), bytes("new"));
-  await assert.rejects(core.publish(parent.ino, bytes("refused"), { async *[Symbol.asyncIterator]() {
-    await unlink(join(f.root, "alias"));
-    await symlink("target", join(f.root, "alias"));
-    yield bytes("wrong");
-  } }, { trusted: true, expected: null, ancestors: parent.ancestors }), { code: "EAGAIN" });
-  assert.deepEqual(await readdir(join(f.root, "target")), ["file"]);
-  await core.forget(published.ino, 1); await parent.forget();
-});
 
 test("Darwin lookup retains write-only authority and open rechecks deny-write ACLs", { skip: process.platform !== "darwin" }, async context => {
   const f = await fixture(context);
@@ -955,48 +833,33 @@ test("Darwin lookup retains write-only authority and open rechecks deny-write AC
   assert.deepEqual(await readFuseFile(core, "/file"), bytes("new"));
 });
 
-test("native publication preserves a committed receipt when destruction begins after rename", async context => {
+test("native guards refuse revision mutations even when a caller supplies a trusted override", async context => {
   const f = await fixture(context);
+  await writeFile(join(f.root, "file"), "old");
   const core = await f.open();
-  const { loadBinding } = await import("../../dist/native/fs-seek/loader.mjs");
-  const binding = await loadBinding(), renameNative = binding.realRename;
-  let destroying;
-  binding.realRename = async (...args) => {
-    const result = await renameNative(...args);
-    if (!result.errno) destroying = core.destroy();
-    return result;
-  };
-  context.after(() => { binding.realRename = renameNative; });
-  const receipt = await core.publish(core.root, bytes("file"), { async *[Symbol.asyncIterator]() { yield bytes("done"); } }, { trusted: true, expected: null });
-  assert.equal(receipt.attr.size, 4n);
-  await destroying;
-  assert.equal((await stat(join(f.root, "file"))).size, 4);
+  const file = await core.lookup(core.root, bytes("file"));
+  await assert.rejects(core.unlink(core.root, bytes("file"), { trusted: true, expected: file.attr.revision }), { code: "ENOTSUP" });
+  await assert.rejects(core.setattr(file.ino, { mode: 0 }, undefined, { trusted: true, expected: file.attr.revision }), { code: "ENOTSUP" });
+  await assert.rejects(core.mkdir(core.root, bytes("new"), 0o700, { trusted: true, ancestors: [{ parent: core.root, name: bytes("file"), ino: file.ino }] }), { code: "ENOTSUP" });
+  assert.equal(core.publish, undefined);
+  assert.equal(core.publishSymlink, undefined);
+  assert.equal(file.attr.atomicPublication, false);
+  assert.deepEqual(await readFuseFile(core, "/file"), bytes("old"));
+  assert.deepEqual(await readdir(f.root), ["file"]);
+  await core.forget(file.ino, 1);
 });
 
-test("patch trusted native staging rejects changed ancestry and cleans only its retained stage", async context => {
+test("native CLI tar refuses unsupported conditional publication without changing the workspace", async context => {
   const f = await fixture(context);
-  await mkdir(join(f.root, "work"));
-  await writeFile(join(f.root, "work/target"), "old\n");
-  const native = await f.open(), publish = native.publish.bind(native);
-  const fs = new Proxy(native, { get(target, key) {
-    if (key === "publish") return async (parent, name, source, controls) => publish(parent, name, { async *[Symbol.asyncIterator]() {
-      yield* source;
-      await rename(join(f.root, "work"), join(f.root, "retained"));
-      await mkdir(join(f.root, "work"));
-      await writeFile(join(f.root, "work/target"), "foreign\n");
-    } }, controls);
-    const value = Reflect.get(target, key, target);
-    return typeof value === "function" ? value.bind(target) : value;
-  } });
-  const { createPatchCommand } = await import("../../../safe-bash-command-patch/src/index.ts");
+  await writeFile(join(f.root, "file"), "old");
+  const core = await f.open();
+  const { runSafeBashCli } = await import("../../../../src/cli/safe-bash-main.ts");
   let stderr = "";
-  const result = await createPatchCommand().execute({ command: "patch", args: [], fs, cwd: "/work", env: {}, signal: new AbortController().signal,
-    stdin: { async *[Symbol.asyncIterator]() { yield bytes("--- target\n+++ target\n@@ -1 +1 @@\n-old\n+new\n"); } },
-    stdout: { async write() {} }, stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } } });
-  assert.equal(result.exitCode, 2, stderr);
-  assert.match(stderr, /EAGAIN/);
-  assert.deepEqual(await readFuseFile(native, "/retained/target"), bytes("old\n"));
-  assert.deepEqual(await readFuseFile(native, "/work/target"), bytes("foreign\n"));
-  assert.deepEqual(await readdir(join(f.root, "retained")), ["target"]);
-  assert.deepEqual(await readdir(join(f.root, "work")), ["target"]);
+  assert.equal(await runSafeBashCli(["-c", "tar -cf archive.tar file"], {
+    workspaceRoot: f.root, cwd: f.root, homeDir: f.root, workspaceBackend: core,
+    stdout() {}, stderr(chunk) { stderr += new TextDecoder().decode(chunk); },
+  }), 2);
+  assert.match(stderr, /ENOTSUP|not supported|unavailable/i);
+  assert.deepEqual(await readdir(f.root), ["file"]);
+  assert.deepEqual(await readFuseFile(core, "/file"), bytes("old"));
 });

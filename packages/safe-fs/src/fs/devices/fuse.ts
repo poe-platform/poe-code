@@ -87,7 +87,7 @@ export function createDeviceFuseFileSystem(backing?: FuseFileSystem,
   const handles = new Map<FuseFileHandle, Handle>();
   const directories = new Map<FuseDirectoryHandle, DirectoryHandle>();
   const active = new Set<Promise<void>>();
-  const publicationAbort = new AbortController();
+  const publications = new Set<AbortController>();
   let closed = false;
   let destruction: Promise<void> | undefined;
   let cleanupFailure: { reason: unknown } | undefined;
@@ -157,7 +157,7 @@ export function createDeviceFuseFileSystem(backing?: FuseFileSystem,
       options.signal?.throwIfAborted();
       node.references++;
       // Synthetic devices belong to this view's borrowed root domain.
-      return { ino: node.token, attr: {...attr,treeRemoval:false,...node===root?{}:{treeCleanup:false,anonymousFiles:false,atomicPublication:false,trustedMutations:false,preserveIdentityPublication:false}}, boundary: root.token };
+      return { ino: node.token, attr: {...attr,treeRemoval:false,...node===root?{}:{treeCleanup:false,anonymousFiles:false,atomicPublication:false,preserveIdentityPublication:false}}, boundary: root.token };
     } finally { node.pending.delete(acquiring); retire(node); }
   };
   const descriptorEntry = (fd: number, options: FsOptions): Promise<FuseEntry> => {
@@ -429,7 +429,6 @@ export function createDeviceFuseFileSystem(backing?: FuseFileSystem,
     },
     async publish(parent, input, source, options) {
       options = { ...options };
-      options = { ...options, signal: options.signal ? AbortSignal.any([options.signal, publicationAbort.signal]) : publicationAbort.signal };
       options.signal?.throwIfAborted();
       const { node, name } = mutationParent(parent, input);
       if (!backing!.publish) fail("ENOTSUP");
@@ -619,7 +618,7 @@ export function createDeviceFuseFileSystem(backing?: FuseFileSystem,
       const node = held?.node ?? inode(ino);
       const attr = node.backing !== undefined ? await dispatch(backing!.getattr!, options, node.backing, held?.backing, options)
         : node.source ? await node.source.getattr(options) : virtualStat(node);
-      return node.kind === "backing" ? attr : {...attr,treeRemoval:false,...node===root?{}:{treeCleanup:false,anonymousFiles:false,atomicPublication:false,trustedMutations:false,preserveIdentityPublication:false}};
+      return node.kind === "backing" ? attr : {...attr,treeRemoval:false,...node===root?{}:{treeCleanup:false,anonymousFiles:false,atomicPublication:false,preserveIdentityPublication:false}};
     },
     async access(ino, mask, options = {}) {
       options.signal?.throwIfAborted();
@@ -896,7 +895,14 @@ export function createDeviceFuseFileSystem(backing?: FuseFileSystem,
     createAnonymous: (parent, mode, options) => invoke(() => operations.createAnonymous!(parent, mode, options), parent),
     mkdir: (parent, name, mode, options) => invoke(() => operations.mkdir!(parent, name, mode, options), parent),
     symlink: (parent, name, target, options) => invoke(() => operations.symlink!(parent, name, target, options), parent),
-    publish: (parent, name, source, options) => invoke(() => operations.publish!(parent, name, source, options), parent),
+    publish: (parent, name, source, options) => invoke(async () => {
+      const controller = new AbortController();
+      publications.add(controller);
+      try {
+        return await operations.publish!(parent, name, source, { ...options,
+          signal: options.signal ? AbortSignal.any([options.signal, controller.signal]) : controller.signal });
+      } finally { publications.delete(controller); }
+    }, parent),
     publishSymlink: (parent, name, target, options) => invoke(() => operations.publishSymlink!(parent, name, target, options), parent),
     unlink: (parent, name, options) => invoke(() => operations.unlink!(parent, name, options), parent),
     rmdir: (parent, name, options) => invoke(() => operations.rmdir!(parent, name, options), parent),
@@ -917,7 +923,7 @@ export function createDeviceFuseFileSystem(backing?: FuseFileSystem,
     destroy: () => {
       if (destruction) return destruction;
       closed = true;
-      publicationAbort.abort(new FsError("EBADF"));
+      for (const controller of publications) controller.abort(new FsError("EBADF"));
       destruction = Promise.resolve().then(async () => {
         await Promise.allSettled([...active]);
         const released = await Promise.allSettled([...handles].map(([fh, held]) => operations.release(held.node.token, fh)));

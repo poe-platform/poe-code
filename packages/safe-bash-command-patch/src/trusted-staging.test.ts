@@ -88,23 +88,18 @@ test("patch publication retains its parent when the pathname is replaced", async
   assert.equal(await contents(fs, "dir/target"), "sentinel\n");
 });
 
-for (const trusted of [false, true]) test(`patch selects advertised native mutation policy for every output operation: trusted=${trusted}`, async () => {
+test("patch keeps atomic ancestry guards for every output operation", async () => {
   const fs = await filesystem(), core = fs.fuse!, operations: string[] = [];
   const check = (name: string, options: FuseMutationOptions) => {
-    assert.equal(options.trusted === true, trusted, `${name} trusted policy`);
+    assert.equal("trusted" in options, false);
     assert.ok(options.ancestors?.length);
     operations.push(name);
   };
   const fuse = new Proxy(core, { get(target, key) {
-    if (key === "lookup") return async (...args: Parameters<typeof core.lookup>) => {
-      const entry = await core.lookup(...args);
-      return { ...entry, attr: { ...entry.attr, trustedMutations: trusted } };
-    };
-    if (key === "getattr") return async (...args: Parameters<typeof core.getattr>) => ({ ...await core.getattr(...args), trustedMutations: trusted });
     if (key === "mkdir") return async (...args: Parameters<NonNullable<typeof core.mkdir>>) => {
       check("mkdir", args[3]!);
       const entry = await core.mkdir!(...args);
-      return { ...entry, attr: { ...entry.attr, trustedMutations: trusted } };
+      return entry;
     };
     if (key === "publish") return async (...args: Parameters<NonNullable<typeof core.publish>>) => { check("publish", args[3]); return core.publish!(...args); };
     if (key === "unlink") return async (...args: Parameters<NonNullable<typeof core.unlink>>) => { check("unlink", args[2]!); return core.unlink!(...args); };

@@ -53,7 +53,7 @@ async function parents(context: CommandContext, root: string, path: string, crea
       if (!isFsError(error) || error.code !== "ENOENT") throw error;
       if (create) {
         if (!fs.mkdir) fail("extraction requires conditional directory creation");
-        node = await fs.mkdir(parent, name, 0o700, { signal, expected: null, ancestors, trusted: (await fs.getattr(parent)).trustedMutations === true });
+        node = await fs.mkdir(parent, name, 0o700, { signal, expected: null, ancestors });
       } else if (allowMissing) break;
       else throw error;
     }
@@ -73,7 +73,7 @@ async function removeExisting(context: CommandContext, path: string, stat: FuseS
   const name = new TextEncoder().encode(path.slice(path.lastIndexOf("/") + 1));
   const remove = stat.type === "directory" ? fs.rmdir : fs.unlink;
   if (!remove) fail("extraction requires conditional entry removal");
-  await remove.call(fs, parent, name, { signal, expected: stat.revision, ancestors, trusted: stat.trustedMutations === true });
+  await remove.call(fs, parent, name, { signal, expected: stat.revision, ancestors });
 }
 
 async function checkSymlinkTarget(context: CommandContext, root: string, path: string, target: string, budget: Budget): Promise<void> {
@@ -138,7 +138,7 @@ async function metadata(context: CommandContext, path: string, entry: ReadEntry,
   const ino = ancestors.at(-1)?.ino ?? fs.root;
   const expected = await fs.getattr(ino, undefined, { signal });
   if (!expected.revision) fail("extraction requires conditional metadata");
-  await fs.setattr(ino, attributes(entry, options), undefined, { signal, expected: expected.revision, ancestors, trusted: expected.trustedMutations === true });
+  await fs.setattr(ino, attributes(entry, options), undefined, { signal, expected: expected.revision, ancestors });
 }
 
 async function stageEntry(context: CommandContext, path: string, source: ByteSource, existing: FuseStat | undefined, entry: ReadEntry, options: TarOptions, budget: Budget, preparedAncestors?: FuseAncestorBinding[]): Promise<FuseEntry> {
@@ -147,7 +147,7 @@ async function stageEntry(context: CommandContext, path: string, source: ByteSou
   const ancestors = preparedAncestors ?? await parents(context, "/", path, false);
   const parent = ancestors.at(-1)?.ino ?? fs.root;
   const name = new TextEncoder().encode(path.slice(path.lastIndexOf("/") + 1));
-  const settings = { signal, expected: existing?.revision ?? null, ancestors, trusted: (await fs.getattr(parent)).trustedMutations === true, ...attributes(entry, options), maxBytes: budget.limits.maxEntryBytes };
+  const settings = { signal, expected: existing?.revision ?? null, ancestors, ...attributes(entry, options), maxBytes: budget.limits.maxEntryBytes };
   if (entry.type === "2") {
     if (!fs.publishSymlink) fail("filesystem does not support atomic symlink publication");
     return fs.publishSymlink(parent, name, new TextEncoder().encode(entry.linkname), settings);
@@ -400,13 +400,13 @@ export async function readArchive(context: CommandContext, source: ByteSource, o
         if (existing && existing.type !== "file") await removeExisting(context, path, existing);
         if (existing?.type === "file" && !existing.revision) fail("extraction requires destination revision");
         published.delete(path); directories.delete(path);
-        const linked = await context.fs.link!(published.get(hardTarget!)!.ino, parentIno, basename, { signal: context.signal, expected: existing?.type === "file" ? existing.revision! : null, ancestors: preparedAncestors, trusted: (await context.fs.getattr(parentIno)).trustedMutations === true });
+        const linked = await context.fs.link!(published.get(hardTarget!)!.ino, parentIno, basename, { signal: context.signal, expected: existing?.type === "file" ? existing.revision! : null, ancestors: preparedAncestors });
         published.set(path, linked);
       } else if (entry.type === "5") {
         if (existing?.type !== "directory") {
           await removeExisting(context, path, existing);
           if (!context.fs.mkdir) fail("extraction requires conditional directory creation");
-          const made = await context.fs.mkdir(parentIno, basename, 0o700, { signal: context.signal, expected: null, ancestors: preparedAncestors, trusted: (await context.fs.getattr(parentIno)).trustedMutations === true });
+          const made = await context.fs.mkdir(parentIno, basename, 0o700, { signal: context.signal, expected: null, ancestors: preparedAncestors });
           await context.fs.forget(made.ino, 1);
         }
         published.delete(path);

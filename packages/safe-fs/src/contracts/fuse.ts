@@ -21,17 +21,11 @@ export interface FuseEntryBinding {
 }
 
 export interface FuseMutationOptions extends FsOptions {
-  /** Explicitly accept trusted-host comparison before mutation, without an
-   * OS-atomic guard. Requires externally isolated storage and a backend that
-   * advertises trustedMutations; omitted callers retain atomic requirements. */
-  readonly trusted?: boolean;
-  /** Atomic entry/revision guards, including required absence; trusted host
-   * callers explicitly accept pre-mutation comparison instead. */
+  /** Atomic entry/revision guards, including required absence. */
   readonly entries?: readonly FuseEntryBinding[];
   /** Retained namespace bindings checked atomically with the mutation. A moved
    * ancestor rejects EAGAIN, even though its inode remains usable. Unsupported
-   * atomic binding guards reject ENOTSUP before effects or producer acquisition.
-   * Explicit trusted host calls accept comparison before mutation. */
+   * atomic binding guards reject ENOTSUP before effects or producer acquisition. */
   readonly ancestors?: readonly FuseAncestorBinding[];
 }
 
@@ -79,7 +73,6 @@ export interface FuseStat extends ExactFileStat {
   readonly treeCleanup?: boolean;
   readonly anonymousFiles?: boolean;
   readonly atomicPublication?: boolean;
-  readonly trustedMutations?: boolean;
   readonly preserveIdentityPublication?: boolean;
   /** Display metadata from the backing resource, not qualified inode authority. */
   readonly identityDomain?: object;

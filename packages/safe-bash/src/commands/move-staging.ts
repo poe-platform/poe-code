@@ -1,5 +1,5 @@
 import { resolveFuseParent } from "@poe-code/safe-fs/runtime-core";
-import { FsError, type CommandContext, type FuseEntry, type FuseStat } from "../contracts/index.js";
+import { dirname, FsError, type CommandContext, type FuseEntry, type FuseStat } from "../contracts/index.js";
 import type { MoveBudget } from "./move.js";
 
 export interface MoveStagingPlan {
@@ -11,14 +11,29 @@ export interface MoveStagingPlan {
 export async function prepareMoveStaging(context: CommandContext, source: string, sourceEntry: FuseEntry,
   target: string, expected: FuseEntry | undefined, sourceParent: Awaited<ReturnType<typeof resolveFuseParent>>, budget: MoveBudget): Promise<MoveStagingPlan> {
   await budget.step();
-  if (!context.fs.publish || sourceEntry.attr.revision === undefined || expected && expected.attr.revision === undefined) {
+  if (!(sourceEntry.attr.type === "symlink" ? context.fs.publishSymlink : context.fs.publish)
+    || sourceEntry.attr.revision === undefined || expected && expected.attr.revision === undefined) {
     throw new FsError("ENOTSUP", { path: target, message: "cross-device move requires conditional publication and source removal" });
   }
   let parent;
-  try { parent = await resolveFuseParent(context.fs, target, { signal: context.signal }); }
-  catch (error) { context.signal.throwIfAborted(); if (!(error instanceof FsError) || error.code !== "ENOENT" || expected) throw error; }
+  let ancestor = target;
+  while (true) {
+    let existingParent;
+    try { existingParent = await resolveFuseParent(context.fs, ancestor, { signal: context.signal }); }
+    catch (error) {
+      context.signal.throwIfAborted();
+      if (!(error instanceof FsError) || error.code !== "ENOENT" || expected) throw error;
+      ancestor = dirname(ancestor);
+      continue;
+    }
+    if (existingParent.attr.atomicPublication !== true) throw new FsError("ENOTSUP", { path: target,
+      message: "cross-device move requires conditional publication" });
+    if (ancestor === target) parent = existingParent;
+    else await existingParent.forget();
+    break;
+  }
   if (parent?.trailingSlash) throw new FsError("ENOTDIR", { path: target });
-  if (sourceEntry.attr.type !== "file") throw new FsError("ENOTSUP", { path: source });
+  if (sourceEntry.attr.type !== "file" && sourceEntry.attr.type !== "symlink") throw new FsError("ENOTSUP", { path: source });
   return { parent, destination: expected, sourceParent };
 }
 
@@ -34,6 +49,7 @@ export async function stageMoveReplacement(context: CommandContext, source: stri
   expected: FuseEntry, plan: MoveStagingPlan, budget: MoveBudget): Promise<FuseEntry> {
   const fs = context.fs;
   const reader = await fs.open(expected.ino, { access: "read", signal: context.signal });
+  let failed = false;
   try {
     checkSource(expected.attr, await fs.getattr(expected.ino, reader, { signal: context.signal }), source);
     const size = expected.attr.size;
@@ -68,5 +84,6 @@ export async function stageMoveReplacement(context: CommandContext, source: stri
       ...(expected.attr.mode === undefined ? {} : { mode: expected.attr.mode & 0o7777 }),
       ...(maximum === Infinity ? {} : { maxBytes: maximum }), signal: context.signal,
     });
-  } finally { await fs.release(expected.ino, reader); }
+  } catch (error) { failed = true; throw error; }
+  finally { await fs.release(expected.ino, reader).catch(error => { if (!failed) throw error; }); }
 }

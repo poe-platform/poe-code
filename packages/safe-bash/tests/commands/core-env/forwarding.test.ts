@@ -3,12 +3,13 @@ import test from "node:test";
 import { type CommandContext, type CommandInvokeOptions, toByteSource } from "../../../src/contracts/index.js";
 import { directExecutor, executionCommands } from "../../../src/commands/execution.js";
 import { createMemoryFileSystem } from "../../../src/fs/memory/index.js";
+import { mkdirFusePath } from "@poe-code/safe-fs/runtime-core";
 import { run } from "../helpers.js";
 
 function context(args: readonly string[]): CommandContext {
   return {
     command: "env", args, cwd: "/", env: { PUBLIC: "parent", DROP: "remove", PWD: "/" },
-    fs: createMemoryFileSystem(), signal: new AbortController().signal,
+    fs: createMemoryFileSystem().fuse!, signal: new AbortController().signal,
     stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write() {} },
   };
 }
@@ -76,7 +77,7 @@ test("nested registry fallback still receives the exact cleared map", async () =
 
 test("env replacement preserves cwd and parent on invocation failure", async () => {
   const parent = context(["-C", "/child", "-i", "child"]);
-  await parent.fs.mkdir("/child");
+  await mkdirFusePath(parent.fs, "/child");
   const supplied = { ...parent, invoke: async (_name: string, _args: readonly string[], options?: CommandInvokeOptions) => {
     assert.equal(options?.cwd, "/child");
     assert.deepEqual({ ...options.env }, {});

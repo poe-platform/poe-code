@@ -74,8 +74,14 @@ test("canonicalization retains physical/logical selection, missing mode and shel
 test("dangling canonicalization preserves capability errors and cancellation", async context => {
   const fs = await fixture();
   await fs.symlink("missing", "/work/link");
+  const native = fs.fuse!;
+  const deniedNative = new Proxy(native, { get(target, property) {
+    if (property === "readlink") return async () => { throw new FsError("ENOTSUP"); };
+    const original: unknown = Reflect.get(target, property);
+    return typeof original === "function" ? original.bind(target) : original;
+  } });
   const deniedFs = new Proxy(fs, { get(target, property) {
-    if (property === "capabilitiesFor") return async () => ({ ...fs.capabilities, readlink: false });
+    if (property === "fuse") return deniedNative;
     const original: unknown = Reflect.get(target, property);
     return typeof original === "function" ? original.bind(target) : original;
   } });
@@ -86,7 +92,7 @@ test("dangling canonicalization preserves capability errors and cancellation", a
   context.mock.restoreAll();
   for (const reason of [false, new Error("stop resolution")]) {
     const controller = new AbortController();
-    context.mock.method(fs, "readlink", async () => {
+    context.mock.method(native, "readlink", async () => {
       controller.abort(reason);
       throw new FsError("ENOENT");
     });

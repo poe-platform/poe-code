@@ -116,3 +116,21 @@ test("configuration enforces explicit byte limits on reads and writes", async ()
   assert.equal(await unlimited.defaultModel(), "fixture-chat");
   for (const value of [-1, NaN, 1.5]) assert.throws(() => createLlmConfiguration(context, value), /Invalid llm configuration byte limit/);
 });
+
+for (const existing of [false, true]) test(`configuration rejects a moved parent during ${existing ? "replacement" : "creation"}`, async () => {
+  const fs = new MemoryFileSystem(), core = fs.fuse!;
+  await fs.mkdir("/settings");
+  const original = new TextEncoder().encode("original");
+  if (existing) await fs.writeFile("/settings/default_model.txt", original);
+  const publish = core.publish!.bind(core);
+  core.publish = async (...args) => {
+    await fs.rename("/settings", "/moved");
+    await fs.mkdir("/settings");
+    return publish(...args);
+  };
+  const configuration = createLlmConfiguration({ fs: core, cwd: "/", env: { LLM_USER_PATH: "/settings" }, signal: new AbortController().signal });
+  await assert.rejects(configuration.setDefaultModel("replacement"), { code: "EAGAIN" });
+  await assert.rejects(fs.stat("/settings/default_model.txt"), { code: "ENOENT" });
+  if (existing) assert.deepEqual(await fs.readFile("/moved/default_model.txt"), original);
+  else await assert.rejects(fs.stat("/moved/default_model.txt"), { code: "ENOENT" });
+});

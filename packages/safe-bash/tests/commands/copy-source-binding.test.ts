@@ -13,8 +13,8 @@ function view(native: FuseFileSystem, overrides: { [Key in keyof FuseFileSystem]
   } });
 }
 
-for (const reason of [undefined, null, false, 0, "", new Error("retained read failed")]) {
-  test(`copy preserves primary ${String(reason)} when retained-source release also fails`, async () => {
+for (const reason of [undefined, null, false, 0, "", new Error("retained read failed")]) for (const secondary of [undefined, new Error("secondary close failure")]) {
+  test(`copy preserves primary ${String(reason)} when retained-source release fails with ${String(secondary)}`, async () => {
     const backing = await fixture({ source: "ordinary" });
     const native = backing.fuse!;
     const expected = await resolveFusePath(native, "/work/source");
@@ -23,7 +23,7 @@ for (const reason of [undefined, null, false, 0, "", new Error("retained read fa
     let cleanup!: () => void | Promise<void>;
     const fs = view(native, {
       async read() { throw reason; },
-      async release(ino, fh) { await native.release(ino, fh); if (ino === expected.ino) { closes++; throw new Error("secondary close failure"); } },
+      async release(ino, fh) { await native.release(ino, fh); if (ino === expected.ino) { closes++; throw secondary; } },
     });
     try {
       await copyCheckedSource({ ...context, fs, registerCleanup(close) { cleanup ??= close; } },

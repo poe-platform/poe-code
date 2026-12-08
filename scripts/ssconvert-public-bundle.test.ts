@@ -36,7 +36,7 @@ it.each([
             const refusal = new Error("file output limit");
             const cleanups = [], diagnostics = [];
             let admitted = 0;
-            const context = { command: "ssconvert", fs, cwd: "/", env: {}, signal: controller.signal,
+            const context = { command: "ssconvert", fs: fs.fuse, cwd: "/", env: {}, signal: controller.signal,
               args: ["-I", "Gnumeric_stf:stf_csvtab", "-T", "Gnumeric_stf:stf_csv", "fd://0", "/result.csv"],
               stdin: [new TextEncoder().encode("Name,Value\\nexample,7\\n")], stdinIsDefault: false,
               stdout: { async write() {} }, stderr: { async write(bytes) { diagnostics.push(bytes); } },
@@ -66,7 +66,7 @@ it.each([
           const carrier = createCommandArguments([shellValueFromBytes(raw)]);
           raw.fill(0);
           const result = await createSsconvertCommands(commandOptions)[0].execute({ command: "ssconvert",
-            args: carrier.args, argumentValues: carrier, fs: new MemoryFileSystem(), cwd: "/", env: {},
+            args: carrier.args, argumentValues: carrier, fs: new MemoryFileSystem().fuse, cwd: "/", env: {},
             signal: new AbortController().signal, stdin: [], stdinIsDefault: true,
             stdout: { async write() {} }, stderr: { async write(bytes) { diagnostics.push(...bytes); } } });
           return { observations, rawExit: result.exitCode, diagnostic: new TextDecoder().decode(new Uint8Array(diagnostics)) };

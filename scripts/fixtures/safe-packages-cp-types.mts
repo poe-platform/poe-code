@@ -2,7 +2,7 @@ import { Shell, createMemoryFileSystem, createCpCommand, createCpCommands, type 
 import { cpCommands, createCpCommand as subpathFactory } from "@poe-platform/safe-bash/commands/cp";
 const limits: CpLimits = { maxDirectoryEntries: 100, maxRecursiveDirectoryDepth: 8 };
 const options: CpCommandsOptions = { limits, replace: true };
-const shell = new Shell({ fs: createMemoryFileSystem() }).use(cpCommands(options));
+const shell = new Shell({ fs: createMemoryFileSystem().fuse! }).use(cpCommands(options));
 shell.commands.register(createCpCommand(options), { replace: true });
 const definitions = createCpCommands(options);
 const command = subpathFactory(options);

@@ -5,7 +5,7 @@ import { FsError as contractError, getCommandArguments, commandRuntimeIdentity }
 assert.equal(FsError, contractError);
 assert.equal(rootColumn, createColumnCommand);
 const fs = createMemoryFileSystem();
-const shell = new Shell({ fs }).use(standardCommands()).use(columnCommands());
+const shell = new Shell({ fs: fs.fuse }).use(standardCommands()).use(columnCommands());
 try {
   await fs.writeFile('/input', new TextEncoder().encode('a 1\nlong 2\n'));
   const expected = 'a     1\nlong  2\n';
@@ -35,7 +35,7 @@ try {
   assert.equal(scriptedCarrier.exitCode, 0); assert.equal(scriptedCarrier.stdout, "a  1\n");
   const failure = await shell.exec('column -t /missing');
   assert.equal(failure.exitCode, 1);
-  assert.equal(failure.stderr, "column: ENOENT: no such file or directory, stat '/missing'\n");
+  assert.equal(failure.stderr, "column: ENOENT: no such file or directory, lookup '/missing'\n");
   const controller = new AbortController(), reason = new FsError('EPIPE');
   controller.abort(reason);
   await assert.rejects(shell.exec('column -t /input', { signal: controller.signal }), error => error === reason);

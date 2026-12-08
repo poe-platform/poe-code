@@ -17,6 +17,7 @@ it('preserves the FFmpeg loader choice through the shared shell bundle', async (
 
 const source = `
 import {createFfmpegCommand} from 'safe-bash-command-ffmpeg';
+import {createMemoryFileSystem} from '@poe-code/safe-fs/core';
 export async function verify() {
   return await Promise.all([
     ['deflate','threshold0=23'], ['inflate','threshold0=23'], ['erosion','threshold0=23'], ['dilation','threshold0=23'],
@@ -27,7 +28,7 @@ export async function verify() {
     const result = await createFfmpegCommand().execute({
       args: ['-v', 'error', '-f', 'rawvideo', '-pixel_format', 'gray', '-video_size', '3x1',
         '-i', 'pipe:0', '-vf', filter + '=' + options, '-pix_fmt', 'gray', '-f', 'rawvideo', 'pipe:1'],
-      cwd: '/', env: {}, signal: new AbortController().signal, fs: {},
+      cwd: '/', env: {}, signal: new AbortController().signal, fs: createMemoryFileSystem().fuse,
       stdin: (async function* () { yield Uint8Array.from([0,80,240]); })(),
       stdout: {async write(bytes) { output.push(...bytes); }},
       stderr: {async write(bytes) { errors.push(new TextDecoder().decode(bytes)); }}

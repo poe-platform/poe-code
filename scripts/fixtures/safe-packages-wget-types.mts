@@ -6,5 +6,5 @@ const options: WgetCommandsOptions = { limits, replace: true, authorize: () => f
 const command: CommandDefinition = createWgetCommand(options);
 const commands: readonly CommandDefinition[] = createWgetCommands(options);
 const plugin: VirtualShellPlugin = wgetCommands(options);
-const shell = new Shell({ fs: createMemoryFileSystem() }).use(plugin);
+const shell = new Shell({ fs: createMemoryFileSystem().fuse! }).use(plugin);
 void [command, commands, shell, rootFactory];

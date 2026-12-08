@@ -12,7 +12,7 @@ export async function verifyDos2unix(selected = "dos2unix") {
   await fs.writeFile("/\ufeffinput", Uint8Array.of(239, 187, 191, 65, 13, 10, 66, 10), { mode: 0o640 });
   await fs.writeFile("/script.sh", new TextEncoder().encode('dos2unix -q -b -k "$1"; unix2dos -q -b -n "$1" /output; dos2unix -q -b -O /output | unix2dos -b\n'));
   const before = await fs.stat("/\ufeffinput");
-  const shell = new Shell({ fs });
+  const shell = new Shell({ fs: fs.fuse });
   shell.commands.register(createDos2unixCommand());
   shell.commands.register(createUnix2dosCommand());
   let inspected = 0;
@@ -59,7 +59,7 @@ export async function verifyDos2unix(selected = "dos2unix") {
   } finally { await shell.dispose(); }
 
   const carrier = createCommandArguments([]);
-  const context = { command: selected, args: carrier.args, argumentValues: carrier, fs, cwd: "/", env: {},
+  const context = { command: selected, args: carrier.args, argumentValues: carrier, fs: fs.fuse, cwd: "/", env: {},
     signal: new AbortController().signal, stdin: (async function* () {})(),
     stdout: { async write() {} }, stderr: { async write() {} },
   };
@@ -70,7 +70,7 @@ export async function verifyDos2unix(selected = "dos2unix") {
   assert(failed === failure, "private command changed filesystem error identity");
 
   const boundedFs = new MemoryFileSystem();
-  const bounded = new Shell({ fs: boundedFs });
+  const bounded = new Shell({ fs: boundedFs.fuse });
   bounded.commands.register(createSelectedCommand());
   await boundedFs.writeFile("/input", Uint8Array.of(65, 13, 10));
   try {

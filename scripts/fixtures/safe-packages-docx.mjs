@@ -10,7 +10,7 @@ export const verification = (async () => {
   check(JSON.stringify(createDocxCommands().map(command => command.name)) === '["docx"]', "DOCX inventory");
   const fs = createMemoryFileSystem();
   await fs.writeFile('/run.sh', new TextEncoder().encode('docx version | relay'));
-  const shell = new Shell({ fs }).use(docxCommands());
+  const shell = new Shell({ fs: fs.fuse }).use(docxCommands());
   shell.commands.register({ name: 'relay', async execute(context) {
     for await (const bytes of context.stdin) await context.stdout.write(bytes);
     return { exitCode: 0 };
@@ -45,7 +45,7 @@ export const verification = (async () => {
     check(request.args[0][0] === 255, 'DOCX canonical value bytes');
     return { exitCode: 0 };
   } };
-  const context = { command: 'docx', args: carrier.args, argumentValues: carrier, cwd: '/', env: {}, fs,
+  const context = { command: 'docx', args: carrier.args, argumentValues: carrier, cwd: '/', env: {}, fs: fs.fuse,
     stdin: { async *[Symbol.asyncIterator]() {} }, signal: new AbortController().signal,
     stdout: { async write() {} }, stderr: { async write() {} } };
   check((await createDocxCommand({ engine }).execute(context)).exitCode === 0 && invoked, 'DOCX canonical carrier');

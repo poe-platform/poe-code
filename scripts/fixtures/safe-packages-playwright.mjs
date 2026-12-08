@@ -14,7 +14,7 @@ export const verification = (async () => {
   assert(alias.PlaywrightCheckpointError === PlaywrightCheckpointError, 'checkpoint error identity');
   assert(alias.PlaywrightResourceLimitError === PlaywrightResourceLimitError, 'resource error identity');
   const fs = new MemoryFileSystem();
-  const shell = new Shell({ fs }).use(agentCommands());
+  const shell = new Shell({ fs: fs.fuse }).use(agentCommands());
   assert((await shell.exec('true')).exitCode === 0, 'default commands installed');
   assert(!shell.commands.has('playwright-cli'), 'optional command is absent from defaults');
   const cli = createPlaywrightCli();
@@ -56,7 +56,7 @@ export const verification = (async () => {
         onClosed() { return () => {}; }, async release() { releases++; } };
     },
   } });
-  const injectedShell = new Shell({ fs: new MemoryFileSystem() }).use(injected.plugin);
+  const injectedShell = new Shell({ fs: new MemoryFileSystem().fuse }).use(injected.plugin);
   const opened = await injectedShell.exec('playwright-cli -s=packed open');
   assert(opened.exitCode === 0, 'injected browser acquisition: ' + opened.stdout + opened.stderr);
   assert(sessions.length === 1 && sessions[0] === 'packed', 'session identity through packed adapter');

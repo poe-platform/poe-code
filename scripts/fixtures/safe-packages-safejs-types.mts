@@ -12,4 +12,4 @@ const options: NodeSafeJsCommandOptions<object> = {
   },
   limits: { maxSourceBytes: 1024, maxOutputBytes: 1024 },
 };
-new Shell({ fs: new MemoryFileSystem() }).use(nodeCommands(options));
+new Shell({ fs: new MemoryFileSystem().fuse! }).use(nodeCommands(options));

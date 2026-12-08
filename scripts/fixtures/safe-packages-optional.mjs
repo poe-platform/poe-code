@@ -5,7 +5,8 @@ import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import * as core from "@poe-platform/safe-bash";
 import { expectedAgentCommandNames } from "./safe-packages-mixed-entry-runtime.mjs";
-import { createMemoryFileSystem, createMountFileSystem, FsError, scopeFileSystem } from "@poe-platform/safe-fs";
+import { createMemoryFileSystem, FsError } from "@poe-platform/safe-fs";
+import { createMountFuseFileSystem, scopeFuseFileSystem, resolveFusePath } from "@poe-platform/safe-fs/core";
 import * as optional from "./safe-packages-opt-in.mjs";
 
 const consumer = dirname(fileURLToPath(import.meta.url));
@@ -145,10 +146,10 @@ for (const [name, create, createMany, plugin] of [
   assert.notEqual(commands.get(name), registered);
   assert.equal(commands.get(name).execute, many[0].execute);
   const optionalPlugin = factories.find(([optionalName]) => optionalName === name)[3];
-  const duplicate = new core.Shell({ fs: createMemoryFileSystem() }).use(plugin()).use(optionalPlugin());
+  const duplicate = new core.Shell({ fs: createMemoryFileSystem().fuse }).use(plugin()).use(optionalPlugin());
   try { await assert.rejects(duplicate.exec("true"), /already registered/i); }
   finally { await duplicate.dispose(); }
-  const shell = new core.Shell({ fs: createMemoryFileSystem() }).use(core.agentCommands())
+  const shell = new core.Shell({ fs: createMemoryFileSystem().fuse }).use(core.agentCommands())
     .use(plugin({ replace: overlappingDefaults.has(name) }));
   try {
     const source = { yes: "yes public | head -c 7", dd: "printf public | dd bs=2 count=3 status=none", shuf: "shuf -e public" }[name];
@@ -166,7 +167,7 @@ for (const [name, create, createMany, plugin] of [
 
 for (const [name, , , plugin] of factories) {
   if (!overlappingDefaults.has(name)) continue;
-  const duplicate = new core.Shell({ fs: createMemoryFileSystem() }).use(core.agentCommands()).use(plugin());
+  const duplicate = new core.Shell({ fs: createMemoryFileSystem().fuse }).use(core.agentCommands()).use(plugin());
   try { await assert.rejects(duplicate.exec("true"), /already registered/i); }
   finally { await duplicate.dispose(); }
 }
@@ -199,7 +200,7 @@ const previousYes = registry.get("yes");
 assert.throws(() => registry.register(foreignOptional.createYesCommand(), { replace: true }), /matching shell runtime/);
 assert.equal(registry.get("yes"), previousYes);
 for (const commands of [new foreignCore.CommandRegistry(), new foreignCore.CommandRegistry([foreignOptional.createYesCommand()])]) {
-  assert.throws(() => new core.Shell({ fs: createMemoryFileSystem(), commands }), /matching shell runtime/);
+  assert.throws(() => new core.Shell({ fs: createMemoryFileSystem().fuse, commands }), /matching shell runtime/);
 }
 for (const name of extensionNames) {
   const owner = {};
@@ -207,7 +208,7 @@ for (const name of extensionNames) {
   let written = 0;
   const extension = foreignOptional[name]();
   try {
-    owner.shell = new core.Shell({ fs: createMemoryFileSystem(), extensions: [{
+    owner.shell = new core.Shell({ fs: createMemoryFileSystem().fuse, extensions: [{
       ...extension, create() { created++; return extension.create(); },
     }] }).use(core.agentCommands());
     await assert.rejects(owner.shell.exec(String.raw`printf forbidden; action=$'printf "\377"'; trap "$action" EXIT`, {
@@ -221,7 +222,7 @@ for (const name of extensionNames) {
 for (const commands of [registry, laterRegistry]) {
   const owner = {};
   try {
-    owner.shell = new core.Shell({ fs: createMemoryFileSystem(), commands });
+    owner.shell = new core.Shell({ fs: createMemoryFileSystem().fuse, commands });
     const result = await owner.shell.exec("shuf -e same-core");
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(result.stderr, "");
@@ -233,17 +234,26 @@ for (const commands of [registry, laterRegistry]) {
   const owner = {};
   const fs = createMemoryFileSystem();
   const descriptors = [];
-  const open = fs.open.bind(fs);
-  fs.open = async (...args) => {
-    const descriptor = await open(...args);
-    const entry = { closes: 0 };
-    descriptors.push(entry);
-    const close = descriptor.close.bind(descriptor);
-    descriptor.close = async () => { entry.closes++; await close(); };
-    return descriptor;
-  };
+  const native = fs.fuse;
+  const handles = new Map();
+  Object.defineProperty(fs, "fuse", { value: {
+    ...native,
+    async open(...args) {
+      const handle = await native.open(...args);
+      const entry = { closes: 0 };
+      descriptors.push(entry); handles.set(handle, entry);
+      return handle;
+    },
+    async create(...args) {
+      const created = await native.create(...args);
+      const entry = { closes: 0 };
+      descriptors.push(entry); handles.set(created.fh, entry);
+      return created;
+    },
+    async release(ino, handle) { handles.get(handle).closes++; await native.release(ino, handle); },
+  } });
   try {
-    owner.shell = new core.Shell({ fs, limits: { maxWallClockMs: 2000 } }).use(core.agentCommands());
+    owner.shell = new core.Shell({ fs: fs.fuse, limits: { maxWallClockMs: 2000 } }).use(core.agentCommands());
     for (const [name, , , plugin] of factories) {
       owner.shell.use(plugin({ replace: overlappingDefaults.has(name) }));
     }
@@ -333,7 +343,7 @@ for (const [source, bytes, limit] of [
   const fs = createMemoryFileSystem();
   await fs.writeFile("/input", bytes);
   try {
-    owner.shell = new core.Shell({ fs, limits: { maxOutputBytes: limit } }).use(optional.ddCommands()).use(optional.installCommands()).use(optional.shufCommands());
+    owner.shell = new core.Shell({ fs: fs.fuse, limits: { maxOutputBytes: limit } }).use(optional.ddCommands()).use(optional.installCommands()).use(optional.shufCommands());
     await assert.rejects(owner.shell.exec(source), error => error instanceof core.ShellLimitError && error.limit === "maxOutputBytes");
     const output = await fs.readFile("/out").catch(error => {
       if (error instanceof FsError && error.code === "ENOENT") return new Uint8Array();
@@ -350,7 +360,7 @@ for (const [source, bytes, limit] of [
   const original = Buffer.from("a: 1\n");
   await fs.writeFile("/settings.yaml", original);
   try {
-    owner.shell = new core.Shell({ fs, limits: { maxOutputBytes: 2 } }).use(optional.yqCommands());
+    owner.shell = new core.Shell({ fs: fs.fuse, limits: { maxOutputBytes: 2 } }).use(optional.yqCommands());
     await assert.rejects(owner.shell.exec("yq -i '.a = 2' /settings.yaml"), error => error instanceof core.ShellLimitError && error.limit === "maxOutputBytes");
     assert.deepEqual(await fs.readFile("/settings.yaml"), new Uint8Array(original));
     assert.deepEqual(await fs.readdir("/"), [{ name: "settings.yaml", type: "file" }]);
@@ -361,19 +371,20 @@ for (const pipefail of [false, true]) {
   const owner = {};
   const devices = optional.createDeviceFileSystem();
   const descriptors = [];
-  const open = devices.open.bind(devices);
+  const open = devices.open.bind(devices), release = devices.release.bind(devices);
+  const handles = new Map();
   devices.open = async (...args) => {
-    const descriptor = await open(...args);
+    const handle = await open(...args);
     const entry = { closes: 0 };
-    descriptors.push(entry);
-    const close = descriptor.close.bind(descriptor);
-    descriptor.close = async () => { entry.closes++; await close(); };
-    return descriptor;
+    descriptors.push(entry); handles.set(handle, entry);
+    return handle;
   };
-  const fs = createMountFileSystem({ root: createMemoryFileSystem(), mounts: { "/dev": devices } });
+  devices.release = async (ino, handle) => { handles.get(handle).closes++; await release(ino, handle); };
+  const root = createMemoryFileSystem();
+  const fs = createMountFuseFileSystem([{ path: "/", core: root.fuse, readOnly: false }, { path: "/dev", core: devices, readOnly: false }]);
   try {
     owner.shell = new core.Shell({ fs, limits: { maxWallClockMs: 2000 } }).use(core.agentCommands());
-    await fs.writeFile("/device.sh", Buffer.from(`${pipefail ? "set -o pipefail; " : ""}cat </dev/zero | head -c32`));
+    await root.writeFile("/device.sh", Buffer.from(`${pipefail ? "set -o pipefail; " : ""}cat </dev/zero | head -c32`));
     const result = await owner.shell.exec("bash /device.sh");
     assert.equal(result.exitCode, pipefail ? 141 : 0, result.stderr);
     assert.equal(result.stderr, "");
@@ -387,7 +398,7 @@ for (const pipefail of [false, true]) {
   const owner = {};
   const fs = createMemoryFileSystem();
   try {
-    owner.shell = new core.Shell({ fs, extensions: extensionNames.map(name => name === "mapfileExtension" ? optional.mapfileExtension({ replace: true }) : optional[name]()) }).use(core.agentCommands());
+    owner.shell = new core.Shell({ fs: fs.fuse, extensions: extensionNames.map(name => name === "mapfileExtension" ? optional.mapfileExtension({ replace: true }) : optional[name]()) }).use(core.agentCommands());
     const source = [
       "values=(left ''); printf '<%s><%s>;' \"${values[1]-fallback}\" \"${values[1]+present}\"",
       "read -r -d '' -a raw; printf '%s' \"${raw[@]}\"",
@@ -424,35 +435,36 @@ for (const wait of ['wait "$child"', 'wait -n -p chosen "$child"']) {
   try {
     const memory = createMemoryFileSystem();
     await memory.writeFile("/gate", Buffer.from("release\n"));
-    const fs = new Proxy(memory, { get(target, property) {
-      if (property === "open") return async (...args) => {
-        const descriptor = await target.open(...args);
+    const native = memory.fuse;
+    const gateFile = await resolveFusePath(native, "/gate");
+    const handles = new Map();
+    const fs = {
+      ...native,
+      async open(...args) {
+        const handle = await native.open(...args);
         const entry = { closes: 0 };
-        descriptors.push(entry);
-        return new Proxy(descriptor, { get(resource, member) {
-          if (member === "close") return async () => { entry.closes++; await resource.close(); };
-          if (member === "read" && args[0] === "/gate") return async (...operation) => {
-            blocked.resolve();
-            const signal = operation[2]?.signal;
-            let abort;
-            try {
-              await new Promise((resolveRead, reject) => {
-                abort = () => reject(signal?.reason);
-                if (signal?.aborted) abort();
-                else signal?.addEventListener("abort", abort, { once: true });
-                void released.promise.then(resolveRead);
-              });
-              signal?.throwIfAborted();
-              return await resource.read(...operation);
-            } finally { signal?.removeEventListener("abort", abort); }
-          };
-          const value = Reflect.get(resource, member, resource);
-          return typeof value === "function" ? value.bind(resource) : value;
-        } });
-      };
-      const value = Reflect.get(target, property, target);
-      return typeof value === "function" ? value.bind(target) : value;
-    } });
+        descriptors.push(entry); handles.set(handle, entry);
+        return handle;
+      },
+      async release(ino, handle) { handles.get(handle).closes++; await native.release(ino, handle); },
+      async read(ino, handle, offset, size, options) {
+        if (ino !== gateFile.ino) return native.read(ino, handle, offset, size, options);
+        blocked.resolve();
+        const signal = options?.signal;
+        let abort;
+        try {
+          await new Promise((resolveRead, reject) => {
+            abort = () => reject(signal?.reason);
+            if (signal?.aborted) abort();
+            else signal?.addEventListener("abort", abort, { once: true });
+            void released.promise.then(resolveRead);
+          });
+          signal?.throwIfAborted();
+          return await native.read(ino, handle, offset, size, options);
+        } finally { signal?.removeEventListener("abort", abort); }
+      },
+    };
+    owner.forgetGate = gateFile.forget;
     const jobs = optional.jobsExtension();
     const observedJobs = { ...jobs, create() {
       const instance = jobs.create();
@@ -522,6 +534,7 @@ for (const wait of ['wait "$child"', 'wait -n -p chosen "$child"']) {
     released.resolve();
     await owner.running?.catch(() => undefined);
     await owner.shell?.dispose();
+    await owner.forgetGate?.();
   }
 }
 
@@ -535,19 +548,13 @@ for (const wait of ['wait "$child"', 'wait -n -p chosen "$child"']) {
   try {
     const memory = createMemoryFileSystem();
     await memory.writeFile("/source", Uint8Array.of(255, 0, 195, 169));
-    const fs = new Proxy(memory, { get(target, property) {
-      if (property === "capabilities") return { ...target.capabilities, streamingWrite: false };
-      if (property === "writeStream") return undefined;
-      if (property === "open") return async (path, options) => {
-        if (options?.access !== "write") return target.open(path, options);
-        active++;
-        entered.resolve();
-        try { await released.promise; return await target.open(path, options); }
-        finally { active--; }
-      };
-      const value = Reflect.get(target, property, target);
-      return typeof value === "function" ? value.bind(target) : value;
-    } });
+    const native = memory.fuse;
+    const fs = { ...native, async create(...args) {
+      active++;
+      entered.resolve();
+      try { await released.promise; return await native.create(...args); }
+      finally { active--; }
+    } };
     owner.shell = new core.Shell({ fs }).use(optional.installCommands());
     owner.safety = setTimeout(() => { controller.abort(new Error("installed writer safety deadline")); released.resolve(); }, 2000);
     owner.running = owner.shell.exec("install /source /target", { signal: controller.signal });
@@ -568,6 +575,7 @@ for (const wait of ['wait "$child"', 'wait -n -p chosen "$child"']) {
     released.resolve();
     await owner.running?.catch(() => undefined);
     await owner.shell?.dispose();
+    await owner.forgetGate?.();
   }
 }
 
@@ -577,7 +585,7 @@ for (const scenario of [{ reason: undefined }, { reason: null }, { reason: false
   const subscriptions = [];
   let output = "";
   try {
-    owner.shell = new core.Shell({ fs: createMemoryFileSystem(), extensions: [optional.trapExtension({ signalNames: { SIGUSR1: 30 }, signalHost: {
+    owner.shell = new core.Shell({ fs: createMemoryFileSystem().fuse, extensions: [optional.trapExtension({ signalNames: { SIGUSR1: 30 }, signalHost: {
       subscribe(deliver) { const entry = { deliver, closes: 0 }; subscriptions.push(entry); return () => { entry.closes++; throw new Error("secondary subscription cleanup"); }; },
     } }), { name: "installed-host-failure", create: () => ({ builtins: [], checkpoint(point) {
       if (point === "loop-body-complete") {
@@ -608,56 +616,33 @@ for (const scenario of [
     const fs = createMemoryFileSystem();
     await fs.writeFile("/input.yaml", Buffer.from("a: 1\n"), { mode: 0o640 });
     const before = await fs.stat("/input.yaml");
-    const createStaged = fs.createStagedFile.bind(fs);
-    const publishStaged = fs.publishStagedFile.bind(fs);
-    const staged = [];
-    const publishedReceipts = [];
-    const removedReceipts = [];
-    const closedReceipts = [];
+    const native = fs.fuse;
+    const original = await resolveFusePath(native, "/input.yaml");
+    owner.forgetOriginal = original.forget;
+    const publications = [];
+    const writes = [];
+    let sourceClosed = 0;
     const events = [];
-    fs.createStagedFile = async (path, kind, entry, options) => {
-      events.push("stage");
-      const receipt = await createStaged(path, kind, entry, options);
-      assert.ok(receipt.writer && receipt.cleanup);
-      const writes = [];
-      const retained = { ...receipt, writer: {
-        async write(bytes, writeOptions) {
-          events.push("write");
-          writes.push(Uint8Array.from(bytes));
-          return receipt.writer.write(bytes, writeOptions);
-        },
-        async finish(finishOptions) {
-          events.push("finish");
-          return receipt.writer.finish(finishOptions);
-        },
-      }, cleanup: {
-        async remove() {
-          events.push("remove");
-          removedReceipts.push(retained);
-          return receipt.cleanup.remove();
-        },
-        async close() {
-          events.push("close");
-          closedReceipts.push(retained);
-          return receipt.cleanup.close();
-        },
-      } };
-      staged.push({ path, kind, bytes: Uint8Array.from(entry.data), writes, mode: options?.mode, receipt: retained });
-      return retained;
-    };
-    fs.publishStagedFile = async (receipt, destination, options) => {
+    const observed = { ...native, async publish(parent, name, source, options) {
       events.push("publish");
-      publishedReceipts.push({ receipt, destination, bytes: await fs.readFile(receipt.file.path) });
-      return publishStaged(receipt, destination, options);
-    };
-    fs.removeStagedFile = async () => {
-      assert.fail("retained staging must use its owned cleanup handle");
-    };
-    fs.rename = async () => {
-      events.push("rename");
-      throw new FsError("EXDEV");
-    };
-    const shell = owner.shell = new core.Shell({ fs, limits: { maxOutputBytes: scenario.limit } }).use(optional.yqCommands());
+      assert.equal(new TextDecoder().decode(name), "input.yaml");
+      assert.equal(options.expected, original.attr.revision);
+      assert.equal(options.mode, 0o640);
+      const receipt = await native.publish(parent, name, (async function* () {
+        try {
+          for await (const bytes of source) {
+            events.push("write");
+            writes.push(Uint8Array.from(bytes));
+            yield bytes;
+          }
+          events.push("finish");
+        } finally { events.push("close"); sourceClosed++; }
+      })(), options);
+      events.push("committed");
+      publications.push(receipt);
+      return receipt;
+    } };
+    const shell = owner.shell = new core.Shell({ fs: observed, limits: { maxOutputBytes: scenario.limit } }).use(optional.yqCommands());
     shell.register({
       name: "review-stdout", runtimeIdentity: core.commandRuntimeIdentity,
       async execute({ stdout }) {
@@ -683,34 +668,25 @@ for (const scenario of [
       bytes: new Uint8Array(Buffer.from(scenario.published ? "a: 2\n" : "a: 1\n")), mode: 0o640,
       retainedIdentity: !scenario.published, entries: [{ name: "input.yaml", type: "file" }],
     });
-    assert.equal(staged.length, 1);
-    assert.ok(staged[0].path.startsWith("/.yq-"));
-    assert.equal(staged[0].kind, "file");
-    assert.deepEqual(staged[0].bytes, new Uint8Array());
-    assert.equal(staged[0].mode, 0o640);
-    assert.deepEqual(removedReceipts, [staged[0].receipt]);
-    assert.deepEqual(closedReceipts, [staged[0].receipt]);
+    assert.equal(sourceClosed, 1);
     if (scenario.published) {
       const expected = new Uint8Array(Buffer.from("a: 2\n"));
-      assert.deepEqual(staged[0].writes, [expected]);
-      assert.equal(publishedReceipts.length, 1);
-      assert.equal(publishedReceipts[0].destination, "/input.yaml");
-      assert.deepEqual(publishedReceipts[0].bytes, expected);
-      assert.equal(publishedReceipts[0].receipt.file.path, staged[0].receipt.file.path);
-      assert.equal(publishedReceipts[0].receipt.file.stat.size, expected.length);
-      assert.equal(publishedReceipts[0].receipt.directory.path, staged[0].path);
-      assert.equal(publishedReceipts[0].receipt.file.stat.ino, staged[0].receipt.file.stat.ino);
-      assert.deepEqual(events, ["stage", "write", "finish", "publish", "remove", "close", ...(scenario.suffix ? ["stdout"] : [])]);
+      assert.deepEqual(writes, [expected]);
+      assert.equal(publications.length, 1);
+      assert.notEqual(publications[0].ino, original.ino);
+      assert.equal(publications[0].attr.size, BigInt(expected.length));
+      assert.deepEqual(events, ["publish", "write", "finish", "close", "committed", ...(scenario.suffix ? ["stdout"] : [])]);
     } else {
-      assert.deepEqual(staged[0].writes, []);
-      assert.deepEqual(publishedReceipts, []);
-      assert.deepEqual(events, ["stage", "remove", "close"]);
+      assert.deepEqual(writes, []);
+      assert.deepEqual(publications, []);
+      assert.deepEqual(events, ["publish", "close"]);
     }
     await shell.dispose();
-  } finally { await owner.shell?.dispose(); }
+  } finally { await owner.shell?.dispose(); await owner.forgetOriginal?.(); }
+
 }
 
-for (const output of ["stream", "buffered"]) for (const scenario of [
+for (const scenario of [
   { route: "scoped", action: "abort" },
   { route: "Shell", action: "abort" },
   { route: "Shell", action: "budget" },
@@ -723,42 +699,30 @@ for (const output of ["stream", "buffered"]) for (const scenario of [
     const bytes = Uint8Array.of(0, 255, 128, 65, 10);
     await base.writeFile("/source", bytes, { mode: 0o640 });
     const before = await base.stat("/source");
-    const capabilities = { ...base.capabilities, streamingWrite: output === "stream" };
     const writes = [];
     const completedWrites = [];
     const removals = [];
-    const fs = new Proxy(base, { get(target, key) {
-      if (key === "capabilities") return capabilities;
-      if (key === "writeStream") return output === "buffered" ? undefined : async (...args) => {
-        assert.equal(args[0], "/target");
-        assert.equal(args[2]?.flag, "wx");
-        writes.push("stream");
-        await target.writeStream(...args);
-        completedWrites.push("stream");
-      };
-      if (key === "open") return async (path, options) => {
-        if (options?.access !== "write") return target.open(path, options);
-        assert.equal(path, "/target");
-        assert.equal(options?.creation, "exclusive");
-        writes.push("buffered");
-        const descriptor = await target.open(path, options);
-        return new Proxy(descriptor, { get(resource, member) {
-          if (member === "close") return async (...closeArgs) => {
-            await resource.close(...closeArgs);
-            completedWrites.push("buffered");
-          };
-          const value = Reflect.get(resource, member, resource);
-          return typeof value === "function" ? value.bind(resource) : value;
-        } });
-      };
-      if (key === "rm") return async (...args) => {
-        assert.equal(args[0], "/target");
-        await target.rm(...args);
-        removals.push(args[0]);
-      };
-      const value = Reflect.get(target, key, target);
-      return typeof value === "function" ? value.bind(target) : value;
-    } });
+    const native = base.fuse;
+    const outputHandles = new Set();
+    const fs = { ...native,
+      async create(parent, name, options) {
+        assert.equal(new TextDecoder().decode(name), "target");
+        assert.equal(options.flag, "wx");
+        assert.equal(options.ownCleanup, true);
+        const entry = await native.create(parent, name, options);
+        assert.ok(entry.cleanup);
+        writes.push("native");
+        outputHandles.add(entry.fh);
+        return { ...entry, cleanup: {
+          async remove(...args) { await entry.cleanup.remove(...args); removals.push("/target"); },
+          close: () => entry.cleanup.close(),
+        } };
+      },
+      async release(ino, handle) {
+        await native.release(ino, handle);
+        if (outputHandles.delete(handle)) completedWrites.push("native");
+      },
+    };
     const controller = new AbortController();
     let stripCalls = 0;
     let stripSignal;
@@ -770,7 +734,7 @@ for (const output of ["stream", "buffered"]) for (const scenario of [
         assert.equal(path, "/target");
         assert.equal(program, "strip");
         assert.deepEqual(await base.readFile(path), bytes);
-        assert.deepEqual(completedWrites, [output]);
+        assert.deepEqual(completedWrites, ["native"]);
         if (scenario.action === "abort") {
           controller.abort(false);
           throw new FsError("ENOENT");
@@ -788,7 +752,7 @@ for (const output of ["stream", "buffered"]) for (const scenario of [
       ? shell.exec("install -s /source /target", { signal: controller.signal })
       : Promise.resolve(command.execute({
         command: "install", args: ["-s", "/source", "/target"], cwd: "/", env: {},
-        fs: scopeFileSystem(fs, () => {}, controller.signal), signal: controller.signal,
+        fs: scopeFuseFileSystem(fs, () => {}, controller.signal), signal: controller.signal,
         stdin: core.toByteSource(new Uint8Array()),
         stdout: { async write() { assert.fail("unexpected standalone stdout"); } },
         stderr: { async write() { assert.fail("unexpected standalone stderr"); } },
@@ -807,8 +771,8 @@ for (const output of ["stream", "buffered"]) for (const scenario of [
       assert.equal(result.stderr, "");
     }
     assert.equal(stripCalls, 1);
-    assert.deepEqual(writes, [output]);
-    assert.deepEqual(completedWrites, [output]);
+    assert.deepEqual(writes, ["native"]);
+    assert.deepEqual(completedWrites, ["native"]);
     const after = await base.stat("/source");
     assert.deepEqual({ bytes: await base.readFile("/source"), mode: after.mode & 0o7777, retainedIdentity: after.ino === before.ino }, {
       bytes, mode: 0o640, retainedIdentity: true,

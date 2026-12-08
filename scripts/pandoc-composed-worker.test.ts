@@ -13,6 +13,7 @@ it.each(["sdk","command"].flatMap(mode=>["none","sink","cancel"].map(fault=>({mo
     export * as sips from "safe-bash-command-sips";
     export * as shuf from "safe-bash-command-shuf";
     export {createCommandArguments} from "safe-bash-contracts/command";
+    export {resolveFusePath,readFuseFileStream} from "@poe-code/safe-fs/runtime-core";
     export {MemoryFileSystem} from "@poe-code/safe-fs/core";
     export {createR2PagedFixture} from "./scripts/pandoc-r2-storage.fixture.mjs";
   `},bundle:true,platform:"browser",conditions:["workerd"],format: "esm", loader: { ".wasm": "copy" }, outdir: "out/workerd-fixture",write:false,metafile:true,logLevel:"silent",
@@ -35,26 +36,22 @@ it.each(["sdk","command"].flatMap(mode=>["none","sink","cancel"].map(fault=>({mo
       for(const [path,bytes] of Object.entries(files)){await namespace.writeFile(path,new Uint8Array());await env.PAGES.put(path,bytes);}
       const {fs:backing,events}=api.createR2PagedFixture(namespace,env.PAGES);
       const reads=[],opened=[],closed=[];let largestRead=0;
-      const openRead=async(path,options)=>{
-        options?.signal?.throwIfAborted();
-        const object=await env.PAGES.head(path);if(!object)throw new Error('Unexpected external file '+path);
-        const receipt=await namespace.openReadFile(path,options);opened.push(path);let closing;
-        return {async stat(){return {...await receipt.stat(),size:object.size};},
-          async read(position,length,options){
-            options?.signal?.throwIfAborted();if(closing)throw new Error('Read after close');
-            const count=Math.min(length,16384,Math.max(0,object.size-position));if(!count)return new Uint8Array();
-            const part=await env.PAGES.get(path,{range:{offset:position,length:count},onlyIf:{etagMatches:object.etag}});
-            if(!part?.body)throw new Error('Source identity changed');
-            const bytes=new Uint8Array(await part.arrayBuffer());reads.push(path);largestRead=Math.max(largestRead,bytes.length);return bytes;
-          },close(){return closing??=(async()=>{await receipt.close();closed.push(path);})();}};
-      };
+      const inputs=new Map(),handles=new Map();
+      for(const path of Object.keys(files)){const entry=await api.resolveFusePath(backing,path);inputs.set(entry.ino,{path,entry,meta:await env.PAGES.head(path)});}
       const fs=new Proxy(backing,{get(target,key){
-        if(key==='readFile')return async()=>{throw new Error('Whole-file read forbidden');};
-        if(key==='openReadFile')return openRead;
-        if(key==='readStream')return async function*(path,options){const handle=await openRead(path,options);try{let position=0;for(;;){const bytes=await handle.read(position,16384,options);if(!bytes.length)return;position+=bytes.length;yield bytes;}}finally{await handle.close();}};
-        if(key==='stat')return async(path,options)=>{const stat=await namespace.stat(path,options);const object=await env.PAGES.head(path);return object?{...stat,size:object.size}:stat;};
+        if(key==='open')return async(ino,options)=>{const fh=await target.open(ino,options),input=inputs.get(ino);if(input){handles.set(fh,input);opened.push(input.path);}return fh;};
+        if(key==='getattr')return async(ino,fh,options)=>{const stat=await target.getattr(ino,fh,options),input=inputs.get(ino);return input?{...stat,size:BigInt(input.meta.size)}:stat;};
+        if(key==='seekEnd')return (ino,fh,options)=>{const input=handles.get(fh);return input?Promise.resolve(BigInt(input.meta.size)):target.seekEnd(ino,fh,options);};
+        if(key==='read')return async(ino,fh,position,length,options)=>{
+          const input=handles.get(fh);if(!input)return target.read(ino,fh,position,length,options);
+          await target.getattr(ino,fh,options);const count=Math.min(length,16384,Math.max(0,input.meta.size-Number(position)));if(!count)return new Uint8Array();
+          const part=await env.PAGES.get(input.path,{range:{offset:Number(position),length:count},onlyIf:{etagMatches:input.meta.etag}});
+          if(!part?.body)throw new Error('Source identity changed');const bytes=new Uint8Array(await part.arrayBuffer());reads.push(input.path);largestRead=Math.max(largestRead,bytes.length);return bytes;
+        };
+        if(key==='release')return async(ino,fh)=>{const input=handles.get(fh);try{await target.release(ino,fh);}finally{if(input){handles.delete(fh);closed.push(input.path);}}};
         const value=Reflect.get(target,key,target);return typeof value==='function'?value.bind(target):value;
       }});
+      const readStream=(path,options)=>api.readFuseFileStream(fs,path,options);
       const controller=new AbortController();
       const commandContext=(name,args,stdout,stdin=(async function*(){})())=>{
         const values=api.createCommandArguments(args);
@@ -76,15 +73,16 @@ it.each(["sdk","command"].flatMap(mode=>["none","sink","cancel"].map(fault=>({mo
       const sink={async write(bytes){writes++;await scheduler.wait(1);if(fault==='sink')throw new Error('composed sink failure');length+=bytes.length;largest=Math.max(largest,bytes.length);output+=decoder.decode(bytes);if(fault==='cancel')controller.abort(new Error('composed cancellation'));},async close(){committed++;},async abort(){aborted++;}};
       const convert=(async()=>{
         if(mode==='sdk'){
-          const filters=api.pandoc.createLuaFilterCapability({readStream:(path,signal)=>fs.readStream(path,{signal})});
+          const filters=api.pandoc.createLuaFilterCapability({readStream:(path,signal)=>readStream(path,{signal})});
           filters.apply=async()=>{throw new Error('Resident filter forbidden');};
-          await api.pandoc.convertToOutput([{chunks:input}],{from:'json',to:'rtf',filters:[{kind:'lua',path:'/filter.lua'}]},{filters,signal:controller.signal,workingFiles:{fs,directory:'/spill',cacheBytes:1048576},resourceFiles:fs,resourceCwd:'/spill',output:sink});
+          await api.pandoc.convertToOutput([{chunks:input}],{from:'json',to:'rtf',filters:[{kind:'lua',path:'/filter.lua'}]},{filters,signal:controller.signal,workingFiles:{fs,directory:'/spill',cacheBytes:1048576},resourceFiles:{readStream,lstat:namespace.lstat.bind(namespace)},resourceCwd:'/spill',output:sink});
         }else if((await api.createPandocCommand().execute(commandContext('pandoc',['-fjson','-trtf','-L','/filter.lua'],sink,input))).exitCode!==0)throw new Error('Pandoc failed');
       })();
       const outcomes=await Promise.allSettled([shuffle,convert]);
       if(outcomes[0].status!=='fulfilled')throw outcomes[0].reason;
       const failure=outcomes[1].status==='rejected'?{message:outcomes[1].reason.message,code:outcomes[1].reason.code??null}:null;
       if(fault==='none'&&failure)throw new Error(failure.message);
+      for(const input of inputs.values())await input.entry.forget();
       for(const path of Object.keys(files)){await env.PAGES.delete(path);await namespace.unlink(path);}
       return Response.json({failure,writes,committed,aborted,hostGlobals:[typeof process,typeof require,typeof Buffer],properties,length,largest,peakPending,hasSelectedDocument:['ALPHA','BETA','GAMMA'].filter(word=>output.includes(word)).length===1,hasImage:output.includes('\\\\jpegblip'),reads,opened,closed,largestRead,events,
         remaining:(await env.PAGES.list({limit:1})).objects.length,namespace:await namespace.readdir('/spill')});

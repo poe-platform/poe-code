@@ -18,32 +18,35 @@ it.each(['csv-sdk','csv-command','xlsx-sdk','cancel'])('retains ODS worksheets t
       const mode=new URL(request.url).pathname.slice(1),rewrite=mode.startsWith('xlsx'),cancel=mode==='cancel',namespace=new api.MemoryFileSystem();
       await namespace.mkdir('/spill');await namespace.mkdir('/out');
       const {fs:backing,events}=api.createR2PagedFixture(namespace,env.PAGES);
-      const controller=new AbortController(),reason=new Error('cancelled'),stages=new WeakMap();
+      const controller=new AbortController(),reason=new Error('cancelled');
       let published,created=0,removed=0,closed=0,largestWrite=0,inputClosed=0,largestAllocation=0;
+      const inputPath='/input.ods';await namespace.writeFile(inputPath,new Uint8Array());
+      const input=await backing.lookup(backing.root,new TextEncoder().encode(inputPath.slice(1))),meta=await env.PAGES.head('input');
       const fs=new Proxy(backing,{get(target,key){
-        if(key==='readStream')return async function*(path,options){
-          if(path!=='/input.ods')throw new Error('Unexpected source');
-          const meta=await env.PAGES.head('input');
-          try{for(let position=0;position<meta.size;position+=16384){
-            options?.signal?.throwIfAborted();const object=await env.PAGES.get('input',{range:{offset:position,length:Math.min(16384,meta.size-position)},onlyIf:{etagMatches:meta.etag}});
-            if(!object?.body)throw new Error('Source identity changed');yield new Uint8Array(await object.arrayBuffer());
-          }}finally{inputClosed++;}
+        if(key==='fileInfo')return (ino,fh,options)=>ino===input.ino?Promise.resolve({seekable:false}):target.fileInfo(ino,fh,options);
+        if(key==='read')return async(ino,fh,position,length,options)=>{
+          if(ino!==input.ino)return target.read(ino,fh,position,length,options);
+          await target.getattr(ino,fh,options);
+          const count=Math.min(length,16384,Math.max(0,meta.size-Number(position)));if(!count)return new Uint8Array();
+          const object=await env.PAGES.get('input',{range:{offset:Number(position),length:count},onlyIf:{etagMatches:meta.etag}});
+          if(!object?.body)throw new Error('Source identity changed');const bytes=new Uint8Array(await object.arrayBuffer());return bytes;
         };
-        if(key==='createStagedFile')return async(...args)=>{
-          const receipt=await namespace.createStagedFile(...args),info={receipt,prefix:'output-'+crypto.randomUUID()+'/',count:0,size:0};created++;
-          const cleanup={async remove(){removed++;try{await receipt.cleanup.remove();}finally{if(published!==info)for(let index=0;index<info.count;index++)await env.PAGES.delete(info.prefix+index);}},async close(){closed++;await receipt.cleanup.close();}};
-          stages.set(cleanup,info);
-          return {...receipt,cleanup,writer:{async write(bytes,options){
-            options?.signal?.throwIfAborted();if(bytes.length>16384)throw new Error('Oversized publication write');largestWrite=Math.max(largestWrite,bytes.length);
-            await env.PAGES.put(info.prefix+info.count++,bytes);info.size+=bytes.length;
-            if(cancel)controller.abort(reason);
-          },async finish(options){info.sealed=await receipt.writer.finish(options);return {...info.sealed,size:info.size};}}};
-        };
-        if(key==='publishStagedFile')return async(staging,path,options)=>{
-          const info=stages.get(staging.cleanup);if(!info||!info.sealed||staging.file.stat.size!==info.size)throw new Error('Invalid retained publication receipt');
-          // Namespace receipts retain zero payload bytes. The committed pointer
-          // selects immutable external pages; no file contents enter MemoryFileSystem.
-          await namespace.publishStagedFile({...info.receipt,file:{...info.receipt.file,stat:info.sealed}},path,options);published=info;
+        if(key==='release')return async(ino,fh)=>{try{await target.release(ino,fh);}finally{if(ino===input.ino)inputClosed++;}};
+        if(key==='publish')return async(parent,name,source,options)=>{
+          const info={prefix:'output-'+crypto.randomUUID()+'/',count:0,size:0};created++;
+          try{
+            for await(const bytes of source){
+              options?.signal?.throwIfAborted();if(bytes.length>16384)throw new Error('Oversized publication write');largestWrite=Math.max(largestWrite,bytes.length);
+              await env.PAGES.put(info.prefix+info.count++,bytes);info.size+=bytes.length;
+              if(cancel)controller.abort(reason);options?.signal?.throwIfAborted();
+            }
+            // The native commit retains an empty namespace receipt; immutable
+            // external pages own the published payload.
+            const entry=await target.publish(parent,name,(async function*(){})(),options);published=info;return entry;
+          }finally{
+            closed++;removed++;
+            if(published!==info)for(let index=0;index<info.count;index++)await env.PAGES.delete(info.prefix+index);
+          }
         };
         const value=Reflect.get(target,key,target);return typeof value==='function'?value.bind(target):value;
       }});
@@ -62,6 +65,7 @@ it.each(['csv-sdk','csv-command','xlsx-sdk','cancel'])('retains ODS worksheets t
       }
       const outputs=await namespace.readdir('/out');
       for(const entry of outputs)if((await namespace.stat('/out/'+entry.name)).size!==0)throw new Error('Resident output payload');
+      await backing.forget(input.ino,1);
       await env.PAGES.delete('input');
       return Response.json({publication:rewrite?published:undefined,result,cancelled,length,hash,created,removed,closed,largestWrite,inputClosed,largestAllocation,events,
         remaining:(await env.PAGES.list({limit:1})).objects.length,scratch:await namespace.readdir('/spill'),outputs,hostGlobals:[typeof process,typeof Buffer,typeof require]});

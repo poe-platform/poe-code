@@ -16,8 +16,7 @@ export async function verifyImagePandocShuf(backing) {
   await fs.writeFile('/entropy', new Uint8Array(128));
   const remote = backing?.createStorage(fs, backing.bucket);
   const calls = new Set();
-  const filesystem = new Proxy(remote?.fs ?? fs, { get(target, key) {
-    if (remote && key === 'readStream') return (...args) => { calls.add(key); return fs.readStream(...args); };
+  const filesystem = new Proxy(remote?.fs ?? fs.fuse, { get(target, key) {
     if (key === 'readFile' || key === 'writeFile') return () => { throw new Error('Whole-file I/O forbidden'); };
     const value = Reflect.get(target, key, target);
     return typeof value === 'function' ? (...args) => { calls.add(key); return value.apply(target, args); } : value;
@@ -44,7 +43,7 @@ export async function verifyImagePandocShuf(backing) {
     let rejected = false;
     try { await sharp('/image.jpg').metadata(); } catch { rejected = true; }
     if (!rejected) throw new Error('Ambient path accepted');
-    if (!calls.has('readStream') || !calls.has('openReadFile')) throw new Error('Missing injected streaming/range I/O');
+    if (!calls.has('read') || !calls.has('open') || !calls.has('release')) throw new Error('Missing injected retained file I/O');
     if ((await fs.readdir('/spill')).length !== 0) throw new Error('Working files leaked');
     if (remote) {
       const verifySpill = async (label, run) => {

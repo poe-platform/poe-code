@@ -34,9 +34,13 @@ beforeAll(async()=>{
       const namespace=new api.MemoryFileSystem();await namespace.mkdir('/spill');await namespace.writeFile('/input.mp4',new Uint8Array());
       const backing=api.createR2PagedFixture(namespace,env.PAGES),controller=new AbortController();let inputClosed=0,reads=0,largest=0,total=0,hash=2166136261,diagnostic='',error;
       async function read(offset,length){reads++;if(length>16384)throw new Error('unbounded read');if(mode==='source'&&reads>20)throw new Error('source failed');const object=await env.PAGES.get('input/'+kind,{range:{offset,length}});return new Uint8Array(await object.arrayBuffer());}
+      const inputs=new Set();
       const fs=new Proxy(backing.fs,{get(target,key){
-        if(key==='openReadFile')return async()=>({stat:async()=>({...await namespace.stat('/input.mp4'),size:headSize-16+2**40}),async read(offset,length){if(inputClosed||offset+length>headSize)throw new Error('payload or closed read');return read(offset,length);},async close(){inputClosed++;if(mode==='close')throw new Error('input close failed');}});
-        if(key==='open')return async(...args)=>{const handle=await target.open(...args);return new Proxy(handle,{get(resource,name){if(name==='write')return async(...values)=>{if(mode==='write')throw new Error('backing write failed');if(mode==='cancel')controller.abort(new Error('cancelled frames'));return resource.write(...values);};const value=Reflect.get(resource,name,resource);return typeof value==='function'?value.bind(resource):value;}});};
+        if(key==='lookup')return async(...args)=>{const entry=await target.lookup(...args);if(new TextDecoder().decode(args[1])==='input.mp4')inputs.add(entry.ino);return inputs.has(entry.ino)?{...entry,attr:{...entry.attr,size:BigInt(headSize-16+2**40)}}:entry;};
+        if(key==='getattr')return async(...args)=>{const attr=await target.getattr(...args);return inputs.has(args[0])?{...attr,size:BigInt(headSize-16+2**40)}:attr;};
+        if(key==='read')return async(ino,fh,position,length,options)=>{if(!inputs.has(ino))return target.read(ino,fh,position,length,options);const offset=Number(position);if(inputClosed||offset+length>headSize)throw new Error('payload or closed read');return read(offset,length);};
+        if(key==='release')return async(...args)=>{await target.release(...args);if(inputs.has(args[0])){inputClosed++;if(mode==='close')throw new Error('input close failed');}};
+        if(key==='write')return async(...values)=>{if(mode==='write')throw new Error('backing write failed');if(mode==='cancel')controller.abort(new Error('cancelled frames'));return target.write(...values);};
         const value=Reflect.get(target,key,target);return typeof value==='function'?value.bind(target):value;
       }});
       const Native=Uint8Array;globalThis.Uint8Array=new Proxy(Native,{construct(target,args){const bytes=Reflect.construct(target,args);largest=Math.max(largest,bytes.length);if(bytes.length>65536)throw new Error('unbounded allocation');return bytes;}});

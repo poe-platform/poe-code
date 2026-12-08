@@ -6,5 +6,5 @@ const options: GzipCommandsOptions = { ...limits, replace: true };
 const command: CommandDefinition = createGzipCommand(options);
 const commands: readonly CommandDefinition[] = createGzipCommands(options);
 const existing: readonly CommandDefinition[] = createByteCommands({ compression: limits });
-const shell = new Shell({ fs: createMemoryFileSystem(), commands: new CommandRegistry([command]) }).use(gzipCommands(options));
+const shell = new Shell({ fs: createMemoryFileSystem().fuse!, commands: new CommandRegistry([command]) }).use(gzipCommands(options));
 void [commands, existing, shell];

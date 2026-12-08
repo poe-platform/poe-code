@@ -22,8 +22,16 @@ it.each(["success", "tail", "negative-skip", "cancel", "read-error", "engine-err
       globalThis.Uint8Array=new Proxy(Native,{construct(target,args){const value=Reflect.construct(target,args);allocation=Math.max(allocation,value.byteLength);if(value.byteLength>65536)throw new Error('Unbounded allocation');return value;}});
       const payload='é😀'.repeat(10),row=new TextEncoder().encode('"'+payload+'",42\\r\\n'),chunk=new Uint8Array(row.length*200);
       for(let i=0;i<200;i++)chunk.set(row,i*row.length);
+      const input=await backing.lookup(backing.root,new TextEncoder().encode('input'));
       const fs=new Proxy(backing,{get(target,key){
-        if(key==='readStream')return async function*(){try{for(let i=0;i<100;i++){admitted+=chunk.length;yield chunk;}if(mode==='cancel')controller.abort(reason);if(mode==='read-error')throw reason;}finally{returned++;}};
+        if(key==='fileInfo')return (ino,fh,options)=>ino===input.ino?Promise.resolve({seekable:false}):target.fileInfo(ino,fh,options);
+        if(key==='read')return async(ino,fh,position,length,options)=>{
+          if(ino!==input.ino)return target.read(ino,fh,position,length,options);
+          await target.getattr(ino,fh,options);
+          if(position===BigInt(chunk.length*100)){if(mode==='cancel')controller.abort(reason);if(mode==='read-error')throw reason;options?.signal?.throwIfAborted();return new Uint8Array();}
+          const offset=Number(position%BigInt(chunk.length)),count=Math.min(length,chunk.length-offset);admitted+=count;return chunk.subarray(offset,offset+count);
+        };
+        if(key==='release')return async(ino,fh)=>{try{await target.release(ino,fh);}finally{if(ino===input.ino)returned++;}};
         const value=Reflect.get(target,key,target);return typeof value==='function'?value.bind(target):value;
       }});
       const engine={findTable(){return {name:'t',columns:[{name:'x'},{name:'y'}],rows:[]};},executeStatement(sql){
@@ -40,6 +48,7 @@ it.each(["success", "tail", "negative-skip", "cancel", "read-error", "engine-err
       try{result=await api.createSqlite3Command({engine}).execute({command:'sqlite3',...api.createCommandArguments([':memory:','.import --csv '+(mode==='tail'?'--skip 19499 ':mode==='negative-skip'?'--skip -501 ':'')+'/input t']),cwd:'/spill',env:{},fs,signal:controller.signal,
         stdin:{async *[Symbol.asyncIterator](){}},stdout:{async write(){throw new Error('Unexpected stdout');}},stderr:{async write(bytes){diagnostic+=new TextDecoder().decode(bytes);}}});}
       catch(error){if(error!==reason)throw error;cancelled=true;}
+      await backing.forget(input.ino,1);
       return Response.json({code:result?.exitCode,cancelled,inserted,batches,lastInsertRows,largestStatement,diagnostic,returned,admitted,allocation,events,remaining:(await env.PAGES.list()).objects.length,nodeFree:typeof process==='undefined'&&typeof Buffer==='undefined'});
     }};
   ` });

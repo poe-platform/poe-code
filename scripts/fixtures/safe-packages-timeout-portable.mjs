@@ -7,7 +7,7 @@ function check(value, message) { if (!value) throw new Error(message); }
 export const verification = (async () => {
   check(createTimeoutCommand === subpathFactory && FsError === contractError, "timeout portable canonical exports");
   const fs = createMemoryFileSystem();
-  const shell = new Shell({ fs }).use(baseAgentCommands());
+  const shell = new Shell({ fs: fs.fuse }).use(baseAgentCommands());
   try {
     await fs.writeFile("/timeout.sh", new TextEncoder().encode("timeout 0 inspect-bytes $'\\xff' $'\\xfe' | cat"));
     let inspected = false;

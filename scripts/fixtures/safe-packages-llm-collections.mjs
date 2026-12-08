@@ -12,7 +12,7 @@ export async function verifyLlmCollections() {
   const invalidFs=new MemoryFileSystem();let invalidCalls=0,invalidRejected=false;
   const invalidService=createLlmService({providers:[{name:'test',models:[{id:'embed',capabilities:['embed']}],async *complete(){},async embedSources(request){invalidCalls++;return {model:'embed',vectors:request.inputs.map(()=>[1])};}}]});
   try{
-    await withLlmCollections({fs:invalidFs,path:'/invalid.db',signal:new AbortController().signal,maxFileBytes:1048576,maxIndexBytes:1048576,maxOpenFiles:8,now:()=>new Date(0)},async catalog=>{
+    await withLlmCollections({fs:invalidFs.fuse,path:'/invalid.db',signal:new AbortController().signal,maxFileBytes:1048576,maxIndexBytes:1048576,maxOpenFiles:8,now:()=>new Date(0)},async catalog=>{
       await catalog.collection('docs',{model:'embed'});
       await catalog.embedMany('docs',{service:invalidService,directory:'/',maxInputBytes:1024,entries:{async *[Symbol.asyncIterator](){yield {id:'\ud800',input:{bytes:{async *[Symbol.asyncIterator](){yield new TextEncoder().encode('hello');}},async dispose(){}}};}}});
     });
@@ -22,7 +22,7 @@ export async function verifyLlmCollections() {
   const rawInput=Uint8Array.from([...new TextEncoder().encode('{"id":"'),...rawPair,...new TextEncoder().encode('","body":"hello"}')]);
   invalidRejected=false;invalidCalls=0;
   try{
-    const settings={fs:invalidFs,directory:'/',path:'/invalid.db',signal:new AbortController().signal,maxFileBytes:1048576,maxIndexBytes:1048576,maxOpenFiles:8,now:()=>new Date(0)};
+    const settings={fs:invalidFs.fuse,directory:'/',path:'/invalid.db',signal:new AbortController().signal,maxFileBytes:1048576,maxIndexBytes:1048576,maxOpenFiles:8,now:()=>new Date(0)};
     await withJsonEmbeddingEntries(settings,{async *[Symbol.asyncIterator](){for(const byte of rawInput)yield Uint8Array.of(byte);}},entries=>withLlmCollections(settings,async catalog=>{
       await catalog.collection('docs',{model:'embed'});
       await catalog.embedMany('docs',{service:invalidService,directory:'/',maxInputBytes:1024,entries});
@@ -33,8 +33,14 @@ export async function verifyLlmCollections() {
   await mountRoot.mkdir('/scratch');await mountRoot.writeFile('/visible.txt',new TextEncoder().encode('root'));
   await mountLeaf.writeFile('/leaf.txt',new TextEncoder().encode('mounted'));
   const mounted=createMountFileSystem({root:mountRoot,mounts:{'/synthetic/deep':mountLeaf}});
-  mountRoot.readdir=mountLeaf.readdir=async()=>{throw new Error('Mounted glob used eager listing');};
-  const mountOptions={fs:mounted,directory:'/scratch',signal:new AbortController().signal,maxFileBytes:1048576,maxOpenFiles:8};
+  for(const backing of [mountRoot,mountLeaf]){
+    const readdir=backing.fuse.readdir;
+    backing.fuse.readdir=(ino,dh,offset,maximum,options)=>{
+      if(!Number.isSafeInteger(maximum)||maximum<0)throw new Error('Mounted glob used unbounded listing');
+      return readdir(ino,dh,offset,Math.min(maximum,1),options);
+    };
+  }
+  const mountOptions={fs:mounted.fuse,directory:'/scratch',signal:new AbortController().signal,maxFileBytes:1048576,maxOpenFiles:8};
   const mountRows=[];
   await withEmbeddingFileGlob(mountOptions,{directory:'/',pattern:'**/*.txt'},files=>withFileEmbeddingEntries({...mountOptions,encodings:['utf8']},files,async entries=>{
     for await(const entry of entries){let text='';for await(const chunk of entry.input.bytes)text+=new TextDecoder().decode(chunk);mountRows.push([entry.id,text]);}
@@ -46,9 +52,15 @@ export async function verifyLlmCollections() {
   for(const [backing,path,text]of [[overlayUpper,'/shared.txt','upper'],[overlayLower,'/shared.txt','hidden'],[overlayLower,'/lower.txt','lower'],[overlayLower,'/removed.txt','removed']])await backing.writeFile(path,new TextEncoder().encode(text));
   const overlay=createOverlayFileSystem({upper:overlayUpper,lower:overlayLower});
   await overlay.rm('/removed.txt');await overlayRoot.mkdir('/scratch');
-  overlayUpper.readdir=overlayLower.readdir=async()=>{throw new Error('Overlay glob used eager listing');};
+  for(const backing of [overlayUpper,overlayLower]){
+    const readdir=backing.fuse.readdir;
+    backing.fuse.readdir=(ino,dh,offset,maximum,options)=>{
+      if(!Number.isSafeInteger(maximum)||maximum<0)throw new Error('Overlay glob used unbounded listing');
+      return readdir(ino,dh,offset,Math.min(maximum,1),options);
+    };
+  }
   const overlayFs=createMountFileSystem({root:overlayRoot,mounts:{'/union':overlay}});
-  const overlayOptions={fs:overlayFs,directory:'/scratch',signal:new AbortController().signal,maxFileBytes:1048576,maxOpenFiles:8};
+  const overlayOptions={fs:overlayFs.fuse,directory:'/scratch',signal:new AbortController().signal,maxFileBytes:1048576,maxOpenFiles:8};
   const overlayRows=[];
   await withEmbeddingFileGlob(overlayOptions,{directory:'/union',pattern:'*.txt'},files=>withFileEmbeddingEntries({...overlayOptions,encodings:['utf8']},files,async entries=>{
     for await(const entry of entries){let text='';for await(const chunk of entry.input.bytes)text+=new TextDecoder().decode(chunk);overlayRows.push([entry.id,text]);}
@@ -60,22 +72,28 @@ export async function verifyLlmCollections() {
   await s3Root.mkdir('/scratch');
   for(const key of ['first.txt','nested/second.txt'])await s3Transport.putObject({Bucket:'files',Key:key,Body:new TextEncoder().encode(key)});
   const s3Source=new S3FileSystem({transport:s3Transport,bucket:'files',pageSize:1});
-  s3Source.readdir=async()=>{throw new Error('S3 glob used eager listing');};
+  for(const backing of [s3Source]){
+    const readdir=backing.fuse.readdir;
+    backing.fuse.readdir=(ino,dh,offset,maximum,options)=>{
+      if(!Number.isSafeInteger(maximum)||maximum<0)throw new Error('S3 glob used unbounded listing');
+      return readdir(ino,dh,offset,Math.min(maximum,1),options);
+    };
+  }
   const s3Mount=createMountFileSystem({root:s3Root,mounts:{'/remote':s3Source}}),s3Names=[];
-  await withEmbeddingFileGlob({fs:s3Mount,directory:'/scratch',signal:new AbortController().signal,maxFileBytes:1048576,maxOpenFiles:8},{directory:'/remote',pattern:'**/*.txt'},async files=>{for await(const file of files)s3Names.push(file.id);});
+  await withEmbeddingFileGlob({fs:s3Mount.fuse,directory:'/scratch',signal:new AbortController().signal,maxFileBytes:1048576,maxOpenFiles:8},{directory:'/remote',pattern:'**/*.txt'},async files=>{for await(const file of files)s3Names.push(file.id);});
   s3Names.sort();if(JSON.stringify(s3Names)!==JSON.stringify(['first.txt','nested/second.txt']))throw new Error('Installed S3 glob enumeration failed');
   for await(const entry of s3Root.iterateDirectory('/scratch'))throw new Error('S3 glob leaked caller scratch: '+entry.name);
   const globFs=new MemoryFileSystem();
   await globFs.writeFile('/signature',Uint8Array.of(0xef,0xbb));
   let signatureRows=0;
-  await withFileEmbeddingEntries({fs:globFs,directory:'/',signal:new AbortController().signal,encodings:['UTF 8 SIG'],undecodable(){throw new Error('Incomplete UTF8 signature was skipped');}},{async *[Symbol.asyncIterator](){yield {path:'/signature',id:'signature'};}},async entries=>{
+  await withFileEmbeddingEntries({fs:globFs.fuse,directory:'/',signal:new AbortController().signal,encodings:['UTF 8 SIG'],undecodable(){throw new Error('Incomplete UTF8 signature was skipped');}},{async *[Symbol.asyncIterator](){yield {path:'/signature',id:'signature'};}},async entries=>{
     for await(const entry of entries){signatureRows++;for await(const bytes of entry.input.bytes)if(bytes.length)throw new Error('Incomplete signature produced content');}
   });
   if(signatureRows!==1)throw new Error('Incomplete signature did not yield an empty row');
   await globFs.unlink('/signature');
   for(const fixture of [...singleByteFileInputs,...multibyteFileInputs,...iso2022FileInputs,...utf7FileInputs]){
     await globFs.writeFile('/legacy',Uint8Array.from(atob(fixture.base64),char=>char.charCodeAt(0)));let count=0;
-    const options={fs:globFs,directory:'/',signal:new AbortController().signal,encodings:[fixture.encoding]};
+    const options={fs:globFs.fuse,directory:'/',signal:new AbortController().signal,encodings:[fixture.encoding]};
     const files={async *[Symbol.asyncIterator](){yield {path:'/legacy',id:'legacy'};}};
     await withFileEmbeddingEntries(options,files,async entries=>{
       for await(const entry of entries){count++;let text='';const decoder=new TextDecoder('utf-8',{ignoreBOM:true});for await(const bytes of entry.input.bytes)text+=decoder.decode(bytes,{stream:true});text+=decoder.decode();if(text!==fixture.text)throw new Error('Pinned file decoding changed: '+fixture.encoding);await entry.input.dispose();}
@@ -90,14 +108,14 @@ export async function verifyLlmCollections() {
   }
   await globFs.writeFile('/legacy',new TextEncoder().encode('A'.repeat(4087)+'\x1b$'+' '.repeat(7)+'B'));
   let invalidEscapeWarnings=0;
-  await withFileEmbeddingEntries({fs:globFs,directory:'/',signal:new AbortController().signal,encodings:['iso2022_jp'],undecodable(){invalidEscapeWarnings++;}},{async *[Symbol.asyncIterator](){yield {path:'/legacy',id:'legacy'};}},async entries=>{
+  await withFileEmbeddingEntries({fs:globFs.fuse,directory:'/',signal:new AbortController().signal,encodings:['iso2022_jp'],undecodable(){invalidEscapeWarnings++;}},{async *[Symbol.asyncIterator](){yield {path:'/legacy',id:'legacy'};}},async entries=>{
     for await(const entry of entries)throw new Error('Invalid ISO-2022 escape accepted',{cause:entry});
   });
   if(invalidEscapeWarnings!==1||(await globFs.readdir('/')).length!==1)throw new Error('Invalid ISO-2022 escape timing or cleanup changed');
   await globFs.writeFile('/legacy',new TextEncoder().encode('+2AA-'));
   for(const encodings of [['utf7'],['latin-1','utf7'],['utf7','latin-1']]){
     let text='',failure;
-    try{await withFileEmbeddingEntries({fs:globFs,directory:'/',signal:new AbortController().signal,encodings},{async *[Symbol.asyncIterator](){yield {path:'/legacy',id:'legacy'};}},async entries=>{
+    try{await withFileEmbeddingEntries({fs:globFs.fuse,directory:'/',signal:new AbortController().signal,encodings},{async *[Symbol.asyncIterator](){yield {path:'/legacy',id:'legacy'};}},async entries=>{
       for await(const entry of entries){const decoder=new TextDecoder();for await(const chunk of entry.input.bytes)text+=decoder.decode(chunk,{stream:true});text+=decoder.decode();}
     });}catch(error){failure=error;}
     if(encodings.at(-1)==='utf7'){if(!(failure instanceof TypeError)||failure.message!=='surrogates not allowed'||text)throw new Error('UTF-7 surrogate admission changed');}
@@ -107,7 +125,7 @@ export async function verifyLlmCollections() {
   await globFs.unlink('/legacy');
   for(const [encoding,bytes,expected]of [['utf-16',[255,254,0,216,0,220],'𐀀'],['utf-16-be',[254,255,0,65],'\ufeffA'],['utf-16-le',[255,254,65,0],'\ufeffA'],['utf32',[255,254,0,0,0,0,1,0],'𐀀'],['utf-32-be',[0,0,254,255,0,0,0,65],'\ufeffA'],['utf_32_le',[255,254,0,0,65,0,0,0],'\ufeffA']]){
     await globFs.writeFile('/utf16',Uint8Array.from(bytes));let count=0;
-    await withFileEmbeddingEntries({fs:globFs,directory:'/',signal:new AbortController().signal,encodings:[encoding]},{async *[Symbol.asyncIterator](){yield {path:'/utf16',id:'utf16'};}},async entries=>{
+    await withFileEmbeddingEntries({fs:globFs.fuse,directory:'/',signal:new AbortController().signal,encodings:[encoding]},{async *[Symbol.asyncIterator](){yield {path:'/utf16',id:'utf16'};}},async entries=>{
       for await(const entry of entries){count++;let text='';const decoder=new TextDecoder('utf-8',{ignoreBOM:true});for await(const chunk of entry.input.bytes)text+=decoder.decode(chunk,{stream:true});text+=decoder.decode();if(text!==expected)throw new Error('Unicode codec changed: '+encoding);}
     });
     if(count!==1)throw new Error('Unicode codec row missing: '+encoding);
@@ -117,7 +135,7 @@ export async function verifyLlmCollections() {
   await globFs.writeFile('/first.txt',new TextEncoder().encode('first'));
   await globFs.writeFile('/nested/second.txt',new TextEncoder().encode('second'));
   await globFs.symlink('nested','/alias');
-  const globOptions={fs:globFs,directory:'/',signal:new AbortController().signal,maxFileBytes:1048576,maxOpenFiles:8};
+  const globOptions={fs:globFs.fuse,directory:'/',signal:new AbortController().signal,maxFileBytes:1048576,maxOpenFiles:8};
   const globIds=[];
   await withEmbeddingFileGlob(globOptions,{directory:'/',pattern:'**/**/*.txt'},files=>withFileEmbeddingEntries(globOptions,files,async entries=>{
     for await(const entry of entries){let text='';for await(const chunk of entry.input.bytes)text+=new TextDecoder().decode(chunk);globIds.push([entry.id,text]);}
@@ -125,7 +143,7 @@ export async function verifyLlmCollections() {
   if(JSON.stringify(globIds)!==JSON.stringify([['first.txt','first'],['nested/second.txt','second']]))throw new Error('Installed Python glob traversal changed');
   if((await globFs.readdir('/')).length!==3)throw new Error('Installed glob storage leaked');
   const fs = new MemoryFileSystem();
-  const options = { fs, path: "/embeddings.db", signal: new AbortController().signal,
+  const options = { fs: fs.fuse, path: "/embeddings.db", signal: new AbortController().signal,
     maxFileBytes: 1048576, maxIndexBytes: 1048576, maxOpenFiles: 8,
     now: () => new Date("2026-10-02T00:00:00Z") };
   const created = await withLlmCollections(options, async catalog => catalog.collection("documents", { model: "embed" }));
@@ -210,7 +228,7 @@ export async function verifyLlmCollections() {
   });
   await fs.unlink('/empty-file');await fs.unlink('/binary-file');
   if(mixedCalls!==1)throw new Error('Mixed batch split across calls');
-  const mixedShell=new Shell({fs}).use(sqlite3Commands());
+  const mixedShell=new Shell({fs:fs.fuse}).use(sqlite3Commands());
   try{
   const mixedRows=await mixedShell.exec(`sqlite3 /embeddings.db "SELECT id,typeof(content),typeof(content_blob),hex(content_blob) FROM embeddings ORDER BY id"`);
   if(mixedRows.exitCode!==0||mixedRows.stdout!=='binary|null|blob|FF00\ntext|text|null|\n')throw new Error('Mixed SQLite types changed: '+JSON.stringify(mixedRows));
@@ -247,12 +265,12 @@ export async function verifyLlmCollections() {
     await catalog.similarById('documents','one',{},()=>{throw new Error('Similarity included own ID');});
     await catalog.similar('documents',{service,input:input(),maxInputBytes:1048576},row=>{if(row.id!=='one')throw new Error('Query embedding mismatch');});
   });
-  const embeddingShell=new Shell({fs}).use(sqlite3Commands());
+  const embeddingShell=new Shell({fs:fs.fuse}).use(sqlite3Commands());
   try{
     const result=await embeddingShell.exec('sqlite3 -readonly /embeddings.db "SELECT id,hex(embedding),content,metadata FROM embeddings;"');
     if(result.exitCode!==0||result.stdout!=='one|0000803F0000003F000000C0|stored content|{"name":"fixture"}\n')throw new Error(`Embedding readback failed: ${result.stderr||result.stdout}`);
   }finally{await embeddingShell.dispose();}
-  const cliShell=new Shell({fs}).use(llmCommands({service,collections:createLlmCollectionCommands({maxFileBytes:1048576,maxIndexBytes:1048576,maxOpenFiles:8})}));
+  const cliShell=new Shell({fs:fs.fuse}).use(llmCommands({service,collections:createLlmCollectionCommands({maxFileBytes:1048576,maxIndexBytes:1048576,maxOpenFiles:8})}));
   try{
     const stored=await cliShell.exec('llm embed cli one -m embed -c hello --store -d /cli.db');
     if(stored.exitCode!==0||stored.stdout)throw new Error(`Stored CLI embedding failed: ${stored.stderr}`);
@@ -334,7 +352,7 @@ export async function verifyLlmCollections() {
     if(deleted.exitCode!==0)throw new Error('Collection CLI delete failed');
   }finally{await cliShell.dispose();}
   await fs.unlink('/cli.db');
-  const mountShell=new Shell({fs:mounted}).use(llmCommands({service,collections:createLlmCollectionCommands({maxFileBytes:1048576,maxIndexBytes:1048576,maxOpenFiles:8})}));
+  const mountShell=new Shell({fs:mounted.fuse}).use(llmCommands({service,collections:createLlmCollectionCommands({maxFileBytes:1048576,maxIndexBytes:1048576,maxOpenFiles:8})}));
   try{
     const imported=await mountShell.exec('llm embed-multi mounted --files /synthetic "**/*.txt" --encoding utf8 --store -m embed -d /mounted.db');
     if(imported.exitCode!==0)throw new Error('Mounted CLI import failed: '+imported.stderr);
@@ -342,7 +360,7 @@ export async function verifyLlmCollections() {
     if(rows.exitCode!==0||JSON.parse(rows.stdout).content!=='mounted')throw new Error('Mounted CLI readback changed');
   }finally{await mountShell.dispose();}
   await mounted.unlink('/mounted.db');
-  const overlayShell=new Shell({fs:overlayFs}).use(llmCommands({service,collections:createLlmCollectionCommands({maxFileBytes:1048576,maxIndexBytes:1048576,maxOpenFiles:8})}));
+  const overlayShell=new Shell({fs:overlayFs.fuse}).use(llmCommands({service,collections:createLlmCollectionCommands({maxFileBytes:1048576,maxIndexBytes:1048576,maxOpenFiles:8})}));
   try{
     const imported=await overlayShell.exec('llm embed-multi union --files /union "*.txt" --encoding utf8 --store -m embed -d /union.db');
     if(imported.exitCode!==0)throw new Error('Overlay CLI import failed: '+imported.stderr);
@@ -364,7 +382,7 @@ export async function verifyLlmCollections() {
       await catalog.list(row => { count++; if (row.count !== 1n) throw new Error("Legacy embedding disappeared"); });
       if (count !== 1) throw new Error("Legacy catalog changed");
     });
-    const shell = new Shell({fs}).use(sqlite3Commands());
+    const shell = new Shell({fs:fs.fuse}).use(sqlite3Commands());
     try {
       const result = await shell.exec('sqlite3 -readonly /embeddings.db "SELECT hex(content_hash),updated,length(content),hex(embedding),metadata FROM embeddings;"');
       const expected = `${version >= 4 ? "0102" : "1A03E1E9316B7EB389448E2EEDE26210"}|${version >= 3 ? 123 : 1790899200}|40000|0000803F|{}\n`;

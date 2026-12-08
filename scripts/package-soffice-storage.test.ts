@@ -80,7 +80,7 @@ beforeAll(async () => {
 it("packs the retained Soffice SDK with canonical filesystem types for an isolated consumer", () => {
   const {volume, write, manifests} = fixture;
   for (const manifest of Object.values(manifests)) expect(Object.keys(manifest.dependencies)).not.toContain("@poe-code/safe-fs");
-  write("/consumer.mts", 'import {runSofficeFileCli} from "@poe-platform/safe-bash/commands/soffice"; import type {FileSystem} from "@poe-platform/safe-fs/contracts"; import {createEngine} from "@poe-platform/safe-bash/ssconvert/core"; createEngine().transcode({input: {kind: "stream", source: []}, destination: {kind: "stream", sink: {async write(bytes: Uint8Array) {}}}, exportType: "csv"}, {signal: new AbortController().signal}); declare const filesystem: FileSystem; runSofficeFileCli(["--cat", "/input.txt"], {filesystem, stdout: {async write(bytes: Uint8Array) {}}, stderr: {async write(bytes: Uint8Array) {}}});');
+  write("/consumer.mts", 'import {runSofficeFileCli} from "@poe-platform/safe-bash/commands/soffice"; import type {FuseFileSystem} from "@poe-platform/safe-fs/contracts"; import {createEngine} from "@poe-platform/safe-bash/ssconvert/core"; createEngine().transcode({input: {kind: "stream", source: []}, destination: {kind: "stream", sink: {async write(bytes: Uint8Array) {}}}, exportType: "csv"}, {signal: new AbortController().signal}); declare const filesystem: FuseFileSystem; runSofficeFileCli(["--cat", "/input.txt"], {filesystem, stdout: {async write(bytes: Uint8Array) {}}, stderr: {async write(bytes: Uint8Array) {}}});');
   const compilerOptions: ts.CompilerOptions = {strict: true, noEmit: true, types: [], target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.NodeNext, moduleResolution: ts.ModuleResolutionKind.NodeNext, customConditions: ["workerd"]};
   const host = ts.createCompilerHost(compilerOptions);
   // Only TypeScript standard libraries may escape the published in-memory installation.
@@ -166,7 +166,7 @@ it("runs retained Soffice conversions from a portable bundle with no private run
   const {runSofficeFileCli, createStoredZipArchive, readZipArchiveEntries, MemoryFileSystem} = module.exports;
   const fs = new MemoryFileSystem();
   await fs.writeFile("/input.md", new TextEncoder().encode("# Packed document\nCaller-backed text"));
-  const filesystem = new Proxy(fs, {get(target, key) {
+  const filesystem = new Proxy(fs.fuse!, {get(target, key) {
     if (key === "readFile" || key === "writeFile") return () => {throw new Error("whole-file fallback forbidden");};
     const value = Reflect.get(target, key, target); return typeof value === "function" ? value.bind(target) : value;
   }});

@@ -26,7 +26,7 @@ export const verification = (async () => {
     },
   };
   const command = createWgetCommand(options);
-  const shell = new Shell({ fs }).use(wgetCommands(options));
+  const shell = new Shell({ fs: fs.fuse }).use(wgetCommands(options));
   shell.use({ name: "wget-boundary-witness", setup(host) {
     host.commands.register({ ...command, runtimeIdentity: commandRuntimeIdentity, execute(context) {
       if (context.args[0] === "raw") {
@@ -58,7 +58,7 @@ export const verification = (async () => {
     shell.use(wgetCommands({ ...options, replace: true, limits: { ...options.limits, maxDownloadBytes: 3 } }));
     check((await shell.exec("wget -q -O - https://offline.invalid/file")).exitCode !== 0, "explicit download quota");
   } finally { await shell.dispose(); }
-  const collision = new Shell({ fs }).use(wgetCommands(options)).use(wgetCommands(options));
+  const collision = new Shell({ fs: fs.fuse }).use(wgetCommands(options)).use(wgetCommands(options));
   try {
     let rejected = false;
     try { await collision.exec(":"); } catch (error) { rejected = error.message.includes("already registered"); }
@@ -67,7 +67,7 @@ export const verification = (async () => {
   const reason = new Error("wget cancellation");
   const controller = new AbortController();
   let disposed = false;
-  const cancelled = new Shell({ fs }).use(wgetCommands({ ...options, async transport() {
+  const cancelled = new Shell({ fs: fs.fuse }).use(wgetCommands({ ...options, async transport() {
     return { status: 200, statusText: "OK", headers: [], body: (async function* () { controller.abort(reason); yield payload; })(),
       async dispose() { disposed = true; } };
   } }));

@@ -89,6 +89,7 @@ it.each(["tables", "json-tables"])("runs composed Sips, Shuf and streamed Pandoc
       export default { async fetch(request) {
         const scenario = new URL(request.url).pathname.slice(1);
         const vfs = fs.createMemoryFileSystem();
+        const nativeFs = vfs.fuse;
         const encoder = new TextEncoder();
         if (scenario !== "composed" && scenario !== "tables" && scenario !== "json-tables" && scenario !== "ranges") vfs.readFile = () => {
           throw new Error("Document and filter files must stream");
@@ -132,8 +133,12 @@ it.each(["tables", "json-tables"])("runs composed Sips, Shuf and streamed Pandoc
                 } catch (error) {outcomes.push({mode, code: error.code, sourceClosed});}
               } else {
                 let stdout = "", stderr = "";
-                const supplied = new Proxy(vfs, {get(target, key) {
-                  if (key === "readStream") return readStream;
+                const filter = await nativeFs.lookup(nativeFs.root, encoder.encode("filter.lua"));
+                const supplied = new Proxy(nativeFs, {get(target, key) {
+                  if (key === "release") return async (ino, fh) => {
+                    await target.release(ino, fh);
+                    if (ino === filter.ino) {sourceClosed = true; timer = setTimeout(() => controller.abort(), 0);}
+                  };
                   const value = Reflect.get(target, key, target);
                   return typeof value === "function" ? value.bind(target) : value;
                 }});
@@ -146,6 +151,7 @@ it.each(["tables", "json-tables"])("runs composed Sips, Shuf and streamed Pandoc
                   stdout: {async write(bytes) {stdout += new TextDecoder().decode(bytes);}},
                   stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}},
                 }).then(result => ({exitCode: result.exitCode}), error => ({aborted: error === controller.signal.reason, name: error.name}));
+                await nativeFs.forget(filter.ino, 1);
                 outcomes.push({mode, ...result, stdout, stderr, sourceClosed});
               }
             } finally {clearTimeout(timer);}
@@ -169,7 +175,7 @@ it.each(["tables", "json-tables"])("runs composed Sips, Shuf and streamed Pandoc
           const outputs = [];
           const execute = async (command, args) => {
             let stdout = "", stderr = "";
-            const result = await command.execute({command: command.name, args, cwd: "/", env: {}, fs: vfs,
+            const result = await command.execute({command: command.name, args, cwd: "/", env: {}, fs: nativeFs,
               signal: new AbortController().signal, stdin: (async function* () {})(),
               stdout: {async write(bytes) {stdout += new TextDecoder().decode(bytes);}},
               stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}},
@@ -193,19 +199,19 @@ it.each(["tables", "json-tables"])("runs composed Sips, Shuf and streamed Pandoc
           const results = [];
           for (const mode of ["sdk", "command", "sdk-file", "command-file", "standalone-file"]) {
             let opened = 0, bytesWritten = 0, largestWrite = 0, hash = 2166136261, stderr = "";
-            const supplied = new Proxy(vfs, {get(target, key) {
+            const supplied = new Proxy(nativeFs, {get(target, key) {
               if (key === "readFile") return () => {throw new Error("Whole-file table reads are forbidden");};
-              if (key === "capabilities") return {...target.capabilities, atomicFilePublication: true};
-              if (key === "capabilitiesFor") return undefined;
-              if (key === "publishFileConditional") return async (path, source, options) => {
-                if (path !== "/result.html" || options.expected !== null) throw new Error("Unexpected file publication");
+              if (key === "publish") return async (parent, name, source, options) => {
+                if (parent !== target.root || new TextDecoder().decode(name) !== "result.html" || options.expected !== null) throw new Error("Unexpected file publication");
                 for await (const bytes of source) await output.write(bytes);
-                return {...await target.stat("/"), type: "file", size: bytesWritten};
+                const entry = await target.createAnonymous(parent, 0o600);
+                await target.release(entry.ino, entry.fh);
+                return {...entry, attr: {...entry.attr, size: BigInt(bytesWritten)}};
               };
-              if (key === "open") return (path, options) => {
-                if (!path.startsWith("/spill/.storage-")) throw new Error("Backing storage escaped the supplied directory");
+              if (key === "createAnonymous") return async (parent, mode, options) => {
+                if (new TextDecoder().decode((await target.getpath(parent)).bytes()) !== "/spill") throw new Error("Backing storage escaped the supplied directory");
                 opened++;
-                return target.open(path, options);
+                return target.createAnonymous(parent, mode, options);
               };
               const value = Reflect.get(target, key, target);
               return typeof value === "function" ? value.bind(target) : value;
@@ -217,12 +223,12 @@ it.each(["tables", "json-tables"])("runs composed Sips, Shuf and streamed Pandoc
             }, async close() {}, async abort() {}};
             let exitCode = 0;
             const sink = mode === "sdk-file" ? pandoc.createFileOutput(supplied, "/result.html", {
-              expected: null, parent: await supplied.stat("/"), maxBytes: Infinity
+              expected: null, parent: supplied.root, maxBytes: Infinity
             }) : output;
-            if (mode === "sdk" || mode === "sdk-file") await pandoc.convertToOutput([{chunks: supplied.readStream("/table.csv", {chunkSize: 16384})}],
+            if (mode === "sdk" || mode === "sdk-file") await pandoc.convertToOutput([{chunks: vfs.readStream("/table.csv", {chunkSize: 16384})}],
               {from: "csv", to: target}, {limits: {outputBytes: 1200000, tableRows: 2, tableColumns: 1, tableCells: 2, tableFieldText: 1100000}, workingFiles: {fs: supplied, directory: "/spill", cacheBytes: 16384}, output: sink});
             else if (mode === "standalone-file") {
-              const parent = await supplied.stat("/");
+              const parent = supplied.root;
               const result = await pandoc.createStandalonePandocCommand({
                 limits: {outputBytes: 1200000, tableRows: 2, tableColumns: 1, tableCells: 2, tableFieldText: 1100000},
                 workingFiles: {fs: supplied, directory: "/spill", cacheBytes: 16384}
@@ -251,12 +257,11 @@ it.each(["tables", "json-tables"])("runs composed Sips, Shuf and streamed Pandoc
         const command = pandoc.createPandocCommand(scenario === "budget" ? {limits: {work: 10000}} : {});
         const outcome = await command.execute({
           command: "pandoc", args: ["-f", "markdown", "-t", "html", ...(scenario ? ["--lua-filter", "/filter.lua", "/input.md"] : [])], cwd: "/", env: {},
-          fs: scenario === "ranges" ? new Proxy(vfs, {get(target, key) {
-            if (key === "readStream") return undefined;
+          fs: scenario === "ranges" ? new Proxy(nativeFs, {get(target, key) {
             if (key === "readFile") return () => {throw new Error("Whole-file access is forbidden");};
             const value = Reflect.get(target, key, target);
             return typeof value === "function" ? value.bind(target) : value;
-          }}) : vfs, signal: new AbortController().signal,
+          }}) : nativeFs, signal: new AbortController().signal,
           stdin: (async function* () { yield new TextEncoder().encode("**portable**"); })(),
           stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
           stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
@@ -268,7 +273,7 @@ it.each(["tables", "json-tables"])("runs composed Sips, Shuf and streamed Pandoc
   try {
     if (tableScenario === "tables") {
       const response = await runtime.dispatchFetch("https://pandoc.test");
-      expect(response.status).toBe(200);
+      expect(response.status, response.status === 200 ? undefined : await response.clone().text()).toBe(200);
       expect(await response.json()).toEqual({ exitCode: 0, stdout: "<p><strong>portable</strong></p>\n", stderr: "" });
       const numbers = await runtime.dispatchFetch("https://pandoc.test/json-numbers");
       expect(numbers.status).toBe(200);

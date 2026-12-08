@@ -69,19 +69,20 @@ for (const entry of createAtomicFileSystemConformance({ createFixture: () => ({ 
   void pending;
 }
 import type { FileSystem as CompatibilityFileSystem } from "@poe-platform/safe-js/fs";
-import { Shell, evaluateCommandSupport, type CommandSupport, type CommandFileSystemRequirement, type FileReadHandle as ShellFileReadHandle, type OpenReadFileOptions as ShellOpenReadFileOptions, type FileResizeHandle as ShellFileResizeHandle, type OpenResizeFileOptions as ShellOpenResizeFileOptions } from "@poe-platform/safe-bash";
+import { Shell, evaluateCommandSupport, type CommandSupport, type CommandFileSystemRequirement, type FuseFileSystem } from "@poe-platform/safe-bash";
 import { createRealm, defineExtension, type HostObject, type GuestReference, type HostObjectIndexedDefinition as CoreIndexed, type HostObjectNamedDefinition as CoreNamed, type CallbackInvocation as CoreInvocation } from "@poe-platform/safe-js/core";
 
 const fs: FileSystem & CompatibilityFileSystem = createMemoryFileSystem();
-const readOptions: OpenReadFileOptions & ShellOpenReadFileOptions = { allowDirectory: true };
+const shellFs: FuseFileSystem = fs.fuse!;
+const readOptions: OpenReadFileOptions = { allowDirectory: true };
 const directoryQuery: CapabilityQueryOptions = readOptions;
 await new OverlayFileSystem({ upper: createMemoryFileSystem(), lower: createMemoryFileSystem() }).capabilitiesFor("/", { allowDirectory: true });
 void directoryQuery;
-const resizeOptions: OpenResizeFileOptions & ShellOpenResizeFileOptions = { create: true, mode: 0o640 };
+const resizeOptions: OpenResizeFileOptions = { create: true, mode: 0o640 };
 const capabilityQuery: CapabilityQueryOptions = { create: false };
 const retainedResize: boolean | undefined = (await fs.capabilitiesFor?.("/typed", capabilityQuery))?.retainedResize;
-const resizing: Promise<FileResizeHandle & ShellFileResizeHandle> | undefined = fs.openResizeFile?.("/typed", resizeOptions);
-const reading: Promise<FileReadHandle & ShellFileReadHandle> | undefined = fs.openReadFile?.("/typed");
+const resizing: Promise<FileResizeHandle> | undefined = fs.openResizeFile?.("/typed", resizeOptions);
+const reading: Promise<FileReadHandle> | undefined = fs.openReadFile?.("/typed");
 for (const acquired of [resizing, reading]) {
   const handle = await acquired;
   if (!handle) continue;
@@ -173,7 +174,7 @@ const inputCommand: CommandDefinition = {
     if (!context.stdinInput) return { exitCode: 0 };
     const input: CommandInput & IndexedCommandInput = context.stdinInput;
     const position: number = input.position;
-    const size: number | undefined = input.stat?.size;
+    const size: bigint | undefined = input.stat?.size;
     void size;
     await input.seek?.(position, context.signal);
     const result: IteratorResult<Uint8Array> = await input.read(1, context.signal);
@@ -182,17 +183,17 @@ const inputCommand: CommandDefinition = {
   },
 };
 void inputCommand;
-const agent = new Shell({ fs }).use(agentCommands(agentOptions));
+const agent = new Shell({ fs: shellFs }).use(agentCommands(agentOptions));
 await agent.dispose();
-const native = new Shell({ fs }).use(agentCommands({ regexExecutor: createNodeRegexProvider() }));
+const native = new Shell({ fs: shellFs }).use(agentCommands({ regexExecutor: createNodeRegexProvider() }));
 await native.dispose();
-const requirements: readonly CommandFileSystemRequirement[] = [{ id: "append", description: "Append file content", capabilities: ["append"], mutates: true }];
-const support: CommandSupport = evaluateCommandSupport({ filesystemRequirements: requirements }, fs.capabilities);
+const requirements: readonly CommandFileSystemRequirement[] = [{ id: "append", description: "Append file content", operations: ["append"], mutates: true }];
+const support: CommandSupport = evaluateCommandSupport({ filesystemRequirements: requirements }, shellFs);
 void support;
 let next = 0;
 const clock: RunClock = { now: () => next++, snapshot: () => ({ next }), restore: state => { next = state.next; } };
 await run("return new Date(Date.now()).toISOString();", { clock });
-const shell = new Shell({ fs, limits: { maxInputBytes: 100 } }).use(agentCommands());
+const shell = new Shell({ fs: shellFs, limits: { maxInputBytes: 100 } }).use(agentCommands());
 await run("return 1;", { budget: new Budget({ maxSteps: 100 }) });
 void makeFsModule;
 await shell.dispose();

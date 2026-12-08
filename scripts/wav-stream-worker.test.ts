@@ -30,13 +30,16 @@ beforeAll(async () => {
           reads++;yield zero;
         }
       }finally{closed=true;}}
-      const capabilities={...base.capabilities,retainedRead:false,streamingRead:true};
-      const fs=new Proxy(base,{get(target,key){
-        if(key==='capabilities')return capabilities;
-        if(key==='capabilitiesFor')return async()=>capabilities;
-        if(key==='openReadFile')return undefined;
-        if(['readFile','open','writeFile'].includes(key))return()=>{throw new Error('Whole-file or spill access forbidden');};
-        if(key==='readStream')return()=>source();
+      await base.writeFile('/input.wav',head);
+      let input;
+      const fs=new Proxy(base.fuse,{get(target,key){
+        if(key==='lookup')return async(...args)=>{const entry=await target.lookup(...args);return {...entry,attr:{...entry.attr,size:BigInt(payload+44)}};};
+        if(key==='getattr')return async(...args)=>{const stat=await target.getattr(...args);return stat.type==='file'?{...stat,size:BigInt(payload+44)}:stat;};
+        if(key==='open')return async(...args)=>{const fh=await target.open(...args);input=source();return fh;};
+        if(key==='fileInfo')return async(...args)=>({...await target.fileInfo(...args),seekable:false});
+        if(key==='read')return async()=>{const next=await input.next();return next.done?new Uint8Array():next.value;};
+        if(key==='release')return async(...args)=>{try{await input.return();}finally{await target.release(...args);}};
+        if(['create','createAnonymous','write'].includes(key))return()=>{throw new Error('Spill access forbidden');};
         const value=Reflect.get(target,key,target);return typeof value==='function'?value.bind(target):value;
       }});
       const Original=globalThis.Uint8Array;

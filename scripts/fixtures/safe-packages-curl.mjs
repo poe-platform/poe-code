@@ -31,7 +31,7 @@ export const verification = (async () => {
     check(chunks.join() === [...bytes].join(), "curl upload bytes");
     return { status: 200, statusText: "OK", headers: [], body: root.toByteSource(bytes), async dispose() {} };
   } };
-  const shell = new root.Shell({ fs }).use(root.baseAgentCommands()).use(curlCommands(options));
+  const shell = new root.Shell({ fs: fs.fuse }).use(root.baseAgentCommands()).use(curlCommands(options));
   let carrierSeen = false;
   shell.use(async (context, next) => {
     if (context.command === "curl") {
@@ -54,7 +54,7 @@ export const verification = (async () => {
   } finally { await shell.dispose(); }
   const controller = new AbortController();
   const reason = new FsError("EACCES", "/canceled");
-  const canceled = new root.Shell({ fs }).use(curlCommands({ authorize: () => { controller.abort(reason); return true; }, transport: options.transport }));
+  const canceled = new root.Shell({ fs: fs.fuse }).use(curlCommands({ authorize: () => { controller.abort(reason); return true; }, transport: options.transport }));
   try {
     let caught;
     try { await canceled.exec("curl https://allowed.test/cancel", { signal: controller.signal }); } catch (error) { caught = error; }

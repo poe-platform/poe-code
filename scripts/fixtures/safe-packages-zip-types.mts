@@ -6,5 +6,5 @@ const options: ZipCommandsOptions = { limits, replace: true };
 const command: CommandDefinition = createZipCommand(options);
 const commands: readonly CommandDefinition[] = createZipCommands(options);
 const plugin: VirtualShellPlugin = zipCommands(options);
-const shell = new Shell({ fs: createMemoryFileSystem() }).use(agentCommands()).use(plugin);
+const shell = new Shell({ fs: createMemoryFileSystem().fuse! }).use(agentCommands()).use(plugin);
 void [command, commands, shell];

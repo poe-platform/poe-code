@@ -34,11 +34,11 @@ beforeAll(async()=>{
         const bytes=new Uint8Array(length);let index=0;while(pages[index].start+pages[index].size<=offset)index++;
         for(let i=0;i<length;i++){while(pages[index].start+pages[index].size<=offset+i)index++;const page=pages[index],at=offset+i-page.start;bytes[i]=at<page.header.length?page.header[at]:23;}return bytes;
       }};
-      const fs=new Proxy(backing.fs,{get(target,key){if(key==='open')return async(...args)=>{const handle=await target.open(...args);return new Proxy(handle,{get(resource,name){
-        if(name==='read'||name==='write')return async(...values)=>{if(mode===name)throw new Error('backing '+name+' failed');return resource[name](...values);};
-        if(name==='close')return async()=>{await resource.close();if(mode==='close')throw new Error('backing close failed');};
-        const value=Reflect.get(resource,name,resource);return typeof value==='function'?value.bind(resource):value;
-      }});};const value=Reflect.get(target,key,target);return typeof value==='function'?value.bind(target):value;}});
+      const fs=new Proxy(backing.fs,{get(target,key){
+        if(key==='read'||key==='write')return async(...args)=>{if(mode===key)throw new Error('backing '+key+' failed');return target[key](...args);};
+        if(key==='release')return async(...args)=>{await target.release(...args);if(mode==='close')throw new Error('backing close failed');};
+        const value=Reflect.get(target,key,target);return typeof value==='function'?value.bind(target):value;
+      }});
       const Native=Uint8Array;globalThis.Uint8Array=new Proxy(Native,{construct(target,args){const bytes=Reflect.construct(target,args);largestAllocation=Math.max(largestAllocation,bytes.length);if(bytes.length>65536)throw new Error('Unbounded allocation');return bytes;}});
       const index=new api.OggIndex(source,{fs,cwd:'/',env:{TMPDIR:'/spill'},signal:controller.signal});
       try{await index.scan();scanned=true;for await(const stream of index.streams()){streams++;for(const packet of [stream.head,stream.comments])if(packet)for(let at=0;at<packet.size;){const bytes=await packet.read(at,16384);if(!bytes.length||!bytes.every(byte=>byte===23))throw new Error('Bad packet replay');at+=bytes.length;total+=bytes.length;}if(mode==='return')break;}}

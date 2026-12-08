@@ -25,7 +25,7 @@ export async function runNode(factory) {
       return { ok: true };
     },
   };
-  const shell = new Shell({ fs: createMemoryFileSystem() }).use(configure({ runtime }));
+  const shell = new Shell({ fs: createMemoryFileSystem().fuse }).use(configure({ runtime }));
   try {
     const result = await shell.exec("node -p '1 + 2'");
     const missing = await shell.exec("safejs --help");
@@ -47,7 +47,7 @@ export async function runInjectedLlm() {
   }];
   const fs = createMemoryFileSystem();
   await fs.writeFile("/fox.png", new Uint8Array([137,80,78,71,13,10,26,10]));
-  const shell = new Shell({ fs }).use(agentCommands()).use(llmCommands({ providers, defaultModel: "describe" }));
+  const shell = new Shell({ fs: fs.fuse }).use(agentCommands()).use(llmCommands({ providers, defaultModel: "describe" }));
   try {
     const result = await shell.exec("llm -a /fox.png 'caption' | llm -m tts > /voice.mp3; base64 /voice.mp3");
     return { result, requests };
@@ -78,7 +78,7 @@ export async function runReferenceLlm() {
   ] })];
   const fs = createMemoryFileSystem();
   await fs.writeFile("/fox.png", new Uint8Array([137,80,78,71,13,10,26,10]));
-  const shell = new Shell({ fs }).use(agentCommands()).use(llmCommands({ providers, defaultModel:"caption" }));
+  const shell = new Shell({ fs: fs.fuse }).use(agentCommands()).use(llmCommands({ providers, defaultModel:"caption" }));
   try {
     const audio = await shell.exec("llm --at /fox.png Image/PNG -o temperature 0.7 caption | llm -m voice | base64");
     const image = await shell.exec("llm -m draw -a /fox.png edit | base64");
@@ -96,7 +96,7 @@ export async function probeNetwork() {
     return { status: 200, statusText: "OK", headers: [], body: toByteSource("ok"), async dispose() {} };
   } });
   const output = [];
-  const context = { command: "curl", args: ["-H", "X-Test: allowed", "https://example.test/file"], fs, cwd: "/", env: {},
+  const context = { command: "curl", args: ["-H", "X-Test: allowed", "https://example.test/file"], fs: fs.fuse, cwd: "/", env: {},
     stdin: toByteSource(""), signal: new AbortController().signal,
     stdout: { async write(bytes) { output.push(...bytes); } }, stderr: { async write() {} } };
   const valid = await commands[0].execute(context);

@@ -8,7 +8,7 @@ export async function verifyFfmpeg() {
     if (command.runtimeIdentity !== commandRuntimeIdentity) throw new Error("Media command contract identity diverged");
   }
   const fs = createMemoryFileSystem();
-  const shell = new Shell({ fs }).use(standardCommands()).use(ffmpegCommands({ limits: cloudflareWorkerLimits() }));
+  const shell = new Shell({ fs: fs.fuse }).use(standardCommands()).use(ffmpegCommands({ limits: cloudflareWorkerLimits() }));
   try {
     const generated = await shell.exec("ffmpeg -f lavfi -i color=c=red:s=16x16:r=2:d=1 -an /clip.mp4");
     if (generated.exitCode !== 0) throw new Error(generated.stderr);

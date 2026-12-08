@@ -11,7 +11,7 @@ export const verification = (async () => {
   check(FsError === ContractFsError, "op canonical filesystem errors");
   check(createOpCommand().name === "op" && createOpCommands().length === 1, "op factory inventory");
   const fs = new MemoryFileSystem();
-  const shell = new Shell({ fs, env: { TOKEN: "op://Team/Login/password" } });
+  const shell = new Shell({ fs: fs.fuse, env: { TOKEN: "op://Team/Login/password" } });
   try {
     check((await shell.exec("op --version")).exitCode !== 0, "op requires registration");
     shell.use(opCommands({ backend: backend(), authorize: () => "allow" }));

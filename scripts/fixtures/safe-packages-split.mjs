@@ -11,7 +11,7 @@ export const verification = (async () => {
   check(rootCommand === createSplitCommand && rootCommands === createSplitCommands && rootPlugin === splitCommands, "split public factory identity");
   check(JSON.stringify(createSplitCommands().map(command => command.name)) === '["split"]', "split inventory");
   const fs = new MemoryFileSystem();
-  const shell = new Shell({ fs, env: { LC_ALL: "C" } }).use(splitCommands());
+  const shell = new Shell({ fs: fs.fuse, env: { LC_ALL: "C" } }).use(splitCommands());
   try {
     check((await shell.exec("split --help")).exitCode === 0, "split registration");
     const original = shell.commands.get("split");
@@ -44,11 +44,11 @@ export const verification = (async () => {
   } finally { await shell.dispose(); }
   const carrier = createCommandArguments(["-n", shellValueFromBytes(Uint8Array.of(49, 47, 50))]);
   let output = [];
-  const context = { command: "split", args: carrier.args, argumentValues: carrier, cwd: "/", env: { LC_ALL: "C" }, fs,
+  const context = { command: "split", args: carrier.args, argumentValues: carrier, cwd: "/", env: { LC_ALL: "C" }, fs: fs.fuse,
     stdin: { async *[Symbol.asyncIterator]() { yield Uint8Array.of(255, 10, 254, 10); } }, signal: new AbortController().signal,
     stdout: { async write(bytes) { output.push(...bytes); } }, stderr: { async write() {} } };
   check((await createSplitCommand().execute(context)).exitCode === 0 && JSON.stringify(output) === '[255,10]', "split canonical value carrier");
-  const reason = new FsError("EIO", "/output", "packed sink failure");
+  const reason = new FsError("EIO", { path: "/output", message: "packed sink failure" });
   let diagnostic = "";
   const failure = await createSplitCommand().execute({ ...context,
     stdout: { async write() { throw reason; } },

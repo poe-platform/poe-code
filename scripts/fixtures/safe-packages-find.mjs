@@ -16,7 +16,7 @@ export const verification = (async () => {
   await fs.writeFile("/tree/file", encoder.encode("content"));
   await fs.symlink("file", "/tree/link");
   await fs.writeFile("/run.sh", encoder.encode(`find /tree -type f -exec probe "$1" {} ';' | relay\n`));
-  const shell = new Shell({ fs }).use(findCommands());
+  const shell = new Shell({ fs: fs.fuse }).use(findCommands());
   shell.commands.register({ name: "probe", async execute(context) {
     const args = getCommandArguments(context);
     check(args.args[1] === "/tree/file", "find child path");
@@ -54,7 +54,7 @@ export const verification = (async () => {
   } finally { await shell.dispose(); }
   const carrier = createCommandArguments([".", "-maxdepth", "0", "-printf", shellValueFromBytes(Uint8Array.of(255))]);
   const bytes = [];
-  const context = { command: "find", args: carrier.args, argumentValues: carrier, cwd: "/", env: {}, fs,
+  const context = { command: "find", args: carrier.args, argumentValues: carrier, cwd: "/", env: {}, fs: fs.fuse,
     stdin: { async *[Symbol.asyncIterator]() {} }, signal: new AbortController().signal,
     stdout: { async write(chunk) { bytes.push(...chunk); } }, stderr: { async write() {} } };
   check((await createFindCommand().execute(context)).exitCode === 0 && bytes.length === 1 && bytes[0] === 255, "find canonical printf byte value");

@@ -7,6 +7,7 @@ it.each(["sdk-rtf","sdk-odt","command-rtf","command-odt","sdk-html","command-htm
   const bundle=await build({stdin:{resolveDir:fileURLToPath(new URL("../",import.meta.url)),contents:`
     export {convertToOutput,createLuaFilterCapability} from "./packages/safe-bash-command-pandoc/dist/index.js";
     export {createPandocCommand} from "./packages/safe-bash-command-pandoc/dist/command.js";
+    export {resolveFusePath} from "@poe-code/safe-fs/runtime-core";
     export {MemoryFileSystem} from "./packages/safe-fs/src/core.ts";
     export {createR2PagedFixture} from "./scripts/pandoc-r2-storage.fixture.mjs";
   `},bundle:true,platform:"browser",conditions:["workerd"],format: "esm", loader: { ".wasm": "copy" }, outdir: "out/workerd-fixture",write:false,logLevel:"silent"});
@@ -25,7 +26,21 @@ it.each(["sdk-rtf","sdk-odt","command-rtf","command-odt","sdk-html","command-htm
       const files={'/doc/a.jpg':picture,'/cwd/a.jpg':picture,'/filter.lua':script,'/doc/input.json':input};
       for(const [path,bytes] of Object.entries(files))await env.PAGES.put(path,bytes);
       const reads=[];
-      const fs=new Proxy(backing,{get(target,key){if(key==='readFile')return async()=>{throw new Error('Whole file forbidden');};if(key==='readStream')return async function*(path){reads.push(path);const object=await env.PAGES.get(path);if(!object)throw new Error('Unexpected source '+path);yield* object.body;};const value=Reflect.get(target,key);return typeof value==='function'?value.bind(target):value;}});
+      const inputs=new Map(),handles=new Map();
+      for(const path of Object.keys(files)){const entry=await api.resolveFusePath(backing,path);inputs.set(entry.ino,{path,entry});}
+      const readStream=async function*(path){reads.push(path);const object=await env.PAGES.get(path);if(!object)throw new Error('Unexpected source '+path);yield* object.body;};
+      const fs=new Proxy(backing,{get(target,key){
+        if(key==='open')return async(ino,options)=>{const fh=await target.open(ino,options),input=inputs.get(ino);if(input){const path=input.path;reads.push(path);handles.set(fh,{...input,meta:await env.PAGES.head(path)});}return fh;};
+        if(key==='fileInfo')return (ino,fh,options)=>inputs.has(ino)?Promise.resolve({seekable:false}):target.fileInfo(ino,fh,options);
+        if(key==='read')return async(ino,fh,position,length,options)=>{
+          const input=handles.get(fh);if(!input)return target.read(ino,fh,position,length,options);
+          await target.getattr(ino,fh,options);const count=Math.min(length,16384,Math.max(0,input.meta.size-Number(position)));if(!count)return new Uint8Array();
+          const object=await env.PAGES.get(input.path,{range:{offset:Number(position),length:count},onlyIf:{etagMatches:input.meta.etag}});
+          if(!object?.body)throw new Error('Source identity changed');return new Uint8Array(await object.arrayBuffer());
+        };
+        if(key==='release')return async(ino,fh)=>{try{await target.release(ino,fh);}finally{handles.delete(fh);}};
+        const value=Reflect.get(target,key,target);return typeof value==='function'?value.bind(target):value;
+      }});
       let length=0,largest=0,closed=0;
       const output={async write(bytes){length+=bytes.length;largest=Math.max(largest,bytes.length);},async close(){closed++;},async abort(){}};
       const limits={retainedBytes:32000000,references:10000,text:100000,nodes:4096,depth:64,attributes:100,tableCells:20,resources:20,resourceBytes:1000000,glyphs:0,pages:0,objects:0,xmlDepth:0,xmlNodes:0,macros:0,directives:0,entities:0,entityBytes:0,yamlAliases:0,tableRows:2,tableColumns:1,tableFieldText:5,images:10,binaryBytes:100000,layoutWork:10000,parts:1000,compressedBytes:100000,expandedBytes:1000000};
@@ -33,10 +48,11 @@ it.each(["sdk-rtf","sdk-odt","command-rtf","command-odt","sdk-html","command-htm
         const result=await api.createPandocCommand({limits}).execute({command:'pandoc',args:['-f'+from,'-t'+to,...(to==='html'?['--embed-resources']:[]),'-L','/filter.lua','/doc/input.json'],cwd:'/cwd',env:{TMPDIR:'/spill'},fs,signal:new AbortController().signal,stdin:(async function*(){})(),stdout:output,stderr:{async write(bytes){throw new Error(new TextDecoder().decode(bytes));}}});
         if(result.exitCode!==0)throw new Error('Command failed');closed++;
       } else {
-        const filters=api.createLuaFilterCapability({readStream:(path,signal)=>fs.readStream(path,{signal})});
+        const filters=api.createLuaFilterCapability({readStream:(path,signal)=>readStream(path,{signal})});
         filters.apply=async()=>{throw new Error('Resident Lua forbidden');};
-        await api.convertToOutput([{base:'/doc',bytes:input}],{from,to,...(to==='html'?{embedResources:true}:{}),...(from==='json'?{metadata:{nested:{t:'MetaMap',c:{typed:{t:'MetaInlines',c:[image('a.jpg')]}}}}}:{}),filters:[{kind:'lua',path:'/filter.lua'}]},{limits,workingFiles:{fs,directory:'/spill',cacheBytes:1048576},resourceFiles:fs,resourceCwd:'/cwd',filters,output});
+        await api.convertToOutput([{base:'/doc',bytes:input}],{from,to,...(to==='html'?{embedResources:true}:{}),...(from==='json'?{metadata:{nested:{t:'MetaMap',c:{typed:{t:'MetaInlines',c:[image('a.jpg')]}}}}}:{}),filters:[{kind:'lua',path:'/filter.lua'}]},{limits,workingFiles:{fs,directory:'/spill',cacheBytes:1048576},resourceFiles:{readStream,lstat:namespace.lstat.bind(namespace)},resourceCwd:'/cwd',filters,output});
       }
+      for(const input of inputs.values())await input.entry.forget();
       for(const path of Object.keys(files))await env.PAGES.delete(path);
       return Response.json({reads,length,largest,closed,events,remaining:(await env.PAGES.list({limit:1})).objects.length,namespace:await namespace.readdir('/spill')});
     }};

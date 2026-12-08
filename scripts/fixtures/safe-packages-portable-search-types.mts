@@ -3,7 +3,7 @@ import {
   type AgentCommandsOptions, type BoundedRegexProvider, type PortableSearchOptions, type BoundedRegexProviderOptions,
   type SafeJsModule, type SafeJsRuntime,
 } from "@poe-platform/safe-bash";
-import { createDeviceFileSystem, createMemoryFileSystem, type DeviceFileSystem, type FileSystem, type FileType, type FsBridgeOptions } from "@poe-platform/safe-fs/core";
+import { createDeviceFileSystem, createMemoryFileSystem, type DeviceFileSystem, type FileSystem, type FuseFileSystem, type FileType, type FsBridgeOptions } from "@poe-platform/safe-fs/core";
 import { posixPath as contractPath } from "@poe-platform/safe-bash/contracts";
 import { posixPath as indexedPath } from "@poe-platform/safe-bash/contracts/index";
 import { posixPath as directPath } from "@poe-platform/safe-bash/contracts/path";
@@ -19,7 +19,7 @@ for (const paths of [contractPath, indexedPath, directPath]) {
   void absolute;
 }
 
-export function safeJsFilesystemModule(runtime: SafeJsRuntime<unknown>, adapter: FileSystem): SafeJsModule {
+export function safeJsFilesystemModule(runtime: SafeJsRuntime<unknown>, adapter: FuseFileSystem): SafeJsModule {
   const options: Pick<FsBridgeOptions, "cwd" | "signal"> = {
     cwd: "/workspace", signal: new AbortController().signal,
   };

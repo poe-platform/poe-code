@@ -29,17 +29,18 @@ beforeAll(async () => {
       const variant=new URL(request.url).pathname.slice(1),docx=variant.startsWith('docx-'),rtf=variant.startsWith('rtf-'),odt=variant.startsWith('odt-'),xlsx=variant.startsWith('xlsx-'),mode=variant.split('-').at(-1),namespace=new api.MemoryFileSystem();await namespace.mkdir('/spill');
       const {fs:backing,events}=api.createR2PagedFixture(namespace,env.PAGES);
       let inputClosed=0,inputReads=0,largestInput=0,largestAllocation=0;
+      const inputPath=docx?'/input.docx':rtf?'/input.rtf':odt?'/input.odt':xlsx?'/input.xlsx':'/input';await namespace.writeFile(inputPath,new Uint8Array());
+      const input=await backing.lookup(backing.root,new TextEncoder().encode(inputPath.slice(1))),meta=await env.PAGES.head('input');
       const fs=new Proxy(backing,{get(target,key){
-        if(key==='readStream')return async function*(path,options){
-          if(path!==(docx?'/input.docx':rtf?'/input.rtf':odt?'/input.odt':xlsx?'/input.xlsx':'/input'))throw new Error('Unexpected source');
-          const meta=await env.PAGES.head('input');
-          try{for(let position=0;position<meta.size;position+=16384){
-            options?.signal?.throwIfAborted();
-            const object=await env.PAGES.get('input',{range:{offset:position,length:Math.min(16384,meta.size-position)},onlyIf:{etagMatches:meta.etag}});
-            if(!object?.body)throw new Error('Source identity changed');
-            const bytes=new Uint8Array(await object.arrayBuffer());inputReads++;largestInput=Math.max(largestInput,bytes.length);yield bytes;
-          }}finally{inputClosed++;}
+        if(key==='fileInfo')return (ino,fh,options)=>ino===input.ino?Promise.resolve({seekable:false}):target.fileInfo(ino,fh,options);
+        if(key==='read')return async(ino,fh,position,length,options)=>{
+          if(ino!==input.ino)return target.read(ino,fh,position,length,options);
+          await target.getattr(ino,fh,options);
+          const count=Math.min(length,16384,Math.max(0,meta.size-Number(position)));if(!count)return new Uint8Array();
+          const object=await env.PAGES.get('input',{range:{offset:Number(position),length:count},onlyIf:{etagMatches:meta.etag}});
+          if(!object?.body)throw new Error('Source identity changed');const bytes=new Uint8Array(await object.arrayBuffer());inputReads++;largestInput=Math.max(largestInput,bytes.length);return bytes;
         };
+        if(key==='release')return async(ino,fh)=>{try{await target.release(ino,fh);}finally{if(ino===input.ino)inputClosed++;}};
         const value=Reflect.get(target,key,target);return typeof value==='function'?value.bind(target):value;
       }});
       const Native=Uint8Array;globalThis.Uint8Array=new Proxy(Native,{construct(target,args){const value=args[0],length=typeof value==='number'?value:value instanceof ArrayBuffer?(args[2]??value.byteLength-(args[1]??0)):value?.length??0;largestAllocation=Math.max(largestAllocation,length);if(length>65536)throw new Error('Unbounded allocation');return Reflect.construct(target,args);}});
@@ -55,6 +56,7 @@ beforeAll(async () => {
         if(mode==='command')result=await api.soffice.createSofficeCommand().execute({command:'soffice',...api.createCommandArguments(args),cwd:'/spill',env:{},fs,signal:controller.signal,stdout,stderr,stdin:(async function*(){})()});
         else result=await api.soffice.runSofficeFileCli(args,{filesystem:fs,cwd:'/spill',signal:controller.signal,stdout,stderr});
       }catch(error){if(!controller.signal.aborted||error!==controller.signal.reason)throw error;cancelled=true;}finally{globalThis.Uint8Array=Native;activeRequest=undefined;await watch;}
+      await backing.forget(input.ino,1);
       await env.PAGES.delete('input');
       return Response.json({result,cancelled,length,largest,peak,inputClosed,inputReads,largestInput,largestAllocation,events,
         remaining:(await env.PAGES.list({limit:1})).objects.length,namespace:await namespace.readdir('/spill'),hostGlobals:[typeof process,typeof Buffer,typeof require]});

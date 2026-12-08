@@ -3,13 +3,15 @@ import { Shell, agentCommands, createMemoryFileSystem } from "@poe-platform/safe
 const backing = createMemoryFileSystem();
 await backing.mkdir("/existing", { mode: 0o755 });
 const calls = [];
-const fs = new Proxy(backing, {
+const fs = new Proxy(backing.fuse, {
   get(target, property) {
-    if (property === "capabilities") return { ...target.capabilities, implicitDirectories: true };
-    if (property === "capabilitiesFor") return undefined;
-    if (property === "mkdir") return async (path, options) => {
-      calls.push({ path, options });
-      await target.mkdir(path, options);
+    if (property === "lookup") return async (...args) => {
+      const entry = await target.lookup(...args);
+      return new TextDecoder().decode(args[1]) === "existing" ? { ...entry, attr: { ...entry.attr, implicitDirectory: true } } : entry;
+    };
+    if (property === "mkdir") return async (parent, name, mode, options) => {
+      calls.push({ name, mode, options });
+      return target.lookup(parent, name, options);
     };
     const value = Reflect.get(target, property);
     return typeof value === "function" ? value.bind(target) : value;
@@ -21,9 +23,9 @@ try {
   if (result.exitCode !== 0 || result.stdout !== "" || result.stderr !== "") {
     throw new Error(`Existing implicit mkdir changed command output: ${JSON.stringify(result)}`);
   }
-  // Existing directories receive no creation mode, preserving backend permissions.
-  if (calls.length !== 1 || calls[0].path !== "/existing" || calls[0].options.recursive !== true || Object.hasOwn(calls[0].options, "mode")) {
-    throw new Error("Existing implicit mkdir did not delegate exactly once without a creation mode");
+  // Materializing an existing directory preserves its mode instead of applying -m.
+  if (calls.length !== 1 || new TextDecoder().decode(calls[0].name) !== "existing" || calls[0].options.materialize !== true || calls[0].mode !== 0o755) {
+    throw new Error("Existing implicit mkdir did not materialize exactly once with its existing mode");
   }
   if (((await backing.stat("/existing")).mode & 0o777) !== 0o755) throw new Error("Existing mkdir changed permissions");
 } finally { await shell.dispose(); }

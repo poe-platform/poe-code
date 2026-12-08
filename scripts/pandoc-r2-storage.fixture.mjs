@@ -1,23 +1,24 @@
 /** Test adapter: only tiny namespace receipts stay in MemoryFileSystem. Payload
  * pages live in the injected R2 bucket, with deterministic keys and no resident
- * page index. It deliberately supports retained scratch handles only. */
+ * page index. Scratch files use native anonymous inode/handle acquisitions. */
 export function createR2PagedFixture(namespace, bucket) {
   const pageBytes = 16384;
   const events = {opened: 0, closed: 0, reads: 0, writes: 0, largestTransfer: 0, peakHandles: 0};
+  const retained = new Map();
   function check(value, message) {if (!value) throw new Error(message);}
-  const fs = new Proxy(namespace, {get(target, key) {
+  const fs = new Proxy(namespace.fuse, {get(target, key) {
     if (key === "readFile" || key === "writeFile" || key === "readStream")
-      return () => {throw new Error("Payload must use remote retained pages");};
-    if (key === "open") return async (path, options) => {
-      check(path.startsWith("/spill/.storage-") && options.creation === "exclusive", "Unexpected scratch acquisition");
-      const receipt = await target.open(path, options);
+      return () => {throw new Error("Payload must use retained native files");};
+    if (key === "createAnonymous") return async (parent, mode, options) => {
+      check(new TextDecoder().decode((await target.getpath(parent, options)).bytes()) === "/spill", "Unexpected scratch acquisition");
+      const receipt = await target.createAnonymous(parent, mode, options);
       const prefix = crypto.randomUUID() + "/";
       events.opened++;
       events.peakHandles = Math.max(events.peakHandles, events.opened - events.closed);
-      let size = 0, closing;
-      const checkOpen = options => {
+      let size = 0n, closing;
+      const checkOpen = (fh, options) => {
         options?.signal?.throwIfAborted();
-        check(!closing, "Descriptor is closed");
+        check(fh === receipt.fh && !closing, "Descriptor is closed or foreign");
       };
       const readPage = async index => {
         const object = await bucket.get(prefix + index);
@@ -28,39 +29,46 @@ export function createR2PagedFixture(namespace, bucket) {
         events.largestTransfer = Math.max(events.largestTransfer, bytes.length);
         return bytes;
       };
-      return {
-        capabilities: {...receipt.capabilities, positionedRead: true, positionedWrite: true, truncate: false},
-        async stat(options) {checkOpen(options); return {...await receipt.stat(options), size};},
-        async read(buffer, position, options) {
-          checkOpen(options);
-          check(Number.isSafeInteger(position) && position >= 0, "Expected positioned read");
-          const count = Math.min(buffer.length, pageBytes - position % pageBytes, Math.max(0, size - position));
-          if (!count) return 0;
-          const bytes = await readPage(Math.floor(position / pageBytes));
-          checkOpen(options);
-          buffer.set(bytes.subarray(position % pageBytes, position % pageBytes + count));
-          return count;
+      retained.set(receipt.ino, {
+        async getattr(fh, options) {
+          checkOpen(fh ?? receipt.fh, options);
+          return {...await target.getattr(receipt.ino, fh, options), size};
         },
-        async write(buffer, position, options) {
-          checkOpen(options);
-          check(Number.isSafeInteger(position) && position >= 0, "Expected positioned write");
-          const stat = await receipt.stat();
-          check(stat.nlink === 0 && stat.size === 0, "Scratch must detach and retain no payload in memory");
-          const count = Math.min(buffer.length, pageBytes - position % pageBytes);
+        async seekEnd(fh, options) {checkOpen(fh, options); return size;},
+        async read(fh, position, length, options) {
+          checkOpen(fh, options);
+          check(typeof position === "bigint" && position >= 0n, "Expected positioned read");
+          check(Number.isSafeInteger(length) && length >= 0, "Invalid read length");
+          const offset = Number(position % BigInt(pageBytes));
+          const available = position < size ? size - position : 0n;
+          const requested = BigInt(Math.min(length, pageBytes - offset));
+          const count = Number(available < requested ? available : requested);
+          if (!count) return new Uint8Array();
+          const bytes = await readPage(position / BigInt(pageBytes));
+          checkOpen(fh, options);
+          return bytes.subarray(offset, offset + count);
+        },
+        async write(fh, position, buffer, options) {
+          checkOpen(fh, options);
+          check(typeof position === "bigint" && position >= 0n, "Expected positioned write");
+          const stat = await target.getattr(receipt.ino, receipt.fh);
+          check(stat.nlink === 0n && stat.size === 0n, "Scratch must be anonymous and retain no payload in memory");
+          const offset = Number(position % BigInt(pageBytes));
+          const count = Math.min(buffer.length, pageBytes - offset);
           if (!count) return 0;
-          const index = Math.floor(position / pageBytes);
+          const index = position / BigInt(pageBytes);
           const bytes = count === pageBytes ? buffer : await readPage(index);
-          if (count !== pageBytes) bytes.set(buffer.subarray(0, count), position % pageBytes);
+          if (count !== pageBytes) bytes.set(buffer.subarray(0, count), offset);
           await bucket.put(prefix + index, bytes);
           events.writes++;
           events.largestTransfer = Math.max(events.largestTransfer, bytes.length);
-          size = Math.max(size, position + count);
-          checkOpen(options);
+          const end = position + BigInt(count);
+          if (end > size) size = end;
+          checkOpen(fh, options);
           return count;
         },
-        async truncate() {throw new Error("Unexpected truncation");},
-        async sync() {},
-        close() {
+        release(fh) {
+          check(fh === receipt.fh, "Foreign descriptor");
           return closing ??= (async () => {
             try {
               // Repeat a bounded first-page listing: no growing key collection
@@ -70,10 +78,22 @@ export function createR2PagedFixture(namespace, bucket) {
                 if (!page.objects.length) break;
                 await bucket.delete(page.objects.map(object => object.key));
               }
-            } finally {await receipt.close(); events.closed++;}
+            } finally {
+              try {await target.release(receipt.ino, receipt.fh);}
+              finally {retained.delete(receipt.ino); events.closed++;}
+            }
           })();
         }
-      };
+      });
+      return receipt;
+    };
+    if (["getattr", "seekEnd", "read", "write", "release"].includes(key)) return (ino, ...args) => {
+      const file = retained.get(ino);
+      return file ? file[key](...args) : target[key](ino, ...args);
+    };
+    if (key === "setattr") return (ino, ...args) => {
+      check(!retained.has(ino), "Unexpected scratch attribute mutation");
+      return target.setattr(ino, ...args);
     };
     const value = Reflect.get(target, key, target);
     return typeof value === "function" ? value.bind(target) : value;

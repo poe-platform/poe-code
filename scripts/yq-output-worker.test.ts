@@ -17,16 +17,10 @@ it.each(['stdout','split','split-many','stdout-cancel','split-cancel','stdout-fa
   const text='a'.repeat(4095)+'😀é'.repeat(170000);
   let largestAllocation=0,largestWrite=0,total=0,hash=2166136261,opened=0,closed=0,stopped=false,result,diagnostic='',index=0,registrations=0;
   const write=async bytes=>{largestWrite=Math.max(largestWrite,bytes.length);await env.PAGES.put('output/'+index++,bytes);total+=bytes.length;for(const byte of bytes)hash=Math.imul(hash^byte,16777619)>>>0;if(mode.endsWith('cancel'))controller.abort(reason);if(mode.endsWith('failure'))throw reason;};
-  const fs=new Proxy(namespace,{get(target,key){
-   if(key==='writeFile')return ()=>{throw new Error('Whole-file output');};
-   if(key==='open')return async(...args)=>{
-    const descriptor=await namespace.open(...args);opened++;
-    return new Proxy(descriptor,{get(handle,member){
-     if(member==='write')return async bytes=>{await write(bytes);return bytes.length;};
-     if(member==='close')return async()=>{closed++;await descriptor.close();};
-     const value=Reflect.get(handle,member,handle);return typeof value==='function'?value.bind(handle):value;
-    }});
-   };
+  const fs=new Proxy(namespace.fuse,{get(target,key){
+   if(key==='open'||key==='create'||key==='createAnonymous')return async(...args)=>{const result=await target[key](...args);opened++;return result;};
+   if(key==='write')return async(_ino,_fh,_offset,bytes)=>{await write(bytes);return bytes.length;};
+   if(key==='release')return async(...args)=>{closed++;await target.release(...args);};
    const value=Reflect.get(target,key,target);return typeof value==='function'?value.bind(target):value;
   }});
   const Native=globalThis.Uint8Array;globalThis.Uint8Array=new Proxy(Native,{construct(target,args){const value=Reflect.construct(target,args);largestAllocation=Math.max(largestAllocation,value.length);if(value.length>65536)throw new Error('Unbounded typed allocation');return value;}});

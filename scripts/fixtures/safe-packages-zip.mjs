@@ -12,7 +12,7 @@ const fs = createMemoryFileSystem();
 const encode = value => new TextEncoder().encode(value);
 await fs.writeFile("/input", Uint8Array.of(0, 255, 128, 10));
 await fs.writeFile("/script.sh", encode("zip -q -0 /archive.zip /input; unzip -p /archive.zip | cat"));
-const shell = new Shell({ fs }).use(agentCommands());
+const shell = new Shell({ fs: fs.fuse }).use(agentCommands());
 const command = createZipCommand({ zipHost: { entropy: length => new Uint8Array(length).fill(42) } });
 let paired = false;
 shell.use({ name: "zip-contract-witness", setup(host) {
@@ -64,13 +64,13 @@ try {
   assert.ok(bounded.stderr.includes("limit"), bounded.stderr);
   await assert.rejects(fs.stat("/bounded.zip"), error => error instanceof FsError && error.code === "ENOENT");
 } finally { await shell.dispose(); }
-const collision = new Shell({ fs }).use(agentCommands()).use(zipCommands());
+const collision = new Shell({ fs: fs.fuse }).use(agentCommands()).use(zipCommands());
 try { await assert.rejects(collision.exec(":"), /already registered/i); }
 finally { await collision.dispose(); }
 const controller = new AbortController();
 const reason = new Error("packed zip cancellation");
 controller.abort(reason);
-await assert.rejects(() => createZipCommand().execute({ command: "zip", args: ["-q", "-0", "/cancelled.zip", "/input"], fs, cwd: "/", env: {},
+await assert.rejects(() => createZipCommand().execute({ command: "zip", args: ["-q", "-0", "/cancelled.zip", "/input"], fs: fs.fuse, cwd: "/", env: {},
   signal: controller.signal, stdin: (async function* () {})(),
   stdout: { async write() { assert.fail("cancelled output"); } },
   stderr: { async write() { assert.fail("cancelled diagnostic"); } },

@@ -149,7 +149,7 @@ it("standalone XZ aliases decompress stdin and enforce decoded-byte quotas", asy
     const stderr: Uint8Array[] = [];
     const result = await command.execute({
       command: command.name, args, stdin: toByteSource(input),
-      cwd: "/", env: {}, fs: createMemoryFileSystem(), signal: new AbortController().signal,
+      cwd: "/", env: {}, fs: createMemoryFileSystem().fuse!, signal: new AbortController().signal,
       stdout: { async write(chunk) { stdout.push(chunk.slice()); } },
       stderr: { async write(chunk) { stderr.push(chunk.slice()); } },
     });

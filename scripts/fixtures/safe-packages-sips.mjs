@@ -21,7 +21,7 @@ export const verification = (async () => {
   await fs.writeFile("/in.png", await sharp({create: {width: 13, height: 7, channels: 4, background: "blue"}}).png().toBuffer());
   await fs.writeFile("/input.md", new TextEncoder().encode("alpha\n\nbeta\n"));
   await fs.writeFile("/random", new Uint8Array(128));
-  const filesystem = new Proxy(fs, {get(target, key) {
+  const filesystem = new Proxy(fs.fuse, {get(target, key) {
     if (key === "readFile" || key === "writeFile") return () => {throw new Error("whole-file I/O forbidden");};
     const value = Reflect.get(target, key, target);
     return typeof value === "function" ? value.bind(target) : value;

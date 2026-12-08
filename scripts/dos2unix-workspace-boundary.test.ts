@@ -74,7 +74,7 @@ it("runs both directions through saved scripts and pipes while preserving BOM pa
   await fs.writeFile("/\ufeffinput", Uint8Array.of(239, 187, 191, 65, 13, 10, 66, 10), { mode: 0o640 });
   await fs.writeFile("/script.sh", new TextEncoder().encode('dos2unix -q -b -k "$1"; unix2dos -q -b -n "$1" /out; dos2unix -q -b -O /out | unix2dos -b\n'));
   const before = await fs.stat("/\ufeffinput");
-  const shell = new Shell({ fs }).use(lineEndingCommands());
+  const shell = new Shell({ fs: fs.fuse! }).use(lineEndingCommands());
   try {
     const result = await shell.exec("sh /script.sh $'\\ufeffinput'");
     expect(result.exitCode).toBe(0);
@@ -94,7 +94,7 @@ it("runs both directions through saved scripts and pipes while preserving BOM pa
 it("rejects invalid byte paths and preserves the canonical argument identity error", async () => {
   const fs = new MemoryFileSystem();
   await fs.writeFile("/\ufffd", Uint8Array.of(65, 13, 10));
-  const shell = new Shell({ fs }).use(lineEndingCommands());
+  const shell = new Shell({ fs: fs.fuse! }).use(lineEndingCommands());
   try {
     for (const byte of ["ff", "fe"]) {
       expect(await shell.exec(`dos2unix $'\\x${byte}'`)).toMatchObject({ exitCode: 1, stderr: "dos2unix: arguments must be valid UTF-8 paths\n" });
@@ -103,7 +103,7 @@ it("rejects invalid byte paths and preserves the canonical argument identity err
   } finally { await shell.dispose(); }
   const carrier = createCommandArguments([]);
   await expect(createDos2unixCommand().execute({
-    command: "dos2unix", args: [], argumentValues: carrier, fs, cwd: "/", env: {},
+    command: "dos2unix", args: [], argumentValues: carrier, fs: fs.fuse!, cwd: "/", env: {},
     signal: new AbortController().signal, stdin: { async *[Symbol.asyncIterator]() {} },
     stdout: { async write() {} }, stderr: { async write() {} },
   })).rejects.toBeInstanceOf(CommandArgumentIdentityError);

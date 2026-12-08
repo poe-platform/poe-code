@@ -22,7 +22,7 @@ for await (const bytes of htmlqBytes((async function* () { yield new TextEncoder
 assert.equal(projected, 'AB\n');
 const fs = createMemoryFileSystem();
 await fs.writeFile('/input', new TextEncoder().encode('<div id="a"><span>1</span><span>2</span></div><div id="b"><span>3</span></div>'));
-const shell = new Shell({ fs });
+const shell = new Shell({ fs: fs.fuse });
 try {
   assert.equal((await shell.exec('htmlq div -f /input')).exitCode, 127);
   shell.use(htmlqCommands());

@@ -19,7 +19,7 @@ assert.throws(() => engine.run().next(), error => error instanceof FmtError && e
 const fs = createMemoryFileSystem();
 await fs.writeFile('/input', new TextEncoder().encode('aa bb cc dd ee'));
 await fs.writeFile('/run.sh', new TextEncoder().encode('fmt -w8 </input'));
-const shell = new Shell({ fs, env: { LC_ALL: 'C' }, commands: new CommandRegistry([fmtCommand()]) });
+const shell = new Shell({ fs: fs.fuse, env: { LC_ALL: 'C' }, commands: new CommandRegistry([fmtCommand()]) });
 try {
   const direct = await shell.exec('fmt -w8 /input');
   assert.deepEqual([direct.exitCode, direct.stdout, direct.stderr], [0, 'aa bb cc\ndd ee\n', '']);

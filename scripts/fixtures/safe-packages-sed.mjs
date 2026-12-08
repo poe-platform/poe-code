@@ -14,7 +14,7 @@ export async function verifySed() {
   const fs = new MemoryFileSystem();
   await fs.writeFile('/input', new TextEncoder().encode('old old\nkeep\n'));
   await fs.writeFile('/edit.sed', new TextEncoder().encode('1s/old/new/g'));
-  const shell = new Shell({ fs }).use(sedCommands());
+  const shell = new Shell({ fs: fs.fuse }).use(sedCommands());
   let paired = false;
   const definition = createSedCommand();
   shell.use({ name: 'sed-boundary-witness', setup(host) {
@@ -46,7 +46,7 @@ export async function verifySed() {
     const bounded = await shell.exec('sed "p;p"', { stdin: 'x\n' });
     assert(bounded.exitCode === 2 && bounded.stderr.includes('program instruction limit'), 'sed explicit budget');
   } finally { await shell.dispose(); }
-  const collision = new Shell({ fs }).use(sedCommands()).use(sedCommands());
+  const collision = new Shell({ fs: fs.fuse }).use(sedCommands()).use(sedCommands());
   try {
     let rejected = false;
     try { await collision.exec(':'); } catch (error) { rejected = error.message.includes('already registered'); }
@@ -56,7 +56,7 @@ export async function verifySed() {
   const value = shellValueFromBytes(Uint8Array.of(115, 47, 120, 47, 254, 47));
   const carrier = createCommandArguments([value]);
   const chunks = [];
-  const context = { command: 'sed', args: carrier.args, argumentValues: carrier, fs, cwd: '/', env: { LC_ALL: 'C' },
+  const context = { command: 'sed', args: carrier.args, argumentValues: carrier, fs: fs.fuse, cwd: '/', env: { LC_ALL: 'C' },
     stdin: (async function* () { yield Uint8Array.of(120, 10); })(), signal: new AbortController().signal,
     stdout: { async write(chunk) { chunks.push(...chunk); } }, stderr: { async write() { throw new Error('unexpected sed diagnostic'); } },
   };

@@ -12,7 +12,7 @@ try {
 } catch (error) {
   if (!(error instanceof FsError) || error.code !== "ENOENT") throw error;
 }
-const shell = new commands.Shell({ fs, cwd: "/work" });
+const shell = new commands.Shell({ fs: fs.fuse, cwd: "/work" });
 shell.commands.register(commands.createFdCommand(), { replace: true });
 shell.commands.register(commands.createExiftoolCommand(), { replace: true });
 try {

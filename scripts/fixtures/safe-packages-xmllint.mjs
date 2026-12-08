@@ -12,7 +12,7 @@ for (const name of ['safe-bash-command-xmllint', 'safe-bash-xml-engine']) {
 const fs = createMemoryFileSystem();
 await fs.writeFile('/input', new TextEncoder().encode('<root><item/><item/></root>'));
 await fs.writeFile('/run.sh', new TextEncoder().encode("cat /input | xmllint --xpath 'count(/root/item)'\n"));
-const shell = new Shell({ fs }).use(standardCommands()).use(xmlCommands());
+const shell = new Shell({ fs: fs.fuse }).use(standardCommands()).use(xmlCommands());
 try {
   assert.equal((await shell.exec('sh /run.sh')).stdout, '2\n');
   assert.equal((await shell.exec('xmllint --noout /input')).exitCode, 0);

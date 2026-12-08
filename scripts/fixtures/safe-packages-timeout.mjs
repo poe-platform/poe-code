@@ -8,7 +8,7 @@ assert.throws(() => import.meta.resolve("safe-bash-command-timeout"), { code: "E
 assert.equal(createTimeoutCommand, subpathFactory);
 assert.equal(FsError, contractError);
 const fs = createMemoryFileSystem();
-const shell = new Shell({ fs }).use(agentCommands());
+const shell = new Shell({ fs: fs.fuse }).use(agentCommands());
 try {
   await fs.writeFile("/input", Uint8Array.of(255, 0, 254));
   await fs.writeFile("/timeout.sh", new TextEncoder().encode("timeout 0 cat /input | cat"));
@@ -38,7 +38,7 @@ try {
 } finally { await shell.dispose(); }
 
 const sink = { async write() {} };
-const context = { command: "timeout", args: ["1", "child"], cwd: "/", env: {}, fs,
+const context = { command: "timeout", args: ["1", "child"], cwd: "/", env: {}, fs: fs.fuse,
   stdin: toByteSource(""), stdout: sink, stderr: sink, signal: new AbortController().signal };
 await assert.rejects(createTimeoutCommand({ limits: { maxArguments: 1 } }).execute(context), error => error instanceof FsError && error.code === "EFBIG");
 let wake;

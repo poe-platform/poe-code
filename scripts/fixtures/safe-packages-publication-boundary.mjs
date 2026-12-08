@@ -33,7 +33,7 @@ async function verifyPublicationBoundary() {
   if (createWkhtmltopdfCommand().runtimeIdentity !== commandRuntimeIdentity) {
     throw new Error("Packed renderer command has a foreign contract runtime");
   }
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(wkhtmltopdfCommands());
+  const shell = new Shell({ fs: new MemoryFileSystem().fuse }).use(wkhtmltopdfCommands());
   try {
     const result = await shell.exec("wkhtmltopdf --help");
     const expected = "Usage: wkhtmltopdf [options] [page|cover input|toc]... output\nBuilt-in PDF AST static renderer; trusted overrides are optional. Input/output '-' use stdin/stdout.\n";

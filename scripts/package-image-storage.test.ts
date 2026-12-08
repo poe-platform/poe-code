@@ -62,7 +62,7 @@ it("packs the caller-backed image filesystem API with canonical public storage a
   for (const manifest of Object.values(manifests)) expect(Object.keys(manifest.dependencies)).not.toContain("@poe-code/safe-fs");
   volume.mkdirSync("/node_modules/@poe-platform", {recursive: true});
   for (const name of ["safe-fs", "safe-bash"]) volume.symlinkSync(`/output/${name}`, `/node_modules/@poe-platform/${name}`);
-  write("/consumer.mts", 'import sharp from "@poe-platform/safe-bash/sharp"; import type {FileSystem} from "@poe-platform/safe-fs/contracts"; declare const filesystem: FileSystem; sharp("/in.png", {filesystem}).png().toFile("/out.png");');
+  write("/consumer.mts", 'import sharp from "@poe-platform/safe-bash/sharp"; import type {FuseFileSystem} from "@poe-platform/safe-fs/contracts"; declare const filesystem: FuseFileSystem; sharp("/in.png", {filesystem}).png().toFile("/out.png");');
   const compilerOptions: ts.CompilerOptions = {strict: true, noEmit: true, types: [], target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.NodeNext, moduleResolution: ts.ModuleResolutionKind.NodeNext, customConditions: ["workerd"]};
   const host = ts.createCompilerHost(compilerOptions);
   // Only TypeScript standard libraries may escape the published in-memory installation.
@@ -150,7 +150,7 @@ it("packs the caller-backed image filesystem API with canonical public storage a
   // Independent Python bz2 fixture: 7 × 3 opaque red pixels in a MIFF packet.
   const miff = new Uint8Array(Buffer.from("69643d496d6167654d616769636b2076657273696f6e3d312e300a636c6173733d446972656374436c61737320636f6c6f72733d30206d617474653d547275650a636f6c756d6e733d3720726f77733d332064657074683d380a636f6c6f7273706163653d735247420a636f6d7072657373696f6e3d425a69700a0c0a3a1a0000002c425a6839314159265359724a04ce00001f4000c0000000a00030804d464b2592c97177245385090724a04ce0", "hex"));
   expect([...await sharp(miff).raw().toBuffer()]).toEqual(Array.from({length: 21}, () => [255, 0, 0, 255]).flat());
-  const guarded = new Proxy(fs, {get(target, key) {
+  const guarded = new Proxy(fs.fuse!, {get(target, key) {
     if (key === "readFile" || key === "writeFile") return () => {throw new Error("whole-file fallback forbidden");};
     const value = Reflect.get(target, key, target);
     return typeof value === "function" ? value.bind(target) : value;

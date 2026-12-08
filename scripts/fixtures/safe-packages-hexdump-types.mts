@@ -5,5 +5,5 @@ const options: HexdumpCommandsOptions = { limits, replace: true, dialect: "bsd" 
 const factory: typeof rootFactory = createHexdumpCommand;
 const commands: readonly CommandDefinition[] = [factory(options), createHdCommand(options), ...createHexdumpCommands(options)];
 const agent: AgentCommandsOptions = { hexdump: options };
-const shell = new Shell({ fs: createMemoryFileSystem() }).use(hexdumpCommands(options));
+const shell = new Shell({ fs: createMemoryFileSystem().fuse! }).use(hexdumpCommands(options));
 void commands; void agent; void shell;

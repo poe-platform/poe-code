@@ -12,7 +12,7 @@ const fs = createMemoryFileSystem();
 const encoder = new TextEncoder();
 await fs.writeFile("/data.toml", encoder.encode("value = 2"));
 await fs.writeFile("/run.sh", encoder.encode("yq -p toml -o json -c '.value + 0.1' /data.toml"));
-const shell = new Shell({ fs }).use(standardCommands()).use(yqCommands());
+const shell = new Shell({ fs: fs.fuse }).use(standardCommands()).use(yqCommands());
 try {
   assert.deepEqual(await shell.exec("sh /run.sh"), { exitCode: 0, stdout: "2.1\n", stderr: "", stdoutBytes: encoder.encode("2.1\n"), stderrBytes: new Uint8Array() });
   const piped = await shell.exec("printf 'items: [1, 2]\\n' | yq -o json -c '.items[]'");

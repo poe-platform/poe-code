@@ -36,7 +36,7 @@ export const verification = (async () => {
   check(collided, 'duplicate registration must fail');
   commands.register(createZstdCommands()[0], { replace: true });
   const fs = createMemoryFileSystem();
-  const shell = new Shell({ fs, commands });
+  const shell = new Shell({ fs: fs.fuse, commands });
   const payload = Uint8Array.of(0, 10, 127, 128, 255, 239, 187, 191, 65);
   try {
     for (const flags of ['', '--no-check', `--stream-size=${payload.length}`]) {
@@ -72,7 +72,7 @@ export const verification = (async () => {
     equal((await shell.exec('zstdcat /bytes.zst')).exitCode, 0);
     equal([...await fs.readFile('/bytes')], [...payload]);
   } finally { await shell.dispose(); }
-  const denied = new Shell({ fs: createReadOnlyFileSystem(fs), commands: new CommandRegistry(createZstdCommands()) });
+  const denied = new Shell({ fs: createReadOnlyFileSystem(fs).fuse, commands: new CommandRegistry(createZstdCommands()) });
   try {
     equal((await denied.exec('zstd /bytes')).exitCode, 1);
     equal((await denied.exec('zstd -c /bytes')).exitCode, 0);
@@ -82,7 +82,7 @@ export const verification = (async () => {
   let closed = false;
   const command = createZstdCommands()[0];
   const context = {
-    command: 'zstd', args: ['-c'], cwd: '/', env: {}, fs,
+    command: 'zstd', args: ['-c'], cwd: '/', env: {}, fs: fs.fuse,
     signal: controller.signal,
     stdin: (async function* () {
       try { yield payload; controller.abort(reason); controller.signal.throwIfAborted(); }

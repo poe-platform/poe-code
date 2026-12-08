@@ -4,5 +4,5 @@ import { wkhtmltopdfCommands, wkhtmltopdfLimits, type WkhtmltopdfCommandOptions 
 
 const metadata: ExiftoolCommandOptions = { replace: true, limits: { maxInputBytes: 1024 } };
 const renderer: WkhtmltopdfCommandOptions = { replace: true, limits: wkhtmltopdfLimits };
-const shell = new Shell({ fs: createMemoryFileSystem() }).use(exiftoolCommands(metadata)).use(wkhtmltopdfCommands(renderer));
+const shell = new Shell({ fs: createMemoryFileSystem().fuse! }).use(exiftoolCommands(metadata)).use(wkhtmltopdfCommands(renderer));
 await shell.dispose();

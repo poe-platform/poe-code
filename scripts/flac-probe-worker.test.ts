@@ -34,17 +34,22 @@ beforeAll(async () => {
       async function* source(){const chunk=new Uint8Array(16384);try{
         for(let offset=0;offset<encoded.length;offset+=16384){read++;if(mode==='source'&&read===10)throw new Error('reader failed');if(mode==='cancel'&&read===10)controller.abort(new Error('cancelled input'));const length=Math.min(chunk.length,encoded.length-offset);chunk.set(encoded.subarray(offset,offset+length));yield chunk.subarray(0,length);}
       }finally{closed++;}}
-      const capabilities={...base.capabilities,retainedRead:route==='retained',streamingRead:true};
-      const fs=new Proxy(base,{get(target,key){
-        if(key==='capabilities')return capabilities;if(key==='capabilitiesFor')return async()=>capabilities;
-        if(key==='readFile')return()=>{throw new Error('Whole file forbidden');};if(key==='readStream')return()=>source();
-        if(key==='open')return()=>{throw new Error('Unexpected backing');};
-        if(key==='openReadFile')return async()=>({stat:async()=>({...await base.stat('/input.flac'),size:${size}}),
-          async read(offset,length){read++;if(metadata&&offset+length>42)throw new Error('Payload read');if(length>65536)throw new Error('Unbounded read');if(mode==='source'&&read===10)throw new Error('reader failed');if(mode==='cancel'&&read===10)controller.abort(new Error('cancelled input'));return (metadata?header:encoded).slice(offset,offset+length);},async close(){closed++;}});
+      let input;
+      const fs=new Proxy(base.fuse,{get(target,key){
+        if(key==='lookup')return async(...args)=>{const entry=await target.lookup(...args);return {...entry,attr:{...entry.attr,size:BigInt(${size})}};};
+        if(key==='getattr')return async(...args)=>{const stat=await target.getattr(...args);return stat.type==='file'?{...stat,size:BigInt(${size})}:stat;};
+        if(key==='open')return async(...args)=>{const fh=await target.open(...args);if(route==='stream')input=source();return fh;};
+        if(key==='fileInfo')return async(...args)=>({...await target.fileInfo(...args),seekable:route==='retained'});
+        if(key==='read')return async(_ino,_fh,position,length)=>{
+          if(route==='stream'){const next=await input.next();return next.done?new Uint8Array():next.value;}
+          const offset=Number(position);read++;if(metadata&&offset+length>42)throw new Error('Payload read');if(length>65536)throw new Error('Unbounded read');if(mode==='source'&&read===10)throw new Error('reader failed');if(mode==='cancel'&&read===10)controller.abort(new Error('cancelled input'));return (metadata?header:encoded).slice(offset,offset+length);
+        };
+        if(key==='release')return async(...args)=>{try{if(input)await input.return();else closed++;}finally{await target.release(...args);}};
+        if(['create','createAnonymous','write'].includes(key))return()=>{throw new Error('Unexpected backing');};
         const value=Reflect.get(target,key,target);return typeof value==='function'?value.bind(target):value;
       }});
       const Native=globalThis.Uint8Array;globalThis.Uint8Array=new Proxy(Native,{construct(target,args){const value=Reflect.construct(target,args);largestAllocation=Math.max(largestAllocation,value.length);if(value.length>65536)throw new Error('Unbounded allocation');return value;}});
-      let result;try{if(metadata){const input=await fs.openReadFile('/input.flac');try{const probe=await api.probeFlacSource({size:2*1024*1024,read:input.read});output=JSON.stringify(probe);result={exitCode:0};}finally{await input.close();}}else result=await api.createFfprobeCommand({limits:{maxInputBytes:mode==='limit'?100000:${size},maxOutputBytes:mode==='output-limit'?30:1000000}}).execute({command:'ffprobe',...api.createCommandArguments([...(selection==='explicit'?['-f','flac']:[]),'-of','json','-show_packets','-show_frames','-show_streams','-show_format','-show_entries','packet=pts,dts,duration,size,pos:frame=pts,nb_samples,channels:stream=codec_name,sample_rate,channels,duration:format=filename,format_name,duration,size:stream_disposition=:stream_tags=:format_tags=',route==='stdin'?'-':'/input.flac']),cwd:'/',env:{},fs,signal:controller.signal,inputBudget:{maxBytes:${size},check(total){admitted=total;}},stdin:route==='stdin'?source():{async *[Symbol.asyncIterator](){}},
+      let result;try{if(metadata){const entry=await fs.lookup(fs.root,new TextEncoder().encode('input.flac'));try{const fh=await fs.open(entry.ino,{access:'read'});try{const probe=await api.probeFlacSource({size:2*1024*1024,read:(offset,length)=>fs.read(entry.ino,fh,BigInt(offset),length)});output=JSON.stringify(probe);result={exitCode:0};}finally{await fs.release(entry.ino,fh);}}finally{await fs.forget(entry.ino,1);}}else result=await api.createFfprobeCommand({limits:{maxInputBytes:mode==='limit'?100000:${size},maxOutputBytes:mode==='output-limit'?30:1000000}}).execute({command:'ffprobe',...api.createCommandArguments([...(selection==='explicit'?['-f','flac']:[]),'-of','json','-show_packets','-show_frames','-show_streams','-show_format','-show_entries','packet=pts,dts,duration,size,pos:frame=pts,nb_samples,channels:stream=codec_name,sample_rate,channels,duration:format=filename,format_name,duration,size:stream_disposition=:stream_tags=:format_tags=',route==='stdin'?'-':'/input.flac']),cwd:'/',env:{},fs,signal:controller.signal,inputBudget:{maxBytes:${size},check(total){admitted=total;}},stdin:route==='stdin'?source():{async *[Symbol.asyncIterator](){}},
         stdout:{async write(chunk){if(closed!==1)throw new Error('Input open');if(mode==='sink')throw Object.assign(new Error('pipe failed'),{code:'EPIPE'});output+=new TextDecoder().decode(chunk);}},stderr:{async write(chunk){diagnostic+=new TextDecoder().decode(chunk);}}
       });}catch(error){thrown={message:error.message,code:error.code};}finally{globalThis.Uint8Array=Native;}
       return Response.json({code:result?.exitCode,thrown,output,diagnostic,read,closed,admitted,largestAllocation,nodeFree:typeof process==='undefined'&&typeof Buffer==='undefined'});

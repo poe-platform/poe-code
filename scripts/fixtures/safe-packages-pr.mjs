@@ -10,7 +10,7 @@ export const verification = (async () => {
   check(rootCommand === createPrCommand && rootCommands === createPrCommands && rootPlugin === prCommands, "pr public factory identity");
   check(JSON.stringify(createPrCommands().map(command => command.name)) === '["pr"]', "pr inventory");
   const fs = new MemoryFileSystem();
-  const shell = new Shell({ fs, env: { LC_ALL: "C" } }).use(prCommands());
+  const shell = new Shell({ fs: fs.fuse, env: { LC_ALL: "C" } }).use(prCommands());
   try {
     check((await shell.exec("pr -t", { stdin: "ready\n" })).stdout === "ready\n", "pr registration");
     const host = { commands: shell.commands, use() {}, registerFileSystem() {} };
@@ -33,7 +33,7 @@ export const verification = (async () => {
   } finally { await shell.dispose(); }
   const carrier = createCommandArguments(["-t", shellValueFromBytes(Uint8Array.of(45))]);
   let output = [];
-  const context = { command: "pr", args: carrier.args, argumentValues: carrier, cwd: "/", env: { LC_ALL: "C" }, fs,
+  const context = { command: "pr", args: carrier.args, argumentValues: carrier, cwd: "/", env: { LC_ALL: "C" }, fs: fs.fuse,
     stdin: { async *[Symbol.asyncIterator]() { yield Uint8Array.of(255, 10); } }, signal: new AbortController().signal,
     stdout: { async write(chunk) { output.push(...chunk); } }, stderr: { async write() {} } };
   check((await createPrCommand().execute(context)).exitCode === 0 && JSON.stringify(output) === '[255,10]', "pr canonical value identity");

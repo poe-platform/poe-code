@@ -169,7 +169,7 @@ export async function verifySafeBashProfiles(consumer, { budgets = reviewedBudge
 const check = (ok, message) => { if (!ok) throw new Error(message); };
 export default { async fetch() {
   const fs = new MemoryFileSystem();
-  const shell = new Shell({ fs });
+  const shell = new Shell({ fs: fs.fuse });
   try {
     shell.use({ name: "profile-stream", setup(host) { host.commands.register({ name: "probe", async execute(context) {
       for await (const chunk of context.stdin) { context.signal.throwIfAborted(); await context.stdout.write(chunk); }

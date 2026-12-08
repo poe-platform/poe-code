@@ -42,15 +42,27 @@ beforeAll(async () => {
         const result=new Uint8Array(length);for(let i=0;i<length;i++){const pos=offset+i;if(pos<prefix.length)result[i]=prefix[pos];else if(pos<prefix.length+${repeated})result[i]=pattern[(pos-prefix.length)%pattern.length];else if(pos<prefix.length+${repeated + 3})result[i]=32;else if(pos>=prefix.length+${padded})result[i]=tail[pos-prefix.length-${padded}];}return result;
       }
       async function* input(){try{for(let offset=0;offset<${size};offset+=16384)yield range(offset,Math.min(16384,${size}-offset));}finally{inputClosed=true;}}
+      const inputs=new Map(),scratch=new Set();
       const fs=new Proxy(backing.fs,{get(target,key){
-        if(key==='readFile')return()=>{throw new Error('Whole input forbidden');};
-        if(key==='openReadFile')return async()=>({stat:async()=>({...await namespace.stat('/input.wav'),size:${size}}),read:async(offset,length)=>range(offset,length),close:async()=>{inputClosed=true;}});
-        if(key==='open')return async(...args)=>{const resource=await target.open(...args);return new Proxy(resource,{get(handle,name){
-          if(name==='write')return async(...values)=>{if(mode==='write')throw new Error('backing write failed');return handle.write(...values);};
-          if(name==='read')return async(...values)=>{if(mode==='read')throw new Error('backing read failed');return handle.read(...values);};
-          if(name==='close')return async(...values)=>{await handle.close(...values);if(mode==='close')throw new Error('backing close failed');};
-          const value=Reflect.get(handle,name,handle);return typeof value==='function'?value.bind(handle):value;
-        }});};
+        if(key==='getattr')return async(ino,...args)=>{const stat=await target.getattr(ino,...args);return stat.type==='file'&&stat.nlink>0n?{...stat,size:BigInt(${size})}:stat;};
+        if(key==='open')return async(ino,...args)=>{const fh=await target.open(ino,...args);inputs.set(fh,{iterator:false?input():undefined,pending:new Uint8Array()});return fh;};
+        if(key==='fileInfo')return async(ino,fh,...args)=>{const info=await target.fileInfo(ino,fh,...args);return inputs.has(fh)&&(false)?{...info,seekable:false}:info;};
+        if(key==='createAnonymous')return async(...args)=>{const receipt=await target.createAnonymous(...args);scratch.add(receipt.fh);return receipt;};
+        if(key==='read')return async(ino,fh,offset,length,...args)=>{
+          const input=inputs.get(fh);
+          if(input){
+            if(!input.iterator){return range(Number(offset), Math.min(length, Math.max(0, ${size} - Number(offset))));}
+            if(!input.pending.length){const next=await input.iterator.next();if(next.done)return new Uint8Array();input.pending=next.value;}
+            const bytes=input.pending.subarray(0,length);input.pending=input.pending.subarray(bytes.length);return bytes;
+          }
+          if(scratch.has(fh)&&mode==='read')throw new Error('backing read failed');return target.read(ino,fh,offset,length,...args);
+        };
+        if(key==='write')return async(ino,fh,...args)=>{if(scratch.has(fh)&&mode==='write')throw new Error('backing write failed');return target.write(ino,fh,...args);};
+        if(key==='release')return async(ino,fh,...args)=>{
+          const input=inputs.get(fh);inputs.delete(fh);
+          try{if(input){await input.iterator?.return();inputClosed=true;}}finally{await target.release(ino,fh,...args);}
+          if(scratch.delete(fh)&&mode==='close')throw new Error('backing close failed');
+        };
         const value=Reflect.get(target,key,target);return typeof value==='function'?value.bind(target):value;
       }});
       const Native=globalThis.Uint8Array,stringify=JSON.stringify;
@@ -68,7 +80,7 @@ const cases = [ ...["retained", "stdin"].flatMap(route => writers.map(writer => 
 for (const { route, writer, mode } of cases) it(`bounds WAV tag values and indexes in a Worker: ${route} ${writer} ${mode}`, async () => {
   const response = await runtime.dispatchFetch("http://worker/?" + new URLSearchParams({ route, writer, mode })); expect(response.status).toBe(200);
   const result = await response.json() as { code?: number; thrown?: { message: string; code?: string }; total: number; hash: number; inputClosed: boolean; largestRead: number; largestAllocation: number; diagnostic: string; events: { opened: number; closed: number; largestTransfer: number }; remaining: number; nodeFree: boolean };
-  expect(result.nodeFree).toBe(true); expect(result.inputClosed).toBe(true); expect(result.events.closed).toBe(result.events.opened); expect(result.remaining).toBe(0);
+  expect(result.nodeFree).toBe(true); expect(result.inputClosed, JSON.stringify(result)).toBe(true); expect(result.events.closed).toBe(result.events.opened); expect(result.remaining).toBe(0);
   expect(result.largestRead).toBeLessThanOrEqual(16384); expect(result.events.largestTransfer).toBeLessThanOrEqual(16384); expect(result.largestAllocation).toBeLessThanOrEqual(65536);
   if (mode === "success") { expect(result.code, result.diagnostic).toBe(0); expect([result.total, result.hash]).toEqual(golden[route + writer]); expect(result.events.opened).toBeGreaterThanOrEqual(route === "stdin" ? 3 : 2); }
   else { expect(result.total).toBe(0); if (mode === "cancel") expect(result.thrown?.message).toBe("cancelled tag replay"); else if (mode === "sink") expect(result.thrown?.code).toBe("EPIPE"); else { expect(result.code).toBe(1); expect(result.diagnostic).toContain(mode === "limit" ? "maxOutputBytes" : mode === "late-read" ? "late source read failed" : `backing ${mode} failed`); } }

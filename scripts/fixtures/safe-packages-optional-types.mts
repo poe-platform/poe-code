@@ -14,8 +14,8 @@ const validatedSessionName: string = storedSessionName;
 const receipt: PlaywrightOperationOutcome = parsePlaywrightOperationOutcome({ operationId: validatedSessionName, status: "unknown" });
 void receipt;
 import type { CommandDefinition, VirtualShellPlugin, ShellOptions } from "@poe-platform/safe-bash";
-import { createMemoryFileSystem, createMountFileSystem } from "@poe-platform/safe-fs";
-import type { FileDescriptor, FileSystem, FsOptions, OpenFileOptions } from "@poe-platform/safe-fs";
+import { createMemoryFileSystem, createMountFileSystem, openFuseFile } from "@poe-platform/safe-fs";
+import type { FileSystem, FuseFileSystem, FuseFileHandle } from "@poe-platform/safe-fs";
 import type { FileOutputOpenOptions } from "@poe-platform/safe-bash/contracts/filesystem-output";
 import {
   Shell as OptionalShell, agentCommands as optionalAgentCommands,
@@ -91,7 +91,7 @@ export async function installedOptionalConsumer(signalHost: TrapSignalHost): Pro
   const readOptions: ReadExtensionOptions = { nonTerminalInput: true };
   const trapOptions: TrapExtensionOptions = { signalNames: { SIGUSR1: 30 }, signalHost };
   const extensions: readonly ShellExtension[] = [arraysExtension(), jobsExtension(), mapfileExtension({ replace: true }), readExtension(readOptions), trapExtension(trapOptions)];
-  const shell = new Shell({ fs, extensions }).use(agentCommands());
+  const shell = new Shell({ fs: fs.fuse!, extensions }).use(agentCommands());
   try {
     for (const plugin of plugins) shell.use(plugin);
     const output: Uint8Array = (await shell.exec("yes typed | head -n1")).stdoutBytes;
@@ -115,18 +115,16 @@ export async function installedWaitBridge(context: ShellExtensionContext): Promi
 }
 
 export type InstalledExclusiveFileIdentity = [
-  Assert<Same<ReturnType<NonNullable<FileSystem["open"]>>, Promise<FileDescriptor>>>,
-  Assert<Same<FileDescriptor["write"], (buffer: Uint8Array, position: number | null, options?: FsOptions) => Promise<number>>>,
-  Assert<Same<NonNullable<FileOutputOpenOptions["descriptor"]>, boolean>>,
+  Assert<Same<ReturnType<FuseFileSystem["open"]>, Promise<FuseFileHandle>>>,
+  Assert<Same<ReturnType<NonNullable<FuseFileSystem["write"]>>, Promise<number>>>,
+  Assert<Same<FileOutputOpenOptions["flag"], "w" | "a" | "wx">>,
 ];
 
-export async function installedExclusiveFileConsumer(fs: FileSystem, bytes: Uint8Array, signal: AbortSignal): Promise<number> {
-  if (!fs.open) throw new Error("Descriptor opening is required");
-  const openOptions: OpenFileOptions = { access: "write", creation: "exclusive", mode: 0o600, signal };
-  const owner: FileDescriptor = await fs.open("/stage", openOptions);
+export async function installedExclusiveFileConsumer(fs: FuseFileSystem, bytes: Uint8Array, signal: AbortSignal): Promise<number> {
+  if (!fs.write) throw new Error("File writing is required");
+  const options: FileOutputOpenOptions = { flag: "wx", mode: 0o600 };
+  const owner = await openFuseFile(fs, "/stage", { ...options, signal });
   try {
-    const options: FileOutputOpenOptions = { flag: "wx", mode: 0o600, descriptor: true };
-    void options;
-    return await owner.write(bytes, null, { signal });
-  } finally { await owner.close(); }
+    return await fs.write(owner.ino, owner.fh, 0n, bytes, { signal });
+  } finally { await owner.release(); }
 }

@@ -24,7 +24,7 @@ const runtime = {
 const fs = new MemoryFileSystem();
 await fs.writeFile('/guest.js', new TextEncoder().encode('guest'));
 await fs.writeFile('/run.sh', new TextEncoder().encode('node /guest.js argument | cat'));
-const shell = new Shell({ fs }).use(standardCommands()).use(nodeCommands({ runtime }));
+const shell = new Shell({ fs: fs.fuse }).use(standardCommands()).use(nodeCommands({ runtime }));
 try {
   const result = await shell.exec('sh /run.sh');
   assert.equal(result.exitCode, 0, result.stderr);
@@ -44,7 +44,7 @@ let entered;
 const started = new Promise(resolve => { entered = resolve; });
 const cancel = new AbortController();
 const reason = new Error('packed bridge cancellation');
-const cancellation = new Shell({ fs }).use(nodeCommands({ runtime: {
+const cancellation = new Shell({ fs: fs.fuse }).use(nodeCommands({ runtime: {
   ...runtime,
   async run(_source, options) {
     entered();

@@ -10,7 +10,7 @@ export const verification = (async () => {
   check(subpathFactory().runtimeIdentity === commandRuntimeIdentity, "numfmt canonical runtime identity");
   check(createNumfmtCommand().runtimeIdentity === commandRuntimeIdentity, "numfmt root runtime identity");
   const fs = createMemoryFileSystem();
-  const shell = new Shell({ fs }).use(agentCommands());
+  const shell = new Shell({ fs: fs.fuse }).use(agentCommands());
   try {
     await fs.writeFile("/numbers", new TextEncoder().encode("1000\n2000\n"));
     await fs.writeFile("/format.sh", new TextEncoder().encode("cat /numbers | numfmt --to=si"));
@@ -30,7 +30,7 @@ export const verification = (async () => {
 
   const carrier = createCommandArguments(["--field=2", "--delimiter=,", shellValueFromBytes(Uint8Array.of(254, 44, 49))]);
   const chunks = [];
-  const context = { command: "numfmt", args: carrier.args, argumentValues: carrier, cwd: "/", env: {}, fs,
+  const context = { command: "numfmt", args: carrier.args, argumentValues: carrier, cwd: "/", env: {}, fs: fs.fuse,
     stdin: { async *[Symbol.asyncIterator]() {} },
     stdout: { async write(chunk) { chunks.push(...chunk); } },
     stderr: { async write() {} }, signal: new AbortController().signal };

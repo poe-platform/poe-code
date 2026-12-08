@@ -31,7 +31,7 @@ it("exports the same Pandoc factories from both public entrypoints", () => {
 it("registers Pandoc explicitly through the SDK and preserves caller budgets", async () => {
   const fs = new MemoryFileSystem();
   await fs.writeFile("/input.md", new TextEncoder().encode("**Bold** and *italic*"));
-  const shell = new core.Shell({ fs });
+  const shell = new core.Shell({ fs: fs.fuse! });
   try {
     expect(shell.commands.has("pandoc")).toBe(false);
     shell.use(command.pandocCommands());
@@ -39,7 +39,7 @@ it("registers Pandoc explicitly through the SDK and preserves caller budgets", a
       exitCode: 0, stderr: "", stdout: "<p><strong>Bold</strong> and <em>italic</em></p>\n"
     });
     expect(() => shell.commands.register(command.createPandocCommand())).toThrow("already registered");
-    const limitedShell = new core.Shell({ fs });
+    const limitedShell = new core.Shell({ fs: fs.fuse! });
     try {
       limitedShell.commands.register(command.createPandocCommand());
       limitedShell.use(command.pandocCommands({ replace: true, limits: { inputBytes: 1 } }));

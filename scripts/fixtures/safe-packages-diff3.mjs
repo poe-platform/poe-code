@@ -25,7 +25,7 @@ assert.equal(createDiff3Command().runtimeIdentity, contracts.commandRuntimeIdent
 const fs = root.createMemoryFileSystem();
 for (const [path, content] of [['/ours', 'a\nours\nz\n'], ['/base', 'a\nbase\nz\n'], ['/theirs', 'a\ntheirs\nz\n']]) await fs.writeFile(path, b(content));
 await fs.symlink('/ours', '/alias');
-const shell = new root.Shell({ fs });
+const shell = new root.Shell({ fs: fs.fuse });
 const expected = 'a\n<<<<<<< /alias\nours\n||||||| /base\nbase\n=======\ntheirs\n>>>>>>> /theirs\nz\n';
 try {
   assert.equal(shell.commands.has('diff3'), false);

@@ -15,7 +15,7 @@ const fs = createMemoryFileSystem();
 const encode = value => new TextEncoder().encode(value);
 await fs.writeFile("/data", encode("before\nalpha\nafter\nbeta\n"));
 await fs.writeFile("/script.sh", encode("grep -A1 alpha /data | egrep 'alpha|after' | fgrep after"));
-const shell = new Shell({ fs }).use(agentCommands());
+const shell = new Shell({ fs: fs.fuse }).use(agentCommands());
 const command = createGrepCommand();
 let paired = false;
 shell.use({ name: "grep-contract-witness", setup(host) {
@@ -52,13 +52,13 @@ try {
   assert.equal(bounded.exitCode, 2);
   assert.ok(bounded.stderr.includes("limit"));
 } finally { await shell.dispose(); }
-const collision = new Shell({ fs }).use(agentCommands()).use(grepCommands());
+const collision = new Shell({ fs: fs.fuse }).use(agentCommands()).use(grepCommands());
 try { await assert.rejects(collision.exec(":"), /already registered/i); }
 finally { await collision.dispose(); }
 const controller = new AbortController();
 const reason = new Error("packed grep cancellation");
 controller.abort(reason);
-await assert.rejects(() => createGrepCommand().execute({ command: "grep", args: ["alpha"], fs, cwd: "/", env: {},
+await assert.rejects(() => createGrepCommand().execute({ command: "grep", args: ["alpha"], fs: fs.fuse, cwd: "/", env: {},
   signal: controller.signal, stdin: (async function* () {})(),
   stdout: { async write() { assert.fail("cancelled output"); } },
   stderr: { async write() { assert.fail("cancelled diagnostic"); } },

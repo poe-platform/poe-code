@@ -14,7 +14,7 @@ export const verification = (async () => {
   const fs = new MemoryFileSystem();
   await fs.writeFile("/old", Uint8Array.of(255, 10));
   await fs.writeFile("/new", Uint8Array.of(254, 10));
-  const shell = new root.Shell({ fs }).use(diffCommands());
+  const shell = new root.Shell({ fs: fs.fuse }).use(diffCommands());
   try {
     check((await shell.exec("diff /old /old")).exitCode === 0, "diff initial registration");
     const original = shell.commands.get("diff");
@@ -42,13 +42,13 @@ export const verification = (async () => {
       return createDiffCommand().execute({ ...context, args: carrier.args, argumentValues: carrier });
     } });
     check((await shell.exec("argv $'\\xff' $'\\xfe'")).exitCode === 1, "diff canonical argv execution");
-    const limited = new root.Shell({ fs }).use(diffCommands({ maxInputBytes: 1 }));
+    const limited = new root.Shell({ fs: fs.fuse }).use(diffCommands({ maxInputBytes: 1 }));
     try { check((await limited.exec("diff /old /new")).exitCode === 2, "diff explicit input limit"); }
     finally { await limited.dispose(); }
   } finally { await shell.dispose(); }
   const carrier = createCommandArguments(["-a", shellValueFromBytes(new TextEncoder().encode("/old")), "/new"]);
   const sink = { async write() {} };
-  const context = { command: "diff", args: carrier.args, argumentValues: carrier, fs, cwd: "/", env: {}, stdin: root.toByteSource(""), stdout: sink, stderr: sink, signal: new AbortController().signal };
+  const context = { command: "diff", args: carrier.args, argumentValues: carrier, fs: fs.fuse, cwd: "/", env: {}, stdin: root.toByteSource(""), stdout: sink, stderr: sink, signal: new AbortController().signal };
   check((await createDiffCommand().execute(context)).exitCode === 1, "diff accepts canonical carrier");
   const reason = new FsError("EIO", "/old", "packed diff cancellation");
   const controller = new AbortController(); controller.abort(reason);

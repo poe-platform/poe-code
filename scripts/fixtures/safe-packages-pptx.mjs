@@ -9,7 +9,7 @@ export const verification = (async () => {
   check(FsError === ContractFsError, "pptx uses canonical filesystem errors");
   check(createPptxCommand().name === "pptx" && createPptxCommands().length === 1, "pptx factory inventory");
   const fs = new MemoryFileSystem();
-  const shell = new Shell({ fs }).use(pptxCommands());
+  const shell = new Shell({ fs: fs.fuse }).use(pptxCommands());
   try {
     const help = await shell.exec("pptx --help");
     check(help.exitCode === 0 && help.stdout.includes("pptx"), "packed default engine discovery");

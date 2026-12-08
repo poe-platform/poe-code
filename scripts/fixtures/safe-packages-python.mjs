@@ -64,7 +64,7 @@ const options = { createCapabilities(context) {
   },
   terminate() { retired++; },
 }) };
-const shell = new Shell({ fs }).use(pythonExecutorCommands(options));
+const shell = new Shell({ fs: fs.fuse }).use(pythonExecutorCommands(options));
 try {
   const result = await shell.exec('sh /run.sh');
   assert.equal(result.exitCode, 0, result.stderr);
@@ -80,7 +80,7 @@ try {
 let entered;
 const started = new Promise(resolve => { entered = resolve; });
 let cancelled = false;
-const cancelling = new Shell({ fs }).use(pythonExecutorCommands({ createExecutor: () => ({
+const cancelling = new Shell({ fs: fs.fuse }).use(pythonExecutorCommands({ createExecutor: () => ({
   async run(start) {
     start.onReady();
     entered();

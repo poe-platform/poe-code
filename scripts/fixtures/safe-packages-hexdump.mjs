@@ -13,7 +13,7 @@ export const verification = (async () => {
   const fs = createMemoryFileSystem();
   await fs.writeFile('/input', new Uint8Array([0, 255, 65]));
   await fs.writeFile('/run.sh', new TextEncoder().encode('hd /input | relay'));
-  const shell = new Shell({ fs }).use(hexdumpCommands());
+  const shell = new Shell({ fs: fs.fuse }).use(hexdumpCommands());
   shell.commands.register({ name: 'relay', async execute(context) {
     for await (const bytes of context.stdin) await context.stdout.write(bytes);
     return { exitCode: 0 };
@@ -44,7 +44,7 @@ export const verification = (async () => {
       check(limited.exitCode === 1 && limited.stdout === '' && limited.stderr.includes('output bytes limit'), 'hexdump explicit output limit');
     }
   } finally { await shell.dispose(); }
-  const collisionShell = new Shell({ fs });
+  const collisionShell = new Shell({ fs: fs.fuse });
   try {
     collisionShell.commands.register(createHdCommand());
     let collision;
@@ -52,7 +52,7 @@ export const verification = (async () => {
     check(collision && !collisionShell.commands.has('hexdump'), 'hd collision prevents partial registration');
   } finally { await collisionShell.dispose(); }
   const carrier = createCommandArguments(['-C', shellValueFromBytes(new TextEncoder().encode('/input'))]);
-  const context = { command: 'hexdump', args: carrier.args, argumentValues: carrier, cwd: '/', env: {}, fs,
+  const context = { command: 'hexdump', args: carrier.args, argumentValues: carrier, cwd: '/', env: {}, fs: fs.fuse,
     stdin: { async *[Symbol.asyncIterator]() {} }, signal: new AbortController().signal,
     stdout: { async write() {} }, stderr: { async write() {} } };
   check((await createHexdumpCommand().execute(context)).exitCode === 0, 'hexdump accepts canonical value carrier');

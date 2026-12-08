@@ -13,7 +13,7 @@ export const verification = (async () => {
   }
   assert.deepEqual(createShufCommands().map(command => command.name), ["shuf"]);
   const fs = createMemoryFileSystem();
-  const shell = new Shell({ fs, env: { LC_ALL: "C" } }).use(agentCommands());
+  const shell = new Shell({ fs: fs.fuse, env: { LC_ALL: "C" } }).use(agentCommands());
   try {
     await fs.writeFile("/random", new Uint8Array(64));
     await fs.writeFile("/shuffle.sh", new TextEncoder().encode('printf "%s\\n" "$1" | shuf --random-source=/random'));
@@ -58,7 +58,7 @@ export const verification = (async () => {
 
   const carrier = createCommandArguments(["-e", shellValueFromBytes(Uint8Array.of(255))]);
   const chunks = [];
-  const context = { command: "shuf", args: carrier.args, argumentValues: carrier, cwd: "/", env: { LC_ALL: "C" }, fs,
+  const context = { command: "shuf", args: carrier.args, argumentValues: carrier, cwd: "/", env: { LC_ALL: "C" }, fs: fs.fuse,
     stdin: { async *[Symbol.asyncIterator]() { yield new Uint8Array(); } }, signal: new AbortController().signal,
     stdout: { async write(bytes) { chunks.push(...bytes); } }, stderr: { async write() {} } };
   assert.equal((await createShufCommand().execute(context)).exitCode, 0);

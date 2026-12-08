@@ -128,10 +128,20 @@ it.each(["sdk", "command"].flatMap(mode => ["plain", "html5"].map(to => ({mode, 
       await env.PAGES.put('/input.epub', await zip.writeZipArchive({entries, comment: new Uint8Array()}, limits, signal));
       const namespace = new api.MemoryFileSystem(); await namespace.mkdir('/spill'); await namespace.writeFile('/input.epub', new Uint8Array());
       const {fs: backing, events} = api.createR2PagedFixture(namespace, env.PAGES);
-      const fs = new Proxy(backing, {get(target, key) {
-        if (key === 'readFile') return async () => {throw new Error('Whole file forbidden');};
-        if (key === 'readStream') return async function* (path) {const object = await env.PAGES.get(path); yield* object.body;};
-        const value = Reflect.get(target, key); return typeof value === 'function' ? value.bind(target) : value;
+      const inputs=new Map(),handles=new Map();
+      for(const path of ['/input.epub']){const entry=await backing.lookup(backing.root,new TextEncoder().encode(path.slice(1)));inputs.set(entry.ino,{path,entry});}
+      const readStream=async function*(path){const object=await env.PAGES.get(path);if(!object)throw new Error('Missing input');yield* object.body;};
+      const fs=new Proxy(backing,{get(target,key){
+        if(key==='open')return async(ino,options)=>{const fh=await target.open(ino,options),input=inputs.get(ino);if(input){const path=input.path;handles.set(fh,{...input,meta:await env.PAGES.head(path)});}return fh;};
+        if(key==='fileInfo')return (ino,fh,options)=>inputs.has(ino)?Promise.resolve({seekable:false}):target.fileInfo(ino,fh,options);
+        if(key==='read')return async(ino,fh,position,length,options)=>{
+          const input=handles.get(fh);if(!input)return target.read(ino,fh,position,length,options);
+          await target.getattr(ino,fh,options);const count=Math.min(length,16384,Math.max(0,input.meta.size-Number(position)));if(!count)return new Uint8Array();
+          const object=await env.PAGES.get(input.path,{range:{offset:Number(position),length:count},onlyIf:{etagMatches:input.meta.etag}});
+          if(!object?.body)throw new Error('Source identity changed');return new Uint8Array(await object.arrayBuffer());
+        };
+        if(key==='release')return async(ino,fh)=>{try{await target.release(ino,fh);}finally{handles.delete(fh);}};
+        const value=Reflect.get(target,key,target);return typeof value==='function'?value.bind(target):value;
       }});
       const originalPush = Array.prototype.push;
       Array.prototype.push = function(...values) {if (values.some(value => value && typeof value === 'object' && typeof value.name === 'string' && typeof value.uri === 'string' && Array.isArray(value.children))) throw new Error('Resident EPUB XML forbidden'); return originalPush.apply(this, values);};
@@ -144,11 +154,12 @@ it.each(["sdk", "command"].flatMap(mode => ["plain", "html5"].map(to => ({mode, 
       let output = '', errors = '', result;
       const stdout = {async write(bytes) {await Promise.resolve(); output += new TextDecoder().decode(bytes);}, async close() {}, async abort() {}};
       try {
-        if (${JSON.stringify(mode)} === 'sdk') await api.convertToOutput([{chunks: fs.readStream('/input.epub')}], {from: 'epub', to: ${JSON.stringify(to)}, ...${JSON.stringify(to === "html5" ? {standalone: true} : {})}}, {workingFiles: {fs, directory: '/spill', cacheBytes: 16384}, output: stdout});
+        if (${JSON.stringify(mode)} === 'sdk') await api.convertToOutput([{chunks: readStream('/input.epub')}], {from: 'epub', to: ${JSON.stringify(to)}, ...${JSON.stringify(to === "html5" ? {standalone: true} : {})}}, {workingFiles: {fs, directory: '/spill', cacheBytes: 16384}, output: stdout});
         else {
           result = await api.createPandocCommand().execute({command: 'pandoc', args: ['-f', 'epub', '-t', ${JSON.stringify(to)}, ...${JSON.stringify(to === 'html5' ? ['--standalone'] : [])}, '/input.epub'], cwd: '/', env: {TMPDIR: '/spill'}, fs, signal, stdin: (async function* () {})(), stdout, stderr: {async write(bytes) {errors += new TextDecoder().decode(bytes);}}});
         }
       } finally {String.prototype.split = originalSplit; Set.prototype.add = originalAdd; Map.prototype.set = originalMapSet; Array.prototype.push = originalPush;}
+      for(const ino of inputs.keys())await backing.forget(ino,1);
       await env.PAGES.delete('/input.epub');
       return Response.json({output, errors, exitCode: result?.exitCode ?? 0, events,
         remaining: (await env.PAGES.list({limit: 1})).objects.length, namespace: await namespace.readdir('/spill')});

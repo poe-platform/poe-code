@@ -5,6 +5,6 @@ const limits: Partial<TarLimits> = { maxArchiveBytes: 4096, maxMembers: 4 };
 const options: TarCommandsOptions = { limits };
 const command: CommandDefinition = createTarCommand(options);
 const root: CommandDefinition = rootFactory(options);
-const shell = new Shell({ fs: createMemoryFileSystem(), commands: new CommandRegistry(createTarCommands(options)) });
-new Shell({ fs: createMemoryFileSystem() }).use(tarCommands(options));
+const shell = new Shell({ fs: createMemoryFileSystem().fuse!, commands: new CommandRegistry(createTarCommands(options)) });
+new Shell({ fs: createMemoryFileSystem().fuse! }).use(tarCommands(options));
 void [command, root, shell];

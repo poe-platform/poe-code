@@ -9,7 +9,7 @@ const command: CommandDefinition = { name: "typed", async execute(context) {
 const plugin: VirtualShellPlugin = { name: "typed", setup(host) { host.commands.register(command); } };
 const registry = new CommandRegistry();
 registry.register(command);
-const shell: FullShell = new Shell({ fs: createMemoryFileSystem() });
+const shell: FullShell = new Shell({ fs: createMemoryFileSystem().fuse! });
 shell.use(plugin);
 void createCommandArguments(["typed"]);
 const baseOptions: BaseAgentCommandsOptions = { regex: { maxWorkers: 1 } };

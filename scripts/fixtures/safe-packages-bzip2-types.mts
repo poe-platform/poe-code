@@ -4,7 +4,7 @@ import type { CommandDefinition } from '@poe-platform/safe-bash/contracts';
 const limits: Bzip2Limits = { maxDecodedBytes: 1024 };
 const options: Bzip2CommandsOptions & Bzip2Options & CompressionCommandOptions = { limits, replace: true };
 const commands: readonly CommandDefinition[] = [createBzip2Command(options), createBunzip2Command(options), createBzcatCommand(options), ...createBzip2Commands(options)];
-const shell = new Shell({ fs: createMemoryFileSystem() }).use(bzip2Commands(options));
+const shell = new Shell({ fs: createMemoryFileSystem().fuse! }).use(bzip2Commands(options));
 void commands;
 await shell.exec('bzip2 -c | bzcat', { stdin: new Uint8Array([0, 255]) });
 await shell.dispose();

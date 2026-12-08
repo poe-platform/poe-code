@@ -10,7 +10,7 @@ function assert(condition, message) {
 
 export const verification = (async () => {
   const fs = new MemoryFileSystem();
-  const shell = new Shell({ fs });
+  const shell = new Shell({ fs: fs.fuse });
   const command = createHtmlToMarkdownCommand();
   const encoder = new TextEncoder();
   try {
@@ -45,7 +45,7 @@ export const verification = (async () => {
     const reason = new FsError("EIO");
     const carrier = createCommandArguments([]);
     const context = { command: "html-to-markdown", args: carrier.args, argumentValues: carrier,
-      fs, cwd: "/", env: {}, signal: controller.signal,
+      fs: fs.fuse, cwd: "/", env: {}, signal: controller.signal,
       stdin: (async function* () { controller.abort(reason); yield encoder.encode("<p>x</p>"); })(),
       stdout: { async write() { throw new Error("cancelled conversion wrote output"); } },
       stderr: { async write() { throw new Error("cancellation became a diagnostic"); } } };

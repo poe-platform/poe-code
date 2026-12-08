@@ -15,10 +15,11 @@ for (const factory of [rootFactory, legacyFactory, createTruncateCommand]) {
 await verifyTruncateCommands();
 
 const backing = createMemoryFileSystem();
-const fs = new Proxy(backing, { get(target, key) {
-  if (key === "stat") return async (...args) => {
-    const stat = { ...await target.stat(...args) };
+const fs = new Proxy(backing.fuse, { get(target, key) {
+  if (key === "getattr") return async (...args) => {
+    const stat = { ...await target.getattr(...args) };
     delete stat.ioBlockSize;
+    delete stat.preferredIoBlockSize;
     return stat;
   };
   const value = Reflect.get(target, key);
@@ -33,20 +34,20 @@ try {
   assert.equal(commands.get("truncate"), original);
   truncateCommands({ replace: true }).setup(host);
   assert.notEqual(commands.get("truncate"), original);
-  shell.use(truncateCommands({ replace: true, ioBlockSize: () => 8, seekEnd: (path, stat, context) => { assert.equal(path, "/reference"); assert.equal(stat.type, "directory"); context.signal.throwIfAborted(); return 3; } }));
-  await fs.writeFile("/resize.sh", new TextEncoder().encode("truncate -os2 /target; stat -c '%s' /target | cat"));
+  shell.use(truncateCommands({ replace: true, ioBlockSize: () => 8n, seekEnd: (path, stat, context) => { assert.equal(path, "/reference"); assert.equal(stat.type, "directory"); context.signal.throwIfAborted(); return 3n; } }));
+  await backing.writeFile("/resize.sh", new TextEncoder().encode("truncate -os2 /target; stat -c '%s' /target | cat"));
   const result = await shell.exec("sh /resize.sh");
   assert.deepEqual([result.exitCode, result.stdout, result.stderr], [0, "16\n", ""]);
-  await fs.writeFile("/�", Uint8Array.of(7));
+  await backing.writeFile("/�", Uint8Array.of(7));
   for (const byte of ["377", "376"]) {
     const result = await shell.exec(`truncate -s0 $'\\${byte}'`);
     assert.equal(result.exitCode, 1);
-    assert.deepEqual(await fs.readFile("/�"), Uint8Array.of(7));
+    assert.deepEqual(await backing.readFile("/�"), Uint8Array.of(7));
   }
-  await fs.mkdir("/reference");
+  await backing.mkdir("/reference");
   const measured = await shell.exec("truncate -r /reference /measured");
   assert.equal(measured.exitCode, 0, measured.stderr);
-  assert.equal((await fs.stat("/measured")).size, 3);
+  assert.equal((await backing.stat("/measured")).size, 3);
   const reason = new Error("packed truncate cancellation");
   const values = createCommandArguments(["-s0", "/target"]);
   await assert.rejects(createTruncateCommand().execute({
@@ -54,5 +55,5 @@ try {
     stdin: { async *[Symbol.asyncIterator]() {} }, stdout: { async write() {} }, stderr: { async write() {} },
     signal: AbortSignal.abort(reason),
   }), error => error === reason);
-  assert.equal((await fs.stat("/target")).size, 16);
+  assert.equal((await backing.stat("/target")).size, 16);
 } finally { await shell.dispose(); }

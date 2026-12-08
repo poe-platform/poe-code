@@ -6,7 +6,7 @@ import { verification } from "./safe-packages-private-command.mjs";
 
 await verification;
 const fs = createMemoryFileSystem();
-const shell = new Shell({ fs }).use(baseAgentCommands());
+const shell = new Shell({ fs: fs.fuse }).use(baseAgentCommands());
 const seen = [];
 shell.use(async (context, next) => { seen.push(context.command); return next(); });
 try {

@@ -18,16 +18,17 @@ beforeAll(async()=>{
     export default {async fetch(request,env){
       const mode=new URL(request.url).pathname.slice(1),namespace=new api.MemoryFileSystem();await namespace.mkdir('/spill');await namespace.writeFile('/input.mp4',new Uint8Array());
       const backing=api.createR2PagedFixture(namespace,env.PAGES),controller=new AbortController();let inputClosed=0,pluginClosed=0,retired=0,count=0,total=0,hash=2166136261,largest=0,diagnostic='',error;
+      const inputs=new Set();
       const fs=new Proxy(backing.fs,{get(target,key){
-        if(key==='openReadFile')return async()=>({stat:async()=>({...await namespace.stat('/input.mp4'),size:1036000}),async read(offset,length){
+        if(key==='lookup')return async(...args)=>{const entry=await target.lookup(...args);if(new TextDecoder().decode(args[1])==='input.mp4')inputs.add(entry.ino);return inputs.has(entry.ino)?{...entry,attr:{...entry.attr,size:BigInt(1036000)}}:entry;};
+        if(key==='getattr')return async(...args)=>{const attr=await target.getattr(...args);return inputs.has(args[0])?{...attr,size:BigInt(1036000)}:attr;};
+        if(key==='read')return async(ino,fh,position,length,options)=>{if(!inputs.has(ino))return target.read(ino,fh,position,length,options);const offset=Number(position);
           if(inputClosed)throw new Error('premature input close');if(length>16384||offset+length>${length})throw new Error('unbounded input');
           if(count&&mode==='source')throw new Error('late source read');
           const object=await env.PAGES.get('input',{range:{offset,length}});return new Uint8Array(await object.arrayBuffer());
-        },async close(){inputClosed++;}});
-        if(key==='open')return async(...args)=>{const handle=await target.open(...args);return new Proxy(handle,{get(resource,name){
-          if(name==='write')return async(...values)=>{if(mode==='write')throw new Error('backing write failed');if(mode==='cancel')controller.abort(new Error('cancelled records'));return resource.write(...values);};
-          const value=Reflect.get(resource,name,resource);return typeof value==='function'?value.bind(resource):value;
-        }});};
+        };
+        if(key==='release')return async(...args)=>{await target.release(...args);if(inputs.has(args[0])){inputClosed++;}};
+        if(key==='write')return async(...values)=>{if(mode==='write')throw new Error('backing write failed');if(mode==='cancel')controller.abort(new Error('cancelled records'));return target.write(...values);};
         const value=Reflect.get(target,key,target);return typeof value==='function'?value.bind(target):value;
       }});
       const plugin={...api.mp4Ast(),async probeRecords(source,options){return {format:{filename:"/input.mp4",format_name:"mp4"},streams:[],chapters:[],packets:(async function*(){try{for await(const sample of api.scanMp4Fragment(source,{offset:0,length:${length}},{trackId:9,moofOffset:0,type:'video',defaults:{defaultSampleDescriptionIndex:1,defaultSampleDuration:0,defaultSampleSize:0,defaultSampleFlags:0},signal:options.signal})){count++;yield {codec_type:'video',stream_index:0,pts:sample.pts,pts_time:(sample.pts/1000).toFixed(6),dts:sample.dts,dts_time:(sample.dts/1000).toFixed(6),duration:sample.duration,duration_time:(sample.duration/1000).toFixed(6),size:String(sample.size),pos:String(sample.offset),flags:sample.isKeyframe?'K_':'__'};}}finally{retired++;}})(),async close(){pluginClosed++;if(mode==='close')throw new Error('plugin close failed');}};}};

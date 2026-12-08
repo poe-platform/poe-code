@@ -21,7 +21,7 @@ const contracts = await import('@poe-platform/safe-bash/contracts');
 assert.equal(createUnrtfCommand().runtimeIdentity,contracts.commandRuntimeIdentity);
 const fs = root.createMemoryFileSystem();
 await fs.writeFile('/document.rtf',new TextEncoder().encode('{\\rtf1 A\\tab B\\par C{\\object BAD}}'));
-const shell = new root.Shell({fs});
+const shell = new root.Shell({fs: fs.fuse});
 try {
   assert.equal((await shell.exec('unrtf --text /document')).exitCode,127);
   shell.use(unrtfCommands());

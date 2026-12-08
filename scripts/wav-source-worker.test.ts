@@ -24,11 +24,11 @@ it("probes a large WAV source with bounded reads in a Node-free Worker", async (
       }});
       const base=new api.MemoryFileSystem(); await base.writeFile('/input.wav',bytes);
       let closes=0, commandReads=0, output='', diagnostic='';
-      const fs=new Proxy(base,{get(target,key){
-        if(key==='readFile')return async()=>{throw new Error('Whole file read forbidden');};
-        if(key==='openReadFile')return async()=>({stat:async()=>({...await base.stat('/input.wav'),size}),
-          async read(offset,length){commandReads++;if(length>16||offset+length>44)throw new Error('Payload read');return bytes.slice(offset,offset+length);},
-          async close(){closes++;}});
+      const fs=new Proxy(base.fuse,{get(target,key){
+        if(key==='lookup')return async(...args)=>{const entry=await target.lookup(...args);return {...entry,attr:{...entry.attr,size:BigInt(size)}};};
+        if(key==='getattr')return async(...args)=>{const stat=await target.getattr(...args);return stat.type==='file'?{...stat,size:BigInt(size)}:stat;};
+        if(key==='read')return async(_ino,_fh,position,length)=>{const offset=Number(position);commandReads++;if(length>16||offset+length>44)throw new Error('Payload read');return bytes.slice(offset,offset+length);};
+        if(key==='release')return async(...args)=>{await target.release(...args);closes++;};
         const value=Reflect.get(target,key,target);return typeof value==='function'?value.bind(target):value;
       }});
       const command=await api.createFfprobeCommand({limits:{maxInputBytes:size}}).execute({command:'ffprobe',...api.createCommandArguments(['-f','wav','-of','json','-show_entries','stream=duration,nb_frames','/input.wav']),

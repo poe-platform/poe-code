@@ -12,7 +12,7 @@ const fs = createMemoryFileSystem();
 const encode = value => new TextEncoder().encode(value);
 await fs.writeFile("/data.csv", encode("name,score\nbob,2\nalice,10\ncarol,2\n"));
 await fs.writeFile("/script.sh", encode("xan sort -s score -N /data.csv | xan select name"));
-const shell = new Shell({ fs }).use(agentCommands());
+const shell = new Shell({ fs: fs.fuse }).use(agentCommands());
 const command = createXanCommand();
 const witnessed = [];
 shell.use({ name: "xan-contract-witness", setup(host) {
@@ -49,13 +49,13 @@ try {
   assert.ok(bounded.stderr.includes("maxInputBytes"), bounded.stderr);
 } finally { await shell.dispose(); }
 
-const standalone = new Shell({ fs }).use(xanCommands());
+const standalone = new Shell({ fs: fs.fuse }).use(xanCommands());
 try {
   const result = await standalone.exec("xan count /data.csv");
   assert.equal(result.exitCode, 0, result.stderr);
   assert.equal(result.stdout, "3\n");
 } finally { await standalone.dispose(); }
-const collision = new Shell({ fs }).use(xanCommands()).use(xanCommands());
+const collision = new Shell({ fs: fs.fuse }).use(xanCommands()).use(xanCommands());
 try { await assert.rejects(collision.exec(":"), /already registered/i); }
 finally { await collision.dispose(); }
 
@@ -63,7 +63,7 @@ const controller = new AbortController();
 const reason = new Error("packed xan cancellation");
 controller.abort(reason);
 await assert.rejects(() => command.execute({
-  command: "xan", args: ["count"], fs, cwd: "/", env: {}, signal: controller.signal,
+  command: "xan", args: ["count"], fs: fs.fuse, cwd: "/", env: {}, signal: controller.signal,
   stdin: (async function* () {})(),
   stdout: { async write() { assert.fail("cancelled output"); } },
   stderr: { async write() { assert.fail("cancelled diagnostic"); } },

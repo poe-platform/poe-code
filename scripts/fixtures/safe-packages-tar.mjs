@@ -32,7 +32,7 @@ export const verification = (async () => {
     return implementation.execute(context);
   } }, { replace: true });
   const fs = createMemoryFileSystem();
-  const shell = new Shell({ fs, commands });
+  const shell = new Shell({ fs: fs.fuse, commands });
   const bytes = Uint8Array.of(0, 10, 127, 128, 255, 239, 187, 191, 65);
   await fs.writeFile('/payload', bytes);
   try {
@@ -71,12 +71,8 @@ export const verification = (async () => {
     equal((await shell.exec('tar -tf /archive.tar')).exitCode, 0);
   } finally { await shell.dispose(); }
 
-  const filesystemError = new FsError('EACCES', { syscall: 'lstat', path: '/denied' });
-  const deniedFs = new Proxy(fs, { get(target, property) {
-    if (property === 'lstat') return async () => { throw filesystemError; };
-    const value = Reflect.get(target, property);
-    return typeof value === 'function' ? value.bind(target) : value;
-  } });
+  const filesystemError = new FsError('EACCES', { syscall: 'lookup', path: '/denied' });
+  const deniedFs = { ...fs.fuse, async lookup() { throw filesystemError; } };
   const denied = new Shell({ fs: deniedFs, commands: new CommandRegistry(createTarCommands()) });
   try {
     const result = await denied.exec('tar -cf - /denied');
@@ -88,7 +84,7 @@ export const verification = (async () => {
   const reason = new Error('packed tar cancellation');
   let closed = false;
   const argv = contracts.createCommandArguments(['-tf', '-']);
-  const context = { command: 'tar', args: argv.args, argumentValues: argv, cwd: '/', env: {}, fs,
+  const context = { command: 'tar', args: argv.args, argumentValues: argv, cwd: '/', env: {}, fs: fs.fuse,
     signal: controller.signal,
     stdin: (async function* () {
       try { yield new Uint8Array(512); controller.abort(reason); controller.signal.throwIfAborted(); }

@@ -45,23 +45,26 @@ beforeAll(async () => {
       const backing=api.createR2PagedFixture(namespace,env.PAGES),controller=new AbortController();
       let inputClosed=0,total=0,hash=2166136261,largestWrite=0,largestAllocation=0,diagnostic='',thrown;
       async function* source(){const chunk=new Uint8Array(16384);try{yield header;for(let offset=0;offset<${payload};offset+=chunk.length)yield chunk;}finally{inputClosed++;}}
-      const capabilities={...backing.fs.capabilities,retainedRead:false,streamingRead:true};
+      const inputs=new Map(),scratch=new Set();
       const fs=new Proxy(backing.fs,{get(target,key){
-        if(key==='readFile')return()=>{throw new Error('Whole input forbidden');};
-        if(route==='stdin'||route==='file'){
-          if(key==='capabilities')return capabilities;if(key==='capabilitiesFor')return async()=>capabilities;
-          if(key==='openReadFile')return undefined;if(key==='readStream')return()=>source();
-        }
-        if(key==='openReadFile')return async()=>({stat:async()=>({...await namespace.stat('/input.wav'),size:${payload + 44}}),
-          async read(offset,length){if(offset+length>44)throw new Error('Payload read');return header.slice(offset,offset+length);},async close(){inputClosed++;}});
-        if(key==='open')return async(...args)=>{
-          const resource=await target.open(...args);
-          return new Proxy(resource,{get(handle,name){
-            if(name==='write')return async(...values)=>{if(mode==='backing-write')throw new Error('backing write failed');if(mode==='cancel')controller.abort(new Error('cancelled records'));return handle.write(...values);};
-            if(name==='read')return async(...values)=>{if(mode==='backing-read')throw new Error('backing read failed');return handle.read(...values);};
-            if(name==='close')return async(...values)=>{await handle.close(...values);if(mode==='close')throw new Error('backing close failed');};
-            const value=Reflect.get(handle,name,handle);return typeof value==='function'?value.bind(handle):value;
-          }});
+        if(key==='getattr')return async(ino,...args)=>{const stat=await target.getattr(ino,...args);return stat.type==='file'&&stat.nlink>0n?{...stat,size:BigInt(${payload + 44})}:stat;};
+        if(key==='open')return async(ino,...args)=>{const fh=await target.open(ino,...args);inputs.set(fh,{iterator:route==='file'?source():undefined,pending:new Uint8Array()});return fh;};
+        if(key==='fileInfo')return async(ino,fh,...args)=>{const info=await target.fileInfo(ino,fh,...args);return inputs.has(fh)&&(route==='file')?{...info,seekable:false}:info;};
+        if(key==='createAnonymous')return async(...args)=>{const receipt=await target.createAnonymous(...args);scratch.add(receipt.fh);return receipt;};
+        if(key==='read')return async(ino,fh,offset,length,...args)=>{
+          const input=inputs.get(fh);
+          if(input){
+            if(!input.iterator){if(offset+BigInt(length)>44n)throw new Error('Payload read');return header.slice(Number(offset),Number(offset)+length);}
+            if(!input.pending.length){const next=await input.iterator.next();if(next.done)return new Uint8Array();input.pending=next.value;}
+            const bytes=input.pending.subarray(0,length);input.pending=input.pending.subarray(bytes.length);return bytes;
+          }
+          if(scratch.has(fh)&&mode==='backing-read')throw new Error('backing read failed');return target.read(ino,fh,offset,length,...args);
+        };
+        if(key==='write')return async(ino,fh,...args)=>{if(scratch.has(fh)&&mode==='backing-write')throw new Error('backing write failed');if(scratch.has(fh)&&mode==='cancel')controller.abort(new Error('cancelled records'));return target.write(ino,fh,...args);};
+        if(key==='release')return async(ino,fh,...args)=>{
+          const input=inputs.get(fh);inputs.delete(fh);
+          try{if(input){await input.iterator?.return();if(!input.iterator)inputClosed++;}}finally{await target.release(ino,fh,...args);}
+          if(scratch.delete(fh)&&mode==='close')throw new Error('backing close failed');
         };
         const value=Reflect.get(target,key,target);return typeof value==='function'?value.bind(target):value;
       }});

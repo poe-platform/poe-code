@@ -7,7 +7,7 @@ assert.equal(FsError, ContractFsError);
 assert.equal(rootFactory, createApplyPatchCommand);
 assert.deepEqual(createApplyPatchCommands().map(command => command.name), ["apply_patch"]);
 const fs = createMemoryFileSystem();
-const shell = new Shell({ fs }).use(applyPatchCommands());
+const shell = new Shell({ fs: fs.fuse }).use(applyPatchCommands());
 const patch = "*** Begin Patch\n*** Add File: /hello\n+hello\n*** End Patch\n";
 try {
   const commands = new CommandRegistry();

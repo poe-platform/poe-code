@@ -10,7 +10,7 @@ export const verification = (async () => {
   check(rootCommand === createExprCommand && rootCommands === createExprCommands && rootPlugin === exprCommands, "expr public factory identity");
   check(JSON.stringify(createExprCommands().map(command => command.name)) === '["expr"]', "expr inventory");
   const fs = new MemoryFileSystem();
-  const shell = new Shell({ fs, env: { LC_ALL: "C" } }).use(exprCommands());
+  const shell = new Shell({ fs: fs.fuse, env: { LC_ALL: "C" } }).use(exprCommands());
   try {
     await shell.exec("expr 1");
     const host = { commands: shell.commands, use() {}, registerFileSystem() {} };
@@ -34,7 +34,7 @@ export const verification = (async () => {
   } finally { await shell.dispose(); }
   const carrier = createCommandArguments([shellValueFromBytes(Uint8Array.of(255))]);
   let output = [];
-  const context = { command: "expr", args: carrier.args, argumentValues: carrier, cwd: "/", env: { LC_ALL: "C" }, fs,
+  const context = { command: "expr", args: carrier.args, argumentValues: carrier, cwd: "/", env: { LC_ALL: "C" }, fs: fs.fuse,
     stdin: { async *[Symbol.asyncIterator]() {} }, signal: new AbortController().signal,
     stdout: { async write(chunk) { output.push(...chunk); } }, stderr: { async write() {} } };
   check((await createExprCommand().execute(context)).exitCode === 0 && JSON.stringify(output) === '[255,10]', "expr canonical value identity");

@@ -11,7 +11,7 @@ import { createFactorCommand as createSubpathFactorCommand, createFactorCommands
 import { createGetoptCommand as createSubpathGetoptCommand, createGetoptCommands as createSubpathGetoptCommands, getoptCommands as subpathGetoptCommands } from "@poe-platform/safe-bash/commands/getopt";
 import { createHexdumpCommand as createSubpathHexdumpCommand, createHdCommand as createSubpathHdCommand, createHexdumpCommands as createSubpathHexdumpCommands, hexdumpCommands as subpathHexdumpCommands } from "@poe-platform/safe-bash/commands/hexdump";
 import { createMdqCommand as createSubpathMdqCommand, mdq as subpathMdq, mdqCommands as subpathMdqCommands } from "@poe-platform/safe-bash/commands/mdq";
-import { FileSystemQuotaError, withFileSystemQuota } from "@poe-platform/safe-fs/core";
+import { withFileSystemQuota } from "@poe-platform/safe-fs/core";
 
 export const expectedAgentCommandNames = Object.freeze([
   "bc", "cal", "compare", "composite", "convert", "csvclean", "csvcut", "csvformat", "csvgrep", "csvjoin",
@@ -62,7 +62,7 @@ export async function verifyCmpCommands(entry = defaultEntry) {
   await filesystem.writeFile("/cmp-long", new Uint8Array(100).fill(1));
   await filesystem.writeFile("/cmp-shared-input", new TextEncoder().encode("abcdef\n"));
   await filesystem.writeFile("/cmp-expected-prefix", new TextEncoder().encode("axyz\n"));
-  const shell = new entry.Shell({ fs: filesystem, env: { LC_ALL: "C" } }).use(entry.agentCommands());
+  const shell = new entry.Shell({ fs: filesystem.fuse, env: { LC_ALL: "C" } }).use(entry.agentCommands());
   try {
     for (const [script, exitCode, stdout, stderr = ""] of [
       ["cmp /cmp-left /cmp-left", 0, ""],
@@ -97,7 +97,7 @@ export async function verifyCmpCommands(entry = defaultEntry) {
 export async function verifyFmtCommands(entry = defaultEntry) {
   const filesystem = new entry.MemoryFileSystem();
   await filesystem.writeFile("/fmt-paragraph", new TextEncoder().encode("alpha beta gamma delta epsilon zeta eta theta\n"));
-  const shell = new entry.Shell({ fs: filesystem, env: { LC_ALL: "C" } }).use(entry.agentCommands());
+  const shell = new entry.Shell({ fs: filesystem.fuse, env: { LC_ALL: "C" } }).use(entry.agentCommands());
   try {
     for (const [script, stdin, exitCode, stdout, stderr = ""] of [
       ["fmt -w20 /fmt-paragraph", "", 0, "alpha beta gamma\ndelta epsilon zeta\neta theta\n"],
@@ -127,7 +127,7 @@ export async function verifyShufCommands(entry = defaultEntry) {
   await filesystem.writeFile("/shuf-random", new Uint8Array(64));
   await filesystem.writeFile("/shuf-sparse-random", new Uint8Array([0, 0, 1, 0, 0]));
   await filesystem.writeFile("/shuf-lines", new TextEncoder().encode("alpha\nbeta\ngamma\n"));
-  const shell = new entry.Shell({ fs: filesystem, env: { LC_ALL: "C" } }).use(entry.agentCommands());
+  const shell = new entry.Shell({ fs: filesystem.fuse, env: { LC_ALL: "C" } }).use(entry.agentCommands());
   try {
     for (const [script, stdout, stderr = "", exitCode = 0] of [
       ["shuf --random-source=/shuf-random /shuf-lines", "alpha\nbeta\ngamma\n"],
@@ -162,7 +162,7 @@ export async function verifyNumfmtCommands(entry = defaultEntry) {
   await filesystem.writeFile("/numfmt-numbers", new TextEncoder().encode("1024\n1048576\n"));
   await filesystem.writeFile("/numfmt-table", new TextEncoder().encode("name,bytes\nalpha,1000\nbeta,2500000\n"));
   await filesystem.writeFile("/numfmt-script", new TextEncoder().encode("numfmt --header --delimiter=, --field=2 --to=si < /numfmt-table > /numfmt-output\ncat /numfmt-output\n"));
-  const shell = new entry.Shell({ fs: filesystem, env: { LC_ALL: "C" } }).use(entry.agentCommands());
+  const shell = new entry.Shell({ fs: filesystem.fuse, env: { LC_ALL: "C" } }).use(entry.agentCommands());
   try {
     for (const [script, stdout, stderr = "", exitCode = 0] of [
       ["numfmt --to=si 1000 2500000", "1.0k\n2.5M\n"],
@@ -195,7 +195,7 @@ export async function verifyZipCommands(entry = defaultEntry) {
   await filesystem.writeFile("/zip-work/workflow.sh", new TextEncoder().encode(
     "zip archive binary retained\nprintf 'updated\\n' > retained\nzip archive retained\nunzip -o -d extracted archive.zip\n",
   ));
-  const shell = new entry.Shell({ fs: filesystem, cwd: "/zip-work", env: { LC_ALL: "C", TZ: "UTC" } }).use(entry.agentCommands());
+  const shell = new entry.Shell({ fs: filesystem.fuse, cwd: "/zip-work", env: { LC_ALL: "C", TZ: "UTC" } }).use(entry.agentCommands());
   try {
     if (entry.createZipCommand().name !== "zip" || entry.createUnzipCommand().name !== "unzip") throw new Error("Public ZIP factories are missing");
     const result = await shell.exec("sh workflow.sh");
@@ -220,7 +220,7 @@ export async function verifyCsplitCommands(entry = defaultEntry) {
   await filesystem.writeFile("/csplit-work/workflow.sh", new TextEncoder().encode(
     "csplit -f piece -b '%02d.dat' input '/beta/+1'\ncsplit -f raw -b '%02d.bin' bytes 2\n",
   ));
-  const shell = new entry.Shell({ fs: filesystem, cwd: "/csplit-work", env: { LC_ALL: "C" } }).use(entry.agentCommands());
+  const shell = new entry.Shell({ fs: filesystem.fuse, cwd: "/csplit-work", env: { LC_ALL: "C" } }).use(entry.agentCommands());
   try {
     if (entry.createCsplitCommand().name !== "csplit") throw new Error("Public csplit factory is missing");
     if (entry.createCsplitCommand !== createSubpathCsplitCommand) throw new Error("Csplit subpath factory identity differs");
@@ -244,7 +244,7 @@ export async function verifyPrCommands(entry = defaultEntry) {
   await filesystem.writeFile("/pr-work/workflow.sh", new TextEncoder().encode(
     "pr -t -n:2 input > numbered\npr -t bytes > copied\npr -t -2 -s'|' columns\n",
   ));
-  const shell = new entry.Shell({ fs: filesystem, cwd: "/pr-work", env: { LC_ALL: "C", TZ: "UTC" } }).use(entry.agentCommands());
+  const shell = new entry.Shell({ fs: filesystem.fuse, cwd: "/pr-work", env: { LC_ALL: "C", TZ: "UTC" } }).use(entry.agentCommands());
   try {
     if (entry.createPrCommand().name !== "pr") throw new Error("Public pr factory is missing");
     if (entry.createPrCommand !== createSubpathPrCommand || entry.createPrCommands !== createSubpathPrCommands || entry.prCommands !== subpathPrCommands) throw new Error("Pr subpath factory identity differs");
@@ -264,7 +264,7 @@ export async function verifyPrCommands(entry = defaultEntry) {
     const promise = new Promise(done => { resolve = done; });
     return { promise, resolve };
   };
-  for (const phase of ["owned stdout", "reader next getter"]) {
+  for (const phase of ["owned stdout", "native read getter"]) {
     const backing = new entry.MemoryFileSystem();
     await backing.writeFile("/input", Uint8Array.of(65, 10));
     const caller = new AbortController();
@@ -277,21 +277,24 @@ export async function verifyPrCommands(entry = defaultEntry) {
     let getters = 0;
     let pulls = 0;
     let returns = 0;
-    if (phase === "reader next getter") {
-      backing.readStream = () => ({ [Symbol.asyncIterator]() { return {
-        get next() {
+    if (phase === "native read getter") {
+      const native = backing.fuse;
+      Object.defineProperty(backing, "fuse", { value: new Proxy(native, { get(target, key) {
+        if (key === "read") {
           getters++;
           caller.abort(false);
-          return async () => { pulls++; throw new Error("Public DeviceFS admitted an aborted next method"); };
-        },
-        async return() {
+          return async () => { pulls++; throw new Error("Public native filesystem admitted an aborted read"); };
+        }
+        if (key === "release") return async (...args) => {
           returns++;
           entered.resolve();
           await gate.promise;
+          await target.release(...args);
           completed = true;
-          return { done: true, value: undefined };
-        },
-      }; } });
+        };
+        const member = Reflect.get(target, key, target);
+        return typeof member === "function" ? member.bind(target) : member;
+      } }) });
     }
     const sink = {
       async write() { throw new Error("Public pr bypassed enrolled stdout"); },
@@ -305,7 +308,7 @@ export async function verifyPrCommands(entry = defaultEntry) {
         },
       },
     };
-    const candidate = new entry.Shell({ fs: backing, env: { LC_ALL: "C", TZ: "UTC" } }).use(entry.agentCommands());
+    const candidate = new entry.Shell({ fs: backing.fuse, env: { LC_ALL: "C", TZ: "UTC" } }).use(entry.agentCommands());
     const execution = candidate.exec("pr -t input", { signal: caller.signal, stdout: sink });
     const outcome = execution.then(
       value => { settled = true; return { ok: true, value }; },
@@ -316,13 +319,13 @@ export async function verifyPrCommands(entry = defaultEntry) {
       if (phase === "owned stdout") caller.abort(false);
       for (let turn = 0; turn < 2; turn++) await new Promise(resolve => setTimeout(resolve, 0));
       if (settled || completed || pulls !== 0 || writes !== (phase === "owned stdout" ? 1 : 0)
-        || getters !== (phase === "reader next getter" ? 1 : 0) || returns !== (phase === "reader next getter" ? 1 : 0)) {
+        || getters !== (phase === "native read getter" ? 1 : 0) || returns !== (phase === "native read getter" ? 1 : 0)) {
         throw new Error(`Public pr ${phase} failed held cleanup: ${JSON.stringify({ settled, completed, writes, getters, pulls, returns })}`);
       }
       gate.resolve();
       const result = await outcome;
       if (result.ok || result.error !== false || !completed) throw new Error(`Public pr ${phase} lost false abort or cleanup completion`);
-      if (phase === "reader next getter" && (pulls !== 0 || returns !== 1)) throw new Error("Public DeviceFS did not retain exactly one iterator cleanup");
+      if (phase === "native read getter" && (pulls !== 0 || returns !== 1)) throw new Error("Public native filesystem did not release exactly one retained handle");
     } finally {
       gate.resolve();
       await outcome;
@@ -396,7 +399,7 @@ export async function verifyPrCommands(entry = defaultEntry) {
     const diagnostic = phase === "capability" || phase === "write";
     const outcome = Promise.resolve(command.execute({
       command: name, args: diagnostic ? ["--unknown"] : name === "pr" ? ["-t"] : [],
-      cwd: "/", env: { LC_ALL: "C", TZ: "UTC" }, fs: new entry.MemoryFileSystem(),
+      cwd: "/", env: { LC_ALL: "C", TZ: "UTC" }, fs: new entry.MemoryFileSystem().fuse,
       signal: caller.signal, stdin, stderr,
       stdout: { async write() { throw new Error("Direct canceled command wrote stdout"); } },
     })).then(value => { settled = true; return { ok: true, value }; }, error => { settled = true; return { ok: false, error }; });
@@ -426,7 +429,7 @@ export async function verifyTsortCommands(entry = defaultEntry) {
     ["cycle", encoder.encode("a b b a\n"), 1, encoder.encode("a\nb\n"), encoder.encode("tsort: -: input contains a loop:\ntsort: a\ntsort: b\n")],
     ["raw", Uint8Array.of(255, 32, 255, 32, 254, 32, 254, 10), 0, Uint8Array.of(254, 10, 255, 10), new Uint8Array()],
   ];
-  const shell = new entry.Shell({ fs: filesystem, cwd: "/tsort-work", env: { LC_ALL: "C", TZ: "UTC" } }).use(entry.agentCommands());
+  const shell = new entry.Shell({ fs: filesystem.fuse, cwd: "/tsort-work", env: { LC_ALL: "C", TZ: "UTC" } }).use(entry.agentCommands());
   try {
     if (entry.createTsortCommand().name !== "tsort") throw new Error("Public tsort factory is missing");
     if (entry.createTsortCommand !== createSubpathTsortCommand || entry.createTsortCommands !== createSubpathTsortCommands || entry.tsortCommands !== subpathTsortCommands) throw new Error("Tsort subpath factory identity differs");
@@ -460,7 +463,7 @@ export async function verifyFactorCommands(entry = defaultEntry) {
     ["ceiling", "sh args.sh 4294967296 12", "", 1, "12: 2 2 3\n", "factor: '4294967296' exceeds supported maximum 4294967295\n"],
   ];
   // The ceiling case qualifies an explicit host limit, independent of defaults.
-  const shell = new entry.Shell({ fs: filesystem, cwd: "/factor-work", env: { LC_ALL: "C", TZ: "UTC" } }).use(entry.agentCommands({ factor: { limits: { maxValue: 4_294_967_295 } } }));
+  const shell = new entry.Shell({ fs: filesystem.fuse, cwd: "/factor-work", env: { LC_ALL: "C", TZ: "UTC" } }).use(entry.agentCommands({ factor: { limits: { maxValue: 4_294_967_295 } } }));
   try {
     if (entry.createFactorCommand().name !== "factor") throw new Error("Public factor factory is missing");
     if (entry.createFactorCommand !== createSubpathFactorCommand || entry.createFactorCommands !== createSubpathFactorCommands || entry.factorCommands !== subpathFactorCommands) throw new Error("Factor subpath factory identity differs");
@@ -513,7 +516,7 @@ export async function verifyGetoptCommands(entry = defaultEntry) {
     ["test", "sh normalize.sh -T", 4, "", ""],
     ["roundtrip", `sh roundtrip.sh ${quotedArguments}`, 0, "<>\n<a b>\n<O'Reilly>\n<line\nnext>\n<tab\there>\n<\\$`!\";$(nothing)>\n", ""],
   ];
-  const shell = new entry.Shell({ fs: filesystem, cwd: "/getopt-work", env: { LC_ALL: "C", TZ: "UTC" } }).use(entry.agentCommands());
+  const shell = new entry.Shell({ fs: filesystem.fuse, cwd: "/getopt-work", env: { LC_ALL: "C", TZ: "UTC" } }).use(entry.agentCommands());
   try {
     if (entry.createGetoptCommand().name !== "getopt") throw new Error("Public getopt factory is missing");
     if (entry.createGetoptCommand !== createSubpathGetoptCommand || entry.createGetoptCommands !== createSubpathGetoptCommands || entry.getoptCommands !== subpathGetoptCommands) throw new Error("Getopt subpath factory identity differs");
@@ -551,7 +554,7 @@ export async function verifyTruncateCommands(entry = defaultEntry) {
   await filesystem.writeFile("/truncate-file", new Uint8Array([1, 2, 3, 4, 5, 6]), { mode: 0o620 });
   await filesystem.writeFile("/truncate-reference", new Uint8Array([7, 8, 9]));
   await filesystem.writeFile("/truncate-script", new TextEncoder().encode("truncate -r /truncate-reference /truncate-script-output\nstat -c '%a:%s' /truncate-script-output\n"));
-  const shell = new entry.Shell({ fs: filesystem, env: { LC_ALL: "C" } }).use(entry.agentCommands({ metadata: { umask: 0o027 } }));
+  const shell = new entry.Shell({ fs: filesystem.fuse, env: { LC_ALL: "C" } }).use(entry.agentCommands({ metadata: { umask: 0o027 } }));
   try {
     for (const [script, stdout, stderr = "", exitCode = 0] of [
       ["truncate -s9 /truncate-file /truncate-new; stat -c '%a:%s' /truncate-file /truncate-new", "620:9\n640:9\n"],
@@ -585,10 +588,11 @@ export async function verifyTruncateCommands(entry = defaultEntry) {
   const backing = new entry.MemoryFileSystem();
   await backing.writeFile("/quota-file", new Uint8Array([1, 2, 3]));
   const failures = [];
-  const limited = new entry.Shell({ fs: withFileSystemQuota(backing, { maxBytes: 4 }), onInternalError: error => failures.push(error) }).use(entry.agentCommands());
+  const limited = new entry.Shell({ fs: withFileSystemQuota(backing, { maxBytes: 4 }).fuse, onInternalError: error => failures.push(error) }).use(entry.agentCommands());
   try {
     const result = await limited.exec("truncate -s8 /quota-file");
-    if (result.exitCode !== 1 || !failures.some(error => error instanceof FileSystemQuotaError)
+    if (result.exitCode !== 1 || failures.length !== 0
+      || result.stderr !== "truncate: failed to truncate '/quota-file' at 8 bytes: No space left on device\n"
       || JSON.stringify(Array.from(await backing.readFile("/quota-file"))) !== "[1,2,3]") throw new Error("Public truncate bypassed quota admission or lost its refusal");
   } finally { await limited.dispose(); }
 }
@@ -626,7 +630,7 @@ export async function verifyNullDeviceView(filesystem) {
 export async function runNestedCommands(entry = defaultEntry, options = {}) {
   const failures = [];
   const shell = new entry.Shell({
-    fs: new defaultEntry.MemoryFileSystem(),
+    fs: new defaultEntry.MemoryFileSystem().fuse,
     onInternalError(error) { failures.push(error.message); },
   }).use(defaultEntry.agentCommands(options));
   try {
@@ -652,7 +656,7 @@ export async function verifyHexdumpCommands(entry = defaultEntry) {
   await filesystem.mkdir("/hexdump-work");
   await filesystem.writeFile("/hexdump-work/saved.sh", source);
   await filesystem.writeFile("/hexdump-work/input.bin", input);
-  const shell = new entry.Shell({ fs: filesystem, cwd: "/hexdump-work", env: { LC_ALL: "C" } }).use(entry.agentCommands());
+  const shell = new entry.Shell({ fs: filesystem.fuse, cwd: "/hexdump-work", env: { LC_ALL: "C" } }).use(entry.agentCommands());
   try {
     const result = await shell.exec("sh saved.sh input.bin");
     if (result.exitCode !== 0 || result.stdoutBytes.length !== 0 || result.stderrBytes.length !== 0) throw new Error(`Public hexdump saved workflow failed: ${JSON.stringify(result)}`);
@@ -671,7 +675,7 @@ export async function verifyMdqCommands(entry = defaultEntry) {
   const script = encoder.encode("mdq '# Authentication' < \"$1\" > chapter.md || exit \"$?\"\ncat chapter.md | mdq '# Token expiry' > expiry.md || exit \"$?\"\nmdq -o json '# Token expiry' expiry.md | jq -r '.items[0].section.title'\n");
   await fs.writeFile("/mdq-work/SPEC.md", input);
   await fs.writeFile("/mdq-work/extract.sh", script);
-  const shell = new entry.Shell({ fs, cwd: "/mdq-work" }).use(entry.agentCommands());
+  const shell = new entry.Shell({ fs: fs.fuse, cwd: "/mdq-work" }).use(entry.agentCommands());
   shell.commands.register({ name: "sdk-mdq", execute: context => subpathMdq(context, { selectors: "# Authentication | # Token expiry", files: ["SPEC.md"], output: "plain" }) });
   try {
     const result = await shell.exec("sh extract.sh SPEC.md");
@@ -693,7 +697,7 @@ export async function verifyUnzipBoundary(entry) {
   const fixture = "UEsDBBQAAAAAAAAAIVAgMDo2BgAAAAYAAAAJAAAAaGVsbG8udHh0aGVsbG8KUEsBAhQDFAAAAAAAAAAhUCAwOjYGAAAABgAAAAkAAAAAAAAAAAAAAIABAAAAAGhlbGxvLnR4dFBLBQYAAAAAAQABADcAAAAtAAAAAAA=";
   await fs.writeFile("/archive.zip", Uint8Array.from(atob(fixture), character => character.charCodeAt(0)));
   await fs.writeFile("/workflow.sh", new TextEncoder().encode("unzip -p archive hello.txt | cat\n"));
-  const shell = new entry.Shell({ fs }).use(entry.baseAgentCommands());
+  const shell = new entry.Shell({ fs: fs.fuse }).use(entry.baseAgentCommands());
   try {
     await shell.exec("true");
     const host = { commands: shell.commands };
@@ -718,7 +722,7 @@ export async function verifyUnzipBoundary(entry) {
     }
     const values = createCommandArguments(["-p", "/archive.zip", "hello.txt"]);
     const reason = new Error("packed unzip cancellation");
-    const context = { command: "unzip", args: values.args, argumentValues: values, cwd: "/", env: {}, fs,
+    const context = { command: "unzip", args: values.args, argumentValues: values, cwd: "/", env: {}, fs: fs.fuse,
       stdin: { async *[Symbol.asyncIterator]() {} }, stdout: { async write() {} }, stderr: { async write() {} },
       signal: AbortSignal.abort(reason) };
     let cancelled = false;

@@ -4,7 +4,7 @@ export async function verifySelectedSpreadsheet({ createSsconvertCommand, create
   await fs.writeFile("/input.csv", bytes);
   await fs.writeFile("/saved.xlsx", new TextEncoder().encode("preserve me"));
   const diagnostics = [];
-  const context = { command: "ssconvert", cwd: "/", env: {}, fs,
+  const context = { command: "ssconvert", cwd: "/", env: {}, fs: fs.fuse,
     signal: new AbortController().signal, stdin: [], stdinIsDefault: true,
     stdout: { async write() {} }, stderr: { async write(bytes) { diagnostics.push(bytes); } } };
   const command = createSsconvertCommand({ formats: [csvFormat] });

@@ -12,7 +12,7 @@ export const verification = (async () => {
   check(createDdCommand().runtimeIdentity === commandRuntimeIdentity && subpathCommand().runtimeIdentity === commandRuntimeIdentity, "dd runtime identity");
   check(JSON.stringify(createDdCommands().map(command => command.name)) === '["dd"]', "dd inventory");
   const fs = new MemoryFileSystem();
-  const shell = new Shell({ fs }).use(ddCommands());
+  const shell = new Shell({ fs: fs.fuse }).use(ddCommands());
   try {
     await fs.writeFile("/input", Uint8Array.of(255, 254, 97, 98));
     await fs.writeFile("/copy.sh", new TextEncoder().encode('dd if="$1" bs=1 status=none | dd conv=ucase status=none'));
@@ -30,7 +30,7 @@ export const verification = (async () => {
   } finally { await shell.dispose(); }
   const carrier = createCommandArguments([shellValueFromBytes(new TextEncoder().encode("status=none"))]);
   let output = [], diagnostics = "";
-  const context = { command: "dd", args: carrier.args, argumentValues: carrier, cwd: "/", env: {}, fs,
+  const context = { command: "dd", args: carrier.args, argumentValues: carrier, cwd: "/", env: {}, fs: fs.fuse,
     stdin: { async *[Symbol.asyncIterator]() { yield Uint8Array.of(255, 254); } }, signal: new AbortController().signal,
     stdout: { async write(chunk) { output.push(...chunk); } }, stderr: { async write(chunk) { diagnostics += new TextDecoder().decode(chunk); } } };
   for (const factory of [createDdCommand, subpathCommand]) {

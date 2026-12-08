@@ -90,7 +90,7 @@ it.each(["browser", "workerd"] as const)("runs OpenSSL encryption through Rust i
           const fs = createMemoryFileSystem();
           await fs.writeFile('/input', Uint8Array.from({length: 257}, (_, i) => i * 197 + 11));
           const context = {command: 'openssl', args: ['enc', '-' + cipher, '-pbkdf2', '-iter', '513', '-k', 'password',
-            '-S', '0102030405060708', '-in', '/input', '-out', '/output'], cwd: '/', env: {}, fs,
+            '-S', '0102030405060708', '-in', '/input', '-out', '/output'], cwd: '/', env: {}, fs: fs.fuse,
             signal: new AbortController().signal, stdin: (async function* () {})(), stdout: {async write() {}},
             stderr: {async write(bytes) {throw new Error(new TextDecoder().decode(bytes));}}};
           const result = await createOpensslCommand().execute(context);
@@ -459,7 +459,7 @@ it("preserves PPTX fingerprints across buffered and streaming Rust hashes in Wor
       const buffered = await engine.execute({args, signal, readInput: async () => input});
       const chunks = [];
       const streamed = await engine.execute({args, signal, readInput: async () => {throw new Error('buffered input forbidden');}, streaming: {
-        workingStorage: {fs, directory: '/', cacheBytes: 16384},
+        workingStorage: {fs: fs.fuse, directory: '/', cacheBytes: 16384},
         openInput: async () => ({size: input.length, async read(p, n) {return input.subarray(p, p + n);},
           async *stream() {for (let p = 0; p < input.length; p += 997) yield input.subarray(p, p + 997);}}),
         stdout: {async write(bytes) {chunks.push(new Uint8Array(bytes));}},
@@ -547,7 +547,7 @@ it("authenticates Python package snapshots through shared Rust in Workerd", asyn
     ...workerdBundle(bundle, `export default {async fetch(request) {
       const fs = api.createMemoryFileSystem(), signal = new AbortController().signal;
       await fs.writeFile('/source', new Uint8Array(await request.arrayBuffer()));
-      const context = {fs, signal, cwd: '/'}, results = [];
+      const context = {fs: fs.fuse, signal, cwd: '/'}, results = [];
       for (const [algorithm, digest] of ${JSON.stringify(hashes)}) {
         const target = '/snapshot-' + algorithm;
         await api.snapshotPythonSourceArchive('/source', target, 'https://packages.example/source#' + algorithm + '=' + digest, Infinity, context);

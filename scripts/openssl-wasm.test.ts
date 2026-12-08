@@ -33,7 +33,7 @@ export async function run() {
   for (const args of ${JSON.stringify(commands)}) {
     let stdout = "", stderr = "";
     const result = await createOpensslCommand().execute({
-      command: "openssl", args, cwd: "/", env: {}, fs: createMemoryFileSystem(),
+      command: "openssl", args, cwd: "/", env: {}, fs: createMemoryFileSystem().fuse,
       signal: new AbortController().signal,
       stdin: (async function* () { yield new TextEncoder().encode("abc"); })(),
       stdout: {async write(bytes) { stdout += new TextDecoder().decode(bytes); }},

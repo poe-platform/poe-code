@@ -7,7 +7,7 @@ assert.equal(FsError, ContractFsError);
 assert.equal(rootFactory, createPatchCommand);
 assert.deepEqual(createPatchCommands().map(command => command.name), ["patch"]);
 const fs = createMemoryFileSystem();
-const shell = new Shell({ fs }).use(patchCommands());
+const shell = new Shell({ fs: fs.fuse }).use(patchCommands());
 const encode = text => new TextEncoder().encode(text);
 const read = async path => new TextDecoder().decode(await fs.readFile(path));
 const patch = "--- file\n+++ file\n@@ -1 +1 @@\n-old\n+new\n";

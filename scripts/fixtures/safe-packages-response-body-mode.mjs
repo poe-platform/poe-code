@@ -14,13 +14,11 @@ for (const [flags, method, mode, errorExit] of [
     let writes = 0;
     const fs = createMemoryFileSystem();
     await fs.writeFile("/out", new Uint8Array([9]));
-    const writeFile = fs.writeFile.bind(fs);
-    const writeStream = fs.writeStream.bind(fs);
-    fs.writeFile = async (...args) => { writes++; await writeFile(...args); };
-    fs.writeStream = async (...args) => { writes++; await writeStream(...args); };
+    const open = fs.fuse.open;
+    fs.fuse.open = async (...args) => { writes++; return open(...args); };
     const output = scenario === "error" && mode !== "omit";
     const expectedReads = mode === "omit" || (scenario === "error" && mode === "omit-on-http-error") ? 0 : 1;
-    const shell = new Shell({ fs }).use(networkCommands({ limits: { maxUrls: 8, maxBufferBytes: 1024 },
+    const shell = new Shell({ fs: fs.fuse }).use(networkCommands({ limits: { maxUrls: 8, maxBufferBytes: 1024 },
       authorize: () => true,
       async transport(request) {
         if (request.method !== method || request.responseBodyMode !== mode) {
@@ -51,11 +49,9 @@ for (const flags of ["-f --fail-with-body", "--fail-with-body -f", "-I -f --fail
   const fs = createMemoryFileSystem();
   await fs.writeFile("/out", new Uint8Array([9]));
   let effects = 0;
-  const writeFile = fs.writeFile.bind(fs);
-  const writeStream = fs.writeStream.bind(fs);
-  fs.writeFile = async (...args) => { effects++; await writeFile(...args); };
-  fs.writeStream = async (...args) => { effects++; await writeStream(...args); };
-  const shell = new Shell({ fs }).use(networkCommands({ limits: { maxUrls: 8, maxBufferBytes: 1024 },
+  const open = fs.fuse.open;
+  fs.fuse.open = async (...args) => { effects++; return open(...args); };
+  const shell = new Shell({ fs: fs.fuse }).use(networkCommands({ limits: { maxUrls: 8, maxBufferBytes: 1024 },
     authorize: () => { effects++; return true; },
     async transport() { effects++; throw new Error("Unexpected transport"); },
   }));

@@ -22,7 +22,7 @@ import { createApplyPatchCommands } from '@poe-platform/safe-bash/commands/apply
 export async function verifyPortableSubpaths() {
   const fs = createMemoryFileSystem();
   await fs.writeFile('/input', new TextEncoder().encode('héllo\n'));
-  const shell = new Shell({ fs });
+  const shell = new Shell({ fs: fs.fuse });
   for (const factory of [createSearchCommands, createMetadataCommands, createArchiveCommands,
     createTableTextCommands, createStreamInspectionCommands, createStreamFormatCommands,
     createSplitCommands, createTimeEnvCommands, createTreeCommands, createFileCommands,

@@ -152,7 +152,7 @@ for (const provider of [undefined, createNodeRegexProvider()]) {
   const fs = new defaultEntry.MemoryFileSystem();
   await fs.mkdir("/notes");
   await fs.writeFile("/notes/report.txt", new TextEncoder().encode("report\n"));
-  const shell = new defaultEntry.Shell({ fs }).use(nodeEntry.agentCommands({ regexExecutor: provider }));
+  const shell = new defaultEntry.Shell({ fs: fs.fuse }).use(nodeEntry.agentCommands({ regexExecutor: provider }));
   try {
     const report = await shell.exec("printf /notes/report.txt | xargs cat");
     assert.equal(report.exitCode, 0, report.stderr);
@@ -203,7 +203,7 @@ await verifyHexdumpCommands(nodeEntry);
 await verifyMdqCommands(defaultEntry);
 await verifyMdqCommands(nodeEntry);
 assert.deepEqual(createAgentCommands().map(command => command.name).sort(), expectedAgentCommandNames);
-const boundedShell = new Shell({ fs: createMemoryFileSystem() }).use(
+const boundedShell = new Shell({ fs: createMemoryFileSystem().fuse }).use(
   agentCommands({ regexExecutor: createBoundedRegexProvider() }),
 );
 try {
@@ -223,23 +223,16 @@ try {
 for (const entry of ["@poe-platform/safe-bash", "@poe-platform/safe-bash/node"]) {
   const { Shell: EntryShell, agentCommands: commands } = await import(entry);
   for (const boxed of [false, true]) {
-    for (const mode of ["disabled", "missing", "unsupported"]) {
+    for (const chunkSize of [1, 3, 65_536]) {
       const memory = createMemoryFileSystem();
       await memory.writeFile("/note", new TextEncoder().encode("hello\n"));
-      const backend = new Proxy(memory, { get(target, property) {
-        if (property === "capabilities") return { ...target.capabilities, streamingRead: mode === "unsupported" ? undefined : false };
-        if (property === "readStream") return mode === "missing" ? undefined : (path) => ({ [Symbol.asyncIterator]: () => ({
-          async next() { throw new FsError("ENOTSUP", { syscall: "readStream", path }); },
-        }) });
-        // Retained reads must keep the memory backend's original receiver and methods.
-        const value = Reflect.get(target, property);
-        return typeof value === "function" ? value.bind(target) : value;
-      } });
+      const read = memory.fuse.read.bind(memory.fuse);
+      memory.fuse.read = (ino, fh, offset, size, options) => read(ino, fh, offset, Math.min(size, chunkSize), options);
       const fs = createMountFileSystem({ root: createReadOnlyFileSystem(createMemoryFileSystem()), mounts: {
-        "/data": boxed ? createReadOnlyFileSystem(backend) : backend,
+        "/data": boxed ? createReadOnlyFileSystem(memory) : memory,
         "/scratch": createMemoryFileSystem(),
       } });
-      const shell = new EntryShell({ fs }).use(commands());
+      const shell = new EntryShell({ fs: fs.fuse }).use(commands());
       try {
         for (const [script, expected] of [
           ["cat /data/note", "hello\n"], ["cat < /data/note", "hello\n"],
@@ -247,7 +240,7 @@ for (const entry of ["@poe-platform/safe-bash", "@poe-platform/safe-bash/node"])
           ["printf '%s' \"$(< /data/note)\"", "hello"],
         ]) {
           const output = await shell.exec(script);
-          assert.equal(output.stderr, "", `${entry}, ${mode}, boxed=${boxed}: ${script}`);
+          assert.equal(output.stderr, "", `${entry}, chunkSize=${chunkSize}, boxed=${boxed}: ${script}`);
           assert.equal(output.exitCode, 0);
           assert.equal(output.stdout, expected);
         }
@@ -288,11 +281,12 @@ for (const entry of ["@poe-platform/safe-js", "@poe-platform/safe-js/core"]) {
   assert.equal(functionResult.ok, true, entry);
   assert.deepEqual(functionResult.returnValue, ["counter", 7, true, true, true, true, 9, "arrow", true, true, true, 0], entry);
 }
-for (const streaming of [true, false]) {
+for (const chunkSize of [4096, 65_536]) {
   const fs = createMemoryFileSystem();
-  if (!streaming) Object.defineProperty(fs, "readStream", { value: undefined });
+  const read = fs.fuse.read.bind(fs.fuse);
+  fs.fuse.read = (ino, fh, offset, size, options) => read(ino, fh, offset, Math.min(size, chunkSize), options);
   await fs.writeFile("/large", new Uint8Array(65_537));
-  const shell = new Shell({ fs, limits: { maxInputBytes: 65_537, maxOutputBytes: 65_536 } }).use(agentCommands());
+  const shell = new Shell({ fs: fs.fuse, limits: { maxInputBytes: 65_537, maxOutputBytes: 65_536 } }).use(agentCommands());
   try {
     const output = await shell.exec("wc -c < /large");
     assert.equal(output.exitCode, 0, output.stderr);

@@ -41,12 +41,18 @@ beforeAll(async()=>{
         const bytes=new Uint8Array(length);let used=0;while(used<length){const number=Math.floor((offset+used)/16384);if(cached!==number){const object=await env.PAGES.get('input/'+kind+'/'+number);page=new Uint8Array(await object.arrayBuffer());cached=number;}const start=(offset+used)%16384,take=Math.min(length-used,page.length-start);bytes.set(page.subarray(start,start+take),used);used+=take;}return bytes;
       }
       async function* input(){try{for(let at=0;at<size;at+=16384)yield await range(at,Math.min(16384,size-at));}finally{inputClosed=true;}}
-      const capabilities={...backing.fs.capabilities,retainedRead:false,streamingRead:true};
+      const inputs=new Set();
       const fs=new Proxy(backing.fs,{get(target,key){
-        if(route==='stream'){if(key==='capabilities')return capabilities;if(key==='capabilitiesFor')return async()=>capabilities;if(key==='openReadFile')return undefined;if(key==='readStream')return()=>input();}
-        if(key==='readFile')return()=>{throw new Error('Whole input forbidden');};
-        if(key==='openReadFile')return async()=>({stat:async()=>({...await namespace.stat('/input.ogg'),size:size}),read:range,close:async()=>{inputClosed=true;}});
-        if(key==='open')return async(...args)=>{const handle=await target.open(...args);return new Proxy(handle,{get(resource,name){if(name==='read'||name==='write')return async(...values)=>{if(mode===name)throw new Error('backing '+name+' failed');return resource[name](...values);};if(name==='close')return async()=>{await resource.close();if(mode==='close')throw new Error('backing close failed');};const value=Reflect.get(resource,name,resource);return typeof value==='function'?value.bind(resource):value;}});};
+        if(key==='lookup')return async(...args)=>{const entry=await target.lookup(...args);if(new TextDecoder().decode(args[1])==='input.ogg')inputs.add(entry.ino);return inputs.has(entry.ino)?{...entry,attr:{...entry.attr,size:BigInt(size)}}:entry;};
+        if(key==='getattr')return async(...args)=>{const attr=await target.getattr(...args);return inputs.has(args[0])?{...attr,size:BigInt(size)}:attr;};
+        if(key==='open')return async(...args)=>{const fh=await target.open(...args);if(inputs.has(args[0]))inputClosed=false;return fh;};
+        if(key==='fileInfo')return async(...args)=>{const info=await target.fileInfo(...args);return inputs.has(args[0])&&route==='stream'?{...info,seekable:false}:info;};
+        if(key==='read')return async(ino,fh,position,length,options)=>{
+          if(inputs.has(ino)){if(inputClosed)throw new Error('Input already closed');const offset=Number(position);return offset>=size?new Uint8Array():range(offset,Math.min(length,size-offset));}
+          if(mode==='read')throw new Error('backing read failed');return target.read(ino,fh,position,length,options);
+        };
+        if(key==='write')return async(...args)=>{if(mode==='write')throw new Error('backing write failed');return target.write(...args);};
+        if(key==='release')return async(...args)=>{await target.release(...args);if(inputs.has(args[0]))inputClosed=true;else if(mode==='close')throw new Error('backing close failed');};
         const value=Reflect.get(target,key,target);return typeof value==='function'?value.bind(target):value;
       }});
       const Native=Uint8Array,stringify=JSON.stringify;globalThis.Uint8Array=new Proxy(Native,{construct(target,args){const value=Reflect.construct(target,args);largestAllocation=Math.max(largestAllocation,value.length);if(value.length>65536)throw new Error('Unbounded allocation');return value;}});JSON.stringify=(value,...args)=>{if(typeof value==='string'&&value.length>32768)throw new Error('Unbounded string');return stringify(value,...args);};

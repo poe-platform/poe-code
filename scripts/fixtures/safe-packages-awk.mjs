@@ -13,7 +13,7 @@ const encode = value => new TextEncoder().encode(value);
 await fs.writeFile("/data", encode("left 2\nright 3\n"));
 await fs.writeFile("/program", encode("{ sum += $2 } END { print sum }"));
 await fs.writeFile("/script.sh", encode("awk -f /program /data | awk '{ print $1 * 2 }'"));
-const shell = new Shell({ fs }).use(agentCommands());
+const shell = new Shell({ fs: fs.fuse }).use(agentCommands());
 let paired = false;
 const command = createAwkCommand();
 shell.use({ name: "awk-boundary-witness", setup(host) {
@@ -47,13 +47,13 @@ try {
   assert.notEqual(bounded.exitCode, 0);
   assert.ok(bounded.stderr.includes("step"));
 } finally { await shell.dispose(); }
-const collision = new Shell({ fs }).use(agentCommands()).use(awkCommands());
+const collision = new Shell({ fs: fs.fuse }).use(agentCommands()).use(awkCommands());
 try { await assert.rejects(collision.exec(":"), /already registered/i); }
 finally { await collision.dispose(); }
 const controller = new AbortController();
 const reason = new Error("packed awk cancellation");
 controller.abort(reason);
-await assert.rejects(async () => createAwkCommand().execute({ command: "awk", args: ["{print}"], fs, cwd: "/", env: {},
+await assert.rejects(async () => createAwkCommand().execute({ command: "awk", args: ["{print}"], fs: fs.fuse, cwd: "/", env: {},
   signal: controller.signal, stdin: (async function* () {})(),
   stdout: { async write() { assert.fail("cancelled output"); } },
   stderr: { async write() { assert.fail("cancelled diagnostic"); } },

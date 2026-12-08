@@ -35,9 +35,19 @@ it.each(["json", "rtf"])("runs shipped %s Lua SDK with caller R2 pages and no No
       if(command) {
         await namespace.writeFile('/filter.lua',new Uint8Array());
         await env.PAGES.put('source',encoder.encode("function Str(el) return pandoc.Str(string.upper(el.text)) end"));
-        const supplied=new Proxy(fs,{get(target,key){if(key==='readStream')return async function*(path){if(path!=='/filter.lua')throw new Error('Unexpected read');const source=await env.PAGES.get('source');yield* source.body;};const value=Reflect.get(target,key);return typeof value==='function'?value.bind(target):value;}});
+        const input=await fs.lookup(fs.root,encoder.encode('filter.lua')),meta=await env.PAGES.head('source');
+        const supplied=new Proxy(fs,{get(target,key){
+          if(key==='fileInfo')return (ino,fh,options)=>ino===input.ino?Promise.resolve({seekable:false}):target.fileInfo(ino,fh,options);
+          if(key==='read')return async(ino,fh,position,length,options)=>{
+            if(ino!==input.ino)return target.read(ino,fh,position,length,options);await target.getattr(ino,fh,options);
+            const count=Math.min(length,16384,Math.max(0,meta.size-Number(position)));if(!count)return new Uint8Array();
+            const source=await env.PAGES.get('source',{range:{offset:Number(position),length:count},onlyIf:{etagMatches:meta.etag}});if(!source?.body)throw new Error('Source identity changed');return new Uint8Array(await source.arrayBuffer());
+          };
+          const value=Reflect.get(target,key,target);return typeof value==='function'?value.bind(target):value;
+        }});
         const result=await api.createPandocCommand().execute({command:'pandoc',args:['-f${from}','-tplain','-L','/filter.lua'],cwd:'/',env:{TMPDIR:'/spill'},fs:supplied,signal:new AbortController().signal,stdin:(async function*(){yield encoder.encode(${JSON.stringify(input)});})(),stdout:{async write(bytes){text+=new TextDecoder().decode(bytes);length+=bytes.length;largest=Math.max(largest,bytes.length);}},stderr:{async write(bytes){throw new Error(new TextDecoder().decode(bytes));}}});
         if(result.exitCode!==0)throw new Error('Command failed');closed++;
+        await fs.forget(input.ino,1);
         await env.PAGES.delete('source');
       } else try {await api.convertToOutput([{bytes:encoder.encode(${JSON.stringify(input)})}],{from:'${from}',to:'plain',filters:[{kind:'lua',path:sourcePath}]},{signal:controller.signal,workingFiles:{fs,directory:'/spill',cacheBytes:1048576},filters,output:{async write(bytes){length+=bytes.length;largest=Math.max(largest,bytes.length);text+=new TextDecoder().decode(bytes);},async close(){closed++;},async abort(){}}});}
       catch(error){code=error.code;if(!(cancelled && code==='E_CANCELLED') && error!==delivered)throw error;}

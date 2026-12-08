@@ -44,7 +44,7 @@ it.each([
     expect(evalSyncSsconvert(command.execute, ["-T", "Gnumeric_stf:stf_csv", "/book.xlsx", "fd://1"], undefined, () => bytes)).toBe(expected);
     const fs = new MemoryFileSystem();
     await fs.writeFile("/book.xlsx", bytes);
-    const shell = new Shell({ fs }).use(standardCommands()).use(ssconvertCommands());
+    const shell = new Shell({ fs: fs.fuse! }).use(standardCommands()).use(ssconvertCommands());
     try {
       const result = await shell.exec('value=$(ssconvert -T Gnumeric_stf:stf_csv /book.xlsx fd://1); echo "$value"');
       expect(result.exitCode, result.stderr).toBe(0);

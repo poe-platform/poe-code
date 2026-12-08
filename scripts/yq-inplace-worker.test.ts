@@ -20,14 +20,14 @@ it.each(['success','cancel','publish'])('retains YQ in-place output in external 
   const text='é😀'.repeat(170000);
   let largestAllocation=0,largestWrite=0,total=0,hash=2166136261,closed=0,removed=0,published=false,stopped=false,result,diagnostic='';
   const fs=new Proxy(backing,{get(target,key){
-   if(key==='readStream')return namespace.readStream.bind(namespace);
-   if(key==='createStagedFile')return async(...args)=>{
-    if(args[2].data.length)throw new Error('Whole-file staging');
-    const receipt=await namespace.createStagedFile(...args);let index=0;
-    return {...receipt,writer:{async write(bytes){largestWrite=Math.max(largestWrite,bytes.length);await env.PAGES.put('output/'+index++,bytes);total+=bytes.length;for(const byte of bytes)hash=Math.imul(hash^byte,16777619)>>>0;if(mode==='cancel')controller.abort(reason);},async finish(){return {...await receipt.writer.finish(),size:total};}},
-     cleanup:{async remove(){removed++;for(;;){const page=await env.PAGES.list({prefix:'output/',limit:100});if(!page.objects.length)break;await env.PAGES.delete(page.objects.map(object=>object.key));}await receipt.cleanup.remove();},async close(){closed++;await receipt.cleanup.close();}}};
+   if(key==='publish')return async(parent,name,source,options)=>{
+    let index=0;
+    try{
+     for await(const bytes of source){options?.signal?.throwIfAborted();largestWrite=Math.max(largestWrite,bytes.length);await env.PAGES.put('output/'+index++,bytes);total+=bytes.length;for(const byte of bytes)hash=Math.imul(hash^byte,16777619)>>>0;if(mode==='cancel')controller.abort(reason);options?.signal?.throwIfAborted();}
+     if(mode==='publish')throw reason;
+     const entry=await target.publish(parent,name,(async function*(){})(),options);published=true;return entry;
+    }finally{closed++;removed++;for(;;){const page=await env.PAGES.list({prefix:'output/',limit:100});if(!page.objects.length)break;await env.PAGES.delete(page.objects.map(object=>object.key));}}
    };
-   if(key==='publishStagedFile')return async()=>{if(mode==='publish')throw reason;published=true;};
    const value=Reflect.get(target,key,target);return typeof value==='function'?value.bind(target):value;
   }});
   const Native=globalThis.Uint8Array;globalThis.Uint8Array=new Proxy(Native,{construct(target,args){const value=Reflect.construct(target,args);largestAllocation=Math.max(largestAllocation,value.length);if(value.length>65536)throw new Error('Unbounded typed allocation');return value;}});

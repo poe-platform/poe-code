@@ -28,17 +28,28 @@ beforeAll(async () => {
         reads++;yield header;
         for(let offset=0;offset<${payload};offset+=borrowed.length){reads++;if(reads===10&&mode==='source')throw new Error('source failed');if(reads===10&&mode==='cancel')controller.abort(new Error('cancelled input'));borrowed.fill(reads);yield borrowed;}
       }finally{sourceClosed=true;}}
-      const capabilities={...backing.fs.capabilities,retainedRead:false,streamingRead:true};
+      await namespace.writeFile('/input.wav',header);
+      const inputs=new Map(),scratch=new Set();
       const fs=new Proxy(backing.fs,{get(target,key){
-        if(key==='capabilities')return capabilities;if(key==='capabilitiesFor')return async()=>capabilities;
-        if(key==='openReadFile')return undefined;if(key==='readFile')return()=>{throw new Error('Whole file read forbidden');};
-        if(key==='readStream')return()=>source();
-        if(key==='open')return async(...args)=>{const resource=await target.open(...args);return new Proxy(resource,{get(handle,name){
-          if(name==='write')return async(...values)=>{if(mode==='backing-write')throw new Error('backing write failed');return handle.write(...values);};
-          if(name==='read')return async(...values)=>{if(mode==='backing-read')throw new Error('backing read failed');return handle.read(...values);};
-          if(name==='close')return async(...values)=>{await handle.close(...values);if(mode==='close')throw new Error('backing close failed');};
-          const value=Reflect.get(handle,name,handle);return typeof value==='function'?value.bind(handle):value;
-        }});};
+        if(key==='getattr')return async(ino,...args)=>{const stat=await target.getattr(ino,...args);return stat.type==='file'&&stat.nlink>0n?{...stat,size:BigInt(${size})}:stat;};
+        if(key==='open')return async(ino,...args)=>{const fh=await target.open(ino,...args);inputs.set(fh,{iterator:true?source():undefined,pending:new Uint8Array()});return fh;};
+        if(key==='fileInfo')return async(ino,fh,...args)=>{const info=await target.fileInfo(ino,fh,...args);return inputs.has(fh)&&(true)?{...info,seekable:false}:info;};
+        if(key==='createAnonymous')return async(...args)=>{const receipt=await target.createAnonymous(...args);scratch.add(receipt.fh);return receipt;};
+        if(key==='read')return async(ino,fh,offset,length,...args)=>{
+          const input=inputs.get(fh);
+          if(input){
+            if(!input.iterator){throw new Error('Unexpected positioned source read');}
+            if(!input.pending.length){const next=await input.iterator.next();if(next.done)return new Uint8Array();input.pending=next.value;}
+            const bytes=input.pending.subarray(0,length);input.pending=input.pending.subarray(bytes.length);return bytes;
+          }
+          if(scratch.has(fh)&&mode==='backing-read')throw new Error('backing read failed');return target.read(ino,fh,offset,length,...args);
+        };
+        if(key==='write')return async(ino,fh,...args)=>{if(scratch.has(fh)&&mode==='backing-write')throw new Error('backing write failed');return target.write(ino,fh,...args);};
+        if(key==='release')return async(ino,fh,...args)=>{
+          const input=inputs.get(fh);inputs.delete(fh);
+          try{if(input){await input.iterator?.return();sourceClosed=true;}}finally{await target.release(ino,fh,...args);}
+          if(scratch.delete(fh)&&mode==='close')throw new Error('backing close failed');
+        };
         const value=Reflect.get(target,key,target);return typeof value==='function'?value.bind(target):value;
       }});
       const Native=globalThis.Uint8Array;globalThis.Uint8Array=new Proxy(Native,{construct(target,args){const value=Reflect.construct(target,args);largestAllocation=Math.max(largestAllocation,value.length);if(value.length>65536)throw new Error('Unbounded allocation');return value;}});

@@ -80,7 +80,7 @@ for (const [name, expected] of [["printf", "supported"], ["mkdir", "unsupported"
     throw new Error(`Browser filesystem capability evaluation failed: ${name}`);
   }
 }
-const shell = new Shell({ fs: createMemoryFileSystem() }).use(agentCommands());
+const shell = new Shell({ fs: createMemoryFileSystem().fuse }).use(agentCommands());
 try {
   const result = await shell.exec("printf 'b\\na\\n' | sort");
   if (result.exitCode !== 0 || result.stdout !== "a\nb\n") throw new Error("Browser shell smoke failed");
@@ -106,7 +106,7 @@ try {
 } finally { await shell.dispose(); }
 
 for (const regexExecutor of [undefined, createBoundedRegexProvider()]) {
-  const search = new Shell({ fs: createMemoryFileSystem() }).use(agentCommands({ regexExecutor }));
+  const search = new Shell({ fs: createMemoryFileSystem().fuse }).use(agentCommands({ regexExecutor }));
   try {
     const result = await search.exec("printf 'first\\nsecond\\n' | grep -E '^(first|second)$' | rg -F second | sed 's/second/done/'");
     if (result.exitCode !== 0 || result.stderr !== "" || result.stdout !== "done\n") {

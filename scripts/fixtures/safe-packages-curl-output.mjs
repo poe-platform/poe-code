@@ -1,16 +1,6 @@
 import assert from "node:assert/strict";
-import { createMemoryFileSystem, createMountFileSystem, createReadOnlyFileSystem, FsError } from "@poe-platform/safe-fs/core";
+import { createMemoryFileSystem, createMountFuseFileSystem, FsError } from "@poe-platform/safe-fs/core";
 import { networkCommands } from "@poe-platform/safe-bash/commands/network";
-
-function buffered(backing) {
-  return {
-    capabilities: { ...backing.capabilities, streamingRead: false, streamingWrite: false },
-    ...Object.fromEntries([
-      "stat", "lstat", "readdir", "readFile", "writeFile", "appendFile",
-      "mkdir", "rmdir", "rm", "rename", "realpath", "access"
-    ].map(name => [name, backing[name].bind(backing)]))
-  };
-}
 
 for (const entry of ["@poe-platform/safe-bash", "@poe-platform/safe-bash/node"]) {
   const { Shell, agentCommands: commands } = await import(entry);
@@ -18,8 +8,10 @@ for (const entry of ["@poe-platform/safe-bash", "@poe-platform/safe-bash/node"])
     for (const empty of [false, true]) {
       const backing = createMemoryFileSystem();
       await backing.writeFile("/out.bin", new Uint8Array([9, 9, 9, 9]));
-      const destination = buffered(backing);
-      const fs = mounted ? createMountFileSystem({ root: createMemoryFileSystem(), mounts: { "/scratch": destination } }) : destination;
+      const fs = mounted ? createMountFuseFileSystem([
+        { path: "/", core: createMemoryFileSystem().fuse, readOnly: false },
+        { path: "/scratch", core: backing.fuse, readOnly: false }
+      ]) : backing.fuse;
       let disposed = 0;
       const shell = new Shell({ fs, cwd: mounted ? "/scratch" : "/" }).use(commands()).use(networkCommands({ limits: { maxUrls: 8, maxBufferBytes: 1024 },
         authorize: () => true,
@@ -39,94 +31,113 @@ for (const entry of ["@poe-platform/safe-bash", "@poe-platform/safe-bash/node"])
   }
 
   const fast = createMemoryFileSystem();
-  const slow = buffered(createMemoryFileSystem());
+  const slow = createMemoryFileSystem();
   const lockedBacking = createMemoryFileSystem();
   await lockedBacking.writeFile("/out", new Uint8Array([9]));
-  let streams = 0;
-  const stream = fast.writeStream.bind(fast);
-  fast.writeStream = async (...args) => { streams++; return stream(...args); };
-  const fs = createMountFileSystem({ root: createMemoryFileSystem(), mounts: {
-    "/fast": fast, "/slow": slow, "/locked": createReadOnlyFileSystem(buffered(lockedBacking))
-  } });
-  assert.equal(fs.capabilities.streamingWrite, undefined);
+  let writes = 0;
+  let shortWrites = 0;
+  const write = fast.fuse.write;
+  fast.fuse.write = async (...args) => { writes++; return write(...args); };
+  const shortWrite = slow.fuse.write;
+  slow.fuse.write = async (ino, fh, offset, bytes, options) => {
+    shortWrites++;
+    return shortWrite(ino, fh, offset, bytes.subarray(0, 1), options);
+  };
+  const fs = createMountFuseFileSystem([
+    { path: "/", core: createMemoryFileSystem().fuse, readOnly: false },
+    { path: "/fast", core: fast.fuse, readOnly: false },
+    { path: "/slow", core: slow.fuse, readOnly: false },
+    { path: "/locked", core: lockedBacking.fuse, readOnly: true }
+  ]);
   const shell = new Shell({ fs }).use(commands()).use(networkCommands({
     authorize: () => true,
     transport: async () => ({ status: 200, statusText: "OK", headers: [], body: (async function* () {
-      for (let index = 0; index < 300; index++) yield new Uint8Array([index % 256]);
+      for (let index = 0; index < 300; index += 3) yield Uint8Array.of(index % 256, (index + 1) % 256, (index + 2) % 256);
     })(), async dispose() {} }),
     limits: { maxUrls: 8, maxBufferBytes: 128, maxDownloadBytes: 300 }
   }));
   try {
-    for (const target of ["/slow/out", "/fast/out"]) {
+    for (const [target, backing] of [["/slow/out", slow], ["/fast/out", fast]]) {
       const result = await shell.exec(`curl https://example.invalid/file -o ${target}`);
       assert.equal(result.exitCode, 0, `${entry}: ${result.stderr}`);
-      assert.deepEqual(await fs.readFile(target), Uint8Array.from({ length: 300 }, (_value, index) => index % 256));
+      assert.deepEqual(await backing.readFile("/out"), Uint8Array.from({ length: 300 }, (_value, index) => index % 256));
     }
-    assert.equal(streams, 1);
+    assert.equal(writes, 100);
+    assert.equal(shortWrites, 300);
     const locked = await shell.exec("curl https://example.invalid/file -o /locked/out");
     assert.equal(locked.exitCode, 23);
     assert.deepEqual(await lockedBacking.readFile("/out"), new Uint8Array([9]));
   } finally { await shell.dispose(); }
 
-  for (const stage of ["unsupported", "acquired", "partial", "io-error"]) {
+  for (const stage of ["missing-writer", "open-error", "write-error", "partial"]) {
     const backing = createMemoryFileSystem();
     await backing.writeFile("/out", new Uint8Array([9]));
-    const destination = { ...buffered(backing), capabilities: {} };
+    const destination = { ...backing.fuse };
     let produced = 0;
+    let opens = 0;
     let writes = 0;
-    destination.writeFile = async (...args) => { writes++; return backing.writeFile(...args); };
-    destination.writeStream = async (_path, source) => {
-      if (stage === "acquired" || stage === "partial") {
-        const iterator = source[Symbol.asyncIterator]();
-        try {
-          if (stage === "partial") {
-            const chunk = await iterator.next();
-            await backing.writeFile("/out", chunk.value);
-          }
-        } finally { await iterator.return?.(); }
-      }
-      throw new FsError(stage === "io-error" ? "EIO" : "ENOTSUP");
+    let released = 0;
+    let disposed = 0;
+    destination.open = async (...args) => {
+      opens++;
+      if (stage === "open-error") throw new FsError("EIO");
+      return backing.fuse.open(...args);
+    };
+    destination.release = async (...args) => { released++; return backing.fuse.release(...args); };
+    if (stage === "missing-writer") delete destination.write;
+    else destination.write = async (...args) => {
+      writes++;
+      if (stage === "partial") await backing.fuse.write(...args);
+      throw new FsError("ENOTSUP");
     };
     const shell = new Shell({ fs: destination }).use(commands()).use(networkCommands({ limits: { maxUrls: 8, maxBufferBytes: 1024 },
       authorize: () => true,
       transport: async () => ({ status: 200, statusText: "OK", headers: [], body: (async function* () {
         produced++; yield new Uint8Array([1]); produced++; yield new Uint8Array([2]);
-      })(), async dispose() {} })
+      })(), async dispose() { disposed++; } })
     }));
     try {
       const result = await shell.exec("curl https://example.invalid/file -o /out");
-      const fallback = stage === "unsupported" || stage === "acquired";
-      assert.equal(result.exitCode, fallback ? 0 : 23);
-      assert.equal(writes, fallback ? 1 : 0);
-      assert.equal(produced, fallback ? 2 : stage === "partial" ? 1 : 0);
-      assert.deepEqual(await backing.readFile("/out"), new Uint8Array(fallback ? [1, 2] : stage === "partial" ? [1] : [9]));
+      const acquired = stage === "write-error" || stage === "partial";
+      assert.equal(result.exitCode, 23);
+      assert.equal(opens, stage === "missing-writer" ? 0 : 1);
+      assert.equal(writes, acquired ? 1 : 0);
+      assert.equal(produced, acquired ? 1 : 0);
+      assert.equal(released, acquired ? 1 : 0);
+      assert.equal(disposed, 1);
+      assert.deepEqual(await backing.readFile("/out"), new Uint8Array(stage === "partial" ? [1] : acquired ? [] : [9]));
     } finally { await shell.dispose(); }
   }
 
-  const backing = createMemoryFileSystem();
-  const destination = buffered(backing);
-  const controller = new AbortController();
-  const reason = new Error("cancel buffered output");
-  let produced = 0;
-  let disposed = 0;
-  destination.appendFile = async (...args) => {
-    await backing.appendFile(...args);
-    controller.abort(reason);
-  };
-  const mounted = createMountFileSystem({ root: createMemoryFileSystem(), mounts: { "/scratch": destination } });
-  const canceled = new Shell({ fs: mounted }).use(commands()).use(networkCommands({ limits: { maxUrls: 8, maxBufferBytes: 1024 },
-    authorize: () => true,
-    transport: async () => ({ status: 200, statusText: "OK", headers: [], body: (async function* () {
-      produced++; yield new Uint8Array([1]); produced++; yield new Uint8Array([2]);
-    })(), async dispose() { disposed++; } })
-  }));
-  try {
-    await assert.rejects(canceled.exec("curl https://example.invalid/file -o /scratch/out", { signal: controller.signal }), error => error === reason);
-    assert.equal(produced, 1);
-    assert.deepEqual(await backing.readFile("/out"), new Uint8Array([1]));
-    await canceled.dispose();
-    assert.equal(disposed, 1);
-  } finally { await canceled.dispose(); }
+  for (const reason of [new Error("cancel native output"), false, 0, "", null]) {
+    const backing = createMemoryFileSystem();
+    const controller = new AbortController();
+    let produced = 0;
+    let disposed = 0;
+    const write = backing.fuse.write;
+    backing.fuse.write = async (...args) => {
+      const count = await write(...args);
+      controller.abort(reason);
+      return count;
+    };
+    const mounted = createMountFuseFileSystem([
+      { path: "/", core: createMemoryFileSystem().fuse, readOnly: false },
+      { path: "/scratch", core: backing.fuse, readOnly: false }
+    ]);
+    const canceled = new Shell({ fs: mounted }).use(commands()).use(networkCommands({ limits: { maxUrls: 8, maxBufferBytes: 1024 },
+      authorize: () => true,
+      transport: async () => ({ status: 200, statusText: "OK", headers: [], body: (async function* () {
+        produced++; yield new Uint8Array([1]); produced++; yield new Uint8Array([2]);
+      })(), async dispose() { disposed++; } })
+    }));
+    try {
+      await assert.rejects(canceled.exec("curl https://example.invalid/file -o /scratch/out", { signal: controller.signal }), error => error === reason);
+      assert.equal(produced, 1);
+      assert.deepEqual(await backing.readFile("/out"), new Uint8Array([1]));
+      await canceled.dispose();
+      assert.equal(disposed, 1);
+    } finally { await canceled.dispose(); }
+  }
 }
 
-console.log("Public curl buffered/mixed output preserves bytes, cancellation and non-replay failures");
+console.log("Public curl native output preserves bytes, short writes, cancellation and non-replay failures");

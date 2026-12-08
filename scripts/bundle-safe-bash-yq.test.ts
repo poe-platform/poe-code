@@ -33,7 +33,7 @@ for (const condition of ["browser", "workerd"]) {
         export async function run() {
           const fs = createMemoryFileSystem();
           await fs.writeFile("/input.yml", new TextEncoder().encode("a: 1\\n"));
-          const shell = new Shell({ fs }).use(structuredCommands()).use(yqCommands());
+          const shell = new Shell({ fs: fs.fuse }).use(structuredCommands()).use(yqCommands());
           try {
             await fs.writeFile("/input.jsonl", new TextEncoder().encode('{"active":true,"id":1,"val":"α🌍"}\\n'));
             const jq = await shell.exec("jq -c 'select(.active) | {id, val}' /input.jsonl");

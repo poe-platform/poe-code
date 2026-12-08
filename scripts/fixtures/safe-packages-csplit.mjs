@@ -10,7 +10,7 @@ export const verification = (async () => {
   check(rootCommand === createCsplitCommand && rootCommands === createCsplitCommands && rootPlugin === csplitCommands, "csplit public factory identity");
   check(JSON.stringify(createCsplitCommands().map(command => command.name)) === '["csplit"]', "csplit inventory");
   const fs = new MemoryFileSystem();
-  const shell = new Shell({ fs, env: { LC_ALL: "C" } }).use(csplitCommands());
+  const shell = new Shell({ fs: fs.fuse, env: { LC_ALL: "C" } }).use(csplitCommands());
   try {
     check((await shell.exec("csplit --help")).exitCode === 0, "csplit registration");
     const host = { commands: shell.commands, use() {}, registerFileSystem() {} };
@@ -41,7 +41,7 @@ export const verification = (async () => {
     check(invalid.exitCode === 1 && invalid.stderr.includes("\\377"), "csplit shell-created raw argv diagnostic");
   } finally { await shell.dispose(); }
   const carrier = createCommandArguments(["-", shellValueFromBytes(Uint8Array.of(50))]);
-  const context = { command: "csplit", args: carrier.args, argumentValues: carrier, cwd: "/", env: { LC_ALL: "C" }, fs,
+  const context = { command: "csplit", args: carrier.args, argumentValues: carrier, cwd: "/", env: { LC_ALL: "C" }, fs: fs.fuse,
     stdin: { async *[Symbol.asyncIterator]() { yield Uint8Array.of(255, 10, 254, 10); } }, signal: new AbortController().signal,
     stdout: { async write() {} }, stderr: { async write() {} } };
   check((await createCsplitCommand().execute(context)).exitCode === 0, "csplit canonical value identity");
@@ -51,7 +51,7 @@ export const verification = (async () => {
     stderr: { async write() { throw reportingFailure; } },
   }); } catch (error) { identity = error; }
   check(identity instanceof AggregateError && identity.errors[0] instanceof CommandArgumentIdentityError && identity.errors[1] === reportingFailure, "csplit canonical argument error identity");
-  const reason = new FsError("EIO", "/output", "packed sink failure");
+  const reason = new FsError("EIO", { path: "/output", message: "packed sink failure" });
   let diagnostic = "";
   const failure = await createCsplitCommand().execute({ ...context,
     stdout: { async write() { throw reason; } },
@@ -63,6 +63,6 @@ export const verification = (async () => {
   try { await createCsplitCommand().execute({ ...context, signal: controller.signal }); } catch (error) { cancellation = error; }
   check(cancellation === reason, "csplit cancellation identity");
   const limitedFs = new MemoryFileSystem();
-  check((await createCsplitCommand({ limits: { maxFiles: 1 } }).execute({ ...context, fs: limitedFs })).exitCode === 1, "csplit explicit file limit");
+  check((await createCsplitCommand({ limits: { maxFiles: 1 } }).execute({ ...context, fs: limitedFs.fuse })).exitCode === 1, "csplit explicit file limit");
   check(!(await limitedFs.readdir("/")).some(entry => entry.name === "xx00" || entry.name === "xx01"), "csplit failure cleanup");
 })();

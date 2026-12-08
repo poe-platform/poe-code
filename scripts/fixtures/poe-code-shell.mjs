@@ -10,7 +10,7 @@ assert.equal(FullShell, RootShell);
 assert.equal(baseAgentCommands, registryBase);
 assert.equal(createBoundedRegexProvider, registryRegex);
 assert.equal(CommandRegistry, ContractRegistry);
-const shell = new Shell({ fs: new MemoryFileSystem() }).use(registryBase());
+const shell = new Shell({ fs: new MemoryFileSystem().fuse }).use(registryBase());
 try {
   assert.equal((await shell.exec("printf public")).stdout, "public");
 } finally {

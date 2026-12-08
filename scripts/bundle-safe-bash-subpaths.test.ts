@@ -58,7 +58,7 @@ test("each command subpath resolves and executes in workerd without Node compati
     export default { async fetch() {
       const deckFs = createMemoryFileSystem();
       await deckFs.writeFile("/deck.pptx", await (await Presentation()).save());
-      const deck = await Presentation({ path: "/deck.pptx", fs: deckFs });
+      const deck = await Presentation({ path: "/deck.pptx", fs: deckFs.fuse });
       if (deck.slide_width.inches !== 10) throw new Error("Portable presentation round trip failed");
       const results = [];
       for (const factory of [${factories}]) {
@@ -79,7 +79,7 @@ test("each command subpath resolves and executes in workerd without Node compati
         if (!args) throw new Error("Missing portable invocation: " + command.name);
         let stdout = "", stderr = "";
         const result = await command.execute({ command: command.name, args, cwd: "/", env: {},
-          signal: new AbortController().signal, fs, stdin: (async function* () { yield new TextEncoder().encode("<p>portable</p>"); })(),
+          signal: new AbortController().signal, fs: fs.fuse, stdin: (async function* () { yield new TextEncoder().encode("<p>portable</p>"); })(),
           stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
           stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
         });

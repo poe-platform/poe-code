@@ -24,7 +24,7 @@ export async function verifyLineEndingCommands(entry = defaultEntry) {
   await filesystem.mkdir("/line-ending-work");
   await filesystem.writeFile("/line-ending-work/saved.sh", script);
   await filesystem.writeFile("/line-ending-work/input.bin", input);
-  const shell = new entry.Shell({ fs: filesystem, cwd: "/line-ending-work", env: { LC_ALL: "C" } }).use(entry.agentCommands());
+  const shell = new entry.Shell({ fs: filesystem.fuse, cwd: "/line-ending-work", env: { LC_ALL: "C" } }).use(entry.agentCommands());
   try {
     const result = await shell.exec("sh saved.sh input.bin converted.bin");
     if (result.exitCode !== 0 || result.stderrBytes.length !== 0 || result.stdoutBytes.length !== unix.length || result.stdoutBytes.some((value, index) => value !== unix[index])) throw new Error(`Line-ending saved VFS workflow differs: ${JSON.stringify(result)}`);
@@ -37,7 +37,7 @@ export async function verifyLineEndingCommands(entry = defaultEntry) {
   } finally { await shell.dispose(); }
   const options = { limits: { maxArguments: 1 } };
   Object.defineProperty(options, "replace", { get() { throw new Error("Unexpected nested line-ending replacement lookup"); } });
-  const limited = new entry.Shell({ fs: entry.createMemoryFileSystem() }).use(entry.agentCommands({ lineEndings: options }));
+  const limited = new entry.Shell({ fs: entry.createMemoryFileSystem().fuse }).use(entry.agentCommands({ lineEndings: options }));
   try {
     for (const command of ["dos2unix", "unix2dos"]) {
       const result = await limited.exec(`${command} -q -b`);

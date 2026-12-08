@@ -16,7 +16,7 @@ export const verification = (async () => {
   await fs.link('/tree/a', '/tree/b');
   await fs.symlink('a', '/tree/link');
   await fs.writeFile('/run.sh', new TextEncoder().encode('du -bs /tree | relay'));
-  const shell = new Shell({ fs }).use(duCommands());
+  const shell = new Shell({ fs: fs.fuse }).use(duCommands());
   shell.commands.register({ name: 'relay', async execute(context) {
     for await (const bytes of context.stdin) await context.stdout.write(bytes);
     return { exitCode: 0 };
@@ -45,7 +45,7 @@ export const verification = (async () => {
     check(limited.exitCode === 1 && limited.stdout === '' && limited.stderr === '', 'du explicit output limit');
   } finally { await shell.dispose(); }
   const carrier = createCommandArguments(['-bs', shellValueFromBytes(new TextEncoder().encode('/tree'))]);
-  const context = { command: 'du', args: carrier.args, argumentValues: carrier, cwd: '/', env: {}, fs,
+  const context = { command: 'du', args: carrier.args, argumentValues: carrier, cwd: '/', env: {}, fs: fs.fuse,
     stdin: { async *[Symbol.asyncIterator]() {} }, signal: new AbortController().signal,
     stdout: { async write() {} }, stderr: { async write() {} } };
   check((await createDuCommand().execute(context)).exitCode === 0, 'du accepts canonical value carrier');

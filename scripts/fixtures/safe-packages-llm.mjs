@@ -46,7 +46,7 @@ export async function verifyLlmCommands() {
   if (embedding.model !== "chat" || embedding.vectors[0][1] !== 2) throw new Error("LLM embeddings unavailable to independent consumers");
   if (rootService !== createLlmService || rootPlugin !== llmCommands || rootOpenAi !== createOpenAiProvider || rootElevenLabs !== createElevenLabsProvider) throw new Error("LLM root/subpath identity mismatch");
   const fs = new MemoryFileSystem();
-  const shell = new Shell({ fs }).use(agentCommands()).use(llmCommands({
+  const shell = new Shell({ fs: fs.fuse }).use(agentCommands()).use(llmCommands({
     defaultModel: "text", providers: [
       { name: "first", models: [{ id: "text" }], async *complete(request) { yield request.prompt; } },
       { name: "second", models: [{ id: "audio", aliases: ["sound"], outputType: "audio/mpeg" }], async *complete() { yield new Uint8Array([0, 255, 13, 10]); } },
@@ -64,7 +64,7 @@ export async function verifyLlmCommands() {
   } finally { await shell.dispose(); }
 
   let witnessed = false;
-  const boundary = new Shell({ fs: new MemoryFileSystem() });
+  const boundary = new Shell({ fs: new MemoryFileSystem().fuse });
   boundary.use({ name: "llm-boundary", setup(host) {
     host.commands.register({ name: "raw", async execute(context) {
       await context.stdout.write(new Uint8Array([255]));
@@ -89,7 +89,7 @@ export async function verifyLlmCommands() {
 
   const abort = new AbortController();
   let closed = false;
-  const cancelled = new Shell({ fs: new MemoryFileSystem() }).use(llmCommands({
+  const cancelled = new Shell({ fs: new MemoryFileSystem().fuse }).use(llmCommands({
     defaultModel: "cancel", providers: [{ name: "test", models: [{ id: "cancel" }], async *complete() {
       try { abort.abort(); yield "late"; } finally { closed = true; }
     } }],
@@ -100,7 +100,7 @@ export async function verifyLlmCommands() {
   } finally { await cancelled.dispose(); }
 
   const failure = new FsError("EACCES", "/denied");
-  const failing = new Shell({ fs: new MemoryFileSystem() }).use(llmCommands({
+  const failing = new Shell({ fs: new MemoryFileSystem().fuse }).use(llmCommands({
     defaultModel: "failure", providers: [{ name: "test", models: [{ id: "failure" }], complete() { throw failure; } }],
   }));
   try {
@@ -203,7 +203,7 @@ export async function verifyLlmPluginDiagnostics() {
       defaultModel: 'fixture', providers: [{ name: 'fixture', models: [{ id: 'fixture' }], complete() { throw new Error('Unexpected provider execution'); } }],
     });
     const result = await command.execute({
-      command: 'llm', args: [flag, 'native:value', 'question'], fs: new MemoryFileSystem(), cwd: '/', env: {},
+      command: 'llm', args: [flag, 'native:value', 'question'], fs: new MemoryFileSystem().fuse, cwd: '/', env: {},
       signal: new AbortController().signal, stdin: (async function* () {})(),
       stdout: { async write() { throw new Error('Unexpected stdout'); } },
       stderr: { async write(bytes) {

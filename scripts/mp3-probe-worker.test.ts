@@ -45,13 +45,18 @@ beforeAll(async () => {
       async function* source(){try{yield header;
         for(let offset=12;offset<${size};offset+=16384){read++;if(mode==='source'&&read===10)throw new Error('reader failed');if(mode==='cancel'&&read===10)controller.abort(new Error('cancelled input'));yield mp3Bytes(offset,Math.min(16384,${size}-offset));}
       }finally{closed++;}}
-      const capabilities={...base.capabilities,retainedRead:route==='retained',streamingRead:true};
-      const fs=new Proxy(base,{get(target,key){
-        if(key==='capabilities')return capabilities;if(key==='capabilitiesFor')return async()=>capabilities;
-        if(key==='readFile')return()=>{throw new Error('Whole file forbidden');};if(key==='readStream')return()=>source();
-        if(key==='open')return()=>{throw new Error('Unexpected backing');};
-        if(key==='openReadFile')return async()=>({stat:async()=>{if(mode==='source')throw new Error('reader failed');if(mode==='cancel')controller.abort(new Error('cancelled input'));return {...await base.stat('/input.mp3'),size:${size}};},
-          async read(offset,length){read++;if(offset<0||offset+length>${size})throw new Error('Out-of-bounds read');if(mode==='source')throw new Error('reader failed');if(mode==='cancel')controller.abort(new Error('cancelled input'));return mp3Bytes(offset,length);},async close(){closed++;}});
+      let input;
+      const fs=new Proxy(base.fuse,{get(target,key){
+        if(key==='lookup')return async(...args)=>{const entry=await target.lookup(...args);return {...entry,attr:{...entry.attr,size:BigInt(${size})}};};
+        if(key==='getattr')return async(...args)=>{const stat=await target.getattr(...args);return stat.type==='file'?{...stat,size:BigInt(${size})}:stat;};
+        if(key==='open')return async(...args)=>{const fh=await target.open(...args);if(route==='stream')input=source();return fh;};
+        if(key==='fileInfo')return async(...args)=>({...await target.fileInfo(...args),seekable:route==='retained'});
+        if(key==='read')return async(_ino,_fh,position,length)=>{
+          if(route==='stream'){const next=await input.next();return next.done?new Uint8Array():next.value;}
+          const offset=Number(position);read++;if(offset<0||offset+length>${size})throw new Error('Out-of-bounds read');if(mode==='source')throw new Error('reader failed');if(mode==='cancel')controller.abort(new Error('cancelled input'));return mp3Bytes(offset,length);
+        };
+        if(key==='release')return async(...args)=>{try{if(input)await input.return();else closed++;}finally{await target.release(...args);}};
+        if(['create','createAnonymous','write'].includes(key))return()=>{throw new Error('Unexpected backing');};
         const value=Reflect.get(target,key,target);return typeof value==='function'?value.bind(target):value;
       }});
       const Native=globalThis.Uint8Array;globalThis.Uint8Array=new Proxy(Native,{construct(target,args){const value=Reflect.construct(target,args);largestAllocation=Math.max(largestAllocation,value.length);if(value.length>65536)throw new Error('Unbounded allocation');return value;}});

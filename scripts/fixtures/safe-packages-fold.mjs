@@ -19,7 +19,7 @@ const { createFoldCommand, fold, foldCommands } = await import('@poe-platform/sa
 assert.equal(createFoldCommand().runtimeIdentity, contracts.commandRuntimeIdentity);
 const fs = root.createMemoryFileSystem();
 await fs.writeFile('/input', new TextEncoder().encode('界界界\n'));
-const shell = new root.Shell({ fs });
+const shell = new root.Shell({ fs: fs.fuse });
 try {
   assert.equal((await shell.exec('fold /input')).exitCode, 127);
   shell.use(root.agentCommands());
@@ -52,7 +52,7 @@ console.log('Installed opt-in fold command and SDK passed');
 // Direct SDK hosts may implement cleanup as a receiver-dependent capability.
 let registrations = 0;
 const direct = {
-  command: 'fold', args: [], cwd: '/', env: {}, fs,
+  command: 'fold', args: [], cwd: '/', env: {}, fs: fs.fuse,
   signal: new AbortController().signal,
   stdin: (async function* () { yield Uint8Array.of(97); })(),
   stdout: { async write(bytes) { assert.deepEqual(bytes, Uint8Array.of(97)); } },
@@ -70,7 +70,7 @@ const detached = new Uint8Array(1);
 structuredClone(detached.buffer, { transfer: [detached.buffer] });
 await assert.rejects(fold({ ...empty, stdin: (async function* () { yield detached; })() }), error => error instanceof FoldError && error.code === 'INPUT');
 console.log('Installed fold capability receiver and empty-storage admission passed');
-for (const route of ['stdin', 'stream', 'file']) {
+for (const route of ['stdin', 'file', 'short-read']) {
   for (const sdk of [false, true]) {
     const bytes = runInNewContext('Uint8Array.of(120, 97, 98, 99, 100, 101, 102, 120).subarray(1, 7)');
     Object.defineProperty(bytes, 'byteLength', { get() { throw new Error('Producer byteLength accessed'); } });
@@ -79,20 +79,24 @@ for (const route of ['stdin', 'stream', 'file']) {
     const output = [], cleanups = [];
     let fileCloses = 0;
     const input = (async function* () { yield bytes; bytes.fill(120); })();
+    const memory = root.createMemoryFileSystem();
+    await memory.mkdir('/vfs');
+    await memory.writeFile('/vfs/-literal', new Uint8Array());
+    const native = memory.fuse;
+    const releaseFile = native.release.bind(native);
+    native.read = async (_ino, _fh, position, maximum, options) => {
+      assert.notEqual(route, 'stdin', 'Unexpected VFS read');
+      assert.ok(options.signal);
+      assert.ok(maximum >= bytes.length);
+      if (position >= 6n) { bytes.fill(120); return new Uint8Array(); }
+      return route === 'short-read' ? Uint8Array.prototype.subarray.call(bytes, Number(position), Number(position) + 2) : bytes;
+    };
+    native.release = async (...args) => { fileCloses++; await releaseFile(...args); };
     const host = {
       command: 'fold', args: carrier.args, argumentValues: carrier, cwd: '/vfs', env: {},
       signal: new AbortController().signal,
       stdin: route === 'stdin' ? input : { [Symbol.asyncIterator]() { throw new Error('Unexpected stdin'); } },
-      fs: route === 'stdin' ? { readStream() { throw new Error('Unexpected VFS read'); } }
-        : route === 'stream' ? { readStream(path, options) {
-          assert.equal(path, '/vfs/-literal'); assert.ok(options.signal); return input;
-        } } : { capabilities: { read: true, retainedRead: true }, async openReadFile(path, options) {
-          assert.equal(path, '/vfs/-literal'); assert.ok(options.signal);
-          return { async read(position, maximum) {
-            assert.ok(maximum >= bytes.length);
-            return position === 0 ? bytes : new Uint8Array();
-          }, async close() { fileCloses++; } };
-        }, async readFile() { throw new Error('Whole-file fallback must not run'); } },
+      fs: native,
       stdout: { async write(chunk) { output.push(...chunk); } },
       stderr: { async write() { throw new Error('Unexpected diagnostic'); } },
       registerCleanup(cleanup) { cleanups.push(cleanup); },
@@ -103,7 +107,7 @@ for (const route of ['stdin', 'stream', 'file']) {
     bytes.fill(120);
     assert.deepEqual(Uint8Array.from(output), new TextEncoder().encode('abc\ndef'));
     await Promise.all(cleanups.map(cleanup => cleanup()));
-    assert.equal(fileCloses, route === 'file' ? 1 : 0);
+    assert.equal(fileCloses, route === 'stdin' ? 0 : 1);
   }
 }
 console.log('Installed cross-realm CLI/SDK byte input routes passed');
@@ -114,16 +118,20 @@ console.log('Installed cross-realm CLI/SDK byte input routes passed');
   const draining = new Promise(resolve => { closing = resolve; });
   const barrier = new Promise(resolve => { release = resolve; });
   const cleanups = [];
+  const memory = root.createMemoryFileSystem();
+  await memory.writeFile('/input', new Uint8Array());
+  const native = memory.fuse;
+  const releaseFile = native.release.bind(native);
+  native.read = async (_ino, _fh, _position, _maximum, { signal }) => {
+    acquired();
+    await new Promise((_resolve, reject) => { signal.addEventListener('abort', () => reject(signal.reason), { once: true }); });
+    return new Uint8Array();
+  };
+  native.release = async (...args) => { closing(); await barrier; await releaseFile(...args); };
   const host = {
     command: 'fold', args: [], cwd: '/', env: {}, signal: controller.signal,
     stdin: { [Symbol.asyncIterator]() { throw new Error('Unexpected stdin'); } },
-    fs: { readStream(_path, { signal }) { return (async function* () {
-      acquired();
-      try {
-        await new Promise((_resolve, reject) => { signal.addEventListener('abort', () => reject(signal.reason), { once: true }); });
-        yield new Uint8Array();
-      } finally { closing(); await barrier; }
-    })(); } },
+    fs: native,
     stdout: { async write() { throw new Error('Unexpected stdout'); } },
     stderr: { async write() { throw new Error('Unexpected diagnostic'); } },
     registerCleanup(cleanup) { cleanups.push(cleanup); },

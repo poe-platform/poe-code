@@ -5,4 +5,4 @@ const options: NumfmtCommandsOptions = { limits };
 const legacy: NumfmtOptions = { maxRecordBytes: 1024 };
 createNumfmtCommand(legacy);
 createNumfmtCommands(options);
-new Shell({ fs: createMemoryFileSystem() }).use(numfmtCommands(options));
+new Shell({ fs: createMemoryFileSystem().fuse! }).use(numfmtCommands(options));

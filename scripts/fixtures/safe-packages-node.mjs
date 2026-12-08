@@ -6,7 +6,7 @@ import { createNodeWorkerProvider } from "@poe-platform/safe-bash/commands/node/
 export async function verifyNodeCommand() {
   const fs = new MemoryFileSystem();
   await fs.writeFile('/main.js', new TextEncoder().encode('console.log(process.argv[2]);'));
-  const shell = new Shell({ fs }).use(standardCommands()).use(nodeCommands());
+  const shell = new Shell({ fs: fs.fuse }).use(standardCommands()).use(nodeCommands());
   try {
     assert.equal((await shell.exec('node /main.js hello | cat')).stdout, 'hello\n');
     assert.equal((await shell.exec(`printf 'console.log(42)' | node`)).stdout, '42\n');
@@ -26,7 +26,7 @@ export async function verifyNodeCommand() {
       cancel() {}, async retire() { retired++; return { acquisition: 'exited', exitCode: 0 }; } };
   } };
   const carrier = createCommandArguments(['-e', '', 'é']);
-  const context = { command: 'node', args: carrier.args, argumentValues: carrier, cwd: '/', env: {}, fs,
+  const context = { command: 'node', args: carrier.args, argumentValues: carrier, cwd: '/', env: {}, fs: fs.fuse,
     signal: new AbortController().signal, stdin: { async *[Symbol.asyncIterator]() {} },
     stdout: { async write() {} }, stderr: { async write() {} } };
   assert.equal(getCommandArguments(context), carrier);
@@ -34,7 +34,7 @@ export async function verifyNodeCommand() {
   assert.equal(retired, 1);
 
   expectedArgv = ['�', '�'];
-  const bytesShell = new Shell({ fs }).use(async (context, next) => {
+  const bytesShell = new Shell({ fs: fs.fuse }).use(async (context, next) => {
     const arguments_ = getCommandArguments(context);
     assert.deepEqual([...arguments_.bytes(2)], [255]);
     assert.deepEqual([...arguments_.bytes(3)], [254]);
@@ -48,7 +48,7 @@ export async function verifyNodeCommand() {
 
   const controller = new AbortController();
   const reason = new Error('packed cancellation');
-  const cancelShell = new Shell({ fs }).use(nodeCommands({ provider: {
+  const cancelShell = new Shell({ fs: fs.fuse }).use(nodeCommands({ provider: {
     profile: NODE_PROFILE, identity: 'packed-cancellation', prepare(_request, services) {
       return { async start() {
         controller.abort(reason);
@@ -65,7 +65,7 @@ export async function verifyNodeCommand() {
   const events = [];
   const worker = createNodeWorkerProvider({ entry: new URL('./safe-packages-node-adapter.mjs', import.meta.url).href,
     identity: 'packed-node-adapter', observe(event) { events.push(event.kind); } });
-  const workerShell = new Shell({ fs }).use(nodeCommands({ provider: worker, grants: { stdoutWrite: true } }));
+  const workerShell = new Shell({ fs: fs.fuse }).use(nodeCommands({ provider: worker, grants: { stdoutWrite: true } }));
   try {
     const result = await workerShell.exec('node -e "1"');
     assert.equal(result.exitCode, 0, result.stderr);

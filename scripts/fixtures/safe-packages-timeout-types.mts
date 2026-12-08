@@ -4,6 +4,6 @@ const limits: TimeoutLimits = { maxArguments: 100, maxArgumentBytes: 1024, maxOu
 const scheduler: TimeoutScheduler = { now: () => 0, setTimeout: () => 0, clearTimeout() {} };
 const killAfterPolicy: KillAfterPolicy = async () => ({ exitCode: 137 });
 const options: TimeoutCommandsOptions = { limits, scheduler, killAfterPolicy, replace: true };
-const shell = new Shell({ fs: createMemoryFileSystem() }).use(timeoutCommands(options));
+const shell = new Shell({ fs: createMemoryFileSystem().fuse! }).use(timeoutCommands(options));
 shell.commands.register(createTimeoutCommand(options), { replace: true });
 void [createTimeoutCommands(options), subpathFactory(options)];

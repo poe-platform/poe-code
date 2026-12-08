@@ -14,7 +14,7 @@ export async function verifyIconvCommands(entry = defaultEntry) {
   const carrier = entry.createCommandArguments(["-f", "UTF-8", "-t", "UTF-8"]);
   const sink = { async write() {} };
   const context = { command: "iconv", args: carrier.args, argumentValues: carrier,
-    fs: entry.createMemoryFileSystem(), cwd: "/", env: {},
+    fs: entry.createMemoryFileSystem().fuse, cwd: "/", env: {},
     signal: new AbortController().signal, stdin: entry.toByteSource(new Uint8Array()), stdout: sink, stderr: sink };
   if ((await createIconvCommand().execute(context)).exitCode !== 0) throw new Error("Packed iconv rejected canonical argv");
   let mismatch;
@@ -35,7 +35,7 @@ export async function verifyIconvCommands(entry = defaultEntry) {
   const filesystem = entry.createMemoryFileSystem();
   await filesystem.mkdir("/iconv-work");
   for (const [name, value] of [["saved.sh", script], ["input.bin", input], ["translit-input.bin", translit]]) await filesystem.writeFile(`/iconv-work/${name}`, value);
-  const shell = new entry.Shell({ fs: filesystem, cwd: "/iconv-work", env: { LC_ALL: "C" } }).use(entry.agentCommands());
+  const shell = new entry.Shell({ fs: filesystem.fuse, cwd: "/iconv-work", env: { LC_ALL: "C" } }).use(entry.agentCommands());
   try {
     const pipe = await shell.exec("printf hello | iconv -f UTF-8 -t UTF-16LE | iconv -f UTF-16LE -t UTF-8");
     if (pipe.exitCode !== 0 || pipe.stdout !== "hello" || pipe.stderr !== "") throw new Error("Packed iconv pipeline differs");
@@ -57,7 +57,7 @@ export async function verifyIconvCommands(entry = defaultEntry) {
   } finally { await shell.dispose(); }
   const options = { limits: { maxArguments: 1 } };
   Object.defineProperty(options, "replace", { get() { throw new Error("Unexpected nested iconv replacement lookup"); } });
-  const limited = new entry.Shell({ fs: entry.createMemoryFileSystem() }).use(entry.agentCommands({ iconv: options }));
+  const limited = new entry.Shell({ fs: entry.createMemoryFileSystem().fuse }).use(entry.agentCommands({ iconv: options }));
   try {
     const result = await limited.exec("iconv -f UTF-8");
     if (result.exitCode !== 1 || result.stdoutBytes.length !== 0 || result.stderr !== "iconv: argument count limit exceeded\n") throw new Error("Aggregate iconv argument limit differs");

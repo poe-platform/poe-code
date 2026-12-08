@@ -225,7 +225,7 @@ it("closes the document runtime over portable ZIP and XML implementations", asyn
   await svgFilesystem.mkdir("/out");
   const extractedSvg = await runtime.extractDocumentImages(svgOutput, {
     outputDir: "/out", allowPartialOutput: true
-  }, { ...svgContext, filesystem: svgFilesystem });
+  }, { ...svgContext, filesystem: svgFilesystem.fuse! });
   expect(extractedSvg.complete).toBe(true);
   expect(extractedSvg.entries).toHaveLength(2);
   expect(await svgFilesystem.readFile(extractedSvg.entries[0].path)).toEqual(fallback);

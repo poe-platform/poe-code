@@ -5,7 +5,7 @@ const limits: FfmpegLimits = cloudflareWorkerLimits();
 const options: FfmpegCommandsOptions = { limits, features: { videoTranscode: true } };
 const asts: readonly MediaAstPlugin[] | undefined = options.asts;
 const pair = createFfmpegCommands(options);
-const shell = new Shell({ fs: createMemoryFileSystem(), commands: new CommandRegistry([createFfmpegCommand(options), createFfprobeCommand(options)]) });
+const shell = new Shell({ fs: createMemoryFileSystem().fuse!, commands: new CommandRegistry([createFfmpegCommand(options), createFfprobeCommand(options)]) });
 shell.use(ffmpegCommands({ ...options, replace: true }));
 void pair.ffmpeg;
 void pair.ffprobe;

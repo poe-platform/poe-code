@@ -36,7 +36,7 @@ export const verification = (async () => {
     } });
   }
   const fs = createMemoryFileSystem();
-  const shell = new Shell({ fs, commands });
+  const shell = new Shell({ fs: fs.fuse, commands });
   const payload = Uint8Array.of(0, 10, 127, 128, 255, 239, 187, 191, 65);
   try {
     const result = await shell.exec('gzip -c | zcat', { stdin: payload });
@@ -73,7 +73,7 @@ export const verification = (async () => {
     equal((await shell.exec('zcat /bytes.gz')).exitCode, 0);
     equal([...await fs.readFile('/bytes')], [...payload]);
   } finally { await shell.dispose(); }
-  const denied = new Shell({ fs: createReadOnlyFileSystem(fs), commands: new CommandRegistry(createGzipCommands()) });
+  const denied = new Shell({ fs: createReadOnlyFileSystem(fs).fuse, commands: new CommandRegistry(createGzipCommands()) });
   try {
     equal((await denied.exec('gzip /bytes')).exitCode, 1);
     equal((await denied.exec('gzip -c /bytes')).exitCode, 0);
@@ -85,7 +85,7 @@ export const verification = (async () => {
   let failure;
   try {
     await createGzipCommands()[0].execute({
-      command: 'gzip', args: values.args, argumentValues: values, cwd: '/', env: {}, fs,
+      command: 'gzip', args: values.args, argumentValues: values, cwd: '/', env: {}, fs: fs.fuse,
       signal: controller.signal,
       stdin: (async function* () {
         try { yield payload; controller.abort(reason); controller.signal.throwIfAborted(); }

@@ -22,7 +22,7 @@ async function verifyNetwork(plugin) {
   const fs = createMemoryFileSystem();
   await fs.writeFile("/input", payload);
   await fs.writeFile("/headers", encoder.encode("X-Part: portable\n"));
-  const shell = new Shell({ fs }).use(plugin({
+  const shell = new Shell({ fs: fs.fuse }).use(plugin({
     limits: { maxUrls: 8, maxBufferBytes: 65536 }, authorize: () => true,
     async transport(request) {
       const body = [];
@@ -61,7 +61,7 @@ async function verifyNetwork(plugin) {
   } finally { await shell.dispose(); }
 
   let effects = 0;
-  const limited = new Shell({ fs }).use(plugin({
+  const limited = new Shell({ fs: fs.fuse }).use(plugin({
     limits: { maxUrls: 1, maxBufferBytes: 64 },
     authorize: () => { effects++; return true; },
     async transport() { effects++; throw new Error("unadmitted transport"); },
@@ -81,7 +81,7 @@ async function verifyNetwork(plugin) {
     let disposals = 0;
     const controller = new AbortController();
     const reason = new Error("cancel network");
-    const cancelled = new Shell({ fs }).use(plugin({
+    const cancelled = new Shell({ fs: fs.fuse }).use(plugin({
       limits: { maxUrls: 1, maxBufferBytes: 1024 }, authorize: () => true,
       async transport() {
         return { status: 200, statusText: "OK", headers: [], body: { [Symbol.asyncIterator]() { return {
@@ -113,7 +113,7 @@ async function verifyNetwork(plugin) {
 async function verifyNode(plugin) {
   const runtime = { run, createBudget: options => new Budget(options), makeFsModule, declareHostOperation };
   const fs = createMemoryFileSystem();
-  const shell = new Shell({ fs }).use(plugin({ runtime }));
+  const shell = new Shell({ fs: fs.fuse }).use(plugin({ runtime }));
   try {
     const consoleResult = await shell.exec('node -e "console.log(1 + 2)"');
     equal([consoleResult.exitCode, consoleResult.stdout, consoleResult.stderr], [0, "3\n", ""], "real SafeJS console");
@@ -133,7 +133,7 @@ async function verifyNode(plugin) {
     [{ maxInputBytes: 1 }, 'node -e \'import { readText } from "stdio"; await readText();\'', "é", "maxInputBytes"],
     [{ maxSteps: 100 }, 'node -e "while (true) {}"', "", "internal error"],
   ]) {
-    const limited = new Shell({ fs }).use(plugin({ runtime, limits }));
+    const limited = new Shell({ fs: fs.fuse }).use(plugin({ runtime, limits }));
     try {
       const result = await limited.exec(command, { stdin });
       equal(result.exitCode, diagnostic ? 124 : 0, "finite SafeJS quota: " + result.stderr);
@@ -146,7 +146,7 @@ async function verifyNode(plugin) {
   const controller = new AbortController();
   const reason = new Error("cancel guest read");
   let returns = 0;
-  const cancelled = new Shell({ fs }).use(plugin({ runtime }));
+  const cancelled = new Shell({ fs: fs.fuse }).use(plugin({ runtime }));
   const task = cancelled.exec('node -e \'import { readText } from "stdio"; import { writeFile } from "fs"; await readText(); await writeFile("/forbidden", "late");\'', {
     signal: controller.signal, stdin: { [Symbol.asyncIterator]() { return {
       next() { started.resolve(); return blocked.promise; },
@@ -193,7 +193,7 @@ export async function verifyNetworkAndSafeJs() {
   check(typeof globalThis.Buffer === "undefined", "Worker must not supply a global Buffer");
   for (const plugin of [rootNetwork, coreNetwork, networkCommands]) await verifyNetwork(plugin);
   for (const plugin of [rootNode, safeJsCommands, nodeCommands]) await verifyNode(plugin);
-  const defaultShell = new Shell({ fs: createMemoryFileSystem() }).use(nodeCommands());
+  const defaultShell = new Shell({ fs: createMemoryFileSystem().fuse }).use(nodeCommands());
   try {
     const result = await defaultShell.exec("node -e 'console.log(42)'");
     check(result.exitCode === 0 && result.stdout === "42\n", "default Node portable runtime: " + result.stderr);

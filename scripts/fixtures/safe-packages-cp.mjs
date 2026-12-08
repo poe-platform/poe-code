@@ -9,7 +9,7 @@ export async function verifyCp() {
   check(createCpCommand === subpathFactory, "cp root/subpath factory identity");
   check(subpathFactory().runtimeIdentity === commandRuntimeIdentity, "cp canonical runtime identity");
   const fs = createMemoryFileSystem();
-  const shell = new Shell({ fs }).use(agentCommands());
+  const shell = new Shell({ fs: fs.fuse }).use(agentCommands());
   try {
     await fs.writeFile("/source", Uint8Array.of(255, 0, 254));
     await fs.writeFile("/copy.sh", new TextEncoder().encode("cp /source /copy; cat /copy | cat"));

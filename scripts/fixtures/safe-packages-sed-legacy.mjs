@@ -7,7 +7,7 @@ assert.deepEqual(createTextProgramCommands().map(command => command.name), ['sed
 const fs = new MemoryFileSystem();
 await fs.writeFile('/input', new TextEncoder().encode('one\ntwo\n'));
 await fs.writeFile('/script.sh', new TextEncoder().encode("sed 's/one/ONE/' /input | sed -n 1p"));
-const shell = new Shell({ fs }).use(agentCommands());
+const shell = new Shell({ fs: fs.fuse }).use(agentCommands());
 try {
   const result = await shell.exec('sh /script.sh');
   assert.equal(result.exitCode, 0, result.stderr);

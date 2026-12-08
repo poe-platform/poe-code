@@ -11,7 +11,7 @@ export async function verifyCmp({ portable = false } = {}) {
   check(createCmpCommand === legacyRoute, "cmp public route identity");
   check(createCmpCommand().runtimeIdentity === commandRuntimeIdentity, "cmp runtime identity");
   const fs = createMemoryFileSystem();
-  const shell = new Shell({ fs }).use(agentCommands());
+  const shell = new Shell({ fs: fs.fuse }).use(agentCommands());
   try {
     await fs.writeFile("/left", Uint8Array.of(0, 10, 255));
     await fs.writeFile("/right", Uint8Array.of(0, 10, 254));

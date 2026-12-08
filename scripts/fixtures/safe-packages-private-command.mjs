@@ -72,14 +72,14 @@ export async function verifyPrivateCommand() {
   Object.defineProperty(producerBytes, "constructor", { get() { throw new Error("Producer constructor used"); } });
   let directOutput = "";
   const directResult = await grep.execute({ command: "csvgrep", args: grepArgs.args, argumentValues: grepArgs,
-    cwd: "/", env: {}, fs, signal: new AbortController().signal,
+    cwd: "/", env: {}, fs: fs.fuse, signal: new AbortController().signal,
     stdin: (async function* () { yield producerBytes; })(),
     stdout: { async write(bytes) { directOutput += new TextDecoder().decode(bytes); } },
     stderr: { async write() { throw new Error("Unexpected csvgrep diagnostic"); } },
   });
   assert(directResult.exitCode === 0 && directOutput === "x\na\n", "csvgrep lost producer ownership");
   await fs.writeFile("/input.csv", new TextEncoder().encode("x,y\na,b\nb,a\n"));
-  const grepShell = new root.Shell({ fs }).use(csvgrepCommands());
+  const grepShell = new root.Shell({ fs: fs.fuse }).use(csvgrepCommands());
   grepShell.use({ name: "csvgrep-sdk-witness", setup(host) {
     host.commands.register({ name: "sdk-csvgrep", execute(context) { return csvgrep(context, { columns: "x", match: "a", filePath: "/input.csv" }); } });
   } });
@@ -93,7 +93,7 @@ export async function verifyPrivateCommand() {
     const missing = await grepShell.exec("csvgrep -c x -m a /missing.csv");
     assert(missing.exitCode === 1 && missing.stdout === "", "csvgrep lost canonical FsError");
   } finally { await grepShell.dispose(); }
-  const shell = new root.Shell({ fs }).use(exiftoolCommands());
+  const shell = new root.Shell({ fs: fs.fuse }).use(exiftoolCommands());
   let admitted;
   shell.use({ name: "byte-argv-witness", setup(host) {
     host.commands.register({ name: "raw-byte", async execute(context) {
@@ -124,7 +124,7 @@ export const csvcutWiringVerification = (async () => {
   assert(csvcutCommand.runtimeIdentity === contracts.commandRuntimeIdentity, "packed csvcut duplicated runtime contracts");
   assert(createCsvcutCommand().name === "csvcut", "packed csvcut factory missing");
   const fs = new filesystem.MemoryFileSystem();
-  const shell = new root.Shell({ fs });
+  const shell = new root.Shell({ fs: fs.fuse });
   try {
     await shell.exec("true");
     assert(!shell.commands.has("csvcut"), "csvcut changed default registration");
@@ -138,7 +138,7 @@ export const csvcutWiringVerification = (async () => {
     assert(invalid.exitCode === 2 && invalid.stderr === "csvcut: Arguments must be valid UTF-8\n", "packed csvcut lost byte argument identity");
     const carrier = contracts.createCommandArguments([]);
     const bytes = [], errors = [], cleanups = [];
-    const resultSdk = await csvcut({ command: "csvcut", args: carrier.args, argumentValues: carrier, cwd: "/", env: {}, fs,
+    const resultSdk = await csvcut({ command: "csvcut", args: carrier.args, argumentValues: carrier, cwd: "/", env: {}, fs: fs.fuse,
       signal: new AbortController().signal, stdin: (async function* () { yield new TextEncoder().encode("a,b\nx,y\n"); })(),
       stdout: { async write(chunk) { bytes.push(...chunk); } }, stderr: { async write(chunk) { errors.push(...chunk); } },
       registerCleanup(cleanup) { cleanups.push(cleanup); }

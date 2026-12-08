@@ -7,5 +7,5 @@ const options: YqCommandsOptions = { replace: true };
 const command: CommandDefinition = createYqCommand(options);
 const commands: readonly CommandDefinition[] = createYqCommands(options);
 const native: CommandDefinition = nativeYq();
-const shell = new Shell({ fs: createMemoryFileSystem() }).use(yqCommands(options)).use(nativePlugin({ replace: true }));
+const shell = new Shell({ fs: createMemoryFileSystem().fuse! }).use(yqCommands(options)).use(nativePlugin({ replace: true }));
 void [command, commands, native, shell, commandRuntimeIdentity];

@@ -17,7 +17,7 @@ assert.deepEqual(pandoc.createPandocCommands().map(command => command.name), ["p
 const bytes = new TextEncoder().encode("**Bold** and *italic* and ~~strikeout~~\n\n---\n\n| Left | Center | Right |\n| :--- | :---: | ---: |\n| a | b | c |\n");
 const fs = main.createMemoryFileSystem();
 await fs.writeFile("/input.md", bytes);
-const shell = new main.Shell({ fs });
+const shell = new main.Shell({ fs: fs.fuse });
 try {
   assert.equal(shell.commands.has("pandoc"), false);
   shell.use(main.pandocCommands());
@@ -44,7 +44,7 @@ try {
   const reason = new Error("packed pandoc cancellation");
   const carrier = createCommandArguments(["-f", "markdown", "-t", "plain", "/input.md"]);
   await assert.rejects(pandoc.createPandocCommand().execute({
-    command: "pandoc", args: carrier.args, argumentValues: carrier, cwd: "/", env: {}, fs,
+    command: "pandoc", args: carrier.args, argumentValues: carrier, cwd: "/", env: {}, fs: fs.fuse,
     stdin: { async *[Symbol.asyncIterator]() {} },
     stdout: { async write() { assert.fail("cancelled command wrote output"); } },
     stderr: { async write() { assert.fail("cancelled command wrote diagnostics"); } },

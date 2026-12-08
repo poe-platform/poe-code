@@ -16,7 +16,7 @@ export const verification = (async () => {
   for (const file of ["v10", "v2", ".hidden"]) await fs.writeFile(`/input/${file}`, new Uint8Array());
   await fs.symlink("v2", "/input/link");
   await fs.writeFile("/run.sh", encoder.encode('tree -iv --noreport /input | relay "$1"\n'));
-  const shell = new Shell({ fs }).use(treeCommands());
+  const shell = new Shell({ fs: fs.fuse }).use(treeCommands());
   shell.commands.register({ name: "relay", async execute(context) {
     const args = getCommandArguments(context);
     await context.stdout.write(args.bytes(0));
@@ -49,7 +49,7 @@ export const verification = (async () => {
   } finally { await shell.dispose(); }
   const carrier = createCommandArguments([shellValueFromBytes(encoder.encode("--help"))]);
   let output = "";
-  const context = { command: "tree", args: carrier.args, argumentValues: carrier, cwd: "/", env: {}, fs,
+  const context = { command: "tree", args: carrier.args, argumentValues: carrier, cwd: "/", env: {}, fs: fs.fuse,
     stdin: { async *[Symbol.asyncIterator]() {} }, signal: new AbortController().signal,
     stdout: { async write(chunk) { output += new TextDecoder().decode(chunk); } }, stderr: { async write() {} } };
   check((await createTreeCommand().execute(context)).exitCode === 0 && output.includes("tree"), "tree canonical byte-valued argument");
@@ -62,10 +62,12 @@ export const verification = (async () => {
   check(limitError instanceof FsError && limitError.code === "EFBIG", "tree limit error crosses canonical boundary");
   const pendingController = new AbortController();
   const pendingReason = Object.freeze({ cancelled: "tree filesystem wait" });
-  const pendingFs = new Proxy(fs, { get(target, key) {
-    if (key === "lstat") return () => {
-      pendingController.abort(pendingReason);
-      return new Promise(() => {});
+  const pendingFs = new Proxy(fs.fuse, { get(target, key) {
+    if (key === "lookup") return (_parent, _name, options) => {
+      return new Promise((_resolve, reject) => {
+        options.signal.addEventListener("abort", () => reject(options.signal.reason), { once: true });
+        pendingController.abort(pendingReason);
+      });
     };
     const value = Reflect.get(target, key);
     return typeof value === "function" ? value.bind(target) : value;

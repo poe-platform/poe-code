@@ -333,8 +333,8 @@ not close the guest FD. New observer operations after release fail with `EBADF`;
 releasing a readable borrow and releasing an observer remain separate operations.
 Opaque host work is not forcibly interrupted.
 
-Canonical regular-output observations use the same retained descriptor's
-`stat()` and ignore read timeouts; pathname stat or reopen cannot establish that
+Seekable regular-output observations use the same retained handle's
+`fileInfo()` and `getattr()` and ignore read timeouts; pathname stat or reopen cannot establish that
 resource's identity. Internal pipes require directional endpoint evidence:
 buffered data or final writer closure makes the read end ready, while final
 reader closure makes the write end ready for a read attempt. Read-end buffered
@@ -343,19 +343,19 @@ open; an observation or operation lease does not. Unenrolled host/device output
 remains unknown rather than receiving guessed readiness from its pathname or
 generic file type. These capabilities do not activate an optional shell builtin.
 
-Canonical descriptors may advertise `readObservation: true` with a callable
-`probeRead`. The command and retained-output helpers capture that operation
-with its original receiver and preserve their existing admission, serialization
-and cleanup ownership. Missing advertised methods refuse acquisition; invalid
+Native filesystems may implement `probeRead(ino, fh, options)` for retained
+handles. The command and retained-output helpers preserve its admission,
+serialization and cleanup ownership. An absent method or `ENOTSUP` leaves
+provider readiness unknown and preserves the local cursor's readiness. Invalid
 readiness results fail rather than becoming EOF. Observation performs no byte
 read or write, advances no cursor, and grants no read access to a write-only FD.
 The runtime uses the same retained identity for input and output observations,
-including aliases. An advertised probe supplies readiness, not a timeout policy.
+including aliases. A supported probe supplies readiness, not a timeout policy.
 Canonical readable character inputs retain their independently captured stream
 deadline policy; a write-only character binding without that input policy stays
 unknown. Ordinary regular-input and managed-pipe policies remain unchanged.
 Already-buffered input bytes remain readable without consulting the provider;
-cached terminal EOF does not override an advertised provider observation.
+cached terminal EOF does not override a supported provider observation.
 
 ### Readable cursor borrowing
 

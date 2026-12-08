@@ -236,8 +236,10 @@ export interface FuseFileSystem {
    * this from metadata for special files. Missing support rejects ENOTSUP. */
   seekEnd?(ino: FuseInode, fh: FuseFileHandle, options?: FsOptions): Promise<bigint>;
   /** Observe without consuming bytes, starting producer work or advancing a
-   * cursor. Valid for write-only handles too; missing support means unknown.
-   * Cancellation affects only this observation. Release drains admitted probes. */
+   * cursor. Valid for write-only handles too.
+   * Missing support is an absent method or ENOTSUP, distinct from an explicit
+   * unknown result. Cancellation affects only this observation.
+   * Release drains admitted probes. */
   probeRead?(ino: FuseInode, fh: FuseFileHandle, options?: FsOptions): Promise<FuseReadiness>;
   read(ino: FuseInode, fh: FuseFileHandle, offset: bigint, size: number, options?: FsOptions): Promise<Uint8Array>;
   /** Optional mutations operate on retained authority only. Absence means

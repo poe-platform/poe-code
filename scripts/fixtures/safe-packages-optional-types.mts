@@ -14,8 +14,8 @@ const validatedSessionName: string = storedSessionName;
 const receipt: PlaywrightOperationOutcome = parsePlaywrightOperationOutcome({ operationId: validatedSessionName, status: "unknown" });
 void receipt;
 import type { CommandDefinition, VirtualShellPlugin, ShellOptions } from "@poe-platform/safe-bash";
-import { createMemoryFileSystem, createMountFileSystem, openFuseFile } from "@poe-platform/safe-fs";
-import type { FileSystem, FuseFileSystem, FuseFileHandle } from "@poe-platform/safe-fs";
+import { createMemoryFileSystem, createMountFuseFileSystem, openFuseFile } from "@poe-platform/safe-fs";
+import type { FuseFileSystem, FuseFileHandle } from "@poe-platform/safe-fs";
 import type { FileOutputOpenOptions } from "@poe-platform/safe-bash/contracts/filesystem-output";
 import {
   Shell as OptionalShell, agentCommands as optionalAgentCommands,
@@ -87,11 +87,11 @@ export async function installedOptionalConsumer(signalHost: TrapSignalHost): Pro
     installCommands(), yqCommands(),
   ];
   const devices: DeviceFileSystem = createDeviceFileSystem();
-  const fs: FileSystem = createMountFileSystem({ root: createMemoryFileSystem(), mounts: { "/dev": devices } });
+  const fs: FuseFileSystem = createMountFuseFileSystem([{ path: "/", core: createMemoryFileSystem().fuse!, readOnly: false }, { path: "/dev", core: devices, readOnly: false }]);
   const readOptions: ReadExtensionOptions = { nonTerminalInput: true };
   const trapOptions: TrapExtensionOptions = { signalNames: { SIGUSR1: 30 }, signalHost };
   const extensions: readonly ShellExtension[] = [arraysExtension(), jobsExtension(), mapfileExtension({ replace: true }), readExtension(readOptions), trapExtension(trapOptions)];
-  const shell = new Shell({ fs: fs.fuse!, extensions }).use(agentCommands());
+  const shell = new Shell({ fs, extensions }).use(agentCommands());
   try {
     for (const plugin of plugins) shell.use(plugin);
     const output: Uint8Array = (await shell.exec("yes typed | head -n1")).stdoutBytes;

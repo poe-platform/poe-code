@@ -55,7 +55,7 @@ const options = { createCapabilities(context) {
       await start.dispatch({ op: 'stdout', args: [Array.from(bytes)] });
     } else {
       await assert.rejects(start.dispatch({ op: 'stat', args: ['/missing'] }), error => error instanceof FsError && error.code === 'ENOENT');
-      const handle = await start.dispatch({ op: 'open', args: ['/input', { access: 'read' }] });
+      const handle = await start.dispatch({ op: 'open', args: ['/input', 0] });
       const bytes = await start.dispatch({ op: 'read', args: [handle, 3, 0] });
       await start.dispatch({ op: 'close', args: [handle] });
       await start.dispatch({ op: 'stdout', args: [Array.from(bytes)] });

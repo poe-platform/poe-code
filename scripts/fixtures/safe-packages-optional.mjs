@@ -194,8 +194,9 @@ assert.equal(foreignCore.FsError, foreignFs.FsError);
 assert.notEqual(foreignFs.FsError, FsError);
 assert.equal(foreignOptional.Shell, foreignCore.Shell);
 assert.equal(foreignOptional.createYesCommand().runtimeIdentity, foreignCore.commandRuntimeIdentity);
-await assert.rejects(optional.createDeviceFileSystem().readFile("/absent"), error => error instanceof FsError && error.code === "ENOENT");
-await assert.rejects(foreignOptional.createDeviceFileSystem().readFile("/absent"), error => error instanceof foreignFs.FsError && error.code === "ENOENT");
+for (const [device, ErrorClass] of [[optional.createDeviceFileSystem(), FsError], [foreignOptional.createDeviceFileSystem(), foreignFs.FsError]]) {
+  await assert.rejects(device.lookup(device.root, new TextEncoder().encode("absent")), error => error instanceof ErrorClass && error.code === "ENOENT");
+}
 const previousYes = registry.get("yes");
 assert.throws(() => registry.register(foreignOptional.createYesCommand(), { replace: true }), /matching shell runtime/);
 assert.equal(registry.get("yes"), previousYes);
@@ -383,7 +384,7 @@ for (const pipefail of [false, true]) {
   const root = createMemoryFileSystem();
   const fs = createMountFuseFileSystem([{ path: "/", core: root.fuse, readOnly: false }, { path: "/dev", core: devices, readOnly: false }]);
   try {
-    owner.shell = new core.Shell({ fs, limits: { maxWallClockMs: 2000 } }).use(core.agentCommands());
+    owner.shell = new core.Shell({ fs, deviceView: "provided", limits: { maxWallClockMs: 2000 } }).use(core.agentCommands());
     await root.writeFile("/device.sh", Buffer.from(`${pipefail ? "set -o pipefail; " : ""}cat </dev/zero | head -c32`));
     const result = await owner.shell.exec("bash /device.sh");
     assert.equal(result.exitCode, pipefail ? 141 : 0, result.stderr);

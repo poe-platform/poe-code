@@ -3,7 +3,6 @@ import test from "node:test";
 import { readFileSync } from "node:fs";
 import { Shell } from "../../src/shell/index.js";
 import { standardCommands } from "../../src/commands/index.js";
-import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
 import { fixture, run } from "./helpers.js";
 
 const binary = new Uint8Array([0, 10, 255]);
@@ -75,11 +74,12 @@ test("cmp preserves explicit C diagnostic wording without changing byte position
   assert.equal(result.stdout, "left right differ: char 3, line 2\n");
 });
 
-test("cmp preserves the first per-path capability failure without retrying it away", async () => {
-  const fs: FileSystem = await fixture({ left: "a", right: "a" });
+test("cmp preserves the first native admission failure without retrying it away", async () => {
+  const fs = await fixture({ left: "a", right: "a" });
   let calls = 0;
   const errors: unknown[] = [];
-  fs.capabilitiesFor = async () => { if (++calls === 1) throw undefined; return fs.capabilities; };
+  const open = fs.fuse!.open;
+  fs.fuse!.open = async (...args) => { if (++calls === 1) throw undefined; return open(...args); };
   const result = await run("cmp", ["left", "right"], { fs, onInternalError(error) { errors.push(error); } });
   assert.equal(result.exitCode, 2);
   assert.deepEqual(errors, [undefined]);
@@ -136,18 +136,11 @@ for (const sample of nativeSnapshot.shellCases) test(`cmp GNU shell bytes and in
   } finally { await shell.dispose(); }
 });
 
-test("cmp reads a declared metadata-free backend without calling disabled stat", async () => {
-  const backing = await fixture({ left: "a", right: "b" });
-  let statCalls = 0;
-  const fs = new Proxy(backing, { get(target, key) {
-    if (key === "capabilities") return { ...target.capabilities, stat: false };
-    if (key === "stat") return async () => { statCalls++; throw new Error("disabled stat"); };
-    const member: unknown = Reflect.get(target, key);
-    return typeof member === "function" ? member.bind(target) : member;
-  } });
+test("cmp reads native input when optional descriptor metadata is unavailable", async () => {
+  const fs = await fixture({ left: "a", right: "b" });
+  delete fs.fuse!.fileInfo;
   const result = await run("cmp", ["left", "right"], { fs });
   assert.deepEqual([result.exitCode, result.stdout, result.stderr], [1, "left right differ: char 1, line 1\n", ""]);
-  assert.equal(statCalls, 0);
 });
 
 test("cmp preserves productive one-byte chunking beyond the empty-input work allowance", async () => {
@@ -157,14 +150,12 @@ test("cmp preserves productive one-byte chunking beyond the empty-input work all
   assert.deepEqual([result.exitCode, result.stdout, result.stderr], [0, "", ""]);
 });
 
-test("cmp reports cleanup failure once as trouble and awaits both stream retirements", async () => {
+test("cmp reports cleanup failure once as trouble and awaits both native handle retirements", async () => {
   const fs = await fixture({ left: "a", right: "b" });
   let closes = 0;
   const original = new Error("owned input retirement failed");
-  fs.readStream = () => ({ [Symbol.asyncIterator]() { return {
-    async next() { return { done: false, value: Uint8Array.of(0) }; },
-    async return() { closes++; if (closes === 1) throw original; return { done: true, value: undefined }; },
-  }; } });
+  const release = fs.fuse!.release;
+  fs.fuse!.release = async (...args) => { await release(...args); closes++; if (closes === 1) throw original; };
   const errors: unknown[] = [];
   const shell = new Shell({ fs: fs.fuse!, cwd: "/work", onInternalError(error) { errors.push(error); } }).use(standardCommands());
   try {
@@ -193,8 +184,8 @@ test("cmp accepts -0, decimal D suffixes, saturating counts, and 64-bit skip pre
     assert.equal(result.exitCode, 2, args.join(" "));
   }
   let opens = 0;
-  const originalOpen = fs.openReadFile.bind(fs);
-  fs.openReadFile = async (...args) => { opens++; return originalOpen(...args); };
+  const originalOpen = fs.fuse!.open;
+  fs.fuse!.open = async (...args) => { opens++; return originalOpen(...args); };
   const precision = await run("cmp", ["-i", "9007199254740993:9007199254740992", "left", "left"], { fs });
   assert.equal(precision.exitCode, 0);
   assert.equal(opens, 2);

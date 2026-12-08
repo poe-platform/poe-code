@@ -39,7 +39,7 @@ test("native pipe differential: all modes, binary, EOF, skip and count", async (
     const stat = fs.stat.bind(fs);
     fs.stat = async (path, options) => ({ ...await stat(path, options), size: -1 });
     const args = [...options, "/dev/fd/3", "-"];
-    assert.deepEqual(await run(args, left, right, { fs }), await native(args, left, right), JSON.stringify(args));
+    assert.deepEqual(await run(args, left, right, { fs: fs.fuse! }), await native(args, left, right), JSON.stringify(args));
   }
 });
 
@@ -74,7 +74,7 @@ test("native overflow diagnostics and an already-saturated initial skip", async 
   await fs.writeFile("/dev/fd/3", Buffer.from("abc"));
   for (const options of [["-i1Y"], ["-si1Y"], ["-i9223372036854775807", "-i1Y"]]) {
     const args = [...options, "-", "/dev/fd/3"];
-    assert.deepEqual(await run(args, undefined, Buffer.from("abc"), { fs }), await native(args, Buffer.from("abc")), JSON.stringify(args));
+    assert.deepEqual(await run(args, undefined, Buffer.from("abc"), { fs: fs.fuse! }), await native(args, Buffer.from("abc")), JSON.stringify(args));
   }
 });
 
@@ -86,7 +86,7 @@ test("native all 256 byte displays", async () => {
   await fs.writeFile("/dev/fd/3", left);
   for (const flag of ["-l", "-bl", "--print-chars"]) {
     const args = [flag, "-n256", "/dev/fd/3", "-"];
-    assert.deepEqual(await run(args, left, right, { fs }), await native(args, left, right));
+    assert.deepEqual(await run(args, left, right, { fs: fs.fuse! }), await native(args, left, right));
   }
 });
 
@@ -96,7 +96,7 @@ test("native GNU option permutation and POSIXLY_CORRECT", async () => {
   await fs.writeFile("/dev/fd/3", Buffer.from("a"));
   for (const env of [{ LC_ALL: "C" }, { LC_ALL: "C", POSIXLY_CORRECT: "" }]) {
     for (const args of [["/dev/fd/3", "-", "-n0"], ["-n0", "/dev/fd/3", "-"], ["--", "/dev/fd/3", "-", "0", "0"]]) {
-      assert.deepEqual(await run(args, Buffer.from("a"), Buffer.from("b"), { fs, env }), await native(args, Buffer.from("a"), Buffer.from("b"), env));
+      assert.deepEqual(await run(args, Buffer.from("a"), Buffer.from("b"), { fs: fs.fuse!, env }), await native(args, Buffer.from("a"), Buffer.from("b"), env));
     }
   }
 });
@@ -111,7 +111,7 @@ test("native first-difference chunk boundaries and skipped newlines", async () =
     right[position] = 98;
     await fs.writeFile("/dev/fd/3", left);
     const args = ["-bi1", "/dev/fd/3", "-"];
-    assert.deepEqual(await run(args, left, right, { fs }), await native(args, left, right), String(position));
+    assert.deepEqual(await run(args, left, right, { fs: fs.fuse! }), await native(args, left, right), String(position));
   }
 });
 });

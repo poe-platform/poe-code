@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import test, { before, after, mock } from "node:test";
-import { Volume } from "memfs";
 import { SaxesParser } from "saxes";
 import { inspectZip } from "../../../../safe-bash-presentation-engine/tests/zip-reader.js";
 import { parseXmlPart, type XmlElement } from "../../../../safe-bash-presentation-engine/src/xml.js";
@@ -8,8 +7,6 @@ import { writePackageArchive } from "../../../../safe-bash-presentation-engine/s
 import * as pptx from "safe-bash-pptx-engine";
 import { createPptxCommandEngine, createPresentation } from "safe-bash-pptx-engine";
 import { pptxCommands } from "../../../src/commands/pptx/index.js";
-import { FsError } from "../../../src/contracts/index.js";
-import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
 import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
 import { Shell } from "../../../src/shell/index.js";
 
@@ -35,67 +32,11 @@ before(() => {
     delay === 0 ? setImmediate(callback) : timer(callback, delay)) as typeof setTimeout);
 });
 after(() => mock.restoreAll());
-function fixture(engineContext = context) {
-  const volume = Volume.fromJSON({ "/work": null });
-  const fs: FileSystem = new MemoryFileSystem();
-  // The memfs adapter implements streaming reads, not retained memory handles.
-  fs.capabilitiesFor = async () => ({ ...fs.capabilities, retainedRead: false });
-  const identityScope = {};
-  fs.stat = async (path) => {
-    try {
-      const entry = volume.statSync(path);
-      return {
-        type: entry.isDirectory() ? "directory" : "file",
-        size: Number(entry.size),
-        mode: Number(entry.mode),
-        atimeMs: Number(entry.atimeMs),
-        mtimeMs: Number(entry.mtimeMs),
-        ctimeMs: Number(entry.ctimeMs),
-        identityScope,
-        dev: Number(entry.dev),
-        ino: Number(entry.ino),
-        revision: Number(entry.mtimeMs),
-        nlink: Number(entry.nlink)
-      };
-    } catch (error) {
-      throw new FsError((error as FsError).code);
-    }
-  };
-  fs.lstat = async (path) => {
-    const observed = await fs.stat(path);
-    return volume.lstatSync(path).isSymbolicLink() ? { ...observed, type: "symlink" } : observed;
-  };
-  fs.access = async (path, mode) => {
-    try {
-      volume.accessSync(path, mode);
-    } catch (error) {
-      throw new FsError((error as FsError).code);
-    }
-  };
-  fs.writeFileConditional = async (path, bytes, options) => {
-    options.signal?.throwIfAborted();
-    const current = volume.existsSync(path) ? await fs.lstat(path) : null;
-    if (
-      current?.ino !== options.expected?.ino ||
-      current?.size !== options.expected?.size ||
-      current?.revision !== options.expected?.revision
-    )
-      throw new FsError("EAGAIN");
-    volume.writeFileSync(path, bytes);
-    return fs.stat(path);
-  };
-  fs.readStream = async function* (path, options) {
-    options?.signal?.throwIfAborted();
-    yield new Uint8Array(volume.readFileSync(path) as Buffer);
-  };
-  fs.readFile = async (path, options) => {
-    options?.signal?.throwIfAborted();
-    const bytes = new Uint8Array(volume.readFileSync(path) as Buffer);
-    if (options?.maxBytes !== undefined && bytes.length > options.maxBytes)
-      throw new FsError("EFBIG");
-    return bytes;
-  };
-  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(
+async function fixture(engineContext = context) {
+  const volume = new MemoryFileSystem();
+  await volume.mkdir("/work");
+  const fs = { ...volume.fuse! };
+  const shell = new Shell({ fs, cwd: "/work" }).use(
     pptxCommands({
       engine: createPptxCommandEngine({
         context: engineContext,
@@ -146,13 +87,10 @@ async function originalDeck() {
 }
 
 test("typed text bindings survive shell quoting and preserve explicit slide scope", async () => {
-  const { shell, volume } = fixture();
+  const { shell, volume } = await fixture();
   const input = await originalDeck();
-  volume.writeFileSync("/work/海 input.pptx", input);
-  volume.writeFileSync(
-    "/work/apply.sh",
-    `pptx template apply '海 input.pptx' --data-json '${JSON.stringify(bindings)}' --output 'bound deck.pptx' --json`
-  );
+  await volume.writeFile("/work/海 input.pptx", Buffer.from(input));
+  await volume.writeFile("/work/apply.sh", Buffer.from(`pptx template apply '海 input.pptx' --data-json '${JSON.stringify(bindings)}' --output 'bound deck.pptx' --json`));
   try {
     const result = await shell.exec("sh apply.sh");
     assert.equal(result.exitCode, 0, result.stdout + result.stderr);
@@ -161,7 +99,7 @@ test("typed text bindings survive shell quoting and preserve explicit slide scop
     assert.equal(envelope.ok, true);
     assert.equal(envelope.affected, 2);
     assert.deepEqual(envelope.errors, []);
-    const output = new Uint8Array(volume.readFileSync("/work/bound deck.pptx") as Buffer);
+    const output = await volume.readFile("/work/bound deck.pptx");
     const sdk = await pptx.applyTemplateBindings(input, bindings, context);
     assert.deepEqual(output, sdk.bytes);
     const selected = await pptx.readPresentationText(
@@ -183,32 +121,32 @@ test("typed text bindings survive shell quoting and preserve explicit slide scop
       ).text,
       "{{coast}}"
     );
-    assert.deepEqual(new Uint8Array(volume.readFileSync("/work/海 input.pptx") as Buffer), input);
+    assert.deepEqual(await volume.readFile("/work/海 input.pptx"), input);
   } finally {
     await shell.dispose();
   }
 });
 
 test("binding file input supports dry-run and protects the binding source from output", async () => {
-  const { shell, volume } = fixture();
+  const { shell, volume } = await fixture();
   const input = await originalDeck();
-  volume.writeFileSync("/work/deck.pptx", input);
+  await volume.writeFile("/work/deck.pptx", Buffer.from(input));
   const data = JSON.stringify(bindings);
-  volume.writeFileSync("/work/bindings.json", data);
+  await volume.writeFile("/work/bindings.json", Buffer.from(data));
   try {
     const dry = await shell.exec(
       "pptx template apply deck.pptx --data-file bindings.json --dry-run --json"
     );
     assert.equal(dry.exitCode, 0, dry.stdout + dry.stderr);
     assert.equal(JSON.parse(dry.stdout).affected, 2);
-    assert.deepEqual(new Uint8Array(volume.readFileSync("/work/deck.pptx") as Buffer), input);
-    assert.equal(volume.readFileSync("/work/bindings.json", "utf8"), data);
+    assert.deepEqual(await volume.readFile("/work/deck.pptx"), input);
+    assert.equal(Buffer.from(await volume.readFile("/work/bindings.json")).toString("utf8"), data);
     const alias = await shell.exec(
       "pptx template apply deck.pptx --data-file bindings.json --output bindings.json --force --json"
     );
     assert.equal(alias.exitCode, 2, alias.stdout + alias.stderr);
     assert.equal(JSON.parse(alias.stdout).affected, 0);
-    assert.equal(volume.readFileSync("/work/bindings.json", "utf8"), data);
+    assert.equal(Buffer.from(await volume.readFile("/work/bindings.json")).toString("utf8"), data);
     const applied = await shell.exec(
       "pptx template apply deck.pptx --data-file bindings.json --in-place --json"
     );
@@ -216,7 +154,7 @@ test("binding file input supports dry-run and protects the binding source from o
     assert.equal(
       (
         await pptx.readPresentationText(
-          new Uint8Array(volume.readFileSync("/work/deck.pptx") as Buffer),
+          await volume.readFile("/work/deck.pptx"),
           { select: { kind: "slide", position: { coordinateSystem: "one-based", value: 1 } } },
           context
         )
@@ -229,13 +167,13 @@ test("binding file input supports dry-run and protects the binding source from o
 });
 
 test("invalid bindings leave input and existing output unchanged", async () => {
-  const { shell, fs, volume } = fixture();
-  const publication = mock.fn(fs.writeFileConditional!);
-  fs.writeFileConditional = publication;
+  const { shell, fs, volume } = await fixture();
+  const publication = mock.fn(fs.publish!);
+  fs.publish = publication;
   const input = await originalDeck();
-  volume.writeFileSync("/work/deck.pptx", input);
+  await volume.writeFile("/work/deck.pptx", Buffer.from(input));
   const sentinel = new Uint8Array([8, 5, 3, 1]);
-  volume.writeFileSync("/work/existing.pptx", sentinel);
+  await volume.writeFile("/work/existing.pptx", Buffer.from(sentinel));
   const cases = [
     { data: [{ ...bindings[0], name: "absent" }], exit: 1, code: "missing-binding" },
     { data: [{ ...bindings[0], cardinality: "one" }], exit: 1, code: "ambiguous-selection" },
@@ -282,9 +220,9 @@ test("invalid bindings leave input and existing output unchanged", async () => {
       assert.equal(envelope.affected, 0);
       assert.equal(envelope.data, null);
       assert.equal(publication.mock.callCount(), 0);
-      assert.deepEqual(new Uint8Array(volume.readFileSync("/work/deck.pptx") as Buffer), input);
+      assert.deepEqual(await volume.readFile("/work/deck.pptx"), input);
       assert.deepEqual(
-        new Uint8Array(volume.readFileSync("/work/existing.pptx") as Buffer),
+        await volume.readFile("/work/existing.pptx"),
         sentinel
       );
     }
@@ -301,7 +239,7 @@ test("invalid bindings leave input and existing output unchanged", async () => {
       assert.equal(JSON.parse(result.stdout).affected, 0);
       assert.equal(publication.mock.callCount(), 0);
       assert.deepEqual(
-        new Uint8Array(volume.readFileSync("/work/existing.pptx") as Buffer),
+        await volume.readFile("/work/existing.pptx"),
         sentinel
       );
     }
@@ -312,13 +250,13 @@ test("invalid bindings leave input and existing output unchanged", async () => {
 
 test("UTF-8 binding bytes exceed the XML budget before editing or publication", async () => {
   const limited = { ...context, xmlLimits: { ...context.xmlLimits, maxBytes: 8192 } };
-  const { shell, fs, volume } = fixture(limited);
-  const publication = mock.fn(fs.writeFileConditional!);
-  fs.writeFileConditional = publication;
+  const { shell, fs, volume } = await fixture(limited);
+  const publication = mock.fn(fs.publish!);
+  fs.publish = publication;
   const input = await originalDeck();
   const sentinel = new Uint8Array([4, 8, 15]);
-  volume.writeFileSync("/work/deck.pptx", input);
-  volume.writeFileSync("/work/existing.pptx", sentinel);
+  await volume.writeFile("/work/deck.pptx", Buffer.from(input));
+  await volume.writeFile("/work/existing.pptx", Buffer.from(sentinel));
   const data = [{ ...bindings[0], text: "海".repeat(3000) }];
   try {
     const result = await shell.exec(
@@ -332,15 +270,15 @@ test("UTF-8 binding bytes exceed the XML budget before editing or publication", 
     assert.equal(envelope.errors[0].code, "resource-limit");
     assert.equal(envelope.errors[0].context.phase, "admit");
     assert.equal(publication.mock.callCount(), 0);
-    assert.deepEqual(new Uint8Array(volume.readFileSync("/work/deck.pptx") as Buffer), input);
-    assert.deepEqual(new Uint8Array(volume.readFileSync("/work/existing.pptx") as Buffer), sentinel);
+    assert.deepEqual(await volume.readFile("/work/deck.pptx"), input);
+    assert.deepEqual(await volume.readFile("/work/existing.pptx"), sentinel);
   } finally {
     await shell.dispose();
   }
 });
 
 test("table and image bindings publish structured values through CLI and SDK", async () => {
-  const { shell, volume } = fixture();
+  const { shell, volume } = await fixture();
   const image = new Uint8Array([
     71, 73, 70, 56, 57, 97, 1, 0, 1, 0, 128, 0, 0, 0, 0, 0, 23, 67, 121, 44, 0, 0, 0, 0, 1, 0, 1, 0,
     0, 2, 2, 68, 1, 0, 59
@@ -410,14 +348,14 @@ test("table and image bindings publish structured values through CLI and SDK", a
       image: { bytes: [...replacement], contentType: "image/gif" }
     }
   ] as const;
-  volume.writeFileSync("/work/deck.pptx", input);
+  await volume.writeFile("/work/deck.pptx", Buffer.from(input));
   try {
     const result = await shell.exec(
       `pptx template apply deck.pptx --data-json '${JSON.stringify(data)}' --output result.pptx --json`
     );
     assert.equal(result.exitCode, 0, result.stdout + result.stderr);
     assert.equal(JSON.parse(result.stdout).affected, 2);
-    const output = new Uint8Array(volume.readFileSync("/work/result.pptx") as Buffer);
+    const output = await volume.readFile("/work/result.pptx");
     assert.deepEqual(output, (await pptx.applyTemplateBindings(input, data, context)).bytes);
     const members = inspectZip(output);
     const strings: string[] = [];

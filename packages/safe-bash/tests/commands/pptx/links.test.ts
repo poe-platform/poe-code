@@ -1,10 +1,7 @@
 import assert from "node:assert/strict";
 import test, { before, after, mock } from "node:test";
-import { Volume } from "memfs";
 import { createPresentation, createPptxCommandEngine, setLink, listLinks } from "safe-bash-pptx-engine";
 import { pptxCommands } from "../../../src/commands/pptx/index.js";
-import { FsError } from "../../../src/contracts/index.js";
-import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
 import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
 import { Shell } from "../../../src/shell/index.js";
 
@@ -30,67 +27,11 @@ before(() => {
     delay === 0 ? setImmediate(callback) : timer(callback, delay)) as typeof setTimeout);
 });
 after(() => mock.restoreAll());
-function fixture() {
-  const volume = Volume.fromJSON({ "/work": null });
-  const fs: FileSystem = new MemoryFileSystem();
-  // The memfs adapter implements streaming reads, not retained memory handles.
-  fs.capabilitiesFor = async () => ({ ...fs.capabilities, retainedRead: false });
-  const identityScope = {};
-  fs.stat = async (path) => {
-    try {
-      const entry = volume.statSync(path);
-      return {
-        type: entry.isDirectory() ? "directory" : "file",
-        size: Number(entry.size),
-        mode: Number(entry.mode),
-        atimeMs: Number(entry.atimeMs),
-        mtimeMs: Number(entry.mtimeMs),
-        ctimeMs: Number(entry.ctimeMs),
-        identityScope,
-        dev: Number(entry.dev),
-        ino: Number(entry.ino),
-        revision: Number(entry.mtimeMs),
-        nlink: Number(entry.nlink)
-      };
-    } catch (error) {
-      throw new FsError((error as FsError).code);
-    }
-  };
-  fs.lstat = async (path) => {
-    const value = await fs.stat(path);
-    return volume.lstatSync(path).isSymbolicLink() ? { ...value, type: "symlink" } : value;
-  };
-  fs.access = async (path, mode) => {
-    try {
-      volume.accessSync(path, mode);
-    } catch (error) {
-      throw new FsError((error as FsError).code);
-    }
-  };
-  fs.readFile = async (path, options) => {
-    options?.signal?.throwIfAborted();
-    const bytes = new Uint8Array(volume.readFileSync(path) as Buffer);
-    if (options?.maxBytes !== undefined && bytes.length > options.maxBytes)
-      throw new FsError("EFBIG");
-    return bytes;
-  };
-  fs.readStream = async function* (path, options) {
-    options?.signal?.throwIfAborted();
-    yield new Uint8Array(volume.readFileSync(path) as Buffer);
-  };
-  fs.writeFileConditional = async (path, bytes, options) => {
-    options.signal?.throwIfAborted();
-    const current = volume.existsSync(path) ? await fs.lstat(path) : null;
-    if (
-      current?.ino !== options.expected?.ino ||
-      current?.size !== options.expected?.size ||
-      current?.revision !== options.expected?.revision
-    )
-      throw new FsError("EAGAIN");
-    volume.writeFileSync(path, bytes);
-    return fs.stat(path);
-  };
-  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(
+async function fixture() {
+  const volume = new MemoryFileSystem();
+  await volume.mkdir("/work");
+  const fs = { ...volume.fuse! };
+  const shell = new Shell({ fs, cwd: "/work" }).use(
     pptxCommands({
       engine: createPptxCommandEngine({ context, maxOutputBytes: 65536, maxArgumentBytes: 65536 })
     })
@@ -99,7 +40,7 @@ function fixture() {
 }
 
 test("links preserve quoted relative URL bytes through a virtual script and SDK", async () => {
-  const { volume, shell } = fixture();
+  const { volume, shell } = await fixture();
   const input = await createPresentation(
     {
       slides: [
@@ -109,11 +50,8 @@ test("links preserve quoted relative URL bytes through a virtual script and SDK"
     },
     context
   );
-  volume.writeFileSync("/work/input deck.pptx", input);
-  volume.writeFileSync(
-    "/work/links.sh",
-    "pptx links set 'input deck.pptx' --slide 1 --shape 'Read more' --url '../guide.html?q=two&lang=pl#entry' --output 'linked deck.pptx' --json\npptx links get 'linked deck.pptx' --json"
-  );
+  await volume.writeFile("/work/input deck.pptx", Buffer.from(input));
+  await volume.writeFile("/work/links.sh", Buffer.from("pptx links set 'input deck.pptx' --slide 1 --shape 'Read more' --url '../guide.html?q=two&lang=pl#entry' --output 'linked deck.pptx' --json\npptx links get 'linked deck.pptx' --json"));
   try {
     const result = await shell.exec("sh links.sh");
     assert.equal(result.exitCode, 0, result.stdout + result.stderr);
@@ -124,7 +62,7 @@ test("links preserve quoted relative URL bytes through a virtual script and SDK"
     assert.equal(lines[0].operation, "links.set");
     assert.equal(lines[0].affected, 1);
     assert.equal(lines[1].data.links[0].url, "../guide.html?q=two&lang=pl#entry");
-    const bytes = new Uint8Array(volume.readFileSync("/work/linked deck.pptx") as Buffer);
+    const bytes = await volume.readFile("/work/linked deck.pptx");
     const sdk = await setLink(
       input,
       {
@@ -145,7 +83,7 @@ test("links preserve quoted relative URL bytes through a virtual script and SDK"
   }
 });
 test("navigation flags, dry run and mutation failures preserve virtual bytes", async () => {
-  const { volume, shell } = fixture();
+  const { volume, shell } = await fixture();
   const input = await createPresentation(
     {
       slides: [
@@ -155,7 +93,7 @@ test("navigation flags, dry run and mutation failures preserve virtual bytes", a
     },
     context
   );
-  volume.writeFileSync("/work/deck.pptx", input);
+  await volume.writeFile("/work/deck.pptx", Buffer.from(input));
   try {
     const dry = await shell.exec(
       "pptx links set deck.pptx --slide 1 --shape Next --target-slide 2 --dry-run --json"
@@ -172,7 +110,7 @@ test("navigation flags, dry run and mutation failures preserve virtual bytes", a
       );
       assert.equal(failed.exitCode, status, failed.stdout + failed.stderr);
       assert.equal(JSON.parse(failed.stdout).affected, 0);
-      assert.equal(volume.existsSync("/work/rejected.pptx"), false);
+      assert.equal((await volume.stat("/work/rejected.pptx").then(() => true, error => { if (error.code === "ENOENT") return false; throw error; })), false);
     }
     const added = await shell.exec(
       "pptx links add deck.pptx --slide 1 --shape Next --action next --in-place --json"
@@ -184,7 +122,7 @@ test("navigation flags, dry run and mutation failures preserve virtual bytes", a
     assert.equal(removed.exitCode, 0, removed.stdout + removed.stderr);
     assert.deepEqual(
       await listLinks(
-        new Uint8Array(volume.readFileSync("/work/deck.pptx") as Buffer),
+        await volume.readFile("/work/deck.pptx"),
         {},
         context
       ),

@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import test, { after, before, mock } from "node:test";
-import { Volume } from "memfs";
 import { createPptxCommandEngine, readSelectionIndex } from "safe-bash-pptx-engine";
 import { storedArchive } from "../../../../safe-bash-presentation-engine/tests/fixtures/archive.js";
 import { createDeckFixture } from "../../../../safe-bash-presentation-engine/tests/fixtures/decks.js";
@@ -8,7 +7,6 @@ import { inspectZip } from "../../../../safe-bash-presentation-engine/tests/zip-
 import { parseXmlPart } from "../../../../safe-bash-presentation-engine/src/xml.js";
 import { pptxCommands } from "../../../src/commands/pptx/index.js";
 import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
-import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
 import { Shell } from "../../../src/shell/index.js";
 
 const context = {
@@ -64,23 +62,22 @@ function diagramDeck(mode: "complete" | "missing" | "fallback") {
   return { parts, bytes: storedArchive(parts) };
 }
 
-function setup(bytes: Uint8Array) {
-  const volume = Volume.fromJSON({ "/work/deck.pptx": Buffer.from(bytes) });
-  const fs: FileSystem = new MemoryFileSystem();
-  // The memfs adapter implements streaming reads, not retained memory handles.
-  fs.capabilitiesFor = async () => ({ ...fs.capabilities, retainedRead: false });
-  fs.readStream = async function* (path, options) {
-    options?.signal?.throwIfAborted();
-    yield new Uint8Array(volume.readFileSync(path) as Buffer);
-  };
-  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(pptxCommands({ engine: createPptxCommandEngine({ context, maxOutputBytes: 131072, maxArgumentBytes: 8192 }) }));
+async function setup(bytes: Uint8Array) {
+  const volume = new MemoryFileSystem();
+  await volume.mkdir("/work");
+  for (const [path, content] of Object.entries({ "/work/deck.pptx": Buffer.from(bytes) })) {
+    if (content === null) await volume.mkdir(path, { recursive: true });
+    else await volume.writeFile(path, typeof content === "string" ? new TextEncoder().encode(content) : content);
+  }
+  const fs = { ...volume.fuse! };
+  const shell = new Shell({ fs, cwd: "/work" }).use(pptxCommands({ engine: createPptxCommandEngine({ context, maxOutputBytes: 131072, maxArgumentBytes: 8192 }) }));
   return { shell, volume };
 }
 
 for (const mode of ["complete", "missing", "fallback"] as const) {
   test(`pptx inspect reports ${mode} diagram graph without semantic editing`, async () => {
     const { bytes } = diagramDeck(mode);
-    const { shell } = setup(bytes);
+    const { shell } = await setup(bytes);
     const result = await shell.exec("pptx inspect deck.pptx --slide 1 --json");
     assert.equal(result.exitCode, 0, result.stdout + result.stderr);
     assert.equal(result.stderr, "");
@@ -130,7 +127,7 @@ function editableDiagramDeck() {
 
 test("pptx text replace preserves every unrelated diagram appearance part byte", async () => {
   const source = editableDiagramDeck();
-  const { shell, volume } = setup(source.bytes);
+  const { shell, volume } = await setup(source.bytes);
   const result = await shell.exec("pptx text replace deck.pptx --find 'Coastal observatory' --with 'Orchard path' --all --output -");
   assert.equal(result.exitCode, 0, result.stderr);
   assert.equal(result.stderr, "");
@@ -144,11 +141,11 @@ test("pptx text replace preserves every unrelated diagram appearance part byte",
       assert.deepEqual(actual, original.bytes, original.name);
     }
   }
-  assert.deepEqual(new Uint8Array(volume.readFileSync("/work/deck.pptx") as Buffer), source.bytes);
+  assert.deepEqual(await volume.readFile("/work/deck.pptx"), source.bytes);
 });
 
 test("pptx capabilities advertises diagram preservation without layout or semantic editing", async () => {
-  const { shell } = setup(diagramDeck("fallback").bytes);
+  const { shell } = await setup(diagramDeck("fallback").bytes);
   const result = await shell.exec("pptx capabilities --json");
   assert.equal(result.exitCode, 0, result.stdout + result.stderr);
   const { subset, ...features } = JSON.parse(result.stdout).data.features.diagrams;
@@ -160,8 +157,8 @@ test("pptx capabilities advertises diagram preservation without layout or semant
 
 test("pptx slides import preserves colliding diagram appearance resources and closure", async () => {
   const source = editableDiagramDeck();
-  const { shell, volume } = setup(source.bytes);
-  volume.writeFileSync("/work/source.pptx", source.bytes);
+  const { shell, volume } = await setup(source.bytes);
+  await volume.writeFile("/work/source.pptx", Buffer.from(source.bytes));
   const result = await shell.exec("pptx slides import deck.pptx --source source.pptx --source-slides '[1]' --theme-policy source --output -");
   assert.equal(result.exitCode, 0, result.stderr);
   assert.equal(result.stderr, "");
@@ -179,6 +176,6 @@ test("pptx slides import preserves colliding diagram appearance resources and cl
   }]);
   const drawingRelations = parseXmlPart(written.find((part) => part.name === "ppt/diagrams/_rels/drawing-import1.xml.rels")!.payload, context.xmlLimits);
   assert.equal(drawingRelations.root.children[0]!.attributes.find((attribute) => attribute.name.localName === "Target")!.value, "../media/texture-import1.bin");
-  assert.deepEqual(new Uint8Array(volume.readFileSync("/work/deck.pptx") as Buffer), source.bytes);
-  assert.deepEqual(new Uint8Array(volume.readFileSync("/work/source.pptx") as Buffer), source.bytes);
+  assert.deepEqual(await volume.readFile("/work/deck.pptx"), source.bytes);
+  assert.deepEqual(await volume.readFile("/work/source.pptx"), source.bytes);
 });

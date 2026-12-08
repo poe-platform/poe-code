@@ -1731,6 +1731,7 @@ describe("safe-bash PDF tooling suite (pdfinfo, pdftotext, qpdf, soffice, wkhtml
     const decodedGray = decodePng(await vfs.readFile("/work/gray.png"));
     assert.equal(decodedGray.data[0], decodedGray.data[1]);
     assert.equal(decodedGray.data[1], decodedGray.data[2]);
-    assert.equal(decodedGray.data[0], 76);
+    // Splash grayscale rounds the red channel with its 0.30 weight.
+    assert.equal(decodedGray.data[0], 77);
   });
 });

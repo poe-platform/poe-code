@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import test, { before, after, mock } from "node:test";
-import { Volume } from "memfs";
 import {
   addTable,
   mutateTables,
@@ -9,8 +8,6 @@ import {
   type TableUpdate
 } from "safe-bash-pptx-engine";
 import { pptxCommands } from "../../../src/commands/pptx/index.js";
-import { FsError } from "../../../src/contracts/index.js";
-import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
 import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
 import { Shell } from "../../../src/shell/index.js";
 
@@ -36,65 +33,11 @@ before(() => {
     delay === 0 ? setImmediate(callback) : timer(callback, delay)) as typeof setTimeout);
 });
 after(() => mock.restoreAll());
-function fixture(engineContext = context) {
-  const volume = Volume.fromJSON({ "/work": null });
-  const fs: FileSystem = new MemoryFileSystem();
-  const identityScope = {};
-  fs.stat = async (path) => {
-    try {
-      const entry = volume.statSync(path);
-      return {
-        type: entry.isDirectory() ? "directory" : "file",
-        size: Number(entry.size),
-        mode: Number(entry.mode),
-        atimeMs: Number(entry.atimeMs),
-        mtimeMs: Number(entry.mtimeMs),
-        ctimeMs: Number(entry.ctimeMs),
-        identityScope,
-        dev: Number(entry.dev),
-        ino: Number(entry.ino),
-        revision: Number(entry.mtimeMs),
-        nlink: Number(entry.nlink)
-      };
-    } catch (error) {
-      throw new FsError((error as FsError).code);
-    }
-  };
-  fs.lstat = async (path) => {
-    const observed = await fs.stat(path);
-    return volume.lstatSync(path).isSymbolicLink() ? { ...observed, type: "symlink" } : observed;
-  };
-  fs.access = async (path, mode) => {
-    try {
-      volume.accessSync(path, mode);
-    } catch (error) {
-      throw new FsError((error as FsError).code);
-    }
-  };
-  fs.writeFileConditional = async (path, bytes, options) => {
-    options.signal?.throwIfAborted();
-    const current = volume.existsSync(path) ? await fs.lstat(path) : null;
-    if (
-      current?.ino !== options.expected?.ino ||
-      current?.size !== options.expected?.size ||
-      current?.revision !== options.expected?.revision
-    )
-      throw new FsError("EAGAIN");
-    volume.writeFileSync(path, bytes);
-    return fs.stat(path);
-  };
-  fs.readStream = async function* (path, options) {
-    options?.signal?.throwIfAborted();
-    yield new Uint8Array(volume.readFileSync(path) as Buffer);
-  };
-  fs.readFile = async (path, options) => {
-    options?.signal?.throwIfAborted();
-    const bytes = new Uint8Array(volume.readFileSync(path) as Buffer);
-    if (options?.maxBytes !== undefined && bytes.length > options.maxBytes)
-      throw new FsError("EFBIG");
-    return bytes;
-  };
-  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(
+async function fixture(engineContext = context) {
+  const volume = new MemoryFileSystem();
+  await volume.mkdir("/work");
+  const fs = { ...volume.fuse! };
+  const shell = new Shell({ fs, cwd: "/work" }).use(
     pptxCommands({
       engine: createPptxCommandEngine({
         context: engineContext,
@@ -159,7 +102,7 @@ for (const scenario of [
   }
 ] satisfies readonly { label: string; action: string; flags: string; update: TableUpdate }[]) {
   test(`table ${scenario.label} rejects without publishing`, async () => {
-    const { shell, fs, volume } = fixture();
+    const { shell, fs, volume } = await fixture();
     const empty = await createPresentation({ slides: [{}] }, context);
     const initial =
       scenario.action === "add"
@@ -186,11 +129,11 @@ for (const scenario of [
             )
           ).bytes;
     const unchanged = new Uint8Array(initial);
-    volume.writeFileSync("/work/deck.pptx", initial);
+    await volume.writeFile("/work/deck.pptx", Buffer.from(initial));
     const sentinel = new Uint8Array([80, 75, 7, 8, 22]);
-    volume.writeFileSync("/work/existing.pptx", sentinel);
-    const writes = mock.fn(fs.writeFileConditional!);
-    fs.writeFileConditional = writes;
+    await volume.writeFile("/work/existing.pptx", Buffer.from(sentinel));
+    const writes = mock.fn(fs.publish!);
+    fs.publish = writes;
     try {
       for (const destination of ["--in-place", "--output existing.pptx --force"]) {
         const result = await shell.exec(
@@ -205,11 +148,11 @@ for (const scenario of [
         assert.equal(body.errors[0].code, "invalid-value");
         assert.equal(writes.mock.callCount(), 0);
         assert.deepEqual(
-          new Uint8Array(volume.readFileSync("/work/deck.pptx") as Buffer),
+          await volume.readFile("/work/deck.pptx"),
           unchanged
         );
         assert.deepEqual(
-          new Uint8Array(volume.readFileSync("/work/existing.pptx") as Buffer),
+          await volume.readFile("/work/existing.pptx"),
           sentinel
         );
       }

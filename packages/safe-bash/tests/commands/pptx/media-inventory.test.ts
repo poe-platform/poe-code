@@ -1,7 +1,7 @@
+import { trackFileOpens } from "./filesystem.js";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import test, { after, before, mock } from "node:test";
-import { Volume } from "memfs";
 import { createPresentation, createPptxCommandEngine, readMedia } from "safe-bash-pptx-engine";
 import { compileJsonSchema } from "toolcraft-schema";
 import { storedArchive } from "../../../../safe-bash-presentation-engine/tests/fixtures/archive.js";
@@ -25,7 +25,7 @@ const context = {
   xmlLimits: { maxBytes: 8192, maxNodes: 1000, maxDepth: 32 },
   relationshipLimits: { maxBytes: 8192, maxParts: 32, maxRelationships: 64 }
 };
-function fixture(embedded = false) {
+async function fixture(embedded = false) {
   const p = "http://schemas.openxmlformats.org/presentationml/2006/main";
   const a = "http://schemas.openxmlformats.org/drawingml/2006/main";
   const r = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
@@ -60,16 +60,15 @@ function fixture(embedded = false) {
   const bytes = storedArchive(
     Object.entries(files).map(([name, xml]) => ({ name, bytes: new TextEncoder().encode(xml) }))
   );
-  const volume = Volume.fromJSON({ "/work/harbor deck.pptx": Buffer.from(bytes) });
+  const volume = new MemoryFileSystem();
+  await volume.mkdir("/work");
+  for (const [path, content] of Object.entries({ "/work/harbor deck.pptx": Buffer.from(bytes) })) {
+    if (content === null) await volume.mkdir(path, { recursive: true });
+    else await volume.writeFile(path, typeof content === "string" ? new TextEncoder().encode(content) : content);
+  }
   const reads: string[] = [];
-  const fs = new MemoryFileSystem();
-  fs.capabilitiesFor = async () => ({ ...fs.capabilities, retainedRead: false });
-  fs.readStream = async function* (path, options) {
-    options?.signal?.throwIfAborted();
-    reads.push(path);
-    yield new Uint8Array(volume.readFileSync(path) as Buffer);
-  };
-  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(
+  const fs = trackFileOpens(volume.fuse!, reads);
+  const shell = new Shell({ fs, cwd: "/work" }).use(
     pptxCommands({
       engine: createPptxCommandEngine({ context, maxOutputBytes: 65536, maxArgumentBytes: 65536 })
     })
@@ -77,7 +76,7 @@ function fixture(embedded = false) {
   return { shell, reads, bytes };
 }
 test("pptx media reads use the injected filesystem and retain inert external targets", async () => {
-  const f = fixture();
+  const f = await fixture();
   const schema = await f.shell.exec("pptx schema media get --json");
   assert.equal(schema.exitCode, 0, schema.stdout + schema.stderr);
   const result = await f.shell.exec(
@@ -109,7 +108,7 @@ test("pptx media reads use the injected filesystem and retain inert external tar
   assert.ok(human.stdout.includes("does not prove playback"));
 });
 test("pptx media supports stdin and bounded output without publication", async () => {
-  const f = fixture();
+  const f = await fixture();
   const result = await f.shell.exec("pptx media list - --json", { stdin: toByteSource(f.bytes) });
   assert.equal(result.exitCode, 0, result.stdout + result.stderr);
   assert.deepEqual(f.reads, []);
@@ -124,7 +123,7 @@ test("pptx media supports stdin and bounded output without publication", async (
 });
 
 test("pptx media retains dual bindings, posters and associated timing in a closed schema", async () => {
-  const f = fixture(true);
+  const f = await fixture(true);
   const result = await f.shell.exec("pptx media get 'harbor deck.pptx' --json");
   assert.equal(result.exitCode, 0, result.stdout + result.stderr);
   const envelope = JSON.parse(result.stdout);
@@ -173,17 +172,18 @@ test("pptx media insertion and replacement share SDK behavior through explicit v
     71, 73, 70, 56, 57, 97, 1, 0, 1, 0, 128, 0, 0, 0, 0, 0, 255, 255, 255, 44, 0, 0, 0, 0, 1, 0, 1,
     0, 0, 2, 2, 68, 1, 0, 59
   ]);
-  const volume = Volume.fromJSON({
+  const volume = new MemoryFileSystem();
+  await volume.mkdir("/work");
+  for (const [path, content] of Object.entries({
     "/work/deck.pptx": Buffer.from(await createPresentation({ slides: [{}] }, context)),
     "/work/clip.mp4": Buffer.from(clip),
     "/work/poster.gif": Buffer.from(poster)
-  });
-  const fs = new MemoryFileSystem();
-  fs.readStream = async function* (path, options) {
-    options?.signal?.throwIfAborted();
-    yield new Uint8Array(volume.readFileSync(path) as Buffer);
-  };
-  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(
+  })) {
+    if (content === null) await volume.mkdir(path, { recursive: true });
+    else await volume.writeFile(path, typeof content === "string" ? new TextEncoder().encode(content) : content);
+  }
+  const fs = { ...volume.fuse! };
+  const shell = new Shell({ fs, cwd: "/work" }).use(
     pptxCommands({
       engine: createPptxCommandEngine({ context, maxOutputBytes: 65536, maxArgumentBytes: 65536 })
     })
@@ -192,7 +192,7 @@ test("pptx media insertion and replacement share SDK behavior through explicit v
     "pptx media add deck.pptx --slide 1 --file clip.mp4 --poster poster.gif --kind video --mime-type video/mp4 --left 0emu --top 0emu --width 1in --height 1in --trim-start 3 --trim-end 20 --loop true --volume 30000 --output -"
   );
   assert.equal(added.exitCode, 0, added.stderr);
-  volume.writeFileSync("/work/added.pptx", added.stdoutBytes);
+  await volume.writeFile("/work/added.pptx", Buffer.from(added.stdoutBytes));
   const inventory = await readMedia(added.stdoutBytes, {}, context);
   assert.equal(inventory.occurrences.length, 1);
   assert.equal(inventory.occurrences[0]!.kind, "video");

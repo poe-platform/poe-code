@@ -1,6 +1,6 @@
+import { trackFileOpens } from "./filesystem.js";
 import assert from "node:assert/strict";
 import test, { after, before, mock } from "node:test";
-import { Volume } from "memfs";
 import { createPptxCommandEngine, readMedia, replaceMedia } from "safe-bash-pptx-engine";
 import { storedArchive } from "../../../../safe-bash-presentation-engine/tests/fixtures/archive.js";
 import { inspectZip } from "../../../../safe-bash-presentation-engine/tests/zip-reader.js";
@@ -31,7 +31,7 @@ before(() => {
 });
 after(() => mock.restoreAll());
 
-function fixture() {
+async function fixture() {
   const p = "http://schemas.openxmlformats.org/presentationml/2006/main";
   const a = "http://schemas.openxmlformats.org/drawingml/2006/main";
   const r = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
@@ -66,19 +66,19 @@ function fixture() {
   const bytes = storedArchive(Object.entries(files).map(([name, value]) => ({
     name, bytes: typeof value === "string" ? new TextEncoder().encode(value) : value
   })));
-  const volume = Volume.fromJSON({
+  const volume = new MemoryFileSystem();
+  await volume.mkdir("/work");
+  for (const [path, content] of Object.entries({
     "/work/deck.pptx": Buffer.from(bytes),
     "/work/new clip.mp4": Buffer.from(clip),
     "/work/poster.gif": Buffer.from(poster)
-  });
-  const fs = new MemoryFileSystem();
+  })) {
+    if (content === null) await volume.mkdir(path, { recursive: true });
+    else await volume.writeFile(path, typeof content === "string" ? new TextEncoder().encode(content) : content);
+  }
   const reads: string[] = [];
-  fs.readStream = async function* (path, options) {
-    options?.signal?.throwIfAborted();
-    reads.push(path);
-    yield new Uint8Array(volume.readFileSync(path) as Buffer);
-  };
-  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(pptxCommands({
+  const fs = trackFileOpens(volume.fuse!, reads);
+  const shell = new Shell({ fs, cwd: "/work" }).use(pptxCommands({
     engine: createPptxCommandEngine({ context, maxOutputBytes: 262144, maxArgumentBytes: 65536 })
   }));
   return { shell, volume, bytes, tracks, unknown, reads, files };
@@ -93,7 +93,7 @@ function assertReplacement(bytes: Uint8Array, files: Record<string, string | Uin
 }
 
 test("media SDK replacement supports a slide owned directly by the package root", async () => {
-  const f = fixture();
+  const f = await fixture();
   const result = await replaceMedia(f.bytes, {
     slide: 1, shape: "Harbor film", bytes: clip,
     poster: {bytes: poster, contentType: "image/gif"}
@@ -110,7 +110,7 @@ test("media SDK replacement supports a slide owned directly by the package root"
 });
 
 test("pptx media CLI replacement publishes root-owned slide relationships", async () => {
-  const f = fixture();
+  const f = await fixture();
   const result = await f.shell.exec("pptx media replace deck.pptx --slide 1 --shape 'Harbor film' --file 'new clip.mp4' --poster poster.gif --output -");
   assert.equal(result.exitCode, 0, result.stderr);
   assertReplacement(result.stdoutBytes, f.files);
@@ -118,5 +118,5 @@ test("pptx media CLI replacement publishes root-owned slide relationships", asyn
   assert.equal(item.sourcePart, "/slide.xml");
   assert.equal(item.relationships.length, 2);
   assert.equal(item.posters.length, 1);
-  assert.deepEqual(new Uint8Array(f.volume.readFileSync("/work/deck.pptx") as Buffer), f.bytes);
+  assert.deepEqual(await f.volume.readFile("/work/deck.pptx"), f.bytes);
 });

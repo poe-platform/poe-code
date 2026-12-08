@@ -1,10 +1,7 @@
 import assert from "node:assert/strict";
 import test, { before, after, mock } from "node:test";
-import { Volume } from "memfs";
 import { createPresentation, createPptxCommandEngine, readAccessibility } from "safe-bash-pptx-engine";
 import { pptxCommands } from "../../../src/commands/pptx/index.js";
-import { FsError } from "../../../src/contracts/index.js";
-import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
 import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
 import { Shell } from "../../../src/shell/index.js";
 
@@ -30,65 +27,11 @@ before(() => {
     delay === 0 ? setImmediate(callback) : timer(callback, delay)) as typeof setTimeout);
 });
 after(() => mock.restoreAll());
-function fixture() {
-  const volume = Volume.fromJSON({ "/work": null });
-  const fs: FileSystem = new MemoryFileSystem();
-  const identityScope = {};
-  fs.stat = async (path) => {
-    try {
-      const entry = volume.statSync(path);
-      return {
-        type: entry.isDirectory() ? "directory" : "file",
-        size: Number(entry.size),
-        mode: Number(entry.mode),
-        atimeMs: Number(entry.atimeMs),
-        mtimeMs: Number(entry.mtimeMs),
-        ctimeMs: Number(entry.ctimeMs),
-        identityScope,
-        dev: Number(entry.dev),
-        ino: Number(entry.ino),
-        revision: Number(entry.mtimeMs),
-        nlink: Number(entry.nlink)
-      };
-    } catch (error) {
-      throw new FsError((error as FsError).code);
-    }
-  };
-  fs.lstat = async (path) => {
-    const stat = await fs.stat(path);
-    return volume.lstatSync(path).isSymbolicLink() ? { ...stat, type: "symlink" } : stat;
-  };
-  fs.access = async (path, mode) => {
-    try {
-      volume.accessSync(path, mode);
-    } catch (error) {
-      throw new FsError((error as FsError).code);
-    }
-  };
-  fs.readFile = async (path, options) => {
-    options?.signal?.throwIfAborted();
-    const bytes = new Uint8Array(volume.readFileSync(path) as Buffer);
-    if (options?.maxBytes !== undefined && bytes.length > options.maxBytes)
-      throw new FsError("EFBIG");
-    return bytes;
-  };
-  fs.readStream = async function* (path, options) {
-    options?.signal?.throwIfAborted();
-    yield new Uint8Array(volume.readFileSync(path) as Buffer);
-  };
-  fs.writeFileConditional = async (path, bytes, options) => {
-    options.signal?.throwIfAborted();
-    const current = volume.existsSync(path) ? await fs.lstat(path) : null;
-    if (
-      current?.ino !== options.expected?.ino ||
-      current?.size !== options.expected?.size ||
-      current?.revision !== options.expected?.revision
-    )
-      throw new FsError("EAGAIN");
-    volume.writeFileSync(path, bytes);
-    return fs.stat(path);
-  };
-  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(
+async function fixture() {
+  const volume = new MemoryFileSystem();
+  await volume.mkdir("/work");
+  const fs = { ...volume.fuse! };
+  const shell = new Shell({ fs, cwd: "/work" }).use(
     pptxCommands({
       engine: createPptxCommandEngine({ context, maxOutputBytes: 262144, maxArgumentBytes: 65536 })
     })
@@ -96,10 +39,8 @@ function fixture() {
   return { volume, shell };
 }
 test("accessibility metadata survives quoted virtual script edits and SDK inspection", async () => {
-  const { volume, shell } = fixture();
-  volume.writeFileSync(
-    "/work/input deck.pptx",
-    await createPresentation(
+  const { volume, shell } = await fixture();
+  await volume.writeFile("/work/input deck.pptx", Buffer.from(await createPresentation(
       {
         slides: [
           {
@@ -110,12 +51,8 @@ test("accessibility metadata survives quoted virtual script edits and SDK inspec
         ]
       },
       context
-    )
-  );
-  volume.writeFileSync(
-    "/work/accessibility.sh",
-    "pptx accessibility set 'input deck.pptx' --slide 1 --shape 'Garden view' --alt-text 'Two benches & a fountain' --title 'Garden at noon' --decorative false --output 'accessible deck.pptx' --json\npptx accessibility get 'accessible deck.pptx' --json"
-  );
+    )));
+  await volume.writeFile("/work/accessibility.sh", Buffer.from("pptx accessibility set 'input deck.pptx' --slide 1 --shape 'Garden view' --alt-text 'Two benches & a fountain' --title 'Garden at noon' --decorative false --output 'accessible deck.pptx' --json\npptx accessibility get 'accessible deck.pptx' --json"));
   try {
     const result = await shell.exec("sh accessibility.sh");
     assert.equal(result.exitCode, 0, result.stdout + result.stderr);
@@ -128,7 +65,7 @@ test("accessibility metadata survives quoted virtual script edits and SDK inspec
     assert.equal(listed.data.objects[0].description, "Two benches & a fountain");
     assert.equal(listed.data.objects[0].decorative, false);
     const report = await readAccessibility(
-      new Uint8Array(volume.readFileSync("/work/accessible deck.pptx") as Buffer),
+      await volume.readFile("/work/accessible deck.pptx"),
       {},
       context
     );
@@ -144,21 +81,21 @@ test("accessibility metadata survives quoted virtual script edits and SDK inspec
   }
 });
 test("accessibility rejects invalid intent and preserves input during dry run", async () => {
-  const { volume, shell } = fixture();
+  const { volume, shell } = await fixture();
   const original = await createPresentation(
     {
       slides: [{ shapes: [{ name: "Frame", x: 0, y: 0, width: 100, height: 100, text: "Border" }] }]
     },
     context
   );
-  volume.writeFileSync("/work/deck.pptx", original);
+  await volume.writeFile("/work/deck.pptx", Buffer.from(original));
   try {
     const dry = await shell.exec(
       "pptx accessibility set deck.pptx --all --decorative true --dry-run --json"
     );
     assert.equal(dry.exitCode, 0, dry.stdout + dry.stderr);
     assert.equal(JSON.parse(dry.stdout).affected, 1);
-    assert.deepEqual(new Uint8Array(volume.readFileSync("/work/deck.pptx") as Buffer), original);
+    assert.deepEqual(await volume.readFile("/work/deck.pptx"), original);
     for (const flags of [
       "--decorative yes --slide 1",
       "--title title",
@@ -169,7 +106,7 @@ test("accessibility rejects invalid intent and preserves input during dry run", 
         `pptx accessibility set deck.pptx ${flags} --output rejected.pptx --json`
       );
       assert.equal(rejected.exitCode, 2, rejected.stdout + rejected.stderr);
-      assert.equal(volume.existsSync("/work/rejected.pptx"), false);
+      assert.equal((await volume.stat("/work/rejected.pptx").then(() => true, error => { if (error.code === "ENOENT") return false; throw error; })), false);
     }
     const missing = await shell.exec(
       "pptx accessibility get deck.pptx --slide 1 --shape Missing --json"

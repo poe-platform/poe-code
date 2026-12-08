@@ -1,6 +1,6 @@
+import { trackFileOpens } from "./filesystem.js";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { Volume } from "memfs";
 import { createPptxCommandEngine, readCharts, type ChartRecord } from "safe-bash-pptx-engine";
 import { compileJsonSchema } from "toolcraft-schema";
 import { createDeckFixture } from "../../../../safe-bash-presentation-engine/tests/fixtures/decks.js";
@@ -26,7 +26,7 @@ const context = {
   xmlLimits: { maxBytes: 32768, maxNodes: 4000, maxDepth: 32 },
   relationshipLimits: { maxBytes: 32768, maxParts: 64, maxRelationships: 64 }
 };
-function setup(twoCharts = false) {
+async function setup(twoCharts = false) {
   const fixture = createDeckFixture("seed-library");
   if (twoCharts) {
     const path = `${fixture.root}/ppt/slides/slide1.xml`;
@@ -63,16 +63,12 @@ function setup(twoCharts = false) {
         bytes: new Uint8Array(fixture.volume.readFileSync(path) as Buffer)
       }))
   );
-  const volume = Volume.fromJSON({ "/work": null });
-  volume.writeFileSync("/work/seed deck.pptx", bytes);
+  const volume = new MemoryFileSystem();
+  await volume.mkdir("/work");
+  await volume.writeFile("/work/seed deck.pptx", Buffer.from(bytes));
   const reads: string[] = [];
-  const fs = new MemoryFileSystem();
-  fs.readStream = async function* (path, options) {
-    options?.signal?.throwIfAborted();
-    reads.push(path);
-    yield new Uint8Array(volume.readFileSync(path) as Buffer);
-  };
-  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(
+  const fs = trackFileOpens(volume.fuse!, reads);
+  const shell = new Shell({ fs, cwd: "/work" }).use(
     pptxCommands({
       engine: createPptxCommandEngine({ context, maxArgumentBytes: 8192, maxOutputBytes: 131072 })
     })
@@ -81,7 +77,7 @@ function setup(twoCharts = false) {
 }
 
 test("pptx charts list and get expose original literal series through SDK and shell", async () => {
-  const { bytes, volume, reads, shell } = setup();
+  const { bytes, volume, reads, shell } = await setup();
   const sdk = await readCharts(bytes, { slide: 1, shape: "Activity chart" }, context);
   assert.equal(sdk.length, 1);
   assert.equal(sdk[0]!.shapeId, "7");
@@ -134,11 +130,11 @@ test("pptx charts list and get expose original literal series through SDK and sh
     assert.deepEqual(envelope.locations, [sdk[0]!.location]);
   }
   assert.deepEqual(reads, ["/work/seed deck.pptx", "/work/seed deck.pptx"]);
-  assert.deepEqual(new Uint8Array(volume.readFileSync("/work/seed deck.pptx") as Buffer), bytes);
+  assert.deepEqual(await volume.readFile("/work/seed deck.pptx"), bytes);
 });
 
 test("pptx charts retain opaque selection, successful empty lists and missing get status", async () => {
-  const { shell } = setup();
+  const { shell } = await setup();
   const listed = await shell.exec("pptx charts list 'seed deck.pptx' --json");
   assert.equal(listed.exitCode, 0, listed.stdout + listed.stderr);
   const chart = JSON.parse(listed.stdout).data.charts[0] as ChartRecord;
@@ -170,7 +166,7 @@ test("pptx charts retain opaque selection, successful empty lists and missing ge
 });
 
 test("pptx chart inspection rejects invalid flags before VFS access", async () => {
-  const { shell, reads } = setup();
+  const { shell, reads } = await setup();
   for (const flags of [
     "--scope notes",
     "--all",
@@ -186,17 +182,17 @@ test("pptx chart inspection rejects invalid flags before VFS access", async () =
 });
 
 test("pptx chart reads enforce lower trusted input and output limits", async () => {
-  const { shell, volume, bytes } = setup();
+  const { shell, volume, bytes } = await setup();
   for (const limit of ["maxBytes=512", "maxOutputBytes=512"]) {
     const result = await shell.exec(`pptx charts list 'seed deck.pptx' --limit ${limit} --json`);
     assert.equal(result.exitCode, 4, result.stdout + result.stderr);
     assert.equal(JSON.parse(result.stdout).errors[0].code, "resource-limit");
   }
-  assert.deepEqual(new Uint8Array(volume.readFileSync("/work/seed deck.pptx") as Buffer), bytes);
+  assert.deepEqual(await volume.readFile("/work/seed deck.pptx"), bytes);
 });
 
 test("pptx charts get reports every candidate when a read is ambiguous", async () => {
-  const { shell } = setup(true);
+  const { shell } = await setup(true);
   const listed = await shell.exec("pptx charts list 'seed deck.pptx' --json");
   assert.equal(listed.exitCode, 0, listed.stdout + listed.stderr);
   assert.deepEqual(

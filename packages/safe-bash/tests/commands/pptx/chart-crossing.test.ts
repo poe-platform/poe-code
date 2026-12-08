@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import test, { after, before, mock } from "node:test";
-import { Volume } from "memfs";
 import { Chart, createPptxCommandEngine, XL_AXIS_CROSSES } from "safe-bash-pptx-engine";
 import { createDeckFixture } from "../../../../safe-bash-presentation-engine/tests/fixtures/decks.js";
 import { storedArchive } from "../../../../safe-bash-presentation-engine/tests/fixtures/archive.js";
@@ -41,13 +40,14 @@ for (const scenario of [
     const source = storedArchive(Object.entries(fixture.volume.toJSON())
       .filter(([, value]) => value !== null)
       .map(([path]) => ({ name: path.slice(fixture.root.length + 1), bytes: new Uint8Array(fixture.volume.readFileSync(path) as Buffer) })));
-    const volume = Volume.fromJSON({ "/work/input.pptx": Buffer.from(source) });
-    const fs = new MemoryFileSystem();
-    fs.readStream = async function* (path, options) {
-      options?.signal?.throwIfAborted();
-      yield new Uint8Array(volume.readFileSync(path) as Buffer);
-    };
-    const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(pptxCommands({
+    const volume = new MemoryFileSystem();
+  await volume.mkdir("/work");
+  for (const [path, content] of Object.entries({ "/work/input.pptx": Buffer.from(source) })) {
+    if (content === null) await volume.mkdir(path, { recursive: true });
+    else await volume.writeFile(path, typeof content === "string" ? new TextEncoder().encode(content) : content);
+  }
+    const fs = { ...volume.fuse! };
+  const shell = new Shell({ fs, cwd: "/work" }).use(pptxCommands({
       engine: createPptxCommandEngine({ context, maxArgumentBytes: 16384, maxOutputBytes: 524288 })
     }));
     const updates = JSON.stringify([{ target: "valueAxis", ...scenario.update }]);
@@ -67,6 +67,6 @@ for (const scenario of [
     const chart = new Chart(() => xml, () => assert.fail("reading the chart must not write"));
     assert.equal(chart.value_axis.crosses, XL_AXIS_CROSSES.CUSTOM);
     assert.equal(chart.value_axis.crosses_at, scenario.expected);
-    assert.deepEqual(new Uint8Array(volume.readFileSync("/work/input.pptx") as Buffer), source);
+    assert.deepEqual(await volume.readFile("/work/input.pptx"), source);
   });
 }

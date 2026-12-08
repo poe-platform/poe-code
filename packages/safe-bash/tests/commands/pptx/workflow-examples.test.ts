@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import test, { before, after, mock } from "node:test";
-import { Volume } from "memfs";
 import { SaxesParser } from "saxes";
 import {
   addTable,
@@ -12,8 +11,6 @@ import {
 } from "safe-bash-pptx-engine";
 import { inspectZip } from "../../../../safe-bash-presentation-engine/tests/zip-reader.js";
 import { pptxCommands } from "../../../src/commands/pptx/index.js";
-import { FsError } from "../../../src/contracts/index.js";
-import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
 import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
 import { Shell } from "../../../src/shell/index.js";
 
@@ -39,67 +36,11 @@ before(() => {
     delay === 0 ? setImmediate(callback) : timer(callback, delay)) as typeof setTimeout);
 });
 after(() => mock.restoreAll());
-function fixture(engineContext = context) {
-  const volume = Volume.fromJSON({ "/work": null });
-  const fs: FileSystem = new MemoryFileSystem();
-  // The memfs adapter implements streaming reads, not retained memory handles.
-  fs.capabilitiesFor = async () => ({ ...fs.capabilities, retainedRead: false });
-  const identityScope = {};
-  fs.stat = async (path) => {
-    try {
-      const entry = volume.statSync(path);
-      return {
-        type: entry.isDirectory() ? "directory" : "file",
-        size: Number(entry.size),
-        mode: Number(entry.mode),
-        atimeMs: Number(entry.atimeMs),
-        mtimeMs: Number(entry.mtimeMs),
-        ctimeMs: Number(entry.ctimeMs),
-        identityScope,
-        dev: Number(entry.dev),
-        ino: Number(entry.ino),
-        revision: Number(entry.mtimeMs),
-        nlink: Number(entry.nlink)
-      };
-    } catch (error) {
-      throw new FsError((error as FsError).code);
-    }
-  };
-  fs.lstat = async (path) => {
-    const observed = await fs.stat(path);
-    return volume.lstatSync(path).isSymbolicLink() ? { ...observed, type: "symlink" } : observed;
-  };
-  fs.access = async (path, mode) => {
-    try {
-      volume.accessSync(path, mode);
-    } catch (error) {
-      throw new FsError((error as FsError).code);
-    }
-  };
-  fs.writeFileConditional = async (path, bytes, options) => {
-    options.signal?.throwIfAborted();
-    const current = volume.existsSync(path) ? await fs.lstat(path) : null;
-    if (
-      current?.ino !== options.expected?.ino ||
-      current?.size !== options.expected?.size ||
-      current?.revision !== options.expected?.revision
-    )
-      throw new FsError("EAGAIN");
-    volume.writeFileSync(path, bytes);
-    return fs.stat(path);
-  };
-  fs.readStream = async function* (path, options) {
-    options?.signal?.throwIfAborted();
-    yield new Uint8Array(volume.readFileSync(path) as Buffer);
-  };
-  fs.readFile = async (path, options) => {
-    options?.signal?.throwIfAborted();
-    const bytes = new Uint8Array(volume.readFileSync(path) as Buffer);
-    if (options?.maxBytes !== undefined && bytes.length > options.maxBytes)
-      throw new FsError("EFBIG");
-    return bytes;
-  };
-  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(
+async function fixture(engineContext = context) {
+  const volume = new MemoryFileSystem();
+  await volume.mkdir("/work");
+  const fs = { ...volume.fuse! };
+  const shell = new Shell({ fs, cwd: "/work" }).use(
     pptxCommands({
       engine: createPptxCommandEngine({
         context: engineContext,
@@ -140,7 +81,7 @@ for (const [flag, property, xmlAttribute] of [
   ["vert-band", "vertBand", "bandCol"]
 ] as const) {
   test(`table ${flag} workflow independently persists enabled and disabled values`, async () => {
-    const { shell, volume } = fixture();
+    const { shell, volume } = await fixture();
     const initial = await addTable(
       await createPresentation({ slides: [{}] }, context),
       {
@@ -160,7 +101,7 @@ for (const [flag, property, xmlAttribute] of [
       },
       context
     );
-    volume.writeFileSync("/work/garden deck.pptx", initial.bytes);
+    await volume.writeFile("/work/garden deck.pptx", Buffer.from(initial.bytes));
     try {
       let previous = initial.bytes;
       for (const enabled of [true, false]) {
@@ -172,7 +113,7 @@ for (const [flag, property, xmlAttribute] of [
           [JSON.parse(result.stdout).operation, JSON.parse(result.stdout).affected],
           ["tables.set", 1]
         );
-        const bytes = new Uint8Array(volume.readFileSync("/work/garden deck.pptx") as Buffer);
+        const bytes = await volume.readFile("/work/garden deck.pptx");
         const expected = await mutateTables(
           previous,
           { slide: 1, table: 1, update: { [property]: enabled } },
@@ -199,7 +140,7 @@ for (const [flag, property, xmlAttribute] of [
 }
 
 test("table column width workflow keeps neighboring cells and updates frame extent", async () => {
-  const { shell, volume } = fixture();
+  const { shell, volume } = await fixture();
   const initial = await addTable(
     await createPresentation({ slides: [{}] }, context),
     {
@@ -220,11 +161,8 @@ test("table column width workflow keeps neighboring cells and updates frame exte
     },
     context
   );
-  volume.writeFileSync("/work/woodland.pptx", initial.bytes);
-  volume.writeFileSync(
-    "/work/resize.sh",
-    "pptx tables set woodland.pptx --slide 1 --table 1 --cell 2,2 --column-width 1.5in --in-place --json\npptx tables list woodland.pptx --slide 1 --table 1 --json"
-  );
+  await volume.writeFile("/work/woodland.pptx", Buffer.from(initial.bytes));
+  await volume.writeFile("/work/resize.sh", Buffer.from("pptx tables set woodland.pptx --slide 1 --table 1 --cell 2,2 --column-width 1.5in --in-place --json\npptx tables list woodland.pptx --slide 1 --table 1 --json"));
   try {
     const result = await shell.exec("sh resize.sh");
     assert.equal(result.exitCode, 0, result.stdout + result.stderr);
@@ -239,7 +177,7 @@ test("table column width workflow keeps neighboring cells and updates frame exte
         ["tables.list", 0]
       ]
     );
-    const bytes = new Uint8Array(volume.readFileSync("/work/woodland.pptx") as Buffer);
+    const bytes = await volume.readFile("/work/woodland.pptx");
     const expected = await mutateTables(
       initial.bytes,
       { slide: 1, table: 1, cell: "2,2", update: { columnWidth: { value: 1.5, unit: "in" } } },
@@ -275,11 +213,11 @@ test("table column width workflow keeps neighboring cells and updates frame exte
 });
 
 test("unsupported table batch reports a usage error without publication", async () => {
-  const { shell, fs, volume } = fixture();
+  const { shell, fs, volume } = await fixture();
   const initial = await createPresentation({ slides: [{}] }, context);
-  volume.writeFileSync("/work/styles.pptx", initial);
-  const writes = mock.fn(fs.writeFileConditional!);
-  fs.writeFileConditional = writes;
+  await volume.writeFile("/work/styles.pptx", Buffer.from(initial));
+  const writes = mock.fn(fs.publish!);
+  fs.publish = writes;
   const operations = {
     version: 1,
     operations: [
@@ -299,7 +237,7 @@ test("unsupported table batch reports a usage error without publication", async 
     assert.equal(body.errors[0].code, "invalid-value");
     assert.equal(body.errors[0].message, "Batch supports animation add, set and remove only.");
     assert.equal(writes.mock.callCount(), 0);
-    assert.deepEqual(new Uint8Array(volume.readFileSync("/work/styles.pptx") as Buffer), initial);
+    assert.deepEqual(await volume.readFile("/work/styles.pptx"), initial);
   } finally {
     await shell.dispose();
   }
@@ -312,7 +250,7 @@ for (const [autofit, expectedTag] of [
   ["text", "normAutofit"]
 ] as const) {
   test(`text frame autofit ${autofit} workflow stores one explicit fitting mode`, async () => {
-    const { shell, volume } = fixture();
+    const { shell, volume } = await fixture();
     const initial = await createPresentation(
       {
         slides: [
@@ -323,13 +261,13 @@ for (const [autofit, expectedTag] of [
       },
       context
     );
-    volume.writeFileSync("/work/frame.pptx", initial);
+    await volume.writeFile("/work/frame.pptx", Buffer.from(initial));
     try {
       const result = await shell.exec(
         `pptx text frames set frame.pptx --slide 1 --shape Botany --autofit ${autofit} --in-place --json`
       );
       assert.equal(result.exitCode, 0, result.stdout + result.stderr);
-      const bytes = new Uint8Array(volume.readFileSync("/work/frame.pptx") as Buffer);
+      const bytes = await volume.readFile("/work/frame.pptx");
       const expected = await mutateTextFrames(
         initial,
         {
@@ -361,7 +299,7 @@ for (const [wrap, expectedValue] of [
   [null, undefined]
 ] as const) {
   test(`text frame wrap ${wrap} workflow preserves margin boundary conversions`, async () => {
-    const { shell, volume } = fixture();
+    const { shell, volume } = await fixture();
     const initial = await createPresentation(
       {
         slides: [
@@ -372,13 +310,13 @@ for (const [wrap, expectedValue] of [
       },
       context
     );
-    volume.writeFileSync("/work/frame.pptx", initial);
+    await volume.writeFile("/work/frame.pptx", Buffer.from(initial));
     try {
       const result = await shell.exec(
         `pptx text frames set frame.pptx --slide 1 --shape 'Seed list' --wrap ${wrap} --margin-left 0.1in --margin-top 0.2in --margin-right 0.3in --margin-bottom 0.4in --in-place --json`
       );
       assert.equal(result.exitCode, 0, result.stdout + result.stderr);
-      const bytes = new Uint8Array(volume.readFileSync("/work/frame.pptx") as Buffer);
+      const bytes = await volume.readFile("/work/frame.pptx");
       const expected = await mutateTextFrames(
         initial,
         {
@@ -407,7 +345,7 @@ for (const [wrap, expectedValue] of [
 
 for (const text of ["bud", "x\ny\nz"]) {
   test(`text frame assignment replaces its paragraphs with ${text.length} text characters`, async () => {
-    const { shell, volume } = fixture();
+    const { shell, volume } = await fixture();
     const initial = await createPresentation(
       {
         slides: [
@@ -420,13 +358,13 @@ for (const text of ["bud", "x\ny\nz"]) {
       },
       context
     );
-    volume.writeFileSync("/work/frame.pptx", initial);
+    await volume.writeFile("/work/frame.pptx", Buffer.from(initial));
     try {
       const result = await shell.exec(
         `pptx text frames set frame.pptx --slide 1 --shape 'Seed note' --text '${text}' --in-place --json`
       );
       assert.equal(result.exitCode, 0, result.stdout + result.stderr);
-      const bytes = new Uint8Array(volume.readFileSync("/work/frame.pptx") as Buffer);
+      const bytes = await volume.readFile("/work/frame.pptx");
       const expected = await mutateTextFrames(
         initial,
         {

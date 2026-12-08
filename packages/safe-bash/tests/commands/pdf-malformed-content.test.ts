@@ -38,7 +38,7 @@ for (const command of [createPdftotextCommand(), createPdftohtmlCommand(), creat
       const mocked = t.mock.method(PdfRetainedDocument.prototype, "pages", async function* () { yield await Promise.reject(failure); });
       try {
         await assert.rejects(async () => command.execute({
-          command: command.name, args: carrier.args, argumentValues: carrier, fs, cwd: "/", env: {},
+          command: command.name, args: carrier.args, argumentValues: carrier, fs: fs.fuse!, cwd: "/", env: {},
           signal: new AbortController().signal, stdin: (async function* () {})(),
           stdout: { async write() { assert.fail("unexpected stdout"); } },
           stderr: { async write() { assert.fail("unexpected diagnostic"); } }
@@ -60,7 +60,7 @@ for (const { command, args } of cases) {
       const errors: Uint8Array[] = [], output: Uint8Array[] = [];
       const carrier = createCommandArguments(args);
       const result = throughShell ? await shell.exec([command.name, ...args].join(" ")) : await command.execute({
-        command: command.name, args: carrier.args, argumentValues: carrier, fs, cwd: "/", env: {},
+        command: command.name, args: carrier.args, argumentValues: carrier, fs: fs.fuse!, cwd: "/", env: {},
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write(bytes) { output.push(bytes.slice()); } },
         stderr: { async write(bytes) { errors.push(bytes.slice()); } }

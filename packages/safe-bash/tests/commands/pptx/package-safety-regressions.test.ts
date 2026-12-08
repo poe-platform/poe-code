@@ -25,8 +25,9 @@ async function setup() {
   await fs.mkdir("/work/out", { recursive: true });
   await fs.writeFile("/work/deck.pptx", input);
   await fs.writeFile("/work/out/keep.txt", Buffer.from("untouched"));
-  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(pptxCommands({ engine: createPptxCommandEngine({ context, maxOutputBytes: 200000, maxArgumentBytes: 20000 }) }));
-  return { input, fs, shell };
+  const native = { ...fs.fuse! };
+  const shell = new Shell({ fs: native, cwd: "/work" }).use(pptxCommands({ engine: createPptxCommandEngine({ context, maxOutputBytes: 200000, maxArgumentBytes: 20000 }) }));
+  return { input, fs, native, shell };
 }
 
 test("package extraction preflights directory collisions and preserves unrelated files", async t => {
@@ -42,18 +43,19 @@ test("package extraction preflights directory collisions and preserves unrelated
 });
 
 test("package extraction reports exact completed members on conditional provider failure", async t => {
-  const { shell, fs } = await setup();
+  const { shell, fs, native } = await setup();
   t.after(() => shell.dispose());
-  const publish = fs.publishStagedFile.bind(fs);
+  const publish = native.publish!;
   const attempts: string[] = [];
-  t.mock.method(fs, "publishStagedFile", async (...[staging, path, options]: Parameters<typeof fs.publishStagedFile>) => {
-    attempts.push(path);
-    if (path.endsWith("part-000002.xml")) throw new FsError("EIO");
-    return publish(staging, path, options);
+  t.mock.method(native, "publish", async (...args: Parameters<typeof publish>) => {
+    const name = new TextDecoder().decode(args[1]);
+    attempts.push(name);
+    if (name === "part-000002.xml") throw new FsError("EIO");
+    return publish(...args);
   });
   const result = await shell.exec("pptx extract deck.pptx --output-dir out --allow-partial-output --json");
   assert.equal(result.exitCode, 3, result.stdout + result.stderr);
-  assert.deepEqual(attempts, ["/work/out/part-000001.xml", "/work/out/part-000002.xml"]);
+  assert.deepEqual(attempts, ["part-000001.xml", "part-000002.xml"]);
   assert.notEqual(JSON.parse(result.stdout).data, null, result.stdout);
   const outputs = JSON.parse(result.stdout).data.outputs;
   assert.equal(outputs.length, 1);

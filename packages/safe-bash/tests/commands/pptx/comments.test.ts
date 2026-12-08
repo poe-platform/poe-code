@@ -1,11 +1,8 @@
 import assert from "node:assert/strict";
 import test, { before, after, mock } from "node:test";
-import { Volume } from "memfs";
 import { compileJsonSchema } from "toolcraft-schema";
 import { createPptxCommandEngine, createPresentation, readComments } from "safe-bash-pptx-engine";
 import { pptxCommands } from "../../../src/commands/pptx/index.js";
-import { FsError } from "../../../src/contracts/index.js";
-import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
 import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
 import { Shell } from "../../../src/shell/index.js";
 
@@ -31,67 +28,11 @@ before(() => {
     delay === 0 ? setImmediate(callback) : timer(callback, delay)) as typeof setTimeout);
 });
 after(() => mock.restoreAll());
-function fixture(engineContext = context) {
-  const volume = Volume.fromJSON({ "/work": null });
-  const fs: FileSystem = new MemoryFileSystem();
-  // The memfs adapter implements streaming reads, not retained memory handles.
-  fs.capabilitiesFor = async () => ({ ...fs.capabilities, retainedRead: false });
-  const identityScope = {};
-  fs.stat = async (path) => {
-    try {
-      const entry = volume.statSync(path);
-      return {
-        type: entry.isDirectory() ? "directory" : "file",
-        size: Number(entry.size),
-        mode: Number(entry.mode),
-        atimeMs: Number(entry.atimeMs),
-        mtimeMs: Number(entry.mtimeMs),
-        ctimeMs: Number(entry.ctimeMs),
-        identityScope,
-        dev: Number(entry.dev),
-        ino: Number(entry.ino),
-        revision: Number(entry.mtimeMs),
-        nlink: Number(entry.nlink)
-      };
-    } catch (error) {
-      throw new FsError((error as FsError).code);
-    }
-  };
-  fs.lstat = async (path) => {
-    const observed = await fs.stat(path);
-    return volume.lstatSync(path).isSymbolicLink() ? { ...observed, type: "symlink" } : observed;
-  };
-  fs.access = async (path, mode) => {
-    try {
-      volume.accessSync(path, mode);
-    } catch (error) {
-      throw new FsError((error as FsError).code);
-    }
-  };
-  fs.writeFileConditional = async (path, bytes, options) => {
-    options.signal?.throwIfAborted();
-    const current = volume.existsSync(path) ? await fs.lstat(path) : null;
-    if (
-      current?.ino !== options.expected?.ino ||
-      current?.size !== options.expected?.size ||
-      current?.revision !== options.expected?.revision
-    )
-      throw new FsError("EAGAIN");
-    volume.writeFileSync(path, bytes);
-    return fs.stat(path);
-  };
-  fs.readStream = async function* (path, options) {
-    options?.signal?.throwIfAborted();
-    yield new Uint8Array(volume.readFileSync(path) as Buffer);
-  };
-  fs.readFile = async (path, options) => {
-    options?.signal?.throwIfAborted();
-    const bytes = new Uint8Array(volume.readFileSync(path) as Buffer);
-    if (options?.maxBytes !== undefined && bytes.length > options.maxBytes)
-      throw new FsError("EFBIG");
-    return bytes;
-  };
-  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(
+async function fixture(engineContext = context) {
+  const volume = new MemoryFileSystem();
+  await volume.mkdir("/work");
+  const fs = { ...volume.fuse! };
+  const shell = new Shell({ fs, cwd: "/work" }).use(
     pptxCommands({
       engine: createPptxCommandEngine({
         context: engineContext,
@@ -104,15 +45,9 @@ function fixture(engineContext = context) {
 }
 
 test("legacy comment shell script and SDK share author identity, positions and text", async () => {
-  const { shell, volume } = fixture();
-  volume.writeFileSync(
-    "/work/review deck.pptx",
-    await createPresentation({ slides: [{ name: "Coast" }] }, context)
-  );
-  volume.writeFileSync(
-    "/work/review.sh",
-    "pptx comments add 'review deck.pptx' --slide 1 --author 'River Stone' --initials RS --timestamp 2026-09-13T12:00:00Z --text '明日 🐚' --left 2pt --top 3pt --in-place --json\npptx comments list 'review deck.pptx' --json"
-  );
+  const { shell, volume } = await fixture();
+  await volume.writeFile("/work/review deck.pptx", Buffer.from(await createPresentation({ slides: [{ name: "Coast" }] }, context)));
+  await volume.writeFile("/work/review.sh", Buffer.from("pptx comments add 'review deck.pptx' --slide 1 --author 'River Stone' --initials RS --timestamp 2026-09-13T12:00:00Z --text '明日 🐚' --left 2pt --top 3pt --in-place --json\npptx comments list 'review deck.pptx' --json"));
   try {
     const result = await shell.exec("sh review.sh");
     assert.equal(result.exitCode, 0, result.stdout + result.stderr);
@@ -127,7 +62,7 @@ test("legacy comment shell script and SDK share author identity, positions and t
     assert.equal(record.left, 25400);
     assert.equal(record.top, 38100);
     const sdk = await readComments(
-      new Uint8Array(volume.readFileSync("/work/review deck.pptx") as Buffer),
+      await volume.readFile("/work/review deck.pptx"),
       {},
       context
     );
@@ -159,9 +94,9 @@ test("legacy comment shell script and SDK share author identity, positions and t
 });
 
 test("comment publication failures and previews preserve virtual input", async () => {
-  const { shell, volume } = fixture();
+  const { shell, volume } = await fixture();
   const original = await createPresentation({ slides: [{}] }, context);
-  volume.writeFileSync("/work/deck.pptx", original);
+  await volume.writeFile("/work/deck.pptx", Buffer.from(original));
   try {
     for (const [flags, exit] of [
       ["--slide 1 --author River --timestamp 2026-09-13T12:00:00Z --text Preview --dry-run", 0],
@@ -174,7 +109,7 @@ test("comment publication failures and previews preserve virtual input", async (
     ] as const) {
       const result = await shell.exec(`pptx comments add deck.pptx ${flags} --json`);
       assert.equal(result.exitCode, exit, result.stdout + result.stderr);
-      assert.deepEqual(volume.readFileSync("/work/deck.pptx"), Buffer.from(original));
+      assert.deepEqual(Buffer.from(await volume.readFile("/work/deck.pptx")), Buffer.from(original));
     }
   } finally {
     await shell.dispose();

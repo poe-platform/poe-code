@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import test, { before, after, mock } from "node:test";
-import { Volume } from "memfs";
 import {
   addConnector,
   addShape,
@@ -12,8 +11,6 @@ import {
   readShapes
 } from "safe-bash-pptx-engine";
 import { pptxCommands } from "../../../src/commands/pptx/index.js";
-import { FsError } from "../../../src/contracts/index.js";
-import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
 import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
 import { Shell } from "../../../src/shell/index.js";
 
@@ -39,67 +36,11 @@ before(() => {
     delay === 0 ? setImmediate(callback) : timer(callback, delay)) as typeof setTimeout);
 });
 after(() => mock.restoreAll());
-function fixture(engineContext = context) {
-  const volume = Volume.fromJSON({ "/work": null });
-  const fs: FileSystem = new MemoryFileSystem();
-  // The memfs adapter implements streaming reads, not retained memory handles.
-  fs.capabilitiesFor = async () => ({ ...fs.capabilities, retainedRead: false });
-  const identityScope = {};
-  fs.stat = async (path) => {
-    try {
-      const entry = volume.statSync(path);
-      return {
-        type: entry.isDirectory() ? "directory" : "file",
-        size: Number(entry.size),
-        mode: Number(entry.mode),
-        atimeMs: Number(entry.atimeMs),
-        mtimeMs: Number(entry.mtimeMs),
-        ctimeMs: Number(entry.ctimeMs),
-        identityScope,
-        dev: Number(entry.dev),
-        ino: Number(entry.ino),
-        revision: Number(entry.mtimeMs),
-        nlink: Number(entry.nlink)
-      };
-    } catch (error) {
-      throw new FsError((error as FsError).code);
-    }
-  };
-  fs.lstat = async (path) => {
-    const observed = await fs.stat(path);
-    return volume.lstatSync(path).isSymbolicLink() ? { ...observed, type: "symlink" } : observed;
-  };
-  fs.access = async (path, mode) => {
-    try {
-      volume.accessSync(path, mode);
-    } catch (error) {
-      throw new FsError((error as FsError).code);
-    }
-  };
-  fs.writeFileConditional = async (path, bytes, options) => {
-    options.signal?.throwIfAborted();
-    const current = volume.existsSync(path) ? await fs.lstat(path) : null;
-    if (
-      current?.ino !== options.expected?.ino ||
-      current?.size !== options.expected?.size ||
-      current?.revision !== options.expected?.revision
-    )
-      throw new FsError("EAGAIN");
-    volume.writeFileSync(path, bytes);
-    return fs.stat(path);
-  };
-  fs.readStream = async function* (path, options) {
-    options?.signal?.throwIfAborted();
-    yield new Uint8Array(volume.readFileSync(path) as Buffer);
-  };
-  fs.readFile = async (path, options) => {
-    options?.signal?.throwIfAborted();
-    const bytes = new Uint8Array(volume.readFileSync(path) as Buffer);
-    if (options?.maxBytes !== undefined && bytes.length > options.maxBytes)
-      throw new FsError("EFBIG");
-    return bytes;
-  };
-  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(
+async function fixture(engineContext = context) {
+  const volume = new MemoryFileSystem();
+  await volume.mkdir("/work");
+  const fs = { ...volume.fuse! };
+  const shell = new Shell({ fs, cwd: "/work" }).use(
     pptxCommands({
       engine: createPptxCommandEngine({
         context: engineContext,
@@ -112,21 +53,15 @@ function fixture(engineContext = context) {
 }
 
 test("connector commands round trip quoted paths through a shell script and SDK", async () => {
-  const { shell, volume } = fixture();
-  volume.writeFileSync(
-    "/work/input deck.pptx",
-    await createPresentation({ slides: [{}] }, context)
-  );
-  volume.writeFileSync(
-    "/work/connectors.sh",
-    `pptx connectors add 'input deck.pptx' --slide 1 --kind ELBOW --begin-x 1in --begin-y 2in --end-x 3in --end-y 4in --output 'joined deck.pptx' --json
-pptx connectors list 'joined deck.pptx' --json`
-  );
+  const { shell, volume } = await fixture();
+  await volume.writeFile("/work/input deck.pptx", Buffer.from(await createPresentation({ slides: [{}] }, context)));
+  await volume.writeFile("/work/connectors.sh", Buffer.from(`pptx connectors add 'input deck.pptx' --slide 1 --kind ELBOW --begin-x 1in --begin-y 2in --end-x 3in --end-y 4in --output 'joined deck.pptx' --json
+pptx connectors list 'joined deck.pptx' --json`));
   const result = await shell.exec("sh connectors.sh");
   assert.equal(result.exitCode, 0, result.stderr);
   assert.equal(JSON.parse(result.stdout.trim().split("\n").at(-1)!).data.records.length, 1);
   const records = await readConnectors(
-    new Uint8Array(volume.readFileSync("/work/joined deck.pptx") as Buffer),
+    await volume.readFile("/work/joined deck.pptx"),
     {},
     context
   );
@@ -136,7 +71,7 @@ pptx connectors list 'joined deck.pptx' --json`
     [2, 914400, 1828800, 2743200, 3657600]
   );
   const sdk = await addConnector(
-    new Uint8Array(volume.readFileSync("/work/input deck.pptx") as Buffer),
+    await volume.readFile("/work/input deck.pptx"),
     {
       slide: 1,
       update: {
@@ -150,22 +85,20 @@ pptx connectors list 'joined deck.pptx' --json`
     context
   );
   assert.deepEqual(
-    new Uint8Array(volume.readFileSync("/work/joined deck.pptx") as Buffer),
+    await volume.readFile("/work/joined deck.pptx"),
     sdk.bytes
   );
-  const original = volume.readFileSync("/work/joined deck.pptx");
+  const original = Buffer.from(await volume.readFile("/work/joined deck.pptx"));
   const invalid = await shell.exec(
     "pptx connectors set 'joined deck.pptx' --all --site -1 --in-place --json"
   );
   assert.equal(invalid.exitCode, 2);
-  assert.deepEqual(volume.readFileSync("/work/joined deck.pptx"), original);
+  assert.deepEqual(Buffer.from(await volume.readFile("/work/joined deck.pptx")), original);
 });
 
 test("connector target rebinding and deletion policy survive shell publication", async () => {
-  const { shell, volume } = fixture();
-  volume.writeFileSync(
-    "/work/deck.pptx",
-    await createPresentation(
+  const { shell, volume } = await fixture();
+  await volume.writeFile("/work/deck.pptx", Buffer.from(await createPresentation(
       {
         slides: [
           {
@@ -177,61 +110,54 @@ test("connector target rebinding and deletion policy survive shell publication",
         ]
       },
       context
-    )
-  );
-  const bytes = () => new Uint8Array(volume.readFileSync("/work/deck.pptx") as Buffer);
-  let targets = await readShapes(bytes(), {}, context);
+    )));
+  const bytes = () => volume.readFile("/work/deck.pptx");
+  let targets = await readShapes(await bytes(), {}, context);
   const add = await shell.exec(
     `pptx connectors add deck.pptx --slide 1 --kind STRAIGHT --begin-x 0emu --begin-y 0emu --end-x 400emu --end-y 400emu --begin-target '${JSON.stringify(targets[0]!.location)}' --site 0 --in-place --json`
   );
   assert.equal(add.exitCode, 0, add.stderr);
-  targets = await readShapes(bytes(), {}, context);
-  const connectors = await readConnectors(bytes(), {}, context);
+  targets = await readShapes(await bytes(), {}, context);
+  const connectors = await readConnectors(await bytes(), {}, context);
   const rebound = await shell.exec(
     `pptx connectors set deck.pptx --select '${connectors[0]!.token}' --begin-target '${JSON.stringify(targets[1]!.location)}' --site 3 --in-place --json`
   );
   assert.equal(rebound.exitCode, 0, rebound.stderr);
-  assert.deepEqual((await readConnectors(bytes(), {}, context))[0]!.beginTarget, {
+  assert.deepEqual((await readConnectors(await bytes(), {}, context))[0]!.beginTarget, {
     objectId: 3,
     site: 3
   });
-  const original = bytes();
+  const original = await bytes();
   const rejected = await shell.exec(
     "pptx shapes remove deck.pptx --slide 1 --shape Right --in-place --json"
   );
   assert.equal(rejected.exitCode, 1);
-  assert.deepEqual(bytes(), original);
+  assert.deepEqual(await bytes(), original);
   const removed = await shell.exec(
     "pptx shapes remove deck.pptx --slide 1 --shape Right --detach-policy detach --in-place --json"
   );
   assert.equal(removed.exitCode, 0, removed.stderr);
-  const detached = (await readConnectors(bytes(), {}, context))[0]!;
+  const detached = (await readConnectors(await bytes(), {}, context))[0]!;
   assert.equal(detached.beginTarget, null);
   assert.deepEqual([detached.beginX, detached.beginY], [300, 50]);
   const deleted = await shell.exec(
     `pptx connectors remove deck.pptx --select '${detached.token}' --in-place --json`
   );
   assert.equal(deleted.exitCode, 0, deleted.stderr);
-  assert.deepEqual(await readConnectors(bytes(), {}, context), []);
+  assert.deepEqual(await readConnectors(await bytes(), {}, context), []);
 });
 
 test("field caches round trip through a registered shell script and SDK", async () => {
-  const { shell, volume } = fixture();
-  volume.writeFileSync(
-    "/work/deck.pptx",
-    await createPresentation(
+  const { shell, volume } = await fixture();
+  await volume.writeFile("/work/deck.pptx", Buffer.from(await createPresentation(
       {
         slides: [{ shapes: [{ name: "Date", x: 0, y: 0, width: 20, height: 20, text: "Label " }] }]
       },
       context
-    )
-  );
-  volume.writeFileSync(
-    "/work/fields.sh",
-    `pptx fields add deck.pptx --slide 1 --shape Date --kind date --update explicit --text '明日 é 🐚' --timestamp 2026-09-13T12:00:00Z --output dated.pptx --json
+    )));
+  await volume.writeFile("/work/fields.sh", Buffer.from(`pptx fields add deck.pptx --slide 1 --shape Date --kind date --update explicit --text '明日 é 🐚' --timestamp 2026-09-13T12:00:00Z --output dated.pptx --json
 pptx fields set dated.pptx --all --update preserve --in-place --json
-pptx fields get dated.pptx --json`
-  );
+pptx fields get dated.pptx --json`));
   const result = await shell.exec("sh fields.sh");
   assert.equal(result.exitCode, 0, result.stderr);
   assert.equal(
@@ -243,7 +169,7 @@ pptx fields get dated.pptx --json`
   assert.equal(
     (
       await readFields(
-        new Uint8Array(volume.readFileSync("/work/dated.pptx") as Buffer),
+        await volume.readFile("/work/dated.pptx"),
         {},
         context
       )
@@ -258,7 +184,7 @@ pptx fields get dated.pptx --json`
   assert.equal(removed.exitCode, 0, removed.stderr);
   assert.deepEqual(
     await readFields(
-      new Uint8Array(volume.readFileSync("/work/dated.pptx") as Buffer),
+      await volume.readFile("/work/dated.pptx"),
       {},
       context
     ),
@@ -267,7 +193,7 @@ pptx fields get dated.pptx --json`
 });
 
 test("drawing commands preserve theme paint through a quoted virtual script and SDK", async () => {
-  const { shell, volume } = fixture();
+  const { shell, volume } = await fixture();
   const shape = await addShape(
     await createPresentation({ slides: [{}] }, context),
     {
@@ -283,18 +209,15 @@ test("drawing commands preserve theme paint through a quoted virtual script and 
     },
     context
   );
-  volume.writeFileSync("/work/input deck.pptx", shape.bytes);
-  volume.writeFileSync(
-    "/work/paint.sh",
-    `pptx shapes drawing set 'input deck.pptx' --slide 1 --shape Panel --fill-kind solid --color '{"theme":"accent3","opacity":0.5}' --output 'painted deck.pptx' --json
-pptx shapes drawing get 'painted deck.pptx' --slide 1 --shape Panel --json`
-  );
+  await volume.writeFile("/work/input deck.pptx", Buffer.from(shape.bytes));
+  await volume.writeFile("/work/paint.sh", Buffer.from(`pptx shapes drawing set 'input deck.pptx' --slide 1 --shape Panel --fill-kind solid --color '{"theme":"accent3","opacity":0.5}' --output 'painted deck.pptx' --json
+pptx shapes drawing get 'painted deck.pptx' --slide 1 --shape Panel --json`));
   const result = await shell.exec("sh paint.sh");
   assert.equal(result.exitCode, 0, result.stderr);
   const record = JSON.parse(result.stdout.trim().split("\n").at(-1)!).data.records[0];
   assert.equal(record.drawing.fill.color.theme, "accent3");
   const sdk = await readDrawing(
-    new Uint8Array(volume.readFileSync("/work/painted deck.pptx") as Buffer),
+    await volume.readFile("/work/painted deck.pptx"),
     { slide: 1, shape: "Panel" },
     context
   );
@@ -303,15 +226,12 @@ pptx shapes drawing get 'painted deck.pptx' --slide 1 --shape Panel --json`
 });
 
 test("drawing commands preserve mixed gradient colors, patterned lines and explicit inheritance", async () => {
-  const { shell, volume } = fixture();
-  volume.writeFileSync(
-    "/work/deck.pptx",
-    await createPresentation(
+  const { shell, volume } = await fixture();
+  await volume.writeFile("/work/deck.pptx", Buffer.from(await createPresentation(
       { slides: [{ shapes: [{ name: "Panel", x: 0, y: 0, width: 100, height: 100, text: "" }] }] },
       context
-    )
-  );
-  const bytes = () => new Uint8Array(volume.readFileSync("/work/deck.pptx") as Buffer);
+    )));
+  const bytes = () => volume.readFile("/work/deck.pptx");
   const gradient = {
     kind: "gradient",
     angle: -90,
@@ -335,7 +255,7 @@ test("drawing commands preserve mixed gradient colors, patterned lines and expli
       `pptx shapes drawing set deck.pptx --slide 1 --shape Panel --fill '${JSON.stringify(gradient)}' --line '${JSON.stringify(line)}' --in-place --json`
     );
     assert.equal(painted.exitCode, 0, painted.stderr);
-    const drawing = (await readDrawing(bytes(), { slide: 1, shape: "Panel" }, context))[0]!.drawing;
+    const drawing = (await readDrawing(await bytes(), { slide: 1, shape: "Panel" }, context))[0]!.drawing;
     assert.equal(drawing.fill.kind, "gradient");
     assert.equal(drawing.fill.angle, 270);
     assert.deepEqual(
@@ -362,7 +282,7 @@ test("drawing commands preserve mixed gradient colors, patterned lines and expli
       );
       assert.equal(changed.exitCode, 0, changed.stderr);
       assert.equal(
-        (await readDrawing(bytes(), { slide: 1, shape: "Panel" }, context))[0]!.drawing.fill.kind,
+        (await readDrawing(await bytes(), { slide: 1, shape: "Panel" }, context))[0]!.drawing.fill.kind,
         kind
       );
     }
@@ -384,13 +304,13 @@ test("drawing commands preserve mixed gradient colors, patterned lines and expli
       `--fill '{"kind":"solid","color":{"rgb":"123456","opacity":1.01}}'`,
       `--line '{"width":{"value":-1,"unit":"pt"}}'`
     ]) {
-      const original = bytes();
+      const original = await bytes();
       const rejected = await shell.exec(
         `pptx shapes drawing set deck.pptx --slide 1 --shape Panel ${args} --in-place --json`
       );
       assert.equal(rejected.exitCode, 2, rejected.stderr);
       assert.equal(JSON.parse(rejected.stdout).affected, 0);
-      assert.deepEqual(bytes(), original);
+      assert.deepEqual(await bytes(), original);
     }
   } finally {
     await shell.dispose();

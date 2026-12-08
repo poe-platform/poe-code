@@ -9,7 +9,7 @@ import {createPandocCommand, createPandocCommands, pandocCommands} from "../../s
 
 import {fixture} from "./pandoc-fixture.js";
 test("pandoc forwards explicitly supplied filters through actual Shell execution", async () => {
-  const {shell, volume} = fixture();
+  const {shell, volume} = await fixture();
   const requests: FilterRequest[] = [];
   shell.use(pandocCommands({replace: true, filters: {async apply(document, request, context) {
     requests.push(request);
@@ -21,23 +21,23 @@ test("pandoc forwards explicitly supplied filters through actual Shell execution
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(result.stdout, "");
     assert.deepEqual(requests, [{kind: "json", path: "first.py"}, {kind: "lua", path: "second.lua"}, {kind: "citeproc"}]);
-    assert.equal(volume.readFileSync("/work/out", "utf8"), "<p>FILTERED</p>\n");
+    assert.equal(Buffer.from(await volume.readFile("/work/out")).toString("utf8"), "<p>FILTERED</p>\n");
   } finally {await shell.dispose();}
 });
 
 test("pandoc filter failure leaves the existing output unchanged", async () => {
-  const {shell, volume} = fixture();
+  const {shell, volume} = await fixture();
   shell.use(pandocCommands({replace: true, filters: {async apply() {throw new Error("Filter failed");}}}));
   try {
     const result = await shell.exec("pandoc -fcommonmark -thtml -Fbroken.py b.md -oout");
     assert.equal(result.exitCode, 9, result.stderr);
     assert.equal(result.stdout, "");
-    assert.equal(volume.readFileSync("/work/out", "utf8"), "Keep");
+    assert.equal(Buffer.from(await volume.readFile("/work/out")).toString("utf8"), "Keep");
   } finally {await shell.dispose();}
 });
 
 test("pandoc accepts native aliases, attached values and bare metadata through Shell", async () => {
-  const {shell, volume} = fixture();
+  const {shell, volume} = await fixture();
   try {
     for (const args of ["-r commonmark -w html", "--read=commonmark --write=html", "-fcommonmark -thtml", "-rcommonmark -whtml"]) {
       const result = await shell.exec(`pandoc ${args} b.md`);
@@ -49,11 +49,11 @@ test("pandoc accepts native aliases, attached values and bare metadata through S
     assert.deepEqual(JSON.parse(result.stdout).meta, {draft: {t: "MetaBool", c: true}, review: {t: "MetaBool", c: true}, empty: {t: "MetaString", c: ""}});
     const output = await shell.exec("pandoc -fcommonmark -tplain b.md -oout");
     assert.equal(output.exitCode, 0, output.stderr);
-    assert.equal(volume.readFileSync("/work/out", "utf8"), "Beta\n");
+    assert.equal(Buffer.from(await volume.readFile("/work/out")).toString("utf8"), "Beta\n");
     assert.equal((await shell.exec("pandoc -v")).stdout, (await shell.exec("pandoc --version")).stdout);
     const alias = await shell.exec("pandoc -fcommonmark -tplain b.md -ob.md");
     assert.equal(alias.exitCode, 9, alias.stderr);
-    assert.equal(volume.readFileSync("/work/b.md", "utf8"), "Beta");
+    assert.equal(Buffer.from(await volume.readFile("/work/b.md")).toString("utf8"), "Beta");
   } finally {await shell.dispose();}
 });
 test("pandoc opt-in registration preflights collisions and supports replacement", async () => {
@@ -70,51 +70,51 @@ test("pandoc opt-in registration preflights collisions and supports replacement"
   } finally {await shell.dispose();}
 });
 test("pandoc uses literal quoted operands, ordered stdin, -- names, pipes and redirection", async () => {
-  const {shell, volume} = fixture();
+  const {shell, volume} = await fixture();
   try {
     const result = await shell.exec("printf 'Middle' | pandoc -f commonmark -t plain 'a b.md' - b.md");
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(result.stdout, "Alpha\n\nMiddle\n\nBeta\n");
     const redirected = await shell.exec("pandoc -f commonmark -t plain -- -name.md > rendered");
     assert.equal(redirected.exitCode, 0, redirected.stderr);
-    assert.equal(volume.readFileSync("/work/rendered", "utf8"), "Dash\n");
-    volume.writeFileSync("/work/--help", "Literal help filename");
+    assert.equal(Buffer.from(await volume.readFile("/work/rendered")).toString("utf8"), "Dash\n");
+    await volume.writeFile("/work/--help", Buffer.from("Literal help filename"));
     const literal = await shell.exec("pandoc -f commonmark -t plain -- --help");
     assert.equal(literal.exitCode, 0, literal.stderr);
     assert.equal(literal.stdout, "Literal help filename\n");
   } finally {await shell.dispose();}
 });
 test("pandoc help/version/invalid arguments never acquire input or publish -o", async () => {
-  const {shell, volume} = fixture();
+  const {shell, volume} = await fixture();
   try {
     for (const command of ["pandoc --help", "pandoc --version", "pandoc --list-output-formats", "pandoc --help -o out", "pandoc -f commonmark -t plain - - -o out", "pandoc --pdf-engine tex -o out"])
       await shell.exec(command, {stdin: {async *[Symbol.asyncIterator]() {assert.fail("input acquired"); yield new Uint8Array();}}});
-    assert.equal(volume.readFileSync("/work/out", "utf8"), "Keep");
+    assert.equal(Buffer.from(await volume.readFile("/work/out")).toString("utf8"), "Keep");
   } finally {await shell.dispose();}
 });
 test("pandoc refuses lexical, hardlink and symlink output aliases", async () => {
-  const {shell, volume} = fixture();
-  volume.linkSync("/work/b.md", "/work/hard");
-  volume.symlinkSync("/work/b.md", "/work/link");
+  const {shell, volume} = await fixture();
+  await volume.link("/work/b.md", "/work/hard");
+  await volume.symlink("/work/b.md", "/work/link");
   try {
     for (const output of ["b.md", "../work/b.md", "hard", "link"]) {
       const result = await shell.exec(`pandoc -f commonmark -t plain b.md -o ${output}`);
       assert.notEqual(result.exitCode, 0);
-      assert.equal(volume.readFileSync("/work/b.md", "utf8"), "Beta");
+      assert.equal(Buffer.from(await volume.readFile("/work/b.md")).toString("utf8"), "Beta");
     }
   } finally {await shell.dispose();}
 });
 test("pandoc refuses redirected output aliases after shell redirection has occurred", async () => {
-  const {shell, volume} = fixture();
+  const {shell, volume} = await fixture();
   try {
     const result = await shell.exec("pandoc -f commonmark -t plain b.md > b.md");
     assert.equal(result.exitCode, 9, result.stderr);
     // Shell owns redirection and has already truncated the destination.
-    assert.equal(volume.readFileSync("/work/b.md", "utf8"), "");
+    assert.equal(Buffer.from(await volume.readFile("/work/b.md")).toString("utf8"), "");
   } finally {await shell.dispose();}
 });
 test("pandoc binary EPUB/PDF stdout equals command -o bytes", async () => {
-  const {shell, volume} = fixture();
+  const {shell, volume} = await fixture();
   try {
     for (const format of ["epub", "pdf"]) {
       const args = `pandoc -f commonmark -t ${format} -M title=Book -M lang=en -M identifier=id b.md`;
@@ -123,12 +123,12 @@ test("pandoc binary EPUB/PDF stdout equals command -o bytes", async () => {
       assert.equal(Buffer.from(result.stdoutBytes).subarray(0, format === "pdf" ? 5 : 2).toString(), format === "pdf" ? "%PDF-" : "PK");
       const file = await shell.exec(`${args} -o 'binary ${format}'`);
       assert.equal(file.exitCode, 0, file.stderr);
-      assert.deepEqual(new Uint8Array(volume.readFileSync(`/work/binary ${format}`) as Buffer), result.stdoutBytes);
+      assert.deepEqual(new Uint8Array(Buffer.from(await volume.readFile(`/work/binary ${format}`)) as Buffer), result.stdoutBytes);
     }
   } finally {await shell.dispose();}
 });
 test("pandoc retains RTF bytes for its codepage decoder", async () => {
-  const {shell} = fixture();
+  const {shell} = await fixture();
   try {
     const result = await shell.exec("pandoc -f rtf -t plain", {stdin: Buffer.concat([Buffer.from("{\\rtf1\\ansi\\ansicpg1252 "), Buffer.from([0x80]), Buffer.from("}")])});
     assert.equal(result.exitCode, 0, result.stderr);
@@ -136,29 +136,29 @@ test("pandoc retains RTF bytes for its codepage decoder", async () => {
   } finally {await shell.dispose();}
 });
 test("pandoc media search and extraction use the same memfs VFS", async () => {
-  const {shell, volume} = fixture();
-  volume.mkdirSync("/work/assets");
-  volume.writeFileSync("/work/assets/p.png", new Uint8Array([137, 80, 78, 71]));
-  volume.writeFileSync("/work/image.md", "![picture](p.png)");
+  const {shell, volume} = await fixture();
+  await volume.mkdir("/work/assets");
+  await volume.writeFile("/work/assets/p.png", Buffer.from(new Uint8Array([137, 80, 78, 71])));
+  await volume.writeFile("/work/image.md", Buffer.from("![picture](p.png)"));
   try {
     const result = await shell.exec("pandoc -f commonmark -t html --resource-path assets --extract-media media image.md");
     assert.equal(result.exitCode, 0, result.stderr);
     assert.match(result.stdout, /src="\/work\/media\/p.png"/);
-    assert.deepEqual(new Uint8Array(volume.readFileSync("/work/media/p.png") as Buffer), new Uint8Array([137, 80, 78, 71]));
+    assert.deepEqual(new Uint8Array(Buffer.from(await volume.readFile("/work/media/p.png")) as Buffer), new Uint8Array([137, 80, 78, 71]));
   } finally {await shell.dispose();}
 });
 test("pandoc resource reads cannot bypass the shared input byte budget", async () => {
-  const {shell, volume} = fixture();
-  volume.writeFileSync("/work/image.md", "![picture](p.png)");
-  volume.writeFileSync("/work/p.png", new Uint8Array(100));
+  const {shell, volume} = await fixture();
+  await volume.writeFile("/work/image.md", Buffer.from("![picture](p.png)"));
+  await volume.writeFile("/work/p.png", Buffer.from(new Uint8Array(100)));
   try {
     const result = await shell.exec("pandoc -f commonmark -t html --extract-media media image.md", {limits: {maxInputBytes: 64}}).catch(() => undefined);
     assert.ok(result === undefined || result.exitCode !== 0);
-    assert.equal(volume.existsSync("/work/media/p.png"), false);
+    assert.equal(await volume.stat("/work/media/p.png").then(() => true, error => { if(error.code === "ENOENT") return false; throw error; }), false);
   } finally {await shell.dispose();}
 });
 test("pandoc preserves broken-pipe status when its stdout consumer closes", async () => {
-  const {shell} = fixture();
+  const {shell} = await fixture();
   const consumer = new AbortController();
   const write = async () => {
     const reason = new FsError("EPIPE");
@@ -173,10 +173,10 @@ test("pandoc preserves broken-pipe status when its stdout consumer closes", asyn
   } finally {await shell.dispose();}
 });
 test("pandoc preserves consumer closure while the SDK acquires input", async () => {
-  const {fs, shell: initial} = fixture();
+  const {fs, shell: initial} = await fixture();
   const consumer = new AbortController();
   const shell = new Shell({cwd: "/work", fs: new Proxy(fs, {get(target, key) {
-    if (key === "readFile") return async () => {
+    if (key === "read") return async () => {
       consumer.abort(new FsError("EPIPE"));
       return new TextEncoder().encode("Beta");
     };
@@ -192,41 +192,41 @@ test("pandoc preserves consumer closure while the SDK acquires input", async () 
 });
 
 test("pandoc local defaults, templates, variables and includes use the configured filesystem", async () => {
-  const {shell, volume} = fixture();
-  volume.writeFileSync("/work/settings.yaml", "from: commonmark\nto: html\ntemplate: page.html\nvariables:\n  label: Audit\ninclude-before-body: [before.html]\ninclude-after-body: [after.html]\n");
-  volume.writeFileSync("/work/page.html", "$label$\n$body$");
-  volume.writeFileSync("/work/before.html", "<p>Before</p>\n");
-  volume.writeFileSync("/work/after.html", "<p>After</p>\n");
+  const {shell, volume} = await fixture();
+  await volume.writeFile("/work/settings.yaml", Buffer.from("from: commonmark\nto: html\ntemplate: page.html\nvariables:\n  label: Audit\ninclude-before-body: [before.html]\ninclude-after-body: [after.html]\n"));
+  await volume.writeFile("/work/page.html", Buffer.from("$label$\n$body$"));
+  await volume.writeFile("/work/before.html", Buffer.from("<p>Before</p>\n"));
+  await volume.writeFile("/work/after.html", Buffer.from("<p>After</p>\n"));
   try {
     const result = await shell.exec("pandoc -d settings.yaml b.md");
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(result.stdout, "Audit\n<p>Before</p>\n<p>Beta</p>\n<p>After</p>\n");
     for (const path of ["settings.yaml", "page.html", "before.html", "after.html"]) {
-      const original = volume.readFileSync(`/work/${path}`, "utf8");
+      const original = Buffer.from(await volume.readFile(`/work/${path}`)).toString("utf8");
       const alias = await shell.exec(`pandoc -d settings.yaml b.md -o ${path}`);
       assert.equal(alias.exitCode, 9, alias.stderr);
-      assert.equal(volume.readFileSync(`/work/${path}`, "utf8"), original);
+      assert.equal(Buffer.from(await volume.readFile(`/work/${path}`)).toString("utf8"), original);
     }
     const output = await shell.exec("pandoc -d settings.yaml b.md -o result.html");
     assert.equal(output.exitCode, 0, output.stderr);
-    assert.equal(volume.readFileSync("/work/result.html", "utf8"), result.stdout);
+    assert.equal(Buffer.from(await volume.readFile("/work/result.html")).toString("utf8"), result.stdout);
   } finally {await shell.dispose();}
 });
 test("pandoc loads explicit YAML defaults through Shell and honors CLI overrides", async () => {
-  const {shell, volume} = fixture();
-  volume.writeFileSync("/work/defaults.yaml", "from: commonmark\nto: plain\ninput-files:\n  - b.md\noutput-file: out\n");
+  const {shell, volume} = await fixture();
+  await volume.writeFile("/work/defaults.yaml", Buffer.from("from: commonmark\nto: plain\ninput-files:\n  - b.md\noutput-file: out\n"));
   try {
     for (const defaults of ["--defaults defaults.yaml", "--defaults=defaults.yaml", "-d defaults.yaml", "-ddefaults.yaml"]) {
       const result = await shell.exec(`pandoc ${defaults} --to=html`);
       assert.equal(result.exitCode, 0, result.stderr);
       assert.equal(result.stdout, "");
-      assert.equal(volume.readFileSync("/work/out", "utf8"), "<p>Beta</p>\n");
+      assert.equal(Buffer.from(await volume.readFile("/work/out")).toString("utf8"), "<p>Beta</p>\n");
     }
   } finally {await shell.dispose();}
 });
 test("pandoc renders an explicit body-only HTML template without a document wrapper", async () => {
-  const {shell, volume} = fixture();
-  volume.writeFileSync("/work/body.html", "$body$\n");
+  const {shell, volume} = await fixture();
+  await volume.writeFile("/work/body.html", Buffer.from("$body$\n"));
   try {
     const result = await shell.exec("pandoc -fcommonmark -thtml --template=body.html b.md");
     assert.equal(result.exitCode, 0, result.stderr);
@@ -234,8 +234,8 @@ test("pandoc renders an explicit body-only HTML template without a document wrap
   } finally {await shell.dispose();}
 });
 test("pandoc supplies string and JSON variables to explicit templates", async () => {
-  const {shell, volume} = fixture();
-  volume.writeFileSync("/work/variables.html", "$label$|$short$|$audit$|$body$\n");
+  const {shell, volume} = await fixture();
+  await volume.writeFile("/work/variables.html", Buffer.from("$label$|$short$|$audit$|$body$\n"));
   try {
     const result = await shell.exec("pandoc -fcommonmark -thtml --template variables.html --variable=label:Audit -Vshort=Pass --variable-json=audit:[1] b.md");
     assert.equal(result.exitCode, 0, result.stderr);
@@ -243,11 +243,11 @@ test("pandoc supplies string and JSON variables to explicit templates", async ()
   } finally {await shell.dispose();}
 });
 test("pandoc inserts VFS header and body includes in supplied order", async () => {
-  const {shell, volume} = fixture();
-  volume.writeFileSync("/work/head.html", '<meta name="audit" content="verified">');
-  volume.writeFileSync("/work/before.html", "<aside>Before</aside>");
-  volume.writeFileSync("/work/after.html", "<aside>After</aside>");
-  volume.writeFileSync("/work/end.html", "<aside>End</aside>");
+  const {shell, volume} = await fixture();
+  await volume.writeFile("/work/head.html", Buffer.from('<meta name="audit" content="verified">'));
+  await volume.writeFile("/work/before.html", Buffer.from("<aside>Before</aside>"));
+  await volume.writeFile("/work/after.html", Buffer.from("<aside>After</aside>"));
+  await volume.writeFile("/work/end.html", Buffer.from("<aside>End</aside>"));
   try {
     const result = await shell.exec("pandoc -fcommonmark -thtml -s -Hhead.html -B before.html -Aafter.html --include-after-body=end.html b.md");
     assert.equal(result.exitCode, 0, result.stderr);
@@ -261,10 +261,10 @@ test("pandoc inserts VFS header and body includes in supplied order", async () =
   } finally {await shell.dispose();}
 });
 test("pandoc file-scope controls cross-input references and sandbox accepts explicit VFS files", async () => {
-  const {shell, volume} = fixture();
-  volume.writeFileSync("/work/reference.md", "[Cross][target]");
-  volume.writeFileSync("/work/definition.md", "[target]: https://example.test/");
-  volume.writeFileSync("/work/body.html", "$body$\n");
+  const {shell, volume} = await fixture();
+  await volume.writeFile("/work/reference.md", Buffer.from("[Cross][target]"));
+  await volume.writeFile("/work/definition.md", Buffer.from("[target]: https://example.test/"));
+  await volume.writeFile("/work/body.html", Buffer.from("$body$\n"));
   try {
     const combined = await shell.exec("pandoc -fcommonmark -thtml reference.md definition.md");
     assert.equal(combined.exitCode, 0, combined.stderr);
@@ -275,69 +275,69 @@ test("pandoc file-scope controls cross-input references and sandbox accepts expl
   } finally {await shell.dispose();}
 });
 test("pandoc refuses output aliases of defaults and all defaults-referenced input files", async () => {
-  const {shell, volume} = fixture();
-  volume.writeFileSync("/work/body.html", "$body$\n");
-  volume.writeFileSync("/work/head.html", "<meta name=\"audit\" content=\"verified\">");
-  volume.writeFileSync("/work/before.html", "<aside>Before</aside>");
-  volume.writeFileSync("/work/after.html", "<aside>After</aside>");
+  const {shell, volume} = await fixture();
+  await volume.writeFile("/work/body.html", Buffer.from("$body$\n"));
+  await volume.writeFile("/work/head.html", Buffer.from("<meta name=\"audit\" content=\"verified\">"));
+  await volume.writeFile("/work/before.html", Buffer.from("<aside>Before</aside>"));
+  await volume.writeFile("/work/after.html", Buffer.from("<aside>After</aside>"));
   try {
     for (const source of ["defaults.json", "b.md", "body.html", "head.html", "before.html", "after.html"]) {
       for (const hardlink of [false, true]) {
         const output = hardlink ? "alias" : source;
         const defaults = {from: "commonmark", to: "html", "input-files": ["b.md"], template: "body.html", "include-in-header": ["head.html"], "include-before-body": ["before.html"], "include-after-body": ["after.html"], "output-file": output};
-        volume.writeFileSync("/work/defaults.json", JSON.stringify(defaults));
-        if (hardlink) volume.linkSync(`/work/${source}`, "/work/alias");
-        const original = volume.readFileSync(`/work/${source}`, "utf8");
+        await volume.writeFile("/work/defaults.json", Buffer.from(JSON.stringify(defaults)));
+        if (hardlink) await volume.link(`/work/${source}`, "/work/alias");
+        const original = Buffer.from(await volume.readFile(`/work/${source}`)).toString("utf8");
         const result = await shell.exec("pandoc -d defaults.json");
         assert.equal(result.exitCode, 9, `${source}: ${result.stderr}`);
         assert.equal(result.stdout, "");
-        assert.equal(volume.readFileSync(`/work/${source}`, "utf8"), original);
-        if (hardlink) volume.unlinkSync("/work/alias");
+        assert.equal(Buffer.from(await volume.readFile(`/work/${source}`)).toString("utf8"), original);
+        if (hardlink) await volume.unlink("/work/alias");
       }
     }
   } finally {await shell.dispose();}
 });
 test("pandoc missing option files preserve an existing output destination", async () => {
-  const {shell, volume} = fixture();
+  const {shell, volume} = await fixture();
   try {
     for (const option of ["--defaults", "--template", "--include-in-header", "--include-before-body", "--include-after-body"]) {
       const result = await shell.exec(`pandoc -fcommonmark -thtml ${option} missing.html b.md -o out`);
       assert.equal(result.exitCode, 9, `${option}: ${result.stderr}`);
       assert.equal(result.stdout, "");
-      assert.equal(volume.readFileSync("/work/out", "utf8"), "Keep");
+      assert.equal(Buffer.from(await volume.readFile("/work/out")).toString("utf8"), "Keep");
     }
   } finally {await shell.dispose();}
 });
 test("pandoc defaults and includes obey the shared input budget before output publication", async () => {
-  const {shell, volume} = fixture();
-  volume.writeFileSync("/work/defaults.yaml", "from: commonmark\nto: html\ninput-files: [b.md]\noutput-file: out\n");
-  volume.writeFileSync("/work/before.html", "<aside>" + "A".repeat(100) + "</aside>");
+  const {shell, volume} = await fixture();
+  await volume.writeFile("/work/defaults.yaml", Buffer.from("from: commonmark\nto: html\ninput-files: [b.md]\noutput-file: out\n"));
+  await volume.writeFile("/work/before.html", Buffer.from("<aside>" + "A".repeat(100) + "</aside>"));
   try {
     for (const command of ["pandoc -d defaults.yaml", "pandoc -fcommonmark -thtml -B before.html b.md -o out"]) {
       const accepted = await shell.exec(command);
       assert.equal(accepted.exitCode, 0, accepted.stderr);
-      assert.notEqual(volume.readFileSync("/work/out", "utf8"), "Keep");
-      volume.writeFileSync("/work/out", "Keep");
+      assert.notEqual(Buffer.from(await volume.readFile("/work/out")).toString("utf8"), "Keep");
+      await volume.writeFile("/work/out", Buffer.from("Keep"));
       const result = await shell.exec(command, {limits: {maxInputBytes: 32}}).catch(() => undefined);
       assert.ok(result === undefined || result.exitCode !== 0);
-      assert.equal(volume.readFileSync("/work/out", "utf8"), "Keep");
+      assert.equal(Buffer.from(await volume.readFile("/work/out")).toString("utf8"), "Keep");
     }
   } finally {await shell.dispose();}
 });
 test("pandoc rejects unsupported template loop separators before publishing output", async () => {
-  const {shell, volume} = fixture();
-  volume.writeFileSync("/work/loop.html", "$for(audit)$$audit$$sep$,$endfor$\n");
+  const {shell, volume} = await fixture();
+  await volume.writeFile("/work/loop.html", Buffer.from("$for(audit)$$audit$$sep$,$endfor$\n"));
   try {
     const result = await shell.exec("pandoc -fcommonmark -thtml --template loop.html --variable-json=audit:[1] b.md -o out");
     assert.equal(result.exitCode, 5, result.stderr);
     assert.equal(result.stdout, "");
-    assert.equal(volume.readFileSync("/work/out", "utf8"), "Keep");
+    assert.equal(Buffer.from(await volume.readFile("/work/out")).toString("utf8"), "Keep");
   } finally {await shell.dispose();}
 });
 test("pandoc merges reader and writer aliases across defaults layers", async () => {
-  const {shell, volume} = fixture();
-  volume.writeFileSync("/work/first.yaml", "from: commonmark\nto: html\ninput-files: [b.md]\n");
-  volume.writeFileSync("/work/second.yaml", "reader: commonmark\nwriter: plain\n");
+  const {shell, volume} = await fixture();
+  await volume.writeFile("/work/first.yaml", Buffer.from("from: commonmark\nto: html\ninput-files: [b.md]\n"));
+  await volume.writeFile("/work/second.yaml", Buffer.from("reader: commonmark\nwriter: plain\n"));
   try {
     const result = await shell.exec("pandoc -dfirst.yaml -dsecond.yaml");
     assert.equal(result.exitCode, 0, result.stderr);
@@ -345,8 +345,8 @@ test("pandoc merges reader and writer aliases across defaults layers", async () 
   } finally {await shell.dispose();}
 });
 test("pandoc defaults can explicitly consume stdin", async () => {
-  const {shell, volume} = fixture();
-  volume.writeFileSync("/work/stdin.yaml", 'from: commonmark\nto: html\ninput-files: ["-"]\n');
+  const {shell, volume} = await fixture();
+  await volume.writeFile("/work/stdin.yaml", Buffer.from('from: commonmark\nto: html\ninput-files: ["-"]\n'));
   try {
     const result = await shell.exec("printf 'From defaults stdin' | pandoc -dstdin.yaml");
     assert.equal(result.exitCode, 0, result.stderr);
@@ -354,10 +354,10 @@ test("pandoc defaults can explicitly consume stdin", async () => {
   } finally {await shell.dispose();}
 });
 test("pandoc resolves table-of-contents aliases before defaults and CLI overrides", async () => {
-  const {shell, volume} = fixture();
-  volume.writeFileSync("/work/b.md", "# Heading");
-  volume.writeFileSync("/work/toc.yaml", "from: commonmark\nto: html\nstandalone: true\ntable-of-contents: true\ninput-files: [b.md]\n");
-  volume.writeFileSync("/work/no-toc.yaml", "toc: false\n");
+  const {shell, volume} = await fixture();
+  await volume.writeFile("/work/b.md", Buffer.from("# Heading"));
+  await volume.writeFile("/work/toc.yaml", Buffer.from("from: commonmark\nto: html\nstandalone: true\ntable-of-contents: true\ninput-files: [b.md]\n"));
+  await volume.writeFile("/work/no-toc.yaml", Buffer.from("toc: false\n"));
   try {
     for (const overrides of ["--toc=false", "-d no-toc.yaml"]) {
       const result = await shell.exec(`pandoc -d toc.yaml ${overrides}`);
@@ -430,46 +430,51 @@ test(`pandoc ${profile} plugin profile executes local Lua filters, citeproc flag
 });
 }
 
-test("pandoc omits disabled filesystem read budgets and preserves finite ones", async () => {
+test("pandoc bounds native reads with finite requested sizes", async () => {
   for (const inputBytes of [Infinity, 100]) {
     const volume = new MemoryFileSystem();
     await volume.writeFile("/input.md", new TextEncoder().encode("Hello"));
-    const read = volume.readFile.bind(volume);
-    const budgets: (number | undefined)[] = [];
-    Object.assign(volume, { readStream: undefined, openReadFile: undefined });
-    volume.readFile = async (path, options) => {
-      budgets.push(options?.maxBytes);
-      assert.notEqual(options?.maxBytes, Infinity);
-      return read(path, options);
+    const fs = { ...volume.fuse! }, read = fs.read;
+    const sizes: number[] = [];
+    fs.read = async (...args) => {
+      sizes.push(args[3]);
+      assert.ok(Number.isSafeInteger(args[3]));
+      return read(...args);
     };
-    const shell = new Shell({ fs: volume.fuse! }).use(pandocCommands({ limits: { inputBytes } }));
+    const shell = new Shell({ fs }).use(pandocCommands({ limits: { inputBytes } }));
     try {
       const result = await shell.exec("pandoc -f commonmark -t plain /input.md");
       assert.equal(result.exitCode, 0, result.stderr);
       assert.equal(result.stdout, "Hello\n");
-      assert.ok(budgets.length > 0);
-      assert.equal(budgets[0], Number.isFinite(inputBytes) ? inputBytes : undefined);
+      assert.ok(sizes.length > 0);
+      assert.ok(sizes.every(size => size <= 65536));
+      if (Number.isFinite(inputBytes)) {
+        await volume.writeFile("/input.md", new Uint8Array(inputBytes + 1).fill(65));
+        const oversized = await shell.exec("pandoc -f commonmark -t plain /input.md");
+        assert.notEqual(oversized.exitCode, 0);
+        assert.equal(oversized.stdout, "");
+      }
     } finally { await shell.dispose(); }
   }
 });
 
 test("pandoc embeds local VFS pictures in RTF without media extraction", async () => {
-  const {shell, volume} = fixture();
+  const {shell, volume} = await fixture();
   // Original 8x1 grayscale JPEG with one DC coefficient and a complete EOI.
   const bytes = Buffer.from("ffd8ffdb004300" + "10".repeat(64) + "ffc0000b080001000801011100ffc40026000100000000000000000000000000000001100100000000000000000000000000000000ffda0008010100003f005fffd9", "hex");
-  volume.mkdirSync("/work/assets");
-  volume.writeFileSync("/work/assets/p x.jpg", bytes);
-  volume.writeFileSync("/work/image.md", "![picture](p%20x.jpg)");
+  await volume.mkdir("/work/assets");
+  await volume.writeFile("/work/assets/p x.jpg", Buffer.from(bytes));
+  await volume.writeFile("/work/image.md", Buffer.from("![picture](p%20x.jpg)"));
   try {
     const result = await shell.exec("pandoc -f commonmark -t rtf --resource-path assets image.md");
     assert.equal(result.exitCode, 0, result.stderr);
     assert.ok(result.stdout.includes("\\jpegblip\\picw8\\pich1"));
     assert.ok(result.stdout.includes(bytes.toString("hex")));
-    assert.deepEqual(volume.readdirSync("/work/assets"), ["p x.jpg"]);
-    volume.writeFileSync("/work/assets/p x.jpg", bytes.subarray(0, -2));
+    assert.deepEqual((await volume.readdir("/work/assets")).map(entry => entry.name), ["p x.jpg"]);
+    await volume.writeFile("/work/assets/p x.jpg", Buffer.from(bytes.subarray(0, -2)));
     const invalid = await shell.exec("pandoc -f commonmark -t rtf --resource-path assets image.md -o out");
     assert.notEqual(invalid.exitCode, 0);
     assert.equal(invalid.stdout, "");
-    assert.equal(volume.readFileSync("/work/out", "utf8"), "Keep");
+    assert.equal(Buffer.from(await volume.readFile("/work/out")).toString("utf8"), "Keep");
   } finally {await shell.dispose();}
 });

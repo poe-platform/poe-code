@@ -2,11 +2,9 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import test, { before, after, mock } from "node:test";
 import { inflateRawSync } from "node:zlib";
-import { Volume } from "memfs";
 import { SaxesParser } from "saxes";
 import { createPresentation, createPptxCommandEngine } from "safe-bash-pptx-engine";
 import { pptxCommands } from "../../../src/commands/pptx/index.js";
-import { FsError } from "../../../src/contracts/index.js";
 import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
 import { Shell } from "../../../src/shell/index.js";
 
@@ -35,39 +33,13 @@ test("pptx images add rounds centimeter density ties to even before native sizin
     255, 218, 0, 8, 1, 1, 0, 0, 63, 0, 19, 43, 255, 217
   ]);
   const original = await createPresentation({ slides: [{}] }, context);
-  const volume = Volume.fromJSON({ "/work": null });
-  volume.writeFileSync("/work/deck.pptx", original);
-  volume.writeFileSync("/work/density study.jpg", image);
-  volume.writeFileSync("/work/add.sh", "pptx images add deck.pptx --slide 1 --file 'density study.jpg' --output result.pptx --json");
-  const fs = new MemoryFileSystem();
-  const identityScope = {};
-  fs.stat = async path => {
-    try {
-      const stat = volume.statSync(path);
-      return { type: stat.isDirectory() ? "directory" : "file", size: Number(stat.size),
-        mode: Number(stat.mode), atimeMs: Number(stat.atimeMs), mtimeMs: Number(stat.mtimeMs),
-        ctimeMs: Number(stat.ctimeMs), identityScope, dev: Number(stat.dev), ino: Number(stat.ino),
-        revision: Number(stat.mtimeMs), nlink: Number(stat.nlink) };
-    } catch (error) { throw new FsError((error as FsError).code); }
-  };
-  fs.lstat = fs.stat;
-  fs.access = async (path, mode) => {
-    try { volume.accessSync(path, mode); } catch (error) { throw new FsError((error as FsError).code); }
-  };
-  fs.readFile = async path => new Uint8Array(volume.readFileSync(path) as Buffer);
-  fs.readStream = async function* (path, options) {
-    options?.signal?.throwIfAborted();
-    yield new Uint8Array(volume.readFileSync(path) as Buffer);
-  };
-  fs.writeFileConditional = async (path, bytes, options) => {
-    options.signal?.throwIfAborted();
-    const current = volume.existsSync(path) ? await fs.stat(path) : null;
-    if (current?.ino !== options.expected?.ino || current?.revision !== options.expected?.revision)
-      throw new FsError("EAGAIN");
-    volume.writeFileSync(path, bytes);
-    return fs.stat(path);
-  };
-  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(pptxCommands({
+  const volume = new MemoryFileSystem();
+  await volume.mkdir("/work");
+  await volume.writeFile("/work/deck.pptx", Buffer.from(original));
+  await volume.writeFile("/work/density study.jpg", Buffer.from(image));
+  await volume.writeFile("/work/add.sh", Buffer.from("pptx images add deck.pptx --slide 1 --file 'density study.jpg' --output result.pptx --json"));
+  const fs = { ...volume.fuse! };
+  const shell = new Shell({ fs, cwd: "/work" }).use(pptxCommands({
     engine: createPptxCommandEngine({ context, maxArgumentBytes: 8192, maxOutputBytes: 262144 })
   }));
   const result = await shell.exec("sh add.sh");
@@ -78,7 +50,7 @@ test("pptx images add rounds centimeter density ties to even before native sizin
   assert.equal(envelope.ok, true);
   assert.equal(envelope.affected, 1);
 
-  const output = volume.readFileSync("/work/result.pptx") as Buffer;
+  const output = Buffer.from(await volume.readFile("/work/result.pptx")) as Buffer;
   const members = new Map<string, Buffer>();
   let offset = 0;
   while (output.readUInt32LE(offset) === 0x04034b50) {
@@ -113,6 +85,6 @@ test("pptx images add rounds centimeter density ties to even before native sizin
   assert.equal(media.length, 1);
   assert.equal(createHash("sha256").update(media[0]![1]).digest("hex"),
     createHash("sha256").update(image).digest("hex"));
-  assert.deepEqual(volume.readFileSync("/work/deck.pptx"), Buffer.from(original));
-  assert.deepEqual(volume.readFileSync("/work/density study.jpg"), Buffer.from(image));
+  assert.deepEqual(Buffer.from(await volume.readFile("/work/deck.pptx")), Buffer.from(original));
+  assert.deepEqual(Buffer.from(await volume.readFile("/work/density study.jpg")), Buffer.from(image));
 });

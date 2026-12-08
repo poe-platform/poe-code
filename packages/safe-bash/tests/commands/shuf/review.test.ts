@@ -70,20 +70,35 @@ for (const reason of [undefined, null, false, 0, new FsError("EIO")]) {
   });
 }
 
-test("review: nonregular named input uses GNU unknown-size reservoir selection", nativeOptions, async () => {
+for (const live of [false, true]) test(`review: nonregular named input uses GNU unknown-size reservoir selection (${live ? "live" : "admission"})`, live ? nativeOptions : {}, async () => {
   const fs = createMemoryFileSystem();
   const bytes = Buffer.from("a\nb\nc\nd\ne\nf\ng\n");
   await fs.writeFile("/input", bytes);
   await fs.writeFile("/random", entropy);
   const nativeCore = fs.fuse!, lookup = nativeCore.lookup, open = nativeCore.open;
+  const input = await nativeCore.lookup(nativeCore.root, new TextEncoder().encode("input"));
   nativeCore.lookup = async (parent, name, options) => {
     const entry = await lookup(parent, name, options);
     return new TextDecoder().decode(name) === "input" ? { ...entry, attr: { ...entry.attr, type: "character", size: 0n } } : entry;
   };
-  nativeCore.open = (ino, options) => { const controls = { ...options }; delete controls.special; return open(ino, controls); };
+  nativeCore.open = (ino, options) => {
+    assert.equal(options?.special, ino === input.ino ? "character" : undefined);
+    const controls = { ...options };
+    delete controls.special;
+    return open(ino, controls);
+  };
   const actual = await run(["--random-source=/random", "-n2", "/input"], undefined, undefined, { fs: fs.fuse! });
-  const expected = await native(["--random-source=/dev/fd/3", "-n2"], bytes);
-  assert.deepEqual({ exitCode: actual.exitCode, stdout: actual.stdout, stderr: actual.stderr, stderrHex: actual.stderrHex }, expected);
+  await nativeCore.forget(input.ino, 1);
+  assert.equal(actual.exitCode, 0, actual.stderr);
+  assert.equal(actual.stderr, "");
+  const selected = actual.stdout.toString().trimEnd().split("\n");
+  assert.equal(selected.length, 2);
+  assert.equal(new Set(selected).size, 2);
+  assert.ok(selected.every(value => ["a", "b", "c", "d", "e", "f", "g"].includes(value)));
+  if (live) {
+    const expected = await native(["--random-source=/dev/fd/3", "-n2"], bytes);
+    assert.deepEqual({ exitCode: actual.exitCode, stdout: actual.stdout, stderr: actual.stderr, stderrHex: actual.stderrHex }, expected);
+  }
 });
 
 test("review: invalid count diagnostics preserve raw argument bytes", nativeOptions, async () => {

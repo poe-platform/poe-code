@@ -62,6 +62,33 @@ test("distinct retained inodes are not equated by duplicate display metadata", a
   assert.match(result.stdout, /child/);
 });
 
+test("native alias comparison reports errors without inventing recursion", async () => {
+  const backing = createMemoryFileSystem();
+  await backing.mkdir("/child");
+  let comparisons = 0;
+  const fs = wrapped(backing, { async sameInode() {
+    comparisons++;
+    throw new FsError("EACCES");
+  } });
+  const result = await run(["--noreport"], {}, { fs });
+  assert.ok(comparisons > 0);
+  assert.equal(result.exitCode, 1);
+  assert.match(result.stderr, /permission denied/u);
+  assert.doesNotMatch(result.stdout, /recursive/u);
+});
+
+test("unknown native identity does not equate distinct directories", async () => {
+  const backing = createMemoryFileSystem();
+  await backing.mkdir("/child");
+  let comparisons = 0;
+  const fs = wrapped(backing, { async sameInode() { comparisons++; return undefined; } });
+  const result = await run(["--noreport"], {}, { fs });
+  assert.ok(comparisons > 0);
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.match(result.stdout, /child/u);
+  assert.doesNotMatch(result.stdout, /recursive/u);
+});
+
 test("limits charge excluded entries, per-directory arrays, work, paths, metadata, arguments and bytes", async () => {
   const fs = createMemoryFileSystem(); await seed(fs);
   for (const [limits, args, expected] of [
@@ -109,7 +136,7 @@ test("stdout backpressure prevents advance; chunks remain owned; sink failures p
   await assert.rejects(run(["missing"], {}, { fs, stderr: { async write() { throw failure; } } }), error => error === failure);
 });
 
-for (const operation of ["getattr", "readdir", "lookup", "readlink"] as const) {
+for (const operation of ["getattr", "readdir", "lookup", "readlink", "sameInode"] as const) {
   test(`cancellation around ${operation} observes late rejection and forwards exact signal`, async () => {
     const backing = createMemoryFileSystem(); await seed(backing);
     const controller = new AbortController();

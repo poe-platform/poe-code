@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { deflateRawSync } from "node:zlib";
-import { agentCommands, createMemoryFileSystem, Shell, type CommandContext, type FileStat, type FileSystem } from "../../src/index.js";
+import { agentCommands, createMemoryFileSystem, Shell, type CommandContext } from "../../src/index.js";
+import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
 
 import { createUnzipCommand } from "../../src/commands/archive/unzip.js";
 import type { ArchiveCommandsOptions } from "../../src/commands/archive/internal.js";
@@ -70,7 +71,7 @@ async function fixture(members: readonly Member[] = [{ name: "folder/" }, { name
 async function run(fs: FileSystem, args: readonly string[], input = "", options: ArchiveCommandsOptions = {}, overrides: Partial<CommandContext> = {}) {
   const stdout: Uint8Array[] = []; const stderr: Uint8Array[] = [];
   const context: CommandContext = {
-    command: "unzip", args, fs, cwd: "/work", env: {}, signal: new AbortController().signal,
+    command: "unzip", args, fs: fs.fuse!, cwd: "/work", env: {}, signal: new AbortController().signal,
     stdin: { async *[Symbol.asyncIterator]() { yield Buffer.from(input); } },
     stdout: { async write(bytes) { stdout.push(Uint8Array.from(bytes)); } },
     stderr: { async write(bytes) { stderr.push(Uint8Array.from(bytes)); } }, ...overrides,
@@ -79,13 +80,7 @@ async function run(fs: FileSystem, args: readonly string[], input = "", options:
   return { exitCode: result.exitCode, stdout: Buffer.concat(stdout).toString(), stderr: Buffer.concat(stderr).toString() };
 }
 
-function wrapped(fs: FileSystem, overrides: Partial<FileSystem>): FileSystem {
-  return new Proxy(fs, { get(target, property) {
-    if (Object.hasOwn(overrides, property)) return Reflect.get(overrides, property);
-    const value: unknown = Reflect.get(target, property);
-    return typeof value === "function" ? value.bind(target) : value;
-  } });
-}
+
 
 test("unzip Shell excludes multiple patterns and preserves case-sensitive defaults", async () => {
   const fs = await fixture([{ name: "a.txt", body: "a" }, { name: "b.log", body: "b" }, { name: "c.tmp", body: "c" }]);
@@ -175,71 +170,70 @@ for (const operand of ["archive", "selection", "destination"]) test(`unzip Shell
   } finally { await shell.dispose(); }
 });
 
-test("unzip actual Shell drains retained staging cleanup after creation abort", async () => {
+test("unzip actual Shell drains private input scratch after creation abort", async () => {
   const fs = await fixture([{ name: "file", body: "x".repeat(4096), method: 8 }]);
   await fs.writeFile("/work/file", Buffer.from("keep"));
   const archive = await fs.readFile("/work/sample.zip");
-  const controller = new AbortController();
-  const dynamic = wrapped(fs, { async createStagedFile(path, name, content, options) {
-    const receipt = await fs.createStagedFile!(path, name, content, options);
-    controller.abort(false);
-    return receipt;
-  } });
-  const shell = new Shell({ fs: dynamic, cwd: "/work" });
+  const controller = new AbortController(), core = fs.fuse!;
+  const create = core.createAnonymous!.bind(core), release = core.release.bind(core);
+  let acquired = 0, retired = 0;
+  core.createAnonymous = async (...args) => {
+    const receipt = await create(...args); acquired++;
+    controller.abort(false); return receipt;
+  };
+  core.release = async (...args) => { retired++; return release(...args); };
+  const shell = new Shell({ fs: core, cwd: "/work" });
   shell.use({ name: "test-unzip", setup(host) { host.commands.register(createUnzipCommand()); } });
   try {
     await assert.rejects(shell.exec("unzip -o sample.zip", { signal: controller.signal }), reason => reason === false);
+    assert.equal(acquired, 1); assert.ok(retired >= acquired);
     assert.equal(Buffer.from(await fs.readFile("/work/file")).toString(), "keep");
     assert.deepEqual(await fs.readFile("/work/sample.zip"), archive);
     assert.deepEqual((await fs.readdir("/work")).map(entry => entry.name).sort(), ["file", "sample.zip"]);
+    core.createAnonymous = create;
     assert.equal((await shell.exec("unzip -l sample.zip")).exitCode, 0);
   } finally { await shell.dispose(); }
 });
 
-for (const replacement of [false, true]) test(`unzip atomic acquisition abort: ${replacement ? "refuses foreign replacement cleanup" : "removes owned staging"}`, async () => {
+for (const replacement of [false, true]) test(`unzip native acquisition abort: ${replacement ? "preserves concurrent destination replacement" : "releases private scratch"}`, async () => {
   const fs = await fixture([{ name: "file", body: "hello" }]);
   await fs.writeFile("/work/file", Buffer.from("keep"));
   await fs.writeFile("/outside", Buffer.from("outside sentinel"), { mode: 0o604 });
   await fs.utimes!("/outside", 946684800000, 946684800000);
   const archive = await fs.readFile("/work/sample.zip");
   const outside = await fs.stat("/outside");
-  const controller = new AbortController();
-  let allocation: { path: string; stat: FileStat } | undefined;
-  const dynamic = wrapped(fs, { async createStagedFile(directory, name, content, options) {
-    const receipt = await fs.createStagedFile!(directory, name, content, options);
-    const path = receipt.file.path;
-    if (directory.startsWith("/work/.unzip-")) {
-      allocation = { path, stat: receipt.file.stat };
-      if (replacement) {
-        await fs.rename(path, "/work/held-stage");
-        await fs.symlink!("/outside", path);
-      }
-      controller.abort(false);
+  const controller = new AbortController(), core = fs.fuse!;
+  const create = core.createAnonymous!.bind(core), release = core.release.bind(core);
+  let allocation: Awaited<ReturnType<typeof create>> | undefined, retired = 0;
+  core.createAnonymous = async (...args) => {
+    const receipt = await create(...args);
+    allocation = receipt;
+    if (replacement) {
+      await fs.rename("/work/file", "/work/held-file");
+      await fs.symlink!("/outside", "/work/file");
     }
-    return receipt;
-  } });
-  const shell = new Shell({ fs: dynamic, cwd: "/work" });
+    controller.abort(false); return receipt;
+  };
+  core.release = async (...args) => {
+    if (args[1] === allocation?.fh) retired++;
+    return release(...args);
+  };
+  const shell = new Shell({ fs: core, cwd: "/work" });
   shell.use({ name: "test-unzip", setup(host) { host.commands.register(createUnzipCommand()); } });
   try {
     await assert.rejects(shell.exec("unzip -o sample.zip", { signal: controller.signal }), reason => reason === false);
-    assert.ok(allocation);
+    assert.ok(allocation); assert.equal(retired, 1);
     if (replacement) {
-      const retained = await fs.lstat("/work/held-stage");
-      assert.equal(retained.type, "file");
-      assert.equal(retained.ino, allocation.stat.ino);
-      assert.equal(retained.mode, allocation.stat.mode);
-      assert.equal(retained.size, allocation.stat.size);
-      assert.equal(retained.size, 0, "streaming acquisition does not preload the member");
-      assert.equal((await fs.lstat(allocation.path)).type, "symlink");
-      assert.equal(await fs.readlink!(allocation.path), "/outside");
-    } else await assert.rejects(fs.lstat(allocation.path));
-    assert.equal(Buffer.from(await fs.readFile("/work/file")).toString(), "keep");
+      assert.equal((await fs.lstat("/work/file")).type, "symlink");
+      assert.equal(await fs.readlink!("/work/file"), "/outside");
+    }
+    assert.equal(Buffer.from(await fs.readFile(replacement ? "/work/held-file" : "/work/file")).toString(), "keep");
     assert.deepEqual(await fs.readFile("/work/sample.zip"), archive);
     assert.equal(Buffer.from(await fs.readFile("/outside")).toString(), "outside sentinel");
     const after = await fs.stat("/outside");
-    assert.equal(after.ino, outside.ino);
-    assert.equal(after.mode, outside.mode);
-    assert.equal(after.mtimeMs, outside.mtimeMs);
+    assert.equal(after.ino, outside.ino); assert.equal(after.mode, outside.mode); assert.equal(after.mtimeMs, outside.mtimeMs);
+    assert.deepEqual((await fs.readdir("/work")).map(entry => entry.name).sort(), replacement ? ["file", "held-file", "sample.zip"] : ["file", "sample.zip"]);
+    core.createAnonymous = create;
     assert.equal((await shell.exec("unzip -l sample.zip")).exitCode, 0);
   } finally { await shell.dispose(); }
 });

@@ -1,3 +1,4 @@
+import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createHash } from "node:crypto";
@@ -15,6 +16,7 @@ import { encryptAesPayload, decryptAesPayload } from "../../src/commands/archive
 import { createMemoryFileSystem } from "../../src/fs/memory/index.js";
 import { Shell } from "../../src/shell/index.js";
 import { archiveCommands } from "../../src/commands/archive/index.js";
+import { descriptorFileSystem } from "../../src/shell/descriptor-filesystem.js";
 
 test("WinZip AES authenticates before yielding plaintext", async () => {
   const signal = new AbortController().signal;
@@ -31,7 +33,7 @@ test("ZIP AES SDK profile writes method 99 and safely cross-reads through unzip 
   await fs.writeFile("/file", Buffer.from("secret payload"));
   const diagnostics: Uint8Array[] = [];
   const context: CommandContext = {
-    command: "zip", args: ["-P", "test", "archive.zip", "file"], cwd: "/", env: {}, fs,
+    command: "zip", args: ["-P", "test", "archive.zip", "file"], cwd: "/", env: {}, fs: fs.fuse!,
     signal: new AbortController().signal, stdin: toByteSource(new Uint8Array()),
     stdout: { async write() {} }, stderr: { async write(bytes) { diagnostics.push(new Uint8Array(bytes)); } },
   };
@@ -149,7 +151,7 @@ for (const method of ["store", "deflate", "bzip2"] as const) {
       const neighbor = await makeZipEntry("neighbor", plain, { modified: new Date(1980, 0, 1), mode: 0o100644, directory: false, symlink: false }, limits, signal, 0);
       await fs.writeFile("/archive.zip", await writeZipArchive({ entries: [neighbor], comment: new Uint8Array() }, limits, signal));
       const output: Uint8Array[] = [], errors: Uint8Array[] = [];
-      const context: CommandContext = { command: "zip", args: ["--encryption=aes-192-ae" + version, "-Z", method, "-P", "password", "archive.zip", "-"], cwd: "/", env: {}, fs, signal,
+      const context: CommandContext = { command: "zip", args: ["--encryption=aes-192-ae" + version, "-Z", method, "-P", "password", "archive.zip", "-"], cwd: "/", env: {}, fs: fs.fuse!, signal,
         stdin: toByteSource(Buffer.from("secret secret secret".repeat(100))), stdout: { async write(bytes) { output.push(new Uint8Array(bytes)); } }, stderr: { async write(bytes) { errors.push(new Uint8Array(bytes)); } } };
       const result = await createZipCommand({ zipHost: { entropy: n => new Uint8Array(n) } }).execute(context);
       assert.equal(result.exitCode, 0, Buffer.concat(errors).toString());
@@ -342,7 +344,7 @@ test("AES invocation cleanup drains admitted entropy and preserves an existing a
   const entropy = new Promise<Uint8Array>(resolve => { release = () => resolve(new Uint8Array(16)); });
   let cleanup!: () => void | Promise<void>;
   const command = createZipCommand({ zip: { encryption: "aes-256-ae2" }, zipHost: { entropy: () => { entered(); return entropy; } } });
-  const context: CommandContext = { command: "zip", args: ["-P", "password", "archive.zip", "file"], cwd: "/", env: {}, fs, signal: controller.signal, stdin: toByteSource(new Uint8Array()), stdout: { async write() {} }, stderr: { async write() {} }, registerCleanup(fn) { cleanup = fn; } };
+  const context: CommandContext = { command: "zip", args: ["-P", "password", "archive.zip", "file"], cwd: "/", env: {}, fs: fs.fuse!, signal: controller.signal, stdin: toByteSource(new Uint8Array()), stdout: { async write() {} }, stderr: { async write() {} }, registerCleanup(fn) { cleanup = fn; } };
   const pending = Promise.resolve(command.execute(context));
   await started;
   controller.abort(reason);
@@ -379,7 +381,7 @@ test("zip -P creates an encrypted archive instead of rejecting the password opti
   await fs.writeFile("/file", Buffer.from("secret payload"));
   const diagnostics: Uint8Array[] = [];
   const result = await createZipCommand({ zipHost: { entropy: length => new Uint8Array(length).fill(42) } }).execute({
-    command: "zip", args: ["-P", "test", "archive.zip", "file"], cwd: "/", env: {}, fs,
+    command: "zip", args: ["-P", "test", "archive.zip", "file"], cwd: "/", env: {}, fs: fs.fuse!,
     signal: new AbortController().signal, stdin: toByteSource(new Uint8Array()),
     stdout: { async write() {} }, stderr: { async write(bytes) { diagnostics.push(new Uint8Array(bytes)); } },
   });
@@ -531,16 +533,19 @@ for (const password of passwords) for (const method of [0, 8, 12]) for (const li
   });
 }
 
-async function command(command: "zip" | "unzip", args: readonly string[], options: ArchiveCommandsOptions = {}, overrides: Partial<CommandContext> = {}) {
-  const fs = overrides.fs ?? createMemoryFileSystem();
+async function command(command: "zip" | "unzip", args: readonly string[], options: ArchiveCommandsOptions = {}, overrides: Omit<Partial<CommandContext>, "fs"> & { fs?: FileSystem } = {}) {
+  const { fs = createMemoryFileSystem(), ...contextOverrides } = overrides;
   const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
-  const context: CommandContext = { command, args, cwd: "/", env: {}, fs, signal: new AbortController().signal, stdin: toByteSource(new Uint8Array()), stdout: { async write(bytes) { stdout.push(new Uint8Array(bytes)); } }, stderr: { async write(bytes) { stderr.push(new Uint8Array(bytes)); } }, ...overrides };
+  const context: CommandContext = { command, args, cwd: "/", env: {}, fs: fs.fuse!, signal: new AbortController().signal, stdin: toByteSource(new Uint8Array()), stdout: { async write(bytes) { stdout.push(new Uint8Array(bytes)); } }, stderr: { async write(bytes) { stderr.push(new Uint8Array(bytes)); } }, ...contextOverrides };
   const registry = new CommandRegistry([createUnzipCommand(options)]);
   const registered: CommandContext = { ...context, invoke: context.invoke ?? (async (name, args, invocation = {}) => {
     const definition = registry.get(name);
     if (!definition) return { exitCode: 127 };
     const { argumentValues: ignoredValues, ...base } = context;
-    return definition.execute({ ...base, ...invocation, signal: invocation.signal ?? context.signal, command: name, args });
+    const child = { ...base, ...invocation, signal: invocation.signal ?? context.signal, command: name, args };
+    const descriptors = descriptorFileSystem(context.fs, child, settings(options).maxArchiveBytes, () => { throw new Error("input byte limit"); });
+    try { return await definition.execute({ ...child, fs: descriptors }); }
+    finally { await descriptors.destroy(); }
   }) };
   const result = await (command === "zip" ? createZipCommand(options) : createUnzipCommand(options)).execute(registered);
   return { ...result, fs, stdout: Buffer.concat(stdout), stderr: Buffer.concat(stderr) };

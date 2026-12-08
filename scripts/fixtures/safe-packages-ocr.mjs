@@ -7,7 +7,7 @@ import { ocrmypdfCommands } from '@poe-platform/safe-bash/commands/ocrmypdf';
 const fs = createMemoryFileSystem();
 await fs.writeFile('/scan.png', await readFile(new URL('./ocr-english.png', import.meta.url)));
 await fs.writeFile('/scan.pdf', await readFile(new URL('./ocr-scanned.pdf', import.meta.url)));
-const shell = new Shell({ fs }).use(tesseractCommands()).use(ocrmypdfCommands());
+const shell = new Shell({ fs: fs.fuse }).use(tesseractCommands()).use(ocrmypdfCommands());
 try {
   const text = await shell.exec('tesseract /scan.png stdout');
   assert.equal(text.exitCode, 0, text.stderr);

@@ -6,6 +6,20 @@ import { readFuseFile, readFuseFileStream, resolveFusePath } from "../src/fs/fus
 
 const bytes = (value: string) => new TextEncoder().encode(value);
 
+for (const name of ["zero", "urandom"]) it(`fills native /dev/${name} reads larger than the entropy API limit`, async () => {
+  const fs = createDeviceFileSystem(new MemoryFileSystem()).fuse!;
+  const entry = await resolveFusePath(fs, `/dev/${name}`);
+  const fh = await fs.open(entry.ino, { special: "character" });
+  try {
+    const result = await fs.read(entry.ino, fh, 0n, 1024 * 1024);
+    expect(result.length).toBe(1024 * 1024);
+    if (name === "zero") expect(result.every(value => value === 0)).toBe(true);
+  } finally {
+    await fs.release(entry.ino, fh);
+    await entry.forget();
+  }
+});
+
 it("routes ordinary native reads without legacy methods and retains open files across unlink", async () => {
   const backing = new MemoryFileSystem();
   await backing.writeFile("/file", bytes("original"));

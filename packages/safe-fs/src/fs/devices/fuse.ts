@@ -4,7 +4,7 @@ import type { ExactFileStat, OpenFileObjectOptions } from "../../contracts/objec
 import { BytePath, fileOffset } from "../../contracts/object.js";
 import type { FsOptions } from "../../contracts/filesystem.js";
 import { resolveFusePath } from "../fuse-runtime.js";
-import { createDeviceYield, readDeviceBytes } from "./stream.js";
+import { createDeviceYield } from "./stream.js";
 import { deviceNames } from "./path.js";
 
 export interface FuseDescriptorSource {
@@ -714,14 +714,16 @@ export function createDeviceFuseFileSystem(backing?: FuseFileSystem,
       if (held.backing !== undefined) return dispatch(backing!.read!, options, held.node.backing!, held.backing, offset, size, options);
       if (held.descriptor) return held.descriptor.read(offset, size, options);
       if (held.node.kind === "null" || size === 0) return new Uint8Array();
-      const length = Math.min(size, 65536);
-      await held.yield(length, options.signal);
-      handle(ino, fh);
-      options.signal?.throwIfAborted();
       if (held.node.kind !== "zero" && typeof globalThis.crypto?.getRandomValues !== "function") fail("ENOTSUP");
       try {
-        const bytes = readDeviceBytes(`/dev/${held.node.kind}`, length);
-        options.signal?.throwIfAborted();
+        const bytes = new Uint8Array(size);
+        for (let offset = 0; offset < size; offset += 65536) {
+          const chunk = bytes.subarray(offset, offset + 65536);
+          await held.yield(chunk.length, options.signal);
+          handle(ino, fh);
+          options.signal?.throwIfAborted();
+          if (held.node.kind !== "zero") globalThis.crypto.getRandomValues(chunk);
+        }
         return bytes;
       } catch (cause) {
         options.signal?.throwIfAborted();

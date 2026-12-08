@@ -355,9 +355,11 @@ test("positioned redirects do not require native append support", async () => {
   } finally { await shell.dispose(); }
 });
 
-test("native redirects allow absent optional descriptor metadata", async () => {
+for (const availability of ["absent", "ENOTSUP"] as const) test(`native redirects allow ${availability} optional descriptor metadata`, async () => {
   const { shell, fs, commands } = setup();
-  delete fs.fuse!.fileInfo;
+  let probes = 0;
+  if (availability === "absent") delete fs.fuse!.fileInfo;
+  else fs.fuse!.fileInfo = async () => { probes++; throw new FsError("ENOTSUP"); };
   commands.register({ name: "metadata", async execute(context) {
     assert.deepEqual(context.stdoutFile, { path: "/file" });
     await writeText(context.stdout, "one\ntwo\n");
@@ -365,6 +367,7 @@ test("native redirects allow absent optional descriptor metadata", async () => {
   } });
   try {
     assert.equal((await shell.exec("metadata >file")).exitCode, 0);
+    assert.equal(probes, availability === "absent" ? 0 : 1);
     assert.equal(new TextDecoder().decode(await fs.readFile("/file")), "one\ntwo\n");
   } finally { await shell.dispose(); }
 });

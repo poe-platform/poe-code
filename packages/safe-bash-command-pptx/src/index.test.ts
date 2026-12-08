@@ -112,3 +112,38 @@ for (const directory of ["/work", "/work/missing/nested"]) test(`pptx rejects re
   })), { code: "publication-unsupported" });
   assert.deepEqual(await owner.readdir("/work"), []);
 });
+
+for (const advertised of [false, undefined]) for (const dryRun of [false, true]) for (const directory of ["/work", "/work/missing/nested"]) {
+  test(`pptx requires affirmative publication authority: ${advertised}, dryRun=${dryRun}, directory=${directory}`, async () => {
+    const memory = createMemoryFileSystem();
+    await memory.mkdir("/work");
+    const fs = memory.fuse!, lookup = fs.lookup.bind(fs), getattr = fs.getattr.bind(fs);
+    const withoutAuthority = (attr: Awaited<ReturnType<typeof getattr>>) => {
+      const result = { ...attr };
+      if (advertised === undefined) delete result.atomicPublication;
+      else result.atomicPublication = advertised;
+      return result;
+    };
+    fs.lookup = async (...args) => { const entry = await lookup(...args); return { ...entry, attr: withoutAuthority(entry.attr) }; };
+    fs.getattr = async (...args) => withoutAuthority(await getattr(...args));
+    let publications = 0, directories = 0, chunks = 0;
+    const mkdir = fs.mkdir!.bind(fs), publish = fs.publish!.bind(fs);
+    fs.mkdir = async (...args) => { directories++; return mkdir(...args); };
+    fs.publish = async (...args) => { publications++; return publish(...args); };
+    const engine: PptxCommandEngine = { async execute(request) {
+      await request.publishOutput!({ outputPath: `${directory}/part.png`,
+        bytes: { async *[Symbol.asyncIterator]() { chunks++; yield Uint8Array.of(1); } },
+        originalBytes: new Uint8Array(), inPlace: false, force: false, dryRun });
+      return { exitCode: 0 };
+    } };
+    await assert.rejects(Promise.resolve(createPptxCommand({ engine }).execute({
+      command: "pptx", args: ["images", "extract", "deck.pptx", "--output-dir", directory],
+      cwd: "/work", env: {}, fs, stdin: toByteSource(""),
+      stdout: { async write() {} }, stderr: { async write() {} }, signal: new AbortController().signal,
+    })), { code: "publication-unsupported" });
+    assert.equal(publications, 0);
+    assert.equal(directories, 0);
+    assert.equal(chunks, 0);
+    assert.deepEqual(await memory.readdir("/work"), []);
+  });
+}

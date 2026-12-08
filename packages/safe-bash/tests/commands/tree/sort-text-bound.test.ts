@@ -40,7 +40,7 @@ async function measuredScans(value: string, operation: () => Promise<void>) {
 }
 
 function textBudget(limits: Partial<TreeLimits>): WalkBudget {
-  return new WalkBudget({ command: "tree", args: [], cwd: "/", env: {}, fs: createMemoryFileSystem(),
+  return new WalkBudget({ command: "tree", args: [], cwd: "/", env: {}, fs: createMemoryFileSystem().fuse!,
     signal: new AbortController().signal, stdin: (async function* () {})(),
     stdout: { async write() {} }, stderr: { async write() {} } }, settings({ limits }));
 }
@@ -74,7 +74,7 @@ test("TREE-WORK-002: dirsfirst consumes work beyond the first sorting pass", asy
 
 test("TEXT-BOUND-001: oversized public filesystem error is admitted before regex or byte scanning", async () => {
   const failure = new FsError("EIO", { message: "X".repeat(96) });
-  const fs = wrapped(createMemoryFileSystem(), { async lstat() { throw failure; } });
+  const fs = wrapped(createMemoryFileSystem(), { async getattr() { throw failure; } });
   const errors: unknown[] = [];
   const scans = await measuredScans(failure.message, async () => {
     await assert.rejects(run([], { limits: { maxPathBytes: 32 } }, { fs, onInternalError(error) { errors.push(error); } }), /path\/name limit exceeded/u);
@@ -86,8 +86,14 @@ test("TEXT-BOUND-001: oversized public filesystem error is admitted before regex
 
 test("TEXT-BOUND-001: prefix stripping cannot evade raw backend message admission", async () => {
   const failure = new FsError("EACCES", { message: `${"A".repeat(96)}: denied` });
-  const fs = wrapped(createMemoryFileSystem(), { async lstat() { throw failure; } });
-  const result = await shellRun(fs, ["--noreport"], { limits: { maxPathBytes: 32 } });
+  const backing = createMemoryFileSystem();
+  await backing.writeFile("/file", new Uint8Array());
+  const core = backing.fuse!;
+  const fs = wrapped(backing, { async lookup(...args: Parameters<typeof core.lookup>) {
+    if (new TextDecoder().decode(args[1]) === "file") { throw failure; }
+    return core.lookup(...args);
+  } });
+  const result = await shellRun(fs, ["--noreport", "file"], { limits: { maxPathBytes: 32 } });
   console.log(JSON.stringify({ rawMessageCodeUnits: failure.message.length, maxPathBytes: 32, exitCode: result.exitCode,
     stdout: result.stdout, stderr: result.stderr }));
   assert.equal(result.exitCode, 1);
@@ -161,7 +167,7 @@ test("raw argument and sink text use constant-time lower bounds before byte sizi
 test("opaque non-Error exceptions do not invoke arbitrary text coercion", async () => {
   let coercions = 0;
   const opaque = { toString() { coercions++; throw new Error("unexpected backend coercion"); } };
-  const fs = wrapped(createMemoryFileSystem(), { async lstat() { throw opaque; } });
+  const fs = wrapped(createMemoryFileSystem(), { async getattr() { throw opaque; } });
   const errors: unknown[] = [];
   const result = await run([], {}, { fs, onInternalError(error) { errors.push(error); } });
   assert.equal(result.exitCode, 1);
@@ -175,7 +181,7 @@ test("opaque backend Error text is not scanned or charged as public diagnostic t
   const text = "X".repeat(96);
   const failure = new Error(text);
   const errors: unknown[] = [];
-  const fs = wrapped(createMemoryFileSystem(), { async lstat() { throw failure; } });
+  const fs = wrapped(createMemoryFileSystem(), { async getattr() { throw failure; } });
   const scans = await measuredScans(text, async () => {
     const result = await run(["--noreport"], { limits: { maxPathBytes: 32 } }, {
       fs, onInternalError(error) { errors.push(error); },
@@ -217,11 +223,17 @@ test("control-heavy text and JSON honor exact completed-output bounds", async ()
 });
 
 test("control-heavy backend diagnostics fail admission without writing oversized fragments", async () => {
-  const fs = wrapped(createMemoryFileSystem(), { async lstat() { throw new FsError("EACCES", { message: `EACCES: ${"\u001b".repeat(16)}` }); } });
+  const backing = createMemoryFileSystem();
+  await backing.writeFile("/file", new Uint8Array());
+  const core = backing.fuse!;
+  const fs = wrapped(backing, { async lookup(...args: Parameters<typeof core.lookup>) {
+    if (new TextDecoder().decode(args[1]) === "file") { throw new FsError("EACCES", { message: `EACCES: ${"\u001b".repeat(16)}` }); }
+    return core.lookup(...args);
+  } });
   let writes = 0;
-  await assert.rejects(run([], { limits: { maxOutputBytes: 32 } }, { fs, stderr: { async write() { writes++; } } }), /output limit/u);
+  await assert.rejects(run(["file"], { limits: { maxOutputBytes: 32 } }, { fs, stderr: { async write() { writes++; } } }), /output limit/u);
   assert.equal(writes, 0);
-  const result = await shellRun(fs, [], { limits: { maxOutputBytes: 32 } });
+  const result = await shellRun(fs, ["file"], { limits: { maxOutputBytes: 32 } });
   assert.equal(result.exitCode, 1);
   assert.equal(result.stdout, "");
   assert.doesNotMatch(result.stderr, /\u001b/u);

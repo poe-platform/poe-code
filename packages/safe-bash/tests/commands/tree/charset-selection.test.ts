@@ -130,7 +130,7 @@ test("selected environment values stop lower-priority getters", async () => {
 });
 
 test("invalid explicit charset remains status 2 before env or filesystem access", async () => {
-  const fs = wrapped(createMemoryFileSystem(), { async lstat() { throw new Error("unexpected FS call"); } });
+  const fs = wrapped(createMemoryFileSystem(), { async getattr() { throw new Error("unexpected FS call"); } });
   const env = new Proxy<Record<string, string>>({}, { getOwnPropertyDescriptor() { throw new Error("unexpected env call"); } });
   for (const args of [["--charset="], ["--charset=bogus"], ["--charset= UTF-8"], ["--charset=ANSI"], ["--charset"], ["--charset=bogus", "--charset=UTF-8"]]) {
     const result = await run(args, {}, { fs, env });
@@ -154,7 +154,7 @@ test("environment scans are admitted before normalization and byte sizing", asyn
     return Reflect.apply(originalLength, Buffer, args) as number;
   };
   try {
-    const fs = wrapped(createMemoryFileSystem(), { async lstat() { throw new Error("unexpected FS call"); } });
+    const fs = wrapped(createMemoryFileSystem(), { async getattr() { throw new Error("unexpected FS call"); } });
     for (const key of ["TREE_CHARSET", "LC_ALL", "LC_CTYPE", "LANG"]) {
       await assert.rejects(run([], { limits: { maxPathBytes: 32 } }, { fs, env: { [key]: oversized } }), /path\/name limit/u);
       await assert.rejects(run([], { limits: { maxPathBytes: 256, maxSteps: 16 } }, { fs, env: { [key]: oversized } }), /work limit/u);
@@ -164,7 +164,7 @@ test("environment scans are admitted before normalization and byte sizing", asyn
 });
 
 test("environment metadata and work share existing cumulative limits", async () => {
-  const fs = wrapped(createMemoryFileSystem(), { async lstat() { throw new Error("unexpected FS call"); } });
+  const fs = wrapped(createMemoryFileSystem(), { async getattr() { throw new Error("unexpected FS call"); } });
   await assert.rejects(run([], { limits: { maxMetadataBytes: 4 } }, { fs, env: { TREE_CHARSET: "UTF-8" } }), /metadata limit/u);
   await assert.rejects(run([], { limits: { maxSteps: 1 } }, { fs, env: { LC_ALL: "", LC_CTYPE: "", LANG: "C" } }), /work limit/u);
   await assert.rejects(run([], { limits: { maxPathBytes: 3 } }, { fs, env: { TREE_CHARSET: "éé" } }), /path\/name limit/u);
@@ -273,8 +273,8 @@ test("default registry forwards charset through a real pipeline without leaking 
   const fs = await fixture();
   const shell = new Shell({ fs: fs.fuse!, env: { LANG: "C", LC_ALL: "C" } }).use(agentCommands());
   try {
-    const deviceUnicode = ".\n├── dev\n│   ├── null\n│   ├── random\n│   ├── urandom\n│   └── zero\n└── file\n";
-    const deviceAscii = ".\n|-- dev\n|   |-- null\n|   |-- random\n|   |-- urandom\n|   `-- zero\n`-- file\n";
+    const deviceUnicode = ".\n├── dev\n│   ├── fd\n│   │   ├── 0\n│   │   ├── 1\n│   │   └── 2\n│   ├── null\n│   ├── random\n│   ├── stderr\n│   ├── stdin\n│   ├── stdout\n│   ├── urandom\n│   └── zero\n└── file\n";
+    const deviceAscii = ".\n|-- dev\n|   |-- fd\n|   |   |-- 0\n|   |   |-- 1\n|   |   `-- 2\n|   |-- null\n|   |-- random\n|   |-- stderr\n|   |-- stdin\n|   |-- stdout\n|   |-- urandom\n|   `-- zero\n`-- file\n";
     const result = await shell.exec("TREE_CHARSET=UTF8 tree --noreport -I listing | cat > /listing; cat /listing; tree --noreport -I listing");
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(result.stdout, deviceUnicode + deviceAscii);

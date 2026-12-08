@@ -54,14 +54,9 @@ for (const option of ["-h", "--no-dereference"]) {
 
 function withoutTimestamps(backing: FileSystem, present: boolean) {
   let calls = 0;
-  const fs = new Proxy(backing, {
-    get(target, property) {
-      if (property === "capabilities") return { ...target.capabilities, timestamps: false };
-      if (property === "utimes") return present ? async () => { calls++; throw new FsError("ENOTSUP", { syscall: "utimes" }); } : undefined;
-      const member: unknown = Reflect.get(target, property, target);
-      return typeof member === "function" ? member.bind(target) : member;
-    },
-  });
+  const fs = { ...backing.fuse! };
+  delete fs.setattr;
+  if (present) fs.setattr = async () => { calls++; throw new FsError("ENOTSUP", { syscall: "setattr" }); };
   return { fs, calls: () => calls };
 }
 
@@ -91,7 +86,7 @@ for (const present of [false, true]) {
     assert.equal(after.atimeMs, before.atimeMs);
     assert.equal(after.mtimeMs, before.mtimeMs);
     assert.equal(Buffer.from(await backing.readFile("/work/existing")).toString(), "keep");
-    assert.equal(observed.calls(), 0);
+    assert.equal(observed.calls(), present ? 1 : 0);
   });
 }
 

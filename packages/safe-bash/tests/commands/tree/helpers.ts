@@ -1,6 +1,6 @@
 import { createTreeCommand, treeCommands, type TreeCommandsOptions } from "../../../src/commands/tree/index.js";
 import { type CommandContext } from "../../../src/contracts/index.js";
-import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
+import type { FileSystem, FuseFileSystem } from "@poe-code/safe-fs/runtime-core";
 import { createMemoryFileSystem } from "../../../src/fs/memory/index.js";
 import { Shell } from "../../../src/shell/index.js";
 
@@ -14,11 +14,11 @@ export async function seed(fs: FileSystem, links = true): Promise<void> {
   if (links) for (const [name, target] of fixtureLinks) await fs.symlink!(target, `/${name}`);
 }
 
-export async function run(args: readonly string[], options: TreeCommandsOptions = {}, overrides: Partial<CommandContext> = {}) {
+export async function run(args: readonly string[], options: TreeCommandsOptions = {}, overrides: Omit<Partial<CommandContext>, "fs"> & { fs?: FileSystem } = {}) {
   const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
-  const context: CommandContext = { command: "tree", args, cwd: "/", env: {}, fs: createMemoryFileSystem(),
+  const context: CommandContext = { command: "tree", args, cwd: "/", env: {},
     signal: new AbortController().signal, stdin: (async function* () {})(),
-    stdout: { async write(bytes) { stdout.push(bytes.slice()); } }, stderr: { async write(bytes) { stderr.push(bytes.slice()); } }, ...overrides };
+    stdout: { async write(bytes) { stdout.push(bytes.slice()); } }, stderr: { async write(bytes) { stderr.push(bytes.slice()); } }, ...overrides, fs: (overrides.fs ?? createMemoryFileSystem()).fuse! };
   const result = await createTreeCommand(options).execute(context);
   return { ...result, stdout: Buffer.concat(stdout).toString(), stderr: Buffer.concat(stderr).toString() };
 }
@@ -31,9 +31,11 @@ export async function shellRun(fs: FileSystem, args: readonly string[], options:
   finally { await shell.dispose(); }
 }
 
-export function wrapped(fs: FileSystem, overrides: Partial<{ [Key in keyof FileSystem]: FileSystem[Key] | undefined }>): FileSystem {
+export function wrapped(fs: FileSystem, overrides: { [Key in keyof FuseFileSystem]?: FuseFileSystem[Key] | undefined }): FileSystem {
+  const core = { ...fs.fuse!, ...overrides };
   return new Proxy(fs, { get(target, property) {
-    const value = Object.hasOwn(overrides, property) ? Reflect.get(overrides, property) : Reflect.get(target, property);
+    if (property === "fuse") return core;
+    const value = Reflect.get(target, property);
     return typeof value === "function" ? value.bind(target) : value;
   } });
 }

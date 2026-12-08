@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
-import test from "node:test";
+import test, { type TestContext } from "node:test";
 import { CommandRegistry, FsError, toByteSource, type ByteSink, type CommandContext } from "../../src/contracts/index.js";
-import type { FileStat, FileSystem } from "@poe-code/safe-fs/runtime-core";
+import type { FileSystem, FuseInode, FuseFileHandle } from "@poe-code/safe-fs/runtime-core";
 import { filesystemCommands } from "../../src/commands/filesystem.js";
 import { createMemoryFileSystem } from "../../src/fs/memory/index.js";
 import { Shell } from "../../src/shell/index.js";
@@ -19,7 +19,7 @@ async function execute(
 ) {
   let text = "", diagnostic = "";
   const context: CommandContext = {
-    command, args, fs, cwd: "/", env: {}, signal, stdin: toByteSource(new Uint8Array()),
+    command, args, fs: fs.fuse!, cwd: "/", env: {}, signal, stdin: toByteSource(new Uint8Array()),
     stdout: stdout ?? { async write(chunk) { text += decoder.decode(chunk); } },
     stderr: { async write(chunk) { diagnostic += decoder.decode(chunk); } },
   };
@@ -27,81 +27,63 @@ async function execute(
   return { ...result, stdout: text, stderr: diagnostic };
 }
 
-// The synthetic host has one generated child per directory, no materialized tree,
-// and existing target parents. Its retained file handles share the exact metadata
-// identities returned by stat, isolating traversal from canonicalMissing work.
-function chainHost(lastDirectory: number) {
+// Seed retained native directories directly so deep traversal does not spend
+// its setup time repeatedly resolving the complete pathname.
+async function chainHost(lastDirectory: number, context: TestContext) {
   const fs = createMemoryFileSystem();
+  const core = fs.fuse!;
+  context.after(() => core.destroy());
   const counts = { reads: 0, deepestRead: -1, copies: 0, opens: 0, closes: 0, mkdirs: 0, deepestHeader: -1, outputBytes: 0 };
-  const stat: FileStat = { type: "directory", size: 0, mode: 0o755, mtimeMs: 0, atimeMs: 0, ctimeMs: 0 };
-  const identityScope = {};
-  const files = new Map<string, FileStat>();
-  const depth = (path: string) => (path.length - "/source".length) / 2;
-  fs.stat = fs.lstat = async (path, options) => {
-    options?.signal?.throwIfAborted();
-    if (path.startsWith("/target/source") && !path.endsWith("/file")
-      && (path.length - "/target/source".length) / 2 === 1025) throw new FsError("ENOENT", { path });
-    if (!path.endsWith("/file")) return stat;
-    if (!files.has(path)) files.set(path, { ...stat, type: "file", size: 1, identityScope, dev: 0, ino: files.size });
-    return files.get(path)!;
-  };
-  fs.realpath = async path => {
-    await fs.stat(path);
-    return path;
-  };
-  fs.compareEntry = async (path, _peer, other) => path === other ? "same" : "distinct";
-  fs.readdir = async (path, options) => {
-    options?.signal?.throwIfAborted();
-    assert.equal(options?.maxEntries, 8);
-    const current = depth(path);
-    assert.ok(Number.isInteger(current) && current >= 0 && current <= lastDirectory);
-    counts.reads++;
-    counts.deepestRead = Math.max(counts.deepestRead, current);
-    return current < lastDirectory ? [{ name: "n", type: "directory" }] : [{ name: "file", type: "file" }];
-  };
-  fs.mkdir = async () => { counts.mkdirs++; };
-  fs.copyFile = async () => { assert.fail("recursive file copies must use retained reads and streaming writes"); };
-  fs.openReadFile = async (path, options) => {
-    const retained = await fs.stat(path, options);
-    assert.equal(retained.type, "file");
-    counts.opens++;
-    let closed = false;
-    return {
-      async stat(controls) {
-        controls?.signal?.throwIfAborted();
-        if (closed) throw new FsError("EBADF", { path });
-        return retained;
-      },
-      async read(position, maxBytes, controls) {
-        controls?.signal?.throwIfAborted();
-        if (closed) throw new FsError("EBADF", { path });
-        return encoder.encode("x").slice(position, position + maxBytes);
-      },
-      async close() {
-        if (!closed) counts.closes++;
-        closed = true;
-      },
-    };
-  };
-  fs.writeStream = async (path, source, options) => {
-    options?.signal?.throwIfAborted();
-    assert.ok(path.startsWith("/target/source") && path.endsWith("/file"));
-    const bytes: number[] = [];
-    for await (const chunk of source) {
-      options?.signal?.throwIfAborted();
-      bytes.push(...chunk);
+  const source = await core.mkdir!(core.root, encoder.encode("source"), 0o755);
+  const target = await core.mkdir!(core.root, encoder.encode("target"), 0o755);
+  const targetSource = await core.mkdir!(target.ino, encoder.encode("source"), 0o755);
+  const depths = new Map<FuseInode, number>([[source.ino, 0]]);
+  let sourceParent = source.ino, targetParent = targetSource.ino;
+  for (let depth = 1; depth <= lastDirectory; depth++) {
+    const child = await core.mkdir!(sourceParent, encoder.encode("n"), 0o755);
+    sourceParent = child.ino;
+    depths.set(sourceParent, depth);
+    if (depth <= 8) targetParent = (await core.mkdir!(targetParent, encoder.encode("n"), 0o755)).ino;
+  }
+  const leaf = await core.create!(sourceParent, encoder.encode("file"), { flag: "wx" });
+  await core.write!(leaf.ino, leaf.fh, 0n, encoder.encode("x"));
+  await core.release(leaf.ino, leaf.fh);
+  const readdir = core.readdir.bind(core), open = core.open.bind(core), release = core.release.bind(core);
+  const write = core.write!.bind(core), mkdir = core.mkdir!.bind(core);
+  const readers = new Set<FuseFileHandle>();
+  core.readdir = async (inode, handle, offset, maxEntries, options) => {
+    const depth = depths.get(inode);
+    if (depth !== undefined && offset === 0n) {
+      counts.reads++;
+      counts.deepestRead = Math.max(counts.deepestRead, depth);
+      assert.equal(maxEntries, 9, "one extra native entry detects overflow");
     }
-    assert.deepEqual(bytes, [120], "the complete retained file reaches the stream writer");
-    counts.copies++;
+    return readdir(inode, handle, offset, maxEntries, options);
   };
+  core.open = async (inode, options) => {
+    const handle = await open(inode, options);
+    if (options?.access === "read" && (await core.getattr(inode, handle)).type === "file") { counts.opens++; readers.add(handle); }
+    return handle;
+  };
+  core.release = async (inode, handle) => {
+    if (readers.delete(handle)) counts.closes++;
+    await release(inode, handle);
+  };
+  core.write = async (...args) => {
+    const written = await write(...args);
+    assert.deepEqual(args[3], encoder.encode("x"));
+    if (written > 0) counts.copies++;
+    return written;
+  };
+  core.mkdir = async (...args) => { counts.mkdirs++; return mkdir(...args); };
   const stdout: ByteSink = {
     async write(chunk) {
       counts.outputBytes += chunk.byteLength;
       const text = decoder.decode(chunk).trim();
-      if (text.endsWith(":")) counts.deepestHeader = Math.max(counts.deepestHeader, depth(text.slice(0, -1)));
+      if (text.endsWith(":")) counts.deepestHeader = Math.max(counts.deepestHeader, (text.length - 1 - "/source".length) / 2);
     },
   };
-  return { fs, counts, stdout };
+  return { fs, core, counts, stdout, depths };
 }
 
 for (const command of ["ls", "cp"] as const) {
@@ -127,21 +109,21 @@ for (const command of ["ls", "cp"] as const) {
     });
   }
 
-  for (const lastDirectory of [1023, 1024, 1025]) {
-    test(`${command} admits directory depth ${lastDirectory} against an explicit 1024 bound`, async () => {
-      const { fs, counts, stdout } = chainHost(lastDirectory);
-      const result = await execute(fs, command, command === "ls" ? ["-R", "/source"] : ["-r", "/source", "/target"], undefined, stdout, 1024);
-      const accepted = lastDirectory <= 1024;
+  for (const lastDirectory of [7, 8, 9]) {
+    test(`${command} admits directory depth ${lastDirectory} against an explicit 8 bound`, async context => {
+      const { fs, counts, stdout } = await chainHost(lastDirectory, context);
+      const result = await execute(fs, command, command === "ls" ? ["-R", "/source"] : ["-r", "/source", "/target"], undefined, stdout, 8);
+      const accepted = lastDirectory <= 8;
       assert.equal(result.exitCode, accepted ? 0 : 1, result.stderr);
-      if (!accepted) assert.match(result.stderr, new RegExp(`${command}.*depth limit.*1024`, "u"));
+      if (!accepted) assert.match(result.stderr, new RegExp(`${command}.*depth limit.*8`, "u"));
       else assert.equal(result.stderr, "");
-      assert.equal(counts.deepestRead, Math.min(lastDirectory, 1024));
-      assert.equal(counts.reads, (Math.min(lastDirectory, 1024) + 1) * (command === "cp" ? 2 : 1));
+      assert.equal(counts.deepestRead, Math.min(lastDirectory, 8));
+      assert.equal(counts.reads, (Math.min(lastDirectory, 8) + 1) * (command === "cp" ? 2 : 1));
       assert.equal(counts.copies, command === "cp" && accepted ? 1 : 0, "files directly inside the deepest admitted directory remain allowed");
       assert.equal(counts.opens, counts.copies);
       assert.equal(counts.closes, counts.opens, "every retained file reader is closed");
       assert.equal(counts.mkdirs, 0, "the over-depth target must not be created");
-      if (command === "ls") assert.equal(counts.deepestHeader, Math.min(lastDirectory, 1024));
+      if (command === "ls") assert.equal(counts.deepestHeader, Math.min(lastDirectory, 8));
     });
   }
 }
@@ -150,8 +132,8 @@ test("recursive ancestor instrumentation restores the original Set iterator", ()
   assert.equal(Set.prototype[Symbol.iterator], originalIterator);
 });
 
-test("recursive listing has no default depth quota", async () => {
-  const { fs, counts, stdout } = chainHost(1025);
+test("recursive listing has no default depth quota", async context => {
+  const { fs, counts, stdout } = await chainHost(1025, context);
   const result = await execute(fs, "ls", ["-R", "/source"], undefined, stdout);
   assert.equal(result.exitCode, 0, result.stderr);
   assert.equal(counts.deepestRead, 1025);
@@ -216,21 +198,22 @@ for (const maxDepth of [0, 1, Infinity]) {
   }
 }
 
-test("cp depth refusal retains an earlier copied file and verbose output after preflight retry", async () => {
-  const { fs, counts } = chainHost(1025);
-  const read = fs.readdir.bind(fs);
-  fs.readdir = async (path, options) => {
-    const entries = await read(path, options);
-    return path === "/source" ? [{ name: "file", type: "file" }, ...entries] : entries;
-  };
-  const result = await execute(fs, "cp", ["-rv", "/source", "/target"], undefined, undefined, 1024);
+test("cp depth refusal retains an earlier copied file and verbose output after preflight retry", async context => {
+  const { fs, counts } = await chainHost(9, context);
+  await fs.writeFile("/source/file", encoder.encode("x"));
+  counts.copies = 0;
+  const result = await execute(fs, "cp", ["-rv", "/source", "/target"], undefined, undefined, 8);
   assert.equal(result.exitCode, 1);
-  assert.match(result.stderr, /cp.*depth limit.*1024/u);
-  assert.equal(result.stdout, "'/source/file' -> '/target/source/file'\n");
+  assert.match(result.stderr, /cp.*depth limit.*8/u);
+  assert.equal(result.stdout, "'/source/file' -> '/target/source/file'\n" +
+    Array.from({ length: 9 }, (_, index) => {
+      const path = "/source" + "/n".repeat(8 - index);
+      return `'${path}' -> '/target${path}'\n`;
+    }).join(""));
   assert.equal(counts.copies, 1);
   assert.equal(counts.opens, 1);
   assert.equal(counts.closes, 1);
-  assert.equal(counts.reads, 2050);
+  assert.equal(counts.reads, 18);
   assert.equal(counts.mkdirs, 0);
 });
 
@@ -263,9 +246,9 @@ for (const command of ["ls", "cp"] as const) {
     await fs.mkdir("/source");
     await fs.writeFile("/source/a", encoder.encode("kept"));
     await fs.symlink(".", "/source/z");
-    const read = fs.readdir.bind(fs);
+    const core = fs.fuse!, read = core.readdir.bind(core);
     let reads = 0;
-    fs.readdir = async (path, options) => { reads++; return read(path, options); };
+    core.readdir = async (...args) => { if (args[2] === 0n) reads++; return read(...args); };
     const shell = new Shell({ fs: fs.fuse!, commands: new CommandRegistry(filesystemCommands(8)) });
     context.after(() => shell.dispose());
     const result = await shell.exec(command === "ls" ? "ls -RL /source" : "cp -rvL /source /target");
@@ -275,34 +258,34 @@ for (const command of ["ls", "cp"] as const) {
     assert.equal(reads, command === "cp" ? 2 : 1, "cp must retry ordinary preflight failures in its effectful walk");
     if (command === "cp") {
       assert.deepEqual(await fs.readFile("/target/a"), encoder.encode("kept"));
-      assert.equal(result.stdout, "'/source/a' -> '/target/a'\n");
+      assert.equal(result.stdout, "'/source/a' -> '/target/a'\n'/source' -> '/target'\n");
     } else assert.equal(result.stdout, "/source:\na\nz\n");
   });
 
-  test(`${command} keeps actual cycle error priority at the depth boundary`, async () => {
-    const { fs, counts, stdout } = chainHost(1025);
-    const realpath = fs.realpath.bind(fs);
-    fs.realpath = async (path, options) => path === "/source" + "/n".repeat(1025) ? "/source" : realpath(path, options);
-    const result = await execute(fs, command, command === "ls" ? ["-R", "/source"] : ["-r", "/source", "/target"], undefined, stdout);
+  test(`${command} keeps actual cycle error priority at the depth boundary`, async context => {
+    const { fs, counts, stdout } = await chainHost(9, context);
+    const leaf = "/source" + "/n".repeat(9);
+    await fs.rm(leaf, { recursive: true });
+    await fs.symlink("/source", leaf);
+    const result = await execute(fs, command, command === "ls" ? ["-RL", "/source"] : ["-rL", "/source", "/target"], undefined, stdout);
     assert.equal(result.exitCode, 1);
     assert.match(result.stderr, /ELOOP/u);
     assert.doesNotMatch(result.stderr, /depth limit/u);
-    assert.equal(counts.deepestRead, 1024);
+    assert.equal(counts.deepestRead, 8);
     assert.equal(counts.mkdirs, 0);
   });
 
-  test(`${command} preserves falsey cancellation ahead of depth refusal`, async () => {
-    const { fs, counts, stdout } = chainHost(1025);
+  test(`${command} preserves falsey cancellation ahead of depth refusal`, async context => {
+    const { fs, counts, stdout, depths } = await chainHost(9, context);
     const controller = new AbortController();
-    const realpath = fs.realpath.bind(fs);
-    const rejected = "/source" + "/n".repeat(1025);
-    fs.realpath = async (path, options) => {
-      const result = await realpath(path, options);
-      if (path === rejected) controller.abort(false);
+    const core = fs.fuse!, lookup = core.lookup.bind(core);
+    core.lookup = async (...args) => {
+      const result = await lookup(...args);
+      if (depths.get(result.ino) === 9) controller.abort(false);
       return result;
     };
     await assert.rejects(execute(fs, command, command === "ls" ? ["-R", "/source"] : ["-r", "/source", "/target"], controller.signal, stdout), error => Object.is(error, false));
-    assert.equal(counts.deepestRead, 1024);
+    assert.equal(counts.deepestRead, 8);
     assert.equal(counts.mkdirs, 0);
   });
 
@@ -311,10 +294,10 @@ for (const command of ["ls", "cp"] as const) {
     await fs.mkdir("/source");
     await fs.writeFile("/source/a", encoder.encode("a"));
     await fs.writeFile("/source/b", encoder.encode("b"));
-    const read = fs.readdir.bind(fs), write = fs.writeStream.bind(fs);
+    const core = fs.fuse!, read = core.readdir.bind(core), write = core.write!.bind(core);
     let reads = 0, copies = 0, writes = 0;
-    fs.readdir = async (path, options) => { reads++; return read(path, options); };
-    fs.writeStream = async (target, source, options) => { await write(target, source, options); copies++; };
+    core.readdir = async (...args) => { if (args[2] === 0n) reads++; return read(...args); };
+    core.write = async (...args) => { const result = await write(...args); if (result > 0) copies++; return result; };
     let markEntered!: () => void, release!: () => void;
     const entered = new Promise<void>(resolve => { markEntered = resolve; });
     const blocked = new Promise<void>(resolve => { release = resolve; });
@@ -342,10 +325,12 @@ for (const command of ["ls", "cp"] as const) {
       const fs = createMemoryFileSystem();
       await fs.mkdir("/source/child", { recursive: true });
       const controller = new AbortController();
-      const read = fs.readdir.bind(fs);
-      fs.readdir = async (path, options) => {
-        if (path === "/source/child" && failure === "read") throw new FsError("EIO", { path });
-        return read(path, options);
+      const core = fs.fuse!, read = core.readdir.bind(core);
+      const source = await core.lookup(core.root, encoder.encode("source"));
+      const child = await core.lookup(source.ino, encoder.encode("child"));
+      core.readdir = async (...args) => {
+        if (args[0] === child.ino && failure === "read") throw new FsError("EIO");
+        return read(...args);
       };
       const active: Set<unknown>[] = [];
       registerYieldCheckpoint(controller.signal, () => {
@@ -376,12 +361,12 @@ for (const command of ["ls", "cp"] as const) {
       const fs = createMemoryFileSystem();
       await fs.mkdir("/source/child", { recursive: true });
       const controller = new AbortController();
-      const read = fs.readdir.bind(fs);
+      const core = fs.fuse!, read = core.readdir.bind(core);
       let reads = 0;
       let abort: ReturnType<typeof setImmediate> | undefined;
       context.after(() => { if (abort) clearImmediate(abort); });
-      fs.readdir = async (path, options) => {
-        const entries = await read(path, options);
+      core.readdir = async (...args) => {
+        const entries = await read(...args);
         if (++reads === 1) abort = setImmediate(() => controller.abort(reason));
         return entries;
       };

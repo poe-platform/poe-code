@@ -32,6 +32,37 @@ test("file input reads the direct inode core and releases a retained file on ear
   } finally { await core.destroy(); }
 });
 
+for (const primary of [new Error("acquisition"), false, undefined]) test(`input reports acquisition cleanup without replacing ${String(primary)}`, async () => {
+  const backing = new MemoryFileSystem();
+  await backing.writeFile("/file", Uint8Array.of(1));
+  const core = backing.fuse!;
+  const cleanups: (() => void | Promise<void>)[] = [];
+  let releases = 0;
+  const context: CommandContext = {
+    fs: { ...core,
+      async getattr(...args: Parameters<typeof core.getattr>) {
+        if (args[1] !== undefined) throw primary;
+        return core.getattr(...args);
+      },
+      async release(...args: Parameters<typeof core.release>) {
+        releases++; await core.release(...args); throw null;
+      },
+    },
+    command: "test", args: [], cwd: "/", env: {}, signal: new AbortController().signal,
+    stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write() {} },
+    registerCleanup(cleanup) { cleanups.push(cleanup); },
+  };
+  try {
+    await assert.rejects(collectBytes(input(context, "file"), { signal: context.signal }), reason => Object.is(reason, primary));
+    const failures: unknown[] = [];
+    for (const cleanup of cleanups) {
+      try { await cleanup(); } catch (reason) { failures.push(reason); }
+    }
+    assert.deepEqual(failures, [null]);
+    assert.equal(releases, 1);
+  } finally { await core.destroy(); }
+});
+
 for (const cancellation of [false, true]) test(`input closes retained acquisitions on ${cancellation ? "cancellation" : "budget rejection"}`, async () => {
   const backing = new MemoryFileSystem();
   await backing.writeFile("/file", Uint8Array.of(1, 2, 3));

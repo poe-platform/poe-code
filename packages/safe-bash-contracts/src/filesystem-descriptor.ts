@@ -28,7 +28,8 @@ export async function openCommandFile(
   context: FileOutputContext & { readonly descriptorCleanup?: "caller" },
   path: string, options: OpenFuseFileOptions,
 ): Promise<CommandFileDescriptor> {
-  const { fs, cleanupFailurePrioritySignal, registerCleanup } = context;
+  const { fs, cleanupFailurePrioritySignal } = context;
+  const registerCleanup = context.outputBudget === "independent" ? undefined : context.registerCleanup;
   let alreadyBudgeted = false;
   let file: Awaited<ReturnType<typeof openFuseFile>> | undefined;
   let cleanup: FuseTreeCleanup | undefined;
@@ -119,7 +120,7 @@ export async function openCommandFile(
     check();
     if (!accepting) throw new FsError("EBADF", { syscall: "open", path });
     const access = request.access ?? (request.flag === "r" ? "read" : "write");
-    if (access !== "read") assertCountedFileOutput(context);
+    if (access !== "read" && context.outputBudget !== "independent") assertCountedFileOutput(context);
     file = await openFuseFile(fs, path, { ...request, signal: AbortSignal.any([scope, acquisitionController.signal]), cleanupFailures: acquisitionCleanupFailures });
     cleanup = file.cleanup;
     const budgeted = (fs as typeof fs & { [budgetedFileOutput]?: (path: string) => boolean })[budgetedFileOutput];
@@ -195,7 +196,15 @@ export async function openCommandFile(
   } catch (error) {
     settleAcquisition();
     await cleanup?.remove().catch(() => {});
-    try { await release(); } catch { /* Preserve acquisition failure after cleanup. */ }
+    try { await release(); }
+    catch (reason) {
+      // No descriptor reached the caller, so its cleanup cannot report this failure.
+      if (context.descriptorCleanup === "caller") context.registerCleanup?.(async () => {
+        if (cleanupFailurePrioritySignal === undefined) check();
+        else cleanupFailurePrioritySignal.throwIfAborted();
+        throw reason;
+      });
+    }
     check();
     throw error;
   }

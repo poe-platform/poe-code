@@ -95,7 +95,8 @@ export async function openFileOutput(context: FileOutputContext, path: string, o
       context.signal.addEventListener("abort", interrupted, { once: true });
     }
     check();
-    descriptor = await openCommandFile({ fs: context.fs, ...(registerCleanup === undefined || context.outputBudget === "independent" ? {} : { registerCleanup }), signal, descriptorCleanup: "caller", preserveWriteReceipt: true,
+    descriptor = await openCommandFile({ fs: context.fs, ...(registerCleanup === undefined ? {} : { registerCleanup }),
+      ...(context.outputBudget === undefined ? {} : { outputBudget: context.outputBudget }), signal, descriptorCleanup: "caller", preserveWriteReceipt: true,
       cleanupFailurePrioritySignal: cleanupFailurePrioritySignal ?? context.signal }, path,
       { access: "write", flag, writeOperation: flag === "a" ? "append" : "write", ...(mode === undefined ? {} : { mode }), ...(ownCleanup ? { ownCleanup: true } : {}) });
     settleAcquisition();

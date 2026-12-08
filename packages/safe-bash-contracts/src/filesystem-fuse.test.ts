@@ -71,6 +71,86 @@ test("command file cleanup is registered before acquisition and releases after c
   } finally { await core.destroy(); }
 });
 
+for (const route of ["descriptor", "caller", "output", "independent-output"] as const) {
+  for (const [primary, secondary] of [[new Error("acquisition"), new Error("release")], [false, undefined], [undefined, false], [-0, null]]) {
+    test(`${route} acquisition preserves ${String(primary)} and reports cleanup ${String(secondary)}`, async () => {
+      const backing = new MemoryFileSystem();
+      await backing.writeFile("/file", Uint8Array.of(1));
+      const core = backing.fuse!;
+      const cleanups: (() => void | Promise<void>)[] = [];
+      let releases = 0;
+      const fs = { ...core,
+        async setattr() { throw primary; },
+        async release(...args: Parameters<typeof core.release>) {
+          releases++;
+          await core.release(...args);
+          throw secondary;
+        },
+      };
+      const context = { fs, signal: new AbortController().signal,
+        registerCleanup(cleanup: () => void | Promise<void>) { cleanups.push(cleanup); } };
+      try {
+        await assert.rejects(route === "output" || route === "independent-output"
+          ? openFileOutput({ ...context, ...(route === "independent-output" ? { outputBudget: "independent" as const } : {}) }, "/file", { flag: "w" })
+          : openCommandFile({ ...context, ...(route === "caller" ? { descriptorCleanup: "caller" as const } : {}) }, "/file", { flag: "w" }),
+        reason => Object.is(reason, primary));
+        assert.equal(releases, 1);
+        const failures: unknown[] = [];
+        for (const cleanup of cleanups) {
+          try { await cleanup(); } catch (reason) { failures.push(reason); }
+        }
+        assert.equal(failures.length, 1);
+        assert.ok(Object.is(failures[0], secondary));
+        assert.equal(releases, 1);
+      } finally { await core.destroy(); }
+    });
+  }
+}
+
+test("successful caller-owned descriptors leave cleanup with their caller", async () => {
+  const backing = new MemoryFileSystem();
+  await backing.writeFile("/file", Uint8Array.of(1));
+  const core = backing.fuse!;
+  const cleanups: (() => void | Promise<void>)[] = [];
+  let releases = 0;
+  const fs = { ...core, async release(...args: Parameters<typeof core.release>) {
+    releases++; await core.release(...args);
+  } };
+  try {
+    const descriptor = await openCommandFile({ fs, signal: new AbortController().signal, descriptorCleanup: "caller",
+      registerCleanup(cleanup) { cleanups.push(cleanup); } }, "/file", { flag: "r" });
+    assert.equal(cleanups.length, 0);
+    await descriptor.release();
+    await descriptor.release();
+    assert.equal(releases, 1);
+  } finally { await core.destroy(); }
+});
+
+for (const separatePriority of [false, true]) test(`caller acquisition cleanup retains cancellation priority (separate=${separatePriority})`, async () => {
+  const backing = new MemoryFileSystem();
+  await backing.writeFile("/file", Uint8Array.of(1));
+  const core = backing.fuse!;
+  const controller = new AbortController(), priority = new AbortController();
+  const cleanups: (() => void | Promise<void>)[] = [];
+  let releases = 0;
+  const fs = { ...core,
+    async setattr() { controller.abort(false); throw new Error("acquisition"); },
+    async release(...args: Parameters<typeof core.release>) {
+      releases++; await core.release(...args); throw null;
+    },
+  };
+  try {
+    await assert.rejects(openCommandFile({ fs, signal: controller.signal, descriptorCleanup: "caller",
+      ...(separatePriority ? { cleanupFailurePrioritySignal: priority.signal } : {}),
+      registerCleanup(cleanup) { cleanups.push(cleanup); } }, "/file", { flag: "w" }), reason => reason === false);
+    assert.equal(cleanups.length, 1);
+    await assert.rejects(Promise.resolve().then(() => cleanups[0]!()), reason => reason === (separatePriority ? null : false));
+    priority.abort(0);
+    await assert.rejects(Promise.resolve().then(() => cleanups[0]!()), reason => reason === (separatePriority ? 0 : false));
+    assert.equal(releases, 1);
+  } finally { await core.destroy(); }
+});
+
 for (const exists of [false, true]) test(`command file cleanup closes admission during lookup (exists=${exists})`, async () => {
   const backing = new MemoryFileSystem();
   if (exists) await backing.writeFile("/file", Uint8Array.of(1));

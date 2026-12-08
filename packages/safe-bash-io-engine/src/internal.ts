@@ -290,7 +290,8 @@ export function input(context: CommandContext, name = "-"): ByteSource {
     const iterator = (async function* () {
       let offset = 0n, total = 0;
       try {
-        acquisition = openCommandFile({ fs: context.fs, signal: context.signal, descriptorCleanup: "caller" },
+        acquisition = openCommandFile({ fs: context.fs, signal: context.signal,
+          ...(context.registerCleanup === undefined ? {} : { registerCleanup: context.registerCleanup }), descriptorCleanup: "caller" },
           pathOf(context, name), { flag: "r", access: "read" }).then(descriptor => { file = descriptor; });
         await acquisition;
         while (!finished) {

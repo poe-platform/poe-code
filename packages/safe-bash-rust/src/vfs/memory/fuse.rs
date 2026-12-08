@@ -195,6 +195,7 @@ impl MemoryFuse {
                     id,
                 },
                 stat,
+                boundary: None,
             });
         }
         let pin = if let Some(name) = storage.devices.entry(path) {
@@ -260,6 +261,7 @@ impl MemoryFuse {
                 id,
             },
             stat,
+            boundary: None,
         })
     }
 

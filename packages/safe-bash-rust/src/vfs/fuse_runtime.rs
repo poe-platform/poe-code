@@ -1,0 +1,330 @@
+//! Path traversal over retained FUSE authority, shared by filesystem consumers.
+use super::VfsEntryKind;
+use super::fuse::*;
+use std::collections::VecDeque;
+
+pub struct ResolveFusePathOptions<'a> {
+    pub operation: FuseOptions<'a>,
+    pub follow_final: bool,
+    pub max_symlinks: usize,
+    /// Borrowed directory authority. Attempts to escape it reject EACCES.
+    pub root: Option<FuseInode>,
+}
+
+impl Default for ResolveFusePathOptions<'_> {
+    fn default() -> Self {
+        Self {
+            operation: FuseOptions::default(),
+            follow_final: true,
+            max_symlinks: 40,
+            root: None,
+        }
+    }
+}
+
+/// The displayed path can become stale on rename; only the retained inode and
+/// bindings grant authority. Explicitly forget to observe cleanup failures.
+/// Dropping also releases all acquired references, including on early return.
+pub struct ResolvedFusePath<'a> {
+    pub entry: FuseEntry,
+    pub canonical_path: Vec<u8>,
+    pub ancestors: Vec<FuseAncestorBinding>,
+    references: LookupReferences<'a>,
+}
+
+impl ResolvedFusePath<'_> {
+    pub fn forget(&mut self) -> Result<(), String> {
+        self.references.forget()
+    }
+}
+
+/// A retained destination and its observed bindings, without creating a file.
+/// Absence of entry means only the final component was absent during the walk.
+pub struct FusePublicationTarget<'a> {
+    pub parent: FuseInode,
+    pub name: Vec<u8>,
+    pub entry: Option<FuseEntry>,
+    pub ancestors: Vec<FuseAncestorBinding>,
+    references: LookupReferences<'a>,
+}
+
+impl FusePublicationTarget<'_> {
+    pub fn forget(&mut self) -> Result<(), String> {
+        self.references.forget()
+    }
+}
+
+enum Resolution<'a> {
+    Path(ResolvedFusePath<'a>),
+    Target(FusePublicationTarget<'a>),
+}
+
+struct LookupReferences<'a> {
+    fs: &'a dyn FuseFileSystem,
+    owned: Vec<FuseInode>,
+    completion: Option<Result<(), String>>,
+}
+
+impl LookupReferences<'_> {
+    fn forget(&mut self) -> Result<(), String> {
+        if let Some(result) = &self.completion {
+            return result.clone();
+        }
+        let mut result = Ok(());
+        for ino in self.owned.drain(..).rev() {
+            if let Err(error) = self.fs.forget(ino, 1) {
+                if result.is_ok() {
+                    result = Err(error);
+                } else {
+                    eprintln!("FUSE lookup cleanup: {error}");
+                }
+            }
+        }
+        self.completion = Some(result.clone());
+        result
+    }
+}
+
+impl Drop for LookupReferences<'_> {
+    fn drop(&mut self) {
+        if self.completion.is_none()
+            && let Err(error) = self.forget()
+        {
+            eprintln!("FUSE lookup cleanup: {error}");
+        }
+    }
+}
+
+fn components(bytes: &[u8]) -> impl Iterator<Item = Vec<u8>> + '_ {
+    bytes
+        .split(|b| *b == b'/')
+        .filter(|s| !s.is_empty())
+        .map(<[u8]>::to_vec)
+}
+
+fn admit_path(fs: &dyn FuseFileSystem, bytes: usize, count: usize) -> Result<(), String> {
+    if fs
+        .path_limits()
+        .is_some_and(|limit| bytes > limit.max_path_bytes || count > limit.max_path_components)
+    {
+        return Err("ENAMETOOLONG: path expansion exceeds filesystem limits".into());
+    }
+    Ok(())
+}
+
+/// Symlinks expand before dotdot. Absolute links restart at the retained root
+/// or the narrower annotated provider boundary. No normalized spelling is used
+/// to reacquire authority, and all lookups survive until the result is retired.
+pub fn resolve_fuse_path<'a>(
+    fs: &'a dyn FuseFileSystem,
+    path: &[u8],
+    options: &ResolveFusePathOptions<'_>,
+) -> Result<ResolvedFusePath<'a>, String> {
+    match walk_fuse_path(fs, path, options, false)? {
+        Resolution::Path(path) => Ok(path),
+        Resolution::Target(_) => unreachable!(),
+    }
+}
+
+pub fn resolve_fuse_publication_target<'a>(
+    fs: &'a dyn FuseFileSystem,
+    path: &[u8],
+    options: &ResolveFusePathOptions<'_>,
+) -> Result<FusePublicationTarget<'a>, String> {
+    match walk_fuse_path(fs, path, options, true)? {
+        Resolution::Target(target) => Ok(target),
+        Resolution::Path(_) => unreachable!(),
+    }
+}
+
+fn walk_fuse_path<'a>(
+    fs: &'a dyn FuseFileSystem,
+    path: &[u8],
+    options: &ResolveFusePathOptions<'_>,
+    target: bool,
+) -> Result<Resolution<'a>, String> {
+    let controls = &options.operation;
+    controls.check()?;
+    if path.is_empty() {
+        return Err("ENOENT: empty path".into());
+    }
+    if path.contains(&0) {
+        return Err("EINVAL: NUL in path".into());
+    }
+    let mut pending: VecDeque<_> = components(path).collect();
+    let mut path_bytes = path.len();
+    let mut path_components = pending.len();
+    admit_path(fs, path_bytes, path_components)?;
+    let root = options.root.unwrap_or_else(|| fs.root());
+    let root_entry = FuseEntry {
+        ino: root,
+        stat: fs.getattr(root, None, controls)?,
+        boundary: None,
+    };
+    controls.check()?;
+    let mut chain = vec![root_entry];
+    let mut names: Vec<Vec<u8>> = Vec::new();
+    let mut references = LookupReferences {
+        fs,
+        owned: Vec::new(),
+        completion: None,
+    };
+    let mut ancestors = Vec::new();
+    let mut boundary = None;
+    let mut boundary_index = None;
+    let mut require_directory = path.last() == Some(&b'/');
+    let mut absent = None;
+    let mut followed = 0;
+    let mut expansions: Vec<(FuseInode, FuseInode, usize)> = Vec::new();
+    let result = (|| -> Result<(), String> {
+        while !pending.is_empty() {
+            while expansions
+                .last()
+                .is_some_and(|(_, _, remaining)| pending.len() <= *remaining)
+            {
+                expansions.pop();
+            }
+            controls.check()?;
+            let parent = chain.last().unwrap();
+            if parent.stat.kind != VfsEntryKind::Directory {
+                return Err("ENOTDIR: path parent is not a directory".into());
+            }
+            let name = pending.pop_front().unwrap();
+            if name == b"." || name == b".." {
+                fs.access(parent.ino, 1, controls)?;
+                controls.check()?;
+                if name == b".." {
+                    if options.root.is_some() && chain.len() == 1
+                        || boundary_index == Some(chain.len() - 1)
+                    {
+                        return Err("EACCES: path escapes retained root".into());
+                    }
+                    if chain.len() > 1 {
+                        chain.pop();
+                        names.pop();
+                    }
+                }
+                continue;
+            }
+            let entry = match fs.lookup(parent.ino, &name, controls) {
+                Ok(entry) => entry,
+                Err(error)
+                    if target
+                        && pending.is_empty()
+                        && !require_directory
+                        && error.starts_with("ENOENT:") =>
+                {
+                    absent = Some((parent.ino, name));
+                    break;
+                }
+                Err(error) => return Err(error),
+            };
+            references.owned.push(entry.ino);
+            ancestors.push(FuseAncestorBinding {
+                parent: parent.ino,
+                name: name.clone(),
+                ino: entry.ino,
+            });
+            controls.check()?;
+            if boundary.is_some() && entry.boundary != boundary {
+                return Err("EACCES: path escapes symlink domain".into());
+            }
+            if entry.stat.kind == VfsEntryKind::Symlink
+                && (!pending.is_empty() || require_directory || options.follow_final)
+            {
+                followed += 1;
+                if followed > options.max_symlinks
+                    || expansions
+                        .iter()
+                        .any(|(ino, from, _)| *ino == entry.ino && *from == parent.ino)
+                {
+                    return Err("ELOOP: too many symbolic links".into());
+                }
+                expansions.push((entry.ino, parent.ino, pending.len()));
+                if boundary.is_none() && entry.boundary.is_some() {
+                    boundary = entry.boundary;
+                    boundary_index = chain
+                        .iter()
+                        .position(|ancestor| Some(ancestor.ino) == boundary);
+                }
+                let target = fs.readlink(entry.ino, controls)?;
+                controls.check()?;
+                if target.contains(&0) {
+                    return Err("EIO: invalid symlink target".into());
+                }
+                if target.is_empty() {
+                    return Err("ENOENT: empty symlink target".into());
+                }
+                if pending.is_empty() && target.last() == Some(&b'/') {
+                    require_directory = true;
+                }
+                if target[0] == b'/' {
+                    chain.truncate(boundary_index.unwrap_or(0) + 1);
+                    names.truncate(chain.len() - 1);
+                }
+                let next: Vec<_> = components(&target).collect();
+                path_bytes = path_bytes
+                    .checked_add(target.len())
+                    .ok_or("ENAMETOOLONG: expanded path overflow")?;
+                path_components = path_components
+                    .checked_add(next.len())
+                    .ok_or("ENAMETOOLONG: expanded path overflow")?;
+                admit_path(fs, path_bytes, path_components)?;
+                for name in next.into_iter().rev() {
+                    pending.push_front(name);
+                }
+            } else {
+                chain.push(entry);
+                names.push(name);
+            }
+        }
+        if require_directory {
+            let entry = chain.last().unwrap();
+            if entry.stat.kind != VfsEntryKind::Directory {
+                return Err("ENOTDIR: trailing slash requires a directory".into());
+            }
+            fs.access(entry.ino, 1, controls)?;
+        }
+        controls.check()?;
+        if target && absent.is_none() && chain.len() < 2 {
+            return Err("EBUSY: publication target is the root".into());
+        }
+        Ok(())
+    })();
+    if let Err(error) = result {
+        let primary = controls.check().err().unwrap_or(error);
+        return match references.forget() {
+            Ok(()) => Err(primary),
+            Err(cleanup) => Err(format!("{primary}; lookup cleanup also failed: {cleanup}")),
+        };
+    }
+    if target {
+        let (parent, name, entry) = if let Some((parent, name)) = absent {
+            (parent, name, None)
+        } else {
+            let entry = chain.pop().unwrap();
+            (chain.last().unwrap().ino, names.pop().unwrap(), Some(entry))
+        };
+        return Ok(Resolution::Target(FusePublicationTarget {
+            parent,
+            name,
+            entry,
+            ancestors,
+            references,
+        }));
+    }
+    let mut canonical_path = Vec::new();
+    for name in names {
+        canonical_path.push(b'/');
+        canonical_path.extend_from_slice(&name);
+    }
+    if canonical_path.is_empty() {
+        canonical_path.push(b'/');
+    }
+    Ok(Resolution::Path(ResolvedFusePath {
+        entry: chain.pop().unwrap(),
+        canonical_path,
+        ancestors,
+        references,
+    }))
+}

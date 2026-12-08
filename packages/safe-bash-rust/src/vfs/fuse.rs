@@ -80,6 +80,9 @@ impl FuseOptions<'_> {
 pub struct FuseEntry {
     pub ino: FuseInode,
     pub stat: FileStat,
+    /// Borrowed symlink domain root, qualified by this filesystem view. Every
+    /// entry in that domain carries the same token; no lookup is acquired.
+    pub boundary: Option<FuseInode>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -134,11 +137,27 @@ pub(crate) fn validate_offset(offset: u64) -> Result<(), String> {
     }
 }
 
+#[derive(Clone, Copy, Debug)]
+pub struct FusePathLimits {
+    pub max_path_bytes: usize,
+    pub max_path_components: usize,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FuseAncestorBinding {
+    pub parent: FuseInode,
+    pub name: Vec<u8>,
+    pub ino: FuseInode,
+}
+
 /// Synchronous provider operations. Closing rejects new admissions before draining
 /// existing operations. Cleanup transfers ownership once, including on failure.
 /// Unsupported operations return ENOTSUP; consumers must not retry by pathname.
 pub trait FuseFileSystem: Send + Sync {
     fn root(&self) -> FuseInode;
+    fn path_limits(&self) -> Option<FusePathLimits> {
+        None
+    }
     fn destroy(&self) -> Result<(), String>;
     fn lookup(
         &self,

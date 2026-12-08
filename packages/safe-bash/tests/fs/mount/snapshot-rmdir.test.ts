@@ -1,6 +1,7 @@
+import type { FileSystem } from "@poe-code/safe-fs";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { agentCommands, FsError, MemoryFileSystem, MountFileSystem, Shell, type FileSystem, type FsOptions } from "../../../src/index.js";
+import { agentCommands, FsError, MemoryFileSystem, MountFileSystem, Shell, type FsOptions } from "../../../src/index.js";
 
 function forwarding(current: () => FileSystem): FileSystem {
   return new Proxy({} as FileSystem, {
@@ -61,12 +62,13 @@ test("mount actual Shell preserves a late child after snapshot delegate success"
     const storage = new MemoryFileSystem();
     await storage.mkdir("/empty");
     let removals = 0;
-    const backend = snapshotBackend(storage, async (path, options) => {
+    const backend = snapshotBackend(storage);
+    backend.fuse!.rmdir = async (_parent, name, options) => {
       assert.ok(options?.signal);
-      assert.equal(path, "/empty");
+      assert.equal(new TextDecoder().decode(name), "empty");
       removals++;
       await storage.writeFile("/empty/late", new Uint8Array([0, 128, 255]), options);
-    });
+    };
     const filesystem = new MountFileSystem({ root: new MemoryFileSystem(), mounts: { "/disk": backend } });
     const shell = new Shell({ fs: filesystem.fuse! }).use(agentCommands());
     try {

@@ -1,14 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { ACCESS_MODES } from "../../../src/contracts/filesystem.js";
-import type { FileSystemFactory } from "../../../src/contracts/filesystem.js";
 import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
 import { isFsError } from "../../../src/contracts/errors.js";
 import type { ErrnoCode } from "../../../src/contracts/errors.js";
 import { collectBytes, toByteSource } from "../../../src/contracts/io.js";
 import { createMemoryFileSystem } from "../../../src/fs/memory/index.js";
 
-const factory: FileSystemFactory = createMemoryFileSystem;
+const factory = createMemoryFileSystem;
 const encode = (value: string): Uint8Array => new TextEncoder().encode(value);
 const decode = (value: Uint8Array): string => new TextDecoder().decode(value);
 const rejects = async (action: Promise<unknown>, code: ErrnoCode): Promise<void> => {
@@ -114,7 +113,6 @@ test("contract: removal requires recursion for directories and force only ignore
 test("contract: symlinks distinguish stat, lstat, readlink, and realpath", async () => {
   const filesystem = await factory({});
   assert.ok(filesystem.capabilities.symlinks);
-  assert.ok(filesystem.symlink && filesystem.readlink);
   await filesystem.mkdir("/directory");
   await filesystem.writeFile("/directory/target", encode("value"));
   await filesystem.symlink("directory/target", "/link");
@@ -130,7 +128,6 @@ test("contract: symlinks distinguish stat, lstat, readlink, and realpath", async
 test("contract: permissions and timestamps have usable optional methods", async () => {
   const filesystem = await factory({});
   assert.ok(filesystem.capabilities.permissions && filesystem.capabilities.timestamps);
-  assert.ok(filesystem.chmod && filesystem.utimes);
   await filesystem.writeFile("/file", encode("value"));
   await filesystem.chmod("/file", 0o400);
   await filesystem.access("/file", ACCESS_MODES.R_OK);
@@ -171,7 +168,6 @@ test("contract: hardlinks preserve shared contents, inode, and link count", asyn
 test("contract: streaming round trips bytes and applies half-open read ranges", async () => {
   const filesystem = await factory({});
   assert.ok(filesystem.capabilities.streamingRead && filesystem.capabilities.streamingWrite);
-  assert.ok(filesystem.readStream && filesystem.writeStream);
   await filesystem.writeStream("/file", toByteSource("0123456789"));
   const chunks = [];
   for await (const chunk of filesystem.readStream("/file", { start: 2, endExclusive: 8, chunkSize: 2 })) chunks.push(chunk);

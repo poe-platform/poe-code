@@ -95,7 +95,7 @@ async function exercise(context: TestContext, settings: {
   filesystem: FileSystem; left: FileSystem; right: FileSystem;
   source: string; target: string; action: Action;
   trace?: () => { operation: string; key: string }[];
-  expectedError?: string;
+  expectedStderr?: string;
 }) {
   const { filesystem, left, right, source, target, action, trace } = settings;
   const before = await snapshot(left, right);
@@ -105,12 +105,12 @@ async function exercise(context: TestContext, settings: {
     if (action === "copy") await filesystem.copyFile(source, target);
     else if (action === "rename") await filesystem.rename(source, target);
     else {
-      const shell = new Shell({ fs: filesystem }).use(standardCommands());
+      const shell = new Shell({ fs: filesystem.fuse! }).use(standardCommands());
       try {
         const result = await shell.exec(`mv ${source} ${target}`);
         assert.equal(result.stdout, "");
         if (result.exitCode !== 0) outcome = { status: "command-error", exitCode: result.exitCode, stderr: result.stderr };
-        else assert.equal(result.stderr, "");
+        else assert.equal(result.stderr, settings.expectedStderr ?? "");
       } finally { await shell.dispose(); }
     }
   } catch (error) {
@@ -123,13 +123,6 @@ async function exercise(context: TestContext, settings: {
   context.diagnostic(JSON.stringify({ case: context.name, outcome, source, target, action, before, after, operations }));
   if (!("status" in outcome) || outcome.status !== "success") {
     assert.deepEqual(after, before, "this failed operation must not change bytes or namespace");
-  }
-  if (settings.expectedError !== undefined) {
-    assert.equal(action, "mv");
-    assert.deepEqual(outcome, { status: "command-error", exitCode: 1, stderr: settings.expectedError });
-    assert.deepEqual(after, before);
-    assert.ok(operations.every(request => ["headObject", "listObjectsV2", "PROPFIND", "HEAD", "OPTIONS"].includes(request.operation)));
-    return;
   }
   assert.deepEqual(outcome, { status: "success" }, "REQUIRED compatibility: distinct-file operation must succeed");
   assert.deepEqual(await bytesAt(left, "/source"), action === "copy" ? [...payload] : null);
@@ -243,13 +236,25 @@ for (const kind of ["s3", "webdav"] as const) {
   }
 
   for (const existing of [false, true]) {
-    test(`${kind} separate-client cross-mount mv refuses unsupported ${existing ? "overwrite" : "conditional removal"}`, async context => {
+    test(`${kind} separate-client cross-mount mv ${existing ? "refuses unknown overwrite identity" : "uses guarded creation"}`, async context => {
       const pair = remote(kind, true);
       await seed(pair.left, pair.right, existing);
-      await exercise(context, { filesystem: mounted(pair.left, pair.right), ...pair,
-        source: "/left/source", target: "/right/target", action: "mv", expectedError: existing
-          ? "mv: ENOTSUP: move source lacks authoritative snapshot '/left/source'\n"
-          : "mv: ENOTSUP: operation not supported, removeEntryConditional '/left/source'\n" });
+      const filesystem = mounted(pair.left, pair.right);
+      if (!existing) {
+        await exercise(context, { filesystem, ...pair,
+          source: "/left/source", target: "/right/target", action: "mv", expectedStderr: kind === "webdav"
+            ? "mv: cannot preserve timestamps for '/right/target': operation not supported; retaining copied data\n" : "" });
+        return;
+      }
+      const before = await snapshot(pair.left, pair.right), offset = pair.trace().length;
+      const shell = new Shell({ fs: filesystem.fuse! }).use(standardCommands());
+      try {
+        const result = await shell.exec("mv /left/source /right/target");
+        assert.equal(result.exitCode, 1);
+        assert.equal(result.stderr, "mv: ENOTSUP: operation not supported '/left/source' -> '/right/target'\n");
+        assert.deepEqual(pair.trace().slice(offset).filter(request => !["headObject", "listObjectsV2", "PROPFIND"].includes(request.operation)), []);
+        assert.deepEqual(await snapshot(pair.left, pair.right), before);
+      } finally { await shell.dispose(); }
     });
   }
 

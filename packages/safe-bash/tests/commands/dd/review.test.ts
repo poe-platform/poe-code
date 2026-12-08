@@ -4,7 +4,7 @@ import { spawnSync } from "node:child_process";
 import { createReadStream, lstatSync } from "node:fs";
 import { isAbsolute } from "node:path";
 import test, { after, before } from "node:test";
-import { createMemoryFileSystem, FsError, withFileSystemQuota } from "poe-code/safe-fs";
+import { createMemoryFileSystem, FsError, withFileSystemQuota } from "@poe-code/safe-fs";
 import { commandRuntimeIdentity } from "../../../src/contracts/command.js";
 import { ddCommands, openDdFile } from "../../../src/commands/dd/index.js";
 import { Shell, ShellLimitError } from "../../../src/shell/index.js";
@@ -114,20 +114,15 @@ for (const fixture of [
     context.diagnostic("Native diagnostic captures: /tmp/safe-bash-scripting-oracles-20260904/dd-independent-EovVKR/write-profile-evidence.json and /tmp/safe-bash-scripting-oracles-20260904/dd-review-write-ErH146/evidence.json; tagged 9.7 src/dd.c iwrite/write_output/dd_copy distinguish full and final buffers");
     const fs = createMemoryFileSystem();
     await fs.writeFile("/output", bytes("abcdef"), { mode: 0o640 });
-    const before = await fs.stat("/output"), originalOpen = fs.open.bind(fs);
+    const before = await fs.stat("/output"), native = fs.fuse!;
+    const write = native.write!.bind(native), release = native.release.bind(native);
     let writes = 0, closes = 0;
-    fs.open = async (path, options) => {
-      const descriptor = await originalOpen(path, options);
-      if (options.access === "read") return descriptor;
-      const write = descriptor.write.bind(descriptor), close = descriptor.close.bind(descriptor);
-      descriptor.write = async (chunk, position, writeOptions) => {
-        if (writes++ === 0 && fixture.first) return write(chunk.subarray(0, fixture.first), position, writeOptions);
-        if (fixture.error) throw new FsError("ENOSPC");
-        return 0;
-      };
-      descriptor.close = async () => { closes++; await close(); };
-      return descriptor;
+    native.write = async (ino, fh, position, chunk, options) => {
+      if (writes++ === 0 && fixture.first) return write(ino, fh, position, chunk.subarray(0, fixture.first), options);
+      if (fixture.error) throw new FsError("ENOSPC");
+      return 0;
     };
+    native.release = async (...args) => { closes++; await release(...args); };
     const result = await run(["of=output", ...fixture.operands, "conv=notrunc", "status=noxfer"], bytes("WXYZ"), { fs });
     const after = await fs.stat("/output");
     assert.equal(closes, 1);
@@ -166,16 +161,11 @@ for (const path of ["/input", "/output"]) {
   });
 }
 
-for (const kind of ["canonical", "stream-only", "trusted-opener"] as const) {
+for (const kind of ["canonical", "trusted-opener"] as const) {
   test(`review: actual Shell global output budget includes ${kind} named writes`, async () => {
     const backing = createMemoryFileSystem();
     await backing.writeFile("/input", bytes("WXYZ"));
-    const fs = kind === "stream-only" ? new Proxy(backing, { get(target, key) {
-      if (key === "open") return undefined;
-      if (key === "capabilities") return { ...target.capabilities, open: false };
-      const value: unknown = Reflect.get(target, key, target);
-      return typeof value === "function" ? value.bind(target) : value;
-    } }) : backing;
+    const fs = backing.fuse!;
     const shell = new Shell({ fs, limits: { maxOutputBytes: 4 } }).use(ddCommands(kind === "trusted-opener" ? {
       async openFile(context, request) {
         if (request.direction === "input") return openDdFile(context, request);
@@ -275,46 +265,34 @@ for (const fixture of [
     const fs = createMemoryFileSystem();
     await fs.writeFile("/input", bytes("ABCDEFGH"), { mode: 0o640 });
     await fs.writeFile("/output", bytes("old target"), { mode: 0o600 });
-    const before = await fs.stat("/output"), originalOpen = fs.open.bind(fs);
-    const readPositions: (number | null)[] = [];
+    const before = await fs.stat("/output"), native = fs.fuse!;
+    const read = native.read.bind(native), release = native.release.bind(native);
+    const readPositions: bigint[] = [];
     let calls = 0, closed = 0;
-    fs.open = async (path, options) => {
-      const descriptor = await originalOpen(path, options), close = descriptor.close.bind(descriptor);
-      descriptor.close = async () => { closed++; await close(); };
-      if (options.access === "read") {
-        const read = descriptor.read.bind(descriptor);
-        descriptor.read = async (buffer, position, readOptions) => {
-          readPositions.push(position);
-          if (++calls === 1) return read(buffer.subarray(0, 2), position, readOptions);
-          if (calls === 2) throw new FsError("EIO");
-          return read(buffer, position, readOptions);
-        };
-      }
-      return descriptor;
+    native.read = async (ino, fh, position, size, options) => {
+      readPositions.push(position);
+      if (++calls === 1) return read(ino, fh, position, Math.min(size, 2), options);
+      if (calls === 2) throw new FsError("EIO");
+      return read(ino, fh, position, size, options);
     };
+    native.release = async (...args) => { closed++; await release(...args); };
     const result = await run(["if=input", "of=output", "bs=4", "count=3", `conv=noerror${fixture.sync ? ",sync" : ""}`, "status=noxfer", ...(fixture.fullblock ? ["iflag=fullblock"] : [])], undefined, { fs });
     const after = await fs.stat("/output");
     assert.equal(closed, 2);
     assert.equal(after.ino, before.ino);
     assert.equal(after.mode, before.mode);
     assert.deepEqual(await fs.readFile("/output"), bytes(fixture.output));
-    assert.deepEqual(readPositions.slice(0, 3), [0, 2, 4]);
+    assert.deepEqual(readPositions.slice(0, 3), [0n, 2n, 4n]);
     assert.deepEqual(result, { exitCode: 0, stdout: new Uint8Array(), stderr: `dd: error reading 'input': Input/output error\n${fixture.interim}${fixture.final}` });
   });
 }
 
-for (const streaming of [false, true]) {
-  test(`review: exclusive collision precedes write permission probes; stream-only=${streaming}`, async context => {
+test("review: exclusive collision precedes write permission probes", async context => {
     context.diagnostic("Uninstrumented pinned GNU native capture: /tmp/safe-bash-scripting-oracles-20260904/dd-review-exclusive-vk2J4m/evidence.json");
     const backing = createMemoryFileSystem();
     await backing.writeFile("/output", bytes("old"), { mode: 0o444 });
     const before = await backing.stat("/output");
-    const fs = streaming ? new Proxy(backing, { get(target, key) {
-      if (key === "open") return undefined;
-      if (key === "capabilities") return { ...target.capabilities, open: false };
-      const value: unknown = Reflect.get(target, key, target);
-      return typeof value === "function" ? value.bind(target) : value;
-    } }) : backing;
+    const fs = backing.fuse!;
     const result = await run(["of=output", "conv=excl", "bs=1", "count=0", "status=noxfer"], undefined, { fs });
     const after = await backing.stat("/output");
     assert.deepEqual({ ino: after.ino, mode: after.mode, size: after.size, mtimeMs: after.mtimeMs },
@@ -322,7 +300,6 @@ for (const streaming of [false, true]) {
     assert.deepEqual(await backing.readFile("/output"), bytes("old"));
     assert.deepEqual(result, { exitCode: 1, stdout: new Uint8Array(), stderr: "dd: failed to open 'output': File exists\n" });
   });
-}
 
 for (const fixture of [
   { fullblock: false, sync: false, output: "ABCDEFGH", interim: "0+1 records in\n0+1 records out\n", final: "1+2 records in\n1+2 records out\n" },
@@ -355,20 +332,17 @@ for (const fixture of [
   });
 }
 
-test("review: actual quota-backed Shell output keeps only its committed prefix and drains streams", async () => {
+test("review: actual quota-backed Shell output keeps only its committed prefix and drains writes", async () => {
   const backing = createMemoryFileSystem();
   await backing.writeFile("/input", bytes("WXYZ"));
   const quota = withFileSystemQuota(backing, { maxBytes: 6 });
   let active = 0;
-  const fs = new Proxy(quota, { get(target, key) {
-    if (key === "writeStream") return async (...args: Parameters<NonNullable<typeof quota.writeStream>>) => {
-      active++;
-      try { await quota.writeStream!(...args); }
-      finally { active--; }
-    };
-    const value: unknown = Reflect.get(target, key, target);
-    return typeof value === "function" ? value.bind(target) : value;
-  } });
+  const fs = quota.fuse!, write = fs.write!.bind(fs);
+  fs.write = async (...args) => {
+    active++;
+    try { return await write(...args); }
+    finally { active--; }
+  };
   const shell = new Shell({ fs, limits: { maxOutputBytes: 4096 } }).use(ddCommands());
   try {
     const result = await shell.exec("dd if=/input of=/output bs=2 status=noxfer");
@@ -383,35 +357,15 @@ test("review: actual quota-backed Shell output keeps only its committed prefix a
   } finally { await shell.dispose(); }
 });
 
-for (const streaming of [false, true]) {
-  test(`review: Shell handles ENOSPC as DD failure, not escaping cleanup; stream-only=${streaming}`, async () => {
+test("review: Shell handles ENOSPC as DD failure, not escaping cleanup", async () => {
     const backing = createMemoryFileSystem();
     await backing.writeFile("/input", bytes("WXYZ"));
     let writes = 0;
-    const fs = new Proxy(backing, { get(target, key) {
-      if (key === "capabilities" && streaming) return { ...target.capabilities, open: false };
-      if (key === "open") return streaming ? undefined : async (...args: Parameters<typeof backing.open>) => {
-        const descriptor = await backing.open(...args);
-        if (args[1].access === "write") {
-          const write = descriptor.write.bind(descriptor);
-          descriptor.write = async (...writeArgs: Parameters<typeof write>) => {
-            if (++writes === 2) throw new FsError("ENOSPC");
-            return write(...writeArgs);
-          };
-        }
-        return descriptor;
-      };
-      if (key === "writeStream" && streaming) return async (path: string, source: AsyncIterable<Uint8Array>, options: Parameters<typeof backing.writeStream>[2]) => {
-        await backing.writeStream(path, (async function* () {
-          for await (const chunk of source) {
-            if (++writes === 2) throw new FsError("ENOSPC");
-            yield chunk;
-          }
-        })(), options);
-      };
-      const value: unknown = Reflect.get(target, key, target);
-      return typeof value === "function" ? value.bind(target) : value;
-    } });
+    const fs = backing.fuse!, write = fs.write!.bind(fs);
+    fs.write = async (...args) => {
+      if (++writes === 2) throw new FsError("ENOSPC");
+      return write(...args);
+    };
     const shell = new Shell({ fs }).use(ddCommands());
     shell.use({ name: "dd-review-recovery", setup(host) {
       host.commands.register({ name: "recovered", runtimeIdentity: commandRuntimeIdentity, async execute(context) {
@@ -429,7 +383,6 @@ for (const streaming of [false, true]) {
       assert.deepEqual(await backing.readFile("/input"), bytes("WXYZ"));
     } finally { await shell.dispose(); }
   });
-}
 
 for (const canonical of [false, true]) {
   test(`review: Shell can recover after a diagnosed output close failure; canonical owner=${canonical}`, async () => {
@@ -437,14 +390,12 @@ for (const canonical of [false, true]) {
     await fs.writeFile("/input", bytes("WXYZ"));
     let closes = 0;
     if (canonical) {
-      const open = fs.open.bind(fs);
-      fs.open = async (...args) => {
-        const descriptor = await open(...args);
-        if (args[1].access === "write") {
-          const close = descriptor.close.bind(descriptor);
-          descriptor.close = async () => { closes++; await close(); throw new FsError("EIO"); };
-        }
-        return descriptor;
+      const native = fs.fuse!, create = native.create!.bind(native), release = native.release.bind(native);
+      let output: unknown;
+      native.create = async (...args) => { const entry = await create(...args); output = entry.ino; return entry; };
+      native.release = async (ino, fh) => {
+        await release(ino, fh);
+        if (ino === output) { closes++; throw new FsError("EIO"); }
       };
     }
     const shell = new Shell({ fs: fs.fuse! }).use(ddCommands(canonical ? {} : {

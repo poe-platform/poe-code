@@ -137,7 +137,7 @@ test("comparison forwards signal, propagates abort reasons and never starts peer
   assert.equal(service.requests.length, all);
 });
 
-for (const action of ["copy", "mv"] as const) test(`qualified shared-service existing-target ${action} preserves its capability boundary`, async () => {
+for (const action of ["copy", "mv"] as const) test(`shared-service existing-target ${action} preserves its identity contract`, async () => {
   const service = new MockS3Client({ buckets: ["bucket"] });
   const left = adapter(createS3Transport(service, service.capabilities));
   const right = adapter(createS3Transport(service, service.capabilities));
@@ -145,24 +145,23 @@ for (const action of ["copy", "mv"] as const) test(`qualified shared-service exi
   await right.writeFile("/target", oldBytes);
   await left.writeFile("/keep", oldBytes);
   const fs = mounted(left, right);
-  const before = await left.readdir("/");
-  const start = service.requests.length;
+  const offset = service.requests.length;
   if (action === "copy") await fs.copyFile("/left/source", "/right/target");
   else {
     const shell = new Shell({ fs: fs.fuse! }).use(standardCommands());
     try {
       const result = await shell.exec("mv /left/source /right/target");
-      assert.equal(result.exitCode, 1);
+      assert.equal(result.exitCode, 1, result.stderr);
       assert.equal(result.stdout, "");
-      assert.equal(result.stderr, "mv: ENOTSUP: move source lacks authoritative snapshot '/left/source'\n");
+      assert.equal(result.stderr, "mv: ENOTSUP: operation not supported '/left/source' -> '/right/target'\n");
+      metadataOnly(service, offset);
     } finally { await shell.dispose(); }
-    metadataOnly(service, start);
   }
-  assert.deepEqual(await right.readFile("/target", { maxBytes: 64 }), action === "copy" ? bytes : oldBytes);
+  assert.deepEqual(await right.readFile("/target", { maxBytes: 64 }), action === "mv" ? oldBytes : bytes);
   assert.deepEqual(await left.readFile("/keep", { maxBytes: 64 }), oldBytes);
   assert.deepEqual(await left.readFile("/source", { maxBytes: 64 }), bytes);
   assert.deepEqual(await left.readdir("/"), ["keep", "source", "target"].map(name => ({ name, type: "file" })));
-  assert.deepEqual(await left.readdir("/"), before);
+
 });
 
 test("recognized aliases reject before GET/mutation; readonly destination remains readonly", async () => {

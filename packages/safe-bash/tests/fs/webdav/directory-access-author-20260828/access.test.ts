@@ -179,15 +179,15 @@ test("plain and readonly cd retain existing metadata-only behavior", async () =>
     await selected.access("/folder", 1);
     assert.deepEqual(requests.map(request => request.depth), ["0"]);
     requests.length = 0;
-    const shell = new Shell({ fs: selected, cwd: "/", env: { HOME: "/", PATH: "" } });
+    const shell = new Shell({ fs: selected.fuse!, cwd: "/", env: { HOME: "/", PATH: "" } });
     try {
       const result = await shell.exec("cd /folder; pwd");
       assert.equal(result.exitCode, 0);
       assert.equal(result.stdout, "/folder\n");
       assert.equal(result.stderr, "");
-      // stat, access and realpath each validate the device path and its backing metadata.
-      assert.deepEqual(requests.map(request => request.depth), ["0", "0", "0", "0", "0", "0"]);
-      assert.ok(requests.every(request => request.init.method === "PROPFIND" && new URL(request.url).pathname === "/dav/folder"));
+      // Native retained resolution checks directory metadata without byte reads.
+      assert.deepEqual(requests.map(request => request.depth), ["0", "0", "0", "0", "0"]);
+      assert.ok(requests.every(request => request.init.method === "PROPFIND" && ["/dav/", "/dav/folder"].includes(new URL(request.url).pathname)));
     } finally { await shell.dispose(); }
   }
 });

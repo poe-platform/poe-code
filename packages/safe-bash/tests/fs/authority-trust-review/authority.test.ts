@@ -86,12 +86,12 @@ test("01 faithful opaque S3 readonly source preserves Shell admission and direct
   try { result = await shell.exec("cp /left/source /right/target"); }
   finally { await shell.dispose(); }
   assert.ok(store.requests.length > offset);
-  assert.ok(store.requests.slice(offset).every(request => ["headObject", "listObjectsV2"].includes(request.operation)));
+  assert.ok(store.requests.slice(offset).some(request => request.operation === "getObject"));
   observe("01", { result, files: await contents(fs) });
-  assert.equal(result.exitCode, 1);
+  assert.equal(result.exitCode, 0, result.stderr);
   assert.equal(result.stdout, "");
-  assert.equal(result.stderr, "cp: ENOTSUP: copy requires retained reads '/left/source'\n");
-  assert.deepEqual(await contents(fs), original());
+  assert.equal(result.stderr, "");
+  assert.deepEqual(await contents(fs), copied());
   await mount.copyFile("/left/source", "/right/target");
   assert.deepEqual(await contents(fs), copied());
   await failure(mount.copyFile("/left/source", "/right/source"), "EINVAL");
@@ -108,12 +108,12 @@ test("02 faithful opaque DAV instances preserve Shell admission and direct-copy 
   try { result = await shell.exec("cp /left/source /right/target"); }
   finally { await shell.dispose(); }
   assert.ok(store.requests.length > offset);
-  assert.ok(store.requests.slice(offset).every(request => ["HEAD", "PROPFIND", "OPTIONS"].includes(request.init.method ?? "GET")));
+  assert.ok(store.requests.slice(offset).some(request => request.init.method === "GET"));
   observe("02", { result, files: await contents(fs) });
-  assert.equal(result.exitCode, 1);
+  assert.equal(result.exitCode, 0, result.stderr);
   assert.equal(result.stdout, "");
-  assert.equal(result.stderr, "cp: ENOTSUP: copy requires retained reads '/left/source'\n");
-  assert.deepEqual(await contents(fs), original());
+  assert.equal(result.stderr, "");
+  assert.deepEqual(await contents(fs), copied());
   await mount.copyFile("/left/source", "/right/target");
   assert.deepEqual(await contents(fs), copied());
   await failure(mount.copyFile("/left/source", "/right/source"), "EINVAL");

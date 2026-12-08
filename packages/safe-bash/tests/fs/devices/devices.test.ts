@@ -43,7 +43,7 @@ for(const name of names)test(`native ${name} reads are bounded and own their buf
       for(const length of [1,7,65536,65537]){
         const first=await fs.read(entry.ino,fh,9n,length),before=first.slice();
         const second=await fs.read(entry.ino,fh,9n,length);
-        assert.equal(first.length,name==="null"?0:Math.min(length,65536));assert.notEqual(first,second);assert.deepEqual(first,before);
+        assert.equal(first.length,name==="null"?0:length);assert.notEqual(first,second);assert.deepEqual(first,before);
         if(name==="zero")assert.deepEqual(first,new Uint8Array(first.length));
       }
       await assert.rejects(fs.write!(entry.ino,fh,0n,new Uint8Array()),{code:"EBADF"});

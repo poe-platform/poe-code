@@ -159,26 +159,22 @@ for (const kind of ["s3", "webdav"] as const) {
         const filesystem = mounted(memory, remote);
         const sourcePath = direction === "to-remote" ? "/memory/source" : "/remote/source";
         const targetPath = direction === "to-remote" ? "/remote/target" : "/memory/target";
-        const refused = action === "mv" || action === "cp" && direction === "from-remote";
-        const transferStart = operations().length;
+        const moved = action === "mv";
         if (action === "copyFile") await filesystem.copyFile(sourcePath, targetPath);
         else {
           const shell = new Shell({ fs: filesystem.fuse! }).use(standardCommands());
           context.after(() => shell.dispose());
           const result = await shell.exec(`${action} ${sourcePath} ${targetPath}`);
-          assert.equal(result.exitCode, refused ? 1 : 0, result.stderr);
-          if (action === "mv") assert.equal(result.stderr, direction === "to-remote"
-            ? `mv: ENOTSUP: cross-device overwrite requires atomic destination and ancestry binding '${targetPath}'\n`
-            : `mv: ENOTSUP: move source lacks authoritative snapshot '${sourcePath}'\n`);
-          else if (refused) assert.equal(result.stderr, `cp: ENOTSUP: copy requires retained reads '${sourcePath}'\n`);
-          else assert.equal(result.stderr, "");
+          assert.equal(result.exitCode, 0, result.stderr);
+          assert.equal(result.stderr, moved && kind === "webdav" && direction === "to-remote"
+            ? `mv: cannot preserve timestamps for '${targetPath}': operation not supported; retaining copied data\n` : "");
         }
-        if (refused) metadataOnly(operations().slice(transferStart));
-        assert.deepEqual(await source.readFile("/source"), payload);
-        assert.deepEqual(await target.readFile("/target"), refused ? previous : payload);
+        if (moved) await assert.rejects(source.stat("/source"), { code: "ENOENT" });
+        else assert.deepEqual(await source.readFile("/source"), payload);
+        assert.deepEqual(await target.readFile("/target"), payload);
         assert.deepEqual(await source.readFile("/sentinel"), sentinel);
         assert.deepEqual(await target.readFile("/sentinel"), sentinel);
-        assert.deepEqual((await source.readdir("/")).map(entry => entry.name), ["sentinel", "source"]);
+        assert.deepEqual((await source.readdir("/")).map(entry => entry.name), moved ? ["sentinel"] : ["sentinel", "source"]);
         assert.deepEqual((await target.readdir("/")).map(entry => entry.name), ["sentinel", "target"]);
       });
     }
@@ -212,7 +208,7 @@ for (const kind of ["s3", "webdav"] as const) {
     context.after(() => shell.dispose());
     const result = await shell.exec("cp --preserve=mode /memory/source /remote/target");
     assert.equal(result.exitCode, 1);
-    assert.equal(result.stderr, "cp: ENOTSUP: operation not supported, cp '/remote/target'\n");
+    assert.equal(result.stderr, "cp: ENOTSUP: operation not supported, chmod '/remote/target'\n");
     metadataOnly(operations().slice(start));
     assert.deepEqual(await memory.readFile("/source"), payload);
     assert.deepEqual(await remote.readFile("/target"), previous);
@@ -288,7 +284,7 @@ test("qualified S3 permits a retained-source move to a missing remote target", a
   assert.equal(result.exitCode, 0, result.stderr);
   assert.equal(result.stdout, "");
   assert.equal(result.stderr, "");
-  assert.equal(operations().slice(start).filter(operation => operation === "putObject").length, 1);
+  assert.equal(operations().slice(start).filter(operation => operation === "putObject").length, 2);
   await assert.rejects(memory.stat("/source"), { code: "ENOENT" });
   assert.deepEqual(await remote.readFile("/target"), payload);
   assert.deepEqual(await memory.readFile("/sentinel"), sentinel);

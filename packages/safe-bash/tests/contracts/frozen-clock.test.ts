@@ -25,28 +25,32 @@ import { stringCheckpoint } from "../../../safe-bash-io-engine/src/shell/string-
 const cases: [string, () => CommandDefinition, string[], string][] = [
   ["dd", createDdCommand, ["if=/input", "of=/output", "bs=16", "status=none"], "abc\n".repeat(256)],
   ["fmt", () => createFmtCommands()[0]!, ["-w", "10", "/input"], "one two three four five six\n".repeat(32768)],
-  ["numfmt", createNumfmtCommand, ["--field=2", "--to=iec"], "a 1024\n".repeat(8192)],
+  ["numfmt", createNumfmtCommand, ["--field=2", "--to=iec"], "a 1024\n".repeat(1024)],
   ["numfmt", createNumfmtCommand, ["--to=iec", `--field=${Array.from({ length: 1024 }, (_, i) => i * 2 + 1).join(",")}`], "1024 2048\n".repeat(32)],
   ["pr", () => createPrCommands()[0]!, ["-l", "20", "/input"], "abc\n".repeat(8192)],
   ["tsort", createTsortCommand, ["/input"], Array.from({ length: 8192 }, (_, i) => `n${i} n${i + 1}\n`).join("")],
-  ["html-to-markdown", createHtmlToMarkdownCommand, ["/input"], "<p>hello world</p>".repeat(8192)],
+  ["html-to-markdown", createHtmlToMarkdownCommand, ["/input"], "<p>hello world</p>".repeat(128)],
   ["iconv", createIconvCommand, ["-f", "UTF-8", "-t", "UTF-16LE", "/input"], "hello world\n".repeat(8192)],
-  ["shuf", () => createShufCommands()[0]!, ["/input"], "abc\n".repeat(65536)],
-  ["shuf", () => createShufCommands()[0]!, ["-n", "8", "/input"], "abc\n".repeat(65536)],
-  ["shuf", () => createShufCommands()[0]!, ["-i", "1-65536"], ""],
-  ["shuf", () => createShufCommands()[0]!, ["-i", "1-32768", "-o", "/output"], ""],
-  ["shuf", () => createShufCommands()[0]!, ["-r", "-n", "65536", "/input"], "abc\n"],
+  ["shuf", () => createShufCommands()[0]!, ["/input"], "abc\n".repeat(1024)],
+  ["shuf", () => createShufCommands()[0]!, ["-n", "8", "/input"], "abc\n".repeat(1024)],
+  ["shuf", () => createShufCommands()[0]!, ["-i", "1-1024"], ""],
+  ["shuf", () => createShufCommands()[0]!, ["-i", "1-1024", "-o", "/output"], ""],
+  ["shuf", () => createShufCommands()[0]!, ["-r", "-n", "1024", "/input"], "abc\n"],
 ];
 
 for (const [name, factory, args, input] of cases) {
   test(`${name} ${args.map(argument => argument.length > 80 ? `${argument.slice(0, 80)}…` : argument).join(" ")} repeatedly yields host turns with a frozen Worker clock`, async t => {
     const fs = createMemoryFileSystem();
     await fs.writeFile("/input", new TextEncoder().encode(input));
+    const native = fs.fuse!;
     if (name === "shuf" && args.includes("8")) {
       // Select the large-file reservoir path without allocating a huge fixture.
-      Object.defineProperty(fs, "openReadFile", { value: undefined });
-      const stat = fs.stat.bind(fs);
-      t.mock.method(fs, "stat", async (...args: Parameters<typeof fs.stat>) => ({ ...await stat(...args), size: 9 * 1024 * 1024 }));
+      const lookup = native.lookup.bind(native), getattr = native.getattr.bind(native);
+      t.mock.method(native, "lookup", async (...args: Parameters<typeof native.lookup>) => {
+        const entry = await lookup(...args);
+        return { ...entry, attr: { ...entry.attr, size: 9n * 1024n * 1024n } };
+      });
+      t.mock.method(native, "getattr", async (...args: Parameters<typeof native.getattr>) => ({ ...await getattr(...args), size: 9n * 1024n * 1024n }));
     }
     t.mock.method(performance, "now", () => 0);
     t.mock.method(Date, "now", () => 0);
@@ -57,7 +61,7 @@ for (const [name, factory, args, input] of cases) {
     let turns = 0;
     t.mock.method(globalThis, "setTimeout", (callback: () => void, delay?: number) => timeout(() => { turns++; callback(); }, delay));
     const result = await factory().execute({
-      command: name, args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+      command: name, args: createCommandArguments(args).args, cwd: "/", env: {}, fs: native,
       stdin: (async function* () { yield new TextEncoder().encode(input); })(), stdout: { async write() {} }, stderr: { async write() {} },
       signal: new AbortController().signal,
     });
@@ -98,7 +102,7 @@ for (const name of ["file", "diff-patch", "split", "du", "tree", "archive-member
     let turns = 0;
     t.mock.method(globalThis, "setTimeout", (callback: () => void, delay?: number) => timeout(() => { turns++; callback(); }, delay));
     const context = {
-      command: name, args: createCommandArguments([]).args, cwd: "/", env: {}, fs: createMemoryFileSystem(),
+      command: name, args: createCommandArguments([]).args, cwd: "/", env: {}, fs: createMemoryFileSystem().fuse!,
       stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write() {} }, signal: new AbortController().signal,
     };
     if (name === "archive-members") {

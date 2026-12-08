@@ -47,7 +47,7 @@ test("package extraction reports exact completed members on conditional provider
   t.after(() => shell.dispose());
   const publish = native.publish!;
   const attempts: string[] = [];
-  t.mock.method(native, "publish", async (...args: Parameters<typeof publish>) => {
+  native.publish = t.mock.fn(async (...args: Parameters<typeof publish>) => {
     const name = new TextDecoder().decode(args[1]);
     attempts.push(name);
     if (name === "part-000002.xml") throw new FsError("EIO");

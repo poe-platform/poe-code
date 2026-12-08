@@ -4,6 +4,7 @@ import { runBash } from 'poe-code';
 import { Shell, MemoryFileSystem } from 'poe-code/safe-bash';
 import { mediaCommands, nativeReference, grammarRevision, imageMagickReference, imageMagickGrammarRevision } from 'poe-code/safe-bash/commands/media';
 import { createTransport, fixtureDigest } from '../fixtures/transport.js';
+import { wasmVmFixture } from '../../../scripts/wasm-vm.fixture.js';
 
 it('shares owned byte arguments between the public Node shell and media plugin', async () => {
   const shell = new Shell({ fs: new MemoryFileSystem().fuse!, env: {} }).use(mediaCommands({ engine: {
@@ -83,15 +84,18 @@ it.each([
   expect(scripted.stdoutBytes).toEqual(direct.stdoutBytes);
   expect(direct.stdoutBytes).toEqual(Uint8Array.of(255, 0, 10));
   expect(requests).toHaveLength(2);
-  expect(requests[1]).toEqual(requests[0]);
+  expect(requests[1]).toEqual({ ...requests[0] as object,
+    env: { NATIVE: 'a b', PWD: '/work', SHLVL: '2' } });
   expect(requests[0]).toMatchObject({ toolId: command, cwd: '/work',
-    env: expect.objectContaining({ NATIVE: 'a b' }), args: expect.arrayContaining([[], [255]]) });
+    env: { NATIVE: 'a b', PWD: '/work', SHLVL: '1' }, args: expect.arrayContaining([[], [255]]) });
 });
 
 it('keeps multipart boundary generation portable in the public browser shell',async()=>{
+ const wasm=wasmVmFixture();
  const result=await build({stdin:{resolveDir:new URL('..',import.meta.url).pathname,contents:`
   import {Shell,MemoryFileSystem,networkCommands} from 'poe-code/safe-bash';
-  export let contentType='';
+  export async function run(){
+  let contentType='';
   const shell=new Shell({fs:new MemoryFileSystem().fuse,env:{}}).use(networkCommands({
    authorize:async()=>true,async transport(input){
     contentType=input.headers.find(([name])=>name.toLowerCase()==='content-type')[1];
@@ -99,10 +103,12 @@ it('keeps multipart boundary generation portable in the public browser shell',as
     return {status:200,statusText:'OK',headers:[],body:(async function*(){})(),async dispose(){}};
    }
   }));
-  export const outcome=await shell.exec('curl --form field=value https://example.test');
+  const outcome=await shell.exec('curl --form field=value https://example.test');
   await shell.dispose();
- `},tsconfigRaw:{compilerOptions:{}},platform:'browser',conditions:['browser'],format:'esm',bundle:true,write:false,logLevel:'silent'});
- const consumer=await import('data:text/javascript;base64,'+Buffer.from(result.outputFiles![0]!.contents).toString('base64'));
+  return {contentType,outcome};
+  }
+ `},tsconfigRaw:{compilerOptions:{}},platform:'browser',conditions:['browser'],format:'cjs',bundle:true,write:false,logLevel:'silent',plugins:[wasm.plugin]});
+ const consumer=await new Function('wasmModules',`const module={exports:{}};${result.outputFiles![0]!.text};return module.exports.run();`)(wasm.wasmModules);
  expect(consumer.outcome.exitCode).toBe(0);
  const boundary=consumer.contentType.split('boundary=')[1];
  expect(boundary.startsWith('virtual-bash-')).toBe(true);
@@ -153,18 +159,22 @@ it('preserves original native argv slots through the public SDK without calling 
 });
 
 it('executes a browser consumer with the public shell and plugin sharing byte argument identity', async () => {
+  const wasm = wasmVmFixture();
   const result = await build({ stdin: { resolveDir: new URL('..', import.meta.url).pathname, contents: `
     import { Shell, MemoryFileSystem } from 'poe-code/safe-bash';
     import { mediaCommands, nativeReference, grammarRevision } from 'poe-code/safe-bash/commands/media';
+    export async function run() {
     const shell = new Shell({fs: new MemoryFileSystem().fuse, env: {}}).use(mediaCommands({ffmpeg: {
       build: nativeReference.id, grammarRevision, argv: 'bytes', lateAccess: 'complete', effects: 'live',
       async run({argv, context}) { await context.stdout.write(argv[0]); return {exitCode: 0}; }
     }}));
-    export const outcome = await shell.exec('ffmpeg -version');
+    const outcome = await shell.exec('ffmpeg -version');
     await shell.dispose();
-  ` }, tsconfigRaw: { compilerOptions: {} }, platform: 'browser', conditions: ['workerd'], format: 'esm', bundle: true, write: false, metafile: true, logLevel: 'silent' });
+    return { outcome };
+    }
+  ` }, tsconfigRaw: { compilerOptions: {} }, platform: 'browser', conditions: ['workerd'], format: 'cjs', bundle: true, write: false, metafile: true, logLevel: 'silent', plugins: [wasm.plugin] });
   expect(Object.keys(result.metafile!.inputs).filter(path => path.includes('native-process') || path.includes('media-server') || path.includes('sdk/bash'))).toEqual([]);
-  const consumer = await import('data:text/javascript;base64,' + Buffer.from(result.outputFiles![0]!.contents).toString('base64'));
+  const consumer = await new Function('wasmModules', `const module={exports:{}};${result.outputFiles![0]!.text};return module.exports.run();`)(wasm.wasmModules);
   expect(consumer.outcome.exitCode).toBe(0);
   expect(consumer.outcome.stdout).toBe('-version');
 });
@@ -195,11 +205,13 @@ it('preserves ImageMagick discovery and byte argv through built public SDK expor
 });
 
 it('admits remote help through the browser export without importing Node hosts', async () => {
+  const wasm = wasmVmFixture();
   const result = await build({ stdin: { resolveDir: new URL('..', import.meta.url).pathname, contents: `
     import { Shell, MemoryFileSystem } from 'poe-code/safe-bash';
     import { createRemoteMediaCommands } from 'poe-code/safe-bash/commands/media';
-    export let requests = 0;
-    export const errors = [];
+    export async function run() {
+    let requests = 0;
+    const errors = [];
     const shell = new Shell({fs: new MemoryFileSystem().fuse, env: {}, onInternalError(error) { errors.push(String(error)); }})
       .use(createRemoteMediaCommands({service: 'https://media.test', authToken: 'explicit', buildDigest: '${'a'.repeat(64)}',
         resource: {namespaceId: 'work', logicalRoot: '/', rights: ['read'], grantId: 'g', profile: 'live'},
@@ -209,12 +221,14 @@ it('admits remote help through the browser export without importing Node hosts',
             maxNativeMemoryBytes: 1024, maxNativeProcesses: 1, maxJobDurationMs: 1000},
           requestStreaming: true, leaseMs: 1000, retentionMs: 1000}); }
       }));
-    export const beforeInvocation = requests;
-    export const outcome = await shell.exec('ffmpeg -help');
+    const beforeInvocation = requests;
+    const outcome = await shell.exec('ffmpeg -help');
     await shell.dispose();
-  ` }, tsconfigRaw: { compilerOptions: {} }, platform: 'browser', conditions: ['browser'], format: 'esm', bundle: true, write: false, metafile: true, logLevel: 'silent' });
+    return {beforeInvocation, requests, errors, outcome};
+    }
+  ` }, tsconfigRaw: { compilerOptions: {} }, platform: 'browser', conditions: ['browser'], format: 'cjs', bundle: true, write: false, metafile: true, logLevel: 'silent', plugins: [wasm.plugin] });
   expect(Object.keys(result.metafile!.inputs).filter(path => path.includes('native-process') || path.includes('media-server') || path.includes('sdk/bash'))).toEqual([]);
-  const consumer = await import('data:text/javascript;base64,' + Buffer.from(result.outputFiles![0]!.contents).toString('base64'));
+  const consumer = await new Function('wasmModules', `const module={exports:{}};${result.outputFiles![0]!.text};return module.exports.run();`)(wasm.wasmModules);
   expect(consumer.beforeInvocation).toBe(0);
   expect(consumer.requests).toBe(1);
   expect(consumer.outcome.exitCode).not.toBe(0);

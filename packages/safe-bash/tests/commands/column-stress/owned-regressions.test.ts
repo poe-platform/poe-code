@@ -15,7 +15,7 @@ function deferred() {
 function context(output: Uint8Array[]): CommandContext {
   return {
     command: "column", args: ["-t"], cwd: "/", env: { KEPT: "caller" },
-    fs: createMemoryFileSystem(), signal: new AbortController().signal,
+    fs: createMemoryFileSystem().fuse!, signal: new AbortController().signal,
     stdin: toByteSource("a b\n"),
     stdout: { async write(bytes) { output.push(new Uint8Array(bytes)); } },
     stderr: { async write(bytes) { assert.fail(Buffer.from(bytes).toString()); } },

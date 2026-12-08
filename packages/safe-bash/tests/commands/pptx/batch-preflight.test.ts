@@ -146,7 +146,7 @@ test("batch cancellation during input acquisition preserves the original reason 
   fs.read = async (_ino, _handle, offset) => {
     if (offset === 0n) return input.slice(0, 64);
     controller.abort(reason);
-    controller.signal.throwIfAborted();
+    throw reason;
   };
   const operations = { version: 1, operations: [add] };
   try {

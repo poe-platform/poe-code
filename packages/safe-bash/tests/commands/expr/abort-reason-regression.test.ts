@@ -219,7 +219,7 @@ for (const operation of operations) {
     let cleanup: InvocationCleanup | undefined;
     const context: CommandContext = {
       command: operation === "run" ? "grep" : "expr", args: [], cwd: "/", env: {},
-      fs: createMemoryFileSystem(), signal: new AbortController().signal,
+      fs: createMemoryFileSystem().fuse!, signal: new AbortController().signal,
       stdin: { async *[Symbol.asyncIterator]() {} }, stdout: { async write() {} }, stderr: { async write() {} },
       registerCleanup(callback) { assert.equal(workers.length, from); cleanup = callback; },
     };

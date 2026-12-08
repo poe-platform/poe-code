@@ -656,10 +656,10 @@ export function filesystemCommands(maxDirectoryEntries?: number, maxRecursiveDir
               })));
               const parentStat = ancestors.at(-1)!.stat;
               await bindConditionalMutation(currentStat.identityScope, { path: canonicalPath, parent: parentStat, expected: currentStat, ancestors }, () =>
-                context.fs.rm(canonicalPath, { recursive, force: parsed.flags.has("f"), signal: context.signal, parent: parentStat, expected: currentStat, ancestors } as never),
+                context.fs.rm(canonicalPath, { recursive: recursive && stat.type === "directory", force: parsed.flags.has("f"), signal: context.signal, parent: parentStat, expected: currentStat, ancestors } as never),
               );
             } else {
-              await context.fs.rm(canonicalPath, { recursive, force: parsed.flags.has("f"), signal: context.signal });
+              await context.fs.rm(canonicalPath, { recursive: recursive && stat.type === "directory", force: parsed.flags.has("f"), signal: context.signal });
             }
           }
           if (parsed.flags.has("v")) await output(context, `removed ${stat.type === "directory" ? "directory " : ""}'${escapeText(operand, "display")}'\n`);

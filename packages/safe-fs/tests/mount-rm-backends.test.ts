@@ -47,7 +47,7 @@ async function fixture(kind: typeof kinds[number]) {
 }
 
 for (const kind of kinds) {
-  for (const [command, path] of [["rm file", "/file"], ["rm -f file", "/file"],
+  for (const [command, path] of [["rm file", "/file"], ["rm -f file", "/file"], ["rm -r file", "/file"],
     ["rm -r folder", "/folder"], ["rm -rf folder", "/folder"],
     ["rm -ri folder", "/folder"], ["rm -d empty", "/empty"]] as const) {
     test(`ordinary ${command} works on mounted ${kind}`, async () => {
@@ -69,6 +69,24 @@ for (const kind of kinds) {
     assert.deepEqual(await backend.readFile("/file"), new Uint8Array([1]));
   });
 }
+
+test("recursive removal of a file works on an entry-only atomic backend", async () => {
+  const memory = createMemoryFileSystem();
+  await memory.writeFile("/file", new Uint8Array([1]));
+  const backend = new Proxy(memory, { get(target, key) {
+    if (key === "fuse") return undefined;
+    if (key === "capabilities") return { ...target.capabilities, atomicTreeRemoval: false };
+    const value: unknown = Reflect.get(target, key, target);
+    return typeof value === "function" ? value.bind(target) : value;
+  } });
+  const fs = createMountFileSystem({ root: createMemoryFileSystem(), mounts: { "/org": backend } });
+  const shell = new Shell({ fs, commands: new CommandRegistry(filesystemCommands()) });
+  try {
+    const result = await shell.exec("rm -r /org/file");
+    assert.equal(result.exitCode, 0, result.stderr);
+    await assert.rejects(memory.lstat("/file"), { code: "ENOENT" });
+  } finally { await shell.dispose(); }
+});
 
 test("shell preserves mounted Memory ancestor guards at the removal boundary", async () => {
   const root = createMemoryFileSystem();

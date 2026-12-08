@@ -1,3 +1,4 @@
+import { registerFuseIdentity } from "../fuse-identity.js";
 import { FsError, isErrnoCode, isFsError } from "../../contracts/errors.js";
 import { composeAbortSignals } from "../../contracts/abort.js";
 import type { AbortSignalScope } from "../../contracts/abort.js";
@@ -328,6 +329,7 @@ export class WebDavFileSystem implements FileSystem {
     const describe = (node: Node, metadata = node.stat!, revision = node.revision): FuseStat => {
       const ns = (ms: number): bigint => BigInt(Math.trunc(ms)) * 1000000n + BigInt(Math.round(ms % 1 * 1000000));
       return { type: metadata.type, size: BigInt(metadata.size), mode: metadata.mode, permissions: false,
+        conditionalRemoval: node.path === "/" && metadata.type === "directory",
         treeRemoval: false, treeCleanup: false, anonymousFiles: false,
         atomicPublication: metadata.type === "directory" && host.requestStreamSupport !== false,
         preserveIdentityPublication: false,
@@ -605,6 +607,7 @@ export class WebDavFileSystem implements FileSystem {
         }
       },
     };
+    registerFuseIdentity(core, ino => ({ domain: core, node: inode(ino) }));
     return scopeFuseFileSystem(core, () => {}, new AbortController().signal);
   }
 

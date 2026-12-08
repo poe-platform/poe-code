@@ -1,3 +1,4 @@
+import { registerFuseIdentity, resolveFuseIdentity } from "./fuse-identity.js";
 import type { FsOptions } from "../contracts/filesystem.js";
 import type { FuseEntry, FuseDirectoryHandle, FuseFileHandle, FuseFileSystem, FuseInode, FuseMutationOptions, FuseAncestorBinding, FuseOpenOptions, FuseStat, FuseModeRestore } from "../contracts/fuse.js";
 import { FsError } from "../contracts/errors.js";
@@ -27,8 +28,13 @@ export function scopeFuseFileSystem(fuse: FuseFileSystem, charge: () => void, si
     if (ancestors !== undefined) writable.set(entry.ino, name === undefined ? ancestors :
       [...ancestors, { parent, name: name.slice(), ino: entry.ino }]);
   };
-  const scopedStat = (ino: FuseInode, stat: FuseStat): FuseStat => writeRoots === undefined || writable.has(ino) ? stat : {
-    ...stat, treeRemoval: false, treeCleanup: false, anonymousFiles: false, atomicPublication: false, preserveIdentityPublication: false,
+  const scopedStat = (ino: FuseInode, stat: FuseStat): FuseStat => {
+    if (writeRoots === undefined) return stat;
+    const ancestors = writable.get(ino);
+    if (ancestors === undefined) return {
+      ...stat, conditionalRemoval: false, treeRemoval: false, treeCleanup: false, anonymousFiles: false, atomicPublication: false, preserveIdentityPublication: false,
+    };
+    return ancestors.length && !fuseAtomicInspections.has(fuse) ? { ...stat, conditionalRemoval: false } : stat;
   };
   if (maxPathComponents !== undefined && maxPathComponents !== Infinity
     && (!Number.isSafeInteger(maxPathComponents) || maxPathComponents < 0)) throw new RangeError("maxPathComponents must be a nonnegative safe integer or Infinity");
@@ -221,7 +227,7 @@ export function scopeFuseFileSystem(fuse: FuseFileSystem, charge: () => void, si
     create: async (parent, name, settings) => invoke(settings, controls => onInode(parent, async () => {
       assertInode(parent);
       if (!fuse.create) throw new FsError("ENOTSUP");
-      const selected = settings.mode === undefined && creationMask !== undefined && (await dispatch(fuse.getattr, controls, parent, undefined, controls)).permissions === false
+      const selected = settings.mode === undefined && creationMask !== undefined && (await dispatch(fuse.getattr, controls, parent, undefined, directoryOptions(controls))).permissions === false
         ? { ...settings, ...controls } : creationOptions({ ...settings, ...controls });
       const entry = retainEntry(await dispatch(fuse.create!, controls, parent, name, writeOptions(parent, selected)));
       inheritWriteAuthority(entry, parent, name);
@@ -288,7 +294,7 @@ export function scopeFuseFileSystem(fuse: FuseFileSystem, charge: () => void, si
             for (const binding of settings.backup.ancestors ?? []) { assertInode(binding.parent); assertInode(binding.ino); }
           }
           if (!fuse.publish) throw new FsError("ENOTSUP");
-          const creation = settings.mode === undefined && !settings.preserveIdentity && creationMask !== undefined && (await dispatch(fuse.getattr, controls, parent, undefined, controls)).permissions === false
+          const creation = settings.mode === undefined && !settings.preserveIdentity && creationMask !== undefined && (await dispatch(fuse.getattr, controls, parent, undefined, directoryOptions(controls))).permissions === false
             ? { ...settings, ...controls } : creationOptions({ ...settings, ...controls });
           const selected = writeOptions(parent, { ...creation, ancestors: [...(settings.ancestors ?? []), ...removalGuards] });
           const entry = retainEntry(await dispatch(fuse.publish!, controls, parent, name, source, settings.backup === undefined ? selected :
@@ -520,5 +526,14 @@ export function scopeFuseFileSystem(fuse: FuseFileSystem, charge: () => void, si
       matches(parent, name, ino) { inspect(parent); inspect(ino); return inspection.matches(parent, name, ino); },
     });
   }
+  registerFuseIdentity(scoped, (ino, settings) => invoke(settings, controls => onInode(ino, async () => {
+    assertInode(ino); return resolveFuseIdentity(fuse, ino, controls);
+  })));
+  scoped.sameInode = (ino, other, settings) => invoke(settings, controls => onInode(ino, () => onInode(other, async () => {
+    assertInode(ino); assertInode(other);
+    const compare = fuse.sameInode;
+    assertOpen(controls);
+    return compare ? dispatch(compare, controls, ino, other, controls) : ino === other ? true : undefined;
+  })));
   return scoped;
 }

@@ -81,7 +81,7 @@ export async function stageMoveReplacement(context: CommandContext, source: stri
     const parent = plan.parent ?? await resolveFuseParent(fs, target, { signal: context.signal });
     return await fs.publish!(parent.ino, parent.name, chunks(), {
       expected: plan.destination?.attr.revision ?? null, ancestors: parent.ancestors,
-      ...(expected.attr.mode === undefined ? {} : { mode: expected.attr.mode & 0o7777 }),
+      ...(parent.attr.permissions !== true || expected.attr.mode === undefined ? {} : { mode: expected.attr.mode & 0o7777 }),
       ...(maximum === Infinity ? {} : { maxBytes: maximum }), signal: context.signal,
     });
   } catch (error) { failed = true; throw error; }

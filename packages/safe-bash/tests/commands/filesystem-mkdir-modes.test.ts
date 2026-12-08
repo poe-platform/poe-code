@@ -43,20 +43,20 @@ test("recursive mkdir does not partially mutate operands before fallback admissi
   const { filesystemCommands } = await import("../../src/commands/filesystem.js");
   const { toByteSource } = await import("../../src/contracts/index.js");
   const observed: boolean[] = [];
-  const wrapper = new Proxy(fs, {
+  const native = fs.fuse!;
+  const wrapper = new Proxy(native, {
     get(target, key) {
-      if (key === "mkdir") return async (...args: Parameters<typeof fs.mkdir>) => {
-        if (args[0] === "/work/first") {
+      if (key === "mkdir") return async (...args: Parameters<NonNullable<typeof native.mkdir>>) => {
+        if (new TextDecoder().decode(args[1]) === "first") {
           observed.push(await fs.stat("/work/first").then(() => true, () => false));
         }
-        return fs.mkdir(...args);
+        return native.mkdir!(...args);
       };
       const value = Reflect.get(target, key, target);
       return typeof value === "function" ? value.bind(target) : value;
     }
   });
   const result = await filesystemCommands().find(command => command.name === "mkdir")!.execute({
-    ...{ _fastMemoryBackingFs: fs, _hasInfiniteFsOpsLimit: true, _chargeFastFsOp() {} },
     command: "mkdir", args: ["-p", "first", "blocked/child"], cwd: "/work", env: {}, fs: wrapper,
     stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write() {} },
     signal: new AbortController().signal,

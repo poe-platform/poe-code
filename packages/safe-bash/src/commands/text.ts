@@ -678,7 +678,7 @@ async function executeUniqGeneral(context: CommandContext, preReadSource?: ByteS
       try {destinationEntry=await resolveFusePath(context.fs,destination,{signal:context.signal});}
       catch(error){context.signal.throwIfAborted();if(codeOf(error)!=="ENOENT")throw error;}
       if(destinationEntry)try {
-        if(compareCopyIdentity(sourceEntry,destinationEntry)==="same")throw new UsageError("input and output must be different files");
+        if(await compareCopyIdentity(context.fs, sourceEntry,destinationEntry, { signal: context.signal })==="same")throw new UsageError("input and output must be different files");
       }finally{await destinationEntry.forget();}
     }finally{await sourceEntry.forget();}
   }

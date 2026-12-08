@@ -34,6 +34,8 @@ export interface FuseEntryMutationOptions extends FuseMutationOptions {
 }
 
 export interface FuseMkdirOptions extends FuseEntryMutationOptions {
+  /** Persist an inferred directory without changing an existing marker or mode. */
+  readonly materialize?: boolean;
   /** Acquire caller-owned cleanup atomically with creation, or reject ENOTSUP. */
   readonly ownCleanup?: boolean;
   /** Acquire restoration of this final mode with creation, or reject before
@@ -79,7 +81,11 @@ declare const revisionBrand: unique symbol;
 /** Backend-qualified comparison receipt, never an identity or pathname. */
 export type FuseRevision = { readonly [revisionBrand]: true };
 export interface FuseStat extends ExactFileStat {
+  /** This directory exists only because descendants exist; mkdir may persist it. */
+  readonly implicitDirectory?: boolean;
   readonly revision?: FuseRevision;
+  /** Child removal can enforce revision and namespace ancestor guards. */
+  readonly conditionalRemoval?: boolean;
   /** Whether conditional atomic removal is available for this directory tree. */
   readonly treeRemoval?: boolean;
   /** Admission for owning cleanup leases, anonymous files and atomic publication in this directory. */
@@ -216,6 +222,9 @@ export interface FuseEntry {
  * symlinks; pathname traversal belongs to the shared runtime.
  */
 export interface FuseFileSystem {
+  /** Compare live retained inodes, including aliases through different routes.
+   * Undefined means the owning backend cannot establish identity or distinctness. */
+  sameInode?(ino: FuseInode, other: FuseInode, options?: FsOptions): Promise<boolean | undefined>;
   readonly root: FuseInode;
   readonly pathLimits?: PathLimits | undefined;
   /** Close new admissions synchronously, then drain admitted operations and retire

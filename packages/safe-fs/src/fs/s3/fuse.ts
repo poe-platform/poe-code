@@ -1,3 +1,4 @@
+import { registerFuseIdentity } from "../fuse-identity.js";
 import { FsError } from '../../contracts/errors.js';
 import type { FsOptions } from '../../contracts/filesystem.js';
 import type { FuseFileSystem, FuseInode, FuseFileHandle, FuseDirectoryHandle, FuseRevision, FuseStat, FuseDirectoryEntry, FuseMutationOptions } from '../../contracts/fuse.js';
@@ -8,6 +9,7 @@ import { encodeCopySource, type S3HeadOutput, type S3ObjectSummary } from './tra
 
 interface Node {
   token: FuseInode; key: string; type: 'file' | 'directory'; metadata: S3HeadOutput;
+  implicit: boolean;
   linked: boolean; references: number; opens: number; pending: Set<Promise<unknown>>;
 }
 interface Handle {
@@ -35,7 +37,7 @@ export function createS3FuseFileSystem(options: S3FileSystemOptions, admit: (opt
   const maximum = Math.min(options.maxStreamBytes ?? Infinity, 5_000_000_000);
   let closed = false;
   let destruction: Promise<void> | undefined;
-  const rootNode: Node = { token: root, key: prefix, type: 'directory', metadata: {}, linked: true, references: 0, opens: 0, pending: new Set() };
+  const rootNode: Node = { token: root, key: prefix, type: 'directory', metadata: {}, implicit: false, linked: true, references: 0, opens: 0, pending: new Set() };
   nodes.set(root, rootNode); keys.set(prefix, rootNode);
   const check = () => { if (closed) throw new FsError('EBADF'); };
   const inode = (ino: FuseInode): Node => { check(); const node = nodes.get(ino); if (!node) throw new FsError('EBADF'); return node; };
@@ -119,13 +121,13 @@ export function createS3FuseFileSystem(options: S3FileSystemOptions, admit: (opt
     } while (token);
     return { contents, prefixes };
   };
-  const lookup = async (key: string, controls: FsOptions): Promise<{ key: string; type: Node['type']; metadata: S3HeadOutput }> => {
+  const lookup = async (key: string, controls: FsOptions): Promise<{ key: string; type: Node['type']; metadata: S3HeadOutput; implicit?: boolean }> => {
     const file = await head(key, controls);
     if (file) return { key, type: 'file', metadata: file };
     const directory = key + '/', marker = await head(directory, controls);
     if (marker) return { key: directory, type: 'directory', metadata: marker };
     const children = await listing(directory, controls, '/', true);
-    if (children.contents.length || children.prefixes.length) return { key: directory, type: 'directory', metadata: {} };
+    if (children.contents.length || children.prefixes.length) return { key: directory, type: 'directory', metadata: {}, implicit: true };
     throw new FsError('ENOENT');
   };
   const stat = (node: Node, metadata = node.metadata): FuseStat => {
@@ -146,6 +148,8 @@ export function createS3FuseFileSystem(options: S3FileSystemOptions, admit: (opt
     }
     const modified = metadata.LastModified?.getTime() ?? 0;
     return { type: node.type, size: BigInt(size!), identityDomain: domain, dev: 0n, permissions: false,
+      ...(node.implicit ? { implicitDirectory: true } : {}),
+      conditionalRemoval: node === rootNode && !options.readOnly && client.capabilities?.conditionalDelete === true,
       treeRemoval: false, treeCleanup: false, anonymousFiles: false,
       atomicPublication: client.capabilities?.conditionalPut === true, preserveIdentityPublication: false,
       mode: (node.type === 'directory' ? 0o040000 : 0o100000) | permissions, nlink: node.linked ? 1n : 0n,
@@ -153,11 +157,11 @@ export function createS3FuseFileSystem(options: S3FileSystemOptions, admit: (opt
       mtimeNs: timestamp(Number(metadata.Metadata?.['virtual-bash-mtime'] ?? modified)), ctimeNs: timestamp(modified),
       ...(revision ? { revision } : {}) };
   };
-  const retain = (entry: { key: string; type: Node['type']; metadata: S3HeadOutput }, replace = false) => {
+  const retain = (entry: { key: string; type: Node['type']; metadata: S3HeadOutput; implicit?: boolean }, replace = false) => {
     let node = keys.get(entry.key);
     if (node && (replace || node.type !== entry.type || node.metadata.ETag !== entry.metadata.ETag)) { node.linked = false; node = undefined; }
     if (!node) {
-      node = { ...entry, token: Object.freeze({}) as FuseInode, linked: true, references: 0, opens: 0, pending: new Set() };
+      node = { ...entry, implicit: entry.implicit ?? false, token: Object.freeze({}) as FuseInode, linked: true, references: 0, opens: 0, pending: new Set() };
       nodes.set(node.token, node); keys.set(node.key, node);
     }
     node.references++;
@@ -227,7 +231,7 @@ export function createS3FuseFileSystem(options: S3FileSystemOptions, admit: (opt
       ...(client.capabilities?.conditionalDelete && found.metadata.ETag ? { IfMatch: found.metadata.ETag } : {}) }, transportOptions(controls)));
     detach(found.key);
   };
-  return {
+  const core: FuseFileSystem = {
     root,
     destroy() {
       if (destruction) return destruction;
@@ -251,7 +255,7 @@ export function createS3FuseFileSystem(options: S3FileSystemOptions, admit: (opt
     async open(ino, controls = {}) { const node = inode(ino), access = controls.access ?? 'read'; if (!['read', 'write', 'readwrite'].includes(access)) throw new FsError('EINVAL'); return run(node, controls, () => acquire(node, access, controls), undefined, false, async fh => { const held = handles.get(fh)!; handles.delete(fh); node.opens--; await held.iterator?.return?.(); retire(node); }); },
     async create(parent, input, controls) {
       controls = { ...controls }; writable();
-      if (controls.restoreMode !== undefined || controls.ancestors?.length || controls.ownCleanup || controls.expected !== undefined) throw new FsError('ENOTSUP');
+      if (controls.ancestors?.length || controls.ownCleanup || controls.expected !== undefined) throw new FsError('ENOTSUP');
       const node = inode(parent), key = childKey(node, name(input)), access = controls.access ?? 'write';
       if (!['w', 'wx', 'a', 'ax'].includes(controls.flag) || !['read', 'write', 'readwrite'].includes(access)) throw new FsError('EINVAL');
       if (controls.mode !== undefined && (!Number.isInteger(controls.mode) || controls.mode < 0 || controls.mode > 0o7777)) throw new FsError('EINVAL');
@@ -356,6 +360,7 @@ export function createS3FuseFileSystem(options: S3FileSystemOptions, admit: (opt
           if (!node.key) throw new FsError('ENOTSUP');
           if (node.type === 'file' && !node.metadata.ETag) throw new FsError('ENOTSUP');
           node.metadata = await put(node.key, data, controls, node.metadata.ETag ?? null, metadata);
+          node.implicit = false;
           return stat(node);
         };
         return held ? queued(held, update) : update();
@@ -369,10 +374,27 @@ export function createS3FuseFileSystem(options: S3FileSystemOptions, admit: (opt
     async readlink(ino, controls = {}) { inode(ino); controls.signal?.throwIfAborted(); throw new FsError('EINVAL'); },
     async mkdir(parent, input, mode, controls = {}) { writable(); const node = inode(parent), key = childKey(node, name(input));
       if (controls.restoreMode !== undefined || controls.ancestors?.length || controls.ownCleanup || controls.expected !== undefined && controls.expected !== null) throw new FsError('ENOTSUP');
+      if (controls.materialize && (!client.capabilities?.conditionalPut || controls.expected !== undefined)) throw new FsError('ENOTSUP');
       if (!Number.isInteger(mode) || mode < 0 || mode > 0o7777) throw new FsError('EINVAL');
       return run(node, controls, async () => {
-        try { await lookup(key, controls); throw new FsError('EEXIST'); } catch (error) { if (!(error instanceof FsError) || error.code !== 'ENOENT') throw error; }
-        const metadata = await put(key + '/', new Uint8Array(), controls, client.capabilities?.conditionalPut ? null : undefined, { 'virtual-bash-mode': String(mode) });
+        let found;
+        try { found = await lookup(key, controls); } catch (error) { if (!(error instanceof FsError) || error.code !== 'ENOENT') throw error; }
+        if (found && (!controls.materialize || found.type !== 'directory')) throw new FsError('EEXIST');
+        const adopt = (metadata: S3HeadOutput) => {
+          const retained = keys.get(key + '/');
+          if (controls.materialize && retained?.implicit) { retained.metadata = metadata; retained.implicit = false; }
+          return retain({ key: key + '/', type: 'directory', metadata });
+        };
+        if (found && !found.implicit) return adopt(found.metadata);
+        let metadata;
+        try { metadata = await put(key + '/', new Uint8Array(), controls, client.capabilities?.conditionalPut ? null : undefined, { 'virtual-bash-mode': String(mode) }); }
+        catch (error) {
+          if (!controls.materialize || !(error instanceof FsError) || error.code !== 'EAGAIN') throw error;
+          const raced = await lookup(key, controls);
+          if (raced.type !== 'directory' || raced.implicit) throw error;
+          return adopt(raced.metadata);
+        }
+        if (controls.materialize) return adopt(metadata);
         return retain({ key: key + '/', type: 'directory', metadata });
       }, undefined, true);
     },
@@ -476,4 +498,6 @@ export function createS3FuseFileSystem(options: S3FileSystemOptions, admit: (opt
     async releasedir(ino, dh) { const node = inode(ino), held = directories.get(dh); if (!held || held.node !== node) throw new FsError('EBADF'); directories.delete(dh);
       await run(node, {}, async () => { await Promise.allSettled([...held.pending]); node.opens--; }); retire(node); },
   };
+  registerFuseIdentity(core, ino => ({ domain: core, node: inode(ino) }));
+  return core;
 }

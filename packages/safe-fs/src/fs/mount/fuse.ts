@@ -1,3 +1,4 @@
+import { registerFuseIdentity, resolveFuseIdentity, compareFuseInodes } from "../fuse-identity.js";
 import { fuseAtomicInspections, fuseCommitGuard } from "../fuse-atomic.js";
 import { FsError, isFsError } from "../../contracts/errors.js";
 import type { FsOptions } from "../../contracts/filesystem.js";
@@ -103,6 +104,16 @@ export function createMountFuseFileSystem(inputs: readonly Mount[]): FuseFileSys
     mountRoutes.set(mount, route);
   }
   if (!tree.mount) fail("EINVAL");
+  // Mount boundaries are immutable anchors. Other route ancestors need guards
+  // spanning backing cores, which this admission cannot promise for synthetic routes.
+  const conditionalRemovalMounts = new Set(mounts.filter(mount => {
+    let route = tree;
+    for (const part of mount.path === "/" ? [] : mount.path.slice(1).split("/")) {
+      route = route.children.get(key(encoder.encode(part)))!;
+      if (!route.mount) return false;
+    }
+    return !mount.readOnly;
+  }));
   const nodes = new Map<FuseInode, Node>();
   const identities = new Map<Mount, Map<FuseInode, Map<Route | undefined, Map<Node | "self", Node>>>>();
   const synthetic = new Map<Route, Map<Node | "self", Node>>();
@@ -207,7 +218,7 @@ export function createMountFuseFileSystem(inputs: readonly Mount[]): FuseFileSys
     const node = existing ?? allocate(mount, attr.type, backing, route, domain === "self" ? undefined : domain);
     if (node.references === Number.MAX_SAFE_INTEGER || acquired && node.backingReferences === Number.MAX_SAFE_INTEGER) fail("ENOSPC");
     node.references++; if (acquired) node.backingReferences++;
-    return { ino: node.token, attr: { ...attr, treeRemoval: attr.treeRemoval === true && !mount.readOnly && !route, ...(!mount.core.publish ? {atomicPublication:false} : {}), ...(mount.readOnly ? {treeCleanup:false,anonymousFiles:false,atomicPublication:false,preserveIdentityPublication:false} : {}) }, boundary: node.boundary.token };
+    return { ino: node.token, attr: { ...attr, conditionalRemoval: attr.conditionalRemoval === true && conditionalRemovalMounts.has(mount), treeRemoval: attr.treeRemoval === true && !mount.readOnly && !route, ...(!mount.core.publish ? {atomicPublication:false} : {}), ...(mount.readOnly ? {treeCleanup:false,anonymousFiles:false,atomicPublication:false,preserveIdentityPublication:false} : {}) }, boundary: node.boundary.token };
   };
   const boundaryOf = (parent: Node, entry: FuseEntry): Node | "self" => {
     if (entry.boundary === undefined) return parent.boundary;
@@ -725,7 +736,7 @@ export function createMountFuseFileSystem(inputs: readonly Mount[]): FuseFileSys
           options.signal?.throwIfAborted();
           const attr = node.backing === undefined ? virtualStat : await dispatch(node.mount.core, node.mount.core.getattr!, options, node.backing, held?.backing, options);
           options.signal?.throwIfAborted();
-          return { ...attr, treeRemoval: (attr as FuseStat).treeRemoval === true && !node.mount.readOnly && !node.route, ...(!node.mount.core.publish ? {atomicPublication:false} : {}), ...(node.mount.readOnly ? {treeCleanup:false,anonymousFiles:false,atomicPublication:false,preserveIdentityPublication:false} : {}) };
+          return { ...attr, conditionalRemoval: (attr as FuseStat).conditionalRemoval === true && conditionalRemovalMounts.has(node.mount), treeRemoval: (attr as FuseStat).treeRemoval === true && !node.mount.readOnly && !node.route, ...(!node.mount.core.publish ? {atomicPublication:false} : {}), ...(node.mount.readOnly ? {treeCleanup:false,anonymousFiles:false,atomicPublication:false,preserveIdentityPublication:false} : {}) };
         }, node, held);
       });
     },
@@ -954,5 +965,18 @@ export function createMountFuseFileSystem(inputs: readonly Mount[]): FuseFileSys
   for (const method of ["getpath", "write", "append", "setattr", "flush", "fsync", "create", "mkdir", "unlink", "rmdir", "removeTree", "prepareTreeCleanup", "checkTreeCleanup", "checkEntries", "trashPut", "trashList", "trashRestore", "rename", "link", "symlink", "publish", "publishSymlink"] as const) {
     if (!mounts.some(mount => typeof mount.core[method] === "function")) delete core[method];
   }
+  registerFuseIdentity(core, (ino, options) => invoke(async () => {
+    const node = inode(ino);
+    return invoke(async () => node.backing === undefined ? { domain: core, node, isolated: true }
+      : resolveFuseIdentity(node.mount.core, node.backing, options), node);
+  }));
+  core.sameInode = (ino, other, options = {}) => invoke(async () => {
+    options.signal?.throwIfAborted();
+    const left = inode(ino), right = inode(other);
+    return invoke(() => invoke(async () => {
+      if (left.backing === undefined || right.backing === undefined) return left === right;
+      return compareFuseInodes(left.mount.core, left.backing, right.mount.core, right.backing, options);
+    }, right), left);
+  });
   return core;
 }

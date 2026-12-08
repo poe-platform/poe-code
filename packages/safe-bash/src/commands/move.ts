@@ -1,3 +1,4 @@
+import { compareCopyIdentity } from "./copy-identity.js";
 import { scopeFuseFileSystem, resolveFusePath, resolveFuseParent, readFuseDirectory, realpathFusePath } from "@poe-code/safe-fs/runtime-core";
 import { PublicDiagnostic } from "../diagnostics.js";
 import { yieldTurn } from "../contracts/yield.js";
@@ -54,7 +55,7 @@ export async function moveAcrossDevices(original: CommandContext, source: string
   try {
     const sourceEntry = await resolveFusePath(fs, source, options);
     const targetEntry = await optional(target);
-    if (noClobber && targetEntry || source === target || sourceEntry.ino === targetEntry?.ino) return false;
+    if (noClobber && targetEntry || source === target || await compareCopyIdentity(fs, sourceEntry, targetEntry, options) === "same") return false;
     if (update && targetEntry && sourceEntry.attr.type !== "directory" && targetEntry.attr.type !== "directory"
       && sourceEntry.attr.mtimeNs !== undefined && targetEntry.attr.mtimeNs !== undefined
       && sourceEntry.attr.mtimeNs <= targetEntry.attr.mtimeNs) return "skipped";
@@ -66,7 +67,9 @@ export async function moveAcrossDevices(original: CommandContext, source: string
         const current = await optional(ancestor);
         if (current) {
           const canonical = await realpathFusePath(fs, ancestor, { signal: context.signal });
-          if (isPathWithin(canonicalSource, canonical) || current.ino === sourceEntry.ino) throw new FsError("EINVAL", { path: target, message: "cannot move a directory into itself" });
+          const identity = await compareCopyIdentity(fs, current, sourceEntry, options);
+          if (isPathWithin(canonicalSource, canonical) || identity === "same") throw new FsError("EINVAL", { path: target, message: "cannot move a directory into itself" });
+          if (identity === "unknown") throw new FsError("ENOTSUP", { path: target, message: "move destination ancestry lacks native identity authority" });
         }
         if (ancestor === "/") break;
         ancestor = dirname(ancestor);
@@ -76,12 +79,14 @@ export async function moveAcrossDevices(original: CommandContext, source: string
       await budget.step();
       if (entry.attr.revision === undefined) throw new FsError("ENOTSUP", { path: origin, message: "move source lacks a conditional removal receipt" });
       if (existing) {
-        if (entry.ino === existing.ino) throw new FsError("EINVAL", { path: origin, dest: destination });
+        const identity = await compareCopyIdentity(fs, entry, existing, options);
+        if (identity !== "distinct") throw new FsError(identity === "same" ? "EINVAL" : "ENOTSUP", { path: origin, dest: destination });
         if ((entry.attr.type === "directory") !== (existing.attr.type === "directory")) throw new FsError(existing.attr.type === "directory" ? "EISDIR" : "ENOTDIR", { path: destination });
         if (entry.attr.type === "directory" && (await readFuseDirectory(fs, destination, options)).length) throw new FsError("ENOTEMPTY", { path: destination });
       }
       if (entry.attr.type === "directory" ? !fs.rmdir : !fs.unlink) throw new FsError("ENOTSUP", { path: origin });
       const parent = await resolveFuseParent(fs, origin, options);
+      if (parent.attr.conditionalRemoval !== true) throw new FsError("ENOTSUP", { path: origin, message: "conditional source removal unavailable" });
       const link = entry.attr.type === "symlink" ? await fs.readlink(entry.ino, options) : undefined;
       if (entry.attr.type === "directory" && !fs.mkdir) throw new FsError("ENOTSUP", { path: destination });
       if (entry.attr.type !== "directory" && entry.attr.type !== "symlink" && entry.attr.type !== "file") throw new FsError("ENOTSUP", { path: origin });
@@ -112,7 +117,7 @@ export async function moveAcrossDevices(original: CommandContext, source: string
         if (item.targetEntry) item.published = item.targetEntry;
         else {
           const parent = await resolveFuseParent(fs, item.target, options);
-          item.published = await fs.mkdir!(parent.ino, parent.name, 0o700, options);
+          item.published = await fs.mkdir!(parent.ino, parent.name, parent.attr.permissions === true ? 0o700 : 0o755, options);
         }
       } else if (item.entry.attr.type === "symlink") {
         const parent = item.staging!.parent ?? await resolveFuseParent(fs, item.target, options);
@@ -123,7 +128,7 @@ export async function moveAcrossDevices(original: CommandContext, source: string
     }
     for (const item of [...plan].reverse()) {
       if (item.entry.attr.type === "symlink") continue;
-      if (item.entry.attr.mode !== undefined) await fs.setattr!(item.published!.ino, { mode: item.entry.attr.mode & 0o7777 }, undefined, options);
+      if (item.published!.attr.permissions === true && item.entry.attr.mode !== undefined) await fs.setattr!(item.published!.ino, { mode: item.entry.attr.mode & 0o7777 }, undefined, options);
       if (item.entry.attr.atimeNs !== undefined && item.entry.attr.mtimeNs !== undefined) {
         try { await fs.setattr!(item.published!.ino, { atimeNs: item.entry.attr.atimeNs, mtimeNs: item.entry.attr.mtimeNs }, undefined, options); }
         catch (error) {

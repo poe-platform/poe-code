@@ -1,3 +1,4 @@
+import { registerFuseIdentity } from "../fuse-identity.js";
 import type { FuseEntry, FuseRevision, FuseStat, FuseDirectoryEntry, FuseDirectoryHandle, FuseFileHandle, FuseFileSystem, FuseInode, FuseMutationOptions, FuseTreeCleanup, FuseModeRestore } from "../../contracts/fuse.js";
 import { fuseAtomicInspections, fuseCommitGuard } from "../fuse-atomic.js";
 import { BytePath, fileOffset } from "../../contracts/object.js";
@@ -822,7 +823,7 @@ export class MemoryFileSystem implements FileSystem {
     const stat = (node: MemoryNode): FuseStat => ({
       revision: revision(node),
       type: node.type,
-      identityDomain, treeRemoval: node.type === "directory", treeCleanup: node.type === "directory", anonymousFiles: node.type === "directory", atomicPublication: node.type === "directory", preserveIdentityPublication: true, permissions: true, dev: 0n, ino: BigInt(node.ino), uid: 0, gid: 0,
+      identityDomain, conditionalRemoval: node.type === "directory", treeRemoval: node.type === "directory", treeCleanup: node.type === "directory", anonymousFiles: node.type === "directory", atomicPublication: node.type === "directory", preserveIdentityPublication: true, permissions: true, dev: 0n, ino: BigInt(node.ino), uid: 0, gid: 0,
       filesystemType: "memory", ioBlockSize: BigInt(preferredIoBlockSize), preferredIoBlockSize: 4096n,
       size: BigInt(node.type === "file" ? node.byteLength : node.type === "symlink" ? encoder.encode(node.target).length : 0),
       nlink: BigInt(node.type === "directory" && node.nlink !== 0 ? this.directoryNlink(node) : node.nlink), mode: node.mode,
@@ -1395,9 +1396,9 @@ export class MemoryFileSystem implements FileSystem {
         return new BytePath(encoder.encode("/" + names.reverse().join("/")));
       },
       fileInfo: async (ino, fh, options = {}) => {
-        handle(ino, fh, "fileInfo");
+        const node = handle(ino, fh, "fileInfo").node;
         options.signal?.throwIfAborted();
-        return { seekable: true, appendPosition: true };
+        return { seekable: node.type === "file", appendPosition: node.type === "file" };
       },
       probeRead: async (ino, fh, options = {}) => {
         handle(ino, fh, "probeRead");
@@ -1405,8 +1406,10 @@ export class MemoryFileSystem implements FileSystem {
         return "ready";
       },
       seekEnd: async (ino, fh, options = {}) => {
-        const node = handle(ino, fh, "lseek").node as FileNode;
+        const node = handle(ino, fh, "lseek").node;
         options.signal?.throwIfAborted();
+        if (node.type === "directory") return ext4HtreeEof64;
+        if (node.type !== "file") return fail("EINVAL", "lseek");
         return BigInt(node.byteLength);
       },
       open: async (ino, options = {}) => {
@@ -1416,7 +1419,7 @@ export class MemoryFileSystem implements FileSystem {
         if (!["read", "write", "readwrite"].includes(access)) return fail("EINVAL", "open");
         if (options.special !== undefined) return fail("ENOTSUP", "open");
         if (retained.node.type === "symlink") return fail("ELOOP", "open");
-        if (retained.node.type !== "file") return fail("EISDIR", "open");
+        if (retained.node.type === "directory" && access !== "read") return fail("EISDIR", "open");
         this.permission(retained.node, access === "read" ? 4 : access === "write" ? 2 : 6, "open", "");
         const fh = Object.freeze({}) as FuseFileHandle;
         handles.set(fh, { ino, inode: retained, access });
@@ -1425,9 +1428,10 @@ export class MemoryFileSystem implements FileSystem {
         return fh;
       },
       read: async (ino, fh, offset, size, options = {}) => {
-        const node = handle(ino, fh, "read").node as FileNode;
+        const node = handle(ino, fh, "read").node;
         if (handles.get(fh)!.access === "write") return fail("EBADF", "read");
         options.signal?.throwIfAborted();
+        if (node.type !== "file") return fail("EISDIR", "read");
         if (typeof offset !== "bigint") return fail("EINVAL", "read");
         fileOffset(offset);
         if (!Number.isSafeInteger(size) || size < 0) return fail("EINVAL", "read");
@@ -1591,6 +1595,7 @@ export class MemoryFileSystem implements FileSystem {
         return node ? stat(node) : undefined;
       },
     });
+    registerFuseIdentity(core, ino => ({ domain: this.ledger, node: inode(ino, "sameInode").node, isolated: true }));
     return core;
   }
 

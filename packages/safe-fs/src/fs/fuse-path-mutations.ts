@@ -51,7 +51,17 @@ export async function mkdirFusePath(fs: FuseFileSystem, path: FusePath, options:
     try {
       const existing = await resolveFusePath(fs, path, options);
       let failed = false;
-      try { if (existing.attr.type !== "directory") throw new FsError("EEXIST"); }
+      try {
+        if (existing.attr.type !== "directory") throw new FsError("EEXIST");
+        if (existing.attr.implicitDirectory) {
+          for (const binding of existing.ancestors) {
+            const attr = binding.ino === existing.ino ? existing.attr : await fs.getattr(binding.ino, undefined, options);
+            if (attr.type !== "directory" || !attr.implicitDirectory) continue;
+            const materialized = await fs.mkdir(binding.parent, binding.name, (attr.mode ?? 0o777) & 0o7777, { ...options, materialize: true });
+            await fs.forget(materialized.ino, 1);
+          }
+        }
+      }
       catch (error) { failed = true; throw error; }
       finally { await finishCleanup(existing.forget, failed); }
       return;

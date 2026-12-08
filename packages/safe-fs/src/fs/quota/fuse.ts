@@ -1,3 +1,4 @@
+import { registerFuseIdentity, resolveFuseIdentity } from "../fuse-identity.js";
 import type { FsOptions } from '../../contracts/filesystem.js';
 import type { FuseEntry, FuseFileHandle, FuseFileSystem, FuseInode } from '../../contracts/fuse.js';
 import { FsError } from '../../contracts/errors.js';
@@ -200,5 +201,7 @@ export function createQuotaFuseFileSystem(backing: FuseFileSystem, limits: FileS
     const operation = core[method]; if (!operation) continue;
     Reflect.set(core, method, async (...args: unknown[]) => { check(); return Reflect.apply(operation, core, args); });
   }
+  registerFuseIdentity(core, (ino, options) => { check(options); return resolveFuseIdentity(owned, ino, options); });
+  core.sameInode = async (ino, other, options) => { check(options); return owned.sameInode!(ino, other, options); };
   return core;
 }

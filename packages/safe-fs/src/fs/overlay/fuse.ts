@@ -1,3 +1,4 @@
+import { registerFuseIdentity, resolveFuseIdentity } from "../fuse-identity.js";
 import type { FuseDirectoryEntry, FuseDirectoryHandle, FuseEntry, FuseFileHandle, FuseFileSystem, FuseInode, FuseMutationOptions, FusePublicationOptions, FusePublishedEntry, FuseRemovalReceipt, FuseRevision, FuseStat, FuseTreeCleanup } from "../../contracts/fuse.js";
 import type { ByteSource } from "../../contracts/io.js";
 import type { FsOptions } from "../../contracts/filesystem.js";
@@ -93,6 +94,8 @@ export function createOverlayFuseFileSystem(upper: FuseFileSystem, lower: FuseFi
   const qualify = (entry: Node, side: Side, stat: FuseStat): FuseStat => {
     const upperStat = side.core === upper ? stat : fuseAtomicInspections.get(upper)?.getattr(upper.root);
     const admission = { treeRemoval: false,
+      conditionalRemoval: stat.type === "directory" && upperStat?.conditionalRemoval === true
+        && fuseAtomicInspections.has(upper) && fuseAtomicInspections.has(lower),
       treeCleanup: stat.type === "directory" && upperStat?.treeCleanup === true && !!upper.prepareTreeCleanup,
       anonymousFiles: stat.type === "directory" && upperStat?.anonymousFiles === true && !!upper.createAnonymous,
       atomicPublication: stat.type === "directory" && upperStat?.atomicPublication === true
@@ -465,6 +468,7 @@ export function createOverlayFuseFileSystem(upper: FuseFileSystem, lower: FuseFi
       return state.mutate(options, operation);
     },
     async fileInfo(ino, fh, options) { const held = file(ino, fh); if (!held.side.core.fileInfo) return fail("ENOTSUP"); return held.side.core.fileInfo(held.side.ino, held.fh, options); },
+    async seekEnd(ino, fh, options) { const held = file(ino, fh); if (!held.side.core.seekEnd) return fail("ENOTSUP"); return held.side.core.seekEnd(held.side.ino, held.fh, options); },
     async probeRead(ino, fh, options) { const held = file(ino, fh); return held.side.core.probeRead?.(held.side.ino, held.fh, options) ?? "unknown"; },
     read(ino, fh, offset, size, options) { const held = file(ino, fh); return held.side.core.read(held.side.ino, held.fh, offset, size, options); },
     async write(ino, fh, offset, bytes, options) { const held = file(ino, fh); if (!held.side.core.write) return fail("ENOTSUP"); return held.side.core.write(held.side.ino, held.fh, offset, bytes, options); },
@@ -582,9 +586,29 @@ export function createOverlayFuseFileSystem(upper: FuseFileSystem, lower: FuseFi
     mkdir(parent, input, mode, options = {}) {
       options = guarded(options);
       if (options.expected !== undefined && options.expected !== null) return Promise.reject(new FsError("EAGAIN"));
+      if (options.materialize && (options.ownCleanup || options.restoreMode !== undefined || options.expected !== undefined)) return Promise.reject(new FsError("ENOTSUP"));
       const entry = node(parent), { bytes, name } = component(input);
       return state.mutate(options, async () => {
-        try { const existing = await acquire(entry, bytes, options); await forget(existing, 1); return fail("EEXIST"); } catch (error) { if (!isFsError(error, "ENOENT")) throw error; }
+        let existing: Node | undefined;
+        try { existing = await acquire(entry, bytes, options); } catch (error) { if (!isFsError(error, "ENOENT")) throw error; }
+        if (existing) {
+          try {
+            const observed = await attr(existing, options);
+            if (!options.materialize || observed.type !== "directory") return fail("EEXIST");
+            if (observed.implicitDirectory) {
+              const side = await ensureUpper(existing, options);
+              if ((await upper.getattr(side.ino, undefined, options)).implicitDirectory) {
+                const parentSide = await ensureUpper(entry, options);
+                if (!upper.mkdir) return fail("ENOTSUP");
+                const materialized = await upper.mkdir(parentSide.ino, bytes, (observed.mode ?? 0o755) & 0o7777, options);
+                await upper.forget(materialized.ino, 1);
+                if (materialized.ino !== side.ino) return fail("EAGAIN");
+              }
+              invalidate();
+            }
+            return describe(existing, await attr(existing, options));
+          } catch (error) { await cleanupAfterFailure(() => forget(existing!, 1)); throw error; }
+        }
         const side = await ensureUpper(entry, options); if (!upper.mkdir) return fail("ENOTSUP");
         const created = await upper.mkdir(side.ino, bytes, mode, options);
         let result: Node | undefined;
@@ -747,6 +771,9 @@ export function createOverlayFuseFileSystem(upper: FuseFileSystem, lower: FuseFi
       });
     },
   };
+  registerFuseIdentity(core, (ino, options) => {
+    const side = selected(node(ino)); return resolveFuseIdentity(side.core, side.ino, options);
+  });
   const scoped = scopeFuseFileSystem(core, () => {}, new AbortController().signal), destroy = scoped.destroy;
   let destruction: Promise<void> | undefined;
   scoped.destroy = () => destruction ??= destroy().then(() => { if (cleanupFailure) throw cleanupFailure; });

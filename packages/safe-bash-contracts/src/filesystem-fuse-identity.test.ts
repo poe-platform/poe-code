@@ -14,8 +14,8 @@ test("file identity uses retained inode tokens and preserves unknown between fil
   const alias = await resolveFusePath(fs, "/alias");
   const other = await resolveFusePath(fs, "/other");
   try {
-    assert.equal(compareCopyIdentity(first, alias), "same");
-    assert.equal(compareCopyIdentity(first, other), "distinct");
+    assert.equal(await compareCopyIdentity(fs, first, alias), "same");
+    assert.equal(await compareCopyIdentity(fs, first, other), "distinct");
     assert.equal(await compareObservedEntries(fs, "/first", fs, "/alias"), "same");
     assert.equal(await compareObservedEntries(fs, "/first", { ...fs }, "/alias"), "unknown");
     await assert.rejects(compareObservedEntries(fs, "/first", fs, "/missing"), { code: "ENOENT" });

@@ -133,8 +133,10 @@ test("backup copy does not overwrite a replacement raced after backup rename", a
 test("recursive copy resolves missing descendants through a parent symlink within its mount", async () => {
   const source = await fixture({ "tree/nested/file": "payload" }), destination = await fixture();
   await destination.symlink("/work", "/bridge");
+  const root = (await fixture()).fuse!;
+  delete root.create; delete root.write;
   const fs = createMountFuseFileSystem([
-    { path: "/", core: view((await fixture()).fuse!, { create: undefined, write: undefined }), readOnly: false },
+    { path: "/", core: root, readOnly: false },
     { path: "/source", core: source.fuse!, readOnly: false },
     { path: "/destination", core: destination.fuse!, readOnly: false },
   ]);
@@ -325,17 +327,17 @@ test("copyCheckedSource preserves primary read failure when release also rejects
 
 for (const command of ["cp", "mv"]) test(`${command} transfers trees with bounded native content operations`, async () => {
   const source = await fixture({ "tree/nested/a": "alpha", "tree/b": "beta" }), destination = await fixture();
-  const target = destination.fuse!;
+  const target = destination.fuse!, create = target.create!, publish = target.publish!;
   let files = 0;
   const fs = createMountFuseFileSystem([
     { path: "/", core: (await fixture()).fuse!, readOnly: false },
     { path: "/source", core: source.fuse!, readOnly: false },
-    { path: "/destination", core: view(target, {
-      async create(...args) { files++; return target.create!(...args); },
-      async publish(parent, name, bytes, options) {
+    { path: "/destination", core: Object.assign(target, {
+      async create(...args: Parameters<typeof create>) { files++; return create(...args); },
+      async publish(...[parent, name, bytes, options]: Parameters<typeof publish>) {
         files++;
         assert.equal(options.expected, null);
-        return target.publish!(parent, name, (async function* () {
+        return publish(parent, name, (async function* () {
           for await (const chunk of bytes) { assert.ok(chunk.byteLength <= 65536); yield chunk; }
         })(), options);
       },

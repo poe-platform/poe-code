@@ -84,8 +84,8 @@ pub fn parse_tesseract(args: &[String]) -> Result<Action, String> {
     if request.psm > 13 || matches!(request.psm, 0 | 1 | 2 | 12) {
         return Err("Supported page segmentation modes are 3–11 and 13".into());
     }
-    if !(70..=2400).contains(&request.dpi) {
-        return Err("DPI must be between 70 and 2400".into());
+    if request.dpi == 0 || request.dpi > i32::MAX as u32 {
+        return Err("DPI must be positive and fit in signed 32 bits".into());
     }
     if request.language.is_empty()
         || !request

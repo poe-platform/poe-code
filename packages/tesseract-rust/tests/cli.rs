@@ -44,6 +44,21 @@ fn invalid_cli_does_not_silently_ignore_arguments() {
 }
 
 #[test]
+fn tesseract_resolution_matches_the_native_signed_integer_range() {
+    for dpi in ["36", "3000", "2147483647"] {
+        let Action::Recognize(request) =
+            parse_tesseract(&args(&["image.png", "stdout", "--dpi", dpi])).unwrap()
+        else {
+            panic!("expected recognition")
+        };
+        assert_eq!(request.dpi.to_string(), dpi);
+    }
+    for dpi in ["0", "-1", "2147483648"] {
+        assert!(parse_tesseract(&args(&["image.png", "stdout", "--dpi", dpi])).is_err());
+    }
+}
+
+#[test]
 fn information_commands_need_no_input_image() {
     assert!(matches!(
         parse_tesseract(&args(&["--help"])),

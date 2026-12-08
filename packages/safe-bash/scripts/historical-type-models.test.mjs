@@ -8,7 +8,7 @@ import { createFsFromVolume, Volume } from "memfs";
 import ts from "typescript";
 import { loadBoundaries } from "./integration-inputs.mjs";
 import { readRegularInput } from "./typecheck-integration-inputs.mjs";
-import { admitHistoricalTypeModels, createHistoricalCompilerHost, historicalTypeModelDefinitions, historicalMemoryTypeModelDefinition, checkHistoricalSources } from "./historical-type-models.mjs";
+import { admitHistoricalTypeModels, createHistoricalCompilerHost, historicalTypeModelDefinitions, historicalMemoryTypeModelDefinition, historicalPruningTypeModelDefinition, historicalWebDavTypeModelDefinition, checkHistoricalSources } from "./historical-type-models.mjs";
 
 const packageRoot = fileURLToPath(new URL("../", import.meta.url));
 const actualBoundaries = loadBoundaries(packageRoot);
@@ -63,6 +63,75 @@ function addStandardLibrary(fileSystem) {
     fileSystem.writeFileSync("/package/compiler-fixtures/" + name, readRegularInput(libraryRoot, name, 300000));
   }
 }
+
+test("maintained checker compiles the native current stream profile while preserving its sealed input", () => {
+  const specimen = fixture();
+  const path = "tests/commands/stream-next-stress/independent.review.ts";
+  const original = fs.readFileSync(join(packageRoot, path));
+  specimen.fileSystem.mkdirSync(dirname(join(root, path)), { recursive: true });
+  specimen.fileSystem.writeFileSync(join(root, path), original);
+  specimen.fileSystem.writeFileSync(join(root, "tsconfig.json"), JSON.stringify({
+    compilerOptions: { strict: true, module: "NodeNext", target: "ES2023", types: [], noLib: true }, files: [path],
+  }));
+  const result = checkHistoricalSources(root, { ...specimen, boundaries });
+  const source = result.program.getSourceFile(join(root, path)).text;
+  assert.ok(source.includes("function shell(fs: FuseFileSystem"));
+  assert.ok(source.includes("async write(ino, fh, offset, chunk"));
+  assert.ok(source.includes("async read(_ino, _fh, _offset, _size"));
+  assert.deepEqual(specimen.fileSystem.readFileSync(join(root, path)), original);
+  specimen.fileSystem.appendFileSync(join(root, path), "\n");
+  assert.throws(() => checkHistoricalSources(root, { ...specimen, boundaries }), /historical harness must remain byte-exact/);
+});
+
+test("selected historical pruning callers use a hashed declaration without qualifying the old evidence or current runtime", () => {
+  const specimen = fixture();
+  const definition = historicalPruningTypeModelDefinition;
+  for (const input of [definition, ...definition.inputs]) {
+    specimen.fileSystem.mkdirSync(dirname(join(root, input.path)), { recursive: true });
+    specimen.fileSystem.writeFileSync(join(root, input.path), readRegularInput(packageRoot, input.path, input.bytes));
+  }
+  specimen.fileSystem.writeFileSync(join(root, "src/index.ts"), 'export class Shell {}\n');
+  specimen.fileSystem.writeFileSync(join(root, "tsconfig.json"), JSON.stringify({
+    compilerOptions: { strict: true, module: "NodeNext", target: "ES2023", types: [], noLib: true },
+    files: definition.inputs.map(input => input.path),
+  }));
+  const result = checkHistoricalSources(root, { ...specimen, boundaries });
+  const model = join(root, definition.path.slice(0, -".fixture".length));
+  assert.equal(specimen.fileSystem.existsSync(model), false);
+  assert.ok(result.program.getSourceFile(model).isDeclarationFile);
+  assert.notEqual(definition.inputs[0].sha256, definition.originalHarnessSha256);
+  assert.match(definition.qualification, /no original-evidence or current-runtime qualification/);
+  for (const input of definition.inputs) {
+    const path = join(root, input.path), original = specimen.fileSystem.readFileSync(path);
+    assert.equal(result.program.getSourceFile(path).text, original.toString());
+    specimen.fileSystem.appendFileSync(path, "\n");
+    assert.throws(() => checkHistoricalSources(root, { ...specimen, boundaries }), /historical input (size|hash) changed|unadmitted type-input/);
+    specimen.fileSystem.writeFileSync(path, original);
+  }
+  specimen.fileSystem.writeFileSync(model, "export {};\n");
+  assert.throws(() => checkHistoricalSources(root, { ...specimen, boundaries }), /historical runtime\/model path must remain absent/);
+});
+
+test("sealed WebDAV public types resolve only their authenticated historical filesystem import", () => {
+  const specimen = fixture(), definition = historicalWebDavTypeModelDefinition;
+  for (const input of [definition, ...definition.inputs]) {
+    specimen.fileSystem.mkdirSync(dirname(join(root, input.path)), { recursive: true });
+    specimen.fileSystem.writeFileSync(join(root, input.path), readRegularInput(packageRoot, input.path, input.bytes));
+  }
+  specimen.fileSystem.writeFileSync(join(root, "src/index.ts"), 'export {};\n');
+  const input = definition.inputs[0], path = join(root, input.path);
+  specimen.fileSystem.writeFileSync(join(root, "tsconfig.json"), JSON.stringify({
+    compilerOptions: { strict: true, module: "NodeNext", target: "ES2023", types: [], noLib: true,
+      paths: { "virtual-bash": ["./src/index.ts"] } }, files: [input.path],
+  }));
+  const result = checkHistoricalSources(root, { ...specimen, boundaries });
+  const model = join(root, definition.path.slice(0, -".fixture".length));
+  assert.ok(result.program.getSourceFile(model).isDeclarationFile);
+  assert.equal(specimen.fileSystem.existsSync(model), false);
+  assert.equal(result.program.getSourceFile(path).text, specimen.fileSystem.readFileSync(path, "utf8"));
+  specimen.fileSystem.appendFileSync(path, "\n");
+  assert.throws(() => checkHistoricalSources(root, { ...specimen, boundaries }), /historical input (size|hash) changed|unadmitted type-input/);
+});
 
 function admittedFixture() {
   const specimen = fixture();

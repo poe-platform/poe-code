@@ -1,0 +1,7 @@
+// Historical facade constructor only; this declaration has no runtime implementation.
+export * from "../../src/index.js";
+import type { Shell as CurrentShell, ShellOptions } from "../../src/shell/index.js";
+import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
+export type { FileSystem } from "@poe-code/safe-fs/runtime-core";
+export type Shell = CurrentShell;
+export declare const Shell: new (options: Omit<ShellOptions, "fs"> & { readonly fs: FileSystem }) => CurrentShell;

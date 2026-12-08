@@ -332,17 +332,28 @@ test('actual shell invokes snapshot, quoted ref actions, streams, statuses, and 
 test('screenshots are path-free bytes copied before awaited canonical VFS writes; limits reject before writes', async () => {
   const f = interactiveFixture(); await f.fs.mkdir('/work');
   await f.fs.mkdir('/artifacts'); await f.fs.symlink('/artifacts', '/work/link');
-  const original = f.fs.writeFile.bind(f.fs);
+  const core = f.fs.fuse!;
+  const target = await core.lookup(core.root, new TextEncoder().encode('artifacts'));
+  const create = core.create!.bind(core), write = core.write!.bind(core);
+  let artifact: Awaited<ReturnType<typeof create>> | undefined;
+  core.create = async (parent, name, options) => {
+    const created = await create(parent, name, options);
+    if (new TextDecoder().decode(name) === 'a b.png') {
+      assert.equal(parent, target.ino);
+      artifact = created;
+    }
+    return created;
+  };
   let settled = false;
-  f.fs.writeFile = async (path, incoming, options) => {
-    if (path.startsWith('/work/.playwright-cli/')) return original(path, incoming, options);
-    assert.equal(path, '/work/link/a b.png');
+  core.write = async (ino, fh, offset, incoming, options) => {
+    if (fh !== artifact?.fh) return write(ino, fh, offset, incoming, options);
     // Buffer-only library callers receive an explicit Buffer conversion.
-    const owned = Buffer.from(incoming as Uint8Array);
+    const owned = Buffer.from(incoming);
     f.bytes.fill(7);
     await Promise.resolve();
     f.volume.writeFileSync('/work/a b.png', owned);
-    await original(path, incoming, options); settled = true;
+    const count = await write(ino, fh, offset, incoming, options); settled = true;
+    return count;
   };
   const result = await f.shell.exec(`playwright-cli open; playwright-cli screenshot --filename='link/a b.png' --full-page`);
   assert.equal(result.exitCode, 0, result.stderr);
@@ -351,6 +362,7 @@ test('screenshots are path-free bytes copied before awaited canonical VFS writes
   assert.deepEqual([...f.volume.readFileSync('/work/a b.png') as Buffer], [0, 255, 128, 10]);
   assert.deepEqual(f.screenshotOptions, { type: 'png', fullPage: true, timeout: 0, scale: 'css', clip: { x: 0, y: 0, width: 1280, height: 720 } });
   await f.shell.dispose();
+  await core.forget(target.ino, 1);
   const bounded = interactiveFixture({ maxArtifactBytes: 1000 }); await bounded.fs.mkdir('/work');
   assert.equal((await bounded.shell.exec('playwright-cli open')).exitCode, 0);
   bounded.pages[0]!.screenshot = async () => new Uint8Array(1001);
@@ -437,7 +449,7 @@ test('screenshot file bytes stream through pipelines and propagate awaited desti
   const result = await f.shell.exec('playwright-cli open; playwright-cli screenshot --filename=captured.png; cat captured.png > shot.png');
   assert.equal(result.exitCode, 0, result.stderr);
   assert.deepEqual([...await f.fs.readFile('/work/shot.png')], [0, 255, 128, 10]);
-  f.fs.writeFile = async () => { throw new Error('artifact destination failed'); };
+  f.fs.fuse!.write = async () => { await Promise.resolve(); throw new Error('artifact destination failed'); };
   const failed = await f.shell.exec('playwright-cli screenshot --filename=x.png');
   assert.equal(failed.exitCode, 1); assert.match(failed.stdout, /artifact destination failed/);
   await f.shell.dispose();

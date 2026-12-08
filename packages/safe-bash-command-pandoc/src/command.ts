@@ -269,7 +269,7 @@ export function createPandocCommand(options: PandocCommandsOptions = {}, hasComm
           context.inputBudget?.check(total);
           return bytes;
         }, () => {}),
-        mkdir: (path: string, supplied?: {recursive?: boolean}) => owner.acquire(() => mkdirFusePath(context.fs, path, {signal, ...(supplied?.recursive === undefined ? {} : {recursive: supplied.recursive})}), () => {}),
+        mkdir: (path: string, supplied?: {recursive?: boolean}) => owner.acquire(async () => { await mkdirFusePath(context.fs, path, {signal, ...(supplied?.recursive === undefined ? {} : {recursive: supplied.recursive})}); }, () => {}),
         writeFile: (path: string, bytes: Uint8Array, supplied?: {flag?: "wx"}) => owner.acquire(() => writeFileOutput(context, bytes, data => writeFuseFile(context.fs, path, data, {signal, ...(supplied?.flag === undefined ? {} : {flag: supplied.flag})})), () => {})
       };
       const conversion = {workingFiles: {fs: context.fs, directory: pathOf(context, context.env.TMPDIR || context.cwd)}, limits: parsed.limits, signal, resourceFiles, resourceCwd: context.cwd, ...(filters === undefined ? {} : {filters})};

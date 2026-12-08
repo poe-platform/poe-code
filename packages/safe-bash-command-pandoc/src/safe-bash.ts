@@ -60,7 +60,7 @@ export function createStandalonePandocCommand(capabilities: Omit<ConversionConte
             lstat: path => statFusePath(context.fs!, path, {signal: context.signal, followFinal: false}),
             readFile: (path, options) => readFuseFile(context.fs!, path, {signal: context.signal, ...options}),
             readStream: (path, options) => readFuseFileStream(context.fs!, path, {signal: context.signal, ...options}),
-            mkdir: (path, options) => mkdirFusePath(context.fs!, path, {signal: context.signal, ...options}),
+            mkdir: async (path, options) => { await mkdirFusePath(context.fs!, path, {signal: context.signal, ...options}); },
             writeFile: (path, bytes, options) => writeFuseFile(context.fs!, path, bytes, {signal: context.signal, ...options})
           };
           const conversion = {...configured, limits, signal: context.signal,

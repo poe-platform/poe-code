@@ -74,6 +74,33 @@ fn pdf_cli_explicitly_handles_existing_text_and_sidecar_output() {
     assert!(request.skip_text);
     assert_eq!(request.sidecar.as_deref(), Some("out.txt"));
     assert_eq!(request.output, "out.pdf");
-    assert!(parse_ocrmypdf(&args(&["--deskew", "scan.pdf", "out.pdf"])).is_err());
-    assert!(parse_ocrmypdf(&args(&["--output-type", "pdfa", "scan.pdf", "out.pdf"])).is_err());
+}
+
+#[test]
+fn pdf_cli_matches_upstream_modes_and_output_options() {
+    let PdfAction::Recognize(request) = parse_ocrmypdf(&args(&[
+        "--force-ocr",
+        "--deskew",
+        "--output-type=pdfa-2",
+        "--optimize",
+        "3",
+        "--oversample",
+        "1200",
+        "scan.pdf",
+        "out.pdf",
+        "--sidecar",
+    ]))
+    .unwrap() else {
+        panic!("expected recognition")
+    };
+    assert!(request.force_ocr);
+    assert!(request.deskew);
+    assert_eq!(request.output_type, "pdfa-2");
+    assert_eq!(request.optimize, 3);
+    assert_eq!(request.oversample, 1200);
+    assert_eq!(request.sidecar.as_deref(), Some("out.pdf.txt"));
+    for mode in ["--skip-text", "--redo-ocr"] {
+        assert!(parse_ocrmypdf(&args(&["--force-ocr", mode, "in.pdf", "out.pdf"])).is_err());
+    }
+    assert!(parse_ocrmypdf(&args(&["--sidecar", "-", "in.pdf", "-"])).is_err());
 }

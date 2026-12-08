@@ -98,7 +98,7 @@ pub fn parse_tesseract(args: &[String]) -> Result<Action, String> {
     Ok(Action::Recognize(request))
 }
 
-pub const PDF_HELP: &str = "Usage: ocrmypdf [options] INPUT.pdf OUTPUT.pdf\n\nAdd searchable text to scanned PDF pages using Rust and Tesseract.\nUse - for stdin or stdout. Existing text is rejected unless --skip-text.\n\n  -l, --language LANG Language (default: eng)\n  --tessdata-dir DIR   Read LANG.traineddata from this directory\n  --skip-text          Preserve pages that already contain text\n  --sidecar FILE       Write recognized text separately\n  --oversample DPI     Rasterization resolution, 70–600 (default: 300)\n  --output-type pdf    Only standard PDF output is supported\n  --version           Show engine version\n  --help              Show this help\n\nThis is a focused Rust implementation, not the Python OCRmyPDF package.\nPDF/A, deskew, force-ocr and image optimization are not supported.\n";
+pub const PDF_HELP: &str = "Usage: ocrmypdf [options] INPUT.pdf OUTPUT.pdf\n\nAdd searchable text to scanned PDF pages.\n\n  -l, --language LANG  OCR language (default: eng)\n  --tessdata-dir DIR    Read language models from DIR\n  -s, --skip-text       Skip pages that already contain text\n  -f, --force-ocr       Rasterize all content and replace existing OCR\n  -d, --deskew          Straighten scanned page images\n  --sidecar [FILE]      Write recognized text (default: OUTPUT.pdf.txt)\n  --oversample DPI      Minimum image resolution for OCR\n  --output-type TYPE   pdf (default) or none\n  -O, --optimize N      Optimization level, 0 through 3 (default: 1)\n  --version            Show engine version\n  --help               Show this help\n";
 
 #[derive(Debug)]
 pub enum PdfAction {
@@ -113,60 +113,117 @@ pub struct PdfRequest {
     pub output: String,
     pub language: String,
     pub tessdata_dir: Option<String>,
-    pub dpi: u32,
+    pub oversample: u32,
     pub skip_text: bool,
+    pub force_ocr: bool,
+    pub deskew: bool,
+    pub output_type: String,
+    pub optimize: u8,
     pub sidecar: Option<String>,
 }
 
 pub fn parse_ocrmypdf(args: &[String]) -> Result<PdfAction, String> {
-    if args.len() == 1 {
-        match args[0].as_str() {
-            "--help" | "-h" => return Ok(PdfAction::Help),
-            "--version" => return Ok(PdfAction::Version),
-            _ => {}
-        }
+    if args
+        .iter()
+        .take_while(|arg| arg.as_str() != "--")
+        .any(|arg| matches!(arg.as_str(), "--help" | "-h"))
+    {
+        return Ok(PdfAction::Help);
+    }
+    if args
+        .iter()
+        .take_while(|arg| arg.as_str() != "--")
+        .any(|arg| arg == "--version")
+    {
+        return Ok(PdfAction::Version);
     }
     let mut request = PdfRequest {
         input: String::new(),
         output: String::new(),
         language: "eng".into(),
         tessdata_dir: None,
-        dpi: 300,
+        oversample: 0,
         skip_text: false,
+        force_ocr: false,
+        deskew: false,
+        output_type: "pdf".into(),
+        optimize: 1,
         sidecar: None,
     };
     let mut positional = Vec::new();
     let mut options = true;
     let mut i = 0;
     while i < args.len() {
-        let arg = args[i].as_str();
+        let raw = args[i].as_str();
+        let (arg, inline) = if options && raw.starts_with("--") {
+            raw.split_once('=')
+                .map_or((raw, None), |(key, value)| (key, Some(value)))
+        } else {
+            (raw, None)
+        };
         if options && arg == "--" {
             options = false;
-        } else if options && arg == "--skip-text" {
-            request.skip_text = true;
+        } else if options
+            && matches!(
+                arg,
+                "--skip-text" | "-s" | "--force-ocr" | "-f" | "--deskew" | "-d"
+            )
+        {
+            if inline.is_some() {
+                return Err(format!("{arg} does not take a value"));
+            }
+            match arg {
+                "--skip-text" | "-s" => request.skip_text = true,
+                "--force-ocr" | "-f" => request.force_ocr = true,
+                _ => request.deskew = true,
+            }
+        } else if options && arg == "--sidecar" {
+            request.sidecar = Some(if let Some(value) = inline {
+                value.into()
+            } else if args
+                .get(i + 1)
+                .is_some_and(|v| !v.starts_with('-') || v == "-")
+            {
+                i += 1;
+                args[i].clone()
+            } else {
+                String::new()
+            });
         } else if options
             && matches!(
                 arg,
                 "-l" | "--language"
                     | "--tessdata-dir"
-                    | "--sidecar"
                     | "--oversample"
                     | "--output-type"
+                    | "-O"
+                    | "--optimize"
+                    | "--mode"
             )
         {
-            i += 1;
-            let value = args
-                .get(i)
-                .ok_or_else(|| format!("{arg} requires a value"))?;
+            let value = if let Some(value) = inline {
+                value
+            } else {
+                i += 1;
+                args.get(i)
+                    .ok_or_else(|| format!("{arg} requires a value"))?
+                    .as_str()
+            };
             match arg {
-                "-l" | "--language" => request.language = value.clone(),
-                "--tessdata-dir" => request.tessdata_dir = Some(value.clone()),
-                "--sidecar" => request.sidecar = Some(value.clone()),
-                "--oversample" => request.dpi = value.parse().map_err(|_| "Invalid DPI")?,
-                "--output-type" if value != "pdf" => {
-                    return Err("Only --output-type pdf is supported".into());
+                "-l" | "--language" => request.language = value.into(),
+                "--tessdata-dir" => request.tessdata_dir = Some(value.into()),
+                "--oversample" => request.oversample = value.parse().map_err(|_| "Invalid DPI")?,
+                "--output-type" => request.output_type = value.into(),
+                "-O" | "--optimize" => {
+                    request.optimize = value.parse().map_err(|_| "Invalid optimization level")?
                 }
-                _ => {}
+                "--mode" => match value {
+                    "default" => {}
+                    "skip" => request.skip_text = true,
+                    "force" => request.force_ocr = true,
+                    _ => return Err(format!("Invalid OCR mode: {value}")),
+                },
+                _ => unreachable!(),
             }
         } else if options && arg.starts_with('-') && arg != "-" {
             return Err(format!("Unsupported ocrmypdf option: {arg}"));
@@ -180,9 +237,25 @@ pub fn parse_ocrmypdf(args: &[String]) -> Result<PdfAction, String> {
     }
     request.input = positional[0].into();
     request.output = positional[1].into();
-    if !(70..=600).contains(&request.dpi) {
-        return Err("PDF DPI must be between 70 and 600".into());
+    if request.sidecar.as_deref() == Some("") {
+        request.sidecar = Some(format!("{}.txt", request.output));
     }
+    if request.oversample > 5000 {
+        return Err("Oversample DPI must be between 0 and 5000".into());
+    }
+    if request.optimize > 3 {
+        return Err("Optimization level must be between 0 and 3".into());
+    }
+    if !matches!(
+        request.output_type.as_str(),
+        "auto" | "pdf" | "pdfa" | "pdfa-1" | "pdfa-2" | "pdfa-3" | "none"
+    ) {
+        return Err(format!("Invalid output type: {}", request.output_type));
+    }
+    if request.skip_text && request.force_ocr {
+        return Err("Choose only one of --skip-text and --force-ocr".into());
+    }
+
     if request.language.is_empty()
         || !request
             .language
@@ -191,11 +264,9 @@ pub fn parse_ocrmypdf(args: &[String]) -> Result<PdfAction, String> {
     {
         return Err("Expected a single language identifier".into());
     }
-    if request
-        .sidecar
-        .as_ref()
-        .is_some_and(|path| path == &request.output || path == &request.input)
-    {
+    if request.sidecar.as_ref().is_some_and(|path| {
+        path == &request.output || request.input != "-" && path == &request.input
+    }) {
         return Err("Sidecar must differ from input and PDF output".into());
     }
     Ok(PdfAction::Recognize(request))

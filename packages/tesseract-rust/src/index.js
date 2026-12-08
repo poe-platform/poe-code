@@ -38,19 +38,31 @@ export async function recognize(image, { signal, ...options } = {}) {
   }
 }
 
-export async function recognizePdf(pdf, { signal, skipText = false, maxPages = 100, ...options } = {}) {
+export async function recognizePdf(pdf, { signal, skipText = false, forceOcr = false, deskew = false, oversample, outputType = "pdf", optimize = 1, maxPages = 100, ...options } = {}) {
   signal?.throwIfAborted();
   validateNumbers({ ...options, maxPages });
+  oversample ??= options.dpi ?? 0;
+  if (!Number.isInteger(oversample) || oversample < 0 || oversample > 5000) throw new TypeError('oversample must be an integer between 0 and 5000');
+  if (!Number.isInteger(optimize) || optimize < 0 || optimize > 3) throw new TypeError('optimize must be an integer between 0 and 3');
+  if (!['auto', 'pdf', 'pdfa', 'pdfa-1', 'pdfa-2', 'pdfa-3', 'none'].includes(outputType)) throw new TypeError('Invalid PDF output type');
   native ??= loadNative();
   const cancellation = new native.Cancellation();
   const cancel = () => cancellation.cancel();
   signal?.addEventListener('abort', cancel, { once: true });
   try {
-    const result = await native.recognizePdf(pdf, options, skipText, maxPages, cancellation);
+    const result = await native.recognizePdf(pdf, options, { skipText, forceOcr, deskew, oversample, outputType, optimize, maxPages }, cancellation);
     signal?.throwIfAborted();
     return result;
   } catch (error) {
     signal?.throwIfAborted();
+    if (error && typeof error === 'object') {
+      const message = String(error.message);
+      error.exitCode = message.includes('already contains text') ? 6
+        : message.startsWith('Encrypted PDF') ? 8
+        : message.startsWith('PDF/A') ? 10
+        : message.startsWith('Invalid PDF') || message.startsWith('Cannot inspect PDF') ? 2
+        : message.startsWith('OCR recognition') ? 7 : 15;
+    }
     throw error;
   } finally {
     signal?.removeEventListener('abort', cancel);

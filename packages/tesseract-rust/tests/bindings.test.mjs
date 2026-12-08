@@ -58,3 +58,30 @@ test('PDF rendering uses the pixel budget independently of compressed input size
   await assert.rejects(recognizePdf(input, { limits: { maxInputBytes: input.length - 1 } }), /input byte limit/i);
   await assert.rejects(recognizePdf(input, { limits: { maxPixels: 1 } }), /pixel limit/i);
 });
+
+test('PDF sidecars and existing-text exit codes match OCRmyPDF', async () => {
+  const input = await readFile(new URL('./fixtures/scanned.pdf', import.meta.url));
+  const result = await recognizePdf(input, { outputType: 'pdf' });
+  assert.equal(result.text, 'HELLO WORLD 12345\n');
+  await assert.rejects(recognizePdf(result.pdf), error => error.exitCode === 6);
+  const skipped = await recognizePdf(result.pdf, { skipText: true, outputType: 'pdf' });
+  assert.equal(skipped.text, '[OCR skipped on page(s) 1]');
+  await assert.rejects(recognizePdf(result.pdf, {
+    skipText: true, outputType: 'none', limits: { maxOutputBytes: 1 },
+  }), /text output limit/);
+  const forced = await recognizePdf(result.pdf, { forceOcr: true, outputType: 'pdf' });
+  assert.match(forced.text, /HELLO WORLD 12345/);
+});
+
+test('explicit PDF/A is never silently replaced with ordinary PDF', async () => {
+  const input = await readFile(new URL('./fixtures/scanned.pdf', import.meta.url));
+  for (const outputType of ['auto', 'pdfa', 'pdfa-1', 'pdfa-2', 'pdfa-3']) {
+    await assert.rejects(recognizePdf(input, { outputType }), error => error.exitCode === 10);
+  }
+});
+
+test('force OCR reads visible text from embedded symbolic TrueType fonts', async () => {
+  const input = await readFile(new URL('../../safe-bash-rust/tests/fixtures/w3c-dummy.pdf', import.meta.url));
+  const result = await recognizePdf(input, { forceOcr: true, outputType: 'pdf' });
+  assert.equal(result.text.trim(), 'Dummy PDF file');
+});

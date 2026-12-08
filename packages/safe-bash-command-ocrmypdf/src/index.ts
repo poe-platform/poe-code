@@ -34,7 +34,7 @@ export function createOcrmypdfCommand(options: OcrmypdfCommandsOptions = {}): Co
           await writeBytes(context.stdout, new TextEncoder().encode(request), signal);
           return { exitCode: 0 };
         }
-        if (request.sidecar && [request.input, request.output].some(path => path && resolvePath(context.cwd, path) === resolvePath(context.cwd, request.sidecar!))) throw new Error('Sidecar must differ from input and PDF output');
+        if (request.sidecar && [request.input, request.output].some(path => path && path !== "-" && resolvePath(context.cwd, path) === resolvePath(context.cwd, request.sidecar!))) throw new Error('Sidecar must differ from input and PDF output');
         const maxInputBytes = options.limits?.maxInputBytes ?? 64 * 1024 * 1024;
         const maxModelBytes = options.limits?.maxModelBytes ?? 64 * 1024 * 1024;
         const image = request.input === 'stdin' || request.input === '-'
@@ -44,15 +44,15 @@ export function createOcrmypdfCommand(options: OcrmypdfCommandsOptions = {}): Co
           ? await context.fs.readFile(resolvePath(context.cwd, request.modelPath), { signal, maxBytes: maxModelBytes })
           : options.models?.[request.language];
         const result = await recognizePdf(image, {
-          language: request.language, skipText: request.skipText, maxPages: options.limits?.maxPages ?? 100, dpi: request.dpi,
+          language: request.language, skipText: request.skipText, maxPages: options.limits?.maxPages ?? 100, oversample: request.oversample, forceOcr: request.forceOcr, deskew: request.deskew, optimize: request.optimize, outputType: request.outputType,
           ...(model === undefined ? {} : { model }),
           ...(options.limits === undefined ? {} : { limits: options.limits }), signal,
         });
         const output = result.pdf;
         signal.throwIfAborted();
-        if (request.output) {
+        if (request.output && request.outputType !== "none") {
           await writeFileOutput(context, output, bytes => context.fs.writeFile(resolvePath(context.cwd, request.output!), bytes, { signal }));
-        } else await writeBytes(context.stdout, output, signal);
+        } else if (request.outputType !== "none") await writeBytes(context.stdout, output, signal);
         if (request.sidecar) {
           const text = new TextEncoder().encode(result.text);
           if (request.sidecar === '-') await writeBytes(context.stdout, text, signal);
@@ -63,7 +63,7 @@ export function createOcrmypdfCommand(options: OcrmypdfCommandsOptions = {}): Co
         signal.throwIfAborted();
         const message = error instanceof Error ? error.message : String(error);
         await writeBytes(context.stderr, new TextEncoder().encode(`ocrmypdf: ${message}\n`), signal);
-        return { exitCode: 1 };
+        return { exitCode: typeof error === "object" && error !== null && "exitCode" in error && typeof error.exitCode === "number" ? error.exitCode : 1 };
       } finally { complete(); }
     },
   };

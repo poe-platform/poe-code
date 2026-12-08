@@ -193,19 +193,34 @@ impl Task for PdfTask {
     }
 }
 
+#[napi(object)]
+pub struct PdfOptions {
+    pub skip_text: Option<bool>,
+    pub force_ocr: Option<bool>,
+    pub deskew: Option<bool>,
+    pub oversample: Option<u32>,
+    pub output_type: Option<String>,
+    pub optimize: Option<u8>,
+    pub max_pages: Option<u32>,
+}
+
 #[napi]
 pub fn recognize_pdf(
     image: Uint8Array,
     options: OcrOptions,
-    skip_text: bool,
-    max_pages: u32,
+    pdf: PdfOptions,
     cancellation: &Cancellation,
 ) -> Result<AsyncTask<PdfTask>> {
     Ok(AsyncTask::new(PdfTask {
         input: RecognizeTask::new(image, options, cancellation)?,
         options: poe_tesseract::pdf::PdfOptions {
-            skip_text,
-            max_pages: max_pages as usize,
+            skip_text: pdf.skip_text.unwrap_or(false),
+            force_ocr: pdf.force_ocr.unwrap_or(false),
+            deskew: pdf.deskew.unwrap_or(false),
+            oversample: pdf.oversample.unwrap_or(0),
+            output_type: pdf.output_type.unwrap_or_else(|| "pdf".into()),
+            optimize: pdf.optimize.unwrap_or(1),
+            max_pages: pdf.max_pages.unwrap_or(100) as usize,
         },
     }))
 }
@@ -259,7 +274,11 @@ pub struct OcrMyPdfRequest {
     pub output: Option<String>,
     pub model_path: Option<String>,
     pub language: String,
-    pub dpi: u32,
+    pub oversample: u32,
+    pub force_ocr: bool,
+    pub deskew: bool,
+    pub optimize: u8,
+    pub output_type: String,
     pub skip_text: bool,
     pub sidecar: Option<String>,
 }
@@ -284,7 +303,11 @@ pub fn parse_ocrmypdf(args: Vec<String>) -> Result<Either<String, OcrMyPdfReques
                 Some(request.output)
             },
             language: request.language,
-            dpi: request.dpi,
+            oversample: request.oversample,
+            force_ocr: request.force_ocr,
+            deskew: request.deskew,
+            optimize: request.optimize,
+            output_type: request.output_type,
             skip_text: request.skip_text,
             sidecar: request.sidecar,
         })),

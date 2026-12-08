@@ -78,7 +78,10 @@ pub fn version() -> String {
     TesseractAPI::version()
 }
 
-pub fn recognize(bytes: &[u8], options: &Options<'_>) -> Result<Recognition, String> {
+fn prepare(
+    bytes: &[u8],
+    options: &Options<'_>,
+) -> Result<(TesseractAPI, u32, u32, Instant), String> {
     validate_options(options)?;
     let started = Instant::now();
     let limits = options.limits;
@@ -152,6 +155,11 @@ pub fn recognize(bytes: &[u8], options: &Options<'_>) -> Result<Recognition, Str
     engine
         .set_source_resolution(options.dpi as i32)
         .map_err(|e| e.to_string())?;
+    Ok((engine, width, height, started))
+}
+
+pub fn recognize(bytes: &[u8], options: &Options<'_>) -> Result<Recognition, String> {
+    let (engine, width, height, started) = prepare(bytes, options)?;
     let monitor = Monitor::new(options, remaining_time(options, started)?)?;
     let handle = engine
         .handle
@@ -181,7 +189,7 @@ pub fn recognize(bytes: &[u8], options: &Options<'_>) -> Result<Recognition, Str
         .len()
         .saturating_add(tsv.len())
         .saturating_add(hocr.len())
-        > limits.max_output_bytes
+        > options.limits.max_output_bytes
     {
         return Err("OCR output byte limit exceeded".into());
     }
@@ -193,6 +201,37 @@ pub fn recognize(bytes: &[u8], options: &Options<'_>) -> Result<Recognition, Str
         height,
         confidence: engine.mean_text_conf().map_err(|e| e.to_string())?,
     })
+}
+
+#[cfg(feature = "pdf")]
+pub fn deskew_angle(bytes: &[u8], options: &Options<'_>) -> Result<f32, String> {
+    let (engine, _, _, started) = prepare(bytes, options)?;
+    engine
+        .set_page_seg_mode(TessPageSegMode::PSM_AUTO_ONLY)
+        .map_err(|e| e.to_string())?;
+    let handle = engine
+        .handle
+        .lock()
+        .map_err(|_| "OCR engine lock poisoned")?;
+    let mut angle = 0.;
+    // AnalyseLayout is the same PSM 2 path used by upstream OCRmyPDF.
+    // The C API returns void for Orientation; do not use the wrapper's int declaration.
+    unsafe {
+        let iterator = TessBaseAPIAnalyseLayout(*handle);
+        if !iterator.is_null() {
+            let (mut orientation, mut direction, mut order) = (0, 0, 0);
+            TessPageIteratorOrientation(
+                iterator,
+                &mut orientation,
+                &mut direction,
+                &mut order,
+                &mut angle,
+            );
+            TessPageIteratorDelete(iterator);
+        }
+    }
+    remaining_time(options, started)?;
+    Ok(angle)
 }
 
 fn remaining_time(options: &Options<'_>, started: Instant) -> Result<u32, String> {
@@ -246,8 +285,8 @@ fn validate_options(options: &Options<'_>) -> Result<(), String> {
     if options.psm > 13 || matches!(options.psm, 0 | 1 | 2 | 12) {
         return Err("Supported page segmentation modes are 3–11 and 13; orientation detection requires a separate OSD model".into());
     }
-    if !(70..=2400).contains(&options.dpi) {
-        return Err("OCR DPI must be between 70 and 2400".into());
+    if options.dpi == 0 || options.dpi > i32::MAX as u32 {
+        return Err("OCR DPI must be positive and fit in signed 32 bits".into());
     }
     Ok(())
 }
@@ -328,6 +367,18 @@ unsafe extern "C-unwind" {
         size: i32,
         language: *const std::ffi::c_char,
     ) -> i32;
+    #[cfg(feature = "pdf")]
+    fn TessBaseAPIAnalyseLayout(handle: *mut c_void) -> *mut c_void;
+    #[cfg(feature = "pdf")]
+    fn TessPageIteratorOrientation(
+        handle: *mut c_void,
+        orientation: *mut i32,
+        direction: *mut i32,
+        order: *mut i32,
+        angle: *mut f32,
+    );
+    #[cfg(feature = "pdf")]
+    fn TessPageIteratorDelete(handle: *mut c_void);
     fn TessBaseAPIRecognize(handle: *mut c_void, monitor: *mut c_void) -> i32;
     fn TessMonitorCreate() -> *mut c_void;
     fn TessMonitorDelete(monitor: *mut c_void);

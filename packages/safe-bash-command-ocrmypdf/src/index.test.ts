@@ -23,3 +23,22 @@ test('limits reject input before producing a virtual output', async () => {
   await assert.rejects(fs.stat('/result.pdf'));
   assert.ok(stderr.length > 0);
 });
+
+test('standard processing flags reach OCR and skipped sidecars retain page markers', async () => {
+  const fs = createMemoryFileSystem();
+  await fs.writeFile('/scan.pdf', await readFile(new URL('../../tesseract-rust/tests/fixtures/scanned.pdf', import.meta.url)));
+  const command = createOcrmypdfCommand();
+  const execute = async (args: string[]) => {
+    let stderr = '';
+    const result = await command.execute({ command: 'ocrmypdf', args, fs, cwd: '/', env: {}, signal: new AbortController().signal, stdin: toByteSource(''), stdout: { async write() { assert.fail('unexpected stdout'); } }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
+    return { ...result, stderr };
+  };
+  assert.deepEqual(await execute(['--deskew', '--force-ocr', '--oversample', '144', '--optimize', '1', 'scan.pdf', 'out.pdf']), { exitCode: 0, stderr: '' });
+  assert.equal((await execute(['out.pdf', 'rejected.pdf'])).exitCode, 6);
+  await assert.rejects(fs.stat('/rejected.pdf'));
+  assert.deepEqual(await execute(['--skip-text', '--sidecar', 'skipped.txt', 'out.pdf', 'skipped.pdf']), { exitCode: 0, stderr: '' });
+  assert.equal(new TextDecoder().decode(await fs.readFile('/skipped.txt')), '[OCR skipped on page(s) 1]');
+  assert.deepEqual(await execute(['--output-type', 'none', 'scan.pdf', 'none.pdf', '--sidecar']), { exitCode: 0, stderr: '' });
+  await assert.rejects(fs.stat('/none.pdf'));
+  assert.match(new TextDecoder().decode(await fs.readFile('/none.pdf.txt')), /HELLO WORLD/);
+});

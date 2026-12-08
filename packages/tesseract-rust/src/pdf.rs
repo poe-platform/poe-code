@@ -9,12 +9,22 @@ use std::{collections::BTreeMap, fmt::Write, sync::Arc, time::Instant};
 pub struct PdfOptions {
     pub skip_text: bool,
     pub max_pages: usize,
+    pub force_ocr: bool,
+    pub deskew: bool,
+    pub oversample: u32,
+    pub output_type: String,
+    pub optimize: u8,
 }
 impl Default for PdfOptions {
     fn default() -> Self {
         Self {
             skip_text: false,
             max_pages: 100,
+            force_ocr: false,
+            deskew: false,
+            oversample: 0,
+            output_type: "pdf".into(),
+            optimize: 1,
         }
     }
 }
@@ -39,8 +49,15 @@ pub fn recognize_pdf(
     if pdf_options.max_pages == 0 {
         return Err("PDF page limit must be positive".into());
     }
-    if !(70..=600).contains(&options.dpi) {
-        return Err("PDF OCR DPI must be between 70 and 600".into());
+    if pdf_options.oversample > 5000 || pdf_options.optimize > 3 {
+        return Err("Invalid PDF OCR resolution or optimization level".into());
+    }
+    if pdf_options.skip_text && pdf_options.force_ocr {
+        return Err("Choose only one existing-text mode".into());
+    }
+
+    if pdf_options.output_type == "auto" || pdf_options.output_type.starts_with("pdfa") {
+        return Err("PDF/A conversion requires a conforming PDF/A converter".into());
     }
     let mut doc = Document::load_mem(bytes).map_err(|e| format!("Invalid PDF: {e}"))?;
     if doc.is_encrypted() {
@@ -73,27 +90,28 @@ pub fn recognize_pdf(
     let mut results = Vec::new();
     let mut layout_bytes = 0_usize;
     let mut text = String::new();
+    let mut skipped_from = None;
     for (&number, &id) in &pages {
         remaining_time(options, started)?;
         let existing = doc
             .extract_text(&[number])
             .map_err(|e| format!("Cannot inspect PDF text: {e}"))?;
-        if !existing.trim().is_empty() {
-            if !pdf_options.skip_text {
-                return Err(format!(
-                    "Page {number} already contains text; use --skip-text to preserve it"
-                ));
-            }
-            text.push_str(&existing);
-            text.push('\x0c');
-            if text.len() > options.limits.max_output_bytes {
-                return Err("PDF text output limit exceeded".into());
-            }
+        if !existing.trim().is_empty() && pdf_options.skip_text {
+            skipped_from.get_or_insert(number);
             continue;
         }
-        let geometry = geometry(&doc, id)?;
-        let pixel_width = ((geometry[2] - geometry[0]) * f64::from(options.dpi) / 72.).ceil();
-        let pixel_height = ((geometry[3] - geometry[1]) * f64::from(options.dpi) / 72.).ceil();
+        if let Some(first) = skipped_from.take() {
+            append_skipped(&mut text, first, number - 1);
+        }
+        if !existing.trim().is_empty() && !pdf_options.force_ocr {
+            return Err(format!(
+                "Page {number} already contains text; use --skip-text or --force-ocr"
+            ));
+        }
+        let mut geometry = geometry(&doc, id)?;
+        let dpi = page_dpi(&doc, id)?.max(pdf_options.oversample).max(1);
+        let pixel_width = ((geometry[2] - geometry[0]) * f64::from(dpi) / 72.).ceil();
+        let pixel_height = ((geometry[3] - geometry[1]) * f64::from(dpi) / 72.).ceil();
         if pixel_width * pixel_height > options.limits.max_pixels as f64 {
             return Err("PDF page pixel limit exceeded".into());
         }
@@ -101,7 +119,7 @@ pub fn recognize_pdf(
         let rendered = shell.exec_with_options(
             &format!(
                 "pdftoppm -f {number} -l {number} -singlefile -r {} -png /input.pdf /page",
-                options.dpi
+                dpi
             ),
             ExecOptions {
                 timeout_ms: Some(u64::from(remaining_time(options, started)?)),
@@ -114,24 +132,36 @@ pub fn recognize_pdf(
                 rendered.stderr
             ));
         }
-        let image = fs.read_file("/page.png")?;
+        let mut image = fs.read_file("/page.png")?;
         fs.remove_path("/page.png")?;
-        let mut recognition = recognize(
-            &image,
-            &Options {
-                model: options.model,
-                psm: options.psm,
-                dpi: options.dpi,
-                limits: Limits {
-                    max_input_bytes: internal_bytes,
-                    timeout_ms: remaining_time(options, started)?,
-                    ..options.limits
-                },
-                cancellation: options.cancellation,
+        let page_options = Options {
+            model: options.model,
+            psm: options.psm,
+            dpi,
+            limits: Limits {
+                max_input_bytes: internal_bytes,
+                timeout_ms: remaining_time(options, started)?,
+                ..options.limits
             },
-        )?;
-        text.push_str(&recognition.text);
-        text.push('\x0c');
+            cancellation: options.cancellation,
+        };
+        if pdf_options.deskew {
+            let angle = crate::deskew_angle(&image, &page_options)?;
+            image = rotate_image(&image, angle)?;
+        }
+        if pdf_options.force_ocr || pdf_options.deskew {
+            geometry = replace_page_image(&mut doc, id, &image, geometry)?;
+        }
+        let mut recognition = recognize(&image, &page_options)?;
+        if number > 1 {
+            text.push('\x0c');
+        }
+        text.push_str(
+            recognition
+                .text
+                .strip_suffix('\x0c')
+                .unwrap_or(&recognition.text),
+        );
         if text.len() > options.limits.max_output_bytes {
             return Err("PDF text output limit exceeded".into());
         }
@@ -143,11 +173,17 @@ pub fn recognize_pdf(
         }
         recognition.text.clear();
         recognition.hocr = String::new();
-        results.push((id, geometry, recognition));
+        results.push((id, geometry, dpi, recognition));
+    }
+    if let Some(first) = skipped_from {
+        append_skipped(&mut text, first, *pages.keys().last().unwrap());
+    }
+    if text.len() > options.limits.max_output_bytes {
+        return Err("PDF text output limit exceeded".into());
     }
     if !results.is_empty() {
         let font = PdfFont::new(&mut doc, &text)?;
-        for (id, rect, result) in results {
+        for (id, rect, dpi, result) in results {
             remaining_time(options, started)?;
             let rotation = inherited(&doc, id, b"Rotate")?
                 .map(|value| value.as_i64())
@@ -189,7 +225,7 @@ pub fn recognize_pdf(
             // restoring the initial page transform and clipping state before the overlay.
             let prefix = doc.add_object(Stream::new(Dictionary::new(), b"q\n".to_vec()));
             let mut content = b"\nQ\n".to_vec();
-            content.extend(font.overlay(&font_name, &result, rect, rotation, options.dpi)?);
+            content.extend(font.overlay(&font_name, &result, rect, rotation, dpi)?);
             let suffix = doc.add_object(Stream::new(Dictionary::new(), content));
             let mut contents = vec![Object::Reference(prefix)];
             contents.extend(doc.get_page_contents(id).into_iter().map(Object::Reference));
@@ -201,6 +237,27 @@ pub fn recognize_pdf(
         }
     }
     remaining_time(options, started)?;
+    if pdf_options.output_type == "none" {
+        return Ok(PdfRecognition {
+            pdf: Vec::new(),
+            text,
+            pages: pages.len(),
+        });
+    }
+    if pdf_options.optimize > 0 {
+        optimize(&mut doc, pdf_options.optimize, options.limits.max_pixels)?;
+    }
+    if pdf_options.force_ocr {
+        let catalog_id = doc
+            .trailer
+            .get(b"Root")
+            .and_then(Object::as_reference)
+            .map_err(|e| e.to_string())?;
+        doc.get_dictionary_mut(catalog_id)
+            .map_err(|e| e.to_string())?
+            .remove(b"AcroForm");
+    }
+    doc.prune_objects();
     let mut output = PdfOutput {
         bytes: Vec::new(),
         remaining: options.limits.max_output_bytes.saturating_sub(text.len()),
@@ -212,6 +269,346 @@ pub fn recognize_pdf(
         text,
         pages: pages.len(),
     })
+}
+
+fn append_skipped(text: &mut String, first: u32, last: u32) {
+    if first > 1 {
+        text.push('\x0c');
+    }
+    if first == last {
+        write!(text, "[OCR skipped on page(s) {first}]").unwrap();
+    } else {
+        write!(text, "[OCR skipped on page(s) {first}-{last}]").unwrap();
+    }
+}
+
+fn page_dpi(doc: &Document, id: ObjectId) -> Result<u32, String> {
+    fn scan(
+        doc: &Document,
+        data: &[u8],
+        resources: &Dictionary,
+        mut matrix: [f64; 6],
+        depth: usize,
+    ) -> Result<f64, String> {
+        if depth > 64 {
+            return Err("PDF resource depth limit exceeded".into());
+        }
+        let content = lopdf::content::Content::decode(data).map_err(|e| e.to_string())?;
+        let mut stack = Vec::new();
+        let mut maximum = 0_f64;
+        let mut mode = 0;
+        for op in content.operations {
+            match op.operator.as_str() {
+                "q" => stack.push((matrix, mode)),
+                "Q" => {
+                    if let Some(saved) = stack.pop() {
+                        (matrix, mode) = saved;
+                    }
+                }
+                "Tr" => {
+                    mode = op
+                        .operands
+                        .first()
+                        .and_then(|v| v.as_i64().ok())
+                        .unwrap_or(0)
+                }
+                "cm" if op.operands.len() == 6 => {
+                    let mut next = [0.; 6];
+                    for (i, value) in op.operands.iter().enumerate() {
+                        next[i] = f64::from(value.as_float().map_err(|e| e.to_string())?);
+                    }
+                    matrix = multiply(matrix, next);
+                }
+                "Do" => {
+                    let Some(name) = op.operands.first().and_then(|v| v.as_name().ok()) else {
+                        continue;
+                    };
+                    let Ok(objects) = resources
+                        .get(b"XObject")
+                        .and_then(|v| doc.dereference(v))
+                        .and_then(|(_, v)| v.as_dict())
+                    else {
+                        continue;
+                    };
+                    let Ok(object) = objects
+                        .get(name)
+                        .and_then(|v| doc.dereference(v))
+                        .and_then(|(_, v)| v.as_stream())
+                    else {
+                        continue;
+                    };
+                    match object
+                        .dict
+                        .get(b"Subtype")
+                        .and_then(Object::as_name)
+                        .unwrap_or_default()
+                    {
+                        b"Image" => {
+                            let width = object
+                                .dict
+                                .get(b"Width")
+                                .and_then(Object::as_i64)
+                                .unwrap_or(0) as f64;
+                            let height = object
+                                .dict
+                                .get(b"Height")
+                                .and_then(Object::as_i64)
+                                .unwrap_or(0) as f64;
+                            let (x, y) = (matrix[0].hypot(matrix[1]), matrix[2].hypot(matrix[3]));
+                            if x > 0. && y > 0. {
+                                maximum = maximum.max(width * 72. / x).max(height * 72. / y);
+                            }
+                        }
+                        b"Form" => {
+                            let local = object
+                                .dict
+                                .get(b"Resources")
+                                .ok()
+                                .and_then(|v| doc.dereference(v).ok())
+                                .and_then(|(_, v)| v.as_dict().ok())
+                                .unwrap_or(resources);
+                            let mut transform = [1., 0., 0., 1., 0., 0.];
+                            if let Ok(values) =
+                                object.dict.get(b"Matrix").and_then(Object::as_array)
+                            {
+                                if values.len() == 6 {
+                                    for (i, value) in values.iter().enumerate() {
+                                        transform[i] =
+                                            f64::from(value.as_float().map_err(|e| e.to_string())?);
+                                    }
+                                }
+                            }
+                            maximum = maximum.max(scan(
+                                doc,
+                                &object.get_plain_content().map_err(|e| e.to_string())?,
+                                local,
+                                multiply(matrix, transform),
+                                depth + 1,
+                            )?);
+                        }
+                        _ => {}
+                    }
+                }
+                "Tj" | "TJ" | "'" | "\"" if mode != 3 => maximum = maximum.max(400.),
+                "S" | "s" | "f" | "F" | "f*" | "B" | "B*" | "b" | "b*" => {
+                    maximum = maximum.max(400.)
+                }
+                _ => {}
+            }
+        }
+        Ok(maximum)
+    }
+    let resources = inherited(doc, id, b"Resources")?
+        .map(|v| v.as_dict().cloned())
+        .transpose()
+        .map_err(|e| e.to_string())?
+        .unwrap_or_default();
+    let dpi = scan(
+        doc,
+        &doc.get_page_content(id).map_err(|e| e.to_string())?,
+        &resources,
+        [1., 0., 0., 1., 0., 0.],
+        0,
+    )?;
+    Ok(if dpi > 0. { dpi.ceil() as u32 } else { 400 })
+}
+
+fn multiply(a: [f64; 6], b: [f64; 6]) -> [f64; 6] {
+    [
+        a[0] * b[0] + a[2] * b[1],
+        a[1] * b[0] + a[3] * b[1],
+        a[0] * b[2] + a[2] * b[3],
+        a[1] * b[2] + a[3] * b[3],
+        a[0] * b[4] + a[2] * b[5] + a[4],
+        a[1] * b[4] + a[3] * b[5] + a[5],
+    ]
+}
+
+fn rotate_image(bytes: &[u8], angle: f32) -> Result<Vec<u8>, String> {
+    if angle.abs() < 0.0001 {
+        return Ok(bytes.to_vec());
+    }
+    let source = image::load_from_memory(bytes)
+        .map_err(|e| e.to_string())?
+        .to_rgb8();
+    let (width, height) = source.dimensions();
+    let mut output = image::RgbImage::from_pixel(width, height, image::Rgb([255; 3]));
+    let (sin, cos) = f64::from(angle).sin_cos();
+    let (cx, cy) = ((f64::from(width) - 1.) / 2., (f64::from(height) - 1.) / 2.);
+    for (x, y, pixel) in output.enumerate_pixels_mut() {
+        let (dx, dy) = (f64::from(x) - cx, f64::from(y) - cy);
+        let (sx, sy) = (cos * dx - sin * dy + cx, sin * dx + cos * dy + cy);
+        let (left, top) = (sx.floor() as i64, sy.floor() as i64);
+        let (fx, fy) = (sx - sx.floor(), sy - sy.floor());
+        let mut channels = [0.; 3];
+        for (ox, oy, weight) in [
+            (0, 0, (1. - fx) * (1. - fy)),
+            (1, 0, fx * (1. - fy)),
+            (0, 1, (1. - fx) * fy),
+            (1, 1, fx * fy),
+        ] {
+            let (px, py) = (left + ox, top + oy);
+            let sample = if px >= 0 && py >= 0 && px < i64::from(width) && py < i64::from(height) {
+                source.get_pixel(px as u32, py as u32).0
+            } else {
+                [255; 3]
+            };
+            for c in 0..3 {
+                channels[c] += f64::from(sample[c]) * weight;
+            }
+        }
+        pixel.0 = channels.map(|v| v.round() as u8);
+    }
+    let mut encoded = std::io::Cursor::new(Vec::new());
+    image::DynamicImage::ImageRgb8(output)
+        .write_to(&mut encoded, image::ImageFormat::Png)
+        .map_err(|e| e.to_string())?;
+    Ok(encoded.into_inner())
+}
+
+fn replace_page_image(
+    doc: &mut Document,
+    id: ObjectId,
+    bytes: &[u8],
+    mut rect: [f64; 4],
+) -> Result<[f64; 4], String> {
+    let image = image::load_from_memory(bytes)
+        .map_err(|e| e.to_string())?
+        .to_rgb8();
+    let rotation = inherited(doc, id, b"Rotate")?
+        .and_then(|v| v.as_i64().ok())
+        .unwrap_or(0)
+        .rem_euclid(360);
+    if rotation == 90 || rotation == 270 {
+        rect = [
+            rect[0],
+            rect[1],
+            rect[0] + rect[3] - rect[1],
+            rect[1] + rect[2] - rect[0],
+        ];
+    }
+    let object = doc.add_object(Stream::new(dictionary! {"Type"=>"XObject", "Subtype"=>"Image", "Width"=>image.width() as i64, "Height"=>image.height() as i64, "ColorSpace"=>"DeviceRGB", "BitsPerComponent"=>8}, image.into_raw()));
+    let content = doc.add_object(Stream::new(
+        Dictionary::new(),
+        format!(
+            "q {} 0 0 {} {} {} cm /OCRPage Do Q\n",
+            rect[2] - rect[0],
+            rect[3] - rect[1],
+            rect[0],
+            rect[1]
+        )
+        .into_bytes(),
+    ));
+    let page = doc.get_dictionary_mut(id).map_err(|e| e.to_string())?;
+    page.set(
+        "MediaBox",
+        rect.iter()
+            .map(|v| Object::Real(*v as f32))
+            .collect::<Vec<_>>(),
+    );
+    page.set(
+        "CropBox",
+        rect.iter()
+            .map(|v| Object::Real(*v as f32))
+            .collect::<Vec<_>>(),
+    );
+    page.set("Rotate", 0);
+    page.remove(b"Annots");
+    page.remove(b"AA");
+    page.set(
+        "Resources",
+        dictionary! {"XObject"=>dictionary! {"OCRPage"=>object}},
+    );
+    page.set("Contents", content);
+    Ok(rect)
+}
+
+fn optimize(doc: &mut Document, level: u8, max_pixels: usize) -> Result<(), String> {
+    if level >= 2 {
+        for object in doc.objects.values_mut() {
+            let Ok(stream) = object.as_stream_mut() else {
+                continue;
+            };
+            if stream.dict.get(b"Subtype").and_then(Object::as_name).ok() != Some(b"Image")
+                || stream
+                    .dict
+                    .get(b"BitsPerComponent")
+                    .and_then(Object::as_i64)
+                    .ok()
+                    != Some(8)
+                || stream.dict.has(b"SMask")
+                || stream.dict.has(b"Mask")
+                || stream.dict.has(b"Decode")
+                || stream
+                    .dict
+                    .get(b"ColorSpace")
+                    .and_then(Object::as_name)
+                    .ok()
+                    != Some(b"DeviceRGB")
+            {
+                continue;
+            }
+            let (Ok(width), Ok(height)) = (
+                stream.dict.get(b"Width").and_then(Object::as_i64),
+                stream.dict.get(b"Height").and_then(Object::as_i64),
+            ) else {
+                continue;
+            };
+            if width <= 0
+                || height <= 0
+                || (width as u64).saturating_mul(height as u64) > max_pixels as u64
+            {
+                continue;
+            }
+            let filter = stream
+                .dict
+                .get(b"Filter")
+                .and_then(Object::as_name)
+                .unwrap_or_default();
+            let image = if filter == b"DCTDecode" {
+                let mut reader = image::ImageReader::with_format(
+                    std::io::Cursor::new(&stream.content),
+                    image::ImageFormat::Jpeg,
+                );
+                let mut limits = image::Limits::default();
+                limits.max_alloc = Some((max_pixels as u64).saturating_mul(8));
+                limits.max_image_width = Some(width as u32);
+                limits.max_image_height = Some(height as u32);
+                reader.limits(limits);
+                reader.decode().ok().map(|v| v.to_rgb8())
+            } else if !stream.dict.has(b"Filter") {
+                image::RgbImage::from_raw(width as u32, height as u32, stream.content.clone())
+            } else {
+                None
+            };
+            let Some(image) = image else {
+                continue;
+            };
+            let mut encoded = Vec::new();
+            image::codecs::jpeg::JpegEncoder::new_with_quality(
+                &mut encoded,
+                if level == 3 { 40 } else { 75 },
+            )
+            .encode(
+                image.as_raw(),
+                image.width(),
+                image.height(),
+                image::ExtendedColorType::Rgb8,
+            )
+            .map_err(|e| e.to_string())?;
+            // Never trade a smaller original for a larger lossy encoding.
+            if encoded.len() < stream.content.len() {
+                stream.set_content(encoded);
+                stream.dict.set("Filter", "DCTDecode");
+                stream.dict.set("ColorSpace", "DeviceRGB");
+                stream.dict.remove(b"DecodeParms");
+                stream.dict.remove(b"Decode");
+            }
+        }
+    }
+    doc.prune_objects();
+    doc.compress();
+    Ok(())
 }
 
 struct PdfOutput {
@@ -394,6 +791,48 @@ impl PdfFont {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn deskew_corrects_the_tesseract_orientation_in_memory() {
+        let line = image::load_from_memory(include_bytes!("../tests/fixtures/english.png"))
+            .unwrap()
+            .to_rgb8();
+        let line = image::imageops::resize(
+            &image::imageops::crop_imm(&line, 180, 70, 840, 80).to_image(),
+            420,
+            40,
+            image::imageops::FilterType::Triangle,
+        );
+        let mut page =
+            image::RgbImage::from_pixel(line.width() * 2 + 150, 9 * 70 + 100, image::Rgb([255; 3]));
+        for index in 0..9 {
+            for column in 0..2 {
+                image::imageops::overlay(
+                    &mut page,
+                    &line,
+                    i64::from(column * (line.width() + 30) + 50),
+                    i64::from(index * 70 + 50),
+                );
+            }
+        }
+        let mut bytes = std::io::Cursor::new(Vec::new());
+        image::DynamicImage::ImageRgb8(page)
+            .write_to(&mut bytes, image::ImageFormat::Png)
+            .unwrap();
+        let skewed = rotate_image(&bytes.into_inner(), 4_f32.to_radians()).unwrap();
+        let options = Options::default();
+        let angle = crate::deskew_angle(&skewed, &options).unwrap();
+        assert!(angle.abs() > 0.05, "{angle}");
+        let corrected = rotate_image(&skewed, angle).unwrap();
+        let residual = crate::deskew_angle(&corrected, &options).unwrap();
+        assert!(residual.abs() < 0.005, "{residual}");
+        assert!(
+            recognize(&corrected, &options)
+                .unwrap()
+                .text
+                .contains("HELLO WORLD")
+        );
+    }
 
     #[test]
     fn unicode_text_and_rotated_word_positions_survive_pdf_encoding() {

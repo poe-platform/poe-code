@@ -139,3 +139,148 @@ fn malformed_documents_and_page_limits_are_rejected() {
         .is_err()
     );
 }
+
+#[test]
+fn skipped_sidecars_match_ocrmypdf_and_force_ocr_replaces_existing_text() {
+    let first = recognize_pdf(&scanned_pdf(), &Options::default(), &PdfOptions::default()).unwrap();
+    let skipped = recognize_pdf(
+        &first.pdf,
+        &Options::default(),
+        &PdfOptions {
+            skip_text: true,
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(skipped.text, "[OCR skipped on page(s) 1]");
+    assert!(!first.text.ends_with('\x0c'));
+    let forced = recognize_pdf(
+        &first.pdf,
+        &Options::default(),
+        &PdfOptions {
+            force_ocr: true,
+            output_type: "pdf".into(),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert!(forced.text.contains("HELLO WORLD"));
+    let doc = Document::load_mem(&forced.pdf).unwrap();
+    assert_eq!(doc.extract_text(&[1]).unwrap().matches("HELLO").count(), 1);
+}
+
+#[test]
+fn deskew_and_optimization_write_readable_pdf_pages() {
+    let result = recognize_pdf(
+        &scanned_pdf(),
+        &Options::default(),
+        &PdfOptions {
+            deskew: true,
+            optimize: 3,
+            output_type: "pdf".into(),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert!(result.text.contains("HELLO WORLD"));
+    assert!(
+        Document::load_mem(&result.pdf)
+            .unwrap()
+            .extract_text(&[1])
+            .unwrap()
+            .contains("HELLO WORLD")
+    );
+}
+
+#[test]
+fn skip_sidecar_compresses_consecutive_page_ranges() {
+    let first = recognize_pdf(&scanned_pdf(), &Options::default(), &PdfOptions::default()).unwrap();
+    let mut doc = Document::load_mem(&first.pdf).unwrap();
+    let page_id = *doc.get_pages().values().next().unwrap();
+    let page = doc.get_dictionary(page_id).unwrap().clone();
+    let parent = page.get(b"Parent").unwrap().as_reference().unwrap();
+    let second = doc.add_object(page);
+    let pages = doc.get_dictionary_mut(parent).unwrap();
+    pages.set(
+        "Kids",
+        vec![Object::Reference(page_id), Object::Reference(second)],
+    );
+    pages.set("Count", 2);
+    let mut input = Vec::new();
+    doc.save_to(&mut input).unwrap();
+    let result = recognize_pdf(
+        &input,
+        &Options::default(),
+        &PdfOptions {
+            skip_text: true,
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(result.text, "[OCR skipped on page(s) 1-2]");
+}
+
+#[test]
+fn oversampling_never_reduces_the_original_image_resolution() {
+    for (oversample, expected_width) in [(0, 1200), (36, 1200), (144, 2400)] {
+        let result = recognize_pdf(
+            include_bytes!("fixtures/scanned.pdf"),
+            &Options::default(),
+            &PdfOptions {
+                force_ocr: true,
+                oversample,
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        let doc = Document::load_mem(&result.pdf).unwrap();
+        let images: Vec<_> = doc
+            .objects
+            .values()
+            .filter_map(|o| o.as_stream().ok())
+            .filter(|s| s.dict.get(b"Subtype").and_then(Object::as_name).ok() == Some(b"Image"))
+            .collect();
+        assert_eq!(images.len(), 1);
+        assert_eq!(
+            images[0].dict.get(b"Width").unwrap().as_i64().unwrap(),
+            expected_width
+        );
+        assert!(result.text.contains("HELLO WORLD"));
+    }
+}
+
+#[test]
+fn lossless_optimization_preserves_embedded_image_pixels() {
+    let input = scanned_pdf();
+    let plain = recognize_pdf(
+        &input,
+        &Options::default(),
+        &PdfOptions {
+            optimize: 0,
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let optimized = recognize_pdf(
+        &input,
+        &Options::default(),
+        &PdfOptions {
+            optimize: 1,
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert!(optimized.pdf.len() < plain.pdf.len());
+    let pixels = |bytes: &[u8]| {
+        Document::load_mem(bytes)
+            .unwrap()
+            .objects
+            .values()
+            .filter_map(|o| o.as_stream().ok())
+            .find(|s| s.dict.get(b"Subtype").and_then(Object::as_name).ok() == Some(b"Image"))
+            .unwrap()
+            .get_plain_content()
+            .unwrap()
+    };
+    assert_eq!(pixels(&plain.pdf), pixels(&optimized.pdf));
+}

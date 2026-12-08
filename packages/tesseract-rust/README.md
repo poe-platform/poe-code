@@ -22,10 +22,12 @@ node packages/tesseract-rust/dist/ocrmypdf-cli.js scan.pdf searchable.pdf --side
 
 `tesseract` accepts `stdin`/`-` as input and `stdout`/`-` as output.
 `ocrmypdf` uses `-` for either stream. Run each command with `--help` for options.
-This focused PDF implementation supports standard PDF, sidecar text and
-`--oversample DPI`; it does not support PDF/A, deskew, force-ocr or optimization.
-Encrypted PDFs and nonstandard UserUnit values are rejected. Existing text causes
-an error unless `--skip-text` is set. Existing text on skipped pages is included in sidecar text.
+The PDF pipeline supports sidecar text, minimum-resolution `--oversample DPI`,
+`--deskew`, `--force-ocr`, and optimization levels 0–3.
+Encrypted PDFs and nonstandard UserUnit values are rejected. Existing text causes an error unless `--skip-text` or `--force-ocr` is set.
+Sidecars contain recognized text and page-range markers for skipped pages.
+`--force-ocr` replaces page graphics with their rendered image; `--deskew`
+straightens that image before recognition.
 
 ## JavaScript
 

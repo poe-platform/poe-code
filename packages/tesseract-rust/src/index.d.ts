@@ -25,6 +25,11 @@ export interface OcrResult {
 export function recognize(image: Uint8Array, options?: OcrOptions): Promise<OcrResult>;
 export interface PdfOcrOptions extends OcrOptions {
   skipText?: boolean;
+  forceOcr?: boolean;
+  deskew?: boolean;
+  oversample?: number;
+  outputType?: "auto" | "pdf" | "pdfa" | "pdfa-1" | "pdfa-2" | "pdfa-3" | "none";
+  optimize?: number;
   maxPages?: number;
 }
 export interface PdfOcrResult { pdf: Uint8Array; text: string; pages: number; }
@@ -45,7 +50,11 @@ export interface OcrMyPdfRequest {
   output?: string;
   modelPath?: string;
   language: string;
-  dpi: number;
+  oversample: number;
+  forceOcr: boolean;
+  deskew: boolean;
+  optimize: number;
+  outputType: "auto" | "pdf" | "pdfa" | "pdfa-1" | "pdfa-2" | "pdfa-3" | "none";
   skipText: boolean;
   sidecar?: string;
 }

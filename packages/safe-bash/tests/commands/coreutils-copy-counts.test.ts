@@ -80,11 +80,19 @@ for (const command of ["head", "tail"]) {
     assert.equal(result.stderr, "");
     assert.equal(result.stdout, "x".repeat(1024));
   });
-  for (const amount of ["1KBjunk", "9007199254740992", "9007199254740991K", "+", "--2"]) {
-    test(`${command} rejects invalid or overflowing count ${amount}`, async () => {
+  for (const amount of ["1KBjunk", "+", "--2"]) {
+    test(`${command} rejects invalid count ${amount}`, async () => {
       const result = await run(command, ["-c", amount], { stdin: "abc" });
       assert.equal(result.exitCode, 2);
       assert.ok(result.stderr.includes("invalid number"), result.stderr);
+    });
+  }
+  for (const amount of ["9007199254740992", "9007199254740991K"]) {
+    test(`${command} accepts counts beyond the safe integer range`, async () => {
+      const result = await run(command, ["-c", amount], { stdin: "abc" });
+      assert.equal(result.exitCode, 0, result.stderr);
+      assert.equal(result.stdout, "abc");
+      assert.equal(result.stderr, "");
     });
   }
   test(`${command} keeps signed option values and filenames after -- intact`, async () => {

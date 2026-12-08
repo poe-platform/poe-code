@@ -59,7 +59,7 @@ for (const form of ["separate", "attached", "cluster", "long-default", "long-equ
       const incoming = createCommandArguments(["-0", ...option, "capture", shellValueFromBytes(Uint8Array.from(template))]);
       const captured: number[][] = [];
       const errors: Uint8Array[] = [];
-      const context: CommandContext = { command: "xargs", args: incoming.args, argumentValues: incoming, fs: new MemoryFileSystem(), cwd: "/", env: {}, signal: new AbortController().signal,
+      const context: CommandContext = { command: "xargs", args: incoming.args, argumentValues: incoming, fs: new MemoryFileSystem().fuse!, cwd: "/", env: {}, signal: new AbortController().signal,
         stdin: toByteSource(Uint8Array.of(255, 0)), stdout: { async write() {} }, stderr: { async write(bytes) { errors.push(bytes.slice()); } } };
       const result = await executionCommands(child => {
         captured.push(Array.from(getCommandArguments(child).bytes(0)!));

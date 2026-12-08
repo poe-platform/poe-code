@@ -136,7 +136,7 @@ test("review: Shell cancellation waits for cooperative truncate cleanup", async 
     await new Promise<void>(resolve => options!.signal!.addEventListener("abort", () => { observed = true; resolve(); }, { once: true }));
     await released;
     cleaned = true;
-    options!.signal!.throwIfAborted();
+    throw options!.signal!.reason;
   } });
   const shell = new Shell({ fs: host }).use(truncateCommands());
   const controller = new AbortController();

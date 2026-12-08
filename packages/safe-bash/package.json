@@ -712,9 +712,6 @@
           "optionalModules": {
             ".": "./dist/optional/commands/shuf/index.js",
             "./args": "./dist/optional/commands/shuf/args.js",
-            "./creation-mask": "./dist/optional/commands/shuf/creation-mask.js",
-            "./filesystem-descriptor": "./dist/optional/commands/shuf/filesystem-descriptor.js",
-            "./filesystem-output": "./dist/optional/commands/shuf/filesystem-output.js",
             "./index": "./dist/optional/commands/shuf/index.js",
             "./input": "./dist/optional/commands/shuf/input.js",
             "./options": "./dist/optional/commands/shuf/options.js",
@@ -1077,9 +1074,6 @@
           "optionalModules": {
             ".": "./dist/commands/dd/index.js",
             "./conversions": "./dist/commands/dd/conversions.js",
-            "./creation-mask": "./dist/commands/dd/creation-mask.js",
-            "./filesystem-descriptor": "./dist/commands/dd/filesystem-descriptor.js",
-            "./filesystem-output": "./dist/commands/dd/filesystem-output.js",
             "./index": "./dist/commands/dd/index.js",
             "./io": "./dist/commands/dd/io.js",
             "./options": "./dist/commands/dd/options.js",

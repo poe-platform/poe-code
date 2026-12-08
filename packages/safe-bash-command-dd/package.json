@@ -15,18 +15,6 @@
       "types": "./dist/conversions.d.ts",
       "import": "./dist/conversions.js"
     },
-    "./creation-mask": {
-      "types": "./dist/creation-mask.d.ts",
-      "import": "./dist/creation-mask.js"
-    },
-    "./filesystem-descriptor": {
-      "types": "./dist/filesystem-descriptor.d.ts",
-      "import": "./dist/filesystem-descriptor.js"
-    },
-    "./filesystem-output": {
-      "types": "./dist/filesystem-output.d.ts",
-      "import": "./dist/filesystem-output.js"
-    },
     "./index": {
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"

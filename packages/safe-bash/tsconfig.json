@@ -1506,6 +1506,36 @@
       ],
       "@poe-code/safe-fs/fs/webdav": [
         "../safe-fs/src/fs/webdav/index.ts"
+      ],
+      "safe-bash-command-basenc": [
+        "../safe-bash-command-basenc/src/index.ts"
+      ],
+      "safe-bash-byte-codec-engine": [
+        "../safe-bash-byte-codec-engine/src/index.ts"
+      ],
+      "safe-bash-command-basenc/*": [
+        "../safe-bash-command-basenc/src/*.ts",
+        "../safe-bash-command-basenc/src/*"
+      ],
+      "safe-bash-byte-codec-engine/*": [
+        "../safe-bash-byte-codec-engine/src/*.ts",
+        "../safe-bash-byte-codec-engine/src/*"
+      ],
+      "safe-bash-command-col/*": [
+        "../safe-bash-command-col/src/*.ts",
+        "../safe-bash-command-col/src/*"
+      ],
+      "safe-bash-command-colrm/*": [
+        "../safe-bash-command-colrm/src/*.ts",
+        "../safe-bash-command-colrm/src/*"
+      ],
+      "safe-bash-command-stdbuf/*": [
+        "../safe-bash-command-stdbuf/src/*.ts",
+        "../safe-bash-command-stdbuf/src/*"
+      ],
+      "safe-bash-command-trash/*": [
+        "../safe-bash-command-trash/src/*.ts",
+        "../safe-bash-command-trash/src/*"
       ]
     },
     "baseUrl": "."

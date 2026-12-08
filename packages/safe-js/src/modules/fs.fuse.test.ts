@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import { createMemoryFileSystem, createMountFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFileSystem, createMountFileSystem, createOverlayFileSystem } from "@poe-code/safe-fs/core";
 import { makeFsModule } from "./fs.js";
 
 describe("native FUSE guest filesystem", () => {
@@ -80,6 +80,60 @@ describe("native FUSE guest filesystem", () => {
     const mounts = createMountFileSystem({ root: memory, mounts: { "/mnt": backend } });
     expect(await makeFsModule({ adapter: mounts.fuse!, root: "/mnt/work" }).readFile("absolute", "utf8")).toBe("inside");
     expect(await makeFsModule({ adapter: mounts.fuse!, root: "/" }).readFile("/mnt/work/absolute", "utf8")).toBe("inside");
+  });
+
+  it("copies over a lower overlay file using guarded replacement without changing the lower layer", async () => {
+    const lower = createMemoryFileSystem(), upper = createMemoryFileSystem();
+    await lower.writeFile("/input", new TextEncoder().encode("new"));
+    await lower.writeFile("/output", new TextEncoder().encode("old"));
+    const overlay = createOverlayFileSystem({ lower, upper });
+    const fs = makeFsModule({ adapter: overlay.fuse! });
+    await fs.copyFile("/input", "/output");
+    expect(await fs.readFile("/output", "utf8")).toBe("new");
+    expect(new TextDecoder().decode(await lower.readFile("/output"))).toBe("old");
+    expect(new TextDecoder().decode(await upper.readFile("/output"))).toBe("new");
+  });
+
+  it("preserves destination hardlink aliases when native copy can preserve identity", async () => {
+    const memory = createMemoryFileSystem();
+    await memory.writeFile("/input", new TextEncoder().encode("new"));
+    await memory.writeFile("/output", new TextEncoder().encode("old"));
+    await memory.link("/output", "/alias");
+    const before = await memory.stat("/output"), fs = makeFsModule({ adapter: memory.fuse! });
+    await fs.copyFile("/input", "/output");
+    expect(await fs.readFile("/alias", "utf8")).toBe("new");
+    expect((await memory.stat("/output")).ino).toBe(before.ino);
+  });
+
+  it("rejects lower overlay hardlinks before copying rather than splitting their aliases", async () => {
+    const lower = createMemoryFileSystem(), upper = createMemoryFileSystem();
+    await lower.writeFile("/input", new TextEncoder().encode("new"));
+    await lower.writeFile("/output", new TextEncoder().encode("old"));
+    await lower.link("/output", "/alias");
+    const overlay = createOverlayFileSystem({ lower, upper }), core = overlay.fuse!;
+    const open = vi.spyOn(core, "open"), publish = vi.spyOn(core, "publish");
+    await expect(makeFsModule({ adapter: core }).copyFile("/input", "/output")).rejects.toMatchObject({ code: "ENOTSUP" });
+    expect(open).not.toHaveBeenCalled(); expect(publish).not.toHaveBeenCalled();
+    expect(await upper.readdir("/")).toEqual([]);
+    expect(new TextDecoder().decode(await lower.readFile("/alias"))).toBe("old");
+  });
+
+  it("refuses replacement when destination link count is unknown and identity cannot be preserved", async () => {
+    const memory = createMemoryFileSystem();
+    await memory.writeFile("/input", new TextEncoder().encode("new"));
+    await memory.writeFile("/output", new TextEncoder().encode("old"));
+    const core = memory.fuse!, open = vi.spyOn(core, "open"), publish = vi.spyOn(core, "publish");
+    const fs = new Proxy(core, { get(target, key) {
+      if (key === "lookup") return async (...args: Parameters<typeof core.lookup>) => {
+        const entry = await core.lookup(...args), { nlink: ignored, ...attr } = entry.attr;
+        return { ...entry, attr: { ...attr, preserveIdentityPublication: false } };
+      };
+      const value = Reflect.get(target, key, target);
+      return typeof value === "function" ? value.bind(target) : value;
+    } });
+    await expect(makeFsModule({ adapter: fs }).copyFile("/input", "/output")).rejects.toMatchObject({ code: "ENOTSUP" });
+    expect(open).not.toHaveBeenCalled(); expect(publish).not.toHaveBeenCalled();
+    expect(new TextDecoder().decode(await memory.readFile("/output"))).toBe("old");
   });
 
 });

@@ -785,6 +785,8 @@ function makeFuseFsModule(
       if (target.entry?.attr.type === "directory")
         throw new FsError("EISDIR", { path: destination });
       if (target.entry && !target.entry.attr.revision) throw new FsError("ENOTSUP");
+      if (target.entry?.attr.preserveIdentityPublication === false && target.entry.attr.nlink !== 1n)
+        throw new FsError("ENOTSUP", { syscall: "copyFile", path: destination });
       input = await resolveFusePath(fs, source, controls);
       if (input.attr.type !== "file")
         throw new FsError(input.attr.type === "directory" ? "EISDIR" : "EINVAL", { path: source });
@@ -804,7 +806,7 @@ function makeFuseFsModule(
         ...controls,
         expected: target.entry?.attr.revision ?? null,
         ancestors: target.ancestors,
-        preserveIdentity: target.entry !== undefined,
+        preserveIdentity: target.entry !== undefined && target.entry.attr.preserveIdentityPublication !== false,
         mode: (input.attr.mode ?? 0o666) & 0o7777
       });
       await fs.forget(published.ino, 1);

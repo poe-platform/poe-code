@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { Volume } from "memfs";
 import { readArchive, writeArchive } from "../../../../safe-bash-docx-engine/src/index.js";
 import { createDocxInspectionCommandEngine } from "../../../../safe-bash-command-docx/src/inspection-command.js";
 import { textFixture, run, textContext, w, r } from "../../../../safe-bash-docx-engine/tests/fixtures/text.js";
@@ -23,18 +22,20 @@ async function input(bound = false, glossaryBound = bound) {
   const members = archive.members.map(member => member.name === "[Content_Types].xml" ? { ...member, bytes: new TextEncoder().encode(new TextDecoder().decode(member.bytes).replace("</Types>", '<Default Extension="xml" ContentType="application/xml"/><Default Extension="bin" ContentType="application/octet-stream"/><Override PartName="/records/identity.xml" ContentType="application/vnd.openxmlformats-officedocument.customXmlProperties+xml"/><Override PartName="/word/glossary/page.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.glossary+xml"/></Types>')) } : member.name === "word/_rels/document.xml.rels" ? { ...member, bytes: new TextEncoder().encode(`<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="data" Type="${r}/customXml" Target="../records/island.xml"/><Relationship Id="blocks" Type="${r}/glossaryDocument" Target="glossary/page.xml"/></Relationships>`) } : member);
   for (const [name, data] of Object.entries(xml)) members.push({ name, bytes: new TextEncoder().encode(glossaryBound && name === "word/glossary/page.xml" ? data.replace(run("Block content retained"), binding("alias", "Stored")) : data), directory: false, modified: new Date("2025-01-02T03:04:06Z") });
   members.push({ name: "records/notes.bin", bytes: new Uint8Array([7, 13, 21]), directory: false, modified: new Date("2025-01-02T03:04:06Z") });
-  const fs = Volume.fromJSON({ "/archive": "" }); await writeArchive({ ...archive, members }, { async write(bytes) { fs.appendFileSync("/archive", bytes); } }, { order: "input", compression: "store" }, textContext);
-  return new Uint8Array(fs.readFileSync("/archive") as Buffer);
+  const fs = new MemoryFileSystem();
+  for (const [path, content] of Object.entries({ "/archive": "" })) {
+    await fs.writeFile(path, typeof content === "string" ? new TextEncoder().encode(content) : content);
+  } await writeArchive({ ...archive, members }, { async write(bytes) { await fs.appendFile("/archive", Buffer.from(bytes)); } }, { order: "input", compression: "store" }, textContext);
+  return await fs.readFile("/archive");
 }
 async function setup(bytes: Uint8Array, script = "") {
-  const volume = Volume.fromJSON({ "/work/form with spaces.docx": Buffer.from(bytes), "/work/read.sh": script });
-  const fs = new MemoryFileSystem(); await fs.mkdir("/work");
-  fs.access = async (path, mode) => { volume.accessSync(path, mode); };
-  fs.stat = fs.lstat = async (path, options) => { options?.signal?.throwIfAborted(); const value = volume.lstatSync(path); return { type: value.isDirectory() ? "directory" : "file", size: value.size, mode: value.mode, mtimeMs: value.mtimeMs, ctimeMs: value.ctimeMs, atimeMs: value.atimeMs, ino: value.ino, dev: value.dev, nlink: value.nlink }; };
-  fs.realpath = async path => String(volume.realpathSync(path));
-  fs.readFile = async (path, options) => { options?.signal?.throwIfAborted(); return new Uint8Array(volume.readFileSync(path) as Buffer); };
-  fs.readStream = (path, options) => ({ async *[Symbol.asyncIterator]() { yield await fs.readFile(path, options); } });
-  return { volume, shell: new Shell({ fs: fs.fuse!, cwd: "/work" }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) })) };
+  const volume = new MemoryFileSystem();
+  await volume.mkdir("/work");
+  for (const [path, content] of Object.entries({ "/work/form with spaces.docx": Buffer.from(bytes), "/work/read.sh": script })) {
+    await volume.writeFile(path, typeof content === "string" ? new TextEncoder().encode(content) : content);
+  }
+  const fs = volume.fuse!;
+  return { volume, shell: new Shell({ fs, cwd: "/work" }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) })) };
 }
 test("docx inventories relationally declared custom XML metadata through a quoted VFS script", async () => {
   const bytes = await input(), { shell, volume } = await setup(bytes, "docx custom-xml list 'form with spaces.docx' --json\n");
@@ -45,7 +46,7 @@ test("docx inventories relationally declared custom XML metadata through a quote
     assert.deepEqual(item.details.root, { namespace: "urn:harbor:forms", localName: "data" }); assert.equal(item.details.storeItemId, store); assert.deepEqual(item.details.propertiesParts, ["/records/identity.xml"]); assert.deepEqual(item.details.schemaReferences, ["urn:harbor:schema"]);
     assert.deepEqual(item.details.parts.map((part: { name: string }) => part.name), ["/records/identity.xml", "/records/island.xml", "/records/notes.bin"]);
     assert.ok(item.references.some((reference: { id: string; external: boolean }) => reference.id === "external" && reference.external));
-    assert.deepEqual(volume.readFileSync("/work/form with spaces.docx"), Buffer.from(bytes));
+    assert.deepEqual(Buffer.from(await volume.readFile("/work/form with spaces.docx")), Buffer.from(bytes));
   } finally { await shell.dispose(); }
 });
 test("docx inventories native building-block metadata and internal ancillary parts", async () => {
@@ -59,7 +60,7 @@ test("docx inventories native building-block metadata and internal ancillary par
 });
 test("docx package inventories remain noncreating when declared resources are absent", async () => {
   const bytes = await textFixture(`<w:p>${run("Only body")}</w:p>`), { shell, volume } = await setup(bytes);
-  try { for (const kind of ["custom-xml", "glossary"]) { const result = await shell.exec(`docx ${kind} list 'form with spaces.docx' --json`); assert.equal(result.exitCode, 0, result.stderr); assert.deepEqual(JSON.parse(result.stdout).data.items, []); } assert.deepEqual(volume.readFileSync("/work/form with spaces.docx"), Buffer.from(bytes)); } finally { await shell.dispose(); }
+  try { for (const kind of ["custom-xml", "glossary"]) { const result = await shell.exec(`docx ${kind} list 'form with spaces.docx' --json`); assert.equal(result.exitCode, 0, result.stderr); assert.deepEqual(JSON.parse(result.stdout).data.items, []); } assert.deepEqual(Buffer.from(await volume.readFile("/work/form with spaces.docx")), Buffer.from(bytes)); } finally { await shell.dispose(); }
 });
 for (const [part, source] of Object.entries(xml)) test(`docx body mutation preserves original ${part} payload bytes`, async () => {
   const { shell } = await setup(await input());
@@ -76,7 +77,7 @@ test("docx package inventories inspect binary stdout after an original body muta
 });
 test("docx package inventories reject story selectors with canonical zero-effect usage results", async () => {
   const bytes = await input(), { shell, volume } = await setup(bytes);
-  try { for (const kind of ["custom-xml", "glossary"]) { const result = await shell.exec(`docx ${kind} list 'form with spaces.docx' --paragraph 1 --json`); assert.equal(result.exitCode, 2); const report = JSON.parse(result.stdout); assert.equal(report.affected, 0); assert.equal(report.data, null); assert.equal(report.errors[0].code, "usage"); } assert.deepEqual(volume.readFileSync("/work/form with spaces.docx"), Buffer.from(bytes)); } finally { await shell.dispose(); }
+  try { for (const kind of ["custom-xml", "glossary"]) { const result = await shell.exec(`docx ${kind} list 'form with spaces.docx' --paragraph 1 --json`); assert.equal(result.exitCode, 2); const report = JSON.parse(result.stdout); assert.equal(report.affected, 0); assert.equal(report.data, null); assert.equal(report.errors[0].code, "usage"); } assert.deepEqual(Buffer.from(await volume.readFile("/work/form with spaces.docx")), Buffer.from(bytes)); } finally { await shell.dispose(); }
 });
 test("docx binding refuses an unsupported same-store glossary recipient instead of changing its store", async () => {
   const supported = await setup(await input(true, false));
@@ -88,6 +89,6 @@ test("docx binding refuses an unsupported same-store glossary recipient instead 
   try {
     const result = await shell.exec(`docx controls bind 'form with spaces.docx' --all --scope all-stories --binding bay --value-json '"New"' --dry-run --json`);
     assert.notEqual(result.exitCode, 0); const report = JSON.parse(result.stdout); assert.equal(report.data, null); assert.equal(report.affected, 0); assert.equal(report.errors[0].code, "unsupported-edit");
-    assert.deepEqual(volume.readFileSync("/work/form with spaces.docx"), Buffer.from(bytes));
+    assert.deepEqual(Buffer.from(await volume.readFile("/work/form with spaces.docx")), Buffer.from(bytes));
   } finally { await shell.dispose(); }
 });

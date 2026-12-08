@@ -1,12 +1,9 @@
+import { snapshotFiles } from "./filesystem.js";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { Volume } from "memfs";
 import { createDocumentArchive, openDocumentLocations, parseDocumentXml, writeArchive, type XmlElement } from "../../../../safe-bash-docx-engine/src/index.js";
 import { createDocxInspectionCommandEngine } from "../../../../safe-bash-command-docx/src/inspection-command.js";
 import { docxCommands } from "../../../src/commands/docx/index.js";
-import type { FileStat, FileSystem } from "@poe-code/safe-fs/runtime-core";
-import { FsError } from "../../../src/contracts/errors.js";
-import { dirname } from "../../../src/contracts/path.js";
 import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
 import { Shell } from "../../../src/shell/index.js";
 
@@ -21,48 +18,16 @@ const attribute = (node: XmlElement, name: string) => node.attributes.find(value
 async function fixture(body?: string) {
   const archive = await createDocumentArchive({}, context);
   const xml = new TextEncoder().encode('<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:pPr><w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="1440" w:bottom="1440" w:left="1440" w:right="1440"/></w:sectPr></w:pPr><w:r><w:t>North coast</w:t></w:r></w:p><w:p><w:r><w:t>South coast</w:t></w:r></w:p><w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="1440" w:bottom="1440" w:left="1440" w:right="1440"/></w:sectPr></w:body></w:document>');
-  const volume = Volume.fromJSON({ "/work/source.docx": "" });
+  const volume = new MemoryFileSystem();
+  await volume.mkdir("/work");
+  for (const [path, content] of Object.entries({ "/work/source.docx": "" })) {
+    await volume.writeFile(path, typeof content === "string" ? new TextEncoder().encode(content) : content);
+  }
   const documentXml = body === undefined ? xml : new TextEncoder().encode(`<w:document xmlns:w="${wordNamespace}"><w:body>${body}<w:sectPr/></w:body></w:document>`);
   await writeArchive({ ...archive, members: archive.members.map(member => member.name === "word/document.xml" ? { ...member, bytes: documentXml } : member) },
-    { async write(bytes) { volume.appendFileSync("/work/source.docx", bytes); } }, { order: "input", compression: "store" }, context);
-  const fs: FileSystem = new MemoryFileSystem();
-  await fs.mkdir("/work");
-  const identityScope = {};
-  const snapshot = (path: string): FileStat => {
-    const value = volume.lstatSync(path);
-    return { type: value.isDirectory() ? "directory" : "file", size: value.size, mode: value.mode,
-      mtimeMs: value.mtimeMs, ctimeMs: value.ctimeMs, atimeMs: value.atimeMs, ino: value.ino,
-      dev: value.dev, nlink: value.nlink, revision: value.mtimeMs, identityScope };
-  };
-  fs.stat = fs.lstat = async (path, options) => {
-    options?.signal?.throwIfAborted();
-    if (!volume.existsSync(path)) throw new FsError("ENOENT", { path });
-    return snapshot(path);
-  };
-  fs.realpath = async (path, options) => { options?.signal?.throwIfAborted(); return String(volume.realpathSync(path)); };
-  fs.readFile = async (path, options) => { options?.signal?.throwIfAborted(); return new Uint8Array(volume.readFileSync(path) as Uint8Array); };
-  fs.readStream = (path, options) => ({ async *[Symbol.asyncIterator]() { yield await fs.readFile(path, options); } });
-  fs.capabilitiesFor = async () => ({ ...fs.capabilities, atomicFileStaging: true, open: false, randomAccessWrite: false });
-  fs.createStagedFile = async (directory, name, content, options) => {
-    options.signal?.throwIfAborted();
-    const parent = dirname(directory);
-    assert.equal(snapshot(parent).ino, options.parent.ino);
-    volume.mkdirSync(directory);
-    if (content.type !== "file") throw new Error("Expected file staging");
-    volume.writeFileSync(`${directory}/${name}`, content.data);
-    return { parent: { path: parent, stat: snapshot(parent) }, directory: { path: directory, stat: snapshot(directory) }, file: { path: `${directory}/${name}`, stat: snapshot(`${directory}/${name}`) } };
-  };
-  fs.publishStagedFile = async (stage, path, options) => {
-    options.signal?.throwIfAborted();
-    const current = volume.existsSync(path) ? snapshot(path) : null;
-    const expected = options.destination;
-    if ((current === null) !== (expected === null) || (["ino", "dev", "revision", "size", "mode", "mtimeMs", "ctimeMs"] as const).some(key => current?.[key] !== expected?.[key])) {
-      throw Object.assign(new Error("Destination changed"), { code: "EAGAIN" });
-    }
-    volume.renameSync(stage.file.path, path);
-  };
-  fs.removeStagedFile = async stage => { volume.rmSync(stage.directory.path, { recursive: true }); };
-  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits }) }));
+    { async write(bytes) { await volume.appendFile("/work/source.docx", Buffer.from(bytes)); } }, { order: "input", compression: "store" }, context);
+  const fs = volume.fuse!;
+  const shell = new Shell({ fs, cwd: "/work" }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits }) }));
   return { shell, volume };
 }
 
@@ -74,7 +39,7 @@ test("docx tables get reads selected grids and spanning owners from binary stdin
     const body = `<w:tbl><mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"><mc:Choice xmlns:req="${supported ? wordNamespace : "urn:unsupported-columns"}" Requires="req">${selected}</mc:Choice><mc:Fallback>${fallback}</mc:Fallback></mc:AlternateContent><w:tr><w:tc><w:tcPr><w:gridSpan w:val="3"/></w:tcPr><w:p><w:r><w:t xml:space="preserve">  0007 海  </w:t></w:r></w:p></w:tc></w:tr></w:tbl>`;
     const { shell, volume } = await fixture(body);
     try {
-      const bytes = new Uint8Array(volume.readFileSync("/work/source.docx") as Uint8Array);
+      const bytes = await volume.readFile("/work/source.docx");
       const before = bytes.slice();
       const result = await shell.exec("docx tables get - --table 1 --json", { stdin: bytes });
       assert.equal(result.exitCode, 0, result.stderr);
@@ -88,8 +53,8 @@ test("docx tables get reads selected grids and spanning owners from binary stdin
       const document = await openDocumentLocations(bytes, context);
       assert.equal(details.cells[0].location.token, document.cell(document.at("table", 1).token, "C1").token);
       assert.deepEqual(bytes, before);
-      assert.deepEqual(new Uint8Array(volume.readFileSync("/work/source.docx") as Uint8Array), before);
-      assert.deepEqual(volume.readdirSync("/work"), ["source.docx"]);
+      assert.deepEqual(await volume.readFile("/work/source.docx"), before);
+      assert.deepEqual((await volume.readdir("/work")).map(entry => entry.name), ["source.docx"]);
     } finally { await shell.dispose(); }
   }
 });
@@ -103,7 +68,7 @@ test("docx tables get distinguishes active omitted slots from physical cells", a
     const grid = `<w:tblGrid>${position === "columns" ? alternate(columns, '<w:gridCol/>') : columns}</w:tblGrid>`;
     const { shell, volume } = await fixture(`<w:tbl>${grid}<w:tr>${properties}<w:tc><w:p><w:r><w:t xml:space="preserve">  001.20 🌊  </w:t></w:r></w:p></w:tc></w:tr></w:tbl>`);
     try {
-      const bytes = new Uint8Array(volume.readFileSync("/work/source.docx") as Uint8Array);
+      const bytes = await volume.readFile("/work/source.docx");
       const snapshot = bytes.slice();
       const result = await shell.exec("docx tables get - --table 1 --json", { stdin: bytes });
       assert.equal(result.exitCode, 0, `${position}: ${result.stderr}`);
@@ -114,8 +79,8 @@ test("docx tables get distinguishes active omitted slots from physical cells", a
       const document = await openDocumentLocations(bytes, context);
       assert.equal(details.cells[0].location.token, document.cell(document.at("table", 1).token, "B1").token);
       assert.deepEqual(bytes, snapshot);
-      assert.deepEqual(new Uint8Array(volume.readFileSync("/work/source.docx") as Uint8Array), snapshot);
-      assert.deepEqual(volume.readdirSync("/work"), ["source.docx"]);
+      assert.deepEqual(await volume.readFile("/work/source.docx"), snapshot);
+      assert.deepEqual((await volume.readdir("/work")).map(entry => entry.name), ["source.docx"]);
     } finally { await shell.dispose(); }
   }
 });
@@ -123,11 +88,11 @@ test("docx tables get distinguishes active omitted slots from physical cells", a
 test("docx tables add builds an explicit empty grid and preserves section owners", async () => {
   const { shell, volume } = await fixture();
   try {
-    const before = volume.toJSON();
+    const before = (await snapshotFiles(volume));
     const command = "docx tables add source.docx --rows 2 --cols 3";
     const dry = await shell.exec(`${command} --dry-run --json`);
     assert.equal(dry.exitCode, 0, dry.stderr);
-    assert.deepEqual(volume.toJSON(), before);
+    assert.deepEqual((await snapshotFiles(volume)), before);
     const result = await shell.exec(`${command} --in-place --json`);
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(JSON.parse(result.stdout).operation, "tables.add");
@@ -152,7 +117,7 @@ test("docx tables add builds an explicit empty grid and preserves section owners
     assert.ok(child(child(child(body, "p"), "pPr"), "sectPr"));
     assert.ok(xml.stdout.includes("North coast"));
     assert.ok(xml.stdout.includes("South coast"));
-    assert.deepEqual(volume.readdirSync("/work"), ["source.docx"]);
+    assert.deepEqual((await volume.readdir("/work")).map(entry => entry.name), ["source.docx"]);
   } finally { await shell.dispose(); }
 });
 
@@ -201,14 +166,14 @@ test("docx tables add admits Unicode nested content with terminal cell paragraph
 test("docx invalid table requests preserve source and existing output", async () => {
   const { shell, volume } = await fixture();
   try {
-    volume.writeFileSync("/work/output.docx", "Previously approved document");
-    const before = volume.toJSON();
+    await volume.writeFile("/work/output.docx", Buffer.from("Previously approved document"));
+    const before = (await snapshotFiles(volume));
     const mismatched = JSON.stringify({ version: 1, blocks: [{ kind: "table", rows: [[{ blocks: [] }]] }] });
     for (const options of ["--rows 0 --cols 2", "--rows 2 --cols 0", "--rows 2 --cols 2 --width 0pt", `--rows 2 --cols 2 --content-json '${mismatched}'`]) {
       const result = await shell.exec(`docx tables add source.docx ${options} --output output.docx --force --json`);
       assert.notEqual(result.exitCode, 0);
       assert.equal(JSON.parse(result.stdout).ok, false);
-      assert.deepEqual(volume.toJSON(), before);
+      assert.deepEqual((await snapshotFiles(volume)), before);
     }
   } finally { await shell.dispose(); }
 });
@@ -255,10 +220,10 @@ test("docx table cell replacement keeps exact values and formatting edits keep t
     ] }] };
     const added = await shell.exec(`docx tables add source.docx --rows 2 --cols 2 --content-json '${JSON.stringify(content)}' --in-place --json`);
     assert.equal(added.exitCode, 0, added.stderr);
-    const before = volume.toJSON();
+    const before = (await snapshotFiles(volume));
     const dry = await shell.exec("docx tables set source.docx --table 1 --cell B1 --text '  0002.500 🌊  ' --dry-run --json");
     assert.equal(dry.exitCode, 0, dry.stderr);
-    assert.deepEqual(volume.toJSON(), before);
+    assert.deepEqual((await snapshotFiles(volume)), before);
     const replaced = await shell.exec("docx tables set source.docx --table 1 --cell B1 --text '  0002.500 🌊  ' --in-place --json");
     assert.equal(replaced.exitCode, 0, replaced.stderr);
     const formatted = await shell.exec("docx tables set source.docx --table 1 --cell B1 --width 2in --repeat-header true --in-place --json");
@@ -305,14 +270,14 @@ test("docx invalid table edits reject before publication to source or existing o
   try {
     const added = await shell.exec("docx tables add source.docx --rows 2 --cols 2 --in-place --json");
     assert.equal(added.exitCode, 0, added.stderr);
-    volume.writeFileSync("/work/output.docx", "Retain approved bytes");
-    const before = volume.toJSON();
+    await volume.writeFile("/work/output.docx", Buffer.from("Retain approved bytes"));
+    const before = (await snapshotFiles(volume));
     for (const operation of ["set --table 1 --cell C1 --text invalid", "set --table 1 --text invalid", "set --table 3 --cell A1 --text invalid", "rows add --table 1 --index 4", "columns remove --table 1 --index 3", "rows remove --table 1 --index 0"]) {
       const result = await shell.exec(`docx tables ${operation} source.docx --output output.docx --force --json`);
       assert.notEqual(result.exitCode, 0);
       assert.equal(JSON.parse(result.stdout).ok, false);
       assert.notEqual(JSON.parse(result.stdout).errors[0].code, "unsupported-profile");
-      assert.deepEqual(volume.toJSON(), before);
+      assert.deepEqual((await snapshotFiles(volume)), before);
     }
   } finally { await shell.dispose(); }
 });
@@ -329,11 +294,11 @@ test("docx merge and split preserve cell data with explicit policies through she
     const merged = await shell.exec("docx tables merge source.docx --table 1 --from A1 --to B2 --join paragraphs --in-place --json");
     assert.equal(merged.exitCode, 0, merged.stderr);
     assert.equal(JSON.parse(merged.stdout).affected, 1);
-    const before = volume.toJSON();
+    const before = (await snapshotFiles(volume));
     const denied = await shell.exec("docx tables set source.docx --table 1 --cell B2 --text changed --in-place --json");
     assert.equal(denied.exitCode, 1, denied.stderr);
     assert.equal(JSON.parse(denied.stdout).errors[0].code, "ambiguous-selection");
-    assert.deepEqual(volume.toJSON(), before);
+    assert.deepEqual((await snapshotFiles(volume)), before);
     const split = await shell.exec("docx tables split source.docx --table 1 --cell B2 --rows 2 --cols 2 --distribute paragraphs --in-place --json");
     assert.equal(split.exitCode, 0, split.stderr);
     const restored = await shell.exec("docx tables get source.docx --table 1 --json");
@@ -344,15 +309,15 @@ test("docx merge and split preserve cell data with explicit policies through she
 test("docx links preserve source on output publication and distinguish unwrapping from content deletion", async () => {
   const { shell, volume } = await fixture();
   try {
-    const before = volume.toJSON();
+    const before = (await snapshotFiles(volume));
     const add = "docx links add source.docx --paragraph 1 --text '  Coast & harbor 🌊  ' --target 'https://coast.invalid/map?q=north&scale=2#pier'";
     const dry = await shell.exec(`${add} --dry-run --json`);
     assert.equal(dry.exitCode, 0, dry.stderr);
     assert.equal(JSON.parse(dry.stdout).affected, 1);
-    assert.deepEqual(volume.toJSON(), before);
+    assert.deepEqual((await snapshotFiles(volume)), before);
     const added = await shell.exec(`${add} --output linked.docx --json`);
     assert.equal(added.exitCode, 0, added.stderr);
-    assert.equal(volume.toJSON()["/work/source.docx"], before["/work/source.docx"]);
+    assert.deepEqual((await snapshotFiles(volume))["/work/source.docx"], before["/work/source.docx"]);
     const listed = await shell.exec("docx links list linked.docx --json");
     assert.equal(listed.exitCode, 0, listed.stderr);
     const items = JSON.parse(listed.stdout).data.items;
@@ -378,24 +343,24 @@ test("docx links preserve source on output publication and distinguish unwrappin
     assert.equal(gone.exitCode, 0, gone.stderr);
     assert.ok(!gone.stdout.includes("Coast & harbor 🌊"));
     assert.ok(gone.stdout.includes("North coast"));
-    assert.deepEqual(volume.readdirSync("/work").sort(), ["linked.docx", "source.docx", "unwrapped.docx"]);
+    assert.deepEqual((await volume.readdir("/work")).map(entry => entry.name).sort(), ["linked.docx", "source.docx", "unwrapped.docx"]);
   } finally { await shell.dispose(); }
 });
 
 test("docx invalid link mutations preserve forced output and source bytes", async () => {
   const { shell, volume } = await fixture();
   try {
-    volume.writeFileSync("/work/output.docx", "Approved coast chart");
-    const before = volume.toJSON();
+    await volume.writeFile("/work/output.docx", Buffer.from("Approved coast chart"));
+    const before = (await snapshotFiles(volume));
     for (const target of ["javascript:alert(1)", "file:///work/private.txt", "data:text/plain,hidden", "https:coast.invalid", "https://coast.invalid/%zz"]) {
       const result = await shell.exec(`docx links add source.docx --paragraph 1 --text Coast --target '${target}' --output output.docx --force --json`);
       assert.equal(result.exitCode, 2, result.stderr);
       assert.equal(JSON.parse(result.stdout).errors[0].code, "usage");
-      assert.deepEqual(volume.toJSON(), before);
+      assert.deepEqual((await snapshotFiles(volume)), before);
     }
     const missing = await shell.exec("docx links add source.docx --paragraph 99 --text Coast --target https://coast.invalid --output output.docx --force --json");
     assert.equal(missing.exitCode, 1, missing.stderr);
-    assert.deepEqual(volume.toJSON(), before);
+    assert.deepEqual((await snapshotFiles(volume)), before);
   } finally { await shell.dispose(); }
 });
 

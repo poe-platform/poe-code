@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
 import { CommandRegistry, FsError, type ByteSource } from "../../../src/contracts/index.js";
-import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
+import type { FuseFileSystem } from "@poe-code/safe-fs/runtime-core";
 import { createMemoryFileSystem } from "../../../src/fs/memory/index.js";
 import { columnCommands, createColumnCommand, createColumnCommands } from "../../../src/commands/column/index.js";
 import { run, shell } from "./helpers.js";
@@ -21,7 +21,7 @@ for (const text of ["👩‍💻", "\u200b\u200c\u200d\u200e\u200f", "\u2060\u20
 test("JSON table output matches the reported bytes through a VFS file", async () => {
   const fs = createMemoryFileSystem();
   await fs.writeFile("/input", Buffer.from("a 1\n"));
-  const result = await run(["-J", "-t", "-N", "letter,number", "input"], "", {}, { fs });
+  const result = await run(["-J", "-t", "-N", "letter,number", "input"], "", {}, { fs: fs.fuse! });
   assert.equal(result.exitCode, 0);
   assert.equal(result.stderr, "");
   assert.equal(result.stdout, '{\n   "table": [\n      {\n         "letter": "a",\n         "number": "1"\n      }\n   ]\n}\n');
@@ -232,7 +232,7 @@ test("multiple files share widths, keep record boundaries, continue open failure
   await fs.writeFile("/first", Buffer.from("a b"));
   await fs.writeFile("/last", Buffer.from("long c\n"));
   await fs.mkdir("/directory");
-  const result = await run(["-t", "/first", "/missing", "/directory", "/last"], "", {}, { fs });
+  const result = await run(["-t", "/first", "/missing", "/directory", "/last"], "", {}, { fs: fs.fuse! });
   assert.equal(result.stdout, "a     b\nlong  c\n");
   assert.equal(result.exitCode, 1);
   assert.match(result.stderr, /missing/);
@@ -248,21 +248,16 @@ test("repeated dash shares one stdin cursor and omitted stdin is empty", async (
   assert.equal((await run()).stdout, "");
 });
 
-test("VFS fallback readFile obeys signal/maxBytes and byte/chunk bounds", async () => {
+test("native file reads obey cancellation and byte/chunk bounds", async () => {
   const base = createMemoryFileSystem();
   await base.writeFile("/data", Buffer.from("a b\n"));
   let calls = 0;
-  const fs: FileSystem = new Proxy(base, { get(target, key) {
-    if (key === "readStream") return undefined;
-    if (key === "openReadFile") return async (path: string, options?: { signal?: AbortSignal }) => {
-      calls++; assert.ok(options?.signal);
-      const handle = await target.openReadFile!(path, options);
-      return {
-        ...handle,
-        async read(position: number, maxBytes: number, readOptions?: { signal?: AbortSignal }) {
-          assert.ok(readOptions?.signal); assert.equal(maxBytes, 7); return handle.read(position, maxBytes, readOptions);
-        },
-      };
+  const fs: FuseFileSystem = new Proxy(base.fuse!, { get(target, key) {
+    if (key === "open") return (...args: Parameters<typeof target.open>) => {
+      calls++; assert.ok(args[1]?.signal); return target.open(...args);
+    };
+    if (key === "read") return (...args: Parameters<typeof target.read>) => {
+      assert.ok(args[4]?.signal); assert.equal(args[3], 7); return target.read(...args);
     };
     const value: unknown = Reflect.get(target, key, target);
     return typeof value === "function" ? value.bind(target) : value;
@@ -275,7 +270,7 @@ test("VFS fallback readFile obeys signal/maxBytes and byte/chunk bounds", async 
 test("literal dash-prefixed VFS file after --", async () => {
   const fs = createMemoryFileSystem();
   await fs.writeFile("/-input", Buffer.from("a b\n"));
-  assert.equal((await run(["-t", "--", "-input"], "", {}, { fs })).stdout, "a  b\n");
+  assert.equal((await run(["-t", "--", "-input"], "", {}, { fs: fs.fuse! })).stdout, "a  b\n");
 });
 
 test("plugin preflight, replacement and factory contracts", () => {

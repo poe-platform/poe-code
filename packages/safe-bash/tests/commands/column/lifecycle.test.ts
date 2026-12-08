@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { FsError, type ByteSource, type InvocationCleanup } from "../../../src/contracts/index.js";
-import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
+import type { FuseFileSystem } from "@poe-code/safe-fs/runtime-core";
 import { createMemoryFileSystem } from "../../../src/fs/memory/index.js";
 import { Shell } from "../../../src/shell/index.js";
 import { columnCommands } from "../../../src/commands/column/index.js";
@@ -32,8 +32,8 @@ test("cleanup registered synchronously before FS admission", async () => {
   const base = createMemoryFileSystem();
   await base.writeFile("/input", Buffer.from("a b\n"));
   let cleanup: InvocationCleanup | undefined;
-  const fs: FileSystem = new Proxy(base, { get(target, key) {
-    if (key === "stat") return (...args: Parameters<FileSystem["stat"]>) => { assert.ok(cleanup); return target.stat(...args); };
+  const fs: FuseFileSystem = new Proxy(base.fuse!, { get(target, key) {
+    if (key === "lookup") return (...args: Parameters<FuseFileSystem["lookup"]>) => { assert.ok(cleanup); return target.lookup(...args); };
     const value: unknown = Reflect.get(target, key, target);
     return typeof value === "function" ? value.bind(target) : value;
   } });
@@ -81,26 +81,30 @@ for (const useHook of [false, true]) test(`pending source cancellation waits coo
   await new Promise<void>(resolve => setImmediate(resolve));
 });
 
-test("cleanup closes admission during a pending stat and observes late host rejection", async () => {
-  const base = createMemoryFileSystem(), statStarted = deferred();
-  const lateStat = deferred<Awaited<ReturnType<FileSystem["stat"]>>>();
-  let cleanup: InvocationCleanup | undefined, streams = 0;
-  const fs: FileSystem = new Proxy(base, { get(target, key) {
-    if (key === "stat") return () => { statStarted.resolve(); return lateStat.promise; };
-    if (key === "readStream") return () => { streams++; throw new Error("must not admit stream"); };
+test("cleanup closes admission and waits for pending native lookup settlement", async () => {
+  const base = createMemoryFileSystem(), lookupStarted = deferred();
+  const lateLookup = deferred<Awaited<ReturnType<FuseFileSystem["lookup"]>>>();
+  let cleanup: InvocationCleanup | undefined, opens = 0;
+  const fs: FuseFileSystem = new Proxy(base.fuse!, { get(target, key) {
+    if (key === "lookup") return () => { lookupStarted.resolve(); return lateLookup.promise; };
+    if (key === "open") return () => { opens++; throw new Error("must not admit file"); };
     const value: unknown = Reflect.get(target, key, target);
     return typeof value === "function" ? value.bind(target) : value;
   } });
   const pending = run(["-t", "/slow", "/later"], "", {}, { fs, registerCleanup(value) { cleanup = value; } });
-  await statStarted.promise;
+  await lookupStarted.promise;
   assert.ok(cleanup);
   const first = cleanup(), second = cleanup();
   assert.equal(first, second);
+  let closed = false;
+  void Promise.resolve(first).then(() => { closed = true; });
+  await new Promise<void>(resolve => setImmediate(resolve));
+  assert.equal(closed, false);
+  lateLookup.reject(new Error("late lookup rejection"));
   await first;
   const result = await pending;
   assert.equal(result.exitCode, 1);
-  assert.equal(streams, 0);
-  lateStat.reject(new Error("late stat rejection"));
+  assert.equal(opens, 0);
   await new Promise<void>(resolve => setImmediate(resolve));
 });
 
@@ -276,22 +280,26 @@ test("column late cancellation wins after awaited exactly-once cleanup", async c
   }
 });
 
-test("actual Shell exec/dispose await column-owned VFS cooperative cleanup", async () => {
+test("actual Shell exec/dispose await column-owned native file cleanup", async () => {
   const entered = deferred(), closing = deferred(), release = deferred();
-  const opaque = deferred<IteratorResult<Uint8Array>>();
   let returns = 0;
-  const stdin: ByteSource = { [Symbol.asyncIterator]() { return {
-    next() { entered.resolve(); return opaque.promise; },
-    async return() { returns++; closing.resolve(); await release.promise; return { done: true, value: undefined }; },
-  }; } };
   const base = createMemoryFileSystem();
   await base.writeFile("/input", Buffer.from("placeholder"));
-  const fs: FileSystem = new Proxy(base, { get(target, key) {
-    if (key === "readStream") return () => stdin;
+  const fs: FuseFileSystem = new Proxy(base.fuse!, { get(target, key) {
+    if (key === "read") return (...args: Parameters<typeof target.read>) => {
+      const signal = args[4]?.signal; assert.ok(signal);
+      entered.resolve();
+      return new Promise<Uint8Array>((_resolve, reject) => {
+        signal.addEventListener("abort", () => reject(signal.reason), { once: true });
+      });
+    };
+    if (key === "release") return async (...args: Parameters<typeof target.release>) => {
+      returns++; closing.resolve(); await release.promise; await target.release(...args);
+    };
     const value: unknown = Reflect.get(target, key, target);
     return typeof value === "function" ? value.bind(target) : value;
   } });
-  const instance = new Shell({ fs: fs.fuse! }).use(columnCommands());
+  const instance = new Shell({ fs }).use(columnCommands());
   const execution = instance.exec("column -t /input");
   let execSettled = false, disposeSettled = false;
   void execution.then(() => { execSettled = true; }, () => { execSettled = true; });
@@ -307,8 +315,6 @@ test("actual Shell exec/dispose await column-owned VFS cooperative cleanup", asy
   await Promise.allSettled([execution, disposal]);
   assert.equal(execSettled, true);
   assert.equal(disposeSettled, true);
-  opaque.reject(new Error("observed late next"));
-  await new Promise<void>(resolve => setImmediate(resolve));
 });
 
 test("multi-chunk column -t flushes trailing buffered output before closing input signal", async () => {

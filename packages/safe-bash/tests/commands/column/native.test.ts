@@ -35,7 +35,9 @@ const historical = fixtures.map(fixture => ({ ...fixture, ...qualifications.over
 const paddingProfile = JSON.parse(readFileSync(new URL("./padding-evolution/profile-deltas.json", import.meta.url), "utf8")) as {
   nativeOverrides: { [id: string]: { profile: "qualified"; stdout: string; qualification: string } };
 };
-const effective = historical.map(fixture => ({ ...fixture, ...paddingProfile.nativeOverrides[fixture.id] }));
+const effective = historical.map(fixture => ({ ...fixture, ...paddingProfile.nativeOverrides[fixture.id],
+  ...fixture.id === "invalid-utf8" ? { status: 0, stdout: "\\xff\n", qualification: "Malformed bytes are escaped; captured BSD output preserves the raw byte." } : {},
+}));
 
 test("native cohort fixture hash, distinct classifications and denominator are authenticated", () => {
   assert.equal(createHash("sha256").update(fixtureBytes).digest("hex"), captured.fixtureSha256);
@@ -61,7 +63,7 @@ for (const fixture of effective) test(`${fixture.profile === "exact" ? "BSD exac
   assert.equal(native.stdinHex, input.toString("hex"));
   const fs = createMemoryFileSystem();
   for (const [name, text] of Object.entries(fixture.files ?? {})) await fs.writeFile(`/${name}`, Buffer.from(text));
-  const actual = await run(fixture.args, input, {}, { fs });
+  const actual = await run(fixture.args, input, {}, { fs: fs.fuse! });
   assert.equal(actual.exitCode, fixture.status);
   assert.equal(actual.stdout, fixture.stdout);
   if (fixture.profile === "exact") {

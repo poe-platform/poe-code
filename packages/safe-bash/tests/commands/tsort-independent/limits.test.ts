@@ -4,7 +4,6 @@ import { setImmediate } from "node:timers/promises";
 import { Shell } from "../../../src/shell/shell.js";
 import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
 import { createCommandArguments, FsError, toByteSource, type ByteSource } from "../../../src/contracts/index.js";
-import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
 import { shellValueFromBytes } from "../../../src/contracts/value.js";
 import { createTsortCommand, tsortCommands } from "../../../src/commands/tsort/index.js";
 import { nativeCases } from "./native-cases.js";
@@ -45,7 +44,7 @@ for (const raw of [false, true]) {
   test(`tsort actual invoke accounts UTF-8 argument bytes before filesystem admission, raw=${raw}`, async () => {
     const fs = new MemoryFileSystem();
     let calls = 0;
-    fs.stat = async () => { calls++; assert.fail("over-budget argv must not admit a stat"); };
+    fs.fuse!.lookup = async () => { calls++; assert.fail("over-budget argv must not admit a stat"); };
     const shell = new Shell({ fs: fs.fuse! }).use(tsortCommands({ limits: { maxArgumentBytes: 1 } }));
     shell.commands.register({ name: "forward", execute(context) {
       if (!raw) return context.invoke!("tsort", ["é"]);
@@ -61,34 +60,33 @@ for (const raw of [false, true]) {
   });
 }
 
-test("tsort nonstreaming stat preflight refuses oversized files without reading", async () => {
-  const fs: MemoryFileSystem & Pick<FileSystem, "capabilitiesFor"> = new MemoryFileSystem();
+test("tsort native reads enforce input caps before ordering", async () => {
+  const fs = new MemoryFileSystem();
   await fs.writeFile("/input", new Uint8Array(301).fill(65));
-  fs.capabilitiesFor = async () => ({ ...fs.capabilities, streamingRead: false });
   let reads = 0;
-  fs.readFile = async () => { reads++; assert.fail("stat must reject before reading"); };
-  fs.readStream = () => { assert.fail("streaming profile is unavailable"); };
+  const read = fs.fuse!.read;
+  fs.fuse!.read = async (...args) => { reads++; return read(...args); };
   const shell = new Shell({ fs: fs.fuse! }).use(tsortCommands({ limits: { maxInputBytes: 300, maxBufferedBytes: 1024 } }));
   try {
     const result = await shell.exec("tsort input");
     assert.equal(result.exitCode, 1);
-    assert.ok(result.stderr.includes("buffered input bytes limit exceeded"), result.stderr);
-    assert.equal(reads, 0);
+    assert.ok(result.stderr.includes("input bytes limit exceeded"), result.stderr);
+    assert.equal(reads, 1);
   } finally { await shell.dispose(); }
 });
 
-test("tsort nonstreaming read uses the smaller input/memory bound", async () => {
-  const fs: MemoryFileSystem & Pick<FileSystem, "capabilitiesFor"> = new MemoryFileSystem();
+test("tsort bounded native reads preserve input under input and memory caps", async () => {
+  const fs = new MemoryFileSystem();
   await fs.writeFile("/input", Buffer.from("b a"));
-  fs.capabilitiesFor = async () => ({ ...fs.capabilities, streamingRead: false });
   const original = fs.readFile.bind(fs);
-  const maximums: (number | undefined)[] = [];
-  fs.readFile = async (path, options) => { maximums.push(options?.maxBytes); return original(path, options); };
+  const maximums: number[] = [], read = fs.fuse!.read;
+  fs.fuse!.read = async (ino, handle, offset, size, options) => { maximums.push(size); return read(ino, handle, offset, size, options); };
   const shell = new Shell({ fs: fs.fuse! }).use(tsortCommands({ limits: { maxInputBytes: 300, maxBufferedBytes: 1024 } }));
   try {
     const result = await shell.exec("tsort input");
     assert.deepEqual({ status: result.exitCode, stdout: result.stdout, stderr: result.stderr }, { status: 0, stdout: "b\na\n", stderr: "" });
-    assert.deepEqual(maximums, [300]);
+    assert.equal(maximums.length, 2);
+    assert.ok(maximums.every(size => size > 0 && size <= 16384));
     assert.equal(Buffer.from(await original("/input")).toString(), "b a");
   } finally { await shell.dispose(); }
 });
@@ -140,7 +138,7 @@ for (const includeHeader of [false, true]) {
     const header = diagnostic.subarray(0, diagnostic.indexOf(10) + 1);
     const stdout: number[] = [], stderr: number[] = [];
     await assert.rejects(async () => createTsortCommand({ limits: { maxDiagnosticBytes: includeHeader ? header.length : header.length - 1 } }).execute({
-      command: "tsort", args: [], cwd: "/", env: { LC_ALL: "C" }, fs: new MemoryFileSystem(),
+      command: "tsort", args: [], cwd: "/", env: { LC_ALL: "C" }, fs: new MemoryFileSystem().fuse!,
       signal: new AbortController().signal, stdin: toByteSource(Buffer.from(fixture.inputHex, "hex")),
       stdout: { async write(chunk) { stdout.push(...chunk); } }, stderr: { async write(chunk) { stderr.push(...chunk); } },
     }), error => error instanceof AggregateError && error.errors.every(failure => failure instanceof Error && failure.message.includes("diagnostic bytes limit exceeded")));

@@ -1,4 +1,4 @@
-import { realpathFusePath, type FuseEntry, type FuseStat, type FuseInode, type FuseRevision } from "@poe-code/safe-fs/runtime-core";
+import { realpathFusePath, statFusePath, type FuseEntry, type FuseStat, type FuseInode, type FuseRevision } from "@poe-code/safe-fs/runtime-core";
 import { createZipScratchFactory } from "safe-bash-zip-engine/zip/scratch";
 import { ZipMetadataMap } from "safe-bash-zip-engine/zip/metadata";
 import { spoolZipSource } from "safe-bash-zip-engine/zip/safety";
@@ -104,15 +104,23 @@ export function createUnzipCommand(options: ArchiveCommandsOptions = {}): Comman
           return { exitCode: 9 };
         }
         archivePath = await extraction.operation(() => realpathFusePath(context.fs, vfsPath(context.cwd, archive), { signal: context.signal }));
-        archiveStat = (await extraction.stat(archivePath, true))!;
+        archiveStat = await extraction.stat(archivePath, true);
+        if (!archiveStat) {
+          if (!parsed.pipe) await budget.output(`unzip:  cannot find or open ${archive}, ${archive}.zip or ${archive}.ZIP.\n`, true);
+          return { exitCode: 9 };
+        }
         if (archiveStat.attr.type !== "file") fail("input archive is not a regular file");
         if (archiveStat.attr.size < 0n || archiveStat.attr.size > BigInt(Number.MAX_SAFE_INTEGER) || Number(archiveStat.attr.size) > limits.maxArchiveBytes) fail("archive byte limit exceeded");
         if ((!parsed.pipe || parsed.pipeHeaders) && !parsed.names && !parsed.quiet) await budget.output(`Archive:  ${filtered(archive)}\n`);
         archiveInput = await extraction.operation(() => openZipVolumes({ context, limits, operation: action => extraction.operation(async () => action()) }, archivePath, options.zipHost));
       }
       extraction.inputVolumes = archiveInput.volumes;
+      extraction.retain(archiveStat);
       const scope = { context, limits, operation: <T>(action: () => Promise<T> | T) => extraction.operation(async () => action()) };
-      if (context.fs.createAnonymous && context.fs.write) scratch = createZipScratchFactory(scope, context.cwd);
+      if (context.fs.createAnonymous && context.fs.write
+        && (await extraction.operation(() => statFusePath(context.fs, context.cwd, { signal: context.signal }))).anonymousFiles === true) {
+        scratch = createZipScratchFactory(scope, context.cwd);
+      }
       const profile = archiveInput.disks ? { disks: archiveInput.disks } : { prefix: true };
       const zip = scratch
         ? indexed = await readZipIndexedArchive(archiveInput.source, limits, context.signal, scratch, profile)
@@ -195,6 +203,7 @@ export function createUnzipCommand(options: ArchiveCommandsOptions = {}): Comman
       type StoredStat = { attr: Omit<FuseStat, "revision">; authority: number };
       const authorities: Array<{ ino: FuseInode; revision?: FuseRevision }> = [];
       const storeStat = (stat: FuseEntry): StoredStat => {
+        extraction.retain(stat);
         const { revision, ...attr } = stat.attr;
         const authority = authorities.length;
         authorities.push({ ino: stat.ino, ...(revision === undefined ? {} : { revision }) });
@@ -324,7 +333,7 @@ export function createUnzipCommand(options: ArchiveCommandsOptions = {}): Comman
           if (!(error instanceof PublicDiagnostic) || error.message !== "ZIP incorrect password") throw error;
           badPasswords++;
           await budget.output(`skipping: ${filtered(entry.name)}  incorrect password\n`, true);
-        }
+        } finally { await extraction.release(); }
       }
       if (parsed.list) {
         if (parsed.quiet < 2) await budget.output(parsed.verbose
@@ -333,15 +342,18 @@ export function createUnzipCommand(options: ArchiveCommandsOptions = {}): Comman
       } else {
         if (links.size && !parsed.quiet) await budget.output("finishing deferred symbolic links:\n");
         for await (const link of links.values()) {
+          try {
           await extraction.parents(root, link.path, false);
           await extraction.target(root, link.path, link.target);
           await extraction.destination(link.path, archivePath, archiveStat);
           await extraction.publish(root, link.path, [], link.existing && restoreStat(link.existing), restoreStat(link.parent), link.mode, link.modified, link.target);
           if (!parsed.quiet) await budget.output(`  ${padded(filtered(link.shown))} -> ${filtered(link.target)}\n`);
+          } finally { await extraction.release(); }
         }
         for (let ordinal = directories.size - 1; ordinal >= 0; ordinal--) {
           const directory = (await directories.get(String(ordinal)))!;
-          await extraction.metadata(root, directory.path, restoreStat(directory.identity), restoreStat(directory.parent), directory.mode, directory.modified, directory.accessed);
+          try { await extraction.metadata(root, directory.path, restoreStat(directory.identity), restoreStat(directory.parent), directory.mode, directory.modified, directory.accessed); }
+          finally { await extraction.release(); }
         }
       }
       for (let index = 0; !parsed.list && index < parsed.patterns.length; index++) if (!selection.matched.has(index)) {

@@ -48,6 +48,7 @@ export async function removeZipSources(scope: ZipScope, sources: Iterable<ZipMov
       const attr = revisions ? await revisions.get(backing!.identityKey(entry.expected)) : memoryRevisions.get(entry.expected.ino);
       const expected = attr ?? entry.expected.attr;
       const parent = await scope.stat(dirname(entry.path));
+      try {
       if (!parent || parent.ino !== entry.parent.ino || !expected.revision) fail("ZIP source parent changed before removal");
       const operation = expected.type === "directory" ? fs.rmdir : fs.unlink;
       if (!operation) fail("ZIP conditional source removal unavailable");
@@ -58,6 +59,7 @@ export async function removeZipSources(scope: ZipScope, sources: Iterable<ZipMov
         if (revisions) await revisions.set(backing!.identityKey(changed), stat);
         else memoryRevisions.set(changed.ino, stat);
       }
+      } finally { if (parent) await scope.forget(parent); }
     } catch {
       signal.throwIfAborted();
       if (entry.expected.attr.type !== "directory" && !quiet) await budget.output(`\tzip warning: error deleting ${entry.source}\n`);

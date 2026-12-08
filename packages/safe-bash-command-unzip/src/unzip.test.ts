@@ -81,6 +81,51 @@ async function run(fs: FuseFileSystem, args: readonly string[], input = "", opti
 }
 
 const heading = "Archive:  sample.zip\n";
+
+for (const args of [["-l", "sample.zip"], ["-p", "sample.zip", "hello.txt"]]) test(`unzip reads without anonymous storage: ${args.join(" ")}`, async () => {
+  const memory = await fixture(), core = memory.fuse!;
+  let scratch = 0;
+  const fs: FuseFileSystem = { ...core,
+    async getattr(...args) { return { ...await core.getattr(...args), anonymousFiles: false }; },
+    async lookup(...args) { const entry = await core.lookup(...args); return { ...entry, attr: { ...entry.attr, anonymousFiles: false } }; },
+    async createAnonymous() { scratch++; throw new Error("scratch is unavailable in this directory"); },
+  };
+  const result = await run(fs, args);
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.equal(scratch, 0);
+  assert.match(result.stdout, args[0] === "-l" ? /hello.txt/ : /hello/);
+});
+
+test("unzip reports a missing archive if it disappears after realpath", async () => {
+  const memory = await fixture(), core = memory.fuse!;
+  let lookups = 0;
+  const fs: FuseFileSystem = { ...core, async lookup(parent, name, options) {
+    if (new TextDecoder().decode(name) === "sample.zip" && ++lookups === 3) await memory.unlink("/work/sample.zip");
+    return core.lookup(parent, name, options);
+  } };
+  const result = await run(fs, ["-l", "sample.zip"]);
+  assert.equal(result.exitCode, 9, result.stderr);
+  assert.match(result.stderr, /cannot find or open/);
+});
+
+test("unzip releases per-member inode references during extraction", async () => {
+  const memory = await fixture(Array.from({ length: 300 }, (_, index) => ({ name: `nested/file-${index}`, body: "x" })));
+  const core = memory.fuse!;
+  let live = 0, peak = 0;
+  const acquire = () => { peak = Math.max(peak, ++live); };
+  const fs: FuseFileSystem = { ...core,
+    async lookup(...args) { const result = await core.lookup(...args); acquire(); return result; },
+    async mkdir(...args) { const result = await core.mkdir!(...args); acquire(); return result; },
+    async createAnonymous(...args) { const result = await core.createAnonymous!(...args); acquire(); return result; },
+    async publish(...args) { const result = await core.publish!(...args); acquire(); return result; },
+    async forget(ino, count) { await core.forget(ino, count); live -= count; },
+  };
+  const result = await run(fs, ["-qq", "sample.zip"]);
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.equal(live, 0);
+  assert.ok(peak < 64, `retained inode reference high-water: ${peak}`);
+  assert.equal((await memory.readdir("/work/nested")).length, 300);
+});
 for (const [selectors, summary] of [
   [[], "in compressed data of sample.zip."],
   [["-x", "release/installer"], "in sample.zip for the 4 files tested."],

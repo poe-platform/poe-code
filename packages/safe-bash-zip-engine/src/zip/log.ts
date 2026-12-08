@@ -73,11 +73,13 @@ export class ZipLog {
         if (name === "-") continue;
         const path = vfsPath(context.cwd, name);
         const stat = await this.scope.stat(path);
+        try {
         if (this.path === path || this.expected && stat && this.expected.ino === stat.ino) throw new Error("log alias");
         if (stat?.attr.type === "directory") {
           const canonical = await this.scope.operation(() => realpathFusePath(context.fs, path, { signal: context.signal }));
           if (this.path.startsWith(`${canonical === "/" ? "" : canonical}/`)) throw new Error("log within selected directory");
         }
+        } finally { if (stat) await this.scope.forget(stat); }
       }
     } catch {
       context.signal.throwIfAborted();
@@ -91,7 +93,8 @@ export class ZipLog {
     try {
       if (this.closing || !this.expected || this.handle === undefined) throw new Error("log is closed");
       const current = await this.scope.stat(this.path);
-      if (!current || current.ino !== this.expected.ino || current.attr.revision !== this.expected.attr.revision) throw new Error("log changed before writing");
+      try { if (!current || current.ino !== this.expected.ino || current.attr.revision !== this.expected.attr.revision) throw new Error("log changed before writing"); }
+      finally { if (current) await this.scope.forget(current); }
       if (!this.append) await this.scope.operation(() => context.fs.setattr!(this.expected!.ino, { size: 0n }, this.handle, { signal: context.signal }));
     } catch {
       context.signal.throwIfAborted();

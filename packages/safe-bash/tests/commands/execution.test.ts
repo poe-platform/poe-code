@@ -35,7 +35,7 @@ for (const entry of [
   };
   const errors: Uint8Array[] = [];
   const context: CommandContext = {
-    command: entry.command, args: argumentValues.args, argumentValues, cwd: "/work", env: {}, fs: await fixture({ file: "data" }),
+    command: entry.command, args: argumentValues.args, argumentValues, cwd: "/work", env: {}, fs: (await fixture({ file: "data" })).fuse!,
     signal: new AbortController().signal, stdin: toByteSource(entry.stdin), stdout: { async write() {} }, stderr: { async write(bytes) { errors.push(bytes.slice()); } },
   };
   const invoke: CommandInvoker = async (command, args, options = {}) => execute({ ...context, command, args, argumentValues: options.argumentValues! });
@@ -52,7 +52,7 @@ test("timeout legacy invocation forwards cancellation, omits carrier metadata an
   const stdout = { async write() {} };
   const stderr = { async write() {} };
   const context: CommandContext = {
-    command: "timeout", args, cwd: "/work", env: {}, fs: await fixture(),
+    command: "timeout", args, cwd: "/work", env: {}, fs: (await fixture()).fuse!,
     signal: new AbortController().signal, stdin, stdout, stderr,
     async invoke(command, selected, options) {
       await Promise.resolve();
@@ -76,7 +76,7 @@ test("timeout rejects an explicitly stale carrier before child dispatch", async 
   const argumentValues = createCommandArguments(["0", "capture", shellValueFromBytes(Uint8Array.of(255))]);
   let calls = 0;
   const context: CommandContext = {
-    command: "timeout", args: [...argumentValues.args], argumentValues, cwd: "/work", env: {}, fs: await fixture(),
+    command: "timeout", args: [...argumentValues.args], argumentValues, cwd: "/work", env: {}, fs: (await fixture()).fuse!,
     signal: new AbortController().signal, stdin: toByteSource(""),
     stdout: { async write() {} }, stderr: { async write() {} },
     async invoke() { calls++; return { exitCode: 0 }; },
@@ -94,7 +94,7 @@ for (const entry of [
   const errors: Uint8Array[] = [];
   let invoked = false;
   const definition = createStandardCommands({ execute() { invoked = true; return { exitCode: 0 }; } }).find(command => command.name === "env")!;
-  const result = await definition.execute({ command: "env", args: argumentValues.args, argumentValues, cwd: "/work", env: {}, fs: await fixture(), signal: new AbortController().signal, stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write(bytes) { errors.push(bytes.slice()); } } });
+  const result = await definition.execute({ command: "env", args: argumentValues.args, argumentValues, cwd: "/work", env: {}, fs: (await fixture()).fuse!, signal: new AbortController().signal, stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write(bytes) { errors.push(bytes.slice()); } } });
   assert.equal(result.exitCode, 125);
   assert.equal(invoked, false);
   assert.match(Buffer.concat(errors).toString(), entry.diagnostic);

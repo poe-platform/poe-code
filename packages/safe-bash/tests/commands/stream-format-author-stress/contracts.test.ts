@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { Shell, agentCommands, createAgentCommands, createMemoryFileSystem, FsError, toByteSource, type ByteSource, type CommandContext, type FileSystem } from "../../../src/index.js";
+import { Shell, agentCommands, createAgentCommands, createMemoryFileSystem, FsError, toByteSource, type ByteSource, type CommandContext } from "../../../src/index.js";
 import { createStreamFormatCommands, streamFormatCommands, type StreamFormatCommandsOptions } from "../../../src/commands/stream-format/index.js";
 import { shell } from "../stream-format/helpers.js";
 
 function context(name: string, args: readonly string[], stdin: ByteSource, overrides: Partial<CommandContext> = {}): CommandContext {
-  return { command: name, args, stdin, stdout: { async write() {} }, stderr: { async write() {} }, cwd: "/", env: { LC_ALL: "C" }, fs: createMemoryFileSystem(), signal: new AbortController().signal, ...overrides };
+  return { command: name, args, stdin, stdout: { async write() {} }, stderr: { async write() {} }, cwd: "/", env: { LC_ALL: "C" }, fs: createMemoryFileSystem().fuse!, signal: new AbortController().signal, ...overrides };
 }
 
 function definition(name: string, options: StreamFormatCommandsOptions = {}) {
@@ -14,18 +14,17 @@ function definition(name: string, options: StreamFormatCommandsOptions = {}) {
   return command;
 }
 
-test("default factory contains 193 and standalone formatting installs exactly four without split", async () => {
+test("default factory matches plugin registration and standalone formatting installs exactly four without split", async () => {
   const instance = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(agentCommands());
   const names = createAgentCommands().map(command => command.name);
-  assert.equal(names.length, 193);
-  assert.equal(new Set(names).size, 193);
+  assert.equal(new Set(names).size, names.length);
   for (const name of ["curl", "safejs", "node", "npm", "npx"]) {
     const result = await instance.exec(`${name}`);
     assert.equal(result.exitCode, 127);
     assert.equal(result.stdout, "");
     assert.equal(result.stderr, `shell: line 1: ${name}: command not found\n`);
   }
-  assert.equal(instance.commands.list().length, 193);
+  assert.deepEqual(instance.commands.list().map(command => command.name).sort(), [...names].sort());
   for (const name of ["trash-put", "trash-list", "trash-restore"]) assert.equal(instance.commands.has(name), true);
   for (const name of ["lzma", "unlzma", "lzcat"]) assert.equal(instance.commands.has(name), true);
   for (const name of ["seq", "nl", "rev", "unexpand", "split", "xq", "xmllint", "mdq"]) assert.equal(instance.commands.has(name), true);
@@ -111,21 +110,32 @@ for (const name of ["seq", "nl", "rev", "unexpand"]) {
   });
 }
 
-test("VFS host reads receive cancellation and late rejection is observed", async () => {
+test("native reads receive cancellation and drain their late rejection", async () => {
   const controller = new AbortController();
   const base = createMemoryFileSystem();
+  await base.writeFile("/input", Buffer.from("abc\n"));
+  const fs = base.fuse!;
   let suppliedSignal: AbortSignal | undefined;
   let rejectRead!: (error: Error) => void;
+  let entered!: () => void;
+  const admitted = new Promise<void>(resolve => { entered = resolve; });
   const stalled = new Promise<Uint8Array>((_resolve, reject) => { rejectRead = reject; });
-  const fs: FileSystem = base;
-  const originalStat = fs.stat.bind(fs);
-  fs.stat = async (path, options) => { suppliedSignal = options?.signal; return originalStat(path, options); };
-  fs.readStream = async function* (_path, options) { suppliedSignal = options?.signal; controller.abort(new Error("host read cancelled")); yield await stalled; };
-  await base.writeFile("/input", Buffer.from("abc\n"));
-  await assert.rejects(Promise.resolve(definition("rev").execute(context("rev", ["/input"], toByteSource(""), { fs, signal: controller.signal }))), /host read cancelled/);
-  assert.ok(suppliedSignal?.aborted);
-  rejectRead(new Error("late read failure"));
+  fs.read = async (_ino, _fh, _offset, _size, options) => { suppliedSignal = options?.signal; entered(); return stalled; };
+  let settled = false, releases = 0;
+  const release = fs.release;
+  fs.release = async (...args) => { releases++; await release(...args); };
+  const running = Promise.resolve(definition("rev").execute(context("rev", ["/input"], toByteSource(""), { fs, signal: controller.signal })));
+  const rejected = assert.rejects(running, /host read cancelled/);
+  void running.then(() => { settled = true; }, () => { settled = true; });
+  await admitted;
+  controller.abort(new Error("host read cancelled"));
   await new Promise<void>(resolve => setImmediate(resolve));
+  const before = { settled, releases };
+  rejectRead(new Error("late read failure"));
+  await rejected;
+  assert.deepEqual(before, { settled: false, releases: 0 });
+  assert.equal(releases, 1);
+  assert.ok(suppliedSignal?.aborted);
 });
 
 test("real Shell pipes, files, invoke middleware, and shared output budget", async () => {

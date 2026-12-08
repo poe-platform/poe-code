@@ -53,24 +53,24 @@ test("date and printenv honor byte rather than character limits, including outpu
 test("date rejects clock setting before clock/metadata access and pre-abort wins", async () => {
   let calls = 0;
   const fs = createMemoryFileSystem();
-  fs.stat = async () => { calls++; throw new Error("unexpected metadata"); };
+  fs.fuse!.lookup = async () => { calls++; throw new Error("unexpected metadata"); };
   for (const args of [["-s", "2024-01-01"], ["--set=@0"], ["082712002026"]]) {
-    assert.equal((await run("date", args, { clock: () => { calls++; return 0; } }, { fs })).exitCode, 1);
+    assert.equal((await run("date", args, { clock: () => { calls++; return 0; } }, { fs: fs.fuse! })).exitCode, 1);
   }
   const controller = new AbortController(), reason = new FsError("ENOENT");
   controller.abort(reason);
-  await assert.rejects(run("date", ["-r", "/file"], {}, { fs, signal: controller.signal }), error => error === reason);
+  await assert.rejects(run("date", ["-r", "/file"], {}, { fs: fs.fuse!, signal: controller.signal }), error => error === reason);
   assert.equal(calls, 0);
 });
 
 test("date reference preserves authorization errors and abort during cooperative metadata work", async () => {
   const fs = createMemoryFileSystem();
-  fs.stat = async () => { throw new FsError("EACCES", { path: "/file" }); };
-  const denied = await run("date", ["-r", "/file"], {}, { fs });
+  fs.fuse!.lookup = async () => { throw new FsError("EACCES", { path: "/file" }); };
+  const denied = await run("date", ["-r", "/file"], {}, { fs: fs.fuse! });
   assert.equal(denied.exitCode, 1); assert.equal(denied.stdout, ""); assert.match(denied.stderr, /permission denied/);
   const controller = new AbortController(), reason = new FsError("ENOENT");
-  fs.stat = async (_path, options) => { controller.abort(reason); options?.signal?.throwIfAborted(); throw new Error("missing cancellation"); };
-  await assert.rejects(run("date", ["-r", "/file"], {}, { fs, signal: controller.signal }), error => error === reason);
+  fs.fuse!.lookup = async (_parent, _name, options) => { controller.abort(reason); options?.signal?.throwIfAborted(); throw new Error("missing cancellation"); };
+  await assert.rejects(run("date", ["-r", "/file"], {}, { fs: fs.fuse!, signal: controller.signal }), error => error === reason);
 });
 
 test("sleep timer creation failure and successful completion remove abort listeners", async () => {

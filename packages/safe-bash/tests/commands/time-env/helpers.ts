@@ -4,7 +4,7 @@ import { createTimeEnvCommands, type TimeEnvCommandsOptions, type SleepScheduler
 
 export async function run(name: string, args: readonly string[], options: TimeEnvCommandsOptions = {}, overrides: Partial<CommandContext> = {}) {
   const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
-  const context: CommandContext = { command: name, args, cwd: "/", fs: createMemoryFileSystem(), env: Object.create(null) as Record<string, string>,
+  const context: CommandContext = { command: name, args, cwd: "/", fs: createMemoryFileSystem().fuse!, env: Object.create(null) as Record<string, string>,
     signal: new AbortController().signal, stdin: (async function* () {})(),
     stdout: { async write(bytes) { stdout.push(bytes.slice()); } }, stderr: { async write(bytes) { stderr.push(bytes.slice()); } }, ...overrides };
   const definition = createTimeEnvCommands(options).find(entry => entry.name === name);

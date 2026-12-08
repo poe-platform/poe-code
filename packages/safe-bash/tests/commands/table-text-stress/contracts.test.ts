@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createMemoryFileSystem } from "../../../src/fs/memory/index.js";
 import { FsError, type ByteSource, type CommandContext } from "../../../src/contracts/index.js";
-import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
 import type { TableTextCommandsOptions } from "../../../src/commands/table-text/index.js";
 
 const factory: typeof import("../../../src/commands/table-text/index.js") = await import(process.env.TABLE_TEXT_CONTROL_MODULE ?? "../../../src/commands/table-text/index.js");
@@ -13,8 +12,9 @@ function deferred() {
   return { promise, resolve };
 }
 async function execute(command: string, args: string[], source: ByteSource, files: Record<string, string> = {}, options: TableTextCommandsOptions = {}, overrides: Partial<CommandContext> = {}) {
-  const fs = overrides.fs ?? createMemoryFileSystem();
-  for (const [name, text] of Object.entries(files)) await fs.writeFile(`/${name}`, Buffer.from(text));
+  const memory = createMemoryFileSystem();
+  for (const [name, text] of Object.entries(files)) await memory.writeFile(`/${name}`, Buffer.from(text));
+  const fs = overrides.fs ?? memory.fuse!;
   const output: Uint8Array[] = [], errors: Uint8Array[] = [];
   const context: CommandContext = { command, args, cwd: "/", fs, env: { LC_ALL: "C" }, stdin: source, signal: new AbortController().signal, stdout: { async write(bytes) { output.push(Uint8Array.from(bytes)); } }, stderr: { async write(bytes) { errors.push(Uint8Array.from(bytes)); } }, ...overrides };
   const result = await factory.createTableTextCommands(options).find(definition => definition.name === command)!.execute(context);
@@ -54,19 +54,16 @@ for (const command of ["paste", "comm", "join"]) {
     assert.equal(actual.exitCode, 1);
     assert.match(actual.stderr, /independent producer failure/u);
   });
-  test(`${command} blocked VFS stat receives cancellation`, async () => {
-    const entered = deferred(), controller = new AbortController(), reason = new Error("cancel VFS stat");
+  test(`${command} blocked native lookup receives cancellation`, async () => {
+    const entered = deferred(), controller = new AbortController(), reason = new Error("cancel native lookup");
     const base = createMemoryFileSystem();
     let received: AbortSignal | undefined;
-    const fs: FileSystem = new Proxy(base, { get(target, key) {
-      if (key === "stat") return async (_path: string, options?: { signal?: AbortSignal }) => {
-        received = options?.signal;
-        entered.resolve();
-        return new Promise<never>((_resolve, reject) => options?.signal?.addEventListener("abort", () => reject(options.signal?.reason), { once: true }));
-      };
-      const value: unknown = Reflect.get(target, key);
-      return typeof value === "function" ? value.bind(target) : value;
-    } });
+    const fs = base.fuse!;
+    fs.lookup = async (_parent, _name, options) => {
+      received = options?.signal;
+      entered.resolve();
+      return new Promise<never>((_resolve, reject) => options?.signal?.addEventListener("abort", () => reject(options.signal?.reason), { once: true }));
+    };
     const running = execute(command, command === "paste" ? ["file"] : ["file", "right"], bytes(""), {}, {}, { fs, signal: controller.signal });
     const rejected = assert.rejects(running, error => error === reason);
     await entered.promise; controller.abort(reason); await rejected;

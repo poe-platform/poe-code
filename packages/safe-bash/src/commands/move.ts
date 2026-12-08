@@ -82,8 +82,6 @@ export async function moveAcrossDevices(original: CommandContext, source: string
       }
       if (entry.attr.type === "directory" ? !fs.rmdir : !fs.unlink) throw new FsError("ENOTSUP", { path: origin });
       const parent = await resolveFuseParent(fs, origin, options);
-      if (parent.attr.treeRemoval !== true) throw new FsError("ENOTSUP", { path: origin,
-        message: "move source lacks conditional removal" });
       const link = entry.attr.type === "symlink" ? await fs.readlink(entry.ino, options) : undefined;
       if (entry.attr.type === "directory" && !fs.mkdir) throw new FsError("ENOTSUP", { path: destination });
       if (entry.attr.type !== "directory" && entry.attr.type !== "symlink" && entry.attr.type !== "file") throw new FsError("ENOTSUP", { path: origin });
@@ -92,7 +90,7 @@ export async function moveAcrossDevices(original: CommandContext, source: string
       if (entry.attr.type === "directory") {
         for (const child of await readFuseDirectory(fs, origin, options)) {
           let name;
-          try { name = new TextDecoder("utf-8", { fatal: true }).decode(child.name); }
+          try { name = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(child.name); }
           catch { throw new FsError("ENOTSUP", { path: origin, message: "move child name cannot be represented as UTF-8" }); }
           const childSource = joinPath(origin, name), childTarget = joinPath(destination, name);
           await visit(childSource, childTarget, await resolveFusePath(fs, childSource, options), await optional(childTarget));

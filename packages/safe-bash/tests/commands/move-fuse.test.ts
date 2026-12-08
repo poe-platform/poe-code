@@ -9,7 +9,7 @@ function context(fs: CommandContext["fs"]): CommandContext {
     stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write() {} } };
 }
 
-for (const capability of ["atomicPublication", "treeRemoval"] as const) test(`cross-device recursive move rejects unsupported ${capability} before destination effects`, async () => {
+test("cross-device recursive move rejects unsupported atomic publication before destination effects", async () => {
   const backing = new MemoryFileSystem();
   await backing.mkdir("/source/sub", { recursive: true });
   await backing.writeFile("/source/sub/file", Uint8Array.of(1, 2));
@@ -19,21 +19,16 @@ for (const capability of ["atomicPublication", "treeRemoval"] as const) test(`cr
   const fs = { ...core,
     async lookup(...args: Parameters<typeof core.lookup>) {
       const entry = await core.lookup(...args);
-      return { ...entry, attr: { ...entry.attr, [capability]: false } };
+      return { ...entry, attr: { ...entry.attr, atomicPublication: false } };
     },
     async getattr(...args: Parameters<typeof core.getattr>) {
       const attr = await core.getattr(...args);
-      return { ...attr, [capability]: false };
+      return { ...attr, atomicPublication: false };
     },
     async mkdir(...args: Parameters<NonNullable<typeof core.mkdir>>) { mutations++; return core.mkdir!(...args); },
-    async publish(...args: Parameters<NonNullable<typeof core.publish>>) {
-      mutations++;
-      if (capability === "atomicPublication") throw new FsError("ENOTSUP");
-      return core.publish!(...args);
-    },
+    async publish() { mutations++; throw new FsError("ENOTSUP"); },
     async unlink(...args: Parameters<NonNullable<typeof core.unlink>>) {
       mutations++;
-      if (capability === "treeRemoval") throw new FsError("ENOTSUP");
       return core.unlink!(...args);
     },
   };
@@ -55,6 +50,24 @@ test("cross-device symlink replacement keeps the destination when atomic publica
   await assert.rejects(moveAcrossDevices(command, "/source", "/target", false, new MoveBudget(command.signal)), error => error === failure);
   assert.equal(await backing.readlink("/source"), "/new");
   assert.equal(await backing.readlink("/target"), "/old");
+  await core.destroy();
+});
+
+for (const treeRemoval of [false, undefined]) test(`cross-device file move uses guarded entry removal without recursive tree removal: ${treeRemoval}`, async () => {
+  const backing = new MemoryFileSystem();
+  await backing.writeFile("/source", Uint8Array.of(1));
+  const core = backing.fuse!;
+  const fs = { ...core, async getattr(...args: Parameters<typeof core.getattr>) {
+    const attr = { ...await core.getattr(...args) };
+    if (treeRemoval === undefined) delete attr.treeRemoval;
+    else attr.treeRemoval = treeRemoval;
+    return attr;
+  } };
+  delete fs.removeTree;
+  const command = context(fs);
+  assert.equal(await moveAcrossDevices(command, "/source", "/target", false, new MoveBudget(command.signal)), true);
+  assert.deepEqual(await backing.readFile("/target"), Uint8Array.of(1));
+  await assert.rejects(backing.lstat("/source"), { code: "ENOENT" });
   await core.destroy();
 });
 
@@ -96,6 +109,17 @@ test("cross-device recursive move refuses non-UTF8 child names before destinatio
   await assert.rejects(backing.lstat("/target"), { code: "ENOENT" });
   assert.deepEqual(await backing.readFile("/source/file"), Uint8Array.of(1));
   await core.destroy();
+});
+
+test("cross-device recursive move preserves a BOM-prefixed child name", async () => {
+  const backing = new MemoryFileSystem();
+  await backing.mkdir("/source");
+  await backing.writeFile("/source/\ufefffile", Uint8Array.of(1));
+  const command = context(backing.fuse!);
+  assert.equal(await moveAcrossDevices(command, "/source", "/target", false, new MoveBudget(command.signal)), true);
+  assert.deepEqual(await backing.readFile("/target/\ufefffile"), Uint8Array.of(1));
+  await assert.rejects(backing.lstat("/target/file"), { code: "ENOENT" });
+  await command.fs.destroy();
 });
 
 for (const primaryFails of [true, false]) test(`cross-device move reader cleanup preserves primary failure: ${primaryFails}`, async () => {

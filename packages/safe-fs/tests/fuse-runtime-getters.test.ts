@@ -22,11 +22,38 @@ test("open failure preserves its public error while draining failed handle and l
       await core.forget(...args); forgotten++; throw null;
     },
   };
+  const cleanupFailures: unknown[] = [];
   try {
-    await assert.rejects(openFuseFile(fs, "/file", { flag: "r" }), error => error instanceof FsError
+    await assert.rejects(openFuseFile(fs, "/file", { flag: "r", cleanupFailures }), error => error instanceof FsError
       && error.code === "EACCES" && error.syscall === "getattr" && error.path === "/file" && error.cause === primary);
     assert.equal(released, 1);
     assert.equal(forgotten, 1);
+    assert.equal(cleanupFailures.length, 1);
+    assert.ok(cleanupFailures[0] instanceof AggregateError);
+    assert.deepEqual(cleanupFailures[0].errors, [false, null]);
+  } finally { await core.destroy(); }
+});
+
+for (const primary of [undefined, null, false, 0]) test(`open cleanup preserves falsey acquisition failure ${String(primary)}`, async () => {
+  const memory = new MemoryFileSystem();
+  await memory.writeFile("/file", Uint8Array.of(1));
+  const core = memory.fuse!;
+  const secondary = new Error("retained handle cleanup failed");
+  const cleanupFailures: unknown[] = [];
+  let releases = 0;
+  const fs = { ...core,
+    async getattr(...args: Parameters<typeof core.getattr>) {
+      if (args[1] !== undefined) throw primary;
+      return core.getattr(...args);
+    },
+    async release(...args: Parameters<typeof core.release>) {
+      await core.release(...args); releases++; throw secondary;
+    },
+  };
+  try {
+    await assert.rejects(openFuseFile(fs, "/file", { flag: "r", cleanupFailures }), error => Object.is(error, primary));
+    assert.equal(releases, 1);
+    assert.deepEqual(cleanupFailures, [secondary]);
   } finally { await core.destroy(); }
 });
 

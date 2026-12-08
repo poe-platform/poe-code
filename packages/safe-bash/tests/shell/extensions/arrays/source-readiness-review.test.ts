@@ -296,7 +296,9 @@ for (const reason of [false, null, { code: "ENOTSUP" }, new FsError("EACCES")]) 
       read: async () => { reads++; throw new Error("unauthorized read"); },
     });
     try {
-      await assert.rejects(prepareFileInput({ ...subject.context, fs }, "/input", subject.budget), error => error === reason);
+      await assert.rejects(prepareFileInput({ ...subject.context, fs }, "/input", subject.budget), error => reason instanceof FsError
+        ? error instanceof FsError && error.code === reason.code && error.path === "/input" && error.cause === reason
+        : error === reason);
       assert.equal(opens, 1); assert.equal(reads, 0);
       assert.deepEqual(subject.budget.values.usage, { bytes: 0, slots: 0 });
     } finally { await subject.close(); }

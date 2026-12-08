@@ -247,11 +247,13 @@ export interface OpenFuseFileOptions extends Omit<WriteFileOptions, "flag"> {
   readonly noFollow?: boolean;
   /** Transfer cleanup authority for an exclusively created file. */
   readonly ownCleanup?: boolean;
+  /** Collect acquisition cleanup failures without replacing the primary error. */
+  readonly cleanupFailures?: unknown[];
 }
 
 export async function openFuseFile(fs: FuseFileSystem, path: FusePath,
   options: OpenFuseFileOptions): Promise<FuseCreatedEntry & Pick<ResolvedFusePath, "canonicalPath" | "ancestors"> & { release(): Promise<void> }> {
-  const { signal, root, mode, flag, access = flag === "r" ? "read" : "write", noFollow, ownCleanup } = options;
+  const { signal, root, mode, flag, access = flag === "r" ? "read" : "write", noFollow, ownCleanup, cleanupFailures } = options;
   signal?.throwIfAborted();
   if (!["r", "w", "wx", "a", "ax"].includes(flag) || !["read", "write", "readwrite"].includes(access)
     || flag === "w" && access === "read") throw new FsError("EINVAL");
@@ -312,8 +314,8 @@ export async function openFuseFile(fs: FuseFileSystem, path: FusePath,
     signal?.throwIfAborted();
     return { ...resolved, attr, fh, creation: flag === "w" && attr.type === "file" ? "truncated" : "opened", release };
   } catch (error) {
-    await created?.cleanup?.remove().catch(() => {});
-    await finishCleanup(release, true);
+    try { await created?.cleanup?.remove(); } catch (reason) { cleanupFailures?.push(reason); }
+    try { await release(); } catch (reason) { cleanupFailures?.push(reason); }
     signal?.throwIfAborted();
     if (typeof path === "string" && isFsError(error) && error.path === undefined) {
       const annotated = toFsError(error, { path });

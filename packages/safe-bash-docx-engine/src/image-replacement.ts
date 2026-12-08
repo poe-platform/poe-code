@@ -93,7 +93,7 @@ export async function replaceDocumentImage(
       "ctimeNs",
       "birthtimeNs",
       "revision",
-      "identityDomain", "permissions", "treeRemoval", "treeCleanup", "anonymousFiles", "atomicPublication", "preserveIdentityPublication",
+      "identityDomain", "permissions", "conditionalRemoval", "treeRemoval", "treeCleanup", "anonymousFiles", "atomicPublication", "preserveIdentityPublication",
       "ino",
       "dev",
       "rdevMajor",

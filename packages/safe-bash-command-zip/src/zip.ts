@@ -558,6 +558,7 @@ async function prepare(scope: ZipScope, parsed: ZipOptions, budget: Budget, log?
   }
   let publication: Omit<ZipPublication, "bytes" | "source"> | undefined;
   if (parsed.archive !== "-" && parsed.showFiles === undefined) {
+    if (!context.fs.publish) fail("ZIP publication requires atomic inode publication");
     const outputName = vfsPath(context.cwd, parsed.output ?? parsed.archive);
     const parentName = dirname(outputName);
     const parent = await scope.operation(() => realpathFusePath(context.fs, parentName, { signal: context.signal }));

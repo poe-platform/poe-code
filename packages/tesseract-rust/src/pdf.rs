@@ -370,12 +370,11 @@ fn page_dpi(doc: &Document, id: ObjectId) -> Result<u32, String> {
                             let mut transform = [1., 0., 0., 1., 0., 0.];
                             if let Ok(values) =
                                 object.dict.get(b"Matrix").and_then(Object::as_array)
+                                && values.len() == 6
                             {
-                                if values.len() == 6 {
-                                    for (i, value) in values.iter().enumerate() {
-                                        transform[i] =
-                                            f64::from(value.as_float().map_err(|e| e.to_string())?);
-                                    }
+                                for (i, value) in values.iter().enumerate() {
+                                    transform[i] =
+                                        f64::from(value.as_float().map_err(|e| e.to_string())?);
                                 }
                             }
                             maximum = maximum.max(scan(

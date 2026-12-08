@@ -54,3 +54,59 @@ test("lookup checks parent type before name", async () => {
     await assert.rejects(fs.lookup(entry.ino, encode("..")), { code: "ENOTDIR" });
   } finally { await fs.destroy(); }
 });
+
+test("shared path resolution fixtures", async () => {
+  const { resolveFusePath } = await import("../../safe-fs/src/fs/fuse-runtime.js");
+  const storage = new MemoryFileSystem();
+  await storage.mkdir("/dir/sub", { recursive: true });
+  await storage.writeFile("/dir/file", encode("payload"));
+  await storage.symlink("sub", "/dir/link");
+  await storage.symlink("/dir/file", "/absolute");
+  await storage.symlink("/file", "/dir/absolute");
+  await storage.symlink("loop", "/loop");
+  const fs = storage.fuse!;
+  const directory = await fs.lookup(fs.root, encode("dir"));
+  try {
+    for (const fixture of readFileSync(new URL("./fixtures/fuse-paths.tsv", import.meta.url), "utf8").trim().split("\n")) {
+      const [path, follow, rooted, expected] = fixture.split("\t") as [string, string, string, string];
+      const options = { followFinal: follow !== "nofollow", ...(rooted === "1" ? { root: directory.ino } : {}) };
+      if (!expected.startsWith("/")) {
+        await assert.rejects(resolveFusePath(fs, path, options), { code: expected }, fixture);
+      } else {
+        const entry = await resolveFusePath(fs, path, options);
+        assert.deepEqual(entry.canonicalPath.bytes(), encode(expected), fixture);
+        await entry.forget();
+        await entry.forget();
+      }
+    }
+  } finally { await fs.destroy(); }
+});
+
+test("shared publication targets retain bindings without creating files", async () => {
+  const { resolveFusePublicationTarget } = await import("../../safe-fs/src/fs/fuse-runtime.js");
+  const storage = new MemoryFileSystem();
+  await storage.mkdir("/dir", { recursive: true });
+  await storage.writeFile("/dir/file", encode("original"));
+  await storage.symlink("/dir/new", "/alias");
+  await storage.symlink("/dir/file", "/absolute");
+  const fs = storage.fuse!;
+  try {
+    for (const fixture of readFileSync(new URL("./fixtures/fuse-targets.tsv", import.meta.url), "utf8").trim().split("\n")) {
+      const [path, follow, name, state] = fixture.split("\t") as [string, string, string, string];
+      const options = { followFinal: follow !== "nofollow" };
+      if (state === "error") {
+        await assert.rejects(resolveFusePublicationTarget(fs, path, options), { code: name }, fixture);
+      } else {
+        const target = await resolveFusePublicationTarget(fs, path, options);
+        assert.deepEqual(target.name, encode(name), fixture);
+        assert.equal(target.entry !== undefined, state === "existing", fixture);
+        await fs.getattr(target.parent);
+        if (path === "/alias") assert.equal(target.ancestors.length, 2);
+        await target.forget();
+        await target.forget();
+      }
+    }
+    await assert.rejects(storage.lstat("/dir/new"), { code: "ENOENT" });
+    assert.deepEqual(await storage.readFile("/dir/file"), encode("original"));
+  } finally { await fs.destroy(); }
+});

@@ -23,7 +23,7 @@ for (const separator of ["\n", "\0"]) {
       ] as const) {
         test(`sed hold termination ${JSON.stringify(separator)} ${program} ${input.toString("hex")}`, async () => {
           const fs = await makeFileSystem({ input });
-          const shell = new Shell({ fs, cwd: "/work" }).use(agentCommands());
+          const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
           const mode = separator === "\0" ? "-z " : "";
           const result = await shell.exec(`sed ${mode}'${program}' input > actual; result=$?; cat actual; exit "$result"`);
           assert.equal(result.exitCode, 0, result.stderr);
@@ -63,7 +63,7 @@ for (const separator of ["\n", "\0"]) {
       ] as const) {
         test(`sed output boundary ${JSON.stringify(separator)} ${input.toString("hex")} terminated=${terminated} quiet=${quiet} ${program}`, async () => {
           const fs = await makeFileSystem({ input: source, program });
-          const shell = new Shell({ fs, cwd: "/work" }).use(agentCommands());
+          const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
           const options = `${separator === "\0" ? "-z " : ""}${quiet ? "-n " : ""}`;
           const expected = Buffer.concat([
             ...Array.from({ length: copies }, (_, index) => Buffer.concat([input, Buffer.from(index < copies - 1 || finalSeparator ? separator : "")])),
@@ -260,7 +260,7 @@ test("sed NUL waits for the sink and quits without pulling the next chunk", asyn
     finally { closed = true; }
   })();
   const pending = Promise.resolve(sedCommand().execute({
-    command: "sed", args: ["-z", "1q"], cwd: "/work", env: {}, fs: await makeFileSystem(), stdin,
+    command: "sed", args: ["-z", "1q"], cwd: "/work", env: {}, fs: (await makeFileSystem()).fuse!, stdin,
     signal: new AbortController().signal,
     stdout: { async write(chunk) { assert.deepEqual(Array.from(chunk), Array.from(new TextEncoder().encode("first\nname\0"))); entered(); await blocked; } },
     stderr: { async write() { assert.fail("unexpected stderr"); } },
@@ -284,7 +284,7 @@ for (const reason of [false, 0, "", null, undefined]) {
       finally { closed = true; }
     })();
     const pending = Promise.resolve(sedCommand().execute({
-      command: "sed", args: ["-z", "p"], cwd: "/work", env: {}, fs: await makeFileSystem(), stdin: source,
+      command: "sed", args: ["-z", "p"], cwd: "/work", env: {}, fs: (await makeFileSystem()).fuse!, stdin: source,
       signal: controller.signal,
       stdout: { async write() { writes++; controller.abort(reason); } },
       stderr: { async write() { assert.fail("abort must not become stderr"); } },
@@ -323,7 +323,7 @@ test("sed NUL branch and append queues retain work and buffer caps", async () =>
 for (const maxOutputBytes of [7, 8]) {
   test(`sed NUL stdout and file output share ${maxOutputBytes} bytes`, async () => {
     const fs = await makeFileSystem();
-    const shell = new Shell({ fs, cwd: "/work", limits: { maxOutputBytes } }).use(textProgramCommands());
+    const shell = new Shell({ fs: fs.fuse!, cwd: "/work", limits: { maxOutputBytes } }).use(textProgramCommands());
     let closed = false;
     const stdin = (async function* (): ByteSource {
       try { yield Buffer.from("a\nb\0"); }
@@ -421,7 +421,7 @@ test("sed NUL cancellation while assembling a record retains falsey identity", a
     finally { closed = true; }
   })();
   await assert.rejects(Promise.resolve(sedCommand().execute({
-    command: "sed", args: ["-z", ""], cwd: "/work", env: {}, fs: await makeFileSystem(), stdin, signal: controller.signal,
+    command: "sed", args: ["-z", ""], cwd: "/work", env: {}, fs: (await makeFileSystem()).fuse!, stdin, signal: controller.signal,
     stdout: { async write() { assert.fail("cancelled partial record must not print"); } },
     stderr: { async write() { assert.fail("abort must not become stderr"); } },
   })), error => error === false);
@@ -430,14 +430,14 @@ test("sed NUL cancellation while assembling a record retains falsey identity", a
 
 test("sed NUL in-place output budget rejection preserves original bytes", async () => {
   const fs = await makeFileSystem({ input: "a\nb\0" });
-  const shell = new Shell({ fs, cwd: "/work", limits: { maxOutputBytes: 3 } }).use(textProgramCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work", limits: { maxOutputBytes: 3 } }).use(textProgramCommands());
   await assert.rejects(shell.exec("sed -zi 's/a/A/' input"), error => error instanceof ShellLimitError && error.message.includes("maxOutputBytes"));
   assert.deepEqual(Buffer.from(await fs.readFile("/work/input")), Buffer.from("a\nb\0"));
 });
 
 test("sed NUL empty input retains eager output truncation at zero capacity", async () => {
   const fs = await makeFileSystem({ out: "old" });
-  const shell = new Shell({ fs, cwd: "/work", limits: { maxOutputBytes: 0 } }).use(textProgramCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work", limits: { maxOutputBytes: 0 } }).use(textProgramCommands());
   const result = await shell.exec("sed -zn 'w out'", { stdin: new Uint8Array() });
   assert.equal(result.exitCode, 0, result.stderr);
   assert.equal((await fs.readFile("/work/out")).byteLength, 0);
@@ -522,7 +522,7 @@ for (const destination of ["stdout", "file"]) {
   for (const maxOutputBytes of [8, 9]) {
     test(`sed NUL inserted separator consumes ${destination} capacity ${maxOutputBytes}`, async () => {
       const fs = await makeFileSystem();
-      const shell = new Shell({ fs, cwd: "/work", limits: { maxOutputBytes } }).use(textProgramCommands());
+      const shell = new Shell({ fs: fs.fuse!, cwd: "/work", limits: { maxOutputBytes } }).use(textProgramCommands());
       let closed = false;
       const stdin = (async function* (): ByteSource {
         try { yield Buffer.from("tail"); }
@@ -558,7 +558,7 @@ test("sed NUL in-place streams reset separately while script file output persist
 for (const maxOutputBytes of [7, 8]) {
   test(`sed NUL raw reads account for the pending separator at capacity ${maxOutputBytes}`, async () => {
     const fs = await makeFileSystem({ raw: Buffer.from("00ff00", "hex") });
-    const shell = new Shell({ fs, cwd: "/work", limits: { maxOutputBytes } }).use(textProgramCommands());
+    const shell = new Shell({ fs: fs.fuse!, cwd: "/work", limits: { maxOutputBytes } }).use(textProgramCommands());
     const pending = shell.exec("sed -zn -e p -e 'r raw'", { stdin: "tail" });
     if (maxOutputBytes === 7) {
       await assert.rejects(pending, error => error instanceof ShellLimitError && error.message.includes("maxOutputBytes"));
@@ -578,7 +578,7 @@ test("sed NUL pending separator output is awaited and retains falsey cancellatio
   const blocked = new Promise<void>(resolve => { release = resolve; });
   const writing = new Promise<void>(resolve => { entered = resolve; });
   const pending = Promise.resolve(sedCommand().execute({
-    command: "sed", args: ["-zn", "p;p;p"], cwd: "/work", env: {}, fs: await makeFileSystem(),
+    command: "sed", args: ["-zn", "p;p;p"], cwd: "/work", env: {}, fs: (await makeFileSystem()).fuse!,
     stdin: toByteSource("tail"), signal: controller.signal,
     stdout: { async write(chunk) {
       chunks.push(Buffer.from(chunk));

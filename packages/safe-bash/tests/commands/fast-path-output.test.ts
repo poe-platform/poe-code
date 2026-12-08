@@ -35,9 +35,9 @@ for (const scenario of ["late multiple matches", "checkpoint", "late long line"]
         `foo line-${i} baz ${i === 960 && scenario === "late multiple matches" ? "baz " : ""}${"x".repeat(i === 960 && scenario === "late long line" ? 5000 : 60)}\n`).join("");
       await fs.writeFile("/data", new TextEncoder().encode(input));
       const expected = input.replaceAll("foo", "BAR").replaceAll("baz", "qux");
-      // Warm the parsed program and memory line cache, then exercise the synchronous path.
+      // Repeat the parsed program to exercise warmed output buffers.
       for (let i = 0; i < 2; i++) {
-        const result = await shell.exec('sed "s/^foo/BAR/; s/baz/qux/g" /data', { limits: { maxFileSystemOperations: 1 } });
+        const result = await shell.exec('sed "s/^foo/BAR/; s/baz/qux/g" /data');
         assert.equal(result.exitCode, 0);
         assert.equal(result.stderr, "");
         assert.ok(result.stdout === expected, `expected ${expected.length} bytes, received ${result.stdout.length}`);
@@ -84,10 +84,9 @@ test("rg fallback publishes each byte once through an ordinary capture sink", as
   const stdout = new ObservedCapture();
   stdout.enableScratchBuffer();
   const result = await rgCommand().execute({
-    command: "rg", args: ["--files", "/dir"], fs, cwd: "/", env: {},
+    command: "rg", args: ["--files", "/dir"], fs: fs.fuse!, cwd: "/", env: {},
     signal: new AbortController().signal, stdin: { async *[Symbol.asyncIterator]() {} },
     stdout, stderr: new Capture(),
-    ...{ _fastMemoryBackingFs: fs, _hasInfiniteFsOpsLimit: true },
   });
   const expected = names.join("\n") + "\n";
   assert.equal(result.exitCode, 0);
@@ -131,10 +130,9 @@ test("rg pending flush owns its private buffer until the sink completes", async 
   first.enableScratchBuffer();
   other.enableScratchBuffer();
   const execute = (path: string, stdout: Capture) => rgCommand().execute({
-    command: "rg", args: ["--files", path], fs, cwd: "/", env: {},
+    command: "rg", args: ["--files", path], fs: fs.fuse!, cwd: "/", env: {},
     signal: new AbortController().signal, stdin: { async *[Symbol.asyncIterator]() {} },
     stdout, stderr: new Capture(),
-    ...{ _fastMemoryBackingFs: fs, _hasInfiniteFsOpsLimit: true },
   });
   const pending = [execute("/hold/wait", holder)];
   try {
@@ -427,7 +425,7 @@ for (const synchronous of [false, true]) {
         ...(synchronous ? { writeSync(bytes: Uint8Array) { chunks.push(bytes); return true; } } : {}),
       };
       const result = await definition.execute({
-        command: scenario.name, args: [...scenario.args, "/input"], cwd: "/", env: { LC_ALL: "C" }, fs,
+        command: scenario.name, args: [...scenario.args, "/input"], cwd: "/", env: { LC_ALL: "C" }, fs: fs.fuse!,
         signal: new AbortController().signal, stdin: { async *[Symbol.asyncIterator]() {} },
         stdout, stderr: new Capture(),
       });
@@ -450,7 +448,7 @@ for (const synchronous of [false, true]) {
     };
     for (const directory of ["/alpha", "/omega"]) {
       const result = await definition.execute({
-        command: "find", args: [directory], cwd: "/", env: {}, fs,
+        command: "find", args: [directory], cwd: "/", env: {}, fs: fs.fuse!,
         signal: new AbortController().signal, stdin: { async *[Symbol.asyncIterator]() {} },
         stdout, stderr: new Capture(),
       });
@@ -465,7 +463,7 @@ for (const synchronous of [false, true]) {
     test(`search staging retains owned output, synchronous=${synchronous}, privateBuffer=${privateBuffer}`, async () => {
       const chunks: Uint8Array[] = [];
       const context = {
-        command: "rg", args: [], cwd: "/", env: {}, fs: new MemoryFileSystem(),
+        command: "rg", args: [], cwd: "/", env: {}, fs: (new MemoryFileSystem()).fuse!,
         signal: new AbortController().signal, stdin: { async *[Symbol.asyncIterator]() {} },
         stdout: { async write(bytes: Uint8Array) { chunks.push(bytes); },
           ...(synchronous ? { writeSync(bytes: Uint8Array) { chunks.push(bytes); return true; } } : {}) },
@@ -491,7 +489,7 @@ test("grep owns retained long-line output before borrowed input advances", async
   const borrowed = Buffer.from(expected);
   const definition = createStandardCommands().find(command => command.name === "grep")!;
   const result = await definition.execute({
-    command: "grep", args: ["x"], cwd: "/", env: { LC_ALL: "C" }, fs: new MemoryFileSystem(),
+    command: "grep", args: ["x"], cwd: "/", env: { LC_ALL: "C" }, fs: (new MemoryFileSystem()).fuse!,
     signal: new AbortController().signal,
     stdin: { async *[Symbol.asyncIterator]() { yield borrowed; borrowed.fill(0); } },
     stdout: { async write(bytes: Uint8Array) { chunks.push(bytes); } }, stderr: new Capture(),
@@ -500,17 +498,21 @@ test("grep owns retained long-line output before borrowed input advances", async
   assert.ok(Buffer.concat(chunks).toString() === expected, "retained output survives producer reuse");
 });
 
-test("grep charges one file operation when the memory view declines", async t => {
+test("grep charges native file operations when its read hook is observed", async t => {
   const fs = new MemoryFileSystem();
   await fs.writeFile("/input", new TextEncoder().encode("needle\n"));
-  const permission = Reflect.get(fs, "permission") as (...args: unknown[]) => unknown;
-  Reflect.set(fs, "permission", function (this: MemoryFileSystem, ...args: unknown[]) { return permission.apply(this, args); });
-  assert.equal(tryReadMemoryFileViewSync(fs, "/input"), undefined);
+  const core = fs.fuse!;
+  const read = core.read.bind(core);
+  let reads = 0;
+  core.read = async (...args) => { reads++; return read(...args); };
   const shell = new Shell({ fs: fs.fuse! }).use(standardCommands());
   t.after(() => shell.dispose());
-  const result = await shell.exec("grep needle /input", { limits: { maxFileSystemOperations: 1 } });
+  await assert.rejects(shell.exec("grep needle /input", { limits: { maxFileSystemOperations: 1 } }), { name: "ShellLimitError", limit: "maxFileSystemOperations" });
+  assert.equal(reads, 0);
+  const result = await shell.exec("grep needle /input", { limits: { maxFileSystemOperations: 100 } });
   assert.equal(result.exitCode, 0, result.stderr);
   assert.equal(result.stdout, "needle\n");
+  assert.ok(reads > 0);
 });
 
 test("grep owns retained long-line memory output across file replacement", async () => {
@@ -520,7 +522,7 @@ test("grep owns retained long-line memory output across file replacement", async
   await fs.writeFile("/input", new TextEncoder().encode(expected));
   const definition = createStandardCommands().find(command => command.name === "grep")!;
   const result = await definition.execute({
-    command: "grep", args: ["x", "/input"], cwd: "/", env: { LC_ALL: "C" }, fs,
+    command: "grep", args: ["x", "/input"], cwd: "/", env: { LC_ALL: "C" }, fs: fs.fuse!,
     signal: new AbortController().signal, stdin: { async *[Symbol.asyncIterator]() {} },
     stdout: { async write(bytes: Uint8Array) { chunks.push(bytes); } }, stderr: new Capture(),
   });

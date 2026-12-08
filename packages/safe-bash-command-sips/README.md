@@ -23,10 +23,11 @@ PNG, JPEG, WebP, TIFF, GIF, BMP, Netpbm and SVG mutations keep pixel and encoded
 intermediates in bounded caller-backed storage, including fractional crop/pad
 sampling and intermediate lossy encodings. Capable filesystems publish output
 conditionally after processing and scratch cleanup. Guarded staging preserves final
-symlinks and hardlink identity; aliased output operands publish the last result once,
+symlinks and, where supported, hardlink identity. Backends that explicitly cannot
+preserve identity use revision-checked atomic replacement only when the destination
+reports exactly one link. Aliased output operands publish the last result once,
 while validating every original path at commit. PDF output also streams compressed
-pixels and transparency from caller backing. PDF conversion and verbose identify use caller-backed input, image resources and page tiles; paths, shading and nested captures retain the shared PDF engine’s memory requirements. Legacy
-filesystem capabilities retain their byte-oriented compatibility paths. The byte-map
+pixels and transparency from caller backing. PDF conversion and verbose identify use caller-backed input, image resources and page tiles; paths, shading and nested captures retain the shared PDF engine’s memory requirements. The byte-map
 and synchronous convenience APIs remain available.
 
 The workspace entrypoint exports `sipsCommands()` for plugin registration,

@@ -11,26 +11,21 @@ describe("compiled command descriptor close acknowledgement", { skip: selected =
       const { createMemoryFileSystem, FsError } = await import("poe-code/safe-fs");
       const helpers = await import(new URL("../../dist/contracts/filesystem-descriptor.js", import.meta.url).href) as typeof import("../../src/contracts/filesystem-descriptor.js");
       const fs = createMemoryFileSystem();
-      const open = fs.open.bind(fs);
-      const failure = new FsError("EIO", { syscall: "close", path: "/output" });
+      const core = fs.fuse!, release = core.release.bind(core);
+      const failure = new FsError("EIO", { syscall: "release", path: "/output" });
       let closes = 0;
-      fs.open = async (...args) => {
-        const descriptor = await open(...args);
-        const close = descriptor.close.bind(descriptor);
-        descriptor.close = async () => { closes++; await close(); throw failure; };
-        return descriptor;
-      };
+      core.release = async (...args) => {closes++; await release(...args); throw failure;};
       const shell = new published.Shell({ fs: fs.fuse! }).use(published.agentCommands());
       shell.register({ name: "close-file", runtimeIdentity: published.commandRuntimeIdentity, async execute(context) {
-        const descriptor = await helpers.openCommandFile(context, "/output", { access: "write", creation: "exclusive" });
-        await descriptor.write(Uint8Array.of(255, 0), null);
-        try { await descriptor.close(); }
+        const descriptor = await helpers.openCommandFile(context, "/output", { access: "write", flag: "wx" });
+        await descriptor.write(0n, Uint8Array.of(255, 0));
+        try { await descriptor.release(); }
         catch (error) {
           assert.equal(error, failure);
           await context.stderr.write(Buffer.from("close-file: close failed\n"));
           if (acknowledge) {
-            assert.equal(descriptor.acknowledgeCloseFailure(error), true);
-            await assert.rejects(descriptor.close(), rejected => rejected === failure);
+            assert.equal(descriptor.acknowledgeReleaseFailure(error), true);
+            await assert.rejects(descriptor.release(), rejected => rejected === failure);
           }
           return { exitCode: 1 };
         }

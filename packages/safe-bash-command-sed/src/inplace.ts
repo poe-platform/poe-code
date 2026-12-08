@@ -80,6 +80,7 @@ export async function editInPlace<Result>(context: CommandContext, target: Targe
   run: (input: ByteSource) => Promise<{ readonly data: Uint8Array; readonly result: Result }>): Promise<Result> {
   const fs = context.fs;
   const fh = await fs.open(target.input.ino, { access: "read", signal: context.signal });
+  let result: Result;
   try {
     const attr = await fs.getattr(target.input.ino, fh, { signal: context.signal });
     if (attr.revision !== target.input.attr.revision) throw new FsError("EAGAIN", { path: target.path, message: "in-place input changed after inspection" });
@@ -92,7 +93,8 @@ export async function editInPlace<Result>(context: CommandContext, target: Targe
         yield chunk;
       }
     };
-    const { data, result } = await run(source());
+    const edited = await run(source());
+    result = edited.result;
     if (suffix && !target.moveBackup) {
       let original = "";
       for await (const chunk of source()) {
@@ -106,7 +108,7 @@ export async function editInPlace<Result>(context: CommandContext, target: Targe
       });
       await fs.forget(backup.ino, 1);
     }
-    await writeFileOutput(context, data, async chunk => {
+    await writeFileOutput(context, edited.data, async chunk => {
       const replacement = await fs.publish!(target.parent, target.name, toByteSource(chunk), {
         expected: target.original.attr.revision!, ancestors: target.ancestors,
         mode: target.input.attr.mode! & 0o7777, signal: context.signal,
@@ -115,6 +117,13 @@ export async function editInPlace<Result>(context: CommandContext, target: Targe
       });
       await fs.forget(replacement.ino, 1);
     });
-    return result;
-  } finally { await fs.release(target.input.ino, fh); }
+  } catch (error) {
+    try { await fs.release(target.input.ino, fh); }
+    catch (cleanupError) {
+      throw new AggregateError([error, cleanupError], "in-place editing and reader cleanup failed");
+    }
+    throw error;
+  }
+  await fs.release(target.input.ino, fh);
+  return result;
 }

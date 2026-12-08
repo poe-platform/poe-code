@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "vitest";
 import { MemoryFileSystem } from "../src/fs/memory/index.js";
 import { OverlayFileSystem } from "../src/fs/overlay/index.js";
+import { createOverlayFuseFileSystem } from "../src/fs/overlay/fuse.js";
 import { ReadOnlyFileSystem } from "../src/fs/readonly/index.js";
 import { readFuseFile, openFuseFile, statFusePath } from "../src/fs/fuse-runtime.js";
 import { removeFusePath } from "../src/fs/fuse-path-mutations.js";
@@ -331,3 +332,68 @@ test("overlay reader acquisition waits for an identity-preserving copy-up before
   assert.equal(text(await fs.read(original.ino, await reader, 0n, 3)), "new");
   await fs.destroy();
 }, 1000);
+
+for (const changed of ["file", "backup"] as const) test(`overlay publication cannot resurrect a lower ${changed} removed by its producer`, async () => {
+  const lower = new MemoryFileSystem(), upper = new MemoryFileSystem();
+  await lower.writeFile("/file", bytes("old"));
+  await lower.writeFile("/backup", bytes("prior"));
+  const fs = new OverlayFileSystem({ lower, upper }).fuse!;
+  const original = await fs.lookup(fs.root, bytes("file")), backup = await fs.lookup(fs.root, bytes("backup"));
+  try {
+    await assert.rejects(fs.publish!(fs.root, bytes("file"), (async function* () {
+      await fs.unlink!(fs.root, bytes(changed));
+      yield bytes("new");
+    })(), { expected: original.attr.revision!, ...(changed === "backup" ? {
+      backup: { parent: fs.root, name: bytes("backup"), expected: backup.attr.revision! },
+    } : {}) }), { code: "EAGAIN" });
+    await assert.rejects(readFuseFile(fs, "/" + changed), { code: "ENOENT" });
+    assert.equal(text(await readFuseFile(fs, changed === "file" ? "/backup" : "/file")), changed === "file" ? "prior" : "old");
+    assert.deepEqual(await upper.readdir("/"), []);
+    assert.equal(text(await lower.readFile("/file")), "old");
+    assert.equal(text(await lower.readFile("/backup")), "prior");
+  } finally { await fs.destroy(); }
+});
+
+test("overlay publication preserves a concurrent lower removal while its producer is suspended", async () => {
+  const lower = new MemoryFileSystem(), upper = new MemoryFileSystem();
+  await lower.writeFile("/file", bytes("old"));
+  const fs = new OverlayFileSystem({ lower, upper }).fuse!, original = await fs.lookup(fs.root, bytes("file"));
+  let enter!: () => void, resume!: () => void;
+  const entered = new Promise<void>(resolve => { enter = resolve; }), held = new Promise<void>(resolve => { resume = resolve; });
+  const publishing = fs.publish!(fs.root, bytes("file"), (async function* () {
+    enter(); await held; yield bytes("new");
+  })(), { expected: original.attr.revision! });
+  const rejected = assert.rejects(publishing, { code: "EAGAIN" });
+  await entered;
+  try { await fs.unlink!(fs.root, bytes("file")); } finally { resume(); }
+  try {
+    await rejected;
+    await assert.rejects(readFuseFile(fs, "/file"), { code: "ENOENT" });
+    assert.deepEqual(await upper.readdir("/"), []);
+  } finally { await fs.destroy(); }
+}, 1000);
+
+for (const changed of ["file", "backup", "missing"] as const) for (const visibility of ["hidden", "opaque"] as const)
+test(`overlay publication rejects ${visibility} ${changed} target at commit`, async () => {
+  const lower = new MemoryFileSystem(), upper = new MemoryFileSystem();
+  await lower.mkdir("/dir");
+  await lower.writeFile("/dir/file", bytes("old"));
+  await lower.writeFile("/dir/backup", bytes("prior"));
+  const state = { whiteouts: new Set<string>(), opaque: new Set<string>(), hidden: new Set<string>(), maxBufferBytes: Infinity,
+    mutate: async <T>(_options: unknown, action: () => Promise<T>): Promise<T> => action(),
+  };
+  const fs = createOverlayFuseFileSystem(upper.fuse!, lower.fuse!, state);
+  const parent = await fs.lookup(fs.root, bytes("dir"));
+  const original = await fs.lookup(parent.ino, bytes("file")), backup = await fs.lookup(parent.ino, bytes("backup"));
+  try {
+    await assert.rejects(fs.publish!(parent.ino, bytes(changed === "missing" ? "missing" : "file"), (async function* () {
+      state[visibility].add(visibility === "opaque" ? "/dir" : "/dir/" + changed);
+      yield bytes("new");
+    })(), { expected: changed === "missing" ? null : original.attr.revision!, ...(changed === "backup" ? {
+      backup: { parent: parent.ino, name: bytes("backup"), expected: backup.attr.revision! },
+    } : {}) }), { code: "EAGAIN" });
+    assert.deepEqual(await upper.readdir("/dir"), []);
+    assert.equal(text(await lower.readFile("/dir/file")), "old");
+    assert.equal(text(await lower.readFile("/dir/backup")), "prior");
+  } finally { await fs.destroy(); }
+});

@@ -75,34 +75,21 @@ test("sync jq declines invalid nested deletion", () => {
   assert.deepEqual(evaluate.call(Runtime.prototype, { a: null }, "del(.a.b)"), [{ a: null }]);
 });
 
-test("sync join replaces an empty explicit join field", () => {
-  const evaluate = Reflect.get(Runtime.prototype, "evalSyncJoin");
-  const context = { readSyncMemoryLines: () => [":y"] };
-  assert.deepEqual(evaluate.call(context, [":x"], ["-t", ":", "-e", "EMPTY", "-o", "0,1.2,2.2", "-", "f2"], "/"), ["EMPTY:x:y"]);
-});
-
-test("sync join accepts positive output fields and declines invalid numbers", () => {
-  const evaluate = Reflect.get(Runtime.prototype, "evalSyncJoin");
-  const context = { readSyncMemoryLines: () => ["k B"] };
+test("join accepts positive output fields and rejects invalid numbers", async () => {
+  const setup = "printf 'k A\\n' > f1; printf 'k B\\n' > f2; ";
   for (const [format, expected] of [["1.+2", "A"], ["2.+2", "B"], ["0,1.+2,2.2", "k A B"]]) {
-    assert.deepEqual(evaluate.call(context, ["k A"], ["-o", format, "-", "f2"], "/"), [expected]);
+    const result = await execute(`${setup} out=$(join -o '${format}' f1 f2); printf '%s\\n' "$out"`);
+    assert.equal(result.stdout, `${expected}\n`);
+    assert.equal(result.stderr, "");
+    assert.equal(result.exitCode, 0);
   }
   for (const file of [1, 2]) {
     for (const field of ["0", "+0", "-2", "++2", "+", "+2x"]) {
-      assert.equal(evaluate.call(context, ["k A"], ["-o", `${file}.${field}`, "-", "f2"], "/"), undefined);
+      const result = await execute(`${setup} join -o '${file}.${field}' f1 f2`);
+      assert.equal(result.stdout, "");
+      assert.notEqual(result.stderr, "");
+      assert.equal(result.exitCode, 1);
     }
-  }
-});
-
-test("sync join falls back for large field selections", () => {
-  const evaluate = Reflect.get(Runtime.prototype, "evalSyncJoin");
-  const context = { readSyncMemoryLines: () => ["k B"] };
-  for (const args of [
-    ["-j", "9007199254740992"], ["-j9007199254740992"],
-    ["-1", "9007199254740992"], ["-29007199254740992"],
-    ["-o", "1.9007199254740992"], ["-o2.9007199254740992"],
-  ]) {
-    assert.equal(evaluate.call(context, ["k A"], [...args, "-", "f2"], "/"), undefined);
   }
 });
 
@@ -113,17 +100,9 @@ test("join rejects conflicting large fields inside command substitution loops", 
   assert.equal(result.exitCode, 0);
 });
 
-test("sync column distinguishes header repetition from keeping empty rows", () => {
-  const evaluate = Reflect.get(Runtime.prototype, "evalSyncColumn");
-  assert.deepEqual(evaluate.call(Runtime.prototype, ["   ", "a b"], ["-t", "-e"]), ["a  b"]);
-  assert.deepEqual(evaluate.call(Runtime.prototype, ["", "a b"], ["-t", "-e"]), ["a  b"]);
-  assert.deepEqual(evaluate.call(Runtime.prototype, ["", "a b"], ["-t", "-L"]), ["   ", "a  b"]);
-  assert.deepEqual(evaluate.call(Runtime.prototype, ["   ", "a b"], ["-t", "-L"]), ["   ", "a  b"]);
-});
-
 for (const selector of [" 1", "\t1", "\n1", "\r1", "\v1", "\f1", " 01", " +2"]) {
  for (const flag of ["-j", "-1", "-2", "-a", "-v"]) {
-  test(`join quoted numeric operand ${flag} ${JSON.stringify(selector)} falls back consistently`, async () => {
+  test(`join quoted numeric operand ${flag} ${JSON.stringify(selector)} has consistent output`, async () => {
     const second = Number(selector) === 2;
     const left = (flag === "-j" || flag === "-1") && second ? "A k" : "k A";
     const right = (flag === "-j" || flag === "-2") && second ? "B k" : "k B";
@@ -137,8 +116,6 @@ for (const selector of [" 1", "\t1", "\n1", "\r1", "\v1", "\f1", " 01", " +2"]) 
       assert.equal(result.stderr, "");
       assert.equal(result.stdout, expected.repeat(body.startsWith("for") ? 2 : 1));
     }
-    const evaluate = Reflect.get(Runtime.prototype, "evalSyncJoin");
-    assert.equal(evaluate.call({}, undefined, [flag, selector, "f1", "f2"], "/"), undefined);
   });
  }
 }

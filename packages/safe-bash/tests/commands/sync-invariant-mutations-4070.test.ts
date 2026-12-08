@@ -34,7 +34,7 @@ for (const [initial, mutated, command, expectsError] of [
           else {
             assert.equal(expected.stderr, "");
             assert.equal(expected.exitCode, 0);
-            assert.equal(expected.stdout, output.startsWith("x=") ? "0:inf\n0:inf\n" : "inf\ninf\n");
+            assert.equal(expected.stdout, output.startsWith("x=") ? "0:+inf\n0:+inf\n" : "+inf\n+inf\n");
           }
           assert.deepEqual(await execute(setup + loop(body)), expected);
         });

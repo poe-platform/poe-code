@@ -23,7 +23,7 @@ const cases = [
   ["jq array rindex", '["a","b","a"]\\n', `jq -c 'rindex("a")'`, "2"],
   ["jq array indices", '["a","b","a"]\\n', `jq -c 'indices("a")'`, "[0,2]"],
   ["jq UTF8 index", '"😀aéa"\\n', `jq -c 'indices("a")'`, "[4,7]"],
-  ["awk large exponent int", "1.23456789e21\\n", `awk '{ print int($1) }'`, "1.23457e+21"],
+  ["awk large exponent int", "1.23456789e21\\n", `awk '{ print int($1) }'`, "1234567890000000057344"],
   ["awk exponent int", "1.5e2\\n-2.5e1\\n", `awk '{ print int($1) }'`, "150\n-25"],
   ["awk string ternary", "abc\\n", `awk '{ print $1 == 0 ? "zero" : "nonzero" }'`, "nonzero"],
   ["awk missing field ternary", "abc\\n", `awk '{ print $2 == 0 ? "zero" : "nonzero" }'`, "nonzero"],
@@ -84,7 +84,7 @@ for (const mode of ["pipeline", "substitution", "loop", "arithmetic-loop"] as co
         : mode === "loop" ? `for i in 1; do out=$(${pipeline}); done; printf '%s\\n' "$out"`
         : `for ((i=0;i<1;i++)); do out=$(${pipeline}); done; printf '%s\\n' "$out"`;
       const result = await shell.exec(source);
-      assert.equal(result.stdout, "inf\n");
+      assert.equal(result.stdout, "+inf\n");
       assert.equal(result.stderr, "");
       assert.equal(result.exitCode, 0);
     } finally { await shell.dispose(); }

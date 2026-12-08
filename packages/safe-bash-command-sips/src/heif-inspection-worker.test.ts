@@ -43,7 +43,8 @@ it.each([["png", "png"], ["heif", "png"], ["png", "pdf"]] as const)("mutates and
                     scratch.set(key, new Uint8Array(await request.arrayBuffer()));
                     return new Response();
                 }
-                return new Response(scratch.get(key)?.slice(0, length));
+                // Sparse anonymous files return zeros for unwritten pages.
+                return new Response(scratch.get(key)?.slice(0, length) ?? new Uint8Array(length));
             } } });
     try {
         const response = await runtime.dispatchFetch("https://worker/", { method: "POST", body: JSON.stringify({ size: input.length }) });

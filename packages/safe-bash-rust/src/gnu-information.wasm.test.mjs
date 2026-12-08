@@ -12,7 +12,8 @@ for (const runtime of ["TypeScript", "Rust"]) {
       if (key === "capabilities") return {readOnly: true};
       const member = Reflect.get(target, key);
       if (typeof member === "function") return (...args) => {
-        if ((key === "getattr" || key === "access") && args[0] === target.root) return member.apply(target, args);
+        // The shell retains its initial working directory before dispatch.
+        if ((key === "getattr" || key === "access" || key === "getpath") && args[0] === target.root) return member.apply(target, args);
         calls.push(String(key)); throw Error(`unexpected filesystem operation: ${String(key)}`);
       };
       return member;
@@ -37,7 +38,7 @@ for (const runtime of ["TypeScript", "Rust"]) {
       if (key === "capabilities") return {readOnly: true};
       const member = Reflect.get(target, key);
       if (typeof member === "function") return (...args) => {
-        if ((key === "getattr" || key === "access") && args[0] === target.root) return member.apply(target, args);
+        if ((key === "getattr" || key === "access" || key === "getpath") && args[0] === target.root) return member.apply(target, args);
         calls.push(String(key)); throw Error("unavailable filesystem");
       };
       return member;

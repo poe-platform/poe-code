@@ -8,7 +8,7 @@ import { createFsFromVolume, Volume } from "memfs";
 import ts from "typescript";
 import { loadBoundaries } from "./integration-inputs.mjs";
 import { readRegularInput } from "./typecheck-integration-inputs.mjs";
-import { admitHistoricalTypeModels, createHistoricalCompilerHost, historicalTypeModelDefinitions, historicalMemoryTypeModelDefinition, historicalPruningTypeModelDefinition, historicalWebDavTypeModelDefinition, checkHistoricalSources } from "./historical-type-models.mjs";
+import { admitHistoricalTypeModels, createHistoricalCompilerHost, historicalTypeModelDefinitions, historicalMemoryTypeModelDefinition, historicalPruningTypeModelDefinition, historicalWebDavTypeModelDefinition, historicalPruningConsumerTypeModelDefinition, checkHistoricalSources } from "./historical-type-models.mjs";
 
 const packageRoot = fileURLToPath(new URL("../", import.meta.url));
 const actualBoundaries = loadBoundaries(packageRoot);
@@ -146,6 +146,42 @@ function admittedFixture() {
   const host = createHistoricalCompilerHost(options, admission, specimen.baseHost);
   return { ...specimen, admission, host };
 }
+
+test("dated pruning consumer authenticates both retired internal imports without qualifying old evidence", () => {
+  const specimen = fixture(), definition = historicalPruningConsumerTypeModelDefinition;
+  for (const input of [definition, ...definition.inputs]) {
+    specimen.fileSystem.mkdirSync(dirname(join(root, input.path)), { recursive: true });
+    specimen.fileSystem.writeFileSync(join(root, input.path), readRegularInput(packageRoot, input.path, input.bytes));
+  }
+  const input = definition.inputs[0], path = join(root, input.path);
+  for (const edge of input.imports) {
+    specimen.fileSystem.mkdirSync(dirname(join(root, edge.resolvedPath)), { recursive: true });
+    specimen.fileSystem.writeFileSync(join(root, edge.resolvedPath), "export {};\n");
+  }
+  specimen.fileSystem.writeFileSync(join(root, "tsconfig.json"), JSON.stringify({
+    compilerOptions: { strict: true, module: "NodeNext", target: "ES2023", types: [], noLib: true }, files: [input.path],
+  }));
+  const result = checkHistoricalSources(root, { ...specimen, boundaries });
+  const model = join(root, definition.path.slice(0, -".fixture".length));
+  assert.ok(result.program.getSourceFile(model)?.isDeclarationFile);
+  const source = result.program.getSourceFile(path);
+  for (const edge of input.imports) {
+    const literal = source.statements.find(statement => ts.isImportDeclaration(statement) && statement.moduleSpecifier.text === edge.specifier).moduleSpecifier;
+    assert.equal(result.program.getResolvedModuleFromModuleSpecifier(literal, source).resolvedModule.resolvedFileName, model);
+  }
+  assert.equal(specimen.fileSystem.existsSync(model), false);
+  assert.notEqual(input.sha256, definition.originalHarnessSha256);
+  assert.match(definition.qualification, /no original-evidence or current-runtime qualification/);
+  assert.equal(source.text, specimen.fileSystem.readFileSync(path, "utf8"));
+  for (const input of definition.inputs) {
+    const path = join(root, input.path), original = specimen.fileSystem.readFileSync(path);
+    specimen.fileSystem.appendFileSync(path, "\n");
+    assert.throws(() => checkHistoricalSources(root, { ...specimen, boundaries }), /historical input (size|hash) changed|unadmitted type-input/);
+    specimen.fileSystem.writeFileSync(path, original);
+  }
+  specimen.fileSystem.writeFileSync(model, "export {};\n");
+  assert.throws(() => checkHistoricalSources(root, { ...specimen, boundaries }), /historical runtime\/model path must remain absent/);
+});
 
 function resolveImport(host, path, specifier, compilerOptions = options) {
   const source = host.getSourceFile(path, ts.ScriptTarget.ES2023) ?? ts.createSourceFile(path, "", ts.ScriptTarget.ES2023, true);

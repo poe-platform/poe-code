@@ -1,0 +1,7 @@
+import type { CommandContext } from "../../src/contracts/index.js";
+import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
+import type { Budget as CurrentBudget, DiffPatchOptions } from "../../src/commands/diff-patch/shared.js";
+
+export type Budget = CurrentBudget;
+export declare const Budget: new(context: Omit<CommandContext, "fs"> & { readonly fs: FileSystem }, options: DiffPatchOptions) => Budget;
+export declare function pruneDirectories(parents: ReadonlySet<string>, budget: Budget): Promise<void>;

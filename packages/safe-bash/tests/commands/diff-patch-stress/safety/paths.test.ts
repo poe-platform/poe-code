@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { FsError } from "../../../../src/contracts/index.js";
 import { assertDefaultParity } from "../gnu-target-followup/evidence.js";
 import { missingParentProbes } from "../gnu-target-followup/fixtures.js";
 import { assertBytes, bytes, creation, cwd, deletion, instrument, invoke, memory, replacement, snapshot } from "./helpers.js";
@@ -175,6 +176,52 @@ for (const replaceParent of [false, true]) test(`explicit deletion prunes admitt
     ]);
   }
 });
+
+for (const atomic of [false, true]) {
+  for (const code of ["EACCES", "EIO", "ENOTSUP"] as const) test(`native pruning reports ${code} after publication; atomic=${atomic}`, async () => {
+    const backing = await memory({ "nested/target": "old\n", sentinel: "untouched\n" });
+    const before = await snapshot(backing);
+    const observed = instrument(backing, { before(call) {
+      if (call.method === "rmdir" && call.path === `${cwd}/nested`) throw new FsError(code, { syscall: "rmdir", path: call.path });
+    } });
+    const result = await invoke(observed.fs, "patch", { args: ["-p0", ...(atomic ? ["--atomic"] : [])], input: deletion("nested/target") });
+    assert.equal(result.exitCode, 2, result.stderr);
+    assert.ok(result.stderr.includes(code), result.stderr);
+    assert.deepEqual(await snapshot(backing), before.filter(entry => (entry as { path: string }).path !== `${cwd}/nested/target`));
+    assert.deepEqual(observed.mutations().map(call => [call.method, call.path]), [["unlink", `${cwd}/nested/target`], ["rmdir", `${cwd}/nested`]]);
+  });
+
+  test(`native pruning retains a child inserted after the empty listing; atomic=${atomic}`, async () => {
+    const backing = await memory({ "nested/target": "old\n", sentinel: "untouched\n" });
+    let inserted = false;
+    const observed = instrument(backing, { async before(call) {
+      if (call.method !== "rmdir" || call.path !== `${cwd}/nested`) return;
+      inserted = true;
+      await backing.writeFile(`${cwd}/nested/concurrent`, bytes("survives\n"));
+    } });
+    const result = await invoke(observed.fs, "patch", { args: ["-p0", ...(atomic ? ["--atomic"] : [])], input: deletion("nested/target") });
+    assert.equal(inserted, true);
+    assert.equal(result.exitCode, 2, result.stderr);
+    assert.match(result.stderr, /EAGAIN/u);
+    await assertBytes(backing, "nested/concurrent", "survives\n");
+    await assertBytes(backing, "sentinel", "untouched\n");
+    await assert.rejects(backing.lstat(`${cwd}/nested/target`), { code: "ENOENT" });
+  });
+
+  test(`native pruning does not swallow an ENOTEMPTY cancellation reason; atomic=${atomic}`, async () => {
+    const backing = await memory({ "nested/target": "old\n", sentinel: "untouched\n" });
+    const before = await snapshot(backing);
+    const controller = new AbortController();
+    const reason = new FsError("ENOTEMPTY");
+    const observed = instrument(backing, { before(call) {
+      if (call.method === "rmdir" && call.path === `${cwd}/nested`) controller.abort(reason);
+    } });
+    await assert.rejects(invoke(observed.fs, "patch", {
+      args: ["-p0", ...(atomic ? ["--atomic"] : [])], input: deletion("nested/target"), signal: controller.signal,
+    }), error => error === reason);
+    assert.deepEqual(await snapshot(backing), before.filter(entry => (entry as { path: string }).path !== `${cwd}/nested/target`));
+  });
+}
 
 test("dry-run mixed create/update/delete validates every result without mutation", async () => {
   const backing = await memory({ target: "old\n", remove: "old\n", sentinel: bytes("\ufeffcafé\r\n") });

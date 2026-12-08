@@ -5809,7 +5809,13 @@ export class Runtime {
           outputs.add(Object.assign(ownerFinalize, target.descriptor ? { descriptor: target.descriptor } : {}));
           const output = target.sink;
           budgetedSinks.set(output, { budget: this.budget, write: output.write });
-          budgetedSinks.get(output)!.file = Object.freeze({ path, seekable: (await target.descriptor.fileInfo(options))?.seekable === true });
+          let seekable: boolean | undefined;
+          try { seekable = (await target.descriptor.fileInfo(options))?.seekable; }
+          catch (error) {
+            this.commandSignal.throwIfAborted();
+            if (!(error instanceof FsError) || error.code !== "ENOTSUP") throw error;
+          }
+          budgetedSinks.get(output)!.file = Object.freeze({ path, ...(seekable === undefined ? {} : { seekable }) });
           const binding: Descriptor = { output, lifetime, ...(target.descriptor ? { file: target.descriptor } : {}) };
           await replaceDescriptor(number, binding);
           if (bothOutput) {

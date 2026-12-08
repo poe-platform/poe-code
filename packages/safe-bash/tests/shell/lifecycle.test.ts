@@ -242,13 +242,13 @@ test("write-only redirects never read and retain independent/duplicated offsets"
     await fs.writeFile("/file", new TextEncoder().encode("old"));
     await fs.chmod("/file", 0o200);
     let reads = 0;
-    const readFile = fs.readFile.bind(fs);
-    fs.readFile = async (...args) => { reads++; return readFile(...args); };
+    const read = fs.fuse!.read;
+    fs.fuse!.read = async (...args) => { reads++; return read(...args); };
     const result = await shell.exec(script!);
     assert.equal(result.exitCode, 0, `${script}: ${result.stderr}`);
     assert.equal(reads, 0, script);
     await fs.chmod("/file", 0o600);
-    assert.equal(new TextDecoder().decode(await readFile("/file")), expected, script);
+    assert.equal(new TextDecoder().decode(await fs.readFile("/file")), expected, script);
   }
 });
 
@@ -278,13 +278,11 @@ test("offset and append descriptors interleave correctly without reading files",
   }
 });
 
-test("EOF redirects append only new bytes and expose each completed write", async () => {
+test("native redirects write only new bytes and expose each completed write", async () => {
   const { shell, fs, commands } = setup();
-  Object.defineProperty(fs, "capabilities", { value: { ...fs.capabilities, open: false, descriptorWriteStream: false } });
-  const writes: number[] = [], appends: number[] = [];
-  const write = fs.writeFile.bind(fs), append = fs.appendFile.bind(fs);
-  fs.writeFile = async (path, bytes, options) => { writes.push(bytes.length); await write(path, bytes, options); };
-  fs.appendFile = async (path, bytes, options) => { appends.push(bytes.length); await append(path, bytes, options); };
+  const writes: { offset: bigint; size: number }[] = [];
+  const write = fs.fuse!.write!;
+  fs.fuse!.write = async (...args) => { writes.push({ offset: args[2], size: args[3].length }); return write(...args); };
   commands.register({ name: "chunks", async execute({ stdout }) {
     for (let index = 0; index < 8; index++) {
       await writeText(stdout, "abc");
@@ -294,21 +292,17 @@ test("EOF redirects append only new bytes and expose each completed write", asyn
   } });
   try {
     assert.equal((await shell.exec("chunks >file", { limits: { maxOutputBytes: 24 } })).exitCode, 0);
-    assert.deepEqual(writes, [0]);
-    assert.deepEqual(appends, Array(8).fill(3));
+    assert.deepEqual(writes, Array.from({ length: 8 }, (_, index) => ({ offset: BigInt(index * 3), size: 3 })));
   } finally { await shell.dispose(); }
 });
 
-for (const mixed of [false, true]) test(`redirect retained storage grows geometrically: mixed append=${mixed}, legacy fallback`, async context => {
+for (const mixed of [false, true]) test(`native redirects stream bounded chunks without rewriting prefixes: mixed append=${mixed}`, async () => {
   const { shell, fs, commands } = setup();
-  Object.defineProperty(fs, "capabilities", { value: { ...fs.capabilities, open: false, descriptorWriteStream: false } });
-  const buffers = new Set<ArrayBufferLike>();
-  const fileOperation = Runtime.prototype.fileOperation;
-  context.mock.method(Runtime.prototype, "fileOperation", async function (this: Runtime, ...args: Parameters<Runtime["fileOperation"]>) {
-    await fileOperation.apply(this, args);
-    const data = this.outputFiles.get(args[0])?.data;
-    if (data?.length) buffers.add(data.buffer);
-  });
+  const chunks: number[] = [];
+  const write = fs.fuse!.write!, append = fs.fuse!.append!;
+  fs.fuse!.write = async (...args) => { chunks.push(args[3].length); return write(...args); };
+  fs.fuse!.append = async (...args) => { chunks.push(args[2].length); return append(...args); };
+  fs.fuse!.read = async () => { assert.fail("output must not read or rebuild retained prefixes"); };
   commands.register({ name: "chunks", async execute({ stdout, stderr }) {
     for (let index = 0; index < 64; index++) await writeText(mixed ? stderr : stdout, "abc");
     return { exitCode: 0 };
@@ -316,16 +310,13 @@ for (const mixed of [false, true]) test(`redirect retained storage grows geometr
   try {
     assert.equal((await shell.exec(mixed ? "chunks >file 2>>file" : "chunks >file")).exitCode, 0);
     assert.equal(new TextDecoder().decode(await fs.readFile("/file")), "abc".repeat(64));
-    assert.ok(buffers.size > 0);
-    assert.ok([...buffers].reduce((sum, buffer) => sum + buffer.byteLength, 0) <= 4 * 192);
+    assert.deepEqual(chunks, Array(64).fill(3));
   } finally { await shell.dispose(); }
 });
 
-for (const descriptorWriteStream of [false, true]) for (const [replacement, legacyExpected, positionalExpected] of [["Q", "abcXYZ", "Q\0\0XYZ"], ["123456789", "abcXYZ", "123XYZ789"], ["def", "defXYZ", "defXYZ"]] as const) {
-  test(`EOF redirect after direct VFS replacement preserves the declared mutation boundary: ${replacement}, descriptorWriteStream=${descriptorWriteStream}`, async () => {
+for (const [replacement, positionalExpected] of [["Q", "Q\0\0XYZ"], ["123456789", "123XYZ789"], ["def", "defXYZ"]] as const) {
+  test(`native redirect retains its offset after direct inode truncation: ${replacement}`, async () => {
     const { shell, fs, commands } = setup();
-    Object.defineProperty(fs, "capabilities", { value: { ...fs.capabilities, open: false, descriptorWriteStream } });
-    assert.equal(fs.capabilities.descriptorWriteStream, descriptorWriteStream);
     commands.register({ name: "mutate", async execute({ stdout }) {
       await writeText(stdout, "abc");
       await fs.writeFile("/file", new TextEncoder().encode(replacement));
@@ -334,59 +325,54 @@ for (const descriptorWriteStream of [false, true]) for (const [replacement, lega
     } });
     try {
       assert.equal((await shell.exec("mutate >file")).exitCode, 0);
-      assert.equal(new TextDecoder().decode(await fs.readFile("/file")), descriptorWriteStream ? positionalExpected : legacyExpected);
+      assert.equal(new TextDecoder().decode(await fs.readFile("/file")), positionalExpected);
     } finally { await shell.dispose(); }
   });
 }
 
-test("EOF metadata failure falls back without reading a write-only file", async () => {
+test("native descriptor metadata refusal prevents output without reading a write-only file", async () => {
   const { shell, fs } = setup();
-  Object.defineProperty(fs, "capabilities", { value: { ...fs.capabilities, open: false } });
   await fs.writeFile("/file", new Uint8Array());
   await fs.chmod("/file", 0o200);
-  const read = fs.readFile.bind(fs);
-  fs.readFile = async () => { assert.fail("redirect must not read file contents"); };
-  fs.stat = async () => { throw new FsError("EACCES"); };
+  fs.fuse!.read = async () => { assert.fail("redirect must not read file contents"); };
+  fs.fuse!.fileInfo = async () => { throw new FsError("EACCES"); };
   try {
-    assert.equal((await shell.exec("{ say one; say two; } >file")).exitCode, 0);
+    const result = await shell.exec("{ say one; say two; } >file");
+    assert.equal(result.exitCode, 1);
+    assert.match(result.stderr, /Permission denied/u);
     await fs.chmod("/file", 0o600);
-    assert.equal(new TextDecoder().decode(await read("/file")), "one\ntwo\n");
+    assert.equal((await fs.readFile("/file")).length, 0);
   } finally { await shell.dispose(); }
 });
 
-for (const selected of [false, true]) for (const append of [false, undefined]) test(`EOF optimization requires declared append support: ${append}, path capabilities=${selected}`, async () => {
+test("positioned redirects do not require native append support", async () => {
   const { shell, fs } = setup();
-  const capabilities = { ...fs.capabilities, open: false, append };
-  if (append === undefined) Reflect.deleteProperty(capabilities, "append");
-  if (selected) Object.defineProperty(fs, "capabilitiesFor", { value: async () => capabilities });
-  else Object.defineProperty(fs, "capabilities", { value: capabilities });
-  let probes = 0;
-  fs.appendFile = async () => { assert.fail("append is unsupported"); };
-  fs.stat = async () => { probes++; throw new FsError("ENOTSUP"); };
+  delete fs.fuse!.append;
+  fs.fuse!.read = async () => { assert.fail("positioned output must not read file contents"); };
   try {
     assert.equal((await shell.exec("{ say one; say two; } >file")).exitCode, 0);
     assert.equal(new TextDecoder().decode(await fs.readFile("/file")), "one\ntwo\n");
-    assert.equal(probes, 0);
   } finally { await shell.dispose(); }
 });
 
-test("EOF optimization skips explicitly unavailable metadata", async () => {
-  const { shell, fs } = setup();
-  Object.defineProperty(fs, "capabilities", { value: { ...fs.capabilities, open: false, stat: false } });
-  let probes = 0;
-  fs.stat = async () => { probes++; throw new FsError("ENOTSUP"); };
+test("native redirects allow absent optional descriptor metadata", async () => {
+  const { shell, fs, commands } = setup();
+  delete fs.fuse!.fileInfo;
+  commands.register({ name: "metadata", async execute(context) {
+    assert.deepEqual(context.stdoutFile, { path: "/file" });
+    await writeText(context.stdout, "one\ntwo\n");
+    return { exitCode: 0 };
+  } });
   try {
-    assert.equal((await shell.exec("{ say one; say two; } >file")).exitCode, 0);
+    assert.equal((await shell.exec("metadata >file")).exitCode, 0);
     assert.equal(new TextDecoder().decode(await fs.readFile("/file")), "one\ntwo\n");
-    assert.equal(probes, 0);
   } finally { await shell.dispose(); }
 });
 
-test("EOF metadata cancellation preserves the falsey caller reason before data writes", async () => {
+test("native descriptor metadata cancellation preserves the falsey caller reason before data writes", async () => {
   const { shell, fs } = setup();
-  Object.defineProperty(fs, "capabilities", { value: { ...fs.capabilities, open: false, descriptorWriteStream: false } });
   const controller = new AbortController();
-  fs.stat = async () => { controller.abort(0); throw false; };
+  fs.fuse!.fileInfo = async () => { controller.abort(0); throw false; };
   try {
     await assert.rejects(shell.exec("say never >file", { signal: controller.signal }), error => Object.is(error, 0));
     assert.equal((await fs.readFile("/file")).length, 0);
@@ -396,10 +382,10 @@ test("EOF metadata cancellation preserves the falsey caller reason before data w
 test("empty redirect writes do not probe or mutate the backend", async () => {
   const { shell, fs, commands } = setup();
   let calls = 0;
-  const stat = fs.stat.bind(fs), write = fs.writeFile.bind(fs), append = fs.appendFile.bind(fs);
-  fs.stat = async (...args) => { calls++; return stat(...args); };
-  fs.writeFile = async (...args) => { calls++; return write(...args); };
-  fs.appendFile = async (...args) => { calls++; return append(...args); };
+  const stat = fs.fuse!.getattr, write = fs.fuse!.write!, append = fs.fuse!.append!;
+  fs.fuse!.getattr = async (...args) => { calls++; return stat(...args); };
+  fs.fuse!.write = async (...args) => { calls++; return write(...args); };
+  fs.fuse!.append = async (...args) => { calls++; return append(...args); };
   commands.register({ name: "empty", async execute({ stdout }) {
     const before = calls;
     await stdout.write(new Uint8Array());
@@ -417,14 +403,13 @@ test("empty redirect writes do not probe or mutate the backend", async () => {
   } finally { await shell.dispose(); }
 });
 
-test("failed EOF appends do not publish pending bytes into another descriptor's mirror", async () => {
+test("failed native writes do not publish pending bytes through another descriptor", async () => {
   const { shell, fs, commands } = setup();
-  Object.defineProperty(fs, "capabilities", { value: { ...fs.capabilities, open: false, descriptorWriteStream: false } });
-  const append = fs.appendFile.bind(fs);
+  const write = fs.fuse!.write!;
   let failures = 0;
-  fs.appendFile = async (path, bytes, options) => {
-    if (new TextDecoder().decode(bytes) === "cd") { failures++; throw false; }
-    await append(path, bytes, options);
+  fs.fuse!.write = async (...args) => {
+    if (new TextDecoder().decode(args[3]) === "cd") { failures++; throw false; }
+    return write(...args);
   };
   commands.register({ name: "failure", async execute({ stdout, stderr }) {
     await writeText(stdout, "ab");
@@ -439,13 +424,12 @@ test("failed EOF appends do not publish pending bytes into another descriptor's 
   } finally { await shell.dispose(); }
 });
 
-test("failed overlapping redirects preserve the retained bytes for a later EOF append", async () => {
+test("failed overlapping native redirects preserve bytes for another descriptor's later write", async () => {
   const { shell, fs, commands } = setup();
-  Object.defineProperty(fs, "capabilities", { value: { ...fs.capabilities, open: false, descriptorWriteStream: false } });
-  const write = fs.writeFile.bind(fs);
-  fs.writeFile = async (path, bytes, options) => {
-    if (new TextDecoder().decode(bytes) === "cd") throw null;
-    await write(path, bytes, options);
+  const write = fs.fuse!.write!;
+  fs.fuse!.write = async (...args) => {
+    if (new TextDecoder().decode(args[3]) === "cd") throw null;
+    return write(...args);
   };
   commands.register({ name: "failure", async execute({ stdout, stderr }) {
     await writeText(stdout, "ab");

@@ -68,6 +68,9 @@ pub(super) fn outline(
         super::super::pdf_text_layout::Program::TrueType(bytes) => {
             return truetype(bytes, code, false, work, transform);
         }
+        super::super::pdf_text_layout::Program::ByteTrueType { bytes, glyphs } => {
+            return truetype(bytes, *glyphs.get(usize::from(code))?, true, work, transform);
+        }
         super::super::pdf_text_layout::Program::CidTrueType { bytes, map } => {
             let glyph = match map {
                 None => code,

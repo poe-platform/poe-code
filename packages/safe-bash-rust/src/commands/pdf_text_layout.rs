@@ -36,8 +36,35 @@ pub(in crate::commands::archive) struct TextLine {
 pub(super) enum Program {
     Standard,
     TrueType(Vec<u8>),
+    ByteTrueType { bytes: Vec<u8>, glyphs: Vec<u16> },
     CidTrueType { bytes: Vec<u8>, map: Option<Vec<u8>> },
     Unsupported,
+}
+// Symbolic simple TrueType subsets can carry byte codes in a Macintosh format-0
+// cmap instead of Unicode. Use the embedded glyph IDs, not WinAnsi characters.
+fn macintosh_byte_cmap(bytes: &[u8]) -> Option<Vec<u16>> {
+    let word = |at: usize| Some(u16::from_be_bytes(bytes.get(at..at.checked_add(2)?)?.try_into().ok()?));
+    let long = |at: usize| Some(u32::from_be_bytes(bytes.get(at..at.checked_add(4)?)?.try_into().ok()?) as usize);
+    let count = usize::from(word(4)?);
+    bytes.get(12..12_usize.checked_add(count.checked_mul(16)?)?)?;
+    for index in 0..count {
+        let at = 12 + index * 16;
+        if bytes.get(at..at + 4)? != b"cmap" { continue; }
+        let start = long(at + 8)?;
+        let size = long(at + 12)?;
+        let cmap = bytes.get(start..start.checked_add(size)?)?;
+        let count = usize::from(u16::from_be_bytes(cmap.get(2..4)?.try_into().ok()?));
+        for index in 0..count {
+            let at = 4 + index * 8;
+            let record = cmap.get(at..at + 8)?;
+            if record[..4] != [0, 1, 0, 0] { continue; }
+            let offset = u32::from_be_bytes(record[4..8].try_into().ok()?) as usize;
+            let table = cmap.get(offset..offset.checked_add(262)?)?;
+            if table[..4] != [0, 0, 1, 6] { return None; }
+            return Some(table[6..].iter().map(|v| u16::from(*v)).collect());
+        }
+    }
+    None
 }
 pub(super) struct Font {
     metrics: [f64; 2],
@@ -259,6 +286,14 @@ impl<'a> Resources<'a> {
                         && dict.get(b"Encoding").and_then(|v| objects.resolve(v)).as_ref().and_then(Value::word) == Some(b"/WinAnsiEncoding")
                     {
                         Program::TrueType(objects.decoded_stream(file.reference()?)?.into_owned())
+                    } else if dict.get(b"Subtype").and_then(Value::word) == Some(b"/TrueType")
+                        && dict.get(b"Encoding").is_none()
+                        && descriptor.as_ref().and_then(|d| d.get(b"Flags")).and_then(Value::number).is_some_and(|flags| flags as u32 & 4 != 0)
+                    {
+                        let bytes = objects.decoded_stream(file.reference()?)?.into_owned();
+                        let glyphs = macintosh_byte_cmap(&bytes)?;
+                        objects.remaining_bytes = objects.remaining_bytes.checked_sub(glyphs.len() * 2)?;
+                        Program::ByteTrueType { bytes, glyphs }
                     } else {
                         Program::Unsupported
                     }

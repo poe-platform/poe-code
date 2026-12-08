@@ -149,3 +149,26 @@ fn missing_and_truncated_optional_kern_tables_keep_glyph_metrics_usable() {
         assert_eq!(font.advance(font.glyph_index('A' as u32)).unwrap(), 600);
     }
 }
+
+#[test]
+fn apple_truetype_signature_preserves_glyph_outlines() {
+    let regular = Font::new(REGULAR).unwrap();
+    let glyph = regular.glyph_index('A' as u32);
+    let mut apple = REGULAR.to_vec();
+    apple[..4].copy_from_slice(b"true");
+    let font = Font::new(&apple).unwrap();
+    assert_eq!(font.glyph_index('A' as u32), glyph);
+    assert_eq!(
+        font.advance(glyph).unwrap(),
+        regular.advance(glyph).unwrap()
+    );
+    let points = |font: &Font<'_>| {
+        font.outline(glyph)
+            .unwrap()
+            .into_iter()
+            .flatten()
+            .map(|p| (p.x, p.y, p.on))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(points(&font), points(&regular));
+}

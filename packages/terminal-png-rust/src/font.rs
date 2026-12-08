@@ -57,7 +57,7 @@ pub struct Font<'a> {
 impl<'a> Font<'a> {
     /// Decode glyph tables without requiring a Unicode cmap (PDF CID subsets).
     pub fn from_glyphs(data: &'a [u8]) -> Result<Self, Error> {
-        if u32(data, 0)? != 0x00010000 {
+        if !matches!(u32(data, 0)?, 0x00010000 | 0x74727565) {
             return Err("font must contain TrueType outlines");
         }
         let head = table(data, b"head")?;

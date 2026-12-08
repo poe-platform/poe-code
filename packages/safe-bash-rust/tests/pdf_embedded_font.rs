@@ -156,3 +156,38 @@ fn shared_font_aliases_reuse_bytes_but_distinct_fonts_obey_aggregate_budget() {
         assert_eq!(fs.read_file("/page.png").unwrap(), b"existing");
     }
 }
+
+#[test]
+fn symbolic_macintosh_truetype_subsets_render_their_actual_glyphs() {
+    // W3C accessibility fixture, unchanged:
+    // https://www.w3.org/WAI/ER/tests/xhtml/testfiles/resources/pdf/dummy.pdf
+    // SHA256 3df79d34abbca99308e79cb94461c1893582604d68329a41fd4bec1885e6adb4
+    let fs = MemoryVfs::new();
+    fs.write_file("/input.pdf", include_bytes!("fixtures/w3c-dummy.pdf"))
+        .unwrap();
+    for command in ["pdftoppm", "pdftocairo"] {
+        let mut args = vec!["-r", "72", "-singlefile", "/input.pdf", "/page"];
+        if command == "pdftocairo" {
+            args.insert(0, "-png");
+        }
+        let args = args.into_iter().map(str::to_owned).collect::<Vec<_>>();
+        let result =
+            try_run_archive_command(command, &args, "", "/", &Default::default(), &fs).unwrap();
+        assert_eq!(result.exit_code, 0, "{command}: {}", result.stderr);
+        if command == "pdftocairo" {
+            let png = fs.read_file("/page.png").unwrap();
+            assert_eq!(&png[..8], b"\x89PNG\r\n\x1a\n");
+            assert!(png.len() > 1000);
+            continue;
+        }
+        let ppm = fs.read_file("/page.ppm").unwrap();
+        let pixels = &ppm[ppm.len() - 595 * 842 * 3..];
+        // The words occupy the top-left of the page; missing glyphs must not
+        // quietly turn the successful render into a blank page.
+        let dark = (65..90)
+            .flat_map(|y| (50..185).map(move |x| (y * 595 + x) * 3))
+            .filter(|&i| pixels[i..i + 3].iter().all(|&c| c < 80))
+            .count();
+        assert!(dark > 300, "{command}: only {dark} dark text pixels");
+    }
+}

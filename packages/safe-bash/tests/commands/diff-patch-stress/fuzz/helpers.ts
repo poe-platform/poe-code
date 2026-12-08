@@ -141,7 +141,7 @@ export async function run(tool: "diff" | "patch", args: readonly string[], files
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(new Error("fuzz command exceeded 2000ms")), 2000);
   try {
-    const result = await command.execute({ command: tool, args, cwd: "/work", env: {}, fs: filesystem, stdin: toByteSource(input), stdout: capture(stdout), stderr: capture(stderr), signal: controller.signal });
+    const result = await command.execute({ command: tool, args, cwd: "/work", env: {}, fs: filesystem.fuse!, stdin: toByteSource(input), stdout: capture(stdout), stderr: capture(stderr), signal: controller.signal });
     return { ...result, stdout: Buffer.concat(stdout).toString("utf8"), stderr: Buffer.concat(stderr).toString("utf8") };
   } finally { clearTimeout(timer); }
 }

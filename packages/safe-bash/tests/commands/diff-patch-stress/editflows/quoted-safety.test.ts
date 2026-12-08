@@ -44,7 +44,7 @@ test("quoted-path security: explicit target overrides absolute header without to
   assert.deepEqual(result.stderr, Buffer.alloc(0));
   assert.deepEqual(result.stdout, Buffer.from("patching file authorized\n"));
   assert.deepEqual(observed.mutations().map(operation => ({ method: operation.method, path: operation.path })),
-    [{ method: "publishStagedFile", path: target }]);
+    [{ method: "publish", path: target }]);
   const published = await filesystem.lstat(target);
   assert.notEqual(published.ino, original.ino, "publication replaces the target with its staged file");
   assert.deepEqual(await snapshot(filesystem), expected.map(entry => entry.path === target ? { ...entry, ino: published.ino } : entry),
@@ -76,7 +76,7 @@ test("quoted-path security: GNU default strips the unselected symlink ancestor a
   assert.deepEqual(result.stdout, Buffer.from("patching file first\npatching file target\n"));
   assert.deepEqual(result.stderr, Buffer.alloc(0));
   assert.deepEqual(observed.mutations().map(operation => ({ method: operation.method, path: operation.path })),
-    [{ method: "publishStagedFile", path: "/work/first" }, { method: "publishStagedFile", path: "/work/target" }]);
+    [{ method: "publish", path: "/work/first" }, { method: "publish", path: "/work/target" }]);
   const expected = await Promise.all(before.map(async entry => {
     assert(typeof entry === "object" && entry !== null && "path" in entry && "ino" in entry);
     if (entry.path !== "/work/first" && entry.path !== "/work/target") return entry;

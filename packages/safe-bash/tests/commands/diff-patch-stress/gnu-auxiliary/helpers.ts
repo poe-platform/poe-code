@@ -94,7 +94,7 @@ export async function probe(fixture: Fixture, atomic = false) {
     assert(command);
     const virtualArgs = [...(atomic ? ["--atomic"] : []), ...(fixture.args ?? []).map(arg => expand(arg, fixture.hostOnly ? root : virtualRoot))];
     const virtualResult = await command.execute({
-      command: "patch", args: virtualArgs, cwd: `${virtualRoot}/work`, env: {}, fs,
+      command: "patch", args: virtualArgs, cwd: `${virtualRoot}/work`, env: {}, fs: fs.fuse!,
       signal: AbortSignal.timeout(3000), stdin: toByteSource(expand(input, virtualRoot)),
       stdout: { async write(chunk) { stdout.push(chunk.slice()); } },
       stderr: { async write(chunk) { stderr.push(chunk.slice()); } },

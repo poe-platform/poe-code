@@ -18,7 +18,7 @@ for (const tool of ["diff", "patch"] as const) {
   }
 }
 
-for (const method of ["lstat", "openReadFile", "retainedRead"] as const) {
+for (const method of ["lookup", "open", "read"] as const) {
   test(`atomic extension blocked ${method} aborts without effects and observes late host rejection`, { timeout: 4000 }, async () => {
     const backing = await memory({ first: "old\n", second: "old\n" });
     const before = await snapshot(backing);
@@ -28,7 +28,8 @@ for (const method of ["lstat", "openReadFile", "retainedRead"] as const) {
     const controller = new AbortController();
     const observed = instrument(backing, {
       async before(call) {
-        assert.equal(call.signal, call.method === "closeReadFile" ? undefined : controller.signal);
+        if (["release", "forget", "releasedir"].includes(call.method)) assert.equal(call.signal, undefined);
+        else { assert(call.signal instanceof AbortSignal); assert.equal(call.signal.aborted, controller.signal.aborted); }
         if (call.method !== method || call.path !== `${cwd}/second`) return;
         entered.resolve();
         await blocked.promise;
@@ -39,6 +40,7 @@ for (const method of ["lstat", "openReadFile", "retainedRead"] as const) {
     try {
       await entered.promise;
       controller.abort(reason);
+      blocked.reject(new Error("late read rejection"));
       await rejected;
       assert.deepEqual(observed.mutations(), []);
       assert.deepEqual(await snapshot(backing), before);
@@ -75,10 +77,7 @@ test("blocked stdin next and cleanup return cannot replace the abort reason", { 
     controller.abort(reason);
     await rejected;
     await cleanupEntered.promise;
-    assert.deepEqual(observed.calls.map(call => [call.method, call.path]), [
-      ["lstat", "/"], ["lstat", "/sandbox"], ["lstat", cwd],
-    ]);
-    for (const call of observed.calls) assert.equal(call.signal, controller.signal);
+    assert.deepEqual(observed.calls, []);
     assert.deepEqual(observed.mutations(), []);
     assert.deepEqual(await snapshot(backing), before);
   } finally {
@@ -89,7 +88,7 @@ test("blocked stdin next and cleanup return cannot replace the abort reason", { 
   }
 });
 
-for (const method of ["publishStagedFile", "rm"] as const) {
+for (const method of ["publish", "unlink"] as const) {
   test(`abort blocked ${method} leaves only successful prefix and no cleanup writes`, { timeout: 4000 }, async () => {
     const backing = await memory({ first: "old\n", second: "old\n", third: "old\n" });
     const entered = deferred<void>();
@@ -98,14 +97,15 @@ for (const method of ["publishStagedFile", "rm"] as const) {
     const reason = new Error(`stop ${method}`);
     const observed = instrument(backing, {
       async before(call) {
-        assert.equal(call.signal, call.method === "removeStagedFile" || call.method === "closeReadFile" ? undefined : controller.signal);
+        if (["release", "forget", "releasedir"].includes(call.method)) assert.equal(call.signal, undefined);
+        else { assert(call.signal instanceof AbortSignal); assert.equal(call.signal.aborted, controller.signal.aborted); }
         if (call.method === method && call.path === `${cwd}/second`) {
           entered.resolve();
           await blocked.promise;
         }
       },
     });
-    const input = replacement("first") + (method === "rm" ? deletion("second") : replacement("second")) + replacement("third");
+    const input = replacement("first") + (method === "unlink" ? deletion("second") : replacement("second")) + replacement("third");
     let settled = false;
     const running = invoke(observed.fs, "patch", { input, signal: controller.signal }).finally(() => { settled = true; });
     const rejected = assert.rejects(running, error => error === reason);
@@ -113,13 +113,13 @@ for (const method of ["publishStagedFile", "rm"] as const) {
       await entered.promise;
       controller.abort(reason);
       await drain();
-      if (method === "publishStagedFile") assert.equal(settled, false, "publication must settle before its staging is removed");
+      if (method === "publish") assert.equal(settled, false, "publication must settle before its staging is removed");
       await assertBytes(backing, "first", "new\n");
       await assertBytes(backing, "second", "old\n");
       await assertBytes(backing, "third", "old\n");
       blocked.reject(new Error("late commit failure"));
       await rejected;
-      assert.deepEqual(observed.mutations().map(call => [call.method, call.path]), [["publishStagedFile", `${cwd}/first`], [method, `${cwd}/second`]]);
+      assert.deepEqual(observed.mutations().map(call => [call.method, call.path]), [["publish", `${cwd}/first`], [method, `${cwd}/second`]]);
       assert.deepEqual((await backing.readdir(cwd)).map(entry => entry.name).sort(), ["first", "second", "third"]);
     } finally {
       controller.abort(reason);
@@ -138,7 +138,7 @@ test("uncooperative publication can finish after cancellation; cleanup waits and
   const reason = { stop: "publication" };
   const observed = instrument(backing, {
     async before(call) {
-      if (call.method !== "publishStagedFile" || call.path !== `${cwd}/second`) return;
+      if (call.method !== "publish" || call.path !== `${cwd}/second`) return;
       entered.resolve();
       await blocked.promise;
       await backing.writeFile(call.path, bytes("late host side effect\n"));
@@ -175,7 +175,7 @@ test("abort immediately after first publication preserves that side effect and e
   const controller = new AbortController();
   const reason = { stop: "after publication" };
   const observed = instrument(backing, {
-    after(call) { if (call.method === "publishStagedFile") controller.abort(reason); },
+    after(call) { if (call.method === "publish") controller.abort(reason); },
   });
   await assert.rejects(invoke(observed.fs, "patch", { input: replacement("first") + replacement("second"), signal: controller.signal }), error => error === reason);
   await drain();

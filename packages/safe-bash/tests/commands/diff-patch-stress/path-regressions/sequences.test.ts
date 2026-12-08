@@ -54,7 +54,7 @@ for (const [first, second] of [
       } else {
         assert.notEqual((await backing.lstat(`${cwd}/${target}`)).ino, identity);
         assert.equal(observed.mutations().length, 3);
-        assert(observed.mutations().every(operation => operation.method === "publishStagedFile" && [target, "first"].some(name => operation.path === `${cwd}/${name}`)));
+        assert(observed.mutations().every(operation => operation.method === "publish" && [target, "first"].some(name => operation.path === `${cwd}/${name}`)));
       }
     });
   }

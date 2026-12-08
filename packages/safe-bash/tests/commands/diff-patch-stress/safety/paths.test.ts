@@ -32,7 +32,7 @@ for (const [name, path] of [
         assert.equal(result.stderr, "");
         assert.equal(result.stdout, "patching file target\n");
         await assertBytes(backing, "target", "new\n");
-        assert.deepEqual(observed.mutations().map(call => [call.method, call.path]), [["publishStagedFile", `${cwd}/target`]]);
+        assert.deepEqual(observed.mutations().map(call => [call.method, call.path]), [["publish", `${cwd}/target`]]);
         assert.deepEqual(await snapshot(backing), expected, "Only the explicit target changes; all other identities and decoy header targets remain intact");
         continue;
       }
@@ -57,7 +57,7 @@ for (const name of ["café.txt", "cafe\u0301.txt", "file with spaces", "leading 
     if (name !== "target") await assertBytes(backing, "target", "old\n");
     const published = await backing.lstat(`${cwd}/${name}`);
     assert.notEqual(published.ino, original.ino, "publication replaces the literal target with its staged file");
-    assert.deepEqual(observed.mutations().map(call => [call.method, call.path]), [["publishStagedFile", `${cwd}/${name}`]]);
+    assert.deepEqual(observed.mutations().map(call => [call.method, call.path]), [["publish", `${cwd}/${name}`]]);
     assert.deepEqual(await snapshot(backing), before.map(entry => {
       assert(typeof entry === "object" && entry !== null && "path" in entry);
       return entry.path === `${cwd}/${name}` ? { ...entry, ino: published.ino, data: Buffer.from("new\n").toString("hex") } : entry;
@@ -86,7 +86,7 @@ for (const [first, second, args] of normalizedTargets) for (const reverse of [fa
     const published = await backing.lstat(`${cwd}/${target}`);
     if (dryRun) assert.equal(published.ino, identity.ino);
     else assert.notEqual(published.ino, identity.ino, "the final staged file replaces the target once");
-    assert.deepEqual(observed.mutations().map(call => [call.method, call.path]), dryRun ? [] : [["publishStagedFile", `${cwd}/${target}`]]);
+    assert.deepEqual(observed.mutations().map(call => [call.method, call.path]), dryRun ? [] : [["publish", `${cwd}/${target}`]]);
     assert.deepEqual(await snapshot(backing), dryRun ? before : before.map(entry => {
       assert(typeof entry === "object" && entry !== null && "path" in entry);
       return entry.path === `${cwd}/${target}` ? { ...entry, ino: published.ino, data: Buffer.from(reverse ? "old\n" : "final\n").toString("hex") } : entry;
@@ -165,13 +165,13 @@ for (const replaceParent of [false, true]) test(`explicit deletion prunes admitt
     assert.deepEqual(await backing.readdir("/authorized/nested"), []);
     assert.deepEqual(await backing.readdir("/authorized/retained"), []);
     assert.deepEqual(observed.mutations().map(call => [call.method, call.path]), [
-      ["rm", "/authorized/nested/target"], ["rmdir", "/authorized/nested"],
+      ["unlink", "/authorized/nested/target"], ["rmdir", "/authorized/nested"],
     ]);
   } else {
     assert.equal(result.exitCode, 0, result.stderr);
     await assert.rejects(backing.lstat("/authorized"), { code: "ENOENT" });
     assert.deepEqual(observed.mutations().map(call => [call.method, call.path]), [
-      ["rm", "/authorized/nested/target"], ["rmdir", "/authorized/nested"], ["rmdir", "/authorized"],
+      ["unlink", "/authorized/nested/target"], ["rmdir", "/authorized/nested"], ["rmdir", "/authorized"],
     ]);
   }
 });

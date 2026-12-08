@@ -107,7 +107,7 @@ test("12 actual Shell plugin seeded pipeline/redirection/dry-run/reverse flows",
   for (const index of [2, 7, 8, 9, 10, 11, 12, 13, 15, 31, 47, 63]) {
     const sample = example(index);
     const filesystem = await memory({ old: sample.before, next: sample.after, target: sample.before });
-    const shell = new Shell({ fs: filesystem, cwd: "/work" }).use(diffPatchCommands());
+    const shell = new Shell({ fs: filesystem.fuse!, cwd: "/work" }).use(diffPatchCommands());
     const piped = await shell.exec(`diff -U${sample.context} --label target --label target old next | patch -F0 >status`);
     assert.equal(piped.exitCode, 0, `seed=${sample.seed}: ${piped.stderr}`);
     assert.equal(piped.stderr, "");

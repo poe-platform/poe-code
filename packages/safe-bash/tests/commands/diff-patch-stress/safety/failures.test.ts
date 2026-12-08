@@ -1,10 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { FsError } from "../../../../src/contracts/index.js";
-import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
 import { assertBytes, bytes, creation, cwd, deletion, instrument, invoke, memory, replacement, snapshot } from "./helpers.js";
 
-for (const method of ["lstat", "openReadFile", "retainedRead"] as const) {
+for (const method of ["lookup", "open", "read"] as const) {
   for (const code of ["EACCES", "EIO", "EPERM"] as const) {
     test(`atomic extension ${method} ${code} on later target stops prevalidation without writes`, async () => {
       const backing = await memory({ first: "old\n", second: "old\n", third: "old\n" });
@@ -13,7 +12,7 @@ for (const method of ["lstat", "openReadFile", "retainedRead"] as const) {
       let injected = false;
       const observed = instrument(backing, {
         before(operation) {
-          assert.equal(operation.signal, operation.method === "closeReadFile" ? undefined : controller.signal);
+          assert.equal(operation.signal, ["release", "forget", "releasedir"].includes(operation.method) ? undefined : controller.signal);
           if (operation.method === method && operation.path === `${cwd}/second`) {
             injected = true;
             throw new FsError(code, { syscall: method, path: operation.path });
@@ -32,7 +31,7 @@ for (const method of ["lstat", "openReadFile", "retainedRead"] as const) {
 }
 
 for (const failedIndex of [0, 1, 2]) {
-  for (const operation of ["publishStagedFile", "rm"] as const) {
+  for (const operation of ["publish", "unlink"] as const) {
     test(`atomic extension ${operation} failure at commit ${failedIndex + 1} preserves precisely the completed prefix`, async () => {
       const names = ["first", "second", "third"];
       const backing = await memory(Object.fromEntries(names.map(name => [name, "old\n"])));
@@ -43,7 +42,7 @@ for (const failedIndex of [0, 1, 2]) {
           if (call.method === "rename") throw new Error("unexpected atomic-publish attempt");
         },
       });
-      const input = names.map(name => operation === "rm" ? deletion(name) : replacement(name)).join("");
+      const input = names.map(name => operation === "unlink" ? deletion(name) : replacement(name)).join("");
       const result = await invoke(observed.fs, "patch", { args: ["--atomic"], input });
       assert.equal(result.exitCode, 2, result.stderr);
       assert.match(result.stderr, new RegExp(`${failedIndex}/3 files committed`));
@@ -51,7 +50,7 @@ for (const failedIndex of [0, 1, 2]) {
       assert.equal(result.stdout, "");
       assert.deepEqual(observed.mutations().map(call => [call.method, call.path]), names.slice(0, failedIndex + 1).map(name => [operation, `${cwd}/${name}`]));
       for (const [index, name] of names.entries()) {
-        if (operation === "rm" && index < failedIndex) await assert.rejects(backing.lstat(`${cwd}/${name}`), { code: "ENOENT" });
+        if (operation === "unlink" && index < failedIndex) await assert.rejects(backing.lstat(`${cwd}/${name}`), { code: "ENOENT" });
         else {
           await assertBytes(backing, name, index < failedIndex ? "new\n" : "old\n");
           const inode = (await backing.lstat(`${cwd}/${name}`)).ino;
@@ -59,36 +58,36 @@ for (const failedIndex of [0, 1, 2]) {
           else assert.equal(inode, identities[index]!.ino, "failed and unattempted targets retain their original inodes");
         }
       }
-      assert.deepEqual((await backing.readdir(cwd)).map(entry => entry.name).sort(), operation === "rm" ? names.slice(failedIndex) : names);
+      assert.deepEqual((await backing.readdir(cwd)).map(entry => entry.name).sort(), operation === "unlink" ? names.slice(failedIndex) : names);
     });
   }
 }
 
-for (const operation of ["publishStagedFile", "rm"] as const) {
+for (const operation of ["publish", "unlink"] as const) {
   test(`atomic extension: a ${operation} that mutates then throws is not falsely rolled back or counted successful`, async () => {
     const backing = await memory({ first: "old\n", second: "old\n", third: "old\n" });
     const observed = instrument(backing, {
       async before(call) {
         if (call.method !== operation || call.path !== `${cwd}/second`) return;
-        if (operation === "publishStagedFile") await backing.writeFile(call.path, bytes("partially accepted host bytes"));
+        if (operation === "publish") await backing.writeFile(call.path, bytes("partially accepted host bytes"));
         else await backing.rm(call.path);
         throw new FsError("EIO", { path: call.path });
       },
     });
-    const input = replacement("first") + (operation === "publishStagedFile" ? replacement("second") : deletion("second")) + replacement("third");
+    const input = replacement("first") + (operation === "publish" ? replacement("second") : deletion("second")) + replacement("third");
     const result = await invoke(observed.fs, "patch", { input });
     assert.equal(result.exitCode, 2, result.stderr);
     assert.match(result.stderr, /1\/3 files committed; failing operation may have side effects/u);
     await assertBytes(backing, "first", "new\n");
-    if (operation === "publishStagedFile") await assertBytes(backing, "second", "partially accepted host bytes");
+    if (operation === "publish") await assertBytes(backing, "second", "partially accepted host bytes");
     else await assert.rejects(backing.lstat(`${cwd}/second`), { code: "ENOENT" });
     await assertBytes(backing, "third", "old\n");
     assert.deepEqual(observed.mutations().map(call => call.path), [`${cwd}/first`, `${cwd}/second`]);
-    assert.deepEqual((await backing.readdir(cwd)).map(entry => entry.name).sort(), operation === "rm" ? ["first", "third"] : ["first", "second", "third"]);
+    assert.deepEqual((await backing.readdir(cwd)).map(entry => entry.name).sort(), operation === "unlink" ? ["first", "third"] : ["first", "second", "third"]);
   });
 }
 
-for (const operation of ["publishStagedFile", "rm"] as const) {
+for (const operation of ["publish", "unlink"] as const) {
   test(`a ${operation} whose acknowledgement fails is not falsely rolled back or counted successful`, async () => {
     const backing = await memory({ first: "old\n", second: "old\n", third: "old\n" });
     const observed = instrument(backing, {
@@ -97,16 +96,16 @@ for (const operation of ["publishStagedFile", "rm"] as const) {
         throw new FsError("EIO", { path: call.path });
       },
     });
-    const input = replacement("first") + (operation === "publishStagedFile" ? replacement("second") : deletion("second")) + replacement("third");
+    const input = replacement("first") + (operation === "publish" ? replacement("second") : deletion("second")) + replacement("third");
     const result = await invoke(observed.fs, "patch", { input });
     assert.equal(result.exitCode, 2, result.stderr);
     assert.match(result.stderr, /1\/3 files committed; failing operation may have side effects/u);
     await assertBytes(backing, "first", "new\n");
-    if (operation === "publishStagedFile") await assertBytes(backing, "second", "new\n");
+    if (operation === "publish") await assertBytes(backing, "second", "new\n");
     else await assert.rejects(backing.lstat(`${cwd}/second`), { code: "ENOENT" });
     await assertBytes(backing, "third", "old\n");
     assert.deepEqual(observed.mutations().map(call => call.path), [`${cwd}/first`, `${cwd}/second`]);
-    assert.deepEqual((await backing.readdir(cwd)).map(entry => entry.name).sort(), operation === "rm" ? ["first", "third"] : ["first", "second", "third"]);
+    assert.deepEqual((await backing.readdir(cwd)).map(entry => entry.name).sort(), operation === "unlink" ? ["first", "third"] : ["first", "second", "third"]);
   });
 }
 
@@ -115,25 +114,27 @@ test("exclusive creation refuses a competing new file without cleanup unlink", a
   let competingIdentity: number | undefined;
   const observed = instrument(backing, {
     async before(call) {
-      if (call.method === "publishStagedFile" && call.path === `${cwd}/created`) {
+      if (call.method === "publish" && call.path === `${cwd}/created`) {
         await backing.writeFile(call.path, bytes("competitor\n"));
         competingIdentity = (await backing.lstat(call.path)).ino;
       }
     },
   });
-  const fs: FileSystem = { ...observed.fs, async publishStagedFile(staging, path, options) {
-    if (path === `${cwd}/created`) assert.equal(options.destination, null, "new destinations require atomic absence checking");
-    return observed.fs.publishStagedFile!(staging, path, options);
-  } };
+  const fs = observed.fs;
+  const publish = fs.fuse!.publish!;
+  fs.fuse!.publish = (parent, name, source, options) => {
+    if (new TextDecoder("utf-8", { ignoreBOM: true }).decode(name) === "created") assert.equal(options.expected, null, "new destinations require atomic absence checking");
+    return publish(parent, name, source, options);
+  };
   const result = await invoke(fs, "patch", { input: replacement("first") + creation("created") + replacement("third") });
   assert.equal(result.exitCode, 2, result.stderr);
   assert.match(result.stderr, /1\/3 files committed/u);
-  assert.match(result.stderr, /EAGAIN/u);
+  assert.match(result.stderr, /EEXIST/u);
   await assertBytes(backing, "first", "new\n");
   await assertBytes(backing, "created", "competitor\n");
   await assertBytes(backing, "third", "old\n");
   assert.equal((await backing.lstat(`${cwd}/created`)).ino, competingIdentity);
-  assert.deepEqual(observed.mutations().map(call => [call.method, call.path]), [["publishStagedFile", `${cwd}/first`], ["publishStagedFile", `${cwd}/created`]]);
+  assert.deepEqual(observed.mutations().map(call => [call.method, call.path]), [["publish", `${cwd}/first`], ["publish", `${cwd}/created`]]);
   assert.deepEqual((await backing.readdir(cwd)).map(entry => entry.name).sort(), ["created", "first", "third"]);
 });
 
@@ -144,7 +145,7 @@ for (const change of ["content", "symlink", "hardlink", "removed", "parent"] as 
     let changedState: unknown[] = [];
     const observed = instrument(backing, {
       async after(call) {
-        if (injected || call.method !== "closeReadFile" || call.path !== `${cwd}/dir/second`) return;
+        if (injected || call.method !== "release" || call.path !== `${cwd}/dir/second`) return;
         injected = true;
         if (change === "content") await backing.writeFile(`${cwd}/first`, bytes("concurrent\n"));
         if (change === "symlink") { await backing.rm(`${cwd}/first`); await backing.symlink("sentinel", `${cwd}/first`); }
@@ -166,11 +167,12 @@ for (const change of ["content", "symlink", "hardlink", "removed", "parent"] as 
 test("rename capability and rename failures are not used as an atomicity fallback", async () => {
   const backing = await memory();
   const observed = instrument(backing, { before(call) { if (call.method === "rename") throw new FsError("EXDEV"); } });
-  const fs = { ...observed.fs, capabilities: { ...observed.fs.capabilities, atomicRename: false } };
+  const fs = observed.fs;
+  delete fs.fuse!.rename;
   const result = await invoke(fs, "patch", { input: replacement() });
   assert.equal(result.exitCode, 0, result.stderr);
   await assertBytes(backing, "target", "new\n");
-  assert.deepEqual(observed.mutations().map(call => call.method), ["publishStagedFile"]);
+  assert.deepEqual(observed.mutations().map(call => call.method), ["publish"]);
 });
 
 test("atomic extension status sink failure after publication preserves all committed files", async () => {
@@ -184,7 +186,7 @@ test("atomic extension status sink failure after publication preserves all commi
   assert.match(result.stderr, /EPIPE/u);
   await assertBytes(backing, "first", "new\n");
   await assertBytes(backing, "second", "new\n");
-  assert.deepEqual(observed.mutations().map(call => call.method), ["publishStagedFile", "publishStagedFile"]);
+  assert.deepEqual(observed.mutations().map(call => call.method), ["publish", "publish"]);
 });
 
 test("failed diagnostic sink rejects rather than reporting successful handling", async () => {
@@ -207,10 +209,10 @@ for (const phase of ["preflight", "publication"] as const) test(`same-byte repla
   };
   const observed = instrument(backing, {
     async before(call) {
-      if (phase === "publication" && call.method === "publishStagedFile" && call.path === `${cwd}/target`) await replaceTarget(call.path);
+      if (phase === "publication" && call.method === "publish" && call.path === `${cwd}/target`) await replaceTarget(call.path);
     },
     async after(call) {
-      if (phase !== "preflight" || call.method !== "closeReadFile" || call.path !== `${cwd}/target` || ++targetReads !== 1) return;
+      if (phase !== "preflight" || call.method !== "release" || call.path !== `${cwd}/target` || ++targetReads !== 1) return;
       await replaceTarget(call.path);
     },
   });
@@ -227,7 +229,7 @@ for (const phase of ["preflight", "publication"] as const) test(`same-byte repla
     assert.notEqual(finalIdentity, initial);
   }
   await assertBytes(backing, "target", phase === "publication" ? "old\n" : "new\n");
-  assert.deepEqual(observed.mutations().map(call => [call.method, call.path]), [["publishStagedFile", `${cwd}/target`]]);
+  assert.deepEqual(observed.mutations().map(call => [call.method, call.path]), [["publish", `${cwd}/target`]]);
   assert.deepEqual((await backing.readdir(cwd)).map(entry => entry.name), ["target"]);
 });
 
@@ -237,7 +239,7 @@ test("recursive diff later lstat failure preserves valid comparisons and continu
   let injected = false;
   const observed = instrument(backing, {
     before(call) {
-      if (call.method === "lstat" && call.path === `${cwd}/right/later/target`) {
+      if (call.method === "lookup" && call.path === `${cwd}/right/later/target`) {
         injected = true;
         throw new FsError("EACCES", { path: call.path });
       }
@@ -252,7 +254,7 @@ test("recursive diff later lstat failure preserves valid comparisons and continu
   assert.deepEqual(await snapshot(backing), before);
 });
 
-for (const method of ["openReadFile", "retained read", "readdir"] as const) {
+for (const method of ["open", "read", "readdir"] as const) {
   test(`recursive diff later ${method} failure emits no buffered partial patch`, async () => {
     const backing = await memory({ "left/first": "old\n", "right/first": "new\n", "left/later/target": "old\n", "right/later/target": "new\n" });
     const before = await snapshot(backing);
@@ -267,19 +269,12 @@ for (const method of ["openReadFile", "retained read", "readdir"] as const) {
         }
       },
     });
-    const fs: FileSystem = { ...observed.fs, async openReadFile(path, options) {
-      const handle = await observed.fs.openReadFile!(path, options);
-      if (method !== "retained read" || path !== `${cwd}/right/later/target`) return handle;
-      return new Proxy(handle, { get(target, property) {
-        if (property === "read") return () => { injected = true; throw new FsError("EACCES", { path }); };
-        if (property === "close") return async () => { await target.close(); failedReadClosed = true; };
-        const value: unknown = Reflect.get(target, property, target);
-        return typeof value === "function" ? value.bind(target) : value;
-      } });
-    } };
+    const fs = observed.fs;
+    const release = fs.fuse!.release;
+    fs.fuse!.release = async (...args) => { await release(...args); failedReadClosed = true; };
     const result = await invoke(fs, "diff", { args: ["-r", "left", "right"] });
     assert(injected);
-    if (method === "retained read") assert.equal(failedReadClosed, true, "the retained input closes after its payload read fails");
+    if (method === "read") assert.equal(failedReadClosed, true, "the retained input closes after its payload read fails");
     assert.equal(result.exitCode, 2, result.stderr);
     assert.equal(result.stdout, "");
     assert.match(result.stderr, /EACCES/u);
@@ -292,8 +287,8 @@ test("commit-stage lstat failure reports the existing prefix without attempting 
   const backing = await memory({ first: "old\n", second: "old\n", third: "old\n" });
   let published = false;
   const observed = instrument(backing, {
-    before(call) { if (published && call.method === "lstat" && call.path === `${cwd}/second`) throw new FsError("EIO"); },
-    after(call) { if (call.method === "publishStagedFile") published = true; },
+    before(call) { if (published && call.method === "lookup" && call.path === `${cwd}/second`) throw new FsError("EIO"); },
+    after(call) { if (call.method === "publish") published = true; },
   });
   const result = await invoke(observed.fs, "patch", { input: replacement("first") + replacement("second") + replacement("third") });
   assert.equal(result.exitCode, 2, result.stderr);

@@ -1,4 +1,5 @@
-import { MemoryFileSystem, Shell, diffPatchCommands, type FileSystem } from "../../../../src/index.js";
+import type { FileSystem } from "@poe-code/safe-fs";
+import { MemoryFileSystem, Shell, diffPatchCommands, type FuseFileSystem, type FuseInode } from "../../../../src/index.js";
 import { decoys, type Vector } from "./vectors.js";
 
 export const quote = (value: string): string => `'${value.replaceAll("'", "'\\''")}'`;
@@ -37,36 +38,30 @@ export function execute(fs: FileSystem, args: readonly string[], input: string, 
     .exec(["patch", ...args].map(quote).join(" "), { stdin: input, ...(signal ? { signal } : {}) });
 }
 
-export interface Mutation { method: "writeFile" | "publishStagedFile" | "rm" | "rmdir"; path: string; signal: AbortSignal | undefined }
+export interface Mutation { method: "publish" | "unlink" | "rmdir"; path: string; signal: AbortSignal | undefined; aborted: boolean | undefined }
 
 export function observe(fs: MemoryFileSystem, fault?: { method: Mutation["method"]; path: string; after: boolean; error: Error }) {
   const calls: string[] = [];
   const mutations: Mutation[] = [];
-  const wrap = (view: FileSystem): FileSystem => new Proxy(view, {
-    get(backing, property) {
-      if (property === "confineExtraction" && backing.confineExtraction) {
-        return async (...args: Parameters<NonNullable<FileSystem["confineExtraction"]>>) => {
-          calls.push("confineExtraction");
-          return wrap(await backing.confineExtraction!(...args));
-        };
-      }
-      const value: unknown = Reflect.get(backing, property, backing);
-      if (typeof value !== "function") return value;
-      return (...args: unknown[]) => {
-        calls.push(String(property));
-        const mutation = property === "writeFile" || property === "publishStagedFile" || property === "rm" || property === "rmdir";
-        const path = String(args[property === "publishStagedFile" ? 1 : 0]);
-        const options = args[property === "writeFile" || property === "publishStagedFile" ? 2 : 1] as { signal?: AbortSignal } | undefined;
-        if (mutation) mutations.push({ method: property, path, signal: options?.signal });
-        const fail = fault?.method === property && fault.path === path;
-        if (!fail) return Reflect.apply(value, backing, args) as unknown;
-        return (async () => {
-          if (!fault.after) throw fault.error;
-          await Reflect.apply(value, backing, args);
-          throw fault.error;
-        })();
-      };
-    },
-  });
-  return { fs: wrap(fs), calls, mutations };
+  const core = fs.fuse!;
+  const paths = new Map<FuseInode, string>([[core.root, "/"]]);
+  const childPath = (parent: FuseInode, name: Uint8Array) => `${paths.get(parent) === "/" ? "" : paths.get(parent)}/${new TextDecoder("utf-8", { ignoreBOM: true }).decode(name)}`;
+  for (const method of Object.keys(core) as (keyof FuseFileSystem)[]) {
+    const original = core[method];
+    if (typeof original !== "function" || method === "destroy") continue;
+    Reflect.set(core, method, async (...args: unknown[]) => {
+      calls.push(method);
+      const mutation = method === "publish" || method === "unlink" || method === "rmdir";
+      const path = mutation || method === "lookup" ? childPath(args[0] as FuseInode, args[1] as Uint8Array) : paths.get(args[0] as FuseInode);
+      const options = args.at(-1) as { signal?: AbortSignal } | undefined;
+      if (mutation) mutations.push({ method, path: path!, signal: options?.signal, aborted: options?.signal?.aborted });
+      const fail = fault?.method === method && fault.path === path;
+      if (fail && !fault.after) throw fault.error;
+      const result: unknown = await Reflect.apply(original, core, args);
+      if (method === "lookup") paths.set((result as { ino: FuseInode }).ino, path!);
+      if (fail) throw fault.error;
+      return result;
+    });
+  }
+  return { fs, calls, mutations };
 }

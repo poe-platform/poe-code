@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { toByteSource, type CommandContext } from "safe-bash-contracts";
-import { MemoryFileSystem } from "../../safe-fs/src/fs/memory/index.js";
-import { resolveFusePath } from "../../safe-fs/src/fs/fuse-runtime.js";
+import { MemoryFileSystem } from "@poe-code/safe-fs";
+import { resolveFusePath } from "@poe-code/safe-fs/runtime-core";
 import { copyCheckedSource } from "./commands/copy-source.js";
 
 for (const fail of [false, true]) test(`retained copy bounds writes and releases handles on failure=${fail}`, async () => {

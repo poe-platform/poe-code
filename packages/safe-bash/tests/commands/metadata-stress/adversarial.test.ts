@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { FsError, type FsOptions, type WriteFileOptions } from "../../../src/contracts/index.js";
-import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
+import { FsError } from "../../../src/contracts/index.js";
+import type { FuseFileSystem } from "@poe-code/safe-fs/runtime-core";
 import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
 import { run, snapshot } from "./helpers.js";
 
@@ -17,13 +17,15 @@ async function fixture() {
 test("mktemp injected collision preserves every competing byte and bounds retries", async () => {
   const backing = await fixture();
   const attempts: string[] = [];
-  const fs: FileSystem = new Proxy(backing, { get(target, property) {
-    if (property === "writeFile") return async (path: string, bytes: Uint8Array, options?: WriteFileOptions) => {
+  const fs: FuseFileSystem = new Proxy(backing.fuse!, { get(target, property) {
+    if (property === "create") return async (...args: Parameters<NonNullable<FuseFileSystem["create"]>>) => {
+      const path = `${new TextDecoder().decode((await target.getpath!(args[0])).bytes()).replace(/\/$/u, "")}/${new TextDecoder().decode(args[1])}`;
+      const options = args[2];
       assert.equal(options?.flag, "wx");
       assert.equal(options.mode, 0o600);
       assert.ok(options.signal);
       attempts.push(path);
-      await target.writeFile(path, Uint8Array.of(71, attempts.length), { flag: "wx" });
+      await backing.writeFile(path, Uint8Array.of(71, attempts.length), { flag: "wx" });
       throw new FsError("EEXIST", { path });
     };
     const member: unknown = Reflect.get(target, property, target);
@@ -44,8 +46,8 @@ test("mktemp noncollision faults do not retry or create host files", async () =>
   const backing = await fixture();
   const before = await snapshot(backing);
   let calls = 0;
-  const fs: FileSystem = new Proxy(backing, { get(target, property) {
-    if (property === "writeFile") return async () => { calls++; throw new FsError("EACCES", { path: "/work" }); };
+  const fs: FuseFileSystem = new Proxy(backing.fuse!, { get(target, property) {
+    if (property === "create") return async () => { calls++; throw new FsError("EACCES", { path: "/work" }); };
     const member: unknown = Reflect.get(target, property, target);
     return typeof member === "function" ? member.bind(target) : member;
   } });
@@ -114,21 +116,21 @@ test("stat and mktemp output limits fail before output/creation; argument budget
   assert.deepEqual(await snapshot(fs), before);
 });
 
-test("chmod substitution detection refuses changed entry before mutation", async () => {
+test("chmod retains inode authority through pathname substitution", async () => {
   const backing = await fixture();
-  let reads = 0;
-  const fs: FileSystem = new Proxy(backing, { get(target, property) {
-    if (property === "lstat") return async (path: string, options?: FsOptions) => {
-      assert.ok(options?.signal);
-      const stat = await target.lstat(path, options);
-      return { ...stat, ino: ++reads };
-    };
-    const member: unknown = Reflect.get(target, property, target);
-    return typeof member === "function" ? member.bind(target) : member;
-  } });
-  const before = await snapshot(backing);
+  const core = backing.fuse!;
+  let changed = false;
+  const fs: FuseFileSystem = { ...core, async setattr(...args) {
+    changed = true;
+    await backing.rename("/work/file", "/work/original");
+    await backing.writeFile("/work/file", Uint8Array.of(19), { mode: 0o600 });
+    return core.setattr!(...args);
+  } };
   const result = await run("chmod", ["777", "file"], fs);
-  assert.equal(result.exitCode, 1);
-  assert.match(result.stderr, /changed/u);
-  assert.deepEqual(await snapshot(backing), before);
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.equal(changed, true);
+  assert.equal((await backing.stat("/work/original")).mode & 0o777, 0o777);
+  assert.equal((await backing.stat("/work/file")).mode & 0o777, 0o600);
+  assert.deepEqual(await backing.readFile("/work/original"), Uint8Array.of(0, 128, 255));
+  assert.deepEqual(await backing.readFile("/work/file"), Uint8Array.of(19));
 });

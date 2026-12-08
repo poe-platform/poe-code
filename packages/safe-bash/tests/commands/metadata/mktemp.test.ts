@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { threadCpuUsage } from "node:process";
-import { FsError, type WriteFileOptions } from "../../../src/contracts/index.js";
-import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
+import { FsError } from "../../../src/contracts/index.js";
+import type { FuseFileSystem } from "@poe-code/safe-fs/runtime-core";
 import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
 import { Shell, metadataCommands, standardCommands } from "../../../src/index.js";
 import { runMetadata } from "./helpers.js";
@@ -152,8 +152,8 @@ test("mktemp -t rejects directory components without creating entries", async ()
 
 test("mktemp dry-run reserves nothing and does not require permissions support", async () => {
   const backing = await fixture();
-  const fs = new Proxy(backing, { get(target, property) {
-    if (property === "capabilities") return { ...target.capabilities, permissions: false };
+  const fs = new Proxy(backing.fuse!, { get(target, property) {
+    if (property === "lookup") return async (...args: Parameters<FuseFileSystem["lookup"]>) => { const entry = await target.lookup(...args); return { ...entry, attr: { ...entry.attr, permissions: false } }; };
     const member: unknown = Reflect.get(target, property, target);
     return typeof member === "function" ? member.bind(target) : member;
   } });
@@ -169,16 +169,18 @@ test("mktemp dry-run reserves nothing and does not require permissions support",
 test("mktemp collision retries use exclusive creation and preserve the competing file", async () => {
   const backing = await fixture();
   const attempts: string[] = [];
-  const fs: FileSystem = new Proxy(backing, { get(target, property) {
-    if (property === "writeFile") return async (path: string, data: Uint8Array, options?: WriteFileOptions) => {
+  const fs: FuseFileSystem = new Proxy(backing.fuse!, { get(target, property) {
+    if (property === "create") return async (...args: Parameters<NonNullable<FuseFileSystem["create"]>>) => {
+      const path = `${new TextDecoder().decode((await target.getpath!(args[0])).bytes()).replace(/\/$/u, "")}/${new TextDecoder().decode(args[1])}`;
+      const options = args[2];
       attempts.push(path);
       assert.equal(options?.flag, "wx");
       assert.equal(options?.mode, 0o600);
       if (attempts.length === 1) {
-        await target.writeFile(path, Uint8Array.of(1, 255));
+        await backing.writeFile(path, Uint8Array.of(1, 255));
         throw new FsError("EEXIST", { path });
       }
-      return target.writeFile(path, data, options);
+      return target.create!(...args);
     };
     const member: unknown = Reflect.get(target, property, target);
     return typeof member === "function" ? member.bind(target) : member;
@@ -193,8 +195,8 @@ test("mktemp collision retries use exclusive creation and preserve the competing
 test("mktemp bounds collisions, reports quiet failure, and preserves cancellation", async () => {
   const backing = await fixture();
   let calls = 0;
-  const fs = new Proxy(backing, { get(target, property) {
-    if (property === "writeFile") return async () => { calls++; throw new FsError("EEXIST"); };
+  const fs = new Proxy(backing.fuse!, { get(target, property) {
+    if (property === "create") return async () => { calls++; throw new FsError("EEXIST"); };
     const member: unknown = Reflect.get(target, property, target);
     return typeof member === "function" ? member.bind(target) : member;
   } });
@@ -244,8 +246,9 @@ test("mktemp cancellation inside exclusive creation preserves the abort reason",
   const controller = new AbortController();
   const reason = new FsError("EEXIST", { message: "abort is not a collision" });
   let calls = 0;
-  const fs = new Proxy(backing, { get(target, property) {
-    if (property === "writeFile") return async (_path: string, _bytes: Uint8Array, options?: WriteFileOptions) => {
+  const fs = new Proxy(backing.fuse!, { get(target, property) {
+    if (property === "create") return async (...args: Parameters<NonNullable<FuseFileSystem["create"]>>) => {
+      const options = args[2];
       calls++;
       assert.equal(options?.signal, controller.signal);
       controller.abort(reason);
@@ -262,17 +265,17 @@ test("mktemp cancellation inside exclusive creation preserves the abort reason",
 test("mktemp directory collisions never remove a competing nonempty directory", async () => {
   const backing = await fixture();
   const attempted: string[] = [];
-  const fs = new Proxy(backing, { get(target, property) {
-    if (property === "mkdir") return async (path: string, options?: Parameters<FileSystem["mkdir"]>[1]) => {
+  const fs = new Proxy(backing.fuse!, { get(target, property) {
+    if (property === "mkdir") return async (...args: Parameters<NonNullable<FuseFileSystem["mkdir"]>>) => {
+      const path = `${new TextDecoder().decode((await target.getpath!(args[0])).bytes()).replace(/\/$/u, "")}/${new TextDecoder().decode(args[1])}`;
       attempted.push(path);
-      assert.equal(options?.recursive, false);
-      assert.equal(options?.mode, 0o700);
+      assert.equal(args[2], 0o700);
       if (attempted.length === 1) {
-        await target.mkdir(path);
-        await target.writeFile(`${path}/kept`, Uint8Array.of(7));
+        await backing.mkdir(path);
+        await backing.writeFile(`${path}/kept`, Uint8Array.of(7));
         throw new FsError("EEXIST");
       }
-      await target.mkdir(path, options);
+      return target.mkdir!(...args);
     };
     const member: unknown = Reflect.get(target, property, target);
     return typeof member === "function" ? member.bind(target) : member;

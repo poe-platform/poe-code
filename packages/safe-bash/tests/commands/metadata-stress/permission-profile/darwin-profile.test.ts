@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { MemoryFileSystem } from "../../../../src/fs/memory/index.js";
+import { resolveFusePath } from "@poe-code/safe-fs/runtime-core";
 import { FsError } from "../../../../src/contracts/index.js";
 import { run } from "../helpers.js";
 
@@ -29,12 +30,13 @@ test("search-permission failure preserves typed EACCES, diagnostics and child me
   await memory.writeFile("/work/blocked/file", sentinel, { mode: 0o600 });
   const lstat = memory.lstat.bind(memory);
   const before = await lstat("/work/blocked/file");
-  const failure = new FsError("EACCES", { syscall: "lstat", path: "/work/blocked/file" });
-  memory.lstat = async (path, options) => {
-    if (path === "/work/blocked/file") throw failure;
-    return lstat(path, options);
+  const failure = new FsError("EACCES", { syscall: "lookup", path: "/work/blocked/file" });
+  const lookup = memory.fuse!.lookup;
+  memory.fuse!.lookup = async (...args) => {
+    if (new TextDecoder().decode(args[1]) === "file") throw failure;
+    return lookup(...args);
   };
-  await assert.rejects(memory.lstat("/work/blocked/file"), error => {
+  await assert.rejects(resolveFusePath(memory.fuse!, "/work/blocked/file"), error => {
     assert.equal(error, failure);
     assert.ok(error instanceof FsError);
     assert.equal(error.code, "EACCES");
@@ -44,7 +46,7 @@ test("search-permission failure preserves typed EACCES, diagnostics and child me
   const actual = await run("chmod", ["--", "644", "blocked/file"], memory);
   assert.equal(actual.exitCode, 1);
   assert.deepEqual(actual.stdout, Buffer.alloc(0));
-  assert.equal(actual.stderr, "chmod: EACCES: permission denied, lstat '/work/blocked/file'\n");
+  assert.equal(actual.stderr, "chmod: EACCES: permission denied, lookup '/work/blocked/file'\n");
   assert.deepEqual(await lstat("/work/blocked/file"), before);
   assert.deepEqual(await memory.readFile("/work/blocked/file"), sentinel);
 });

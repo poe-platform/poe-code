@@ -624,9 +624,10 @@ test("ZIP DOS permission cancellation preserves an existing member and archive",
   await fs.writeFile("/work/file.txt", text.encode("keep"));
   const controller = new AbortController();
   const reason = new Error("cancel DOS metadata staging");
-  const create = fs.createStagedFile!.bind(fs);
+  const core = fs.fuse!;
+  const publish = core.publish!.bind(core);
   let attempts = 0;
-  fs.createStagedFile = async (...args) => { attempts++; controller.abort(reason); return create(...args); };
+  core.publish = async (...args) => { attempts++; controller.abort(reason); return publish(...args); };
   await assert.rejects(execute("unzip", fs, ["-o", "sample.zip"], {}, { signal: controller.signal }), error => error === reason);
   assert.equal(attempts, 1);
   assert.deepEqual(await fs.readFile("/work/file.txt"), text.encode("keep"));
@@ -674,9 +675,10 @@ for (const action of ["cancel", "replace", "unsupported"] as const) {
     await fs.mkdir("/work/same");
     const controller = new AbortController();
     const reason = new Error("cancel duplicate directory metadata");
-    const prepare = fs.prepareDirectory!.bind(fs);
+    const core = fs.fuse!;
+    const setattr = core.setattr!.bind(core);
     let attempts = 0;
-    fs.prepareDirectory = async (...args) => {
+    core.setattr = async (...args) => {
       attempts++;
       if (action === "cancel") controller.abort(reason);
       if (action === "replace") {
@@ -684,19 +686,19 @@ for (const action of ["cancel", "replace", "unsupported"] as const) {
         await fs.mkdir("/work/same");
         await fs.writeFile("/work/same/foreign", text.encode("keep"));
       }
-      return prepare(...args);
+      return setattr(...args);
     };
-    const view = action === "unsupported" ? new Proxy(fs, { get(target, key) {
-      if (key === "prepareDirectory") return undefined;
+    const view = action === "unsupported" ? new Proxy(core, { get(target, key) {
+      if (key === "setattr") return undefined;
       const value = Reflect.get(target, key);
       return typeof value === "function" ? value.bind(target) : value;
-    } }) : fs;
+    } }) : core;
     const execution = execute("unzip", view, ["-o", "sample.zip"], {}, { signal: controller.signal });
     if (action === "cancel") await assert.rejects(execution, error => error === reason);
     else {
       const result = await execution;
       assert.equal(result.exitCode, 2);
-      assert.match(result.stderr, action === "replace" ? /EAGAIN: resource temporarily unavailable/ : /atomic entry conditions/);
+      assert.match(result.stderr, action === "replace" ? /EAGAIN: resource temporarily unavailable/ : /atomic directory metadata/);
     }
     assert.equal(attempts, action === "unsupported" ? 0 : 1);
     assert.deepEqual(await fs.readFile("/work/sample.zip"), bytes);
@@ -705,22 +707,24 @@ for (const action of ["cancel", "replace", "unsupported"] as const) {
   });
 }
 
-test("ZIP unknown archive/destination identity refuses overwrite while byte inspection remains available", async () => {
+test("ZIP missing destination revision refuses overwrite while byte inspection remains available", async () => {
   const bytes = fixture();
   const fs = await commandFixture(bytes);
   await fs.writeFile("/work/file.txt", text.encode("keep"));
-  const unknown = new Proxy(fs, { get(target, key) {
+  const core = fs.fuse!;
+  const unknown = new Proxy(core, { get(target, key) {
     const value = Reflect.get(target, key);
-    if (key === "stat" || key === "lstat") return async (...args: Parameters<typeof fs.stat>) => {
-      const stat = await target[key](...args);
-      const { identityScope: ignoredScope, dev: ignoredDevice, ino: ignoredInode, ...rest } = stat;
-      return rest;
+    if (key === "lookup") return async (...args: Parameters<typeof core.lookup>) => {
+      const entry = await target.lookup(...args);
+      if (new TextDecoder().decode(args[1]) !== "file.txt") return entry;
+      const { revision: ignoredRevision, ...attr } = entry.attr;
+      return { ...entry, attr };
     };
     return typeof value === "function" ? value.bind(target) : value;
   } });
   const result = await execute("unzip", unknown, ["-o", "sample.zip"]);
   assert.equal(result.exitCode, 2);
-  assert.match(result.stderr, /unknown input-archive backing identity/);
+  assert.match(result.stderr, /destination revision/);
   assert.deepEqual(await fs.readFile("/work/file.txt"), text.encode("keep"));
   assert.deepEqual(await fs.readFile("/work/sample.zip"), bytes);
   const pipe = await execute("unzip", unknown, ["-p", "sample.zip"]);

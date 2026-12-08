@@ -1,6 +1,7 @@
+import { readFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemoryFileSystem, type FileSystem } from "poe-code/safe-fs";
+import { createMemoryFileSystem, type FuseFileSystem } from "poe-code/safe-fs";
 import type { ShellExtensionContext } from "../../../../src/shell/extensions.js";
 import { Shell } from "../../../../src/shell/shell.js";
 import { shellValueBytes } from "../../../../src/contracts/value.js";
@@ -26,8 +27,8 @@ function override<Value extends object>(target: Value, replacements: Partial<Val
   } });
 }
 
-function setup(execute: (context: ShellExtensionContext) => Promise<number>, fs: FileSystem = createMemoryFileSystem()) {
-  return { fs, shell: new Shell({ fs: fs.fuse!, extensions: [{ name: "observe-descriptor", create: () => ({ builtins: [{ name: "observefd", execute }] }) }] }) };
+function setup(execute: (context: ShellExtensionContext) => Promise<number>, fs: FuseFileSystem = createMemoryFileSystem().fuse!) {
+  return { fs, shell: new Shell({ fs, extensions: [{ name: "observe-descriptor", create: () => ({ builtins: [{ name: "observefd", execute }] }) }] }) };
 }
 
 function deferred() {
@@ -52,29 +53,25 @@ for (const script of ["observefd >out", "observefd >>out", "observefd 3>out 1>&3
     context.after(() => subject.shell.dispose());
     const result = await subject.shell.exec(script);
     assert.equal(result.exitCode, 0, result.stderr);
-    assert.deepEqual(await subject.fs.readFile("/out"), Uint8Array.of(97));
+    assert.deepEqual(await readFuseFile(subject.fs, "/out"), Uint8Array.of(97));
   });
 }
 
 test("observer captures the retained descriptor across rename without pathname stat or reopen", async context => {
+  let metadataCalls = 0;
   const backing = createMemoryFileSystem();
   let opens = 0;
   let stats = 0;
   let closes = 0;
-  const fs = override(backing, {
-    async open(path, options) {
-      opens++;
-      const descriptor = await backing.open!(path, options);
-      return override(descriptor, {
-        async stat(options) { stats++; return descriptor.stat(options); },
-        async close() { closes++; await descriptor.close(); },
-      });
-    },
-    async stat(path, options) {
-      // Creation capability admission may inspect parent paths before open.
-      // Once retained, all observer metadata must come from that descriptor.
-      assert.equal(opens, 0, "descriptor observation must not stat a pathname");
-      return backing.stat(path, options);
+  const core = backing.fuse!;
+  const fs = override(core, {
+    async create(...args) { opens++; return core.create!(...args); },
+    async open(...args) { opens++; return core.open(...args); },
+    async fileInfo(...args) { if (metadataCalls++ === 0) return core.fileInfo!(...args); stats++; return core.fileInfo!(...args); },
+    async release(...args) { closes++; await core.release(...args); },
+    async lookup(...args) {
+      assert.equal(opens, 0, "descriptor observation must not resolve a pathname");
+      return core.lookup(...args);
     },
   });
   const subject = setup(async invocation => {
@@ -114,10 +111,7 @@ test("readable regular observation leaves all raw bytes for a later borrow", asy
     await input.release();
     assert.equal(reads, 2);
     return 0;
-  }, override(backing, { async open(path, options) {
-    const descriptor = await backing.open!(path, options);
-    return override(descriptor, { async read(...args) { reads++; return descriptor.read(...args); } });
-  } }));
+  }, override(backing.fuse!, { async read(...args) { reads++; return backing.fuse!.read(...args); } }));
   context.after(() => subject.shell.dispose());
   const result = await subject.shell.exec("observefd 3<input");
   assert.equal(result.exitCode, 0, result.stderr);
@@ -160,7 +154,7 @@ test("released observation refuses new work without closing its FD", async conte
   context.after(() => subject.shell.dispose());
   const result = await subject.shell.exec("observefd >out");
   assert.equal(result.exitCode, 0, result.stderr);
-  assert.deepEqual(await subject.fs.readFile("/out"), Uint8Array.of(1));
+  assert.deepEqual(await readFuseFile(subject.fs, "/out"), Uint8Array.of(1));
 });
 
 for (const reason of [false, 0, "", null]) test(`observer forwards falsey local wait cancellation ${String(reason)} without closing FD`, async context => {
@@ -180,6 +174,7 @@ for (const reason of [false, 0, "", null]) test(`observer forwards falsey local 
 });
 
 test("release cancels and joins admitted metadata observation but retains output admission", async context => {
+  let metadataCalls = 0;
   const backing = createMemoryFileSystem();
   const entered = deferred(), releaseStat = deferred();
   let observer!: Observer;
@@ -197,13 +192,8 @@ test("release cancels and joins admitted metadata observation but retains output
     await Promise.all([rejected, releasing]);
     await invocation.stdout.write(Uint8Array.of(1));
     return 0;
-  }, override(backing, { async open(path, options) {
-    const descriptor = await backing.open!(path, options);
-    return override(descriptor, {
-      async stat(options) { entered.resolve(); await releaseStat.promise; options?.signal?.throwIfAborted(); return descriptor.stat(options); },
-      async close() { closes++; await descriptor.close(); },
-    });
-  } }));
+  }, override(backing.fuse!, { async fileInfo(ino, handle, options) { if (metadataCalls++ === 0) return backing.fuse!.fileInfo!(ino, handle, options); entered.resolve(); await releaseStat.promise; options?.signal?.throwIfAborted(); return backing.fuse!.fileInfo!(ino, handle, options); },
+    async release(ino, handle) { closes++; await backing.fuse!.release(ino, handle); } }));
   context.after(() => subject.shell.dispose());
   const result = await subject.shell.exec("observefd >out");
   assert.equal(result.exitCode, 0, result.stderr);
@@ -211,6 +201,7 @@ test("release cancels and joins admitted metadata observation but retains output
 });
 
 for (const timeoutMs of [0, -1, NaN, Infinity, -Infinity]) test(`wait rejects invalid timeout ${String(timeoutMs)} before provider observation`, async context => {
+  let metadataCalls = 0;
   const backing = createMemoryFileSystem();
   let stats = 0;
   const subject = setup(async invocation => {
@@ -219,10 +210,7 @@ for (const timeoutMs of [0, -1, NaN, Infinity, -Infinity]) test(`wait rejects in
     assert.equal(stats, 0);
     await observer.release();
     return 0;
-  }, override(backing, { async open(path, options) {
-    const descriptor = await backing.open!(path, options);
-    return override(descriptor, { async stat(options) { stats++; return descriptor.stat(options); } });
-  } }));
+  }, override(backing.fuse!, { async fileInfo(ino, handle, options) { if (metadataCalls++ === 0) return backing.fuse!.fileInfo!(ino, handle, options); stats++; return backing.fuse!.fileInfo!(ino, handle, options); } }));
   context.after(() => subject.shell.dispose());
   const result = await subject.shell.exec("observefd >out");
   assert.equal(result.exitCode, 0, result.stderr);
@@ -249,6 +237,7 @@ test("wait captures caller option getters once", async context => {
 });
 
 for (const reason of [false, 0, "", null]) test(`root cancellation ${String(reason)} outranks late metadata failure and drains before close`, async context => {
+  let metadataCalls = 0;
   const backing = createMemoryFileSystem();
   const entered = deferred(), releaseStat = deferred();
   const controller = new AbortController();
@@ -258,13 +247,8 @@ for (const reason of [false, 0, "", null]) test(`root cancellation ${String(reas
     const observer = observe(invocation.input, 1);
     await observer.probeRead();
     return 0;
-  }, override(backing, { async open(path, options) {
-    const descriptor = await backing.open!(path, options);
-    return override(descriptor, {
-      async stat() { entered.resolve(); await releaseStat.promise; throw new Error("late metadata failure"); },
-      async close() { closes++; await descriptor.close(); },
-    });
-  } }));
+  }, override(backing.fuse!, { async fileInfo(ino, handle, options) { if (metadataCalls++ === 0) return backing.fuse!.fileInfo!(ino, handle, options); entered.resolve(); await releaseStat.promise; throw new Error("late metadata failure"); },
+    async release(ino, handle) { closes++; await backing.fuse!.release(ino, handle); } }));
   context.after(() => subject.shell.dispose());
   const execution = subject.shell.exec("observefd >out", { signal: controller.signal });
   void execution.then(() => { settled = true; }, () => { settled = true; });

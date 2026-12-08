@@ -219,9 +219,9 @@ test("validation between alias consumers preserves the shared cursor and perform
   });
   context.after(() => subject.shell.dispose());
   await subject.fs.writeFile("/input", Uint8Array.of(255, 0, 10, 254, 0, 10));
-  const opens = context.mock.method(subject.fs, "open");
-  const stats = context.mock.method(subject.fs, "stat");
-  const lstats = context.mock.method(subject.fs, "lstat");
+  const opens = context.mock.method(subject.fs.fuse!, "open");
+  const stats = context.mock.method(subject.fs.fuse!, "getattr");
+  const lstats = context.mock.method(subject.fs.fuse!, "lookup");
   const result = await subject.shell.exec("probe 3</input 4<&3");
   assert.equal(result.exitCode, 0, result.stderr);
   assert.equal(result.stderr, "");

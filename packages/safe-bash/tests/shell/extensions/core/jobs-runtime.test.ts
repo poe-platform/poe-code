@@ -108,16 +108,14 @@ for (const reason of [false, 0, "", null]) for (const pipeline of [false, true])
     const memory = createMemoryFileSystem();
     let opens = 0;
     let closes = 0;
-    const fs = new Proxy(memory, { get(target, key) {
-      if (key === "open") return async (...args: Parameters<typeof memory.open>) => {
-        const descriptor = await memory.open(...args);
+    const core = memory.fuse!;
+    const fs = new Proxy(core, { get(target, key) {
+      if (key === "create") return async (...args: Parameters<NonNullable<typeof core.create>>) => {
+        const entry = await core.create!(...args);
         opens++;
-        return new Proxy(descriptor, { get(resource, property) {
-          if (property === "close") return async () => { closes++; await resource.close(); };
-          const value: unknown = Reflect.get(resource, property, resource);
-          return typeof value === "function" ? value.bind(resource) : value;
-        } });
+        return entry;
       };
+      if (key === "release") return async (...args: Parameters<typeof core.release>) => { closes++; await core.release(...args); };
       const value: unknown = Reflect.get(target, key, target);
       return typeof value === "function" ? value.bind(target) : value;
     } });
@@ -139,15 +137,9 @@ for (const command of ["true >/file", "{ true >/file; } & wait \"$!\"", "true >/
   test(`terminal descriptor ownership preserves diagnosed close failure: ${command}`, async context => {
     const memory = createMemoryFileSystem();
     let closes = 0;
-    const fs = new Proxy(memory, { get(target, key) {
-      if (key === "open") return async (...args: Parameters<typeof memory.open>) => {
-        const descriptor = await memory.open(...args);
-        return new Proxy(descriptor, { get(resource, property) {
-          if (property === "close") return async () => { closes++; await resource.close(); throw new FsError("EPIPE"); };
-          const value: unknown = Reflect.get(resource, property, resource);
-          return typeof value === "function" ? value.bind(resource) : value;
-        } });
-      };
+    const core = memory.fuse!;
+    const fs = new Proxy(core, { get(target, key) {
+      if (key === "release") return async (...args: Parameters<typeof core.release>) => { closes++; await core.release(...args); throw new FsError("EPIPE"); };
       const value: unknown = Reflect.get(target, key, target);
       return typeof value === "function" ? value.bind(target) : value;
     } });

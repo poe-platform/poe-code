@@ -15,7 +15,7 @@ interface Reference {
 }
 
 const bytes = readFileSync(new URL("./function-origin-primary-reference.json", import.meta.url));
-assert.equal(createHash("sha256").update(bytes).digest("hex"), "343c78bd12023ce290bfae00fada5feaa203848b6ec3b6ec10164b2a48842a41");
+assert.equal(createHash("sha256").update(bytes).digest("hex"), "7aa8d6b4e8245c1442490c75e072e99aa4d13e0ef7b8bd5f71ea063b66267732");
 const reference = JSON.parse(bytes.toString()) as Reference;
 assert.equal(reference.oracle.name, "5.3.0");
 assert.equal(reference.oracle.executableSHA256, "a0cfc1af0ff50f6b6e67c638979e2604f1c276c90116937fbaafcabb62ee2b40");

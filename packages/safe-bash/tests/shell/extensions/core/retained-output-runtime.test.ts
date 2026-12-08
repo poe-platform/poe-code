@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { once } from "node:events";
 import test from "node:test";
-import { createMemoryFileSystem, FsError, type FileSystem } from "poe-code/safe-fs";
+import { createMemoryFileSystem, FsError, type FuseFileSystem, type FuseFileHandle } from "poe-code/safe-fs";
 import { agentCommands } from "../../../../src/index.js";
 import { Shell } from "../../../../src/shell/shell.js";
 import { ShellLimitError } from "../../../../src/shell/types.js";
@@ -20,14 +20,15 @@ function deferred() {
   return { promise, resolve };
 }
 
-function setup(fs: FileSystem = createMemoryFileSystem()) {
+function setup(fs: FuseFileSystem = createMemoryFileSystem().fuse!) {
   const internalErrors: unknown[] = [];
-  const shell = new Shell({ fs: fs.fuse!, env: { LC_ALL: "C" }, onInternalError: error => { internalErrors.push(error); } }).use(agentCommands());
+  const shell = new Shell({ fs, env: { LC_ALL: "C" }, onInternalError: error => { internalErrors.push(error); } }).use(agentCommands());
   return Object.assign(shell, { internalErrors });
 }
 
 test("default redirect matches the native-qualified rename-retention witness", async context => {
-  const fs = createMemoryFileSystem();
+  const memory = createMemoryFileSystem();
+  const fs = memory.fuse!;
   const shell = setup(fs);
   context.after(() => shell.dispose());
   const source = `{ printf a; mv out moved; printf b; } >out; printf 'moved=<%s>;out=%s' "$(<moved)" "$(test -e out; printf '%s' $?)"`;
@@ -35,8 +36,8 @@ test("default redirect matches the native-qualified rename-retention witness", a
   assert.equal(result.exitCode, 0, result.stderr);
   assert.deepEqual(Buffer.from(result.stdoutBytes), Buffer.from("moved=<ab>;out=1"));
   assert.equal(result.stderr, "");
-  assert.deepEqual(await fs.readFile("/moved"), Uint8Array.of(97, 98));
-  await assert.rejects(fs.stat("/out"), { code: "ENOENT" });
+  assert.deepEqual(await memory.readFile("/moved"), Uint8Array.of(97, 98));
+  await assert.rejects(memory.stat("/out"), { code: "ENOENT" });
 });
 
 const namespaceCases = [
@@ -53,15 +54,16 @@ for (const fixture of namespaceCases) test(`canonical regular output: ${fixture.
   const backing = createMemoryFileSystem();
   let opens = 0;
   let closes = 0;
-  const fs = override<FileSystem>(backing, {
-    capabilities: { ...backing.capabilities, randomAccessWrite: false, independentWriteStreams: false },
-    async open(path, options) {
-      const descriptor = await backing.open!(path, options);
-      if (options.access === "read") return descriptor;
-      opens++;
-      return override(descriptor, { async close() { closes++; await descriptor.close(); } });
+  const writes = new Set<FuseFileHandle>();
+  const core = backing.fuse!;
+  const fs = override(core, {
+    async create(...args) { const entry = await core.create!(...args); writes.add(entry.fh); opens++; return entry; },
+    async open(ino, options) {
+      const handle = await core.open(ino, options);
+      if (options?.access !== "read") { opens++; writes.add(handle); }
+      return handle;
     },
-    async writeStream() { assert.fail("canonical route must not use streaming"); },
+    async release(ino, handle) { if (writes.delete(handle)) closes++; await core.release(ino, handle); },
   });
   const shell = setup(fs);
   context.after(() => shell.dispose());
@@ -74,48 +76,27 @@ for (const fixture of namespaceCases) test(`canonical regular output: ${fixture.
   assert.equal(closes, opens);
 });
 
-for (const open of [false, undefined]) test(`nonaffirmative open capability preserves streaming routing: ${open}`, async context => {
+for (const seekable of [false, undefined]) test(`native output preserves writes with unknown or nonseekable metadata: ${seekable}`, async context => {
   const backing = createMemoryFileSystem();
-  const { open: ignoredOpen, ...capabilities } = backing.capabilities;
-  assert.equal(ignoredOpen, true);
-  let streams = 0;
-  const shell = setup(override<FileSystem>(backing, {
-    capabilities: { ...capabilities, randomAccessWrite: false, ...(open === undefined ? {} : { open }) },
-    async open() { assert.fail("canonical route was not selected"); },
-    async writeStream(path, source, options) { streams++; await backing.writeStream!(path, source, options); },
+  let writes = 0;
+  const shell = setup(override(backing.fuse!, {
+    fileInfo: seekable === undefined ? undefined : async () => ({ seekable }),
+    async write(...args) { writes++; return backing.fuse!.write!(...args); },
   }));
   context.after(() => shell.dispose());
   const result = await shell.exec("printf ab >out", { limits: { maxOutputBytes: 2 } });
   assert.equal(result.exitCode, 0, result.stderr);
-  assert.equal(streams, 1);
+  assert.equal(writes, 1);
   assert.deepEqual(await backing.readFile("/out"), Uint8Array.of(97, 98));
-});
-
-test("path-specific capability selects canonical output over root legacy capability", async context => {
-  const backing = createMemoryFileSystem();
-  let opens = 0;
-  let streams = 0;
-  const shell = setup(override<FileSystem>(backing, {
-    capabilities: { ...backing.capabilities, open: false, randomAccessWrite: false },
-    async capabilitiesFor(path) { return { ...backing.capabilities, open: path === "/canonical", randomAccessWrite: false }; },
-    async open(path, options) { opens++; return backing.open!(path, options); },
-    async writeStream(path, source, options) { streams++; await backing.writeStream!(path, source, options); },
-  }));
-  context.after(() => shell.dispose());
-  const result = await shell.exec("printf a >canonical; printf b >legacy");
-  assert.equal(result.exitCode, 0, result.stderr);
-  assert.equal(opens, 1);
-  assert.equal(streams, 1);
 });
 
 test("canonical open failure never falls back to pathname or streaming writes", async context => {
   const backing = createMemoryFileSystem();
   let opens = 0;
-  const shell = setup(override<FileSystem>(backing, {
-    async open() { opens++; throw new FsError("ENOTSUP"); },
-    async writeStream() { assert.fail("stream fallback"); },
-    async writeFile() { assert.fail("pathname fallback"); },
-    async appendFile() { assert.fail("pathname fallback"); },
+  const shell = setup(override(backing.fuse!, {
+    async create() { opens++; throw new FsError("ENOTSUP"); },
+    async write() { assert.fail("write after failed acquisition"); },
+    async append() { assert.fail("append after failed acquisition"); },
   }));
   context.after(() => shell.dispose());
   const result = await shell.exec("printf a >out");
@@ -128,11 +109,10 @@ test("preceding commands cannot bypass a wrapped canonical open denial", async c
   const backing = createMemoryFileSystem();
   await backing.writeFile("/out", Buffer.from("preserved"));
   let opens = 0;
-  const shell = setup(override<FileSystem>(backing, {
+  const shell = setup(override(backing.fuse!, {
     async open() { opens++; throw new FsError("EACCES"); },
-    async writeStream() { assert.fail("stream fallback"); },
-    async writeFile() { assert.fail("pathname fallback"); },
-    async appendFile() { assert.fail("pathname fallback"); },
+    async write() { assert.fail("write after denied acquisition"); },
+    async append() { assert.fail("append after denied acquisition"); },
   }));
   context.after(() => shell.dispose());
   const result = await shell.exec("true; printf replacement >out");
@@ -143,7 +123,8 @@ test("preceding commands cannot bypass a wrapped canonical open denial", async c
 });
 
 for (const route of ["printf b", "bash -c 'printf b'", "sh -c 'printf b'", "forward"]) test(`counted canonical output is not charged again through ${route}`, async context => {
-  const fs = createMemoryFileSystem();
+  const memory = createMemoryFileSystem();
+  const fs = memory.fuse!;
   const shell = setup(fs);
   context.after(() => shell.dispose());
   shell.register({ name: "forward", execute: invocation => {
@@ -152,30 +133,28 @@ for (const route of ["printf b", "bash -c 'printf b'", "sh -c 'printf b'", "forw
   } });
   const result = await shell.exec(`{ printf a; ${route}; } >out`, { limits: { maxOutputBytes: 2 } });
   assert.equal(result.exitCode, 0, result.stderr);
-  assert.deepEqual(await fs.readFile("/out"), Uint8Array.of(97, 98));
+  assert.deepEqual(await memory.readFile("/out"), Uint8Array.of(97, 98));
   assert.equal(result.stdoutBytes.length, 0);
 });
 
 for (const maximum of [2, 3]) test(`named output and stdout share counted limit ${maximum}`, async context => {
-  const fs = createMemoryFileSystem();
+  const memory = createMemoryFileSystem();
+  const fs = memory.fuse!;
   const shell = setup(fs);
   context.after(() => shell.dispose());
   const execution = shell.exec("printf ab >out; printf c", { limits: { maxOutputBytes: maximum } });
   if (maximum === 2) await assert.rejects(execution, error => error instanceof ShellLimitError && error.limit === "maxOutputBytes");
   else { const result = await execution; assert.equal(result.exitCode, 0, result.stderr); assert.equal(result.stdout, "c"); }
-  assert.deepEqual(await fs.readFile("/out"), Uint8Array.of(97, 98));
+  assert.deepEqual(await memory.readFile("/out"), Uint8Array.of(97, 98));
 });
 
 test("canonical partial counts preserve all bytes under the exact shared limit", async context => {
   const backing = createMemoryFileSystem();
   let calls = 0;
-  const shell = setup(override(backing, { async open(path, options) {
-    const descriptor = await backing.open!(path, options);
-    return override(descriptor, { async write(bytes, position, forwarded) {
-      calls++; assert.equal(position, null);
-      return descriptor.write(bytes.subarray(0, 1), position, forwarded);
-    } });
-  } }));
+  const shell = setup(override(backing.fuse!, { async write(ino, handle, position, bytes, forwarded) {
+      calls++; assert.equal(typeof position, "bigint");
+      return backing.fuse!.write!(ino, handle, position, bytes.subarray(0, 1), forwarded);
+    } }));
   context.after(() => shell.dispose());
   const result = await shell.exec("printf abc >out", { limits: { maxOutputBytes: 3 } });
   assert.equal(result.exitCode, 0, result.stderr);
@@ -186,10 +165,7 @@ test("canonical partial counts preserve all bytes under the exact shared limit",
 for (const reason of [false, 0, "", null]) test(`mapped close failure ${String(reason)} permits shell recovery and closes once`, async context => {
   const backing = createMemoryFileSystem();
   let closes = 0;
-  const shell = setup(override(backing, { async open(path, options) {
-    const descriptor = await backing.open!(path, options);
-    return override(descriptor, { async close() { closes++; await descriptor.close(); throw reason; } });
-  } }));
+  const shell = setup(override(backing.fuse!, { async release(ino, handle) { closes++; await backing.fuse!.release(ino, handle); throw reason; } }));
   context.after(() => shell.dispose());
   const result = await shell.exec("printf a >out || printf recovered");
   assert.equal(result.exitCode, 0, result.stderr);
@@ -205,13 +181,8 @@ for (const reason of [false, 0, "", null]) test(`root cancellation ${String(reas
   const entered = deferred(), release = deferred();
   const controller = new AbortController();
   let closes = 0;
-  const shell = setup(override(backing, { async open(path, options) {
-    const descriptor = await backing.open!(path, options);
-    return override(descriptor, {
-      async write() { entered.resolve(); await release.promise; throw new Error("late writer"); },
-      async close() { closes++; await descriptor.close(); throw new Error("late close"); },
-    });
-  } }));
+  const shell = setup(override(backing.fuse!, { async write() { entered.resolve(); await release.promise; throw new Error("late writer"); },
+    async release(ino, handle) { closes++; await backing.fuse!.release(ino, handle); throw new Error("late close"); } }));
   context.after(() => shell.dispose());
   const rejected = assert.rejects(shell.exec("printf a >out", { signal: controller.signal }), error => Object.is(error, reason));
   await entered.promise;
@@ -229,10 +200,7 @@ test("pipeline consumer closure cancels the retained writer without escaping the
   const entered = deferred();
   let cancelled = false;
   let closes = 0;
-  const shell = setup(override(backing, { async open(path, options) {
-    const descriptor = await backing.open!(path, options);
-    return override(descriptor, {
-      async write(_bytes, _position, forwarded) {
+  const shell = setup(override(backing.fuse!, { async write(ino, handle, _position, _bytes, forwarded) {
         const signal = forwarded!.signal!;
         entered.resolve();
         await new Promise<void>(resolve => {
@@ -243,9 +211,7 @@ test("pipeline consumer closure cancels the retained writer without escaping the
         signal.throwIfAborted();
         return 0;
       },
-      async close() { closes++; await descriptor.close(); },
-    });
-  } }));
+    async release(ino, handle) { closes++; await backing.fuse!.release(ino, handle); } }));
   shell.register({ name: "producer", async execute(command) {
     assert.ok(command.invoke);
     const peerClosed = command.stdout.ownedOutput?.consumerClosed;
@@ -283,10 +249,7 @@ test("pipeline consumer closure cancels the retained writer without escaping the
 test("a diagnosed close failure preserves a previously nonzero command status", async context => {
   const backing = createMemoryFileSystem();
   const failure = new Error("close failed");
-  const shell = setup(override(backing, { async open(path, options) {
-    const descriptor = await backing.open!(path, options);
-    return override(descriptor, { async close() { await descriptor.close(); throw failure; } });
-  } }));
+  const shell = setup(override(backing.fuse!, { async release(ino, handle) { await backing.fuse!.release(ino, handle); throw failure; } }));
   shell.register({ name: "unsuccessful", async execute() { return { exitCode: 7 }; } });
   context.after(() => shell.dispose());
   const result = await shell.exec("unsuccessful >out");
@@ -300,13 +263,8 @@ for (const reason of [false, 0, "", null]) test(`ignored writer failure ${String
   const backing = createMemoryFileSystem();
   let writes = 0;
   let closes = 0;
-  const shell = setup(override(backing, { async open(path, options) {
-    const descriptor = await backing.open!(path, options);
-    return override(descriptor, {
-      async write() { writes++; throw reason; },
-      async close() { closes++; await descriptor.close(); throw new Error("secondary close"); },
-    });
-  } }));
+  const shell = setup(override(backing.fuse!, { async write() { writes++; throw reason; },
+    async release(ino, handle) { closes++; await backing.fuse!.release(ino, handle); throw new Error("secondary close"); } }));
   shell.register({ name: "ignore", async execute(invocation) {
     try { await invocation.stdout.write(Uint8Array.of(97)); } catch {}
     return { exitCode: 0 };
@@ -324,10 +282,7 @@ for (const reason of [false, 0, "", null]) test(`ignored writer failure ${String
 test("a failed diagnostic does not acknowledge the retained close failure", async context => {
   const backing = createMemoryFileSystem();
   const failure = new Error("close failed");
-  const shell = setup(override(backing, { async open(path, options) {
-    const descriptor = await backing.open!(path, options);
-    return override(descriptor, { async close() { await descriptor.close(); throw failure; } });
-  } }));
+  const shell = setup(override(backing.fuse!, { async release(ino, handle) { await backing.fuse!.release(ino, handle); throw failure; } }));
   context.after(() => shell.dispose());
   await assert.rejects(shell.exec("printf a >out", { stderr: { async write() { throw new Error("diagnostic failed"); } } }), error => error === failure);
 });
@@ -336,13 +291,8 @@ for (const count of [0, -1, 1.5, NaN, Infinity, 4]) test(`canonical runtime refu
   const backing = createMemoryFileSystem();
   let writes = 0;
   let closes = 0;
-  const shell = setup(override(backing, { async open(path, options) {
-    const descriptor = await backing.open!(path, options);
-    return override(descriptor, {
-      async write() { writes++; return count; },
-      async close() { closes++; await descriptor.close(); },
-    });
-  } }));
+  const shell = setup(override(backing.fuse!, { async write() { writes++; return count; },
+    async release(ino, handle) { closes++; await backing.fuse!.release(ino, handle); } }));
   context.after(() => shell.dispose());
   const result = await shell.exec("printf abc >out");
   assert.equal(result.exitCode, 1);
@@ -353,10 +303,7 @@ for (const count of [0, -1, 1.5, NaN, Infinity, 4]) test(`canonical runtime refu
 
 test("unknown write failure does not refund the shared reservation", async context => {
   const backing = createMemoryFileSystem();
-  const shell = setup(override(backing, { async open(path, options) {
-    const descriptor = await backing.open!(path, options);
-    return override(descriptor, { async write() { throw new Error("failed"); } });
-  } }));
+  const shell = setup(override(backing.fuse!, { async write() { throw new Error("failed"); } }));
   shell.register({ name: "ignore", async execute(invocation) {
     try { await invocation.stdout.write(Uint8Array.of(1, 2, 3)); } catch {}
     return { exitCode: 0 };
@@ -370,14 +317,11 @@ test("raw output spans bounded provider windows and partial counts without dupli
   const backing = createMemoryFileSystem();
   const bytes = Uint8Array.from({ length: 131075 }, (_value, index) => index % 256);
   const lengths: number[] = [];
-  const shell = setup(override(backing, { async open(path, options) {
-    const descriptor = await backing.open!(path, options);
-    return override(descriptor, { async write(chunk, position, forwarded) {
-      assert.equal(position, null);
+  const shell = setup(override(backing.fuse!, { async write(ino, handle, position, chunk, forwarded) {
+      assert.equal(typeof position, "bigint");
       lengths.push(chunk.length);
-      return descriptor.write(chunk.subarray(0, 32767), position, forwarded);
-    } });
-  } }));
+      return backing.fuse!.write!(ino, handle, position, chunk.subarray(0, 32767), forwarded);
+    } }));
   shell.register({ name: "raw", async execute(invocation) { await invocation.stdout.write(bytes); return { exitCode: 0 }; } });
   context.after(() => shell.dispose());
   const result = await shell.exec("raw >out", { limits: { maxOutputBytes: bytes.length } });
@@ -394,13 +338,16 @@ for (const reason of [false, 0, "", null]) test(`root cancellation ${String(reas
   let acquisitionSignal: AbortSignal | undefined;
   let closes = 0;
   let settled = false;
-  const shell = setup(override(backing, { async open(path, options) {
-    const descriptor = await backing.open!(path, options);
-    acquisitionSignal = options.signal;
-    entered.resolve();
-    await release.promise;
-    return override(descriptor, { async close() { closes++; await descriptor.close(); } });
-  } }));
+  const shell = setup(override(backing.fuse!, {
+    async create(parent, name, options) {
+      const entry = await backing.fuse!.create!(parent, name, options);
+      acquisitionSignal = options.signal;
+      entered.resolve();
+      await release.promise;
+      return entry;
+    },
+    async release(...args) { closes++; await backing.fuse!.release(...args); },
+  }));
   context.after(() => shell.dispose());
   const execution = shell.exec("printf a >out", { signal: controller.signal });
   void execution.then(() => { settled = true; }, () => { settled = true; });
@@ -420,22 +367,18 @@ test("escaping execution failure remains primary over canonical close failure", 
   const backing = createMemoryFileSystem();
   const primary = new ShellLimitError("maxCommands");
   let closes = 0;
-  const shell = setup(override(backing, { async open(path, options) {
-    const descriptor = await backing.open!(path, options);
-    return override(descriptor, { async close() { closes++; await descriptor.close(); throw new Error("secondary close"); } });
-  } }));
+  const shell = setup(override(backing.fuse!, { async release(ino, handle) { closes++; await backing.fuse!.release(ino, handle); throw new Error("secondary close"); } }));
   shell.register({ name: "escape", async execute() { throw primary; } });
   context.after(() => shell.dispose());
   await assert.rejects(shell.exec("escape >out"), error => error === primary);
   assert.equal(closes, 1);
 });
 
-test("affirmative capability with no canonical method refuses without fallback", async context => {
+test("missing native creation refuses without creating a file", async context => {
   const backing = createMemoryFileSystem();
-  const shell = setup(override<FileSystem>(backing, {
-    open: undefined,
-    async writeStream() { assert.fail("stream fallback"); },
-    async writeFile() { assert.fail("path fallback"); },
+  const shell = setup(override(backing.fuse!, {
+    create: undefined,
+    async write() { assert.fail("write after unsupported creation"); },
   }));
   context.after(() => shell.dispose());
   const result = await shell.exec("printf a >out");
@@ -446,10 +389,7 @@ test("affirmative capability with no canonical method refuses without fallback",
 for (const source of ["exit 7 >out", "f() { return 7 >out; }; f"]) test(`control completion diagnoses close failure without replacing status: ${source}`, async context => {
   const backing = createMemoryFileSystem();
   const failure = new Error("close failed");
-  const shell = setup(override(backing, { async open(path, options) {
-    const descriptor = await backing.open!(path, options);
-    return override(descriptor, { async close() { await descriptor.close(); throw failure; } });
-  } }));
+  const shell = setup(override(backing.fuse!, { async release(ino, handle) { await backing.fuse!.release(ino, handle); throw failure; } }));
   context.after(() => shell.dispose());
   const result = await shell.exec(source);
   assert.equal(result.exitCode, 7);
@@ -462,14 +402,19 @@ for (const redirect of ["&>out", "2>err >out"]) test(`close diagnostics use rest
   const backing = createMemoryFileSystem();
   const failure = new Error("close failed");
   let closes = 0;
-  const shell = setup(override(backing, { async open(path, options) {
-    const descriptor = await backing.open!(path, options);
-    return override(descriptor, { async close() {
+  const names = new Map<FuseFileHandle, string>();
+  const shell = setup(override(backing.fuse!, {
+    async create(parent, name, options) {
+      const entry = await backing.fuse!.create!(parent, name, options);
+      names.set(entry.fh, new TextDecoder().decode(name));
+      return entry;
+    },
+    async release(ino, handle) {
       closes++;
-      await descriptor.close();
-      if (path === "/out") throw failure;
-    } });
-  } }));
+      await backing.fuse!.release(ino, handle);
+      if (names.get(handle) === "out") throw failure;
+    },
+  }));
   context.after(() => shell.dispose());
   const result = await shell.exec(`printf a ${redirect} || printf recovered`);
   assert.equal(result.exitCode, 0);

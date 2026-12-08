@@ -10,7 +10,7 @@ for (const item of cases) test(`yq mapping slice: ${item.args.at(-1)} on ${JSON.
   let stdout = "", stderr = "";
   const result = await createYqCommand().execute({
     command: "yq", ...createCommandArguments(item.args),
-    cwd: "/", env: {}, fs: createMemoryFileSystem().fuse, stdin: toByteSource(item.input), signal: new AbortController().signal,
+    cwd: "/", env: {}, fs: createMemoryFileSystem().fuse!, stdin: toByteSource(item.input), signal: new AbortController().signal,
     stdout: {async write(bytes) {stdout += new TextDecoder().decode(bytes);}},
     stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}},
   });
@@ -24,7 +24,7 @@ test("yq mapping slice limits preserve saved input", async () => {
   let stdout = "", stderr = "";
   const result = await createYqCommand({limits: {maxNodes: 1500}}).execute({
     command: "yq", ...createCommandArguments(["-i", `[(${Array(50).fill(".").join(",")}) | .[0:40]]`, "/data.yaml"]),
-    cwd: "/", env: {}, fs: fs.fuse, stdin: toByteSource(""), signal: new AbortController().signal,
+    cwd: "/", env: {}, fs: fs.fuse!, stdin: toByteSource(""), signal: new AbortController().signal,
     stdout: {async write(bytes) {stdout += new TextDecoder().decode(bytes);}},
     stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}},
   });

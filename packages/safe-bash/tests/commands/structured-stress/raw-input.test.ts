@@ -27,12 +27,12 @@ for (const fixture of corpus.cases) test(`raw native: ${fixture.id}`, async () =
     for (const file of fixture.files ?? []) await fs.writeFile(`/${file.path}`, Buffer.from(file.inputHex, "hex"));
     const input = chunks(Buffer.from(fixture.inputHex, "hex"), size);
     if (nativeOverrides.has(fixture.id)) {
-      const result = await executeWithBytes(fixture.argv, input, {}, { fs });
+      const result = await executeWithBytes(fixture.argv, input, {}, { fs: fs.fuse! });
       const files = Object.fromEntries((fixture.files ?? []).map(file => [file.path, file.inputHex]));
       assertNative(result, fixture.argv, Buffer.from(fixture.inputHex, "hex"), files);
       continue;
     }
-    const result = await execute(fixture.argv, input, {}, { fs });
+    const result = await execute(fixture.argv, input, {}, { fs: fs.fuse! });
     assert.equal(result.status, fixture.policyStatus ?? fixture.status, `${fixture.id} chunk ${size}: ${result.stderr}`);
     assert.equal(result.stdout, fixture.policyStdout ?? fixture.stdout, `${fixture.id} chunk ${size}`);
     if (fixture.policy?.startsWith("strict-utf8")) assert.match(result.stderr, /invalid UTF-8/u);

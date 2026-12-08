@@ -58,7 +58,7 @@ export async function loadPublicHarness() {
       assert.match(name, /^[a-z]+\.txt$/u);
       await fs.writeFile(`/${name}`, Buffer.from(hex, "hex"));
     }
-    return fs;
+    return fs.fuse!;
   }
   async function directStage(vector: Vector, argv: string[], inputHex: string, transport: string): Promise<BytesResult> {
     const stdout = collector();

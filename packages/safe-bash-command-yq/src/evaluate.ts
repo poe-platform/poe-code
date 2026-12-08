@@ -818,7 +818,9 @@ export class Evaluator {
         if (index !== BigInt.asIntN(64, index)) throw new MikeError(`strconv.ParseInt: parsing ${JSON.stringify(requested)}: value out of range`);
         result = index >= 0n && index < BigInt(input.node.items.length);
       }
-      output.push(this.child(scalar(yaml, this.work, result), input));
+      const candidate = this.child(scalar(yaml, this.work, result), input);
+      if (input.isDocumentRoot) candidate.outputOrigin = { fileIndex: 0, documentIndex: 0 };
+      output.push(candidate);
     }
     return output;
   }
@@ -1462,7 +1464,9 @@ export class Evaluator {
         const text = name === "head_comment" ? this.work.headComments.get(node) ?? ""
           : name === "anchor" ? "anchor" in node ? node.anchor ?? "" : ""
           : yaml.isAlias(node) ? node.source : yaml.isScalar(node) ? scalarText(node, yaml) : "";
-        output.push(this.child(scalar(yaml, this.work, text), input));
+        const candidate = this.child(scalar(yaml, this.work, text), input);
+        if (name === "head_comment" && input.isDocumentRoot) candidate.outputOrigin = { fileIndex: 0, documentIndex: 0 };
+        output.push(candidate);
         continue;
       }
       if (name === "contains") {
@@ -1847,13 +1851,16 @@ export class Evaluator {
           node.items.push(key);
         }
         else if (yaml.isSeq(base.node)) base.node.items.forEach((_, index) => node.items.push(scalar(yaml, this.work, BigInt(index))));
-        output.push(this.child(node, input)); continue;
+        const candidate = this.child(node, input);
+        if (input.isDocumentRoot) candidate.outputOrigin = { fileIndex: 0, documentIndex: 0 };
+        output.push(candidate); continue;
       } else if (name === "style") {
         result = yaml.isScalar(input.node) ? input.node.type === "QUOTE_SINGLE" ? "single" : input.node.type === "QUOTE_DOUBLE" ? "double" : input.node.type === "BLOCK_FOLDED" ? "folded" : input.node.type === "BLOCK_LITERAL" ? "literal" : "" : yaml.isCollection(input.node) && input.node.flow ? "flow" : "";
         if (input.node.tag && !this.work.implicitTags.has(input.node)) result = result ? "<unknown>" : "tagged";
       }
       const candidate = this.child(scalar(yaml, this.work, result), input);
-      if (["documentIndex", "document_index", "di", "fileIndex", "file_index", "fi", "filename"].includes(name)) candidate.outputOrigin = { fileIndex: 0, documentIndex: 0 };
+      if ((input.isDocumentRoot && ["tag", "type", "style"].includes(name))
+        || ["documentIndex", "document_index", "di", "fileIndex", "file_index", "fi", "filename"].includes(name)) candidate.outputOrigin = { fileIndex: 0, documentIndex: 0 };
       output.push(candidate);
     }
     return output;

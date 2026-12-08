@@ -12,7 +12,7 @@ for (const item of cases) for (const inplace of [false, true]) {
     if (inplace) await fs.writeFile("/input.yaml", new TextEncoder().encode(item.input));
     let stdout = "", stderr = "";
     const context = {
-      command: "yq", cwd: "/", env: {}, fs: fs.fuse, stdin: toByteSource(inplace ? "" : item.input), signal: new AbortController().signal,
+      command: "yq", cwd: "/", env: {}, fs: fs.fuse!, stdin: toByteSource(inplace ? "" : item.input), signal: new AbortController().signal,
       stdout: {async write(bytes: Uint8Array) {stdout += new TextDecoder().decode(bytes);}},
       stderr: {async write(bytes: Uint8Array) {stderr += new TextDecoder().decode(bytes);}},
     };

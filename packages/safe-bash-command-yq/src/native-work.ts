@@ -253,9 +253,16 @@ export class NativeWork {
     this.#open = false;
     this.controller.abort(new MikeError("yq invocation is closed"));
     this.#closing = (async () => {
-      const closed = Promise.allSettled(Array.from(this.#cleanup, async cleanup => cleanup()));
+      const closed = (async () => {
+        const failures: unknown[] = [];
+        for (const cleanup of [...this.#cleanup].reverse()) {
+          try { await cleanup(); }
+          catch (error) { failures.push(error); }
+        }
+        return failures;
+      })();
       while (this.#pending.size) await Promise.allSettled([...this.#pending]);
-      const failures = (await closed).filter(result => result.status === "rejected").map(result => result.reason);
+      const failures = await closed;
       if (failures.length) throw new AggregateError(failures, "yq cleanup failed");
     })();
     void this.#closing.catch(() => {});

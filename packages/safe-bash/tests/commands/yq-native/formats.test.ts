@@ -90,21 +90,19 @@ for (const backend of ["memory", "s3"] as const) {
 }
 
 for (const existing of [false, true]) {
-  test(`split output rejects an unsupported S3 descriptor without mutation (existing=${existing})`, async () => {
+  test(`split output writes through native S3 descriptors (existing=${existing})`, async () => {
     const fs = new S3FileSystem({ transport: new MockS3Client({ buckets: ["bucket"] }), bucket: "bucket" });
     await fs.writeFile("/data", Buffer.from(mapping));
     if (existing) await fs.writeFile("/result.csv", Buffer.from("preserve destination\n"));
-    const entries = await fs.readdir("/");
     const shell = new Shell({ fs: fs.fuse! }).use(mikeYqCommands());
     try {
       const result = await shell.exec(`yq -o csv --split-exp '"result"' '[.]' /data`);
-      assert.equal(result.exitCode, 1);
+      assert.equal(result.exitCode, 0, result.stderr);
       assert.equal(result.stdout, "");
-      assert.equal(result.stderr, "Error: ENOTSUP: operation not supported, open '/result.csv'\n");
-      assert.deepEqual(await fs.readdir("/"), entries);
+      assert.equal(result.stderr, "");
+      assert.deepEqual((await fs.readdir("/")).map(entry => entry.name).sort(), ["data", "result.csv"]);
       assert.equal(Buffer.from(await fs.readFile("/data")).toString(), mapping);
-      if (existing) assert.equal(Buffer.from(await fs.readFile("/result.csv")).toString(), "preserve destination\n");
-      else await assert.rejects(fs.readFile("/result.csv"), { code: "ENOENT" });
+      assert.equal(Buffer.from(await fs.readFile("/result.csv")).toString(), "name,count\nChangedOne,7\n");
     } finally { await shell.dispose(); }
   });
 }

@@ -30,7 +30,7 @@ for (const mode of ["eval", "eval-all"]) for (const [expression, input, message]
   let stdout = "", stderr = "";
   const result = await createYqCommand().execute({
     command: "yq", ...createCommandArguments([mode, ...(input === null ? ["-n"] : []), "-ojson", "-I0", expression]), cwd: "/", env: {},
-    fs: createMemoryFileSystem().fuse, stdin: toByteSource(input ?? ""), signal: new AbortController().signal,
+    fs: createMemoryFileSystem().fuse!, stdin: toByteSource(input ?? ""), signal: new AbortController().signal,
     stdout: {async write(bytes) {stdout += new TextDecoder().decode(bytes);}},
     stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}},
   });
@@ -45,7 +45,7 @@ for (const mode of ["eval", "eval-all"]) for (const [expression, expected] of [
   let stdout = "", stderr = "";
   const result = await createYqCommand().execute({
     command: "yq", ...createCommandArguments([mode, "-n", "-ojson", "-I0", expression!]), cwd: "/", env: {},
-    fs: createMemoryFileSystem().fuse, stdin: toByteSource(""), signal: new AbortController().signal,
+    fs: createMemoryFileSystem().fuse!, stdin: toByteSource(""), signal: new AbortController().signal,
     stdout: {async write(bytes) {stdout += new TextDecoder().decode(bytes);}},
     stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}},
   });

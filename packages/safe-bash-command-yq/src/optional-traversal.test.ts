@@ -31,7 +31,7 @@ for (const [expression, input, expected, error] of [
     let stdout = "", stderr = "";
     const result = await createYqCommand().execute({
       command: "yq", ...createCommandArguments([expression]), cwd: "/work", env: {},
-      fs: createMemoryFileSystem().fuse, signal: new AbortController().signal,
+      fs: createMemoryFileSystem().fuse!, signal: new AbortController().signal,
       stdin: toByteSource(input),
       stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
       stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
@@ -47,7 +47,7 @@ test("yq optional traversal still enforces evaluation limits", async () => {
   let stderr = "";
   const result = await createYqCommand({ limits: { maxDepth: 1 } }).execute({
     command: "yq", ...createCommandArguments([".a.b.c?"]), cwd: "/work", env: {},
-    fs: createMemoryFileSystem().fuse, signal: new AbortController().signal,
+    fs: createMemoryFileSystem().fuse!, signal: new AbortController().signal,
     stdin: toByteSource("{}\n"),
     stdout: { async write() { assert.fail("unexpected output"); } },
     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },

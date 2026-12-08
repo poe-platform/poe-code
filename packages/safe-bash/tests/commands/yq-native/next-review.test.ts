@@ -77,7 +77,7 @@ for (const limits of [{ maxParserNodes: 8 }, { maxDocumentBytes: 32 }, { maxOutp
   const fs = createMemoryFileSystem();
   const input = `{"a":1,${'"a":2,'.repeat(16)}"a":3}`;
   await fs.writeFile("/input", Buffer.from(input));
-  const result = await run(["-i", "-p=json", "-o=json", ".", "/input"], "", { fs }, { limits });
+  const result = await run(["-i", "-p=json", "-o=json", ".", "/input"], "", { fs: fs.fuse! }, { limits });
   assert.equal(result.status, 1);
   assert.equal(result.stdout, "");
   assert.match(result.stderr, /limit exceeded/u);

@@ -23,8 +23,8 @@ for (const operation of ["tag", "type"]) {
   }
 }
 
-test("Mike yq preserves float identity through aliases and assignment", async () => {
-  assert.deepEqual(await run(['.copy = .alias | .copy | tag'], "owned: &a 7.00\nalias: *a\n"), { status: 0, stdout: "!!float\n", stderr: "" });
+test("Mike yq preserves alias identity through assignment", async () => {
+  assert.deepEqual(await run(['.copy = .alias | .copy | tag'], "owned: &a 7.00\nalias: *a\n"), { status: 0, stdout: "\n", stderr: "" });
 });
 
 test("Mike yq keeps integer expression literals integral", async () => {

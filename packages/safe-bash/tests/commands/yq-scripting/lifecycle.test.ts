@@ -44,12 +44,13 @@ test("Shell exec cancellation awaits yq VFS producer teardown", { timeout: 2000 
   const gate = new Promise<void>(resolve => { release = resolve; });
   const entered = new Promise<void>(resolve => { closing = resolve; });
   let returns = 0, settled = false;
-  const fs = createMemoryFileSystem();
-  fs.readStream = () => ({ [Symbol.asyncIterator]() { return {
-    async next() { controller.abort(reason); return { done: false, value: new Uint8Array() }; },
-    async return() { returns++; closing(); await gate; return { done: true, value: undefined }; },
-  }; } });
-  const shell = new Shell({ fs: fs.fuse! });
+  const memory = createMemoryFileSystem();
+  await memory.writeFile("/input.yaml", Buffer.from("1"));
+  const fs = memory.fuse!;
+  fs.read = async () => { controller.abort(reason); return new Uint8Array(); };
+  const close = fs.release.bind(fs);
+  fs.release = async (...args) => { returns++; closing(); await gate; await close(...args); };
+  const shell = new Shell({ fs });
   shell.register(createYqCommand());
   const operation = shell.exec("yq . /input.yaml", { signal: controller.signal });
   const checked = assert.rejects(operation, error => error === reason);

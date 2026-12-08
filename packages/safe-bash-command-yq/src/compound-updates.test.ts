@@ -44,7 +44,7 @@ for (const [expression, evaluated, all, secondFile = false] of [
   let stdout = "", stderr = "";
   const result = await createYqCommand().execute({
     command: "yq", ...createCommandArguments([mode, "-ojson", "-I0", expression, "/a.yml", ...(secondFile ? ["/b.yml"] : [])]),
-    cwd: "/", env: {}, fs: fs.fuse, stdin: toByteSource(""), signal: new AbortController().signal,
+    cwd: "/", env: {}, fs: fs.fuse!, stdin: toByteSource(""), signal: new AbortController().signal,
     stdout: {async write(bytes) {stdout += new TextDecoder().decode(bytes);}},
     stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}},
   });
@@ -55,7 +55,7 @@ for (const mode of ["eval", "eval-all"]) test(`yq ${mode} checks every compound 
   let stdout = "", stderr = "";
   const result = await createYqCommand().execute({
     command: "yq", ...createCommandArguments([mode, "-ojson", "-I0", ".b += (true,1)"]),
-    cwd: "/", env: {}, fs: createMemoryFileSystem().fuse, stdin: toByteSource("b: 0\n---\nb: 10\n"), signal: new AbortController().signal,
+    cwd: "/", env: {}, fs: createMemoryFileSystem().fuse!, stdin: toByteSource("b: 0\n---\nb: 10\n"), signal: new AbortController().signal,
     stdout: {async write(bytes) {stdout += new TextDecoder().decode(bytes);}},
     stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}},
   });
@@ -72,7 +72,7 @@ for (const [expression, input, evaluated, all] of [
   let stdout = "", stderr = "";
   const result = await createYqCommand().execute({
     command: "yq", ...createCommandArguments([mode, "-ojson", "-I0", expression]),
-    cwd: "/", env: {}, fs: createMemoryFileSystem().fuse, stdin: toByteSource(input), signal: new AbortController().signal,
+    cwd: "/", env: {}, fs: createMemoryFileSystem().fuse!, stdin: toByteSource(input), signal: new AbortController().signal,
     stdout: {async write(bytes) {stdout += new TextDecoder().decode(bytes);}},
     stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}},
   });

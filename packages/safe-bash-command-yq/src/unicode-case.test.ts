@@ -10,7 +10,7 @@ for (const item of cases) test(`yq simple Unicode casing: ${item.name}`, async (
   let stdout = "", stderr = "";
   const result = await createYqCommand().execute({
     command: "yq", ...createCommandArguments(item.args),
-    cwd: "/", env: {}, fs: createMemoryFileSystem().fuse, stdin: toByteSource(item.input), signal: new AbortController().signal,
+    cwd: "/", env: {}, fs: createMemoryFileSystem().fuse!, stdin: toByteSource(item.input), signal: new AbortController().signal,
     stdout: {async write(bytes) {stdout += new TextDecoder().decode(bytes);}},
     stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}},
   });
@@ -24,7 +24,7 @@ for (const inplace of [false, true]) test(`yq casing bounds UTF-8 growth${inplac
   let stdout = "", stderr = "";
   const args = inplace ? ["-i", "upcase", "/input.yaml"] : ["upcase"];
   const result = await createYqCommand({limits: {maxScalarBytes: 2}}).execute({
-    command: "yq", ...createCommandArguments(args), cwd: "/", env: {}, fs: fs.fuse,
+    command: "yq", ...createCommandArguments(args), cwd: "/", env: {}, fs: fs.fuse!,
     stdin: toByteSource(input), signal: new AbortController().signal,
     stdout: {async write(bytes) {stdout += new TextDecoder().decode(bytes);}},
     stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}},

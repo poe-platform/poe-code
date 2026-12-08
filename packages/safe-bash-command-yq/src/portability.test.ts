@@ -39,7 +39,7 @@ async function run(command: CommandDefinition, args: string[], input = "", fs = 
   const carrier = createCommandArguments(args);
   const result = await command.execute({
     command: "yq", args: carrier.args, argumentValues: carrier,
-    cwd: "/", env: {}, fs: fs.fuse, signal: new AbortController().signal,
+    cwd: "/", env: {}, fs: fs.fuse!, signal: new AbortController().signal,
     stdin: (async function* () { yield encoder.encode(input); })(),
     stdout: { async write(bytes) { stdout.push(decoder.decode(bytes)); } },
     stderr: { async write(bytes) { stderr.push(decoder.decode(bytes)); } },

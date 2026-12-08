@@ -9,7 +9,7 @@ export async function run(args: readonly string[], input = "", overrides: Partia
   const stdout: Uint8Array[] = [];
   const stderr: Uint8Array[] = [];
   const result = await createYqCommand(overrides.limits ? { limits: overrides.limits } : {}).execute({
-    command: "yq", args, cwd: "/", env: {}, fs: createMemoryFileSystem(),
+    command: "yq", args, cwd: "/", env: {}, fs: createMemoryFileSystem().fuse!,
     signal: new AbortController().signal, stdin: toByteSource(input),
     stdout: { async write(chunk) { stdout.push(new Uint8Array(chunk)); } },
     stderr: { async write(chunk) { stderr.push(new Uint8Array(chunk)); } },

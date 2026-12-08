@@ -33,7 +33,7 @@ for (const [expression, evaluated, all] of [
   let stdout = "", stderr = "";
   const result = await createYqCommand().execute({
     command: "yq", ...createCommandArguments([mode, "-pjson", "-ojson", "-I0", expression]), cwd: "/", env: {},
-    fs: createMemoryFileSystem().fuse, stdin: toByteSource(documents), signal: new AbortController().signal,
+    fs: createMemoryFileSystem().fuse!, stdin: toByteSource(documents), signal: new AbortController().signal,
     stdout: {async write(bytes) {stdout += new TextDecoder().decode(bytes);}},
     stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}},
   });
@@ -44,7 +44,7 @@ test("yq exit-status reports an unbound variable as no matches", async () => {
   let stdout = "", stderr = "";
   const result = await createYqCommand().execute({
     command: "yq", ...createCommandArguments(["-e", "$missing"]), cwd: "/", env: {},
-    fs: createMemoryFileSystem().fuse, stdin: toByteSource("a: 1\n"), signal: new AbortController().signal,
+    fs: createMemoryFileSystem().fuse!, stdin: toByteSource("a: 1\n"), signal: new AbortController().signal,
     stdout: {async write(bytes) {stdout += new TextDecoder().decode(bytes);}},
     stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}},
   });
@@ -58,7 +58,7 @@ test("yq in-place assignment keeps existing values when the variable has no bind
   let stderr = "";
   const result = await createYqCommand().execute({
     command: "yq", ...createCommandArguments(["-i", ".a = $missing", "/data.yml"]), cwd: "/", env: {},
-    fs: fs.fuse, stdin: toByteSource(""), signal: new AbortController().signal,
+    fs: fs.fuse!, stdin: toByteSource(""), signal: new AbortController().signal,
     stdout: {async write(bytes) {assert.equal(bytes.length, 0);}},
     stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}},
   });

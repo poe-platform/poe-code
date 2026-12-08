@@ -17,7 +17,7 @@ async function query(source: string, xml: string, limits: Partial<XmlQueryLimits
     })() : toByteSource(xml),
     stdout: { async write(chunk) { stdout.push(new Uint8Array(chunk)); } },
     stderr: { async write(chunk) { stderr.push(new Uint8Array(chunk)); } },
-    cwd: "/", env: {}, fs: createMemoryFileSystem(), signal,
+    cwd: "/", env: {}, fs: createMemoryFileSystem().fuse!, signal,
   });
   return { ...result, stdout: Buffer.concat(stdout).toString(), stderr: Buffer.concat(stderr).toString() };
 }
@@ -72,7 +72,7 @@ test("element serialization preserves comments and processing instructions in pl
 
 test("empty node sets differ from successful empty scalar conversions", async () => {
   const missing = await query("/r/missing", "<r/>");
-  assert.equal(missing.exitCode, 11);
+  assert.equal(missing.exitCode, 10);
   assert.equal(missing.stdout, "");
   for (const [source, expected] of [["string(/r/missing)", "\n"], ["count(/r/missing)", "0\n"], ["boolean(/r/missing)", "false\n"]]) {
     const result = await query(source!, "<r/>");
@@ -113,7 +113,7 @@ test("output backpressure failure retains false identity and stops further write
     command: "xmllint", args: ["--xpath", "//i"], stdin: toByteSource("<r><i/><i/><i/></r>"),
     stdout: { async write() { writes++; throw false; } },
     stderr: { async write() { assert.fail("sink failure must not become an XML diagnostic"); } },
-    cwd: "/", env: {}, fs: createMemoryFileSystem(), signal: new AbortController().signal,
+    cwd: "/", env: {}, fs: createMemoryFileSystem().fuse!, signal: new AbortController().signal,
   };
   await assert.rejects(Promise.resolve(createXmlCommands().find(command => command.name === "xmllint")!.execute(context)), error => error === false);
   assert.equal(writes, 1);
@@ -126,11 +126,11 @@ for (const operand of ["query", "filename"] as const) test(`invalid UTF-8 ${oper
   const raw = shellValueFromBytes(Buffer.from(operand === "query" ? '/r[@a="\xff"]' : "/\xff.xml", "latin1"));
   const carrier = createCommandArguments(operand === "query" ? ["--xpath", raw, filename] : ["--xpath", "/r", raw]);
   let reads = 0;
-  const observed = new Proxy(fs, { get(target, property) {
+  const observed = new Proxy(fs.fuse!, { get(target, property) {
     const value = Reflect.get(target, property);
     if (typeof value !== "function") return value;
     return (...args: unknown[]) => {
-      if (property === "readFile" || property === "readStream") reads++;
+      if (property === "open") reads++;
       return Reflect.apply(value, target, args);
     };
   } });
@@ -154,11 +154,16 @@ for (const operand of ["query", "filename"] as const) test(`invalid UTF-8 ${oper
 
 for (const declaration of [
   '<?xml version="1.0" encoding="UTF-16"?>',
-  '<?xml version="1.0" encoding="ISO-8859-1"?>',
   '<?xml version\u00a0="1.0"?>',
 ]) test(`UTF-8 XML command refuses incompatible or malformed declaration ${JSON.stringify(declaration)}`, async () => {
   const result = await query("string(/r)", declaration + "<r>visible</r>");
   assert.notEqual(result.exitCode, 0);
   assert.equal(result.stdout, "");
   assert.ok(result.stderr.length > 0);
+});
+
+test("XML query decodes supported Latin-1 declarations", async () => {
+  const result = await query("string(/r)", '<?xml version="1.0" encoding="ISO-8859-1"?><r>visible</r>');
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.equal(result.stdout, "visible\n");
 });

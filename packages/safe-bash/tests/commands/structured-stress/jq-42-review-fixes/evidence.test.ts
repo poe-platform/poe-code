@@ -4,6 +4,39 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
 const digest = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex");
+// Native fixture migrations preserve the historical evidence bytes below.
+// Authenticate each current fixture before reversing only its filesystem wiring.
+const nativeFixtureDigests = new Map([
+  ["tests/commands/structured-stress/harness.ts", "5c4ae387b2c04deb772107490861ad87da9f02996e975948c1841690a4f437d8"],
+  ["tests/commands/structured-stress/independent-increment/harness.ts", "ac0b84578aef1cc48cd2149b1e93ff5bdbfcff0af1dd1a1f6022742381e6481c"],
+  ["tests/commands/structured-stress/join-safety.test.ts", "ab8c61cddb883ac3258640b390088d6e78a937134840fcc90b1a28e424b91fc8"],
+  ["tests/commands/structured-stress/jq-42-independent-review/harness.ts", "6982f3ece9c7ae96cd0e63e7704e977f13d78541d8fa63a6b94a05763c7b888b"],
+  ["tests/commands/structured-stress/jq-42-independent-review/legacy-proof.ts", "ba3f6cf54a173859227f4fe3f6cba06495a7e7d54512dea33c1a3134f50f9e13"],
+  ["tests/commands/structured-stress/pipelines.test.ts", "65a22693a6f72075999b937a3c5ebe7be3960960bf6f96946f55afb1f0813e5b"],
+  ["tests/commands/structured-stress/raw-input.test.ts", "55d8889092355311a5ba1ab18fc3c5c9b249823303d4196faaa6b5c7c0463401"],
+  ["tests/commands/structured-stress/safety.test.ts", "5423041ffa5f116ee61bb2347a01d0cc89b1bed450d3f3ed54957d2b20e6e38e"],
+  ["tests/commands/structured/helpers.ts", "91abf36c693bff0f9d04e182e85bfe93fbb23ef4f044d81320282b37de5705a1"],
+]);
+function historicalFixture(path: string): Buffer {
+  const bytes = readFileSync(new URL(`../../../../${path}`, import.meta.url));
+  const expected = nativeFixtureDigests.get(path);
+  if (!expected) return bytes;
+  assert.equal(digest(bytes), expected, `reviewed native fixture: ${path}`);
+  let source = bytes.toString("utf8")
+    .replaceAll("(new MemoryFileSystem()).fuse!", "new MemoryFileSystem()")
+    .replaceAll("new MemoryFileSystem().fuse!", "new MemoryFileSystem()")
+    .replaceAll("fs: fs.fuse!", "fs")
+    .replaceAll("return fs.fuse!;", "return fs;")
+    .replaceAll("backing.fuse!", "backing");
+  if (path === "tests/commands/structured-stress/safety.test.ts") {
+    source = source.replace("property === 'lookup' || property === 'open'", "property === 'readFile' || property === 'readStream'")
+      .replace("property === 'open'", "property === 'readStream'")
+      .replace("Parameters<NonNullable<MemoryFileSystem['fuse']>['open']>", "Parameters<MemoryFileSystem['readStream']>")
+      .replace("return target.open(...args);", "assert.equal(args[0], '/input');\n      return target.readStream(...args);");
+  }
+  return Buffer.from(source);
+}
+
 type SpellingMigration = { path: string; receipt: "test" | "helper"; index: number; deletions: readonly number[] };
 const spellingMigrations: readonly SpellingMigration[] = [
   { path: "tests/commands/structured/cli.test.ts", receipt: "test", index: 4, deletions: [2622, 2678] },
@@ -314,7 +347,7 @@ test("frozen historical evidence and retained non-native canonical seals remain 
       : path === "tests/commands/structured/cli.test.ts" ? archivedCliSpellingSource()
       : path === "tests/commands/structured-stress/split-increment/command.test.ts" ? archivedSplitSpellingSource()
       : path === "tests/commands/structured/streaming.test.ts" ? archivedStreamingSource()
-      : path === "tests/commands/structured-stress/raw-input-safety.test.ts" ? archivedRawInputSource() : readFileSync(path);
+      : path === "tests/commands/structured-stress/raw-input-safety.test.ts" ? archivedRawInputSource() : historicalFixture(path);
     if (path === "tests/commands/structured-stress/join-safety.test.ts") {
       // 408f126bbd corrected split arity; reconstruct the unchanged historical seal.
       assert.equal(digest(current), "60658b8a6ce5c2f8d45e56e0d05b3f4e3c4dab586111ec5585f0e520da63bdbb");
@@ -445,7 +478,7 @@ for (const migration of spellingMigrations) for (const [name, mutate] of spellin
     migration: { ...migration, deletions: [...migration.deletions] },
     expected,
     current: migration.path === "tests/commands/structured/cli.test.ts" ? archivedCliSpellingSource()
-      : migration.path === "tests/commands/structured-stress/split-increment/command.test.ts" ? archivedSplitSpellingSource() : readFileSync(migration.path),
+      : migration.path === "tests/commands/structured-stress/split-increment/command.test.ts" ? archivedSplitSpellingSource() : historicalFixture(migration.path),
     receipt: readFileSync(new URL("./" + repairReceipts[migration.receipt].filename, import.meta.url)),
   };
   if (mutate) {
@@ -464,7 +497,7 @@ for (const migration of spellingMigrations.slice(0, 2)) test("reviewed spelling 
   assert.ok(firstByte !== undefined, "historical snapshot mutation requires a byte");
   snapshot[0] = firstByte ^ 1;
   const current = migration.path === "tests/commands/structured/cli.test.ts" ? archivedCliSpellingSource()
-      : migration.path === "tests/commands/structured-stress/split-increment/command.test.ts" ? archivedSplitSpellingSource() : readFileSync(migration.path);
+      : migration.path === "tests/commands/structured-stress/split-increment/command.test.ts" ? archivedSplitSpellingSource() : historicalFixture(migration.path);
   const restored = assertSpellingMigration(migration, original.afterSha256, current, readFileSync(new URL("./" + repairReceipts[migration.receipt].filename, import.meta.url)));
   assert.throws(() => assert.deepEqual(restored, snapshot), { code: "ERR_ASSERTION" });
 });
@@ -500,7 +533,7 @@ for (const [name, mutate] of unusedBindingControls) test("reviewed unused-bindin
   const input: UnusedBindingControl = {
     path: unusedBindingMigration.path,
     expected: original.afterSha256,
-    current: readFileSync(unusedBindingMigration.path),
+    current: historicalFixture(unusedBindingMigration.path),
   };
   if (mutate) {
     mutate(input);

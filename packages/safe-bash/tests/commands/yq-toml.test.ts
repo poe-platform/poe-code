@@ -13,7 +13,7 @@ async function run(args: readonly string[], input: string | Uint8Array, options:
     command: "yq", args, stdin: toByteSource(input),
     stdout: { async write(bytes) { stdout.push(new Uint8Array(bytes)); } },
     stderr: { async write(bytes) { stderr.push(new Uint8Array(bytes)); } },
-    fs: createMemoryFileSystem(), cwd: "/", env: {}, signal: new AbortController().signal,
+    fs: createMemoryFileSystem().fuse!, cwd: "/", env: {}, signal: new AbortController().signal,
     ...overrides,
   };
   const result = await createYqCommand(options).execute(context);
@@ -78,7 +78,7 @@ test("TOML files retain argv order and stdin is a separate document", async () =
   const fs = createMemoryFileSystem();
   await fs.writeFile("/one", Buffer.from("n=1"));
   await fs.writeFile("/three", Buffer.from("n=3"));
-  assert.deepEqual(await run(["-p", "toml", "-o", "json", "-c", ".n", "/one", "-", "/three"], "n=2", {}, { fs }), {
+  assert.deepEqual(await run(["-p", "toml", "-o", "json", "-c", ".n", "/one", "-", "/three"], "n=2", {}, { fs: fs.fuse! }), {
     status: 0, stdout: "1\n2\n3\n", stderr: "",
   });
 });
@@ -102,11 +102,11 @@ test("TOML refuses lossy raw query and filename bytes before reading input", asy
     args[position] = shellValueFromBytes(Buffer.from([0xff]));
     const carrier = createCommandArguments(args);
     let reads = 0;
-    const fs = new Proxy(createMemoryFileSystem(), { get(target, property) {
+    const fs = new Proxy(createMemoryFileSystem().fuse!, { get(target, property) {
       const value = Reflect.get(target, property);
       if (typeof value !== "function") return value;
       return (...args: unknown[]) => {
-        if (property === "readFile" || property === "readStream") reads++;
+        if (property === "lookup" || property === "open") reads++;
         return Reflect.apply(value, target, args);
       };
     } });

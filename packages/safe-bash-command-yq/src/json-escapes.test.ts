@@ -22,7 +22,7 @@ for (const [value, escaped] of [["a\u2028b", "a\\u2028b"], ["a\u2029b", "a\\u202
     ] as const) {
       let stdout = "", stderr = "";
       const result = await createYqCommand().execute({
-        command: "yq", ...createCommandArguments([...args]), cwd: "/", env: {}, fs: fs.fuse,
+        command: "yq", ...createCommandArguments([...args]), cwd: "/", env: {}, fs: fs.fuse!,
         stdin: toByteSource(input), signal: new AbortController().signal,
         stdout: {async write(bytes) {stdout += new TextDecoder().decode(bytes);}},
         stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}},
@@ -43,7 +43,7 @@ test("yq accounts for expanded JSON separators before writing output", async () 
   let stdout = "", stderr = "";
   const result = await createYqCommand({limits: {maxOutputBytes: 16}}).execute({
     command: "yq", ...createCommandArguments(["-ojson", "."]), cwd: "/", env: {},
-    fs: createMemoryFileSystem().fuse, stdin: toByteSource('"\\u2028\\u2028\\u2028"'), signal: new AbortController().signal,
+    fs: createMemoryFileSystem().fuse!, stdin: toByteSource('"\\u2028\\u2028\\u2028"'), signal: new AbortController().signal,
     stdout: {async write(bytes) {stdout += new TextDecoder().decode(bytes);}},
     stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}},
   });

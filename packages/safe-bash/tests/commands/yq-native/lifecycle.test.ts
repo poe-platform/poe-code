@@ -49,32 +49,42 @@ test("empty chunks yield to timers and return the producer", async () => {
   finally { clearTimeout(timer); }
 });
 
-test("fallback readFile receives a byte bound", async context => {
-  const fs = createMemoryFileSystem();
-  let maxBytes: number | undefined;
-  context.mock.method(fs, "readFile", async (...args: Parameters<typeof fs.readFile>) => { maxBytes = args[1]?.maxBytes; return Buffer.from("1"); });
-  const fallback = new Proxy(fs, { get(target, key) { if (key === "readStream") return undefined; const result: unknown = Reflect.get(target, key); return typeof result === "function" ? result.bind(target) : result; } });
-  assert.equal((await run([".", "/input"], "", { fs: fallback }, { limits: { maxInputBytes: 32 } })).status, 0);
-  assert.equal(maxBytes, 32);
+test("native reads use bounded chunks", async context => {
+  const memory = createMemoryFileSystem();
+  await memory.writeFile("/input", Buffer.from("1"));
+  const fs = memory.fuse!;
+  const read = fs.read.bind(fs);
+  const sizes: number[] = [];
+  context.mock.method(fs, "read", async (...args: Parameters<typeof read>) => {
+    sizes.push(args[3]);
+    return read(...args);
+  });
+  assert.equal((await run([".", "/input"], "", { fs }, { limits: { maxInputBytes: 32 } })).status, 0);
+  assert.deepEqual(sizes, [65536, 65536]);
 });
 
-test("late staging-file admission is cleaned after concurrent invocation close", async context => {
-  const fs = createMemoryFileSystem(); await fs.writeFile("/input", Buffer.from("a: 1\n"));
+test("late native handle admission is cleaned after concurrent invocation close", async context => {
+  const memory = createMemoryFileSystem(); await memory.writeFile("/input", Buffer.from("a: 1\n"));
+  const fs = memory.fuse!;
   let release!: () => void; let opened!: () => void; let cleanup: InvocationCleanup | undefined;
   const admitted = new Promise<void>(resolve => { opened = resolve; });
   const gate = new Promise<void>(resolve => { release = resolve; });
-  const create = fs.createStagedFile.bind(fs);
-  context.mock.method(fs, "createStagedFile", async (...args: Parameters<typeof create>) => {
+  const open = fs.open.bind(fs);
+  let releases = 0;
+  const close = fs.release.bind(fs);
+  context.mock.method(fs, "open", async (...args: Parameters<typeof open>) => {
     opened(); await gate;
-    return create(args[0], args[1], args[2], { parent: args[3].parent });
+    return open(args[0], { access: "read" });
   });
+  context.mock.method(fs, "release", async (...args: Parameters<typeof close>) => { releases++; await close(...args); });
   const pending = run(["-i", ".a = 2", "/input"], "", { fs, registerCleanup(callback) { cleanup ??= callback; } });
   const rejected = assert.rejects(pending);
   await admitted;
   const closing = cleanup!();
   release(); await closing; await rejected;
-  assert.deepEqual((await fs.readdir("/")).map(entry => entry.name), ["input"]);
-  assert.equal(Buffer.from(await fs.readFile("/input")).toString(), "a: 1\n");
+  assert.equal(releases, 1);
+  assert.deepEqual((await memory.readdir("/")).map(entry => entry.name), ["input"]);
+  assert.equal(Buffer.from(await memory.readFile("/input")).toString(), "a: 1\n");
 });
 
 test("JSON containers never materialize through plain-object JSON.parse", async context => {
@@ -100,7 +110,7 @@ test("quoted-indentation workspace refusal preserves the original in-place file"
   const fs = createMemoryFileSystem();
   const input = 'a: "one\ntwo"\n';
   await fs.writeFile("/input", Buffer.from(input));
-  const result = await run(["-i", ".", "/input"], "", { fs }, { limits: { maxDocumentBytes: Buffer.byteLength(input) } });
+  const result = await run(["-i", ".", "/input"], "", { fs: fs.fuse! }, { limits: { maxDocumentBytes: Buffer.byteLength(input) } });
   assert.equal(result.status, 1);
   assert.match(result.stderr, /maxDocumentBytes/u);
   assert.equal(Buffer.from(await fs.readFile("/input")).toString(), input);
@@ -118,28 +128,34 @@ test("wildcard backtracking consumes the configured work budget", async () => {
   assert.match(result.stderr, /maxSteps/u);
 });
 
-for (const phase of ["createStagedFile", "publishStagedFile"] as const) for (const reason of [false, new Error("writer cancellation")]) test(`direct execute drains ${phase} without external cleanup: ${String(reason)}`, async context => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/input", Buffer.from("a: 1\n"));
+for (const phase of ["open", "publish"] as const) for (const reason of [false, new Error("writer cancellation")]) test(`direct execute drains native ${phase} without external cleanup: ${String(reason)}`, async context => {
+  const memory = createMemoryFileSystem();
+  await memory.writeFile("/input", Buffer.from("a: 1\n"));
+  const fs = memory.fuse!;
   const controller = new AbortController();
   let release!: () => void; let entered!: () => void;
   const gate = new Promise<void>(resolve => { release = resolve; });
   const admitted = new Promise<void>(resolve => { entered = resolve; });
   let finished = false; let settled = false;
-  if (phase === "createStagedFile") {
-    const create = fs.createStagedFile.bind(fs);
-    context.mock.method(fs, phase, async (...args: Parameters<typeof create>) => {
+  if (phase === "open") {
+    const open = fs.open.bind(fs);
+    context.mock.method(fs, "open", async (...args: Parameters<typeof open>) => {
       entered(); await gate;
-      const receipt = await create(args[0], args[1], args[2], { parent: args[3].parent });
-      finished = true; return receipt;
+      const handle = await open(args[0], { access: "read" });
+      finished = true; return handle;
     });
   } else {
-    const publish = fs.publishStagedFile.bind(fs);
-    context.mock.method(fs, phase, async (...args: Parameters<typeof publish>) => {
+    const publish = fs.publish!.bind(fs);
+    fs.publish = async (...args: Parameters<typeof publish>) => {
+      const bytes: Uint8Array[] = [];
+      for await (const chunk of args[2]) bytes.push(new Uint8Array(chunk));
       entered(); await gate;
-      await publish(args[0], args[1], { parent: args[2].parent, destination: args[2].destination, ...(args[2].ancestors ? { ancestors: args[2].ancestors } : {}) });
+      const options = { ...args[3] };
+      delete options.signal;
+      const result = await publish(args[0], args[1], (async function* () { yield* bytes; })(), options);
       finished = true;
-    });
+      return result;
+    };
   }
   const pending = run(["-i", ".a = 2", "/input"], "", { fs, signal: controller.signal });
   void pending.then(() => { settled = true; }, () => { settled = true; });
@@ -148,12 +164,12 @@ for (const phase of ["createStagedFile", "publishStagedFile"] as const) for (con
   try {
     await new Promise<void>(resolve => { setImmediate(resolve); });
     assert.equal(settled, false); assert.equal(finished, false);
-    assert.equal(Buffer.from(await fs.readFile("/input")).toString(), "a: 1\n");
+    assert.equal(Buffer.from(await memory.readFile("/input")).toString(), "a: 1\n");
   } finally { release(); }
   await rejected;
   assert.equal(finished, true);
-  assert.deepEqual((await fs.readdir("/")).map(entry => entry.name), ["input"]);
-  assert.equal(Buffer.from(await fs.readFile("/input")).toString(), phase === "createStagedFile" ? "a: 1\n" : "a: 2\n");
+  assert.deepEqual((await memory.readdir("/")).map(entry => entry.name), ["input"]);
+  assert.equal(Buffer.from(await memory.readFile("/input")).toString(), phase === "open" ? "a: 1\n" : "a: 2\n");
 });
 
 test("pending source next is drained and iterator returned exactly once", async () => {
@@ -210,7 +226,7 @@ test("prototype names cannot be admitted as flags or limits", async () => {
 test("document quota spans all input files in eval mode", async () => {
   const fs = createMemoryFileSystem();
   await fs.writeFile("/first", Buffer.from("1\n")); await fs.writeFile("/second", Buffer.from("2\n"));
-  const result = await run([".", "/first", "/second"], "", { fs }, { limits: { maxDocuments: 1 } });
+  const result = await run([".", "/first", "/second"], "", { fs: fs.fuse! }, { limits: { maxDocuments: 1 } });
   assert.equal(result.status, 1); assert.equal(result.stdout, "1\n"); assert.match(result.stderr, /maxDocuments/u);
 });
 
@@ -236,18 +252,19 @@ for (const rename of [true, false]) test(`in-place refuses ancestor substitution
   await fs.mkdir("/visible"); await fs.mkdir("/private");
   await fs.writeFile("/visible/input", Buffer.from("a: 1\n"));
   await fs.writeFile("/private/input", Buffer.from("a: 9\n"));
-  const read = fs.readStream.bind(fs);
+  const native = fs.fuse!;
+  const read = native.read.bind(native);
   let swapped = false;
-  context.mock.method(fs, "readStream", (...args: Parameters<typeof read>) => (async function* () {
-    yield* read(...args);
-    if (!swapped) {
+  context.mock.method(native, "read", async (...args: Parameters<typeof read>) => {
+    const bytes = await read(...args);
+    if (!swapped && bytes.length === 0) {
       swapped = true;
       await fs.rename("/visible", "/old"); await fs.symlink("/private", "/visible");
     }
-  })());
-  const backend = new Proxy(fs, { get(target, key) {
-    if (key === "capabilities" && !rename) return { ...target.capabilities, rename: false };
-    if (key === "capabilitiesFor" && !rename) return undefined;
+    return bytes;
+  });
+  const backend = new Proxy(native, { get(target, key) {
+    if (key === "rename" && !rename) return undefined;
     const value: unknown = Reflect.get(target, key);
     return typeof value === "function" ? value.bind(target) : value;
   } });
@@ -260,8 +277,8 @@ for (const rename of [true, false]) test(`in-place refuses ancestor substitution
 test("in-place refuses backends without atomic ancestry publication", async () => {
   const fs = createMemoryFileSystem();
   await fs.writeFile("/input", Buffer.from("a: 1\n"));
-  const backend = new Proxy(fs, { get(target, key) {
-    if (key === "capabilities") return { ...target.capabilities, atomicStagingAncestry: false };
+  const backend = new Proxy(fs.fuse!, { get(target, key) {
+    if (key === "publish") return undefined;
     const value: unknown = Reflect.get(target, key);
     return typeof value === "function" ? value.bind(target) : value;
   } });
@@ -271,41 +288,43 @@ test("in-place refuses backends without atomic ancestry publication", async () =
   assert.deepEqual((await fs.readdir("/")).map(entry => entry.name), ["input"]);
 });
 
-test("in-place conditional publication preserves a replaced target", async context => {
+test("in-place conditional publication preserves a replaced target", async () => {
   const fs = createMemoryFileSystem();
   await fs.writeFile("/input", Buffer.from("a: 1\n"));
-  const publish = fs.publishStagedFile.bind(fs);
-  context.mock.method(fs, "publishStagedFile", async (...args: Parameters<typeof publish>) => {
+  const native = fs.fuse!;
+  const publish = native.publish!.bind(native);
+  native.publish = async (...args: Parameters<typeof publish>) => {
     await fs.rename("/input", "/old");
     await fs.writeFile("/input", Buffer.from("a: 9\n"));
     return publish(...args);
-  });
-  assert.equal((await run(["-i", ".a = 2", "/input"], "", { fs })).status, 1);
+  };
+  assert.equal((await run(["-i", ".a = 2", "/input"], "", { fs: fs.fuse! })).status, 1);
   assert.equal(Buffer.from(await fs.readFile("/input")).toString(), "a: 9\n");
   assert.equal(Buffer.from(await fs.readFile("/old")).toString(), "a: 1\n");
   assert.deepEqual((await fs.readdir("/")).map(entry => entry.name), ["input", "old"]);
 });
 
-test("in-place refuses replaced ancestors and cleans retained staging", async context => {
+test("in-place refuses replaced ancestors and cleans retained staging", async () => {
   const fs = createMemoryFileSystem();
   await fs.mkdir("/visible/child", { recursive: true });
   await fs.mkdir("/private/child", { recursive: true });
   await fs.writeFile("/visible/child/input", Buffer.from("a: 1\n"));
   await fs.writeFile("/private/child/input", Buffer.from("a: 9\n"));
-  const publish = fs.publishStagedFile.bind(fs);
+  const native = fs.fuse!;
+  const publish = native.publish!.bind(native);
   let refused = 0;
-  context.mock.method(fs, "publishStagedFile", async (...args: Parameters<typeof publish>) => {
+  native.publish = async (...args: Parameters<typeof publish>) => {
     await fs.rename("/visible", "/old"); await fs.symlink("/private", "/visible");
-    try { await publish(...args); }
+    try { return await publish(...args); }
     catch (error) {
       assert.ok(error instanceof FsError);
       assert.equal(error.code, "EAGAIN");
       refused++;
       throw error;
     }
-  });
+  };
   // Retained cleanup removes only owned staging in the original directory.
-  const result = await run(["-i", ".a = 2", "/visible/child/input"], "", { fs });
+  const result = await run(["-i", ".a = 2", "/visible/child/input"], "", { fs: fs.fuse! });
   assert.equal(result.status, 1);
   assert.equal(result.stdout, "");
   assert.equal(refused, 1);
@@ -316,18 +335,22 @@ test("in-place refuses replaced ancestors and cleans retained staging", async co
   assert.equal((await fs.lstat("/visible")).type, "symlink");
 });
 
-test("in-place reads the captured symlink target after the alias is replaced", async context => {
+test("in-place refuses publication after the captured symlink is replaced", async context => {
   const fs = createMemoryFileSystem();
   await fs.writeFile("/input", Buffer.from("a: 1\n"));
   await fs.writeFile("/other", Buffer.from("a: 9\n"));
   await fs.symlink("/input", "/alias");
-  const lstat = fs.lstat.bind(fs);
-  context.mock.method(fs, "lstat", async (...args: Parameters<typeof lstat>) => {
-    const stat = await lstat(...args);
-    if (args[0] === "/input") { await fs.rm("/alias"); await fs.symlink("/other", "/alias"); }
+  const native = fs.fuse!;
+  const lookup = native.lookup.bind(native);
+  let replaced = false;
+  context.mock.method(native, "lookup", async (...args: Parameters<typeof lookup>) => {
+    const stat = await lookup(...args);
+    if (!replaced && Buffer.from(args[1]).toString() === "input") { replaced = true; await fs.rm("/alias"); await fs.symlink("/other", "/alias"); }
     return stat;
   });
-  assert.equal((await run(["-i", ".a += 1", "/alias"], "", { fs })).status, 0);
-  assert.equal(Buffer.from(await fs.readFile("/input")).toString(), "a: 2\n");
+  const result = await run(["-i", ".a += 1", "/alias"], "", { fs: native });
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /EAGAIN/u);
+  assert.equal(Buffer.from(await fs.readFile("/input")).toString(), "a: 1\n");
   assert.equal(Buffer.from(await fs.readFile("/other")).toString(), "a: 9\n");
 });

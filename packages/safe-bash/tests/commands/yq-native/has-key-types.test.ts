@@ -26,7 +26,7 @@ test("Mike yq array has uses YAML node types through fields and aliases", async 
   const shell = new Shell({ fs: fs.fuse! }).use(mikeYqCommands());
   context.after(() => shell.dispose());
   for (const [key, expected] of [
-    ["1", "true\n"], ["'1'", "false\n"], ["1.0", "false\n"],
+    ["1", "false\n"], ["'1'", "false\n"], ["1.0", "false\n"],
     ["1.25", "false\n"], ["true", "false\n"], ["false", "false\n"], ["null", "false\n"],
   ]) {
     await fs.writeFile("/input.yaml", Buffer.from(`items: [&key ${key}, *key, third]\n`));

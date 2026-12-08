@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { setImmediate, setTimeout as delay } from "node:timers/promises";
 import { test } from "node:test";
 import { FsError, toByteSource, type ByteSource, type CommandContext } from "../../../src/contracts/index.js";
-import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
+import type { FuseFileSystem } from "@poe-code/safe-fs/runtime-core";
 import { standardCommands } from "../../../src/commands/index.js";
 import { structuredCommands, type JqLimits } from "../../../src/commands/structured/index.js";
 import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
@@ -34,8 +34,8 @@ test("jq retains full output buffers until an asynchronous sink releases them", 
   assert.equal(Buffer.concat(chunks).toString(), values.join("\n") + "\n");
 });
 
-function filesystem(overrides: { [Key in keyof FileSystem]?: FileSystem[Key] | undefined }): FileSystem {
-  return new Proxy(new MemoryFileSystem(), { get(target, property) {
+function filesystem(overrides: { [Key in keyof FuseFileSystem]?: FuseFileSystem[Key] | undefined }): FuseFileSystem {
+  return new Proxy(new MemoryFileSystem().fuse!, { get(target, property) {
     if (Object.hasOwn(overrides, property)) return Reflect.get(overrides, property);
     const member: unknown = Reflect.get(target, property);
     return typeof member === "function" ? member.bind(target) : member;
@@ -69,7 +69,7 @@ test("raw record output precedes EOF and honors sink backpressure", { timeout: 3
   assert.equal(cleanups, 1);
 });
 
-for (const operation of ["read", "write", "file-stream", "file-fallback", "cleanup"] as const) {
+for (const operation of ["read", "write", "file-read", "file-open", "cleanup"] as const) {
   test(`raw cancellation observes late ${operation} rejection`, { timeout: 3000 }, async () => {
     const controller = new AbortController();
     const reason = new Error(`${operation} cancelled`);
@@ -83,12 +83,20 @@ for (const operation of ["read", "write", "file-stream", "file-fallback", "clean
     }; } };
     const overrides: Partial<CommandContext> = { signal: controller.signal };
     if (operation === "write") Object.assign(overrides, { stdout: { write: pending } });
-    if (operation === "file-stream") Object.assign(overrides, { fs: filesystem({ readStream: (_path, options) => {
-      assert.equal(options?.signal, controller.signal); return stdin;
-    } }) });
-    if (operation === "file-fallback") Object.assign(overrides, { fs: filesystem({ readStream: undefined, openReadFile: (_path, options) => {
-      assert.equal(options?.signal, controller.signal); return pending();
-    } }) });
+    if (operation.startsWith("file")) {
+      const memory = new MemoryFileSystem();
+      await memory.writeFile("/input", Buffer.from("record\n"));
+      const native = memory.fuse!;
+      const fs = new Proxy(native, { get(target, property) {
+        if (property === (operation === "file-read" ? "read" : "open")) return (...args: unknown[]) => {
+          assert.equal((args.at(-1) as { signal?: AbortSignal })?.signal, controller.signal);
+          return pending();
+        };
+        const value: unknown = Reflect.get(target, property);
+        return typeof value === "function" ? value.bind(target) : value;
+      } });
+      Object.assign(overrides, { fs });
+    }
     const running = execute(["-Rr", ".", ...(operation.startsWith("file") ? ["input"] : [])], operation === "write" ? "record\n" : stdin,
       operation === "cleanup" ? { limits: { maxOutputBytes: 1 } } : {}, overrides);
     const rejected = assert.rejects(running, error => error === reason);
@@ -103,7 +111,7 @@ for (const operation of ["read", "write", "file-stream", "file-fallback", "clean
 test("raw null-input and invalid preflight do not acquire sources", async () => {
   const forbidden = () => { throw new Error("source must not be acquired"); };
   const stdin: ByteSource = { [Symbol.asyncIterator]: forbidden };
-  const fs = filesystem({ readStream: forbidden, readFile: forbidden });
+  const fs = filesystem({ lookup: forbidden, open: forbidden });
   for (const flags of ["-Rn", "-Rns", "-Rnsj", "-Rnse"]) {
     const result = await execute([flags, ".", "missing", "-"], stdin, {}, { fs });
     assert.equal(result.stdout, flags.includes("j") ? "null" : "null\n");
@@ -155,20 +163,19 @@ test("raw exact budgets distinguish values, records, slurp and join-output", asy
   assert.match(limited.stderr, /maxResults/u);
 });
 
-test("raw fallback files share input and value budgets and consume stdin only once", async () => {
+test("raw native files share input and value budgets and consume stdin only once", async () => {
   const requests: number[] = [];
-  const fs = filesystem({ readStream: undefined, async openReadFile(path) {
-    let done = false;
-    return {
-      async stat() { throw new FsError("ENOENT"); },
-      async read(_position, maximum) {
-        if (done) return new Uint8Array();
-        done = true;
-        requests.push(maximum);
-        return Buffer.from(path.endsWith("one") ? "ab" : "cd");
-      },
-      async close() {},
+  const memory = new MemoryFileSystem();
+  await memory.writeFile("/one", Buffer.from("ab"));
+  await memory.writeFile("/two", Buffer.from("cd"));
+  const native = memory.fuse!;
+  const fs = new Proxy(native, { get(target, property) {
+    if (property === "read") return async (...args: Parameters<FuseFileSystem["read"]>) => {
+      if (args[2] === 0n) requests.push(args[3]);
+      return target.read(...args);
     };
+    const member: unknown = Reflect.get(target, property);
+    return typeof member === "function" ? member.bind(target) : member;
   } });
   const result = await execute(["-Rr", ".", "one", "-", "two", "-"], toByteSource("\n"), { limits: { maxInputBytes: 16 } }, { fs });
   assert.deepEqual(result, { status: 0, stdout: "ab\ncd\n", stderr: "" });

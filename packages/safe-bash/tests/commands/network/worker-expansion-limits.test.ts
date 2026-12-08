@@ -6,6 +6,7 @@ import { limitsFor } from "../../../src/commands/network/shared.js";
 import { fixture, run } from "./helpers.js";
 import { toByteSource } from "safe-bash-contracts";
 import path from "node:path";
+import { readFile } from "node:fs/promises";
 
 const { resolveBrowserShellBuild }: {
   resolveBrowserShellBuild(rootDir: string): BuildOptions & { entryPoints: { "commands/network/index.browser": string } };
@@ -19,8 +20,17 @@ test("portable network registration permits disabled and explicit expansion quot
     ...recipe.alias, "@poe-code/safe-fs/runtime-core": core, "@poe-code/safe-fs/fs/memory": core, "@poe-code/safe-fs/core": core, "@poe-code/safe-fs": core,
     "poe-code/safe-fs/core": core, "poe-code/safe-fs": core,
     "@poe-code/xml-ast": path.join(root, "packages/xml-ast/src/index.ts"),
-  }, write: false, sourcemap: false });
-  const api = await import("data:text/javascript;base64," + Buffer.from(result.outputFiles![0]!.text).toString("base64"));
+  }, plugins: [...recipe.plugins!, {
+    name: "native-wasm-test-modules",
+    setup(builder) {
+      builder.onLoad({ filter: /\.wasm$/ }, async args => ({
+        contents: `export default new WebAssembly.Module(Uint8Array.from(${JSON.stringify([...await readFile(args.path)])}));`, loader: "js"
+      }));
+    }
+  }], write: false, sourcemap: false });
+  const bundle = result.outputFiles!.find(file => file.path.endsWith(".js"));
+  assert.ok(bundle);
+  const api = await import("data:text/javascript;base64," + Buffer.from(bundle.text).toString("base64"));
   for (const create of [api.networkCommands, api.createCurlCommand, api.createWgetCommand]) {
     for (const limits of [undefined, { maxUrls: 8 }, { maxBufferBytes: 1024 }, { maxUrls: Infinity, maxBufferBytes: 1024 }]) {
       assert.doesNotThrow(() => create({ authorize: () => false, transport: async () => assert.fail("transport"), limits }));
@@ -35,7 +45,7 @@ test("portable network registration permits disabled and explicit expansion quot
     let output = "", stderr = "";
     const result = await command.execute({ command: command.name,
       args: command.name === "curl" ? ["https://example.test/"] : ["-O", "-", "https://example.test/"],
-      cwd: "/work", env: {}, fs: await fixture(), stdin: toByteSource(""), signal: new AbortController().signal,
+      cwd: "/work", env: {}, fs: (await fixture()).fuse!, stdin: toByteSource(""), signal: new AbortController().signal,
       stdout: { async write(bytes: Uint8Array) { output += new TextDecoder().decode(bytes); } },
       stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } },
     });

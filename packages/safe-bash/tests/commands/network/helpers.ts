@@ -24,7 +24,7 @@ export async function run(args: readonly string[], options: RunOptions = {}) {
   const stderr: Uint8Array[] = [];
   const fs = options.fs ?? await fixture();
   const context: CommandContext = {
-    command: "curl", args, cwd: "/work", env: { HTTP_PROXY: "http://untrusted.invalid", HOME: "/never-read" }, fs,
+    command: "curl", args, cwd: "/work", env: { HTTP_PROXY: "http://untrusted.invalid", HOME: "/never-read" }, fs: fs.fuse!,
     signal: options.signal ?? new AbortController().signal,
     stdin: typeof options.stdin === "string" || options.stdin instanceof Uint8Array || options.stdin === undefined
       ? toByteSource(options.stdin ?? "") : options.stdin,

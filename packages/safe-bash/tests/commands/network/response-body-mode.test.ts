@@ -95,12 +95,12 @@ for (const profile of [
     await fs.writeFile("/out", Buffer.from("existing"));
     let writes = 0;
     let reads = 0;
-    const writeFile = fs.writeFile.bind(fs);
-    const writeStream = fs.writeStream.bind(fs);
-    fs.writeFile = async (...args) => { writes++; await writeFile(...args); };
-    fs.writeStream = async (...args) => { writes++; await writeStream(...args); };
+    const core = fs.fuse!;
+    const native = { ...core, async write(...args: Parameters<NonNullable<typeof core.write>>) {
+      writes++; return core.write!(...args);
+    } };
     const requests: HttpRequest[] = [];
-    const shell = new Shell({ fs: fs.fuse! }).use(networkCommands({
+    const shell = new Shell({ fs: native }).use(networkCommands({
       authorize: () => true,
       async transport(request) {
         requests.push(request);
@@ -131,11 +131,11 @@ for (const flags of ["-f --fail-with-body", "--fail-with-body -f", "-I -f --fail
     let authorizations = 0;
     let requests = 0;
     let writes = 0;
-    const writeFile = fs.writeFile.bind(fs);
-    const writeStream = fs.writeStream.bind(fs);
-    fs.writeFile = async (...args) => { writes++; await writeFile(...args); };
-    fs.writeStream = async (...args) => { writes++; await writeStream(...args); };
-    const shell = new Shell({ fs: fs.fuse! }).use(networkCommands({
+    const core = fs.fuse!;
+    const native = { ...core, async write(...args: Parameters<NonNullable<typeof core.write>>) {
+      writes++; return core.write!(...args);
+    } };
+    const shell = new Shell({ fs: native }).use(networkCommands({
       authorize: () => { authorizations++; return true; },
       async transport() { requests++; throw new Error("unexpected transport"); },
     }));

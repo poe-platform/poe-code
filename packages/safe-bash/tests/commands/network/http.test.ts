@@ -1,3 +1,4 @@
+import { wrapped } from "../archive/helpers.js";
 import { createNodeHttpTransport } from "../../../src/commands/network/node.js";
 import assert from "node:assert/strict";
 import { collectBytes } from "../../../src/contracts/index.js";
@@ -131,8 +132,9 @@ test("curl cancels pending virtual header reads", async () => {
   const fs = new MemoryFileSystem();
   const controller = new AbortController();
   const reason = new Error("owned header cancellation");
-  fs.readFile = async () => { controller.abort(reason); return new Promise<Uint8Array>(() => {}); };
-  await assert.rejects(run(["-H@/headers", `${host.origin}/echo`], { fs, signal: controller.signal }), error => error === reason);
+  await fs.writeFile("/headers", new Uint8Array());
+  const view = wrapped(fs, { async read() { controller.abort(reason); throw reason; } });
+  await assert.rejects(run(["-H@/headers", `${host.origin}/echo`], { fs: view, signal: controller.signal }), error => error === reason);
 });
 
 test("curl header inputs retain read limits and transport header protections before requests", async () => {

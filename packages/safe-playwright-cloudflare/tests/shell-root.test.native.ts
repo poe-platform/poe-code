@@ -2,6 +2,19 @@ import { expect, test } from 'vitest';
 import { Miniflare } from 'miniflare';
 import { buildNativeFixture, disposeNativeFixture } from './browser-native-fixture.js';
 
+test.each(['devices', 'scoped'])('retained %s filesystem disposes after publication in a previous Worker request', async kind => {
+  const script = await buildNativeFixture(new URL('./shell-root.test.worker.ts', import.meta.url));
+  const worker = new Miniflare({ modules: true, script, compatibilityDate: '2026-07-08',
+    compatibilityFlags: ['nodejs_compat'] });
+  try {
+    await worker.ready;
+    for (const route of ['/publish-' + kind, '/dispose-publication']) {
+      const response = await worker.dispatchFetch('http://fixture' + route);
+      expect(response.status, await response.text()).toBe(200);
+    }
+  } finally { await disposeNativeFixture(worker); }
+});
+
 test('public root imports and retained shell cleanup work across Worker requests', async () => {
   const script = await buildNativeFixture(new URL('./shell-root.test.worker.ts', import.meta.url));
   const worker = new Miniflare({ modules: true, script, compatibilityDate: '2026-07-08',

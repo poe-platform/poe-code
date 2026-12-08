@@ -118,7 +118,7 @@ export async function removeFusePath(fs: FuseFileSystem, path: FusePath, options
       await fs.removeTree(parent.ino, parent.name, { ...options, expected: options.expected });
       return;
     }
-    await remove(parent.ino, parent.name, parent.trailingSlash, options.expected);
+    await remove(parent.ino, parent.name, parent.trailingSlash);
   } catch (error) {
     failed = true;
     options.signal?.throwIfAborted();
@@ -126,14 +126,14 @@ export async function removeFusePath(fs: FuseFileSystem, path: FusePath, options
     failed = false;
   } finally { if (parent) await finishCleanup(parent.forget, failed); }
 
-  async function remove(directory: Parameters<FuseFileSystem["lookup"]>[0], name: Uint8Array, trailingSlash: boolean, expected?: FuseRemoveOptions["expected"]): Promise<void> {
+  async function remove(directory: Parameters<FuseFileSystem["lookup"]>[0], name: Uint8Array, trailingSlash: boolean): Promise<void> {
     const entry = await fs.lookup(directory, name, options);
     let failed = false;
     try {
       if (trailingSlash && entry.attr.type !== "directory") throw new FsError("ENOTDIR");
       if (entry.attr.type !== "directory") {
         if (!fs.unlink) throw new FsError("ENOTSUP");
-        await fs.unlink(directory, name, { ...options, ...(expected ?? entry.attr.revision ? { expected: expected ?? entry.attr.revision! } : {}) });
+        await fs.unlink(directory, name, options);
         return;
       }
       if (!options.recursive) throw new FsError("EISDIR");
@@ -152,8 +152,7 @@ export async function removeFusePath(fs: FuseFileSystem, path: FusePath, options
           catch (error) { options.signal?.throwIfAborted(); if (!isFsError(error, "ENOENT")) throw error; }
         }
       }
-      const current = await fs.getattr(entry.ino, undefined, options);
-      await fs.rmdir(directory, name, { ...options, ...(expected ?? current.revision ? { expected: expected ?? current.revision! } : {}) });
+      await fs.rmdir(directory, name, options);
     } catch (error) { failed = true; throw error; }
     finally { await finishCleanup(() => fs.forget(entry.ino, 1), failed); }
   }

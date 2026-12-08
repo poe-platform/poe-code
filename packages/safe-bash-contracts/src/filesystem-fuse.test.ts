@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { MemoryFileSystem } from "../../safe-fs/src/fs/memory/index.js";
+import { MemoryFileSystem } from "@poe-code/safe-fs/core";
 import { openCommandFile } from "./filesystem-descriptor.js";
 import { openFileOutput } from "./filesystem-output.js";
 

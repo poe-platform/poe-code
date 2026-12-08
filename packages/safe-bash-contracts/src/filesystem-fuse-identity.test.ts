@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { MemoryFileSystem } from "../../safe-fs/src/fs/memory/index.js";
-import { resolveFusePath } from "../../safe-fs/src/fs/fuse-runtime.js";
+import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { resolveFusePath } from "@poe-code/safe-fs/runtime-core";
 import { compareCopyIdentity, compareObservedEntries } from "./filesystem-identity.js";
 
 test("file identity uses retained inode tokens and preserves unknown between filesystem views", async () => {

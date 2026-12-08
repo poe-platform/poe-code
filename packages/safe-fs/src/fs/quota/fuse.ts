@@ -113,7 +113,19 @@ export function createQuotaFuseFileSystem(backing: FuseFileSystem, limits: FileS
       if (count === current) references.delete(ino); else references.set(ino, current - count);
       await owned.forget(ino, count);
     },
-    async open(ino, controls = {}) { check(controls); const fh = await owned.open(ino, controls); handles.set(fh, ino); return fh; },
+    async open(ino, controls = {}) {
+      check();
+      const { access, special, signal } = controls;
+      const settings = {
+        ...(access === undefined ? {} : { access }),
+        ...(special === undefined ? {} : { special }),
+        ...(signal === undefined ? {} : { signal }),
+      };
+      check(settings);
+      const fh = await owned.open(ino, settings);
+      handles.set(fh, ino);
+      return fh;
+    },
     // A publication source can close a reader while the mutation queue is held.
     async release(ino, fh) { check(); try { await owned.release(ino, fh); } finally { handles.delete(fh); } },
   };

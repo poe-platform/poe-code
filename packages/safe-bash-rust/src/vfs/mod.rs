@@ -305,7 +305,7 @@ pub struct RemovalReceipt<'a> {
 pub use safe_bash_command_trash::{TrashBackend, Item as TrashItem, Location as TrashLocation};
 
 pub trait SafeBashFs: Send + Sync {
-    /// Atomic trash capability. Enabling it also routes rm through trash-put.
+    /// Atomic capability for explicit trash commands; ordinary rm stays separate.
     fn trash(&self, _path: &str) -> Result<Option<TrashLocation<'_>>, String> { Ok(None) }
 
     /// Resolve and validate parents in traversal order. The final entry may be missing.

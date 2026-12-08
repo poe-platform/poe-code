@@ -448,7 +448,7 @@ export class OverlayMemoryPublication {
     };
     return new Proxy(fs, {
       get: (target, property) => {
-        if (property === "confineExtraction" || property === "objects") return undefined;
+        if (property === "fuse" || property === "confineExtraction" || property === "objects") return undefined;
         if (property === "prepareDirectory") return (path: string, mutation: PrepareDirectoryOptions) => run(mutation,
           () => this.prepareDirectory(path, { ...mutation }, () => guard(path)));
         if (property === "createStagedFile") return (path: string, name: string, content: StagedFileContent, mutation: CreateStagedFileOptions) => run(mutation, async () => {

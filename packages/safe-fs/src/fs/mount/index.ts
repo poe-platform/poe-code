@@ -1,3 +1,5 @@
+import type { FuseFileSystem } from "../../contracts/fuse.js";
+import { createMountFuseFileSystem } from "./fuse.js";
 import type { ExtractionOptions } from "../../contracts/filesystem.js";
 import { FsError, isFsError, toFsError } from "../../contracts/errors.js";
 import type { ErrnoCode } from "../../contracts/errors.js";
@@ -21,6 +23,7 @@ import { directoryAncestryPaths, inspectStagingBindings, runStagingGuard, snapsh
 import { compareIdentity } from "./identity.js";
 import { createReadOnlyFileSystem } from "../readonly/index.js";
 import { snapshotConditionalChmod } from "../conditional-chmod.js";
+import type { ConditionalMutationBinding } from "../memory/index.js";
 import { compareEntries, registerEntryAuthority, registerEntryView } from "./comparison.js";
 
 export interface MountFileSystemOptions {
@@ -104,6 +107,19 @@ export class MountFileSystem implements FileSystem {
   private activeNamespaceOperations = 0;
   private namespaceMutation = false;
   private readonly namespaceWaiters = new Set<() => void>();
+
+  #nativeFuse: FuseFileSystem | undefined;
+
+  get fuse(): FuseFileSystem | undefined {
+    if (this.#nativeFuse) return this.#nativeFuse;
+    const mounts = [];
+    for (const { path, backend } of this.mounts) {
+      const core = backend.fuse as FuseFileSystem | undefined;
+      if (core === undefined) return undefined;
+      mounts.push({ path, core, readOnly: backend.capabilities.readOnly === true });
+    }
+    return this.#nativeFuse = createMountFuseFileSystem(mounts);
+  }
 
   constructor(options: MountFileSystemOptions) {
     const mounts: Mount[] = [];
@@ -234,6 +250,7 @@ export class MountFileSystem implements FileSystem {
       const observations = paths ? view : backend;
       confined.set(mount, new Proxy(view, {
         get(target, property) {
+          if (property === "fuse") return undefined;
           if (property === "capabilities") return { ...target.capabilities, synchronousDirectoryValidation: observations.capabilities.synchronousDirectoryValidation };
           if (property === "capabilitiesFor") return async (path: string, query: CapabilityQueryOptions = {}) => ({
             ...await target.capabilitiesFor?.(path, query) ?? target.capabilities,
@@ -960,7 +977,7 @@ export class MountFileSystem implements FileSystem {
     });
   }
 
-  rm(path: string, options: RemoveOptions = {}): Promise<void> {
+  rm(path: string, options: RemoveOptions & Partial<ConditionalMutationBinding> = {}): Promise<void> {
     return this.operation("rm", path, options, async () => {
       let location: Location;
       try {
@@ -971,7 +988,25 @@ export class MountFileSystem implements FileSystem {
       }
       this.mutable(location);
       this.entryPath(path);
-      await location.mount.backend.rm(location.local, options);
+      const backend = location.mount.backend;
+      if (options.parent !== undefined || options.expected !== undefined || options.ancestors !== undefined || options.commitGuard !== undefined) {
+        await requireOwnedMutation(backend, location.local, options.recursive ? "atomicTreeRemoval" : "atomicEntryRemoval", options);
+      }
+      if (options.ancestors === undefined) return backend.rm(location.local, options);
+      if (location.path !== path) fail("EAGAIN");
+      const observed = snapshotDirectoryAncestry(options.ancestors);
+      if (observed.at(-1)!.path !== (path.slice(0, path.lastIndexOf("/")) || "/")) fail("EINVAL");
+      const guard = await this.prepareAncestry(observed, options);
+      const ancestors = observed.filter(entry => this.select(entry.path) === location.mount).map(entry => ({
+        path: location.mount.path === "/" ? entry.path : entry.path.slice(location.mount.path.length) || "/", stat: entry.stat,
+      }));
+      const callerGuard = options.commitGuard;
+      const local: RemoveOptions & Partial<ConditionalMutationBinding> = { ...options, ancestors, commitGuard: () => {
+        if (callerGuard) runStagingGuard(callerGuard);
+        runStagingGuard(guard);
+        return true;
+      } };
+      await backend.rm(location.local, local);
     });
   }
 

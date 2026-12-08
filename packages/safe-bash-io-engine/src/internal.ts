@@ -1,4 +1,4 @@
-import { readFileStream } from "safe-bash-contracts/filesystem";
+import { readFileStream, readFuseFileStream } from "safe-bash-contracts/filesystem";
 import { builtInDirectContextExecutors } from "safe-bash-contracts/runtime-control";
 import { pathOf } from "safe-bash-query-engine/path";
 import { UsageError, publicDiagnosticMessage } from "safe-bash-contracts/diagnostics";
@@ -278,6 +278,7 @@ export function input(context: CommandContext, name = "-"): ByteSource {
       }
     })();
   }
+  if (context.fs.fuse) return inputFileSlow(context, name);
   const backing = getRuntimeBackingFileSystem(context.fs);
   if (
     !context.signal.aborted &&
@@ -301,21 +302,22 @@ function inputFileSlow(context: CommandContext, name: string): ByteSource {
   return readBytes({ [Symbol.asyncIterator]() {
     context.signal.throwIfAborted();
     const resolvedPath = pathOf(context, name);
+    const native = context.fs.fuse;
     const backing = getRuntimeBackingFileSystem(context.fs);
     const skipCapsFor = !context.fs.capabilitiesFor || (
       backing !== undefined && backing.capabilitiesFor === undefined &&
       resolvedPath !== "/dev" &&
       !resolvedPath.startsWith("/dev/")
     );
-    if (skipCapsFor && context.fs.readStream && context.fs.capabilities.streamingRead !== false) {
+    if (native || skipCapsFor && context.fs.readStream && context.fs.capabilities.streamingRead !== false) {
       assertCommandRequirements(context, inputRequirements, FILE_REQUIREMENT_MODES);
       if (
-        backing !== undefined &&
+        !native && backing !== undefined &&
         backing.capabilitiesFor === undefined &&
         Object.getPrototypeOf(backing)?.constructor?.name === "MemoryFileSystem" &&
         !Object.prototype.hasOwnProperty.call(backing, "readStream")
       ) {
-        return context.fs.readStream(resolvedPath, { signal: context.signal })[Symbol.asyncIterator]();
+        return context.fs.readStream!(resolvedPath, { signal: context.signal })[Symbol.asyncIterator]();
       }
       let iterator: (AsyncIterator<Uint8Array> & { tryNextSync?: () => IteratorResult<Uint8Array> | undefined }) | undefined;
       let closing: Promise<void> | undefined;
@@ -336,7 +338,12 @@ function inputFileSlow(context: CommandContext, name: string): ByteSource {
       context.registerCleanup?.(close);
       try {
         context.signal.throwIfAborted();
-        iterator = context.fs.readStream(resolvedPath, { signal: context.signal })[Symbol.asyncIterator]();
+        iterator = native
+          ? (async function* () {
+            await assertInputRequirements(context, [name]);
+            yield* readFuseFileStream(native, resolvedPath, { signal: context.signal });
+          })()
+          : context.fs.readStream!(resolvedPath, { signal: context.signal })[Symbol.asyncIterator]();
         if (context.signal.aborted) {
           void close().catch(() => {});
           context.signal.throwIfAborted();
@@ -385,7 +392,7 @@ function inputFileSlow(context: CommandContext, name: string): ByteSource {
             return result;
           } catch (error) {
             context.signal.throwIfAborted();
-            if (emitted || !(error instanceof FsError) || error.code !== "ENOTSUP") throw error;
+            if (native || emitted || !(error instanceof FsError) || error.code !== "ENOTSUP") throw error;
             fallback = fileInputSource(context, name, false);
             return fallback.next();
           }

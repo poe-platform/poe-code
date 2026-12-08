@@ -1,3 +1,5 @@
+import { createDeviceFuseFileSystem } from "./fuse.js";
+import type { FuseFileSystem } from "../../contracts/fuse.js";
 import type { ExtractionOptions } from "../../contracts/filesystem.js";
 import { snapshotStagingCreation } from "../staging-cleanup.js";
 import { FsError, isFsError } from "../../contracts/errors.js";
@@ -84,6 +86,12 @@ export class DeviceFileSystem implements FileSystem {
   #identityScopeObj: object | undefined;
   #deviceStats = new Map<string, FileStat>();
   #directoryStatObj: FileStat | undefined;
+  #fuse: FuseFileSystem | undefined;
+
+  get fuse(): FuseFileSystem | undefined {
+    const backing = this.#filesystem.fuse;
+    return backing === undefined ? undefined : this.#fuse ??= createDeviceFuseFileSystem(backing);
+  }
 
   get [pathNamespace]() {
     return Reflect.get(this.#filesystem, pathNamespace);

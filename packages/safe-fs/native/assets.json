@@ -8,6 +8,37 @@
   "napi": 6,
   "maxBinaryBytes": 1048576,
   "targets": [
-    { "platform": "linux", "arch": "x64", "libc": "glibc", "minimumLibc": "2.31" }
+    {
+      "platform": "linux",
+      "arch": "x64",
+      "libc": "glibc",
+      "minimumLibc": "2.31"
+    },
+    {
+      "platform": "linux",
+      "arch": "arm64",
+      "libc": "glibc",
+      "minimumLibc": "2.31"
+    },
+    {
+      "platform": "linux",
+      "arch": "x64",
+      "libc": "musl"
+    },
+    {
+      "platform": "linux",
+      "arch": "arm64",
+      "libc": "musl"
+    },
+    {
+      "platform": "darwin",
+      "arch": "arm64",
+      "minimumOS": "13.0"
+    },
+    {
+      "platform": "darwin",
+      "arch": "x64",
+      "minimumOS": "13.0"
+    }
   ]
 }

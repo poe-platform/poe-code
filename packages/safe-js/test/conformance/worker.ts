@@ -1,5 +1,3 @@
-import {realpath} from "node:fs/promises";
-import path from "node:path";
 import {createRootedSourceResolver} from "../../src/modules/source-files.js";
 import { pathToFileURL } from "node:url";
 import type { BudgetOptions } from "../../src/interp/budget.js";
@@ -36,14 +34,25 @@ export async function executeWorkerRequest(input: unknown, send: (message: Worke
   try {
     send({ type: "started", id });
     const sourceResolver = request.sourceRoot === undefined ? undefined : await createRootedSourceResolver(request.sourceRoot);
-    const filename = request.sourceRoot === undefined ? request.filename : path.resolve(await realpath(request.sourceRoot),request.filename);
-    const result = await executeTest262(filename, request.source, {
-      sourceResolver,
-      mode: request.mode, timeoutMs: request.timeoutMs!, budget: request.budget, harness: new Map(request.harness)
-    });
-    if (result.kind !== "test" || result.results.length !== 1 || result.results[0].mode !== request.mode)
-      throw new Error("Worker did not return exactly the requested Test262 variant");
-    send({ type: "result", id, result: result.results[0] });
+    let failed = true;
+    let disposal: Promise<void> | undefined;
+    try {
+      const filename = sourceResolver === undefined ? request.filename : await sourceResolver.entryId(request.filename);
+      const result = await executeTest262(filename, request.source, {
+        sourceResolver,
+        mode: request.mode, timeoutMs: request.timeoutMs!, budget: request.budget, harness: new Map(request.harness)
+      });
+      if (result.kind !== "test" || result.results.length !== 1 || result.results[0].mode !== request.mode)
+        throw new Error("Worker did not return exactly the requested Test262 variant");
+      disposal = sourceResolver?.dispose();
+      await disposal;
+      failed = false;
+      send({ type: "result", id, result: result.results[0] });
+    } finally {
+      disposal ??= sourceResolver?.dispose();
+      if (failed) void disposal?.catch(() => undefined);
+      else await disposal;
+    }
   } catch (error) {
     send({ type: "error", id, message: error instanceof Error ? error.message : String(error) });
   }

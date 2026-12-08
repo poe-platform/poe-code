@@ -111,3 +111,73 @@ for (const reason of [false, null, new Error("cancelled")]) {
     assert.equal(cleanupCharges, 1);
   });
 }
+
+for (const explicit of [false, true]) {
+  test(`native input budgeting closes only its owned acquisitions (explicit destroy ${explicit})`, async () => {
+    const fs = createMemoryFileSystem();
+    await fs.writeFile("/in", Uint8Array.of(65));
+    const backing = fs.fuse!;
+    let released = 0, forgotten = 0;
+    Object.defineProperty(fs, "fuse", { value: {
+      ...backing,
+      async release(...args: Parameters<typeof backing.release>) { released++; await backing.release(...args); },
+      async forget(...args: Parameters<typeof backing.forget>) { forgotten += args[1]; await backing.forget(...args); },
+      async destroy() { assert.fail("input budgeting destroyed its borrowed backend"); },
+    } });
+    const other = await backing.lookup(backing.root, new TextEncoder().encode("in"));
+    let savedRead: (() => Promise<Uint8Array>) | undefined;
+    await new InputByteBudget(1).run({
+      command: "probe", args: [], cwd: "/", env: {}, fs, signal: new AbortController().signal,
+      stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write() {} },
+    }, async limited => {
+      const core = limited.fs.fuse!;
+      const entry = await core.lookup(core.root, new TextEncoder().encode("in"));
+      const fh = await core.open(entry.ino);
+      savedRead = () => core.read(entry.ino, fh, 0n, 1);
+      assert.deepEqual(await savedRead(), Uint8Array.of(65));
+      if (explicit) await core.destroy();
+      return { exitCode: 0 };
+    });
+    assert.equal(released, 1);
+    assert.equal(forgotten, 1);
+    await assert.rejects(savedRead!(), { code: "EBADF" });
+    assert.equal((await backing.getattr(other.ino)).size, 1n);
+    await backing.forget(other.ino, 1);
+  });
+}
+
+test("native input budgeting preserves an unmodified backend receiver", async () => {
+  const fs = createMemoryFileSystem();
+  await fs.writeFile("/in", Uint8Array.of(65));
+  await new InputByteBudget(1).run({
+    command: "probe", args: [], cwd: "/", env: {}, fs, signal: new AbortController().signal,
+    stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write() {} },
+  }, async limited => {
+    const core = limited.fs.fuse!;
+    assert.ok(core);
+    const entry = await core.lookup(core.root, new TextEncoder().encode("in"));
+    const fh = await core.open(entry.ino);
+    assert.deepEqual(await core.read(entry.ino, fh, 0n, 1), Uint8Array.of(65));
+    return { exitCode: 0 };
+  });
+});
+
+test("native input cleanup preserves a falsy initiating failure", async () => {
+  const fs = createMemoryFileSystem();
+  await fs.writeFile("/in", Uint8Array.of(65));
+  const backing = fs.fuse!;
+  const cleanupFailure = new Error("cleanup response lost");
+  Object.defineProperty(fs, "fuse", { value: {
+    ...backing,
+    async release(...args: Parameters<typeof backing.release>) { await backing.release(...args); throw cleanupFailure; },
+  } });
+  await assert.rejects(new InputByteBudget().run({
+    command: "probe", args: [], cwd: "/", env: {}, fs, signal: new AbortController().signal,
+    stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write() {} },
+  }, async limited => {
+    const core = limited.fs.fuse!;
+    const entry = await core.lookup(core.root, new TextEncoder().encode("in"));
+    await core.open(entry.ino);
+    throw false;
+  }), error => error === false);
+});

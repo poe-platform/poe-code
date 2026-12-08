@@ -12,7 +12,8 @@ const systemErrnos = (() => {
   const fallback = new Map(Object.entries(constants.errno).map(([name, errno]) => [name, -Math.abs(errno)]));
   if (typeof util.getSystemErrorMap !== "function") return fallback;
   try {
-    return new Map([...util.getSystemErrorMap()].map(([errno, [name]]) => [name, errno]));
+    for (const [errno, [name]] of util.getSystemErrorMap()) fallback.set(name, errno);
+    return fallback;
   } catch {
     return fallback;
   }

@@ -1,5 +1,7 @@
-import type { FileSystem, FileType, FsOptions } from "../contracts/filesystem.js";
+import type { DirectoryEntry, FileSystem, FsOptions } from "../contracts/filesystem.js";
 import { composeAbortSignals } from "../contracts/abort.js";
+import { FsError, toFsError } from "../contracts/errors.js";
+import { iterateFuseDirectory, readFuseFile } from "../fs/fuse-runtime.js";
 import { bridgeDirent, bridgeStats } from "./stats.js";
 import { booleanValue, checkSignal, onlyKeys, record, withSignal } from "./values.js";
 import { assertBridgePath, checkedBridgePath } from "./confinement.js";
@@ -160,7 +162,15 @@ export class FileSystemBridge<Binary extends Uint8Array> {
     let pending: Promise<Uint8Array> | undefined;
     try {
       const bytes = await this.#call([path], (signal, resolved) => {
-        pending = this.#fs.readFile(resolved[0]!, { ...signal, ...(maxBytes === undefined ? {} : { maxBytes }) });
+        const readOptions = { ...signal, ...(maxBytes === undefined ? {} : { maxBytes }) };
+        pending = this.#fs.fuse === undefined
+          ? this.#fs.readFile(resolved[0]!, readOptions)
+          : readFuseFile(this.#fs.fuse, resolved[0]!, readOptions).catch(error => {
+            if (error instanceof FsError && !(signal.signal?.aborted && error === signal.signal.reason)) {
+              throw toFsError(error, { syscall: "readFile", path: typeof path === "string" ? path : resolved[0]! });
+            }
+            throw error;
+          });
         return pending;
       }, options.signal);
       if (maxBytes !== undefined && bytes.byteLength > maxBytes) throw fsError("EFBIG", "readFile");
@@ -227,28 +237,51 @@ export class FileSystemBridge<Binary extends Uint8Array> {
     const withFileTypes = booleanValue(options.withFileTypes);
     const recursive = booleanValue(options.recursive);
     const root = this.#path(path);
-    const entries: { name: string; parentPath: string; relative: string; type: FileType }[] = [];
+    const entries: { name: Uint8Array; parentPath: string; relative: Uint8Array; type: DirectoryEntry["type"] }[] = [];
+    const utf8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
+    const decode = (bytes: Uint8Array, encoding: string): string => {
+      if (["utf8", "utf-8"].includes(encoding.toLowerCase())) {
+        try { utf8.decode(bytes); }
+        catch { throw new FsError("ENOTSUP", { syscall: "readdir", path: root, message: "directory name is not UTF-8" }); }
+      }
+      return this.#codec.decode(bytes, encoding);
+    };
     const pending = [root];
     while (pending.length > 0) {
       const directory = pending.shift();
       if (directory === undefined) break;
-      for (const entry of await this.#call([directory], (signal, resolved) => this.#fs.readdir(resolved[0]!, signal))) {
-        if (entry.name === "" || entry.name === "." || entry.name === ".." || entry.name.includes("/") || entry.name.includes("\0")) {
-          throw new TypeError("Invalid directory entry from filesystem");
+      const children = await this.#call([directory], async (signal, resolved) => {
+        const fuse = this.#fs.fuse;
+        if (fuse !== undefined) {
+          const found = [];
+          for await (const entry of iterateFuseDirectory(fuse, resolved[0]!, signal)) found.push(entry);
+          return found;
         }
-        const fullPath = childPath(directory, entry.name);
-        entries.push({ ...entry, parentPath: directory, relative: this.#primitives.paths.relative(root, fullPath) });
-        if (recursive && entry.type === "directory") pending.push(fullPath);
+        return (await this.#fs.readdir(resolved[0]!, signal)).map(entry => {
+          if (entry.name === "" || entry.name === "." || entry.name === ".." || entry.name.includes("/") || entry.name.includes("\0")) {
+            throw new TypeError("Invalid directory entry from filesystem");
+          }
+          return { name: this.#textBytes(entry.name), type: entry.type };
+        });
+      });
+      const prefix = this.#primitives.paths.relative(root, directory);
+      const prefixBytes = this.#textBytes(prefix === "" ? "" : prefix + "/");
+      for (const entry of children) {
+        const relative = new Uint8Array(prefixBytes.length + entry.name.length);
+        relative.set(prefixBytes);
+        relative.set(entry.name, prefixBytes.length);
+        entries.push({ name: entry.name, type: entry.type, parentPath: directory, relative });
+        if (recursive && entry.type === "directory") pending.push(childPath(directory, decode(entry.name, "utf8")));
       }
     }
     if (withFileTypes) {
       return codec === "buffer"
-        ? entries.map((entry) => bridgeDirent(this.#textBytes(entry.name), entry.parentPath, entry.type))
-        : entries.map((entry) => bridgeDirent(this.#codec.decode(this.#textBytes(entry.name), codec), entry.parentPath, entry.type));
+        ? entries.map((entry) => bridgeDirent(this.#primitives.copyBytes(entry.name), entry.parentPath, entry.type))
+        : entries.map((entry) => bridgeDirent(decode(entry.name, codec), entry.parentPath, entry.type));
     }
     return codec === "buffer"
-      ? entries.map((entry) => this.#textBytes(entry.relative))
-      : entries.map((entry) => this.#codec.decode(this.#textBytes(entry.relative), codec));
+      ? entries.map((entry) => this.#primitives.copyBytes(entry.relative))
+      : entries.map((entry) => decode(entry.relative, codec));
   }
 
   mkdir(path: unknown, options: MakeDirectoryOptions & { recursive: true }): Promise<string | undefined>;

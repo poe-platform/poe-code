@@ -1,5 +1,5 @@
 import { Buffer } from "node:buffer";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { createFsBridge, MemoryFileSystem, FsError } from "../src/core.js";
 import type { FsBridgeCodec, FsBridgeOptions } from "../src/core.js";
 import { createNodeFsBridge } from "../src/node/filesystem.js";
@@ -54,7 +54,9 @@ describe("shared bridge and native oracle", () => {
   it.each([false, true])("owns binary results and raw view writes (node=%s)", async node => {
     const adapter = new MemoryFileSystem();
     const retained = new Uint8Array([1, 128, 255]);
-    adapter.readFile = async () => retained;
+    await adapter.writeFile("/file", retained);
+    onTestFinished(() => adapter.fuse!.destroy());
+    vi.spyOn(adapter.fuse!, "read").mockResolvedValueOnce(retained);
     const bridge = node ? createNodeFsBridge(adapter) : createFsBridge(adapter, { codec: nativeCodec });
     const bytes = await bridge.readFile("/file");
     expect(Buffer.isBuffer(bytes)).toBe(node);
@@ -114,7 +116,7 @@ describe("shared bridge and native oracle", () => {
     await expect(bridge.cp("/", "/copy", { dereference: true })).rejects.toMatchObject({ code: "ENOTSUP" });
     const controller = new AbortController();
     controller.abort("original");
-    const calls = vi.spyOn(adapter, "readFile");
+    const calls = vi.spyOn(adapter.fuse!, "lookup");
     await expect(bridge.readFile("/file", { signal: controller.signal })).rejects.toMatchObject({ code: "ABORT_ERR" });
     expect(calls).not.toHaveBeenCalled();
     const missing = new Proxy(adapter, {
@@ -132,7 +134,7 @@ describe("shared bridge and native oracle", () => {
 
   it("refuses unsupported codecs before adapter calls, including name conversion", async () => {
     const adapter = new MemoryFileSystem();
-    const calls = [vi.spyOn(adapter, "readFile"), vi.spyOn(adapter, "writeFile"), vi.spyOn(adapter, "readdir"), vi.spyOn(adapter, "mkdir"), vi.spyOn(adapter, "realpath")];
+    const calls = [vi.spyOn(adapter.fuse!, "lookup"), vi.spyOn(adapter, "writeFile"), vi.spyOn(adapter, "readdir"), vi.spyOn(adapter, "mkdir"), vi.spyOn(adapter, "realpath")];
     const codec: FsBridgeCodec = { ...nativeCodec, isEncoding: name => name === "hex" };
     const bridge = createFsBridge(adapter, { codec });
     for (const operation of [
@@ -145,7 +147,7 @@ describe("shared bridge and native oracle", () => {
     for (const call of calls) expect(call).not.toHaveBeenCalled();
   });
 
-  it("preserves codec receivers and backend FsError identity", async () => {
+  it("preserves codec receivers and annotates native errors with the public read path", async () => {
     const codec: FsBridgeCodec = {
       isEncoding(name) { expect(this).toBe(codec); return Buffer.isEncoding(name); },
       encode(text, encoding) { expect(this).toBe(codec); return nativeCodec.encode(text, encoding); },
@@ -156,8 +158,9 @@ describe("shared bridge and native oracle", () => {
     await bridge.writeFile("/file", "data");
     expect(await bridge.readFile("/file", "utf8")).toBe("data");
     const failure = new FsError("EIO");
-    adapter.readFile = async () => { throw failure; };
-    await expect(bridge.readFile("/file", "utf8")).rejects.toBe(failure);
+    onTestFinished(() => adapter.fuse!.destroy());
+    vi.spyOn(adapter.fuse!, "read").mockRejectedValue(failure);
+    await expect(bridge.readFile("/file", "utf8")).rejects.toMatchObject({code: "EIO", syscall: "readFile", path: "/file", cause: failure});
   });
 
   it.each([false, true])("confines cwd resolution and link creation (node=%s)", async node => {
@@ -177,24 +180,34 @@ describe("shared bridge and native oracle", () => {
 
   it.each([false, true])("cleans borrowed cancellation and retains ABORT_ERR mapping (node=%s)", async node => {
     const adapter = new MemoryFileSystem();
-    let fail!: (error: unknown) => void;
-    adapter.readFile = () => new Promise((_resolve, reject) => { fail = reject; });
+    await adapter.writeFile("/file", new TextEncoder().encode("contents"));
+    const core = adapter.fuse!;
+    onTestFinished(() => core.destroy());
+    let fail!: (error: unknown) => void, enter!: () => void, retired!: () => void;
+    const entered = new Promise<void>(resolve => {enter = resolve;});
+    const done = new Promise<void>(resolve => {retired = resolve;});
+    vi.spyOn(core, "read").mockImplementation(() => new Promise((_resolve, reject) => {fail = reject; enter();}));
+    const release = vi.spyOn(core, "release");
+    const forget = core.forget.bind(core);
+    vi.spyOn(core, "forget").mockImplementation(async (...args) => {await forget(...args); retired();});
     const host = new AbortController();
     const call = new AbortController();
     const added = vi.spyOn(host.signal, "addEventListener");
     const removed = vi.spyOn(host.signal, "removeEventListener");
     const bridge = node ? createNodeFsBridge(adapter, { signal: host.signal }) : createFsBridge(adapter, { codec: nativeCodec, signal: host.signal });
     const pending = bridge.readFile("/file", { encoding: "utf8", signal: call.signal });
-    await Promise.resolve();
-    await Promise.resolve();
+    await entered;
     const reason = { borrowed: true };
     host.abort(reason);
     await expect(pending).rejects.toMatchObject({ name: "AbortError", code: "ABORT_ERR" });
     expect(host.signal.reason).toBe(reason);
     expect(call.signal.aborted).toBe(false);
     expect(removed.mock.calls.length).toBe(added.mock.calls.length);
+    expect(release).not.toHaveBeenCalled();
     fail(new Error("late backend rejection"));
-    await Promise.resolve();
+    await done;
+    expect(release).toHaveBeenCalledOnce();
+    expect(core.forget).toHaveBeenCalledOnce();
     added.mockRestore();
     removed.mockRestore();
   });

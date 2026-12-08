@@ -1,4 +1,5 @@
-import type { ExactFileReadHandle, ExactFileResizeHandle, ObjectFileSystem } from "./object.js";
+import type { FuseFileSystem } from "./fuse.js";
+import type { ExactFileReadHandle, ExactFileResizeHandle, ObjectFileSystem, ObjectFileType } from "./object.js";
 import type { ByteSource } from "./io.js";
 import type { FileDescriptor, OpenFileOptions } from "./descriptor.js";
 
@@ -37,7 +38,7 @@ export interface FileStat {
 
 export interface DirectoryEntry {
   readonly name: string;
-  readonly type: FileType;
+  readonly type: ObjectFileType;
 }
 
 export interface FileSystemCapabilities {
@@ -377,6 +378,8 @@ export interface ExtractionOptions extends FsOptions {
 }
 
 export interface FileSystem {
+  /** Native inode operations; exposed only when this view preserves their authority. */
+  readonly fuse?: FuseFileSystem | undefined;
   /** Atomically move one whole entry into provider-owned trash. Never follows the final symlink. */
   trashPut?(path: string, options?: FsOptions): Promise<void>;
   /** Select the provider through an existing directory, such as the shell cwd. */

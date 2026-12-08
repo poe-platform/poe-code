@@ -10,6 +10,7 @@ it("loads without getSystemErrorMap and retains native errno values", async () =
   for (const [errno, [code]] of native.getSystemErrorMap()) {
     if (isErrnoCode(code) && code !== "EOPNOTSUPP") expect(platform.errno(code)).toBe(errno);
   }
+  expect(platform.errno("ESTALE")).toBe(-Math.abs(constants.errno.ESTALE!));
   expect(platform.errno("ENOENT")).toBe(-Math.abs(constants.errno.ENOENT!));
   expect(platform.errno("EINVAL")).toBe(-Math.abs(constants.errno.EINVAL!));
   expect(platform.errno("EOPNOTSUPP")).toBe(platform.errno("ENOTSUP"));

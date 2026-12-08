@@ -49,6 +49,10 @@ jobs:
             ${{ runner.os }}-${{ runner.arch }}-unit-fresh-v1-${{ hashFiles('package-lock.json') }}-
       - name: Install Rust WebAssembly target
         run: rustup target add wasm32-unknown-unknown
+      - name: Install Linux FUSE build headers
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes libfuse3-dev
       - name: Build workspace and CLI outputs
         env:
           POE_CHECK_CACHE_DIR: .turbo/ci-cache/checks-v1

@@ -66,6 +66,10 @@ export { inspect } from "node:util";
 export { formatWithOptions } from "node:util";
 export { constants as fsConstants } from "node:fs";
 export const hostFs = nativeFsPromises;
+export async function openHostSourceFileSystem(options?: import("@poe-code/safe-fs/core").FsOptions) {
+  const {openRealFuseFileSystem} = await import("@poe-code/safe-fs");
+  return openRealFuseFileSystem("/", options);
+}
 export const hostCwd = process.cwd.bind(process);
 export const hostPlatform = process.platform;
 export const hostEnv = (): Readonly<Record<string, string | undefined>> => process.env;

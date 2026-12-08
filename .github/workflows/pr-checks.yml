@@ -27,6 +27,10 @@ jobs:
       - name: Verify WebAssembly Promise Integration
         run: node -e 'const assert = require("node:assert/strict"); assert.equal(typeof WebAssembly.Suspending, "function"); assert.equal(typeof WebAssembly.promising, "function");'
       - run: npm ci
+      - name: Install Linux FUSE build headers
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes libfuse3-dev
       - name: Install Rust WebAssembly target
         run: rustup target add wasm32-unknown-unknown
       - run: npm run build
@@ -72,6 +76,10 @@ jobs:
         with:
           node-version: 22
       - run: npm ci
+      - name: Install Linux FUSE build headers
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes libfuse3-dev
       - name: Install Rust WebAssembly target
         run: rustup target add wasm32-unknown-unknown
       - name: Build root public peer and workspace dependencies
@@ -108,6 +116,10 @@ jobs:
           bun --version
           bun --revision
       - run: npm ci
+      - name: Install Linux FUSE build headers
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes libfuse3-dev
       - name: Install Rust WebAssembly target
         run: rustup target add wasm32-unknown-unknown
       - run: npm run build

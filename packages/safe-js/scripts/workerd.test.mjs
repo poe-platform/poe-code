@@ -186,16 +186,18 @@ test("portable interpreter executes in workerd without Node compatibility", { ti
         await fs.mkdir("/source");
         await fs.writeFile("/source/value.ajs", new TextEncoder().encode("export const value = 42;"));
         const resolver = await createRootedSourceResolver("/source", fs);
-        const imported = await run('export { value } from "./value.ajs";', {
-          sourceType: "module", filename: await resolver.entryId(), sourceResolver: resolver
-        });
-        if (imported.returnValue.value !== 42) throw new Error("Source import failed");
-        await fs.writeFile("/outside.ajs", new TextEncoder().encode("export const secret = 1;"));
-        await fs.symlink("/outside.ajs", "/source/escape.ajs");
-        for (const specifier of ["../outside.ajs", "./escape.ajs"]) {
-          if (await resolver(specifier, "/source/entry.ajs", {}) !== undefined)
-            throw new Error("Worker source confinement failed: " + specifier);
-        }
+        try {
+          const imported = await run('export { value } from "./value.ajs";', {
+            sourceType: "module", filename: await resolver.entryId(), sourceResolver: resolver
+          });
+          if (imported.returnValue.value !== 42) throw new Error("Source import failed");
+          await fs.writeFile("/outside.ajs", new TextEncoder().encode("export const secret = 1;"));
+          await fs.symlink("/outside.ajs", "/source/escape.ajs");
+          for (const specifier of ["../outside.ajs", "./escape.ajs"]) {
+            if (await resolver(specifier, "/source/entry.ajs", {}) !== undefined)
+              throw new Error("Worker source confinement failed: " + specifier);
+          }
+        } finally { await resolver.dispose(); }
         return Response.json({ ok: true, exports: Object.keys(sdk).sort() });
       }};
     ` },

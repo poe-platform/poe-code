@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest';
-import { CommandRegistry, MemoryFileSystem, Shell, agentCommands, createCommandArguments } from '@poe-platform/safe-bash';
+import { CommandRegistry, MemoryFileSystem, Shell, agentCommands, createCommandArguments, type CommandContext } from '@poe-platform/safe-bash';
 import { mediaCommands } from '@poe-platform/safe-bash/commands/media';
 import { grammarRevision, nativeReference } from 'safe-bash-media-engine';
 import { imageMagickGrammarRevision, imageMagickReference } from 'safe-bash-media-engine';
@@ -74,7 +74,7 @@ it('defers failed and non-UTF-8 ImageMagick filesystem probes to the engine', as
 });
 
 function bindings() {
-  const run = vi.fn(async ({ context }: { context: { stdout: { write(bytes: Uint8Array): Promise<void> } } }) => {
+  const run = vi.fn(async ({ context }: { context: Pick<CommandContext, 'stdout' | 'fs'> }) => {
     await context.stdout.write(Uint8Array.of(0, 255, 10));
     return { exitCode: 0 };
   });
@@ -139,6 +139,11 @@ it('keeps media opt-in and validates pinned builds even for help', () => {
 
 it('preserves invalid UTF-8 argv and caller context through public invocation', async () => {
   const options = bindings();
+  const run = options.run.getMockImplementation()!;
+  options.run.mockImplementationOnce(async request => {
+    expect((await request.context.fs.stat('/work')).type).toBe('directory');
+    return run(request);
+  });
   const fs = new MemoryFileSystem();
   await fs.mkdir('/work');
   const shell = new Shell({ fs, cwd: '/work', env: { TOKEN: 'native-only' } }).use(mediaCommands(options));
@@ -146,7 +151,6 @@ it('preserves invalid UTF-8 argv and caller context through public invocation', 
   expect(result.stdoutBytes).toEqual(Uint8Array.of(0, 255, 10));
   const invocation = options.run.mock.calls[0]![0] as unknown as { argv: Uint8Array[]; context: { fs: unknown; cwd: string; env: unknown } };
   expect(invocation.argv).toEqual([Uint8Array.of(255), new TextEncoder().encode('-help'), new Uint8Array()]);
-  expect(invocation.context.fs).toBeDefined();
   expect(invocation.context.cwd).toBe('/work');
   expect(invocation.context.env).toMatchObject({ TOKEN: 'native-only' });
   await shell.dispose();

@@ -1,3 +1,4 @@
+import { readDirectory } from "safe-bash-io-engine/commands/directory-admission";
 import { pwdBuiltinHelp } from "./pwd-help.js";
 import { formatTime } from "./time-format.js";
 import { descriptorFileSystem, descriptorPath } from "./descriptor-filesystem.js";
@@ -17,7 +18,7 @@ import { cancelTurn, hasYieldCheckpoint, inheritYieldCheckpoint, monotonicNow, r
 import {
   ACCESS_MODES, FsError, basename, composeMiddleware, createBytePipe, dirname, normalizePath, pipeBytes, resolvePath, toByteSource, validateExitCode, writeBytes, writeText, } from "../contracts/index.js";
 import type {
-  ByteSink, ByteSource, CommandContext, CommandDefinition, CommandInvoker, CommandRegistry, CommandResult, FileSystem, FileType, Middleware, } from "../contracts/index.js";
+  ByteSink, ByteSource, CommandContext, CommandDefinition, CommandInvoker, CommandRegistry, CommandResult, FileSystem, DirectoryEntry, Middleware, } from "../contracts/index.js";
 import { concatShellValues, setEnvironmentValue, shellValueByteLength, shellValueBytes, shellValueFromBytes, shellValueText } from "../contracts/value.js";
 import type { ShellValue, ValueReservation } from "../contracts/value.js";
 import { createCommandArguments, getCommandArguments } from "../contracts/command.js";
@@ -2658,6 +2659,8 @@ export class Runtime {
   get fs(): FileSystem {
     if (!this._fs) {
       this._fs = scopeFileSystem(this._rawFs, this.budget.chargeFs, this.signal, this.budget.cleanupChargeFs, { maxPathComponents: this.budget.limits.maxPathnameComponents });
+      const native = this._fs.fuse;
+      if (native) this.budget.executionCleanup.register(() => native.destroy());
       runtimeFileSystems.set(this._fs, this.sourceFs);
       if (this.budget.limits.maxPathnameComponents === Infinity) registerRuntimeBackingFileSystem(this._fs, this.backingFs, this.budget.chargeFs);
     }
@@ -2665,7 +2668,14 @@ export class Runtime {
   }
   getContextFsFor(umask: number, sig: AbortSignal, io?: IO): FileSystem {
     if (io) {
-      const created = scopeFileSystem(descriptorFileSystem(creationFileSystem(this.sourceFs, umask), io, this.budget.limits.maxInputBytes), this.budget.chargeFs, toNativeAbortSignal(sig), this.budget.cleanupChargeFs, { maxPathComponents: this.budget.limits.maxPathnameComponents });
+      const descriptors = descriptorFileSystem(creationFileSystem(this.sourceFs, umask), io, this.budget.limits.maxInputBytes, () => this.budget.fail("maxInputBytes"));
+      const created = scopeFileSystem(descriptors, this.budget.chargeFs, toNativeAbortSignal(sig), this.budget.cleanupChargeFs, { maxPathComponents: this.budget.limits.maxPathnameComponents });
+      const native = created.fuse;
+      const descriptorNative = descriptors.fuse;
+      if (native) io[invocationScope].registerFinalizer(async () => {
+        await io[invocationScope].cleanup(() => native.destroy());
+        await descriptorNative?.destroy();
+      });
       runtimeFileSystems.set(created, this.sourceFs);
       if (this.budget.limits.maxPathnameComponents === Infinity) registerRuntimeBackingFileSystem(created, this.backingFs, this.budget.chargeFs);
       return created;
@@ -2687,6 +2697,8 @@ export class Runtime {
           this._contextFsMask = umask;
           this._contextFsSignal = sig;
           this._contextFs = entry.scoped;
+          const native = entry.scoped.fuse;
+          if (native) this.budget.executionCleanup.register(() => native.destroy());
           return entry.scoped;
         }
       }
@@ -2697,6 +2709,8 @@ export class Runtime {
     this._contextFsMask = umask;
     this._contextFsSignal = sig;
     this._contextFs = created;
+    const native = created.fuse;
+    if (native) this.budget.executionCleanup.register(() => native.destroy());
     return created;
   }
   private getRedirectFs(umask: number): FileSystem {
@@ -11540,7 +11554,7 @@ export class Runtime {
       const read = async (candidate: Candidate) => {
         const maxEntries = this.budget.limits.maxGlobstarEntries - this.budget.globstarEntries;
         let entries;
-        try { entries = await interruptible(this.fs.readdir(pathOf(state, candidate.path || "."), { signal: this.signal, ...(Number.isFinite(maxEntries) ? { maxEntries } : {}) }), this.signal); }
+        try { entries = await interruptible(readDirectory(this.fs, pathOf(state, candidate.path || "."), { signal: this.signal, ...(Number.isFinite(maxEntries) ? { maxEntries } : {}) }), this.signal); }
         catch (error) {
           this.signal.throwIfAborted();
           if (errorCode(error) === "EFBIG") this.budget.abort(error);
@@ -11649,7 +11663,7 @@ export class Runtime {
     }
     const work: StringWork = { remaining: Math.min(Number.MAX_SAFE_INTEGER, this.budget.limits.maxExpansionBytes * 4 + 1024), signal: this.signal, exhausted: (): never => this.budget.fail("maxExpansionBytes") };
     let candidates = [""];
-    let candidateTypes: FileType[] | undefined;
+    let candidateTypes: DirectoryEntry["type"][] | undefined;
     let separator = "";
     let wildcardPrefix = false;
     for (const segment of pattern.split("/")) {
@@ -11659,9 +11673,9 @@ export class Runtime {
       }
       const wildcard = state.extglob ? /(?:^|[^\\])(?:\\\\)*(?:[*?[]|[?*+@!]\()/u.test(segment) : /(?:^|[^\\])(?:\\\\)*[*?[]/u.test(segment);
       const next: string[] = [];
-      let nextTypes: FileType[] | undefined;
+      let nextTypes: DirectoryEntry["type"][] | undefined;
       let candidateBytes = 0;
-      const addCandidate = (candidate: string, type?: FileType): void => {
+      const addCandidate = (candidate: string, type?: DirectoryEntry["type"]): void => {
         const size = shellValueByteLength(candidate);
         if (size > this.budget.limits.maxExpansionBytes - candidateBytes) this.budget.fail("maxExpansionBytes");
         candidateBytes += size;
@@ -11682,7 +11696,7 @@ export class Runtime {
           for (const candidate of candidates) {
             let entries;
             try {
-              const pending = this.fs.readdir(pathOf(state, candidate || (separator ? "/" : ".")), { signal: this.signal });
+              const pending = readDirectory(this.fs, pathOf(state, candidate || (separator ? "/" : ".")), { signal: this.signal });
               entries = stateMonitor(state)?.store ? await interruptible(pending, this.signal) : await pending;
             }
             catch (error) {

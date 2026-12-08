@@ -6,7 +6,7 @@ import { readBytes, type ByteSource } from "safe-bash-contracts/io";
 import { assertCommandRequirements, type CommandFileSystemRequirement } from "safe-bash-contracts/command-requirements";
 import { tryReadMemoryFileViewSync, tryResolveMemoryDevicePath } from "@poe-code/safe-fs/runtime-core";
 import { getRuntimeBackingFileSystem } from "safe-bash-contracts/runtime-control";
-import { pathOf } from "../../internal.js";
+import { input, pathOf } from "../../internal.js";
 import { inputRequirements } from "../../portable-requirements.js";
 
 export const grepRequirements: readonly CommandFileSystemRequirement[] = [
@@ -100,6 +100,7 @@ export function createSyncSingleChunkByteSource(bytes: Uint8Array, signal: Abort
 export function requiredFileInput(
   context: CommandContext, requirements: readonly CommandFileSystemRequirement[], mode: string, file: string, maxBytes: number,
 ): ByteSource {
+  if (context.fs.fuse) return requiredFileInputSlow(context, requirements, mode, file, maxBytes);
   if (maxBytes === Infinity && (context.inputBudget?.maxBytes ?? Infinity) === Infinity) {
     const fastMemFs = (context as {
       _fastMemoryBackingFs?: FileSystem;
@@ -158,12 +159,14 @@ async function* requiredFileInputSlow(
       assertCommandRequirements(context, requirements, [mode], capabilities);
     }
   }
-  if (context.fs.readStream && capabilities.streamingRead !== false && context.fs.capabilities.streamingRead !== false) {
+  const native = context.fs.fuse;
+  if (native || context.fs.readStream && capabilities.streamingRead !== false && context.fs.capabilities.streamingRead !== false) {
     let emitted = false;
     let reading = true;
     let bytes = 0;
     try {
-      for await (const chunk of readBytes(context.fs.readStream(path, { signal: context.signal }), context.signal)) {
+      const source = native ? input(context, file) : context.fs.readStream!(path, { signal: context.signal });
+      for await (const chunk of readBytes(source, context.signal)) {
         reading = false;
         context.inputBudget?.check(bytes + chunk.byteLength);
         if (chunk.byteLength > maxBytes - bytes) throw new FsError("EFBIG", { syscall: "read", path, message: "input file byte limit exceeded" });
@@ -175,7 +178,7 @@ async function* requiredFileInputSlow(
       return;
     } catch (error) {
       context.signal.throwIfAborted();
-      if (!reading || emitted || !(error instanceof FsError) || error.code !== "ENOTSUP") throw error;
+      if (native || !reading || emitted || !(error instanceof FsError) || error.code !== "ENOTSUP") throw error;
     }
   }
   let bytes = 0;

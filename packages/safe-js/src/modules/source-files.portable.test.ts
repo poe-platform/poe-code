@@ -1,6 +1,12 @@
-import { expect, it, vi } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { expect, it, onTestFinished, vi } from "vitest";
+import { MemoryFileSystem, createReadOnlyFileSystem, withFileSystemQuota } from "@poe-code/safe-fs/core";
 import { createRootedSourceResolver } from "./source-files.js";
+
+async function createResolver(...args: Parameters<typeof createRootedSourceResolver>) {
+  const resolver = await createRootedSourceResolver(...args);
+  onTestFinished(() => resolver.dispose());
+  return resolver;
+}
 
 it("loads source modules through an explicitly granted portable filesystem", async () => {
   const adapter = new MemoryFileSystem();
@@ -8,34 +14,317 @@ it("loads source modules through an explicitly granted portable filesystem", asy
   await adapter.writeFile("/source/value.ajs", new TextEncoder().encode("export const value = 42;"));
   await adapter.writeFile("/outside.ajs", new TextEncoder().encode("export const secret = 1;"));
   await adapter.symlink("/outside.ajs", "/source/escape.ajs");
-  const resolver = await createRootedSourceResolver("/source", adapter);
+  const resolver = await createResolver("/source", adapter);
   expect(await resolver.entryId("entry.ajs")).toBe("/source/entry.ajs");
   expect(await resolver("./value.ajs", "/source/entry.ajs", {})).toEqual({ id: "/source/value.ajs", source: "export const value = 42;" });
   expect(await resolver("./escape.ajs", "/source/entry.ajs", {})).toBeUndefined();
   expect(await resolver("../outside.ajs", "/source/entry.ajs", {})).toBeUndefined();
 });
 
-it("denies a replaced portable source and closes its retained handle", async () => {
+it("reads the retained source inode when its pathname is replaced before open", async () => {
   const adapter = new MemoryFileSystem();
   await adapter.mkdir("/source");
   await adapter.writeFile("/source/value.ajs", new TextEncoder().encode("export const value = 1;"));
-  const open = adapter.openReadFile.bind(adapter);
-  const close = vi.fn();
-  const granted = new Proxy(adapter, {
-    get(target, key) {
-      if (key === "openReadFile") return async (filename: string) => {
-        await adapter.rename(filename, "/source/prior.ajs");
-        await adapter.writeFile(filename, new TextEncoder().encode("export const value = 2;"));
-        const handle = await open(filename);
-        const release = handle.close.bind(handle);
-        handle.close = async () => {close(); await release();};
-        return handle;
-      };
-      const value = Reflect.get(target, key, target);
-      return typeof value === "function" ? value.bind(target) : value;
-    }
+  const core = adapter.fuse!;
+  const open = core.open.bind(core);
+  const release = vi.spyOn(core, "release");
+  const forget = vi.spyOn(core, "forget");
+  vi.spyOn(core, "open").mockImplementationOnce(async (...args) => {
+    await adapter.rename("/source/value.ajs", "/source/prior.ajs");
+    await adapter.writeFile("/source/value.ajs", new TextEncoder().encode("export const value = 2;"));
+    return open(...args);
   });
-  const resolver = await createRootedSourceResolver("/source", granted);
-  expect(await resolver("./value.ajs", "/source/entry.ajs", {})).toBeUndefined();
-  expect(close).toHaveBeenCalledOnce();
+  const resolver = await createResolver("/source", adapter);
+  expect(await resolver("./value.ajs", "/source/entry.ajs", {}))
+    .toEqual({ id: "/source/value.ajs", source: "export const value = 1;" });
+  expect(release).toHaveBeenCalledOnce();
+  expect(forget).toHaveBeenCalledTimes(1);
+  await resolver.dispose();
+  expect(forget).toHaveBeenCalledTimes(2);
+});
+
+it("loads portable source through FUSE without legacy retained-read methods", async () => {
+  const adapter = new MemoryFileSystem();
+  await adapter.mkdir("/source");
+  await adapter.writeFile("/source/value.ajs", new TextEncoder().encode("export const value = 42;"));
+  const legacy = vi.spyOn(adapter, "openReadFile").mockRejectedValue(new Error("legacy source open"));
+  const resolver = await createResolver("/source", adapter);
+  expect(await resolver("./value.ajs", "/source/entry.ajs", {})).toEqual({ id: "/source/value.ajs", source: "export const value = 42;" });
+  expect(legacy).not.toHaveBeenCalled();
+});
+
+it.each(["open", "read"] as const)("releases source lookup references after FUSE %s failure", async operation => {
+  const adapter = new MemoryFileSystem();
+  await adapter.mkdir("/source");
+  await adapter.writeFile("/source/value.ajs", new TextEncoder().encode("export const value = 1;"));
+  const core = adapter.fuse!;
+  const release = vi.spyOn(core, "release");
+  const forget = vi.spyOn(core, "forget");
+  const failure = new Error("source backend failed");
+  vi.spyOn(core, operation).mockRejectedValueOnce(failure);
+  const resolver = await createResolver("/source", adapter);
+  await expect(resolver("./value.ajs", "/source/entry.ajs", {})).rejects.toBe(failure);
+  expect(release).toHaveBeenCalledTimes(operation === "read" ? 1 : 0);
+  expect(forget).toHaveBeenCalledTimes(1);
+  await resolver.dispose();
+  expect(forget).toHaveBeenCalledTimes(2);
+});
+
+it("releases the source handle and all lookups after cancellation during open", async () => {
+  const adapter = new MemoryFileSystem();
+  await adapter.mkdir("/source");
+  await adapter.writeFile("/source/value.ajs", new TextEncoder().encode("export const value = 1;"));
+  const core = adapter.fuse!;
+  const controller = new AbortController();
+  const reason = new Error("cancel source");
+  const open = core.open.bind(core);
+  const release = vi.spyOn(core, "release");
+  const forget = vi.spyOn(core, "forget");
+  const read = vi.spyOn(core, "read");
+  vi.spyOn(core, "open").mockImplementationOnce(async (...args) => {
+    const fh = await open(...args);
+    controller.abort(reason);
+    return fh;
+  });
+  const resolver = await createResolver("/source", adapter);
+  await expect(resolver("./value.ajs", "/source/entry.ajs", {signal: controller.signal})).rejects.toBe(reason);
+  await resolver.dispose();
+  expect(read).not.toHaveBeenCalled();
+  expect(release).toHaveBeenCalledOnce();
+  expect(forget).toHaveBeenCalledTimes(2);
+});
+
+it("keeps source lookup beneath the held grant through an ancestor swap and restore", async () => {
+  const adapter = new MemoryFileSystem();
+  await adapter.mkdir("/source");
+  await adapter.mkdir("/outside");
+  await adapter.writeFile("/source/value.ajs", new TextEncoder().encode("export const value = 1;"));
+  await adapter.writeFile("/outside/value.ajs", new TextEncoder().encode("export const secret = 2;"));
+  const resolver = await createResolver("/source", adapter);
+  const lookup = adapter.fuse!.lookup.bind(adapter.fuse!);
+  vi.spyOn(adapter.fuse!, "lookup").mockImplementationOnce(async (...args) => {
+    const result = await lookup(...args);
+    await adapter.rename("/source", "/held-source");
+    await adapter.symlink("/outside", "/source");
+    return result;
+  });
+  const open = adapter.fuse!.open.bind(adapter.fuse!);
+  vi.spyOn(adapter.fuse!, "open").mockImplementationOnce(async (...args) => {
+    const fh = await open(...args);
+    await adapter.rm("/source");
+    await adapter.rename("/held-source", "/source");
+    return fh;
+  });
+  expect(await resolver("./value.ajs", "/source/entry.ajs", {}))
+    .toEqual({id: "/source/value.ajs", source: "export const value = 1;"});
+});
+
+it.each([false, true])("keeps the creation-time grant when its ancestor is replaced (restore during lookup: %s)", async restore => {
+  const adapter = new MemoryFileSystem();
+  await adapter.mkdir("/a/source", {recursive: true});
+  await adapter.mkdir("/b/source", {recursive: true});
+  await adapter.writeFile("/a/source/value.ajs", new TextEncoder().encode("export const value = 1;"));
+  await adapter.writeFile("/b/source/value.ajs", new TextEncoder().encode("export const secret = 2;"));
+  const resolver = await createResolver("/a/source", adapter);
+  await adapter.rename("/a", "/held");
+  await adapter.symlink("/b", "/a");
+  const lookup = adapter.fuse!.lookup.bind(adapter.fuse!);
+  vi.spyOn(adapter.fuse!, "lookup").mockImplementationOnce(async (...args) => {
+    if (restore) {
+      await adapter.rm("/a");
+      await adapter.rename("/held", "/a");
+    }
+    return lookup(...args);
+  });
+  const read = vi.spyOn(adapter.fuse!, "read");
+  expect(await resolver("./value.ajs", "/a/source/entry.ajs", {}))
+    .toEqual({id: "/a/source/value.ajs", source: "export const value = 1;"});
+  expect(read).toHaveBeenCalled();
+});
+
+it.each(["release", "entry", "all"])("preserves the source read error when %s cleanup fails", async failureAt => {
+  const adapter = new MemoryFileSystem();
+  await adapter.mkdir("/source");
+  await adapter.writeFile("/source/value.ajs", new TextEncoder().encode("export const value = 1;"));
+  const resolver = await createResolver("/source", adapter);
+  const core = adapter.fuse!;
+  const readFailure = new Error("primary source read failed");
+  const cleanupFailure = new Error("cleanup failed");
+  vi.spyOn(core, "read").mockRejectedValueOnce(readFailure);
+  const release = core.release.bind(core);
+  const releaseSpy = vi.spyOn(core, "release").mockImplementation(async (...args) => {
+    await release(...args);
+    if (failureAt === "release" || failureAt === "all") throw cleanupFailure;
+  });
+  const forget = core.forget.bind(core);
+  const lookup = core.lookup.bind(core);
+  let fileInode: object | symbol | undefined;
+  vi.spyOn(core, "lookup").mockImplementation(async (...args) => {
+    const entry = await lookup(...args);
+    const name = new TextDecoder().decode(args[1]);
+    if (name === "value.ajs") fileInode = entry.ino;
+    return entry;
+  });
+  const forgetSpy = vi.spyOn(core, "forget").mockImplementation(async (...args) => {
+    await forget(...args);
+    if ((failureAt === "all" || failureAt === "entry") && args[0] === fileInode)
+      throw cleanupFailure;
+  });
+  await expect(resolver("./value.ajs", "/source/entry.ajs", {})).rejects.toBe(readFailure);
+  expect(releaseSpy).toHaveBeenCalledOnce();
+  expect(forgetSpy).toHaveBeenCalledWith(fileInode, 1);
+
+});
+
+
+it("disposes the grant once, rejects new calls, and drains a cancelled import", async () => {
+  const adapter = new MemoryFileSystem();
+  await adapter.mkdir("/source");
+  await adapter.writeFile("/source/value.ajs", new TextEncoder().encode("export const value = 1;"));
+  const resolver = await createResolver("/source", adapter);
+  const core = adapter.fuse!;
+  const forget = vi.spyOn(core, "forget");
+  const release = vi.spyOn(core, "release");
+  const controller = new AbortController();
+  const failure = new Error("cancel pending source");
+  let entered!: () => void;
+  const reading = new Promise<void>(resolve => {entered = resolve;});
+  vi.spyOn(core, "read").mockImplementationOnce(async () => {
+    entered();
+    return new Promise((_resolve, reject) => {
+      controller.signal.addEventListener("abort", () => reject(controller.signal.reason), {once: true});
+    });
+  });
+  const pending = resolver("./value.ajs", "/source/entry.ajs", {signal: controller.signal});
+  const rejected = expect(pending).rejects.toBe(failure);
+  await reading;
+  const disposing = resolver.dispose();
+  expect(resolver.dispose()).toBe(disposing);
+  let disposed = false;
+  void disposing.then(() => {disposed = true;});
+  await expect(resolver("./value.ajs", "/source/entry.ajs", {})).rejects.toThrow("disposed");
+  await expect(resolver.entryId("entry.ajs")).rejects.toThrow("disposed");
+  expect(disposed).toBe(false);
+  expect(forget).not.toHaveBeenCalled();
+  controller.abort(failure);
+  await rejected;
+  await disposing;
+  expect(release).toHaveBeenCalledOnce();
+  expect(forget).toHaveBeenCalledTimes(2);
+  await resolver.dispose();
+  expect(forget).toHaveBeenCalledTimes(2);
+});
+
+it("releases a retained root rejected during resolver construction", async () => {
+  const adapter = new MemoryFileSystem();
+  await adapter.writeFile("/file", new Uint8Array());
+  const forget = vi.spyOn(adapter.fuse!, "forget");
+  await expect(createRootedSourceResolver("/file", adapter)).rejects.toThrow("must be a directory");
+  expect(forget).toHaveBeenCalledOnce();
+});
+
+it("reports grant disposal failure once without reopening admission", async () => {
+  const adapter = new MemoryFileSystem();
+  await adapter.mkdir("/source");
+  const resolver = await createRootedSourceResolver("/source", adapter);
+  const forget = adapter.fuse!.forget.bind(adapter.fuse!);
+  const failure = new Error("grant cleanup failed");
+  const spy = vi.spyOn(adapter.fuse!, "forget").mockImplementation(async (...args) => {
+    await forget(...args);
+    throw failure;
+  });
+  const disposing = resolver.dispose();
+  await expect(disposing).rejects.toBe(failure);
+  expect(resolver.dispose()).toBe(disposing);
+  await expect(resolver("./value.ajs", "/source/entry.ajs", {})).rejects.toThrow("disposed");
+  expect(spy).toHaveBeenCalledOnce();
+});
+
+
+it("keeps an admitted import alive when its adapter disposes the resolver reentrantly", async () => {
+  const adapter = new MemoryFileSystem();
+  await adapter.mkdir("/source");
+  await adapter.writeFile("/source/value.ajs", new TextEncoder().encode("export const value = 1;"));
+  const resolver = await createResolver("/source", adapter);
+  const lookup = adapter.fuse!.lookup.bind(adapter.fuse!);
+  let disposal: Promise<void> | undefined;
+  vi.spyOn(adapter.fuse!, "lookup").mockImplementationOnce((...args) => {
+    disposal = resolver.dispose();
+    return lookup(...args);
+  });
+  const forget = vi.spyOn(adapter.fuse!, "forget");
+  expect(await resolver("./value.ajs", "/source/entry.ajs", {}))
+    .toEqual({id: "/source/value.ajs", source: "export const value = 1;"});
+  await disposal;
+  expect(forget).toHaveBeenCalledTimes(2);
+  await expect(resolver("./value.ajs", "/source/entry.ajs", {})).rejects.toThrow("disposed");
+});
+
+it("keeps the grant through repeated ancestor replacements between imports", async () => {
+  const adapter = new MemoryFileSystem();
+  await adapter.mkdir("/source");
+  await adapter.mkdir("/outside");
+  await adapter.writeFile("/source/value.ajs", new TextEncoder().encode("export const value = 1;"));
+  await adapter.writeFile("/outside/value.ajs", new TextEncoder().encode("export const secret = 2;"));
+  const resolver = await createResolver("/source", adapter);
+  const lookup = vi.spyOn(adapter.fuse!, "lookup");
+  for (let i = 0; i < 3; i++) {
+    await adapter.rename("/source", "/held");
+    await adapter.symlink("/outside", "/source");
+    expect(await resolver("./value.ajs", "/source/entry.ajs", {}))
+      .toEqual({id: "/source/value.ajs", source: "export const value = 1;"});
+    await adapter.rm("/source");
+    await adapter.rename("/held", "/source");
+  }
+  expect(lookup.mock.calls.every(([, name]) => new TextDecoder().decode(name) === "value.ajs")).toBe(true);
+});
+
+
+it("keeps the root acquired during a native walk when its ancestor is replaced", async () => {
+  const adapter = new MemoryFileSystem();
+  await adapter.mkdir("/a/source", {recursive: true});
+  await adapter.mkdir("/b/source", {recursive: true});
+  await adapter.writeFile("/a/source/value.ajs", new TextEncoder().encode("export const value = 1;"));
+  await adapter.writeFile("/b/source/value.ajs", new TextEncoder().encode("export const secret = 2;"));
+  const lookup = adapter.fuse!.lookup.bind(adapter.fuse!);
+  vi.spyOn(adapter.fuse!, "lookup").mockImplementation(async (...args) => {
+    const entry = await lookup(...args);
+    if (new TextDecoder().decode(args[1]) === "source") {
+      await adapter.rename("/a", "/held");
+      await adapter.symlink("/b", "/a");
+    }
+    return entry;
+  });
+  const resolver = await createResolver("/a/source", adapter);
+  for (let i = 0; i < 3; i++) expect(await resolver("./value.ajs", "/a/source/entry.ajs", {}))
+    .toEqual({id: "/a/source/value.ajs", source: "export const value = 1;"});
+});
+
+
+it("refuses a non-native adapter before trying legacy pathname authority", async () => {
+  const adapter = new MemoryFileSystem();
+  await adapter.mkdir("/source");
+  const realpath = vi.spyOn(adapter, "realpath");
+  const open = vi.spyOn(adapter, "openReadFile");
+  const unsupported = new Proxy(adapter, {
+    get(target, name, receiver) {return name === "fuse" ? undefined : Reflect.get(target, name, receiver);}
+  });
+  await expect(createRootedSourceResolver("/source", unsupported)).rejects.toMatchObject({code: "ENOTSUP"});
+  expect(realpath).not.toHaveBeenCalled();
+  expect(open).not.toHaveBeenCalled();
+});
+
+
+it.each(["readonly", "quota"])("imports sources through a native %s wrapper", async policy => {
+  const memory = new MemoryFileSystem();
+  await memory.mkdir("/source");
+  const source = new TextEncoder().encode("export const value = 42;");
+  await memory.writeFile("/source/value.ajs", source);
+  const adapter = policy === "readonly" ? createReadOnlyFileSystem(memory)
+    : withFileSystemQuota(memory, {maxBytes: source.length});
+  const resolver = await createRootedSourceResolver("/source", adapter);
+  try {
+    expect(await resolver("./value.ajs", "/source/entry.ajs", {}))
+      .toEqual({id: "/source/value.ajs", source: "export const value = 42;"});
+  } finally {await resolver.dispose(); await adapter.fuse?.destroy(); await memory.fuse!.destroy();}
 });

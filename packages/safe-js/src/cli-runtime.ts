@@ -1,6 +1,7 @@
 import {createFsBridge, type FileSystem} from "@poe-code/safe-fs/core";
 import {fsCodec} from "./modules/fs-codec.js";
 import {createRootedSourceResolver} from "./modules/source-files.js";
+import {awaitWithSignal} from "./interp/cancel.js";
 import {parseSourceModule} from "./parse/source-module.js";
 import { hostFs } from "#safe-js-platform";
 import path, { dirname, extname } from "./modules/paths.js";
@@ -532,11 +533,13 @@ async function runScriptFile(
     }
   };
 
-  const sourceResolver = parsed.sourceRoot !== undefined && options.adapter !== undefined
-    ? await createRootedSourceResolver(path.resolve(options.cwd, parsed.sourceRoot), options.adapter)
-    : undefined;
-  options.process.on("SIGINT", onSigint);
+  let sourceResolver: Awaited<ReturnType<typeof createRootedSourceResolver>> | undefined;
+  let failed = false;
   try {
+    options.process.on("SIGINT", onSigint);
+    sourceResolver = parsed.sourceRoot !== undefined && options.adapter !== undefined
+      ? await createRootedSourceResolver(path.resolve(options.cwd, parsed.sourceRoot), options.adapter, {signal: abortController.signal})
+      : undefined;
     runPromise = run(executableSource, {
       budget:
         parsed.maxSteps === undefined && parsed.dataSize === undefined
@@ -546,13 +549,14 @@ async function runScriptFile(
       sourceType:parsed.sourceType,
       sourceResolver,
       sourceRoot:sourceResolver !== undefined || parsed.sourceRoot === undefined ? undefined : path.resolve(options.cwd,parsed.sourceRoot),
-      filename: sourceResolver === undefined ? diagnosticFilename : await sourceResolver.entryId(filepath),
+      filename: sourceResolver === undefined ? diagnosticFilename : await sourceResolver.entryId(filepath, {signal: abortController.signal}),
       modules,
       signal: abortController.signal,
       sink: createConsoleSink(options.stdout, options.stderr),
       snapshot
     });
     const result = await runPromise;
+    failed = !result.ok;
     await signalSnapshotWrite;
 
     if (options.brokenPipe.closed) {
@@ -576,9 +580,11 @@ async function runScriptFile(
       return interrupted ? EXIT_SIGINT : exitCodeForError(result.error);
     }
 
+    if (sourceResolver !== undefined) await awaitWithSignal(sourceResolver.dispose(), abortController.signal);
     options.stdout.write(`${JSON.stringify({ ok: true, returnValue: result.returnValue })}\n`);
     return options.brokenPipe.closed ? 0 : interrupted ? EXIT_SIGINT : 0;
   } catch (error) {
+    failed = true;
     await signalSnapshotWrite;
     if (parsed.snapshotPath !== undefined && runPromise !== undefined) {
       try {
@@ -604,7 +610,17 @@ async function runScriptFile(
     );
     return options.brokenPipe.closed ? 0 : interrupted ? EXIT_SIGINT : exitCodeForError(error);
   } finally {
-    options.process.off("SIGINT", onSigint);
+    try {
+      await Promise.resolve().then(() => options.process.off("SIGINT", onSigint)).catch(error => {
+        if (!failed) {failed = true; throw error;}
+      });
+    } finally {
+      const disposal = sourceResolver?.dispose();
+      if (disposal !== undefined) {
+        if (abortController.signal.aborted) void disposal.catch(() => undefined);
+        else await awaitWithSignal(disposal, abortController.signal).catch(error => { if (!failed) throw error; });
+      }
+    }
   }
 }
 

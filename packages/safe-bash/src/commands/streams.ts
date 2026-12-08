@@ -1,3 +1,4 @@
+import { readFuseFileStream } from "../contracts/filesystem.js";
 import { hasYieldCheckpoint, runYieldCheckpoint } from "../contracts/yield.js";
 import { collectBytes, createBufferedOutput, createOutputOperation, FsError, type ByteSource, type CommandContext, type CommandDefinition, type FileStat } from "../contracts/index.js";
 import { openFileOutput, type FileOutput } from "../contracts/filesystem-output.js";
@@ -442,7 +443,18 @@ async function executeHeadTailSlow(
           headerWritten = true;
         }
         if (directoryPath !== undefined) throw new FsError("EISDIR", { path: directoryPath });
-        if (name === "head" && !negative) await prefix(context, input(context, file), count, bytes, false, delimiter, file === "-");
+        if (name === "head" && !negative) {
+          const native = file === "-" || !bytes ? undefined : context.fs.fuse;
+          const source = native ? (async function* () {
+            let total = 0;
+            for await (const chunk of readFuseFileStream(native, pathOf(context, file), { signal: context.signal, endExclusive: count })) {
+              total += chunk.length;
+              context.inputBudget?.check(total);
+              yield chunk;
+            }
+          })() : input(context, file);
+          await prefix(context, source, count, bytes, false, delimiter, file === "-");
+        }
         else if (name === "tail" && positive) await prefix(context, input(context, file), Math.max(0, count - 1), bytes, true, delimiter);
         else await suffix(context, input(context, file), count, bytes, name === "head", delimiter);
       } catch (error) { await diagnostic(context, error); exitCode = 1; }

@@ -20,8 +20,8 @@ it.each([false, true])("confines a guest symlink swap during a read (separate mo
   let release!: () => void;
   const started = new Promise<void>((resolve) => { entered = resolve; });
   const gate = new Promise<void>((resolve) => { release = resolve; });
-  const read = adapter.readFile.bind(adapter);
-  vi.spyOn(adapter, "readFile").mockImplementationOnce(async (...args) => {
+  const read = adapter.fuse.read.bind(adapter.fuse);
+  vi.spyOn(adapter.fuse, "read").mockImplementationOnce(async (...args) => {
     entered();
     await gate;
     return read(...args);
@@ -76,7 +76,7 @@ it("releases rooted operations after admission and backend failures", async () =
   await adapter.writeFile("/tenant/safe", Buffer.from("SAFE"));
   const fs = makeFsModule({ adapter, root: "/tenant" });
   await expect(fs.readFile("/outside", "utf8")).rejects.toMatchObject({ code: "EACCES" });
-  vi.spyOn(adapter, "readFile").mockRejectedValueOnce(new Error("backend failed"));
+  vi.spyOn(adapter.fuse, "read").mockRejectedValueOnce(new Error("backend failed"));
   await expect(fs.readFile("safe", "utf8")).rejects.toThrow("backend failed");
   await expect(fs.readFile("safe", "utf8")).resolves.toBe("SAFE");
 });

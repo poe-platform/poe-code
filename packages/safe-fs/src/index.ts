@@ -7,6 +7,7 @@ export type { DescriptorBackend, DescriptorOpenOptions } from "./fs/descriptor.j
 export * from "./fs/memory/index.js";
 export * from "./fs/devices/index.js";
 export * from "./fs/real/index.js";
+export { openRealFuseFileSystem } from "./fs/real/fuse.js";
 export * from "./fs/s3/index.js";
 export type { S3StreamGetInput, S3StreamGetOutput, S3StreamPutInput } from "./fs/s3/transport.js";
 export * from "./fs/s3/http/index.js";

@@ -1,6 +1,17 @@
 import { expect, it } from "vitest";
 import { FsError, isErrnoCode, isFsError, toFsError } from "../src/contracts/errors.js";
 
+it("preserves explicit stale filesystem authority without conflating generic conflicts", () => {
+  const original = { code: "ESTALE", syscall: "lookup" };
+  const error = toFsError(original);
+  expect(isErrnoCode("ESTALE")).toBe(true);
+  expect(error).toMatchObject({ code: "ESTALE", syscall: "lookup", cause: original });
+  expect(error.message).toBe("ESTALE: stale file handle, lookup");
+  expect(isFsError(error, "ESTALE")).toBe(true);
+  expect(toFsError(error)).toBe(error);
+  expect(toFsError({ code: "ECONFLICT" }).code).toBe("EIO");
+});
+
 it("preserves a genuine nonseekable-descriptor error", () => {
   const original = { code: "ESPIPE", syscall: "lseek", path: "/pipe" };
   const error = toFsError(original);

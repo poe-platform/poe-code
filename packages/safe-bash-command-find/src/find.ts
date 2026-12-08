@@ -126,7 +126,7 @@ export function createFindDefinitions(execute: CommandHandler, maxDirectoryEntri
       const rootDisplay = context.args[0]!;
       if (rootDisplay && !rootDisplay.startsWith("-") && rootDisplay !== "!" && rootDisplay !== "(") {
         const fastBacking = (context as { _fastMemoryBackingFs?: ReturnType<typeof getRuntimeBackingFileSystem> })._fastMemoryBackingFs;
-        const backing = fastBacking ?? getRuntimeBackingFileSystem(context.fs);
+        const backing = context.fs.fuse ? undefined : fastBacking ?? getRuntimeBackingFileSystem(context.fs);
         if (
           backing !== undefined &&
           backing.capabilitiesFor === undefined &&
@@ -314,7 +314,7 @@ export function createFindDefinitions(execute: CommandHandler, maxDirectoryEntri
       })();
     };
     const canSkipChildStat = !needsStat && !explicitAction && follow !== "-L";
-    const backing = (context as { _hasInfiniteFsOpsLimit?: boolean })._hasInfiniteFsOpsLimit === true
+    const backing = !context.fs.fuse && (context as { _hasInfiniteFsOpsLimit?: boolean })._hasInfiniteFsOpsLimit === true
       ? getRuntimeBackingFileSystem(context.fs) : undefined;
     const maxEntriesLimit = maxDirectoryEntries ?? Infinity;
     let uniformDirAdmitted = false;

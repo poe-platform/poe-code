@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { getSystemErrorMap } from "node:util";
+import { constants } from "node:os";
 import { FsError, isErrnoCode } from "../src/contracts/errors.js";
 import type { FileSystem } from "../src/contracts/filesystem.js";
 import { compareResolvedEntries, registerEntryAuthority } from "../src/fs/mount/comparison.js";
@@ -24,6 +25,7 @@ describe("Node policy preservation", () => {
     for (const [errno, [code]] of getSystemErrorMap()) {
       if (isErrnoCode(code) && code !== "EOPNOTSUPP") expect(new FsError(code).errno).toBe(errno);
     }
+    expect(new FsError("ESTALE").errno).toBe(-Math.abs(constants.errno.ESTALE!));
     expect(new FsError("EOPNOTSUPP").errno).toBe(new FsError("ENOTSUP").errno);
   });
 

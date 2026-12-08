@@ -98,6 +98,10 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-${{ runner.arch }}-package-v1-${{ inputs.workspace }}-node${{ inputs.node }}-${{ hashFiles('package-lock.json') }}-
             ${{ runner.os }}-${{ runner.arch }}-package-v1-${{ inputs.workspace }}-node${{ inputs.node }}-
+      - name: Install Linux FUSE build headers
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes libfuse3-dev
       - name: Test selected package
         env:
           POE_CHECK_CACHE_DIR: .turbo/package-checks

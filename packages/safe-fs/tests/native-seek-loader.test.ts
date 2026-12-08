@@ -6,8 +6,8 @@ import { fileURLToPath } from "node:url";
 import { vol } from "memfs";
 
 const hooks = vi.hoisted(() => ({
-  runtime: { platform: "linux", arch: "x64", versions: { napi: "10" }, report: { getReport: vi.fn() } },
-  createRequire: vi.fn(), require: vi.fn(),
+  runtime: { argv: [], platform: "linux", arch: "x64", versions: { napi: "10" }, report: { getReport: vi.fn() } },
+  createRequire: vi.fn(), require: vi.fn(), release: vi.fn(),
   opened: [] as string[], closed: [] as string[], flags: [] as number[], readLengths: [] as number[],
   fault: "" as string, reason: undefined as unknown,
   closeFault: false, closeReason: undefined as unknown,
@@ -18,6 +18,7 @@ const hooks = vi.hoisted(() => ({
 }));
 
 vi.mock("node:process", () => ({ default: hooks.runtime }));
+vi.mock("node:os", () => ({ release: hooks.release }));
 vi.mock("node:module", () => ({ createRequire: hooks.createRequire }));
 vi.mock("node:fs/promises", async () => {
   const { fs } = await import("memfs");
@@ -73,6 +74,7 @@ beforeEach(() => {
   vol.writeFileSync(binaryPath, binary);
   writeManifest(manifest());
   Object.assign(hooks, { opened: [], closed: [], flags: [], readLengths: [], fault: "", reason: undefined, closeFault: false, closeReason: undefined, reportedSize: undefined, shortReads: false, beforeRead: undefined, beforeClose: undefined });
+  hooks.release.mockReturnValue("22.0.0");
   hooks.runtime.platform = "linux";
   hooks.runtime.arch = "x64";
   hooks.runtime.versions.napi = "10";
@@ -116,7 +118,7 @@ describe("private native seek loader", () => {
     expect(Math.max(...hooks.readLengths)).toBeLessThanOrEqual(16384);
   });
 
-  it("accepts publisher build provenance without using its paths or loading other assets", async () => {
+  it("accepts publisher build metadata without using its paths or loading other assets", async () => {
     const value = { ...manifest(), build: {
       sourceSha256: "1".repeat(64), loaderSha256: "2".repeat(64), declarationSha256: "3".repeat(64),
       headers: { version: "1.9.0", files: Object.fromEntries(["node_api.h", "node_api_types.h", "js_native_api.h", "js_native_api_types.h"].map(name => [name, { size: 1, sha256: "4".repeat(64) }])) },
@@ -233,7 +235,7 @@ describe("private native seek loader", () => {
     expect(getter).toHaveBeenCalledOnce();
   });
 
-  it.each(["darwin", "win32", "unknown"])("reports unsupported platform %s without reading assets", async platform => {
+  it.each(["win32", "unknown"])("reports unsupported platform %s without reading assets", async platform => {
     hooks.runtime.platform = platform;
     const { loadBinding } = await import("../native/loader.mjs");
     await expect(loadBinding()).rejects.toMatchObject({ code: "ENOTSUP" });
@@ -241,7 +243,7 @@ describe("private native seek loader", () => {
     expect(hooks.require).not.toHaveBeenCalled();
   });
 
-  it.each(["arm64", "../x64"])("reports unsupported architecture %s", async arch => {
+  it.each(["ia32", "../x64"])("reports unsupported architecture %s", async arch => {
     hooks.runtime.arch = arch;
     const { loadBinding } = await import("../native/loader.mjs");
     await expect(loadBinding()).rejects.toMatchObject({ code: "ENOTSUP" });
@@ -413,4 +415,74 @@ describe("private native seek loader", () => {
     await expect(loadBinding()).rejects.toMatchObject({ code: "EIO" });
     expect(hooks.require).toHaveBeenCalledOnce();
   });
+});
+
+
+describe("native runtime targets", () => {
+  const cases = [
+    {platform: "linux", arch: "arm64", libc: "glibc", minimumLibc: "2.31"},
+    {platform: "linux", arch: "x64", libc: "musl"},
+    {platform: "linux", arch: "arm64", libc: "musl"},
+    {platform: "darwin", arch: "arm64", minimumOS: "13.0"},
+    {platform: "darwin", arch: "x64", minimumOS: "13.0"},
+  ];
+  it.each(cases)("loads the exact matching $platform/$arch/$libc tuple", async target => {
+    hooks.runtime.platform = target.platform;
+    hooks.runtime.arch = target.arch;
+    if (target.libc === "musl") hooks.runtime.report.getReport.mockReturnValue({header: {},
+      sharedObjects: [`/lib/ld-musl-${target.arch === "x64" ? "x86_64" : "aarch64"}.so.1`]});
+    const filename = `${directory}${target.platform}-${target.arch}${target.libc ? "-" + target.libc : ""}.node`;
+    vol.writeFileSync(filename, binary);
+    writeManifest({...manifest(), targets: [{...target, size: binary.length, sha256: digest(binary)}]});
+    const {loadBinding} = await import("../native/loader.mjs");
+    await loadBinding();
+    expect(hooks.require).toHaveBeenCalledExactlyOnceWith(filename);
+    if (target.platform === "darwin") expect(hooks.runtime.report.getReport).not.toHaveBeenCalled();
+  });
+
+  it.each(["21.6.0", "22", "22.bad.0", "../22.0.0"])("rejects unsupported Darwin release %s before assets", async release => {
+    hooks.runtime.platform = "darwin";
+    hooks.release.mockReturnValue(release);
+    const {loadBinding} = await import("../native/loader.mjs");
+    await expect(loadBinding()).rejects.toMatchObject({code: "ENOTSUP"});
+    expect(hooks.opened).toEqual([]);
+  });
+
+  it.each([
+    {header: {}, sharedObjects: []},
+    {header: {}, sharedObjects: ["/lib/ld-musl-aarch64.so.1"]},
+    {header: {}, sharedObjects: ["/other/ld-musl-x86_64.so.1"]},
+    {header: {glibcVersionRuntime: "2.36"}, sharedObjects: ["/lib/ld-musl-x86_64.so.1"]},
+  ])("never infers musl from absent or contradictory libc evidence", async report => {
+    hooks.runtime.report.getReport.mockReturnValue(report);
+    const {loadBinding} = await import("../native/loader.mjs");
+    await expect(loadBinding()).rejects.toMatchObject({code: "ENOTSUP"});
+    expect(hooks.opened).toEqual([]);
+  });
+
+  it.each([
+    {platform: "darwin", arch: "arm64", minimumOS: "12.0"},
+    {platform: "darwin", arch: "arm64", minimumOS: "13.0", libc: "glibc"},
+    {platform: "linux", arch: "x64", libc: "musl", minimumLibc: "1.2"},
+  ])("rejects invalid platform constraints", async target => {
+    writeManifest({...manifest(), targets: [{...target, size: binary.length, sha256: digest(binary)}]});
+    const {loadBinding} = await import("../native/loader.mjs");
+    await expect(loadBinding()).rejects.toMatchObject({code: "EINVAL"});
+    expect(hooks.require).not.toHaveBeenCalled();
+  });
+});
+
+
+it.each(["4.19.0", "5.7.99", "unknown"])("rejects Linux kernel %s without faccessat2 before assets", async release => {
+  hooks.release.mockReturnValue(release);
+  const {loadBinding} = await import("../native/loader.mjs");
+  await expect(loadBinding()).rejects.toMatchObject({code: "ENOTSUP"});
+  expect(hooks.opened).toEqual([]);
+});
+
+it.each(["5.8.0-generic", "6.1.0", "6.14.0-1014-aws"])("accepts supported Linux kernel %s independently of libc", async release => {
+  hooks.release.mockReturnValue(release);
+  const {loadBinding} = await import("../native/loader.mjs");
+  await loadBinding();
+  expect(hooks.require).toHaveBeenCalledOnce();
 });

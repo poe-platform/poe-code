@@ -1,4 +1,4 @@
-import { FsError, joinPath, type CommandDefinition, type FileStat, type VirtualShellPlugin } from "safe-bash-contracts";
+import { FsError, joinPath, type CommandDefinition, type DirectoryEntry, type FileStat, type VirtualShellPlugin } from "safe-bash-contracts";
 import { yieldTurn } from "safe-bash-contracts/yield";
 import { PublicDiagnostic } from "safe-bash-contracts/diagnostics";
 import { escapeText, quoteShellOperand } from "safe-bash-contracts/escaping";
@@ -234,7 +234,7 @@ export function createLsCommand(configuration: LsCommandsOptions = {}): CommandD
       return quoted + close;
     };
     const operands = parsed.operands.length ? parsed.operands : ["."];
-    interface ListingEntry { path: string; display: string; stat: FileStat | Pick<FileStat, "type"> }
+    interface ListingEntry { path: string; display: string; stat: FileStat | Pick<DirectoryEntry, "type"> }
     let outputWritten = false;
     const inspect = async (path: string, display: string, operand = false): Promise<ListingEntry> => {
       await admitFilesystemModes(context, "ls", ["entry"], [path]);
@@ -290,6 +290,10 @@ export function createLsCommand(configuration: LsCommandsOptions = {}): CommandD
     const suffixFor = (stat: ListingEntry["stat"]): string => {
       if (stat.type === "directory" && indicator !== "none") return "/";
       if ((indicator === "file-type" || indicator === "classify") && stat.type === "symlink") return "@";
+      if (indicator === "file-type" || indicator === "classify") {
+        if (stat.type === "fifo") return "|";
+        if (stat.type === "socket") return "=";
+      }
       if (indicator === "classify" && stat.type === "file") {
         if (!("mode" in stat)) throw new Error("ls file classification requires file stats");
         if (stat.mode & 0o111) return "*";

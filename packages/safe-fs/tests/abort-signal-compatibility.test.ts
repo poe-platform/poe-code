@@ -1,5 +1,5 @@
 import { getEventListeners } from "node:events";
-import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import {
   FsError,
   MemoryFileSystem,
@@ -106,8 +106,16 @@ describe.each(["native environment", "AbortSignal.any unavailable"])("%s", (prof
       const reason = Object.freeze({ source: first });
       const laterReason = Object.freeze({ source: "later" });
       const filesystem = new MemoryFileSystem();
+      await filesystem.writeFile("/file", bytes);
+      const core = filesystem.fuse!;
+      onTestFinished(() => core.destroy());
+      const release = vi.spyOn(core, "release");
+      let retired!: () => void;
+      const done = new Promise<void>(resolve => {retired = resolve;});
+      const forgetEntry = core.forget.bind(core);
+      const forget = vi.spyOn(core, "forget").mockImplementation(async (...args) => {await forgetEntry(...args); retired();});
       let forwarded: AbortSignal | undefined;
-      const read = vi.spyOn(filesystem, "readFile").mockImplementation(async (_path, options) => {
+      const read = vi.spyOn(core, "read").mockImplementation(async (_ino, _fh, _offset, _size, options) => {
         forwarded = options?.signal;
         const [winner, later] =
           first === "configured" ? [configured, caller] : [caller, configured];
@@ -122,6 +130,9 @@ describe.each(["native environment", "AbortSignal.any unavailable"])("%s", (prof
       });
       expect(read).toHaveBeenCalledOnce();
       expect(forwarded?.reason).toBe(reason);
+      await done;
+      expect(release).toHaveBeenCalledOnce();
+      expect(forget).toHaveBeenCalledOnce();
       expectReleased(configured.signal, caller.signal);
     }
   );
@@ -132,7 +143,8 @@ describe.each(["native environment", "AbortSignal.any unavailable"])("%s", (prof
     configured.abort(Object.freeze({ source: "configured" }));
     caller.abort(Object.freeze({ source: "caller" }));
     const filesystem = new MemoryFileSystem();
-    const read = vi.spyOn(filesystem, "readFile");
+    const read = vi.spyOn(filesystem.fuse!, "lookup");
+    onTestFinished(() => filesystem.fuse!.destroy());
     const bridge = createNodeFsBridge(filesystem, { signal: configured.signal });
     await expect(bridge.readFile("/file", { signal: caller.signal })).rejects.toMatchObject({
       code: "ABORT_ERR"
@@ -146,9 +158,16 @@ describe.each(["native environment", "AbortSignal.any unavailable"])("%s", (prof
     const caller = new AbortController();
     const failure = new Error("backing read failed");
     const filesystem = new MemoryFileSystem();
-    vi.spyOn(filesystem, "readFile").mockRejectedValue(failure);
+    await filesystem.writeFile("/file", bytes);
+    const core = filesystem.fuse!;
+    onTestFinished(() => core.destroy());
+    const release = vi.spyOn(core, "release");
+    const forget = vi.spyOn(core, "forget");
+    vi.spyOn(core, "read").mockRejectedValue(failure);
     const bridge = createNodeFsBridge(filesystem, { signal: configured.signal });
     await expect(bridge.readFile("/file", { signal: caller.signal })).rejects.toBe(failure);
+    expect(release).toHaveBeenCalledOnce();
+    expect(forget).toHaveBeenCalledOnce();
     expectReleased(configured.signal, caller.signal);
   });
 

@@ -32,7 +32,7 @@ import {
   promiseReplayContext,
   type PromiseReplaySnapshot
 } from "./interp/promise-replay.js";
-import { wrapCancelableBindings } from "./interp/cancel.js";
+import { awaitWithSignal, wrapCancelableBindings } from "./interp/cancel.js";
 import { enterSnapshotRun } from "./interp/running-state.js";
 import {
   createSandboxPromiseRejectionTracker,
@@ -192,8 +192,20 @@ export function run(source: string, options: RunOptions = {}): RunPromise {
         if (options.sourceResolver !== undefined) throw new TypeError("Specify sourceRoot or sourceResolver, not both.");
         const {createRootedSourceResolver} = await import("./modules/source-files.js");
         const {sourceRoot, ...resolved} = options;
-        const sourceResolver = await createRootedSourceResolver(sourceRoot);
-        return runWithExtensions(source,{...resolved,filename:await sourceResolver.entryId(options.filename),sourceResolver},jobs);
+        const sourceResolver = await createRootedSourceResolver(sourceRoot, undefined, {signal: options.signal});
+        let failed = false;
+        try {
+          const result = await runWithExtensions(source,{...resolved,filename:await sourceResolver.entryId(options.filename, {signal: options.signal}),sourceResolver},jobs);
+          failed = !result.ok;
+          return result;
+        } catch (error) {
+          failed = true;
+          throw error;
+        } finally {
+          const disposal = sourceResolver.dispose();
+          if (options.signal?.aborted) void disposal.catch(() => undefined);
+          else await awaitWithSignal(disposal, options.signal).catch(error => { if (!failed) throw error; });
+        }
       }
       return runWithExtensions(source, options, jobs);
     })().finally(() => jobs.finish());

@@ -453,6 +453,37 @@ describe("content-addressed check cache", () => {
     expect(key("beta")).toBe(betaBefore);
   });
 
+  it.each(["", "/pinned/fuse3"])("keeps SafeFS native builds fresh for external FUSE headers %j while other builds remain cached", headers => {
+    const state = fixture();
+    const stages = [
+      { name: "@poe-code/safe-fs", path: "packages/alpha", event: "build", manifest: {
+        name: "@poe-code/safe-fs", scripts: { build: "node ../../scripts/guard-package-dist.mjs && tsc -p tsconfig.json && node scripts/native-assets.mjs" }
+      } },
+      { name: "beta", path: "packages/beta", event: "build", manifest: { name: "beta", scripts: { build: "tsc" } } }
+    ];
+    for (const stage of stages) {
+      state.fileSystem.writeFileSync(state.root + "/" + stage.path + "/package.json", JSON.stringify(stage.manifest));
+      state.fileSystem.mkdirSync(state.root + "/" + stage.path + "/dist", { recursive: true });
+      state.fileSystem.writeFileSync(state.root + "/" + stage.path + "/dist/index.js", "export {};");
+    }
+    const plan = { ...state.plan, edges: [], workspaces: stages,
+      configuration: { tasks: { build: { outputs: ["dist/**"] } } } };
+    const cacheStore = createCheckCache({ directory: "/cache", fileSystem: state.fileSystem });
+    const options = { cacheStore, cacheFiles: state.files, fileSystem: state.fileSystem };
+    const system = prepareBuildCache(plan, stages, { ...options, environment: {} });
+    for (const stage of stages) {
+      system.save(stage, 1);
+      expect(system.restore(stage)).toBe(true);
+    }
+    const external = prepareBuildCache(plan, stages, { ...options, environment: { SAFE_FS_FUSE_HEADERS: headers } });
+    const write = vi.spyOn(cacheStore, "write");
+    expect(external.restore(stages[0])).toBe(false);
+    external.save(stages[0], 1);
+    expect(write).not.toHaveBeenCalled();
+    expect(external.restore(stages[1])).toBe(true);
+    expect(system.restore(stages[0])).toBe(true);
+  });
+
   it("treats cached safe-bash build records without postbuild dist/opt-in and dist/browser outputs as cache misses", () => {
     const state = fixture();
     const buildScript = "node ../../scripts/guard-package-dist.mjs && rm -rf dist/opt-in && node scripts/integration-inputs.mjs && node scripts/build.mjs";

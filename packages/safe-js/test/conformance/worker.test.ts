@@ -4,7 +4,6 @@ import { executeTest262 } from "./execute.js";
 import { executeWorkerRequest } from "./worker.js";
 
 vi.mock("../../src/modules/source-files.js", () => ({createRootedSourceResolver:vi.fn()}));
-vi.mock("node:fs/promises", () => ({realpath:vi.fn(async value => value)}));
 vi.mock("./execute.js", () => ({ executeTest262: vi.fn() }));
 beforeEach(() => vi.clearAllMocks());
 const request = { type: "execute", id: "variant-1", filename: "sample.js", source: "0", mode: "strict", harness: [["assert.js", "0"]], timeoutMs: 3000 };
@@ -41,10 +40,33 @@ it("reports execution exceptions independently of guest negatives", async () => 
 });
 
 it("supplies only an explicitly requested fixture root to module resolution",async()=>{
-  const resolver=vi.fn();
+  const resolver=Object.assign(vi.fn(), {
+    entryId: vi.fn(async () => "/corpus/test/sample.js"),
+    dispose: vi.fn(async () => {})
+  });
   vi.mocked(createRootedSourceResolver).mockResolvedValue(resolver);
   vi.mocked(executeTest262).mockResolvedValue({kind:"test",results:[{mode:"strict",status:"passed"}]});
   await executeWorkerRequest({...request,sourceRoot:"/corpus/test"},()=>{});
   expect(createRootedSourceResolver).toHaveBeenCalledWith("/corpus/test");
   expect(executeTest262).toHaveBeenCalledWith("/corpus/test/sample.js","0",expect.objectContaining({sourceResolver:resolver}));
+  expect(resolver.dispose).toHaveBeenCalledOnce();
+});
+
+it.each(["entry", "execution", "disposal"] as const)("retires the source resolver and reports %s failure coherently", async failureAt => {
+  const resolver = Object.assign(vi.fn(), {
+    entryId: vi.fn(async () => {
+      if (failureAt === "entry") throw new Error("entry failed");
+      return "/corpus/test/sample.js";
+    }),
+    dispose: vi.fn(async () => {throw new Error("disposal failed");})
+  });
+  vi.mocked(createRootedSourceResolver).mockResolvedValue(resolver);
+  vi.mocked(executeTest262).mockImplementation(async () => {
+    if (failureAt === "execution") throw new Error("execution failed");
+    return {kind: "test", results: [{mode: "strict", status: "passed"}]};
+  });
+  const messages: unknown[] = [];
+  await executeWorkerRequest({...request, sourceRoot: "/corpus/test"}, message => messages.push(message));
+  expect(messages).toEqual([{type: "started", id: request.id}, {type: "error", id: request.id, message: `${failureAt} failed`}]);
+  expect(resolver.dispose).toHaveBeenCalledOnce();
 });

@@ -1,6 +1,6 @@
 import type { CommandContext, CommandResult } from "./command.js";
 import { yieldTurn } from "./yield.js";
-import { collectBytes, readBytes, retainFileSystemCleanup } from "@poe-code/safe-fs/runtime-core";
+import { collectBytes, readBytes, retainFileSystemCleanup, scopeFileSystem } from "@poe-code/safe-fs/runtime-core";
 import type { ByteSource, CollectOptions } from "@poe-code/safe-fs/runtime-core";
 export { collectBytes, readBytes, toByteSource } from "@poe-code/safe-fs/runtime-core";
 export type { ByteSource, CollectOptions } from "@poe-code/safe-fs/runtime-core";
@@ -1034,10 +1034,27 @@ export class InputByteBudget {
 
   async run(context: CommandContext, execute: (context: CommandContext) => Promise<CommandResult>): Promise<CommandResult> {
     const fs = context.fs;
+    // Keep the host view in the prototype chain so its admission remains active.
+    const backingFuse = fs.fuse;
+    const fuse = backingFuse === undefined ? undefined
+      : scopeFileSystem(Object.create(fs, { fuse: { value: backingFuse } }) as typeof fs, () => this.assertOpen(), context.signal).fuse!;
+    const limitedFuse = fuse === undefined ? undefined : new Proxy(Object.create(fuse) as typeof fuse, {
+      get: (_target, key) => {
+        if (key === "read") return async (...args: Parameters<typeof fuse.read>) => {
+          this.assertOpen();
+          const bytes = await fuse.read(...args);
+          this.charge(bytes.byteLength);
+          return bytes;
+        };
+        const value: unknown = Reflect.get(fuse, key, fuse);
+        return typeof value === "function" ? value.bind(fuse) : value;
+      },
+    });
     const limited: CommandContext = {
       ...context,
       stdin: this.read(context.stdin, context.signal),
       fs: new Proxy(Object.create(fs, {
+        ...(limitedFuse === undefined ? {} : { fuse: { value: limitedFuse, configurable: true } }),
         readFile: { configurable: true, value: async (...args: Parameters<typeof fs.readFile>) => {
           this.assertOpen();
           const bytes = await fs.readFile(...args);
@@ -1089,8 +1106,16 @@ export class InputByteBudget {
     Object.defineProperty(limited.fs, Symbol.for("safe-fs.retainedCleanup"), {
       value: Object.freeze({ filesystem: limited.fs, retain }),
     });
-    try { return await execute(limited); }
-    finally { context.signal.throwIfAborted(); this.assertOpen(); }
+    let result!: CommandResult;
+    let failure: { error: unknown } | undefined;
+    try { result = await execute(limited); }
+    catch (error) { failure = { error }; }
+    try { context.signal.throwIfAborted(); this.assertOpen(); }
+    catch (error) { failure = { error }; }
+    try { await fuse?.destroy(); }
+    catch (error) { failure ??= { error }; }
+    if (failure) throw failure.error;
+    return result;
   }
 
   async *read(source: ByteSource, signal: AbortSignal): ByteSource {

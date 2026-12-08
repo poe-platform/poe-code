@@ -25,6 +25,10 @@ jobs:
         with:
           node-version: 22
       - run: npm ci
+      - name: Install Linux FUSE build headers
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes libfuse3-dev
       - name: Run the complete SafeJS workspace and npm lifecycle hooks serially
         # The maintained route discovers the build closure and all unit files.
         run: npm test -- --workspace=@poe-code/safe-js --concurrency=1 --no-cache

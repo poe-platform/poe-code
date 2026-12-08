@@ -1,53 +1,65 @@
-import {beforeEach, expect, it, vi} from "vitest";
-import {fs, vol} from "memfs";
-vi.mock("node:fs/promises", async () => (await import("memfs")).fs.promises);
+import {beforeEach, expect, it, onTestFinished, vi} from "vitest";
+import {MemoryFileSystem} from "@poe-code/safe-fs/core";
 import {createRootedSourceResolver} from "./source-files.js";
 import {SourceModuleGraph} from "./source-graph.js";
 import {createModuleEnvironment} from "./registry.js";
+import {Budget} from "../interp/budget.js";
 import {Scope} from "../interp/scope.js";
 import {createRealm} from "../realm.js";
 import {run} from "../run.js";
 import {runCli} from "../cli.js";
 import {createSink} from "../../test/sinks.js";
 
-beforeEach(() => {vi.restoreAllMocks(); vol.reset();});
+beforeEach(() => {vi.restoreAllMocks();});
+
+async function grant(files: Record<string, string> = {"/grant/dep.js": "export const value=1"}) {
+  const adapter = new MemoryFileSystem();
+  for (const [filename, source] of Object.entries(files)) {
+    await adapter.mkdir(filename.slice(0, filename.lastIndexOf("/")), {recursive: true});
+    await adapter.writeFile(filename, new TextEncoder().encode(source));
+  }
+  const resolver = await createRootedSourceResolver("/grant", adapter);
+  onTestFinished(() => resolver.dispose());
+  return {adapter, resolver};
+}
 
 it.each(["acorn", "node:fs", "/grant/dep.js", "file:///grant/dep.js", "https://allowed.test/dep.js",
   "../outside/secret.js", "./../../outside/secret.js"])("denies %s before filesystem access", async specifier => {
-  vol.fromJSON({"/grant/dep.js": "export const value=1"});
-  const resolver = await createRootedSourceResolver("/grant");
-  const realpath = vi.spyOn(fs.promises, "realpath");
-  const open = vi.spyOn(fs.promises, "open");
+  const {adapter, resolver} = await grant();
+  const realpath = vi.spyOn(adapter, "realpath");
+  const lookup = vi.spyOn(adapter.fuse!, "lookup");
+  const open = vi.spyOn(adapter.fuse!, "open");
   expect(await resolver(specifier, "/grant/entry.js", {})).toBeUndefined();
   expect(realpath).not.toHaveBeenCalled();
+  expect(lookup).not.toHaveBeenCalled();
   expect(open).not.toHaveBeenCalled();
 });
 
 it.each(["./dep.js", "./sub/../dep.js", "././dep.js"])("canonicalizes allowed dot segments in %s", async specifier => {
-  vol.fromJSON({"/grant/dep.js": "export const value=1"});
-  const resolver = await createRootedSourceResolver("/grant");
+  const {adapter, resolver} = await grant();
+  await adapter.mkdir("/grant/sub");
   expect(await resolver(specifier, "/grant/entry.js", {}))
     .toEqual({id: "/grant/dep.js", source: "export const value=1"});
 });
 
 it.each(["%2f", "%2F", "%5c", "%2e%2e"])("treats %s as literal filesystem text without URL decoding", async encoded => {
-  vol.fromJSON({[`/grant/${encoded}.js`]: "export const value=1", "/outside/secret.js": "secret"});
-  const resolver = await createRootedSourceResolver("/grant");
+  const {resolver} = await grant({[`/grant/${encoded}.js`]: "export const value=1", "/outside/secret.js": "secret"});
   expect(await resolver(`./${encoded}.js`, "/grant/entry.js", {}))
     .toEqual({id: `/grant/${encoded}.js`, source: "export const value=1"});
 });
 
 it("denies an outside referrer and an already revoked signal before filesystem access", async () => {
-  vol.fromJSON({"/grant/dep.js": "export const value=1"});
-  const resolver = await createRootedSourceResolver("/grant");
-  const open = vi.spyOn(fs.promises, "open");
-  const realpath = vi.spyOn(fs.promises, "realpath");
+  const {adapter, resolver} = await grant();
+  const open = vi.spyOn(adapter.fuse!, "open");
+  const lookup = vi.spyOn(adapter.fuse!, "lookup");
+  const realpath = vi.spyOn(adapter, "realpath");
   expect(await resolver("./dep.js", "/outside/entry.js", {})).toBeUndefined();
   const controller = new AbortController();
   const reason = new Error("grant revoked");
   controller.abort(reason);
   await expect(resolver("./dep.js", "/grant/entry.js", {signal: controller.signal})).rejects.toBe(reason);
   expect(open).not.toHaveBeenCalled();
+  expect(lookup).not.toHaveBeenCalled();
   expect(realpath).not.toHaveBeenCalled();
 });
 
@@ -68,7 +80,7 @@ it("preserves opaque host-approved specifiers and redirect canonical identity", 
 it("deduplicates concurrent identical requests before host work and caches rejection identity", async () => {
   const failure = new Error("denied by host");
   const resolver = vi.fn(async () => {await Promise.resolve(); throw failure;});
-  const graph = new SourceModuleGraph({resolver, scope: new Scope(), modules: createModuleEnvironment(undefined, {})});
+  const graph = new SourceModuleGraph({resolver, scope: new Scope(), modules: createModuleEnvironment(undefined, {budget: new Budget()})});
   try {
     const results = await Promise.allSettled([graph.import("denied", "entry"), graph.import("denied", "entry")]);
     expect(results).toEqual([{status: "rejected", reason: failure}, {status: "rejected", reason: failure}]);
@@ -119,15 +131,15 @@ it.each(["denied", "cancelled"])("settles cooperative host work on %s graph fail
   expect(pending).toBe(0);
 });
 
-it.each(["./dep.js", "../outside/secret.js", "file:///grant/dep.js", "acorn", "node:fs"])("keeps rooted CLI and SDK authority aligned for %s", async specifier => {
+it.each(["./dep.js", "../outside/secret.js", "file:///grant/dep.js", "acorn", "node:fs"])("keeps portable rooted CLI and SDK authority aligned for %s", async specifier => {
   const source = `import {value} from ${JSON.stringify(specifier)};export {value}`;
-  vol.fromJSON({"/grant/entry.mjs": source, "/grant/dep.js": "export const value=7", "/outside/secret.js": "export const value=99"});
+  const {adapter, resolver} = await grant({"/grant/entry.mjs": source, "/grant/dep.js": "export const value=7", "/outside/secret.js": "export const value=99"});
   const stdout = createSink();
   const stderr = createSink();
   const code = await runCli(["--source-type", "module", "--source-root", "/grant", "/grant/entry.mjs"], {
-    readFile: async () => source, stat: async () => ({isFile: () => true}), stdout, stderr
+    adapter, cwd: "/", stdout, stderr
   });
-  const execution = run(source, {sourceType: "module", sourceRoot: "/grant", filename: "/grant/entry.mjs"});
+  const execution = run(source, {sourceType: "module", sourceResolver: resolver, filename: await resolver.entryId("entry.mjs")});
   if (specifier === "./dep.js") {
     expect(await execution).toMatchObject({ok: true, returnValue: {value: 7}});
     expect(code).toBe(0);

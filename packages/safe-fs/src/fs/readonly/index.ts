@@ -1,3 +1,5 @@
+import type { FuseFileSystem } from "../../contracts/fuse.js";
+import { scopeFileSystem } from "../scoped.js";
 import { ACCESS_MODES } from "../../contracts/filesystem.js";
 import { FsError } from "../../contracts/errors.js";
 import { readBytes } from "../../contracts/io.js";
@@ -46,6 +48,7 @@ function snapshotStat(stat: FileStat): FileStat {
 export class ReadOnlyFileSystem implements FileSystem {
   declare readonly removeEntryConditional?: NonNullable<FileSystem["removeEntryConditional"]>;
   readonly #filesystem: FileSystem;
+  #fuse: FuseFileSystem | undefined;
   readonly #capabilities: FileSystemCapabilities;
 
   constructor(filesystem: FileSystem) {
@@ -77,6 +80,44 @@ export class ReadOnlyFileSystem implements FileSystem {
       ...(streamingRead === undefined ? {} : { streamingRead }),
       streamingWrite: false,
     });
+  }
+
+  get fuse(): FuseFileSystem | undefined {
+    // Namespace-changing subclasses and replaced methods must opt in themselves.
+    if (Object.getPrototypeOf(this) !== ReadOnlyFileSystem.prototype
+      || !Object.entries(readOnlyImplementation).every(([name, expected]) => {
+        const actual = Object.getOwnPropertyDescriptor(this, name)
+          ?? Object.getOwnPropertyDescriptor(ReadOnlyFileSystem.prototype, name);
+        return actual?.value === expected.value && actual?.get === expected.get && actual?.set === expected.set;
+      })) return undefined;
+    if (this.#fuse) return this.#fuse;
+    const backing = this.#filesystem.fuse;
+    if (!backing) return undefined;
+    // Capture the core without unwrapping any existing budget/cancellation scope.
+    const owned = scopeFileSystem(Object.create(this.#filesystem, { fuse: { value: backing } }) as FileSystem,
+      () => {}, new AbortController().signal).fuse!;
+    let closed = false;
+    return this.#fuse = {
+      ...owned,
+      get root() { return owned.root; },
+      get pathLimits() { return owned.pathLimits; },
+      destroy() { closed = true; return owned.destroy(); },
+      async access(ino, mask, options) {
+        if (closed) throw new FsError("EBADF");
+        if (!Number.isInteger(mask) || mask < 0 || mask > 7) throw new FsError("EINVAL", { syscall: "access" });
+        if ((mask & ACCESS_MODES.W_OK) !== 0) throw new FsError("EROFS", { syscall: "access" });
+        return owned.access(ino, mask, options);
+      },
+      async open(ino, options = {}) {
+        if (closed) throw new FsError("EBADF");
+        if (!options || typeof options !== "object") throw new FsError("EINVAL", { syscall: "open" });
+        const { access = "read", special, signal } = options;
+        if (access !== "read" || Reflect.ownKeys(options).some(key => key !== "access" && key !== "special" && key !== "signal")) {
+          throw new FsError("EROFS", { syscall: "open" });
+        }
+        return owned.open(ino, { access, ...(special === undefined ? {} : { special }), ...(signal === undefined ? {} : { signal }) });
+      },
+    };
   }
 
   get capabilities(): FileSystemCapabilities {

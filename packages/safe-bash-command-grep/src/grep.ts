@@ -259,7 +259,7 @@ function tryFastGrepAscii(
     const path = pathOf(context, fileArg);
     const backing = fastBacking ?? getRuntimeBackingFileSystem(context.fs) ?? context.fs;
     if (
-      backing !== undefined &&
+      !context.fs.fuse && backing !== undefined &&
       backing.capabilitiesFor === undefined &&
       path !== "/dev" &&
       !path.startsWith("/dev/") &&
@@ -381,7 +381,7 @@ async function tryFastGrepAsciiAsync(
       const path = pathOf(context, fileArg);
       const backing = getRuntimeBackingFileSystem(context.fs) ?? context.fs;
       if (
-        backing !== undefined &&
+        !context.fs.fuse && backing !== undefined &&
         backing.capabilitiesFor === undefined &&
         path !== "/dev" &&
         !path.startsWith("/dev/") &&

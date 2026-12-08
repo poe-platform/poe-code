@@ -1,3 +1,4 @@
+import type { ConditionalMutationBinding } from "../memory/index.js";
 import type { ExtractionOptions } from "../../contracts/filesystem.js";
 import { plainDevicePathResolvers } from "../devices/plain-path.js";
 import { platform } from "#safe-fs-platform";
@@ -334,11 +335,11 @@ export class RealFileSystem implements FileSystem {
   // callers, under this adapter's existing trusted-host (externally isolated tree)
   // boundary. They deliberately do not advertise the stronger atomic capabilities.
   async confineTrustedExtraction(roots: readonly string[], options: ExtractionOptions = {}): Promise<FileSystem> {
-    if (!platform.nativeFileSystem.trustedOwnedStaging || !roots.length) throw new FsError("ENOTSUP");
-    const root = await this.root(options);
-    const retained = new Map<string, FileStat>();
     const captured = [...roots];
     const commitGuard = options.commitGuard;
+    if (!platform.nativeFileSystem.trustedOwnedStaging || !captured.length) throw new FsError("ENOTSUP");
+    const root = await this.root(options);
+    const retained = new Map<string, FileStat>();
     for (const path of captured) {
       for (const ancestor of directoryAncestryPaths(path)) {
         const host = join(root, ancestor.slice(1));
@@ -366,7 +367,7 @@ export class RealFileSystem implements FileSystem {
     const mutations = new Set(["prepareDirectory", "createStagedFile", "publishStagedFile", "removeStagedFile", "writeFileConditional", "removeFileConditional", "link"]);
     return new Proxy(view, {
       get(target, property) {
-        if (property === "confineTrustedExtraction" || property === "confineExtraction") return undefined;
+        if (property === "fuse" || property === "confineTrustedExtraction" || property === "confineExtraction") return undefined;
         const value: unknown = Reflect.get(target, property);
         if (typeof value !== "function") return value;
         if (reads.has(String(property)) || mutations.has(String(property))) return value.bind(target);
@@ -767,8 +768,11 @@ export class RealFileSystem implements FileSystem {
     });
   }
 
-  async rm(path: string, options: RemoveOptions = {}): Promise<void> {
+  async rm(path: string, options: RemoveOptions & Partial<ConditionalMutationBinding> = {}): Promise<void> {
     return this.operation("rm", path, options, async () => {
+      if (options.parent !== undefined || options.expected !== undefined || options.ancestors !== undefined || options.commitGuard !== undefined) {
+        throw new FsError("ENOTSUP", { syscall: "rm", path });
+      }
       let target: string;
       try {
         target = await this.path(path, { ...options, followFinal: false });

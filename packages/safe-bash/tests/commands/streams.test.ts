@@ -6,6 +6,408 @@ import { findCommands } from "../../src/commands/find.js";
 import { registerRuntimeBackingFileSystem } from "../../src/fs/creation-mask.js";
 import { chunks, fixture, run } from "./helpers.js";
 
+for (const script of [
+  "head -c 1 /dev/stdin; cat /dev/stdin",
+  "head -c 1 /dev/stdin; cat",
+  "head -c 1; cat /dev/stdin",
+  "head -c 1 /dev/fd/0; head -c 1; cat /dev/stdin",
+  "exec 3<&0; head -c 1 /dev/fd/3; cat",
+  "exec 3<&0; head -c 1 /dev/fd/3; exec 3<replacement; cat /dev/fd/3; cat",
+]) test(`native descriptor aliases retain unread input: ${script}`, async () => {
+  const fs = await fixture({ replacement: "new" });
+  const shell = new Shell({ fs, cwd: "/work" }).use(standardCommands());
+  try {
+    const result = await shell.exec(script, { stdin: "ABC" });
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.equal(result.stdout, script.includes("3<replacement") ? "AnewBC" : "ABC");
+  } finally { await shell.dispose(); }
+});
+
+test("native descriptor aliases retain bounded chunks across empty producer fragments", async () => {
+  const fs = await fixture({});
+  const shell = new Shell({ fs }).use(standardCommands());
+  const content = "a".repeat(65537) + "BC" + "d".repeat(65537);
+  const stdin = (async function* () {
+    yield new Uint8Array();
+    yield new TextEncoder().encode(content.slice(0, 65538));
+    yield new Uint8Array();
+    yield new TextEncoder().encode(content.slice(65538));
+  })();
+  try {
+    const result = await shell.exec("head -c 65537 /dev/stdin; head -c 1; cat /dev/stdin", { stdin });
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.equal(result.stdout, content);
+  } finally { await shell.dispose(); }
+});
+
+test("native descriptor empty-fragment reads yield to cancellation", async () => {
+  const shell = new Shell({ fs: await fixture({}) }).use(standardCommands());
+  const controller = new AbortController();
+  const reason = new Error("stop empty descriptor producer");
+  let pulls = 0;
+  const stdin = (async function* () {
+    setImmediate(() => controller.abort(reason));
+    while (pulls++ < 1024) yield new Uint8Array();
+    yield new TextEncoder().encode("too late");
+  })();
+  try {
+    await assert.rejects(shell.exec("head -c 1 /dev/stdin", { stdin, signal: controller.signal }), error => error === reason);
+    assert.ok(pulls < 1024);
+  } finally { await shell.dispose(); }
+});
+
+test("releasing a partial native descriptor read preserves the shared stdin cursor", async () => {
+  const fs = await fixture({});
+  const shell = new Shell({ fs }).use(standardCommands());
+  shell.commands.register({ name: "take", async execute(context) {
+    const core = context.fs.fuse!;
+    const dev = await core.lookup(core.root, new TextEncoder().encode("dev"));
+    const entry = await core.lookup(dev.ino, new TextEncoder().encode("stdin"));
+    const handle = await core.open(entry.ino, { special: "character" });
+    try {
+      const bytes = await core.read(entry.ino, handle, 0n, 1);
+      assert.deepEqual(bytes, new TextEncoder().encode("A"));
+      bytes.fill(0);
+    } finally {
+      await core.release(entry.ino, handle);
+      await core.forget(entry.ino, 1);
+      await core.forget(dev.ino, 1);
+    }
+    return { exitCode: 0 };
+  } });
+  try {
+    const result = await shell.exec("take; cat /dev/stdin", { stdin: "ABC" });
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.equal(result.stdout, "BC");
+  } finally { await shell.dispose(); }
+});
+
+for (const poisonLegacy of [false, true]) {
+  for (const [command, expected] of [["cat", "alpha\nbeta\n"], ["grep -c alpha", "1\n"], ["grep alpha", "alpha\n"]]) {
+    test(`${command} reads through the native FUSE core (${poisonLegacy ? "legacy reads disabled" : "ordinary memory"})`, async () => {
+      const fs = await fixture({ input: "alpha\nbeta\n" });
+      const core = fs.fuse;
+      assert.ok(core);
+      let reads = 0;
+      let opened = 0;
+      let released = 0;
+      let lookedUp = 0;
+      let forgotten = 0;
+      Object.defineProperty(fs, "fuse", { value: {
+        ...core,
+        async lookup(...args: Parameters<typeof core.lookup>) { const entry = await core.lookup(...args); lookedUp++; return entry; },
+        async forget(...args: Parameters<typeof core.forget>) { await core.forget(...args); forgotten += args[1]; },
+        async open(...args: Parameters<typeof core.open>) { const handle = await core.open(...args); opened++; return handle; },
+        async read(...args: Parameters<typeof core.read>) { reads++; return core.read(...args); },
+        async release(...args: Parameters<typeof core.release>) { await core.release(...args); released++; },
+      } });
+      if (poisonLegacy) {
+        for (const name of ["readFile", "readStream", "openReadFile", "open"] as const) {
+          Object.defineProperty(fs, name, { value: () => { throw new Error(`legacy ${name} reached`); } });
+        }
+      }
+      const shell = new Shell({ fs, cwd: "/work" }).use(standardCommands());
+      try {
+        const result = await shell.exec(`${command} input`);
+        assert.equal(result.exitCode, 0, result.stderr);
+        assert.equal(result.stdout, expected);
+        assert.ok(reads > 0, `${command} must perform native positioned reads`);
+        assert.ok(opened > 0);
+        assert.equal(released, opened);
+        assert.equal(forgotten, lookedUp);
+      } finally { await shell.dispose(); }
+    });
+  }
+}
+
+test("Shell command completion destroys only its native acquisitions and rejects retained tokens", async () => {
+  const fs = await fixture({ input: "owned" });
+  const backing = fs.fuse!;
+  let released = 0, forgotten = 0;
+  Object.defineProperty(fs, "fuse", { value: {
+    ...backing,
+    async release(...args: Parameters<typeof backing.release>) { released++; await backing.release(...args); },
+    async forget(...args: Parameters<typeof backing.forget>) { forgotten += args[1]; await backing.forget(...args); },
+    async destroy() { assert.fail("a command must not destroy its host filesystem"); },
+  } });
+  let savedRead: (() => Promise<Uint8Array>) | undefined;
+  const shell = new Shell({ fs });
+  shell.commands.register({ name: "acquire", async execute(context) {
+    const core = context.fs.fuse!;
+    const directory = await core.lookup(core.root, new TextEncoder().encode("work"));
+    const entry = await core.lookup(directory.ino, new TextEncoder().encode("input"));
+    const fh = await core.open(entry.ino);
+    savedRead = () => core.read(entry.ino, fh, 0n, 5);
+    return { exitCode: 0 };
+  } });
+  try {
+    assert.equal((await shell.exec("acquire")).exitCode, 0);
+    assert.equal(released, 1);
+    assert.equal(forgotten, 2);
+    await assert.rejects(savedRead!(), { code: "EBADF" });
+    assert.equal((await shell.exec("acquire")).exitCode, 0);
+    assert.equal(released, 2);
+    assert.equal(forgotten, 4);
+    assert.equal((await backing.getattr(backing.root)).type, "directory");
+  } finally { await shell.dispose(); }
+});
+
+for (const view of ["default", "override", "provided"] as const) test(`Shell device teardown preserves shared filesystem users (${view})`, async () => {
+  const fs = await fixture({ input: "shared" });
+  const backing = fs.fuse!;
+  Object.defineProperty(fs, "fuse", { value: {
+    ...backing,
+    async destroy() { assert.fail("Shell must not destroy a caller-provided filesystem"); },
+  } });
+  const options = { fs, cwd: "/work", ...(view === "provided" ? { deviceView: "provided" as const } : {}) };
+  const first = new Shell(options).use(standardCommands());
+  const second = new Shell(options).use(standardCommands());
+  const execute = async (shell: Shell) => {
+    const result = await shell.exec("cat input", view === "override" ? { fs } : {});
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.equal(result.stdout, "shared");
+  };
+  try {
+    await execute(first);
+    await first.dispose();
+    await execute(second);
+    await execute(second);
+    assert.equal((await backing.getattr(backing.root)).type, "directory");
+  } finally { await first.dispose(); await second.dispose(); }
+});
+
+test("Shell disposal reports internal retirement failure from its owned device view", async () => {
+  const fs = await fixture();
+  const backing = fs.fuse!;
+  const controller = new AbortController();
+  const reason = new Error("cancel native acquisition");
+  const cleanupFailure = new Error("device retirement failed");
+  let forgotten = 0;
+  Object.defineProperty(fs, "fuse", { value: {
+    ...backing,
+    async lookup(...args: Parameters<typeof backing.lookup>) {
+      const entry = await backing.lookup(...args);
+      controller.abort(reason);
+      return entry;
+    },
+    async forget(...args: Parameters<typeof backing.forget>) {
+      await backing.forget(...args);
+      forgotten += args[1];
+      throw cleanupFailure;
+    },
+    async destroy() { assert.fail("Shell must not destroy its borrowed filesystem"); },
+  } });
+  const shell = new Shell({ fs });
+  shell.commands.register({ name: "acquire", async execute(context) {
+    const core = context.fs.fuse!;
+    await core.lookup(core.root, new TextEncoder().encode("work"));
+    return { exitCode: 0 };
+  } });
+  await assert.rejects(shell.exec("acquire", { signal: controller.signal }), error => error === reason);
+  await assert.rejects(shell.dispose(), error => error === cleanupFailure);
+  assert.equal(forgotten, 1);
+  assert.equal((await backing.getattr(backing.root)).type, "directory");
+});
+
+test("Shell execution retires its owned override device view after command cleanup", async () => {
+  const fs = await fixture();
+  const backing = fs.fuse!;
+  const controller = new AbortController();
+  const reason = new Error("cancel only this native acquisition");
+  const cleanupFailure = new Error("override device retirement failed");
+  let forgotten = 0;
+  Object.defineProperty(fs, "fuse", { value: {
+    ...backing,
+    async lookup(...args: Parameters<typeof backing.lookup>) {
+      const entry = await backing.lookup(...args);
+      controller.abort(reason);
+      return entry;
+    },
+    async forget(...args: Parameters<typeof backing.forget>) {
+      await backing.forget(...args);
+      forgotten += args[1];
+      throw cleanupFailure;
+    },
+    async destroy() { assert.fail("an execution must not destroy its borrowed filesystem"); },
+  } });
+  const shell = new Shell({ fs });
+  shell.commands.register({ name: "acquire", async execute(context) {
+    const core = context.fs.fuse!;
+    await assert.rejects(core.lookup(core.root, new TextEncoder().encode("work"), { signal: controller.signal }), error => error === reason);
+    return { exitCode: 0 };
+  } });
+  try {
+    await assert.rejects(shell.exec("acquire", { fs }), error => error === cleanupFailure);
+    assert.equal(forgotten, 1);
+    assert.equal((await backing.getattr(backing.root)).type, "directory");
+  } finally { await shell.dispose(); }
+});
+
+for (const failOuterCleanup of [false, true]) test(`Shell retires descriptor-owned children after lookup failure (${failOuterCleanup ? "outer cleanup fails" : "outer cleanup succeeds"})`, async () => {
+  const fs = await fixture({ "/dev/ordinary": "owned" });
+  const backing = fs.fuse!;
+  const failure = new Error("intermediate directory cleanup failed");
+  const outerFailure = new Error("outer cleanup failed");
+  let acquired = 0, forgotten = 0;
+  let directory: object | undefined;
+  let outerDirectory: object | undefined;
+  let failed = false;
+  Object.defineProperty(fs, "fuse", { value: {
+    ...backing,
+    async lookup(...args: Parameters<typeof backing.lookup>) {
+      const entry = await backing.lookup(...args);
+      acquired++;
+      if (new TextDecoder().decode(args[1]) === "dev") directory = entry.ino;
+      if (new TextDecoder().decode(args[1]) === "work") outerDirectory = entry.ino;
+      return entry;
+    },
+    async forget(...args: Parameters<typeof backing.forget>) {
+      await backing.forget(...args);
+      forgotten += args[1];
+      if (args[0] === directory && !failed) { failed = true; throw failure; }
+      if (args[0] === outerDirectory && failOuterCleanup) throw outerFailure;
+    },
+    async destroy() { assert.fail("descriptor teardown must not destroy the shared filesystem"); },
+  } });
+  const shell = new Shell({ fs, deviceView: "provided" });
+  shell.commands.register({ name: "inspect", async execute(context) {
+    const core = context.fs.fuse!;
+    if (failOuterCleanup) await core.lookup(core.root, new TextEncoder().encode("work"));
+    const dev = await core.lookup(core.root, new TextEncoder().encode("dev"));
+    await assert.rejects(core.lookup(dev.ino, new TextEncoder().encode("ordinary")), error => error === failure);
+    return { exitCode: 0 };
+  } });
+  try {
+    if (failOuterCleanup) await assert.rejects(shell.exec("inspect"), error => error === outerFailure);
+    else assert.equal((await shell.exec("inspect")).exitCode, 0);
+    assert.equal(failed, true);
+    assert.equal(acquired, failOuterCleanup ? 3 : 2);
+    assert.equal(forgotten, acquired);
+    assert.equal((await backing.getattr(backing.root)).type, "directory");
+  } finally { await shell.dispose(); }
+});
+
+test("descriptor input limits abort the shell before recovery clauses can continue", async () => {
+  const shell = new Shell({ fs: await fixture(), limits: { maxInputBytes: 8 } }).use(standardCommands());
+  const written: Uint8Array[] = [];
+  try {
+    await assert.rejects(shell.exec("printf 1234567890123456 | cat /dev/stdin || true; echo continued", {
+      stdout: { async write(bytes) { written.push(bytes.slice()); } },
+    }), error => error instanceof ShellLimitError && error.limit === "maxInputBytes");
+    assert.equal(Buffer.concat(written).toString(), "");
+  } finally { await shell.dispose(); }
+});
+
+test("Shell native input resolves symlinks before dotdot and follows device aliases", async () => {
+  const fs = await fixture({ input: "wrong", "right/input": "right", "/dev/zero": "hidden backing file" });
+  await fs.mkdir("/work/right/sub");
+  await fs.symlink("right/sub", "/work/alias");
+  await fs.symlink("/dev/zero", "/work/zero");
+  for (const name of ["readFile", "readStream", "openReadFile", "open"] as const) {
+    Object.defineProperty(fs, name, { value: () => { throw new Error(`legacy ${name} reached`); } });
+  }
+  const shell = new Shell({ fs, cwd: "/work" }).use(standardCommands());
+  try {
+    const regular = await shell.exec("cat alias/../input");
+    assert.equal(regular.exitCode, 0, regular.stderr);
+    assert.equal(regular.stdout, "right");
+    const device = await shell.exec("head -c 3 zero");
+    assert.equal(device.exitCode, 0, device.stderr);
+    assert.deepEqual(device.stdoutBytes, Uint8Array.of(0, 0, 0));
+  } finally { await shell.dispose(); }
+});
+
+for (const [command, stop] of [
+  ["head -c 1", "head"], ["cat", "output limit"], ["cat", "input limit"], ["cat", "cancel"], ["cat", "unsupported"],
+  ["grep -c A", "input limit"], ["grep -c A", "cancel"], ["grep -c A", "unsupported"],
+] as const) {
+  test(`Shell native ${command} input releases resources after ${stop}`, async () => {
+    const fs = await fixture({ input: new Uint8Array(256 * 1024).fill(65) });
+    const core = fs.fuse;
+    assert.ok(core);
+    const controller = new AbortController();
+    const reason = new Error("native read cancelled");
+    let reads = 0;
+    let opened = 0;
+    let released = 0;
+    let lookedUp = 0;
+    let forgotten = 0;
+    let legacyReads = 0;
+    Object.defineProperty(fs, "fuse", { value: {
+      ...core,
+      async lookup(...args: Parameters<typeof core.lookup>) { const entry = await core.lookup(...args); lookedUp++; return entry; },
+      async forget(...args: Parameters<typeof core.forget>) { await core.forget(...args); forgotten += args[1]; },
+      async open(...args: Parameters<typeof core.open>) { const handle = await core.open(...args); opened++; return handle; },
+      async read(...args: Parameters<typeof core.read>) {
+        reads++;
+        if (stop === "unsupported") throw new FsError("ENOTSUP", { syscall: "read" });
+        const bytes = await core.read(...args);
+        if (stop === "cancel") controller.abort(reason);
+        return bytes;
+      },
+      async release(...args: Parameters<typeof core.release>) { await core.release(...args); released++; },
+    } });
+    for (const name of ["readFile", "readStream", "openReadFile", "open"] as const) {
+      Object.defineProperty(fs, name, { value: () => { legacyReads++; throw new Error(`legacy ${name} reached`); } });
+    }
+    const shell = new Shell({ fs, cwd: "/work", limits: {
+      ...(stop === "output limit" ? { maxOutputBytes: 8 } : {}),
+      ...(stop === "input limit" ? { maxInputBytes: 8 } : {}),
+    } }).use(standardCommands());
+    const written: Uint8Array[] = [];
+    try {
+      const execution = shell.exec(`${command} input`, {
+        signal: controller.signal,
+        stdout: { async write(bytes) { written.push(bytes.slice()); } },
+      });
+      if (stop === "cancel") await assert.rejects(execution, error => error === reason);
+      else if (stop === "input limit") await assert.rejects(execution,
+        error => error instanceof ShellLimitError && error.limit === "maxInputBytes");
+      else if (stop === "output limit") await assert.rejects(execution,
+        error => error instanceof ShellLimitError && error.limit === "maxOutputBytes");
+      else {
+        const result = await execution;
+        assert.equal(result.exitCode, stop === "head" ? 0 : command.startsWith("grep") ? 2 : 1, result.stderr);
+        if (stop === "head") assert.equal(result.stdout, "A");
+        else assert.match(result.stderr, /ENOTSUP/u);
+      }
+      assert.equal(Buffer.concat(written).toString(), stop === "head" ? "A" : "");
+      assert.equal(reads, 1);
+      assert.equal(opened, 1);
+      assert.equal(released, opened);
+      assert.equal(forgotten, lookedUp);
+      assert.equal(legacyReads, 0);
+    } finally { await shell.dispose(); }
+  });
+}
+
+test("cat native input releases its handle when stdout refuses the first chunk", async () => {
+  const fs = await fixture({ input: new Uint8Array(256 * 1024).fill(42) });
+  const core = fs.fuse;
+  assert.ok(core);
+  let reads = 0;
+  let released = 0;
+  let lookedUp = 0;
+  let forgotten = 0;
+  Object.defineProperty(fs, "fuse", { value: {
+    ...core,
+    async lookup(...args: Parameters<typeof core.lookup>) { const entry = await core.lookup(...args); lookedUp++; return entry; },
+    async forget(...args: Parameters<typeof core.forget>) { await core.forget(...args); forgotten += args[1]; },
+    async read(...args: Parameters<typeof core.read>) { reads++; return core.read(...args); },
+    async release(...args: Parameters<typeof core.release>) { await core.release(...args); released++; },
+  } });
+  const result = await streamCommands().find(command => command.name === "cat")!.execute({
+    command: "cat", args: ["input"], cwd: "/work", env: {}, fs,
+    signal: new AbortController().signal, stdin: chunks(""),
+    stdout: { async write() { throw new Error("output refused"); } },
+    stderr: { async write() {} },
+  });
+  assert.equal(result.exitCode, 1);
+  assert.equal(reads, 1);
+  assert.equal(released, 1);
+  assert.equal(forgotten, lookedUp);
+});
+
 test("separate shells preserve retained tr stdout", async () => {
   const fs = await fixture();
   const first = new Shell({ fs }).use(standardCommands());
@@ -277,29 +679,34 @@ for (const kind of ["Buffer", "Uint8Array"] as const) {
     ["tail", ["-n", "1"], [0, 255, 195, 169, 65, 10]],
     ["head", ["-c", "-2"], [0, 255, 195, 169]],
   ] as const) {
-    test(`${command} ${args.join(" ")} owns borrowed ${kind} readStream windows`, async () => {
+    test(`${command} ${args.join(" ")} owns borrowed ${kind} native read windows`, async () => {
       const fs = await fixture({ input: "fixture" });
       const controller = new AbortController();
       const backing = kind === "Buffer" ? Buffer.alloc(11, 0x7e) : new Uint8Array(11).fill(0x7e);
       const window = backing.subarray(4, 7);
       let finalized = false;
-      fs.readStream = async function* (path, options) {
-        assert.equal(path, "/work/input");
-        assert.equal(options?.signal, controller.signal);
-        try {
-          for (const payload of [[0, 255, 195], [169, 65, 10]]) {
-            yield window.subarray(0, 0);
-            window.set(payload);
-            yield window;
-            assert.deepEqual([...window], payload);
-          }
-        } finally {
+      const core = fs.fuse;
+      assert.ok(core);
+      let previous: number[] | undefined;
+      Object.defineProperty(fs, "fuse", { value: {
+        ...core,
+        async read(_ino: unknown, _handle: unknown, offset: bigint, _size: number, options?: { signal?: AbortSignal }) {
+          assert.equal(options?.signal, controller.signal);
+          if (previous) assert.deepEqual([...window], previous);
+          if (offset === 6n) return new Uint8Array();
+          previous = offset === 0n ? [0, 255, 195] : [169, 65, 10];
+          window.set(previous);
+          return window;
+        },
+        async release(...args: Parameters<typeof core.release>) {
+          if (previous) assert.deepEqual([...window], previous);
           window.fill(0);
           assert.equal(backing[3], 0x7e);
           assert.equal(backing[7], 0x7e);
           finalized = true;
-        }
-      };
+          await core.release(...args);
+        },
+      } });
       const result = await run(command, [...args, "input"], { fs, signal: controller.signal });
       assert.deepEqual(result.stdoutBytes, Buffer.from(expected));
       assert.equal(result.stderr, "");
@@ -350,16 +757,23 @@ for (const action of ["accept", "cancel", "reject"] as const) {
     const window = Buffer.alloc(9).subarray(3, 6);
     let finalized!: () => void;
     const finalization = new Promise<void>(resolve => { finalized = resolve; });
-    fs.readStream = async function* () {
-      try {
-        for (const payload of [[65, 66, 67], [68, 69, 70]]) {
-          window.set(payload);
-          events.push(`yield:${payload[0]}`);
-          yield window;
-          events.push("next");
-        }
-      } finally { window.fill(0); events.push("finally"); finalized(); }
-    };
+    const core = fs.fuse;
+    assert.ok(core);
+    Object.defineProperty(fs, "fuse", { value: {
+      ...core,
+      async read(_ino: unknown, _handle: unknown, offset: bigint) {
+        if (offset > 0n) events.push("next");
+        if (offset === 6n) return new Uint8Array();
+        const payload = offset === 0n ? [65, 66, 67] : [68, 69, 70];
+        window.set(payload);
+        events.push(`yield:${payload[0]}`);
+        return window;
+      },
+      async release(...args: Parameters<typeof core.release>) {
+        window.fill(0); events.push("finally"); finalized();
+        await core.release(...args);
+      },
+    } });
     let enter!: () => void;
     let release!: () => void;
     const entered = new Promise<void>(resolve => { enter = resolve; });
@@ -393,8 +807,6 @@ for (const action of ["accept", "cancel", "reject"] as const) {
       assert.equal(result.stderr, action === "accept" ? "" : "head: EIO: sink stopped\n");
       if (action === "accept") assert.deepEqual([...result.stdoutBytes], [65, 66, 67, 68]);
     }
-    // This injected source has no registered cooperative cleanup. Cancellation
-    // schedules its return; observe that return before asserting finalization.
     await finalization;
     assert.deepEqual(events, action === "accept"
       ? ["yield:65", "next", "yield:68", "next", "finally"]
@@ -412,15 +824,19 @@ for (const reason of [false, 0]) {
     const cleanupStarted = new Promise<void>(resolve => { cleaning = resolve; });
     const cleanupReleased = new Promise<void>(resolve => { release = resolve; });
     const events: string[] = [];
-    fs.readStream = async function* () {
-      try { yield Uint8Array.of(65, 66, 67); }
-      finally {
+    const core = fs.fuse;
+    assert.ok(core);
+    Object.defineProperty(fs, "fuse", { value: {
+      ...core,
+      async read() { return Uint8Array.of(65, 66, 67); },
+      async release(...args: Parameters<typeof core.release>) {
         events.push("cleanup");
         cleaning();
         await cleanupReleased;
+        await core.release(...args);
         events.push("closed");
-      }
-    };
+      },
+    } });
     const shell = new Shell({ fs }).use(standardCommands());
     context.after(async () => { release(); await shell.dispose(); });
     const controller = new AbortController();
@@ -471,8 +887,12 @@ for (const mode of ["missing", "denied", "cancelled", "same"] as const) {
       throw failure;
     };
     let reads = 0;
-    const read = fs.readStream.bind(fs);
-    fs.readStream = (...args) => { reads++; return read(...args); };
+    const core = fs.fuse;
+    assert.ok(core);
+    Object.defineProperty(fs, "fuse", { value: {
+      ...core,
+      async open(...args: Parameters<typeof core.open>) { reads++; return core.open(...args); },
+    } });
     const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
     const result = streamCommands().find(command => command.name === "cat")!.execute({
       command: "cat", args: ["input"], cwd: "/work", env: {}, fs, signal: caller.signal,

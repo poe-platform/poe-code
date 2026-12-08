@@ -1,3 +1,4 @@
+import { scopeFileSystem } from "@poe-code/safe-fs/runtime-core";
 import { subscribeAbort } from "safe-bash-contracts";
 import { bytesFrom, concatBytes, utf8ByteLength } from "safe-bash-byte-engine";
 import { publicDiagnosticMessage } from "safe-bash-contracts/diagnostics";
@@ -116,6 +117,7 @@ export class ColumnInputs {
   private readonly inputs: Inputs;
   private readonly acquired: (() => Promise<void>)[] = [];
   private readonly opening = new Set<Promise<RecordReader>>();
+  private readonly native: FileSystem["fuse"];
   private closed = false;
   private completion: Promise<void> | undefined;
   readonly signal: AbortSignal;
@@ -124,7 +126,12 @@ export class ColumnInputs {
   constructor(context: CommandContext, limits: ColumnLimits) {
     this.signal = AbortSignal.any([context.signal, this.controller.signal]);
     inheritYieldCheckpoint(context.signal, this.signal);
-    const fs = new Proxy(context.fs, { get: (target, key) => {
+    const backing = context.fs.fuse;
+    this.native = backing === undefined ? undefined
+      : scopeFileSystem(Object.create(context.fs, { fuse: { value: backing } }) as FileSystem, () => this.admit(), this.signal).fuse;
+    const fs = new Proxy(Object.create(context.fs) as FileSystem, { get: (_target, key) => {
+      const target = context.fs;
+      if (key === "fuse") return this.native;
       if (key === "stat") return (path: string) => cancellable(() => target.stat(path, { signal: this.signal }), this.signal);
       if (key === "readStream") return target.readStream ? (path: string, options?: ReadStreamOptions) => {
         this.admit();
@@ -192,6 +199,8 @@ export class ColumnInputs {
       this.controller.abort(new FsError("EPIPE", { message: "column input transfer ended" }));
       await Promise.allSettled(this.opening);
       const results = await Promise.allSettled([this.inputs.close(), ...this.acquired.map(close => close())]);
+      try { await this.native?.destroy(); }
+      catch (error) { results.push({ status: "rejected", reason: error }); }
       if (flushError) throw flushError.error;
       const failure = results.find(result => result.status === "rejected");
       if (failure?.status === "rejected") throw failure.reason;

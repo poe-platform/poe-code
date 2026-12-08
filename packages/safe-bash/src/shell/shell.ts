@@ -1,7 +1,7 @@
 import { tryExecFast } from "./sync-extra-evaluators.js";
 import { utf8ByteLength } from "safe-bash-byte-engine";
 import { writeDiagnostic } from "../escaping.js";
-import { createDeviceFileSystem } from "@poe-code/safe-fs/runtime-core";
+import { DeviceFileSystem } from "@poe-code/safe-fs/runtime-core";
 import { builtInDirectContextExecutors, CommandRegistry, resolvePath, toByteSource } from "../contracts/index.js";
 import type {
   ByteSink, CommandDefinition, FileSystemFactory, Middleware, PluginHost,
@@ -854,13 +854,15 @@ export class Shell implements PluginHost {
         let runtimeFs: typeof filesystem;
         if (options.fs === undefined) {
           if (!this.#defaultRuntimeFs) {
-            this.#defaultRuntimeFs = this._options.deviceView === "provided" ? filesystem : createDeviceFileSystem(filesystem);
+            this.#defaultRuntimeFs = this._options.deviceView === "provided" ? filesystem : new DeviceFileSystem(filesystem);
             registerRuntimeBackingFileSystem(this.#defaultRuntimeFs, filesystem);
           }
           runtimeFs = this.#defaultRuntimeFs;
         } else {
-          runtimeFs = this._options.deviceView === "provided" ? filesystem : createDeviceFileSystem(filesystem);
+          runtimeFs = this._options.deviceView === "provided" ? filesystem : new DeviceFileSystem(filesystem);
           registerRuntimeBackingFileSystem(runtimeFs, filesystem);
+          const native = this._options.deviceView === "provided" ? undefined : runtimeFs.fuse;
+          if (native) scope.registerFinalizer(() => native.destroy());
         }
         runtime = new Runtime(
           runtimeFs,
@@ -1099,6 +1101,9 @@ export class Shell implements PluginHost {
       try { await plugin.dispose?.(); } catch (error) { failures.push(error); }
     }
     const cleanupFailures = active.flatMap(({ scope }) => scope.failures);
+    const native = this._options.deviceView === "provided" ? undefined : this.#defaultRuntimeFs?.fuse;
+    this.#defaultRuntimeFs = undefined;
+    try { await native?.destroy(); } catch (error) { cleanupFailures.push(error); }
     for (const result of drained) {
       if (result.status === "rejected" && !cleanupFailures.includes(result.reason)) cleanupFailures.push(result.reason);
     }

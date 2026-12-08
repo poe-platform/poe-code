@@ -80,10 +80,12 @@ test(`portable SDK executes without Node globals or shared memory under ${condit
     await fs.mkdir("/source");
     await fs.writeFile("/source/value.ajs", new TextEncoder().encode("export const value = 42;"));
     const resolver = await createRootedSourceResolver("/source", fs);
-    const imported = await run('export {value} from "./value.ajs";', {
-      sourceType: "module", filename: await resolver.entryId(), sourceResolver: resolver
-    });
-    if (imported.returnValue.value !== 42) throw new Error("Portable source import failed");
+    try {
+      const imported = await run('export {value} from "./value.ajs";', {
+        sourceType: "module", filename: await resolver.entryId(), sourceResolver: resolver
+      });
+      if (imported.returnValue.value !== 42) throw new Error("Portable source import failed");
+    } finally { await resolver.dispose(); }
     const realm = createRealm();
     try {
       if ((await realm.evaluate("return await Promise.resolve(42);")).returnValue !== 42) throw new Error("Portable realm failed");

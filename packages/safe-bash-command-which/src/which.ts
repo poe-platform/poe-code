@@ -36,6 +36,7 @@ const descriptions: Readonly<Record<ErrnoCode, string>> = {
   EPIPE: "broken pipe",
   EROFS: "read-only file system",
   ESPIPE: "invalid seek",
+  ESTALE: "stale file handle",
   ETIMEDOUT: "operation timed out",
   EXDEV: "cross-device link not permitted",
 };

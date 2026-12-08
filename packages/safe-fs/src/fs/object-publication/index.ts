@@ -467,6 +467,7 @@ export function withObjectFileDescriptors(filesystem: FileSystem, store: ObjectF
   };
   return new Proxy(Object.create(filesystem) as FileSystem, {
     get(_target, property) {
+      if (property === "fuse") return undefined;
       if (property === "open") return open;
       if (property === "openReadFile") return openReadFile;
       if (property === "stat" || property === "lstat") return async (path: string, statOptions?: FsOptions) =>

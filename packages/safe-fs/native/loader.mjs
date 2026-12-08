@@ -4,6 +4,7 @@ import { constants } from "node:fs";
 import { open } from "node:fs/promises";
 import { createRequire } from "node:module";
 import process from "node:process";
+import { release } from "node:os";
 import { fileURLToPath } from "node:url";
 
 const maxManifestBytes = 16384;
@@ -12,11 +13,6 @@ let loading;
 
 function failure(code, message) {
   return Object.assign(new Error(message), { code });
-}
-
-function identifier(value) {
-  return typeof value === "string" && value.length > 0 && value.length <= 32
-    && [...value].every(character => "abcdefghijklmnopqrstuvwxyz0123456789_".includes(character));
 }
 
 function decimal(value) {
@@ -68,17 +64,22 @@ function validateManifest(value) {
   const invalid = () => { throw failure("EINVAL", "Invalid native seek manifest"); };
   if (value === null || typeof value !== "object" || Array.isArray(value)
     || value.version !== 1 || value.napi !== 6 || value.maxBinaryBytes !== maxBinaryBytes
-    || !Array.isArray(value.targets)) invalid();
+    || !Array.isArray(value.targets) || value.targets.length > 8) invalid();
   const selected = new Set();
   for (const target of value.targets) {
     if (target === null || typeof target !== "object" || Array.isArray(target)
-      || !identifier(target.platform) || !identifier(target.arch) || !identifier(target.libc)
+      || !["linux", "darwin"].includes(target.platform) || !["x64", "arm64"].includes(target.arch)
       || !Number.isSafeInteger(target.size) || target.size <= 0 || target.size > maxBinaryBytes
       || typeof target.sha256 !== "string" || target.sha256.length !== 64
       || ![...target.sha256].every(character => "0123456789abcdef".includes(character))) invalid();
-    const minimum = libcVersion(target.minimumLibc);
-    if (!minimum || !atLeast(minimum, [2, 31])) invalid();
-    const key = `${target.platform}-${target.arch}-${target.libc}`;
+    if (target.platform === "darwin") {
+      if (target.libc !== undefined || target.minimumLibc !== undefined || target.minimumOS !== "13.0") invalid();
+    } else {
+      if (!["glibc", "musl"].includes(target.libc) || target.minimumOS !== undefined) invalid();
+      const minimum = libcVersion(target.minimumLibc);
+      if (target.libc === "glibc" ? !minimum || !atLeast(minimum, [2, 31]) : target.minimumLibc !== undefined) invalid();
+    }
+    const key = `${target.platform}-${target.arch}${target.libc === undefined ? "" : "-" + target.libc}`;
     if (selected.has(key)) invalid();
     selected.add(key);
   }
@@ -89,19 +90,39 @@ async function load() {
   const platform = process.platform;
   const arch = process.arch;
   const napi = process.versions.napi;
-  if (platform !== "linux" || arch !== "x64" || !decimal(napi) || Number(napi) < 6) {
+  if (!["linux", "darwin"].includes(platform) || !["x64", "arm64"].includes(arch) || !decimal(napi) || Number(napi) < 6) {
     throw failure("ENOTSUP", "Native seek is unavailable for this runtime");
   }
-  const report = process.report;
-  const getReport = report?.getReport;
-  if (typeof getReport !== "function") throw failure("ENOTSUP", "Native seek requires a known glibc runtime");
-  const version = libcVersion(Reflect.apply(getReport, report, [])?.header?.glibcVersionRuntime);
-  if (!version || !atLeast(version, [2, 31])) throw failure("ENOTSUP", "Native seek requires glibc 2.31 or newer");
+  let libc;
+  let version;
+  if (platform === "darwin") {
+    const kernel = release().split(".");
+    if (kernel.length !== 3 || !kernel.every(decimal) || Number(kernel[0]) < 22)
+      throw failure("ENOTSUP", "Native filesystem requires macOS 13 or newer");
+  } else {
+    const kernel = release().split(".");
+    if (!decimal(kernel[0]) || !decimal(kernel[1]) || Number(kernel[0]) < 5 || Number(kernel[0]) === 5 && Number(kernel[1]) < 8)
+      throw failure("ENOTSUP", "Native filesystem requires Linux 5.8 or newer");
+    const report = process.report;
+    const getReport = report?.getReport;
+    if (typeof getReport !== "function") throw failure("ENOTSUP", "Native seek requires a known libc runtime");
+    const runtime = Reflect.apply(getReport, report, []);
+    const reported = runtime?.header?.glibcVersionRuntime;
+    const interpreter = `/lib/ld-musl-${arch === "x64" ? "x86_64" : "aarch64"}.so.1`;
+    const musl = Array.isArray(runtime?.sharedObjects) && runtime.sharedObjects.includes(interpreter);
+    if (reported !== undefined) {
+      version = libcVersion(reported);
+      if (musl || !version || !atLeast(version, [2, 31]))
+        throw failure("ENOTSUP", "Native seek requires glibc 2.31 or newer");
+      libc = "glibc";
+    } else if (musl) libc = "musl";
+    else throw failure("ENOTSUP", "Native seek requires a known libc runtime");
+  }
   const manifestPath = fileURLToPath(new URL("manifest.json", import.meta.url));
   const manifest = validateManifest(JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(await readAsset(manifestPath, maxManifestBytes))));
-  const target = manifest.targets.find(candidate => candidate.platform === platform && candidate.arch === arch && candidate.libc === "glibc");
-  if (!target || !atLeast(version, libcVersion(target.minimumLibc))) throw failure("ENOTSUP", "Native seek has no compatible asset");
-  const filename = fileURLToPath(new URL(`${target.platform}-${target.arch}-${target.libc}.node`, import.meta.url));
+  const target = manifest.targets.find(candidate => candidate.platform === platform && candidate.arch === arch && candidate.libc === libc);
+  if (!target || libc === "glibc" && !atLeast(version, libcVersion(target.minimumLibc))) throw failure("ENOTSUP", "Native seek has no compatible asset");
+  const filename = fileURLToPath(new URL(`${target.platform}-${target.arch}${target.libc === undefined ? "" : "-" + target.libc}.node`, import.meta.url));
   const bytes = await readAsset(filename, maxBinaryBytes);
   if (bytes.length !== target.size || createHash("sha256").update(bytes).digest("hex") !== target.sha256) {
     throw failure("EIO", "Native seek asset integrity check failed");
@@ -117,4 +138,77 @@ async function load() {
 export function loadBinding() {
   loading ??= Promise.resolve().then(load);
   return loading;
+}
+
+import { readFileSync, realpathSync } from "node:fs";
+import { Socket } from "node:net";
+import { execFileSync } from "node:child_process";
+export const kernelMountOwnerEntry = import.meta.url;
+const decode = value => value.replace(/\\([0-7]{3})/g, (_, octal) => String.fromCharCode(parseInt(octal, 8)));
+const mountRecords = () => readFileSync("/proc/self/mountinfo", "utf8").split("\n").map(line => {
+  const fields = line.split(" "), separator = fields.indexOf("-");
+  return { id: fields[0], path: decode(fields[4] ?? ""), type: fields[separator + 1], source: decode(fields[separator + 2] ?? "") };
+});
+export async function unmountOwnedKernelMount(nonce, mountId) {
+  const matches = mountRecords().filter(mount => mount.type === "fuse" && mount.source === "safe-fs-" + nonce);
+  if (!matches.length) return;
+  if (matches.length !== 1 || mountId !== undefined && matches[0].id !== mountId)
+    throw Object.assign(new Error("FUSE mount identity changed"), { code: "EIO" });
+  const target = matches[0];
+  // O_PATH pins the current root without requesting metadata from a dead daemon.
+  // Its mount ID confirms that this is the topmost mount at the current path.
+  const held = await open(target.path, 0x200000 | constants.O_DIRECTORY | constants.O_NOFOLLOW);
+  const fd = held.fd;
+  try {
+    const top = /^mnt_id:\s+(\d+)$/m.exec(readFileSync("/proc/self/fdinfo/" + fd, "utf8"))?.[1];
+    if (top !== target.id) throw Object.assign(new Error("Owned FUSE mount is hidden by another mount"), { code: "EBUSY" });
+    // Same-user namespace changes between this check and pathname unmount remain
+    // a race; the ordinary mount is not a namespace sandbox.
+    execFileSync("/usr/bin/fusermount3", ["-uz", "--", target.path], { stdio: ["ignore", "ignore", "pipe"], timeout: 5000 });
+    if (mountRecords().some(mount => mount.id === target.id))
+      throw Object.assign(new Error("Owned FUSE mount remains after unmount"), { code: "EBUSY" });
+  } finally { await held.close(); }
+}
+
+async function runKernelMountOwner(binding, requested, nonce) {
+  for (const signal of ["SIGTERM", "SIGHUP", "SIGINT"]) process.on(signal, () => {});
+  let descriptor, mountId, socket;
+  const cleanup = async () => {
+    if (descriptor !== undefined) { binding.closeDescriptor(descriptor); descriptor = undefined; }
+    await unmountOwnedKernelMount(nonce, mountId);
+  };
+  try {
+    const mountpoint = realpathSync(requested);
+    descriptor = binding.mountDescriptor(Buffer.from(mountpoint), Buffer.from(nonce));
+    const mounted = mountRecords().filter(mount => mount.type === "fuse" && mount.source === "safe-fs-" + nonce);
+    if (mounted.length !== 1) throw new Error("Cannot identify created FUSE mount");
+    mountId = mounted[0].id;
+    binding.sendDescriptor(3, descriptor);
+    binding.closeDescriptor(descriptor); descriptor = undefined;
+    socket = new Socket({ fd: 3, readable: true, writable: true });
+    let done = false;
+    const finish = async () => {
+      if (done) return;
+      done = true;
+      try { await cleanup(); process.exitCode = 0; }
+      catch (error) { console.error(error); process.exitCode = 1; }
+      socket.destroy();
+      if (process.connected) process.disconnect();
+    };
+    socket.on("end", finish).on("error", finish);
+    socket.resume();
+    process.send({ ready: true, mountId });
+  } catch (error) {
+    if (process.connected) process.send({ error: { code: error.code ?? "EIO", message: error.message } });
+    try { await cleanup(); } catch (failure) { console.error(failure); }
+    if (socket) socket.destroy(); else binding.closeDescriptor(3);
+    if (process.connected) process.disconnect();
+    process.exitCode = 1;
+  }
+}
+
+if (typeof import.meta.url === "string" && import.meta.url.length > 0 && process.argv[1] === fileURLToPath(import.meta.url) && process.argv[2] === "--safe-fs-mount-owner") {
+  void (async () => {
+    await runKernelMountOwner(await loadBinding(), ...process.argv.slice(3));
+  })();
 }

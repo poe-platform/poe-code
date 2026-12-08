@@ -151,6 +151,11 @@ jobs:
             next = semver.inc(next, "patch");
           }
           NODE
+      - name: Install Linux FUSE build headers
+        if: steps.queue-check.outputs.publish == 'true'
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes libfuse3-dev
       - name: Install Rust WebAssembly target
         if: steps.queue-check.outputs.publish == 'true'
         run: rustup target add wasm32-unknown-unknown

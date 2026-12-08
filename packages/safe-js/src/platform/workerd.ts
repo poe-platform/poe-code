@@ -1,3 +1,4 @@
+import {FsError, type FuseFileSystem, type FsOptions} from "@poe-code/safe-fs/core";
 
 import { StackContext } from "./context.js";
 // Hosts may supply native asynchronous context without Node module resolution.
@@ -37,6 +38,9 @@ export const fsConstants = { F_OK: 0, R_OK: 4, W_OK: 2, X_OK: 1, COPYFILE_EXCL: 
 export const hostFs = new Proxy({} as import("@poe-code/safe-fs/core").FsBridge, {
   get() { throw new TypeError("A filesystem adapter is required on this host."); }
 });
+export async function openHostSourceFileSystem(_options?: FsOptions): Promise<FuseFileSystem> {
+  throw new FsError("ENOTSUP", {syscall: "source", message: "A native filesystem adapter is required on this host."});
+}
 // Diagnostics use data descriptors and never invoke a caller's toString.
 export function inspect(value: unknown, _options?: { depth?: number }): string {
   if (typeof value === "string") return "'" + value.replaceAll("'", "\\'") + "'";

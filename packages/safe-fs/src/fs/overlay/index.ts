@@ -1,3 +1,4 @@
+import type { ConditionalMutationBinding } from "../memory/index.js";
 import type { ExtractionOptions } from "../../contracts/filesystem.js";
 import { OverlayMemoryPublication } from "./memory-publication.js";
 import { platform } from "#safe-fs-platform";
@@ -203,7 +204,8 @@ export class OverlayFileSystem implements FileSystem {
 
   confineExtraction(roots: readonly string[], options: ExtractionOptions = {}): Promise<FileSystem> {
     if (options.commitGuard !== undefined) return Promise.reject(new FsError("ENOTSUP"));
-    return this.run(options, async () => this.publication.confine(roots, options,
+    const captured = [...roots];
+    return this.run(options, async () => this.publication.confine(captured, options,
       (options, operation) => this.run(options, operation, false), this, this.maxBufferBytes), false);
   }
 
@@ -877,8 +879,11 @@ export class OverlayFileSystem implements FileSystem {
     }
   }
 
-  async rm(path: string, options: RemoveOptions = {}): Promise<void> {
+  async rm(path: string, options: RemoveOptions & Partial<ConditionalMutationBinding> = {}): Promise<void> {
     return this.run(options, async () => {
+      if (options.parent !== undefined || options.expected !== undefined || options.ancestors !== undefined || options.commitGuard !== undefined) {
+        throw new FsError("ENOTSUP", { syscall: "rm", path });
+      }
       this.writable(path);
       let entry: Entry;
       try { entry = await this.required(path, options, false); }

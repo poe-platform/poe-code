@@ -43,8 +43,10 @@ export function decodedContext(context: CommandContext, options: CompressionComm
     }
     return pending;
   };
-  const fs = new Proxy(context.fs, {
-    get(target, key) {
+  const target = context.fs;
+  const fs = new Proxy(Object.create(target) as FileSystem, {
+    get(_target, key) {
+      if (key === "fuse") return undefined;
       if (key === "readStream") return async function* (path: string) {
         await load(path);
         yield* memory.readStream!(pathOf(context, path), { signal: context.signal });

@@ -15,6 +15,10 @@ jobs:
         with:
           node-version: 22
       - run: npm ci --ignore-scripts
+      - name: Install Linux FUSE build headers
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes libfuse3-dev
       - name: Build the media workspace and its declared dependencies
         run: npm run build:workspaces -- --workspace=safe-bash-media-engine
       - name: Check TypeScript native asset, invocation and deployment contracts

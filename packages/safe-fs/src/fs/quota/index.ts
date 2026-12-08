@@ -1,3 +1,5 @@
+import type { FuseFileSystem } from "../../contracts/fuse.js";
+import { scopeFileSystem } from "../scoped.js";
 import type { FileDescriptor, FileResizeHandle, FileStat, FileSystem, FsOptions, OpenReadFileOptions, OpenResizeFileOptions } from "../../contracts/filesystem.js";
 import { FsError } from "../../contracts/errors.js";
 import { finishCleanup } from "../../contracts/cleanup.js";
@@ -449,10 +451,37 @@ export function withFileSystemQuota(fs: FileSystem, options: FileSystemQuotaOpti
       });
     },
   };
+  let fuse: FuseFileSystem | undefined;
+  const readCore = (): FuseFileSystem | undefined => {
+    if (fuse) return fuse;
+    const backing = fs.fuse;
+    if (!backing) return undefined;
+    // Native reads do not consume storage quota. Keep ownership local while
+    // retaining any budget/cancellation scope already applied to the backing.
+    const owned = scopeFileSystem(Object.create(fs, { fuse: { value: backing } }) as FileSystem,
+      () => {}, new AbortController().signal).fuse!;
+    let closed = false;
+    return fuse = {
+      ...owned,
+      get root() { return owned.root; },
+      get pathLimits() { return owned.pathLimits; },
+      destroy() { closed = true; return owned.destroy(); },
+      async open(ino, options = {}) {
+        if (closed) throw new FsError("EBADF");
+        if (!options || typeof options !== "object") throw new FsError("EINVAL", { syscall: "open" });
+        const { access = "read", special, signal } = options;
+        if (access !== "read" || Reflect.ownKeys(options).some(key => key !== "access" && key !== "special" && key !== "signal")) {
+          throw new FsError("ENOTSUP", { syscall: "open" });
+        }
+        return owned.open(ino, { access, ...(special === undefined ? {} : { special }), ...(signal === undefined ? {} : { signal }) });
+      },
+    };
+  };
   // Backend descriptors may be frozen. An independent view lets us adapt
   // capabilities and methods without violating invariants on own properties.
   return new Proxy(Object.create(fs) as FileSystem, {
     get(_target, property) {
+      if (property === "fuse") return readCore();
       if (property === "publishStagedFileSet" || property === "prepareStagingResolution" || property === "prepareDirectoryAncestry" || property === "publishFileConditional" || property === "removeEntryConditional" || property === "writeFileConditional" || property === "removeFileConditional" || property === "resizeFile" || property === "canonicalizeMissingTarget" || property === "createStagedFile" || property === "publishStagedFile" || property === "removeStagedFile" || property === "prepareDirectory") return undefined;
       if (property === "capabilities") return quotaCapabilities({ ...retainedResizeCapabilities(fs, retainedReadCapabilities(fs)), ...(typeof fs.open === "function" ? {} : { open: false }), ...(typeof fs.writeStream === "function" ? {} : { streamingAppend: false }) });
       if (property === "capabilitiesFor") return async (path: string, fsOptions?: FsOptions) => {

@@ -19,6 +19,7 @@ async function fixture() {
     "/repo/packages/safe-js/package.json": JSON.stringify({ name: "private-js", exports: { ".": { types: "./dist/index.d.ts", import: "./dist/index.js" } } }),
     "/repo/packages/safe-bash/package.json": JSON.stringify({ name: "private-bash", exports: { ".": { types: "./dist/index.d.ts", import: "./dist/index.js" } } }),
     "/repo/packages/safe-fs/native/assets.json": JSON.stringify(registry),
+    ...Object.fromEntries(["fuse_lowlevel.h", "fuse_common.h", "fuse_opt.h", "fuse_log.h", "libfuse_config.h"].map(name => ["/usr/include/fuse3/" + name, "fuse header " + name])),
     "/repo/packages/safe-fs/native/seek.c": "native source fixture",
     "/repo/packages/safe-fs/native/loader.mjs": "export async function loadBinding() { return {}; }",
     "/repo/packages/safe-fs/src/native/loader.d.ts": "export declare function loadBinding(): Promise<unknown>;",
@@ -40,7 +41,12 @@ async function fixture() {
     "/usr/bin/cc": "compiler",
   });
   const files = createFsFromVolume(volume).promises;
-  const binary = Uint8Array.of(255, 0, 128, 245);
+  const binary = Buffer.alloc(132);
+  binary.set([0x7f, 0x45, 0x4c, 0x46, 2, 1, 1]);
+  binary.writeUInt16LE(3, 16); binary.writeUInt16LE(62, 18); binary.writeUInt32LE(1, 20);
+  binary.writeBigUInt64LE(64n, 40); binary.writeUInt16LE(64, 52);
+  binary.writeUInt16LE(64, 58); binary.writeUInt16LE(1, 60);
+  binary.set([255, 0, 128, 245], 128);
   await buildNativeAssets({ rootDir: "/repo", files, host: { platform: "linux", arch: "x64", libc: "glibc", libcVersion: "2.31" },
     headers: { directory: "/headers", version: "1.9.0" },
     compile: async (_command: string, args: string[]) => {

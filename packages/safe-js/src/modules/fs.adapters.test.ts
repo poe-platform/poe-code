@@ -86,7 +86,7 @@ describe("shared filesystem adapters", () => {
 
   it("rejects conflicting adapter and Node-shaped fs injection before any I/O", () => {
     const adapter = createMemoryFileSystem();
-    const read = vi.spyOn(adapter, "readFile");
+    const read = vi.spyOn(adapter.fuse, "read");
 
     expect(() =>
       makeFsModule({ adapter, fs: nodeFsPromises } as unknown as FsModuleOptions)
@@ -318,7 +318,7 @@ describe("shared filesystem adapters", () => {
 
   it("rejects unsupported paths and options before calling the adapter", async () => {
     const adapter = createMemoryFileSystem();
-    const read = vi.spyOn(adapter, "readFile");
+    const read = vi.spyOn(adapter.fuse, "read");
     const copy = vi.spyOn(adapter, "copyFile");
     const fs = makeFsModule({ adapter, root: "/project" });
     const untyped = fs as unknown as FsImplementation;
@@ -430,7 +430,7 @@ describe("shared filesystem adapters", () => {
     const pending = new Promise<Uint8Array>((resolvePending) => {
       release = resolvePending;
     });
-    const read = vi.spyOn(adapter, "readFile").mockImplementationOnce(() => pending);
+    const read = vi.spyOn(adapter.fuse, "read").mockImplementationOnce(() => pending);
     const fs = makeFsModule({ adapter });
     const source = 'import { readFile } from "fs"; return await readFile("/input.txt", "utf8");';
     const first = run(source, { modules: { fs } });
@@ -445,7 +445,7 @@ describe("shared filesystem adapters", () => {
       await expect(
         run(source, { modules: { fs }, snapshot: restore(snapshot, { source }) })
       ).resolves.toMatchObject({ ok: true, returnValue: "updated" });
-      expect(read).toHaveBeenCalledTimes(2);
+      expect(read.mock.calls.filter(call => call[2] === 0n)).toHaveLength(2);
     } finally {
       release(Buffer.from("original"));
       expect(await settled).toMatchObject([
@@ -483,7 +483,7 @@ describe("adapter cwd and host signal", () => {
     const options = { adapter, cwd: "/work" };
     const fs = makeFsModule(options);
     await expect(fs.readFile("input", "utf8")).resolves.toBe("cwd");
-    const read = vi.spyOn(adapter, "readFile");
+    const read = vi.spyOn(adapter.fuse, "read");
     const write = vi.spyOn(adapter, "writeFile");
     await expect(fs.readFile("/outside", "utf8")).rejects.toMatchObject({ code: "EACCES" });
     await expect(fs.writeFile("../outside", "denied")).rejects.toMatchObject({ code: "EACCES" });
@@ -503,7 +503,7 @@ describe("adapter cwd and host signal", () => {
     await adapter.writeFile("/other/input", Buffer.from("followed"));
     await adapter.symlink("/other/deep", "/work/link");
     const options = { adapter, cwd: "/work" };
-    const read = vi.spyOn(adapter, "readFile");
+    const read = vi.spyOn(adapter.fuse, "read");
     const write = vi.spyOn(adapter, "writeFile");
     const fs = makeFsModule(options);
     await expect(fs.readFile("link/../input", "utf8")).rejects.toMatchObject({ code: "EACCES" });
@@ -672,13 +672,13 @@ describe("adapter cwd and host signal", () => {
   it("forwards the borrowed signal and rejects pre-aborted writes before effects", async () => {
     const adapter = createMemoryFileSystem();
     await adapter.writeFile("/input", Buffer.from("read"));
-    const read = vi.spyOn(adapter, "readFile");
+    const read = vi.spyOn(adapter.fuse, "read");
     const write = vi.spyOn(adapter, "writeFile");
     const controller = new AbortController();
     const options = { adapter, signal: controller.signal };
     const fs = makeFsModule(options);
     await expect(fs.readFile("/input", "utf8")).resolves.toBe("read");
-    expect(read.mock.calls[0]?.[1]?.signal).toBe(controller.signal);
+    expect(read.mock.calls[0]?.[4]?.signal).toBe(controller.signal);
     controller.abort();
     await expect(fs.writeFile("/output", "denied")).rejects.toMatchObject({
       name: "AbortError",
@@ -707,6 +707,7 @@ describe("adapter cwd and host signal", () => {
 
   it("retains bridge cancellation while an admitted read is still pending", async () => {
     const adapter = createMemoryFileSystem();
+    await adapter.writeFile("/pending", new TextEncoder().encode("pending"));
     const controller = new AbortController();
     let admit!: () => void;
     let release!: (bytes: Uint8Array) => void;
@@ -716,7 +717,7 @@ describe("adapter cwd and host signal", () => {
     const pending = new Promise<Uint8Array>((resolvePending) => {
       release = resolvePending;
     });
-    vi.spyOn(adapter, "readFile").mockImplementationOnce(() => {
+    vi.spyOn(adapter.fuse, "read").mockImplementationOnce(() => {
       admit();
       return pending;
     });
@@ -1205,7 +1206,7 @@ describe("explicit adapter root confinement", () => {
         "truncate"
       ] as const;
       const effects = writes.map((name) => vi.spyOn(adapter, name));
-      const read = vi.spyOn(adapter, "readFile");
+      const read = vi.spyOn(adapter.fuse, "read");
       const readdir = vi.spyOn(adapter, "readdir");
       const fs = createModule({ adapter, root: "/project", cwd: "/project/work" });
       expect(new Set(rootedOperations.map((entry) => entry.operation)).size).toBe(21);

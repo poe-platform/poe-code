@@ -3623,13 +3623,24 @@ const syncExtraRuntimeMethods = {
     const env = exportedEnvironment(state);
     const context = new FastShellCommandContext(this as unknown as Runtime, state, io, scope, name, values as readonly string[], undefined, env, this._isMemoryBackingFs, definition);
     const runtimeFrame: RuntimeOutcomeFrame = {};
+    let commandSettled = true;
+    let pending: Promise<CommandResult> | undefined;
+    scope.registerFinalizer(() => {
+      if (commandSettled) context.releaseDirectStage();
+      else void pending!.then(() => context.releaseDirectStage(), () => context.releaseDirectStage());
+    });
     scope.enterWork();
     this.budget.beginPathLookupSuspension();
     try {
       scope.assertOpen();
       const raw = definition.execute(context as unknown as ShellCommandContext);
       const observed = this.observeRuntimeReturn(raw, runtimeFrame);
-      const res = await interruptible<CommandResult>(observed, this.signal);
+      commandSettled = false;
+      pending = Promise.resolve(observed).then(
+        result => { commandSettled = true; return result; },
+        error => { commandSettled = true; throw error; },
+      );
+      const res = await interruptible<CommandResult>(pending, this.signal);
       return validateExitCode(res.exitCode);
     } catch (error) {
       if (runtimeFrame.report && Object.is(runtimeFrame.report.origin.signal.reason, error) && this.outcomeFrame) this.outcomeFrame.report = runtimeFrame.report;
@@ -6443,6 +6454,7 @@ const syncExtraRuntimeMethods = {
     }
   },
   tryReadMemoryFileViewSync(path: string, charge = true, allowBinary = false): Uint8Array | undefined {
+    if (this.backingFs?.fuse) return undefined;
     // Small finite budgets must use the ordinary read path, including admission probes.
     if (!this.canFastMemoryRedirect || this.budget.limits.maxFileSystemOperations < 1000 || !this.budget.canFileSystemOperation()) return undefined;
     if (!this._isMemoryBackingFs || !this.backingFs || this.backingFs.capabilitiesFor !== undefined || (this._fileWrites !== undefined && this._fileWrites.size > 0)) return undefined;

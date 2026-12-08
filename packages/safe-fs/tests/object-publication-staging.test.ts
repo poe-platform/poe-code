@@ -107,7 +107,7 @@ function fixture(chunkBytes = 65536) {
   };
   const namespace = new Proxy(memory, {
     get(target, property) {
-      if (property === "open" || property === "openReadFile") return undefined;
+      if (property === "fuse" || property === "open" || property === "openReadFile") return undefined;
       if (property === "capabilities") return { ...target.capabilities, open: false, retainedRead: false, randomAccessWrite: false, descriptorWriteStream: false };
       if (property === "stat") return async (path: string, options?: FsOptions) => {
         options?.signal?.throwIfAborted();

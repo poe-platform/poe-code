@@ -1,1 +1,1 @@
-export { loadBinding } from "../../dist/native/fs-seek/loader.mjs";
+export { loadBinding, kernelMountOwnerEntry, unmountOwnedKernelMount } from "../../dist/native/fs-seek/loader.mjs";

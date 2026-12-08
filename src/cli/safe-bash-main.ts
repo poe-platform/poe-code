@@ -306,7 +306,7 @@ export async function createWorkspaceFileSystem(
     mounts
   });
   const mountFsProxy: FileSystem = new Proxy(baseMountFs, {
-    get(target, prop, receiver) {
+    get(target, prop) {
       if (prop === "capabilitiesFor") {
         return async (targetPath: string, opts?: { signal?: AbortSignal }) => {
           try {
@@ -319,7 +319,7 @@ export async function createWorkspaceFileSystem(
           return target.capabilities;
         };
       }
-      const value = Reflect.get(target, prop, receiver);
+      const value = Reflect.get(target, prop);
       return typeof value === "function" ? value.bind(target) : value;
     }
   });

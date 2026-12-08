@@ -1,3 +1,5 @@
+import type { FuseDirectoryEntry, FuseDirectoryHandle, FuseFileHandle, FuseFileSystem, FuseInode } from "../../contracts/fuse.js";
+import { fileOffset, type ExactFileStat } from "../../contracts/object.js";
 import type { ExtractionOptions } from "../../contracts/filesystem.js";
 import { FsError } from "../../contracts/errors.js";
 import type { ErrnoCode } from "../../contracts/errors.js";
@@ -108,6 +110,7 @@ const EMPTY_DIR_KEYS: string[] = [];
 const EMPTY_DIR_VALS: MemoryNode[] = [];
 
 class FastDirectoryEntriesMap implements Map<string, MemoryNode> {
+  _generation = 0;
   // Keep speculative slots local so a failed write cannot pin a tenant globally.
   _missKey = "";
   _missSlot = -1;
@@ -251,6 +254,7 @@ class FastDirectoryEntriesMap implements Map<string, MemoryNode> {
     this._keys = newKeys;
     this._vals = newVals;
     this._next = writeIdx;
+    this._generation++;
   }
 
   set(k: string, v: MemoryNode): this {
@@ -263,6 +267,7 @@ class FastDirectoryEntriesMap implements Map<string, MemoryNode> {
       this._keys[entryIdx] = k;
       this._vals[entryIdx] = v;
       this.size++;
+      this._generation++;
       return this;
     }
     if (this._next >= this._keys.length) {
@@ -282,11 +287,13 @@ class FastDirectoryEntriesMap implements Map<string, MemoryNode> {
         keys[entryIdx] = k;
         this._vals[entryIdx] = v;
         this.size++;
+        this._generation++;
         return this;
       }
       if (idx === -2) {
         if (firstDeleted === -1) firstDeleted = slot;
       } else if (keys[idx] === k) {
+        if (this._vals[idx] !== v) this._generation++;
         this._vals[idx] = v;
         return this;
       }
@@ -316,6 +323,7 @@ class FastDirectoryEntriesMap implements Map<string, MemoryNode> {
         // Keep deleted indices until compaction: reusing the tail would let
         // tombstones fill the table without reaching set()'s rebuild threshold.
         this.size--;
+        this._generation++;
         return true;
       }
       slot = (slot + 1) & mask;
@@ -333,6 +341,7 @@ class FastDirectoryEntriesMap implements Map<string, MemoryNode> {
       }
       this._next = 0;
       this.size = 0;
+      this._generation++;
     }
   }
 
@@ -561,6 +570,7 @@ const compareOwnedMemory: EntryAuthority = async (own, peer, options) => {
 
 
 export interface ConditionalMutationBinding {
+  readonly commitGuard?: () => true;
   readonly path: string;
   readonly parent: FileStat;
   readonly expected: FileStat;
@@ -752,6 +762,206 @@ export class MemoryFileSystem implements FileSystem {
     return caps;
   }
 
+  private nativeFuse: FuseFileSystem | undefined;
+
+  get fuse(): FuseFileSystem | undefined {
+    const owner = ownedStores.get(this);
+    if (!owner || Object.getPrototypeOf(this) !== MemoryFileSystem.prototype || owner.root !== this.root || owner.ledger !== this.ledger) return undefined;
+    return this.nativeFuse ??= this.createFuseFileSystem();
+  }
+
+  private createFuseFileSystem(): FuseFileSystem {
+    type Inode = { node: MemoryNode; lookups: number; handles: number };
+    const root = Object.freeze({}) as FuseInode;
+    const inodes = new Map<FuseInode, Inode>([[root, { node: this.root, lookups: 0, handles: 0 }]]);
+    const identities = new WeakMap<MemoryNode, FuseInode>([[this.root, root]]);
+    const handles = new Map<FuseFileHandle, { ino: FuseInode; inode: Inode }>();
+    const directories = new Map<FuseDirectoryHandle, { ino: FuseInode; inode: Inode; generation: number }>();
+    let closed = false;
+    let destruction: Promise<void> | undefined;
+    const encoder = new TextEncoder();
+    const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
+    const fail = (code: ErrnoCode, syscall: string): never => { throw new FsError(code, { syscall }); };
+    const inode = (ino: FuseInode, syscall: string): Inode => {
+      if (closed) return fail("EBADF", syscall);
+      return inodes.get(ino) ?? fail("EBADF", syscall);
+    };
+    const handle = (ino: FuseInode, fh: FuseFileHandle, syscall: string): Inode => {
+      if (closed) return fail("EBADF", syscall);
+      const opened = handles.get(fh);
+      if (!opened || opened.ino !== ino) return fail("EBADF", syscall);
+      return opened.inode;
+    };
+    const nanoseconds = (milliseconds: number): bigint => BigInt(Math.trunc(milliseconds)) * 1000000n + BigInt(Math.round((milliseconds % 1) * 1000000));
+    const stat = (node: MemoryNode): ExactFileStat => ({
+      type: node.type,
+      size: BigInt(node.type === "file" ? node.byteLength : node.type === "symlink" ? encoder.encode(node.target).length : 0),
+      nlink: BigInt(node.nlink), mode: node.mode,
+      atimeNs: nanoseconds(node.atimeMs),
+      mtimeNs: nanoseconds(node.mtimeMs),
+      ctimeNs: nanoseconds(node.ctimeMs),
+    });
+    const retire = (ino: FuseInode, retained: Inode): void => {
+      if (ino !== root && retained.lookups === 0 && retained.handles === 0) {
+        inodes.delete(ino);
+        identities.delete(retained.node);
+      }
+      this.releaseNode(retained.node);
+    };
+    return {
+      root,
+      destroy: () => {
+        if (destruction) return destruction;
+        closed = true;
+        // Native memory operations finish synchronously before returning their
+        // promises. No operation can still borrow storage when retirement runs.
+        destruction = Promise.resolve().then(() => {
+          handles.clear();
+          directories.clear();
+          let failure: { reason: unknown } | undefined;
+          for (const [ino, retained] of inodes) {
+            inodes.delete(ino);
+            identities.delete(retained.node);
+            retained.node.references -= retained.lookups + retained.handles;
+            retained.lookups = retained.handles = 0;
+            try { this.releaseNode(retained.node); }
+            catch (reason) { failure ??= { reason }; }
+          }
+          if (failure) throw failure.reason;
+        });
+        return destruction;
+      },
+      pathLimits: { maxPathBytes: this.ledger.limits.maxPathBytes, maxPathComponents: this.ledger.limits.maxPathComponents },
+      lookup: async (parent, bytes, options = {}) => {
+        const directory = inode(parent, "lookup").node;
+        options.signal?.throwIfAborted();
+        if (directory.type !== "directory") return fail("ENOTDIR", "lookup");
+        if (!(bytes instanceof Uint8Array) || !bytes.length || bytes.includes(0) || bytes.includes(47)) return fail("EINVAL", "lookup");
+        if (bytes.length > 255) return fail("ENAMETOOLONG", "lookup");
+        let name: string;
+        try { name = decoder.decode(bytes); } catch { return fail("ENOTSUP", "lookup"); }
+        if (name === "." || name === "..") return fail("EINVAL", "lookup");
+        this.permission(directory, 1, "lookup", name);
+        const node = directory.entries.get(name);
+        if (!node) return fail("ENOENT", "lookup");
+        const attr = stat(node);
+        let ino = identities.get(node);
+        if (ino === undefined) {
+          ino = Object.freeze({}) as FuseInode;
+          identities.set(node, ino);
+          inodes.set(ino, { node, lookups: 0, handles: 0 });
+        }
+        inodes.get(ino)!.lookups++;
+        node.references++;
+        return { ino, attr };
+      },
+      forget: async (ino, count) => {
+        const retained = inode(ino, "forget");
+        if (!Number.isSafeInteger(count) || count < 0 || count > retained.lookups) return fail("EINVAL", "forget");
+        retained.lookups -= count;
+        retained.node.references -= count;
+        retire(ino, retained);
+      },
+      access: async (ino, mask, options = {}) => {
+        const node = inode(ino, "access").node;
+        options.signal?.throwIfAborted();
+        if (!Number.isInteger(mask) || mask < 0 || mask > 7) return fail("EINVAL", "access");
+        this.permission(node, mask, "access", "");
+      },
+      getattr: async (ino, fh, options = {}) => {
+        const node = fh === undefined ? inode(ino, "getattr").node : handle(ino, fh, "getattr").node;
+        options.signal?.throwIfAborted();
+        return stat(node);
+      },
+      open: async (ino, options = {}) => {
+        const retained = inode(ino, "open");
+        options.signal?.throwIfAborted();
+        if (options.access !== undefined && options.access !== "read") return fail("ENOTSUP", "open");
+        if (options.special !== undefined) return fail("ENOTSUP", "open");
+        if (retained.node.type === "symlink") return fail("ELOOP", "open");
+        if (retained.node.type !== "file") return fail("EISDIR", "open");
+        this.permission(retained.node, 4, "open", "");
+        const fh = Object.freeze({}) as FuseFileHandle;
+        handles.set(fh, { ino, inode: retained });
+        retained.handles++;
+        retained.node.references++;
+        return fh;
+      },
+      read: async (ino, fh, offset, size, options = {}) => {
+        const node = handle(ino, fh, "read").node as FileNode;
+        options.signal?.throwIfAborted();
+        if (typeof offset !== "bigint") return fail("EINVAL", "read");
+        fileOffset(offset);
+        if (!Number.isSafeInteger(size) || size < 0) return fail("EINVAL", "read");
+        node.atimeMs = Date.now();
+        if (offset >= BigInt(node.byteLength)) return new Uint8Array();
+        const start = Number(offset);
+        return node.data.slice(start, start + Math.min(size, node.byteLength - start));
+      },
+      release: async (ino, fh) => {
+        const retained = handle(ino, fh, "release");
+        handles.delete(fh);
+        retained.handles--;
+        retained.node.references--;
+        retire(ino, retained);
+      },
+      opendir: async (ino, options = {}) => {
+        const retained = inode(ino, "opendir");
+        options.signal?.throwIfAborted();
+        if (retained.node.type !== "directory") return fail("ENOTDIR", "opendir");
+        this.permission(retained.node, 4, "opendir", "");
+        const generation = (retained.node.entries as FastDirectoryEntriesMap)._generation;
+        if (!Number.isSafeInteger(generation)) return fail("ENOSPC", "opendir");
+        const dh = Object.freeze({}) as FuseDirectoryHandle;
+        directories.set(dh, { ino, inode: retained, generation });
+        retained.handles++;
+        retained.node.references++;
+        return dh;
+      },
+      readdir: async (ino, dh, offset, maxEntries, options = {}) => {
+        if (closed) return fail("EBADF", "readdir");
+        const opened = directories.get(dh);
+        if (!opened || opened.ino !== ino) return fail("EBADF", "readdir");
+        options.signal?.throwIfAborted();
+        if (typeof offset !== "bigint" || offset < 0n || offset > 0xffffffffffffffffn
+          || !Number.isSafeInteger(maxEntries) || maxEntries < 0) return fail("EINVAL", "readdir");
+        const entries = (opened.inode.node as DirectoryNode).entries as FastDirectoryEntriesMap;
+        if (entries._generation !== opened.generation) return fail("EAGAIN", "readdir");
+        if (offset > BigInt(entries._next)) return fail("EINVAL", "readdir");
+        if (maxEntries === 0) return { entries: [], eof: false };
+        const result: FuseDirectoryEntry[] = [];
+        let position = Number(offset);
+        while (position < entries._next && result.length < maxEntries) {
+          const index = position++, node = entries._vals[index]!;
+          if (node === DUMMY_POOL_FILE_NODE) continue;
+          const name = entries._keys[index]!;
+          const bytes = encoder.encode(name);
+          if (decoder.decode(bytes) !== name) return fail("ENOTSUP", "readdir");
+          if (bytes.length > 255) return fail("ENAMETOOLONG", "readdir");
+          result.push({ name: bytes, type: node.type, nextOffset: BigInt(position) });
+        }
+        return { entries: result, eof: position >= entries._next };
+      },
+      releasedir: async (ino, dh) => {
+        if (closed) return fail("EBADF", "releasedir");
+        const opened = directories.get(dh);
+        if (!opened || opened.ino !== ino) return fail("EBADF", "releasedir");
+        directories.delete(dh);
+        opened.inode.handles--;
+        opened.inode.node.references--;
+        retire(ino, opened.inode);
+      },
+      readlink: async (ino, options = {}) => {
+        const node = inode(ino, "readlink").node;
+        options.signal?.throwIfAborted();
+        if (node.type !== "symlink") return fail("EINVAL", "readlink");
+        const target = encoder.encode(node.target);
+        if (decoder.decode(target) !== node.target) return fail("ENOTSUP", "readlink");
+        return target;
+      },
+    };
+  }
+
   private nextInode = 1;
   private readonly ledger: MemoryLedger;
   readonly _cache: MemoryCache;
@@ -861,9 +1071,10 @@ export class MemoryFileSystem implements FileSystem {
 
   async confineExtraction(roots: readonly string[], options: ExtractionOptions = {}): Promise<FileSystem> {
     options.signal?.throwIfAborted();
+    const captured = [...roots];
     const commitGuard = options.commitGuard;
     const retained = new Map<string, MemoryNode>();
-    for (const root of roots) {
+    for (const root of captured) {
       this.validatePath(root, "confineExtraction");
       let path = "";
       for (const component of root.split("/").filter(Boolean)) {
@@ -880,7 +1091,7 @@ export class MemoryFileSystem implements FileSystem {
     const reads = new Set(["access", "capabilitiesFor", "compareEntry", "lstat", "stat", "readFile", "readStream", "readdir", "readlink", "realpath"]);
     const check = (path: string, followFinal: boolean): void => {
       if (commitGuard) runStagingGuard(commitGuard);
-      if (!roots.some(root => root === "/" || path === root || path.startsWith(`${root}/`))) this.fail("EPERM", "confineExtraction", path);
+      if (!captured.some(root => root === "/" || path === root || path.startsWith(`${root}/`))) this.fail("EPERM", "confineExtraction", path);
       const components = path.split("/").filter(Boolean);
       if (components.some(component => component === "." || component === "..")) this.fail("EINVAL", "confineExtraction", path);
       let current = "";
@@ -894,7 +1105,7 @@ export class MemoryFileSystem implements FileSystem {
     };
     return new Proxy(this, {
       get: (target, property) => {
-        if (property === "objects" || property === "confineExtraction") return undefined;
+        if (property === "fuse" || property === "objects" || property === "confineExtraction") return undefined;
         if (property === "capabilities") return capabilities;
         const value: unknown = Reflect.get(target, property);
         if (typeof value !== "function") return value;
@@ -1779,6 +1990,7 @@ export class MemoryFileSystem implements FileSystem {
         entries._missKey = "";
         entries._next = 1 + batchCount;
         entries.size = 1 + batchCount;
+        entries._generation++;
         const table = entries._table;
         const mask = table.length - 1;
         const keys = entries._keys;
@@ -1864,6 +2076,7 @@ export class MemoryFileSystem implements FileSystem {
         entries._keys[entryIdx] = name;
         entries._vals[entryIdx] = node;
         entries.size++;
+        entries._generation++;
         entries._missKey = "";
         this.totalBytes += length;
         this.mutationTick = (this.mutationTick + 1) | 0;
@@ -2637,6 +2850,8 @@ export class MemoryFileSystem implements FileSystem {
       const ancestors = options.ancestors ?? active?.ancestors;
       const expectedParent = options.parent ?? active?.parent;
       const expectedNode = options.expected ?? active?.expected;
+      const guard = options.commitGuard ?? active?.commitGuard;
+      if (guard !== undefined) runStagingGuard(guard);
       if (ancestors !== undefined) this.verifyDirectoryAncestry(ancestors, options);
       let location: Location;
       try {
@@ -3387,6 +3602,7 @@ export function tryOpenMemoryRedirectHandleSync(
       entries._keys[entryIdx] = name;
       entries._vals[entryIdx] = newNode;
       entries.size++;
+      entries._generation++;
       entries._missKey = "";
     } else {
       entries.set(name, newNode);

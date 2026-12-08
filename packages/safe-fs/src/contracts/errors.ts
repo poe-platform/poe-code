@@ -31,6 +31,7 @@ const descriptions = {
   EPIPE: "broken pipe",
   EROFS: "read-only file system",
   ESPIPE: "illegal seek",
+  ESTALE: "stale file handle",
   ETIMEDOUT: "operation timed out",
   EXDEV: "cross-device link not permitted",
 } as const;

@@ -505,6 +505,7 @@ export function prepareBuildCache(plan, stages, { cacheStore, cacheFiles, enviro
       || scripts[event].includes("fs.mkdirSync('dist'")
       || fileSystem.existsSync(path.join(plan.root, stage.path, "bindings/Cargo.toml"));
     const cacheable = settings.cache !== false && event === "build" && commands.has(scripts[event]) && hasDistOutput
+      && !(stage.name === "@poe-code/safe-fs" && (environment ?? process.env).SAFE_FS_FUSE_HEADERS !== undefined)
       && !scripts["pre" + event] && (!scripts["post" + event] || knownPostbuildHooks.has(scripts["post" + event])) && settings.outputs?.length
       && settings.outputs.every(pattern => pattern === "dist/**" || pattern === "src/intl-data/dist/**");
     if (cacheable) outputs.set(stage.name, stageBuildOutputPatterns(stage, settings.outputs));

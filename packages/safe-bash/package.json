@@ -613,7 +613,8 @@
           "devDependencies": {
             "safe-bash-io-engine": "*",
             "safe-bash-contracts": "*",
-            "safe-bash-text-stream-engine": "*"
+            "safe-bash-text-stream-engine": "*",
+            "@poe-code/safe-fs": "*"
           }
         },
         "safe-bash-command-uname": {
@@ -820,7 +821,8 @@
           "dependencies": {},
           "devDependencies": {
             "safe-bash-csv-engine": "*",
-            "safe-bash-contracts": "*"
+            "safe-bash-contracts": "*",
+            "@poe-code/safe-fs": "*"
           },
           "portable": true
         },
@@ -845,7 +847,8 @@
           "devDependencies": {
             "safe-bash-contracts": "*",
             "safe-bash-csv-engine": "*",
-            "safe-bash-command-csvkit": "*"
+            "safe-bash-command-csvkit": "*",
+            "@poe-code/safe-fs": "*"
           },
           "portable": true
         },
@@ -1099,7 +1102,8 @@
           "dependencies": {},
           "devDependencies": {
             "safe-bash-contracts": "*",
-            "safe-bash-io-engine": "*"
+            "safe-bash-io-engine": "*",
+            "@poe-code/safe-fs": "*"
           },
           "portable": true
         },
@@ -1508,7 +1512,8 @@
             "safe-bash-command-ffprobe": "*",
             "safe-bash-calendar-engine": "*",
             "@noble/hashes": "2.4.0",
-            "safe-bash-checksum-engine": "*"
+            "safe-bash-checksum-engine": "*",
+            "@poe-code/safe-fs": "*"
           },
           "portable": true
         },
@@ -1689,8 +1694,7 @@
             "safe-bash-compression-engine": "*",
             "safe-bash-regex-engine": "*",
             "safe-bash-command-xz": "*",
-            "safe-bash-calendar-engine": "*",
-            "@poe-code/compression": "*"
+            "safe-bash-calendar-engine": "*"
           },
           "portable": true
         },
@@ -1714,8 +1718,7 @@
             "safe-bash-contracts": "*",
             "@poe-code/safe-fs": "*",
             "safe-bash-io-engine": "*",
-            "safe-bash-zip-engine": "*",
-            "@poe-code/compression": "*"
+            "safe-bash-zip-engine": "*"
           },
           "portable": true
         },
@@ -2125,6 +2128,7 @@
           "devDependencies": {
             "@poe-code/graphviz-ast": "*",
             "@poe-code/image-ast": "*",
+            "@poe-code/safe-fs": "*",
             "safe-bash-contracts": "*",
             "safe-bash-svg-engine": "*"
           },
@@ -2218,7 +2222,8 @@
             "@poe-code/ts-ast": "*",
             "yaml": "2.8.1",
             "picomatch": "^4.0.3",
-            "@types/picomatch": "^4.0.2"
+            "@types/picomatch": "^4.0.2",
+            "@poe-code/safe-fs": "*"
           },
           "portable": true
         },

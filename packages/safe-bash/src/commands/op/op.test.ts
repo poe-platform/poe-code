@@ -17,7 +17,7 @@ test("read and inject confirm normalized virtual destinations after publishing e
         await fs.writeFile("/work/template", encode("{{ op://Team/Login/password }}"));
         const expected = destination === "result" ? "/work/result" : "/work/nested/result";
         if (overwrite) await fs.writeFile(expected, encode("old content"));
-        const shell = new Shell({ fs, cwd: "/work" });
+        const shell = new Shell({ fs: fs.fuse!, cwd: "/work" });
         shell.use(opCommands({ backend: seed(), authorize: () => "ask", authorizeResolution: () => true, approveResolved: () => true }));
         const result = await shell.exec(`op ${command} --out-file ${destination}${overwrite ? " --force --file-mode 0640" : ""}`);
         assert.equal(result.exitCode, 0, result.stderr);
@@ -33,7 +33,7 @@ test("read and inject confirm normalized virtual destinations after publishing e
 });
 
 test("op is explicit, shares pipelines, and preserves environment expansion", async () => {
-  const shell = new Shell({ fs: createMemoryFileSystem(), env: { REF: "op://Team/Login/password" } });
+  const shell = new Shell({ fs: createMemoryFileSystem().fuse!, env: { REF: "op://Team/Login/password" } });
   shell.use(standardCommands());
   assert.notEqual((await shell.exec('op read "$REF"')).exitCode, 0);
   shell.use(opCommands({ backend: seed(), authorize: () => "allow" }));
@@ -47,7 +47,7 @@ test("document input and secret output use cwd-relative virtual files and owned 
   await fs.mkdir("/work");
   const bytes = Uint8Array.of(0, 255, 128, 10);
   await fs.writeFile("/work/input.bin", bytes);
-  const shell = new Shell({ fs, cwd: "/work" });
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" });
   shell.use(opCommands({ backend: createObjectBackend({ vaults: [{ id: "team", name: "Team" }, { id: "private", name: "Private" }], defaultVault: "team" }), authorize: () => "ask", authorizeResolution: () => true, approveResolved: () => true }));
   const created = await shell.exec("op document create input.bin --title Blob --format json");
   assert.equal(created.exitCode, 0, created.stderr);
@@ -63,8 +63,8 @@ test("document input and secret output use cwd-relative virtual files and owned 
 
 test("denied input never reads VFS or stdin and resolved approval binds IDs", async () => {
   const fs = createMemoryFileSystem();
-  fs.readFile = async () => { assert.fail("denied command read VFS"); };
-  const denied = new Shell({ fs });
+  fs.fuse!.read = async () => { assert.fail("denied command read VFS"); };
+  const denied = new Shell({ fs: fs.fuse! });
   denied.use(opCommands({ backend: seed(), authorize: () => "deny" }));
   assert.equal((await denied.exec("op document create denied.bin")).exitCode, 1);
   let pulls = 0;
@@ -72,7 +72,7 @@ test("denied input never reads VFS or stdin and resolved approval binds IDs", as
   assert.equal((await denied.exec("op document create - --vault Team", { stdin: input })).exitCode, 1);
   assert.equal(pulls, 0);
   const stages: string[] = [];
-  const shell = new Shell({ fs: createMemoryFileSystem() });
+  const shell = new Shell({ fs: createMemoryFileSystem().fuse! });
   shell.use(opCommands({ backend: seed(), authorize: () => "ask", authorizeResolution() { stages.push("resolve"); return true; }, approveResolved(manifest) {
     stages.push("approve");
     assert.ok(manifest.targets.some(target => target.id === "item"));
@@ -85,7 +85,7 @@ test("denied input never reads VFS or stdin and resolved approval binds IDs", as
 });
 
 test("op run invokes registered virtual commands with isolated resolved environment", async () => {
-  const shell = new Shell({ fs: createMemoryFileSystem(), env: { TOKEN: "op://Team/Login/password", KEEP: "yes" } });
+  const shell = new Shell({ fs: createMemoryFileSystem().fuse!, env: { TOKEN: "op://Team/Login/password", KEEP: "yes" } });
   shell.register({ name: "capture", async execute(context) {
     assert.equal(context.env.TOKEN, "secret");
     assert.equal(context.env.KEEP, "yes");
@@ -101,7 +101,7 @@ test("op run invokes registered virtual commands with isolated resolved environm
 
 test("cancellation reaches backend without successful output", async () => {
   const controller = new AbortController();
-  const shell = new Shell({ fs: createMemoryFileSystem() });
+  const shell = new Shell({ fs: createMemoryFileSystem().fuse! });
   shell.use(opCommands({ backend: { async execute(_request, context) {
     controller.abort(new Error("cancelled"));
     assert.equal(context.signal.aborted, true);
@@ -116,11 +116,13 @@ test("file writes fail closed on insufficient VFS capabilities and symlinks", as
   const fs = createMemoryFileSystem();
   await fs.writeFile("/target", encode("untouched"));
   await fs.symlink("/target", "/link");
-  const shell = new Shell({ fs });
+  const shell = new Shell({ fs: fs.fuse! });
   shell.use(opCommands({ backend: seed(), authorize: () => "allow" }));
   assert.equal((await shell.exec("op read op://Team/Login/password --out-file /link --force")).exitCode, 1);
   assert.equal(new TextDecoder().decode(await fs.readFile("/target")), "untouched");
-  Object.assign(fs, { capabilitiesFor: async () => ({ ...fs.capabilities, permissions: false }) });
+  const core = fs.fuse!;
+  const getattr = core.getattr.bind(core);
+  core.getattr = async (...args) => ({ ...await getattr(...args), permissions: false });
   assert.equal((await shell.exec("op read op://Team/Login/password --out-file /new")).exitCode, 1);
   await assert.rejects(fs.stat("/new"));
 });
@@ -128,7 +130,7 @@ test("file writes fail closed on insufficient VFS capabilities and symlinks", as
 test("trusted chooser is forwarded only after both permission gates", async () => {
   const stages: string[] = [];
   const backend = createObjectBackend({ resources: { plugin: [{ id: "custom", name: "Custom" }] } });
-  const shell = new Shell({ fs: createMemoryFileSystem() });
+  const shell = new Shell({ fs: createMemoryFileSystem().fuse! });
   shell.use(opCommands({ backend, authorize() { stages.push("authorize"); return "ask"; },
     authorizeResolution() { stages.push("resolution"); return true; },
     selectPlugin(candidates) { stages.push("select"); assert.ok(candidates.some(candidate => candidate.id === "custom")); return "custom"; },
@@ -142,7 +144,7 @@ test("trusted chooser is forwarded only after both permission gates", async () =
 test("resolved approval rejection and target replacement produce no secret output", async () => {
   for (const mutate of [false, true]) {
     const backend = seed();
-    const shell = new Shell({ fs: createMemoryFileSystem() });
+    const shell = new Shell({ fs: createMemoryFileSystem().fuse! });
     shell.use(opCommands({ backend, authorize: () => "ask", authorizeResolution: () => true,
       async approveResolved() {
         if (mutate) await backend.execute({ resource: "item", action: "edit", args: ["item"], flags: { title: "Renamed" } }, { signal: new AbortController().signal });
@@ -156,11 +158,11 @@ test("resolved approval rejection and target replacement produce no secret outpu
 });
 
 test("registration requires explicit replacement", async () => {
-  const shell = new Shell({ fs: createMemoryFileSystem() });
+  const shell = new Shell({ fs: createMemoryFileSystem().fuse! });
   shell.register({ name: "op", execute: () => ({ exitCode: 19 }) });
   shell.use(opCommands({ backend: seed(), authorize: () => "allow", replace: true }));
   assert.equal((await shell.exec("op read op://Team/Login/password")).exitCode, 0);
-  const duplicate = new Shell({ fs: createMemoryFileSystem() });
+  const duplicate = new Shell({ fs: createMemoryFileSystem().fuse! });
   duplicate.use(opCommands({ backend: seed() }));
   duplicate.use(opCommands({ backend: seed() }));
   await assert.rejects(duplicate.exec("op --help"), { message: "Command already registered: op" });
@@ -169,7 +171,7 @@ test("registration requires explicit replacement", async () => {
 test("nested virtual invocations inherit cwd, stdin bytes and stderr without changing shell environment", async () => {
   const fs = createMemoryFileSystem();
   await fs.mkdir("/work");
-  const shell = new Shell({ fs, cwd: "/work", env: { TOKEN: "op://Team/Login/password" } });
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work", env: { TOKEN: "op://Team/Login/password" } });
   const bytes = Uint8Array.of(255, 0, 10);
   shell.register({ name: "consume", async execute(context) {
     assert.equal(context.cwd, "/work");
@@ -195,7 +197,7 @@ test("op file uploads have no implicit 16 MiB ceiling", async () => {
   const bytes = new Uint8Array(16 * 1024 * 1024 + 1);
   await fs.writeFile("/large", bytes);
   let size = 0;
-  const shell = new Shell({ fs });
+  const shell = new Shell({ fs: fs.fuse! });
   shell.use(opCommands({ backend: { async execute(request) { size = (request.input as { content: Uint8Array }).content.byteLength; return { id: "large" }; } } }));
   try {
     const result = await shell.exec("op document create /large");

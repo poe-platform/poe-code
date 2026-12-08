@@ -82,3 +82,43 @@ test("unzip per-member retirement drains every reference after a forget fails", 
   await extraction.close();
   assert.equal(retired, 2);
 });
+
+for (const first of ["member", "extraction"] as const) {
+  for (const fail of [false, true]) test(`unzip concurrent ${first} retirement drains native forget, failure=${fail}`, async () => {
+    const memory = createMemoryFileSystem(), core = memory.fuse!;
+    await memory.mkdir("/directory");
+    let enter!: () => void, finish!: () => void;
+    const entered = new Promise<void>(resolve => { enter = resolve; });
+    const blocked = new Promise<void>(resolve => { finish = resolve; });
+    const forget = core.forget;
+    let calls = 0;
+    core.forget = async (...args) => {
+      calls++;
+      enter();
+      await blocked;
+      await forget(...args);
+      if (fail) throw false;
+    };
+    const extraction = new Extraction({ command: "unzip", args: [], fs: core, cwd: "/", env: {},
+      signal: new AbortController().signal, stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write() {} },
+    }, settings({}));
+    await extraction.directory("/directory", false);
+    const initial = first === "member" ? extraction.release() : extraction.close();
+    const initialResult = fail ? assert.rejects(initial, error => error === false) : initial;
+    await entered;
+    let settled = false;
+    const concurrent = (first === "member" ? extraction.close() : extraction.release())
+      .finally(() => { settled = true; });
+    const concurrentResult = fail && first === "extraction" ? assert.rejects(concurrent, error => error === false) : concurrent;
+    try {
+      await new Promise<void>(resolve => setImmediate(resolve));
+      assert.equal(settled, false, "cleanup must drain native ownership before settling");
+      assert.equal(calls, 1, "concurrent cleanup must not repeat the same forget");
+    } finally {
+      finish();
+      await Promise.all([initialResult, concurrentResult]);
+      await core.destroy();
+    }
+    assert.equal(calls, 1);
+  });
+}

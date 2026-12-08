@@ -1082,6 +1082,42 @@
     "#truncate-wasm": {
       "workerd": "./packages/safe-bash/dist/truncate/module.workerd.js",
       "default": "./packages/safe-bash/dist/truncate/module.js"
+    },
+    "#skill-platform": {
+      "types": {
+        "workerd": "./dist/types/agent-skill-config/platform.workerd.d.ts",
+        "browser": "./dist/types/agent-skill-config/platform.workerd.d.ts",
+        "worker": "./dist/types/agent-skill-config/platform.workerd.d.ts",
+        "default": "./dist/types/agent-skill-config/platform.d.ts"
+      },
+      "default": null
+    },
+    "#agent-platform": {
+      "types": {
+        "workerd": "./dist/types/poe-agent/platform.workerd.d.ts",
+        "browser": "./dist/types/poe-agent/platform.workerd.d.ts",
+        "worker": "./dist/types/poe-agent/platform.workerd.d.ts",
+        "default": "./dist/types/poe-agent/platform.d.ts"
+      },
+      "default": null
+    },
+    "#superintendent-command-platform": {
+      "types": {
+        "workerd": "./dist/types/superintendent/command-platform.workerd.d.ts",
+        "browser": "./dist/types/superintendent/command-platform.workerd.d.ts",
+        "worker": "./dist/types/superintendent/command-platform.workerd.d.ts",
+        "default": "./dist/types/superintendent/command-platform.d.ts"
+      },
+      "default": null
+    },
+    "#superintendent-runner": {
+      "types": {
+        "workerd": "./dist/types/superintendent/runtime/agent-runner.workerd.d.ts",
+        "browser": "./dist/types/superintendent/runtime/agent-runner.workerd.d.ts",
+        "worker": "./dist/types/superintendent/runtime/agent-runner.workerd.d.ts",
+        "default": "./dist/types/superintendent/runtime/agent-runner.node.d.ts"
+      },
+      "default": null
     }
   },
   "main": "./dist/index.js",

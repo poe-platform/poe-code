@@ -111,6 +111,7 @@ export async function publishDeclarations(rootDir, manifest, workspaces, { files
       const specifier = literal.text;
       let target;
       if (specifier.startsWith(".")) target = path.resolve(path.dirname(filename), specifier);
+      else if (workspaces.some(({ dir }) => specifier.startsWith(`packages/${dir}/dist/`))) target = path.resolve(root, specifier);
       else {
         const workspace = workspaces.find(({ pkg }) => specifier === pkg.name || specifier.startsWith(pkg.name + "/"));
         if (workspace) {

@@ -88,6 +88,23 @@ it("fails missing reachable declarations before replacing an existing publicatio
   expect(volume.readFileSync("/repo/dist/types/owner/index.d.ts", "utf8")).toBe("previous publication");
 });
 
+it("relocates inferred workspace dist imports into the public declaration closure", async () => {
+  const volume = Volume.fromJSON({
+    "/repo/packages/owner/dist/index.d.ts": 'export type Value = import("packages/config/dist/types.js").Value;',
+    "/repo/packages/config/dist/types.d.ts": "export interface Value { enabled: boolean; }",
+  });
+  await publishDeclarations("/repo", {
+    exports: { ".": { types: "./dist/types/owner/index.d.ts" } },
+  }, [
+    { dir: "owner", pkg: { name: "owner" } },
+    { dir: "config", pkg: { name: "config" } },
+  ], { files: createFsFromVolume(volume).promises });
+  expect(volume.readFileSync("/repo/dist/types/owner/index.d.ts", "utf8")).toBe(
+    'export type Value = import("../config/types.js").Value;',
+  );
+  expect(volume.readFileSync("/repo/dist/types/config/types.d.ts", "utf8")).toBe("export interface Value { enabled: boolean; }");
+});
+
 it("refuses explicitly blocked workspace exports instead of guessing a dist path", async () => {
   const volume = Volume.fromJSON({
     "/repo/dist/index.d.ts": 'export type Value = import("owner/blocked").Value;',

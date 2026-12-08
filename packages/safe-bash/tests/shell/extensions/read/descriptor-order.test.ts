@@ -5,7 +5,8 @@ import { streamCommands } from "../../../../src/commands/streams.js";
 import { FsError } from "../../../../src/contracts/errors.js";
 import { createDeviceFileSystem } from "../../../../src/fs/devices/index.js";
 import { createMemoryFileSystem } from "../../../../src/fs/memory/index.js";
-import { createMountFileSystem } from "../../../../src/fs/mount/index.js";
+import { createMountFuseFileSystem } from "../../../../src/fs/mount/index.js";
+import { statFusePath } from "@poe-code/safe-fs/runtime-core";
 import type { ShellExtension } from "../../../../src/shell/extensions.js";
 import { arraysExtension } from "../../../../src/shell/extensions/arrays/index.js";
 import { readExtension } from "../../../../src/shell/extensions/read/index.js";
@@ -60,10 +61,11 @@ const cases: readonly ReadCase[] = [
 ];
 
 function setup(extensions: readonly ShellExtension[] = [readExtension(), arraysExtension()]) {
-  const fs = createMountFileSystem({ root: createMemoryFileSystem(), mounts: { "/dev": createDeviceFileSystem() } });
-  const shell = new Shell({ fs: fs.fuse!, deviceView: "provided", extensions, limits: { maxWallClockMs: 2000, maxInputBytes: 4096, maxOutputBytes: 65536, maxCommands: 64 } });
+  const fs = createMemoryFileSystem();
+  const native = createMountFuseFileSystem([{ path: "/", core: fs.fuse!, readOnly: false }, { path: "/dev", core: createDeviceFileSystem(), readOnly: false }]);
+  const shell = new Shell({ fs: native, deviceView: "provided", extensions, limits: { maxWallClockMs: 2000, maxInputBytes: 4096, maxOutputBytes: 65536, maxCommands: 64 } });
   for (const command of [...basicCommands(), ...streamCommands()]) shell.register(command);
-  return { shell, fs };
+  return { shell, fs, native };
 }
 
 function body(entry: ReadCase, untimedProbe = false): string {
@@ -101,7 +103,7 @@ for (const profile of ["null", "pipe"] as const) for (const entry of cases) {
     assert.deepEqual(oracle.stderr, capture.stderr);
     const subject = setup();
     context.after(() => subject.shell.dispose());
-    assert.equal((await subject.fs.stat("/dev/null")).type, "character");
+    assert.equal((await statFusePath(subject.native, "/dev/null")).type, "character");
     const actual = await subject.shell.exec(source, { stdin: Buffer.from(input), env: { LC_ALL: "C" } });
     context.diagnostic(JSON.stringify({ source, nativeSource: oracle.source,
       observation: "TMOUT=0 only for the subsequent input probe; target read timing and frozen primary capture remain unchanged",

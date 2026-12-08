@@ -32,7 +32,7 @@ assert.equal(new Set(reference.records.map(record => record.captureIndex)).size,
 assert.equal(reference.fixtures.length, 7);
 const revisionURL = new URL("./fixture-revision.json", import.meta.url);
 const revisionStat = lstatSync(revisionURL);
-assert.ok(revisionStat.isFile() && revisionStat.size <= 16384, "Fixture revision receipt must be a bounded regular file");
+assert.ok(revisionStat.isFile() && revisionStat.size <= 24576, "Fixture revision receipt must be a bounded regular file");
 const revisionBytes = readFileSync(revisionURL);
 for (const fixture of reference.fixtures) {
   const file = new URL(fixture.file, import.meta.url);

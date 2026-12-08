@@ -135,10 +135,8 @@ for (const [quoting, stdout] of [[2, "a,b\n1.0,\n"], [4, "a,b\n1.0,\n"], [5, "a,
 test("csvkit independent stack preserves source files and completed rows on surplus-field failure", async () => {
   const volume = Volume.fromJSON({ "/one.csv": "a,b\nleft,right\n", "/two.csv": "b,c\nnext,last\ntoo,many,cells\n" });
   const fs = new MemoryFileSystem();
-  // Stat remains a genuine VFS operation; named content lives exclusively in memfs.
+  // Seed the native in-memory filesystem from the independent source fixture.
   for (const path of ["/one.csv", "/two.csv"]) await fs.writeFile(path, new Uint8Array(volume.readFileSync(path) as Buffer));
-  fs.readFile = async path => new Uint8Array(volume.readFileSync(path) as Buffer);
-  fs.readStream = path => (async function* () { yield new Uint8Array(volume.readFileSync(path) as Buffer); })();
   const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands(options));
   try {
     const result = await shell.exec("csvstack -l --filenames one.csv two.csv");
@@ -146,6 +144,7 @@ test("csvkit independent stack preserves source files and completed rows on surp
       stdout: "line_number,group,a,b,c\n1,one.csv,left,right,\n2,two.csv,,next,last\n",
       stderr: "ValueError: dict contains fields not in fieldnames: None\n", status: 1
     });
-    assert.deepEqual(volume.toJSON(), { "/one.csv": "a,b\nleft,right\n", "/two.csv": "b,c\nnext,last\ntoo,many,cells\n" });
+    for (const path of ["/one.csv", "/two.csv"])
+      assert.deepEqual(await fs.readFile(path), new Uint8Array(volume.readFileSync(path) as Buffer));
   } finally { await shell.dispose(); }
 });

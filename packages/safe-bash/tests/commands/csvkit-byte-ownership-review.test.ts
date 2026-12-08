@@ -22,18 +22,21 @@ for (const [command, input, output] of [
   const storage = Buffer.alloc(3, 0xa5);
   const view = storage.subarray(1, 2);
   let finalized = 0;
-  Object.assign(fs, {
-    async readFile() { assert.fail("named streaming input must not bulk-read"); },
-    readStream(path: string) {
-      assert.equal(path, "/owned.csv");
-      return { async *[Symbol.asyncIterator]() {
-        try {
-          for (const byte of original) { view[0] = byte; yield view; }
-        } finally { storage.fill(0); finalized++; }
-      } };
+  await fs.writeFile("/owned.csv", original);
+  const core = fs.fuse!;
+  const native = {
+    ...core,
+    async read(_ino: unknown, _handle: unknown, offset: bigint) {
+      if (offset >= BigInt(original.length)) return new Uint8Array();
+      view[0] = original[Number(offset)]!;
+      return view;
+    },
+    async release(...args: Parameters<typeof core.release>) {
+      storage.fill(0); finalized++;
+      await core.release(...args);
     }
-  });
-  const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands(bindings));
+  };
+  const shell = new Shell({ fs: native }).use(csvkitCommands(bindings));
   try {
     const result = await shell.exec(command, {
       stdin: { async *[Symbol.asyncIterator]() { assert.fail("named input must not acquire stdin"); yield new Uint8Array(); } }

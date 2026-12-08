@@ -166,21 +166,24 @@ test("csvjoin stress: cancellation during named materialization cooperatively cl
   let started!: () => void;
   const admitted = new Promise<void>(resolve => { started = resolve; });
   let release!: () => void;
-  const pending = new Promise<IteratorResult<Uint8Array>>(resolve => {
-    release = () => { resolve({ done: true, value: undefined }); };
+  const pending = new Promise<Uint8Array>(resolve => {
+    release = () => { resolve(new Uint8Array()); };
   });
   let returned = 0;
-  Object.assign(fs, {
-    async readFile() { assert.fail("stream-capable input must not bulk-read"); },
-    readStream(path: string) {
-      assert.equal(path, "/pending.csv");
-      return { [Symbol.asyncIterator]: () => ({
-        next: () => { started(); return pending; },
-        return: async () => { returned++; release(); return { done: true, value: undefined }; }
-      }) };
-    }
-  });
-  const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands(options));
+  await fs.writeFile("/pending.csv", new Uint8Array());
+  const core = fs.fuse!;
+  const native = {
+    ...core,
+    async read(...args: Parameters<typeof core.read>) {
+      const signal = args[4]?.signal;
+      signal?.addEventListener("abort", release, { once: true });
+      started();
+      try { return await pending; }
+      finally { signal?.removeEventListener("abort", release); }
+    },
+    async release(...args: Parameters<typeof core.release>) { returned++; await core.release(...args); }
+  };
+  const shell = new Shell({ fs: native }).use(csvkitCommands(options));
   const execution = shell.exec("csvjoin -I -y0 pending.csv", {
     signal: controller.signal,
     stdin: { async *[Symbol.asyncIterator]() { assert.fail("named input must not acquire stdin"); yield new Uint8Array(); } }

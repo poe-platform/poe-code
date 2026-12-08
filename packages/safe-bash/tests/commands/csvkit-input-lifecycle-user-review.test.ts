@@ -33,11 +33,25 @@ for (const named of [false, true]) test(`csvcut cancellation preserves ${named ?
     };
   } };
   const fs = new MemoryFileSystem();
-  if (named) Object.assign(fs, {
-    readStream(path: string) { assert.equal(path, "/owned.csv"); return source; },
-    async readFile() { assert.fail("stream input must not bulk-read"); }
-  });
-  const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands(bindings));
+  await fs.writeFile("/owned.csv", new Uint8Array());
+  const core = fs.fuse!;
+  const native = named ? {
+    ...core,
+    async open(...args: Parameters<typeof core.open>) { effects.push("iterator"); return core.open(...args); },
+    async read(...args: Parameters<typeof core.read>) {
+      const signal = args[4]?.signal;
+      signal?.addEventListener("abort", releaseRead, { once: true });
+      effects.push("next"); announceRead();
+      try { await reading; return new Uint8Array(); }
+      finally { signal?.removeEventListener("abort", releaseRead); }
+    },
+    async release(...args: Parameters<typeof core.release>) {
+      effects.push("return-start"); announceReturn();
+      await returning; effects.push("return-end");
+      await core.release(...args);
+    }
+  } : core;
+  const shell = new Shell({ fs: native }).use(csvkitCommands(bindings));
   const caller = new AbortController();
   const reason = new Error("cancel delayed input return");
   let settled = false;
@@ -64,20 +78,14 @@ test("csvcut named source EOF cleanup failure cannot become successful output", 
   const fs = new MemoryFileSystem();
   const failure = new Error("named source return failed");
   let returned = 0;
-  Object.assign(fs, { readStream() {
-    return { [Symbol.asyncIterator]() {
-      let read = false;
-      return {
-        async next() {
-          if (read) return { done: true as const, value: undefined };
-          read = true;
-          return { done: false as const, value: new TextEncoder().encode("a\nx\n") };
-        },
-        async return() { returned++; throw failure; }
-      };
-    } };
-  } });
-  const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands(bindings));
+  await fs.writeFile("/owned.csv", new TextEncoder().encode("a\nx\n"));
+  const core = fs.fuse!;
+  const native = { ...core, async release(...args: Parameters<typeof core.release>) {
+    returned++;
+    await core.release(...args);
+    throw failure;
+  } };
+  const shell = new Shell({ fs: native }).use(csvkitCommands(bindings));
   try {
     const result = await shell.exec("csvcut /owned.csv");
     assert.deepEqual({ status: result.exitCode, stdout: result.stdout, stderr: result.stderr }, {
@@ -92,21 +100,21 @@ for (const synchronous of [false, true]) test(`csvcut ${synchronous ? "synchrono
   const fs = new MemoryFileSystem();
   const readFailure = new FsError("EACCES", { path: "/private.csv" });
   let returned = 0;
-  Object.assign(fs, {
-    readStream(path: string) {
-      assert.equal(path, "/private.csv");
-      return { [Symbol.asyncIterator]() {
-        return {
-          next(): Promise<IteratorResult<Uint8Array>> {
-            if (synchronous) throw readFailure;
-            return Promise.reject(readFailure);
-          },
-          async return() { returned++; throw new Error("secondary source cleanup failed"); }
-        };
-      } };
+  await fs.writeFile("/private.csv", new Uint8Array());
+  const core = fs.fuse!;
+  const native = {
+    ...core,
+    read(): Promise<Uint8Array> {
+      if (synchronous) throw readFailure;
+      return Promise.reject(readFailure);
+    },
+    async release(...args: Parameters<typeof core.release>) {
+      returned++;
+      await core.release(...args);
+      throw new Error("secondary source cleanup failed");
     }
-  });
-  const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands(bindings));
+  };
+  const shell = new Shell({ fs: native }).use(csvkitCommands(bindings));
   try {
     const result = await shell.exec("csvcut private.csv", {
       stdin: { async *[Symbol.asyncIterator]() { assert.fail("named read failure must not acquire stdin"); yield new Uint8Array(); } }
@@ -119,16 +127,16 @@ for (const synchronous of [false, true]) test(`csvcut ${synchronous ? "synchrono
   assert.equal(returned, 1, "disposal must not retry failed iterator cleanup");
 });
 
-test("csvcut synchronous named iterator acquisition failure does not acquire borrowed stdin", async () => {
+test("csvcut synchronous named native open failure does not acquire borrowed stdin", async () => {
   const fs = new MemoryFileSystem();
   let acquired = 0;
-  Object.assign(fs, { readStream() {
-    return { [Symbol.asyncIterator](): AsyncIterator<Uint8Array> {
-      acquired++;
-      throw new FsError("ENOTDIR", { path: "/file/child.csv" });
-    } };
-  } });
-  const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands(bindings));
+  await fs.mkdir("/file");
+  await fs.writeFile("/file/child.csv", new Uint8Array());
+  const native = { ...fs.fuse!, open() {
+    acquired++;
+    throw new FsError("ENOTDIR", { path: "/file/child.csv" });
+  } };
+  const shell = new Shell({ fs: native }).use(csvkitCommands(bindings));
   try {
     const result = await shell.exec("csvcut file/child.csv", {
       stdin: { async *[Symbol.asyncIterator]() { assert.fail("failed named acquisition must not acquire stdin"); yield new Uint8Array(); } }

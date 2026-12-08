@@ -16,17 +16,17 @@ const bindings = {
 for (const synchronous of [false, true]) test(`csvlook ${synchronous ? "synchronous" : "asynchronous"} probe acquisition failure leaves no deferred cleanup failure`, async () => {
   let opens = 0;
   const fs = new MemoryFileSystem();
-  Object.assign(fs, {
+  await fs.writeFile("/private.csv", new Uint8Array());
+  const native = { ...fs.fuse!,
     open() {
       opens++;
       const failure = new FsError("EACCES", { path: "/private.csv" });
       if (synchronous) throw failure;
       return Promise.reject(failure);
     },
-    readStream() { assert.fail("failed probe must not open a content stream"); },
-    async readFile() { assert.fail("failed probe must not read contents"); }
-  });
-  const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands(bindings));
+    async read() { assert.fail("failed probe must not read contents"); }
+  };
+  const shell = new Shell({ fs: native }).use(csvkitCommands(bindings));
   try {
     const result = await shell.exec("csvlook -I -y 0 -H --max-rows 0 /private.csv", {
       stdin: { async *[Symbol.asyncIterator]() { assert.fail("named probe must not advance stdin"); yield new Uint8Array(); } }
@@ -43,12 +43,11 @@ for (const synchronous of [false, true]) test(`csvlook ${synchronous ? "synchron
 test("csvlook explicit input-open capability takes precedence over every VFS read capability", async () => {
   const effects: unknown[] = [];
   const fs = new MemoryFileSystem();
-  Object.assign(fs, {
+  const native = { ...fs.fuse!,
     open() { assert.fail("explicit probe owns admission"); },
-    readStream() { assert.fail("zero-row probe must not acquire a content stream"); },
-    async readFile() { assert.fail("zero-row probe must not read contents"); }
-  });
-  const shell = new Shell({ fs: fs.fuse!, cwd: "/virtual" }).use(csvkitCommands({
+    async read() { assert.fail("zero-row probe must not read contents"); }
+  };
+  const shell = new Shell({ fs: native, cwd: "/virtual" }).use(csvkitCommands({
     ...bindings,
     async probeInputOpen(path, settings) {
       settings.signal.throwIfAborted();

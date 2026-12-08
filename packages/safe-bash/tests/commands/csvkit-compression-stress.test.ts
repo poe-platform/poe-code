@@ -69,8 +69,8 @@ test("csvkit common opener selects exact case-sensitive suffix and never selects
 
 test("in2csv guesses outer compressed suffix before admitting file or decoder", async () => {
   const fs = new MemoryFileSystem();
-  Object.assign(fs, { readStream() { assert.fail("unrecognized outer extension must not acquire input"); } });
-  const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands({ ...options, compression: [{
+  const native = { ...fs.fuse!, open() { assert.fail("unrecognized outer extension must not acquire input"); } };
+  const shell = new Shell({ fs: native }).use(csvkitCommands({ ...options, compression: [{
     extensions: [".gz"], decode() { assert.fail("format guessing must precede decompression"); }
   }] }));
   try {
@@ -119,14 +119,17 @@ test("csvkit exported office gzip provider preserves concatenated members and sp
   for (const fragmented of [false, true]) {
     let closed = 0;
     const fs = new MemoryFileSystem();
-    Object.assign(fs, { async *readStream(path: string) {
-      assert.equal(path, "/input.csv.gz");
-      try {
-        if (fragmented) for (const byte of input) { yield Uint8Array.of(byte); yield new Uint8Array(); }
-        else yield input;
-      } finally { closed++; }
-    } });
-    const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands({ ...options,
+    await fs.writeFile("/input.csv.gz", input);
+    const core = fs.fuse!;
+    const native = {
+      ...core,
+      async read(...args: Parameters<typeof core.read>) {
+        const offset = Number(args[2]);
+        return input.subarray(offset, offset + (fragmented ? 1 : args[3]));
+      },
+      async release(...args: Parameters<typeof core.release>) { closed++; await core.release(...args); }
+    };
+    const shell = new Shell({ fs: native }).use(csvkitCommands({ ...options,
       compression: [createGzipCompressionProvider(createCompressionCodec())] }));
     try {
       const result = await shell.exec("csvcut input.csv.gz");

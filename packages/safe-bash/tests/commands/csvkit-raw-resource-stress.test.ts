@@ -17,8 +17,8 @@ for (const [limits, argumentsText, diagnostic] of [
   [{ maxArgumentBytes: 1 }, " /owned.csv", "argv byte limit exceeded"]
 ] as const) test(`csvkit host ${diagnostic} remains a named divergence without acquiring input`, async () => {
   const fs = new MemoryFileSystem();
-  Object.assign(fs, { readStream() { assert.fail("argv denial must precede named input acquisition"); } });
-  const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands({ ...bindings, limits }));
+  const native = { ...fs.fuse!, open() { assert.fail("argv denial must precede named input acquisition"); } };
+  const shell = new Shell({ fs: native }).use(csvkitCommands({ ...bindings, limits }));
   try {
     const result = await shell.exec(`csvcut${argumentsText}`, {
       stdin: { async *[Symbol.asyncIterator]() { assert.fail("argv denial must precede stdin acquisition"); yield new Uint8Array(); } }
@@ -36,17 +36,21 @@ for (const command of ["csvcut", "csvgrep -c a -m x", "csvformat", "csvclean --l
     const closing = new Promise<void>(resolve => { release = resolve; });
     const admitted = new Promise<void>(resolve => { announce = resolve; });
     let returned = 0, acquired = 0;
-    Object.assign(fs, { readStream() {
-      acquired++;
-      if (acquired > 1) return { async *[Symbol.asyncIterator]() { yield new TextEncoder().encode("a\nx\n"); } };
-      return { [Symbol.asyncIterator]() {
-        return {
-          async next() { return { done: false as const, value: new TextEncoder().encode("a\nx\nOVER\n") }; },
-          async return() { returned++; announce(); await closing; return { done: true as const, value: undefined }; }
-        };
-      } };
-    } });
-    const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands({ ...bindings, limits: { maxInputBytes: 4 } }));
+    await fs.writeFile("/owned.csv", new Uint8Array());
+    const core = fs.fuse!;
+    const native = {
+      ...core,
+      async open(...args: Parameters<typeof core.open>) { acquired++; return core.open(...args); },
+      async read(...args: Parameters<typeof core.read>) {
+        if (acquired > 1) return args[2] === 0n ? new TextEncoder().encode("a\nx\n") : new Uint8Array();
+        return new TextEncoder().encode("a\nx\nOVER\n");
+      },
+      async release(...args: Parameters<typeof core.release>) {
+        if (acquired === 1) { returned++; announce(); await closing; }
+        await core.release(...args);
+      }
+    };
+    const shell = new Shell({ fs: native }).use(csvkitCommands({ ...bindings, limits: { maxInputBytes: 4 } }));
     let settled = false;
     const execution = shell.exec(`${command} /owned.csv`).then(result => { settled = true; return result; });
     try {
@@ -71,16 +75,18 @@ for (const command of ["csvcut", "csvgrep -c 1 -m x", "csvformat", "csvclean --l
     const effects: string[] = [];
     // The frozen CPython decode profile permits one 8192-byte window of lookahead.
     const header = `a${" ".repeat(8190)}\n`;
-    Object.assign(fs, { readStream() {
-      return { async *[Symbol.asyncIterator]() {
-        try {
-          effects.push("header"); yield new TextEncoder().encode(header);
-          effects.push("row"); yield new TextEncoder().encode("x\n");
-          effects.push("eof");
-        } finally { effects.push("return"); }
-      } };
-    } });
-    const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands(bindings));
+    await fs.writeFile("/owned.csv", new Uint8Array());
+    const core = fs.fuse!;
+    const native = {
+      ...core,
+      async read(...args: Parameters<typeof core.read>) {
+        if (args[2] === 0n) { effects.push("header"); return new TextEncoder().encode(header); }
+        if (args[2] === BigInt(header.length)) { effects.push("row"); return new TextEncoder().encode("x\n"); }
+        effects.push("eof"); return new Uint8Array();
+      },
+      async release(...args: Parameters<typeof core.release>) { effects.push("return"); await core.release(...args); }
+    };
+    const shell = new Shell({ fs: native }).use(csvkitCommands(bindings));
     let release!: () => void, announce!: () => void;
     const writing = new Promise<void>(resolve => { release = resolve; });
     const admitted = new Promise<void>(resolve => { announce = resolve; });

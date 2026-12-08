@@ -201,7 +201,12 @@ export class FileSystemBridge<Binary extends Uint8Array> {
     await this.#call([path], (signal, resolved) => {
       const core = this.#fs.fuse;
       return core?.create && core.write && core.append && core.setattr
-        ? writeFuseFile(core, resolved[0]!, bytes, { ...signal, flag, mode })
+        ? writeFuseFile(core, resolved[0]!, bytes, { ...signal, flag, mode }).catch(error => {
+          if (error instanceof FsError && !(signal.signal?.aborted && error === signal.signal.reason)) {
+            throw toFsError(error, { syscall: "writeFile", path: typeof path === "string" ? path : resolved[0]! });
+          }
+          throw error;
+        })
         : this.#fs.writeFile(resolved[0]!, bytes, { ...signal, flag, mode });
     }, options.signal);
   }

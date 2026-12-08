@@ -21,6 +21,15 @@ const nativeCodec: FsBridgeCodec = {
 const spellings = ["ascii", "utf8", "utf-8", "utf16le", "utf-16le", "ucs2", "ucs-2", "base64", "base64url", "latin1", "binary", "hex"];
 
 describe("shared bridge and native oracle", () => {
+  it.each(["writeFile", "appendFile"] as const)("keeps %s error paths through native traversal", async operation => {
+    const adapter = new MemoryFileSystem();
+    const bridge = createNodeFsBridge(adapter);
+    onTestFinished(() => adapter.fuse!.destroy());
+    await expect(bridge[operation]("missing/file", "data")).rejects.toMatchObject({
+      code: "ENOENT", syscall: "writeFile", path: "missing/file",
+    });
+  });
+
   it("uses canonical constructors across Node and core entries", () => {
     expect(NodeFsError).toBe(FsError);
     expect(NodeMemory).toBe(MemoryFileSystem);

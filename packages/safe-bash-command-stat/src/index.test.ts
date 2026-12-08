@@ -66,3 +66,18 @@ test("GNU stat supports epoch precision, block units, virtual identities and mou
     assert.deepEqual(await run(["-c", format, "/file"], supplied), { exitCode: 0, stdout: "1700000000.123456000\n", stderr: "" });
   }
 });
+
+for (const sign of [1n, -1n]) for (const offset of [0n, 1n, 1_000_000n]) test(`stat validates the exact human timestamp boundary ${sign}:${offset}`, async () => {
+  const memory = createMemoryFileSystem();
+  await memory.writeFile("/file", new Uint8Array());
+  const core = memory.fuse!;
+  const fs: FuseFileSystem = { ...core, async lookup(...args) {
+    const entry = await core.lookup(...args);
+    return { ...entry, attr: { ...entry.attr, mtimeNs: sign * (8_640_000_000_000_000_000_000n + offset) } };
+  } };
+  const result = await run(["--printf=prefix%y", "/file"], fs);
+  assert.equal(result.exitCode, offset ? 1 : 0, result.stderr);
+  if (offset) { assert.equal(result.stdout, ""); assert.match(result.stderr, /EIO/); }
+  else assert.ok(result.stdout.startsWith(sign === 1n ? "prefix+275760-09-13" : "prefix-271821-04-20"));
+  await core.destroy();
+});

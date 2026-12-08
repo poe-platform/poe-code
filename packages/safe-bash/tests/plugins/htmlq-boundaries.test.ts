@@ -127,47 +127,30 @@ test('htmlq denied host paths and URLs never fetch or execute inert HTML', async
   assert.equal(network.mock.callCount(), 0);
 });
 
-for (const transport of ['staged', 'buffered'] as const) test(`htmlq ${transport} exclusive and replacement publication reject concurrent destination changes`, async t => {
-  for (const existing of [false, true]) {
-    const fs = createMemoryFileSystem();
-    const capabilities = { ...fs.capabilities, atomicFilePublication: false, atomicFileStaging: false };
-    const provider = transport === 'staged' ? fs : new Proxy(fs, { get(target, property) {
-      if (property === 'capabilities') return capabilities;
-      if (property === 'capabilitiesFor') return async () => capabilities;
-      const value = Reflect.get(target, property, target);
-      return typeof value === 'function' ? value.bind(target) : value;
-    } });
-    const shell = new Shell({ fs: provider }).use(htmlqCommands());
-    t.after(() => shell.dispose());
-    await fs.writeFile('/input', encoder.encode('<p>NEW</p>'));
-    if (existing) await fs.writeFile('/output', encoder.encode('OLD'));
-    let injected = 0;
-    if (transport === 'staged') {
-      const publish = fs.publishStagedFile!.bind(fs);
-      t.mock.method(fs, 'publishStagedFile', async (...[staging, path, options]: Parameters<NonNullable<typeof fs.publishStagedFile>>) => {
-        assert.equal(options.destination === null, !existing);
-        assert.deepEqual(await fs.readFile(staging.file.path), encoder.encode('NEW\n'));
-        await fs.writeFile(path, encoder.encode('CONCURRENT'));
-        injected++;
-        return publish(staging, path, options);
-      });
-    } else {
-      const publish = fs.writeFileConditional!.bind(fs);
-      t.mock.method(fs, 'writeFileConditional', async (...[path, source, options]: Parameters<NonNullable<typeof fs.writeFileConditional>>) => {
-        assert.equal(options.expected === null, !existing);
-        await fs.writeFile(path, encoder.encode('CONCURRENT'));
-        injected++;
-        return publish(path, source, options);
-      });
-    }
-    const result = await shell.exec('htmlq p -t -f /input -o /output');
-    assert.equal(injected, 1);
-    assert.equal(result.exitCode, 1);
-    assert.equal(result.stdout, '');
-    assert.equal(result.stderr, 'htmlq: E_IO\n');
-    assert.deepEqual(await fs.readFile('/output'), encoder.encode('CONCURRENT'));
-    assert.deepEqual((await fs.readdir('/')).map(entry => entry.name).sort(), ['input', 'output']);
-  }
+for (const existing of [false, true]) test(`htmlq native publication rejects concurrent destination changes, existing=${existing}`, async t => {
+  const fs = createMemoryFileSystem();
+  const core = fs.fuse!;
+  await fs.writeFile('/input', encoder.encode('<p>NEW</p>'));
+  if (existing) await fs.writeFile('/output', encoder.encode('OLD'));
+  let injected = 0;
+  const provider = { ...core, async publish(...[parent, name, source, options]: Parameters<NonNullable<typeof core.publish>>) {
+    assert.equal(options.expected === null, !existing);
+    const chunks: Uint8Array[] = [];
+    for await (const chunk of source) chunks.push(chunk);
+    assert.equal(Buffer.concat(chunks).toString(), 'NEW\n');
+    await fs.writeFile('/output', encoder.encode('CONCURRENT'));
+    injected++;
+    return core.publish!(parent, name, { async *[Symbol.asyncIterator]() { yield* chunks; } }, options);
+  } };
+  const shell = new Shell({ fs: provider }).use(htmlqCommands());
+  t.after(() => shell.dispose());
+  const result = await shell.exec('htmlq p -t -f /input -o /output');
+  assert.equal(injected, 1);
+  assert.equal(result.exitCode, 1);
+  assert.equal(result.stdout, '');
+  assert.equal(result.stderr, 'htmlq: E_IO\n');
+  assert.deepEqual(await fs.readFile('/output'), encoder.encode('CONCURRENT'));
+  assert.deepEqual((await fs.readdir('/')).map(entry => entry.name).sort(), ['input', 'output']);
 });
 
 test('disposing a Shell cancels htmlq pending parsing and awaits producer cleanup once', async () => {

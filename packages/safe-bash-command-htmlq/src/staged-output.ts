@@ -8,7 +8,7 @@ export async function publishStagedHtmlq(
   maxBytes = Infinity
 ): Promise<void> {
   if (!fs.publish) throw new HtmlError("E_UNSUPPORTED", "Output requires atomic conditional VFS publication");
-  const target = await resolveFusePublicationTarget(fs, path, { signal });
+  const target = await resolveFusePublicationTarget(fs, path, { signal, followFinal: false });
   let failure: { error: unknown } | undefined;
   try {
     const entry = target.entry;

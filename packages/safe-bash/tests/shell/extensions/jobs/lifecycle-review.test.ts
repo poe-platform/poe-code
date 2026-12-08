@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
 import { basicCommands } from "../../../../src/commands/basic.js";
 import type { CommandContext } from "../../../../src/contracts/command.js";
-import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
+import type { FuseFileSystem, FuseFileHandle, FuseInode } from "@poe-code/safe-fs/runtime-core";
 import { createMemoryFileSystem } from "../../../../src/fs/memory/index.js";
 import { jobsExtension } from "../../../../src/shell/extensions/jobs/index.js";
 import { Shell } from "../../../../src/shell/shell.js";
@@ -13,7 +13,7 @@ function deferred() {
   return { promise, resolve };
 }
 
-function subject(context: TestContext, fs: FileSystem = createMemoryFileSystem()) {
+function subject(context: TestContext, fs: FuseFileSystem = createMemoryFileSystem().fuse!) {
   const events = new Map<string, ReturnType<typeof deferred>>();
   const gates = new Map<string, ReturnType<typeof deferred>>();
   const diagnostic = deferred();
@@ -46,7 +46,7 @@ function subject(context: TestContext, fs: FileSystem = createMemoryFileSystem()
     assert.equal(active, 0, "all admitted gate owners released");
     assert.equal(released, acquired);
   });
-  const shell = owned.shell = new Shell({ fs: fs.fuse!, extensions: [jobsExtension()], limits: {
+  const shell = owned.shell = new Shell({ fs, extensions: [jobsExtension()], limits: {
     maxWallClockMs: 2000, maxOutputBytes: 65536, pipeHighWaterMark: 8,
   } });
   for (const command of basicCommands()) shell.register(command);
@@ -110,22 +110,31 @@ function subject(context: TestContext, fs: FileSystem = createMemoryFileSystem()
 function observedFileSystem() {
   const memory = createMemoryFileSystem();
   const handles: { path: string; closes: number; reads: number; writes: number }[] = [];
-  const fs = new Proxy(memory, { get(target, key) {
-    if (key === "open") return async (...args: Parameters<NonNullable<FileSystem["open"]>>) => {
-      const descriptor = await target.open(...args);
-      const record = { path: args[0], closes: 0, reads: 0, writes: 0 };
-      handles.push(record);
-      return new Proxy(descriptor, { get(retained, property) {
-        if (property === "close") return async () => { record.closes++; await retained.close(); };
-        if (property === "read") return (...request: Parameters<typeof retained.read>) => { record.reads++; return retained.read(...request); };
-        if (property === "write") return (...request: Parameters<typeof retained.write>) => { record.writes++; return retained.write(...request); };
-        const value: unknown = Reflect.get(retained, property, retained);
-        return typeof value === "function" ? value.bind(retained) : value;
-      } });
-    };
-    const value: unknown = Reflect.get(target, key, target);
-    return typeof value === "function" ? value.bind(target) : value;
-  } });
+  const fs = memory.fuse!;
+  const paths = new Map<FuseInode, string>();
+  const lookup = fs.lookup;
+  fs.lookup = async (...args) => {
+    const entry = await lookup(...args);
+    paths.set(entry.ino, `/${new TextDecoder().decode(args[1])}`);
+    return entry;
+  };
+  const retained = new Map<FuseFileHandle, typeof handles[number]>();
+  const open = fs.open, create = fs.create!, read = fs.read, write = fs.write!, release = fs.release;
+  fs.open = async (...args) => {
+    const fh = await open(...args);
+    const record = { path: paths.get(args[0])!, closes: 0, reads: 0, writes: 0 };
+    handles.push(record); retained.set(fh, record);
+    return fh;
+  };
+  fs.create = async (...args) => {
+    const entry = await create(...args);
+    const record = { path: `/${new TextDecoder().decode(args[1])}`, closes: 0, reads: 0, writes: 0 };
+    handles.push(record); retained.set(entry.fh, record);
+    return entry;
+  };
+  fs.read = (...args) => { retained.get(args[1])!.reads++; return read(...args); };
+  fs.write = (...args) => { retained.get(args[1])!.writes++; return write(...args); };
+  fs.release = async (...args) => { retained.get(args[1])!.closes++; await release(...args); };
   return { fs, memory, handles };
 }
 

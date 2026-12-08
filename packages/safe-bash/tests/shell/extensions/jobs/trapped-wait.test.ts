@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { TestContext } from "node:test";
-import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
+import type { FuseFileHandle } from "@poe-code/safe-fs/runtime-core";
 import { Shell } from "../../../../src/shell/shell.js";
 import { MemoryFileSystem } from "../../../../src/fs/memory/index.js";
 import { basicCommands } from "../../../../src/commands/basic.js";
@@ -63,40 +63,37 @@ async function runWait(context: TestContext, scenario: Scenario): Promise<void> 
   });
   const memory = new MemoryFileSystem();
   await memory.writeFile("/gate", Buffer.from("release\n"));
-  const filesystem: FileSystem = new Proxy(memory, { get(target, property) {
-    if (property === "open") return async (...args: Parameters<NonNullable<FileSystem["open"]>>) => {
-      const descriptor = await target.open(...args);
-      const retained = { closes: 0 };
-      descriptors.push(retained);
-      return new Proxy(descriptor, { get(resource, member) {
-        if (member === "close") return async () => {
-          retained.closes++;
-          await resource.close();
-          if (scenario.cleanupFailure) throw scenario.cleanupFailure.reason;
-        };
-        if (member === "read" && args[0] === "/gate") return async (...operation: Parameters<typeof descriptor.read>) => {
-          events.push("child-read-blocked");
-          blocked.resolve();
-          const signal = operation[2]?.signal;
-          let aborted!: () => void;
-          try {
-            await new Promise<void>((resolve, reject) => {
-              aborted = () => { reject(signal?.reason); };
-              if (signal?.aborted) aborted();
-              else signal?.addEventListener("abort", aborted, { once: true });
-              void released.promise.then(resolve);
-            });
-            signal?.throwIfAborted();
-            return await resource.read(...operation);
-          } finally { signal?.removeEventListener("abort", aborted); }
-        };
-        const value: unknown = Reflect.get(resource, member, resource);
-        return typeof value === "function" ? value.bind(resource) : value;
-      } });
-    };
-    const value: unknown = Reflect.get(target, property, target);
-    return typeof value === "function" ? value.bind(target) : value;
-  } });
+  const filesystem = memory.fuse!;
+  const resources = new Map<FuseFileHandle, { record: { closes: number } }>();
+  const nativeOpen = filesystem.open, nativeRead = filesystem.read, nativeRelease = filesystem.release;
+  filesystem.open = async (...args) => {
+    const fh = await nativeOpen(...args);
+    const record = { closes: 0 };
+    descriptors.push(record);
+    resources.set(fh, { record });
+    return fh;
+  };
+  filesystem.release = async (...args) => {
+    resources.get(args[1])!.record.closes++;
+    await nativeRelease(...args);
+    if (scenario.cleanupFailure) throw scenario.cleanupFailure.reason;
+  };
+  filesystem.read = async (...operation) => {
+    events.push("child-read-blocked");
+    blocked.resolve();
+    const signal = operation[4]?.signal;
+    let abort!: () => void;
+    try {
+      await new Promise<void>((resolve, reject) => {
+        abort = () => { reject(signal?.reason); };
+        if (signal?.aborted) abort();
+        else signal?.addEventListener("abort", abort, { once: true });
+        void released.promise.then(resolve);
+      });
+      signal?.throwIfAborted();
+      return await nativeRead(...operation);
+    } finally { signal?.removeEventListener("abort", abort); }
+  };
   owner.probe = createJobState({ maxJobs: 1, maxWaiters: 1 });
   const prototype = Object.getPrototypeOf(owner.probe) as JobState;
   const originalWait = prototype.wait;
@@ -118,7 +115,7 @@ async function runWait(context: TestContext, scenario: Scenario): Promise<void> 
       else Reflect.deleteProperty(signal, "addEventListener");
     }
   });
-  owner.shell = new Shell({ fs: filesystem.fuse!, extensions: [jobsExtension(), trapExtension({ signalNames, signalHost: {
+  owner.shell = new Shell({ fs: filesystem, extensions: [jobsExtension(), trapExtension({ signalNames, signalHost: {
     subscribe(deliver) {
       const entry = { deliver, closed: 0 };
       subscriptions.push(entry);

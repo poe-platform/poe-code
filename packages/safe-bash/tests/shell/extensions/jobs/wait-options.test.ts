@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemoryFileSystem, type FileDescriptor, type FileSystem } from "poe-code/safe-fs";
+import { createMemoryFileSystem, type FuseFileHandle, type FuseInode } from "poe-code/safe-fs";
 import { agentCommands } from "../../../../src/index.js";
 import { Shell } from "../../../../src/shell/shell.js";
 import { arraysExtension } from "../../../../src/shell/extensions/arrays/index.js";
@@ -71,38 +71,51 @@ for (const id of [7, 8, 9, 10, 11, 13, 14, 15, 16, 17, 18, "R8"] as const) {
         if (ready && !released.has(gate.fd)) { released.add(gate.fd); gates.get(gate.fd)!.resolve(); }
       }
     };
-    const fs: FileSystem = new Proxy(memory, { get(target, property) {
-      if (property === "open") return async (...args: Parameters<NonNullable<FileSystem["open"]>>) => {
-        const [path] = args;
-        const descriptor = await target.open!(...args);
-        const resource = { closes: 0 };
-        opened.push(resource);
-        return new Proxy(descriptor, { get(retained, member) {
-          if (member === "close") return async () => { resource.closes++; await retained.close(); };
-          if (member === "read" && (path === "/gate3" || path === "/gate4")) return async (...operation: Parameters<FileDescriptor["read"]>) => {
-            await gates.get(path === "/gate3" ? 3 : 4)!.promise;
-            operation[2]?.signal?.throwIfAborted();
-            return retained.read(...operation);
-          };
-          if (member === "write" && path === "/control") return async (...operation: Parameters<FileDescriptor["write"]>) => {
-            const count = await retained.write(...operation);
-            control += Buffer.from(operation[0].subarray(0, count)).toString();
-            release();
-            return count;
-          };
-          const value: unknown = Reflect.get(retained, member, retained);
-          return typeof value === "function" ? value.bind(retained) : value;
-        } });
-      };
-      const value: unknown = Reflect.get(target, property);
-      return typeof value === "function" ? value.bind(target) : value;
-    } });
+    const fs = memory.fuse!;
+    const paths = new Map<FuseInode, string>();
+    const lookup = fs.lookup;
+    fs.lookup = async (...args) => {
+      const entry = await lookup(...args);
+      paths.set(entry.ino, `/${new TextDecoder().decode(args[1])}`);
+      return entry;
+    };
+    const resources = new Map<FuseFileHandle, { path: string; record: { closes: number } }>();
+    const nativeOpen = fs.open, nativeCreate = fs.create!, nativeRead = fs.read, nativeWrite = fs.write!, nativeRelease = fs.release;
+    fs.open = async (...args) => {
+      const fh = await nativeOpen(...args), record = { closes: 0 };
+      opened.push(record);
+      resources.set(fh, { path: paths.get(args[0])!, record });
+      return fh;
+    };
+    fs.create = async (...args) => {
+      const entry = await nativeCreate(...args), record = { closes: 0 };
+      opened.push(record);
+      resources.set(entry.fh, { path: `/${new TextDecoder().decode(args[1])}`, record });
+      return entry;
+    };
+    fs.release = async (...args) => { resources.get(args[1])!.record.closes++; await nativeRelease(...args); };
+    fs.read = async (...args) => {
+      const path = resources.get(args[1])!.path;
+      if (path === "/gate3" || path === "/gate4") {
+        await gates.get(path === "/gate3" ? 3 : 4)!.promise;
+        args[4]?.signal?.throwIfAborted();
+      }
+      return nativeRead(...args);
+    };
+    fs.write = async (...args) => {
+      const count = await nativeWrite(...args);
+      if (resources.get(args[1])!.path === "/control") {
+        control += Buffer.from(args[3].subarray(0, count)).toString();
+        release();
+      }
+      return count;
+    };
     const controller = new AbortController();
     const timer = setTimeout(() => {
       controller.abort(new Error("wait VFS handshake safety deadline"));
       for (const gate of gates.values()) gate.resolve();
     }, 1500);
-    const shell = new Shell({ fs: fs.fuse!, extensions: [jobsExtension(), arraysExtension(), ...(id === 17 ? [indexedSeed] : [])], env: reference.request.environment }).use(agentCommands());
+    const shell = new Shell({ fs, extensions: [jobsExtension(), arraysExtension(), ...(id === 17 ? [indexedSeed] : [])], env: reference.request.environment }).use(agentCommands());
     const running = shell.exec(`{ ${id === 17 ? indexedSource(reference.source) : reference.source}; } 3</gate3 4</gate4 7>/control`, {
       stdin: reference.stdin, signal: controller.signal,
       stderr: { async write(bytes) { diagnostic = Buffer.concat([diagnostic, bytes]); release(); } },

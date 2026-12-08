@@ -10,7 +10,7 @@ import type { JobState } from "../../../../src/shell/extensions/jobs/state.js";
 import { trapExtension } from "../../../../src/shell/extensions/trap/index.js";
 import { ShellLimitError } from "../../../../src/shell/types.js";
 import type { ShellExtension } from "../../../../src/shell/extensions.js";
-import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
+import type { FuseFileHandle } from "@poe-code/safe-fs/runtime-core";
 
 function deferred() {
   let resolve!: () => void;
@@ -96,40 +96,37 @@ async function runWait(context: TestContext, form: Form, scenario: Scenario = {}
   const expectedChildren = form.second ? 2 : 1;
   const memory = new MemoryFileSystem();
   await memory.writeFile("/gate", Buffer.from("release\n"));
-  const filesystem: FileSystem = new Proxy(memory, { get(target, member) {
-    if (member === "open") return async (...args: Parameters<MemoryFileSystem["open"]>) => {
-      const resource = await target.open(...args);
-      const record = { closed: 0 };
-      descriptors.push(record);
-      return new Proxy(resource, { get(descriptor, key) {
-        if (key === "close") return async () => {
-          record.closed++;
-          await descriptor.close();
-          if (scenario.cleanupFailure) throw scenario.cleanupFailure.reason;
-        };
-        if (key === "read" && args[0] === "/gate") return async (...operation: Parameters<typeof descriptor.read>) => {
-          events.push("child-read");
-          blocked.resolve();
-          const signal = operation[2]?.signal;
-          let abort!: () => void;
-          try {
-            await new Promise<void>((resolve, reject) => {
-              abort = () => { reject(signal?.reason); };
-              if (signal?.aborted) abort();
-              else signal?.addEventListener("abort", abort, { once: true });
-              void gate.promise.then(resolve);
-            });
-            signal?.throwIfAborted();
-            return await descriptor.read(...operation);
-          } finally { signal?.removeEventListener("abort", abort); }
-        };
-        const value: unknown = Reflect.get(descriptor, key, descriptor);
-        return typeof value === "function" ? value.bind(descriptor) : value;
-      } });
-    };
-    const value: unknown = Reflect.get(target, member, target);
-    return typeof value === "function" ? value.bind(target) : value;
-  } });
+  const filesystem = memory.fuse!;
+  const resources = new Map<FuseFileHandle, { record: { closed: number } }>();
+  const nativeOpen = filesystem.open, nativeRead = filesystem.read, nativeRelease = filesystem.release;
+  filesystem.open = async (...args) => {
+    const fh = await nativeOpen(...args);
+    const record = { closed: 0 };
+    descriptors.push(record);
+    resources.set(fh, { record });
+    return fh;
+  };
+  filesystem.release = async (...args) => {
+    resources.get(args[1])!.record.closed++;
+    await nativeRelease(...args);
+    if (scenario.cleanupFailure) throw scenario.cleanupFailure.reason;
+  };
+  filesystem.read = async (...operation) => {
+    events.push("child-read");
+    blocked.resolve();
+    const signal = operation[4]?.signal;
+    let abort!: () => void;
+    try {
+      await new Promise<void>((resolve, reject) => {
+        abort = () => { reject(signal?.reason); };
+        if (signal?.aborted) abort();
+        else signal?.addEventListener("abort", abort, { once: true });
+        void gate.promise.then(resolve);
+      });
+      signal?.throwIfAborted();
+      return await nativeRead(...operation);
+    } finally { signal?.removeEventListener("abort", abort); }
+  };
   const deliver = () => {
     assert.equal(delivered, false);
     delivered = true;
@@ -181,7 +178,7 @@ async function runWait(context: TestContext, form: Form, scenario: Scenario = {}
       } } });
     } })) };
   } };
-  owner.shell = new Shell({ fs: filesystem.fuse!, extensions: [jobs, trapExtension({ signalNames: { SIGUSR1: 30 }, signalHost: {
+  owner.shell = new Shell({ fs: filesystem, extensions: [jobs, trapExtension({ signalNames: { SIGUSR1: 30 }, signalHost: {
     subscribe(deliver) {
       const entry = { deliver, closed: 0 };
       subscriptions.push(entry);

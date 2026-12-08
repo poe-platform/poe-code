@@ -75,7 +75,7 @@ test("timestamps persist in object metadata and truncate preserves bytes and pad
   assert.notEqual((await reopened.stat("/input")).mtimeMs, 5678);
 });
 
-test("root named-file gzip refuses unsupported S3 retained reads before acquiring or mutating entries", async () => {
+test("root named-file gzip uses native retained S3 reads for file and stdout outputs", async () => {
   for (const decompress of [false, true]) {
     const transport = new MockS3Client({ buckets: ["tools"] });
     const fs = new S3FileSystem({ transport, bucket: "tools" });
@@ -92,20 +92,44 @@ test("root named-file gzip refuses unsupported S3 retained reads before acquirin
       const source = decompress ? "/input.gz" : "/input";
       const destination = decompress ? "/input" : "/input.gz";
       const sourceBytes = await fs.readFile(source);
-      for (const command of [decompress ? "gzip -d /input.gz" : "gzip -k /input", decompress ? "gzip -dc /input.gz" : "gzip -c /input"]) {
+      for (const command of [decompress ? "gzip -dk /input.gz" : "gzip -k /input", decompress ? "gzip -dc /input.gz" : "gzip -c /input"]) {
         const requestCount = transport.requests.length;
         const result = await shell.exec(command);
         const commandRequests = transport.requests.slice(requestCount);
-        assert.equal(result.exitCode, 1);
-        assert.equal(result.stderr, `gzip: ENOTSUP: named input requires retained VFS reads with stable scoped identities '${source}'\n`);
-        assert.equal(result.stdout, "");
-        assert.deepEqual(commandRequests.filter(request => !["headObject", "listObjectsV2"].includes(request.operation)), []);
+        assert.equal(result.exitCode, 0, result.stderr);
+        assert.equal(result.stderr, "");
+        assert.ok(commandRequests.some(request => request.operation === "getObject"));
         assert.deepEqual(await fs.readFile(source), sourceBytes);
-        await assert.rejects(fs.stat(destination), error => isFsError(error, "ENOENT"));
-        assert.deepEqual(await fs.readdir("/"), [{ name: source.slice(1), type: "file" }]);
+        if (command.includes("-dc")) assert.equal(result.stdout, "hello\n");
+        else if (command.includes("-c")) assert.deepEqual(gunzipSync(result.stdoutBytes), Buffer.from("hello\n"));
+        else assert.equal(result.stdout, "");
+        const output = await fs.readFile(destination);
+        assert.deepEqual(decompress ? Buffer.from(output) : gunzipSync(output), Buffer.from("hello\n"));
+        assert.deepEqual((await fs.readdir("/")).map(entry => entry.name), ["input", "input.gz"]);
+
       }
     } finally {
       await shell.dispose();
     }
   }
+});
+
+test("gzip refuses unsupported conditional S3 source deletion before overwriting output", async () => {
+  const service = new MockS3Client({ buckets: ["tools"] });
+  const transport = createS3Transport(service, { ...service.capabilities, conditionalDelete: false });
+  const fs = new S3FileSystem({ transport, bucket: "tools" });
+  await fs.writeFile("/input", bytes("source"));
+  await fs.writeFile("/input.gz", bytes("previous"));
+  const offset = service.requests.length;
+  const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
+  try {
+    const result = await shell.exec("gzip -f /input");
+    assert.equal(result.exitCode, 1);
+    const requests = service.requests.slice(offset);
+    assert.deepEqual(await fs.readFile("/input.gz"), bytes("previous"));
+    assert.match(result.stderr, /conditional source removal unavailable/u);
+    assert.ok(requests.every(request => ["headObject", "listObjectsV2"].includes(request.operation)));
+    assert.deepEqual(await fs.readFile("/input"), bytes("source"));
+    assert.deepEqual(await fs.readFile("/input.gz"), bytes("previous"));
+  } finally { await shell.dispose(); }
 });

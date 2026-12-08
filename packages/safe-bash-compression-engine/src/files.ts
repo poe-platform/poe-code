@@ -160,10 +160,13 @@ async function collectOperands(context: CommandContext, options: CompressionOpti
     if (options.format === "bzip2" && options.decompress && destination === realSource + ".out" && !options.quiet) await diagnostic(context, new PublicDiagnostic(`Can't guess original name for ${name} -- using ${name}.out`));
     if (!options.keep && !options.force && (sourceStat?.nlink ?? 1n) > 1n) throw new FsError("EINVAL", { path: source, message: "input has multiple links (use -k or -f)" });
     const sourceParent = !options.keep && realSource ? await resolveFuseParent(context.fs, realSource, { signal: context.signal }) : undefined;
-    if (sourceParent && (!context.fs.unlink || sourceStat?.revision === undefined)) throw new FsError("ENOTSUP", { path: source, message: "conditional source removal unavailable (use -k or -c)" });
+    if (sourceParent && (!context.fs.unlink || sourceStat?.revision === undefined || sourceParent.attr.conditionalRemoval !== true)) throw new FsError("ENOTSUP", { path: source, message: "conditional source removal unavailable (use -k or -c)" });
     if (!context.fs.publish) throw new FsError("ENOTSUP", { path: destination, message: "atomic publication unavailable (use -c)" });
     const destinationParent = await resolveFuseParent(context.fs, destination, { signal: context.signal });
-    await context.fs.access(destinationParent.ino, 3, { signal: context.signal });
+    if (destinationParent.attr.permissions !== false || destinationParent.attr.atomicPublication !== true) {
+      await context.fs.access(destinationParent.ino, 3, { signal: context.signal });
+    }
+    if (destinationParent.attr.atomicPublication !== true) throw new FsError("ENOTSUP", { path: destination, message: "atomic publication unavailable (use -c)" });
     const destinationEntry = await existing(context, destination);
     if (destinationEntry) {
       if (destinationEntry.attr.type !== "file" || destinationEntry.ino === sourceEntry?.ino) throw new FsError("EINVAL", { path: destination, message: "destination is not a distinct regular file" });
@@ -215,7 +218,7 @@ export async function writeFileOperand(context: CommandContext, plan: Operand, o
       };
       const entry = await plan.fs.publish!(parent.ino, parent.name, checked(), {
         expected: plan.destinationEntry?.attr.revision ?? null, ancestors: parent.ancestors, maxBytes: stagingLimit,
-        ...(plan.sourceStat?.mode === undefined ? {} : { mode: plan.sourceStat.mode & 0o777 }), signal,
+        ...(parent.attr.permissions !== true || plan.sourceStat?.mode === undefined ? {} : { mode: plan.sourceStat.mode & 0o777 }), signal,
       });
       await plan.fs.forget(entry.ino, 1);
     }, { ...options, force: false }, operation.signal, stagingLimit, decodedBudget));

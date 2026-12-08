@@ -3,6 +3,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
+import { zstdCommands } from "../../../src/commands/zstd/index.js";
 import { standardCommands } from "../../../src/commands/index.js";
 import { FsError } from "../../../src/contracts/errors.js";
 import type { ErrnoCode } from "../../../src/contracts/errors.js";
@@ -58,13 +59,13 @@ test("WebDAV loopback preserves Shell copy admission, direct copy and same-mount
     assert.equal((await fs.stat("/dav/dir/source")).size, bytes.length);
     assert.deepEqual(await fs.readFile("/dav/dir/source"), bytes);
     const offset = mock.requests.length;
-    const before = structuredClone(mock.files);
     const copy = await shell.exec("cp /dav/dir/source /dav/dir/new");
-    assert.equal(copy.exitCode, 1);
+    assert.equal(copy.exitCode, 0, copy.stderr);
     assert.equal(copy.stdout, "");
-    assert.equal(copy.stderr, "cp: ENOTSUP: copy requires retained reads '/dav/dir/source'\n");
-    assert.ok(mock.requests.slice(offset).every(request => ["HEAD", "PROPFIND", "OPTIONS"].includes(request.init.method ?? "GET")));
-    assert.deepEqual(mock.files, before);
+    assert.equal(copy.stderr, "");
+    assert.ok(mock.requests.slice(offset).some(request => request.init.method === "GET"));
+    assert.deepEqual(mock.files.get("/dir/new"), bytes);
+    await fs.rm("/dav/dir/new");
     await fs.copyFile("/dav/dir/source", "/dav/dir/new", { exclusive: true });
     assert.deepEqual(mock.files.get("/dir/new"), bytes);
     const move = await shell.exec("mv /dav/dir/new /dav/dir/existing");
@@ -136,7 +137,7 @@ test("WebDAV mounted missing ancestors and file ancestors preserve typed errors 
   assert.ok(mock.requests.every(request => request.init.method === "PROPFIND"));
 });
 
-test("WebDAV mounted cp refuses before COPY while direct copy propagates server denial", async context => {
+test("WebDAV mounted cp uses retained bytes while direct COPY propagates server denial", async context => {
   const mock = seeded();
   const before = structuredClone(mock.files);
   let denied = 0;
@@ -148,12 +149,14 @@ test("WebDAV mounted cp refuses before COPY while direct copy propagates server 
     const shell = new Shell({ fs: fs.fuse! }).use(standardCommands());
     context.after(() => shell.dispose());
     const result = await shell.exec("cp /dav/dir/source /dav/dir/new");
-    assert.equal(result.exitCode, 1);
+    assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(result.stdout, "");
-    assert.equal(result.stderr, "cp: ENOTSUP: copy requires retained reads '/dav/dir/source'\n");
+    assert.equal(result.stderr, "");
     assert.equal(denied, 0);
+    assert.deepEqual(mock.files.get("/dir/new"), bytes);
+    assert.ok(mock.requests.some(request => request.init.method === "GET"));
+    await fs.rm("/dav/dir/new");
     assert.deepEqual(mock.files, before);
-    assert.ok(mock.requests.every(request => ["HEAD", "PROPFIND", "OPTIONS"].includes(request.init.method ?? "GET")));
     await assert.rejects(fs.copyFile("/dav/dir/source", "/dav/dir/new", { exclusive: true }), rejected("EACCES", "/dav/dir/source"));
     assert.equal(denied, 1);
     assert.deepEqual(mock.files, before);
@@ -257,4 +260,72 @@ test("WebDAV traversal in-flight cancellation propagates into the authorization 
   assert.equal(captured?.aborted, true);
   assert.equal(calls, 2);
   assert.deepEqual(mock.files, before);
+});
+
+for (const abort of [false, true]) test(`native WebDAV nested move refuses unguarded source removal before publication; abort=${abort}`, async () => {
+  const mock = seeded();
+  const remote = new WebDavFileSystem({ baseUrl: "https://example.test/dav/", fetch: mock.fetch });
+  const local = createMemoryFileSystem();
+  await local.writeFile("/target", prior);
+  const fs = createMountFileSystem({ root: local, mounts: { "/dav": remote } });
+  const controller = new AbortController();
+  if (abort) {
+    const native = remote.fuse!, lookup = native.lookup.bind(native);
+    native.lookup = async (...args) => {
+      const entry = await lookup(...args);
+      if (new TextDecoder().decode(args[1]) === "source") controller.abort(false);
+      return entry;
+    };
+  }
+  const shell = new Shell({ fs: fs.fuse! }).use(standardCommands());
+  const before = structuredClone(mock.files);
+  try {
+    const execution = shell.exec("mv /dav/dir/source /target", { signal: controller.signal });
+    if (abort) await assert.rejects(execution, error => error === false);
+    else {
+      const result = await execution;
+      assert.equal(result.exitCode, 1);
+      assert.equal(result.stderr, "mv: ENOTSUP: conditional source removal unavailable '/dav/dir/source'\n");
+    }
+    assert.ok(mock.requests.every(request => ["HEAD", "PROPFIND", "OPTIONS"].includes(request.init.method ?? "GET")));
+    assert.deepEqual(mock.files, before);
+    assert.deepEqual(await local.readFile("/target"), prior);
+  } finally { await shell.dispose(); }
+});
+
+test("native WebDAV root source move preserves conditional removal through a mount", async () => {
+  const mock = seeded();
+  mock.files.set("/source", bytes.slice());
+  const remote = new WebDavFileSystem({ baseUrl: "https://example.test/dav/", fetch: mock.fetch });
+  const local = createMemoryFileSystem();
+  await local.writeFile("/target", prior);
+  const fs = createMountFileSystem({ root: local, mounts: { "/dav": remote } });
+  const shell = new Shell({ fs: fs.fuse! }).use(standardCommands());
+  try {
+    const result = await shell.exec("mv /dav/source /target");
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.deepEqual(await local.readFile("/target"), bytes);
+    assert.equal(mock.files.has("/source"), false);
+    const removal = mock.requests.find(request => request.init.method === "DELETE");
+    assert.ok(removal);
+    assert.ok(new Headers(removal.init.headers).has("if-match"));
+  } finally { await shell.dispose(); }
+});
+
+test("compression refuses nested WebDAV source removal before publishing a separate output", async () => {
+  const mock = seeded();
+  const remote = new WebDavFileSystem({ baseUrl: "https://example.test/dav/", fetch: mock.fetch });
+  const local = createMemoryFileSystem();
+  await local.writeFile("/target", prior);
+  const fs = createMountFileSystem({ root: local, mounts: { "/dav": remote } });
+  const shell = new Shell({ fs: fs.fuse! }).use(standardCommands()).use(zstdCommands());
+  try {
+    const result = await shell.exec("zstd --rm -f -o /target /dav/dir/source");
+    assert.equal(result.exitCode, 1);
+    assert.deepEqual(await local.readFile("/target"), prior);
+    assert.match(result.stderr, /conditional source removal unavailable/u);
+    assert.ok(mock.requests.every(request => ["HEAD", "PROPFIND", "OPTIONS"].includes(request.init.method ?? "GET")));
+    assert.deepEqual(await local.readFile("/target"), prior);
+    assert.deepEqual(mock.files.get("/dir/source"), bytes);
+  } finally { await shell.dispose(); }
 });

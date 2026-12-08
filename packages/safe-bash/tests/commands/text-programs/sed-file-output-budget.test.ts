@@ -48,9 +48,9 @@ for (const program of ["w /out", "s/a/b/w /out"]) {
 
   test(`sed ${program} rejects before an over-budget append and closes its input`, async () => {
     const { fs, shell } = fixture(8);
-    const original = fs.appendFile.bind(fs);
+    const original = fs.fuse!.append!.bind(fs.fuse!);
     let appends = 0, closed = false;
-    fs.appendFile = async (...args) => { appends++; return original(...args); };
+    fs.fuse!.append = async (...args) => { appends++; return original(...args); };
     const stdin = (async function* () {
       try { for (let index = 0; index < 3; index++) yield Buffer.from("abc\n"); }
       finally { closed = true; }
@@ -138,9 +138,9 @@ test("sed failed append is not retried and preserves its completed prefix", asyn
   const { fs, shell } = fixture(1024);
   const failure = new Error("injected append failure");
   const errors: unknown[] = [];
-  const original = fs.appendFile.bind(fs);
+  const original = fs.fuse!.append!.bind(fs.fuse!);
   let appends = 0, closed = false;
-  fs.appendFile = async (...args) => {
+  fs.fuse!.append = async (...args) => {
     if (++appends === 2) throw failure;
     return original(...args);
   };
@@ -174,11 +174,12 @@ test("sed command keeps its admitted append lifetime after Shell cancellation", 
       return work;
     } }, { replace: true });
   } });
-  fs.appendFile = async (_path, _bytes, options) => {
+  fs.fuse!.append = async (_ino, _fh, _bytes, options) => {
     appends++;
     entered();
     try { await gate; options!.signal!.throwIfAborted(); }
     finally { writerSettled = true; }
+    return { count: _bytes.length, position: BigInt(_bytes.length) };
   };
   const running = shell.exec("sed -n 'w /out'", { stdin: "abc\nabc\n", signal: controller.signal });
   const result = running.then(() => ({ rejected: false, reason: undefined }), reason => ({ rejected: true, reason }));
@@ -202,10 +203,10 @@ for (const reason of [null, false, 0, ""]) {
   test(`sed file output preserves falsey cancellation and input cleanup: ${JSON.stringify(reason)}`, async () => {
     const { fs, shell } = fixture(16);
     const controller = new AbortController();
-    const original = fs.appendFile.bind(fs);
+    const original = fs.fuse!.append!.bind(fs.fuse!);
     let appends = 0, closed = false;
-    fs.appendFile = async (...args) => {
-      if (++appends === 2) { controller.abort(reason); args[2]!.signal!.throwIfAborted(); }
+    fs.fuse!.append = async (...args) => {
+      if (++appends === 2) { controller.abort(reason); args[3]!.signal!.throwIfAborted(); }
       return original(...args);
     };
     const stdin = (async function* () {

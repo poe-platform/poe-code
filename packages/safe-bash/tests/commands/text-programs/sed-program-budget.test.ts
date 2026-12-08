@@ -156,7 +156,7 @@ test("direct sed definition enforces program admission before input reads", asyn
   const errors: Uint8Array[] = [];
   const definition = sedCommand({ maxProgramInstructions: 1 });
   const result = await definition.execute({
-    command: "sed", args: ["s/a/b/;p"], cwd: "/work", env: {}, fs, signal: new AbortController().signal,
+    command: "sed", args: ["s/a/b/;p"], cwd: "/work", env: {}, fs: fs.fuse!, signal: new AbortController().signal,
     stdin: { [Symbol.asyncIterator]() { assert.fail("rejected program must not acquire stdin"); } },
     stdout: { async write() { assert.fail("rejected program must not write stdout"); } },
     stderr: { async write(chunk) { errors.push(chunk.slice()); } },
@@ -170,7 +170,7 @@ for (const route of ["text", "aggregate", "default"] as const) {
     const options: TextProgramOptions = { maxProgramInstructions: 1 };
     const plugin = route === "text" ? textProgramCommands(options) : route === "aggregate" ? agentCommands({ text: options })
       : defaultCommands({ text: options, regexExecutor: { createWorker() { throw new Error("sed must not create a worker"); } } });
-    const shell = new Shell({ fs: await makeFileSystem(), cwd: "/work" }).use(plugin);
+    const shell = new Shell({ fs: (await makeFileSystem()).fuse!, cwd: "/work" }).use(plugin);
     try {
       const rejected = await shell.exec("sed 's/a/b/;s/b/c/'", { stdin: "a\n" });
       assert.equal(rejected.exitCode, 2);

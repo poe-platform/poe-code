@@ -114,24 +114,24 @@ for (const close of ["close", "closeSyncOrAsync"] as const) test(`closed awk rea
   assert.equal(input.returns(), 1);
 });
 
-for (const close of ["close", "closeSyncOrAsync"] as const) test(`awk memory readers are not reused while a read is suspended after ${close}`, async context => {
+for (const close of ["close", "closeSyncOrAsync"] as const) test(`awk readers stay isolated while a read is suspended after ${close}`, async () => {
   let resume!: () => void;
   const pending = new Promise<void>(resolve => { resume = resolve; });
   const firstBudget = budget(8192);
   let checkpoint = false;
-  context.mock.method(firstBudget, "checkpointSync", () => { checkpoint = true; return pending; });
+  const beforeRead = () => { checkpoint = true; return pending; };
   const firstRetention = new AwkRetention(8192), nextRetention = new AwkRetention(8192);
-  const first = Reader.fromMemoryView(Buffer.from("a".repeat(4096) + "\n"), firstBudget, firstRetention);
+  const first = new Reader(source([Buffer.from("a".repeat(4096) + "\n")]).stream, firstBudget, firstRetention, beforeRead);
   const reading = first.read("\n");
   let next: Reader | undefined;
   try {
     assert.equal(checkpoint, true);
     await first[close]();
-    next = Reader.fromMemoryView(Buffer.from("b".repeat(4096) + "\n"), budget(8192), nextRetention);
+    next = new Reader(source([Buffer.from("b".repeat(4096) + "\n")]).stream, budget(8192), nextRetention);
     resume();
     assert.equal(await reading, undefined);
     assert.equal(firstRetention.retainedBytes, 0);
-    assert.equal(nextRetention.retainedBytes, 4097);
+    assert.equal(nextRetention.retainedBytes, 0);
     assert.equal(await next.read("\n"), "b".repeat(4096));
   } finally {
     resume();
@@ -222,9 +222,9 @@ test("awk reader close shares settlement while releasing storage before a pendin
   await observed;
 });
 
-for (const sync of [false, true]) test(`closed memory readers return EOF through both read routes: sync=${sync}`, async () => {
+for (const sync of [false, true]) test(`closed readers return EOF through both read routes: sync=${sync}`, async () => {
   const retention = new AwkRetention(8);
-  const reader = Reader.fromMemoryView(Buffer.from("a\ntail"), budget(), retention);
+  const reader = new Reader(source([Buffer.from("a\ntail")]).stream, budget(), retention);
   await (sync ? reader.closeSyncOrAsync() : reader.close());
   const slice = { source: "unchanged", start: 1, end: 2 };
   assert.equal(reader.readSliceSync("\n", slice), false);
@@ -302,29 +302,31 @@ test("awk reader preserves retained suffixes across many small block releases", 
   await reader.close();
 });
 
-for (const failure of ["step", "buffer", "admission"] as const) test(`failed memory reader ${failure} preserves released reader isolation`, async context => {
-  const seed = Reader.fromMemoryView(Buffer.from("a"), budget(), new AwkRetention(64));
+for (const failure of ["step", "buffer", "admission"] as const) test(`failed reader ${failure} preserves released reader isolation`, async context => {
+  const seed = new Reader(source([Buffer.from("a")]).stream, budget(), new AwkRetention(64));
   await seed.close();
   const nextBudget = budget(failure === "buffer" ? 1 : 64);
   const retention = new AwkRetention(failure === "admission" ? 0 : 64);
   if (failure === "step") context.mock.method(nextBudget, "step", () => { throw new Error("step failed"); });
-  assert.throws(() => Reader.fromMemoryView(Buffer.from("bb"), nextBudget, retention));
+  const rejected = new Reader(source([Buffer.from("bb")]).stream, nextBudget, retention);
+  await assert.rejects(rejected.read("\n"));
+  await rejected.close();
   assert.ok((seed as unknown as { budget: unknown }).budget === undefined);
   assert.equal((seed as unknown as { retention: unknown }).retention, undefined);
   assert.equal(retention.retainedBytes, 0);
-  const next = Reader.fromMemoryView(Buffer.from("c"), budget(), new AwkRetention(64));
+  const next = new Reader(source([Buffer.from("c")]).stream, budget(), new AwkRetention(64));
   assert.notEqual(next, seed);
   assert.equal(await next.read("\n"), "c");
   await next.close();
 });
 
-for (const sync of [false, true]) test(`closed memory reader cannot read a later reader's input: sync=${sync}`, async () => {
+for (const sync of [false, true]) test(`closed reader cannot read a later reader's input: sync=${sync}`, async () => {
   const firstRetention = new AwkRetention(64);
-  const first = Reader.fromMemoryView(Buffer.from("first\n"), budget(), firstRetention);
+  const first = new Reader(source([Buffer.from("first\n")]).stream, budget(), firstRetention);
   if (sync) await first.closeSyncOrAsync();
   else await first.close();
   const secondRetention = new AwkRetention(64);
-  const second = Reader.fromMemoryView(Buffer.from("second\n"), budget(), secondRetention);
+  const second = new Reader(source([Buffer.from("second\n")]).stream, budget(), secondRetention);
   try {
     assert.equal(await first.read("\n"), undefined);
     assert.equal(await second.read("\n"), "second");

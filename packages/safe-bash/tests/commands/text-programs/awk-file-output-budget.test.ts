@@ -4,15 +4,20 @@ import { CommandRegistry, FsError, MemoryFileSystem, Shell, createStandardComman
 
 function fixture(context: TestContext, maxOutputBytes = 4) {
   const fs = new MemoryFileSystem();
-  const writes: { operation: string; path: string; length: number; flag: string | undefined }[] = [];
-  const writeFile = fs.writeFile.bind(fs), appendFile = fs.appendFile.bind(fs);
-  fs.writeFile = async (path, data, options) => {
-    writes.push({ operation: "write", path, length: data.length, flag: options?.flag });
-    await writeFile(path, data, options);
+  const writes: { operation: string; path: string; length: number }[] = [];
+  const core = fs.fuse!;
+  const paths = new Map<typeof core.root, string>();
+  const lookup = core.lookup.bind(core), create = core.create!.bind(core);
+  core.lookup = async (...args) => { const entry = await lookup(...args); paths.set(entry.ino, `/${Buffer.from(args[1]).toString()}`); return entry; };
+  core.create = async (...args) => { const entry = await create(...args); paths.set(entry.ino, `/${Buffer.from(args[1]).toString()}`); return entry; };
+  const write = core.write!.bind(core), append = core.append!.bind(core);
+  core.write = async (ino, fh, offset, data, options) => {
+    writes.push({ operation: "write", path: paths.get(ino)!, length: data.length });
+    return write(ino, fh, offset, data, options);
   };
-  fs.appendFile = async (path, data, options) => {
-    writes.push({ operation: "append", path, length: data.length, flag: undefined });
-    await appendFile(path, data, options);
+  core.append = async (ino, fh, data, options) => {
+    writes.push({ operation: "append", path: paths.get(ino)!, length: data.length });
+    return append(ino, fh, data, options);
   };
   const commands = new CommandRegistry([...createStandardCommands(), ...createTextProgramCommands({ maxBufferBytes: 16, maxSteps: 10_000 })]);
   const shell = new Shell({ fs: fs.fuse!, commands, limits: { maxOutputBytes } });
@@ -30,8 +35,8 @@ for (const operator of [">", ">>"]) {
     assert.equal(result.stdout, "");
     assert.equal(Buffer.from(await fs.readFile("/out")).toString(), `${operator === ">>" ? "seed" : ""}x\nx\n`);
     assert.deepEqual(writes, [
-      { operation: "write", path: "/out", length: 2, flag: operator === ">>" ? "a" : "w" },
-      { operation: "append", path: "/out", length: 2, flag: undefined },
+      { operation: operator === ">>" ? "append" : "write", path: "/out", length: 2 },
+      { operation: "append", path: "/out", length: 2 },
     ]);
   });
   test(`awk ${operator} refuses a whole excess write before filesystem effects`, async context => {
@@ -66,7 +71,7 @@ test("awk close and repeated overwrite do not refund charged bytes", async conte
   const { fs, shell, writes } = fixture(context);
   await assert.rejects(shell.exec('awk \'BEGIN { for(i=0;i<3;i++) { print "x" > "/out"; close("/out") } }\''), { limit: "maxOutputBytes" });
   assert.equal(Buffer.from(await fs.readFile("/out")).toString(), "x\n");
-  assert.deepEqual(writes.map(write => [write.operation, write.flag, write.length]), [["write", "w", 2], ["write", "w", 2]]);
+  assert.deepEqual(writes.map(write => [write.operation, write.length]), [["write", 2], ["write", 2]]);
 });
 
 test("awk nested function invocations retain the enclosing execution budget", async context => {
@@ -108,14 +113,14 @@ test("awk empty formatted output still creates or truncates its target", async c
   assert.equal(result.exitCode, 0, result.stderr);
   assert.equal((await fs.readFile("/new")).length, 0);
   assert.equal((await fs.readFile("/existing")).length, 0);
-  assert.deepEqual(writes.map(write => [write.length, write.flag]), [[0, "w"], [0, "w"]]);
+  assert.deepEqual(writes, []);
 });
 
 test("awk direct command hosts retain responsibility for their own output quota", async () => {
   const fs = new MemoryFileSystem();
-  const definition = createTextProgramCommands({ maxBufferBytes: 8 }).find(command => command.name === "awk")!;
+  const definition = createTextProgramCommands({ maxBufferBytes: 13 }).find(command => command.name === "awk")!;
   const result = await definition.execute({
-    command: "awk", args: ['BEGIN { for(i=0;i<4;i++) print "x" > "/out" }'], fs, cwd: "/", env: {},
+    command: "awk", args: ['BEGIN { for(i=0;i<4;i++) print "x" > "/out" }'], fs: fs.fuse!, cwd: "/", env: {},
     signal: new AbortController().signal, stdin: toByteSource(""),
     stdout: { async write() { assert.fail("unexpected stdout"); } },
     stderr: { async write() { assert.fail("unexpected stderr"); } },
@@ -136,7 +141,7 @@ test("awk underlying invocation waits for an admitted named write after cancella
   let started!: () => void, release!: () => void;
   const admitted = new Promise<void>(resolve => { started = resolve; });
   const barrier = new Promise<void>(resolve => { release = resolve; });
-  const writeFile = fs.writeFile.bind(fs);
+  const write = fs.fuse!.write!.bind(fs.fuse!);
   let finished = false, settled = false;
   let complete!: () => void;
   const completed = new Promise<void>(resolve => { complete = resolve; });
@@ -145,9 +150,9 @@ test("awk underlying invocation waits for an admitted named write after cancella
     try { return await definition.execute(context); }
     finally { settled = true; complete(); }
   } }, { replace: true });
-  fs.writeFile = async (path, data, options) => {
+  fs.fuse!.write = async (ino, fh, offset, data, options) => {
     started();
-    try { await barrier; await writeFile(path, data, options); }
+    try { await barrier; return await write(ino, fh, offset, data, options); }
     finally { finished = true; }
   };
   const running = shell.exec('awk \'BEGIN { print "x" > "/out" }\'', { signal: controller.signal });

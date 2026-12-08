@@ -71,7 +71,7 @@ export async function runSafety(probe: SafetyProbe): Promise<Execution> {
     },
     async return() { returned++; return { done: true, value: undefined }; },
   }; } };
-  const context: CommandContext = { command: probe.tool, args: probe.args, fs, cwd: "/work", env: { LC_ALL: "C" }, signal: controller.signal,
+  const context: CommandContext = { command: probe.tool, args: probe.args, fs: fs.fuse!, cwd: "/work", env: { LC_ALL: "C" }, signal: controller.signal,
     stdin: probe.kind === "blocked-input" || probe.kind === "early-quit" ? customSource : toByteSource(probe.input ?? ""),
     stdout: { async write(bytes) {
       writeAttempts++;

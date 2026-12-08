@@ -116,7 +116,7 @@ for (const reason of [new Error("concat admission cancelled"), null]) {
     });
     await assert.rejects(Promise.resolve(awkCommand({ maxSteps: 512, maxBufferBytes: 512 }).execute({
       command: "awk", args: [`BEGIN { value="${"a".repeat(128)}" "${"b".repeat(128)}" }`],
-      cwd: "/", env: {}, fs: new MemoryFileSystem(), signal: controller.signal, stdin: toByteSource(""),
+      cwd: "/", env: {}, fs: (new MemoryFileSystem()).fuse!, signal: controller.signal, stdin: toByteSource(""),
       stdout: { async write() { assert.fail("cancelled concat must not write stdout"); } },
       stderr: { async write() { assert.fail("cancelled concat must not write diagnostics"); } },
     })), (error: unknown) => Object.is(error, reason));

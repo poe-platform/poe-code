@@ -17,7 +17,7 @@ for (const [program, expected, stderr] of [
   ['BEGIN { system("echo saved > result"); getline value < "result"; print value }', "saved\n", ""],
 ] as const) {
   test(`awk system executes through the virtual shell: ${program}`, async () => {
-    const shell = new Shell({ fs: await makeFileSystem(), cwd: "/work" }).use(textProgramCommands());
+    const shell = new Shell({ fs: (await makeFileSystem()).fuse!, cwd: "/work" }).use(textProgramCommands());
     for (const command of basicCommands()) shell.register(command);
     try {
       const result = await shell.exec(`awk '${program}'`);
@@ -35,7 +35,7 @@ for (const [program, expected] of [
   [`BEGIN { cmd="printf 'x\\n'; exit 7"; cmd | getline x; print close(cmd) }`, "7\n"],
 ] as const) {
   test(`awk virtual command pipe ${program}`, async () => {
-    const shell = new Shell({ fs: await makeFileSystem() }).use(textProgramCommands());
+    const shell = new Shell({ fs: (await makeFileSystem()).fuse! }).use(textProgramCommands());
     for (const command of basicCommands()) shell.register(command);
     try {
       const quoted = "'" + program.split("'").join("'\\''") + "'";
@@ -47,7 +47,7 @@ for (const [program, expected] of [
 }
 
 test("awk pipe children inherit stdin and finish unclosed output pipes", async () => {
-  const shell = new Shell({ fs: await makeFileSystem() }).use(textProgramCommands());
+  const shell = new Shell({ fs: (await makeFileSystem()).fuse! }).use(textProgramCommands());
   for (const command of basicCommands()) shell.register(command);
   try {
     const result = await shell.exec(`awk 'BEGIN { "sed -n p" | getline x; print x; close("sed -n p"); print "abc" | "sed s/a/A/" }'`, { stdin: "input\n" });
@@ -61,7 +61,7 @@ test("awk pipe cleanup interrupts pending getline and joins overlapping closes",
   let started!: () => void;
   const ready = new Promise<void>(resolve => { started = resolve; });
   const context: CommandContext = {
-    command: "awk", args: [], cwd: "/", env: {}, fs: await makeFileSystem(), signal: new AbortController().signal,
+    command: "awk", args: [], cwd: "/", env: {}, fs: (await makeFileSystem()).fuse!, signal: new AbortController().signal,
     stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write() {} },
     async invoke(_command, _args, options) {
       childSignal = options!.signal!;
@@ -84,9 +84,9 @@ test("awk pipe cleanup interrupts pending getline and joins overlapping closes",
 
 test("awk pipe queues admit retained bytes before accepting output", async () => {
   const context: CommandContext = {
-    command: "awk", args: [], cwd: "/", env: {}, fs: await makeFileSystem(), signal: new AbortController().signal,
+    command: "awk", args: [], cwd: "/", env: {}, fs: (await makeFileSystem()).fuse!, signal: new AbortController().signal,
     stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write() {} },
-    async invoke(_command, _args, options) { for await (const _chunk of options!.stdin!) { /* drain */ } return { exitCode: 0 }; },
+    async invoke(_command, _args, options) { for await (const ignoredChunk of options!.stdin!) { /* drain */ } return { exitCode: 0 }; },
   };
   const retention = new AwkRetention(10);
   const pipes = new AwkPipes(context, new Budget(context, { maxBufferBytes: 1024 }), retention);

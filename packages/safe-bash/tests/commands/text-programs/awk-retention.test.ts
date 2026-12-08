@@ -12,13 +12,14 @@ import { AwkRetention } from "../../../src/commands/text-programs/awk-retention.
 
 function invocation(program: string, env: Record<string, string> = {}, operands: string[] = []) {
   let stdout = "", stderr = "";
+  const fs = createMemoryFileSystem();
   const context: CommandContext = {
-    command: "awk", args: [program, ...operands], env, cwd: "/", fs: createMemoryFileSystem(),
+    command: "awk", args: [program, ...operands], env, cwd: "/", fs: fs.fuse!,
     signal: new AbortController().signal, stdin: toByteSource(new Uint8Array()),
     stdout: { async write(chunk) { stdout += Buffer.from(chunk).toString(); } },
     stderr: { async write(chunk) { stderr += Buffer.from(chunk).toString(); } },
   };
-  return { context, output: () => ({ stdout, stderr }) };
+  return { context, fs, output: () => ({ stdout, stderr }) };
 }
 
 for (const [name, program, env, operands] of [
@@ -68,11 +69,12 @@ for (const kind of ["input", "output"] as const) {
     const name = kind === "input" ? "/input" : "/output";
     const program = kind === "input" ? `BEGIN { getline x < "${name}" }` : `BEGIN { print "x" > "${name}" }`;
     for (const extra of [-1, 0]) {
-      const { context } = invocation(program);
-      const retention = new AwkRetention(17 + name.length + extra);
+      const { context, fs } = invocation(program);
+      await fs.writeFile(name, new Uint8Array());
+      const retention = new AwkRetention(30 + name.length + extra);
       let calls = 0;
-      context.fs.readStream = async function* () { calls++; yield new Uint8Array(); };
-      context.fs.writeFile = async () => { calls++; };
+      const open = context.fs.open.bind(context.fs);
+      context.fs.open = async (...args) => { calls++; return open(...args); };
       const runtime = new AwkRuntime(new AwkParser(program).parse(), context, new Budget(context, { maxBufferBytes: 64 }), retention, [], []);
       if (extra < 0) await assert.rejects(runtime.run(), /retained.*limit/u);
       else assert.equal(await runtime.run(), 0);
@@ -84,22 +86,19 @@ for (const kind of ["input", "output"] as const) {
 
 test("awk cleanup joins all readers without replacing an execution failure", async () => {
   const program = 'BEGIN { getline a < "/a"; getline b < "/b"; x=1/0 }';
-  const { context } = invocation(program);
+  const { context, fs } = invocation(program);
+  for (const path of ["/a", "/b"]) await fs.writeFile(path, Buffer.from("x\nsuffix"));
   let secondClosing!: () => void, release!: () => void;
   const entered = new Promise<void>(resolve => { secondClosing = resolve; });
   const gate = new Promise<void>(resolve => { release = resolve; });
-  context.fs.readStream = path => ({
-    [Symbol.asyncIterator]() {
-      return {
-        async next() { return { done: false, value: Buffer.from("x\nsuffix") }; },
-        async return() {
-          if (path === "/a") throw false;
-          secondClosing(); await gate;
-          return { done: true, value: undefined };
-        },
-      };
-    },
-  });
+  const first = await context.fs.lookup(context.fs.root, Buffer.from("a"));
+  await context.fs.forget(first.ino, 1);
+  const releaseHandle = context.fs.release.bind(context.fs);
+  context.fs.release = async (ino, fh) => {
+    await releaseHandle(ino, fh);
+    if (ino === first.ino) throw false;
+    secondClosing(); await gate;
+  };
   const retention = new AwkRetention(128);
   const runtime = new AwkRuntime(new AwkParser(program).parse(), context, new Budget(context, {}), retention, [], []);
   let settled = false;
@@ -139,17 +138,17 @@ test("retained text admission is exact, transactional, cancellation-first and re
 
 test("awk initialization charges defaults, ENVIRON and ARGV and rolls back a refusal", () => {
   const { context } = invocation("BEGIN {}", { X: "12" });
-  for (const capacity of [16, 23, 24]) {
+  for (const capacity of [29, 36, 37]) {
     const retention = new AwkRetention(capacity);
     const create = () => new AwkRuntime(new AwkParser("BEGIN {}").parse(), context, new Budget(context, {}), retention, ["abc"], []);
-    if (capacity < 24) { assert.throws(create, /retained.*limit/u); assert.equal(retention.retainedBytes, 0); }
-    else { create(); assert.equal(retention.retainedBytes, 24); }
+    if (capacity < 37) { assert.throws(create, /retained.*limit/u); assert.equal(retention.retainedBytes, 0); }
+    else { create(); assert.equal(retention.retainedBytes, 37); }
   }
 });
 
 test("awk scalar and array replacement preserve old state on refusal and preserve raw numeric text", async () => {
   const { context } = invocation("BEGIN {}");
-  const retention = new AwkRetention(32);
+  const retention = new AwkRetention(45);
   const runtime = new AwkRuntime(new AwkParser("BEGIN {}").parse(), context, new Budget(context, {}), retention, [], []);
   const set = Reflect.get(runtime, "set") as (name: string, value: Scalar) => void;
   const variables = Reflect.get(runtime, "variables") as Map<string, unknown>;
@@ -157,34 +156,34 @@ test("awk scalar and array replacement preserve old state on refusal and preserv
   set.call(runtime, "x", value);
   assert.deepEqual(variables.get("x"), value);
   assert.notEqual(variables.get("x"), value, "stored numeric text owns a fresh scalar");
-  assert.equal(retention.retainedBytes, 22);
+  assert.equal(retention.retainedBytes, 35);
   assert.throws(() => set.call(runtime, "x", string("x".repeat(16))), /retained.*limit/u);
   assert.deepEqual(variables.get("x"), value);
-  assert.equal(retention.retainedBytes, 22);
+  assert.equal(retention.retainedBytes, 35);
   set.call(runtime, "x", string(""));
   const array = Reflect.get(runtime, "array").call(runtime, "a") as AwkArray;
   const arraySet = Reflect.get(runtime, "arraySet") as (array: AwkArray, key: string, value: Scalar) => void;
   const bytes = string("\0\xff\x80".repeat(4) + "ab");
   arraySet.call(runtime, array, "k", bytes);
-  assert.equal(retention.retainedBytes, 32);
+  assert.equal(retention.retainedBytes, 45);
   assert.deepEqual(array.entries.get("k"), bytes);
   assert.notEqual(array.entries.get("k"), bytes);
   assert.throws(() => arraySet.call(runtime, array, "k", string("x".repeat(15))), /retained.*limit/u);
   assert.throws(() => arraySet.call(runtime, array, "new", string("")), /retained.*limit/u);
   assert.deepEqual([...array.entries], [["k", bytes]]);
   assert.equal(Reflect.get(runtime, "entries"), 2);
-  assert.equal(retention.retainedBytes, 32);
+  assert.equal(retention.retainedBytes, 45);
   await runtime.run();
   assert.equal(retention.retainedBytes, 0);
 });
 
 test("awk record, fields and NF replacement are atomic under aggregate admission", async () => {
   const { context } = invocation("BEGIN {}");
-  const retention = new AwkRetention(39);
+  const retention = new AwkRetention(52);
   const runtime = new AwkRuntime(new AwkParser("BEGIN {}").parse(), context, new Budget(context, {}), retention, [], []);
   const setRecord = Reflect.get(runtime, "setRecord") as (record: string) => Promise<void>;
   await setRecord.call(runtime, "12345678901");
-  assert.equal(retention.retainedBytes, 39);
+  assert.equal(retention.retainedBytes, 52);
   const fields = Reflect.get(runtime, "fields");
   await assert.rejects(setRecord.call(runtime, "123456789012"), /retained.*limit/u);
   assert.equal(Reflect.get(runtime, "record"), "12345678901");
@@ -192,20 +191,20 @@ test("awk record, fields and NF replacement are atomic under aggregate admission
   const set = Reflect.get(runtime, "set") as (name: string, value: Scalar) => void;
   assert.throws(() => set.call(runtime, "NF", inputValue("2")), /retained.*limit/u);
   assert.equal(Reflect.get(runtime, "fields"), fields);
-  assert.equal(retention.retainedBytes, 39);
+  assert.equal(retention.retainedBytes, 52);
   await setRecord.call(runtime, "a b");
-  assert.equal(retention.retainedBytes, 22);
+  assert.equal(retention.retainedBytes, 35);
   const reference = await Reflect.get(runtime, "reference").call(runtime, { kind: "field", index: { kind: "number", value: 1 } });
   assert.throws(() => reference.set(string("x".repeat(12))), /retained.*limit/u);
   assert.equal(Reflect.get(runtime, "record"), "a b");
-  assert.equal(retention.retainedBytes, 22);
+  assert.equal(retention.retainedBytes, 35);
   await runtime.run();
   assert.equal(retention.retainedBytes, 0);
 });
 
 test("awk split replacement admits the entire new array before clearing the old cells", async () => {
   const { context } = invocation("BEGIN {}");
-  const retention = new AwkRetention(25);
+  const retention = new AwkRetention(38);
   const runtime = new AwkRuntime(new AwkParser("BEGIN {}").parse(), context, new Budget(context, {}), retention, [], []);
   const array = Reflect.get(runtime, "array").call(runtime, "a") as AwkArray;
   Reflect.get(runtime, "arraySet").call(runtime, array, "old", string("x"));
@@ -214,26 +213,26 @@ test("awk split replacement admits the entire new array before clearing the old 
   ]) as Promise<unknown>;
   await assert.rejects(split("a,b,c,d,e"), /retained.*limit/u);
   assert.deepEqual([...array.entries], [["old", string("x")]]);
-  assert.equal(retention.retainedBytes, 21);
+  assert.equal(retention.retainedBytes, 34);
   await split("a,b,c,d");
   assert.equal(array.entries.size, 4);
-  assert.equal(retention.retainedBytes, 25);
+  assert.equal(retention.retainedBytes, 38);
   await split("");
   assert.equal(array.entries.size, 0);
-  assert.equal(retention.retainedBytes, 17);
+  assert.equal(retention.retainedBytes, 30);
   await runtime.run();
   assert.equal(retention.retainedBytes, 0);
 });
 
 for (const [name, program, expected] of [
-  ["overwrite/delete/clear", 'BEGIN { a["k"]="12345678"; print 1 > "/dev/stderr"; a["k"]="x"; print 2 > "/dev/stderr"; delete a["k"]; print 3 > "/dev/stderr"; a["j"]="z"; delete a; print 4 > "/dev/stderr" }', [26, 19, 17, 17]],
-  ["array aliases", 'function f(x,y) { x["j"]="z"; print 1 > "/dev/stderr" } BEGIN { a["k"]="xx"; f(a,a); print 2 > "/dev/stderr"; delete a; print 3 > "/dev/stderr" }', [22, 22, 17]],
-  ["scalar parameter slots", 'function f(x) { print 1 > "/dev/stderr" } BEGIN { v="abcd"; f(v); print 2 > "/dev/stderr" }', [25, 21]],
-  ["nested local array owners", 'function g(y) { y["j"]="z" } function f(x) { x["k"]="12"; g(x); print 1 > "/dev/stderr" } BEGIN { f(); print 2 > "/dev/stderr" }', [22, 17]],
+  ["overwrite/delete/clear", 'BEGIN { a["k"]="12345678"; print 1 > "/dev/stderr"; a["k"]="x"; print 2 > "/dev/stderr"; delete a["k"]; print 3 > "/dev/stderr"; a["j"]="z"; delete a; print 4 > "/dev/stderr" }', [39, 32, 30, 30]],
+  ["array aliases", 'function f(x,y) { x["j"]="z"; print 1 > "/dev/stderr" } BEGIN { a["k"]="xx"; f(a,a); print 2 > "/dev/stderr"; delete a; print 3 > "/dev/stderr" }', [35, 35, 30]],
+  ["scalar parameter slots", 'function f(x) { print 1 > "/dev/stderr" } BEGIN { v="abcd"; f(v); print 2 > "/dev/stderr" }', [38, 34]],
+  ["nested local array owners", 'function g(y) { y["j"]="z" } function f(x) { x["k"]="12"; g(x); print 1 > "/dev/stderr" } BEGIN { f(); print 2 > "/dev/stderr" }', [35, 30]],
 ] as const) {
   test(`awk releases retired ${name} without recounting or double-charging aliases`, async () => {
     const { context } = invocation(program);
-    const retention = new AwkRetention(32);
+    const retention = new AwkRetention(45);
     const observed: number[] = [];
     const inspection = { ...context, stderr: { async write() { observed.push(retention.retainedBytes); } } };
     const runtime = new AwkRuntime(new AwkParser(program).parse(), inspection, new Budget(inspection, {}), retention, [], []);
@@ -246,7 +245,7 @@ for (const [name, program, expected] of [
 test("awk failed frame initialization releases earlier scalar and borrowed array bindings", async () => {
   const program = 'function f(x,y,z) { print "bad" } BEGIN { a[1]="v"; f(a,"1234","5678") }';
   const { context } = invocation(program);
-  const retention = new AwkRetention(25);
+  const retention = new AwkRetention(38);
   const runtime = new AwkRuntime(new AwkParser(program).parse(), context, new Budget(context, {}), retention, [], []);
   await assert.rejects(runtime.run(), /retained.*limit/u);
   assert.equal(retention.retainedBytes, 0);
@@ -258,18 +257,19 @@ test("awk EOF input names remain charged until close and output names release on
     const program = input
       ? 'BEGIN { getline x < "/input"; getline x < "/input"; print 1 > "/dev/stderr"; close("/input"); print 2 > "/dev/stderr"; getline x < "/other"; print 3 > "/dev/stderr" }'
       : 'BEGIN { print "x" > "/first"; print "y" > "/first"; print 1 > "/dev/stderr"; close("/first"); print 2 > "/dev/stderr"; print "z" > "/other"; print 3 > "/dev/stderr" }';
-    const { context } = invocation(program);
+    const { context, fs } = invocation(program);
+    for (const path of ["/input", "/first", "/other"]) await fs.writeFile(path, new Uint8Array());
     let opens = 0, appends = 0;
-    context.fs.readStream = async function* () { opens++; yield new Uint8Array(); };
-    context.fs.writeFile = async () => { opens++; };
-    context.fs.appendFile = async () => { appends++; };
-    const retention = new AwkRetention(23);
+    const open = context.fs.open.bind(context.fs), append = context.fs.append!.bind(context.fs);
+    context.fs.open = async (...args) => { opens++; return open(...args); };
+    context.fs.append = async (...args) => { appends++; return append(...args); };
+    const retention = new AwkRetention(36);
     const observed: number[] = [];
     const inspection = { ...context, stderr: { async write() { observed.push(retention.retainedBytes); } } };
     const runtime = new AwkRuntime(new AwkParser(program).parse(), inspection, new Budget(inspection, {}), retention, [], []);
     assert.equal(await runtime.run(), 0);
-    assert.deepEqual(observed, [23, 17, 23]);
-    assert.equal(opens, 2);
+    assert.deepEqual(observed, [36, 30, 36]);
+    assert.equal(opens, input ? 2 : 3);
     assert.equal(appends, input ? 0 : 1);
     assert.equal(retention.retainedBytes, 0);
   }
@@ -278,9 +278,9 @@ test("awk EOF input names remain charged until close and output names release on
 test("awk failed output publication releases its admitted name without losing the I/O failure", async () => {
   const program = 'BEGIN { print "x" > "/target" }';
   const { context } = invocation(program);
-  const retention = new AwkRetention(24);
+  const retention = new AwkRetention(37);
   const error = new FsError("EIO");
-  context.fs.writeFile = async () => { assert.equal(retention.retainedBytes, 24); throw error; };
+  context.fs.create = async () => { assert.equal(retention.retainedBytes, 37); throw error; };
   const runtime = new AwkRuntime(new AwkParser(program).parse(), context, new Budget(context, {}), retention, [], []);
   await assert.rejects(runtime.run(), reason => reason === error);
   assert.equal(retention.retainedBytes, 0);
@@ -290,7 +290,8 @@ for (const main of [false, true]) {
   for (const mode of ["execution", "cleanup", "cancellation"] as const) {
     test(`awk ${main ? "main" : "named"} reader cleanup preserves ${mode} priority and falsey reasons`, async () => {
       const program = main ? '{ print "x"; exit }' : 'BEGIN { getline x < "/input"; print "x" }';
-      const { context } = invocation(program);
+      const { context, fs } = invocation(program);
+      await fs.writeFile("/input", Buffer.from("a\nsuffix"));
       const controller = new AbortController();
       let returns = 0;
       const source = {
@@ -310,7 +311,13 @@ for (const main of [false, true]) {
           };
         },
       };
-      context.fs.readStream = () => source;
+      const release = context.fs.release.bind(context.fs);
+      context.fs.release = async (...args) => {
+        await release(...args);
+        returns++;
+        if (mode === "cancellation") controller.abort(0);
+        throw false;
+      };
       const configured = {
         ...context, signal: controller.signal, stdin: main ? source : context.stdin,
         stdout: { async write() { if (mode !== "cleanup") throw null; } },
@@ -326,17 +333,19 @@ for (const main of [false, true]) {
 
 test("awk shares one aggregate across main input, named readers, fields and array values", async () => {
   const program = '{ a[1]=$0; getline x < "/side"; print 1 }';
-  const { context } = invocation(program);
+  const { context, fs } = invocation(program);
+  await fs.writeFile("/side", Buffer.from("b\nz\n"));
+  const release = context.fs.release.bind(context.fs);
   // Main block=8, record/field/array each=1, key=1, FILENAME=1,
-  // defaults=17, side name=5: 35 before acquiring the four-byte side block.
-  for (const capacity of [38, 40]) {
+  // defaults=30, side name=5: 48 before acquiring the four-byte side block.
+  for (const capacity of [51, 53]) {
     let sideClosed = false;
-    context.fs.readStream = async function* () { try { yield Buffer.from("b\nz\n"); } finally { sideClosed = true; } };
+    context.fs.release = async (...args) => { sideClosed = true; await release(...args); };
     const configured = { ...context, stdin: toByteSource(Buffer.from("a\nsuffix")) };
     const retention = new AwkRetention(capacity);
     const limitedProgram = new AwkParser(program.replace("print 1", "exit")).parse();
     const runtime = new AwkRuntime(limitedProgram, configured, new Budget(configured, {}), retention, [], []);
-    if (capacity === 38) await assert.rejects(runtime.run(), /retained.*limit/u);
+    if (capacity === 51) await assert.rejects(runtime.run(), /retained.*limit/u);
     else assert.equal(await runtime.run(), 0);
     assert.equal(sideClosed, true);
     assert.equal(retention.retainedBytes, 0);
@@ -344,7 +353,7 @@ test("awk shares one aggregate across main input, named readers, fields and arra
 });
 
 test("awk current aggregate preserves small maxBufferBytes and isolates repeated Shell invocations", async context => {
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, commands: new CommandRegistry(createTextProgramCommands({ maxBufferBytes: 6 })) });
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, commands: new CommandRegistry(createTextProgramCommands({ maxBufferBytes: 13 })) });
   context.after(() => shell.dispose());
   for (let invocation = 0; invocation < 2; invocation++) {
     const result = await shell.exec('awk \'BEGIN { a[1]="123456"; a[2]="654321"; print length(a) }\'');
@@ -355,7 +364,8 @@ test("awk current aggregate preserves small maxBufferBytes and isolates repeated
 
 for (const mode of ["run", "runSyncOrAsync"] as const) test(`awk terminal main close releases blocks before END without waiting ahead of named cleanup: ${mode}`, async () => {
   const program = '{ getline a < "/named"; exit } END { print length(a) > "/dev/stderr"; getline b < "/named"; print b > "/dev/stderr" }';
-  const { context } = invocation(program);
+  const { context, fs } = invocation(program);
+  await fs.writeFile("/named", Buffer.from("a\nb\n"));
   let mainStarted!: () => void, releaseMain!: () => void;
   const entered = new Promise<void>(resolve => { mainStarted = resolve; });
   const blocked = new Promise<void>(resolve => { releaseMain = resolve; });
@@ -378,7 +388,8 @@ for (const mode of ["run", "runSyncOrAsync"] as const) test(`awk terminal main c
       };
     },
   });
-  context.fs.readStream = () => source(false);
+  const release = context.fs.release.bind(context.fs);
+  context.fs.release = async (...args) => { closes.push("named"); releaseMain(); await release(...args); };
   const retention = new AwkRetention(64);
   const observed: [string, number][] = [];
   const configured = {
@@ -392,7 +403,7 @@ for (const mode of ["run", "runSyncOrAsync"] as const) test(`awk terminal main c
     await new Promise<void>(resolve => setImmediate(resolve));
     assert.deepEqual([...closes], ["main", "named"]);
   } finally { releaseMain(); await work; }
-  assert.deepEqual(observed, [["1\n", 31], ["b\n", 28]]);
+  assert.deepEqual(observed, [["1\n", 44], ["b\n", 41]]);
   assert.equal(retention.retainedBytes, 0);
 });
 

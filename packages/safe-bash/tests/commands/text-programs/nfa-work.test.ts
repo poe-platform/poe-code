@@ -75,7 +75,7 @@ for (const stop of ["dispose", "abort"] as const) {
 
 function makeBudget(maxSteps = 2048, maxBufferBytes = 8192, signal = new AbortController().signal): Budget {
   return new Budget({
-    command: "sed", args: [], cwd: "/", env: {}, fs: new MemoryFileSystem(), signal,
+    command: "sed", args: [], cwd: "/", env: {}, fs: (new MemoryFileSystem()).fuse!, signal,
     stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write() {} },
   }, { maxSteps, maxBufferBytes });
 }

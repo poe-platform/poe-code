@@ -34,7 +34,7 @@ for (const separator of ["\n", "\0"]) {
         test(`sed hold termination ${mode}${program}: ${JSON.stringify(input + ending)}`, async () => {
           const original = Buffer.from(input + ending, "latin1");
           const fs = await makeFileSystem({ input: original });
-          const shell = new Shell({ fs, cwd: "/work" }).use(textProgramCommands());
+          const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(textProgramCommands());
           const result = await shell.exec(`sed ${mode}'${program}' input > actual.bin`);
           assert.equal(result.exitCode, 0, result.stderr);
           assert.equal(result.stderr, "");
@@ -118,7 +118,7 @@ test("sed zero list length disables wrapping, including escaped bytes and NUL re
 
 test("sed reported long options compose through agentCommands", async () => {
   const fs = await makeFileSystem({ input: "a\nb\n", second: "c\nd\n", numbers: "12345678\n" });
-  const shell = new Shell({ fs, cwd: "/work" }).use(agentCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
   for (const [command, expected] of [["sed --separate -n '$p' input second", "b\nd\n"], ["sed --line-length=5 -n l numbers", "1234\\\n5678$\n"]] as const) {
     const result = await shell.exec(command);
     assert.equal(result.exitCode, 0, result.stderr);
@@ -154,7 +154,7 @@ for (const [args, expected] of [
 
 test("sed long aliases preserve NUL records and non-UTF-8 bytes in shell pipelines", async () => {
   const fs = await makeFileSystem({ input: Uint8Array.of(0xff, 0x61, 0, 0x62, 0) });
-  const shell = new Shell({ fs, cwd: "/work" }).use(standardCommands()).use(textProgramCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(standardCommands()).use(textProgramCommands());
   const result = await shell.exec("cat input | sed --quiet --regexp-extended --null-data 's/(a)/X/p' > output");
   assert.equal(result.exitCode, 0, result.stderr);
   assert.equal(result.stderr, "");
@@ -227,7 +227,7 @@ test("sed accepts one-byte input chunks and composes with the virtual shell", as
   const streamed = await runVirtual("sed", { args: ["s/pear/apple/g"], stdin: "pear\npear" }, {}, byteChunks("pear\npear"));
   assert.equal(streamed.stdout.toString(), "apple\napple");
   const fs = await makeFileSystem();
-  const shell = new Shell({ fs, cwd: "/work" }).use(standardCommands()).use(textProgramCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(standardCommands()).use(textProgramCommands());
   const result = await shell.exec("printf 'keep:pear\\nskip:no\\nkeep:apple\\n' | sed -n '/^keep:/{s/^keep://;p;}' | sort | tee result");
   assert.equal(result.exitCode, 0);
   assert.equal(result.stdout, "apple\npear\n");
@@ -249,7 +249,7 @@ test("sed handles bracket backslashes, leading ], repeated inner captures, and e
 });
 
 test("sed supports one-line a/i/c, N queue flushing, --silent/-u, Q/z/F, and step/+N address ranges", async () => {
-  const sh = new Shell({ fs: await makeFileSystem() }).use(agentCommands());
+  const sh = new Shell({ fs: (await makeFileSystem()).fuse! }).use(agentCommands());
   try {
     const check = async (cmd: string, stdin: string) => {
       const r = await sh.exec(cmd, { stdin });

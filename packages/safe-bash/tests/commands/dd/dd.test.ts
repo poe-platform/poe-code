@@ -146,7 +146,7 @@ test("empty, missing, directory and symlink-relative input paths retain namespac
     ["if=", "failed to open '': No such file or directory"],
     ["of=", "failed to open '': No such file or directory"],
     ["if=/missing", "failed to open '/missing': No such file or directory"],
-    ["if=/", "failed to open '/': Is a directory"],
+    ["if=/", "error reading '/': Is a directory"],
     ["of=/", "failed to open '/': Is a directory"],
   ]) {
     const result = await run([operand!, "status=none"], undefined, { fs });

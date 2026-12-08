@@ -1,198 +1,161 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { archiveCommands, csplitCommands, createMemoryFileSystem, FsError, Shell, type FileReadHandle, type FileStat, type FileSystem } from "../../src/index.js";
+import { archiveCommands, csplitCommands, createMemoryFileSystem, FsError, Shell } from "../../src/index.js";
+import { openFuseFile, readFuseFile, resolveFusePath } from "@poe-code/safe-fs/runtime-core";
+import type { FuseFileSystem, FuseFileHandle } from "@poe-code/safe-fs/runtime-core";
 
-async function rpcAdapter(backend: FileSystem, before?: (method: string, args: unknown[]) => Promise<void>) {
-  const serverScope = (await backend.lstat("/")).identityScope;
-  const clientScope = Object.freeze({ namespace: "test-rpc" });
-  const calls: string[] = [];
-  const readers = new Map<number, FileReadHandle>();
-  let nextReader = 0;
-  const operations = new Set(["stat", "lstat", "readFile", "writeFile", "appendFile", "mkdir", "rm", "rename", "readdir", "realpath", "readlink", "symlink", "chmod", "utimes", "access", "capabilitiesFor", "createStagedFile", "publishStagedFile", "removeStagedFile", "prepareDirectory", "writeFileConditional", "removeFileConditional"]);
-  const encode = (value: unknown): string => JSON.stringify(value, (key, item: unknown) => {
+function rpcAdapter(backend: FuseFileSystem, before?: (method: string, args: unknown[]) => Promise<void>) {
+  const calls: string[] = [], readers = new Set<FuseFileHandle>();
+  const ids = new WeakMap<object, number>(), objects = new Map<number, object>(), clients = new Map<number, object>();
+  const clientIds = new WeakMap<object, number>();
+  const token = (value: object): number => {
+    let id = ids.get(value);
+    if (id === undefined) { id = objects.size + 1; ids.set(value, id); objects.set(id, value); }
+    return id;
+  };
+  const encode = (value: unknown, server: boolean): string => JSON.stringify(value, (key, item: unknown) => {
     if (key === "signal") return undefined;
-    if (key === "identityScope") return { scope: "test-rpc" };
+    if (item === undefined) return { absent: true };
+    if (typeof item === "number" && !Number.isFinite(item)) return { number: String(item) };
+    if (typeof item === "bigint") return { integer: String(item) };
     if (item instanceof Uint8Array) return { bytes: [...item] };
-    if (item && typeof item === "object" && "type" in item && item.type === "Buffer" && "data" in item && Array.isArray(item.data)) return { bytes: item.data };
+    if (item && typeof item === "object") {
+      const id = server ? ids.get(item) : clientIds.get(item);
+      if (id !== undefined) return { reference: id };
+      if (server && ["ino", "fh", "boundary", "revision", "identityDomain", "cleanup", "modeRestore"].includes(key)) return { reference: token(item) };
+    }
     return item;
   });
-  const decode = (value: string, server: boolean): unknown => JSON.parse(value, (key, item: unknown) => {
-    if (key === "identityScope") return server ? serverScope : clientScope;
-    if (item && typeof item === "object" && "bytes" in item && Array.isArray(item.bytes)) return Uint8Array.from(item.bytes);
-    return item;
+  const decode = (value: string, server: boolean): unknown => JSON.parse(value, (_key, item: unknown) => {
+    if (!item || typeof item !== "object") return item;
+    if ("absent" in item) return undefined;
+    if ("number" in item) return Number(item.number);
+    if ("integer" in item) return BigInt(String(item.integer));
+    if ("bytes" in item && Array.isArray(item.bytes)) return Uint8Array.from(item.bytes);
+    if (!("reference" in item) || typeof item.reference !== "number") return item;
+    const original = objects.get(item.reference);
+    if (!original) throw new FsError("EBADF");
+    if (server) return original;
+    let client = clients.get(item.reference);
+    if (!client) {
+      client = {};
+      clients.set(item.reference, client); clientIds.set(client, item.reference);
+      for (const method of ["remove", "close", "restore"]) if (typeof Reflect.get(original, method) === "function") {
+        Reflect.set(client, method, (...args: unknown[]) => request(`lease.${method}`, [client, ...args]));
+      }
+    }
+    return client;
   });
   const request = async (method: string, args: unknown[]): Promise<unknown> => {
     calls.push(method);
-    const copied = decode(encode(args), true) as unknown[];
+    const input = [...args], source = method === "publish" ? input[2] : undefined;
+    if (source !== undefined) input[2] = null;
+    const copied = decode(encode(input, false), true) as unknown[];
+    if (source !== undefined) copied[2] = source;
     const options = args.at(-1);
     if (options && typeof options === "object" && "signal" in options) Object.assign(copied.at(-1) as object, { signal: options.signal });
     await before?.(method, copied);
-    let result: unknown;
-    if (method === "openReadFile") {
-      const reader = await backend.openReadFile!(...copied as Parameters<NonNullable<FileSystem["openReadFile"]>>);
-      result = ++nextReader;
-      readers.set(nextReader, reader);
-    } else if (method.startsWith("reader.")) {
-      const id = copied.shift();
-      assert.equal(typeof id, "number");
-      const reader = readers.get(id as number);
-      if (!reader) throw new FsError("EBADF");
-      const operation = method.slice("reader.".length);
-      assert.ok(["stat", "read", "close"].includes(operation));
-      result = await Reflect.apply(Reflect.get(reader, operation), reader, copied);
-      if (operation === "close") readers.delete(id as number);
-    } else {
-      result = await Reflect.apply(Reflect.get(backend, method), backend, copied);
-    }
-    return result === undefined ? undefined : decode(encode(result), false);
+    const target = method.startsWith("lease.") ? copied.shift() as object : backend;
+    const operation = method.startsWith("lease.") ? method.slice(6) : method;
+    const result: unknown = await Reflect.apply(Reflect.get(target, operation), target, copied);
+    if (method === "open" || method === "opendir") token(result as object);
+    if (method === "open") readers.add(result as FuseFileHandle);
+    if (method === "create" || method === "createAnonymous") readers.add((result as { fh: FuseFileHandle }).fh);
+    if (method === "release") readers.delete(copied[1] as FuseFileHandle);
+    return result === undefined ? undefined : decode(encode(result, true), false);
   };
+  token(backend.root);
+  const root = decode(encode(backend.root, true), false);
   const fs = new Proxy(backend, { get(target, method) {
-    // JSON RPC carries pathname observations, not staged writer/cleanup handles.
-    if (method === "capabilities") return { ...target.capabilities, retainedStagingWrite: false, retainedStagingCleanup: false };
-    if (method === "capabilitiesFor") return undefined;
-    if (method === "openReadFile") return async (...args: Parameters<NonNullable<FileSystem["openReadFile"]>>): Promise<FileReadHandle> => {
-      const id = await request("openReadFile", args);
-      let closing: Promise<void> | undefined;
-      return {
-        stat: options => request("reader.stat", options ? [id, options] : [id]) as Promise<FileStat>,
-        read: (position, length, options) => request("reader.read", options ? [id, position, length, options] : [id, position, length]) as Promise<Uint8Array>,
-        close: () => closing ??= request("reader.close", [id]) as Promise<void>,
-      };
-    };
-    if (["readStream", "writeStream", "openResizeFile", "compareEntry"].includes(String(method))) return undefined;
-    const value: unknown = Reflect.get(target, method);
-    if (typeof value !== "function") return value;
-    if (!operations.has(String(method))) return value.bind(target);
-    return (...args: unknown[]) => request(String(method), args);
+    if (method === "root") return root;
+    // getpath returns an optional process-local BytePath; callers can resolve names natively.
+    if (method === "getpath") return undefined;
+    const value: unknown = Reflect.get(target, method, target);
+    return typeof value === "function" ? (...args: unknown[]) => request(String(method), args) : value;
   } });
   return { fs, calls, readers };
 }
 
-test("RPC retained readers preserve serialized identity and bytes across pathname replacement", async () => {
-  const backend = createMemoryFileSystem();
-  const input = Uint8Array.of(0, 255, 128, 10);
+test("RPC retained native handles preserve opaque identity and bytes across pathname replacement", async () => {
+  const backend = createMemoryFileSystem(), input = Uint8Array.of(0, 255, 128, 10);
   await backend.writeFile("/input", input);
-  const { fs, calls, readers } = await rpcAdapter(backend);
-  const observed = await fs.stat("/input");
-  const reader = await fs.openReadFile!("/input");
+  const { fs, calls, readers } = rpcAdapter(backend.fuse!);
+  const observed = await resolveFusePath(fs, "/input"), reader = await openFuseFile(fs, "/input", { flag: "r" });
   try {
-    assert.equal(readers.size, 1);
-    const retained = await reader.stat();
-    assert.notEqual(retained, observed);
-    assert.equal(retained.identityScope, observed.identityScope);
-    assert.equal(retained.ino, observed.ino);
-    assert.notEqual(retained.identityScope, (await backend.stat("/input")).identityScope);
-    await backend.rm("/input");
-    await backend.writeFile("/input", Uint8Array.of(42));
-    assert.notEqual((await fs.stat("/input")).ino, retained.ino);
-    assert.deepEqual(await reader.read(0, input.length), input);
-    assert.deepEqual(await fs.readFile("/input"), Uint8Array.of(42));
-  } finally { await Promise.all([reader.close(), reader.close()]); }
-  assert.equal(calls.filter(method => method === "reader.close").length, 1);
+    const retained = await fs.getattr(reader.ino, reader.fh);
+    assert.equal(reader.ino, observed.ino);
+    assert.notEqual(retained, observed.attr);
+    assert.equal(retained.revision, observed.attr.revision);
+    const local = await backend.fuse!.lookup(backend.fuse!.root, new TextEncoder().encode("input"));
+    assert.notEqual(reader.ino, local.ino);
+    await backend.fuse!.forget(local.ino, 1);
+    await backend.rm("/input"); await backend.writeFile("/input", Uint8Array.of(42));
+    const replacement = await resolveFusePath(fs, "/input");
+    try { assert.notEqual(replacement.ino, reader.ino); } finally { await replacement.forget(); }
+    assert.deepEqual(await fs.read(reader.ino, reader.fh, 0n, input.length), input);
+    assert.deepEqual(await readFuseFile(fs, "/input"), Uint8Array.of(42));
+  } finally { await Promise.all([reader.release(), reader.release()]); await observed.forget(); }
+  assert.equal(calls.filter(method => method === "open").length, calls.filter(method => method === "release").length);
   assert.equal(readers.size, 0);
-  await assert.rejects(reader.read(0, 1), error => error instanceof FsError && error.code === "EBADF");
+  await assert.rejects(fs.read(reader.ino, reader.fh, 0n, 1), { code: "EBADF" });
 });
 
-test("RPC ZIP input without a retained reader uses checked pathname reads", async context => {
-  const backend = createMemoryFileSystem();
-  await backend.writeFile("/input", Buffer.from("one\ntwo\n"));
-  const { fs, calls } = await rpcAdapter(backend);
-  const limited = new Proxy(fs, { get(target, key) {
-    if (key === "openReadFile") return undefined;
-    if (key === "readStream") return backend.readStream?.bind(backend);
-    if (key === "capabilities") return { ...target.capabilities, retainedRead: false };
-    return Reflect.get(target, key);
-  } });
-  const shell = new Shell({ fs: limited }).use(archiveCommands());
-  context.after(() => shell.dispose());
-  const result = await shell.exec("zip /bundle.zip /input");
-  assert.equal(result.exitCode, 0, result.stderr);
-  assert.equal(calls.includes("createStagedFile"), true);
-  assert.equal(calls.includes("publishStagedFile"), true);
-  const extracted = await shell.exec("unzip -p /bundle.zip input");
-  assert.equal(extracted.exitCode, 0, extracted.stderr);
-  assert.equal(extracted.stdout, "one\ntwo\n");
-  assert.deepEqual(await backend.readFile("/input"), Uint8Array.from(Buffer.from("one\ntwo\n")));
-  assert.deepEqual((await backend.readdir("/")).map(entry => entry.name).sort(), ["bundle.zip", "input"]);
-});
-
-for (const retained of [false, true]) test(`exclusive RPC writes create ZIP but refuse ZIP replacement and csplit, retained=${retained}`, async context => {
-  const backend = createMemoryFileSystem();
-  await backend.writeFile("/input", Buffer.from("one\ntwo\n"));
-  const { fs, readers } = await rpcAdapter(backend);
-  const unavailable = new Set(["createStagedFile", "publishStagedFile", "removeStagedFile", "prepareDirectory", "writeFileConditional", "removeFileConditional"]);
-  const limited = new Proxy(fs, { get(target, key) {
-    if (key === "capabilities") return { ...target.capabilities, retainedRead: retained, atomicFileStaging: false, atomicDirectoryMetadata: false, atomicFileMutation: false };
-    if (key === "capabilitiesFor") return undefined;
-    if (key === "openReadFile" && !retained) return undefined;
-    if (key === "readStream" && !retained) return backend.readStream?.bind(backend);
-    if (unavailable.has(String(key))) return undefined;
-    return Reflect.get(target, key);
-  } });
-  const shell = new Shell({ fs: limited }).use(archiveCommands()).use(csplitCommands());
-  context.after(() => shell.dispose());
-  const zip = await shell.exec("zip /bundle.zip /input");
-  assert.equal(zip.exitCode, 0, zip.stderr);
-  const original = await backend.readFile("/bundle.zip");
-  const extracted = await shell.exec("unzip -p /bundle.zip input");
-  assert.equal(extracted.exitCode, 0, extracted.stderr);
-  assert.equal(extracted.stdout, "one\ntwo\n");
-  const replacement = await shell.exec("zip /bundle.zip /input");
-  assert.notEqual(replacement.exitCode, 0);
-  assert.match(replacement.stderr, /ZIP publication requires atomic owned file staging/);
-  assert.deepEqual(await backend.readFile("/bundle.zip"), original);
-  const split = await shell.exec("csplit /input 2");
-  assert.notEqual(split.exitCode, 0);
-  assert.match(split.stderr, /atomic output mutations are not supported/);
-  assert.deepEqual((await backend.readdir("/")).map(entry => entry.name).sort(), ["bundle.zip", "input"]);
-  assert.equal(readers.size, 0);
-});
-
-test("serialized RPC observations preserve ZIP extraction and csplit ownership", async context => {
-  const backend = createMemoryFileSystem();
-  const input = Uint8Array.of(0, 255, 10, 128, 1, 10);
+test("serialized native RPC preserves ZIP extraction and csplit ownership", async context => {
+  const backend = createMemoryFileSystem(), input = Uint8Array.of(0, 255, 10, 128, 1, 10);
   await backend.writeFile("/input", input);
-  const { fs, calls, readers } = await rpcAdapter(backend);
-  const first = await fs.lstat("/input"), second = await fs.lstat("/input");
-  assert.notEqual(first, second);
-  assert.equal(first.identityScope, second.identityScope);
-  assert.notEqual(first.identityScope, (await backend.lstat("/input")).identityScope);
+  const { fs, calls, readers } = rpcAdapter(backend.fuse!);
   const shell = new Shell({ fs }).use(archiveCommands()).use(csplitCommands());
   context.after(() => shell.dispose());
   for (const command of ["zip /bundle.zip /input", "unzip /bundle.zip -d /recovered", "csplit /recovered/input 2"]) {
-    const errors: unknown[] = [];
-    const result = await shell.exec(command, { onInternalError(error) { errors.push(error); } });
-    assert.equal(result.exitCode, 0, `${command}: ${result.stderr} ${errors.map(error => error instanceof Error ? error.stack : String(error)).join("\n")}`);
+    const result = await shell.exec(command);
+    assert.equal(result.exitCode, 0, `${command}: ${result.stderr}`);
   }
   assert.deepEqual(await backend.readFile("/recovered/input"), input);
   assert.deepEqual(await backend.readFile("/xx00"), input.subarray(0, 3));
   assert.deepEqual(await backend.readFile("/xx01"), input.subarray(3));
-  for (const method of ["createStagedFile", "publishStagedFile", "removeStagedFile", "prepareDirectory", "writeFileConditional"]) assert.ok(calls.includes(method), method);
-  for (const method of ["openReadFile", "reader.stat", "reader.read", "reader.close"]) assert.ok(calls.includes(method), method);
-  assert.equal(calls.filter(method => method === "openReadFile").length, calls.filter(method => method === "reader.close").length);
+  for (const method of ["lookup", "getattr", "open", "read", "release", "publish"]) assert.ok(calls.includes(method), method);
   assert.equal(readers.size, 0);
   assert.deepEqual((await backend.readdir("/")).map(entry => entry.name).sort(), ["bundle.zip", "input", "recovered", "xx00", "xx01"]);
 });
 
-for (const command of ["zip /bundle.zip /input", "csplit /input 2"]) {
-  test(`RPC server conditions preserve a competing output during ${command}`, async context => {
-    const backend = createMemoryFileSystem();
-    await backend.writeFile("/input", Buffer.from("one\ntwo\n"));
-    const destination = command.startsWith("zip") ? "/bundle.zip" : "/xx00";
-    let raced = false;
-    const { fs, readers } = await rpcAdapter(backend, async (method, args) => {
-      if (!raced && (method === "publishStagedFile" && args[1] === destination || method === "writeFileConditional" && args[0] === destination)) {
-        raced = true;
-        await backend.writeFile(destination, Buffer.from("foreign owner"));
-      }
-    });
-    const shell = new Shell({ fs }).use(archiveCommands()).use(csplitCommands());
-    context.after(() => shell.dispose());
-    const result = await shell.exec(command);
-    assert.equal(raced, true);
-    assert.notEqual(result.exitCode, 0);
-    assert.deepEqual(await backend.readFile(destination), Uint8Array.from(Buffer.from("foreign owner")));
-    assert.equal(readers.size, 0);
-    if (command.startsWith("csplit")) await assert.rejects(backend.lstat("/xx01"), error => error instanceof FsError && error.code === "ENOENT");
+for (const command of ["zip /bundle.zip /input", "csplit /input 2"]) test(`RPC preserves native exclusive creation when publication is unavailable during ${command}`, async context => {
+  const backend = createMemoryFileSystem();
+  await backend.writeFile("/input", Buffer.from("one\ntwo\n"));
+  await backend.writeFile("/bundle.zip", Buffer.from("previous"));
+  const core = backend.fuse!, getattr = core.getattr.bind(core), lookup = core.lookup.bind(core);
+  core.getattr = async (...args) => ({ ...await getattr(...args), atomicPublication: false });
+  core.lookup = async (...args) => { const entry = await lookup(...args); return { ...entry, attr: { ...entry.attr, atomicPublication: false } }; };
+  delete core.publish;
+  const { fs, readers } = rpcAdapter(core);
+  const shell = new Shell({ fs }).use(archiveCommands()).use(csplitCommands());
+  context.after(() => shell.dispose());
+  const result = await shell.exec(command);
+  assert.equal(result.exitCode, command.startsWith("zip") ? 2 : 0, result.stderr);
+  assert.deepEqual(await backend.readFile("/bundle.zip"), new TextEncoder().encode("previous"));
+  assert.deepEqual((await backend.readdir("/")).map(entry => entry.name).sort(), command.startsWith("zip") ? ["bundle.zip", "input"] : ["bundle.zip", "input", "xx00", "xx01"]);
+  if (command.startsWith("csplit")) {
+    assert.deepEqual(await backend.readFile("/xx00"), new TextEncoder().encode("one\n"));
+    assert.deepEqual(await backend.readFile("/xx01"), new TextEncoder().encode("two\n"));
+  }
+  assert.equal(readers.size, 0);
+});
+
+for (const command of ["zip /bundle.zip /input", "csplit /input 2"]) test(`RPC conditional publication preserves a competing output during ${command}`, async context => {
+  const backend = createMemoryFileSystem();
+  await backend.writeFile("/input", Buffer.from("one\ntwo\n"));
+  const destination = command.startsWith("zip") ? "/bundle.zip" : "/xx00";
+  let raced = false;
+  const { fs, readers } = rpcAdapter(backend.fuse!, async (method, args) => {
+    if (!raced && method === (command.startsWith("zip") ? "publish" : "create") && new TextDecoder().decode(args[1] as Uint8Array) === destination.slice(1)) {
+      raced = true; await backend.writeFile(destination, Buffer.from("foreign owner"));
+    }
   });
-}
+  const shell = new Shell({ fs }).use(archiveCommands()).use(csplitCommands());
+  context.after(() => shell.dispose());
+  const result = await shell.exec(command);
+  assert.equal(raced, true);
+  assert.notEqual(result.exitCode, 0);
+  assert.deepEqual(await backend.readFile(destination), new TextEncoder().encode("foreign owner"));
+  assert.equal(readers.size, 0);
+  if (command.startsWith("csplit")) await assert.rejects(backend.lstat("/xx01"), { code: "ENOENT" });
+});

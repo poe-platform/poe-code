@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
 import { getEventListeners } from "node:events";
-import { FsError, toByteSource, type CommandContext, type FuseFileSystem, type ByteSource } from "../../src/contracts/index.js";
+import { FsError, toByteSource, type CommandContext, type FuseFileSystem, type FuseInode, type ByteSource } from "../../src/contracts/index.js";
 import { MemoryFileSystem } from "../../src/fs/memory/index.js";
 import { streamCommands } from "../../src/commands/streams.js";
 import { tailFollowScheduler } from "../../src/commands/tail-follow.js";
@@ -137,7 +137,7 @@ for (const factory of [createStandardCommands, createDefaultCommands, createAgen
   assert.throws(() => factory({ maxTailFollowHandles: -1 }), /maxTailFollowHandles/u);
   const tail = factory({ maxTailFollowHandles: 0 }).find(command => command.name === "tail")!;
   const errors: number[] = [];
-  const result = await tail.execute({ command: "tail", args: ["-f", "--max-idle=0", "/log"], fs: await fixture(), cwd: "/", env: {}, signal: new AbortController().signal, stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write(chunk) { errors.push(...chunk); } } });
+  const result = await tail.execute({ command: "tail", args: ["-f", "--max-idle=0", "/log"], fs: (await fixture()).fuse!, cwd: "/", env: {}, signal: new AbortController().signal, stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write(chunk) { errors.push(...chunk); } } });
   assert.equal(result.exitCode, 2);
   assert.match(new TextDecoder().decode(Uint8Array.from(errors)), /maxTailFollowHandles/u);
 });
@@ -299,7 +299,7 @@ test("late access loss emits the observed empty header and recovery replays from
   const fs = await fixture();
   await fs.writeFile("/other", encode("other\n"));
   let denied = false;
-  const names = new Map<bigint, string>();
+  const names = new Map<FuseInode, string>();
   const core=fs.fuse!,bound={...core,async lookup(...args: Parameters<typeof core.lookup>) { const entry = await core.lookup(...args); names.set(entry.ino, `/${new TextDecoder().decode(args[1])}`); return entry; },async open(...args:Parameters<typeof core.open>){const path=names.get(args[0]);if(denied&&path==="/log")throw new FsError("EACCES",{path});return core.open(...args);}};
   const run = launch(["-F", "-n1", "/log", "/other"], bound);
   try {
@@ -321,7 +321,7 @@ test("fair finite-size rounds use 64 KiB reads without sleeping for backlog chun
   await fs.writeFile("/a", encode(""));
   await fs.writeFile("/b", encode(""));
   const reads: { path: string; maximum: number }[] = [];
-  const names = new Map<bigint, string>();
+  const names = new Map<FuseInode, string>();
   const core=fs.fuse!,bound={...core,async lookup(...args: Parameters<typeof core.lookup>) { const entry = await core.lookup(...args); names.set(entry.ino, `/${new TextDecoder().decode(args[1])}`); return entry; },async read(...args:Parameters<typeof core.read>){const path=names.get(args[0])!;reads.push({path,maximum:args[3]});return core.read(...args);}};
   const run = launch(["-qf", "-n0", "/a", "/b"], bound);
   try {

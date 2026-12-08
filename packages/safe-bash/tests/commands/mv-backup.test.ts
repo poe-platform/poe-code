@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { fixture, run } from "./helpers.js";
 import { FsError } from "../../src/contracts/index.js";
-import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
 
 for (const [args, backup] of [
   [["--backup=numbered"], "output.~1~"],
@@ -68,15 +67,17 @@ test("mv honors backup environment settings", async () => {
 
 test("mv restores the destination if source rename fails", async () => {
   const backing = await fixture({ input: "new", output: "old" });
-  const fs: FileSystem = new Proxy(backing, { get(target, property) {
-    if (property === "rename") return async (source: string, destination: string, options: Parameters<FileSystem["rename"]>[2]) => {
-      if (source === "/work/input") throw new FsError("EACCES", { path: source });
-      await backing.rename(source, destination, options);
-    };
-    const member: unknown = Reflect.get(target, property, target);
-    return typeof member === "function" ? member.bind(target) : member;
-  } });
+  const fs = backing.fuse!, rename = fs.rename!.bind(fs);
+  let refused = false;
+  fs.rename = async (parent, name, destination, newName, options) => {
+    if (new TextDecoder().decode(name) === "input") {
+      refused = true;
+      throw new FsError("EACCES", { path: "/work/input" });
+    }
+    await rename(parent, name, destination, newName, options);
+  };
   assert.equal((await run("mv", ["-b", "input", "output"], { fs })).exitCode, 1);
+  assert.equal(refused, true);
   assert.equal(Buffer.from(await backing.readFile("/work/output")).toString(), "old");
   assert.equal(Buffer.from(await backing.readFile("/work/input")).toString(), "new");
   await assert.rejects(backing.lstat("/work/output~"), { code: "ENOENT" });

@@ -51,10 +51,10 @@ test("rm -dv labels empty directories and rm -fv does not report missing operand
 
 test("rm -rv reports completed removals but not a failed file or its parent", async () => {
   const fs = await fixture({ first: "", "d/f": "retained" });
-  const rm = fs.rm.bind(fs);
-  fs.rm = async (path, options) => {
-    if (path === "/work/d/f") throw new FsError("EACCES", { path });
-    await rm(path, options);
+  const core = fs.fuse!, unlink = core.unlink!.bind(core);
+  core.unlink = async (parent, name, options) => {
+    if (new TextDecoder().decode(name) === "f") throw new FsError("EACCES", { path: "/work/d/f" });
+    return unlink(parent, name, options);
   };
   const result = await run("rm", ["-rv", "first", "d"], { fs });
   assert.equal(result.exitCode, 1);
@@ -66,10 +66,10 @@ test("rm -rv reports completed removals but not a failed file or its parent", as
 test("rm -rfv does not report a directory that disappears before removal", async () => {
   const fs = await fixture();
   await fs.mkdir("/work/d");
-  const rmdir = fs.rmdir.bind(fs);
-  fs.rmdir = async (path, options) => {
-    await rmdir(path, options);
-    throw new FsError("ENOENT", { path });
+  const core = fs.fuse!, rmdir = core.rmdir!.bind(core);
+  core.rmdir = async (...args) => {
+    await rmdir(...args);
+    throw new FsError("ENOENT", { path: "/work/d" });
   };
   const result = await run("rm", ["-rfv", "d"], { fs });
   assert.equal(result.exitCode, 0, result.stderr);

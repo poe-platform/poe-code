@@ -9,8 +9,8 @@ import { MockS3Client, S3FileSystem } from "../../../src/fs/s3/index.js";
 import { WebDavFileSystem } from "../../../src/fs/webdav/index.js";
 import { Shell } from "../../../src/shell/node.js";
 import { ShellLimitError } from "../../../src/shell/types.js";
-import type { ByteSource, FileSystem, ShellResult, S3Transport } from "../../../src/index.js";
-import type { S3StreamPutInput } from "poe-code/safe-fs";
+import type { ByteSource, ShellResult, S3Transport } from "../../../src/index.js";
+import type { FileSystem, S3StreamPutInput } from "poe-code/safe-fs";
 import { MockDav } from "../../fs/webdav/mock.js";
 
 export const bytes = (value: string): Uint8Array => new TextEncoder().encode(value);

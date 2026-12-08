@@ -38,7 +38,7 @@ audit("S03 S3 aggregate GET abort closes cooperative body", async trace => {
     options.abortSignal.addEventListener("abort", () => {
       trace.event("GET.signal.abort"); body.pending.reject(options.abortSignal!.reason);
     }, { once: true });
-    return { Body: body.source, ContentLength: original.length };
+    return { Body: body.source, ContentLength: original.length, ETag: _input.IfMatch };
   } });
   const reading = shell(fs, trace)("cat /input | cat");
   await bounded(body.entered.promise, "GET pending next");
@@ -83,34 +83,37 @@ audit("S05 S3 late GET response body is disposed after prompt cancellation", asy
   }
 });
 
-audit("S06 S3 aggregate PUT staging abort preserves old destination", async trace => {
+audit("S06 S3 aggregate conditional PUT abort preserves old destination", async trace => {
   const staged = gate();
   const release = gate();
   const returned = gate();
-  const { fs, contents } = await s3Fixture(trace, { async putObjectStream(input, options) {
+  const { fs, contents } = await s3Fixture(trace, { async putObject(input, options) {
     assert.ok(options?.abortSignal);
-    const iterator = input.Body[Symbol.asyncIterator]();
-    trace.event("PUT.body.acquire");
+    assert.ok(input.IfMatch);
+    assert.deepEqual(input.Body, original);
+    trace.event(`PUT.stage:${input.Body.length}`);
+    staged.resolve();
     try {
-      const chunk = await iterator.next();
-      assert.equal(chunk.done, false);
-      trace.event(`PUT.stage:${chunk.value!.length}`);
-      staged.resolve();
       await release.promise;
       assert.equal(options.abortSignal.aborted, true);
       throw options.abortSignal.reason;
-    } finally {
-      await iterator.return?.(); trace.event("PUT.body.return"); returned.resolve();
-    }
+    } finally { returned.resolve(); }
   } });
   const writing = shell(fs, trace)("cat | sort -o /output", { stdin: original });
-  await bounded(staged.promise, "S3 PUT staging");
+  await bounded(staged.promise, "S3 conditional PUT staging");
   try {
+    let settled = false;
+    void writing.then(() => { settled = true; });
     trace.abort();
+    await turn();
+    assert.equal(settled, false, "cancellation joins the admitted conditional mutation");
+    assert.deepEqual(await contents("output"), saved);
+    release.resolve();
+    await bounded(returned.promise, "transport request settled");
     await shellFailure(writing, trace);
     assert.deepEqual(await contents("output"), saved);
     trace.event("state:output=KEEP:publication=not-started");
-  } finally { release.resolve(); await bounded(returned.promise, "transport-owned iterator returned"); }
+  } finally { release.resolve(); await bounded(returned.promise, "transport request settled"); }
   trace.noNewOperations();
 });
 
@@ -134,7 +137,7 @@ audit("S08 S3 aggregate head early exit cancels upstream GET", async trace => {
   let signal: AbortSignal | undefined;
   const { fs } = await s3Fixture(trace, { async getObjectStream(_input, options) {
     signal = options?.abortSignal;
-    return { Body: body.source, ContentLength: original.length };
+    return { Body: body.source, ContentLength: original.length, ETag: _input.IfMatch };
   } });
   const reading = shell(fs, trace)("cat /input | head -n 1", { stdout: { async write(chunk) {
     assert.equal(text(chunk), "first\n"); trace.event("head.stdout:first\\n"); delivered.resolve();
@@ -165,7 +168,7 @@ audit("S09 S3 aggregate output quota releases GET iterator", async trace => {
   let signal: AbortSignal | undefined;
   const { fs } = await s3Fixture(trace, { async getObjectStream(_input, options) {
     signal = options?.abortSignal;
-    return { Body: body.source, ContentLength: original.length };
+    return { Body: body.source, ContentLength: original.length, ETag: _input.IfMatch };
   } });
   await shellFailure(shell(fs, trace)("cat /input | cat", { limits: { maxOutputBytes: 5 } }), trace, "quota");
   await bounded(body.returned.promise, "quota GET return");
@@ -173,7 +176,7 @@ audit("S09 S3 aggregate output quota releases GET iterator", async trace => {
   trace.noNewOperations();
 });
 
-audit("S10 S3 aggregate upload quota closes body without publication", async trace => {
+audit("S10 S3 aggregate retained input quota refuses replacement before publication", async trace => {
   const { fs, contents, client } = await s3Fixture(trace, {}, 3);
   const result = await bounded(shell(fs, trace)("cat | sort -o /output", { stdin: original }), "upload quota");
   assert.equal(result.kind, "value");
@@ -182,10 +185,8 @@ audit("S10 S3 aggregate upload quota closes body without publication", async tra
     assert.equal(result.value.exitCode, 2);
     assert.match(result.value.stderr, /large|limit|EFBIG/i);
   }
-  assert.ok(trace.events.some(event => event.startsWith("op:S3.putObjectStream")));
-  assert.ok(trace.events.includes("PUT.transport.body.error:EFBIG"));
-  assert.ok(trace.events.includes("PUT.transport.body.return"));
-  assert.equal(client.requests.filter(request => request.operation === "putObject").length, 3);
+  assert.equal(trace.events.some(event => event.startsWith("op:S3.put")), false);
+  assert.equal(client.requests.filter(request => request.operation === "putObject").length, 2);
   assert.deepEqual(await contents("output"), saved);
   trace.event("state:output=KEEP:publication=not-started");
   trace.noNewOperations();
@@ -263,7 +264,7 @@ audit("D03 native HTTP WebDAV aggregate GET abort closes stalled socket", async 
   const { fs } = await httpFixture(trace, (request, response) => {
     if (request.method !== "GET") return false;
     response.on("close", () => disconnected.resolve());
-    response.writeHead(200, { "Content-Length": String(original.length) });
+    response.writeHead(200, { "Content-Length": String(original.length), ETag: String(request.headers["if-match"]) });
     response.write(bytes("first\n"));
     return true;
   });
@@ -379,7 +380,7 @@ audit("D08 native HTTP WebDAV aggregate head early exit cancels GET socket", asy
   const { fs } = await httpFixture(trace, (request, response) => {
     if (request.method !== "GET") return false;
     response.on("close", () => { closed = true; disconnected.resolve(); });
-    response.writeHead(200, { "Content-Length": String(original.length) });
+    response.writeHead(200, { "Content-Length": String(original.length), ETag: String(request.headers["if-match"]) });
     response.write(bytes("first\n"));
     return true;
   });
@@ -411,7 +412,7 @@ audit("D09 native HTTP WebDAV aggregate output quota cancels GET socket", async 
   const { fs } = await httpFixture(trace, (request, response) => {
     if (request.method !== "GET") return false;
     response.on("close", () => disconnected.resolve());
-    response.writeHead(200, { "Content-Length": String(original.length) });
+    response.writeHead(200, { "Content-Length": String(original.length), ETag: String(request.headers["if-match"]) });
     response.write(bytes("first\n"));
     return true;
   });
@@ -420,7 +421,7 @@ audit("D09 native HTTP WebDAV aggregate output quota cancels GET socket", async 
   trace.noNewOperations();
 });
 
-audit("D10 native HTTP WebDAV aggregate upload quota preserves unpublished destination", async trace => {
+audit("D10 native HTTP WebDAV retained input quota refuses replacement before publication", async trace => {
   const { fs, mock } = await httpFixture(trace, undefined, 3);
   const result = await bounded(shell(fs, trace)("cat | sort -o /output", { stdin: original }), "HTTP upload quota");
   assert.equal(result.kind, "value");
@@ -429,7 +430,7 @@ audit("D10 native HTTP WebDAV aggregate upload quota preserves unpublished desti
     assert.equal(result.value.exitCode, 2);
     assert.match(result.value.stderr, /large|limit|EFBIG/i);
   }
-  assert.ok(trace.events.some(event => event.startsWith("op:DAV.PUT")));
+  assert.equal(trace.events.some(event => event.startsWith("op:DAV.PUT")), false);
   assert.deepEqual(mock.files.get("/output"), saved);
   trace.event("state:output=KEEP:publication=not-started");
   trace.noNewOperations();

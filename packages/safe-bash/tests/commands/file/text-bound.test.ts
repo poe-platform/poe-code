@@ -6,20 +6,21 @@ import { fileCommands, type FileLimits } from "../../../src/commands/file/index.
 import { SharedBudget } from "safe-bash-command-file/shared";
 import { createMemoryFileSystem } from "../../../src/fs/memory/index.js";
 import { Shell } from "../../../src/shell/shell.js";
-import { proxyFs, run } from "./helpers.js";
+import { run } from "./helpers.js";
 
 async function linkFs(target: string) {
   const memory = createMemoryFileSystem();
   await memory.symlink!("placeholder", "/link");
-  return proxyFs(memory, { async readlink() { return target; } });
+  memory.fuse!.readlink = async () => Buffer.from(target);
+  return memory.fuse!;
 }
 
 function directBudget(limits: Partial<FileLimits>) {
   const chunks: Uint8Array[] = [];
-  const context: CommandContext = { command: "file", args: [], cwd: "/", env: {}, fs: createMemoryFileSystem(),
+  const context: CommandContext = { command: "file", args: [], cwd: "/", env: {}, fs: createMemoryFileSystem().fuse!,
     stdin: toByteSource(""), signal: new AbortController().signal,
     stdout: { async write(bytes) { chunks.push(bytes.slice()); } }, stderr: { async write(bytes) { chunks.push(bytes.slice()); } } };
-  const budget = new SharedBudget(context, { maxSniffBytes: 64, maxReadFileBytes: 1024, maxInputBytes: 1024,
+  const budget = new SharedBudget(context, { maxSniffBytes: 64, maxInputBytes: 1024,
     maxOutputBytes: 1024, maxChunkBytes: 1024, maxEntries: 64, maxSteps: 4096,
     maxArgumentBytes: 1024, maxDurationMs: 1000, ...limits });
   return { budget, context, chunks };
@@ -44,7 +45,8 @@ test("TEXT-BOUND-001: actual Shell rejects oversized link text without changing 
 });
 
 test("TEXT-BOUND-001: backend error messages consume bounded input before expansion", async () => {
-  const fs = proxyFs(createMemoryFileSystem(), { async lstat() { throw new FsError("EACCES", { message: "\n".repeat(128) }); } });
+  const fs = createMemoryFileSystem().fuse!;
+  fs.lookup = async () => { throw new FsError("EACCES", { message: "\n".repeat(128) }); };
   const result = await run(["/denied"], { limits: { maxInputBytes: 16, maxOutputBytes: 4096 } }, { fs });
   assert.equal(result.exitCode, 1); assert.equal(result.stdout, "");
   assert.match(result.stderr, /input limit exceeded/); assert.ok(result.stderrBytes.length < 64);
@@ -104,7 +106,8 @@ test("TEXT-BOUND-001: metadata and output work are cumulative across entries", a
 
 test("TEXT-BOUND-001: backend diagnostic input is cumulative, not reset for each error", async () => {
   let calls = 0;
-  const fs = proxyFs(createMemoryFileSystem(), { async lstat() { calls++; throw new FsError("EACCES", { message: "permission denied" }); } });
+  const fs = createMemoryFileSystem().fuse!;
+  fs.lookup = async () => { calls++; throw new FsError("EACCES", { message: "permission denied" }); };
   const result = await run(Array.from({ length: 10 }, () => "/denied"), { limits: { maxInputBytes: 40 } }, { fs });
   assert.equal(result.exitCode, 1); assert.ok(calls < 10); assert.match(result.stderr, /input limit exceeded/);
 });
@@ -123,9 +126,10 @@ test("TEXT-BOUND-001: small Unicode links and permission diagnostics retain thei
   const target = "😀雪\n\\\u202e";
   const result = await run(["/link"], {}, { fs: await linkFs(target) });
   assert.equal(result.exitCode, 0); assert.equal(result.stdout, "/link: symbolic link to 😀雪\\u{a}\\\\\\u{202e}\n");
-  const fs = proxyFs(createMemoryFileSystem(), { async lstat() { throw new FsError("EACCES", { message: "permission denied: 雪\n" }); } });
+  const fs = createMemoryFileSystem().fuse!;
+  fs.lookup = async () => { throw new FsError("EACCES", { message: "permission denied: 雪\n" }); };
   const error = await run(["/denied"], {}, { fs });
-  assert.equal(error.exitCode, 1); assert.equal(error.stderr, "file: /denied: EACCES: permission denied: 雪\\u{a}\n");
+  assert.equal(error.exitCode, 1); assert.equal(error.stderr, "file: /denied: EACCES: permission denied: 雪\\u{a} '/denied'\n");
 });
 
 test("TEXT-BOUND-001: exact UTF-8 output bytes and work are admitted before encoding", async context => {
@@ -163,7 +167,8 @@ test("TEXT-BOUND-001: metadata admission accounts for UTF-8 bytes, not only UTF-
 });
 
 test("TEXT-BOUND-001: MIME-only mode preserves readlink permission failures", async () => {
-  const fs = proxyFs(await linkFs("target"), { async readlink() { throw new FsError("EACCES", { path: "/link" }); } });
+  const fs = await linkFs("target");
+  fs.readlink = async () => { throw new FsError("EACCES", { path: "/link" }); };
   const result = await run(["-bi", "/link"], {}, { fs });
   assert.equal(result.exitCode, 1); assert.equal(result.stdout, ""); assert.match(result.stderr, /permission denied.*link/);
 });

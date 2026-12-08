@@ -67,7 +67,7 @@ test("single-file input resumes after a cooperative yield", async () => {
   const signal = new AbortController().signal;
   let checkpoints = 0;
   registerYieldCheckpoint(signal, () => { checkpoints++; });
-  const result = await run(["-c", " ".repeat(1601) + ".", "/input.json"], "", {}, { fs: fs.fuse, signal });
+  const result = await run(["-c", " ".repeat(1601) + ".", "/input.json"], "", {}, { fs: fs.fuse!, signal });
   assert.equal(checkpoints, 1);
   assert.equal(result.exitCode, 0);
   assert.equal(result.stdout, "42\n");
@@ -83,7 +83,7 @@ test("single-file input observes yielding cancellation without an unhandled reje
   let writes = 0;
   registerYieldCheckpoint(controller.signal, () => { checkpoints++; controller.abort(reason); });
   await assert.rejects(run(["-c", " ".repeat(1600) + ".", "/input.json"], "", {}, {
-    fs: fs.fuse, signal: controller.signal,
+    fs: fs.fuse!, signal: controller.signal,
     stdout: { async write() { writes++; } },
     stderr: { async write() { writes++; } },
   }), error => error === reason);
@@ -103,7 +103,7 @@ for (const reason of [false, null]) test(`cold flat-file parsing retains coopera
   registerYieldCheckpoint(controller.signal, () => { checkpoints++; controller.abort(reason); });
   const commandContext = {
     command: "jq", args: ["-c", " ".repeat(reason === false ? 1703 : 1704) + "select(.enabled) | {name}", "/flat.json"],
-    stdin: toByteSource(""), cwd: "/", env: {}, fs: fs.fuse,
+    stdin: toByteSource(""), cwd: "/", env: {}, fs: fs.fuse!,
     signal: controller.signal,
     stdout: { writeSync() { writes++; return true; }, async write() { writes++; } },
     stderr: { async write() { writes++; } },
@@ -118,11 +118,12 @@ test("cold flat select/project uses native bounded reads", async () => {
   const fs = createMemoryFileSystem();
   await fs.writeFile("/flat.json", Buffer.from('{"enabled":true,"name":"kept"}\n{"enabled":false,"name":"omitted"}\n'));
   const bytes: Uint8Array[] = [];
+  const native = fs.fuse!;
   let chargedReads = 0;
   const commandContext = {
     command: "jq", args: ["-c", "select(.enabled == true) | {label: .name}", "/flat.json"],
     stdin: toByteSource(""), cwd: "/", env: {},
-    fs: { ...fs.fuse, async read(...args: Parameters<typeof fs.fuse.read>) { chargedReads++; return fs.fuse.read(...args); } },
+    fs: { ...native, async read(...args: Parameters<typeof native.read>) { chargedReads++; return native.read(...args); } },
     signal: new AbortController().signal,
     stdout: {
       async write(chunk: Uint8Array) { bytes.push(Buffer.from(chunk)); },
@@ -181,7 +182,7 @@ for (const source of [
     stdin: (async function* () { try { yield Buffer.from("[1,2]\n"); } finally { inputRetired = true; } })(),
     stdout: { async write() { writes++; entered(); await pendingWrite; } },
     stderr: { async write() { assert.fail("sink failure must not become jq diagnostics"); } },
-    cwd: "/", env: {}, fs: createMemoryFileSystem(), signal: new AbortController().signal,
+    cwd: "/", env: {}, fs: createMemoryFileSystem().fuse!, signal: new AbortController().signal,
   };
   const execution = Promise.resolve(jqCommand().execute(commandContext));
   await enteredWrite;
@@ -204,7 +205,7 @@ for (const [source, limits, name] of [
   const result = await jqCommand({ limits }).execute({
     command: "jq", args: ["-c", source], stdin: toByteSource("[1,2]\n"),
     stdout: { async write() {} }, stderr: { async write(chunk) { stderr.push(new Uint8Array(chunk)); } },
-    cwd: "/", env: {}, fs: createMemoryFileSystem(), signal: new AbortController().signal,
+    cwd: "/", env: {}, fs: createMemoryFileSystem().fuse!, signal: new AbortController().signal,
   });
   assert.equal(result.exitCode, 5);
   assert.equal(Buffer.concat(stderr).toString(), `jq: ${name} limit exceeded\n`);

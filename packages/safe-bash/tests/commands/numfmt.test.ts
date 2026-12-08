@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
 import { CommandRegistry, createCommandArguments, FsError, toByteSource, type ByteSource, type CommandContext, type InvocationCleanup } from "../../src/contracts/index.js";
-import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
 import { shellValueFromBytes } from "../../src/contracts/value.js";
 import { numfmtCommand } from "../../src/commands/numfmt.js";
 import { MemoryFileSystem } from "../../src/fs/memory/index.js";
@@ -25,7 +24,7 @@ async function format(args: readonly string[], input: string | Uint8Array | Byte
   const stdout: Uint8Array[] = [];
   const stderr: Uint8Array[] = [];
   const context: CommandContext = {
-    command: "numfmt", args, cwd: "/work", env: { LC_ALL: "C" }, fs: new MemoryFileSystem(),
+    command: "numfmt", args, cwd: "/work", env: { LC_ALL: "C" }, fs: new MemoryFileSystem().fuse!,
     stdin: typeof input === "string" || input instanceof Uint8Array ? toByteSource(input) : input,
     stdout: { async write(bytes) { stdout.push(new Uint8Array(bytes)); } },
     stderr: { async write(bytes) { stderr.push(new Uint8Array(bytes)); } },
@@ -182,9 +181,9 @@ test("numfmt uses immutable raw argv, suffix, delimiter and diagnostics", async 
 });
 
 test("numfmt no-work paths do not read stdin or VFS metadata or allocate padding", async () => {
-  const fs: FileSystem = new MemoryFileSystem();
-  fs.capabilitiesFor = () => { throw new Error("metadata forbidden"); };
-  fs.stat = () => { throw new Error("metadata forbidden"); };
+  const fs = new MemoryFileSystem().fuse!;
+  fs.lookup = () => { throw new Error("metadata forbidden"); };
+  fs.getattr = () => { throw new Error("metadata forbidden"); };
   const stdin: ByteSource = { [Symbol.asyncIterator]() { throw new Error("stdin forbidden"); } };
   assert.equal((await format(["--padding=9223372036854775807", "--field=2", "1000"], stdin, { fs })).stdoutHex, Buffer.from("1000\n").toString("hex"));
   assert.equal((await format(["--padding=9223372036854775807", "--header=2"], "one\ntwo\n", { fs })).stdoutHex, Buffer.from("one\ntwo\n").toString("hex"));
@@ -342,7 +341,7 @@ for (const name of ["scales auto iec-i", "quotes C.UTF-8", "raw stdin", "options
   let result: { exitCode: number };
   try {
     Reflect.set(globalThis, "Buffer", undefined);
-    result = await numfmtCommand().execute({ command: "numfmt", args: entry.args, cwd: "/", env: { LC_ALL: entry.locale, ...entry.extraEnv }, fs, signal: new AbortController().signal,
+    result = await numfmtCommand().execute({ command: "numfmt", args: entry.args, cwd: "/", env: { LC_ALL: entry.locale, ...entry.extraEnv }, fs: fs.fuse!, signal: new AbortController().signal,
       stdin: { async *[Symbol.asyncIterator]() { yield input; } },
       stdout: { async write(bytes) { stdout.push(new Uint8Array(bytes)); } },
       stderr: { async write(bytes) { stderr.push(new Uint8Array(bytes)); } },
@@ -364,7 +363,7 @@ test("numfmt no-Buffer plain argv and owned byte carriers retain portable admiss
         const carrier = raw ? createCommandArguments(args.map(argument => shellValueFromBytes(encoder.encode(argument)))) : undefined;
         let stdout = "";
         let stderr = "";
-        const result = await numfmtCommand({ limits: boundedLimits }).execute({ command: "numfmt", args: carrier?.args ?? args, ...(carrier ? { argumentValues: carrier } : {}), cwd: "/", env: { LC_ALL: "C" }, fs, signal: new AbortController().signal,
+        const result = await numfmtCommand({ limits: boundedLimits }).execute({ command: "numfmt", args: carrier?.args ?? args, ...(carrier ? { argumentValues: carrier } : {}), cwd: "/", env: { LC_ALL: "C" }, fs: fs.fuse!, signal: new AbortController().signal,
           stdin: { async *[Symbol.asyncIterator]() { yield new Uint8Array(); } },
           stdout: { async write(bytes) { stdout += decoder.decode(bytes); } },
           stderr: { async write(bytes) { stderr += decoder.decode(bytes); } },
@@ -405,7 +404,7 @@ for (const noBuffer of [false, true]) {
     try {
       if (noBuffer) Reflect.set(globalThis, "Buffer", undefined);
       try {
-        await numfmtCommand().execute({ command: "numfmt", args: ["--invalid=warn"], cwd: "/", env: { LC_ALL: "C" }, fs, stdin, stdout, stderr, signal: new AbortController().signal });
+        await numfmtCommand().execute({ command: "numfmt", args: ["--invalid=warn"], cwd: "/", env: { LC_ALL: "C" }, fs: fs.fuse!, stdin, stdout, stderr, signal: new AbortController().signal });
       } catch (error) { caught = error; }
     } finally { Reflect.set(globalThis, "Buffer", saved); }
     assert.equal(caught, failure);
@@ -434,7 +433,7 @@ for (const publicShell of [false, true]) test(`numfmt default output exceeds the
   const shell = publicShell ? new Shell({ fs: fs.fuse!, commands: new CommandRegistry([numfmtCommand()]), env: { LC_ALL: "C" } }) : undefined;
   try {
     const result = shell ? await shell.exec("numfmt --invalid=warn", { stdin, stdout, stderr })
-      : await numfmtCommand().execute({ command: "numfmt", args: ["--invalid=warn"], cwd: "/", env: { LC_ALL: "C" }, fs, stdin, stdout, stderr, signal: new AbortController().signal });
+      : await numfmtCommand().execute({ command: "numfmt", args: ["--invalid=warn"], cwd: "/", env: { LC_ALL: "C" }, fs: fs.fuse!, stdin, stdout, stderr, signal: new AbortController().signal });
     assert.equal(result.exitCode, 0);
     assert.equal(stdoutBytes, record.length * 512);
     assert.equal(stderrBytes, diagnosticLength * 512);

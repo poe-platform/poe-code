@@ -159,21 +159,21 @@ test("find printf accepts more than 65536 format bytes", async () => {
   const text = "x".repeat(65_537);
   const result = await run({ name: "find", async execute(context) {
     const format = await compileFindFormat(text, new FindFormatBudget(context));
-    await format({ display: "/", root: "/", relative: "", depth: 0, stat: await context.fs.stat("/") });
+    await format({ display: "/", root: "/", relative: "", depth: 0, stat: await context.fs.getattr(context.fs.root) });
     return { exitCode: 0 };
   } }, []);
   assert.equal(result.stdout, text);
 });
 
-test("directory reads omit infinite adapter bounds and enforce explicit entry limits", async () => {
-  const entries = Array.from({ length: 10_001 }, (_, index) => ({ name: String(index), type: "file" as const }));
+test("directory reads use bounded native pages and enforce explicit entry limits", async () => {
+  const entries = Array.from({ length: 10_001 }, (_, index) => ({ name: Buffer.from(String(index)), type: "file" as const, nextOffset: BigInt(index + 1) }));
   await run({ name: "find", async execute(context) {
-    context.fs.readdir = async (_path, options) => {
-      assert.equal(options?.maxEntries, undefined);
-      return entries;
+    context.fs.readdir = async (_ino, _dh, offset, maximum) => {
+      assert.ok(Number.isFinite(maximum) && maximum > 0 && maximum <= 1024);
+      const page = entries.slice(Number(offset), Number(offset) + maximum);
+      return { entries: page, eof: Number(offset) + page.length === entries.length };
     };
     assert.equal((await createDirectoryReader()(context, "/")).length, entries.length);
-    context.fs.readdir = async () => entries;
     await assert.rejects(createDirectoryReader(10_000)(context, "/"), { code: "EFBIG" });
     return { exitCode: 0 };
   } }, []);
@@ -184,7 +184,7 @@ test("find pattern matching has no implicit million-step quota", async () => {
   const name = "a".repeat(200);
   await fs.writeFile("/" + name, new Uint8Array());
   const command = findCommands(() => ({ exitCode: 0 }))[0]!;
-  assert.deepEqual(await run(command, [...Array<string>(150).fill("/" + name), "-name", "*" + "a".repeat(100) + "b"], "", { fs }), { exitCode: 0, stdout: "", stderr: "" });
+  assert.deepEqual(await run(command, [...Array<string>(150).fill("/" + name), "-name", "*" + "a".repeat(100) + "b"], "", { fs: fs.fuse! }), { exitCode: 0, stdout: "", stderr: "" });
 });
 
 test("xargs accepts a long input argument and explicit finite or infinite command sizes", async () => {
@@ -213,16 +213,12 @@ test("shared buffering and sort record admission have no implicit byte or record
   });
 });
 
-test("shared input and standard cmp omit infinite read bounds on buffered adapters", async () => {
+test("shared input and standard cmp keep native reads bounded with unlimited input", async () => {
   const memory = new MemoryFileSystem();
   await memory.writeFile("/left", Buffer.from("same"));
   await memory.writeFile("/right", Buffer.from("same"));
-  const fs = new Proxy(memory, { get(target, key) {
-    if (key === "readStream") return undefined;
-    if (key === "readFile") return () => { throw new Error("whole-file read"); };
-    const value = Reflect.get(target, key, target);
-    return typeof value === "function" ? value.bind(target) : value;
-  } });
+  const fs = memory.fuse!, read = fs.read;
+  fs.read = async (...args) => { assert.ok(Number.isFinite(args[3]) && args[3] > 0); return read(...args); };
   assert.deepEqual(await run({ name: "cat", async execute(context) {
     for await (const bytes of fileInput(context, "/left")) await context.stdout.write(bytes);
     return { exitCode: 0 };
@@ -233,7 +229,7 @@ test("shared input and standard cmp omit infinite read bounds on buffered adapte
 async function run(command: CommandDefinition, args: readonly string[], input = "", overrides: Partial<CommandContext> = {}) {
   const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
   const result = await command.execute({
-    command: command.name, args, cwd: "/", env: {}, fs: new MemoryFileSystem(),
+    command: command.name, args, cwd: "/", env: {}, fs: new MemoryFileSystem().fuse!,
     signal: new AbortController().signal, stdin: toByteSource(input),
     stdout: { async write(bytes) { stdout.push(Uint8Array.from(bytes)); } },
     stderr: { async write(bytes) { stderr.push(Uint8Array.from(bytes)); } }, ...overrides,
@@ -259,10 +255,10 @@ test("metadata traverses past the former depth cap with optional depth enforceme
   const path = "/d".repeat(130);
   await fs.mkdir(path, { recursive: true });
   const create = (limits = {}) => createMetadataCommands({ limits }).find(command => command.name === "chmod")!;
-  const result = await run(create(), ["-R", "700", "/d"], "", { fs });
+  const result = await run(create(), ["-R", "700", "/d"], "", { fs: fs.fuse! });
   assert.equal(result.exitCode, 0, result.stderr);
   assert.equal((await fs.stat(path)).mode & 0o777, 0o700);
-  assert.notEqual((await run(create({ maxDepth: 128 }), ["-R", "755", "/d"], "", { fs })).exitCode, 0);
+  assert.notEqual((await run(create({ maxDepth: 128 }), ["-R", "755", "/d"], "", { fs: fs.fuse! })).exitCode, 0);
 });
 
 test("tsort accepts more than 4096 empty chunks unless an input cap is configured", async () => {
@@ -274,17 +270,13 @@ test("tsort accepts more than 4096 empty chunks unless an input cap is configure
   assert.notEqual((await run(createTsortCommand({ limits: { maxEmptyChunks: 4096 } }), [], "", { stdin })).exitCode, 0);
 });
 
-test("tsort reads from filesystems without streaming without passing an infinite read bound", async () => {
+test("tsort bounds native read requests when input limits are omitted", async () => {
   const fs = new MemoryFileSystem();
   await fs.writeFile("/input", Buffer.from("a b"));
-  const readFile = fs.readFile.bind(fs);
-  Object.defineProperty(fs, "readStream", { value: undefined });
-  Object.defineProperty(fs, "readFile", { value: (...args: Parameters<typeof readFile>) => {
-    assert.equal(args[1]?.maxBytes, undefined);
-    return readFile(...args);
-  } });
-  assert.deepEqual(await run(createTsortCommand(), ["/input"], "", { fs }), { exitCode: 0, stdout: "a\nb\n", stderr: "" });
-  assert.notEqual((await run(createTsortCommand({ limits: { maxInputBytes: 2 } }), ["/input"], "", { fs })).exitCode, 0);
+  const read = fs.fuse!.read;
+  fs.fuse!.read = async (...args) => { assert.ok(Number.isFinite(args[3]) && args[3] > 0); return read(...args); };
+  assert.deepEqual(await run(createTsortCommand(), ["/input"], "", { fs: fs.fuse! }), { exitCode: 0, stdout: "a\nb\n", stderr: "" });
+  assert.notEqual((await run(createTsortCommand({ limits: { maxInputBytes: 2 } }), ["/input"], "", { fs: fs.fuse! })).exitCode, 0);
 });
 
 test("column accepts more than 1000 fields and pr accepts more than 256 columns", async () => {
@@ -301,8 +293,8 @@ test("join accepts groups beyond 4096 records with optional group limits", async
   await fs.writeFile("/left", Buffer.from("a x\n".repeat(4097)));
   await fs.writeFile("/right", Buffer.from("a y\n"));
   const create = (limits = {}) => createTableTextCommands({ limits }).find(command => command.name === "join")!;
-  assert.deepEqual(await run(create(), ["/left", "/right"], "", { fs }), { exitCode: 0, stdout: "a x y\n".repeat(4097), stderr: "" });
-  assert.notEqual((await run(create({ maxGroupRecords: 4096 }), ["/left", "/right"], "", { fs })).exitCode, 0);
+  assert.deepEqual(await run(create(), ["/left", "/right"], "", { fs: fs.fuse! }), { exitCode: 0, stdout: "a x y\n".repeat(4097), stderr: "" });
+  assert.notEqual((await run(create({ maxGroupRecords: 4096 }), ["/left", "/right"], "", { fs: fs.fuse! })).exitCode, 0);
 });
 
 test("seq accepts more than 1024 decimal digits with optional numeric limits", async () => {
@@ -317,8 +309,8 @@ test("which accepts PATH beyond the former byte cap and enforces an explicit cap
   await fs.mkdir("/bin");
   await fs.writeFile("/bin/tool", new Uint8Array(), { mode: 0o755 });
   const env = { PATH: "/bin:" + "/x".repeat(32_768) };
-  assert.deepEqual(await run(createWhichCommand(), ["tool"], "", { fs, env }), { exitCode: 0, stdout: "/bin/tool\n", stderr: "" });
-  assert.notEqual((await run(createWhichCommand({ limits: { maxPathEnvBytes: 65_536 } }), ["tool"], "", { fs, env })).exitCode, 0);
+  assert.deepEqual(await run(createWhichCommand(), ["tool"], "", { fs: fs.fuse!, env }), { exitCode: 0, stdout: "/bin/tool\n", stderr: "" });
+  assert.notEqual((await run(createWhichCommand({ limits: { maxPathEnvBytes: 65_536 } }), ["tool"], "", { fs: fs.fuse!, env })).exitCode, 0);
 });
 
 test("line-ending conversion accepts an unlimited chunk size on streams and VFS files", async () => {
@@ -326,7 +318,7 @@ test("line-ending conversion accepts an unlimited chunk size on streams and VFS 
   assert.deepEqual(await run(command, [], "a\r\nb\r\n"), { exitCode: 0, stdout: "a\nb\n", stderr: "" });
   const fs = new MemoryFileSystem();
   await fs.writeFile("/input", Buffer.from("a\r\n"));
-  const result = await run(command, ["-q", "/input"], "", { fs });
+  const result = await run(command, ["-q", "/input"], "", { fs: fs.fuse! });
   assert.equal(result.exitCode, 0, result.stderr);
   assert.equal(Buffer.from(await fs.readFile("/input")).toString(), "a\n");
 });
@@ -335,24 +327,18 @@ test("split accepts an unlimited chunk size for VFS input", async () => {
   const fs = new MemoryFileSystem();
   await fs.writeFile("/input", Buffer.from("a\nb\n"));
   const command = createSplitCommands({ limits: { maxChunkBytes: Infinity } })[0]!;
-  const result = await run(command, ["-l", "1", "/input"], "", { fs });
+  const result = await run(command, ["-l", "1", "/input"], "", { fs: fs.fuse! });
   assert.deepEqual(result, { exitCode: 0, stdout: "", stderr: "" });
   assert.equal(Buffer.from(await fs.readFile("/xaa")).toString(), "a\n");
   assert.equal(Buffer.from(await fs.readFile("/xab")).toString(), "b\n");
 });
 
-test("cmp accepts explicit Infinity for streaming and buffered file comparison", async () => {
+test("cmp accepts explicit Infinity for native file comparison", async () => {
   const memory = new MemoryFileSystem();
   await memory.writeFile("/left", Buffer.from("same"));
   await memory.writeFile("/right", Buffer.from("same"));
   const command = createCmpCommand({ limits: { maxChunkBytes: Infinity, maxFallbackBytes: Infinity } });
-  assert.deepEqual(await run(command, ["/left", "/right"], "", { fs: memory }), { exitCode: 0, stdout: "", stderr: "" });
-  const fs = new Proxy(memory, { get(target, key) {
-    if (key === "readStream") return undefined;
-    const value = Reflect.get(target, key, target);
-    return typeof value === "function" ? value.bind(target) : value;
-  } });
-  assert.deepEqual(await run(command, ["/left", "/right"], "", { fs }), { exitCode: 0, stdout: "", stderr: "" });
+  assert.deepEqual(await run(command, ["/left", "/right"], "", { fs: memory.fuse! }), { exitCode: 0, stdout: "", stderr: "" });
 });
 
 test("factor supports exact integers beyond uint32 and Number.MAX_SAFE_INTEGER", async () => {

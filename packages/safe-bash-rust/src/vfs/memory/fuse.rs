@@ -34,6 +34,8 @@ struct FileHandle {
 struct DirectoryHandle {
     ino: u64,
     generation: u64,
+    // Retains one name per emitted entry until releasedir (up to the namespace
+    // entry limit per handle), so any issued cookie can be resumed or replayed.
     cookies: Vec<String>,
 }
 
@@ -335,13 +337,13 @@ impl FuseFileSystem for MemoryFuse {
         let mut session = self.admit()?;
         let inode = self.inode(&session, parent)?;
         options.check()?;
-        validate_name(name)?;
         let mut storage = self
             .storage
             .state
             .write()
             .map_err(|_| "EIO: storage lock poisoned")?;
         let directory = self.directory(inode)?;
+        validate_name(name)?;
         let stat = self
             .storage
             .resolved_metadata(&storage, &directory)

@@ -44,3 +44,13 @@ for (const value of readFileSync(new URL("./fixtures/fuse-payload-sizes.txt", im
     } finally { await fs.destroy(); }
   });
 }
+
+test("lookup checks parent type before name", async () => {
+  const storage = new MemoryFileSystem();
+  await storage.writeFile("/file", encode("abc"));
+  const fs = storage.fuse!;
+  try {
+    const entry = await fs.lookup(fs.root, encode("file"));
+    await assert.rejects(fs.lookup(entry.ino, encode("..")), { code: "ENOTDIR" });
+  } finally { await fs.destroy(); }
+});

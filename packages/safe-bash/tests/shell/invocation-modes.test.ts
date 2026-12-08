@@ -221,7 +221,10 @@ test("PATH rejects unsupported native access and never probes host fallback", as
   const { fs, commands } = setup();
   await fs.writeFile("/tool", Buffer.from("#!/bin/bash\nsay bad"), { mode: 0o755 });
   const backend = new Proxy(fs.fuse!, { get(target, property) {
-    if (property === "access") return async () => { throw new FsError("ENOSYS", { message: "execution permissions are not supported" }); };
+    if (property === "access") return async (...args: Parameters<typeof target.access>) => {
+      if ((await target.getattr(args[0])).type === "file") throw new FsError("ENOSYS", { message: "execution permissions are not supported" });
+      return target.access(...args);
+    };
     const value: unknown = Reflect.get(target, property);
     return typeof value === "function" ? value.bind(target) : value;
   } });

@@ -49,7 +49,7 @@ class Tokens {
   }
 }
 
-export function createFilesystemHost(backing: FuseFileSystem, signal = new AbortController().signal,
+export function createFilesystemHost(backing: FuseFileSystem, signal: AbortSignal = new AbortController().signal,
   limits?: { handles: number; readBytes: number }) {
   const fs = scopeFuseFileSystem(backing, () => {}, signal);
   const tokens = new Tokens(true);

@@ -48,17 +48,30 @@ test("synchronous date formatting works without the global Buffer", async () => 
   finally { Object.defineProperty(globalThis, "Buffer", descriptor); }
 });
 
-test("synchronous stat rendering works without the global Buffer", async () => {
-  const { evalSyncStat } = await import("../../src/commands/metadata/stat.js");
+test("stat rendering works without the global Buffer", async () => {
+  const { createStatCommand } = await import("../../src/commands/metadata/stat.js");
+  const { toByteSource } = await import("../../src/contracts/index.js");
   const { MemoryFileSystem } = await import("@poe-code/safe-fs/core");
   const fs = new MemoryFileSystem();
   await fs.writeFile("/é", encodeBytes("abc"));
-  const stat = await fs.stat("/é");
+  const command = createStatCommand();
   const descriptor = Object.getOwnPropertyDescriptor(globalThis, "Buffer")!;
   Reflect.deleteProperty(globalThis, "Buffer");
   try {
-    assert.equal(evalSyncStat(["-c", "%n:%s", "/é"], "/", undefined, () => stat), "/é:3\n");
-    assert.equal(evalSyncStat(["--printf=%n:%s", "/é"], "/", undefined, () => stat), "/é:3");
+    for (const [args, expected] of [
+      [["-c", "%n:%s", "/é"], "/é:3\n"],
+      [["--printf=%n:%s", "/é"], "/é:3"],
+    ] as const) {
+      let output = "";
+      const result = await command.execute({
+        command: "stat", args, fs: fs.fuse!, cwd: "/", env: {}, stdin: toByteSource(""),
+        signal: new AbortController().signal,
+        stdout: { async write(bytes) { output += new TextDecoder().decode(bytes); } },
+        stderr: { async write(bytes) { assert.fail(new TextDecoder().decode(bytes)); } },
+      });
+      assert.equal(result.exitCode, 0);
+      assert.equal(output, expected);
+    }
   } finally { Object.defineProperty(globalThis, "Buffer", descriptor); }
 });
 

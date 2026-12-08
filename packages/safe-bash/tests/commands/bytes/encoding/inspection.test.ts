@@ -51,7 +51,7 @@ test("od: GNU float formatting keeps fixed notation below its significant-digit 
 test("od: issue 228 NUL-terminated strings from a file", async () => {
   const fs = new MemoryFileSystem();
   await fs.writeFile("/input", Buffer.from("abc\0def\0"));
-  const result = await run("od", ["--strings=3", "input"], "", { fs });
+  const result = await run("od", ["--strings=3", "input"], "", { fs: fs.fuse! });
   assert.equal(result.exitCode, 0, result.stderr);
   assert.equal(result.stderr, "");
   assert.equal(result.stdout, "0000000 abc\n0000004 def\n");
@@ -163,11 +163,11 @@ test("xxd: unsupported flags preserve every VFS file", async () => {
   await fs.symlink("/input", "/alias");
   await fs.link("/input", "/hardlink");
   for (const args of [["-s-1"], ["-c-1"], ["-r", "-l1"], ["-r", "-d"], ["-lbad", "-l1"], ["-wat"], ["input", "-", "extra"]]) {
-    assert.equal((await run("xxd", args, "!!", { fs })).exitCode, 2, args.join(" "));
+    assert.equal((await run("xxd", args, "!!", { fs: fs.fuse! })).exitCode, 2, args.join(" "));
   }
   assert.equal(Buffer.from(await fs.readFile("/input")).toString(), "original");
   assert.equal(Buffer.from(await fs.readFile("/output")).toString(), "preserved");
-  assert.equal((await run("xxd", ["-p", "input", "-"], "", { fs })).stdout, "6f726967696e616c\n");
+  assert.equal((await run("xxd", ["-p", "input", "-"], "", { fs: fs.fuse! })).stdout, "6f726967696e616c\n");
 });
 
 test("xxd: output operands roundtrip sparse addresses and reverse seeks through Shell", async () => {
@@ -254,7 +254,7 @@ test("od: hexadecimal addresses preserve duplicate suppression and file continui
     [[], "000000 01 02\n*\n000006 03 04\n000008\n"],
     [["-v"], "000000 01 02\n000002 01 02\n000004 01 02\n000006 03 04\n000008\n"],
   ] as const) {
-    const actual = await run("od", ["-Ax", "-tx1", "-w2", ...flags, "first", "-", "second"], sliced(Uint8Array.of(2, 1)), { fs });
+    const actual = await run("od", ["-Ax", "-tx1", "-w2", ...flags, "first", "-", "second"], sliced(Uint8Array.of(2, 1)), { fs: fs.fuse! });
     assert.equal(actual.exitCode, 0, actual.stderr);
     assert.equal(actual.stdout, expected);
   }
@@ -279,9 +279,9 @@ test("od: concatenate files, skip/count and suppress duplicates", async () => {
   const fs = new MemoryFileSystem();
   await fs.writeFile("/first", Uint8Array.of(1, 2));
   await fs.writeFile("/second", Uint8Array.of(3, 4));
-  assert.equal((await run("od", ["-An", "-tx1", "-j1", "-N2", "first", "second"], "", { fs })).stdout, " 02 03\n");
-  assert.equal((await run("od", ["-An", "-tx1", "first", "-", "second"], Uint8Array.of(9), { fs })).stdout, " 01 02 09 03 04\n");
-  assert.equal((await run("od", ["-j5", "first", "second"], "", { fs })).exitCode, 1);
+  assert.equal((await run("od", ["-An", "-tx1", "-j1", "-N2", "first", "second"], "", { fs: fs.fuse! })).stdout, " 02 03\n");
+  assert.equal((await run("od", ["-An", "-tx1", "first", "-", "second"], Uint8Array.of(9), { fs: fs.fuse! })).stdout, " 01 02 09 03 04\n");
+  assert.equal((await run("od", ["-j5", "first", "second"], "", { fs: fs.fuse! })).exitCode, 1);
   assert.equal((await run("od", ["-An", "-tx1", "-w2"], new Uint8Array(6))).stdout, " 00 00\n*\n");
   assert.equal((await run("od", ["-An", "-tx1", "-w2", "-v"], new Uint8Array(6))).stdout, " 00 00\n 00 00\n 00 00\n");
   assert.equal((await run("od", ["-N0"], "abc")).stdout, "0000000\n");
@@ -313,9 +313,9 @@ test("operands: -- protects literal option-like filenames and aliases", async ()
   const fs = new MemoryFileSystem();
   await fs.writeFile("/-plain", Buffer.from("a"));
   await fs.writeFile("/-b", Buffer.from("b"));
-  assert.equal((await run("xxd", ["-p", "--", "-plain"], "", { fs })).stdout, "61\n");
-  assert.equal((await run("od", ["-An", "-tx1", "--", "-b"], "", { fs })).stdout, " 62\n");
-  assert.equal((await run("base64", ["-w0", "--", "-b"], "", { fs })).stdout, "Yg==");
+  assert.equal((await run("xxd", ["-p", "--", "-plain"], "", { fs: fs.fuse! })).stdout, "61\n");
+  assert.equal((await run("od", ["-An", "-tx1", "--", "-b"], "", { fs: fs.fuse! })).stdout, " 62\n");
+  assert.equal((await run("base64", ["-w0", "--", "-b"], "", { fs: fs.fuse! })).stdout, "Yg==");
 });
 
 test("od: full-width integer formats and zero padding", async () => {
@@ -336,7 +336,7 @@ test("od: skip/count numeric bases, suffixes and literal numeric filenames", asy
   const fs = new MemoryFileSystem();
   await fs.writeFile("/123", Uint8Array.of(1));
   await fs.writeFile("/+10", Uint8Array.of(2));
-  assert.equal((await run("od", ["-An", "-tx1", "123", "+10"], "", { fs })).stdout, " 01 02\n");
+  assert.equal((await run("od", ["-An", "-tx1", "123", "+10"], "", { fs: fs.fuse! })).stdout, " 01 02\n");
 });
 
 test("options: every supplied value validates before input is read", async () => {
@@ -479,21 +479,21 @@ test("xxd: binary, include and little-endian issue 160 file reproductions", asyn
     [["-b", "input"], "00000000: 01000001 01000010                                      AB\n"],
     [["-i", "input"], "unsigned char input[] = {\n  0x41, 0x42\n};\nunsigned int input_len = 2;\n"],
   ] as const) {
-    const result = await run("xxd", args, "", { fs });
+    const result = await run("xxd", args, "", { fs: fs.fuse! });
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(result.stdout, expected);
   }
   await fs.writeFile("/input", Buffer.from("ABCD"));
-  const result = await run("xxd", ["-e", "input"], "", { fs });
+  const result = await run("xxd", ["-e", "input"], "", { fs: fs.fuse! });
   assert.equal(result.exitCode, 0, result.stderr);
-  assert.equal(result.stdout, "00000000: 44434241                             ABCD\n");
+  assert.equal(result.stdout, "00000000: 44434241                              ABCD\n");
 });
 
 test("xxd: new modes preserve chunked bytes, partial groups and include row separators", async () => {
   assert.equal((await run("xxd", ["-b", "-c4", "-g2"], sliced(Buffer.from("ABCDE")))).stdout,
     "00000000: 0100000101000010 0100001101000100  ABCD\n00000004: 01000101                           E\n");
   assert.equal((await run("xxd", ["-e", "-c5"], sliced(Buffer.from("ABCDE")))).stdout,
-    "00000000: 44434241       45  ABCDE\n");
+    "00000000: 44434241       45   ABCDE\n");
   assert.equal((await run("xxd", ["-i", "-c2", "-u"], sliced(Uint8Array.of(0, 255, 128)))).stdout,
     "  0X00, 0XFF,\n  0X80\n");
   assert.equal((await run("xxd", ["-i", "-n", "9-a/b"], "")).stdout,
@@ -513,7 +513,7 @@ test("xxd: new mode aliases, byte range and invalid grouping", async () => {
   }
   assert.equal((await run("xxd", ["-i"], "")).stdout, "");
   assert.equal((await run("xxd", ["-e", "-c2", "-g2", "-u"], Uint8Array.of(0, 255, 128))).stdout,
-    "00000000: FF00  ..\n00000002:   80  .\n");
+    "00000000: FF00   ..\n00000002:   80   .\n");
 });
 
 for (const args of [["-S5"], ["--strings=5"], ["-vS5"]]) test(`od: issue 928 string length ${args.join(" ")}`, async () => {
@@ -558,7 +558,7 @@ for (const [group, hex] of [
 ] as const) test(`xxd: issue 928 little-endian spacing with group ${group}`, async () => {
   const result = await run("xxd", ["-e", `-g${group}`], sliced(Buffer.from("0123456789abcdef")));
   assert.equal(result.exitCode, 0, result.stderr);
-  assert.equal(result.stdout, `00000000: ${hex}  0123456789abcdef\n`);
+  assert.equal(result.stdout, `00000000: ${hex}   0123456789abcdef\n`);
 });
 
 

@@ -4,10 +4,12 @@ import test from "node:test";
 import {
   agentCommands, byteCommands, CommandRegistry, createAgentCommands, createByteCommands,
   createMemoryFileSystem, Shell, toByteSource,
-  type ByteSource, type CommandDefinition, type FileSystem,
+  type ByteSource, type CommandDefinition,
 } from "../../../src/index.js";
 import { createEncodingCommands } from "../../../src/commands/bytes/encoding/index.js";
 import { createChecksumCommands } from "../../../src/commands/bytes/checksums/index.js";
+
+import type { FuseFileSystem } from "@poe-code/safe-fs/runtime-core";
 
 const encoder = new TextEncoder();
 
@@ -33,7 +35,7 @@ for (const name of ["base64", "base32", "sha512sum", "sha384sum", "sha256sum", "
 
 async function run(
   definitions: readonly CommandDefinition[], name: string, args: readonly string[] = [],
-  stdin: ByteSource = toByteSource(""), fs: FileSystem = createMemoryFileSystem(),
+  stdin: ByteSource = toByteSource(""), fs: FuseFileSystem = createMemoryFileSystem().fuse!,
   signal = new AbortController().signal,
 ) {
   const stdout: Uint8Array[] = [];
@@ -87,9 +89,9 @@ test("zero-byte limits accept EOF and zero-count commands do not acquire input",
   }
   const fs = createMemoryFileSystem();
   await fs.writeFile("/unread", new Uint8Array());
-  fs.readStream = () => { assert.fail("zero-count command acquired file input"); };
+  fs.fuse!.open = async () => { assert.fail("zero-count command acquired file input"); };
   for (const [name, args] of [["xxd", ["-l0", "/unread"]], ["od", ["-N0", "/unread"]]] as const) {
-    assert.equal((await run(commands, name, args, toByteSource(""), fs)).exitCode, 0);
+    assert.equal((await run(commands, name, args, toByteSource(""), fs.fuse!)).exitCode, 0);
   }
   const overflow = await run(commands, "sha256sum", [], toByteSource("a"));
   assert.equal(overflow.exitCode, 1);
@@ -102,9 +104,9 @@ test("od shares input admission across file operands", async () => {
   await fs.writeFile("/second", new Uint8Array(5));
   await fs.writeFile("/never", new Uint8Array(1));
   const opened: string[] = [];
-  const read = fs.readStream.bind(fs);
-  fs.readStream = (path, options) => { opened.push(path); return read(path, options); };
-  const result = await run(definitions(8), "od", ["-An", "-tx1", "/first", "/second", "/never"], toByteSource(""), fs);
+  const lookup = fs.fuse!.lookup.bind(fs.fuse!);
+  fs.fuse!.lookup = (parent, name, options) => { opened.push(`/${new TextDecoder().decode(name)}`); return lookup(parent, name, options); };
+  const result = await run(definitions(8), "od", ["-An", "-tx1", "/first", "/second", "/never"], toByteSource(""), fs.fuse!);
   assert.equal(result.exitCode, 1);
   assert.match(result.stderr, /EFBIG/);
   assert.deepEqual(opened, ["/first", "/second"]);
@@ -117,9 +119,9 @@ for (const algorithm of ["sha512", "sha384", "sha224", "sha256"]) {
     await fs.writeFile("/second", new Uint8Array(5));
     await fs.writeFile("/never", new Uint8Array(1));
     const opened: string[] = [];
-    const read = fs.readStream.bind(fs);
-    fs.readStream = (path, options) => { opened.push(path); return read(path, options); };
-    const result = await run(definitions(8), `${algorithm}sum`, ["/first", "/second", "/never"], toByteSource(""), fs);
+    const lookup = fs.fuse!.lookup.bind(fs.fuse!);
+    fs.fuse!.lookup = (parent, name, options) => { opened.push(`/${new TextDecoder().decode(name)}`); return lookup(parent, name, options); };
+    const result = await run(definitions(8), `${algorithm}sum`, ["/first", "/second", "/never"], toByteSource(""), fs.fuse!);
     assert.equal(result.exitCode, 1);
     assert.match(result.stderr, /EFBIG/);
     assert.deepEqual(opened, ["/first", "/second"]);
@@ -134,10 +136,10 @@ for (const algorithm of ["sha512", "sha384", "sha224", "sha256"]) {
     await fs.writeFile("/data", payload);
     await fs.writeFile("/manifest", manifest);
     const total = manifest.length + payload.length;
-    const exact = await run(definitions(total), `${algorithm}sum`, ["-c", "/manifest"], toByteSource(""), fs);
+    const exact = await run(definitions(total), `${algorithm}sum`, ["-c", "/manifest"], toByteSource(""), fs.fuse!);
     assert.equal(exact.exitCode, 0, exact.stderr);
     assert.equal(exact.stdout.toString(), "/data: OK\n");
-    const overflow = await run(definitions(total - 1), `${algorithm}sum`, ["-c", "/manifest"], toByteSource(""), fs);
+    const overflow = await run(definitions(total - 1), `${algorithm}sum`, ["-c", "/manifest"], toByteSource(""), fs.fuse!);
     assert.equal(overflow.exitCode, 1);
     assert.match(overflow.stderr, /EFBIG/);
   });
@@ -149,21 +151,33 @@ for (const algorithm of ["sha512", "sha384", "sha224", "sha256"]) {
     let closed = false;
     let resumed = false;
     const opened: string[] = [];
-    fs.readStream = path => {
-      opened.push(path);
-      if (path === "/data") return toByteSource(payload);
-      if (path !== "/manifest") assert.fail(`unexpected acquisition ${path}`);
-      return (async function* () {
-        try { yield entry; resumed = true; yield entry; }
-        finally { closed = true; }
-      })();
+    await fs.writeFile("/data", payload);
+    await fs.writeFile("/manifest", new Uint8Array([...entry, ...entry]));
+    const core = fs.fuse!;
+    const manifest = await core.lookup(core.root, encoder.encode("manifest"));
+    const lookup = core.lookup.bind(core);
+    core.lookup = (parent, name, options) => { opened.push(`/${new TextDecoder().decode(name)}`); return lookup(parent, name, options); };
+    const read = core.read.bind(core);
+    core.read = (ino, handle, offset, size, options) => {
+      if (ino === manifest.ino) {
+        if (offset > 0n) resumed = true;
+        size = Math.min(size, entry.length);
+      }
+      return read(ino, handle, offset, size, options);
     };
-    const result = await run(definitions(entry.length + payload.length - 1), `${algorithm}sum`, ["-c", "/manifest", "/never"], toByteSource(""), fs);
+    const release = core.release.bind(core);
+    core.release = async (ino, handle) => {
+      if (ino === manifest.ino) closed = true;
+      await release(ino, handle);
+    };
+    core.fileInfo = async () => ({ seekable: false });
+    const result = await run(definitions(entry.length + payload.length - 1), `${algorithm}sum`, ["-c", "/manifest", "/never"], toByteSource(""), fs.fuse!);
     assert.equal(result.exitCode, 1);
     assert.match(result.stderr, /EFBIG/);
     assert.deepEqual(opened, ["/manifest", "/data"]);
     assert.equal(resumed, false);
     assert.equal(closed, true);
+    await core.forget(manifest.ino, 1);
   });
 }
 
@@ -203,6 +217,6 @@ test("caller cancellation outranks input-budget failure during source finalizati
     try { yield new Uint8Array(2); }
     finally { closed = true; controller.abort(0); }
   })();
-  await assert.rejects(run(definitions(1), "sha256sum", [], source, createMemoryFileSystem(), controller.signal), error => Object.is(error, 0));
+  await assert.rejects(run(definitions(1), "sha256sum", [], source, createMemoryFileSystem().fuse!, controller.signal), error => Object.is(error, 0));
   assert.equal(closed, true);
 });

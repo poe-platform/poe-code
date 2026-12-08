@@ -1,3 +1,4 @@
+import { FsError } from "@poe-code/safe-fs/contracts";
 import { writeFuseFile, mkdirFusePath, statFusePath, removeFusePath, renameFusePath, readFuseDirectory } from "@poe-code/safe-fs/runtime-core";
 import { decodeExr } from "@poe-code/mp4-ast";
 import { encodeBmp } from "./bmp.js";
@@ -12544,7 +12545,9 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                       }
                       for (const entry of entries) {
                         budget.checkCpu();
-                        const name = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(entry.name);
+                        let name: string;
+                        try { name = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(entry.name); }
+                        catch { throw new FsError("ENOTSUP", { syscall: "readdir", path: directory, message: "Directory entry is not valid UTF-8" }); }
                         if (name.startsWith(".") && !component.startsWith(".") && !component.startsWith("\\.")) continue;
                         if (matchesImageGlob(component, name, budget)) matches.push(resolvePath(directory, name));
                       }

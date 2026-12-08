@@ -98,7 +98,10 @@ export async function mogrifyFileTargets(target: string, filesystem: FuseFileSys
     if (!["*", "?", "[", "{"].some(token => pattern.includes(token))) return [target];
     try {
         const entries = await readFuseDirectory(filesystem, resolvePath(cwd, directory || "."), { signal });
-        return await drainCooperativeSteps(mogrifyTargets(target, entries.filter(entry => entry.type !== "directory").map(entry => directory + new TextDecoder("utf-8",{fatal:true,ignoreBOM:true}).decode(entry.name))), signal);
+        return await drainCooperativeSteps(mogrifyTargets(target, entries.filter(entry => entry.type !== "directory").map(entry => {
+            try { return directory + new TextDecoder("utf-8", {fatal: true, ignoreBOM: true}).decode(entry.name); }
+            catch { throw new FsError("ENOTSUP", {syscall: "readdir", path: resolvePath(cwd, directory || "."), message: "Directory entry is not valid UTF-8"}); }
+        })), signal);
     } catch (error) {
         signal.throwIfAborted();
         if (error instanceof FsError && ["ENOENT", "ENOTDIR", "EACCES", "EPERM"].includes(error.code)) return [target];

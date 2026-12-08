@@ -22446,7 +22446,16 @@ export async function runMogrifyCli(argv: readonly string[], files: Map<string, 
             if (files.stderr) await writeIdentifyText(files.stderr, plan.stderr, active);
             return { exitCode: plan.exitCode, stdout: combined.stdout + (files.stdout ? "" : plan.stdout), stderr: combined.stderr + (files.stderr ? "" : plan.stderr) };
         }
-        for (const name of await mogrifyFileTargets(plan.target, files.filesystem, files.cwd, active)) {
+        let targets: string[];
+        try { targets = await mogrifyFileTargets(plan.target, files.filesystem, files.cwd, active); }
+        catch (error) {
+            active.throwIfAborted();
+            if (!(error instanceof FsError) || error.code !== "ENOTSUP") throw error;
+            const stderr = `mogrify: ${error.message}\n`;
+            if (files.stderr) await writeIdentifyText(files.stderr, stderr, active);
+            return {exitCode: 1, stdout: combined.stdout, stderr: combined.stderr + (files.stderr ? "" : stderr)};
+        }
+        for (const name of targets) {
             const args = plan.args(name);
             let current = 0;
             const native = scopeFuseFileSystem(files.filesystem, () => {}, active);

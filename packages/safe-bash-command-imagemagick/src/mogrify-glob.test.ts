@@ -59,3 +59,32 @@ it("does not expand option arguments or wildcard parent directories", async () =
     const unmatched = await runMagickCli(["mogrify", "-negate", "/im?ges/*.png"], files);
     expect(unmatched.exitCode).toBe(1);
 });
+
+it("reports unsupported directory bytes without modifying replacement filenames", async () => {
+    const memory = new MemoryFileSystem();
+    await memory.writeFile("/�", new TextEncoder().encode("keep"));
+    const native = memory.fuse!;
+    const filesystem = new Proxy(native, { get(target, key) {
+        if (key === "readdir") return async (...args: Parameters<typeof native.readdir>) => {
+            const page = await native.readdir(...args);
+            return { entries: [...page.entries, { name: Uint8Array.of(0xff), type: "file" as const, nextOffset: (page.entries.at(-1)?.nextOffset ?? 0n) + 1n }], eof: true };
+        };
+        const value = Reflect.get(target, key, target); return typeof value === "function" ? value.bind(target) : value;
+    } });
+    const result = await runMagickCli(["mogrify", "-negate", "/*"], { filesystem, cwd: "/" });
+    expect(result.exitCode).toBe(1);
+    expect(result.stderr).toMatch(/ENOTSUP.*UTF-8/);
+    expect(new TextDecoder().decode(await memory.readFile("/�"))).toBe("keep");
+    expect((await memory.readdir("/")).map(entry => entry.name)).toEqual(["�"]);
+});
+
+it("preserves a leading BOM when a mogrify glob selects a filename", async () => {
+    const memory = new MemoryFileSystem();
+    const source = await sharp(new Uint8Array([255, 0, 0]), {raw: {width: 1, height: 1, channels: 3}}).png().toBuffer();
+    await memory.writeFile("/\ufeffimage.png", source);
+    await memory.writeFile("/image.png", source);
+    const result = await runMagickCli(["mogrify", "-negate", "/\ufeff*.png"], {filesystem: memory.fuse!, cwd: "/"});
+    expect(result.exitCode, result.stderr).toBe(0);
+    expect(decodeImage(await memory.readFile("/\ufeffimage.png")).data).toEqual(Uint8Array.of(0, 255, 255, 255));
+    expect(await memory.readFile("/image.png")).toEqual(source);
+});

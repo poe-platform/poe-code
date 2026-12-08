@@ -224,7 +224,7 @@ async function publish(item: Prepared, budget: Budget, rejects: Set<string>, pub
     else if ((await inspect(budget, dirname(path)))?.type !== "directory") throw new ToolError(`reject parent does not exist: ${dirname(path)}`);
     const stat = await inspect(budget, path);
     regular(stat, path);
-    const publicationMode = mode ?? (stat?.mode === undefined ? undefined : stat.mode & 0o7777);
+    const publicationMode = mode ?? (stat?.permissions === false || stat?.mode === undefined ? undefined : stat.mode & 0o7777);
     if (append && stat) text = await documents.concat(await documents.read(path), text);
     await publication.write(path, text.range(0, text.size), stat, publicationMode, mtimeMs);
   };
@@ -364,14 +364,14 @@ async function run(context: CommandContext, budget: Budget): Promise<number> {
       const path = resolvePath(context.cwd, name);
       activePath = path;
       const pruning = pruneParents(name, context.cwd).filter(parent => parent !== context.cwd);
-      if (!options.dryRun) await publication.capture(path, pruning);
+      if (!options.dryRun && !outputToStdout) await publication.capture(path, pruning);
       if (path === paths.input || backupPaths.has(path) || rejectPaths.has(path)) throw new ToolError(`patch target aliases input or an earlier output: ${path}`);
       targets.add(path);
       const prior = options.atomic ? staged.get(path) : undefined;
       const stat = await inspect(budget, path);
       regular(stat, path);
       if (stat && options.readOnly !== "ignore") {
-        if (stat.mode !== undefined && !(stat.mode & 0o222)) {
+        if (stat.permissions !== false && stat.mode !== undefined && !(stat.mode & 0o222)) {
           const refuse = options.readOnly === "fail";
           await status(`File ${name} is read-only; ${refuse ? "refusing to patch" : "trying to patch anyway"}\n`);
           if (refuse) {
@@ -484,7 +484,7 @@ async function run(context: CommandContext, budget: Budget): Promise<number> {
         ...(outputPath === undefined ? {} : { sourcePath: path, ...(original === undefined ? {} : { sourceOriginal: original }) }),
         ...(backup === undefined ? prior?.backup === undefined ? {} : { backup: prior.backup } : { backup }),
         ...(backupPath === undefined ? {} : { backupPath }),
-        ...(prior?.backupMode !== undefined ? { backupMode: prior.backupMode } : backup !== undefined && stat?.mode !== undefined ? { backupMode: stat.mode & 0o7777 } : {}),
+        ...(prior?.backupMode !== undefined ? { backupMode: prior.backupMode } : backup !== undefined && stat?.permissions !== false && stat?.mode !== undefined ? { backupMode: stat.mode & 0o7777 } : {}),
         ...(mtimeMs === undefined ? {} : { mtimeMs }),
         ...(rejectPath === undefined ? {} : { rejectPath, reject: rejected! }), parents: remove ? pruning : [] };
       const displayName = quotePatchName(name, options.quotingStyle);

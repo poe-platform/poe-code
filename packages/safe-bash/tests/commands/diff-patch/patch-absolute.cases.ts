@@ -10,7 +10,7 @@ test("exact comparator absolute-target integration uses virtual root", async () 
   await fs.mkdir("/fixture");
   await fs.writeFile("/fixture/old", Buffer.from("a\nb\n"));
   await fs.writeFile("/fixture/new", Buffer.from("a\nc\n"));
-  const shell = new Shell({ fs, cwd: "/fixture" }).use(standardCommands()).use(diffPatchCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/fixture" }).use(standardCommands()).use(diffPatchCommands());
   const result = await shell.exec("diff -u --label old --label new old new > change; patch /fixture/old < change; cat old");
   assert.equal(result.exitCode, 0, result.stderr);
   assert.equal(result.stderr, "");

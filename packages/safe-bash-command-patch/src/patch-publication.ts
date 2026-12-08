@@ -33,6 +33,8 @@ export class PatchPublication {
       if (entry.attr.type !== "directory") throw new ToolError(`unsafe patch parent: ${path}`);
       this.directories.set(path, entry);
     }
+    const parent = paths.findLast(path => this.directories.has(path))!;
+    await fs.access(this.directories.get(parent)!.ino, 3, { signal: this.context.signal });
     return paths.filter(path => path !== "/" && this.directories.has(path)).map(path => ({
       parent: this.directories.get(dirname(path))!.ino, name: new TextEncoder().encode(basename(path)), ino: this.directories.get(path)!.ino,
     }));

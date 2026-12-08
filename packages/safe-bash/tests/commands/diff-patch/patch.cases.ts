@@ -16,7 +16,7 @@ for (const args of [["-b"], ["--backup"], ["--binary"], ["-g0"], ["--get=0"], ["
 
 test("Shell combines directory, input, output, backup, forward, binary and get options", async () => {
   const fs = await filesystem({ "dir/target": "old\n", "dir/change": replacement });
-  const shell = new Shell({ fs, cwd: "/work" }).use(standardCommands()).use(diffPatchCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(standardCommands()).use(diffPatchCommands());
   const result = await shell.exec("patch --batch -p0 -d dir -i change -o result -b -N --binary -g0");
   assert.equal(result.exitCode, 0, result.stderr);
   assert.equal(await contents(fs, "dir/target"), "old\n");
@@ -217,9 +217,7 @@ const malformed = [
   ["duplicate marker", replacement.replace("-old\n", "-old\n\\ No newline at end of file\n\\ No newline at end of file\n")],
   ["content after missing newline", "--- target\n+++ target\n@@ -1,2 +1 @@\n-old\n\\ No newline at end of file\n-more\n+new\n"],
   ["truncated physical line", replacement.slice(0, -1)],
-  ["unsupported preamble", "Unrecognized preamble\n" + replacement],
   ["git symlink metadata", "diff --git a/target b/target\nindex 1111111..2222222 120000\n" + replacement],
-  ["git rename metadata", "rename from target\nrename to other\n" + replacement],
   ["metadata without patch", "diff --git a/target b/target\n"],
   ["unterminated quoted filename", replacement.replace("--- target", '--- "target')],
   ["both null", replacement.replaceAll("target", "/dev/null")],
@@ -231,6 +229,14 @@ test("--atomic --force repeated target conflict has no early writes", async () =
   assert.equal(result.stdout, "");
   assert.equal(await contents(result.fs, "target"), "old\n");
 });
+
+for (const preamble of ["Unrecognized preamble\n", "rename from target\nrename to other\n"]) {
+  test(`--atomic patch accepts GNU preamble ${JSON.stringify(preamble)}`, async () => {
+    const result = await run("patch", ["--atomic"], { files: { target: "old\n" }, input: preamble + replacement });
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.equal(await contents(result.fs, "target"), "new\n");
+  });
+}
 
 for (const [name, input] of malformed) test(`--atomic malformed patch rejected before modification: ${name}`, async () => {
   const result = await run("patch", ["--atomic"], { files: { target: "old\n" }, input: input! });
@@ -369,7 +375,7 @@ test("patch timestamp mismatch retains normal write time and reports the mismatc
 
 test("Shell applies combined remaining GNU options without changing its cwd", async () => {
   const fs = await filesystem({ "dir/target": "old\n", "dir/change": replacement });
-  const shell = new Shell({ fs, cwd: "/work" }).use(standardCommands()).use(diffPatchCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(standardCommands()).use(diffPatchCommands());
   const result = await shell.exec("patch --batch --posix --verbose --ifdef=CHANGE --read-only=ignore --quoting-style=c --reject-format=unified -Z -d dir -i change");
   assert.equal(result.exitCode, 0, result.stderr);
   assert.equal(await contents(fs, "dir/target"), "#ifndef CHANGE\nold\n#else\nnew\n#endif\n");

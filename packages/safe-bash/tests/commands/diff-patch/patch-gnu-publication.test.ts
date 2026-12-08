@@ -12,7 +12,7 @@ const twoHunks = replacement + "@@ -3 +3 @@ function\n-tail\n+TAIL\n";
 for (const command of ["patch --batch target change.patch", "patch --batch -- target change.patch"]) {
   test(`positional patch input through Shell: ${command}`, async () => {
     const fs = await filesystem({ target: "old\n", "change.patch": replacement });
-    const result = await new Shell({ fs, cwd: "/work" }).use(diffPatchCommands()).exec(command, { stdin: "" });
+    const result = await new Shell({ fs: fs.fuse!, cwd: "/work" }).use(diffPatchCommands()).exec(command, { stdin: "" });
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(result.stdout, "patching file target\n");
     assert.equal(result.stderr, "");
@@ -39,7 +39,7 @@ for (const command of [
     const input = "*** target\n--- target\n***************\n*** 1 ****\n! old\n--- 1 ----\n! new\n"
       + "\\ No newline at end of file\n\\ No newline at end of file\n";
     const fs = await filesystem({ target: "old\nkeep\nend\n", other: "old\n", "change.patch": input });
-    const result = await new Shell({ fs, cwd: "/work" }).use(diffPatchCommands()).exec(command, { stdin: input });
+    const result = await new Shell({ fs: fs.fuse!, cwd: "/work" }).use(diffPatchCommands()).exec(command, { stdin: input });
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(result.stdout, "patching file target\n");
     assert.equal(result.stderr, "");
@@ -61,7 +61,7 @@ for (const atomic of [false, true]) for (const mode of [0o666, 0o640, 0o600]) fo
     const fs = await filesystem({ target: "prefix\nold\ntail\n", ...(existing ? { "target.orig": "stale\n" } : {}) });
     await fs.chmod("/work/target", mode);
     if (existing) await fs.chmod("/work/target.orig", 0o644);
-    const shell = new Shell({ fs, cwd: "/work" }).use(diffPatchCommands());
+    const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(diffPatchCommands());
     const result = await shell.exec(`umask 077; patch${atomic ? " --atomic" : ""}`, { stdin: replacement });
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(await contents(fs, "target.orig"), "prefix\nold\ntail\n");
@@ -70,27 +70,25 @@ for (const atomic of [false, true]) for (const mode of [0o666, 0o640, 0o600]) fo
   });
 }
 
-for (const pathSpecific of [false, true]) {
-  test(`backup mode respects permissionless capability: ${pathSpecific}`, async () => {
-    const backing = await filesystem({ target: "prefix\nold\ntail\n" });
-    let backups = 0;
-    const fs = new Proxy(backing, {
-      get(target, property) {
-        if (property === "capabilities") return { ...target.capabilities, permissions: pathSpecific };
-        if (property === "capabilitiesFor") return async () => ({ ...target.capabilities, permissions: false });
-        if (property === "createStagedFile") return async (...args: Parameters<NonNullable<FileSystem["createStagedFile"]>>) => {
-          backups++;
-          assert.equal(args[3]?.mode, undefined);
-          return target.createStagedFile(...args);
-        };
-        if (property === "chmod") return async () => { throw new Error("permissionless backup must not chmod"); };
-        const value: unknown = Reflect.get(target, property, target);
-        return typeof value === "function" ? value.bind(target) : value;
-      },
-    });
-    const result = await new Shell({ fs, cwd: "/work" }).use(diffPatchCommands()).exec("patch", { stdin: replacement });
+for (const existing of [false, true]) {
+  test(`backup mode respects permissionless native metadata, existing=${existing}`, async () => {
+    const backing = await filesystem({ target: "prefix\nold\ntail\n", ...(existing ? { "target.orig": "stale\n" } : {}) });
+    const core = backing.fuse!;
+    const getattr = core.getattr, lookup = core.lookup, publish = core.publish!;
+    let publications = 0;
+    core.getattr = async (...args) => ({ ...await getattr(...args), permissions: false });
+    core.lookup = async (...args) => {
+      const entry = await lookup(...args);
+      return { ...entry, attr: { ...entry.attr, permissions: false } };
+    };
+    core.publish = async (...args) => {
+      publications++;
+      assert.equal(args[3].mode, undefined);
+      return publish(...args);
+    };
+    const result = await new Shell({ fs: core, cwd: "/work" }).use(diffPatchCommands()).exec("patch", { stdin: replacement });
     assert.equal(result.exitCode, 0, result.stderr);
-    assert.equal(backups, 2);
+    assert.equal(publications, 2);
     assert.equal(await contents(backing, "target.orig"), "prefix\nold\ntail\n");
   });
 }
@@ -139,15 +137,16 @@ for (const atomic of [false, true]) for (const suffix of [".orig", ".rej"]) for 
   });
 }
 
-test("patch command substitution retains streamed conditional publication", async t => {
+test("patch command substitution retains streamed conditional publication", async () => {
   const fs = await filesystem({ target: "old\n", "change.patch": replacement });
   let publications = 0;
-  const publish = fs.publishStagedFile!.bind(fs);
-  t.mock.method(fs, "publishStagedFile", async (...args: Parameters<typeof publish>) => {
+  const core = fs.fuse!;
+  const publish = core.publish!;
+  core.publish = async (...args) => {
     publications++;
     return publish(...args);
-  });
-  const result = await new Shell({ fs, cwd: "/work" }).use(standardCommands()).use(diffPatchCommands())
+  };
+  const result = await new Shell({ fs: fs.fuse!, cwd: "/work" }).use(standardCommands()).use(diffPatchCommands())
     .exec('result=$(patch target change.patch); printf "%s\\n" "$result"');
   assert.equal(result.exitCode, 0, result.stderr);
   assert.equal(result.stdout, "patching file target\n");

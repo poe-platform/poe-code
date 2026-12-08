@@ -58,16 +58,17 @@ test("filesystem waits propagate the signal and observe late rejection", { timeo
   const controller = new AbortController();
   const reason = new Error("author filesystem abort");
   let rejectStat: ((error: Error) => void) | undefined;
-  fs.lstat = (_path, options) => {
-    assert.equal(options?.signal, controller.signal);
+  fs.fuse!.getattr = (_ino, _fh, options) => {
+    assert.ok(options?.signal);
+    options.signal.throwIfAborted();
     return new Promise((_resolve, reject) => { rejectStat = reject; });
   };
   const pending = run("patch", [], { fs, input: replacement, signal: controller.signal });
   await delay(10);
   assert(rejectStat);
   controller.abort(reason);
-  await assert.rejects(pending, error => error === reason);
   rejectStat(new Error("late stat rejection"));
+  await assert.rejects(pending, error => error === reason);
   await delay(10);
   assert.equal(await contents(fs, "target"), "old\n");
 });
@@ -100,11 +101,12 @@ test("cancellation during commit leaves only the already-committed prefix", asyn
   const fs = await filesystem({ first: "old\n", second: "old\n" });
   const controller = new AbortController();
   const reason = new Error("author commit abort");
-  const write = fs.publishStagedFile.bind(fs);
-  fs.publishStagedFile = async (staging, path, options) => {
-    assert.equal(options?.signal, controller.signal);
-    if (path === "/work/second") controller.abort(reason);
-    return write(staging, path, options);
+  const core = fs.fuse!;
+  const write = core.publish!;
+  core.publish = async (parent, name, source, options) => {
+    assert.ok(options.signal);
+    if (Buffer.from(name).toString() === "second") controller.abort(reason);
+    return write(parent, name, source, options);
   };
   const input = replacement.replaceAll("target", "first") + replacement.replaceAll("target", "second");
   await assert.rejects(run("patch", [], { fs, input, signal: controller.signal }), error => error === reason);

@@ -7,16 +7,12 @@ import { filesystem } from "./helpers.js";
 
 async function budget(names: readonly string[], options: DiffPatchOptions = {}) {
   const backing = await filesystem();
+  backing.fuse!.readdir = async (_ino, _fh, cookie) => ({ entries: cookie ? [] : names.map((name, index) => ({ name: Buffer.from(name), type: "file" as const, nextOffset: BigInt(index + 1) })), eof: true });
   const context: CommandContext = {
     command: "patch", args: [], cwd: "/work", env: {}, signal: new AbortController().signal,
     stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write() {} },
-    fs: new Proxy(backing, {
-      get(target, property) {
-        if (property === "readdir") return async () => names.map(name => ({ name, type: "file" as const }));
-        const value: unknown = Reflect.get(target, property, target);
-        return typeof value === "function" ? value.bind(target) : value;
-      },
-    }),
+    fs: backing.fuse!,
+
   };
   return new Budget(context, options);
 }

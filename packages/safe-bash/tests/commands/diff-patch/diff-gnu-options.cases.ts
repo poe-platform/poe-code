@@ -142,7 +142,7 @@ for (const fixture of [
   { flags: "-u0", format: "unified", width: 0 },
 ] as const) test(`context selectors through Shell plugin: ${fixture.flags}`, async () => {
   const fs = await filesystem(files);
-  const shell = new Shell({ fs, cwd: "/work" }).use(standardCommands()).use(diffPatchCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(standardCommands()).use(diffPatchCommands());
   const actual = await shell.exec(`cat left | diff ${fixture.flags} --label='BEFORE name' -L 'AFTER name' - right`);
   assert.equal(actual.exitCode, 1, actual.stderr);
   assert.equal(actual.stdout, expected(fixture.width, fixture.format));

@@ -34,7 +34,7 @@ export async function run(tool: "diff" | "patch", args: readonly string[], optio
   const command = createDiffPatchCommands(options.options).find(item => item.name === tool)!;
   const input = options.input ?? "";
   const result = await command.execute({
-    command: tool, args, fs, cwd: "/work", env: {},
+    command: tool, args, fs: fs.fuse!, cwd: "/work", env: {},
     signal: options.signal ?? new AbortController().signal,
     stdin: typeof input === "string" || input instanceof Uint8Array ? toByteSource(input) : input,
     stdout: options.stdout ?? { async write(chunk) { stdout.push(chunk.slice()); } },

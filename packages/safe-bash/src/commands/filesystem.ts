@@ -449,7 +449,7 @@ export function filesystemCommands(maxDirectoryEntries?: number, maxRecursiveDir
       } finally { await answers.return(undefined); }
     }),
     define("rm", context => {
-      if (!context.fs.capabilities.atomicTrash && maxRecursiveDirectoryDepth === Infinity && !context.argumentValues && !context.signal.aborted && (context.args.length === 1 || context.args.length === 2)) {
+      if (maxRecursiveDirectoryDepth === Infinity && !context.argumentValues && !context.signal.aborted && (context.args.length === 1 || context.args.length === 2)) {
         const fastCtx = context as { _fastMemoryBackingFs?: FileSystem & { symlinkCount?: number; tryRmFastSync?: (path: string, recursive: boolean, force: boolean) => boolean }; _chargeFastFsOp?: () => void; _hasInfiniteFsOpsLimit?: boolean };
         const backingMem = fastCtx._fastMemoryBackingFs;
         if (
@@ -459,7 +459,6 @@ export function filesystemCommands(maxDirectoryEntries?: number, maxRecursiveDir
           backingMem.capabilitiesFor === undefined &&
           backingMem.symlinkCount === 0 &&
           !backingMem.capabilities.readOnly &&
-          backingMem.capabilities.atomicTrash !== true &&
           backingMem.capabilities.remove !== false &&
           backingMem.capabilities.recursiveRemove !== false &&
           backingMem.capabilities.removeDirectory !== false &&
@@ -540,8 +539,6 @@ export function filesystemCommands(maxDirectoryEntries?: number, maxRecursiveDir
         backingMem !== undefined &&
         backingMem.capabilitiesFor === undefined &&
         backingMem.symlinkCount === 0 &&
-        backingMem.capabilities.atomicTrash !== true &&
-        caps.atomicTrash !== true &&
         caps.remove !== false &&
         caps.recursiveRemove !== false &&
         caps.removeDirectory !== false &&
@@ -611,19 +608,6 @@ export function filesystemCommands(maxDirectoryEntries?: number, maxRecursiveDir
             throw new FsError("ENOENT", { path });
           }
           if (stat.type === "directory" && !recursive && !parsed.flags.has("d")) throw new FsError("EISDIR", { path });
-          const trashCapabilities = await context.fs.capabilitiesFor?.(path, {signal: context.signal, creation: "exclusive"}) ?? context.fs.capabilities;
-          if (trashCapabilities.atomicTrash) {
-            if (!context.fs.trashPut) throw new FsError("ENOTSUP", {path, message: "atomic trash unavailable"});
-            if (stat.type === "directory" && !recursive && (await readDirectory(context, path, true)).length) throw new FsError("ENOTEMPTY", {path});
-            if (interactive === "always" && !await confirm(`remove '${escapeText(operand, "display")}'`)) return false;
-            try { await context.fs.trashPut(path, {signal: context.signal}); }
-            catch (error) {
-              context.signal.throwIfAborted();
-              if (!force || codeOf(error) !== "ENOENT") throw error;
-            }
-            if (parsed.flags.has("v")) await output(context, `removed '${escapeText(operand, "display")}'\n`);
-            return true;
-          }
           if (interactive === "always" || recursiveTraversal) {
             const display = escapeText(operand, "display");
             if (stat.type === "directory" && recursive) {
@@ -655,22 +639,28 @@ export function filesystemCommands(maxDirectoryEntries?: number, maxRecursiveDir
             if (!currentStat || currentStat.type !== stat.type || (stat.ino !== undefined && currentStat.ino !== stat.ino) || (stat.dev !== undefined && currentStat.dev !== stat.dev)) {
               throw new FsError("EAGAIN", { syscall: "rm", path });
             }
-            const ancestorPaths: string[] = ["/"];
-            if (parentDir !== "/") {
-              let prefix = "";
-              for (const part of parentDir.split("/").filter(Boolean)) {
-                prefix += `/${part}`;
-                ancestorPaths.push(prefix);
+            const parentCapabilities = await context.fs.capabilitiesFor?.(parentDir, { signal: context.signal, stagingAncestry: true }) ?? context.fs.capabilities;
+            if (parentCapabilities.synchronousDirectoryValidation === true
+              && parentCapabilities[stat.type === "directory" ? "atomicTreeRemoval" : "atomicEntryRemoval"] === true) {
+              const ancestorPaths: string[] = ["/"];
+              if (parentDir !== "/") {
+                let prefix = "";
+                for (const part of parentDir.split("/").filter(Boolean)) {
+                  prefix += `/${part}`;
+                  ancestorPaths.push(prefix);
+                }
               }
+              const ancestors = await Promise.all(ancestorPaths.map(async entryPath => ({
+                path: entryPath,
+                stat: await context.fs.lstat(entryPath, { signal: context.signal }),
+              })));
+              const parentStat = ancestors.at(-1)!.stat;
+              await bindConditionalMutation(currentStat.identityScope, { path: canonicalPath, parent: parentStat, expected: currentStat, ancestors }, () =>
+                context.fs.rm(canonicalPath, { recursive, force: parsed.flags.has("f"), signal: context.signal, parent: parentStat, expected: currentStat, ancestors } as never),
+              );
+            } else {
+              await context.fs.rm(canonicalPath, { recursive, force: parsed.flags.has("f"), signal: context.signal });
             }
-            const ancestors = await Promise.all(ancestorPaths.map(async entryPath => ({
-              path: entryPath,
-              stat: await context.fs.lstat(entryPath, { signal: context.signal }),
-            })));
-            const parentStat = ancestors.at(-1)!.stat;
-            await bindConditionalMutation(currentStat.identityScope, { path: canonicalPath, parent: parentStat, expected: currentStat, ancestors }, () =>
-              context.fs.rm(canonicalPath, { recursive, force: parsed.flags.has("f"), signal: context.signal, parent: parentStat, expected: currentStat, ancestors } as never),
-            );
           }
           if (parsed.flags.has("v")) await output(context, `removed ${stat.type === "directory" ? "directory " : ""}'${escapeText(operand, "display")}'\n`);
           return true;

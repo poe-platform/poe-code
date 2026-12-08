@@ -4,37 +4,73 @@ import { createMemoryFileSystem, createMountFileSystem, createDeviceFileSystem }
 import { Shell } from "../../src/shell/index.js";
 import { baseAgentCommands } from "../../src/registry-entry.js";
 
-for (const mounted of [false, true]) test(`atomic Trash through ${mounted ? 'mount/device' : 'direct'} shell`, async () => {
+for (const mounted of [false, true]) test(`ordinary removal stays separate from explicit Trash through ${mounted ? 'mount/device' : 'direct'} shell`, async () => {
   const backing = createMemoryFileSystem();
   await backing.mkdir('/folder');
   await backing.writeFile('/folder/note', new TextEncoder().encode('saved'));
+  await backing.writeFile('/file', new Uint8Array([1]));
   await backing.writeFile('/denied', new Uint8Array([1]));
   const puts: string[] = [];
+  let stored = false;
   const backend = new Proxy(backing, {get(target, key) {
     if (key === 'capabilities') return {...target.capabilities, atomicTrash: true};
-    if (key === 'trashPut') return async (path: string) => {puts.push(path); if (path === '/denied') throw new Error('EACCES'); await target.rename(path, '/saved');};
-    if (key === 'trashList') return async () => [{item: 'one', path: '/folder', deletionDate: '2026-11-25T12:00:00'}];
-    if (key === 'trashRestore') return async (_path: string, item: string) => {assert.equal(item, 'one'); await target.rename('/saved', '/folder');};
+    if (key === 'trashPut') return async (path: string) => {puts.push(path); if (path === '/denied') throw new Error('EACCES'); await target.rename(path, '/saved'); stored = true;};
+    if (key === 'trashList') return async () => stored ? [{item: 'one', path: '/folder', deletionDate: '2026-11-25T12:00:00'}] : [];
+    if (key === 'trashRestore') return async (_path: string, item: string) => {assert.equal(item, 'one'); await target.rename('/saved', '/folder'); stored = false;};
     const value = Reflect.get(target, key, target); return typeof value === 'function' ? value.bind(target) : value;
   }});
   const cwd = mounted ? '/org' : '/';
   const fs = mounted ? createDeviceFileSystem(createMountFileSystem({root: createMemoryFileSystem(), mounts: {'/org': backend}})) : backend;
   const shell = new Shell({fs, cwd}).use(baseAgentCommands());
+  const core = backing.fuse!;
+  const directory = await core.lookup(core.root, new TextEncoder().encode('folder'));
+  const entry = await core.lookup(directory.ino, new TextEncoder().encode('note'));
+  const handle = await core.open(entry.ino);
+  await core.forget(directory.ino, 1);
+  await core.forget(entry.ino, 1);
   try {
     assert.equal((await shell.exec('rm folder')).exitCode, 1);
     assert.equal((await shell.exec('rm -f missing')).exitCode, 0);
-    const removed = await shell.exec("printf 'y\\n' | rm -ri folder; trash-list");
+    const fileRemoved = await shell.exec('rm file');
+    assert.equal(fileRemoved.exitCode, 0, fileRemoved.stderr);
+    assert.deepEqual(puts, []);
+    const removed = await shell.exec('rm -rf folder && trash-list');
     assert.equal(removed.exitCode, 0, removed.stderr);
+    assert.deepEqual(puts, []);
+    assert.equal(removed.stdout, '');
+    await assert.rejects(backing.lstat('/file'), {code: 'ENOENT'});
+    await assert.rejects(backing.lstat('/folder'), {code: 'ENOENT'});
+    assert.equal((await core.getattr(entry.ino, handle)).nlink, 0n);
+    assert.equal(new TextDecoder().decode(await core.read(entry.ino, handle, 0n, 5)), 'saved');
+    await backing.mkdir('/folder');
+    await backing.writeFile('/folder/note', new TextEncoder().encode('saved'));
+    const declined = await shell.exec('rm -ri folder', { stdin: 'n\n' });
+    assert.equal(declined.exitCode, 0, declined.stderr);
+    assert.equal(new TextDecoder().decode(await backing.readFile('/folder/note')), 'saved');
+    const interactive = await shell.exec('rm -ri folder', { stdin: 'y\ny\ny\n' });
+    assert.equal(interactive.exitCode, 0, interactive.stderr);
+    assert.match(interactive.stderr, /descend into directory/);
+    assert.match(interactive.stderr, /remove regular file/);
+    assert.deepEqual(puts, []);
+    await assert.rejects(backing.lstat('/folder'), {code: 'ENOENT'});
+    await backing.mkdir('/folder');
+    await backing.writeFile('/folder/note', new TextEncoder().encode('saved'));
+    const trashed = await shell.exec('trash-put folder && trash-list');
+    assert.equal(trashed.exitCode, 0, trashed.stderr);
     assert.deepEqual(puts, ['/folder']);
-    assert.match(removed.stdout, /one/);
+    assert.match(trashed.stdout, /one/);
     const restored = await shell.exec('trash-restore one; cat folder/note');
     assert.equal(restored.exitCode, 0, restored.stderr);
     assert.equal(restored.stdout, 'saved');
     assert.equal((await shell.exec('trash-put folder')).exitCode, 0);
-    const failed = await shell.exec('rm -f denied');
+    const failed = await shell.exec('trash-put denied');
     assert.equal(failed.exitCode, 1, failed.stderr);
     assert.equal((await backing.readFile('/denied'))[0], 1);
-  } finally {await shell.dispose();}
+    const ordinary = await shell.exec('rm denied && trash-list');
+    assert.equal(ordinary.exitCode, 0, ordinary.stderr);
+    assert.match(ordinary.stdout, /one/);
+    assert.equal((await shell.exec('trash-restore one; cat folder/note')).stdout, 'saved');
+  } finally {await core.release(entry.ino, handle); await shell.dispose();}
 });
 
 test('trash restore selects a mount without mutating its root and rejects read-only mounts', async () => {

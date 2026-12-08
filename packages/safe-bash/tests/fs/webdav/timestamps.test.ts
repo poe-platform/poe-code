@@ -92,7 +92,7 @@ test("invalid persisted timestamps fail closed while stale representation metada
   assert.equal((await fs.stat("/file")).atimeMs, 0);
 });
 
-test("loopback touch and streamed gzip preserve bytes; unsupported named reads are refused", async () => {
+test("loopback touch and native retained gzip preserve bytes and timestamps", async () => {
   const mock = new PropertyDav();
   const payload = new Uint8Array([0, 255, 128, 10]);
   await withLoopbackDav(mock.fetch, async baseUrl => {
@@ -108,10 +108,10 @@ test("loopback touch and streamed gzip preserve bytes; unsupported named reads a
       const beforeProperties = new Map(mock.properties);
       const namedRequestCount = mock.base.requests.length;
       const namedInput = await shell.exec("gzip -c /file");
-      assert.equal(namedInput.exitCode, 1);
-      assert.equal(namedInput.stdout, "");
-      assert.equal(namedInput.stderr, "gzip: ENOTSUP: named input requires retained VFS reads with stable scoped identities '/file'\n");
-      assert.deepEqual(mock.base.requests.slice(namedRequestCount).filter(request => !["HEAD", "PROPFIND", "OPTIONS"].includes(request.init.method ?? "GET")), []);
+      assert.equal(namedInput.exitCode, 0, namedInput.stderr);
+      assert.deepEqual(new Uint8Array(gunzipSync(namedInput.stdoutBytes)), payload);
+      assert.equal(namedInput.stderr, "");
+      assert.ok(mock.base.requests.slice(namedRequestCount).some(request => request.init.method === "GET"));
       assert.deepEqual(mock.base.files, beforeNamedInput);
       assert.deepEqual(mock.properties, beforeProperties);
       const result = await shell.exec("set -o pipefail; gzip -c < /file > /file.gz && gzip -dc < /file.gz | sha256sum");
@@ -125,22 +125,26 @@ test("loopback touch and streamed gzip preserve bytes; unsupported named reads a
       assert.equal((await fs.stat("/new")).atimeMs, 12345);
       assert.equal((await fs.stat("/new")).mtimeMs, 67890);
       await fs.rm("/file.gz");
-      const entriesBefore = [...mock.base.files.keys()].sort();
       const beforeNamedOutput = new Map([...mock.base.files].map(([path, data]) => [path, data?.slice() ?? null]));
-      const beforeOutputProperties = new Map(mock.properties);
       for (const command of ["gzip -c /file", "gzip -t /file", "gzip -k /file"]) {
         const requestCount = mock.base.requests.length;
-        const refused = await shell.exec(command);
+        const named = await shell.exec(command);
         const commandRequests = mock.base.requests.slice(requestCount);
-        assert.equal(refused.exitCode, 1, command);
-        assert.equal(refused.stdout, "");
-        assert.equal(refused.stderr, "gzip: ENOTSUP: named input requires retained VFS reads with stable scoped identities '/file'\n");
-        assert.ok(commandRequests.length > 0);
-        assert.deepEqual(commandRequests.filter(request => !["HEAD", "PROPFIND", "OPTIONS"].includes(request.init.method ?? "GET")), []);
-        assert.deepEqual([...mock.base.files.keys()].sort(), entriesBefore);
-        assert.deepEqual(mock.base.files, beforeNamedOutput);
-        assert.deepEqual(mock.properties, beforeOutputProperties);
-        assert.equal(mock.base.files.has("/file.gz"), false);
+        assert.ok(commandRequests.some(request => request.init.method === "GET"));
+        if (command.includes("-t")) {
+          assert.equal(named.exitCode, 1);
+          assert.equal(named.stdout, "");
+          assert.match(named.stderr, /not in gzip format/u);
+        } else {
+          assert.equal(named.exitCode, 0, named.stderr);
+          assert.equal(named.stderr, "");
+          if (command.includes("-c")) assert.deepEqual(new Uint8Array(gunzipSync(named.stdoutBytes)), payload);
+          else {
+            assert.equal(named.stdout, "");
+            assert.deepEqual(new Uint8Array(gunzipSync(await fs.readFile("/file.gz"))), payload);
+          }
+        }
+        if (!command.includes("-k")) assert.deepEqual(mock.base.files, beforeNamedOutput);
         assert.deepEqual(await fs.readFile("/file"), payload);
       }
     } finally {

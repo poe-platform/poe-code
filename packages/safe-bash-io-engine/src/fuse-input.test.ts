@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { MemoryFileSystem } from "../../safe-fs/src/fs/memory/index.js";
+import { MemoryFileSystem } from "@poe-code/safe-fs";
 import { collectBytes, FsError, toByteSource, type CommandContext } from "safe-bash-contracts";
 import { input } from "./internal.js";
 import { readDirectory } from "./commands/directory-admission.js";

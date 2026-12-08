@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { toByteSource, type CommandContext } from "safe-bash-contracts";
-import { MemoryFileSystem } from "../../safe-fs/src/fs/memory/index.js";
+import { MemoryFileSystem } from "@poe-code/safe-fs";
 import { createArchiveScratchFactory } from "./commands/archive/scratch.js";
 import { DEFAULT_ARCHIVE_LIMITS } from "./commands/archive/internal.js";
 

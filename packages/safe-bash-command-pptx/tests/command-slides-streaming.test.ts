@@ -10,7 +10,7 @@ for (const flags of [['--name', 'Renamed'], ['--hidden', 'true'], ['--hidden', '
   const args = ['slides', 'set', '/deck.pptx', '--slide', '1', ...flags, '--dry-run', '--json'].map(encode);
   const expected = await engine.execute({ args, signal, readInput: async () => bytes }), chunks: Uint8Array[] = [];
   const result = await engine.execute({ args, signal, readInput: async () => { throw new Error('whole input forbidden'); }, streaming: {
-    workingStorage: { fs, directory: '/', cacheBytes: 16384 }, openInput: async () => ({ size: bytes.length, async read(p, n) { return bytes.subarray(p, p + n); }, async *stream() { yield bytes; } }),
+    workingStorage: { fs: fs.fuse!, directory: '/', cacheBytes: 16384 }, openInput: async () => ({ size: bytes.length, async read(p, n) { return bytes.subarray(p, p + n); }, async *stream() { yield bytes; } }),
     stdout: { async write(chunk) { expect(chunk.length).toBeLessThanOrEqual(16384); chunks.push(new Uint8Array(chunk)); } }, stderr: { async write() { throw new Error('unexpected diagnostic sink'); } }
   } });
   expect(result.exitCode).toBe(0);
@@ -25,25 +25,26 @@ for (const mode of ['new', 'in-place', 'force', 'exists', 'dry-run', 'limit', 's
   const { createPptxCommand } = await import('../src/index.js');
   const { createCommandArguments, toByteSource } = await import('safe-bash-contracts');
   const { readPackage } = await import('safe-bash-presentation-engine/package-reader');
-  const bytes = deck(), owner = createMemoryFileSystem(), overrides: Partial<typeof owner> = {}, chunks: Uint8Array[] = [];
-  const fs = new Proxy(owner, { get(target, key) { if (Object.hasOwn(overrides, key)) return Reflect.get(overrides, key); const value = Reflect.get(target, key, target); return typeof value === 'function' ? value.bind(target) : value; } });
-  await fs.writeFile('/input.pptx', bytes);
-  if (mode === 'force' || mode === 'exists') await fs.writeFile('/output.pptx', encode('old'));
-  const read = fs.readFile.bind(fs), stage = fs.createStagedFile!.bind(fs);
+  const bytes = deck(), owner = createMemoryFileSystem(), chunks: Uint8Array[] = [];
+  await owner.writeFile('/input.pptx', bytes);
+  if (mode === 'force' || mode === 'exists') await owner.writeFile('/output.pptx', encode('old'));
+  const read = owner.readFile.bind(owner), native = owner.fuse!;
   let written = 0, outstanding = 0, peak = 0;
-  overrides.readFile = async () => { throw new Error('whole-file read forbidden'); };
-  overrides.createStagedFile = async (...args) => {
-    const item = await stage(...args);
-    return { ...item, writer: { async write(chunk, options) {
-      outstanding += chunk.length; peak = Math.max(peak, outstanding);
-      try {
-        await Promise.resolve();
-        if (mode === 'write-failure') throw new Error('injected output failure');
-        if (mode === 'stale' && written === 0) await fs.writeFile('/input.pptx', encode('changed'));
-        await item.writer!.write(chunk, options); written += chunk.length;
-      } finally { outstanding -= chunk.length; }
-    }, finish: item.writer!.finish.bind(item.writer) } };
-  };
+  const fs = { ...native, async publish(...args: Parameters<NonNullable<typeof native.publish>>) {
+    const source = args[2];
+    args[2] = { async *[Symbol.asyncIterator]() {
+      for await (const chunk of source) {
+        outstanding += chunk.length; peak = Math.max(peak, outstanding);
+        try {
+          await Promise.resolve();
+          if (mode === 'write-failure') throw new Error('injected output failure');
+          if (mode === 'stale' && written === 0) await owner.writeFile('/input.pptx', encode('changed'));
+          yield chunk; written += chunk.length;
+        } finally { outstanding -= chunk.length; }
+      }
+    } };
+    return native.publish!(...args);
+  } };
   const inPlace = mode === 'in-place' || mode === 'stale';
   const args = createCommandArguments(['slides', 'set', '/input.pptx', '--slide', '1', '--name', 'Renamed',
     ...(inPlace ? ['--in-place'] : ['--output', mode === 'stdout' ? '-' : '/output.pptx']),
@@ -62,7 +63,7 @@ for (const mode of ['new', 'in-place', 'force', 'exists', 'dry-run', 'limit', 's
     expect(new TextDecoder().decode(archive.get('/slide.xml'))).toContain('name="Renamed"');
     if (mode !== 'stdout') expect(JSON.parse(Buffer.concat(chunks).toString()).data.outputs[0].bytes).toBe(output.length);
   } else if (mode === 'exists') expect(await read('/output.pptx')).toEqual(encode('old'));
-  else expect((await fs.readdir('/')).some(entry => entry.name === 'output.pptx')).toBe(false);
+  else expect((await owner.readdir('/')).some(entry => entry.name === 'output.pptx')).toBe(false);
   if (mode !== 'in-place') expect(await read('/input.pptx')).toEqual(mode === 'stale' ? encode('changed') : bytes);
-  expect((await fs.readdir('/')).every(entry => ['input.pptx', 'output.pptx'].includes(entry.name))).toBe(true);
+  expect((await owner.readdir('/')).every(entry => ['input.pptx', 'output.pptx'].includes(entry.name))).toBe(true);
 });

@@ -1,3 +1,4 @@
+import { FsError } from '@poe-code/safe-fs';
 import { expect, it } from 'vitest';
 import { createMemoryFileSystem } from '@poe-code/safe-fs';
 import { createPptxCommandEngine, type PptxStreamPublicationRequest, type PptxPublicationRequest } from '../src/command-engine.js';
@@ -17,7 +18,7 @@ for (const mode of ['success', 'atomic', 'partial', 'preflight', 'unsupported', 
   });
   const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
   const actual = await engine.execute({ args, signal, readInput: async () => { throw new Error('buffered input forbidden'); },
-    streaming: { workingStorage: { fs, directory: '/', cacheBytes: 16384 }, openInput: async () => ({ size: bytes.length, async read(p, n) { return bytes.subarray(p, p + n); }, async *stream() { yield bytes; } }),
+    streaming: { workingStorage: { fs: fs.fuse!, directory: '/', cacheBytes: 16384 }, openInput: async () => ({ size: bytes.length, async read(p, n) { return bytes.subarray(p, p + n); }, async *stream() { yield bytes; } }),
       stdout: { async write(bytes) { await Promise.resolve(); expect(bytes.length).toBeLessThanOrEqual(16384); stdout.push(new Uint8Array(bytes)); } }, stderr: { async write(bytes) { stderr.push(new Uint8Array(bytes)); } } },
     publishOutput: async (item: PptxPublicationRequest | PptxStreamPublicationRequest) => { if (item.dryRun) { preflights++; if (mode === 'preflight') throw new Error('failed preflight'); return; } expect(preflights).toBe(baselinePreflights); if (mode === 'partial' && writes++ === 1) throw new Error('failed write'); expect(item.bytes).not.toBeInstanceOf(Uint8Array); actualFiles.push({ path: item.outputPath, bytes: new Uint8Array(await collect(item.bytes as AsyncIterable<Uint8Array>)) }); },
     ...(mode === 'atomic' ? { preflightOutputStream: async (item: PptxStreamPublicationRequest) => { expect(item.dryRun).toBe(true); preflights++; }, publishOutputStreams: async (items: AsyncIterable<PptxStreamPublicationRequest>) => { for await (const item of items) actualFiles.push({ path: item.outputPath, bytes: new Uint8Array(await collect(item.bytes)) }); } } : {})
@@ -36,19 +37,27 @@ for (const mode of ['new', 'nested', 'exists', 'force', 'protected', 'partial', 
   await owner.writeFile(input, bytes);
   if (mode === 'exists' || mode === 'force') await owner.writeFile('/out/part-000002.xml', encode('keep'));
   let publications = 0, outstanding = 0, peak = 0;
-  const fs = new Proxy(owner, { get(target, key) {
-    if (key === 'readFile') return async () => { throw new Error('whole-file read forbidden'); };
-    if (key === 'capabilitiesFor' && mode === 'unsupported-second') return async (path: string) => ({ ...owner.capabilities, ...(path.endsWith('/part-000002.xml') ? { atomicFileStaging: false } : {}) });
-    if (key === 'createStagedFile') return async (...args: Parameters<NonNullable<typeof owner.createStagedFile>>) => {
-      const staged = await owner.createStagedFile!(...args); const number = ++publications;
-      return { ...staged, writer: { async write(bytes: Uint8Array, options?: Parameters<NonNullable<typeof staged.writer>['write']>[1]) {
-        outstanding += bytes.length; peak = Math.max(peak, outstanding);
-        try { await Promise.resolve(); if (mode === 'partial' && number === 2) throw new Error('injected publication failure'); await staged.writer!.write(bytes, options); }
-        finally { outstanding -= bytes.length; }
-      }, finish: staged.writer!.finish.bind(staged.writer) } };
-    };
-    const value = Reflect.get(target, key, target); return typeof value === 'function' ? value.bind(target) : value;
-  } });
+  const native = owner.fuse!;
+  const fs = { ...native,
+    async lookup(...args: Parameters<typeof native.lookup>) {
+      if (mode === 'unsupported-second' && new TextDecoder().decode(args[1]) === 'part-000002.xml') throw new FsError('ENOTSUP');
+      return native.lookup(...args);
+    },
+    async publish(...args: Parameters<NonNullable<typeof native.publish>>) {
+      const number = ++publications, source = args[2];
+      args[2] = { async *[Symbol.asyncIterator]() {
+        for await (const bytes of source) {
+          outstanding += bytes.length; peak = Math.max(peak, outstanding);
+          try {
+            await Promise.resolve();
+            if (mode === 'partial' && number === 2) throw new Error('injected publication failure');
+            yield bytes;
+          } finally { outstanding -= bytes.length; }
+        }
+      } };
+      return native.publish!(...args);
+    },
+  };
   const args = createCommandArguments(['extract', input, '--output-dir', directory, '--json', ...(mode === 'unsupported' ? [] : ['--allow-partial-output']), ...(mode === 'force' || mode === 'protected' ? ['--force'] : []), ...(mode === 'limit' ? ['--limit', 'maxOutputs=1'] : [])]);
   const chunks: Uint8Array[] = [];
   const result = await createPptxCommand().execute({ command: 'pptx', args: args.args, argumentValues: args, fs, cwd: '/', env: {}, signal: new AbortController().signal, stdin: toByteSource(''), stdout: { async write(chunk) { expect(chunk.length).toBeLessThanOrEqual(16384); chunks.push(new Uint8Array(chunk)); } }, stderr: { async write(chunk) { chunks.push(new Uint8Array(chunk)); } } });
@@ -71,7 +80,7 @@ for (const mode of ['cancel', 'sink', 'transaction-failure', 'manifest-limit'] a
   const fs = createMemoryFileSystem(), engine = createPptxCommandEngine(), controller = new AbortController(), stdout: Uint8Array[] = []; let published = 0;
   const args = ['extract', '/deck.pptx', '--output-dir', mode === 'manifest-limit' ? '/' + 'x'.repeat(10000) : '/out', '--json', '--allow-partial-output', ...(mode === 'manifest-limit' ? ['--limit', 'maxOutputBytes=5000'] : [])].map(encode);
   const execution = engine.execute({ args, signal: controller.signal, readInput: async () => { throw new Error('buffered read forbidden'); },
-    streaming: { workingStorage: { fs, directory: '/', cacheBytes: 16384 }, openInput: async () => ({ size: bytes.length, async read(p, n) { return bytes.subarray(p, p + n); }, async *stream() { yield bytes; } }), stdout: { async write(bytes) { if (mode === 'sink') throw new Error('sink failed'); stdout.push(new Uint8Array(bytes)); } }, stderr: { async write() { throw new Error('unexpected stderr'); } } },
+    streaming: { workingStorage: { fs: fs.fuse!, directory: '/', cacheBytes: 16384 }, openInput: async () => ({ size: bytes.length, async read(p, n) { return bytes.subarray(p, p + n); }, async *stream() { yield bytes; } }), stdout: { async write(bytes) { if (mode === 'sink') throw new Error('sink failed'); stdout.push(new Uint8Array(bytes)); } }, stderr: { async write() { throw new Error('unexpected stderr'); } } },
     publishOutput: async (item: PptxPublicationRequest | PptxStreamPublicationRequest) => { if (item.dryRun) return; if (mode === 'cancel' && published === 1) { controller.abort(); throw new Error('cancelled write'); } await collect(item.bytes as AsyncIterable<Uint8Array>); published++; },
     ...(mode === 'transaction-failure' ? { publishOutputStreams: async () => { throw new Error('transaction rejected'); } } : {})
   });

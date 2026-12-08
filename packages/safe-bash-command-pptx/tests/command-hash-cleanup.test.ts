@@ -18,7 +18,7 @@ for (const args of [["text", "get", "/deck.pptx"], ["media", "list", "/deck.pptx
         args: args.map(arg => new TextEncoder().encode(arg)), signal: controller.signal,
         readInput: async () => { throw new Error("buffered input forbidden"); },
         streaming: {
-          workingStorage: {fs, directory: "/", cacheBytes: 16384},
+          workingStorage: {fs:fs.fuse!, directory: "/", cacheBytes: 16384},
           openInput: async () => ({size: 3, async read() { throw new Error("archive reads forbidden"); },
             async *stream() {
               try {

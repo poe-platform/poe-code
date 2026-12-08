@@ -1,3 +1,4 @@
+import { FsError } from '@poe-code/safe-fs';
 import type {
   PptxPublicationRequest,
   PptxStreamPublicationRequest
@@ -107,7 +108,7 @@ for (const json of [false, true])
             }
           : {}),
         streaming: {
-          workingStorage: { fs, directory: "/", cacheBytes: 16384 },
+          workingStorage: { fs: fs.fuse!, directory: "/", cacheBytes: 16384 },
           openInput: async () => ({
             size: bytes.length,
             async read(p, n) {
@@ -170,7 +171,7 @@ for (const mode of ["cancel", "sink", "transaction-failure", "manifest-limit"] a
         throw new Error("buffered read forbidden");
       },
       streaming: {
-        workingStorage: { fs, directory: "/", cacheBytes: 16384 },
+        workingStorage: { fs: fs.fuse!, directory: "/", cacheBytes: 16384 },
         openInput: async () => ({
           size: bytes.length,
           async read(p, n) {
@@ -255,47 +256,27 @@ for (const mode of [
     let publications = 0,
       outstanding = 0,
       peak = 0;
-    const fs = new Proxy(owner, {
-      get(target, key) {
-        if (key === "readFile")
-          return async () => {
-            throw new Error("whole-file read forbidden");
-          };
-        if (key === "capabilitiesFor" && mode === "unsupported-second")
-          return async (path: string) => ({
-            ...owner.capabilities,
-            ...(path.endsWith("/" + parts[1]!.name) ? { atomicFileStaging: false } : {})
-          });
-        if (key === "createStagedFile")
-          return async (...args: Parameters<NonNullable<typeof owner.createStagedFile>>) => {
-            const staged = await owner.createStagedFile!(...args);
-            const number = ++publications;
-            return {
-              ...staged,
-              writer: {
-                async write(
-                  bytes: Uint8Array,
-                  options?: Parameters<NonNullable<typeof staged.writer>["write"]>[1]
-                ) {
-                  outstanding += bytes.length;
-                  peak = Math.max(peak, outstanding);
-                  try {
-                    await Promise.resolve();
-                    if (mode === "partial" && number === 2)
-                      throw new Error("injected publication failure");
-                    await staged.writer!.write(bytes, options);
-                  } finally {
-                    outstanding -= bytes.length;
-                  }
-                },
-                finish: staged.writer!.finish.bind(staged.writer)
-              }
-            };
-          };
-        const value = Reflect.get(target, key, target);
-        return typeof value === "function" ? value.bind(target) : value;
-      }
-    });
+    const native = owner.fuse!;
+    const fs = { ...native,
+      async lookup(...args: Parameters<typeof native.lookup>) {
+        if (mode === 'unsupported-second' && new TextDecoder().decode(args[1]) === parts[1]!.name) throw new FsError('ENOTSUP');
+        return native.lookup(...args);
+      },
+      async publish(...args: Parameters<NonNullable<typeof native.publish>>) {
+        const number = ++publications, source = args[2];
+        args[2] = { async *[Symbol.asyncIterator]() {
+          for await (const bytes of source) {
+            outstanding += bytes.length; peak = Math.max(peak, outstanding);
+            try {
+              await Promise.resolve();
+              if (mode === 'partial' && number === 2) throw new Error('injected publication failure');
+              yield bytes;
+            } finally { outstanding -= bytes.length; }
+          }
+        } };
+        return native.publish!(...args);
+      },
+    };
     const args = createCommandArguments([
       "media",
       "extract",

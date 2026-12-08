@@ -60,7 +60,7 @@ export function createChmodCommand(configuration: MetadataCommandsOptions = {}) 
       if (stat.mode === undefined) throw new FsError("ENOTSUP", { syscall: "chmod", path, message: "file mode unavailable" });
       const oldMode = stat.mode;
       const mode = referenceMode ?? change!(stat);
-      if (preserveRoot && parsed.flags.has("R") && entry.ino === fs.root) throw new FsError("EBUSY", { syscall: "chmod", path, message: "refusing recursive mode changes at virtual root" });
+      if (preserveRoot && parsed.flags.has("R") && (entry.ino === fs.root || entry.boundary === entry.ino)) throw new FsError("EBUSY", { syscall: "chmod", path, message: "refusing recursive mode changes at virtual root" });
       const apply = async () => {
         await fs.setattr!(entry.ino, { mode }, undefined, { signal: context.signal });
         if (parsed.flags.has("v") || parsed.flags.has("c") && mode !== (oldMode & 0o7777)) {

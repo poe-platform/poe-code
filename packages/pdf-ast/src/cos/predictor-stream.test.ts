@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { crc32 } from "node:zlib";
+import { readFileSync } from "node:fs";
 import { applyPredictor } from "./filters.js";
 import { decodePredictorChunks } from "./predictor-stream.js";
 
@@ -16,6 +17,29 @@ async function collect(input: AsyncIterable<Uint8Array>) {
 }
 
 describe("streaming PDF predictors", () => {
+  for (const line of readFileSync(new URL("../../../safe-bash-byte-codec-engine/tests/fixtures/tiff-predictors.txt", import.meta.url), "utf8").trim().split("\n").filter(line => !line.startsWith("#"))) {
+    it(`matches independent TIFF predictor rows: ${line}`, async () => {
+      const [Colors, BitsPerComponent, Columns, checksum] = line.split(" ").map(Number) as [number, number, number, number];
+      const parms = {Predictor: 2, Colors, BitsPerComponent, Columns};
+      const rowBytes = Math.ceil(Colors * BitsPerComponent * Columns / 8);
+      const row = Uint8Array.from({length: rowBytes}, (_, i) => i * 197 + 11);
+      const input = new Uint8Array(rowBytes * 3 - 1);
+      input.set(row); input.set(row, rowBytes); input.fill(255, rowBytes * 2);
+      const before = crc32(input), chunks: Uint8Array[] = [];
+      async function* source() { for (let at = 0; at < input.length; at += 4093) yield input.subarray(at, at + 4093); }
+      for await (const chunk of decodePredictorChunks(source(), parms, {chunkBytes: 4096})) {
+        expect(chunk.buffer.byteLength).toBeLessThanOrEqual(4096);
+        chunks.push(chunk);
+      }
+      for (const decoded of [Buffer.concat(chunks), applyPredictor(input, parms)]) {
+        expect(decoded.length).toBe(rowBytes * 2);
+        expect(crc32(decoded.subarray(0, rowBytes))).toBe(checksum);
+        expect(crc32(decoded.subarray(rowBytes))).toBe(checksum);
+      }
+      expect(crc32(input)).toBe(before);
+    });
+  }
+
   // Independent Python reconstruction; checksums from zlib.crc32.
   it.each([
     [1, 1, 19, 801832190],

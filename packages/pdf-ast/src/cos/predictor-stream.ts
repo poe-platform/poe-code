@@ -1,4 +1,4 @@
-import { unfilterPngRow } from "safe-bash-byte-codec-engine";
+import { unfilterPngRow, unfilterTiffRows } from "safe-bash-byte-codec-engine";
 import { readBytes } from "@poe-code/safe-fs/contracts";
 import { PdfError } from "../errors.js";
 import type { PdfFilterDecodeParms } from "./filters.js";
@@ -56,23 +56,8 @@ export async function* decodePredictorChunks(input: AsyncIterable<Uint8Array>, p
       if (png) {
         if (filter > 4) throw new PdfError("E_CAPABILITY", `Invalid PNG row predictor type: ${filter}`);
         unfilterPngRow(row, previous, pixelBytes, filter);
-      } else if (bits === 8) {
-        for (let i = pixelBytes; i < rowBytes; i++) row[i] = (row[i]! + row[i - pixelBytes]!) & 255;
-      } else if (bits === 16) {
-        for (let i = pixelBytes; i + 1 < rowBytes; i += 2) {
-          const value = ((row[i]! << 8) | row[i + 1]!) + ((row[i - pixelBytes]! << 8) | row[i - pixelBytes + 1]!);
-          row[i] = value >>> 8 & 255; row[i + 1] = value & 255;
-        }
       } else {
-        const mask = (1 << bits) - 1;
-        for (let sample = colors; sample < samples; sample++) {
-          const currentBit = sample * bits, previousBit = (sample - colors) * bits;
-          const currentByte = Math.floor(currentBit / 8), previousByte = Math.floor(previousBit / 8);
-          const shift = 8 - bits - currentBit % 8;
-          const value = (((row[currentByte]! >>> shift) & mask) + ((row[previousByte]! >>> (8 - bits - previousBit % 8)) & mask)) & mask;
-          row[currentByte] = (row[currentByte]! & ~(mask << shift)) | (value << shift);
-        }
-        if (rowBits % 8) row[rowBytes - 1] = row[rowBytes - 1]! & (255 << (8 - rowBits % 8));
+        unfilterTiffRows(row, colors, bits, columns);
       }
       for (let i = 0; i < rowBytes; i += chunkBytes) { signal?.throwIfAborted(); yield row.slice(i, i + chunkBytes); }
       if (png) { const reusable = previous; previous = row; row = reusable; }

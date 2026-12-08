@@ -2,6 +2,7 @@ import {loadWasm} from "#byte-codec-wasm";
 
 export interface Exports {
   memory: WebAssembly.Memory;
+  codec_tiff_unfilter(length: number, depth: number, strideBits: number, prefix: number, samples: number): void;
   codec_qoi_create(alpha: boolean): number;
   codec_qoi_push(pointer: number, length: number, final: boolean): number;
   codec_qoi_output(pointer: number): number;

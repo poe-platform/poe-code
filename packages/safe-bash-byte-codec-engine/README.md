@@ -90,6 +90,11 @@ the filter used. Filters 0–4 are explicit; 5 selects the smallest sum of absol
 signed residuals, choosing the lowest filter on ties. It uses bounded scratch
 buffers even for wide rows. Native Rust callers use `png::filter` and `png::scores`.
 
+`unfilterTiffRows(bytes, colors, depth, columns)` reconstructs complete PDF TIFF Predictor 2
+rows in place. Short rows are batched through Wasm. It supports 1-, 2-, 4-, 8- and 16-bit big-endian samples, clears packed
+padding, and keeps Wasm transfers bounded even for wide multicomponent pixels.
+Rust callers use `pdf::unfilter_tiff`; 8-bit samples reuse the PNG Sub predictor.
+
 `writePngPixels(row, rgba, depth, color, palette?, transparency?, rgba16?, stride?)`
 expands packed, indexed, grayscale, RGB and RGBA samples into caller-owned output.
 It preserves 16-bit samples in `rgba16` and gaps between Adam7 pixels when `stride`

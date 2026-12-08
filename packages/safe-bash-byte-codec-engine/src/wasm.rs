@@ -81,6 +81,17 @@ pub unsafe extern "C" fn codec_qoi_decode_destroy(session: *mut QoiDecodeSession
 }
 
 #[unsafe(no_mangle)]
+pub extern "C" fn codec_tiff_unfilter(length: usize, depth: usize, stride_bits: usize, prefix: usize, samples: usize) {
+    assert!(prefix + length <= 65536);
+    let row = unsafe { std::slice::from_raw_parts_mut(lzw_input(), prefix + length) };
+    let row_bytes = prefix + (samples * depth).div_ceil(8);
+    assert!(row_bytes > 0 && row.len().is_multiple_of(row_bytes));
+    for row in row.chunks_exact_mut(row_bytes) {
+        pdf::unfilter_tiff(row, depth, stride_bits, prefix, samples);
+    }
+}
+
+#[unsafe(no_mangle)]
 pub extern "C" fn codec_png_passes(width: u32, height: u32, interlaced: bool) -> usize {
     let output = unsafe { std::slice::from_raw_parts_mut(codec_decode_output(), 7 * 24) };
     let mut count = 0;

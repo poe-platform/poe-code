@@ -1,4 +1,4 @@
-import {RustLzwEncoder, CodecFormat, encodePackBits, unfilterPngRow} from "safe-bash-byte-codec-engine";
+import {RustLzwEncoder, CodecFormat, encodePackBits, unfilterPngRow, unfilterTiffRows} from "safe-bash-byte-codec-engine";
 import {createPdfByteFilterDecoder} from "./byte-filter.js";
 import { validateFlateDistances } from "./flate-stream.js";
 import { decodeCcittFax } from "./ccitt.js";
@@ -116,42 +116,7 @@ export function applyPredictor(bytes: Uint8Array, parms?: PdfFilterDecodeParms):
   if (predictor === 2) {
     const rows = Math.floor(bytes.length / rowBytes);
     const out = new Uint8Array(bytes.subarray(0, rows * rowBytes));
-    for (let r = 0; r < rows; r++) {
-      const base = r * rowBytes;
-      if (bits === 8) {
-        for (let i = bytesPerPixel; i < rowBytes; i++) {
-          out[base + i] = (out[base + i]! + out[base + i - bytesPerPixel]!) & 0xff;
-        }
-      } else if (bits === 16) {
-        for (let i = bytesPerPixel; i + 1 < rowBytes; i += 2) {
-          const cur = (out[base + i]! << 8) | out[base + i + 1]!;
-          const prev = (out[base + i - bytesPerPixel]! << 8) | out[base + i - bytesPerPixel + 1]!;
-          const sum = (cur + prev) & 0xffff;
-          out[base + i] = (sum >>> 8) & 0xff;
-          out[base + i + 1] = sum & 0xff;
-        }
-      } else if (bits === 1 || bits === 2 || bits === 4) {
-        const totalSamples = columns * colors;
-        const mask = (1 << bits) - 1;
-        const samples = new Uint8Array(totalSamples);
-        for (let s = 0; s < totalSamples; s++) {
-          const bitOffset = s * bits;
-          const byteIdx = base + (bitOffset >>> 3);
-          const shift = 8 - bits - (bitOffset & 7);
-          samples[s] = ((out[byteIdx] ?? 0) >>> shift) & mask;
-        }
-        for (let s = colors; s < totalSamples; s++) {
-          samples[s] = (samples[s]! + samples[s - colors]!) & mask;
-        }
-        out.fill(0, base, base + rowBytes);
-        for (let s = 0; s < totalSamples; s++) {
-          const bitOffset = s * bits;
-          const byteIdx = base + (bitOffset >>> 3);
-          const shift = 8 - bits - (bitOffset & 7);
-          out[byteIdx] = (out[byteIdx] ?? 0) | ((samples[s]! & mask) << shift);
-        }
-      }
-    }
+    unfilterTiffRows(out, colors, bits, columns);
     return out;
   }
 

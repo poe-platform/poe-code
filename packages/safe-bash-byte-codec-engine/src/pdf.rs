@@ -1,5 +1,36 @@
 use crate::{Status, Step};
 
+/// Reconstruct a PDF TIFF-predictor suffix. Packed samples are MSB first;
+/// 16-bit samples are big endian. The prefix before `start` is already decoded.
+pub fn unfilter_tiff(row: &mut [u8], depth: usize, stride_bits: usize, start: usize, samples: usize) {
+    assert!(matches!(depth, 1 | 2 | 4 | 8 | 16) && stride_bits >= depth && stride_bits.is_multiple_of(depth));
+    assert!(start <= row.len() && (start * 8).is_multiple_of(depth) && samples <= (row.len() - start) * 8 / depth);
+    if depth == 8 {
+        crate::png::unfilter(&mut row[..start + samples], &[], stride_bits / 8, 1, start).unwrap();
+        return;
+    }
+    let sample = |row: &[u8], bit: usize| -> u16 {
+        if depth == 16 {
+            u16::from_be_bytes([row[bit / 8], row[bit / 8 + 1]])
+        } else {
+            u16::from(row[bit / 8] >> (8 - depth - bit % 8)) & ((1 << depth) - 1)
+        }
+    };
+    let end = start * 8 + samples * depth;
+    for bit in (start * 8..end).step_by(depth) {
+        let Some(previous) = bit.checked_sub(stride_bits) else { continue };
+        let value = sample(row, bit).wrapping_add(sample(row, previous));
+        if depth == 16 {
+            row[bit / 8..bit / 8 + 2].copy_from_slice(&value.to_be_bytes());
+        } else {
+            let mask = (1u16 << depth) - 1;
+            let shift = 8 - depth - bit % 8;
+            row[bit / 8] = (row[bit / 8] & !((mask as u8) << shift)) | (((value & mask) as u8) << shift);
+        }
+    }
+    if !end.is_multiple_of(8) { row[end / 8] &= 255 << (8 - end % 8); }
+}
+
 #[derive(Clone, Copy)]
 pub enum Format {
     Hex,

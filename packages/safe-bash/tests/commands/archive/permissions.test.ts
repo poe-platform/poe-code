@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createMemoryFileSystem, FsError } from "../../../src/index.js";
 import type { FusePublicationOptions, FuseStat } from "@poe-code/safe-fs/runtime-core";
-import { binary, fixture, wrapped } from "./helpers.js";
+import { archive, binary, direct, fixture, member, wrapped } from "./helpers.js";
 
 for (const permissions of [false, true, undefined]) {
   test(`tar native publication honors directory permissions=${permissions}`, async () => {
@@ -27,15 +27,47 @@ for (const permissions of [false, true, undefined]) {
       const created = await shell.exec("tar -cf /photos.tar image.bin");
       assert.equal(created.exitCode, 0, created.stderr);
       assert.equal(publications.length, 1);
+      assert.equal(publications[0]!.expected, null);
+      assert.equal(Object.hasOwn(publications[0]!, "mode"), permissions !== false);
+      assert.equal(publications[0]!.mode, permissions === false ? undefined : 0o644);
       const extracted = await shell.exec("tar -xf /photos.tar -C /out");
       assert.equal(extracted.exitCode, 0, extracted.stderr);
       assert.equal(publications.length, 2);
       assert.equal(publications[1]!.mode, permissions === false ? undefined : 0o666);
+      assert.equal(Object.hasOwn(publications[1]!, "mode"), permissions !== false);
+      assert.equal(publications[1]!.expected, null);
       assert.ok(publications[1]!.signal instanceof AbortSignal);
       assert.deepEqual(await base.readFile("/out/image.bin"), binary);
     } finally { await shell.dispose(); }
   });
 }
+
+for (const permissionless of ["first", "second"]) test(`tar chooses permissions from each extracted parent: ${permissionless}`, async () => {
+  const base = createMemoryFileSystem();
+  await base.mkdir("/work/first", { recursive: true });
+  await base.mkdir("/work/second");
+  await base.writeFile("/work/archive.tar", archive(member("first/file", binary), member("second/file", binary)));
+  const directories = new Map<unknown, string>();
+  const modes: Array<{ parent: string; mode?: number }> = [];
+  const filesystem = wrapped(base, {
+    async lookup(...args) {
+      const entry = await base.fuse!.lookup(...args);
+      if (entry.attr.type === "directory") directories.set(entry.ino, new TextDecoder().decode(args[1]));
+      return entry;
+    },
+    async getattr(...args) {
+      const attr = await base.fuse!.getattr(...args);
+      return directories.get(args[0]) === permissionless ? { ...attr, permissions: false } : attr;
+    },
+    async publish(parent, name, source, options) {
+      modes.push({ parent: directories.get(parent)!, ...(Object.hasOwn(options, "mode") ? { mode: options.mode } : {}) });
+      return base.fuse!.publish!(parent, name, source, options);
+    },
+  });
+  const result = await direct(["xf", "archive.tar"], filesystem);
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.deepEqual(modes, ["first", "second"].map(parent => ({ parent, ...(parent === permissionless ? {} : { mode: 0o644 }) })));
+});
 
 test("explicit permission policies mask ordinary write bits without enabling special bits", async () => {
   const { fs, shell } = await fixture();

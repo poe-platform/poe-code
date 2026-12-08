@@ -352,23 +352,27 @@ test("zip rechecks output identity and link count before native publication", as
   assert.deepEqual(await fs.readFile("/work/alias.zip"), before);
 });
 
-test("zip rejects missing destination revision before publication", async () => {
+test("zip rejects missing destination revision before source payload reads or publication", async () => {
   const fs = await fixture();
   assert.equal((await run(fs, ["bundle", "file"])).exitCode, 0);
   const before = await fs.readFile("/work/bundle.zip");
-  let writes = 0;
+  let writes = 0, sourceReads = 0;
+  const children = new Set<unknown>();
   const uncertain = wrapped(fs, {
     async lookup(...args) {
       const entry = await fs.fuse!.lookup(...args);
+      if (new TextDecoder().decode(args[1]) === "child") children.add(entry.ino);
       if (new TextDecoder().decode(args[1]) !== "bundle.zip") return entry;
       const { revision: ignoredRevision, ...attr } = entry.attr;
       return { ...entry, attr };
     },
     async getattr(...args) { const { revision: ignoredRevision, ...attr } = await fs.fuse!.getattr(...args); return attr; },
+    async read(...args) { if (children.has(args[0])) sourceReads++; return fs.fuse!.read(...args); },
     async publish(...args) { writes++; return fs.fuse!.publish!(...args); }
   });
   assert.notEqual((await run(uncertain, ["bundle", "tree/child"])).exitCode, 0);
   assert.equal(writes, 0);
+  assert.equal(sourceReads, 0);
   assert.deepEqual(await fs.readFile("/work/bundle.zip"), before);
 });
 

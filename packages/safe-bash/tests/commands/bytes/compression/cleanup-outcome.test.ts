@@ -20,7 +20,7 @@ function deferred() {
 }
 
 for (const cleanupFailure of [false, 0, "", null, undefined]) {
-  test(`command aggregate retains falsey cleanup reason ${JSON.stringify(cleanupFailure)} without root replay`, async (context) => {
+  test(`command surfaces native publication aggregate with cleanup reason ${JSON.stringify(cleanupFailure)} without root replay`, async (context) => {
     const fs = new MemoryFileSystem(),
       seen: unknown[] = [];
     const failure = new TypeError("private write failure");
@@ -45,6 +45,37 @@ for (const cleanupFailure of [false, 0, "", null, undefined]) {
     assert.equal(seen[0].errors[0], failure);
     assert.ok(Object.is(seen[0].errors[1], cleanupFailure));
     assert.deepEqual(await fs.readFile("/input"), Uint8Array.of(65));
+  });
+}
+
+for (const cleanupFailure of [false, 0, "", null, undefined]) {
+  test(`source retirement aggregates failures without discarding ${JSON.stringify(cleanupFailure)}`, async () => {
+    const fs = new MemoryFileSystem();
+    const operation = new FileOperation({
+      command: "gzip", args: [], cwd: "/", env: {}, fs: fs.fuse!,
+      signal: new AbortController().signal,
+      stdin: { async *[Symbol.asyncIterator]() {} },
+      stdout: { async write() {} }, stderr: { async write() {} },
+    });
+    const first = new Error("first source retirement failed");
+    let closed = 0;
+    for (const reason of [first, cleanupFailure]) operation.ownSource({
+      [Symbol.asyncIterator]() {
+        return {
+          async next() { return { done: false, value: Uint8Array.of(65) }; },
+          async return() { closed++; throw reason; },
+        };
+      },
+    });
+    await assert.rejects(operation.close(), error => {
+      assert.ok(error instanceof AggregateError);
+      assert.equal(error.errors[0], first);
+      assert.ok(Object.is(error.errors[1], cleanupFailure));
+      assert.equal(error.errors.length, 2);
+      return true;
+    });
+    assert.equal(closed, 2);
+    await fs.fuse!.destroy();
   });
 }
 

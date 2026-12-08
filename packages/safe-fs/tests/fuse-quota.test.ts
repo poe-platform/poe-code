@@ -7,6 +7,43 @@ import { toByteSource } from '../src/contracts/io.js';
 import { FsError } from '../src/contracts/errors.js';
 
 const bytes = (value: string) => new TextEncoder().encode(value);
+
+for (const retention of ['lookup', 'release', 'forget'] as const) {
+  test(`ordinary quota publication accounts producer retention during ${retention}`, async () => {
+    const raw = createMemoryFileSystem();
+    const core = withFileSystemQuota(raw, { maxBytes: 4 }).fuse!;
+    let resume!: () => void;
+    const gate = new Promise<void>(resolve => { resume = resolve; });
+    let closing: Promise<void> | undefined;
+    try {
+      await writeFuseFile(core, '/file', bytes('1234'));
+      const original = await core.lookup(core.root, bytes('file'));
+      await core.forget(original.ino, 1);
+      const source = { async *[Symbol.asyncIterator]() {
+        const held = await core.lookup(core.root, bytes('file'));
+        if (retention === 'release') {
+          const fh = await core.open(held.ino);
+          await core.forget(held.ino, 1);
+          const release = raw.fuse!.release;
+          raw.fuse!.release = async (...args) => { await gate; await release(...args); };
+          closing = core.release(held.ino, fh);
+        } else if (retention === 'forget') {
+          const forget = raw.fuse!.forget;
+          raw.fuse!.forget = async (...args) => { await gate; await forget(...args); };
+          closing = core.forget(held.ino, 1);
+        }
+        yield bytes('x');
+      } };
+      await assert.rejects(core.publish!(core.root, bytes('file'), source, {
+        expected: original.attr.revision!,
+      }), { code: 'ENOSPC' });
+      resume();
+      await closing;
+      assert.deepEqual(await readFuseFile(core, '/file'), bytes('1234'));
+    } finally { resume(); await closing; await core.destroy(); }
+  });
+}
+
 function fixture(maxBytes: number) {
   const raw = createMemoryFileSystem();
   const core = withFileSystemQuota(raw, { maxBytes }).fuse!;

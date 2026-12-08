@@ -6,13 +6,36 @@ import type { ByteSource } from '../../contracts/io.js';
 import { readBytes } from '../../contracts/io.js';
 import { scopeFuseFileSystem } from '../fuse-scoped.js';
 import { fuseAtomicInspections, fuseCommitGuard } from '../fuse-atomic.js';
-import type { FileSystemQuotaOptions } from './index.js';
+export interface FuseQuotaOptions {
+  readonly maxBytes?: number;
+  readonly maxFileBytes?: number;
+  readonly maxOpenFiles?: number;
+  readonly maxScanEntries?: number;
+  readonly maxScanDepth?: number;
+}
 
-/** Namespace scans and mutations share the facade's queue. All comparisons use
- * retained inode tokens; anonymous and unlinked acquisitions remain charged. */
-export function createQuotaFuseFileSystem(backing: FuseFileSystem, limits: FileSystemQuotaOptions,
-  mutate: <Value>(operation: () => Promise<Value>) => Promise<Value>, reserved: () => number,
-  exceeded: () => Error): FuseFileSystem {
+export class FileSystemQuotaError extends Error {
+  readonly code = 'ENOSPC';
+  constructor(readonly maxBytes: number) {
+    super(`Filesystem quota exceeded (${maxBytes} bytes)`);
+    this.name = 'FileSystemQuotaError';
+  }
+}
+
+/** Namespace scans and mutations are serialized. Anonymous and unlinked
+ * acquisitions remain charged until their final cleanup completes. */
+export function createQuotaFuseFileSystem(backing: FuseFileSystem, options: FuseQuotaOptions): FuseFileSystem {
+  const limits = { ...options, maxBytes: options.maxBytes ?? Infinity };
+  for (const [name, value] of Object.entries(limits)) {
+    if (value !== undefined && value !== Infinity && (!Number.isSafeInteger(value) || value < 0))
+      throw new RangeError(`${name} must be a nonnegative safe integer or Infinity`);
+  }
+  let queue: Promise<unknown> = Promise.resolve();
+  const mutate = <Value>(operation: () => Promise<Value>): Promise<Value> => {
+    const result = queue.then(operation);
+    queue = result.catch(() => undefined);
+    return result;
+  };
   const owned = scopeFuseFileSystem(backing, () => {}, new AbortController().signal);
   const references = new Map<FuseInode, number>();
   const handles = new Map<FuseFileHandle, FuseInode>();
@@ -20,6 +43,7 @@ export function createQuotaFuseFileSystem(backing: FuseFileSystem, limits: FileS
   const forgets = new Set<Promise<void>>();
   const retireObservers = new Set<(ino: FuseInode) => () => void>();
   let closed = false;
+  let openings = 0;
   let destruction: Promise<void> | undefined;
   const check = (controls: FsOptions = {}) => { if (closed) throw new FsError('EBADF'); controls.signal?.throwIfAborted(); };
   const retain = <Entry extends FuseEntry>(entry: Entry): Entry => { references.set(entry.ino, (references.get(entry.ino) ?? 0) + 1); return entry; };
@@ -76,21 +100,35 @@ export function createQuotaFuseFileSystem(backing: FuseFileSystem, limits: FileS
         sizes.set(ino, attr.size > (sizes.get(ino) ?? 0n) ? attr.size : sizes.get(ino) ?? 0n);
       }
     }
-    let total = BigInt(reserved());
+    let total = 0n;
     for (const [ino, size] of sizes) total += size * (counts.get(ino) ?? 1n);
     return { total, sizes, counts, release };
     } catch (error) { await release().catch(() => {}); throw error; }
   };
-  const assertTotal = (total: bigint) => { if (limits.maxBytes !== Infinity && total > BigInt(limits.maxBytes)) throw exceeded(); };
+  const assertTotal = (total: bigint) => { if (limits.maxBytes !== Infinity && total > BigInt(limits.maxBytes)) throw new FileSystemQuotaError(limits.maxBytes); };
+  const assertFileSize = (size: bigint) => {
+    if (limits.maxFileBytes !== undefined && limits.maxFileBytes !== Infinity && size > BigInt(limits.maxFileBytes)) throw new FsError('EFBIG');
+  };
+  const acquire = async <Value>(operation: () => Promise<Value>): Promise<Value> => {
+    check();
+    if (handles.size + openings >= (limits.maxOpenFiles ?? Infinity)) throw new FsError('EMFILE');
+    openings++;
+    try { return await operation(); } finally { openings--; }
+  };
   const resize = async (ino: FuseInode, next: bigint, controls: FsOptions) => {
+    assertFileSize(next);
+    if (limits.maxBytes === Infinity) return;
     const state = await scan(controls), previous = state.sizes.get(ino) ?? 0n;
     try { assertTotal(state.total + (next - previous) * (state.counts.get(ino) ?? 1n)); } finally { await state.release(); }
   };
   const creation = async (parent: FuseInode, size: bigint, controls: FsOptions) => {
+    assertFileSize(size);
+    if (limits.maxBytes === Infinity) return;
     const state = await scan(controls);
     try { assertTotal(state.total + size * (state.counts.get(parent) ?? 1n)); } finally { await state.release(); }
   };
   const publication = async (parent: FuseInode, name: Uint8Array, controls: FusePublicationOptions, retiring?: (name: Uint8Array) => boolean) => {
+    if (limits.maxBytes === Infinity) return assertFileSize;
     const inspection = fuseAtomicInspections.get(owned);
     if (controls.backup && !inspection) throw new FsError('ENOTSUP');
     const state = await scan(controls);
@@ -116,15 +154,18 @@ export function createQuotaFuseFileSystem(backing: FuseFileSystem, limits: FileS
           // Commit inspection matches live acquisitions, whose tokens may differ
           // from the accounting scan after its temporary lookups were forgotten.
           const retained = (state.counts.get(ino) ?? target.count) === target.count
-            && (committing ? retiring?.(target.name)
+            && (!inspection || (committing ? retiring?.(target.name)
               || [...references.keys()].some(held => inspection!.matches(target.parent, target.name, held))
-              || [...handles].some(([fh, held]) => !releases.has(fh) && inspection!.matches(target.parent, target.name, held)) : live(ino));
+              || [...handles].some(([fh, held]) => !releases.has(fh) && inspection!.matches(target.parent, target.name, held)) : live(ino)));
           total += (state.sizes.get(ino) ?? 0n) * (target.count - (retained ? 1n : 0n));
         }
         return total;
       };
       const initialCredit = credit(false);
-      return (size: bigint, committing = false) => assertTotal(state.total - (committing ? credit(true) : initialCredit) + priorSize * backupCount + size * count);
+      return (size: bigint, committing = false) => {
+        assertFileSize(size);
+        assertTotal(state.total - (committing ? credit(true) : initialCredit) + priorSize * backupCount + size * count);
+      };
     } finally { await Promise.all([...acquired.map(entry => owned.forget(entry.ino, 1)), state.release()]); }
   };
   const wrap = <Value>(controls: FsOptions, operation: () => Promise<Value>) => { check(controls); return mutate(async () => { controls.signal?.throwIfAborted(); return operation(); }); };
@@ -153,16 +194,22 @@ export function createQuotaFuseFileSystem(backing: FuseFileSystem, limits: FileS
     },
     async open(ino, controls = {}) {
       check();
-      const { access, special, signal } = controls;
+      const { access, special, signal, writeOperation } = controls;
       const settings = {
         ...(access === undefined ? {} : { access }),
         ...(special === undefined ? {} : { special }),
         ...(signal === undefined ? {} : { signal }),
+        ...(writeOperation === undefined ? {} : { writeOperation }),
       };
       check(settings);
-      const fh = await owned.open(ino, settings);
-      handles.set(fh, ino);
-      return fh;
+      return acquire(async () => {
+        const fh = await owned.open(ino, settings);
+        try {
+          assertFileSize((await owned.getattr(ino, fh, settings)).size);
+          handles.set(fh, ino);
+          return fh;
+        } catch (error) { await owned.release(ino, fh).catch(() => {}); throw error; }
+      });
     },
     // A publication source can close a reader while the mutation queue is held.
     async release(ino, fh) {
@@ -180,11 +227,17 @@ export function createQuotaFuseFileSystem(backing: FuseFileSystem, limits: FileS
   };
   if (owned.create) core.create = (parent, name, controls) => {
     name = name.slice(); controls = { ...controls };
-    return wrap(controls, async () => { await creation(parent, 0n, controls); const entry = retain(await owned.create!(parent, name, controls)); handles.set(entry.fh, entry.ino); return entry; });
+    return acquire(() => wrap(controls, async () => {
+      await creation(parent, 0n, controls);
+      const entry = await owned.create!(parent, name, controls);
+      try { assertFileSize(entry.attr.size); }
+      catch (error) { await Promise.allSettled([owned.release(entry.ino, entry.fh), owned.forget(entry.ino, 1)]); throw error; }
+      retain(entry); handles.set(entry.fh, entry.ino); return entry;
+    }));
   };
-  if (owned.createAnonymous) core.createAnonymous = (parent, mode, controls = {}) => wrap(controls, async () => {
+  if (owned.createAnonymous) core.createAnonymous = (parent, mode, controls = {}) => acquire(() => wrap(controls, async () => {
     await creation(parent, 0n, controls); const entry = retain(await owned.createAnonymous!(parent, mode, controls)); handles.set(entry.fh, entry.ino); return entry;
-  });
+  }));
   if (owned.write) core.write = (ino, fh, offset, input, controls = {}) => {
     const bytes = input.slice();
     return wrap(controls, async () => {
@@ -223,14 +276,14 @@ export function createQuotaFuseFileSystem(backing: FuseFileSystem, limits: FileS
         // storage remains charged until the asynchronous cleanup settles.
         const matches = new Set<Uint8Array>();
         try {
-          for (const target of [{ parent, name }, controls.backup!]) {
+          for (const target of [{ parent, name }, ...(controls.backup ? [controls.backup] : [])]) {
             if (inspection!.matches(target.parent, target.name, ino)) matches.add(target.name);
           }
         } catch (reason) { inspectionFailure ??= { reason }; }
         pending.add(matches);
         return () => { pending.delete(matches); };
       };
-      if (controls.backup && inspection) retireObservers.add(observe);
+      if (inspection) retireObservers.add(observe);
       try {
         const assertSize = await publication(parent, name, controls, entryName => {
           if (inspectionFailure) throw inspectionFailure.reason;
@@ -239,7 +292,7 @@ export function createQuotaFuseFileSystem(backing: FuseFileSystem, limits: FileS
         assertSize(0n);
         let size = 0n;
         const inherited = (controls as typeof controls & { [fuseCommitGuard]?: () => void })[fuseCommitGuard];
-        const publicationControls = controls.backup
+        const publicationControls = inspection
           ? { ...controls, [fuseCommitGuard]: () => { inherited?.(); assertSize(size, true); } } : controls;
         const bounded: ByteSource = { async *[Symbol.asyncIterator]() {
           for await (const bytes of readBytes(source, controls.signal)) { size += BigInt(bytes.length); assertSize(size); yield bytes; }

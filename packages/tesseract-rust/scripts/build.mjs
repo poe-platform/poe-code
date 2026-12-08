@@ -13,8 +13,9 @@ mkdirSync(path.join(root, 'dist'), { recursive: true });
 const result = spawnSync(process.execPath, [cli, 'build', '--cwd', root, '--manifest-path', 'bindings/Cargo.toml', '--target-dir', target, '--output-dir', 'dist', '--no-js', '--dts', 'native.d.ts', '--release', '--', '--locked'], { cwd: root, stdio: 'inherit' });
 if (result.error) throw result.error;
 if (result.status !== 0) process.exit(result.status ?? 1);
-renameSync(path.join(root, 'dist/poe-tesseract.node'), path.join(root, `dist/poe-tesseract-${process.platform}-${process.arch}.node`));
-await import('./prepare-native.mjs');
+const binary = `poe-tesseract-${process.platform}-${process.arch}.node`;
+renameSync(path.join(root, 'dist/poe-tesseract.node'), path.join(root, 'dist', binary));
+writeFileSync(path.join(root, 'dist/native-loader.cjs'), `exports.loadNative = () => require('./${binary}');\n`);
 for (const name of readdirSync(path.join(root, 'src'))) {
   if (name.endsWith('.js') || name.endsWith('.d.ts')) copyFileSync(path.join(root, 'src', name), path.join(root, 'dist', name));
   if (name.endsWith('-cli.js')) chmodSync(path.join(root, 'dist', name), 0o755);

@@ -3,7 +3,7 @@
 Read images and make scanned PDFs searchable using the original Tesseract engine,
 implemented in Rust with asynchronous Node.js bindings. English is included;
 additional languages are supplied as model bytes. No Python, subprocesses, model
-downloads, or system Tesseract installation are needed at runtime. Safe Bash bundles this private workspace in its published package. For standalone
+downloads, or system Tesseract installation are needed at runtime. Safe Bash bundles the Linux x64 build of this private workspace in its published package. For standalone
 workspace development, build the local binding before using the JavaScript API or CLIs:
 
 ```sh
@@ -108,6 +108,5 @@ local workspace link is required.
 OCR is an opt-in Safe Bash command, absent from default commands.
 The English model and native engine ship with Safe Bash and load on first use.
 Unused OCR imports can be tree-shaken; native loading happens on the first OCR
-or parser call, using the local binary with English embedded. Native builds have
-been verified on Node.js 22+, macOS ARM64/x64 and glibc Linux ARM64/x64. Browser,
+or parser call, using the local binary with English embedded. The published binary targets Node.js 22+ on glibc Linux x64; local workspace builds target the current supported host platform. Browser,
 Workers, Windows and musl are not supported by these native bindings.

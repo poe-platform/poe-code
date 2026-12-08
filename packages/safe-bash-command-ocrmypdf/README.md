@@ -2,7 +2,7 @@
 
 Add searchable text to scanned PDF pages in the virtual filesystem.
 Register the plugin from Safe Bash. Its published package includes the native OCR
-engine and English model for macOS and glibc Linux on ARM64/x64:
+engine and English model for glibc Linux x64:
 
 ```js
 import { ocrmypdfCommands } from '@poe-platform/safe-bash/commands/ocrmypdf';

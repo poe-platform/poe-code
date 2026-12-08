@@ -174,16 +174,6 @@ jobs:
         run: npm run test:workers --workspace=@poe-code/safe-playwright-cloudflare
       - run: npx vitest run scripts/package-debug-maps.test.ts scripts/package-safe.test.ts scripts/root-optional-package.test.ts scripts/safe-bash-optional-build.test.ts scripts/safe-bash-optional-lifecycle.test.ts scripts/verify-safe-publication.test.ts scripts/safe-command-publication.test.ts scripts/bundle-safe-bash-private.test.ts
         if: steps.queue-check.outputs.publish == 'true'
-      - name: Collect OCR binaries
-        if: steps.queue-check.outputs.publish == 'true'
-        uses: actions/download-artifact@v4
-        with:
-          pattern: ocr-*
-          merge-multiple: true
-          path: packages/tesseract-rust/dist
-      - name: Require all supported OCR platforms
-        if: steps.queue-check.outputs.publish == 'true'
-        run: node packages/tesseract-rust/scripts/prepare-native.mjs --release
       - name: Prepare scoped artifacts
         if: steps.queue-check.outputs.publish == 'true'
         env:
@@ -366,8 +356,6 @@ jobs:
           git push origin "$commit:$publication_ref"
           printf 'Published safe-fs, safe-js and [safe-bash@%s](https://www.npmjs.com/package/@poe-platform/safe-bash/v/%s) from %s (record %s)\n' "$VERSION" "$VERSION" "$GITHUB_SHA" "$commit" >> "$GITHUB_STEP_SUMMARY"
         shell: bash
-    needs:
-      - ocr-binaries
   verify-publication:
     needs: publish
     if: needs.publish.outputs.published == 'true'
@@ -393,42 +381,3 @@ jobs:
           set -euo pipefail
           node scripts/verify-safe-publication.mjs --cloudflare --version "$VERSION" --source "$SOURCE" --source-ref "$SOURCE_REF"
           printf 'Public archives downloaded and SHA-512 verified; provenance source matched; fresh npm resolution/install and Node imports (including explicit commands) passed for safe-fs, safe-js and safe-bash at %s from %s\n' "$VERSION" "$SOURCE" >> "$GITHUB_STEP_SUMMARY"
-  ocr-binaries:
-    runs-on: ${{ matrix.runner }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - runner: ubuntu-22.04
-            target: linux-x64
-          - runner: ubuntu-22.04-arm
-            target: linux-arm64
-          - runner: macos-15
-            target: darwin-arm64
-          - runner: macos-15-intel
-            target: darwin-x64
-    env:
-      MACOSX_DEPLOYMENT_TARGET: "13.0"
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ github.sha }}
-          persist-credentials: false
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-      - uses: actions/cache@v4
-        with:
-          path: ~/.cargo
-          key: ocr-cargo-${{ matrix.target }}-${{ hashFiles('packages/tesseract-rust/**/Cargo.lock') }}
-      - name: Build and test OCR
-        run: |-
-          npm ci --ignore-scripts
-          npm run build:workspaces -- --workspace=@poe-platform/tesseract
-          node --test packages/tesseract-rust/tests/bindings.test.mjs
-      - uses: actions/upload-artifact@v4
-        with:
-          name: ocr-${{ matrix.target }}
-          path: packages/tesseract-rust/dist/poe-tesseract-${{ matrix.target }}.node
-          if-no-files-found: error

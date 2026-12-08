@@ -570,14 +570,21 @@ test("a created native inode does not retain write access after handle release",
   await core.release(file.ino, reader);
 });
 
-test("Darwin refuses writable creation before exposing an unreadable retained inode", { skip: process.platform !== "darwin" }, async context => {
+test("Darwin omits unsupported write capabilities so bridges retain their path fallback", { skip: process.platform !== "darwin" }, async context => {
   const f = await fixture(context);
   const core = await f.open();
-  await assert.rejects(core.create(core.root, bytes("file"), { flag: "wx" }), { code: "ENOTSUP" });
-  await assert.rejects(core.lookup(core.root, bytes("file")), { code: "ENOENT" });
-  const file = await core.create(core.root, bytes("file"), { flag: "wx", access: "read" });
-  await core.release(file.ino, file.fh);
+  assert.equal(core.create, undefined);
+  assert.equal(core.write, undefined);
+  assert.equal(core.append, undefined);
+  assert.equal(core.link, undefined);
+  const { RealFileSystem } = await import("../../src/fs/real/index.ts");
+  const { createNodeFsBridge } = await import("../../src/node/index.ts");
+  const fs = new RealFileSystem(f.root);
+  Object.defineProperty(fs, "fuse", { value: core });
+  const bridge = createNodeFsBridge(fs);
+  await bridge.writeFile("/file", "data");
+  const file = await core.lookup(core.root, bytes("file"));
   const reader = await core.open(file.ino);
-  assert.deepEqual(await core.read(file.ino, reader, 0n, 1), new Uint8Array());
+  assert.deepEqual(await core.read(file.ino, reader, 0n, 4), bytes("data"));
   await core.release(file.ino, reader);
 });

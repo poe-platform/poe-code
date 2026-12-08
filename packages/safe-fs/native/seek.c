@@ -485,6 +485,7 @@ static void execute_real(napi_env env, void* data) {
       const int length = snprintf(path, sizeof(path), "/proc/self/fd/%d", request->descriptor);
       if (length < 0 || (size_t)length >= sizeof(path)) { result = -1; errno = EINVAL; break; }
       request->opened = open(path, O_PATH | O_CLOEXEC);
+      if (request->opened < 0 && (errno == ENOENT || errno == ENOTDIR)) errno = ENOTSUP;
 #else
       request->opened = fcntl(request->descriptor, F_DUPFD_CLOEXEC, 0);
 #endif
@@ -521,7 +522,10 @@ static void execute_real(napi_env env, void* data) {
 #endif
       if (request->attributes & 1) result = ftruncate(request->descriptor, (off_t)request->size);
 #if defined(__linux__)
-      if (result == 0 && (request->attributes & 2)) result = chmod(path, request->mode);
+      if (result == 0 && (request->attributes & 2)) {
+        result = chmod(path, request->mode);
+        if (result < 0 && (errno == ENOENT || errno == ENOTDIR)) errno = ENOTSUP;
+      }
       if (result == 0 && (request->attributes & 12)) result = fchownat(request->descriptor, "",
         request->attributes & 4 ? request->uid : (uid_t)-1, request->attributes & 8 ? request->gid : (gid_t)-1,
         AT_EMPTY_PATH | AT_SYMLINK_NOFOLLOW);
@@ -541,6 +545,16 @@ static void execute_real(napi_env env, void* data) {
         }
 #if defined(__linux__)
         result = utimensat(request->descriptor, "", stamps, AT_EMPTY_PATH | AT_SYMLINK_NOFOLLOW);
+        if (result < 0 && errno == EINVAL) {
+          /* AT_EMPTY_PATH for utimensat arrived in Linux 5.8. A procfs link
+           * still targets the retained inode on older kernels; it must never
+           * follow a retained symlink's target. */
+          if (S_ISLNK(pinned.st_mode)) errno = ENOTSUP;
+          else {
+            result = utimensat(AT_FDCWD, path, stamps, 0);
+            if (result < 0 && (errno == ENOENT || errno == ENOTDIR)) errno = ENOTSUP;
+          }
+        }
 #else
         result = futimens(request->descriptor, stamps);
 #endif

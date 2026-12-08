@@ -256,7 +256,7 @@ export async function openRealFuseFileSystem(rootPath: string, options: FsOption
     if (name.length > 4096) throw new FsError("ENAMETOOLONG");
     return name;
   };
-  return {
+  const core: FuseFileSystem = {
     root: root.token,
     async lookup(parent, input, controls = {}) {
       check();
@@ -533,4 +533,11 @@ export async function openRealFuseFileSystem(rootPath: string, options: FsOption
       })();
     },
   };
+  if (process.platform === "darwin") {
+    delete core.create;
+    delete core.write;
+    delete core.append;
+    delete core.link;
+  }
+  return core;
 }

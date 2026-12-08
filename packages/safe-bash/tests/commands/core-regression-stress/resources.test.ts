@@ -46,7 +46,7 @@ test("sort: configured record admission failure must not publish partial replace
   const fs = createMemoryFileSystem();
   await fs.mkdir("/work");
   await fs.writeFile("/work/input", original);
-  const result = await execute("sort", ["-o", "input", "input"], { fs });
+  const result = await execute("sort", ["-o", "input", "input"], { fs: fs.fuse! });
   assert.notEqual(result.exitCode, 0);
   assert.equal(result.stderr.toString(), "sort: EFBIG: sort buffer limit exceeded\n");
   const actual = await fs.readFile("/work/input");
@@ -73,7 +73,7 @@ test("cksum: --check consumes one tagged manifest and verifies VFS data", async 
     pulls++;
     yield Buffer.from(`SHA256 (data) = ${createHash("sha256").update("abc").digest("hex")}\n`);
   })();
-  const result = await execute("cksum", ["--check"], { fs, stdin: input });
+  const result = await execute("cksum", ["--check"], { fs: fs.fuse!, stdin: input });
   assert.equal(result.exitCode, 0, result.stderr.toString());
   assert.equal(pulls, 1);
   assert.equal(result.stdout.toString(), "data: OK\n");

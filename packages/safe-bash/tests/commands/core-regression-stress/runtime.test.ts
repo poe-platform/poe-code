@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { Shell, ShellLimitError, agentCommands, createMemoryFileSystem, collectBytes, toByteSource, writeBytes, type CommandInvokeOptions } from "../../../src/index.js";
 
 for (const [source, expected] of [
@@ -7,7 +8,7 @@ for (const [source, expected] of [
   ["export PUBLIC=parent; env -u PUBLIC sh -c 'printf \"<%s>\\n\" \"${PUBLIC-unset}\"'; printf '%s\\n' \"$PUBLIC\"", "<unset>\nparent\n"],
   ["PRIVATE=local; export PUBLIC=parent; env -i sh -c 'printf \"<%s><%s>\\n\" \"${PUBLIC-unset}\" \"${PRIVATE-unset}\"'", "<unset><unset>\n"],
   ["printf 'é\\n' | env -i env -i cat | wc -c", "3\n"],
-  ["env -i A=one B=two A=replaced env -u absent", "B=two\nA=replaced\n"],
+  ["env -i A=one B=two A=replaced env -u absent", "A=replaced\nB=two\n"],
 ] as const) test(`actual env shell chain: ${source}`, async () => {
   const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, env: { INHERITED: "secret" } }).use(agentCommands());
   try {
@@ -36,7 +37,7 @@ for (const mode of ["omitted", "false", "true"] as const) test(`actual invoker k
   } });
   try {
     assert.equal((await shell.exec("LOCAL=private; start")).exitCode, 7);
-    assert.deepEqual(observed, [mode === "true" ? { CHILD: "only" } : { PARENT: "value", PWD: "/", CHILD: "only" }]);
+    assert.deepEqual(observed, [mode === "true" ? { CHILD: "only" } : { PARENT: "value", PWD: "/", SHLVL: "1", CHILD: "only" }]);
     assert.equal((await shell.exec("printf '%s' \"$PARENT\"")).stdout, "value");
   } finally { await shell.dispose(); }
 });
@@ -54,7 +55,7 @@ test("actual env -C middleware sees exact child map and shared virtual FS/stdin"
   });
   shell.register({ name: "capture", async execute(context) {
     const bytes = await collectBytes(context.stdin, { maxBytes: 16, signal: context.signal });
-    await context.fs.writeFile(`${context.cwd}/data`, bytes, { signal: context.signal });
+    await writeFuseFile(context.fs, `${context.cwd}/data`, bytes, { signal: context.signal });
     await writeBytes(context.stdout, Buffer.from(context.cwd), context.signal);
     return { exitCode: 0 };
   } });

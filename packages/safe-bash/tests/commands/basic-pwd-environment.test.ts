@@ -34,18 +34,21 @@ test("external logical pwd observes cancellation before resolving exported PWD",
   const fs = await fixture();
   const controller = new AbortController();
   const expired = new Error("physical resolution cancelled");
+  await fs.symlink("/work", "/alias");
+  const native = fs.fuse!, lookup = native.lookup;
   const reads: string[] = [];
-  t.mock.method(fs, "realpath", async (path: string) => {
-    reads.push(path);
+  t.mock.method(native, "lookup", async (...args: Parameters<typeof lookup>) => {
+    reads.push(new TextDecoder().decode(args[1]));
+    const entry = await lookup(...args);
     controller.abort(expired);
-    return "/work";
+    return entry;
   });
   const context = {
-    command: "pwd", args: ["-L"], cwd: "/alias", env: { PWD: "/alias" }, fs,
+    command: "pwd", args: ["-L"], cwd: "/alias", env: { PWD: "/alias" }, fs: native,
     externalInvocation: true, signal: controller.signal, stdin: toByteSource(""),
     stdout: { async write() { assert.fail("cancelled command wrote stdout"); } },
     stderr: { async write() { assert.fail("cancelled command wrote stderr"); } },
   };
   await assert.rejects(Promise.resolve(basicCommands().find(command => command.name === "pwd")!.execute(context)), (error: unknown) => error === expired);
-  assert.deepEqual(reads, ["/alias"]);
+  assert.deepEqual(reads, ["alias"]);
 });

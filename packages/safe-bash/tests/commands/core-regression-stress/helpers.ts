@@ -23,7 +23,7 @@ export async function* chunks(bytes: Uint8Array, width = 1): ByteSource {
 }
 export async function execute(name: string, args: string[], overrides: Partial<CommandContext> = {}) {
   const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
-  const context: CommandContext = { command: name, args, cwd: "/work", fs: await fixture({ name, command: "wc", args: [] }), env: { LC_ALL: "C" },
+  const context: CommandContext = { command: name, args, cwd: "/work", fs: (await fixture({ name, command: "wc", args: [] })).fuse!, env: { LC_ALL: "C" },
     stdin: chunks(new Uint8Array()), signal: new AbortController().signal,
     stdout: { async write(bytes) { stdout.push(bytes.slice()); } }, stderr: { async write(bytes) { stderr.push(bytes.slice()); } }, ...overrides };
   const result = await commands.find(command => command.name === name)!.execute(context);

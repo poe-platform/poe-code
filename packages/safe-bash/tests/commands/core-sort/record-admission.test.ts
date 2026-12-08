@@ -40,7 +40,7 @@ async function execute(args: readonly string[], stdin: ByteSource, fs = new Memo
   const stdout: Buffer[] = [], stderr: Buffer[] = [];
   const definition = textCommands().find(command => command.name === "sort")!;
   const result = await definition.execute({
-    command: "sort", args, stdin, fs, signal, cwd: "/", env: {},
+    command: "sort", args, stdin, fs: fs.fuse!, signal, cwd: "/", env: {},
     stdout: { async write(bytes) { stdout.push(Buffer.from(bytes)); } },
     stderr: { async write(bytes) { stderr.push(Buffer.from(bytes)); } },
   });

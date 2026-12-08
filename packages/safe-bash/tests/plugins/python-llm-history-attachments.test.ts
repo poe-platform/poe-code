@@ -17,7 +17,7 @@ test('Python combines inline historical attachments with retained current attach
       yield 'ok';
     },
   }] });
-  const capability = createPythonLlmCapability({ fs, cwd: '/' }, service, { maxInputBytes: 1024, maxBufferedInputBytes: 512 });
+  const capability = createPythonLlmCapability({ fs:fs.fuse!, cwd: '/' }, service, { maxInputBytes: 1024, maxBufferedInputBytes: 512 });
   await capability.call!({ operation: 'complete', payload: {
     messages: [{ role: 'user', content: 'before', attachments: [{ content: [65,66,67], mimeType: 'text/plain' }] }],
     attachments: [{ path: '/current.txt', mimeType: 'text/plain' }],
@@ -30,11 +30,9 @@ for (const current of [false, true]) test(`Python preserves history attachments 
   await original.writeFile('/history.txt', new Uint8Array(20_000).fill(65));
   await original.writeFile('/current.txt', new Uint8Array([66]));
   let closed = 0, historical = 0, latest = 0;
-  const fs = new Proxy(original, { get(target, property) {
-    if (property === 'openReadFile') return async (...args: Parameters<typeof original.openReadFile>) => {
-      const handle = await original.openReadFile(...args);
-      return { ...handle, async close() { closed++; await handle.close(); } };
-    };
+  const core = original.fuse!;
+  const fs = new Proxy(core, { get(target, property) {
+    if (property === 'release') return async (...args: Parameters<typeof core.release>) => {closed++; await target.release(...args);};
     const value = Reflect.get(target, property, target);
     return typeof value === 'function' ? value.bind(target) : value;
   } });
@@ -61,7 +59,7 @@ test('Python history and current attachments share one total input budget', asyn
   await fs.writeFile('/current.txt', new Uint8Array(600));
   let calls = 0;
   const service = createLlmService({ defaultModel: 'fixture', providers: [{ name: 'fixture', models: [{ id: 'fixture', capabilities: ['messages'], attachmentTypes: ['text/plain'] }], async *complete() { calls++; yield 'wrong'; }, async *completeSources() { calls++; yield 'wrong'; } }] });
-  const capability = createPythonLlmCapability({ fs, cwd: '/' }, service, { maxInputBytes: 1000, maxBufferedInputBytes: 512 });
+  const capability = createPythonLlmCapability({ fs:fs.fuse!, cwd: '/' }, service, { maxInputBytes: 1000, maxBufferedInputBytes: 512 });
   await assert.rejects(capability.call!({ operation: 'complete', payload: { messages: [{ role: 'user', content: 'before', attachments: [{ path: '/history.txt', mimeType: 'text/plain' }] }], attachments: [{ path: '/current.txt', mimeType: 'text/plain' }] } }, { signal: new AbortController().signal }), /input byte limit/);
   assert.equal(calls, 0);
 });

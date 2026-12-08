@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
-import { createMemoryFileSystem, createMountFileSystem, FsError } from "@poe-code/safe-fs";
+import { createMemoryFileSystem, FsError } from "@poe-code/safe-fs";
+import { createMountFuseFileSystem, type FuseFileSystem } from "@poe-code/safe-fs/runtime-core";
 import { createYesCommand as sourceYesCommand } from "../../src/commands/yes/index.js";
 import { CommandRegistry as SourceRegistry, commandRuntimeIdentity as sourceRuntimeIdentity } from "../../../safe-bash-contracts/src/command.js";
 import { trapExtension as sourceTrapExtension } from "../../src/shell/extensions/trap/index.js";
@@ -17,14 +18,14 @@ type OptionalRuntime = {
   createInstallCommand(): PublishedDefinition;
   createYqCommand(): PublishedDefinition;
   createDdCommand(): PublishedDefinition;
-  yesCommands(): import("@poe-platform/safe-bash").VirtualShellPlugin;
+  yesCommands(options?: { replace?: boolean }): import("@poe-platform/safe-bash").VirtualShellPlugin;
   shufCommands(options?: { replace?: boolean }): import("@poe-platform/safe-bash").VirtualShellPlugin;
   truncateCommands(options?: { replace?: boolean }): import("@poe-platform/safe-bash").VirtualShellPlugin;
   cmpCommands(options?: { replace?: boolean }): import("@poe-platform/safe-bash").VirtualShellPlugin;
   installCommands(): import("@poe-platform/safe-bash").VirtualShellPlugin;
   yqCommands(): import("@poe-platform/safe-bash").VirtualShellPlugin;
-  ddCommands(): import("@poe-platform/safe-bash").VirtualShellPlugin;
-  createDeviceFileSystem(): import("@poe-code/safe-fs").FileSystem;
+  ddCommands(options?: { replace?: boolean }): import("@poe-platform/safe-bash").VirtualShellPlugin;
+  createDeviceFileSystem(): FuseFileSystem;
   trapExtension(): NonNullable<import("@poe-platform/safe-bash").ShellOptions["extensions"]>[number];
 };
 
@@ -49,7 +50,7 @@ describe("explicit coherent optional build", { skip: selected === undefined ? "R
 
   test("coherent binary arguments and short-consumer cleanup work through the public host", async () => {
     const { published, optional } = await runtimes();
-    const shell = new published.Shell({ fs: (createMemoryFileSystem()).fuse!, limits: { maxWallClockMs: 1000 } }).use(published.agentCommands()).use(optional.yesCommands());
+    const shell = new published.Shell({ fs: (createMemoryFileSystem()).fuse!, limits: { maxWallClockMs: 1000 } }).use(published.agentCommands()).use(optional.yesCommands({ replace: true }));
     try {
       const result = await shell.exec("yes $'\\377' | head -c 3");
       assert.equal(result.exitCode, 0, result.stderr);
@@ -94,18 +95,18 @@ describe("explicit coherent optional build", { skip: selected === undefined ? "R
     const helpers = await import(new URL("../../dist/contracts/filesystem-output.js", import.meta.url).href) as typeof import("../../src/contracts/filesystem-output.js");
     const fs = createMemoryFileSystem();
     await fs.writeFile("/out", Uint8Array.of(9));
-    const writeStream = fs.writeStream!.bind(fs);
+    const core = fs.fuse!, write = core.write!.bind(core);
     let active = 0;
-    fs.writeStream = async (...args) => {
+    core.write = async (...args) => {
       active++;
-      try { await writeStream(...args); }
+      try { return await write(...args); }
       finally { active--; }
     };
     const shell = new published.Shell({ fs: fs.fuse!, limits: { maxOutputBytes: 1 } });
     shell.register({
       name: "named-output", runtimeIdentity: published.commandRuntimeIdentity,
       async execute(context) {
-        const output = await helpers.openFileOutput(context, "/out", "w");
+        const output = await helpers.openFileOutput(context, "/out", { flag: "w" });
         try {
           await output.sink.write(Uint8Array.of(1, 2, 3, 4));
           await output.finish();
@@ -155,17 +156,17 @@ describe("explicit coherent optional build", { skip: selected === undefined ? "R
       'async function waitBridge(context: ShellExtensionContext): Promise<number | undefined> { const accepted: boolean | undefined = context.interruptWait?.(158); const outcome = await context.waitInterruptibly?.(async signal => { signal.throwIfAborted(); return { childStatus: 7 }; }); if (outcome?.kind === "completed") { const value: { childStatus: number } = outcome.value; return value.childStatus; } if (outcome?.kind === "interrupted") { const status: number = outcome.status; return status; } return undefined; }',
       'type PublicContext = Parameters<NonNullable<ReturnType<PublicExtension["create"]>["start"]>>[0]; const publicWaitBridge: Pick<PublicContext, "interruptWait" | "waitInterruptibly"> = optionalWaitBridge;',
       'new CommandRegistry([createYesCommand(), createShufCommand(), createTruncateCommand()]);',
-      'new Shell({ fs: createMemoryFileSystem() }).use(yesCommands()).use(shufCommands()).use(truncateCommands());',
-      'new Shell({ fs: createMemoryFileSystem(), extensions: [trap] });',
-      'new Shell({ fs: createMemoryFileSystem(), extensions: [read] });',
-      'new Shell({ fs: createMemoryFileSystem(), extensions: [jobs] });',
+      'new Shell({ fs: createMemoryFileSystem().fuse! }).use(yesCommands()).use(shufCommands()).use(truncateCommands());',
+      'new Shell({ fs: createMemoryFileSystem().fuse!, extensions: [trap] });',
+      'new Shell({ fs: createMemoryFileSystem().fuse!, extensions: [read] });',
+      'new Shell({ fs: createMemoryFileSystem().fuse!, extensions: [jobs] });',
       'const installOptions: InstallCommandsOptions = { setMode(request: InstallModeRequest) {}, securityContext: { enabled: true, apply(request: InstallContextRequest) {} } };',
       'new CommandRegistry([createInstallCommand(installOptions)]);',
-      'new Shell({ fs: createMemoryFileSystem() }).use(installCommands());',
+      'new Shell({ fs: createMemoryFileSystem().fuse! }).use(installCommands());',
       'const yqLimits: Partial<YqLimits> = { maxInputBytes: 1024 }; const yqOptions: YqCommandsOptions = { limits: yqLimits };',
-      'new CommandRegistry([createYqCommand(yqOptions)]); new Shell({ fs: createMemoryFileSystem() }).use(yqCommands(yqOptions));',
+      'new CommandRegistry([createYqCommand(yqOptions)]); new Shell({ fs: createMemoryFileSystem().fuse! }).use(yqCommands(yqOptions));',
       'const ddOptions: DdCommandsOptions = { maxBlockBytes: 1024 }; type DdHost = { open: DdFileOpener; request: DdFileRequest; handle: DdFileHandle };',
-      'new CommandRegistry([createDdCommand(ddOptions)]); new Shell({ fs: createMemoryFileSystem() }).use(ddCommands(ddOptions));',
+      'new CommandRegistry([createDdCommand(ddOptions)]); new Shell({ fs: createMemoryFileSystem().fuse! }).use(ddCommands(ddOptions));',
     ].join("\n");
     const options: ts.CompilerOptions = {
       noEmit: true, strict: true, exactOptionalPropertyTypes: true,
@@ -185,27 +186,21 @@ describe("explicit coherent optional build", { skip: selected === undefined ? "R
     const { published } = await runtimes();
     const helpers = await import(new URL("../../dist/contracts/filesystem-descriptor.js", import.meta.url).href) as typeof import("../../src/contracts/filesystem-descriptor.js");
     const fs = createMemoryFileSystem();
-    const open = fs.open.bind(fs);
+    const core = fs.fuse!, write = core.write!.bind(core), release = core.release.bind(core);
     let writes = 0;
     let closes = 0;
-    fs.open = async (...args) => {
-      const descriptor = await open(...args);
-      const write = descriptor.write.bind(descriptor);
-      const close = descriptor.close.bind(descriptor);
-      descriptor.write = (bytes, position, options) => {
-        writes++;
-        return write(bytes.subarray(0, 2), position, options);
-      };
-      descriptor.close = async () => { closes++; await close(); };
-      return descriptor;
+    core.write = async (inode, handle, offset, bytes, options) => {
+      writes++;
+      return write(inode, handle, offset, bytes.subarray(0, 2), options);
     };
+    core.release = async (...args) => { closes++; await release(...args); };
     const shell = new published.Shell({ fs: fs.fuse!, limits: { maxOutputBytes: 4 } });
     shell.register({ name: "counted", runtimeIdentity: published.commandRuntimeIdentity, async execute(context) {
       await context.stdout.write(Uint8Array.of(120));
-      const descriptor = await helpers.openCommandFile(context, "/out", { access: "write", creation: "exclusive" });
+      const descriptor = await helpers.openCommandFile(context, "/out", { access: "write", flag: "wx" });
       const bytes = Uint8Array.of(255, 0, 66);
-      assert.equal(await descriptor.write(bytes, null), 2);
-      assert.equal(await descriptor.write(bytes.subarray(2), null), 1);
+      assert.equal(await descriptor.write(0n, bytes), 2);
+      assert.equal(await descriptor.write(2n, bytes.subarray(2)), 1);
       await context.stdout.write(Uint8Array.of(121));
       return { exitCode: 0 };
     } });
@@ -268,8 +263,9 @@ describe("explicit coherent optional build", { skip: selected === undefined ? "R
   for (const scripted of [false, true]) for (const pipefail of [false, true]) {
     test(`compiled device input drains early consumer cleanup: script=${scripted}, pipefail=${pipefail}`, async () => {
       const { published, optional } = await runtimes();
-      const fs = createMountFileSystem({ root: createMemoryFileSystem(), mounts: { "/dev": optional.createDeviceFileSystem() } });
-      const shell = new published.Shell({ fs: fs.fuse!, limits: { maxWallClockMs: 2000 } }).use(published.agentCommands());
+      const fs = createMemoryFileSystem();
+      const core = createMountFuseFileSystem([{ path: "/", core: fs.fuse!, readOnly: false }, { path: "/dev", core: optional.createDeviceFileSystem(), readOnly: false }]);
+      const shell = new published.Shell({ fs: core, limits: { maxWallClockMs: 2000 } }).use(published.agentCommands());
       const source = `${pipefail ? "set -o pipefail; " : ""}cat </dev/zero | head -c32`;
       try {
         if (scripted) await fs.writeFile("/pipe.sh", new TextEncoder().encode(source));
@@ -283,10 +279,11 @@ describe("explicit coherent optional build", { skip: selected === undefined ? "R
 
   test("compiled opt-ins compose with existing date and byte tools in a real script", async () => {
     const { published, optional } = await runtimes();
-    const fs = createMountFileSystem({ root: createMemoryFileSystem(), mounts: { "/dev": optional.createDeviceFileSystem() } });
-    const shell = new published.Shell({ fs: fs.fuse!, limits: { maxWallClockMs: 2000 } })
+    const fs = createMemoryFileSystem();
+    const core = createMountFuseFileSystem([{ path: "/", core: fs.fuse!, readOnly: false }, { path: "/dev", core: optional.createDeviceFileSystem(), readOnly: false }]);
+    const shell = new published.Shell({ fs: core, limits: { maxWallClockMs: 2000 } })
       .use(published.agentCommands()).use(optional.cmpCommands({ replace: true })).use(optional.shufCommands({ replace: true }))
-      .use(optional.truncateCommands({ replace: true })).use(optional.yesCommands());
+      .use(optional.truncateCommands({ replace: true })).use(optional.yesCommands({ replace: true }));
     const script = [
       "set -e",
       "date -u -d @0 +%FT%TZ",
@@ -365,7 +362,7 @@ describe("explicit coherent optional build", { skip: selected === undefined ? "R
     } finally { await shell.dispose(); }
   });
 
-  for (const execution of ["standalone", "Shell"]) test(`compiled ${execution} install drains its buffered writer before rejecting cancellation`, { timeout: 2000 }, async () => {
+  for (const execution of ["standalone", "Shell"]) test(`compiled ${execution} install drains its native writer before rejecting cancellation`, { timeout: 2000 }, async () => {
     const { published, optional } = await runtimes();
     const base = createMemoryFileSystem();
     await base.writeFile("/source", Uint8Array.of(1, 2, 3, 4));
@@ -373,16 +370,12 @@ describe("explicit coherent optional build", { skip: selected === undefined ? "R
     const writing = new Promise<void>(resolve => { entered = resolve; });
     let release!: () => void;
     const held = new Promise<void>(resolve => { release = resolve; });
-    const fs = new Proxy(base, { get(target, key) {
-      if (key === "writeStream") return undefined;
-      if (key === "writeFile") return async (...args: Parameters<typeof base.writeFile>) => {
-        entered();
-        await held;
-        await base.writeFile(...args);
-      };
-      const value: unknown = Reflect.get(target, key, target);
-      return typeof value === "function" ? value.bind(target) : value;
-    } });
+    const fs = base.fuse!, write = fs.write!.bind(fs);
+    fs.write = async (...args) => {
+      entered();
+      await held;
+      return write(...args);
+    };
     const controller = new AbortController();
     const shell = execution === "Shell" ? new published.Shell({ fs }).use(optional.installCommands()) : undefined;
     let settled = false;
@@ -470,8 +463,8 @@ describe("explicit coherent optional build", { skip: selected === undefined ? "R
   test("compiled dd streams explicitly mounted zero and random devices", async () => {
     const { published, optional } = await runtimes();
     const root = createMemoryFileSystem();
-    const fs = createMountFileSystem({ root, mounts: { "/dev": optional.createDeviceFileSystem() } });
-    const shell = new published.Shell({ fs: fs.fuse! }).use(published.agentCommands()).use(optional.ddCommands());
+    const fs = createMountFuseFileSystem([{ path: "/", core: root.fuse!, readOnly: false }, { path: "/dev", core: optional.createDeviceFileSystem(), readOnly: false }]);
+    const shell = new published.Shell({ fs }).use(published.agentCommands()).use(optional.ddCommands({ replace: true }));
     try {
       const zero = await shell.exec("dd if=/dev/zero of=/zeros bs=4 count=2 status=none");
       assert.equal(zero.exitCode, 0, zero.stderr);

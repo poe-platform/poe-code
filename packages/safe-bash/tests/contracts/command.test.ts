@@ -2,20 +2,12 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import * as commandContract from "../../src/contracts/command.js";
 import { shellValueBytes, shellValueFromBytes, type ShellValue, type ValueAllocation } from "../../src/contracts/value.js";
-import { ACCESS_MODES, CommandRegistry, composeMiddleware, FsError, toByteSource, validateExitCode, type CommandContext, type CommandDefinition, type Middleware, type PluginHost, type VirtualShellPlugin } from "../../src/contracts/index.js";
-import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
+import { ACCESS_MODES, CommandRegistry, composeMiddleware, toByteSource, validateExitCode, type CommandContext, type CommandDefinition, type Middleware, type PluginHost, type VirtualShellPlugin } from "../../src/contracts/index.js";
+import { createMemoryFileSystem } from "../../src/fs/memory/index.js";
 
 function makeContext(): CommandContext {
-  const unsupported = async (): Promise<never> => { throw new FsError("ENOTSUP"); };
-  const fs: FileSystem = {
-    capabilities: { readOnly: true },
-    readFile: unsupported, writeFile: unsupported, appendFile: unsupported,
-    stat: unsupported, lstat: unsupported, readdir: unsupported,
-    mkdir: unsupported, rm: unsupported, rename: unsupported,
-    copyFile: unsupported, realpath: unsupported, access: unsupported,
-  };
   return {
-    command: "example", args: ["one"], cwd: "/", env: {}, fs,
+    command: "example", args: ["one"], cwd: "/", env: {}, fs: createMemoryFileSystem().fuse!,
     stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write() {} },
     signal: new AbortController().signal,
   };

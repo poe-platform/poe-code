@@ -5,7 +5,7 @@ import { createLlmService } from '../../src/commands/llm/service.js';
 import { MemoryFileSystem } from '../../src/fs/memory/index.js';
 
 const signal = new AbortController().signal;
-const context = { fs: new MemoryFileSystem(), cwd: '/' };
+const context = { fs: new MemoryFileSystem().fuse!, cwd: '/' };
 
 test('host buffered ceiling cannot be omitted or raised by the guest; streaming stays independent', async () => {
   let closed = 0;
@@ -105,7 +105,7 @@ test('retained response streams obey host UTF-8 limits through buffered and sour
     const service = createLlmService({ defaultModel: 'm', providers: [{
       name: 'test', models: [{ id: 'm' }], complete, completeSources: complete,
     }] });
-    const capability = createPythonLlmCapability({ fs, cwd: '/' }, service, {
+    const capability = createPythonLlmCapability({ fs:fs.fuse!, cwd: '/' }, service, {
       maxBufferedResponseBytes: 8, maxBufferedEvents: 16, maxMetadataBytes: 128, maxStreamChunkBytes: 4,
     });
     const payload = { prompt: sourceInput ? { path: '/prompt.txt' } : 'test', retain_response: true };

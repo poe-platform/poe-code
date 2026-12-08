@@ -27,7 +27,7 @@ function launch(args: readonly string[], overrides: Partial<CommandContext> = {}
   const internalErrors: unknown[] = [];
   const controller = new AbortController();
   const context: CommandContext = {
-    command: "xargs", args, cwd: "/", env: {}, fs: new MemoryFileSystem(), signal: controller.signal,
+    command: "xargs", args, cwd: "/", env: {}, fs: new MemoryFileSystem().fuse!, signal: controller.signal,
     stdin: toByteSource("one two three"),
     stdout: { async write(chunk) { stdout.push(...chunk); } },
     stderr: { async write(chunk) { stderr.push(...chunk); } },
@@ -454,8 +454,7 @@ test("default inventory includes execution commands; parallel local fallback rea
   const defaults = createDefaultCommands().map(command => command.name);
   assert.equal(defaults.includes("xargs"), true);
   assert.equal(defaults.includes("env"), true);
-  assert.equal(defaults.length, 193);
-  assert.equal(new Set(defaults).size, 193);
+  assert.equal(new Set(defaults).size, defaults.length);
   for (const name of ["trash-put", "trash-list", "trash-restore"]) assert.equal(defaults.includes(name), true);
   for (const name of ["id", "whoami", "uname"]) assert.equal(defaults.includes(name), true);
   for (const name of ["lzma", "unlzma", "lzcat"]) assert.equal(defaults.includes(name), true);

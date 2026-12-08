@@ -111,7 +111,7 @@ describe("compiled opt-in array keys", { skip: selected === undefined ? "Require
     let reads = 0;
     const definition = subject.optional.arraysExtension();
     const extension = { ...definition, get syntax() { reads++; return syntax as { arrayKeys: true }; }, create() { syntax.arrayKeys = false; return definition.create(); } };
-    const shell = new subject.published.Shell({ fs: subject.fs, extensions: [extension] }).use(subject.published.agentCommands());
+    const shell = new subject.published.Shell({ fs: subject.fs.fuse!, extensions: [extension] }).use(subject.published.agentCommands());
     context.after(() => shell.dispose());
     const result = await shell.exec(`a=(x y); printf '%s|' "\${!a[*]}"; (printf '%s' "\${!a[*]}")`);
     assert.equal(result.exitCode, 0, result.stderr);

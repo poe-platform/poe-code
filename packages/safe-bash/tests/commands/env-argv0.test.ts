@@ -4,12 +4,13 @@ import { setup } from "../shell/helpers.js";
 import { printfCommand } from "../../src/commands/basic.js";
 import { executionCommands } from "../../src/commands/execution.js";
 import { toByteSource, type CommandHandler } from "../../src/contracts/index.js";
+import { readFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { MemoryFileSystem } from "../../src/fs/memory/index.js";
 
 async function run(command: string, args: string[], options: { execute?: CommandHandler } = {}) {
   let stderr = "";
   const definition = executionCommands(options.execute ?? (() => ({ exitCode: 0 }))).find(entry => entry.name === command)!;
-  const result = await definition.execute({ command, args, fs: new MemoryFileSystem(), cwd: "/", env: {}, signal: new AbortController().signal,
+  const result = await definition.execute({ command, args, fs: new MemoryFileSystem().fuse!, cwd: "/", env: {}, signal: new AbortController().signal,
     stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
   return { ...result, stderr };
 }
@@ -20,7 +21,7 @@ for (const [index, form] of forms.entries()) test(`env argv0 form ${form}`, asyn
   commands.register(printfCommand);
   for (const command of executionCommands(() => ({ exitCode: 127 }))) commands.register(command);
   commands.register({ name: "cat", async execute(context) {
-    await context.stdout.write(await context.fs.readFile(context.args[0]!));
+    await context.stdout.write(await readFuseFile(context.fs, context.args[0]!, {signal: context.signal}));
     return { exitCode: 0 };
   } });
   const expected = index === 4 ? "" : index === 1 || index === 3 ? "Changed:arg0" : "Changed β arg0";

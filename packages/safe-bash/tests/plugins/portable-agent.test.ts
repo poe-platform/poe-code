@@ -82,7 +82,7 @@ for (const kind of ["definitions", "plugin"] as const) {
       await assert.rejects(async () => commands.get(command)!.execute({
         command, args, stdin: browser.toByteSource("a\n"),
         stdout: { async write() {} }, stderr: { async write() {} },
-        fs: new browser.MemoryFileSystem(), cwd: "/", env: {}, signal: new AbortController().signal,
+        fs: new browser.MemoryFileSystem().fuse!, cwd: "/", env: {}, signal: new AbortController().signal,
       }), error => error === stopped, `${command} must reach its configured executor`);
     }
     assert.equal(opened.length, 5);

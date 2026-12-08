@@ -9,7 +9,7 @@ function host(commands = new CommandRegistry()): PluginHost {
 }
 async function direct(definition: CommandDefinition, args: string[], overrides: Partial<CommandContext> = {}) {
   const output: Uint8Array[] = [], errors: Uint8Array[] = [], cleanups: InvocationCleanup[] = [];
-  const context: CommandContext = { command: "expr", args, cwd: "/", env: { LC_ALL: "C" }, fs: createMemoryFileSystem(), signal: new AbortController().signal,
+  const context: CommandContext = { command: "expr", args, cwd: "/", env: { LC_ALL: "C" }, fs: createMemoryFileSystem().fuse!, signal: new AbortController().signal,
     stdin: { [Symbol.asyncIterator]() { throw new Error("argv-only expr must not acquire stdin"); } },
     stdout: { async write(bytes) { output.push(new Uint8Array(bytes)); } }, stderr: { async write(bytes) { errors.push(new Uint8Array(bytes)); } },
     registerCleanup(cleanup) { cleanups.push(cleanup); }, ...overrides };

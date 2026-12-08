@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { getEventListeners } from "node:events";
 import { setImmediate as turn } from "node:timers/promises";
 import test from "node:test";
-import { agentCommands, createAgentCommands, createDuCommand, createDuCommands, createMemoryFileSystem, duCommands, FsError, Shell, type ByteSink, type CommandContext, type FileSystem, type InvocationCleanup } from "../../../src/index.js";
-import { wrapped } from "../../commands/du/helpers.js";
+import { agentCommands, createAgentCommands, createDuCommand, createDuCommands, createMemoryFileSystem, duCommands, FsError, Shell, type ByteSink, type CommandContext, type InvocationCleanup } from "../../../src/index.js";
+import { metadata, wrapped } from "../../commands/du/helpers.js";
 
 function deferred<Value>() {
   let resolve!: (value: Value) => void;
@@ -17,7 +17,7 @@ async function deadline<Value>(pending: Promise<Value>): Promise<Value> {
 }
 function context(overrides: Partial<CommandContext> = {}) {
   const cleanup: InvocationCleanup[] = [], stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
-  const value: CommandContext = { command: "du", args: ["-b", "/payload"], cwd: "/", env: {}, fs: createMemoryFileSystem(), signal: new AbortController().signal,
+  const value: CommandContext = { command: "du", args: ["-b", "/payload"], cwd: "/", env: {}, fs: createMemoryFileSystem().fuse!, signal: new AbortController().signal,
     stdin: { [Symbol.asyncIterator]() { throw new Error("DU must not acquire stdin"); } },
     stdout: { async write(bytes) { stdout.push(new Uint8Array(bytes)); } }, stderr: { async write(bytes) { stderr.push(new Uint8Array(bytes)); } },
     registerCleanup: callback => { cleanup.push(callback); }, ...overrides };
@@ -30,7 +30,7 @@ function owned(closed: AbortSignal, write: ByteSink["write"] = async () => { thr
 test("DU default allocation stays unknown, apparent bytes and known zero remain distinct", async () => {
   const fs = createMemoryFileSystem(); await fs.writeFile("/payload", Buffer.from("1234567"));
   for (const args of [["-B1", "/payload"], ["-b", "/payload"]]) {
-    const fixture = context({ fs, args });
+    const fixture = context({ fs: fs.fuse!, args });
     try {
       const result = await createDuCommand().execute(fixture.value);
       if (args[0] === "-B1") {
@@ -39,7 +39,7 @@ test("DU default allocation stays unknown, apparent bytes and known zero remain 
       } else { assert.equal(result.exitCode, 0); assert.equal(Buffer.concat(fixture.stdout).toString(), "7\t/payload\n"); assert.equal(fixture.stderr.length, 0); }
     } finally { await fixture.close(); }
   }
-  const zero = context({ args: ["-B1", "/payload"], fs: wrapped(fs, { async lstat(path, options) { return { ...await fs.lstat(path, options), allocatedBytes: 0 }; } }) });
+  const zero = context({ args: ["-B1", "/payload"], fs: metadata(fs, stat => ({ ...stat, allocatedBytes: 0n })) });
   try { assert.equal((await createDuCommand().execute(zero.value)).exitCode, 0); assert.equal(Buffer.concat(zero.stdout).toString(), "0\t/payload\n"); }
   finally { await zero.close(); }
 });
@@ -48,7 +48,7 @@ test("DU owned output is accounted once and metadata uses the operation signal",
   const fs = createMemoryFileSystem(); await fs.writeFile("/payload", Buffer.from("1234567"));
   const caller = new AbortController(), closed = new AbortController(); let writes = 0, signal: AbortSignal | undefined;
   const output: Uint8Array[] = [], fixture = context({ signal: caller.signal, stdout: owned(closed.signal, async bytes => { writes++; output.push(new Uint8Array(bytes)); }),
-    fs: wrapped(fs, { async lstat(path, options) { assert.ok(fixture.cleanup.length >= 2); signal = options?.signal; return fs.lstat(path, options); } }) });
+    fs: wrapped(fs.fuse!, { async lookup(parent, name, options) { assert.ok(fixture.cleanup.length >= 2); signal = options?.signal; return fs.fuse!.lookup(parent, name, options); } }) });
   try {
     assert.equal((await createDuCommand().execute(fixture.value)).exitCode, 0);
     assert.equal(writes, 1); assert.equal(Buffer.concat(output).toString(), "7\t/payload\n");
@@ -60,7 +60,7 @@ test("DU owned output is accounted once and metadata uses the operation signal",
 test("preclosed DU output rejects exact reason without metadata or diagnostic", async () => {
   const caller = new AbortController(), closed = new AbortController(), reason = new FsError("EPIPE"); closed.abort(reason);
   let calls = 0;
-  const fixture = context({ signal: caller.signal, stdout: owned(closed.signal), fs: wrapped(createMemoryFileSystem(), { async lstat() { calls++; throw new Error("unexpected metadata"); } }) });
+  const fixture = context({ signal: caller.signal, stdout: owned(closed.signal), fs: wrapped(createMemoryFileSystem().fuse!, { async lookup() { calls++; throw new Error("unexpected metadata"); } }) });
   try {
     await assert.rejects(Promise.resolve(createDuCommand().execute(fixture.value)), error => error === reason);
     assert.equal(calls, 0); assert.equal(fixture.stderr.length, 0); assert.equal(caller.signal.aborted, false);
@@ -70,7 +70,7 @@ test("preclosed DU output rejects exact reason without metadata or diagnostic", 
 test("preclosed stdout never hides invalid-argument required stderr", async () => {
   const caller = new AbortController(), closed = new AbortController(); closed.abort(new FsError("EPIPE"));
   let calls = 0;
-  const fixture = context({ args: ["--not-a-du-option"], signal: caller.signal, stdout: owned(closed.signal), fs: wrapped(createMemoryFileSystem(), { async lstat() { calls++; throw new Error("unexpected metadata"); } }) });
+  const fixture = context({ args: ["--not-a-du-option"], signal: caller.signal, stdout: owned(closed.signal), fs: wrapped(createMemoryFileSystem().fuse!, { async lookup() { calls++; throw new Error("unexpected metadata"); } }) });
   try {
     assert.equal((await createDuCommand().execute(fixture.value)).exitCode, 1);
     assert.equal(Buffer.concat(fixture.stderr).toString(), "du: unrecognized option '--not-a-du-option'\n");
@@ -93,7 +93,7 @@ test("pending required diagnostic survives output closure and awaits release", a
 test("one combined output budget remains shared with diagnostics after enrollment", async () => {
   const fs = createMemoryFileSystem(); await fs.writeFile("/payload", Buffer.from("1234567"));
   const closed = new AbortController(), output: Uint8Array[] = [];
-  const fixture = context({ fs, args: ["-b", "/payload", "/missing"], stdout: owned(closed.signal, async bytes => { output.push(new Uint8Array(bytes)); }) });
+  const fixture = context({ fs: fs.fuse!, args: ["-b", "/payload", "/missing"], stdout: owned(closed.signal, async bytes => { output.push(new Uint8Array(bytes)); }) });
   try {
     assert.equal((await createDuCommand({ limits: { maxOutputBytes: 11 } }).execute(fixture.value)).exitCode, 1);
     assert.equal(Buffer.concat(output).toString(), "7\t/payload\n"); assert.equal(fixture.stderr.length, 0);
@@ -104,7 +104,7 @@ test("one combined output budget remains shared with diagnostics after enrollmen
 for (const callerAbort of [false, true]) test(`cooperative DU metadata cancellation preserves exact reason; caller=${callerAbort}`, async () => {
   const caller = new AbortController(), closed = new AbortController(), started = deferred<void>(), reason = new FsError(callerAbort ? "ENOENT" : "EPIPE");
   let active = 0, calls = 0, finalized = 0; const fs = createMemoryFileSystem();
-  const fixture = context({ signal: caller.signal, stdout: owned(closed.signal), fs: wrapped(fs, { async lstat(_path, options) {
+  const fixture = context({ signal: caller.signal, stdout: owned(closed.signal), fs: wrapped(fs.fuse!, { async lookup(_parent, _name, options) {
     assert.ok(fixture.cleanup.length >= 2); const signal = options!.signal!; calls++; active++; started.resolve();
     return new Promise((_resolve, reject) => { signal.addEventListener("abort", () => { active--; finalized++; reject(signal.reason); }, { once: true }); });
   } }) });
@@ -120,27 +120,31 @@ for (const callerAbort of [false, true]) test(`cooperative DU metadata cancellat
 test("DU does not claim to preempt an opaque provider and observes its late rejection", async () => {
   const caller = new AbortController(), closed = new AbortController(), started = deferred<void>();
   let rejectHost!: (error: unknown) => void, hostSettled = false;
-  const fixture = context({ signal: caller.signal, stdout: owned(closed.signal), fs: wrapped(createMemoryFileSystem(), { async lstat() {
+  const fixture = context({ signal: caller.signal, stdout: owned(closed.signal), fs: wrapped(createMemoryFileSystem().fuse!, { async lookup() {
     started.resolve(); return new Promise((_resolve, reject) => { rejectHost = error => { hostSettled = true; reject(error); }; });
   } }) });
-  const execution = Promise.resolve(createDuCommand().execute(fixture.value)); void execution.catch(() => {});
+  let settled = false;
+  const execution = Promise.resolve(createDuCommand().execute(fixture.value));
+  void execution.then(() => { settled = true; }, () => { settled = true; });
   const reason = new FsError("EPIPE");
   try {
-    await started.promise; closed.abort(reason); await assert.rejects(deadline(execution), error => error === reason);
-    assert.equal(hostSettled, false); assert.equal(caller.signal.aborted, false);
-    rejectHost(new Error("late opaque provider failure")); await turn(); assert.equal(hostSettled, true);
+    await started.promise; closed.abort(reason); await turn();
+    assert.equal(settled, false); assert.equal(hostSettled, false); assert.equal(caller.signal.aborted, false);
+    rejectHost(new Error("late opaque provider failure"));
+    await assert.rejects(deadline(execution), error => error === reason);
+    assert.equal(hostSettled, true);
   } finally { await fixture.close(); }
 });
 
 for (const count of [0, 1]) test(`actual DU pipeline closes metadata after head ${count} without caller abort`, async () => {
   const base = createMemoryFileSystem(); await base.mkdir("/usage"); await base.writeFile("/usage/a", Buffer.from("123")); await base.writeFile("/usage/b", Buffer.from("4567"));
   const started = deferred<void>(), caller = new AbortController(); let blocked = 0, finalized = 0, active = 0;
-  const fs: FileSystem = wrapped(base, { async lstat(path, options) {
-    if (path !== (count === 0 ? "/usage" : "/usage/b")) return base.lstat(path, options);
+  const fs = wrapped(base.fuse!, { async lookup(parent, name, options) {
+    if (new TextDecoder().decode(name) !== (count === 0 ? "usage" : "b")) return base.fuse!.lookup(parent, name, options);
     blocked++; active++; started.resolve(); const signal = options!.signal!;
     return new Promise((_resolve, reject) => { signal.addEventListener("abort", () => { finalized++; active--; reject(signal.reason); }, { once: true }); });
   } });
-  const shell = new Shell({ fs: fs.fuse! }).use(agentCommands()); await shell.exec(":");
+  const shell = new Shell({ fs }).use(agentCommands()); await shell.exec(":");
   const head = createAgentCommands().find(command => command.name === "head")!;
   shell.register({ name: "head", async execute(context) { await started.promise; return head.execute(context); } }, { replace: true });
   try {

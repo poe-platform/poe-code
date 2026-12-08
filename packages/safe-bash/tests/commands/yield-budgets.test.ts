@@ -82,7 +82,7 @@ for (const [name, factory] of frozenFactories) {
       else setTimeout(callback, 0);
     };
     const controller = new AbortController();
-    const context = { args: [], signal: controller.signal, stdout: { async write() {} } } as unknown as CommandContext;
+    const context = { args: [], cwd: "/", env: {}, fs: createMemoryFileSystem().fuse!, signal: controller.signal, stdout: { async write() {} } } as unknown as CommandContext;
     const tick = factory(context);
     for (let index = 0; index < 3; index++) {
       let turnObserved = false;
@@ -106,7 +106,7 @@ for (const [name, factory] of factories) {
     const controller = new AbortController();
     let checkpoints = 0;
     registerYieldCheckpoint(controller.signal, () => { checkpoints++; });
-    const context = { args: [], signal: controller.signal, stdout: { async write() {} } } as unknown as CommandContext;
+    const context = { args: [], cwd: "/", env: {}, fs: createMemoryFileSystem().fuse!, signal: controller.signal, stdout: { async write() {} } } as unknown as CommandContext;
     const tick = factory(context);
     await tick();
     assert.equal(checkpoints, 1);
@@ -161,7 +161,7 @@ for (const [name, command, args, chunks] of [
     const carrier = createCommandArguments(args);
     const result = await command.execute({
       command: command.name, args: carrier.args, argumentValues: carrier,
-      cwd: "/", env: {}, fs: createMemoryFileSystem(), signal: new AbortController().signal,
+      cwd: "/", env: {}, fs: createMemoryFileSystem().fuse!, signal: new AbortController().signal,
       stdin: (async function* () { yield* chunks; })(),
       stdout: { async write() {} }, stderr: { async write() {} },
     });
@@ -190,7 +190,7 @@ for (const [name, factory] of factories.filter(([name]) => name === "column" || 
     const controller = new AbortController();
     const stopped = new Error("internal checkpoint stopped command");
     registerInternalYieldCheckpoint(controller.signal, () => controller.abort(stopped));
-    const context = { args: [], signal: controller.signal, stdout: { async write() {} } } as unknown as CommandContext;
+    const context = { args: [], cwd: "/", env: {}, fs: createMemoryFileSystem().fuse!, signal: controller.signal, stdout: { async write() {} } } as unknown as CommandContext;
     const tick = factory(context);
     await assert.rejects(Promise.resolve().then(tick), error => error === stopped);
   });

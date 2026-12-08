@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { PdfDocument, encodePng } from "@poe-code/pdf-ast";
 import { createSyntheticMp4 } from "@poe-code/mp4-ast";
-import { createMemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFileSystem, type FuseFileSystem, type FuseInode } from "@poe-code/safe-fs/core";
 import { createCommandArguments, type CommandContext, type CommandDefinition } from "safe-bash-contracts";
 import { bindFileOutputBudget } from "safe-bash-contracts/filesystem-output-budget";
 import { createSpongeCommand } from "../../../safe-bash-command-sponge/src/index.js";
@@ -57,10 +57,8 @@ const cases: [string, () => CommandDefinition, string[], string?][] = [
   ["sqlite injected backup", createSqliteWithoutSerializer, [":memory:"], "CREATE TABLE t (a);\n.backup /db\n"],
   ["qpdf", createQpdfCommand, ["/in.pdf", "/out.pdf"]],
   ["soffice", createSofficeCommand, ["--convert-to", "txt", "/in.csv"]],
-  ["mmdc conditional", createMmdcCommand, ["-i", "/in.mmd", "-o", "/out.svg"]],
+  ["mmdc atomic publication", createMmdcCommand, ["-i", "/in.mmd", "-o", "/out.svg"]],
   ["mmdc non-enumerable budget owner", createMmdcCommand, ["-i", "/in.mmd", "-o", "/out.svg"]],
-  ["mmdc publish", createMmdcCommand, ["-i", "/in.mmd", "-o", "/out.svg"]],
-  ["mmdc fallback", createMmdcCommand, ["-i", "/in.mmd", "-o", "/out.svg"]],
   ["pdfimages", createPdfimagesCommand, ["-png", "/in.pdf", "/image"]],
   ["pdfunite", createPdfuniteCommand, ["/in.pdf", "/in.pdf", "/out.pdf"]],
   ["pdfseparate", createPdfseparateCommand, ["/in.pdf", "/page-%d.pdf"]],
@@ -84,48 +82,50 @@ for (const [name, create, args, input = ""] of cases) {
       // PDF commands use caller-provided scratch storage, separate from output.
       await fs.mkdir("/tmp");
       for (const [path, bytes] of Object.entries(fixtures)) await fs.writeFile(path, bytes);
-      if (name === "mmdc publish" || name === "mmdc fallback") Object.defineProperty(fs, "writeFileConditional", { value: undefined });
-      if (name === "mmdc fallback") Object.defineProperty(fs, "publishFileConditional", { value: undefined });
       let written = 0, charged = 0, attempts = 0;
-      for (const method of ["writeFile", "appendFile", "writeFileConditional"] as const) {
-        const original = fs[method]?.bind(fs);
-        if (!original) continue;
-        Object.defineProperty(fs, method, { configurable: true, value: async (path: string, bytes: Uint8Array, options: never) => {
-          const result = await original(path, bytes, options);
-          if (!path.startsWith("/tmp/")) written += bytes.length;
+      const native = fs.fuse!;
+      const scratch = new Set<FuseInode>();
+      const observed: FuseFileSystem = {
+        ...native,
+        async lookup(parent, entry, options) {
+          const result = await native.lookup(parent, entry, options);
+          if (scratch.has(parent) || (parent === native.root && new TextDecoder().decode(entry) === "tmp")) scratch.add(result.ino);
           return result;
-        } });
-      }
-      const open = fs.open.bind(fs);
-      Object.defineProperty(fs, "open", { configurable: true, value: async (...args: Parameters<typeof fs.open>) => {
-        const handle = await open(...args);
-        if (args[0].startsWith("/tmp/")) return handle;
-        return new Proxy(handle, { get(target, key) {
-          if (key === "write") return async (...args: Parameters<typeof handle.write>) => {
-            const count = await handle.write(...args); written += count; return count;
-          };
-          const value = Reflect.get(target, key, target); return typeof value === "function" ? value.bind(target) : value;
-        } });
-      } });
-      const stage = fs.createStagedFile.bind(fs);
-      Object.defineProperty(fs, "createStagedFile", { configurable: true, value: async (...args: Parameters<typeof fs.createStagedFile>) => {
-        const staged = await stage(...args);
-        if (args[0].startsWith("/tmp/")) return staged;
-        if (args[2].type === "file") written += args[2].data.length;
-        const writer = staged.writer;
-        if (!writer) return staged;
-        return { ...staged, writer: { ...writer, async write(...args: Parameters<typeof writer.write>) {
-          await writer.write(...args); written += args[0].length;
-        } } };
-      } });
-      const stream = fs.writeStream.bind(fs);
-      Object.defineProperty(fs, "writeStream", { configurable: true, value: async (path: string, source: Parameters<typeof fs.writeStream>[1], options: Parameters<typeof fs.writeStream>[2]) => {
-        await stream(path, (async function* () { for await (const bytes of source) { yield bytes; if (!path.startsWith("/tmp/")) written += bytes.length; } })(), options);
-      } });
+        },
+        async create(parent, entry, options) {
+          const result = await native.create!(parent, entry, options);
+          if (scratch.has(parent)) scratch.add(result.ino);
+          return result;
+        },
+        async createAnonymous(parent, mode, options) {
+          const result = await native.createAnonymous!(parent, mode, options);
+          scratch.add(result.ino);
+          return result;
+        },
+        async write(ino, fh, offset, bytes, options) {
+          const count = await native.write!(ino, fh, offset, bytes, options);
+          if (!scratch.has(ino)) written += count;
+          return count;
+        },
+        async append(ino, fh, bytes, options) {
+          const result = await native.append!(ino, fh, bytes, options);
+          if (!scratch.has(ino)) written += result.count;
+          return result;
+        },
+        async publish(parent, entry, source, options) {
+          let consumed = 0;
+          const result = await native.publish!(parent, entry, (async function* () {
+            for await (const bytes of source) { consumed += bytes.length; yield bytes; }
+          })(), options);
+          // Atomic append republishes the original bytes without charging them again.
+          if (!scratch.has(parent)) written += consumed - (name === "sponge append" ? fixtures["/out"]!.length : 0);
+          return result;
+        },
+      };
       const errors: string[] = [];
       const carrier = createCommandArguments(args);
       const context: CommandContext = {
-        command: create().name, args: carrier.args, argumentValues: carrier, cwd: "/", env: {}, fs,
+        command: create().name, args: carrier.args, argumentValues: carrier, cwd: "/", env: {}, fs: observed,
         signal: new AbortController().signal, registerCleanup() {},
         stdin: (async function* () { yield encoder.encode(input); })(),
         stdout: { async write() {} }, stderr: { async write(bytes) { errors.push(new TextDecoder().decode(bytes)); } },
@@ -197,10 +197,8 @@ for (const source of ["yq -i '.a = 2' /input", "yq --split-exp '\"out\"' '.a = 2
   });
 }
 
-for (const descriptors of [true, false]) {
-  test(`csvkit side-file ${descriptors ? "streaming" : "buffered"} adapter enforces shell output budgets`, async () => {
+test("csvkit native side-file writes enforce shell output budgets", async () => {
     const fs = createMemoryFileSystem();
-    if (!descriptors) Object.defineProperty(fs, "open", { value: undefined });
     await fs.writeFile("/book.xlsx", Uint8Array.from(Buffer.from(workbook.binary.relocated, "base64")));
     const shell = new Shell({ fs: fs.fuse!, limits: { maxOutputBytes: 0 } }).use(csvkitCommands());
     try {
@@ -210,4 +208,3 @@ for (const descriptors of [true, false]) {
       }
     } finally { await shell.dispose(); }
   });
-}

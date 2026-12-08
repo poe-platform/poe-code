@@ -1,5 +1,6 @@
 import type { FuseFileSystem } from "../../contracts/fuse.js";
-import { createQuotaFuseFileSystem } from "./fuse.js";
+import { createQuotaFuseFileSystem, FileSystemQuotaError } from "./fuse.js";
+export { createQuotaFuseFileSystem, FileSystemQuotaError, type FuseQuotaOptions } from "./fuse.js";
 import type { FileDescriptor, FileResizeHandle, FileStat, FileSystem, FsOptions, OpenReadFileOptions, OpenResizeFileOptions } from "../../contracts/filesystem.js";
 import { FsError } from "../../contracts/errors.js";
 import { finishCleanup } from "../../contracts/cleanup.js";
@@ -12,14 +13,6 @@ export interface FileSystemQuotaOptions {
   readonly maxBytes: number;
   readonly maxScanEntries?: number;
   readonly maxScanDepth?: number;
-}
-
-export class FileSystemQuotaError extends Error {
-  readonly code = "ENOSPC";
-  constructor(readonly maxBytes: number) {
-    super(`Filesystem quota exceeded (${maxBytes} bytes)`);
-    this.name = "FileSystemQuotaError";
-  }
 }
 
 function completeIdentity(stat: FileStat): boolean {
@@ -456,7 +449,7 @@ export function withFileSystemQuota(fs: FileSystem, options: FileSystemQuotaOpti
     if (fuse) return fuse;
     const backing = fs.fuse;
     if (!backing) return undefined;
-    fuse = createQuotaFuseFileSystem(backing, options, mutate, () => reservedBytes, () => new FileSystemQuotaError(options.maxBytes));
+    fuse = createQuotaFuseFileSystem(backing, options);
     return fuse;
   };
   // Backend descriptors may be frozen. An independent view lets us adapt

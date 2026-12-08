@@ -93,3 +93,46 @@ test('quota creation preserves expected revisions and owned cleanup authority', 
   await owned.cleanup.close();
   await assert.rejects(raw.stat('/owned'), { code: 'ENOENT' });
 });
+
+for (const anonymous of [false, true]) test(`quota mutation drains a closing ${anonymous ? 'anonymous' : 'linked'} handle before accounting`, async () => {
+  const { raw, core } = fixture(4);
+  const file = anonymous ? await core.createAnonymous!(core.root, 0o600)
+    : await core.create!(core.root, bytes('source'), { flag: 'wx' });
+  await core.write!(file.ino, file.fh, 0n, bytes('1234'));
+  await core.forget(file.ino, 1);
+  let enter!: () => void, resume!: () => void;
+  const entered = new Promise<void>(resolve => { enter = resolve; });
+  const gate = new Promise<void>(resolve => { resume = resolve; });
+  const release = raw.fuse!.release;
+  raw.fuse!.release = async (ino, fh) => {
+    if (fh === file.fh) { enter(); await gate; }
+    await release(ino, fh);
+  };
+  const closing = core.release(file.ino, file.fh);
+  await entered;
+  let settled = false;
+  const writing = writeFuseFile(core, '/new', bytes('x'));
+  const outcome = writing.then(() => ({ ok: true }), error => ({ error }));
+  void outcome.then(() => { settled = true; });
+  try {
+    await new Promise<void>(resolve => setImmediate(resolve));
+    assert.equal(settled, false, 'closing storage must remain charged until backing release finishes');
+    resume();
+    await closing;
+    const result = await outcome;
+    if (anonymous) assert.deepEqual(result, { ok: true });
+    else { assert.ok('error' in result); assert.equal((result.error as {code?: string}).code, 'ENOSPC'); }
+  } finally { resume(); await closing; await outcome; await core.destroy(); }
+});
+
+test('quota release preserves a falsey close failure and retires its accounting', async () => {
+  const { raw, core } = fixture(4);
+  const file = await core.createAnonymous!(core.root, 0o600);
+  await core.write!(file.ino, file.fh, 0n, bytes('1234'));
+  await core.forget(file.ino, 1);
+  const release = raw.fuse!.release;
+  raw.fuse!.release = async (ino, fh) => { await release(ino, fh); if (fh === file.fh) throw false; };
+  await assert.rejects(core.release(file.ino, file.fh), error => error === false);
+  await writeFuseFile(core, '/new', bytes('1234'));
+  await core.destroy();
+});

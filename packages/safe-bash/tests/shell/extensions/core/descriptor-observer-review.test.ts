@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { setImmediate as nextTurn } from "node:timers/promises";
-import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
+import { type FuseFileSystem } from "@poe-code/safe-fs/runtime-core";
 import { shellValueBytes } from "../../../../src/contracts/value.js";
 import { createMemoryFileSystem } from "../../../../src/fs/memory/index.js";
 import { InvocationScope } from "../../../../src/shell/cleanup.js";
@@ -26,8 +26,8 @@ function override<Value extends object>(target: Value, replacements: Partial<Val
   } });
 }
 
-function setup(execute: (context: ShellExtensionContext) => Promise<number>, fs: FileSystem = createMemoryFileSystem()) {
-  const shell = new Shell({ fs: fs.fuse!, limits: { maxWallClockMs: 2000 }, extensions: [{ name: "observer-review", create: () => ({ builtins: [{ name: "observerreview", execute }] }) }] });
+function setup(execute: (context: ShellExtensionContext) => Promise<number>, fs: FuseFileSystem = createMemoryFileSystem().fuse!) {
+  const shell = new Shell({ fs, limits: { maxWallClockMs: 2000 }, extensions: [{ name: "observer-review", create: () => ({ builtins: [{ name: "observerreview", execute }] }) }] });
   return { shell, fs };
 }
 
@@ -41,6 +41,7 @@ function owner(limits: ShellLimits = {}) {
 }
 
 test("observer review: synchronous metadata reentry cannot finish release before the admitted probe drains", async context => {
+  let metadataCalls = 0;
   const backing = createMemoryFileSystem();
   const gate = deferred<void>();
   let observer!: ShellInputObserver;
@@ -64,19 +65,14 @@ test("observer review: synchronous metadata reentry cannot finish release before
     }
     await invocation.stdout.write(Uint8Array.of(255, 0, 254));
     return 0;
-  }, override(backing, { async open(path, options) {
-    const descriptor = await backing.open!(path, options);
-    return override(descriptor, {
-      async stat(options) {
+  }, override(backing.fuse!, { async fileInfo(ino, handle, options) { if (metadataCalls++ === 0) return backing.fuse!.fileInfo!(ino, handle, options);
         releasing = observer.release().then(() => { releaseFinished = true; });
         await gate.promise;
         metadataFinished = true;
         options?.signal?.throwIfAborted();
-        return descriptor.stat(options);
+        return backing.fuse!.fileInfo!(ino, handle, options);
       },
-      async close() { closes++; await descriptor.close(); },
-    });
-  } }));
+    async release(ino, handle) { closes++; await backing.fuse!.release(ino, handle); } }));
   context.after(() => subject.shell.dispose());
   const result = await subject.shell.exec("observerreview >out");
   assert.equal(result.exitCode, 0, result.stderr);
@@ -145,6 +141,7 @@ test("observer review: source methods and forwarded wait options remain captured
 
 for (const reason of [false, 0, "", null, new Error("genuine metadata failure")]) {
   test(`observer review: genuine metadata rejection retains identity ${String(reason)}`, async context => {
+  let metadataCalls = 0;
     const backing = createMemoryFileSystem();
     let stats = 0;
     const subject = setup(async invocation => {
@@ -155,13 +152,10 @@ for (const reason of [false, 0, "", null, new Error("genuine metadata failure")]
       await observer.release();
       await invocation.stdout.write(Uint8Array.of(255));
       return 0;
-    }, override(backing, { async open(path, options) {
-      const descriptor = await backing.open!(path, options);
-      return override(descriptor, { async stat(options) {
+    }, override(backing.fuse!, { async fileInfo(ino, handle, options) { if (metadataCalls++ === 0) return backing.fuse!.fileInfo!(ino, handle, options);
         if (++stats <= 2) throw reason;
-        return descriptor.stat(options);
-      } });
-    } }));
+        return backing.fuse!.fileInfo!(ino, handle, options);
+      } }));
     context.after(() => subject.shell.dispose());
     const result = await subject.shell.exec("observerreview >out");
     assert.equal(result.exitCode, 0, result.stderr);
@@ -173,6 +167,7 @@ for (const reason of [false, 0, "", null, new Error("genuine metadata failure")]
 
 for (const reason of [false, 0, "", null]) {
   test(`observer review: cancellation during metadata is local and retains identity ${String(reason)}`, async context => {
+  let metadataCalls = 0;
     const backing = createMemoryFileSystem();
     const entered = deferred<void>();
     const gate = deferred<void>();
@@ -194,18 +189,15 @@ for (const reason of [false, 0, "", null]) {
       await observer.release();
       await invocation.stdout.write(Uint8Array.of(128));
       return 0;
-    }, override(backing, { async open(path, options) {
-      const descriptor = await backing.open!(path, options);
-      return override(descriptor, { async stat(options) {
+    }, override(backing.fuse!, { async fileInfo(ino, handle, options) { if (metadataCalls++ === 0) return backing.fuse!.fileInfo!(ino, handle, options);
         if (++stats === 1) {
           metadataSignal = options?.signal;
           entered.resolve();
           await gate.promise;
           throw new Error("late genuine metadata failure");
         }
-        return descriptor.stat(options);
-      } });
-    } }));
+        return backing.fuse!.fileInfo!(ino, handle, options);
+      } }));
     context.after(() => subject.shell.dispose());
     const result = await subject.shell.exec("observerreview >out");
     assert.equal(result.exitCode, 0, result.stderr);

@@ -26,28 +26,27 @@ async function setup(close?: () => void | Promise<void>) {
   await memory.writeFile("/input", bytes);
   let opens = 0;
   let closes = 0;
-  const fs = intercept(memory, {
-    async open(path, options) {
-      const descriptor = await memory.open(path, options);
-      if (path !== "/input") return descriptor;
-      opens++;
-      return intercept(descriptor, { async close() {
-        closes++;
-        await descriptor.close();
-        await close?.();
-      } });
+  const core = memory.fuse!;
+  const input = await core.lookup(core.root, new TextEncoder().encode("input"));
+  const fs = intercept(core, {
+    async open(ino, options) {
+      if (ino === input.ino) opens++;
+      return core.open(ino, options);
     },
-    readStream() { throw new Error("Canonical input must not use the legacy stream"); },
+    async release(ino, handle) {
+      await core.release(ino, handle);
+      if (ino === input.ino) { closes++; await close?.(); }
+    },
   });
   const shell = new Shell({ fs, limits: { maxWallClockMs: 2000 } }).use(agentCommands());
-  return { shell, memory, bytes, counts: () => ({ opens, closes }) };
+  return { shell, memory, bytes, cleanup: () => core.forget(input.ino, 1), counts: () => ({ opens, closes }) };
 }
 
 for (const scriptFile of [false, true]) {
   for (const pipefail of [false, true]) {
     test(`prepared pipeline input returns status and raw bytes: script=${scriptFile}, pipefail=${pipefail}`, { timeout: 3000 }, async context => {
-      const { shell, memory, bytes, counts } = await setup();
-      context.after(() => shell.dispose());
+      const { shell, memory, bytes, cleanup, counts } = await setup();
+      context.after(async () => { await shell.dispose(); await cleanup(); });
       const script = `${pipefail ? "set -o pipefail; " : ""}cat </input | head -c32`;
       await memory.writeFile("/workflow.sh", new TextEncoder().encode(script));
       const result = await shell.exec(scriptFile ? "bash /workflow.sh" : script);
@@ -59,8 +58,8 @@ for (const scriptFile of [false, true]) {
   }
 
   test(`prepared pipeline input retains stage statuses and subsequent execution: script=${scriptFile}`, { timeout: 3000 }, async context => {
-    const { shell, memory, bytes, counts } = await setup();
-    context.after(() => shell.dispose());
+    const { shell, memory, bytes, cleanup, counts } = await setup();
+    context.after(async () => { await shell.dispose(); await cleanup(); });
     const script = "set -e; cat </input | head -c32; printf '%s\\n' \"${PIPESTATUS[@]}\"; printf done";
     await memory.writeFile("/workflow.sh", new TextEncoder().encode(script));
     const result = await shell.exec(scriptFile ? "bash /workflow.sh" : script);
@@ -73,8 +72,8 @@ for (const scriptFile of [false, true]) {
 
 for (const reason of [undefined, null, false, 0, "", new FsError("EIO"), new FsError("EPIPE")]) {
   test(`prepared pipeline input retains genuine close failure: ${String(reason)}`, { timeout: 3000 }, async context => {
-    const { shell, counts } = await setup(() => { throw reason; });
-    context.after(() => shell.dispose());
+    const { shell, cleanup, counts } = await setup(() => { throw reason; });
+    context.after(async () => { await shell.dispose(); await cleanup(); });
     await assert.rejects(shell.exec("cat </input | head -c32"), error => Object.is(error, reason));
     assert.deepEqual(counts(), { opens: 1, closes: 1 });
   });
@@ -83,11 +82,11 @@ for (const reason of [undefined, null, false, 0, "", new FsError("EIO"), new FsE
 for (const reason of [null, false, 0, ""]) {
   test(`root cancellation during prepared pipeline cleanup retains falsey reason: ${String(reason)}`, { timeout: 3000 }, async context => {
     const controller = new AbortController();
-    const { shell, counts } = await setup(() => {
+    const { shell, cleanup, counts } = await setup(() => {
       controller.abort(reason);
       throw new FsError("EIO");
     });
-    context.after(() => shell.dispose());
+    context.after(async () => { await shell.dispose(); await cleanup(); });
     await assert.rejects(shell.exec("cat </input | head -c32", { signal: controller.signal }), error => Object.is(error, reason));
     assert.deepEqual(counts(), { opens: 1, closes: 1 });
   });
@@ -96,8 +95,8 @@ for (const reason of [null, false, 0, ""]) {
 test("prepared pipeline completion waits for cooperative descriptor teardown", { timeout: 3000 }, async context => {
   const entered = deferred();
   const release = deferred();
-  const { shell, counts } = await setup(async () => { entered.resolve(); await release.promise; });
-  context.after(() => shell.dispose());
+  const { shell, cleanup, counts } = await setup(async () => { entered.resolve(); await release.promise; });
+  context.after(async () => { await shell.dispose(); await cleanup(); });
   let settled = false;
   const pending = shell.exec("cat </input | head -c32").finally(() => { settled = true; });
   void pending.catch(() => {});

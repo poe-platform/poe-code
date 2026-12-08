@@ -41,11 +41,11 @@
   "fixtures": [
     {
       "file": "function-diagnostic-origin.test.ts",
-      "sha256": "fd16dca0727366bae83d6c0af34e84d10f04fdc0ad8fae0251bad45973a4c656"
+      "sha256": "41aa802da6340f50c7a20426e9d0a1d2481b95fef86638c88c349af7d0f3c591"
     },
     {
       "file": "function-origin-review.test.ts",
-      "sha256": "417256ea03474dce85d7c3e326e9fa87b48ea957cee48f8961fa8bd0f8e3ad24"
+      "sha256": "2861df5f408af499f27c3853823b1332e4fae5fd7517c7596718b9760c58c79a"
     }
   ],
   "records": [

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
+import type { FuseFileSystem, FuseFileHandle } from "@poe-code/safe-fs/runtime-core";
 import { shellValueBytes } from "../../../../src/contracts/value.js";
 import { basicCommands } from "../../../../src/commands/basic.js";
 import { createMemoryFileSystem } from "../../../../src/fs/memory/index.js";
@@ -21,17 +21,18 @@ function intercept<Target extends object>(subject: Target, overrides: Partial<Ta
   } });
 }
 
-function setup(execute: (command: ShellExtensionContext) => Promise<number>, fs: FileSystem = createMemoryFileSystem()) {
-  const shell = new Shell({ fs: fs.fuse!, extensions: [{ name: "source-construction-review", create: () => ({ builtins: [{ name: "probe", execute }] }) }] });
+function setup(execute: (command: ShellExtensionContext) => Promise<number>, fs: FuseFileSystem = createMemoryFileSystem().fuse!) {
+  const shell = new Shell({ fs, extensions: [{ name: "source-construction-review", create: () => ({ builtins: [{ name: "probe", execute }] }) }] });
   for (const command of basicCommands()) shell.register(command);
   return shell;
 }
 
 for (const wrapper of ["probe", "eval probe", "fn() { probe; }; fn", "bash -c probe", "/script"]) {
   test(`source construction review: nested ${wrapper} releases aliases without closing the parent cursor`, async context => {
-    const fs = createMemoryFileSystem();
-    await fs.writeFile("/script", Buffer.from("#!/bin/bash\nprobe\n"));
-    await fs.chmod("/script", 0o755);
+    const memory = createMemoryFileSystem();
+  const fs = memory.fuse!;
+    await memory.writeFile("/script", Buffer.from("#!/bin/bash\nprobe\n"));
+    await memory.chmod("/script", 0o755);
     const seen: string[] = [];
     const shell = setup(async command => {
       const first = command.input.borrow(3);
@@ -56,11 +57,11 @@ test("source construction review: separately opened descriptors have independent
   await memory.writeFile("/input", Buffer.from("first\nsecond\n"));
   const closes: number[] = [];
   let opens = 0;
-  const fs = intercept(memory, { async open(path, options) {
-    const identity = ++opens;
-    const descriptor = await memory.open(path, options);
-    return intercept(descriptor, { async close() { closes.push(identity); await descriptor.close(); } });
-  } });
+  const identities = new Map<FuseFileHandle, number>();
+  const fs = intercept(memory.fuse!, {
+    async open(...args) { const handle = await memory.fuse!.open(...args); identities.set(handle, ++opens); return handle; },
+    async release(ino, handle) { closes.push(identities.get(handle)!); identities.delete(handle); await memory.fuse!.release(ino, handle); },
+  });
   const shell = setup(async command => {
     for (const descriptor of [3, 4]) {
       const lease = command.input.borrow(descriptor);
@@ -81,10 +82,7 @@ test("source construction review: function redirection borrows the enclosing fil
   const memory = createMemoryFileSystem();
   await memory.writeFile("/input", Buffer.from("file-one\nfile-two\n"));
   let closes = 0;
-  const fs = intercept(memory, { async open(path, options) {
-    const descriptor = await memory.open(path, options);
-    return intercept(descriptor, { async close() { closes++; await descriptor.close(); } });
-  } });
+  const fs = intercept(memory.fuse!, { async release(...args) { closes++; await memory.fuse!.release(...args); } });
   const seen: string[] = [];
   const shell = setup(async command => {
     assert.equal(closes, seen.length === 2 ? 1 : 0);
@@ -105,13 +103,10 @@ test("source construction review: subsequent redirection failure closes admitted
   const memory = createMemoryFileSystem();
   await memory.writeFile("/input", Buffer.from("unused\n"));
   let reads = 0; let closes = 0; let executed = false;
-  const fs = intercept(memory, { async open(path, options) {
-    const descriptor = await memory.open(path, options);
-    return intercept(descriptor, {
-      async read(...args) { reads++; return descriptor.read(...args); },
-      async close() { closes++; await descriptor.close(); },
-    });
-  } });
+  const fs = intercept(memory.fuse!, {
+    async read(...args) { reads++; return memory.fuse!.read(...args); },
+    async release(...args) { closes++; await memory.fuse!.release(...args); },
+  });
   const shell = setup(async () => { executed = true; return 0; }, fs);
   context.after(() => shell.dispose());
   const result = await shell.exec("probe 3</input 4</missing");
@@ -128,19 +123,15 @@ for (const cancellation of [false, 0]) test(`source construction review: cancell
   const release = deferred();
   const controller = new AbortController();
   const events: string[] = [];
-  const fs = intercept(memory, { async open(path, options) {
-    const descriptor = await memory.open(path, options);
-    return intercept(descriptor, {
-      async read(buffer) {
-        events.push("read"); entered.resolve();
-        await release.promise;
-        events.push("read-settled");
-        buffer.set(Buffer.from("line\n"));
-        return 5;
-      },
-      async close() { events.push("close"); await descriptor.close(); },
-    });
-  } });
+  const fs = intercept(memory.fuse!, {
+    async read() {
+      events.push("read"); entered.resolve();
+      await release.promise;
+      events.push("read-settled");
+      return new TextEncoder().encode("line\n");
+    },
+    async release(...args) { events.push("close"); await memory.fuse!.release(...args); },
+  });
   const shell = setup(async command => { await command.input.borrow(0).record(); return 0; }, fs);
   context.after(async () => { release.resolve(); controller.abort(cancellation); await shell.dispose(); });
   let settled = false;

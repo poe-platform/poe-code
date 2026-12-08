@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import type { FileSystem } from "poe-code/safe-fs";
+import type { FuseFileSystem } from "@poe-code/safe-fs/runtime-core";
 import { FsError } from "../../../../src/contracts/errors.js";
 import { openCommandFile } from "../../../../src/contracts/filesystem-descriptor.js";
 import { MemoryFileSystem } from "../../../../src/fs/memory/index.js";
@@ -15,41 +15,20 @@ function intercept<Target extends object>(target: Target, overrides: Partial<Tar
   } });
 }
 
-async function fixture(reason: unknown, explicitPriority: boolean, options: { legacy?: boolean; fails?: boolean } = {}) {
+async function fixture(reason: unknown, explicitPriority: boolean, options: { stream?: boolean; fails?: boolean } = {}) {
   const root = new AbortController(), parent = new AbortController();
   const budget = new Budget({ ...defaultLimits, maxWallClockMs: 1000 }, root.signal);
   const memory = new MemoryFileSystem();
   await memory.writeFile("/input", Uint8Array.of(255, 0, 10));
   let closes = 0;
   const cleanups: (() => void | Promise<void>)[] = [];
-  const fs = intercept<FileSystem>(memory, {
-    ...(options.legacy ? { capabilities: { ...memory.capabilities, open: false, retainedRead: false } } : {}),
-    async open(...args) {
-      if (options.legacy) throw new FsError("ENOTSUP", { syscall: "open" });
-      const descriptor = await memory.open(...args);
-      return intercept(descriptor, { async close() {
-        closes++;
-        await descriptor.close();
-        if (options.fails !== false) throw reason;
-      } });
-    },
-    readStream(...args) {
-      if (!options.legacy) return memory.readStream(...args);
-      let sent = false;
-      const iterator: AsyncIterableIterator<Uint8Array> = {
-        [Symbol.asyncIterator]() { return this; },
-        async next() {
-          if (sent) return { done: true as const, value: undefined };
-          sent = true;
-          return { done: false as const, value: Uint8Array.of(255, 0, 10) };
-        },
-        async return() {
-          closes++;
-          if (options.fails !== false) throw reason;
-          return { done: true as const, value: undefined };
-        },
-      };
-      return iterator;
+  const core = memory.fuse!;
+  const fs = intercept<FuseFileSystem>(core, {
+    ...(options.stream ? { async fileInfo() { return { seekable: false }; } } : {}),
+    async release(...args) {
+      closes++;
+      await core.release(...args);
+      if (options.fails !== false) throw reason;
     },
   });
   return { root, parent, budget, cleanups, closes: () => closes,
@@ -69,17 +48,17 @@ async function fixture(reason: unknown, explicitPriority: boolean, options: { le
 
 const failures = [undefined, null, false, 0, "", new FsError("EIO"), new FsError("EPIPE")];
 
-for (const legacy of [false, true]) for (const reason of failures) test(`prepared cleanup: explicit root priority preserves genuine close failure ${String(reason)}, legacy=${legacy}`, async () => {
-  const subject = await fixture(reason, true, { legacy });
+for (const stream of [false, true]) for (const reason of failures) test(`prepared cleanup: explicit root priority preserves genuine close failure ${String(reason)}, stream=${stream}`, async () => {
+  const subject = await fixture(reason, true, { stream });
   try {
     const prepared = await prepareFileInput(subject.context, "/input", subject.budget);
     await prepared.source[Symbol.asyncIterator]().next();
     const local = new Error("handled stage cancellation");
     subject.parent.abort(local);
     await assert.rejects(prepared.close(), error => Object.is(error, reason));
-    assert.equal(subject.cleanups.length, legacy ? 1 : 2);
+    assert.equal(subject.cleanups.length, 2);
     await assert.rejects(Promise.resolve().then(subject.cleanups[0]!), error => Object.is(error, reason));
-    if (!legacy) await assert.rejects(Promise.resolve().then(subject.cleanups[1]!), error => Object.is(error, reason));
+    await assert.rejects(Promise.resolve().then(subject.cleanups[1]!), error => Object.is(error, reason));
   } finally { await subject.dispose(); }
 });
 
@@ -110,11 +89,11 @@ for (const prepared of [false, true]) test(`cleanup priority is captured once an
   try {
     const owner = prepared
       ? await prepareFileInput(subject.context, "/input", subject.budget)
-      : await openCommandFile(subject.context, "/input", { access: "read" });
+      : await openCommandFile(subject.context, "/input", { flag: "r", access: "read" });
     assert.equal(captures, 1);
     assert.equal(listening.mock.callCount(), 0);
     subject.parent.abort(new Error("handled stage cancellation"));
-    await assert.rejects(owner.close(), error => error === failure);
+    await assert.rejects("close" in owner ? owner.close() : owner.release(), error => error === failure);
     for (const cleanup of subject.cleanups) {
       await assert.rejects(Promise.resolve().then(cleanup), error => error === failure);
     }
@@ -127,26 +106,26 @@ for (const acknowledge of [false, true]) for (const parentAborts of [false, true
   const failure = new FsError("EIO");
   const subject = await fixture(failure, true);
   try {
-    const descriptor = await openCommandFile(subject.context, "/input", { access: "read" });
-    await assert.rejects(descriptor.close(), error => error === failure);
-    if (acknowledge) assert.equal(descriptor.acknowledgeCloseFailure(failure), true);
+    const descriptor = await openCommandFile(subject.context, "/input", { flag: "r", access: "read" });
+    await assert.rejects(descriptor.release(), error => error === failure);
+    if (acknowledge) assert.equal(descriptor.acknowledgeReleaseFailure(failure), true);
     subject.root.abort(false);
     if (parentAborts) subject.parent.abort(null);
     const cleanup = Promise.resolve().then(subject.cleanups[0]!);
     if (acknowledge && !parentAborts) await cleanup;
     else await assert.rejects(cleanup, error => Object.is(error, acknowledge ? null : false));
-    if (acknowledge) assert.equal(descriptor.acknowledgeCloseFailure(failure), true);
-    else if (parentAborts) assert.equal(descriptor.acknowledgeCloseFailure(failure), false);
-    await assert.rejects(descriptor.close(), error => error === failure);
+    if (acknowledge) assert.equal(descriptor.acknowledgeReleaseFailure(failure), true);
+    else if (parentAborts) assert.equal(descriptor.acknowledgeReleaseFailure(failure), false);
+    await assert.rejects(descriptor.release(), error => error === failure);
   } finally { await subject.dispose(); }
 });
 
 test("cleanup priority is ignored for successful cleanup; ordinary parent checks remain", async () => {
   const subject = await fixture(undefined, true, { fails: false });
   try {
-    const descriptor = await openCommandFile(subject.context, "/input", { access: "read" });
+    const descriptor = await openCommandFile(subject.context, "/input", { flag: "r", access: "read" });
     subject.root.abort(false);
-    await descriptor.close();
+    await descriptor.release();
     await subject.cleanups[0]!();
     subject.parent.abort(null);
     await assert.rejects(Promise.resolve().then(subject.cleanups[0]!), error => error === null);
@@ -174,9 +153,9 @@ test("explicit undefined adds no signal compositions or listeners compared with 
 for (const reason of failures) test(`descriptor cleanup: explicit root priority preserves genuine close failure ${String(reason)}`, async () => {
   const subject = await fixture(reason, true);
   try {
-    const descriptor = await openCommandFile(subject.context, "/input", { access: "read", signal: subject.parent.signal });
+    const descriptor = await openCommandFile(subject.context, "/input", { flag: "r", access: "read", signal: subject.parent.signal });
     subject.parent.abort(new Error("handled stage cancellation"));
-    await assert.rejects(descriptor.close(), error => Object.is(error, reason));
+    await assert.rejects(descriptor.release(), error => Object.is(error, reason));
     for (const cleanup of subject.cleanups) {
       await assert.rejects(Promise.resolve().then(cleanup), error => Object.is(error, reason));
     }

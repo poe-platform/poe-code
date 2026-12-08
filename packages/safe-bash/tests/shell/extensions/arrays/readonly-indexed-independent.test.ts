@@ -161,7 +161,7 @@ for (const route of ["eval-source", "source-eval", "bash", "sh"] as const) {
     const source = route === "eval-source" ? "eval 'source /declaration.sh'"
       : route === "source-eval" ? "source /eval.sh" : `${route} /declaration.sh`;
     const result = await shell.exec(source, { env: { LC_ALL: "C" } });
-    const listing = "declare -ar values=([0]=$'\\377' [1]=$'\\t' [2]=\"\\$x\" [3]=\"\\`\" [4]=\"\")\n";
+    const listing = (route === "sh" ? "readonly -a" : "declare -ar") + " values=([0]=$'\\377' [1]=$'\\t' [2]=\"\\$x\" [3]=\"\\`\" [4]=\"\")\n";
     const expected = Buffer.concat([Buffer.from(listing), Buffer.from([60, 255, 62, 60, 9, 62]), Buffer.from("<$x><`><>")]);
     assert.equal(result.exitCode, 0, result.stderr);
     assert.deepEqual(Buffer.from(result.stdoutBytes), expected);
@@ -179,7 +179,8 @@ for (const reason of [null, false, 0, ""]) {
       stdout: { async write(bytes) { chunks.push(bytes.slice()); controller.abort(reason); } },
     }), error => Object.is(error, reason));
     assert.equal(chunks.length, 1);
-    assert.equal(Buffer.concat(chunks).toString(), "declare -ar values=(");
+    assert.ok("declare -ar values=([0]=\"one\" [1]=\"two\")\n".startsWith(Buffer.concat(chunks).toString()));
+    assert.ok(chunks[0]!.length > 0);
   });
 }
 

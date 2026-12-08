@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import type { FileSystem } from "poe-code/safe-fs";
+import type { FuseFileSystem } from "@poe-code/safe-fs/runtime-core";
 import { FsError } from "../../../../src/contracts/errors.js";
 import { shellValueBytes } from "../../../../src/contracts/value.js";
 import { MemoryFileSystem } from "../../../../src/fs/memory/index.js";
@@ -22,14 +22,12 @@ async function fixture(initial = "one\n", maxInputBytes = defaultLimits.maxInput
   await fs.writeFile("/input", Buffer.from(initial));
   let opens = 0, reads = 0, closes = 0;
   const cleanups: (() => void | Promise<void>)[] = [];
-  const observed: FileSystem = intercept(fs, { async open(path, options) {
-    opens++;
-    const descriptor = await fs.open(path, options);
-    return intercept(descriptor, {
-      async read(...args) { reads++; return descriptor.read(...args); },
-      async close() { closes++; await descriptor.close(); },
-    });
-  } });
+  const core = fs.fuse!;
+  const observed: FuseFileSystem = intercept(core, {
+    async open(...args) { opens++; return core.open(...args); },
+    async read(...args) { reads++; return core.read(...args); },
+    async release(...args) { closes++; await core.release(...args); },
+  });
   const prepared = await prepareFileInput({ fs: observed, signal: budget.signal, registerCleanup(cleanup) { cleanups.push(cleanup); } }, "/input", budget);
   const input = new ShellInput(prepared.source, budget, budget.signal, prepared.options);
   return { fs, budget, controller, prepared, input,

@@ -3,7 +3,7 @@ import test from "node:test";
 import type { TestContext } from "node:test";
 import { basicCommands } from "../../../../src/commands/basic.js";
 import { CommandRegistry } from "../../../../src/contracts/command.js";
-import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
+import type { FuseFileSystem, FuseFileHandle } from "@poe-code/safe-fs/runtime-core";
 import { createMemoryFileSystem } from "../../../../src/fs/memory/index.js";
 import { arraysExtension } from "../../../../src/shell/extensions/arrays/index.js";
 import { jobsExtension } from "../../../../src/shell/extensions/jobs/index.js";
@@ -63,32 +63,45 @@ test("wait17 retains indexed source inside an explicit owned VFS descriptor enve
   const resources: { closes: number }[] = [];
   let control = "";
   let released = false;
-  const fs: FileSystem = new Proxy(memory, { get(target, property, receiver) {
-    if (property === "open") return async (...args: Parameters<NonNullable<FileSystem["open"]>>) => {
-      const descriptor = await target.open!(...args);
+  const native = memory.fuse!;
+  const gate = await native.lookup(native.root, Buffer.from("gate3"));
+  const output = await native.lookup(native.root, Buffer.from("control"));
+  context.after(async () => {
+    await native.forget(gate.ino, 1);
+    await native.forget(output.ino, 1);
+  });
+  const handles = new Map<FuseFileHandle, { closes: number }>();
+  const fs: FuseFileSystem = new Proxy(native, { get(target, property) {
+    if (property === "open") return async (...args: Parameters<FuseFileSystem["open"]>) => {
+      const handle = await target.open(...args);
       const resource = { closes: 0 };
       resources.push(resource);
-      return new Proxy(descriptor, { get(retained, member) {
-        if (member === "close") return async () => { resource.closes++; await retained.close(); };
-        if (member === "read" && args[0] === "/gate3") return async (...operation: Parameters<typeof descriptor.read>) => {
-          await release.promise;
-          operation[2]?.signal?.throwIfAborted();
-          return retained.read(...operation);
-        };
-        if (member === "write" && args[0] === "/control") return async (...operation: Parameters<typeof descriptor.write>) => {
-          const count = await retained.write(...operation);
-          control += Buffer.from(operation[0].subarray(0, count)).toString();
-          if (control.includes("WAIT_READY\n")) { released = true; release.resolve(); }
-          return count;
-        };
-        const value: unknown = Reflect.get(retained, member, retained);
-        return typeof value === "function" ? value.bind(retained) : value;
-      } });
+      handles.set(handle, resource);
+      return handle;
     };
-    const value: unknown = Reflect.get(target, property, receiver);
+    if (property === "release") return async (...args: Parameters<FuseFileSystem["release"]>) => {
+      handles.get(args[1])!.closes++;
+      await target.release(...args);
+    };
+    if (property === "read") return async (...args: Parameters<FuseFileSystem["read"]>) => {
+      if (args[0] === gate.ino) {
+        await release.promise;
+        args[4]?.signal?.throwIfAborted();
+      }
+      return target.read(...args);
+    };
+    if (property === "write") return async (...args: Parameters<NonNullable<FuseFileSystem["write"]>>) => {
+      const count = await target.write!(...args);
+      if (args[0] === output.ino) {
+        control += Buffer.from(args[3].subarray(0, count)).toString();
+        if (control.includes("WAIT_READY\n")) { released = true; release.resolve(); }
+      }
+      return count;
+    };
+    const value: unknown = Reflect.get(target, property, target);
     return typeof value === "function" ? value.bind(target) : value;
   } });
-  owner.shell = new Shell({ fs: fs.fuse!, extensions: [arraysExtension(), jobsExtension()], env: reference.request.environment, commands: new CommandRegistry(basicCommands()) });
+  owner.shell = new Shell({ fs, extensions: [arraysExtension(), jobsExtension()], env: reference.request.environment, commands: new CommandRegistry(basicCommands()) });
   owner.timer = setTimeout(() => { controller.abort(new Error("indexed wait fixture deadline")); release.resolve(); }, 1500);
   owner.running = owner.shell.exec(`{ ${reference.source}; } 3</gate3 7>/control`, { stdin: reference.stdin, signal: controller.signal });
   const result = await owner.running;

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import type { FileDescriptor, FileSystem, FsOptions } from "poe-code/safe-fs";
+import type { FuseFileSystem, FuseFileHandle } from "@poe-code/safe-fs/runtime-core";
 import { FsError } from "../../../../src/contracts/errors.js";
 import { collectBytes } from "../../../../src/contracts/io.js";
 import { shellValueBytes } from "../../../../src/contracts/value.js";
@@ -23,34 +23,29 @@ function intercept<Target extends object>(target: Target, overrides: Partial<Tar
   } });
 }
 
-interface ReadHook {
-  (descriptor: FileDescriptor, buffer: Uint8Array, position: number | null, options?: FsOptions): Promise<number>;
-}
 
 function fixture(limits: Partial<typeof defaultLimits> = {}) {
   const fs = new MemoryFileSystem(), controller = new AbortController();
   const budget = new Budget({ ...defaultLimits, maxInputBytes: 4, maxExpansionBytes: 0, maxExpansionFields: 0, maxWallClockMs: 2000, ...limits }, controller.signal);
   const owners = new Set<PreparedShellInput>(), views = new Set<ShellInput>();
   const cleanups: (() => void | Promise<void>)[] = [], allowedCleanup: unknown[] = [];
-  const hooks: { read?: ReadHook; close?: (descriptor: FileDescriptor) => Promise<void> } = {};
+  const hooks: { read?: FuseFileSystem["read"]; close?: FuseFileSystem["release"] } = {};
   const requests: { length: number; before: number; result?: number }[] = [];
   let opens = 0, closes = 0;
-  const observed: FileSystem = intercept(fs, { async open(path, options) {
-    opens++;
-    const descriptor = await fs.open(path, options);
-    let bytes = 0;
-    return intercept(descriptor, {
-      async read(buffer, position, options) {
-        const request: (typeof requests)[number] = { length: buffer.length, before: bytes };
-        requests.push(request);
-        const count = hooks.read ? await hooks.read(descriptor, buffer, position, options) : await descriptor.read(buffer, position, options);
-        request.result = count;
-        bytes += count;
-        return count;
-      },
-      async close() { closes++; if (hooks.close) await hooks.close(descriptor); else await descriptor.close(); },
-    });
-  } });
+  const core = fs.fuse!, totals = new Map<FuseFileHandle, number>();
+  const observed: FuseFileSystem = intercept(core, {
+    async open(...args) { opens++; const fh = await core.open(...args); totals.set(fh, 0); return fh; },
+    async read(...args) {
+      const before = totals.get(args[1])!;
+      const request: (typeof requests)[number] = { length: args[3], before };
+      requests.push(request);
+      const bytes = await (hooks.read ?? core.read)(...args);
+      request.result = bytes.length;
+      totals.set(args[1], before + bytes.length);
+      return bytes;
+    },
+    async release(...args) { closes++; try { await (hooks.close ?? core.release)(...args); } finally { totals.delete(args[1]); } },
+  });
   return { fs, controller, budget, hooks, requests, allowedCleanup,
     get opens() { return opens; }, get closes() { return closes; },
     finite(value: string | Uint8Array) {
@@ -250,10 +245,10 @@ for (const reason of [false, null, 0, ""]) test(`budget review: root cancellatio
   context.after(() => subject.close());
   await subject.fs.writeFile("/input", Uint8Array.of(255));
   const prepared = await subject.file("/input");
-  subject.hooks.read = async (descriptor, buffer, position, options) => {
+  subject.hooks.read = async (...args) => {
     entered.resolve();
     await gate.promise;
-    return descriptor.read(buffer, position, options);
+    return subject.fs.fuse!.read(...args);
   };
   const read = assert.rejects(prepared.source[Symbol.asyncIterator]().next(), error => Object.is(error, reason));
   await entered.promise;
@@ -279,7 +274,7 @@ for (const reason of [false, null, 0, "", new FsError("EIO")]) test(`budget revi
   const prepared = await subject.file("/input");
   subject.allowedCleanup.push(cleanup);
   subject.hooks.read = async () => { throw reason; };
-  subject.hooks.close = async descriptor => { await descriptor.close(); throw cleanup; };
+  subject.hooks.close = async (...args) => { await subject.fs.fuse!.release(...args); throw cleanup; };
   await assert.rejects(prepared.source[Symbol.asyncIterator]().next(), error => Object.is(error, reason));
   await assert.rejects(prepared.close(), error => error === cleanup);
   assert.equal(subject.closes, 1);

@@ -1,35 +1,15 @@
 import { createLazyCommandLoader, createLazyCommands, lazyCommandPlugin } from "./plugins/lazy-command.js";
 
-import type { CommandContext } from "./contracts/index.js";
-
 type ghModule = typeof import("./commands/gh/index.js");
 const loadgh = /* @__PURE__ */ createLazyCommandLoader(() => import("./commands/gh/index.js"));
 export const ghMetadata = [
   { name: "gh", description: "Work seamlessly with GitHub from the command line" }
 ] as const;
 export const createGhCommand: ghModule["createGhCommand"] = (options = {}) => {
-  const backends = new WeakMap<CommandContext["fs"]["root"], InstanceType<ghModule["GitHubBackend"]>>();
   return createLazyCommands(ghMetadata, async () => {
     const module = await loadgh();
-    return () => [{
-      ...ghMetadata[0],
-      async execute(context) {
-        const filesystem = context.fs.root;
-        let backend = options.backend ?? backends.get(filesystem);
-        if (!backend) {
-          backend = module.createGitHubBackend({
-            defaultHost: options.defaultHost,
-            defaultUser: options.defaultUser,
-            defaultToken: options.defaultToken,
-            now: options.now,
-          });
-          backends.set(filesystem, backend);
-        }
-        return module.createGhCommand({ ...options, backend }).execute(context);
-      },
-    }];
+    return () => [module.createGhCommand(options)];
   }, options)[0]!;
-
 };
 export const createGhCommands: ghModule["createGhCommands"] = (options = {}) =>
   [createGhCommand(options)];

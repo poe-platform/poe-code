@@ -747,7 +747,7 @@ test("gh and git plugins work seamlessly inside @poe-platform/safe-bash Shell sc
   await fs.writeFile("/workspace/workflow.sh", new TextEncoder().encode(script));
 
   const shell = new Shell({
-    fs,
+    fs: fs.fuse!,
     cwd: "/workspace",
   })
     .use(standardCommands())
@@ -971,7 +971,7 @@ test("issue comment flags do not mutate state through the synchronous fast path"
 });
 
 test("issue URL edits and comment changes work through shell command substitutions", async () => {
-  const { Shell, standardCommands } = await import("@poe-platform/safe-bash");
+  const { Shell, standardCommands } = await import(safeBashSource);
   const backend = createGitHubBackend({ defaultUser: "octocat" });
   const fs = new MemoryFileSystem();
   const shell = new Shell({ fs: fs.fuse! }).use(standardCommands()).use(ghCommands({ backend }));
@@ -1083,7 +1083,7 @@ test("file and stdin inputs share invocation byte and file budgets", async () =>
 });
 
 test("shared plugin isolates shell state and gh does not drain while-read pipelines", async () => {
-  const { Shell, standardCommands } = await import("@poe-platform/safe-bash");
+  const { Shell, standardCommands } = await import(safeBashSource);
   const plugin = ghCommands();
   const first = new Shell({ fs: new MemoryFileSystem().fuse! }).use(standardCommands()).use(plugin);
   const second = new Shell({ fs: new MemoryFileSystem().fuse! }).use(standardCommands()).use(plugin);
@@ -1096,6 +1096,33 @@ test("shared plugin isolates shell state and gh does not drain while-read pipeli
   const result = await first.exec('printf "item1\\nitem2\\nitem3\\n" | while read -r x; do gh --version >/dev/null; echo "got:$x"; done');
   assert.equal(result.exitCode, 0);
   assert.equal(result.stdout, "got:item1\ngot:item2\ngot:item3\n");
+});
+
+test("native GH state survives substitutions and shared shells without trusting copied roots or metadata", async () => {
+  const { Shell, standardCommands } = await import(safeBashSource);
+  const plugin = ghCommands(), core = new MemoryFileSystem().fuse!, other = new MemoryFileSystem().fuse!;
+  const attrs = await core.getattr(core.root);
+  other.getattr = async () => attrs;
+  const first = new Shell({ fs: core }).use(standardCommands()).use(plugin);
+  const shared = new Shell({ fs: core }).use(standardCommands()).use(plugin);
+  const copied = new Shell({ fs: { ...core } }).use(standardCommands()).use(plugin);
+  const forged = new Shell({ fs: other }).use(standardCommands()).use(plugin);
+  try {
+    const created = await first.exec('value=$(gh issue create -R octocat/private -t hidden -b body); gh issue list -R octocat/private --json title');
+    assert.equal(created.exitCode, 0, created.stderr);
+    assert.deepEqual(JSON.parse(created.stdout), [{ title: "hidden" }]);
+    const visible = await shared.exec('gh issue list -R octocat/private --json title | cat');
+    assert.equal(visible.exitCode, 0, visible.stderr);
+    assert.deepEqual(JSON.parse(visible.stdout), [{ title: "hidden" }]);
+    for (const isolated of [copied, forged]) {
+      const result = await isolated.exec('gh issue list -R octocat/private --json title');
+      assert.equal(result.exitCode, 0, result.stderr);
+      assert.deepEqual(JSON.parse(result.stdout), []);
+    }
+  } finally {
+    for (const shell of [first, shared, copied, forged]) await shell.dispose();
+    await core.destroy(); await other.destroy();
+  }
 });
 
 test("all file-consuming command families reject oversized inputs", async () => {

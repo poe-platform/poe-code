@@ -72,6 +72,7 @@ export type { OpenFuseFileOptions, FusePublicationTarget } from "./fs/fuse-runti
 export { createDeviceFuseFileSystem, type FuseDescriptorSource } from "./fs/devices/fuse.js";
 export { scopeFuseFileSystem } from "./fs/fuse-scoped.js";
 export { compareFuseInodes } from "./fs/fuse-identity.js";
+export { getFuseRuntimeIdentity } from "./fs/fuse-runtime-identity.js";
 export { resolveFuseParent, mkdirFusePath, rmdirFusePath, removeFusePath, renameFusePath, linkFusePath, symlinkFusePath, setattrFusePath } from "./fs/fuse-path-mutations.js";
 
 export { createMountFuseFileSystem } from "./fs/mount/fuse.js";

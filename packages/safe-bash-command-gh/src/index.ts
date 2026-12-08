@@ -1,4 +1,5 @@
 import { yieldTurn } from "safe-bash-contracts/yield";
+import { getFuseRuntimeIdentity } from "@poe-code/safe-fs/runtime-core";
 import { createGhInput } from "./input.js";
 import {
   commandRuntimeIdentity,
@@ -224,7 +225,7 @@ export function settings(options: GhCommandOptions = {}): GhLimits {
 
 export function createGhCommand(options: GhCommandOptions = {}): CommandDefinition {
   const configuredLimits = settings(options);
-  const backends = new WeakMap<CommandContext["fs"]["root"], GitHubBackend>();
+  const backends = new WeakMap<object, GitHubBackend>();
   const openssl = createDefaultOpenSslProvider(options.openssl);
 
   const def: CommandDefinition = {
@@ -233,7 +234,7 @@ export function createGhCommand(options: GhCommandOptions = {}): CommandDefiniti
     description: "Work seamlessly with GitHub from the command line",
     async execute(context: CommandContext) {
       context.signal.throwIfAborted();
-      const filesystem = context.fs.root;
+      const filesystem = getFuseRuntimeIdentity(context.fs);
       let backend = options.backend ?? backends.get(filesystem);
       if (!backend) {
         backend = createGitHubBackend({

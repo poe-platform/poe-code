@@ -4,8 +4,8 @@ import {
   Shell, MemoryFileSystem, ReadOnlyFileSystem, S3FileSystem, MockS3Client,
   WebDavFileSystem, FsError, CommandRegistry, writeText, ShellLimitError, standardCommands,
 } from "../../../../src/index.js";
-import type { FuseFileSystem, FuseInode } from "@poe-code/safe-fs/runtime-core";
-import type { FileSystem, ShellOptions, ShellExecOptions } from "../../../../src/index.js";
+import type { FileSystem, FuseFileSystem, FuseInode } from "@poe-code/safe-fs/runtime-core";
+import type { ShellOptions, ShellExecOptions } from "../../../../src/index.js";
 
 async function fixture() {
   const memory = new MemoryFileSystem();
@@ -74,7 +74,14 @@ for (const code of ["ENOENT", "ENOTDIR", "EACCES", "EPERM", "ELOOP", "ENOTSUP", 
     const result = await execute(fs, "CDPATH=/one:/two; cd target");
     const miss = ["ENOENT", "ENOTDIR", "EACCES"].includes(code);
     assert.equal(result.exitCode, miss ? 0 : 1);
-    assert.equal(calls.includes("lookup:/two/target"), miss);
+    assert.deepEqual(calls, [
+      "lookup:/work", "lookup:/one", "lookup:/one/target",
+      ...(miss ? [
+        "lookup:/two", "lookup:/two/target",
+        "lookup:/two", "lookup:/two/target", "access:1:/two/target",
+        "lookup:/two", "lookup:/two/target",
+      ] : []),
+    ]);
   });
 }
 
@@ -104,8 +111,15 @@ test("empty duplicate components and equivalent final fallback are fresh", async
   const result = await execute(fs, "CDPATH=:; cd target");
   assert.equal(result.exitCode, 0);
   assert.equal(result.stdout, "");
-  assert.ok(seen >= 3);
-  assert.ok(calls.includes("access:1:/work/target"));
+  assert.equal(seen, 5);
+  assert.deepEqual(calls, [
+    "lookup:/work",
+    "lookup:/work", "lookup:/work/target",
+    "lookup:/work", "lookup:/work/target",
+    "lookup:/work", "lookup:/work/target",
+    "lookup:/work", "lookup:/work/target", "access:1:/work/target",
+    "lookup:/work", "lookup:/work/target",
+  ]);
 });
 
 test("delegated X_OK denial precedes checked state writes", async () => {
@@ -275,8 +289,13 @@ for (const adapter of ["memory", "readonly", "s3", "webdav"] as const) test(`pub
     assert.equal(result.stderr, "");
     assert.ok(requests.every(request => request.startsWith("PROPFIND:0:")));
     if (adapter === "webdav") {
-      assert.ok(requests.includes("PROPFIND:0:/dav/absent"));
-      assert.ok(requests.includes("PROPFIND:0:/dav/one/target"));
+      assert.deepEqual(requests, [
+        "PROPFIND:0:/dav/", "PROPFIND:0:/dav/work", "PROPFIND:0:/dav/absent",
+        "PROPFIND:0:/dav/one", "PROPFIND:0:/dav/one/target",
+        "PROPFIND:0:/dav/one", "PROPFIND:0:/dav/one/target",
+        "PROPFIND:0:/dav/one", "PROPFIND:0:/dav/one/target",
+        "PROPFIND:0:/dav/one", "PROPFIND:0:/dav/one/target",
+      ]);
     }
   } finally { await fs.destroy(); }
 });

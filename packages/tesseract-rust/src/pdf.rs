@@ -50,17 +50,23 @@ pub fn recognize_pdf(
     if pages.is_empty() || pages.len() > pdf_options.max_pages {
         return Err("PDF page limit exceeded or document has no pages".into());
     }
+    // The input limit bounds the compressed PDF; page rasters use the pixel budget.
+    let raster_bytes = options.limits.max_pixels.saturating_mul(4);
+    let internal_bytes = options.limits.max_input_bytes.max(raster_bytes);
     let fs = Arc::new(MemoryVfs::with_limits(MemoryVfsLimits {
-        max_total_bytes: options.limits.max_input_bytes.saturating_mul(3),
-        max_file_bytes: options.limits.max_input_bytes,
+        max_total_bytes: options
+            .limits
+            .max_input_bytes
+            .saturating_add(internal_bytes),
+        max_file_bytes: internal_bytes,
         max_entries: 16,
         ..Default::default()
     }));
     fs.write_file("/input.pdf", bytes)?;
     let mut shell = Shell::new(fs.clone(), ShellOptions::default());
     shell.set_limits(ShellLimits {
-        max_input_bytes: options.limits.max_input_bytes,
-        max_output_bytes: options.limits.max_input_bytes,
+        max_input_bytes: internal_bytes,
+        max_output_bytes: internal_bytes,
         max_memory_bytes: options.limits.max_pixels.saturating_mul(16),
         ..Default::default()
     });
@@ -117,6 +123,7 @@ pub fn recognize_pdf(
                 psm: options.psm,
                 dpi: options.dpi,
                 limits: Limits {
+                    max_input_bytes: internal_bytes,
                     timeout_ms: remaining_time(options, started)?,
                     ..options.limits
                 },

@@ -50,3 +50,11 @@ test('JavaScript can turn a scanned PDF into searchable bytes', async () => {
   assert.equal(result.pages, 1);
   assert.equal(new TextDecoder().decode(result.pdf.subarray(0, 5)), '%PDF-');
 });
+
+test('PDF rendering uses the pixel budget independently of compressed input size', async () => {
+  const input = await readFile(new URL('./fixtures/scanned.pdf', import.meta.url));
+  const result = await recognizePdf(input, { limits: { maxInputBytes: 1 << 20 } });
+  assert.match(result.text, /HELLO WORLD/);
+  await assert.rejects(recognizePdf(input, { limits: { maxInputBytes: input.length - 1 } }), /input byte limit/i);
+  await assert.rejects(recognizePdf(input, { limits: { maxPixels: 1 } }), /pixel limit/i);
+});

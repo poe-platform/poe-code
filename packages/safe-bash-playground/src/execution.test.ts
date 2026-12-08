@@ -217,14 +217,14 @@ describe("dedicated playground execution", () => {
     worker.emit({ kind: "ready" });
     worker.emit({ kind: "state", cwd: "/saved" });
     const remote = worker.filesystem();
-    const file = await remote.create!(remote.root, new TextEncoder().encode("kept"), { access: "readwrite" });
+    const file = await remote.create!(remote.root, new TextEncoder().encode("kept"), { flag: "wx", access: "readwrite" });
     expect(await remote.write!(file.ino, file.fh, 0n, Uint8Array.of(7))).toBe(1);
     await vi.advanceTimersByTimeAsync(0);
     await vi.advanceTimersByTimeAsync(5000);
     expect(await running).toMatchObject({ exitCode: 124 });
     expect(state).toHaveBeenLastCalledWith("/saved");
     expect(await filesystem.readFile("/kept")).toEqual(new Uint8Array([7]));
-    worker.emit({ kind: "fs", identity: 2, method: "create", args: [remote.root, new TextEncoder().encode("late"), { access: "readwrite" }] });
+    worker.emit({ kind: "fs", identity: 2, method: "create", args: [remote.root, new TextEncoder().encode("late"), { flag: "wx", access: "readwrite" }] });
     worker.emit({ kind: "state", cwd: "/late" });
     await expect(filesystem.stat("/late")).rejects.toMatchObject({ code: "ENOENT" });
     expect(state).toHaveBeenCalledTimes(1);

@@ -396,6 +396,15 @@ it("records libfuse build headers and links the dynamic optional kernel host", a
   const arguments_ = setup.compile.mock.calls.find(([, args]) => args.includes("-o"))![1];
   expect(arguments_).toEqual(expect.arrayContaining(["-pthread", "-ldl", "-I/usr/include/fuse3"]));
 });
+
+it("builds with libfuse 3 headers that predate libfuse_config.h", async () => {
+  const setup = fixture();
+  await setup.files.unlink("/usr/include/fuse3/libfuse_config.h");
+  await buildNativeAssets(setup.options);
+  const manifest = JSON.parse(await setup.files.readFile("/repo/packages/safe-fs/dist/native/fs-seek/manifest.json", "utf8"));
+  expect(manifest.targets).toHaveLength(1);
+  expect(manifest.targets[0].build.headers.files).not.toHaveProperty("libfuse_config.h");
+});
 it("rejects libfuse headers changed while compiling", async () => {
   const setup = fixture();
   const original = setup.options.compile;

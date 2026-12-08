@@ -297,7 +297,13 @@ export async function buildNativeAssets({ rootDir, files = filesystem, host, hea
     assert.ok(typeof headers.version === "string" && headers.version.length <= 32);
     const headerFiles = {};
     const includedHeaders = headerNames.map(name => [name, headers.directory]);
-    if (targets[0].platform === "linux") for (const name of ["fuse_lowlevel.h", "fuse_common.h", "fuse_opt.h", "fuse_log.h", "libfuse_config.h"]) includedHeaders.push([name, fuseHeaders]);
+    if (targets[0].platform === "linux") {
+      for (const name of ["fuse_lowlevel.h", "fuse_common.h", "fuse_opt.h", "fuse_log.h"]) includedHeaders.push([name, fuseHeaders]);
+      try {
+        await files.lstat(path.join(fuseHeaders, "libfuse_config.h"));
+        includedHeaders.push(["libfuse_config.h", fuseHeaders]);
+      } catch (error) { if (error?.code !== "ENOENT") throw error; }
+    }
     for (const [name, directory] of includedHeaders) {
       const bytes = await readBounded(files, path.join(directory, name), 262144);
       headerFiles[name] = { size: bytes.length, sha256: digest(bytes) };

@@ -22,8 +22,8 @@ function filesystem(hooks: (native: FuseFileSystem) => Partial<FuseFileSystem>) 
   return { fs, backing };
 }
 
-for (const reason of [undefined, null, false, 0, "", new FsError("EIO")]) {
-  for (const after of [false, true]) test(`native output preserves ${String(reason)} failure identity ${after ? "after" : "before"} acquisition`, async () => {
+for (const reason of [undefined, null, false, 0, "", new Error("output failed"), new FsError("EIO"), new FsError("EIO", { path: "/existing" })]) {
+  for (const after of [false, true]) test(`native output preserves ${String(reason)} failure ${after ? "after" : "before"} acquisition`, async () => {
     let creates = 0, writes = 0, releases = 0;
     const { fs } = filesystem(native => ({
       async create(...args) { creates++; if (!after) throw reason; return native.create!(...args); },
@@ -36,7 +36,16 @@ for (const reason of [undefined, null, false, 0, "", new FsError("EIO")]) {
       await assert.rejects(target.sink.write(Uint8Array.of(1)), error => error === reason);
       await assert.rejects(target.finish(), error => error === reason);
       await target.abort(reason);
-    } else await assert.rejects(openFileOutput(context, "/out", { flag: "w" }), error => error === reason);
+    } else await assert.rejects(openFileOutput(context, "/out", { flag: "w" }), error => {
+      if (reason instanceof FsError && reason.path === undefined) {
+        assert.ok(error instanceof FsError);
+        assert.equal(error.code, reason.code);
+        assert.equal(error.path, "/out");
+        assert.equal(error.message, `${reason.message} '/out'`);
+        assert.equal(error.cause, reason);
+      } else assert.equal(error, reason);
+      return true;
+    });
     assert.equal(creates, 1);
     assert.equal(writes, Number(after));
     assert.equal(releases, Number(after));

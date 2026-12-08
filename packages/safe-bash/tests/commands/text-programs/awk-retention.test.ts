@@ -282,7 +282,14 @@ test("awk failed output publication releases its admitted name without losing th
   const error = new FsError("EIO");
   context.fs.create = async () => { assert.equal(retention.retainedBytes, 37); throw error; };
   const runtime = new AwkRuntime(new AwkParser(program).parse(), context, new Budget(context, {}), retention, [], []);
-  await assert.rejects(runtime.run(), reason => reason === error);
+  await assert.rejects(runtime.run(), reason => {
+    assert.ok(reason instanceof FsError);
+    assert.equal(reason.code, error.code);
+    assert.equal(reason.path, "/target");
+    assert.equal(reason.message, `${error.message} '/target'`);
+    assert.equal(reason.cause, error);
+    return true;
+  });
   assert.equal(retention.retainedBytes, 0);
 });
 

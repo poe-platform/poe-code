@@ -95,7 +95,14 @@ test("acknowledging a release cannot mask a subsequent acquisition failure", asy
   await assert.rejects(descriptor.release(), error => error === reason);
   assert.equal(descriptor.acknowledgeReleaseFailure(reason), true);
   context.fs.lookup = async () => { throw reason; };
-  await assert.rejects(openCommandFile(context, "/denied", { access: "read", flag: "r" }), error => error === reason);
+  await assert.rejects(openCommandFile(context, "/denied", { access: "read", flag: "r" }), error => {
+    assert.ok(error instanceof FsError);
+    assert.equal(error.code, reason.code);
+    assert.equal(error.path, "/denied");
+    assert.equal(error.message, `${reason.message} '/denied'`);
+    assert.equal(error.cause, reason);
+    return true;
+  });
   for (const cleanup of context.cleanups) await cleanup();
 });
 for (const origin of ["root", "open"] as const) for (const acknowledged of [false, true]) {

@@ -4,37 +4,48 @@ import { Shell, ShellLimitError, cloudflareWorkerLimits } from "../../src/shell/
 import { archiveCommands, type ArchiveCommandsOptions } from "../../src/commands/archive/index.js";
 import { agentCommands } from "../../src/plugins/index.js";
 import { createMemoryFileSystem } from "../../src/fs/memory/index.js";
-import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
+import type { FuseFileHandle, FuseInode } from "@poe-code/safe-fs/runtime-core";
 
 async function streamingArchive(t: TestContext, size: number, actualSize = size, backingSize = 64 * 1024) {
   const memory = createMemoryFileSystem();
   await memory.writeFile("/input.zip", new Uint8Array());
   const observed = { opened: 0, bytes: 0, closed: 0 };
-  const fs: FileSystem = new Proxy(memory, { get(target, key) {
-    if (key === "openReadFile" || key === "capabilitiesFor") return undefined;
-    if (key === "capabilities") return { ...target.capabilities, retainedRead: false };
-    if (key === "stat" || key === "lstat") return async (...args: Parameters<FileSystem["stat"]>) => {
-      const stat = await target[key](...args);
-      return args[0] === "/input.zip" ? { ...stat, size } : stat;
-    };
-    if (key === "readStream") return async function* () {
+  const fs = memory.fuse!;
+  const archives = new Set<FuseInode>(), slabs = new Map<FuseFileHandle, Uint8Array>();
+  const lookup = fs.lookup.bind(fs), getattr = fs.getattr.bind(fs), open = fs.open.bind(fs);
+  const read = fs.read.bind(fs), release = fs.release.bind(fs), fileInfo = fs.fileInfo!.bind(fs);
+  fs.lookup = async (parent, name, options) => {
+    const entry = await lookup(parent, name, options);
+    if (parent === fs.root && new TextDecoder().decode(name) === "input.zip") archives.add(entry.ino);
+    return archives.has(entry.ino) ? { ...entry, attr: { ...entry.attr, size: BigInt(size) } } : entry;
+  };
+  fs.getattr = async (ino, fh, options) => {
+    const stat = await getattr(ino, fh, options);
+    return archives.has(ino) ? { ...stat, size: BigInt(size) } : stat;
+  };
+  fs.open = async (ino, options) => {
+    const fh = await open(ino, options);
+    if (archives.has(ino)) {
       observed.opened++;
-      // A remote provider can reuse a small slab without holding the entire file.
-      const slab = new Uint8Array(backingSize).subarray(0, 64 * 1024);
-      try {
-        if (!actualSize) yield slab.subarray(0, 0);
-        for (let offset = 0; offset < actualSize; offset += slab.length) {
-          const chunk = slab.subarray(0, Math.min(slab.length, actualSize - offset));
-          observed.bytes += chunk.length;
-          yield chunk;
-        }
-      } finally { observed.closed++; }
-    };
-    if (key === "readFile") return () => assert.fail("archive must use the supplied stream");
-    const member = Reflect.get(target, key);
-    return typeof member === "function" ? member.bind(target) : member;
-  } });
-  const shell = new Shell({ fs: fs.fuse!, limits: cloudflareWorkerLimits });
+      // A remote provider can reuse a small view of a larger backing slab.
+      slabs.set(fh, new Uint8Array(backingSize).subarray(0, 64 * 1024));
+    }
+    return fh;
+  };
+  fs.fileInfo = (ino, fh, options) => slabs.has(fh) ? Promise.resolve({ seekable: false }) : fileInfo(ino, fh, options);
+  fs.read = async (ino, fh, offset, maximum, options) => {
+    const slab = slabs.get(fh);
+    if (!slab) return read(ino, fh, offset, maximum, options);
+    options?.signal?.throwIfAborted();
+    const chunk = slab.subarray(0, Math.max(0, Math.min(slab.length, maximum, actualSize - Number(offset))));
+    observed.bytes += chunk.length;
+    return chunk;
+  };
+  fs.release = async (ino, fh) => {
+    if (slabs.delete(fh)) observed.closed++;
+    await release(ino, fh);
+  };
+  const shell = new Shell({ fs, limits: cloudflareWorkerLimits });
   t.after(() => shell.dispose());
   return { fs, shell, observed };
 }
@@ -188,20 +199,20 @@ test("family limits are snapshotted and validated before invocation", async t =>
 test("an independent archive ceiling preserves the registered stream chunk size", async t => {
   const fs = createMemoryFileSystem();
   await fs.writeFile("/input.zip", new Uint8Array(22));
-  const requested: (number | undefined)[] = [];
-  const read = fs.readStream!.bind(fs);
-  fs.readStream = (path, options) => { requested.push(options?.chunkSize); return read(path, options); };
-  const streaming = new Proxy(fs, { get(target, key) {
-    if (key === "openReadFile" || key === "capabilitiesFor") return undefined;
-    if (key === "capabilities") return { ...target.capabilities, retainedRead: false };
-    const member = Reflect.get(target, key);
-    return typeof member === "function" ? member.bind(target) : member;
-  } });
-  const shell = new Shell({ fs: streaming, limits: { commandLimits: { archive: { maxArchiveBytes: 1024 } } } })
+  const requested: number[] = [];
+  const native = fs.fuse!, read = native.read.bind(native);
+  const input = await native.lookup(native.root, new TextEncoder().encode("input.zip"));
+  t.after(() => native.forget(input.ino, 1));
+  native.fileInfo = async () => ({ seekable: false });
+  native.read = (ino, fh, offset, maximum, options) => {
+    if (ino === input.ino) requested.push(maximum);
+    return read(ino, fh, offset, maximum, options);
+  };
+  const shell = new Shell({ fs: native, limits: { commandLimits: { archive: { maxArchiveBytes: 1024 } } } })
     .use(archiveCommands({ limits: { chunkSize: 256 * 1024 } }));
   t.after(() => shell.dispose());
   assert.match((await shell.exec("unzip -t /input.zip")).stderr, /missing end record/);
-  assert.deepEqual(requested, [256 * 1024]);
+  assert.deepEqual(requested, [256 * 1024, 256 * 1024]);
 });
 
 test("Worker archive profile preserves valid zip, unzip and tar workflows", async t => {

@@ -482,6 +482,7 @@ export function createRgCommand(executor: RegexExecutor, options: SearchOptions 
     filesystemRequirements: searchRequirements,
     description: "Search virtual files or stdin with recursive filtering and structured results",
     async execute(context) {
+      context.signal.throwIfAborted();
       const fs = scopeFuseFileSystem(context.fs, () => {}, context.signal);
       context.registerCleanup?.(() => fs.destroy());
       const work = Object.create(context, { fs: { value: fs } }) as CommandContext;

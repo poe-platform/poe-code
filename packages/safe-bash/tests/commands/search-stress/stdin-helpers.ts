@@ -17,7 +17,7 @@ export async function inputFileSystem(): Promise<MemoryFileSystem> {
 export async function searchInput(fs: MemoryFileSystem, input: Pick<CommandContext, "stdin" | "stdinIsDefault">, args: readonly string[] = ["needle"], options: SearchOptions = {}) {
   const output: Buffer[] = []; const errors: Buffer[] = [];
   const context: CommandContext = {
-    command: "rg", args, cwd: "/work", env: {}, fs, signal: new AbortController().signal, ...input,
+    command: "rg", args, cwd: "/work", env: {}, fs: fs.fuse!, signal: new AbortController().signal, ...input,
     stdout: { async write(chunk) { output.push(Buffer.from(chunk)); } },
     stderr: { async write(chunk) { errors.push(Buffer.from(chunk)); } },
   };

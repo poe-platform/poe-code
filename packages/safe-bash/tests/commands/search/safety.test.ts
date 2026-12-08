@@ -121,7 +121,7 @@ test("explicit paths do not consume unrelated stdin", async () => {
   const fs = await makeFileSystem({ args: [], files: { source: "needle\n" } });
   let consumed = false;
   const source = (async function* () { consumed = true; yield Buffer.from("bad"); })();
-  const result = await virtual({ args: ["needle", "source"] }, {}, { fs, stdin: source });
+  const result = await virtual({ args: ["needle", "source"] }, {}, { fs: fs.fuse!, stdin: source });
   assert.equal(result.code, 0); assert.equal(consumed, false);
   assert.equal((await virtual({ args: ["needle", "-"], stdin: "" }, {}, { stdin: toByteSource("") })).code, 1);
 });

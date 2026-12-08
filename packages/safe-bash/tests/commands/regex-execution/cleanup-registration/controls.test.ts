@@ -93,7 +93,7 @@ function settled<Value>(promise: PromiseLike<Value> | Value) {
 }
 function context(tool: string, overrides: Partial<CommandContext> = {}): CommandContext {
   return {
-    command: tool, args: ["a", "-"], cwd: "/", env: {}, fs: new MemoryFileSystem(),
+    command: tool, args: ["a", "-"], cwd: "/", env: {}, fs: new MemoryFileSystem().fuse!,
     signal: new AbortController().signal, stdin: toByteSource("a\n"), stdinIsDefault: false,
     stdout: { async write() {} }, stderr: { async write() {} }, ...overrides,
   };
@@ -107,7 +107,7 @@ function assertClosed(error: unknown) {
 }
 
 for (const tool of ["grep", "rg"] as const) {
-  test(`${tool}: registers once before open; construction is resource-free`, async () => {
+  test(`${tool}: registers native owners before open; construction is resource-free`, async () => {
     const from = workers.length;
     const definition = command(tool);
     assert.equal(workers.length, from);
@@ -117,11 +117,12 @@ for (const tool of ["grep", "rg"] as const) {
     const result = await definition.execute(context(tool, { registerCleanup(cleanup) { events.push("register"); callbacks.push(cleanup); } }));
     assert.equal(result.exitCode, 0);
     clean(from);
-    assert.deepEqual(events, ["register", "open"]);
-    assert.equal(callbacks.length, 1);
-    const first = callbacks[0]!();
-    assert.equal(first, callbacks[0]!());
-    await first;
+    assert.deepEqual(events, tool === "rg" ? ["register", "register", "open"] : ["register", "open"]);
+    for (const callback of callbacks) {
+      const first = callback();
+      assert.equal(first, callback());
+      await first;
+    }
   });
 
   test(`${tool}: late registrar rejection acquires nothing`, async () => {

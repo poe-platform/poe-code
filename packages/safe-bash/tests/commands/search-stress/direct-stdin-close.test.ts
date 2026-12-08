@@ -59,7 +59,7 @@ function direct(stdin: ByteSource, args: readonly string[] = ["foo", "-"], optio
   const stdout: Uint8Array[] = [];
   const stderr: Uint8Array[] = [];
   const context: CommandContext = {
-    command: "rg", args, stdin, stdinIsDefault: false, cwd: "/", env: {}, fs, signal: controller.signal,
+    command: "rg", args, stdin, stdinIsDefault: false, cwd: "/", env: {}, fs: fs.fuse!, signal: controller.signal,
     stdout: { async write(chunk) { stdout.push(Uint8Array.from(chunk)); } },
     stderr: { async write(chunk) { stderr.push(Uint8Array.from(chunk)); } },
   };
@@ -119,15 +119,16 @@ test("input quota counts chunks once and closes only the exceeded source", { tim
 
 test("shared output quota retains the primary error despite source cleanup failure", { timeout: 4000 }, async () => {
   const source = input([Buffer.from("foo\n")], new Error("secondary cleanup failure"));
-  const file = input([Buffer.from("foo\n")]);
   const fs = new MemoryFileSystem();
   await fs.writeFile("/file", Buffer.from("foo\n"));
-  fs.readStream = () => file.source;
+  let fileCloses = 0;
+  const release = fs.fuse!.release.bind(fs.fuse!);
+  fs.fuse!.release = async (...args) => { fileCloses++; await release(...args); };
   const command = direct(source.source, ["--no-filename", "foo", "/file", "-"], { maxOutputBytes: 4 }, fs);
   assert.equal((await bounded(command.execute())).exitCode, 2);
   assert.deepEqual(command.stdout(), Buffer.from("foo\n"));
   assert.deepEqual(command.stderr(), Buffer.from("rg: output byte limit exceeded\n"));
-  assert.equal(source.state.returns, 1); assert.equal(file.state.returns, 0);
+  assert.equal(source.state.returns, 1); assert.equal(fileCloses, 1);
   assert.equal(source.state.reads, 1); assert.equal(command.controller.signal.aborted, false);
 });
 

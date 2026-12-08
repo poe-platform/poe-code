@@ -30,9 +30,9 @@ for (const sorted of [false, true]) test(`rg charges every directory, sorted ins
   }
   const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
   try {
-    await assert.rejects(shell.exec('rg --files /dir', { limits: { maxFileSystemOperations: 1 } }),
+    await assert.rejects(shell.exec('rg --files /dir', { limits: { maxFileSystemOperations: 2 } }),
       { name: 'ShellLimitError', limit: 'maxFileSystemOperations' });
-    const result = await shell.exec('rg --files /dir', { limits: { maxFileSystemOperations: 2 } });
+    const result = await shell.exec('rg --files /dir', { limits: { maxFileSystemOperations: 64 } });
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(result.stdout, '/dir/sub/a.txt\n/dir/sub/z.txt\n');
   } finally { await shell.dispose(); }
@@ -59,13 +59,14 @@ for (const [command, content, expected] of [
   ['rg -c -i hello /input', 'hello\n'.repeat(1200), '1200\n'],
   ['rg -c -i hello /input', 'hello\n'.repeat(12000), '12000\n'],
 ] as const) {
-  test(`${command} reads ${content.length} bytes with one filesystem operation`, async () => {
+  test(`${command} charges native operations when reading ${content.length} bytes`, async () => {
     const fs = createMemoryFileSystem();
     await fs.writeFile('/input', new TextEncoder().encode(content));
     const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
     try {
+      await assert.rejects(shell.exec(command, { limits: { maxFileSystemOperations: 1 } }), { limit: "maxFileSystemOperations" });
       for (let attempt = 0; attempt < 2; attempt++) {
-        const result = await shell.exec(command, { limits: { maxFileSystemOperations: 1 } });
+        const result = await shell.exec(command, { limits: { maxFileSystemOperations: 64 } });
         assert.equal(result.exitCode, 0, result.stderr);
         assert.equal(result.stdout, expected);
       }

@@ -27,7 +27,7 @@ for (const probe of probes) {
     for (let offset = 0; offset < input.length; offset += probe.chunkSize ?? input.length) yield input.subarray(offset, offset + (probe.chunkSize ?? input.length));
   };
   const context: CommandContext = {
-    command: "rg", args: probe.args, cwd: "/work", env: { LC_ALL: "C", LANG: "C" }, fs,
+    command: "rg", args: probe.args, cwd: "/work", env: { LC_ALL: "C", LANG: "C" }, fs: fs.fuse!,
     stdin: probe.chunkSize ? source() : toByteSource(input), stdinIsDefault: probe.stdin === undefined, signal: new AbortController().signal,
     stdout: { async write(chunk) { output.push(Buffer.from(chunk)); } },
     stderr: { async write(chunk) { errors.push(Buffer.from(chunk)); } },

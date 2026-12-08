@@ -131,7 +131,7 @@ test("grep include whitelist survives following exclusions", async () => {
   const fs = new MemoryFileSystem();
   await fs.mkdir("/dir");
   for (const name of ["app.ts", "app.test.ts", "README.md"]) await fs.writeFile("/dir/" + name, Buffer.from("match\n"));
-  const result = await run(grepCommands()[0]!, ["-r", "--include=*.ts", "--exclude=*.test.ts", "match", "/dir"], "", { fs });
+  const result = await run(grepCommands()[0]!, ["-r", "--include=*.ts", "--exclude=*.test.ts", "match", "/dir"], "", { fs: fs.fuse! });
   assert.equal(result.code, 0);
   assert.equal(result.stdout.toString(), "/dir/app.ts:match\n");
 });

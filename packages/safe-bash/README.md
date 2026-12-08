@@ -935,10 +935,9 @@ Child exits 126 and 127 aggregate to `xargs` status 123 and allow later batches;
 Stream chunk sizes and polling intervals control execution
 independently of these quotas. `diff -u /dev/null FILE` and its reverse produce
 creation/deletion patches; top-level readable character and FIFO inputs are
-read to EOF. Regular files retain identity-checked reads. `patch` supports RealFileSystem
-and mounted Real storage through best-effort trusted staging; the host must exclude
-concurrent external writers. This path does not provide atomic ancestry validation
-against other processes.
+read to EOF. Regular files retain identity-checked reads. `patch` requires atomic validation of
+retained ancestors and the destination revision. Native host filesystems, including
+mounted host storage, reject conditional patch publication before changing files.
 
 The package root exports `createBoundedRegexProvider`, `BoundedRegexProvider`,
 and `BoundedRegexProviderOptions`. `portableSearchCommands()` and `agentCommands()`

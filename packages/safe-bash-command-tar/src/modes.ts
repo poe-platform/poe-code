@@ -197,7 +197,7 @@ export async function mutateArchive(context: CommandContext, options: TarOptions
           yield chunk;
         }
       };
-      const published = await fs.publish(parent.ino, parent.name, source(), { signal, expected: stat.revision, trusted: stat.trustedMutations === true, maxBytes: budget.limits.maxArchiveBytes, ...(stat.mode === undefined ? {} : { mode: stat.mode & 0o7777 }) });
+      const published = await fs.publish(parent.ino, parent.name, source(), { signal, expected: stat.revision, maxBytes: budget.limits.maxArchiveBytes, ...(stat.mode === undefined ? {} : { mode: stat.mode & 0o7777 }) });
       await fs.forget(published.ino, 1);
       if (options.totals) await budget.output(`Total bytes written: ${bytes}\n`, true);
     }

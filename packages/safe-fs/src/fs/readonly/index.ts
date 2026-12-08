@@ -107,8 +107,8 @@ export class ReadOnlyFileSystem implements FileSystem {
       get root() { return owned.root; },
       get pathLimits() { return owned.pathLimits; },
       destroy() { closed = true; return owned.destroy(); },
-      async lookup(parent,name,options) { const entry=await owned.lookup(parent,name,options);return {...entry,attr:{...entry.attr,treeRemoval:false,treeCleanup:false,anonymousFiles:false,atomicPublication:false,trustedMutations:false,preserveIdentityPublication:false}}; },
-      async getattr(ino,fh,options) { return {...await owned.getattr(ino,fh,options),treeRemoval:false,treeCleanup:false,anonymousFiles:false,atomicPublication:false,trustedMutations:false,preserveIdentityPublication:false}; },
+      async lookup(parent,name,options) { const entry=await owned.lookup(parent,name,options);return {...entry,attr:{...entry.attr,treeRemoval:false,treeCleanup:false,anonymousFiles:false,atomicPublication:false,preserveIdentityPublication:false}}; },
+      async getattr(ino,fh,options) { return {...await owned.getattr(ino,fh,options),treeRemoval:false,treeCleanup:false,anonymousFiles:false,atomicPublication:false,preserveIdentityPublication:false}; },
       create: refuseMutation, createAnonymous: refuseMutation, mkdir: refuseMutation, unlink: refuseMutation, rmdir: refuseMutation, removeTree: refuseMutation,
       rename: refuseMutation, link: refuseMutation, symlink: refuseMutation, publish: refuseMutation, publishSymlink: refuseMutation,
       trashPut: refuseMutation, trashRestore: refuseMutation,
@@ -132,7 +132,7 @@ export class ReadOnlyFileSystem implements FileSystem {
     };
     const inspection = fuseAtomicInspections.get(owned);
     if (inspection) fuseAtomicInspections.set(view, {
-      getattr(ino) { if (closed) throw new FsError("EBADF"); return {...inspection.getattr(ino),treeRemoval:false,treeCleanup:false,anonymousFiles:false,atomicPublication:false,trustedMutations:false,preserveIdentityPublication:false}; },
+      getattr(ino) { if (closed) throw new FsError("EBADF"); return {...inspection.getattr(ino),treeRemoval:false,treeCleanup:false,anonymousFiles:false,atomicPublication:false,preserveIdentityPublication:false}; },
       lookup(parent, name) { if (closed) throw new FsError("EBADF"); return inspection.lookup(parent, name); },
       matches(parent, name, ino) { if (closed) throw new FsError("EBADF"); return inspection.matches(parent, name, ino); },
     });

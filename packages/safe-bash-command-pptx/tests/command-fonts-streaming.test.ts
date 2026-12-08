@@ -17,25 +17,23 @@ for (const json of [false,true]) it(`streams font inventory, json=${json}`, asyn
  const bytes=deck('payload'),fs=createMemoryFileSystem(),signal=new AbortController().signal,engine=createPptxCommandEngine(),chunks:Uint8Array[]=[];
  const args=['fonts','list','/deck.pptx',...(json?['--json']:[])].map(encode);
  const expected=await engine.execute({args,signal,readInput:async()=>bytes});
- const result=await engine.execute({args,signal,readInput:async()=>{throw new Error('whole input forbidden');},streaming:{workingStorage:{fs,directory:'/',cacheBytes:16384},openInput:async()=>({size:bytes.length,async read(p,n){return bytes.subarray(p,p+n);},async *stream(){yield bytes;}}),stdout:{async write(bytes){chunks.push(new Uint8Array(bytes));}},stderr:{async write(){throw new Error('unexpected stderr');}}}});
+ const result=await engine.execute({args,signal,readInput:async()=>{throw new Error('whole input forbidden');},streaming:{workingStorage:{fs: fs.fuse!,directory:'/',cacheBytes:16384},openInput:async()=>({size:bytes.length,async read(p,n){return bytes.subarray(p,p+n);},async *stream(){yield bytes;}}),stdout:{async write(bytes){chunks.push(new Uint8Array(bytes));}},stderr:{async write(){throw new Error('unexpected stderr');}}}});
  expect(result.exitCode).toBe(expected.exitCode);expect(Buffer.concat([...chunks,result.stdout])).toEqual(Buffer.from(expected.stdout));expect(result.stderr).toEqual(expected.stderr);expect(await fs.readdir('/')).toEqual([]);
 });
 for (const mode of ['success', 'limit', 'sink', 'cancel', 'storage'] as const) it(`stages font inventory output with bounded caller IO and cleanup: ${mode}`, async () => {
   const bytes = deck('x'.repeat(80000));
-  const fs = createMemoryFileSystem(), open = fs.open!.bind(fs), controller = new AbortController(); let written = 0, outstanding = 0, peak = 0, handles = 0;
-  fs.readFile = async () => { throw new Error('payload-wide read forbidden'); };
-  fs.open = async (...args) => { const handle = await open(...args); handles++; return new Proxy(handle, { get(target, key) {
-    if (key === 'write') return async (...parameters: Parameters<typeof handle.write>) => {
-      if (mode === 'storage') throw new Error('injected storage failure');
-      written += parameters[0].length; outstanding += parameters[0].length; peak = Math.max(peak, outstanding);
-      try { await Promise.resolve(); return await handle.write(...parameters); } finally { outstanding -= parameters[0].length; }
-    };
-    if (key === 'close') return async (...parameters: Parameters<typeof handle.close>) => { handles--; return handle.close(...parameters); };
-    const value = Reflect.get(target, key, target); return typeof value === 'function' ? value.bind(target) : value;
-  } }); };
+  const fs = createMemoryFileSystem(), controller = new AbortController(); let written = 0, outstanding = 0, peak = 0, handles = 0;
+  const native = fs.fuse!, createAnonymous = native.createAnonymous!.bind(native), write = native.write!.bind(native), release = native.release.bind(native);
+  native.createAnonymous = async (...args) => { const entry = await createAnonymous(...args); handles++; return entry; };
+  native.write = async (...args) => {
+    if (mode === 'storage') throw new Error('injected storage failure');
+    const length = args[3].length; written += length; outstanding += length; peak = Math.max(peak, outstanding);
+    try { await Promise.resolve(); return await write(...args); } finally { outstanding -= length; }
+  };
+  native.release = async (...args) => { handles--; await release(...args); };
   const engine = createPptxCommandEngine(mode === 'limit' ? { maxOutputBytes: 100 } : {}), args = ['fonts', 'list', '/deck.pptx', '--json'].map(encode), chunks: Uint8Array[] = [], reused = new Uint8Array(16384);
   const execution = engine.execute({ args, signal: controller.signal, readInput: async () => { throw new Error('buffered input forbidden'); }, streaming: {
-    workingStorage: { fs, directory: '/', cacheBytes: 16384 }, openInput: async () => ({ size: bytes.length, async read(p, n) { const size = Math.min(n, reused.length, bytes.length - p); reused.set(bytes.subarray(p, p + size)); return reused.subarray(0, size); },
+    workingStorage: { fs: fs.fuse!, directory: '/', cacheBytes: 16384 }, openInput: async () => ({ size: bytes.length, async read(p, n) { const size = Math.min(n, reused.length, bytes.length - p); reused.set(bytes.subarray(p, p + size)); return reused.subarray(0, size); },
       async *stream() { for (let p = 0; p < bytes.length; p += reused.length) { const size = Math.min(reused.length, bytes.length - p); reused.set(bytes.subarray(p, p + size)); yield reused.subarray(0, size); reused.fill(255); } } }),
     stdout: { async write(bytes) { if (mode === 'sink') throw new Error('injected sink failure'); if (mode === 'cancel') controller.abort(); await Promise.resolve(); expect(bytes.length).toBeLessThanOrEqual(16384); chunks.push(new Uint8Array(bytes)); } }, stderr: { async write() { throw new Error('unexpected diagnostics'); } }
   } });
@@ -58,13 +56,10 @@ for (const stdin of [false, true]) it(`routes the default adapter through retain
   const { createCommandArguments } = await import('safe-bash-contracts');
   const owner = createMemoryFileSystem(), bytes = deck('payload');
   await owner.writeFile('/deck.pptx', bytes); await owner.mkdir('/scratch'); let retained = 0;
-  const fs = new Proxy(owner, { get(target, key) {
-    if (key === 'readFile') return async () => { throw new Error('whole-file read forbidden'); };
-    if (key === 'openReadFile') return async (...args: Parameters<NonNullable<typeof owner.openReadFile>>) => { retained++; return owner.openReadFile!(...args); };
-    const value = Reflect.get(target, key, target); return typeof value === 'function' ? value.bind(target) : value;
-  } });
+  const fs = owner, native = fs.fuse!, open = native.open.bind(native);
+  native.open = async (...args) => { retained++; return open(...args); };
   const args = createCommandArguments(['fonts', 'list', stdin ? '-' : '/deck.pptx', '--json']), chunks: Uint8Array[] = [];
-  const result = await createPptxCommand().execute({ command: 'pptx', args: args.args, argumentValues: args, cwd: '/', env: { TMPDIR: '/scratch' }, fs, signal: new AbortController().signal,
+  const result = await createPptxCommand().execute({ command: 'pptx', args: args.args, argumentValues: args, cwd: '/', env: { TMPDIR: '/scratch' }, fs: fs.fuse!, signal: new AbortController().signal,
     stdin: (async function* () { if (stdin) yield bytes; })(), stdout: { async write(bytes) { chunks.push(new Uint8Array(bytes)); } }, stderr: { async write() { throw new Error('unexpected diagnostic'); } } });
   expect(result.exitCode, Buffer.concat(chunks).toString()).toBe(0); if (!stdin) expect(retained).toBeGreaterThan(0);
   expect(JSON.parse(Buffer.concat(chunks).toString())).toMatchObject({ ok: true, data: { fonts: [{ kind: 'font' }] } });

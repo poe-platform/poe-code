@@ -29,7 +29,7 @@ for (const operation of ["list", "get"])
             throw new Error("buffered input forbidden");
           },
           streaming: {
-            workingStorage: { fs, directory: "/", cacheBytes: 16384 },
+            workingStorage: { fs: fs.fuse!, directory: "/", cacheBytes: 16384 },
             openInput: async () => ({
               size: bytes.length,
               async read(p, n) {
@@ -71,49 +71,27 @@ for (const mode of ["success", "limit", "sink", "cancel", "storage", "read", "cl
         "Long 😀 &quot; media text".repeat(4000) +
         "</m:data></m:media></p:ext></p:extLst></p:nvPr></p:nvPicPr></p:pic>"
     });
-    const fs = createMemoryFileSystem(),
-      open = fs.open!.bind(fs),
-      controller = new AbortController();
-    let written = 0,
-      outstanding = 0,
-      peak = 0,
-      handles = 0;
-    fs.readFile = async () => {
-      throw new Error("payload-wide read forbidden");
-    };
-    fs.open = async (...args) => {
-      const handle = await open(...args);
-      handles++;
-      return new Proxy(handle, {
-        get(target, key) {
-          if (key === "write")
-            return async (...parameters: Parameters<typeof handle.write>) => {
-              if (mode === "storage") throw new Error("injected storage failure");
-              written += parameters[0].length;
-              outstanding += parameters[0].length;
-              peak = Math.max(peak, outstanding);
-              try {
-                await Promise.resolve();
-                return await handle.write(...parameters);
-              } finally {
-                outstanding -= parameters[0].length;
-              }
-            };
-          if (key === "read")
-            return async (...parameters: Parameters<typeof handle.read>) => {
-              if (mode === "read") throw new Error("injected storage read failure");
-              return handle.read(...parameters);
-            };
-          if (key === "close")
-            return async (...parameters: Parameters<typeof handle.close>) => {
-              handles--;
-              await handle.close(...parameters);
-              if (mode === "close") throw new Error("injected close failure");
-            };
-          const value = Reflect.get(target, key, target);
-          return typeof value === "function" ? value.bind(target) : value;
-        }
-      });
+    const fs = createMemoryFileSystem(), native = fs.fuse!, controller = new AbortController();
+    let written = 0, outstanding = 0, peak = 0, handles = 0;
+    const core = { ...native,
+      async createAnonymous(...args: Parameters<NonNullable<typeof native.createAnonymous>>) {
+        const created = await native.createAnonymous!(...args); handles++; return created;
+      },
+      async write(...args: Parameters<NonNullable<typeof native.write>>) {
+        if (mode === "storage") throw new Error("injected storage failure");
+        const bytes = args[3];
+        written += bytes.length; outstanding += bytes.length; peak = Math.max(peak, outstanding);
+        try { await Promise.resolve(); return await native.write!(...args); }
+        finally { outstanding -= bytes.length; }
+      },
+      async read(...args: Parameters<typeof native.read>) {
+        if (mode === "read") throw new Error("injected storage read failure");
+        return native.read(...args);
+      },
+      async release(...args: Parameters<typeof native.release>) {
+        handles--; await native.release(...args);
+        if (mode === "close") throw new Error("injected close failure");
+      },
     };
     const engine = createPptxCommandEngine(mode === "limit" ? { maxOutputBytes: 1000 } : {}),
       args = ["media", "list", "/deck.pptx", "--json"].map(encode),
@@ -126,7 +104,7 @@ for (const mode of ["success", "limit", "sink", "cancel", "storage", "read", "cl
         throw new Error("buffered input forbidden");
       },
       streaming: {
-        workingStorage: { fs, directory: "/", cacheBytes: 16384 },
+        workingStorage: { fs: core, directory: "/", cacheBytes: 16384 },
         openInput: async () => ({
           size: bytes.length,
           async read(p, n) {
@@ -193,21 +171,11 @@ for (const input of ["/deck.pptx", "-"])
     await owner.writeFile("/deck.pptx", bytes);
     await owner.mkdir("/scratch");
     let retained = 0;
-    const fs = new Proxy(owner, {
-      get(target, key) {
-        if (key === "readFile")
-          return async () => {
-            throw new Error("whole-file read forbidden");
-          };
-        if (key === "openReadFile")
-          return async (...args: Parameters<NonNullable<typeof owner.openReadFile>>) => {
-            retained++;
-            return owner.openReadFile!(...args);
-          };
-        const value = Reflect.get(target, key, target);
-        return typeof value === "function" ? value.bind(target) : value;
-      }
-    });
+    const native = owner.fuse!;
+    const fs = { ...native, async open(...args: Parameters<typeof native.open>) {
+      retained++;
+      return native.open(...args);
+    } };
     const args = createCommandArguments(["media", "list", input, "--json"]),
       chunks: Uint8Array[] = [];
     const result = await createPptxCommand().execute({
@@ -281,7 +249,7 @@ for (const shape of ["Clip 2", "missing", "duplicate"])
           throw Error("buffering forbidden");
         },
         streaming: {
-          workingStorage: { fs, directory: "/", cacheBytes: 16384 },
+          workingStorage: { fs: fs.fuse!, directory: "/", cacheBytes: 16384 },
           openInput: async () => ({
             size: bytes.length,
             async read(p, n) {
@@ -337,7 +305,7 @@ for (const kind of ["slide", "part", "object"] as const)
         throw Error("buffering forbidden");
       },
       streaming: {
-        workingStorage: { fs, directory: "/", cacheBytes: 16384 },
+        workingStorage: { fs: fs.fuse!, directory: "/", cacheBytes: 16384 },
         openInput: async () => ({
           size: bytes.length,
           async read(p, n) {

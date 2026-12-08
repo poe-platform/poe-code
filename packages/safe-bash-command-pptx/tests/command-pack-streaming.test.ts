@@ -14,7 +14,7 @@ for (const mode of ['human', 'json', 'stdout', 'dry-run'] as const) it(`packs th
   const args = ['pack', '--manifest', '/source/manifest.json', ...(mode === 'dry-run' ? ['--dry-run'] : ['--output', mode === 'stdout' ? '-' : '/output.pptx']), ...(mode === 'json' ? ['--json'] : [])].map(encode);
   let expectedBytes: Uint8Array | undefined, actualBytes: Uint8Array | undefined; const chunks: Uint8Array[] = [];
   const expected = await engine.execute({ args, signal, readInput: async path => files.get(path)!, publishOutput: async publication => { expectedBytes = publication.bytes; } });
-  const actual = await engine.execute({ args, signal, readInput: async () => { throw new Error('buffered input forbidden'); }, streaming: { workingStorage: { fs, directory: '/', cacheBytes: 16384 },
+  const actual = await engine.execute({ args, signal, readInput: async () => { throw new Error('buffered input forbidden'); }, streaming: { workingStorage: { fs: fs.fuse!, directory: '/', cacheBytes: 16384 },
     openInput: async path => { const bytes = files.get(path)!; return { size: bytes.length, async read(position, maximum) { return bytes.subarray(position, position + maximum); }, async *stream() { for (let offset = 0; offset < bytes.length; offset += 17) yield bytes.subarray(offset, offset + 17); } }; },
     stdout: { async write(bytes) { expect(bytes.length).toBeLessThanOrEqual(16384); await Promise.resolve(); chunks.push(new Uint8Array(bytes)); } }, stderr: { async write() { throw new Error('unexpected error sink'); } }
   }, publishOutput: async (publication: PptxPublicationRequest | PptxStreamPublicationRequest) => {
@@ -39,18 +39,22 @@ for (const mode of ['new', 'force', 'exists', 'dry-run', 'stdout', 'protected', 
   if (mode === 'missing') await owner.unlink('/source/0.xml');
   if (mode === 'force' || mode === 'exists') await owner.writeFile('/output.pptx', encode('old'));
   let opened = 0, written = 0, peak = 0;
-  const fs = new Proxy(owner, { get(target, key) {
-    if (key === 'readFile') return async () => { throw new Error('whole-file read forbidden'); };
-    if (key === 'openReadFile') return async (...args: Parameters<NonNullable<typeof owner.openReadFile>>) => { opened++; return owner.openReadFile!(...args); };
-    if (key === 'createStagedFile') return async (...args: Parameters<NonNullable<typeof owner.createStagedFile>>) => {
-      const staged = await owner.createStagedFile!(...args);
-      return { ...staged, writer: { async write(bytes: Uint8Array, options: Parameters<NonNullable<typeof staged.writer>['write']>[1]) {
-        if (mode === 'write-failure') throw new Error('output failure'); if (mode === 'cancel') controller.abort();
-        peak = Math.max(peak, bytes.length); await Promise.resolve(); await staged.writer!.write(bytes, options); written += bytes.length;
-      }, finish: staged.writer!.finish.bind(staged.writer) } };
-    };
-    const value = Reflect.get(target, key, target); return typeof value === 'function' ? value.bind(target) : value;
-  } });
+  const native = owner.fuse!;
+  const fs = { ...native,
+    async open(...args: Parameters<typeof native.open>) { opened++; return native.open(...args); },
+    async publish(...args: Parameters<NonNullable<typeof native.publish>>) {
+      const source = args[2];
+      args[2] = { async *[Symbol.asyncIterator]() {
+        for await (const bytes of source) {
+          if (mode === 'write-failure') throw new Error('output failure');
+          if (mode === 'cancel') controller.abort();
+          peak = Math.max(peak, bytes.length); await Promise.resolve();
+          yield bytes; written += bytes.length;
+        }
+      } };
+      return native.publish!(...args);
+    },
+  };
   const args = createCommandArguments(['pack', '--manifest', '/source/manifest.json', '--output', mode === 'stdout' ? '-' : mode === 'protected' ? '/source/0.xml' : '/output.pptx', ...(mode === 'force' || mode === 'protected' ? ['--force'] : []), ...(mode === 'dry-run' ? ['--dry-run'] : []), ...(mode === 'limit' ? ['--limit', 'maxOutputBytes=10'] : []), ...(mode === 'stdout' ? [] : ['--json'])]);
   const run = Promise.resolve(createPptxCommand().execute({ command: 'pptx', args: args.args, argumentValues: args, cwd: '/', env: { TMPDIR: '/scratch' }, fs, stdin: toByteSource(''), signal: controller.signal, stdout: { async write(bytes) { peak = Math.max(peak, bytes.length); chunks.push(new Uint8Array(bytes)); } }, stderr: { async write(bytes) { chunks.push(new Uint8Array(bytes)); } } }));
   if (mode === 'cancel') { const result = await run; expect(result.exitCode).toBe(130); }

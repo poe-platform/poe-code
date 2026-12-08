@@ -18,7 +18,7 @@ for (const flags of [[], ['--json'], ['--pretty'], ['--pretty', '--json']]) for 
   const args = ['xml', 'get', '/deck.pptx', ...selection, ...flags].map(encode);
   const expected = await engine.execute({ args, signal, readInput: async () => bytes }), chunks: Uint8Array[] = [];
   const result = await engine.execute({ args, signal, readInput: async () => { throw new Error('whole input forbidden'); }, streaming: {
-    workingStorage: { fs, directory: '/', cacheBytes: 16384 }, openInput: async () => ({ size: bytes.length, async read(p, n) { return bytes.subarray(p, p + n); }, async *stream() { yield bytes; } }),
+    workingStorage: { fs: fs.fuse!, directory: '/', cacheBytes: 16384 }, openInput: async () => ({ size: bytes.length, async read(p, n) { return bytes.subarray(p, p + n); }, async *stream() { yield bytes; } }),
     stdout: { async write(bytes) { await Promise.resolve(); expect(bytes.length).toBeLessThanOrEqual(16384); chunks.push(new Uint8Array(bytes)); } }, stderr: { async write() { throw new Error('unexpected diagnostic sink'); } }
   } });
   expect(result.exitCode).toBe(expected.exitCode); expect(Buffer.concat([...chunks, result.stdout])).toEqual(Buffer.from(expected.stdout)); expect(result.stderr).toEqual(expected.stderr);
@@ -28,20 +28,24 @@ for (const flags of [[], ['--json'], ['--pretty'], ['--pretty', '--json']]) for 
 
 for (const mode of ['success', 'limit', 'sink', 'cancel', 'storage'] as const) it(`stages large XML with bounded caller IO and cleanup: ${mode}`, async () => {
   const bytes = deck('<root long="' + 'x'.repeat(18000) + '"><child>' + '港 &amp; 😀 '.repeat(2000) + '</child><last/></root>');
-  const fs = createMemoryFileSystem(), open = fs.open!.bind(fs), controller = new AbortController(); let written = 0, outstanding = 0, peak = 0, handles = 0;
-  fs.readFile = async () => { throw new Error('payload-wide read forbidden'); };
-  fs.open = async (...args) => { const handle = await open(...args); handles++; return new Proxy(handle, { get(target, key) {
-    if (key === 'write') return async (...parameters: Parameters<typeof handle.write>) => {
+  const fs = createMemoryFileSystem(), native = fs.fuse!, controller = new AbortController();
+  let written = 0, outstanding = 0, peak = 0, handles = 0;
+  const core = { ...native,
+    async createAnonymous(...args: Parameters<NonNullable<typeof native.createAnonymous>>) {
+      const created = await native.createAnonymous!(...args); handles++; return created;
+    },
+    async write(...args: Parameters<NonNullable<typeof native.write>>) {
       if (mode === 'storage') throw new Error('injected storage failure');
-      written += parameters[0].length; outstanding += parameters[0].length; peak = Math.max(peak, outstanding);
-      try { await Promise.resolve(); return await handle.write(...parameters); } finally { outstanding -= parameters[0].length; }
-    };
-    if (key === 'close') return async (...parameters: Parameters<typeof handle.close>) => { handles--; return handle.close(...parameters); };
-    const value = Reflect.get(target, key, target); return typeof value === 'function' ? value.bind(target) : value;
-  } }); };
+      const bytes = args[3];
+      written += bytes.length; outstanding += bytes.length; peak = Math.max(peak, outstanding);
+      try { await Promise.resolve(); return await native.write!(...args); }
+      finally { outstanding -= bytes.length; }
+    },
+    async release(...args: Parameters<typeof native.release>) { handles--; return native.release(...args); },
+  };
   const engine = createPptxCommandEngine(mode === 'limit' ? { maxOutputBytes: 1000 } : {}), args = ['xml', 'get', '/deck.pptx', '--scope', 'shared', '--part', '/extra.xml', '--pretty', '--json'].map(encode), chunks: Uint8Array[] = [], reused = new Uint8Array(16384);
   const execution = engine.execute({ args, signal: controller.signal, readInput: async () => { throw new Error('buffered input forbidden'); }, streaming: {
-    workingStorage: { fs, directory: '/', cacheBytes: 16384 }, openInput: async () => ({ size: bytes.length, async read(p, n) { const size = Math.min(n, reused.length, bytes.length - p); reused.set(bytes.subarray(p, p + size)); return reused.subarray(0, size); },
+    workingStorage: { fs: core, directory: '/', cacheBytes: 16384 }, openInput: async () => ({ size: bytes.length, async read(p, n) { const size = Math.min(n, reused.length, bytes.length - p); reused.set(bytes.subarray(p, p + size)); return reused.subarray(0, size); },
       async *stream() { for (let p = 0; p < bytes.length; p += reused.length) { const size = Math.min(reused.length, bytes.length - p); reused.set(bytes.subarray(p, p + size)); yield reused.subarray(0, size); reused.fill(255); } } }),
     stdout: { async write(bytes) { if (mode === 'sink') throw new Error('injected sink failure'); if (mode === 'cancel') controller.abort(); await Promise.resolve(); expect(bytes.length).toBeLessThanOrEqual(16384); chunks.push(new Uint8Array(bytes)); } }, stderr: { async write() { throw new Error('unexpected diagnostics'); } }
   } });
@@ -65,7 +69,7 @@ for (const flags of [['--dry-run'], ['--dry-run', '--json'], ['--output', '-']])
   const args = ['xml', 'set', '/deck.pptx', '--file', '/replacement.xml', ...selection, ...flags].map(encode);
   const expected = await engine.execute({ args, signal, readInput: async path => path === '/replacement.xml' ? replacement : bytes }), chunks: Uint8Array[] = [];
   const result = await engine.execute({ args, signal, readInput: async () => { throw new Error('whole input forbidden'); }, streaming: {
-    workingStorage: { fs, directory: '/', cacheBytes: 16384 }, openInput: async path => { const data = path === '/replacement.xml' ? replacement : bytes; return { size: data.length, async read(p, n) { return data.subarray(p, p + n); }, async *stream() { yield data; } }; },
+    workingStorage: { fs: fs.fuse!, directory: '/', cacheBytes: 16384 }, openInput: async path => { const data = path === '/replacement.xml' ? replacement : bytes; return { size: data.length, async read(p, n) { return data.subarray(p, p + n); }, async *stream() { yield data; } }; },
     stdout: { async write(chunk) { expect(chunk.length).toBeLessThanOrEqual(16384); chunks.push(new Uint8Array(chunk)); } }, stderr: { async write() { throw new Error('unexpected diagnostic sink'); } }
   } });
   expect(expected.exitCode).toBe(selection[0] === '--slide' ? 2 : 0); expect(result.exitCode).toBe(expected.exitCode);
@@ -77,27 +81,28 @@ for (const mode of ['new', 'in-place', 'force', 'exists', 'dry-run', 'limit', 's
   const { createPptxCommand } = await import('../src/index.js');
   const { createCommandArguments, toByteSource } = await import('safe-bash-contracts');
   const { readPackage } = await import('safe-bash-presentation-engine/package-reader');
-  const bytes = deck(), owner = createMemoryFileSystem(), overrides: Partial<typeof owner> = {}, chunks: Uint8Array[] = [];
-  const fs = new Proxy(owner, { get(target, key) { if (Object.hasOwn(overrides, key)) return Reflect.get(overrides, key); const value = Reflect.get(target, key, target); return typeof value === 'function' ? value.bind(target) : value; } });
-  await fs.writeFile('/input.pptx', bytes);
+  const bytes = deck(), owner = createMemoryFileSystem(), chunks: Uint8Array[] = [];
+  await owner.writeFile('/input.pptx', bytes);
   const source = await readPackage(bytes), replacement = encode(new TextDecoder().decode(source.get('/slide.xml')).replace('港 &amp; 😀', 'Changed text'));
-  await fs.writeFile('/replacement.xml', replacement);
-  if (mode === 'force' || mode === 'exists') await fs.writeFile('/output.pptx', encode('old'));
-  const read = fs.readFile.bind(fs), stage = fs.createStagedFile!.bind(fs);
+  await owner.writeFile('/replacement.xml', replacement);
+  if (mode === 'force' || mode === 'exists') await owner.writeFile('/output.pptx', encode('old'));
+  const read = owner.readFile.bind(owner), native = owner.fuse!;
   let written = 0, outstanding = 0, peak = 0;
-  overrides.readFile = async () => { throw new Error('whole-file read forbidden'); };
-  overrides.createStagedFile = async (...args) => {
-    const item = await stage(...args);
-    return { ...item, writer: { async write(chunk, options) {
-      outstanding += chunk.length; peak = Math.max(peak, outstanding);
-      try {
-        await Promise.resolve();
-        if (mode === 'write-failure') throw new Error('injected output failure');
-        if (mode === 'stale' && written === 0) await fs.writeFile('/input.pptx', encode('changed'));
-        await item.writer!.write(chunk, options); written += chunk.length;
-      } finally { outstanding -= chunk.length; }
-    }, finish: item.writer!.finish.bind(item.writer) } };
-  };
+  const fs = { ...native, async publish(...args: Parameters<NonNullable<typeof native.publish>>) {
+    const source = args[2];
+    args[2] = { async *[Symbol.asyncIterator]() {
+      for await (const chunk of source) {
+        outstanding += chunk.length; peak = Math.max(peak, outstanding);
+        try {
+          await Promise.resolve();
+          if (mode === 'write-failure') throw new Error('injected output failure');
+          if (mode === 'stale' && written === 0) await owner.writeFile('/input.pptx', encode('changed'));
+          yield chunk; written += chunk.length;
+        } finally { outstanding -= chunk.length; }
+      }
+    } };
+    return native.publish!(...args);
+  } };
   const inPlace = mode === 'in-place' || mode === 'stale';
   const args = createCommandArguments(['xml', 'set', '/input.pptx', '--part', '/slide.xml', '--file', '/replacement.xml',
     ...(inPlace ? ['--in-place'] : ['--output', mode === 'stdout' ? '-' : mode === 'protected' ? '/replacement.xml' : '/output.pptx']),
@@ -117,9 +122,9 @@ for (const mode of ['new', 'in-place', 'force', 'exists', 'dry-run', 'limit', 's
     expect(new TextDecoder().decode(archive.get('/slide.xml'))).toContain('Changed text');
     if (mode !== 'stdout') expect(JSON.parse(Buffer.concat(chunks).toString()).data).toEqual({ part: '/slide.xml', dryRun: false });
   } else if (mode === 'exists') expect(await read('/output.pptx')).toEqual(encode('old'));
-  else expect((await fs.readdir('/')).some(entry => entry.name === 'output.pptx')).toBe(false);
+  else expect((await owner.readdir('/')).some(entry => entry.name === 'output.pptx')).toBe(false);
   if (mode !== 'in-place') expect(await read('/input.pptx')).toEqual(mode === 'stale' ? encode('changed') : bytes);
-  expect((await fs.readdir('/')).every(entry => ['input.pptx', 'output.pptx', 'replacement.xml'].includes(entry.name))).toBe(true);
+  expect((await owner.readdir('/')).every(entry => ['input.pptx', 'output.pptx', 'replacement.xml'].includes(entry.name))).toBe(true);
 });
 
 for (const change of ['noop', 'remove', 'malformed', 'namespace', 'missing', 'metadata', 'token'] as const) it(`preserves XML replacement selection and admission: ${change}`, async () => {
@@ -132,7 +137,7 @@ for (const change of ['noop', 'remove', 'malformed', 'namespace', 'missing', 'me
   const args = ['xml', 'set', '/deck.pptx', '--file', '/replacement.xml', ...(change === 'token' ? ['--select', token] : change === 'metadata' ? ['--scope', 'shared', '--part', '/[Content_Types].xml'] : ['--part', change === 'missing' ? '/absent.xml' : '/slide.xml']), '--output', '-'].map(encode);
   const expected = await engine.execute({ args, signal, readInput: async path => path === '/replacement.xml' ? replacement : bytes }), chunks: Uint8Array[] = [];
   const result = await engine.execute({ args, signal, readInput: async () => { throw new Error('whole input forbidden'); }, streaming: {
-    workingStorage: { fs, directory: '/', cacheBytes: 16384 }, openInput: async path => { const data = path === '/replacement.xml' ? replacement : bytes; return { size: data.length, async read(p, n) { return data.subarray(p, p + n); }, async *stream() { yield data; } }; },
+    workingStorage: { fs: fs.fuse!, directory: '/', cacheBytes: 16384 }, openInput: async path => { const data = path === '/replacement.xml' ? replacement : bytes; return { size: data.length, async read(p, n) { return data.subarray(p, p + n); }, async *stream() { yield data; } }; },
     stdout: { async write(chunk) { chunks.push(new Uint8Array(chunk)); } }, stderr: { async write() { throw new Error('unexpected diagnostic sink'); } }
   } });
   expect(result.exitCode).toBe(expected.exitCode); expect(Buffer.concat([...chunks, result.stdout])).toEqual(Buffer.from(expected.stdout)); if (change === 'malformed') { expect(new TextDecoder().decode(result.stderr)).toContain('invalid-xml:'); expect(new TextDecoder().decode(expected.stderr)).toContain('invalid-xml:'); } else expect(result.stderr).toEqual(expected.stderr);

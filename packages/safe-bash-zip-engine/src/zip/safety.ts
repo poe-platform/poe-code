@@ -106,7 +106,9 @@ export class ZipScope {
     }) };
   }
   async *input(path: string, fifo = false, expected?: FuseEntry): ByteSource {
-    const { fs, signal } = this.context;
+    const { fs } = this.context;
+    const controller = new AbortController();
+    const signal = AbortSignal.any([this.context.signal, controller.signal]);
     const entry = expected ?? await this.stat(path, true);
     if (!entry) fail(`ZIP missing input: ${path}`);
     let fh: Awaited<ReturnType<typeof fs.open>> | undefined;
@@ -114,6 +116,7 @@ export class ZipScope {
     let reading: Promise<unknown> | undefined;
     let closing: Promise<void> | undefined;
     const close = (): Promise<void> => closing ??= (async () => {
+      controller.abort(this.closedReason);
       await acquisition?.catch(() => {}); await reading?.catch(() => {});
       try { if (fh !== undefined) await fs.release(entry.ino, fh); }
       finally { this.readers.delete(close); if (!expected) await this.forget(entry); }
@@ -201,13 +204,20 @@ export async function publishZip(scope: ZipScope, prepared: ZipPublication): Pro
     try {
       if (parent.ino !== prepared.parentStat.ino) fail("archive parent changed before publication");
       let receipt: FuseEntry | undefined;
-      try { await scope.operation(async () => { receipt = await fs.publish!(parent.ino, new TextEncoder().encode(prepared.output.slice(prepared.output.lastIndexOf("/") + 1)), source, {
+      let consumed = false;
+      const publication = (async function* () {
+        yield* source;
+        consumed = true;
+      })();
+      try { await scope.operation(async () => { receipt = await fs.publish!(parent.ino, new TextEncoder().encode(prepared.output.slice(prepared.output.lastIndexOf("/") + 1)), publication, {
         signal, ancestors: parent.ancestors, expected: prepared.existing?.attr.revision ?? null,
         maxBytes: scope.limits.maxArchiveBytes,
         ...(prepared.existing?.attr.mode === undefined ? {} : { mode: prepared.existing.attr.mode & 0o7777 }),
         ...(prepared.mtimeMs === undefined ? {} : { atimeNs: BigInt(Math.round(prepared.mtimeMs * 1e6)), mtimeNs: BigInt(Math.round(prepared.mtimeMs * 1e6)) }),
         ...(prepared.existing && (prepared.existing.attr.nlink ?? 1n) > 1n ? { preserveIdentity: true } : {}),
-      }); }); }
+      });
+        if (!consumed) fail("ZIP publication did not consume the archive");
+      }); }
       finally { if (receipt) await fs.forget(receipt.ino, 1); }
     } finally { await parent.forget(); }
   };
@@ -259,7 +269,7 @@ export async function openZipSource(scope: Pick<ZipScope, "context" | "limits" |
         let position = 0;
         for (;;) {
           if (closed) fail("ZIP retained archive is closed");
-          const bytes = await scope.operation(() => fs.read(file!.ino, file!.fh, BigInt(position), scope.limits.chunkSize, { signal }));
+          const bytes = await scope.operation(() => fs.read(file!.ino, file!.fh, BigInt(position), Math.min(scope.limits.chunkSize, scope.limits.maxInputMemoryBytes), { signal }));
           if (!(bytes instanceof Uint8Array) || bytes.length > scope.limits.chunkSize) fail("ZIP invalid archive stream");
           if (bytes.buffer.byteLength > scope.limits.maxInputMemoryBytes) fail("ZIP input memory budget exceeded");
           admitArchiveInput(scope.context, bytes.length);
@@ -279,7 +289,7 @@ export async function openZipSource(scope: Pick<ZipScope, "context" | "limits" |
         if (!Number.isSafeInteger(offset) || !Number.isSafeInteger(length) || offset < 0 || length < 0 || offset > size || length > size - offset) fail("ZIP invalid archive range");
         const before = await fs.getattr(file!.ino, file!.fh, { signal });
         if (!unchangedZipSource(stat, { ino: file!.ino, attr: before })) fail("ZIP archive changed while reading");
-        const bytes = await fs.read(file!.ino, file!.fh, BigInt(offset), Math.min(length, scope.limits.chunkSize), { signal });
+        const bytes = await fs.read(file!.ino, file!.fh, BigInt(offset), Math.min(length, scope.limits.chunkSize, scope.limits.maxInputMemoryBytes), { signal });
         if (!(bytes instanceof Uint8Array) || bytes.length > length) fail("ZIP invalid archive range");
         if (bytes.buffer.byteLength > scope.limits.maxInputMemoryBytes) fail("ZIP input memory budget exceeded");
         const after = await fs.getattr(file!.ino, file!.fh, { signal });

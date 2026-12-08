@@ -13,7 +13,7 @@ export default {
     const destination = '/work/colored_animals.zip';
     try {
       const created = await shell.exec(command);
-      await host.fs.rm('/work/colored/dog.png');
+      await host.remove('/work/colored/dog.png');
       const replacement = new Uint8Array([255, 0, 42, 13, 10]);
       host.write('/work/colored/cat.png', replacement);
       host.write('/work/colored/fox.png', binary);
@@ -24,10 +24,10 @@ export default {
         const result = await shell.exec(`unzip -p ${destination} ${name}`);
         payloads.push({ name, status: result.exitCode, bytes: Array.from(result.stdoutBytes), stderr: result.stderr });
       }
-      const before = await host.fs.readFile(destination);
+      const before = await host.read(destination);
       host.beforeCommit = () => { throw new Error('upload failed'); };
       const failed = await shell.exec(command);
-      const after = await host.fs.readFile(destination);
+      const after = await host.read(destination);
       return Response.json({ created: { status: created.exitCode, stderr: created.stderr },
         updated: { status: updated.exitCode, stderr: updated.stderr }, payloads,
         failed: failed.exitCode, preserved: before.length === after.length && before.every((byte, index) => byte === after[index]),

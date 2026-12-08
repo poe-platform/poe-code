@@ -1,4 +1,4 @@
-import { FsError, type FuseAttributes, type FuseFileSystem, type FsOptions } from "../contracts/index.js";
+import { FsError, type FuseAttributes, type FuseFileSystem, type FuseStat, type FsOptions } from "../contracts/index.js";
 import { readBytes, writeBytes } from "../contracts/io.js";
 import { compareFuseInodes, createDeviceFuseFileSystem, resolveFusePath, type FuseDescriptorSource } from "@poe-code/safe-fs/runtime-core";
 import type { Descriptor, IO } from "./runtime.js";
@@ -8,7 +8,7 @@ import type { AdmittedHandles, DescriptorRight } from "../contracts/command.js";
 
 export const descriptorFileSystems = new WeakMap<NonNullable<Descriptor["file"]>, FuseFileSystem>();
 
-function admittedSource(handles: AdmittedHandles, fd: number, maxInputBytes: number, failInputLimit: () => never): FuseDescriptorSource {
+function admittedSource(handles: AdmittedHandles, fd: number, maxInputBytes: number, failInputLimit: () => never, cleanupFailures: unknown[]): FuseDescriptorSource {
   const identity = {};
   let turn = Promise.resolve();
   const source: FuseDescriptorSource = {
@@ -16,8 +16,23 @@ function admittedSource(handles: AdmittedHandles, fd: number, maxInputBytes: num
     async getattr(options) {
       const signal = options?.signal ?? new AbortController().signal;
       const lease = await handles.acquire(fd, ["stat"], signal);
-      try { if (!lease.stat) throw new FsError("ENOTSUP"); return await lease.stat(signal); }
-      finally { await lease.close(); }
+      let failed = false;
+      let primary: unknown;
+      let stat: FuseStat | undefined;
+      try {
+        signal.throwIfAborted();
+        if (!lease.stat) throw new FsError("ENOTSUP");
+        stat = await lease.stat(signal);
+        signal.throwIfAborted();
+      } catch (error) { failed = true; primary = error; }
+      try { await lease.close(); }
+      catch (error) {
+        if (!failed) throw error;
+        if (!Object.is(error, primary)) cleanupFailures.push(error);
+      }
+      if (failed) throw primary;
+      signal.throwIfAborted();
+      return stat!;
     },
     async access(mask, options) {
       if (mask & 1) throw new FsError("EACCES");
@@ -30,34 +45,76 @@ function admittedSource(handles: AdmittedHandles, fd: number, maxInputBytes: num
     async open(options = {}) {
       const controller = new AbortController();
       const signal = options.signal ? AbortSignal.any([options.signal, controller.signal]) : controller.signal;
-      const stat = await source.getattr({ signal });
-      const seekable = stat.type === "file";
+      const inspection = await handles.acquire(fd, ["stat"], signal);
+      let seekable: boolean | undefined;
+      let inspectionFailed = false;
+      let inspectionFailure: unknown;
+      try {
+        signal.throwIfAborted();
+        try { seekable = (await inspection.fileInfo?.(signal))?.seekable; }
+        catch (error) { if (!(error instanceof FsError) || error.code !== "ENOTSUP") throw error; }
+        signal.throwIfAborted();
+      } catch (error) { inspectionFailed = true; inspectionFailure = error; }
+      try { await inspection.close(); }
+      catch (error) {
+        if (!inspectionFailed) throw error;
+        if (!Object.is(error, inspectionFailure)) cleanupFailures.push(error);
+      }
+      if (inspectionFailed) throw inspectionFailure;
+      signal.throwIfAborted();
       const rights: DescriptorRight[] = ["stat"];
       if (options.access !== "write") rights.push("read");
       if (options.access !== undefined && options.access !== "read") rights.push("write");
       if (seekable) rights.push("seek");
       const lease = await handles.acquire(fd, rights, signal);
-      let position = BigInt(lease.position ?? 0);
+      try {
+        signal.throwIfAborted();
+        try { seekable = (await lease.fileInfo?.(signal))?.seekable; }
+        catch (error) {
+          if (!(error instanceof FsError) || error.code !== "ENOTSUP") throw error;
+          seekable = undefined;
+        }
+        signal.throwIfAborted();
+      } catch (error) {
+        try { await lease.close(); }
+        catch (cleanup) { if (!Object.is(cleanup, error)) cleanupFailures.push(cleanup); }
+        throw error;
+      }
+      let position = 0n;
       let received = 0;
       let closing: Promise<void> | undefined;
-      const run = <T>(offset: bigint, caller: FsOptions | undefined, action: (signal: AbortSignal) => Promise<T>): Promise<T> => {
+      const run = <T>(offset: bigint | undefined, caller: FsOptions | undefined, action: (signal: AbortSignal) => Promise<T>): Promise<T> => {
         if (closing) return Promise.reject(new FsError("EBADF"));
         const operation = turn.then(async () => {
           const combined = caller?.signal ? AbortSignal.any([signal, caller.signal]) : signal;
           combined.throwIfAborted();
-          if (offset < 0n || offset > BigInt(Number.MAX_SAFE_INTEGER)) throw new FsError("EINVAL");
-          if (seekable) {
-            if (!lease.seek) throw new FsError("ENOTSUP");
-            await lease.seek(Number(offset), combined);
-          } else if (offset !== position) throw new FsError("ESPIPE");
+          if (offset !== undefined) {
+            if (offset < 0n) throw new FsError("EINVAL");
+            if (seekable) {
+              if (!lease.seek) throw new FsError("ENOTSUP");
+              if (offset > BigInt(Number.MAX_SAFE_INTEGER)) throw new FsError("EINVAL");
+              await lease.seek(Number(offset), combined);
+            } else if (offset !== position) throw new FsError(seekable === false ? "ESPIPE" : "ENOTSUP");
+          }
           return action(combined);
         });
         turn = operation.then(() => {}, () => {});
         return operation;
       };
       return {
-        async fileInfo() { return { seekable }; },
-        async seekEnd(caller) { if (!lease.stat) throw new FsError("ENOTSUP"); return (await lease.stat(caller?.signal ?? signal)).size; },
+        fileInfo(caller) { return run(undefined, caller, async combined => {
+          const info = await lease.fileInfo?.(combined);
+          if (!info) throw new FsError("ENOTSUP");
+          return info;
+        }); },
+        seekEnd(caller) { return run(undefined, caller, combined => {
+          if (!lease.seekEnd) throw new FsError("ENOTSUP");
+          return lease.seekEnd(combined);
+        }); },
+        probeRead(caller) { return run(undefined, caller, combined => {
+          if (!lease.probeRead) throw new FsError("ENOTSUP");
+          return lease.probeRead(combined);
+        }); },
         read(offset, size, caller) { return run(offset, caller, async combined => {
           if (!lease.read) throw new FsError("EBADF");
           const result = await lease.read(size, combined);
@@ -124,7 +181,7 @@ export async function sameDescriptorFile(fs: FuseFileSystem, io: Pick<IO, "descr
 }
 
 /** File operands borrow the invocation's streams; closing an operand must not close its descriptor. */
-export function descriptorFileSystem(fs: FuseFileSystem, io: Pick<IO, "stdin" | "stdout" | "stderr" | "descriptors" | "admittedHandles">, maxInputBytes: number, failInputLimit: () => never): FuseFileSystem {
+export function descriptorFileSystem(fs: FuseFileSystem, io: Pick<IO, "stdin" | "stdout" | "stderr" | "descriptors" | "admittedHandles">, maxInputBytes: number, failInputLimit: () => never, cleanupFailures: unknown[]): FuseFileSystem {
   const defaults: readonly Descriptor[] = [{ input: io.stdin }, { output: io.stdout }, { output: io.stderr }];
   const descriptorNumber = (number: number): Descriptor | undefined => {
     const entry = io.descriptors ? io.descriptors.get(number) : defaults[number];
@@ -139,7 +196,7 @@ export function descriptorFileSystem(fs: FuseFileSystem, io: Pick<IO, "stdin" | 
     if (!entry) {
       if (!io.admittedHandles) return undefined;
       let source = admitted.get(number);
-      if (!source) { source = admittedSource(io.admittedHandles, number, maxInputBytes, failInputLimit); admitted.set(number, source); }
+      if (!source) { source = admittedSource(io.admittedHandles, number, maxInputBytes, failInputLimit, cleanupFailures); admitted.set(number, source); }
       return source;
     }
     const existing = sources.get(entry);

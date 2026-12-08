@@ -1,3 +1,4 @@
+import assert from "node:assert/strict";
 import { createMemoryFileSystem } from "../../src/fs/memory/index.js";
 import { CommandRegistry, toByteSource, type CommandContext } from "../../src/contracts/index.js";
 import type { FileSystem, FuseFileSystem } from "@poe-code/safe-fs/runtime-core";
@@ -52,8 +53,9 @@ export async function execute(command: "zip" | "unzip", fs: FileSystem | FuseFil
     if (!definition) return { exitCode: 127 };
     const { argumentValues: ignoredValues, ...base } = context;
     const child = { ...base, ...invocation, signal: invocation.signal ?? context.signal, command: name, args };
-    const descriptors = descriptorFileSystem(context.fs, child, settings(options).maxArchiveBytes, () => { throw new Error("input byte limit"); });
-    try { return await definition.execute({ ...child, fs: descriptors }); } finally { await descriptors.destroy(); }
+    const cleanupFailures: unknown[] = [];
+    const descriptors = descriptorFileSystem(context.fs, child, settings(options).maxArchiveBytes, () => { throw new Error("input byte limit"); }, cleanupFailures);
+    try { return await definition.execute({ ...child, fs: descriptors }); } finally { await descriptors.destroy(); assert.deepEqual(cleanupFailures, []); }
   }) };
   const definition = command === "zip" ? createZipCommand(options) : createUnzipCommand(options);
   const result = await definition.execute(registeredContext);

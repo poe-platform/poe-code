@@ -1577,7 +1577,12 @@ export function bindCommandIO(context: CommandContext, io?: IO, limits: ShellLim
                     await output.ownedOutput.write(owned);
                   } else await writeBytes(output, owned, combined);
                   return owned.byteLength;});
-              } } : {}), ...(rights.includes("seek") ? { seek: (position: number, caller: AbortSignal) => work(caller, combined => input!.seek!(position, combined)) } : {}), ...(rights.includes("stat") ? { stat: (caller: AbortSignal) => work(caller, combined => file!.getattr({ signal: combined })) } : {}), close, };
+              } } : {}), ...(rights.includes("seek") ? { seek: (position: number, caller: AbortSignal) => work(caller, combined => input!.seek!(position, combined)) } : {}), ...(rights.includes("stat") ? {
+                stat: (caller: AbortSignal) => work(caller, combined => file!.getattr({ signal: combined })),
+                fileInfo: (caller: AbortSignal) => work(caller, combined => file!.fileInfo({ signal: combined })),
+                seekEnd: (caller: AbortSignal) => work(caller, combined => file!.seekEnd({ signal: combined })),
+                ...(file!.probeRead ? { probeRead: (caller: AbortSignal) => work(caller, combined => file!.probeRead!({ signal: combined })) } : {}),
+              } : {}), close, };
             if (input) Object.defineProperty(lease, "position", { enumerable: true, get: () => input.position });
             return lease;
           }, };
@@ -2533,7 +2538,7 @@ export class Runtime {
   getContextFsFor(umask: number, sig: AbortSignal, io?: IO): FuseFileSystem {
     if (!io && this._contextFs && this._contextFsMask === umask && this._contextFsSignal === sig) return this._contextFs;
     const descriptors = io ? descriptorFileSystem(this.sourceFs, io, this.budget.limits.maxInputBytes,
-      () => this.budget.fail("maxInputBytes")) : undefined;
+      () => this.budget.fail("maxInputBytes"), io[invocationScope].failures) : undefined;
     const created = scopeFuseFileSystem(descriptors ?? this.sourceFs, this.budget.chargeFs, toNativeAbortSignal(sig),
       { creationMask: umask, maxPathComponents: this.budget.limits.maxPathnameComponents });
     Object.defineProperty(created, creationUmask, { value: umask, enumerable: true });

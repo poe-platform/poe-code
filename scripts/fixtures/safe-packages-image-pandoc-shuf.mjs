@@ -60,9 +60,11 @@ export async function verifyImagePandocShuf(backing) {
         const result = await shell.exec('sips -p 600 600 /image.png --out /padded.png && identify -format "%wx%h" /padded.png');
         if (result.exitCode !== 0 || !result.stdout.endsWith('600x600')) throw new Error(JSON.stringify(result));
       });
+      // Exceed the default 1 MiB working cache so Lua must spill and replay.
+      await fs.writeFile('/input.rtf', encoder.encode(String.raw`{\rtf1 ${'hello'.repeat(220000)}}`));
       await verifySpill('Pandoc Lua', async () => {
         const result = await shell.exec('pandoc -f rtf -t plain -L /filter.lua /input.rtf');
-        if (result.exitCode !== 0 || result.stdout !== 'HELLO\n') throw new Error(JSON.stringify(result));
+        if (result.exitCode !== 0 || result.stdout !== 'HELLO'.repeat(220000) + '\n') throw new Error(JSON.stringify(result));
       });
       await verifySpill('Shuf', async () => {
         let bytes = 0, largest = 0;

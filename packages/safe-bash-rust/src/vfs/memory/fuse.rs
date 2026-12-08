@@ -9,8 +9,15 @@ use std::sync::{Mutex, MutexGuard};
 enum Pin {
     File(RetainedFile),
     Directory(descriptor::RetainedDirectory),
-    Symlink { node: MemoryNode, stat: FileStat },
-    Device { name: String, stat: FileStat },
+    Symlink {
+        node: MemoryNode,
+        stat: FileStat,
+    },
+    Device {
+        name: String,
+        stat: FileStat,
+        mounted: bool,
+    },
 }
 
 struct Inode {
@@ -27,13 +34,14 @@ struct FileHandle {
 struct DirectoryHandle {
     ino: u64,
     generation: u64,
-    issued: u64,
+    cookies: Vec<String>,
 }
 
 #[derive(Default)]
 struct Session {
     next: u64,
     inodes: HashMap<u64, Inode>,
+    identities: BTreeMap<EntryIdentity, u64>,
     files: HashMap<u64, FileHandle>,
     directories: HashMap<u64, DirectoryHandle>,
 }
@@ -77,13 +85,14 @@ impl Session {
                 .get(&id)
                 .is_some_and(|n| n.lookups == 0 && n.handles == 0)
         {
-            self.inodes.remove(&id);
+            let inode = self.inodes.remove(&id).unwrap();
+            self.identities.remove(&inode.identity);
         }
     }
 }
 
 impl MemoryFuse {
-    fn admit(&self, options: &FuseOptions<'_>) -> Result<MutexGuard<'_, Session>, String> {
+    fn admit(&self) -> Result<MutexGuard<'_, Session>, String> {
         let session = self
             .session
             .lock()
@@ -91,7 +100,6 @@ impl MemoryFuse {
         if self.closing.load(Ordering::Acquire) {
             return Err("EBADF: filesystem destroyed".into());
         }
-        options.check()?;
         Ok(session)
     }
 
@@ -129,13 +137,13 @@ impl MemoryFuse {
             Pin::Device { stat, .. } => Ok(stat.clone()),
             Pin::Symlink { node, stat } => {
                 let mut stat = stat.clone();
-                if let MemoryNode::Symlink { status, ino, .. } = node {
-                    let storage = self
+                if let MemoryNode::Symlink { status, .. } = node {
+                    let _storage = self
                         .storage
                         .state
                         .read()
                         .map_err(|_| "EIO: storage lock poisoned")?;
-                    stat.nlink = Some(storage.nodes.values().filter(|n| n.ino() == *ino).count());
+                    stat.nlink = Some(status.nlink.load(Ordering::Relaxed) as usize);
                     stat.mode = status.mode.load(Ordering::Relaxed);
                     stat.revision = Some(status.revision.load(Ordering::Relaxed));
                     stat.ctime_ms = Some(f64::from_bits(status.ctime_bits.load(Ordering::Relaxed)));
@@ -155,7 +163,9 @@ impl MemoryFuse {
                 .path
                 .clone()
                 .ok_or_else(|| "ENOENT: detached directory".into()),
-            Pin::Device { name, stat } if stat.kind == VfsEntryKind::Directory => Ok(name.clone()),
+            Pin::Device { name, stat, .. } if stat.kind == VfsEntryKind::Directory => {
+                Ok(name.clone())
+            }
             _ => Err("ENOTDIR: expected a directory".into()),
         }
     }
@@ -171,11 +181,8 @@ impl MemoryFuse {
             .resolved_metadata(storage, path)
             .ok_or("ENOENT: missing entry")?;
         let identity = stat.identity.clone().unwrap();
-        if let Some((&id, inode)) = session
-            .inodes
-            .iter_mut()
-            .find(|(_, n)| n.identity == identity)
-        {
+        if let Some(&id) = session.identities.get(&identity) {
+            let inode = session.inodes.get_mut(&id).unwrap();
             inode.lookups = inode
                 .lookups
                 .checked_add(1)
@@ -190,6 +197,7 @@ impl MemoryFuse {
         }
         let pin = if let Some(name) = storage.devices.entry(path) {
             Pin::Device {
+                mounted: storage.devices == Devices::Mounted,
                 name: if name.is_empty() {
                     path.to_owned()
                 } else {
@@ -234,6 +242,7 @@ impl MemoryFuse {
             }
         };
         let id = session.allocate();
+        session.identities.insert(identity.clone(), id);
         session.inodes.insert(
             id,
             Inode {
@@ -258,7 +267,6 @@ impl MemoryFuse {
         offset: Option<u64>,
         bytes: &[u8],
     ) -> Result<FuseAppendResult, String> {
-        let bytes = &bytes[..bytes.len().min(65536)];
         match &inode.pin {
             Pin::File(file) => {
                 if bytes.is_empty() {
@@ -280,7 +288,10 @@ impl MemoryFuse {
                     position: Some(position as u64),
                 })
             }
-            Pin::Device { name, .. } => {
+            Pin::Device { name, mounted, .. } => {
+                if *mounted && name == "urandom" {
+                    return Err("EPERM: mounted random device is not writable".into());
+                }
                 if name == "full" {
                     return Err("ENOSPC: device full".into());
                 }
@@ -311,6 +322,7 @@ impl FuseFileSystem for MemoryFuse {
         session.files.clear();
         session.directories.clear();
         session.inodes.clear();
+        session.identities.clear();
         Ok(())
     }
 
@@ -320,9 +332,10 @@ impl FuseFileSystem for MemoryFuse {
         name: &[u8],
         options: &FuseOptions<'_>,
     ) -> Result<FuseEntry, String> {
-        let mut session = self.admit(options)?;
-        validate_name(name)?;
+        let mut session = self.admit()?;
         let inode = self.inode(&session, parent)?;
+        options.check()?;
+        validate_name(name)?;
         let mut storage = self
             .storage
             .state
@@ -346,7 +359,7 @@ impl FuseFileSystem for MemoryFuse {
     }
 
     fn forget(&self, ino: FuseInode, count: u64) -> Result<(), String> {
-        let mut session = self.admit(&FuseOptions::default())?;
+        let mut session = self.admit()?;
         let inode = self.inode(&session, ino)?;
         if count > inode.lookups || ino.id == 1 && count != 0 {
             return Err("EINVAL: invalid lookup decrement".into());
@@ -357,11 +370,13 @@ impl FuseFileSystem for MemoryFuse {
     }
 
     fn access(&self, ino: FuseInode, mask: u32, options: &FuseOptions<'_>) -> Result<(), String> {
-        let session = self.admit(options)?;
+        let session = self.admit()?;
+        let inode = self.inode(&session, ino)?;
+        options.check()?;
         if mask > 7 {
             return Err("EINVAL: invalid access mask".into());
         }
-        let stat = self.stat(self.inode(&session, ino)?)?;
+        let stat = self.stat(inode)?;
         if (stat.mode >> 6) & mask != mask {
             return Err("EACCES: access denied".into());
         }
@@ -374,12 +389,13 @@ impl FuseFileSystem for MemoryFuse {
         fh: Option<FuseFileHandle>,
         options: &FuseOptions<'_>,
     ) -> Result<FileStat, String> {
-        let session = self.admit(options)?;
+        let session = self.admit()?;
         let inode = if let Some(fh) = fh {
             self.file(&session, ino, fh)?.0
         } else {
             self.inode(&session, ino)?
         };
+        options.check()?;
         self.stat(inode)
     }
 
@@ -389,8 +405,9 @@ impl FuseFileSystem for MemoryFuse {
         open: &FuseOpenOptions,
         options: &FuseOptions<'_>,
     ) -> Result<FuseFileHandle, String> {
-        let mut session = self.admit(options)?;
+        let mut session = self.admit()?;
         let inode = self.inode(&session, ino)?;
+        options.check()?;
         let stat = self.stat(inode)?;
         let access = open.access;
         match &inode.pin {
@@ -415,7 +432,11 @@ impl FuseFileSystem for MemoryFuse {
             VfsEntryKind::Symlink => return Err("ELOOP: open does not follow symlinks".into()),
             _ => (),
         }
-        let mask = u32::from(access.readable()) * 0o400 | u32::from(access.writable()) * 0o200;
+        let mask = match access {
+            FuseAccess::Read => 0o400,
+            FuseAccess::Write => 0o200,
+            FuseAccess::ReadWrite => 0o600,
+        };
         if stat.mode & mask != mask {
             return Err("EACCES: open access denied".into());
         }
@@ -440,12 +461,12 @@ impl FuseFileSystem for MemoryFuse {
         fh: FuseFileHandle,
         options: &FuseOptions<'_>,
     ) -> Result<FuseFileInfo, String> {
-        let session = self.admit(options)?;
+        let session = self.admit()?;
         let (inode, _) = self.file(&session, ino, fh)?;
+        options.check()?;
         let regular = matches!(inode.pin, Pin::File(_));
         Ok(FuseFileInfo {
-            seekable: !matches!(inode.pin, Pin::Directory(_))
-                && self.stat(inode)?.kind != VfsEntryKind::Directory,
+            seekable: matches!(inode.pin, Pin::File(_) | Pin::Device { .. }),
             append_position: regular,
         })
     }
@@ -456,15 +477,13 @@ impl FuseFileSystem for MemoryFuse {
         fh: FuseFileHandle,
         options: &FuseOptions<'_>,
     ) -> Result<u64, String> {
-        let session = self.admit(options)?;
-        match &self.file(&session, ino, fh)?.0.pin {
+        let session = self.admit()?;
+        let (inode, _) = self.file(&session, ino, fh)?;
+        options.check()?;
+        match &inode.pin {
             Pin::File(file) => Ok(file.stat().size as u64),
             Pin::Directory(_) => Ok(i64::MAX as u64),
-            Pin::Device { stat, .. } => Ok(if stat.kind == VfsEntryKind::Directory {
-                i64::MAX as u64
-            } else {
-                0
-            }),
+            Pin::Device { .. } => Ok(0),
             _ => Err("ENOTSUP: no seek end position".into()),
         }
     }
@@ -475,8 +494,9 @@ impl FuseFileSystem for MemoryFuse {
         fh: FuseFileHandle,
         options: &FuseOptions<'_>,
     ) -> Result<FuseReadiness, String> {
-        let session = self.admit(options)?;
+        let session = self.admit()?;
         self.file(&session, ino, fh)?;
+        options.check()?;
         Ok(FuseReadiness::Ready)
     }
 
@@ -488,20 +508,21 @@ impl FuseFileSystem for MemoryFuse {
         size: usize,
         options: &FuseOptions<'_>,
     ) -> Result<Vec<u8>, String> {
-        let session = self.admit(options)?;
+        let session = self.admit()?;
         let (inode, access) = self.file(&session, ino, fh)?;
-        validate_offset(offset)?;
         if !access.readable() {
             return Err("EBADF: handle is not readable".into());
         }
+        options.check()?;
+        validate_offset(offset)?;
         match &inode.pin {
-            Pin::File(file) => Ok(file.read(offset, size.min(65536))),
-            Pin::Device { name, stat } => {
-                if stat.kind == VfsEntryKind::Directory {
-                    return Err("EISDIR: cannot read directory bytes".into());
-                }
+            Pin::File(file) => Ok(file.read(offset, size)),
+            Pin::Device { name, .. } => {
                 if name == "null" {
                     return Ok(Vec::new());
+                }
+                if name == "full" {
+                    return Err("ENOENT: device has no read source".into());
                 }
                 let mut bytes = vec![0; size.min(65536)];
                 if name == "random" || name == "urandom" {
@@ -521,12 +542,13 @@ impl FuseFileSystem for MemoryFuse {
         bytes: &[u8],
         options: &FuseOptions<'_>,
     ) -> Result<usize, String> {
-        let session = self.admit(options)?;
+        let session = self.admit()?;
         let (inode, access) = self.file(&session, ino, fh)?;
-        validate_offset(offset)?;
+        options.check()?;
         if !access.writable() {
             return Err("EBADF: handle is not writable".into());
         }
+        validate_offset(offset)?;
         self.write_pin(inode, Some(offset), bytes).map(|r| r.count)
     }
 
@@ -537,8 +559,9 @@ impl FuseFileSystem for MemoryFuse {
         bytes: &[u8],
         options: &FuseOptions<'_>,
     ) -> Result<FuseAppendResult, String> {
-        let session = self.admit(options)?;
+        let session = self.admit()?;
         let (inode, access) = self.file(&session, ino, fh)?;
+        options.check()?;
         if !access.writable() {
             return Err("EBADF: handle is not writable".into());
         }
@@ -546,7 +569,7 @@ impl FuseFileSystem for MemoryFuse {
     }
 
     fn release(&self, ino: FuseInode, fh: FuseFileHandle) -> Result<(), String> {
-        let mut session = self.admit(&FuseOptions::default())?;
+        let mut session = self.admit()?;
         self.file(&session, ino, fh)?;
         session.files.remove(&fh.id);
         session.inodes.get_mut(&ino.id).unwrap().handles -= 1;
@@ -555,8 +578,10 @@ impl FuseFileSystem for MemoryFuse {
     }
 
     fn readlink(&self, ino: FuseInode, options: &FuseOptions<'_>) -> Result<Vec<u8>, String> {
-        let session = self.admit(options)?;
-        match &self.inode(&session, ino)?.pin {
+        let session = self.admit()?;
+        let inode = self.inode(&session, ino)?;
+        options.check()?;
+        match &inode.pin {
             Pin::Symlink {
                 node: MemoryNode::Symlink { target, .. },
                 ..
@@ -570,8 +595,10 @@ impl FuseFileSystem for MemoryFuse {
         ino: FuseInode,
         options: &FuseOptions<'_>,
     ) -> Result<FuseDirectoryHandle, String> {
-        let mut session = self.admit(options)?;
-        let stat = self.stat(self.inode(&session, ino)?)?;
+        let mut session = self.admit()?;
+        let inode = self.inode(&session, ino)?;
+        options.check()?;
+        let stat = self.stat(inode)?;
         if stat.kind != VfsEntryKind::Directory {
             return Err("ENOTDIR: expected a directory".into());
         }
@@ -595,7 +622,7 @@ impl FuseFileSystem for MemoryFuse {
                         _ => location.generation,
                     }
                 }
-                _ => 0,
+                _ => storage.device_generation,
             }
         };
         let id = session.allocate();
@@ -605,7 +632,7 @@ impl FuseFileSystem for MemoryFuse {
             DirectoryHandle {
                 ino: ino.id,
                 generation,
-                issued: 0,
+                cookies: Vec::new(),
             },
         );
         Ok(FuseDirectoryHandle {
@@ -622,7 +649,7 @@ impl FuseFileSystem for MemoryFuse {
         max_entries: usize,
         options: &FuseOptions<'_>,
     ) -> Result<FuseDirectoryPage, String> {
-        let mut session = self.admit(options)?;
+        let mut session = self.admit()?;
         if ino.scope != self.scope || dh.scope != self.scope {
             return Err("EBADF: foreign directory handle".into());
         }
@@ -631,10 +658,7 @@ impl FuseFileSystem for MemoryFuse {
             .get(&dh.id)
             .filter(|h| h.ino == ino.id)
             .ok_or("EBADF: invalid directory handle")?;
-        let issued = handle.issued;
-        if offset > issued {
-            return Err("EINVAL: unissued directory cookie".into());
-        }
+        options.check()?;
         let inode = &session.inodes[&ino.id];
         let storage = self
             .storage
@@ -653,12 +677,26 @@ impl FuseFileSystem for MemoryFuse {
                 };
                 (location.path.clone(), generation)
             }
-            Pin::Device { name, .. } => (Some(name.clone()), 0),
+            Pin::Device { name, .. } => (Some(name.clone()), storage.device_generation),
             _ => return Err("ENOTDIR: expected a directory".into()),
         };
         if generation != handle.generation {
             return Err("EAGAIN: directory changed".into());
         }
+        let mut after = if offset == 0 {
+            None
+        } else {
+            Some(
+                handle
+                    .cookies
+                    .get(
+                        usize::try_from(offset - 1)
+                            .map_err(|_| "EINVAL: unissued directory cookie")?,
+                    )
+                    .ok_or("EINVAL: unissued directory cookie")?
+                    .clone(),
+            )
+        };
         if max_entries == 0 {
             return Ok(FuseDirectoryPage {
                 entries: Vec::new(),
@@ -687,58 +725,55 @@ impl FuseFileSystem for MemoryFuse {
                 }
             }
         }
-        let mut ordinary = storage
-            .nodes
-            .range(prefix.clone()..)
-            .take_while(|(path, _)| path.starts_with(&prefix))
-            .filter_map(|(path, node)| {
-                let name = &path[prefix.len()..];
-                if name.is_empty() || name.contains('/') {
-                    return None;
-                }
-                let kind = match node {
-                    MemoryNode::File { .. } => VfsEntryKind::File,
-                    MemoryNode::Directory { .. } => VfsEntryKind::Directory,
-                    MemoryNode::Symlink { .. } => VfsEntryKind::Symlink,
-                };
-                Some((name.as_bytes().to_vec(), kind))
-            })
-            .peekable();
-        let mut devices = devices.into_iter().peekable();
         let mut entries = Vec::new();
-        let mut cookie = 0;
-        while entries.len() < max_entries {
-            let virtual_next = match (ordinary.peek(), devices.peek()) {
-                (None, None) => break,
-                (None, Some(_)) => true,
-                (Some(_), None) => false,
-                (Some((a, _)), Some((b, _))) => a >= b,
-            };
-            let (name, kind) = if virtual_next {
-                let entry = devices.next().unwrap();
-                if ordinary.peek().is_some_and(|(name, _)| *name == entry.0) {
-                    ordinary.next();
+        let mut cookie = offset;
+        let mut eof = false;
+        loop {
+            options.check()?;
+            let ordinary = next_child(&storage, &prefix, after.as_deref(), options)?;
+            let device = devices.iter().find(|(name, _)| {
+                after
+                    .as_ref()
+                    .is_none_or(|last| name.as_slice() > last.as_bytes())
+            });
+            let next = match (ordinary, device) {
+                (None, None) => {
+                    eof = true;
+                    None
                 }
-                entry
-            } else {
-                ordinary.next().unwrap()
+                (Some(entry), None) => Some(entry),
+                (None, Some((name, kind))) => {
+                    Some((String::from_utf8(name.clone()).unwrap(), *kind))
+                }
+                (Some(entry), Some((name, kind))) => {
+                    if entry.0.as_bytes() < name.as_slice() {
+                        Some(entry)
+                    } else {
+                        Some((String::from_utf8(name.clone()).unwrap(), *kind))
+                    }
+                }
             };
-            cookie += 1;
-            if cookie > offset {
-                entries.push(FuseDirectoryEntry { name, kind, cookie });
+            if entries.len() == max_entries {
+                break;
             }
+            let Some((name, kind)) = next else { break };
+            cookie += 1;
+            let handle = session.directories.get_mut(&dh.id).unwrap();
+            if cookie as usize > handle.cookies.len() {
+                handle.cookies.push(name.clone());
+            }
+            entries.push(FuseDirectoryEntry {
+                name: name.as_bytes().to_vec(),
+                kind,
+                cookie,
+            });
+            after = Some(name);
         }
-        if let Some(last) = entries.last() {
-            session.directories.get_mut(&dh.id).unwrap().issued = issued.max(last.cookie);
-        }
-        Ok(FuseDirectoryPage {
-            eof: ordinary.peek().is_none() && devices.peek().is_none(),
-            entries,
-        })
+        Ok(FuseDirectoryPage { entries, eof })
     }
 
     fn releasedir(&self, ino: FuseInode, dh: FuseDirectoryHandle) -> Result<(), String> {
-        let mut session = self.admit(&FuseOptions::default())?;
+        let mut session = self.admit()?;
         if ino.scope != self.scope
             || dh.scope != self.scope
             || !session
@@ -752,5 +787,107 @@ impl FuseFileSystem for MemoryFuse {
         session.inodes.get_mut(&ino.id).unwrap().handles -= 1;
         session.collect(ino.id);
         Ok(())
+    }
+}
+
+// Seek directly after the last issued component. Skip an entire descendant
+// range at its slash boundary without walking its files or losing siblings.
+fn next_child(
+    storage: &MemoryState,
+    prefix: &str,
+    after: Option<&str>,
+    options: &FuseOptions<'_>,
+) -> Result<Option<(String, VfsEntryKind)>, String> {
+    use std::ops::Bound::{Excluded, Included, Unbounded};
+    let mut lower = after.map_or_else(
+        || Included(prefix.to_owned()),
+        |name| Excluded(format!("{prefix}{name}")),
+    );
+    loop {
+        options.check()?;
+        let Some((path, node)) = storage.nodes.range((lower, Unbounded)).next() else {
+            return Ok(None);
+        };
+        let Some(name) = path.strip_prefix(prefix) else {
+            return Ok(None);
+        };
+        if name.is_empty() {
+            lower = Excluded(path.clone());
+            continue;
+        }
+        if let Some(slash) = name.find('/') {
+            lower = Included(format!("{prefix}{}0", &name[..slash]));
+            continue;
+        }
+        return Ok(Some((
+            name.to_owned(),
+            match node {
+                MemoryNode::File { .. } => VfsEntryKind::File,
+                MemoryNode::Directory { .. } => VfsEntryKind::Directory,
+                MemoryNode::Symlink { .. } => VfsEntryKind::Symlink,
+            },
+        )));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn fuse_device_directory_mutations_invalidate_cookies() {
+        let storage = MemoryVfs::new();
+        let fs = storage.fuse();
+        let dev = fs
+            .lookup(fs.root(), b"dev", &FuseOptions::default())
+            .unwrap();
+        let dh = fs.opendir(dev.ino, &FuseOptions::default()).unwrap();
+        storage.write_file("/dev/a", b"a").unwrap();
+        assert!(
+            fs.readdir(dev.ino, dh, 0, 0, &FuseOptions::default())
+                .unwrap_err()
+                .starts_with("EAGAIN:")
+        );
+    }
+    #[test]
+    fn fuse_mounted_devices_preserve_write_policy() {
+        let storage = MemoryVfs::new();
+        storage.set_devices(Devices::Mounted);
+        let fs = storage.fuse();
+        let device = fs
+            .lookup(fs.root(), b"urandom", &FuseOptions::default())
+            .unwrap();
+        let fh = fs
+            .open(
+                device.ino,
+                &FuseOpenOptions {
+                    access: FuseAccess::ReadWrite,
+                    special: Some(FuseSpecialType::Character),
+                },
+                &FuseOptions::default(),
+            )
+            .unwrap();
+        assert!(
+            fs.write(device.ino, fh, 0, b"a", &FuseOptions::default())
+                .unwrap_err()
+                .starts_with("EPERM:")
+        );
+        assert_eq!(
+            fs.read(device.ino, fh, 0, 1, &FuseOptions::default())
+                .unwrap()
+                .len(),
+            1
+        );
+        assert!(
+            fs.open(
+                fs.root(),
+                &FuseOpenOptions {
+                    access: FuseAccess::Read,
+                    special: None
+                },
+                &FuseOptions::default()
+            )
+            .unwrap_err()
+            .starts_with("EISDIR:")
+        );
     }
 }

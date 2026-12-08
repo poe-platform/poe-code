@@ -266,7 +266,10 @@ fn fuse_append_positions_belong_to_each_concurrent_writer() {
         .unwrap();
     let mut workers = Vec::new();
     for _ in 0..4 {
-        let fs = fs.clone();
+        let fs = storage.fuse();
+        let entry = fs
+            .lookup(fs.root(), b"file", &FuseOptions::default())
+            .unwrap();
         workers.push(std::thread::spawn(move || {
             let fh = fs
                 .open(
@@ -347,7 +350,7 @@ fn fuse_zero_writes_and_large_offsets_do_not_extend_files() {
             &FuseOptions::default()
         )
         .unwrap(),
-        65536
+        100_000
     );
 }
 
@@ -524,4 +527,216 @@ fn fuse_device_admission_and_memory_byte_names_match_the_shared_contract() {
             .unwrap_err()
             .starts_with("EISDIR:")
     );
+}
+
+#[test]
+fn fuse_snapshot_replacement_keeps_the_root_and_detaches_old_children() {
+    let storage = MemoryVfs::new();
+    storage.write_file("/old", b"old").unwrap();
+    let fs = storage.fuse();
+    let root = fs
+        .getattr(fs.root(), None, &FuseOptions::default())
+        .unwrap();
+    let old = fs
+        .lookup(fs.root(), b"old", &FuseOptions::default())
+        .unwrap();
+    let dh = fs.opendir(fs.root(), &FuseOptions::default()).unwrap();
+    let mut entries = storage.export_entries().unwrap();
+    entries[0].path = "/new".into();
+    storage.replace_entries(&entries).unwrap();
+    assert_eq!(
+        fs.getattr(fs.root(), None, &FuseOptions::default())
+            .unwrap()
+            .identity,
+        root.identity
+    );
+    assert!(
+        fs.lookup(fs.root(), b"new", &FuseOptions::default())
+            .is_ok()
+    );
+    assert_eq!(
+        fs.getattr(old.ino, None, &FuseOptions::default())
+            .unwrap()
+            .nlink,
+        Some(0)
+    );
+    assert!(
+        fs.readdir(fs.root(), dh, 0, 1, &FuseOptions::default())
+            .unwrap_err()
+            .starts_with("EAGAIN:")
+    );
+}
+
+#[test]
+fn fuse_directory_cookies_skip_descendants_and_preserve_lexical_siblings() {
+    let storage = MemoryVfs::new();
+    storage.mkdir_all("/dir/a/deep/nested").unwrap();
+    for name in ["a.", "a0", "b"] {
+        storage.write_file(&format!("/dir/{name}"), b"").unwrap();
+    }
+    let fs = storage.fuse();
+    let dir = fs
+        .lookup(fs.root(), b"dir", &FuseOptions::default())
+        .unwrap();
+    let dh = fs.opendir(dir.ino, &FuseOptions::default()).unwrap();
+    let mut offset = 0;
+    for expected in ["a", "a.", "a0", "b"] {
+        let page = fs
+            .readdir(dir.ino, dh, offset, 1, &FuseOptions::default())
+            .unwrap();
+        assert_eq!(page.entries[0].name, expected.as_bytes());
+        offset = page.entries[0].cookie;
+    }
+    assert!(
+        fs.readdir(dir.ino, dh, offset, 1, &FuseOptions::default())
+            .unwrap()
+            .eof
+    );
+    assert_eq!(
+        fs.readdir(dir.ino, dh, 1, 2, &FuseOptions::default())
+            .unwrap()
+            .entries
+            .iter()
+            .map(|e| e.name.clone())
+            .collect::<Vec<_>>(),
+        [b"a.".to_vec(), b"a0".to_vec()]
+    );
+}
+
+#[test]
+fn fuse_failure_precedence_matches_handle_and_directory_lifetime() {
+    let storage = MemoryVfs::new();
+    storage.write_file("/file", b"abc").unwrap();
+    let fs = storage.fuse();
+    let file = fs
+        .lookup(fs.root(), b"file", &FuseOptions::default())
+        .unwrap();
+    let fh = fs
+        .open(
+            file.ino,
+            &FuseOpenOptions {
+                access: FuseAccess::Write,
+                special: None,
+            },
+            &FuseOptions::default(),
+        )
+        .unwrap();
+    assert!(
+        fs.read(file.ino, fh, u64::MAX, 1, &FuseOptions::default())
+            .unwrap_err()
+            .starts_with("EBADF:")
+    );
+    fs.release(file.ino, fh).unwrap();
+    fs.forget(file.ino, 1).unwrap();
+    let cancel = CancellationToken::new();
+    cancel.cancel();
+    assert!(
+        fs.lookup(
+            file.ino,
+            b".",
+            &FuseOptions {
+                cancel: Some(&cancel)
+            }
+        )
+        .unwrap_err()
+        .starts_with("EBADF:")
+    );
+    let dh = fs.opendir(fs.root(), &FuseOptions::default()).unwrap();
+    storage.write_file("/new", b"").unwrap();
+    assert!(
+        fs.readdir(fs.root(), dh, u64::MAX, 0, &FuseOptions::default())
+            .unwrap_err()
+            .starts_with("EAGAIN:")
+    );
+}
+
+#[test]
+fn fuse_hardlink_aliases_share_one_retained_identity() {
+    let storage = MemoryVfs::new();
+    storage.write_file("/a", b"abc").unwrap();
+    storage.hard_link("/a", "/b").unwrap();
+    let fs = storage.fuse();
+    let first = fs.lookup(fs.root(), b"a", &FuseOptions::default()).unwrap();
+    let second = fs.lookup(fs.root(), b"b", &FuseOptions::default()).unwrap();
+    assert_eq!(first.ino, second.ino);
+    fs.forget(first.ino, 2).unwrap();
+    assert!(
+        fs.getattr(first.ino, None, &FuseOptions::default())
+            .unwrap_err()
+            .starts_with("EBADF:")
+    );
+}
+
+#[test]
+fn fuse_retained_symlink_link_counts_follow_removal_and_snapshot_replacement() {
+    let storage = MemoryVfs::new();
+    storage.symlink("target", "/a").unwrap();
+    storage.hard_link("/a", "/b").unwrap();
+    let fs = storage.fuse();
+    let link = fs.lookup(fs.root(), b"a", &FuseOptions::default()).unwrap();
+    assert_eq!(
+        fs.getattr(link.ino, None, &FuseOptions::default())
+            .unwrap()
+            .nlink,
+        Some(2)
+    );
+    storage.remove_path("/a").unwrap();
+    assert_eq!(
+        fs.getattr(link.ino, None, &FuseOptions::default())
+            .unwrap()
+            .nlink,
+        Some(1)
+    );
+    storage.replace_entries(&[]).unwrap();
+    assert_eq!(
+        fs.getattr(link.ino, None, &FuseOptions::default())
+            .unwrap()
+            .nlink,
+        Some(0)
+    );
+    assert_eq!(
+        fs.readlink(link.ino, &FuseOptions::default()).unwrap(),
+        b"target"
+    );
+}
+
+#[test]
+fn fuse_shared_payload_sizes_preserve_atomic_append_and_requested_reads() {
+    for value in include_str!("fixtures/fuse-payload-sizes.txt").lines() {
+        let size: usize = value.parse().unwrap();
+        let payload = vec![b'a'; size];
+        let storage = MemoryVfs::new();
+        storage.write_file("/file", b"").unwrap();
+        let fs = storage.fuse();
+        let file = fs
+            .lookup(fs.root(), b"file", &FuseOptions::default())
+            .unwrap();
+        let fh = fs
+            .open(
+                file.ino,
+                &FuseOpenOptions {
+                    access: FuseAccess::ReadWrite,
+                    special: None,
+                },
+                &FuseOptions::default(),
+            )
+            .unwrap();
+        let receipt = fs
+            .append(file.ino, fh, &payload, &FuseOptions::default())
+            .unwrap();
+        assert_eq!((receipt.count, receipt.position), (size, Some(size as u64)));
+        assert_eq!(
+            fs.read(file.ino, fh, 0, size, &FuseOptions::default())
+                .unwrap(),
+            payload
+        );
+        assert_eq!(
+            fs.append(file.ino, fh, b"!", &FuseOptions::default())
+                .unwrap()
+                .position,
+            Some(size as u64 + 1)
+        );
+        fs.release(file.ino, fh).unwrap();
+        fs.forget(file.ino, 1).unwrap();
+    }
 }

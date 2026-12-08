@@ -13,7 +13,7 @@ test("GNU 3.12 verbose exit status after an earlier complete differing block", {
   await fs.writeFile("/dev/fd/3", left);
   const args = ["-ln1048576", "/dev/fd/3", "-"];
   const expected = await native(args, left, right);
-  const actual = await run(args, left, right, { fs });
+  const actual = await run(args, left, right, { fs: fs.fuse! });
   assert.equal(actual.stdout, expected.stdout);
   assert.equal(actual.stderr, expected.stderr);
   assert.equal(actual.exitCode, expected.exitCode);
@@ -54,6 +54,6 @@ test("GNU 3.12 physical EOF, counted EOF and tail differences with fragmented VF
     fs.readStream = () => fragmented(left);
     const args = ["-l", ...(scenario.count === undefined ? [] : ["-n" + scenario.count]), "/dev/fd/3", "-"];
     const expected = await native(args, left, right);
-    assert.deepEqual(await run(args, left, right, { fs, stdin: fragmented(right) }), expected, JSON.stringify(scenario));
+    assert.deepEqual(await run(args, left, right, { fs: fs.fuse!, stdin: fragmented(right) }), expected, JSON.stringify(scenario));
   }
 });

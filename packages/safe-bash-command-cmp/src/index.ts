@@ -1,11 +1,11 @@
-import { commandRuntimeIdentity, FsError, getCommandArguments, isFsError, type ByteSource, type CommandContext, type CommandDefinition, type FuseInode, type FuseStat, type VirtualShellPlugin } from "safe-bash-contracts";
+import { commandRuntimeIdentity, FsError, getCommandArguments, isFsError, type ByteSource, type CommandContext, type CommandDefinition, type FuseFileHandle, type FuseInode, type FuseStat, type VirtualShellPlugin } from "safe-bash-contracts";
 import { yieldTurn } from "safe-bash-contracts/yield";
 import { assertCommandRequirements } from "safe-bash-contracts/command-requirements";
 import { PublicDiagnostic, publicDiagnosticMessage } from "safe-bash-contracts/diagnostics";
 import { InputByteBudget } from "safe-bash-contracts";
 import { registerDefaultExecutor, output, pathOf, UsageError } from "safe-bash-io-engine/internal";
 import { inputRequirements } from "safe-bash-io-engine/portable-requirements";
-import { openFuseFile, resolveFusePath } from "@poe-code/safe-fs/runtime-core";
+import { resolveFusePath } from "@poe-code/safe-fs/runtime-core";
 
 import { limitsFor, quote, type CmpLimits, type CmpCommandsOptions } from "./options.js";
 export type { CmpLimits, CmpCommandsOptions } from "./options.js";
@@ -193,13 +193,14 @@ class Cursor {
   private source: (() => ByteSource) | undefined;
   private finished = false;
   private retirement: Promise<void> | undefined;
-  private handle: Awaited<ReturnType<typeof openFuseFile>> | undefined;
-  private acquisition: ReturnType<typeof openFuseFile> | undefined;
+  private entry: Awaited<ReturnType<typeof resolveFusePath>> | undefined;
+  private handle: { ino: FuseInode; fh: FuseFileHandle } | undefined;
+  private acquisition: Promise<void> | undefined;
   private handleClosing: Promise<void> | undefined;
   private readonly operations = new Set<Promise<unknown>>();
 
   constructor(readonly name: string, private readonly context: CommandContext, private readonly budget: InputByteBudget,
-    private readonly signal: AbortSignal, private readonly chargeChunk: () => Promise<void>, private readonly blockBytes: number, private readonly limits: CmpLimits, private readonly legacy: boolean) {}
+    private readonly signal: AbortSignal, private readonly chargeChunk: () => Promise<void>, public blockBytes: number, private readonly limits: CmpLimits, private readonly legacy: boolean) {}
 
   async open(limit: number, skip: bigint): Promise<void> {
     this.signal.throwIfAborted();
@@ -219,17 +220,31 @@ class Cursor {
       try { name = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(Uint8Array.from(this.name, unit => unit.charCodeAt(0))); }
       catch { throw new FsError("ENOENT"); }
       const path = pathOf(this.context, name);
-      this.acquisition = openFuseFile(this.context.fs, path, { flag: "r", signal: this.signal }).then(handle => { this.handle = handle; return handle; });
-      const handle = await this.acquisition;
+      this.acquisition = (async () => {
+        const fs = this.context.fs, options = { signal: this.signal };
+        this.entry = await resolveFusePath(fs, path, options);
+        this.signal.throwIfAborted();
+        const { ino, attr } = this.entry;
+        await fs.access(ino, 4, options);
+        this.signal.throwIfAborted();
+        this.stat = attr;
+        this.inode = ino;
+        if (attr.type === "directory") return;
+        const fh = await fs.open(ino, { ...options, access: "read", ...(attr.type === "character" ? { special: "character" as const } : {}) });
+        this.handle = { ino, fh };
+        this.signal.throwIfAborted();
+        this.stat = await fs.getattr(ino, fh, options);
+      })();
+      await this.acquisition;
       this.signal.throwIfAborted();
-      this.stat = handle.attr;
-      this.inode = handle.ino;
       this.position = skip;
-      if (this.stat.type === "file") {
-        const remaining = this.stat.size - skip;
+      if (this.stat!.type === "file") {
+        const remaining = this.stat!.size - skip;
         this.size = remaining > 0n ? remaining : 0n;
       }
       if (limit === 0) { this.skip = 0n; return; }
+      const handle = this.handle;
+      if (!handle) return;
       let seekable = false;
       try { seekable = (await this.work(async () => this.context.fs.fileInfo?.(handle.ino, handle.fh, { signal: this.signal })))?.seekable === true; }
       catch (error) { this.signal.throwIfAborted(); if (!isFsError(error, "ENOTSUP")) throw error; }
@@ -339,8 +354,11 @@ class Cursor {
     this.handleClosing ??= Promise.resolve().then(async () => {
       await this.acquisition?.catch(() => undefined);
       await Promise.allSettled(this.operations);
-      try { await this.handle?.release(); }
-      catch (error) { throw inputError(error, this.name); }
+      const results = await Promise.allSettled([
+        Promise.resolve().then(() => this.handle && this.context.fs.release(this.handle.ino, this.handle.fh)),
+        Promise.resolve().then(() => this.entry?.forget()),
+      ]);
+      for (const result of results) if (result.status === "rejected") throw inputError(result.reason, this.name);
     });
     const results = await Promise.allSettled([this.retire(), this.reader?.return?.(), this.handleClosing]);
     this.bytes = new Uint8Array();
@@ -348,7 +366,8 @@ class Cursor {
   }
 }
 
-async function compare(context: CommandContext, parsed: CmpOptions, blockBytes: number, limits: CmpLimits, legacy: boolean, budget: InputByteBudget): Promise<number> {
+async function compare(context: CommandContext, parsed: CmpOptions, requestedBlockBytes: number | undefined, limits: CmpLimits, legacy: boolean, budget: InputByteBudget): Promise<number> {
+  let blockBytes = requestedBlockBytes ?? (legacy ? defaultBlockBytes : 65536);
   const { names, skips, silent, verbose, printBytes } = parsed;
   const limit = parsed.limit >= maxCount ? Infinity : parsed.limit > BigInt(Number.MAX_SAFE_INTEGER) ? Number.MAX_SAFE_INTEGER : Number(parsed.limit);
   const controller = new AbortController();
@@ -382,6 +401,14 @@ async function compare(context: CommandContext, parsed: CmpOptions, blockBytes: 
       if (index === 0 && names[0] === names[1] && skips[0] === skips[1] && cursor.stat) return 0;
     }
     const [left, right] = cursors as [Cursor, Cursor];
+    if (!legacy && requestedBlockBytes === undefined && left.stat?.ioBlockSize !== undefined) {
+      const preferred = left.stat.ioBlockSize;
+      if (typeof preferred !== "bigint" || preferred <= 0n || preferred > BigInt(Number.MAX_SAFE_INTEGER)) {
+        throw new InputError(`${left.name}: invalid preferred I/O block size`, false);
+      }
+      blockBytes = Number(preferred);
+      for (const cursor of cursors) cursor.blockBytes = blockBytes;
+    }
     for (const cursor of cursors) await cursor.prepare();
     if (!sharedStdin && left.position === right.position && left.inode !== undefined && left.inode === right.inode) return 0;
     if (silent && left.size !== undefined && right.size !== undefined && left.size !== right.size && (limit === Infinity || (left.size < right.size ? left.size : right.size) < BigInt(limit))) return 1;
@@ -482,7 +509,7 @@ function buildCmpCommand(legacy: boolean, options: CmpCommandsOptions = {}): Com
         return { exitCode: 0 };
       }
       silent = parsed.silent;
-      return { exitCode: await compare(context, parsed, blockBytes, limits, legacy, budget) };
+      return { exitCode: await compare(context, parsed, options.comparisonBlockBytes, limits, legacy, budget) };
     } catch (error) {
       context.signal.throwIfAborted();
       budget.assertOpen();

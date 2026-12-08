@@ -46,7 +46,7 @@ test("independent exact native status and byte output across full and partial bl
       await fs.writeFile("/dev/fd/3", left);
       for (const mode of ["-l", "-b", "-s"]) {
         const args = [mode, `-n${length}`, "/dev/fd/3", "-"];
-        assert.deepEqual(await run(args, left, right, { fs }), await native(args, left, right), JSON.stringify({ length, position, mode }));
+        assert.deepEqual(await run(args, left, right, { fs: fs.fuse! }), await native(args, left, right), JSON.stringify({ length, position, mode }));
       }
     }
   }
@@ -62,18 +62,15 @@ test("independent block profile is distinct from producer fragment boundaries", 
         right[position] = 98;
         await fs.writeFile("/left", left);
         await fs.writeFile("/right", right);
-        fs.readStream = path => (async function* () {
-          const bytes = path === "/left" ? left : right;
-          const reusable = Buffer.alloc(fragmentBytes);
-          try {
-            for (let offset = 0; offset < length; offset += fragmentBytes) {
-              const count = Math.min(fragmentBytes, length - offset);
-              reusable.set(bytes.subarray(offset, offset + count));
-              yield reusable.subarray(0, count);
-            }
-          } finally { reusable.fill(255); }
-        })();
-        const result = await run(["-l", "left", "right"], left, right, { fs }, { comparisonBlockBytes: blockBytes });
+        const core = fs.fuse!, read = core.read;
+        const reusable = Buffer.alloc(fragmentBytes);
+        core.read = async (ino, fh, offset, size, options) => {
+          const bytes = await read(ino, fh, offset, Math.min(size, fragmentBytes), options);
+          reusable.fill(255);
+          reusable.set(bytes);
+          return reusable.subarray(0, bytes.length);
+        };
+        const result = await run(["-l", "left", "right"], left, right, { fs: fs.fuse! }, { comparisonBlockBytes: blockBytes });
         assert.deepEqual(result, {
           exitCode: position === length - 1 ? 1 : 0,
           stdout: `${String(position + 1).padStart(String(length).length)} 141 142\n`, stderr: "",
@@ -90,10 +87,12 @@ test("independent default block selection uses first-input canonical metadata, p
     right[0] = 98;
     await fs.writeFile("/left", left);
     await fs.writeFile("/right", right);
-    const stat = fs.stat.bind(fs);
-    fs.stat = async (path, options) => ({ ...await stat(path, options), ioBlockSize: path === "/left" ? firstBlock! : secondBlock! });
-    const result = await run(["-ln32769", "left", "right"], left, right, { fs });
+    const core = fs.fuse!, getattr = core.getattr;
+    const leftEntry = await core.lookup(core.root, new TextEncoder().encode("left"));
+    core.getattr = async (...args) => ({ ...await getattr(...args), ioBlockSize: BigInt(args[0] === leftEntry.ino ? firstBlock! : secondBlock!) });
+    const result = await run(["-ln32769", "left", "right"], left, right, { fs: fs.fuse! });
     assert.deepEqual(result, { exitCode: expectedStatus, stdout: "    1 141 142\n", stderr: "" }, JSON.stringify({ firstBlock, secondBlock }));
+    await core.forget(leftEntry.ino, 1);
   }
 });
 
@@ -103,25 +102,27 @@ test("independent explicit comparison profile overrides canonical metadata witho
   right[0] = 98;
   await fs.writeFile("/left", left);
   await fs.writeFile("/right", right);
-  const stat = fs.stat.bind(fs);
-  fs.stat = async (path, options) => ({ ...await stat(path, options), ioBlockSize: 65536 });
-  const before = await fs.stat("/left");
-  assert.equal(before.ioBlockSize, 65536);
-  const result = await run(["-ln32769", "left", "right"], left, right, { fs }, { comparisonBlockBytes: 16384 });
+  const core = fs.fuse!, getattr = core.getattr;
+  core.getattr = async (...args) => ({ ...await getattr(...args), ioBlockSize: 65536n });
+  const leftEntry = await core.lookup(core.root, new TextEncoder().encode("left"));
+  const before = await core.getattr(leftEntry.ino);
+  assert.equal(before.ioBlockSize, 65536n);
+  const result = await run(["-ln32769", "left", "right"], left, right, { fs: fs.fuse! }, { comparisonBlockBytes: 16384 });
   assert.deepEqual(result, { exitCode: 0, stdout: "    1 141 142\n", stderr: "" });
-  assert.equal((await fs.stat("/left")).ioBlockSize, before.ioBlockSize);
+  assert.equal((await core.getattr(leftEntry.ino)).ioBlockSize, before.ioBlockSize);
+  await core.forget(leftEntry.ino, 1);
 });
 
-test("independent malformed canonical block metadata fails before producer acquisition", async () => {
+test("independent malformed canonical block metadata fails before content reads", async () => {
   for (const ioBlockSize of [NaN, 0, -1, 0.5, Infinity, Number.MAX_SAFE_INTEGER + 1]) {
     const fs = createMemoryFileSystem();
     await fs.writeFile("/left", Buffer.from("a"));
     await fs.writeFile("/right", Buffer.from("b"));
-    const stat = fs.stat.bind(fs);
-    fs.stat = async (path, options) => ({ ...await stat(path, options), ioBlockSize });
+    const core = fs.fuse!, getattr = core.getattr;
+    core.getattr = async (...args) => ({ ...await getattr(...args), ioBlockSize: (Number.isInteger(ioBlockSize) ? BigInt(ioBlockSize) : ioBlockSize) as bigint });
     let acquisitions = 0;
-    fs.readStream = () => { acquisitions++; throw new Error("malformed metadata acquired source"); };
-    assert.deepEqual(await run(["left", "right"], undefined, undefined, { fs }), {
+    core.read = async () => { acquisitions++; throw new Error("malformed metadata read source"); };
+    assert.deepEqual(await run(["left", "right"], undefined, undefined, { fs: fs.fuse! }), {
       exitCode: 2, stdout: "", stderr: "cmp: left: invalid preferred I/O block size\n",
     });
     assert.equal(acquisitions, 0);
@@ -134,16 +135,18 @@ test("independent unknown first-input metadata keeps the explicit 64-KiB fallbac
   right[0] = 98;
   await fs.writeFile("/left", left);
   await fs.writeFile("/right", right);
-  const stat = fs.stat.bind(fs);
-  fs.stat = async (path, options) => {
-    const result = { ...await stat(path, options) };
-    if (path === "/left") delete result.ioBlockSize;
-    else result.ioBlockSize = 16384;
+  const core = fs.fuse!, getattr = core.getattr;
+  const leftEntry = await core.lookup(core.root, new TextEncoder().encode("left"));
+  core.getattr = async (...args) => {
+    const result = { ...await getattr(...args) };
+    if (args[0] === leftEntry.ino) delete result.ioBlockSize;
+    else result.ioBlockSize = 16384n;
     return result;
   };
-  assert.deepEqual(await run(["-ln32769", "left", "right"], left, right, { fs }), {
+  assert.deepEqual(await run(["-ln32769", "left", "right"], left, right, { fs: fs.fuse! }), {
     exitCode: 1, stdout: "    1 141 142\n", stderr: "",
   });
+  await core.forget(leftEntry.ino, 1);
 });
 
 test("independent backpressure stops reads and cancellation closes both acquired sources", async () => {
@@ -152,21 +155,16 @@ test("independent backpressure stops reads and cancellation closes both acquired
     await fs.writeFile("/left", Buffer.alloc(12, 97));
     await fs.writeFile("/right", Buffer.alloc(12, 98));
     let reads = 0, closes = 0, writes = 0;
-    fs.readStream = path => (async function* () {
-      try {
-        for (let offset = 0; offset < 12; offset += 4) {
-          reads++;
-          yield Buffer.alloc(4, path === "/left" ? 97 : 98);
-        }
-      } finally { closes++; }
-    })();
+    const core = fs.fuse!, read = core.read, releaseHandle = core.release;
+    core.read = async (...args) => { reads++; return read(args[0], args[1], args[2], Math.min(args[3], 4), args[4]); };
+    core.release = async (...args) => { closes++; return releaseHandle(...args); };
     const controller = new AbortController();
     let entered!: () => void;
     const ready = new Promise<void>(resolve => { entered = resolve; });
     let release!: () => void;
     const blocked = new Promise<void>(resolve => { release = resolve; });
     const operation = run(["-l", "left", "right"], undefined, undefined, {
-      fs, signal: controller.signal, stdout: { async write() { writes++; entered(); await blocked; } },
+      fs: fs.fuse!, signal: controller.signal, stdout: { async write() { writes++; entered(); await blocked; } },
     }, { comparisonBlockBytes: 4 });
     const rejection = assert.rejects(operation, error => error === reason);
     try {
@@ -187,10 +185,10 @@ test("independent zero count admits paths without acquiring input producers", as
   await fs.writeFile("/left", Buffer.from("a"));
   let acquisitions = 0;
   const source: ByteSource = { [Symbol.asyncIterator]() { acquisitions++; throw new Error("zero count acquired source"); } };
-  fs.readStream = () => source;
-  assert.deepEqual(await run(["-n0", "left", "-"], undefined, undefined, { fs, stdin: source }), { exitCode: 0, stdout: "", stderr: "" });
+  fs.fuse!.read = async () => { acquisitions++; throw new Error("zero count read file"); };
+  assert.deepEqual(await run(["-n0", "left", "-"], undefined, undefined, { fs: fs.fuse!, stdin: source }), { exitCode: 0, stdout: "", stderr: "" });
   assert.equal(acquisitions, 0);
-  assert.equal((await run(["-n0", "missing", "-"], undefined, undefined, { fs, stdin: source })).exitCode, 2);
+  assert.equal((await run(["-n0", "missing", "-"], undefined, undefined, { fs: fs.fuse!, stdin: source })).exitCode, 2);
   assert.equal(acquisitions, 0);
 });
 

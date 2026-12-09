@@ -16,5 +16,4 @@ export interface AgentSessionStore {
 export declare function createAgentSessionStore(options?: {
   homeDir?: string;
   fs?: FuseFileSystem;
-  signal?: AbortSignal;
 }): AgentSessionStore;

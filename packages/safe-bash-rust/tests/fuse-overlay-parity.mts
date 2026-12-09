@@ -764,3 +764,115 @@ test("overlay hardlinks publish anonymous files and symlinks without following",
     for (const entry of [named, symbolic, alias]) await fs.forget(entry.ino, 1);
   } finally { await fs.destroy(); await lower.destroy(); await upper.destroy(); }
 });
+
+test("overlay unlink hides lower and keeps retained readers", async () => {
+  for (const inUpper of [false, true]) {
+    const lower = createMemoryFuseFileSystem(), upper = createMemoryFuseFileSystem();
+    await writeFuseFile(lower, "/file", bytes("lower"));
+    if (inUpper) await writeFuseFile(upper, "/file", bytes("upper"));
+    const fs = createOverlayFuseFileSystem({ lower, upper });
+    try {
+      const file = await fs.lookup(fs.root, bytes("file"));
+      const fh = await fs.open(file.ino, { access: "read" });
+      const receipt = await fs.unlink!(fs.root, bytes("file"), { expected: file.attr.revision, returnReceipt: true });
+      assert.equal(receipt?.entry.nlink, 0n);
+      await assert.rejects(fs.lookup(fs.root, bytes("file")), { code: "ENOENT" });
+      await fs.forget(file.ino, 1);
+      assert.deepEqual(await fs.read(file.ino, fh, 0n, 64), bytes(inUpper ? "upper" : "lower")); await fs.release(file.ino, fh);
+      await writeFuseFile(fs, "/file", bytes("new")); assert.deepEqual(await readFuseFile(fs, "/file"), bytes("new"));
+      await fs.unlink!(fs.root, bytes("file")); await assert.rejects(fs.lookup(fs.root, bytes("file")), { code: "ENOENT" });
+      assert.deepEqual(await readFuseFile(lower, "/file"), bytes("lower"));
+    } finally { await fs.destroy(); await lower.destroy(); await upper.destroy(); }
+  }
+});
+
+test("overlay publication cannot restore a lower name unlinked by its producer", async () => {
+  const lower = createMemoryFuseFileSystem(), upper = createMemoryFuseFileSystem();
+  await writeFuseFile(lower, "/file", bytes("data"));
+  const fs = createOverlayFuseFileSystem({ lower, upper });
+  try {
+    const file = await fs.lookup(fs.root, bytes("file"));
+    const source = async function* () { await fs.unlink!(fs.root, bytes("file")); yield bytes("replacement"); };
+    await assert.rejects(fs.publish!(fs.root, bytes("file"), source(), { expected: file.attr.revision! }), { code: "EAGAIN" });
+    await assert.rejects(fs.lookup(fs.root, bytes("file")), { code: "ENOENT" }); await fs.forget(file.ino, 1);
+  } finally { await fs.destroy(); await lower.destroy(); await upper.destroy(); }
+});
+
+test("overlay removed lower inode cannot resurrect after replacement is unlinked", async () => {
+  const lower = createMemoryFuseFileSystem(), upper = createMemoryFuseFileSystem();
+  await writeFuseFile(lower, "/file", bytes("original"));
+  const fs = createOverlayFuseFileSystem({ lower, upper });
+  try {
+    const original = await fs.lookup(fs.root, bytes("file"));
+    await fs.unlink!(fs.root, bytes("file")); await writeFuseFile(fs, "/file", bytes("replacement")); await fs.unlink!(fs.root, bytes("file"));
+    await assert.rejects(fs.open(original.ino, { access: "write" }), { code: "ENOENT" });
+    await assert.rejects(fs.lookup(fs.root, bytes("file")), { code: "ENOENT" }); await fs.forget(original.ino, 1);
+  } finally { await fs.destroy(); await lower.destroy(); await upper.destroy(); }
+});
+
+test("overlay directory receipts track namespace and backing changes", async () => {
+  const lower = createMemoryFuseFileSystem(), upper = createMemoryFuseFileSystem();
+  const fs = createOverlayFuseFileSystem({ lower, upper });
+  try {
+    const before = await fs.getattr(fs.root); assert.ok(before.revision);
+    assert.equal(before.revision, (await fs.getattr(fs.root)).revision);
+    await writeFuseFile(fs, "/file", bytes("data"));
+    const after = await fs.getattr(fs.root); assert.notEqual(before.revision, after.revision);
+    const receipt = await fs.unlink!(fs.root, bytes("file"), { returnReceipt: true });
+    const removed = await fs.getattr(fs.root); assert.notEqual(after.revision, removed.revision); assert.equal(receipt?.parent.revision, removed.revision);
+    await writeFuseFile(upper, "/external", bytes("data"));
+    assert.notEqual(removed.revision, (await fs.getattr(fs.root)).revision);
+  } finally { await fs.destroy(); await lower.destroy(); await upper.destroy(); }
+});
+
+test("overlay directory metadata maps qualified receipts and refuses foreign views", async () => {
+  const lower = createMemoryFuseFileSystem(), upper = createMemoryFuseFileSystem(), otherUpper = createMemoryFuseFileSystem();
+  const directory = await lower.mkdir!(lower.root, bytes("dir"), 0o755); await lower.forget(directory.ino, 1);
+  const first = createOverlayFuseFileSystem({ lower, upper }), second = createOverlayFuseFileSystem({ lower, upper: otherUpper });
+  try {
+    const dir = await first.lookup(first.root, bytes("dir")), foreign = await second.lookup(second.root, bytes("dir"));
+    assert.ok(dir.attr.revision); assert.notEqual(dir.attr.revision, foreign.attr.revision);
+    await assert.rejects(first.setattr!(dir.ino, { mode: 0o700 }, undefined, { expected: foreign.attr.revision }), { code: "EAGAIN" });
+    await assert.rejects(upper.lookup(upper.root, bytes("dir")), { code: "ENOENT" });
+    const updated = await first.setattr!(dir.ino, { mode: 0o700 }, undefined, { expected: dir.attr.revision }); assert.notEqual(updated.revision, dir.attr.revision);
+    await assert.rejects(first.setattr!(dir.ino, { mode: 0o700 }, undefined, { expected: dir.attr.revision }), { code: "EAGAIN" });
+    await first.forget(dir.ino, 1); await second.forget(foreign.ino, 1);
+  } finally { await first.destroy(); await second.destroy(); await lower.destroy(); await upper.destroy(); await otherUpper.destroy(); }
+});
+
+test("overlay rmdir removes merged empty directory and recreation is opaque", async () => {
+  for (const inUpper of [false, true]) {
+    const lower = createMemoryFuseFileSystem(), upper = createMemoryFuseFileSystem();
+    const lowDir = await lower.mkdir!(lower.root, bytes("dir"), 0o755); await lower.forget(lowDir.ino, 1);
+    if (inUpper) { const highDir = await upper.mkdir!(upper.root, bytes("dir"), 0o755); await upper.forget(highDir.ino, 1); }
+    const fs = createOverlayFuseFileSystem({ lower, upper });
+    try {
+      const dir = await fs.lookup(fs.root, bytes("dir"));
+      const receipt = await fs.rmdir!(fs.root, bytes("dir"), { expected: dir.attr.revision, returnReceipt: true });
+      assert.equal(receipt?.entry.nlink, 0n); assert.equal(receipt?.parent.revision, (await fs.getattr(fs.root)).revision);
+      await assert.rejects(fs.lookup(fs.root, bytes("dir")), { code: "ENOENT" });
+      await writeFuseFile(lower, "/dir/later", bytes("hidden"));
+      const recreated = await fs.mkdir!(fs.root, bytes("dir"), 0o700);
+      const dh = await fs.opendir(recreated.ino); assert.deepEqual((await fs.readdir(recreated.ino, dh, 0n, 10)).entries, []); await fs.releasedir(recreated.ino, dh);
+      await assert.rejects(fs.lookup(recreated.ino, bytes("later")), { code: "ENOENT" });
+      await fs.forget(dir.ino, 1); await fs.forget(recreated.ino, 1);
+    } finally { await fs.destroy(); await lower.destroy(); await upper.destroy(); }
+  }
+});
+
+test("overlay rmdir checks merged emptiness and ignores whiteouted children", async () => {
+  const lower = createMemoryFuseFileSystem(), upper = createMemoryFuseFileSystem();
+  const directory = await lower.mkdir!(lower.root, bytes("dir"), 0o755); await lower.forget(directory.ino, 1);
+  await writeFuseFile(lower, "/dir/file", bytes("data"));
+  const fs = createOverlayFuseFileSystem({ lower, upper });
+  try {
+    const dir = await fs.lookup(fs.root, bytes("dir"));
+    await assert.rejects(fs.rmdir!(fs.root, bytes("dir")), { code: "ENOTEMPTY" });
+    await assert.rejects(upper.lookup(upper.root, bytes("dir")), { code: "ENOENT" });
+    await fs.unlink!(dir.ino, bytes("file"));
+    await assert.rejects(fs.rmdir!(fs.root, bytes("dir"), { expected: dir.attr.revision }), { code: "EAGAIN" });
+    const current = await fs.getattr(dir.ino);
+    await fs.rmdir!(fs.root, bytes("dir"), { expected: current.revision });
+    await assert.rejects(fs.lookup(fs.root, bytes("dir")), { code: "ENOENT" }); await fs.forget(dir.ino, 1);
+  } finally { await fs.destroy(); await lower.destroy(); await upper.destroy(); }
+});

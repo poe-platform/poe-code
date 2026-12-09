@@ -307,7 +307,7 @@ async function writePluginFile(fs, filePath, content, replace) {
     const parent = await resolveFuseParent(fs, filePath);
     const name = new TextEncoder().encode(`.${new TextDecoder().decode(parent.name)}.${crypto.randomUUID()}.tmp`);
     let file;
-    let failed = false;
+    let failure;
     try {
         file = await openFuseFile(fs, new BytePath(name), { root: parent.ino, flag: "wx",
             ...((await fs.getattr(parent.ino)).treeCleanup === true ? { ownCleanup: true } : {}) });
@@ -323,19 +323,18 @@ async function writePluginFile(fs, filePath, content, replace) {
         await file.release();
         await fs.rename(parent.ino, name, parent.ino, parent.name, { noReplace: !replace });
     }
-    catch (error) {
-        failed = true;
+    catch (reason) {
+        failure = { reason };
         await file?.cleanup?.remove().catch(() => undefined);
-        throw error;
     }
-    finally {
+    {
         const cleanup = await Promise.allSettled([file?.release(), file?.cleanup?.close(), parent.forget()]);
-        if (!failed) {
-            const failure = cleanup.find(result => result.status === "rejected");
-            if (failure?.status === "rejected")
-                await Promise.reject(failure.reason);
-        }
+        const rejected = cleanup.find(result => result.status === "rejected");
+        if (rejected?.status === "rejected")
+            failure ??= { reason: rejected.reason };
     }
+    if (failure)
+        throw failure.reason;
 }
 
 function isAlreadyExistsError(error) {

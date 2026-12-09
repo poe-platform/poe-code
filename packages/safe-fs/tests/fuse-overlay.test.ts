@@ -1112,3 +1112,64 @@ test("overlay cannot resurrect an unlinked lower inode through copy-up", async (
     await fs.forget(original.ino, 1);
   } finally { await fs.destroy(); await lower.destroy(); await upper.destroy(); }
 });
+
+test("overlay bounds retained whiteouts before removal and permits reuse", async () => {
+  const lower = createMemoryFuseFileSystem(), upper = createMemoryFuseFileSystem();
+  const component = bytes("d".repeat(250));
+  let lowerParent = lower.root, upperParent = upper.root;
+  for (let index = 0; index < 100; index++) {
+    const directory = await lower.mkdir!(lowerParent, component, 0o755);
+    if (lowerParent !== lower.root) await lower.forget(lowerParent, 1);
+    lowerParent = directory.ino;
+    const upperDirectory = await upper.mkdir!(upperParent, component, 0o755);
+    if (upperParent !== upper.root) await upper.forget(upperParent, 1);
+    upperParent = upperDirectory.ino;
+  }
+  for (let index = 0; index < 700; index++) {
+    const file = await lower.create!(lowerParent, bytes(`file${index}`), { flag: "wx" });
+    await lower.release(file.ino, file.fh); await lower.forget(file.ino, 1);
+  }
+  const protectedFile = await upper.create!(upperParent, bytes("protected"), { flag: "wx" });
+  await upper.release(protectedFile.ino, protectedFile.fh); await upper.forget(protectedFile.ino, 1);
+  const fs = createOverlayFuseFileSystem({ lower, upper });
+  let parent = fs.root;
+  try {
+    for (let index = 0; index < 100; index++) {
+      const directory = await fs.lookup(parent, component);
+      if (parent !== fs.root) await fs.forget(parent, 1);
+      parent = directory.ino;
+    }
+    let refused = -1;
+    for (let index = 0; index < 700; index++) {
+      try { await fs.unlink!(parent, bytes(`file${index}`)); }
+      catch (error) { expect(error).toMatchObject({ code: "ENOSPC" }); refused = index; break; }
+    }
+    expect(refused).toBeGreaterThan(0);
+    const survivor = await fs.lookup(parent, bytes(`file${refused}`));
+    await fs.forget(survivor.ino, 1);
+    await expect(fs.unlink!(parent, bytes("protected"))).rejects.toMatchObject({ code: "ENOSPC" });
+    const protectedEntry = await upper.lookup(upperParent, bytes("protected"));
+    await upper.forget(protectedEntry.ino, 1);
+    const replacement = await fs.create!(parent, bytes("file0"), { flag: "w" });
+    await fs.release(replacement.ino, replacement.fh); await fs.forget(replacement.ino, 1);
+    await fs.unlink!(parent, bytes("file0"));
+    await expect(fs.lookup(parent, bytes("file0"))).rejects.toMatchObject({ code: "ENOENT" });
+    const privateDirectory = await fs.mkdir!(parent, bytes("upper-only"), 0o755);
+    for (const name of ["unlink", "rename", "cleanup"]) {
+      const file = await fs.create!(privateDirectory.ino, bytes(name), { flag: "wx", ownCleanup: name === "cleanup" });
+      await fs.release(file.ino, file.fh);
+      if (name === "cleanup") {
+        await file.cleanup!.remove();
+      } else {
+        if (name === "rename") await fs.rename!(privateDirectory.ino, bytes(name), privateDirectory.ino, bytes("renamed"));
+        await fs.unlink!(privateDirectory.ino, bytes(name === "rename" ? "renamed" : name));
+      }
+      await fs.forget(file.ino, 1);
+    }
+    const empty = await fs.mkdir!(privateDirectory.ino, bytes("empty"), 0o755);
+    await fs.rmdir!(privateDirectory.ino, bytes("empty"));
+    await fs.forget(empty.ino, 1);
+    await fs.forget(privateDirectory.ino, 1);
+    await fs.forget(parent, 1);
+  } finally { await fs.destroy(); await lower.forget(lowerParent, 1); await upper.forget(upperParent, 1); await lower.destroy(); await upper.destroy(); }
+});

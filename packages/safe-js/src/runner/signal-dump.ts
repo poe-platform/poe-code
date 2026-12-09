@@ -8,7 +8,7 @@ import { dump } from "../snapshot/dump.js";
 
 type SignalName = "SIGUSR1";
 
-type SignalProcess = Pick<NodeJS.Process, "off" | "on">;
+type SignalProcess = Pick<NodeJS.EventEmitter, "off" | "on">;
 
 type CliStream = {
   write(chunk: string): void;

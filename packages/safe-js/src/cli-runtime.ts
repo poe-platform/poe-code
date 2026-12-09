@@ -154,7 +154,8 @@ export async function runCli(
               );
         const ownedAdapter = configuredFs?.adapter
           ?? (parsed.fs && options.adapter === undefined ? await openHostSourceFileSystem() : undefined);
-        let failed = true;
+        let result = EXIT_RUNTIME;
+        let failure: { reason: unknown } | undefined;
         try {
         await assertHarnessFile({
           displayPath: parsed.filepath,
@@ -163,7 +164,7 @@ export async function runCli(
             ? (await options.stat(filepath)).isFile()
             : withFileSystem(options.adapter, async fs => (await statFusePath(fs, filepath)).type === "file")
         });
-        const result = await runScriptFile(filepath, parsed, {
+        result = await runScriptFile(filepath, parsed, {
           cwd,
           configuredFs,
           adapter: options.adapter ?? (parsed.fs ? ownedAdapter : undefined),
@@ -177,12 +178,11 @@ export async function runCli(
           stdout,
           writeFile: options.writeFile ?? writeFile
         });
-        failed = result !== 0;
+        } catch (reason) { failure = { reason }; }
+        try { await ownedAdapter?.destroy(); }
+        catch (reason) { if (result === 0) failure ??= { reason }; }
+        if (failure) throw failure.reason;
         return result;
-        } finally {
-          try { await ownedAdapter?.destroy(); }
-          catch (error) { if (!failed) await Promise.reject(error); }
-        }
       } catch (error) {
         if (brokenPipe.closed) {
           return 0;

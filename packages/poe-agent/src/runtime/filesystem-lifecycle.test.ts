@@ -47,7 +47,7 @@ describe("native agent filesystem ownership", () => {
     await expect(createRunContext({ activeSkills: [null as unknown as string] })).rejects.toThrow();
     expect(destroy).toHaveBeenCalledOnce();
   });
-  it("keeps the owned filesystem alive while failed plugin cleanup remains retryable", async () => {
+  it("closes the owned filesystem even when plugin cleanup needs retrying", async () => {
     const fs = createMemoryFuseFileSystem();
     const destroy = vi.spyOn(fs, "destroy");
     vi.mocked(openRealFuseFileSystem).mockResolvedValueOnce(fs);
@@ -55,10 +55,26 @@ describe("native agent filesystem ownership", () => {
     const cleanup = vi.fn().mockRejectedValueOnce(new Error("retry cleanup")).mockResolvedValue(undefined);
     context.registerDisposeHook(cleanup);
     await expect(context.dispose()).rejects.toThrow("RunContext disposal failed");
-    expect(destroy).not.toHaveBeenCalled();
+    expect(destroy).toHaveBeenCalledOnce();
     await context.dispose();
     expect(cleanup).toHaveBeenCalledTimes(2);
     expect(destroy).toHaveBeenCalledOnce();
+  });
+
+  it.each(["hook", "logger"])("preserves %s failure while attempting owned close", async failure => {
+    const fs = createMemoryFuseFileSystem();
+    const hookError = new Error("hook failed"), loggerError = new Error("logger failed");
+    const destroy = vi.spyOn(fs, "destroy").mockRejectedValueOnce(new Error("close failed"));
+    vi.mocked(openRealFuseFileSystem).mockResolvedValueOnce(fs);
+    const context = await createRunContext({ logger: { error() { if (failure === "logger") throw loggerError; } } });
+    const hook = vi.fn().mockRejectedValueOnce(hookError).mockResolvedValue(undefined);
+    context.registerDisposeHook(hook);
+    if (failure === "logger") await expect(context.dispose()).rejects.toBe(loggerError);
+    else await expect(context.dispose()).rejects.toMatchObject({ errors: [hookError] });
+    expect(destroy).toHaveBeenCalledOnce();
+    await context.dispose();
+    expect(destroy).toHaveBeenCalledTimes(2);
+    expect(hook).toHaveBeenCalledTimes(2);
   });
 
   it("concurrent disposal waits for the same filesystem close", async () => {

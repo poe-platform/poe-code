@@ -1,6 +1,5 @@
-import { openRealFuseFileSystem } from "@poe-code/safe-fs/node";
+import { readFuseFile, statFusePath, type FuseFileSystem } from "@poe-code/safe-fs/runtime-core";
 import path from "node:path";
-import * as fs from "node:fs/promises";
 import { execSync } from "node:child_process";
 import parseDuration from "parse-duration";
 import { Option, type Command } from "commander";
@@ -39,24 +38,13 @@ function memoryInstallAgents(): string[] {
 }
 
 async function resolveRoot(container: CliContainer): Promise<string> {
-  const fs = await openRealFuseFileSystem("/");
-  let failed = false;
-  try {
-    return await resolveConfiguredMemoryRoot({
-      cwd: container.env.cwd,
-      env: container.env.variables,
-      fs,
-      configPath: container.env.configPath,
-      projectConfigPath: container.env.projectConfigPath
-    });
-  } catch (error) {
-    failed = true;
-    throw error;
-  } finally {
-    await fs.destroy().catch((error) => {
-      if (!failed) throw error;
-    });
-  }
+  return resolveConfiguredMemoryRoot({
+    cwd: container.env.cwd,
+    env: container.env.variables,
+    fs: container.fs,
+    configPath: container.env.configPath,
+    projectConfigPath: container.env.projectConfigPath
+  });
 }
 
 function resolvePageRelPathCandidates(input: string): [string, ...string[]] {
@@ -187,7 +175,8 @@ function resolveEditor(container: CliContainer): string {
 
 async function resolveIngestSource(
   cwd: string,
-  input: string
+  input: string,
+  fs: FuseFileSystem
 ): Promise<{ kind: "url"; url: string } | { kind: "file"; absPath: string }> {
   try {
     const url = new URL(input);
@@ -202,7 +191,7 @@ async function resolveIngestSource(
 
   const absPath = path.resolve(cwd, input);
   try {
-    await fs.stat(absPath);
+    await statFusePath(fs, absPath);
   } catch (error) {
     if (!hasOwnErrorCode(error, "ENOENT")) {
       throw error;
@@ -248,7 +237,7 @@ export function registerMemoryCommand(program: Command, container: CliContainer)
         return;
       }
 
-      await initMemory(root);
+      await initMemory(root, { fs: container.fs });
       resources.context.complete({
         success: `Initialized memory at ${path.relative(container.env.cwd, root)}`,
         dry: `Would initialize memory at ${path.relative(container.env.cwd, root)}`
@@ -264,7 +253,7 @@ export function registerMemoryCommand(program: Command, container: CliContainer)
       const flags = resolveCommandFlags(program);
       const resources = createExecutionResources(container, flags, "memory:list");
       const root = await resolveRoot(container);
-      const mem = openMemory({ root });
+      const mem = openMemory({ root, fs: container.fs });
 
       await assertInitialized(mem);
 
@@ -301,7 +290,7 @@ export function registerMemoryCommand(program: Command, container: CliContainer)
     .argument("<path>", "Page path (relative to the memory root, or to memory pages/)")
     .action(async (pagePath: string) => {
       const root = await resolveRoot(container);
-      const mem = openMemory({ root });
+      const mem = openMemory({ root, fs: container.fs });
 
       await assertInitialized(mem);
 
@@ -310,7 +299,7 @@ export function registerMemoryCommand(program: Command, container: CliContainer)
       for (const relPath of candidates) {
         try {
           await mem.readPage(relPath);
-          const content = await fs.readFile(path.join(mem.root, relPath), "utf8");
+          const content = new TextDecoder().decode(await readFuseFile(container.fs, path.join(mem.root, relPath)));
           process.stdout.write(content.endsWith("\n") ? content : `${content}\n`);
           return;
         } catch (error) {
@@ -331,7 +320,7 @@ export function registerMemoryCommand(program: Command, container: CliContainer)
       const flags = resolveCommandFlags(program);
       const resources = createExecutionResources(container, flags, "memory:search");
       const root = await resolveRoot(container);
-      const mem = openMemory({ root });
+      const mem = openMemory({ root, fs: container.fs });
 
       await assertInitialized(mem);
 
@@ -370,7 +359,7 @@ export function registerMemoryCommand(program: Command, container: CliContainer)
     .action(async (pagePath: string, options: { reason: string; content?: string }) => {
       const flags = resolveCommandFlags(program);
       const root = await resolveRoot(container);
-      const mem = openMemory({ root });
+      const mem = openMemory({ root, fs: container.fs });
       await assertInitialized(mem);
       const relPath = resolvePageRelPath(pagePath);
       const content = await readCommandContent(options.content);
@@ -392,7 +381,7 @@ export function registerMemoryCommand(program: Command, container: CliContainer)
     .action(async (pagePath: string, options: { reason: string; content?: string }) => {
       const flags = resolveCommandFlags(program);
       const root = await resolveRoot(container);
-      const mem = openMemory({ root });
+      const mem = openMemory({ root, fs: container.fs });
       await assertInitialized(mem);
       const relPath = resolvePageRelPath(pagePath);
       const content = await readCommandContent(options.content);
@@ -413,7 +402,7 @@ export function registerMemoryCommand(program: Command, container: CliContainer)
     .action(async (pagePath: string, options: { reason: string }) => {
       const flags = resolveCommandFlags(program);
       const root = await resolveRoot(container);
-      const mem = openMemory({ root });
+      const mem = openMemory({ root, fs: container.fs });
       await assertInitialized(mem);
       const relPath = resolvePageRelPath(pagePath);
       const editor = resolveEditor(container);
@@ -428,7 +417,7 @@ export function registerMemoryCommand(program: Command, container: CliContainer)
         launchEditor: async (filePath) => {
           execSync(`${editor} ${shlexQuote(filePath)}`, { stdio: "inherit" });
         }
-      });
+      }, { fs: container.fs });
     });
 
   memory
@@ -453,11 +442,11 @@ export function registerMemoryCommand(program: Command, container: CliContainer)
       ) => {
         const flags = resolveCommandFlags(program);
         const root = await resolveRoot(container);
-        const mem = openMemory({ root });
+        const mem = openMemory({ root, fs: container.fs });
         await assertInitialized(mem);
         const timeoutMs = parseDecimalNonNegativeInteger(options.timeoutMs, "Timeout");
         const result = await mem.ingest({
-          source: await resolveIngestSource(container.env.cwd, source),
+          source: await resolveIngestSource(container.env.cwd, source, container.fs),
           agent: options.agent,
           reason: options.reason,
           timeoutMs,
@@ -478,7 +467,7 @@ export function registerMemoryCommand(program: Command, container: CliContainer)
       const flags = resolveCommandFlags(program);
       const resources = createExecutionResources(container, flags, "memory:lint");
       const root = await resolveRoot(container);
-      const mem = openMemory({ root });
+      const mem = openMemory({ root, fs: container.fs });
       await assertInitialized(mem);
       const audits = await mem.auditClaims({ repoRoot: container.env.cwd });
 
@@ -520,7 +509,7 @@ export function registerMemoryCommand(program: Command, container: CliContainer)
       async (question: string, options: { budget?: string; agent?: string; model?: string }) => {
         const flags = resolveCommandFlags(program);
         const root = await resolveRoot(container);
-        const mem = openMemory({ root });
+        const mem = openMemory({ root, fs: container.fs });
         await assertInitialized(mem);
         const budget = await queryBudget(container, options.budget);
         if (flags.dryRun) {
@@ -553,7 +542,7 @@ export function registerMemoryCommand(program: Command, container: CliContainer)
       async (pagePath: string, options: { budget?: string; agent?: string; model?: string }) => {
         const flags = resolveCommandFlags(program);
         const root = await resolveRoot(container);
-        const mem = openMemory({ root });
+        const mem = openMemory({ root, fs: container.fs });
         await assertInitialized(mem);
         const relPath = resolvePageRelPath(pagePath);
         const budget = await queryBudget(container, options.budget);
@@ -599,31 +588,20 @@ export function registerMemoryCommand(program: Command, container: CliContainer)
         force?: boolean;
       }) => {
         const flags = resolveCommandFlags(program);
-        const fs = await openRealFuseFileSystem("/");
-        let failed = false;
-        try {
-          await installMemory({
-            agent: options.agent,
-            skillContent: memorySkillTemplate,
-            fs,
-            cwd: container.env.cwd,
-            homeDir: container.env.homeDir,
-            platform: container.env.platform as "darwin" | "linux" | "win32",
-            scope: options.global ? "global" : "local",
-            skillOnly: options.skillOnly,
-            mcpOnly: options.mcpOnly,
-            allowWrites: options.allowWrites,
-            force: options.force,
-            dryRun: flags.dryRun
-          });
-        } catch (error) {
-          failed = true;
-          throw error;
-        } finally {
-          await fs.destroy().catch((error) => {
-            if (!failed) throw error;
-          });
-        }
+        await installMemory({
+          agent: options.agent,
+          skillContent: memorySkillTemplate,
+          fs: container.fs,
+          cwd: container.env.cwd,
+          homeDir: container.env.homeDir,
+          platform: container.env.platform as "darwin" | "linux" | "win32",
+          scope: options.global ? "global" : "local",
+          skillOnly: options.skillOnly,
+          mcpOnly: options.mcpOnly,
+          allowWrites: options.allowWrites,
+          force: options.force,
+          dryRun: flags.dryRun
+        });
       }
     );
 
@@ -633,7 +611,7 @@ export function registerMemoryCommand(program: Command, container: CliContainer)
     .option("--no-tokens", "Skip token stats calculation")
     .action(async function (this: Command) {
       const root = await resolveRoot(container);
-      const mem = openMemory({ root });
+      const mem = openMemory({ root, fs: container.fs });
       const options = this.opts<{ tokens: boolean }>();
 
       await assertInitialized(mem);
@@ -677,7 +655,7 @@ export function registerMemoryCommand(program: Command, container: CliContainer)
     .action(async () => {
       const flags = resolveCommandFlags(program);
       const resources = createExecutionResources(container, flags, "memory:cache:status");
-      const status = await cacheStatus(await resolveRoot(container));
+      const status = await cacheStatus(await resolveRoot(container), { fs: container.fs });
       resources.logger.info(
         `${status.entries} cache ${status.entries === 1 ? "entry" : "entries"} (${status.bytes} bytes)`
       );
@@ -702,7 +680,8 @@ export function registerMemoryCommand(program: Command, container: CliContainer)
 
       const result = await clearCache(
         await resolveRoot(container),
-        olderThanMs === undefined ? {} : { olderThanMs }
+        olderThanMs === undefined ? {} : { olderThanMs },
+        { fs: container.fs }
       );
       resources.logger.info(
         `removed ${result.removed} cache ${result.removed === 1 ? "entry" : "entries"}`
@@ -716,7 +695,7 @@ export function registerMemoryCommand(program: Command, container: CliContainer)
       const flags = resolveCommandFlags(program);
       const resources = createExecutionResources(container, flags, "memory:clear");
       const root = await resolveRoot(container);
-      const mem = openMemory({ root });
+      const mem = openMemory({ root, fs: container.fs });
 
       resources.logger.intro("memory clear");
       await assertInitialized(mem);

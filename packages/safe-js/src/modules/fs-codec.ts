@@ -1,10 +1,8 @@
-import type { FsBridgeCodec } from "@poe-code/safe-fs/core";
-
 const encodings = new Set(["ascii", "utf8", "utf-8", "utf16le", "utf-16le", "ucs2", "ucs-2", "base64", "base64url", "latin1", "binary", "hex"]);
 const utf8 = new TextEncoder();
-export const fsCodec: FsBridgeCodec = {
-  isEncoding: encoding => encodings.has(encoding.toLowerCase()),
-  encode(text, encoding) {
+export const fsCodec = {
+  isEncoding: (encoding: string) => encodings.has(encoding.toLowerCase()),
+  encode(text: string, encoding: string): Uint8Array {
     const name = encoding.toLowerCase();
     if (name === "utf8" || name === "utf-8") return utf8.encode(text);
     if (name === "hex") {
@@ -41,7 +39,7 @@ export const fsCodec: FsBridgeCodec = {
     if (["ascii", "latin1", "binary"].includes(name)) return Uint8Array.from(text.split(""), char => char.charCodeAt(0) & 255);
     throw new TypeError("Invalid encoding");
   },
-  decode(bytes, encoding) {
+  decode(bytes: Uint8Array, encoding: string): string {
     const name = encoding.toLowerCase();
     if (name === "utf8" || name === "utf-8") return new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes);
     if (name === "hex") return Array.from(bytes, byte => byte.toString(16).padStart(2, "0")).join("");

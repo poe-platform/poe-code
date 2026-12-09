@@ -75,26 +75,35 @@ export class RunContext {
     }
   }
   async #disposeInternal() {
-    if (!this.abortController.signal.aborted) this.abortController.abort();
-    const errors = [],
-      failed = [];
-    for (const handle of this.#order.attempts()) {
-      const hook = this.#disposeHooks.get(handle);
-      if (!hook) continue;
-      try {
-        await hook();
-      } catch (error) {
-        errors.push(error);
-        failed.push(handle);
-        this.#logger.error("Dispose hook failed.", error);
+    let failure;
+    try {
+      if (!this.abortController.signal.aborted) this.abortController.abort();
+      const errors = [],
+        failed = [];
+      for (const handle of this.#order.attempts()) {
+        const hook = this.#disposeHooks.get(handle);
+        if (!hook) continue;
+        try {
+          await hook();
+        } catch (error) {
+          errors.push(error);
+          failed.push(handle);
+          this.#logger.error("Dispose hook failed.", error);
+        }
       }
+      this.#order.retainFailed(failed);
+      const retained = new Map();
+      for (const handle of failed) retained.set(handle, this.#disposeHooks.get(handle));
+      this.#disposeHooks = retained;
+      if (errors.length) throw new AggregateError(errors, "RunContext disposal failed.");
+    } catch (reason) { failure = { reason }; }
+    if (this.#ownsFileSystem) {
+      try {
+        await this.runtime.fs.destroy();
+        this.#ownsFileSystem = false;
+      } catch (reason) { failure ??= { reason }; }
     }
-    this.#order.retainFailed(failed);
-    const retained = new Map();
-    for (const handle of failed) retained.set(handle, this.#disposeHooks.get(handle));
-    this.#disposeHooks = retained;
-    if (errors.length) throw new AggregateError(errors, "RunContext disposal failed.");
-    if (this.#ownsFileSystem) await this.runtime.fs.destroy();
+    if (failure) throw failure.reason;
   }
 }
 export async function createRunContext(options = {}) {

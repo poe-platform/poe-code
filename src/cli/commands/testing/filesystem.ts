@@ -1,6 +1,5 @@
 import { onTestFinished, vi } from "vitest";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
-import { createNodeFsBridge } from "@poe-code/safe-fs/node";
 import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
 import {
   mkdirFusePath,
@@ -11,7 +10,6 @@ import {
 } from "@poe-code/safe-fs/runtime-core";
 
 export let core: FuseFileSystem;
-export let nodeFs: ReturnType<typeof createNodeFsBridge>;
 
 export async function resetFs(cwd: string, homeDir: string): Promise<void> {
   core = createMemoryFuseFileSystem();
@@ -20,33 +18,6 @@ export async function resetFs(cwd: string, homeDir: string): Promise<void> {
   // Retire that store only after the test has inspected the resulting files.
   vi.spyOn(core, "destroy").mockResolvedValue();
   onTestFinished(destroy);
-  const bridge = createNodeFsBridge(core, { cwd, root: "/" });
-  nodeFs = Object.fromEntries(
-    [
-      "access",
-      "appendFile",
-      "chmod",
-      "copyFile",
-      "cp",
-      "link",
-      "lstat",
-      "mkdir",
-      "mkdtemp",
-      "readFile",
-      "readdir",
-      "readlink",
-      "realpath",
-      "unlink",
-      "rename",
-      "rm",
-      "rmdir",
-      "stat",
-      "symlink",
-      "truncate",
-      "utimes",
-      "writeFile"
-    ].map((name) => [name, bridge[name as keyof typeof bridge].bind(bridge)])
-  ) as typeof nodeFs;
   await mkdirFusePath(core, cwd, { recursive: true });
   await mkdirFusePath(core, homeDir, { recursive: true });
 }

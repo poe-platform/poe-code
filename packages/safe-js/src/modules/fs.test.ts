@@ -1,5 +1,5 @@
-import { fsCodec } from './fs-codec.js';
-import { createMemoryFuseFileSystem, createFsBridge } from '@poe-code/safe-fs/core';
+import { readText } from "../../test/native-files.js";
+import { createMemoryFuseFileSystem, mkdirFusePath, symlinkFusePath, readFuseDirectory, statFusePath, type FuseFileSystem } from '@poe-code/safe-fs/core';
 import { constants as nodeFsConstants } from "node:fs";
 import * as nodeFsPromises from "node:fs/promises";
 import { pathToFileURL } from "node:url";
@@ -102,9 +102,9 @@ describe("makeFsModule", () => {
         const { fs, volume } = await createFs({ "/repo/keep.txt": "" });
         await fs.writeFile("/repo/file.txt", "one");
         await fs.appendFile("/repo/file.txt", "-two");
-        expect(await volume.readFile("/repo/file.txt", "utf8")).toBe("one-two");
+        expect(await readText(volume, "/repo/file.txt")).toBe("one-two");
         await fs.truncate("/repo/file.txt", 3);
-        expect(await volume.readFile("/repo/file.txt", "utf8")).toBe("one");
+        expect(await readText(volume, "/repo/file.txt")).toBe("one");
     });
     it("creates directories and returns the implementation's result untouched", async () => {
         const { fs, volume } = await createFs({ "/repo/keep.txt": "" });
@@ -148,7 +148,7 @@ describe("makeFsModule", () => {
         const { fs, volume } = await createFs({ "/repo/file.txt": "contents" });
         await fs.copyFile("/repo/file.txt", "/repo/copy.txt");
         await fs.rename("/repo/copy.txt", "/repo/renamed.txt");
-        expect(await volume.readFile("/repo/renamed.txt", "utf8")).toBe("contents");
+        expect(await readText(volume, "/repo/renamed.txt")).toBe("contents");
         expect(await exists(volume, "/repo/copy.txt")).toBe(false);
     });
     it("resolves a real path through a symlink", async () => {
@@ -161,7 +161,7 @@ describe("makeFsModule", () => {
         const created = await fs.mkdtemp("/repo/tmp-");
         expect(created.startsWith("/repo/tmp-")).toBe(true);
         expect(created.length).toBeGreaterThan("/repo/tmp-".length);
-        expect((await volume.stat(created)).isDirectory()).toBe(true);
+        expect((await statFusePath(volume, created)).type === "directory").toBe(true);
     });
     it("reads back a symlink target exactly as stored", async () => {
         const { fs } = await createFs({ "/repo/file.txt": "contents" });
@@ -171,7 +171,7 @@ describe("makeFsModule", () => {
     it("hard links a file", async () => {
         const { fs, volume } = await createFs({ "/repo/file.txt": "contents" });
         await fs.link("/repo/file.txt", "/repo/hard.txt");
-        expect(await volume.readFile("/repo/hard.txt", "utf8")).toBe("contents");
+        expect(await readText(volume, "/repo/hard.txt")).toBe("contents");
     });
     it("updates the mode", async () => {
         const { fs } = await createFs({ "/repo/file.txt": "contents" });
@@ -263,7 +263,7 @@ describe("makeFsModule", () => {
             const { fs, volume } = await createFs({ "/repo/keep.txt": "" });
             await fs.writeFile("/repo/file.txt", encode("hello", "hex"), "hex");
             await fs.appendFile("/repo/file.txt", encode(" world", "hex"), { encoding: "hex" });
-            expect(await volume.readFile("/repo/file.txt", "utf8")).toBe("hello world");
+            expect(await readText(volume, "/repo/file.txt")).toBe("hello world");
         });
     });
     describe("unsupported capabilities", () => {
@@ -341,8 +341,8 @@ describe("makeFsModule", () => {
         it("creates parent directories and applies the mode mkdir was given", async () => {
             const { fs, volume } = await createOptionFs();
             await fs.mkdir("/repo/made/deep", { recursive: true, mode: 0o700 });
-            expect((await volume.stat("/repo/made/deep")).isDirectory()).toBe(true);
-            expect((await volume.stat("/repo/made/deep")).mode & 0o777).toBe(0o700);
+            expect((await statFusePath(volume, "/repo/made/deep")).type === "directory").toBe(true);
+            expect((await statFusePath(volume, "/repo/made/deep")).mode & 0o777).toBe(0o700);
         });
         it("removes a tree with rm recursive and forgives a missing path with force", async () => {
             const { fs, volume } = await createOptionFs();
@@ -366,14 +366,14 @@ describe("makeFsModule", () => {
         it("appends rather than truncates when writeFile is given an append flag", async () => {
             const { fs, volume } = await createOptionFs();
             await fs.writeFile("/repo/file.txt", "-appended", { flag: "a", flush: true });
-            expect(await volume.readFile("/repo/file.txt", "utf8")).toBe("hi-appended");
+            expect(await readText(volume, "/repo/file.txt")).toBe("hi-appended");
         });
         it("applies the mode writeFile and appendFile were given", async () => {
             const { fs, volume } = await createOptionFs();
             await fs.writeFile("/repo/written.txt", "x", { mode: 0o600 });
             await fs.appendFile("/repo/appended.txt", "x", { mode: 0o640, flag: "a" });
-            expect((await volume.stat("/repo/written.txt")).mode & 0o777).toBe(0o600);
-            expect((await volume.stat("/repo/appended.txt")).mode & 0o777).toBe(0o640);
+            expect((await statFusePath(volume, "/repo/written.txt")).mode & 0o777).toBe(0o600);
+            expect((await statFusePath(volume, "/repo/appended.txt")).mode & 0o777).toBe(0o640);
         });
         it("refuses to overwrite when copyFile is given COPYFILE_EXCL", async () => {
             const { fs } = await createOptionFs();
@@ -384,7 +384,7 @@ describe("makeFsModule", () => {
             const { fs, volume } = await createOptionFs();
             expect(await readCode(fs.cp("/repo/tree", "/repo/plain-copy"))).toBe("EISDIR");
             await fs.cp("/repo/tree", "/repo/deep-copy", { recursive: true });
-            expect(await volume.readFile("/repo/deep-copy/nested/inner.txt", "utf8")).toBe("inner");
+            expect(await readText(volume, "/repo/deep-copy/nested/inner.txt")).toBe("inner");
             expect(await exists(volume, "/repo/plain-copy")).toBe(false);
         });
         it("cp with a filter rejects with a TypeError naming the option", async () => {
@@ -679,13 +679,14 @@ describe("makeFsModule", () => {
         it("exposes node's numeric fields and predicates with no Date fields", async () => {
             const { fs, volume } = await createFs({ "/repo/file.txt": SAMPLE_TEXT });
             const stats = await fs.stat("/repo/file.txt");
-            const reference = await volume.stat("/repo/file.txt") as unknown as Record<string, number>;
             const fields = stats as unknown as Record<string, number>;
             expect(Object.keys(stats).sort()).toEqual([...STAT_NUMBER_FIELDS, ...FILE_TYPE_PREDICATES].sort());
             for (const field of STAT_NUMBER_FIELDS) {
                 expect(typeof fields[field], field).toBe("number");
-                expect(fields[field], field).toBe(reference[field]);
+                expect(Number.isFinite(fields[field]), field).toBe(true);
             }
+            expect(stats).toMatchObject({ size: new TextEncoder().encode(SAMPLE_TEXT).byteLength, nlink: 1 });
+            expect(stats.mode & 0o777).toBe((await statFusePath(volume, "/repo/file.txt")).mode! & 0o777);
             for (const dateField of ["atime", "mtime", "ctime", "birthtime"]) {
                 expect(Object.hasOwn(stats, dateField), dateField).toBe(false);
             }
@@ -698,18 +699,16 @@ describe("makeFsModule", () => {
             const { fs, volume } = await createFs({ "/repo/file.txt": SAMPLE_TEXT });
             await fs.symlink("./file.txt", "/repo/link.txt");
             const cases = [
-                { path: "/repo/file.txt", follow: true },
-                { path: "/repo", follow: true },
-                { path: "/repo/link.txt", follow: true },
-                { path: "/repo/link.txt", follow: false }
+                { path: "/repo/file.txt", follow: true, kind: "isFile" },
+                { path: "/repo", follow: true, kind: "isDirectory" },
+                { path: "/repo/link.txt", follow: true, kind: "isFile" },
+                { path: "/repo/link.txt", follow: false, kind: "isSymbolicLink" }
             ];
-            for (const { path, follow } of cases) {
+            for (const { path, follow, kind } of cases) {
                 const stats = follow ? await fs.stat(path) : await fs.lstat(path);
-                const reference = (follow
-                    ? await volume.stat(path) : await volume.lstat(path)) as unknown as Record<string, () => boolean>;
                 const predicates = stats as unknown as Record<string, () => boolean>;
                 for (const predicate of FILE_TYPE_PREDICATES) {
-                    expect(predicates[predicate](), `${path} ${predicate} follow=${follow}`).toBe(reference[predicate]());
+                    expect(predicates[predicate](), `${path} ${predicate} follow=${follow}`).toBe(predicate === kind);
                 }
             }
         });
@@ -1104,7 +1103,7 @@ describe("makeFsModule", () => {
         describe("lstat does not follow the link", () => {
             it("resolves for a dangling symlink and reports it as a link rather than a file", async () => {
                 const { fs, volume } = await createFs({ "/repo/keep.txt": "" });
-                await volume.symlink("missing.txt", "/repo/dangling");
+                await symlinkFusePath(volume, "missing.txt", "/repo/dangling");
                 const stats = await fs.lstat("/repo/dangling");
                 expect(stats.isSymbolicLink()).toBe(true);
                 expect(stats.isFile()).toBe(false);
@@ -1119,8 +1118,8 @@ describe("makeFsModule", () => {
             });
             it("reports a symlink to a directory as a link while stat reports a directory", async () => {
                 const { fs, volume } = await createFs({ "/repo/keep.txt": "" });
-                await volume.mkdir("/repo/dir");
-                await volume.symlink("dir", "/repo/dirlink");
+                await mkdirFusePath(volume, "/repo/dir");
+                await symlinkFusePath(volume, "dir", "/repo/dirlink");
                 expect((await fs.lstat("/repo/dirlink")).isSymbolicLink()).toBe(true);
                 expect((await fs.lstat("/repo/dirlink")).isDirectory()).toBe(false);
                 expect((await fs.stat("/repo/dirlink")).isDirectory()).toBe(true);
@@ -1130,12 +1129,12 @@ describe("makeFsModule", () => {
         describe("readlink answers with the target exactly as stored", () => {
             it("keeps a relative target relative rather than resolving it", async () => {
                 const { fs, volume } = await createFs({ "/repo/keep.txt": "" });
-                await volume.symlink("../a/./b.txt", "/repo/rel");
+                await symlinkFusePath(volume, "../a/./b.txt", "/repo/rel");
                 expect(await fs.readlink("/repo/rel")).toBe("../a/./b.txt");
             });
             it("keeps an unnormalised absolute target unnormalised", async () => {
                 const { fs, volume } = await createFs({ "/repo/keep.txt": "" });
-                await volume.symlink("/repo/./a/../file.txt", "/repo/abs");
+                await symlinkFusePath(volume, "/repo/./a/../file.txt", "/repo/abs");
                 expect(await fs.readlink("/repo/abs")).toBe("/repo/./a/../file.txt");
             });
             it("keeps the target of a link in a loop", async () => {
@@ -1147,9 +1146,9 @@ describe("makeFsModule", () => {
         describe("realpath resolves the whole chain", () => {
             it("answers the final canonical path for a chain of links", async () => {
                 const { fs, volume } = await createFs({ "/repo/file.txt": "contents" });
-                await volume.symlink("file.txt", "/repo/link1");
-                await volume.symlink("link1", "/repo/link2");
-                await volume.symlink("link2", "/repo/link3");
+                await symlinkFusePath(volume, "file.txt", "/repo/link1");
+                await symlinkFusePath(volume, "link1", "/repo/link2");
+                await symlinkFusePath(volume, "link2", "/repo/link3");
                 expect(await fs.realpath("/repo/link3")).toBe("/repo/file.txt");
                 expect(await fs.readFile("/repo/link3", "utf8")).toBe("contents");
             });
@@ -1172,7 +1171,7 @@ describe("makeFsModule", () => {
         describe("copyFile follows the link", () => {
             it("copies the contents rather than the link", async () => {
                 const { fs, volume } = await createFs({ "/repo/file.txt": "contents" });
-                await volume.symlink("file.txt", "/repo/link");
+                await symlinkFusePath(volume, "file.txt", "/repo/link");
                 await fs.copyFile("/repo/link", "/repo/copy.txt");
                 const copy = await fs.lstat("/repo/copy.txt");
                 expect(copy.isSymbolicLink()).toBe(false);
@@ -1270,7 +1269,7 @@ describe("makeFsModule", () => {
             it("resolves a relative write against root", async () => {
                 const { fs, volume } = await createFs(TREE, ROOT);
                 await fs.writeFile("created.txt", "written");
-                expect(await volume.readFile("/repo/created.txt", "utf8")).toBe("written");
+                expect(await readText(volume, "/repo/created.txt")).toBe("written");
             });
             it("allows an absolute path inside root", async () => {
                 const { fs } = await createFs(TREE, ROOT);
@@ -1289,7 +1288,7 @@ describe("makeFsModule", () => {
             });
             it("allows a path through a symlink that stays inside root", async () => {
                 const { fs, volume } = await createFs(TREE, ROOT);
-                await volume.symlink("/repo/sub", "/repo/link");
+                await symlinkFusePath(volume, "/repo/sub", "/repo/link");
                 expect(await fs.readFile("/repo/link/nested.txt", "utf8")).toBe("nested");
             });
         });
@@ -1447,7 +1446,7 @@ describe("makeFsModule", () => {
                     path: "/repo/file.txt",
                     dest: "/outside/moved.txt"
                 });
-                expect(await volume.readFile("/repo/file.txt", "utf8")).toBe("contents");
+                expect(await readText(volume, "/repo/file.txt")).toBe("contents");
                 expect(await exists(volume, "/outside/moved.txt")).toBe(false);
             });
             it("denies cp when only the source escapes root", async () => {
@@ -1494,8 +1493,8 @@ describe("makeFsModule", () => {
         describe("symlinks pointing outside root", () => {
             async function createEscapingFs(): ReturnType<typeof createFs> {
                 const created = await createFs(TREE, ROOT);
-                await created.volume.symlink("/outside", "/repo/dir-link");
-                await created.volume.symlink("/outside/secret.txt", "/repo/file-link.txt");
+                await symlinkFusePath(created.volume, "/outside", "/repo/dir-link");
+                await symlinkFusePath(created.volume, "/outside/secret.txt", "/repo/file-link.txt");
                 return created;
             }
             it("denies reading through an escaping symlink", async () => {
@@ -1521,7 +1520,7 @@ describe("makeFsModule", () => {
                     code: "EACCES",
                     path: "/repo/dir-link/planted.txt"
                 });
-                expect(await volume.readFile("/outside/secret.txt", "utf8")).toBe("secret");
+                expect(await readText(volume, "/outside/secret.txt")).toBe("secret");
                 expect(await exists(volume, "/outside/planted.txt")).toBe(false);
             });
             it("refuses cp's dereference option, which would copy an escaping link's target inside root", async () => {
@@ -1540,7 +1539,7 @@ describe("makeFsModule", () => {
             const VICTIM = "/outside/pwned.txt";
             async function createDanglingFs(): ReturnType<typeof createFs> {
                 const created = await createFs(TREE, ROOT);
-                await created.volume.symlink(VICTIM, DANGLING);
+                await symlinkFusePath(created.volume, VICTIM, DANGLING);
                 return created;
             }
             it("denies writing through a dangling escaping symlink", async () => {
@@ -1581,7 +1580,7 @@ describe("makeFsModule", () => {
             });
             it("denies a path descending through a dangling escaping symlink", async () => {
                 const { fs, volume } = await createFs(TREE, ROOT);
-                await volume.symlink("/outside/nursery", "/repo/dir-bomb");
+                await symlinkFusePath(volume, "/outside/nursery", "/repo/dir-bomb");
                 expect(await readDenial(fs.writeFile("/repo/dir-bomb/planted.txt", "x"))).toMatchObject({
                     code: "EACCES",
                     syscall: "open",
@@ -1591,8 +1590,8 @@ describe("makeFsModule", () => {
             });
             it("denies writing through a chain of dangling symlinks that escapes root", async () => {
                 const { fs, volume } = await createFs(TREE, ROOT);
-                await volume.symlink("/repo/hop", DANGLING);
-                await volume.symlink(VICTIM, "/repo/hop");
+                await symlinkFusePath(volume, "/repo/hop", DANGLING);
+                await symlinkFusePath(volume, VICTIM, "/repo/hop");
                 expect(await readDenial(fs.writeFile(DANGLING, "PWNED"))).toMatchObject({
                     code: "EACCES",
                     syscall: "open",
@@ -1604,23 +1603,23 @@ describe("makeFsModule", () => {
         describe("dangling symlinks pointing inside root", () => {
             it("allows writing through a dangling symlink whose target is inside root", async () => {
                 const { fs, volume } = await createFs(TREE, ROOT);
-                await volume.symlink("/repo/later.txt", "/repo/eager");
+                await symlinkFusePath(volume, "/repo/later.txt", "/repo/eager");
                 await expect(fs.writeFile("/repo/eager", "arrived")).resolves.toBeUndefined();
             });
             it("allows a relative dangling target inside root", async () => {
                 const { fs, volume } = await createFs(TREE, ROOT);
-                await volume.symlink("../later.txt", "/repo/sub/eager");
+                await symlinkFusePath(volume, "../later.txt", "/repo/sub/eager");
                 await expect(fs.writeFile("/repo/sub/eager", "arrived")).resolves.toBeUndefined();
             });
             it("allows writing through a chain of dangling symlinks inside root", async () => {
                 const { fs, volume } = await createFs(TREE, ROOT);
-                await volume.symlink("/repo/hop", "/repo/eager");
-                await volume.symlink("/repo/later.txt", "/repo/hop");
+                await symlinkFusePath(volume, "/repo/hop", "/repo/eager");
+                await symlinkFusePath(volume, "/repo/later.txt", "/repo/hop");
                 await expect(fs.writeFile("/repo/eager", "arrived")).resolves.toBeUndefined();
             });
             it("allows reading a dangling symlink's own metadata and target", async () => {
                 const { fs, volume } = await createFs(TREE, ROOT);
-                await volume.symlink("/repo/missing.txt", "/repo/dangling");
+                await symlinkFusePath(volume, "/repo/missing.txt", "/repo/dangling");
                 expect((await fs.lstat("/repo/dangling")).isSymbolicLink()).toBe(true);
                 expect(await fs.readlink("/repo/dangling")).toBe("/repo/missing.txt");
                 expect(await readCode(fs.stat("/repo/dangling"))).toBe("ENOENT");
@@ -1668,7 +1667,7 @@ describe("makeFsModule", () => {
             });
             it("allows a relative symlink inside root pointing at another path inside root", async () => {
                 const { fs, volume } = await createFs(TREE, ROOT);
-                await volume.symlink("../file.txt", "/repo/sub/rel-link.txt");
+                await symlinkFusePath(volume, "../file.txt", "/repo/sub/rel-link.txt");
                 expect(await fs.readFile("/repo/sub/rel-link.txt", "utf8")).toBe("contents");
                 expect(await fs.readlink("/repo/sub/rel-link.txt")).toBe("../file.txt");
             });
@@ -1676,7 +1675,7 @@ describe("makeFsModule", () => {
                 const { fs, volume } = await createFs(TREE, ROOT);
                 await fs.mkdir("fresh/deep", { recursive: true });
                 await fs.writeFile("fresh/deep/created.txt", "written");
-                expect(await volume.readFile("/repo/fresh/deep/created.txt", "utf8")).toBe("written");
+                expect(await readText(volume, "/repo/fresh/deep/created.txt")).toBe("written");
                 expect(await fs.readFile("fresh/deep/created.txt", "utf8")).toBe("written");
             });
         });
@@ -1721,7 +1720,7 @@ describe("makeFsModule", () => {
                     dest: "/repo/moved.txt"
                 });
                 expect(await exists(volume, "/repo/copy.txt")).toBe(false);
-                expect(await volume.readFile("/outside/secret.txt", "utf8")).toBe("secret");
+                expect(await readText(volume, "/outside/secret.txt")).toBe("secret");
             });
             it("denies mkdtemp when the prefix resolves outside root", async () => {
                 const { fs, volume } = await createFs(TREE, ROOT);
@@ -1738,8 +1737,8 @@ describe("makeFsModule", () => {
             });
             it("denies a path escaping through a symlinked parent directory", async () => {
                 const { fs, volume } = await createFs(TREE, ROOT);
-                await volume.mkdir("/repo/nest", { recursive: true });
-                await volume.symlink("/outside", "/repo/nest/parent-link");
+                await mkdirFusePath(volume, "/repo/nest", { recursive: true });
+                await symlinkFusePath(volume, "/outside", "/repo/nest/parent-link");
                 expect(await readDenial(fs.readFile("/repo/nest/parent-link/secret.txt", "utf8"))).toMatchObject({
                     code: "EACCES",
                     syscall: "open",
@@ -1817,7 +1816,7 @@ describe("makeFsModule", () => {
 
 async function createFs(files: Record<string,string> = {}, root?: string) {
  const adapter = await createFuseFixture(Volume.fromJSON(files, '/'));
- return { fs: makeFsModule({adapter, root}), volume: createFsBridge(adapter, { codec: fsCodec }), io: vi.spyOn(adapter, "getattr") };
+ return { fs: makeFsModule({adapter, root}), volume: adapter, io: vi.spyOn(adapter, "getattr") };
 }
 async function createOptionFs() {
  const fixture = await createFs({'/repo/file.txt':'hi', '/repo/tree/nested/inner.txt':'inner'});
@@ -1826,24 +1825,24 @@ async function createOptionFs() {
  fixture.io.mockClear();
  return fixture;
 }
-async function exists(volume: ReturnType<typeof createFsBridge>, path: string) {
- try { await volume.lstat(path); return true; }
+async function exists(volume: FuseFileSystem, path: string) {
+ try { await statFusePath(volume, path, { followFinal: false }); return true; }
  catch(error) { if ((error as {code?:string}).code === 'ENOENT') return false; throw error; }
 }
-async function snapshotVolume(volume: ReturnType<typeof createFsBridge>) {
+async function snapshotVolume(volume: FuseFileSystem) {
  const result: Record<string,string|null> = {};
  const directories=['/'];
  for (const directory of directories) {
-  const names=await volume.readdir(directory);
+  const names=await readFuseDirectory(volume, directory).then(entries => entries.map(entry => new TextDecoder().decode(entry.name)));
   if (!names.length && directory !== '/') result[directory]=null;
   for (const name of names) {
    const path=(directory==='/'?'':directory)+'/'+name;
-   if ((await volume.stat(path)).isDirectory()) directories.push(path);
-   else result[path]=await volume.readFile(path,'utf8');
+   if ((await statFusePath(volume, path)).type === "directory") directories.push(path);
+   else result[path]=await readText(volume, path);
   }
  }
  return result;
 }
-async function createLoop(volume: ReturnType<typeof createFsBridge>) {
- await volume.symlink('b','/repo/a'); await volume.symlink('a','/repo/b');
+async function createLoop(volume: FuseFileSystem) {
+ await symlinkFusePath(volume, 'b', '/repo/a'); await symlinkFusePath(volume, 'a', '/repo/b');
 }

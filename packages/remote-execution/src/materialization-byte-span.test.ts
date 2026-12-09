@@ -1,3 +1,5 @@
+import { createMemoryFuseFileSystem, writeFuseFile, openFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished } from "vitest";
 import { expect, it, vi } from 'vitest';
 import { fileSystem } from '../testing/filesystem.js';
 import { createFileServer } from './files.js';
@@ -121,15 +123,20 @@ it('bounds live canonical reads and directory carriers before retaining their by
 it('refuses an oversized upload descriptor fragment before transmitting any chunk', async () => {
  const bytes = Uint8Array.of(1, 2);
  Object.defineProperty(bytes, 'length', { value: 1 });
- const descriptor = { stat: vi.fn(), read: async () => bytes, close: vi.fn() };
+ const fs = createMemoryFuseFileSystem();
+ await writeFuseFile(fs, '/source', bytes);
+ const file = await openFuseFile(fs, '/source', { flag: 'r' });
+ vi.spyOn(fs, 'read').mockResolvedValue(bytes);
+ const release = vi.spyOn(fs, 'release');
+ onTestFinished(async () => { await file.release(); await fs.destroy(); });
  const declaration = { size: '2', digest: '0'.repeat(64) };
  const uploadChunk = vi.fn(); const abortUpload = vi.fn(async () => {});
  await expect(uploadDescriptor({
   beginUpload: async () => ({ ...declaration, uploadId: 'u', state: 'open', committedOffset: '0' }),
   inspectUpload: vi.fn(), uploadChunk, commitUpload: vi.fn(), abortUpload,
- }, descriptor, declaration, { maxChunkBytes: 1,
-  freshness: { descriptor, identity: {}, version: 'v1', profile: 'immutable', assertCurrent: async () => {}, invalidate: vi.fn() },
+ }, fs, file.ino, file.fh, declaration, { maxChunkBytes: 1,
+  freshness: { fs, ino: file.ino, fh: file.fh, identity: {}, version: 'v1', profile: 'immutable', assertCurrent: async () => {}, invalidate: vi.fn() },
  })).rejects.toMatchObject({ status: 503 });
  expect(uploadChunk).not.toHaveBeenCalled(); expect(abortUpload).toHaveBeenCalledOnce();
- expect(descriptor.close).not.toHaveBeenCalled();
+ expect(release).not.toHaveBeenCalled();
 });

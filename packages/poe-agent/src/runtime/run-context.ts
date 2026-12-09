@@ -52,7 +52,7 @@ export class RunContext {
   readonly childRuns = new Set<Promise<unknown>>();
 
   readonly #logger: RunContextLogger;
-  readonly #ownsFileSystem: boolean;
+  #ownsFileSystem: boolean;
   readonly #disposeHooks: DisposeHook[] = [];
 
   #disposing?: Promise<void>;
@@ -117,34 +117,43 @@ export class RunContext {
   }
 
   async #disposeInternal(): Promise<void> {
-    if (!this.abortController.signal.aborted) {
-      this.abortController.abort();
-    }
-
-    const errors: unknown[] = [];
-    const failedHooks: DisposeHook[] = [];
-
-    for (let index = this.#disposeHooks.length - 1; index >= 0; index -= 1) {
-      const hook = this.#disposeHooks[index];
-      if (!hook) {
-        continue;
+    let failure: { reason: unknown } | undefined;
+    try {
+      if (!this.abortController.signal.aborted) {
+        this.abortController.abort();
       }
-
+  
+      const errors: unknown[] = [];
+      const failedHooks: DisposeHook[] = [];
+  
+      for (let index = this.#disposeHooks.length - 1; index >= 0; index -= 1) {
+        const hook = this.#disposeHooks[index];
+        if (!hook) {
+          continue;
+        }
+  
+        try {
+          await hook();
+        } catch (error) {
+          errors.push(error);
+          failedHooks.unshift(hook);
+          this.#logger.error("Dispose hook failed.", error);
+        }
+      }
+  
+      this.#disposeHooks.splice(0, this.#disposeHooks.length, ...failedHooks);
+  
+      if (errors.length > 0) {
+        throw new AggregateError(errors, "RunContext disposal failed.");
+      }
+    } catch (reason) { failure = { reason }; }
+    if (this.#ownsFileSystem) {
       try {
-        await hook();
-      } catch (error) {
-        errors.push(error);
-        failedHooks.unshift(hook);
-        this.#logger.error("Dispose hook failed.", error);
-      }
+        await this.runtime.fs.destroy();
+        this.#ownsFileSystem = false;
+      } catch (reason) { failure ??= { reason }; }
     }
-
-    this.#disposeHooks.splice(0, this.#disposeHooks.length, ...failedHooks);
-
-    if (errors.length > 0) {
-      throw new AggregateError(errors, "RunContext disposal failed.");
-    }
-    if (this.#ownsFileSystem) await this.runtime.fs.destroy();
+    if (failure) throw failure.reason;
   }
 }
 

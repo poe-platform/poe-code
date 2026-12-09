@@ -83,7 +83,7 @@ export async function migrateSnapshotFile(options: SnapshotMigrationFileOptions)
           throw new TypeError("Migration filesystem must support anonymous files, retained writes, sync and hard links.");
         const parent = await resolveFuseParent(adapter, outputPath!);
         let file: Awaited<ReturnType<NonNullable<FuseFileSystem["createAnonymous"]>>> | undefined;
-        let failed = false;
+        let failure: { reason: unknown } | undefined;
         try {
           file = await adapter.createAnonymous(parent.ino, 0o600);
           const bytes = new TextEncoder().encode(contents);
@@ -98,17 +98,16 @@ export async function migrateSnapshotFile(options: SnapshotMigrationFileOptions)
           await adapter.fsync(file.ino, file.fh, false);
           const linked = await adapter.link(file.ino, parent.ino, parent.name);
           await adapter.forget(linked.ino, 1);
-        } catch (error) { failed = true; throw error; }
-        finally {
+        } catch (reason) { failure = { reason }; }
+        {
           const cleanup = await Promise.allSettled([
             parent.forget(),
             ...(file ? [adapter.release(file.ino, file.fh), adapter.forget(file.ino, 1)] : [])
           ]);
-          if (!failed) {
-            const rejection = cleanup.find(result => result.status === "rejected");
-            if (rejection?.status === "rejected") await Promise.reject(rejection.reason);
-          }
+          const rejection = cleanup.find(result => result.status === "rejected");
+          if (rejection?.status === "rejected") failure ??= { reason: rejection.reason };
         }
+        if (failure) throw failure.reason;
     } catch (error) {
         if (hasOwnErrorCode(error, "EEXIST"))
           throw Object.assign(

@@ -25,10 +25,6 @@ import {
 import {
   inspect
 } from "#safe-js-platform";
-import type {
-  FsBridge,
-  FsBridgeEncoding
-} from "@poe-code/safe-fs/core";
 type PathLike = string | Uint8Array | URL;
 
 import { dirname, isAbsolute, resolve } from "./paths.js";
@@ -65,12 +61,6 @@ type FsOperationName =
   | "truncate"
   | "utimes"
   | "writeFile";
-
-// Operations whose node result already crosses into the sandbox unchanged.
-type FsPassthroughName = Exclude<
-  FsOperationName,
-  "lstat" | "mkdtemp" | "readFile" | "readdir" | "readlink" | "realpath" | "stat"
->;
 
 // Whether node answers with a Buffer when an encoding is not given: readFile
 // defaults to a Buffer, while readdir, readlink, realpath, and mkdtemp default to
@@ -291,7 +281,9 @@ export type SandboxDirent = {
   readonly parentPath: string;
 } & FileTypePredicates;
 
-type StringEncoding = FsBridgeEncoding;
+type StringEncoding = "ascii" | "utf8" | "utf-8" | "utf16le" | "utf-16le"
+  | "ucs2" | "ucs-2" | "base64" | "base64url" | "latin1" | "binary" | "hex";
+type DirectoryOptions = { recursive?: boolean; mode?: number | string };
 
 type EncodingOptions = StringEncoding | { encoding: StringEncoding };
 
@@ -317,7 +309,23 @@ export type FsModuleOptions = {
   readFileMaxBytes?: number;
 };
 
-export type FsModule = Pick<FsBridge, FsPassthroughName> & {
+export type FsModule = {
+  access(path: unknown, mode?: number): Promise<void>;
+  appendFile(path: unknown, data: unknown, options?: unknown): Promise<void>;
+  chmod(path: unknown, mode: unknown): Promise<void>;
+  copyFile(source: unknown, destination: unknown, mode?: number): Promise<void>;
+  cp(source: unknown, destination: unknown, options?: unknown): Promise<void>;
+  link(source: unknown, destination: unknown): Promise<void>;
+  mkdir(path: unknown, options: DirectoryOptions & { recursive: true }): Promise<string | undefined>;
+  mkdir(path: unknown, options?: number | string | (DirectoryOptions & { recursive?: false }) | null): Promise<void>;
+  mkdir(path: unknown, options?: number | string | DirectoryOptions | null): Promise<string | undefined>;
+  rename(source: unknown, destination: unknown): Promise<void>;
+  rm(path: unknown, options?: unknown): Promise<void>;
+  rmdir(path: unknown, options?: unknown): Promise<void>;
+  symlink(target: unknown, path: unknown, type?: unknown): Promise<void>;
+  truncate(path: unknown, length?: number): Promise<void>;
+  utimes(path: unknown, atime: unknown, mtime: unknown): Promise<void>;
+  writeFile(path: unknown, data: unknown, options?: unknown): Promise<void>;
   readFile(path: PathLike, options: ReadFileOptions): Promise<string>;
   readlink(path: PathLike, options?: EncodingOptions): Promise<string>;
   realpath(path: PathLike, options?: EncodingOptions): Promise<string>;
@@ -370,11 +378,11 @@ export function makeFsModule(options: FsModuleOptions): FsModuleExports {
   const cwd = options.cwd ?? rootPath ?? "/";
   const bag = (value: unknown): Record<string, unknown> =>
     value !== null && typeof value === "object" ? (value as Record<string, unknown>) : {};
-  const encoding = (value: unknown, fallback = "utf8"): FsBridgeEncoding => {
+  const encoding = (value: unknown, fallback = "utf8"): StringEncoding => {
     const selected = typeof value === "string" ? value : (bag(value).encoding ?? fallback);
     if (typeof selected !== "string" || !fsCodec.isEncoding(selected))
       throw new TypeError("Invalid encoding");
-    return selected as FsBridgeEncoding;
+    return selected as StringEncoding;
   };
   const mode = (value: unknown, fallback: number): number => {
     if (
@@ -656,7 +664,8 @@ export function makeFsModule(options: FsModuleOptions): FsModuleExports {
     const target = await resolveFusePublicationTarget(fs, destination, controls);
     let input: Awaited<ReturnType<typeof resolveFusePath>> | undefined;
     let handle: Awaited<ReturnType<FuseFileSystem["open"]>> | undefined;
-    let failed = false;
+    let failure: { reason: unknown } | undefined;
+    let same = false;
     try {
       if (target.entry && flags === 1) throw new FsError("EEXIST", { path: destination });
       if (target.entry?.attr.type === "directory")
@@ -665,50 +674,47 @@ export function makeFsModule(options: FsModuleOptions): FsModuleExports {
       if (input.attr.type !== "file")
         throw new FsError(input.attr.type === "directory" ? "EISDIR" : "EINVAL", { path: source });
       if (target.entry) {
-        const same = await compareFuseInodes(fs, input.ino, fs, target.entry.ino, controls);
-        if (same === true) return;
-        if (same === undefined || !target.entry.attr.revision)
+        const identity = await compareFuseInodes(fs, input.ino, fs, target.entry.ino, controls);
+        same = identity === true;
+        if (identity === undefined || !same && !target.entry.attr.revision)
           throw new FsError("ENOTSUP", { syscall: "copyFile", path: destination });
-        if (target.entry.attr.preserveIdentityPublication === false && target.entry.attr.nlink !== 1n)
+        if (!same && target.entry.attr.preserveIdentityPublication === false && target.entry.attr.nlink !== 1n)
           throw new FsError("ENOTSUP", { syscall: "copyFile", path: destination });
       }
-      handle = await fs.open(input.ino, { ...controls, access: "read" });
-      const chunks = (async function* () {
-        let offset = 0n;
-        for (;;) {
-          const chunk = await fs.read(input!.ino, handle!, offset, 65536, controls);
-          if (!chunk.length) break;
-          offset += BigInt(chunk.length);
-          yield chunk;
-        }
-      })();
-      const published = await fs.publish(target.parent, target.name, chunks, {
-        ...controls,
-        expected: target.entry?.attr.revision ?? null,
-        ancestors: target.ancestors,
-        preserveIdentity: target.entry !== undefined && target.entry.attr.preserveIdentityPublication !== false,
-        mode: (input.attr.mode ?? 0o666) & 0o7777
-      });
-      await fs.forget(published.ino, 1);
-    } catch (error) {
-      failed = true;
-      throw error;
-    } finally {
+      if (!same) {
+        handle = await fs.open(input.ino, { ...controls, access: "read" });
+        const chunks = (async function* () {
+          let offset = 0n;
+          for (;;) {
+            const chunk = await fs.read(input!.ino, handle!, offset, 65536, controls);
+            if (!chunk.length) break;
+            offset += BigInt(chunk.length);
+            yield chunk;
+          }
+        })();
+        const published = await fs.publish(target.parent, target.name, chunks, {
+          ...controls,
+          expected: target.entry?.attr.revision ?? null,
+          ancestors: target.ancestors,
+          preserveIdentity: target.entry !== undefined && target.entry.attr.preserveIdentityPublication !== false,
+          mode: (input.attr.mode ?? 0o666) & 0o7777
+        });
+        await fs.forget(published.ino, 1);
+      }
+    } catch (reason) { failure = { reason }; }
+    {
       const cleanups = [
         ...(handle === undefined ? [] : [() => fs.release(input!.ino, handle!)]),
         ...(input === undefined ? [] : [input.forget]),
         target.forget
       ];
-      let cleanupFailure: unknown;
       for (const cleanup of cleanups) {
         try {
           await cleanup();
-        } catch (error) {
-          cleanupFailure ??= error;
-        }
+        } catch (reason) { failure ??= { reason }; }
       }
-      if (!failed && cleanupFailure !== undefined) await Promise.reject(cleanupFailure);
     }
+    if (failure) throw failure.reason;
   };
   const methods = {
     readFile,

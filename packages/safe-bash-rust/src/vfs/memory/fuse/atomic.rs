@@ -211,9 +211,51 @@ impl MemoryFuse {
     }
 }
 
+impl FuseAtomicObservation {
+    // Overlay-only namespace effects must commit under the same backing locks
+    // as their retained conditions. The callback must not call a provider.
+    pub(crate) fn commit<T>(
+        observations: &[Self],
+        options: &FuseOptions<'_>,
+        commit: impl FnOnce() -> Result<T, String>,
+    ) -> Result<T, String> {
+        options.check()?;
+        let mut stores: Vec<_> = observations.iter().map(|observation| &observation.memory.storage).collect();
+        stores.sort_unstable_by_key(|store| store.id);
+        stores.dedup_by_key(|store| store.id);
+        let locks = stores.iter().map(|store| store.state.write().map_err(|_| "EIO: atomic storage lock poisoned".to_owned())).collect::<Result<Vec<_>, _>>()?;
+        options.check()?;
+        for observation in observations {
+            if observation.cancellation.is_cancelled() { return Err("EBADF: observed filesystem destroyed".into()); }
+            let index = stores.iter().position(|store| store.id == observation.memory.storage.id).unwrap();
+            observation.memory.check(&locks[index])?;
+        }
+        commit()
+    }
+}
+
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn namespace_commit_holds_every_backing_lock_and_refuses_stale_observations() {
+        let lower = MemoryVfs::new(); let upper = MemoryVfs::new();
+        let low = lower.fuse(); let high = upper.fuse();
+        let observations = [&low, &high].into_iter().map(|fs| fs.observe(FuseAtomicCondition::Entry(&FuseEntryBinding {
+            parent: fs.root(), name: b"entry".to_vec(), expected: None,
+        })).unwrap()).collect::<Vec<_>>();
+        FuseAtomicObservation::commit(&observations, &Default::default(), || {
+            assert!(matches!(lower.state.try_write(), Err(std::sync::TryLockError::WouldBlock)));
+            assert!(matches!(upper.state.try_write(), Err(std::sync::TryLockError::WouldBlock)));
+            Ok(())
+        }).unwrap();
+        lower.write_bytes("/entry", b"concurrent", false).unwrap();
+        let result: Result<(), String> = FuseAtomicObservation::commit(&observations, &Default::default(), || panic!("stale namespace commit ran"));
+        assert!(result.unwrap_err().starts_with("EAGAIN:"));
+        assert!(lower.state.try_write().is_ok()); assert!(upper.state.try_write().is_ok());
+    }
 
     #[test]
     fn observation_locks_follow_existing_storage_id_order() {

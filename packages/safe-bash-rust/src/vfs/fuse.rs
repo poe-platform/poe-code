@@ -121,8 +121,9 @@ impl FuseOptions<'_> {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct FuseRevision {
     pub(crate) scope: u64,
-    identity: EntryIdentity,
-    version: u64,
+    pub(super) identity: EntryIdentity,
+    pub(super) version: u64,
+    pub(super) backing: Option<std::sync::Arc<FuseRevision>>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -152,6 +153,7 @@ impl FuseStat {
                     scope,
                     identity,
                     version,
+                    backing: None,
                 });
         let nanoseconds = |milliseconds: f64| {
             if !milliseconds.is_finite() {
@@ -179,6 +181,7 @@ impl FuseStat {
 impl FuseRevision {
     pub(crate) fn matches(&self, scope: u64, stat: &FileStat) -> bool {
         self.scope == scope
+            && self.backing.is_none()
             && stat.identity.as_ref() == Some(&self.identity)
             && stat.revision == Some(self.version)
     }
@@ -662,7 +665,8 @@ pub trait FuseFileSystem: Send + Sync {
         Box::pin(async move { Err("ENOTSUP: symlink creation unavailable".into()) })
     }
     /// Consume privately with backpressure, then compare and publish atomically.
-    /// Source callbacks run without filesystem locks. Pending reads are cancelled
+    /// A successful EOF and successful source close must precede visible commit;
+    /// a close error aborts publication. Source callbacks run without filesystem locks. Pending reads are cancelled
     /// by the invocation signal or destruction; destruction drains source cleanup.
     fn publish<'a>(
         &'a self,

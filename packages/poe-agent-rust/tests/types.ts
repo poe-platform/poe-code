@@ -273,3 +273,6 @@ const completePublicApiA: typeof original = own;
 const completePublicApiB: Pick<typeof own, keyof typeof original> =
   null as unknown as typeof original;
 void [completePublicApiA, completePublicApiB];
+
+// @ts-expect-error Session-store cancellation is not part of either public API.
+own.createAgentSessionStore({ signal: new AbortController().signal });

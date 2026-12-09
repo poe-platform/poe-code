@@ -7,13 +7,14 @@ export async function withFileSystem<T>(
   operation: (fs: FuseFileSystem) => Promise<T>
 ): Promise<T> {
   const fs = adapter ?? await openHostSourceFileSystem();
-  let failed = false;
-  try { return await operation(fs); }
-  catch (error) { failed = true; throw error; }
-  finally {
-    if (adapter === undefined) {
-      try { await fs.destroy(); }
-      catch (error) { if (!failed) await Promise.reject(error); }
-    }
+  let result!: T;
+  let failure: { reason: unknown } | undefined;
+  try { result = await operation(fs); }
+  catch (reason) { failure = { reason }; }
+  if (adapter === undefined) {
+    try { await fs.destroy(); }
+    catch (reason) { failure ??= { reason }; }
   }
+  if (failure) throw failure.reason;
+  return result;
 }

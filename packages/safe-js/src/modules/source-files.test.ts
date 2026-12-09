@@ -34,7 +34,6 @@ afterEach(async () => {
   finally {
     await core?.destroy();
     resolver = undefined;
-    core = undefined;
     vi.restoreAllMocks();
   }
 });

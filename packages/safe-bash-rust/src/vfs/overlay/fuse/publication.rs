@@ -1,4 +1,41 @@
 use super::*;
+use super::copy_up::Mutation;
+use std::cell::RefCell;
+use std::task::{Context, Poll};
+
+// The producer and its cleanup may mutate this overlay. Only after EOF and
+// successful cleanup do we reserve the namespace through backing commit/adoption.
+struct CommitSource<'a, 'b> {
+    source: Option<Box<dyn FuseByteSource + 'b>>,
+    acquire: FuseFuture<'b, Mutation<'a>>,
+    held: &'b RefCell<Option<Mutation<'a>>>,
+    eof: bool,
+    closed: bool,
+}
+impl FuseByteSource for CommitSource<'_, '_> {
+    fn poll_next(&mut self, cx: &mut Context<'_>) -> Poll<Option<Result<Vec<u8>, String>>> {
+        let next = self.source.as_mut().unwrap().poll_next(cx);
+        if matches!(next, Poll::Ready(None)) { self.eof = true; }
+        next
+    }
+    fn poll_close(&mut self, cx: &mut Context<'_>) -> Poll<Result<(), String>> {
+        if !self.closed {
+            match self.source.as_mut().unwrap().poll_close(cx) {
+                Poll::Pending => return Poll::Pending,
+                Poll::Ready(result) => { self.closed = true; drop(self.source.take()); result?; }
+            }
+        }
+        if !self.eof { return Poll::Ready(Ok(())); }
+        match self.acquire.as_mut().poll(cx) {
+            Poll::Pending => Poll::Pending,
+            Poll::Ready(result) => {
+                *self.held.borrow_mut() = Some(result?);
+                Poll::Ready(Ok(()))
+            }
+        }
+    }
+}
+
 
 pub(super) enum Content<'a> {
     File(Box<dyn FuseByteSource + 'a>),
@@ -72,7 +109,7 @@ impl OverlayFuse {
             let original_upper = existing_node.as_ref().and_then(|node| node.upper);
             if options.preserve_identity {
                 let Some((_, entry)) = &existing else { return Err("ENOTSUP: preserve-identity requires an existing file".into()); };
-                if original_upper.is_none() {
+                if original_upper.is_none() && self.lower_visible(parent.id, name) {
                     return Err("ENOTSUP: lower identity publication requires a cleanup lease".into());
                 }
                 self.check_access(entry.ino.id, existing_node.as_ref().unwrap(), 2, &FuseAccessOptions { operation: controls.clone(), ..Default::default() })?;
@@ -80,7 +117,7 @@ impl OverlayFuse {
                 self.check_access(parent.id, &parent_node, 3, &FuseAccessOptions { operation: controls.clone(), ..Default::default() })?;
             }
             let mut observations = guards.observations.to_vec();
-            if original_upper.is_none() {
+            if original_upper.is_none() && self.lower_visible(parent.id, name) {
                 if let Some(lower) = parent_node.lower {
                     observations.push(self.layers[1].observe(FuseAtomicCondition::Entry(&FuseEntryBinding {
                         parent: lower, name: name.to_vec(), expected: options.expected.clone(),
@@ -99,11 +136,23 @@ impl OverlayFuse {
                 preserve_identity: options.preserve_identity,
                 ..Default::default()
             };
-            // Producer callbacks may create scratch entries through this view.
-            // Atomic backing observations still guard the destination at commit.
-            drop(mutation);
+            let committing = RefCell::new(None);
             let published = match content {
-                Content::File(source) => self.layers[0].publish(upper, name, source, &mapped).await?,
+                Content::File(source) => {
+                    drop(mutation);
+                    let expected_node = existing.as_ref().map(|(_, entry)| entry.ino.id);
+                    let source = CommitSource {
+                        source: Some(source), held: &committing, eof: false, closed: false,
+                        acquire: Box::pin(async {
+                            let mutation = self.mutation(&mapped.mutation.operation).await?;
+                            if expected_node.is_some() && self.state.lock().unwrap().nodes[&parent.id].children.get(name).copied() != expected_node {
+                                return Err("EAGAIN: overlay publication binding changed".into());
+                            }
+                            Ok(mutation)
+                        }),
+                    };
+                    self.layers[0].publish(upper, name, Box::new(source), &mapped).await?
+                },
                 Content::Symlink(target) => FusePublishedEntry {
                     entry: self.layers[0].publish_symlink(upper, name, target, &mapped).await?,
                     cleanup: None,

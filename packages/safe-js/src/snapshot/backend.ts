@@ -178,7 +178,7 @@ export async function writeSnapshotOnce(
   const parent = await resolveFuseParent(fs, snapshotPath);
   const temporaryName = new TextEncoder().encode(temporaryPath.slice(temporaryPath.lastIndexOf("/") + 1));
   let file: Awaited<ReturnType<typeof openFuseFile>> | undefined;
-  let failed = false;
+  let failure: { reason: unknown } | undefined;
   try {
     if (!fs.write || !fs.rename) throw new TypeError("Snapshot storage requires writes and rename.");
     file = await openFuseFile(fs, new BytePath(temporaryName), { root: parent.ino, flag: "wx", ...((await fs.getattr(parent.ino)).treeCleanup === true ? { ownCleanup: true } : {}) });
@@ -193,19 +193,18 @@ export async function writeSnapshotOnce(
     await fs.flush?.(file.ino, file.fh);
     await file.release();
     await fs.rename(parent.ino, temporaryName, parent.ino, parent.name);
-  } catch (error) {
-    failed = true;
+  } catch (reason) {
+    failure = { reason };
     await file?.cleanup?.remove().catch(() => undefined);
-    throw error;
-  } finally {
+  }
+  {
     const cleanup = await Promise.allSettled([
       file?.release(), file?.cleanup?.close(), parent.forget()
     ]);
-    if (!failed) {
-      const failure = cleanup.find(result => result.status === "rejected");
-      if (failure?.status === "rejected") await Promise.reject(failure.reason);
-    }
+    const rejected = cleanup.find(result => result.status === "rejected");
+    if (rejected?.status === "rejected") failure ??= { reason: rejected.reason };
   }
+  if (failure) throw failure.reason;
 }
 
 async function enqueueOperation(pendingOperations: Map<string, Promise<void>>, path: string, operation: () => Promise<void>): Promise<void> {

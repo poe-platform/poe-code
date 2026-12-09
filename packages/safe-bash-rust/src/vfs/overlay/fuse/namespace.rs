@@ -19,6 +19,9 @@ impl OverlayFuse {
                 .iter()
                 .map(|binding| {
                     validate_name(&binding.name)?;
+                    if state.nodes[&binding.parent.id].children.get(&binding.name) != Some(&binding.ino.id) {
+                        return Err("EAGAIN: overlay ancestor detached".into());
+                    }
                     Ok((
                         binding,
                         state.nodes[&binding.parent.id].clone(),
@@ -211,7 +214,7 @@ impl OverlayFuse {
                 },
             )?;
             let mut observations = guards.observations.to_vec();
-            if let Some(lower) = node.lower {
+            if let Some(lower) = node.lower.filter(|_| self.lower_visible(parent.id, name)) {
                 observations.push(self.layers[1].observe(FuseAtomicCondition::Entry(
                     &FuseEntryBinding {
                         parent: lower,
@@ -346,7 +349,7 @@ impl OverlayFuse {
             let mut observations = guards.observations.to_vec();
             // mkdir is always exclusive, including without an expected receipt.
             // Do not hide a lower entry created while upper mkdir is pending.
-            if let Some(lower) = node.lower {
+            if let Some(lower) = node.lower.filter(|_| self.lower_visible(parent.id, name)) {
                 observations.push(self.layers[1].observe(FuseAtomicCondition::Entry(
                     &FuseEntryBinding {
                         parent: lower,

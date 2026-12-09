@@ -1,39 +1,45 @@
-import { createFsFromVolume, Volume } from "memfs";
 import { describe, expect, it, vi } from "vitest";
-import type { AgentTraceFileSystem } from "../types.js";
+import { createFs } from "../../../config-mutations/testing/native.js";
 import { mapConcurrent } from "./concurrency.js";
 import { readHead } from "./head.js";
 
 describe("readHead", () => {
-  it("reads at most maxBytes from a large file", async () => {
-    const big = `${JSON.stringify({ id: "one" })}\n${"x".repeat(1_000_000)}`;
-    const fs = createFsFromVolume(Volume.fromJSON({ "/t/big.jsonl": big }))
-      .promises as unknown as AgentTraceFileSystem;
-
-    const head = await readHead(fs, "/t/big.jsonl", 1024);
+  it("bounds native reads even when the trace is large", async () => {
+    const fs = await createFs({ "/trace.jsonl": '{"id":"one"}\n' + "x".repeat(1_000_000) });
+    const read = vi.spyOn(fs, "read"),
+      release = vi.spyOn(fs, "release");
+    const head = await readHead(fs, "/trace.jsonl", 1024);
     expect(head.length).toBe(1024);
     expect(head.startsWith('{"id":"one"}')).toBe(true);
+    expect(read.mock.calls.every(([, , offset, size]) => offset + BigInt(size) <= 1024n)).toBe(
+      true
+    );
+    expect(release).toHaveBeenCalledOnce();
   });
-
-  it("uses positional reads instead of readFile when open is available", async () => {
-    const fs = createFsFromVolume(Volume.fromJSON({ "/t/a.jsonl": "hello world" }))
-      .promises as unknown as AgentTraceFileSystem;
-    const readFileSpy = vi.spyOn(fs, "readFile");
-
-    const head = await readHead(fs, "/t/a.jsonl", 5);
-    expect(head).toBe("hello");
-    expect(readFileSpy).not.toHaveBeenCalled();
-  });
-
-  it("falls back to readFile when open is unavailable", async () => {
-    const fs: AgentTraceFileSystem = {
-      readFile: async () => "abcdef",
-      writeFile: async () => undefined,
-      mkdir: async () => undefined,
-      readdir: async () => [],
-      stat: async () => ({ isFile: () => true, isDirectory: () => false })
+  it("decodes Unicode across short native reads and stops at the byte bound", async () => {
+    const storage = await createFs({ "/trace.jsonl": "a🦊z" });
+    const fs = {
+      ...storage,
+      read: vi.fn((...[ino, fh, offset, size, options]: Parameters<typeof storage.read>) =>
+        storage.read(ino, fh, offset, Math.min(size, 2), options)
+      )
     };
-    expect(await readHead(fs, "/t/a.jsonl", 3)).toBe("abc");
+    expect(await readHead(fs, "/trace.jsonl", 5)).toBe("a🦊");
+    expect(await readHead(fs, "/trace.jsonl", 3)).toBe("a�");
+  });
+  it("releases a native handle after a read failure", async () => {
+    const storage = await createFs({ "/trace.jsonl": "text" }),
+      failure = new Error("read failed");
+    const release = vi.fn(storage.release),
+      fs = {
+        ...storage,
+        release,
+        read: async () => {
+          throw failure;
+        }
+      };
+    await expect(readHead(fs, "/trace.jsonl")).rejects.toBe(failure);
+    expect(release).toHaveBeenCalledOnce();
   });
 });
 

@@ -1,21 +1,22 @@
-import { createFsFromVolume, Volume } from "memfs";
+import {
+  resolveFusePath,
+  setattrFusePath,
+  readFuseDirectory,
+  statFusePath,
+  writeFuseFile,
+  removeFusePath,
+  rmdirFusePath
+} from "@poe-code/safe-fs/runtime-core";
+import { createFs } from "../../../config-mutations/testing/native.js";
 import { describe, expect, it, vi } from "vitest";
-import type {
-  AgentTraceFileSystem,
-  TraceHeadMetadata,
-  TraceReader,
-  TraceScanDirectory
-} from "../types.js";
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
+import type { TraceHeadMetadata, TraceReader, TraceScanDirectory } from "../types.js";
 import { openTraceIndex } from "./store.js";
 
 const INDEX_DIR = "/home/me/.cache/poe-code/trace-index";
 const NOW = new Date("2026-07-24T12:00:00.000Z").getTime();
 const RECENT = "2026-07-24T10:00:00.000Z";
 const OLD = "2026-01-01T10:00:00.000Z";
-
-function makeFs(files: Record<string, string>): AgentTraceFileSystem {
-  return createFsFromVolume(Volume.fromJSON(files)).promises as unknown as AgentTraceFileSystem;
-}
 
 function fakeReader(root: string, options?: { source?: TraceReader["id"] }): TraceReader {
   return {
@@ -28,16 +29,22 @@ function fakeReader(root: string, options?: { source?: TraceReader["id"] }): Tra
     async *scan({ fs }): AsyncIterable<TraceScanDirectory> {
       let names: string[];
       try {
-        names = await fs.readdir(root);
+        names = await readFuseDirectory(fs, root).then((entries) =>
+          entries.map((entry) => new TextDecoder().decode(entry.name))
+        );
       } catch {
         return;
       }
       for (const name of names.sort()) {
         const directory = `${root}/${name}`;
-        if (!(await fs.stat(directory)).isDirectory()) {
+        if ((await statFusePath(fs, directory)).type !== "directory") {
           continue;
         }
-        const files = (await fs.readdir(directory))
+        const files = (
+          await readFuseDirectory(fs, directory).then((entries) =>
+            entries.map((entry) => new TextDecoder().decode(entry.name))
+          )
+        )
           .filter((file) => file.endsWith(".jsonl"))
           .sort()
           .map((file) => `${directory}/${file}`);
@@ -63,16 +70,14 @@ function fakeReader(root: string, options?: { source?: TraceReader["id"] }): Tra
   };
 }
 
-async function utimes(fs: AgentTraceFileSystem, filePath: string, iso: string): Promise<void> {
-  const time = new Date(iso);
-  await (
-    fs as unknown as { utimes(path: string, atime: Date, mtime: Date): Promise<void> }
-  ).utimes(filePath, time, time);
+async function utimes(fs: FuseFileSystem, filePath: string, iso: string): Promise<void> {
+  const time = BigInt(new Date(iso).getTime()) * 1_000_000n;
+  await setattrFusePath(fs, filePath, { atimeNs: time, mtimeNs: time });
 }
 
 describe("openTraceIndex", () => {
   it("indexes scanned files and queries newest-first with a limit", async () => {
-    const fs = makeFs({
+    const fs = await createFs({
       "/traces/dir-a/one.jsonl": JSON.stringify({ id: "one", cwd: "/repo", title: "One" }),
       "/traces/dir-a/two.jsonl": JSON.stringify({ id: "two", cwd: "/repo", title: "Two" }),
       "/traces/dir-b/three.jsonl": JSON.stringify({ id: "three", cwd: "/other", title: "Three" })
@@ -82,7 +87,11 @@ describe("openTraceIndex", () => {
     await utimes(fs, "/traces/dir-b/three.jsonl", "2026-07-21T00:00:00.000Z");
 
     const index = await openTraceIndex({ dir: INDEX_DIR, fs });
-    const stats = await index.sync({ readers: [fakeReader("/traces")], homeDir: "/home/me", now: () => NOW });
+    const stats = await index.sync({
+      readers: [fakeReader("/traces")],
+      homeDir: "/home/me",
+      now: () => NOW
+    });
 
     expect(stats.added).toBe(3);
     expect(stats.headReads).toBe(3);
@@ -94,11 +103,11 @@ describe("openTraceIndex", () => {
   });
 
   it("does not re-read unchanged files on a second sync", async () => {
-    const fs = makeFs({
+    const fs = await createFs({
       "/traces/dir-a/one.jsonl": JSON.stringify({ id: "one", title: "One" })
     });
     await utimes(fs, "/traces/dir-a/one.jsonl", RECENT);
-    const readFileSpy = vi.spyOn(fs, "readFile");
+    const readFileSpy = vi.spyOn(fs, "open");
 
     const index = await openTraceIndex({ dir: INDEX_DIR, fs });
     await index.sync({ readers: [fakeReader("/traces")], homeDir: "/home/me", now: () => NOW });
@@ -111,14 +120,14 @@ describe("openTraceIndex", () => {
     });
     expect(stats.headReads).toBe(0);
     expect(stats.added + stats.updated + stats.removed).toBe(0);
-    const traceReads = readFileSpy.mock.calls.filter(([file]) =>
-      String(file).startsWith("/traces/")
-    );
+    const trace = await resolveFusePath(fs, "/traces/dir-a/one.jsonl");
+    const traceReads = readFileSpy.mock.calls.filter(([ino]) => ino === trace.ino);
+    await trace.forget();
     expect(traceReads).toEqual([]);
   });
 
   it("skips stat entirely for cold files outside the hot window", async () => {
-    const fs = makeFs({
+    const fs = await createFs({
       "/traces/dir-a/old.jsonl": JSON.stringify({ id: "old", title: "Old" })
     });
     await utimes(fs, "/traces/dir-a/old.jsonl", OLD);
@@ -126,19 +135,20 @@ describe("openTraceIndex", () => {
     const index = await openTraceIndex({ dir: INDEX_DIR, fs });
     await index.sync({ readers: [fakeReader("/traces")], homeDir: "/home/me", now: () => NOW });
 
-    const statSpy = vi.spyOn(fs, "stat");
+    const statSpy = vi.spyOn(fs, "lookup");
     const stats = await index.sync({
       readers: [fakeReader("/traces")],
       homeDir: "/home/me",
       now: () => NOW
     });
     expect(stats.statted).toBe(0);
-    const traceStats = statSpy.mock.calls.filter(([file]) => String(file).endsWith(".jsonl"));
-    expect(traceStats).toEqual([]);
+    expect(
+      statSpy.mock.calls.filter(([, name]) => new TextDecoder().decode(name) === "old.jsonl")
+    ).toEqual([]);
   });
 
   it("re-indexes a changed hot file and moves it to the top", async () => {
-    const fs = makeFs({
+    const fs = await createFs({
       "/traces/dir-a/one.jsonl": JSON.stringify({ id: "one", title: "Old title" }),
       "/traces/dir-a/two.jsonl": JSON.stringify({ id: "two", title: "Two" })
     });
@@ -148,7 +158,11 @@ describe("openTraceIndex", () => {
     const index = await openTraceIndex({ dir: INDEX_DIR, fs });
     await index.sync({ readers: [fakeReader("/traces")], homeDir: "/home/me", now: () => NOW });
 
-    await fs.writeFile("/traces/dir-a/one.jsonl", JSON.stringify({ id: "one", title: "New title" }));
+    await writeFuseFile(
+      fs,
+      "/traces/dir-a/one.jsonl",
+      new TextEncoder().encode(JSON.stringify({ id: "one", title: "New title" }))
+    );
     await utimes(fs, "/traces/dir-a/one.jsonl", "2026-07-23T00:00:00.000Z");
 
     const stats = await index.sync({
@@ -165,7 +179,7 @@ describe("openTraceIndex", () => {
   });
 
   it("prunes deleted files and vanished directories", async () => {
-    const fs = makeFs({
+    const fs = await createFs({
       "/traces/dir-a/one.jsonl": JSON.stringify({ id: "one", title: "One" }),
       "/traces/dir-b/two.jsonl": JSON.stringify({ id: "two", title: "Two" })
     });
@@ -175,9 +189,8 @@ describe("openTraceIndex", () => {
     const index = await openTraceIndex({ dir: INDEX_DIR, fs });
     await index.sync({ readers: [fakeReader("/traces")], homeDir: "/home/me", now: () => NOW });
 
-    const volumeFs = fs as unknown as { unlink(path: string): Promise<void>; rmdir(path: string): Promise<void> };
-    await volumeFs.unlink("/traces/dir-b/two.jsonl");
-    await volumeFs.rmdir("/traces/dir-b");
+    await removeFusePath(fs, "/traces/dir-b/two.jsonl");
+    await rmdirFusePath(fs, "/traces/dir-b");
 
     const stats = await index.sync({
       readers: [fakeReader("/traces")],
@@ -190,7 +203,7 @@ describe("openTraceIndex", () => {
   });
 
   it("filters by cwd unless allWorkspaces is set and respects since", async () => {
-    const fs = makeFs({
+    const fs = await createFs({
       "/traces/dir-a/one.jsonl": JSON.stringify({ id: "one", cwd: "/repo", title: "One" }),
       "/traces/dir-a/two.jsonl": JSON.stringify({ id: "two", cwd: "/other", title: "Two" })
     });
@@ -221,7 +234,7 @@ describe("openTraceIndex", () => {
         });
       }
     }
-    const fs = makeFs(files);
+    const fs = await createFs(files);
     for (let dir = 0; dir < 5; dir += 1) {
       for (let file = 0; file < 3; file += 1) {
         await utimes(
@@ -234,18 +247,16 @@ describe("openTraceIndex", () => {
     const index = await openTraceIndex({ dir: INDEX_DIR, fs });
     await index.sync({ readers: [fakeReader("/traces")], homeDir: "/home/me", now: () => NOW });
 
-    const readFileSpy = vi.spyOn(fs, "readFile");
+    const readFileSpy = vi.spyOn(fs, "open");
     const references = await index.query({ limit: 3, allWorkspaces: true });
     expect(references).toHaveLength(3);
     expect(references[0]?.id).toBe("t-4-2");
-    const shardReads = readFileSpy.mock.calls.filter(([file]) =>
-      String(file).includes("/shards/")
-    );
-    expect(shardReads.length).toBeLessThanOrEqual(2);
+    // One manifest and at most two candidate shards.
+    expect(readFileSpy.mock.calls.length).toBeLessThanOrEqual(3);
   });
 
   it("skips files the reader cannot identify and survives corrupt index files", async () => {
-    const fs = makeFs({
+    const fs = await createFs({
       "/traces/dir-a/good.jsonl": JSON.stringify({ id: "good", title: "Good" }),
       "/traces/dir-a/bad.jsonl": JSON.stringify({ skip: true })
     });
@@ -255,7 +266,7 @@ describe("openTraceIndex", () => {
     const index = await openTraceIndex({ dir: INDEX_DIR, fs });
     await index.sync({ readers: [fakeReader("/traces")], homeDir: "/home/me", now: () => NOW });
 
-    await fs.writeFile(`${INDEX_DIR}/manifest.json`, "{corrupt");
+    await writeFuseFile(fs, `${INDEX_DIR}/manifest.json`, new TextEncoder().encode("{corrupt"));
     const afterCorruption = await openTraceIndex({ dir: INDEX_DIR, fs });
     expect(await afterCorruption.query({ limit: 10, allWorkspaces: true })).toEqual([]);
 
@@ -269,7 +280,7 @@ describe("openTraceIndex", () => {
   });
 
   it("rebuild drops the index and re-syncs from scratch", async () => {
-    const fs = makeFs({
+    const fs = await createFs({
       "/traces/dir-a/one.jsonl": JSON.stringify({ id: "one", title: "One" })
     });
     await utimes(fs, "/traces/dir-a/one.jsonl", OLD);

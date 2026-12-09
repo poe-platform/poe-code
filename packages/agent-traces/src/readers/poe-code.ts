@@ -1,9 +1,10 @@
+import { readFuseDirectory, statFusePath, readFuseFile } from "@poe-code/safe-fs/runtime-core";
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
 import path from "node:path";
 import { mapConcurrent } from "../index-store/concurrency.js";
 import { readHead } from "../index-store/head.js";
 import { asRecord, newestDate, parseDate, parseJsonLines } from "../line-json.js";
 import type {
-  AgentTraceFileSystem,
   NormalizedTrace,
   NormalizedTraceTurn,
   TraceHeadMetadata,
@@ -31,10 +32,12 @@ function isMissingFile(error: unknown): boolean {
   );
 }
 
-async function listJsonlFiles(fs: AgentTraceFileSystem, directory: string): Promise<string[]> {
+async function listJsonlFiles(fs: FuseFileSystem, directory: string): Promise<string[]> {
   let names: string[];
   try {
-    names = await fs.readdir(directory);
+    names = await readFuseDirectory(fs, directory).then((entries) =>
+      entries.map((entry) => new TextDecoder().decode(entry.name))
+    );
   } catch (error) {
     if (isMissingFile(error)) {
       return [];
@@ -182,13 +185,13 @@ function titleFromLogContent(content: string): string | undefined {
 }
 
 async function updatedAtForFile(
-  fs: AgentTraceFileSystem,
+  fs: FuseFileSystem,
   filePath: string,
   fallback: Date | undefined
 ): Promise<Date | undefined> {
   try {
-    const stats = await fs.stat(filePath);
-    return stats.mtime ?? fallback;
+    const stats = await statFusePath(fs, filePath);
+    return stats.mtimeNs === undefined ? fallback : new Date(Number(stats.mtimeNs / 1_000_000n));
   } catch (error) {
     if (isMissingFile(error)) {
       return fallback;
@@ -321,7 +324,9 @@ export const poeCodeTraceReader: TraceReader = {
     }
 
     const fileName = parseLogFileName(reference.path);
-    const content = await options.fs.readFile(reference.path, "utf8");
+    const content = await readFuseFile(options.fs, reference.path).then((bytes) =>
+      new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes)
+    );
     const turns: NormalizedTraceTurn[] = [];
     let lastUsage: TraceUsage | undefined;
     let spawnResultUsage: TraceUsage | undefined;

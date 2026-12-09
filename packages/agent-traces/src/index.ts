@@ -19,7 +19,6 @@ export {
   traceReaders
 } from "./readers/index.js";
 export type {
-  AgentTraceFileSystem,
   AgentTraceSource,
   CollectHumanPromptsOptions,
   CollectHumanPromptsResult,

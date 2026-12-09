@@ -1,4 +1,4 @@
-import { createFsFromVolume, Volume } from "memfs";
+import { createFs } from "../../../config-mutations/testing/native.js";
 import { describe, expect, it, vi } from "vitest";
 import { collectHumanPrompts } from "../collect.js";
 import { codexTraceReader } from "./codex.js";
@@ -24,42 +24,40 @@ describe("codexTraceReader", () => {
       ]),
       close: vi.fn()
     };
-    const fs = createFsFromVolume(
-      Volume.fromJSON({
-        "/home/me/.codex/sessions/rollout-one.jsonl": [
-          JSON.stringify({
-            type: "session_meta",
-            payload: { id: "thread-one", cwd: "/repo", timestamp: "2026-06-13T12:00:00.000Z" }
-          }),
-          JSON.stringify({
-            type: "response_item",
-            timestamp: "2026-06-13T12:00:01.000Z",
-            payload: {
-              type: "message",
-              role: "user",
-              content: [{ type: "input_text", text: "Implement gaslight ingest." }]
-            }
-          }),
-          JSON.stringify({
-            type: "event_msg",
-            timestamp: "2026-06-13T12:01:00.000Z",
-            payload: {
-              type: "user_message",
-              message: "Actually inspect local traces too.",
-              text_elements: ["Actually inspect local traces too."]
-            }
-          }),
-          JSON.stringify({
-            type: "response_item",
-            payload: {
-              type: "message",
-              role: "assistant",
-              content: [{ type: "output_text", text: "ok" }]
-            }
-          })
-        ].join("\n")
-      })
-    ).promises;
+    const fs = await createFs({
+      "/home/me/.codex/sessions/rollout-one.jsonl": [
+        JSON.stringify({
+          type: "session_meta",
+          payload: { id: "thread-one", cwd: "/repo", timestamp: "2026-06-13T12:00:00.000Z" }
+        }),
+        JSON.stringify({
+          type: "response_item",
+          timestamp: "2026-06-13T12:00:01.000Z",
+          payload: {
+            type: "message",
+            role: "user",
+            content: [{ type: "input_text", text: "Implement gaslight ingest." }]
+          }
+        }),
+        JSON.stringify({
+          type: "event_msg",
+          timestamp: "2026-06-13T12:01:00.000Z",
+          payload: {
+            type: "user_message",
+            message: "Actually inspect local traces too.",
+            text_elements: ["Actually inspect local traces too."]
+          }
+        }),
+        JSON.stringify({
+          type: "response_item",
+          payload: {
+            type: "message",
+            role: "assistant",
+            content: [{ type: "output_text", text: "ok" }]
+          }
+        })
+      ].join("\n")
+    });
 
     const references = await codexTraceReader.discover({
       cwd: "/repo",
@@ -103,7 +101,7 @@ describe("codexTraceReader", () => {
         createdAt: new Date("2026-06-13T12:00:00.000Z")
       }
     };
-    const fs = createFsFromVolume(new Volume()).promises;
+    const fs = await createFs();
 
     await expect(codexTraceReader.read(reference, { fs })).resolves.toMatchObject({
       turns: [
@@ -118,93 +116,91 @@ describe("codexTraceReader", () => {
   });
 
   it("normalizes Codex rollout system, reasoning, tool, and MCP payloads", async () => {
-    const fs = createFsFromVolume(
-      Volume.fromJSON({
-        "/home/me/.codex/sessions/rollout-one.jsonl": [
-          JSON.stringify({
+    const fs = await createFs({
+      "/home/me/.codex/sessions/rollout-one.jsonl": [
+        JSON.stringify({
+          type: "session_meta",
+          timestamp: "2026-06-13T12:00:00.000Z",
+          payload: {
             type: "session_meta",
-            timestamp: "2026-06-13T12:00:00.000Z",
-            payload: {
-              type: "session_meta",
-              base_instructions: { text: "\nYou are Codex.\n" }
-            }
-          }),
-          JSON.stringify({
-            type: "response_item",
-            timestamp: "2026-06-13T12:00:01.000Z",
-            payload: { type: "reasoning", text: "Need inspect." }
-          }),
-          JSON.stringify({
-            type: "event_msg",
-            timestamp: "2026-06-13T12:00:02.000Z",
-            payload: { type: "user_message", message: "Please inspect traces." }
-          }),
-          JSON.stringify({
-            type: "response_item",
-            timestamp: "2026-06-13T12:00:03.000Z",
-            payload: { type: "agent_message", message: "I will run pwd." }
-          }),
-          JSON.stringify({
-            type: "response_item",
-            timestamp: "2026-06-13T12:00:04.000Z",
-            payload: {
-              type: "function_call",
-              name: "exec_command",
-              arguments: '{"cmd":"pwd"}',
-              call_id: "call_exec"
-            }
-          }),
-          JSON.stringify({
-            type: "response_item",
-            timestamp: "2026-06-13T12:00:05.000Z",
-            payload: {
-              type: "function_call_output",
-              call_id: "call_exec",
-              output: "/repo\n"
-            }
-          }),
-          JSON.stringify({
-            type: "response_item",
-            timestamp: "2026-06-13T12:00:06.000Z",
-            payload: {
-              type: "custom_tool_call",
-              name: "apply_patch",
-              arguments: "*** Begin Patch\n*** End Patch",
-              id: "call_patch"
-            }
-          }),
-          JSON.stringify({
-            type: "response_item",
-            timestamp: "2026-06-13T12:00:07.000Z",
-            payload: {
-              type: "custom_tool_call_output",
-              call_id: "call_patch",
-              output: "patched"
-            }
-          }),
-          JSON.stringify({
-            type: "event_msg",
-            timestamp: "2026-06-13T12:00:08.000Z",
-            payload: {
-              type: "mcp_tool_call_end",
-              invocation: {
-                server: "pdf",
-                tool: "read_pdf",
-                arguments: { path: "brief.pdf" }
-              },
-              result: {
-                Ok: {
-                  content: [
-                    { type: "text", text: "Page one." },
-                    { type: "text", text: "Page two." }
-                  ]
-                }
+            base_instructions: { text: "\nYou are Codex.\n" }
+          }
+        }),
+        JSON.stringify({
+          type: "response_item",
+          timestamp: "2026-06-13T12:00:01.000Z",
+          payload: { type: "reasoning", text: "Need inspect." }
+        }),
+        JSON.stringify({
+          type: "event_msg",
+          timestamp: "2026-06-13T12:00:02.000Z",
+          payload: { type: "user_message", message: "Please inspect traces." }
+        }),
+        JSON.stringify({
+          type: "response_item",
+          timestamp: "2026-06-13T12:00:03.000Z",
+          payload: { type: "agent_message", message: "I will run pwd." }
+        }),
+        JSON.stringify({
+          type: "response_item",
+          timestamp: "2026-06-13T12:00:04.000Z",
+          payload: {
+            type: "function_call",
+            name: "exec_command",
+            arguments: '{"cmd":"pwd"}',
+            call_id: "call_exec"
+          }
+        }),
+        JSON.stringify({
+          type: "response_item",
+          timestamp: "2026-06-13T12:00:05.000Z",
+          payload: {
+            type: "function_call_output",
+            call_id: "call_exec",
+            output: "/repo\n"
+          }
+        }),
+        JSON.stringify({
+          type: "response_item",
+          timestamp: "2026-06-13T12:00:06.000Z",
+          payload: {
+            type: "custom_tool_call",
+            name: "apply_patch",
+            arguments: "*** Begin Patch\n*** End Patch",
+            id: "call_patch"
+          }
+        }),
+        JSON.stringify({
+          type: "response_item",
+          timestamp: "2026-06-13T12:00:07.000Z",
+          payload: {
+            type: "custom_tool_call_output",
+            call_id: "call_patch",
+            output: "patched"
+          }
+        }),
+        JSON.stringify({
+          type: "event_msg",
+          timestamp: "2026-06-13T12:00:08.000Z",
+          payload: {
+            type: "mcp_tool_call_end",
+            invocation: {
+              server: "pdf",
+              tool: "read_pdf",
+              arguments: { path: "brief.pdf" }
+            },
+            result: {
+              Ok: {
+                content: [
+                  { type: "text", text: "Page one." },
+                  { type: "text", text: "Page two." }
+                ]
               }
             }
-          })
-        ].join("\n")
-      })
-    ).promises;
+          }
+        })
+      ].join("\n")
+    });
 
     const trace = await codexTraceReader.read(
       {
@@ -301,44 +297,42 @@ describe("codexTraceReader", () => {
       ]),
       close: vi.fn()
     };
-    const fs = createFsFromVolume(
-      Volume.fromJSON({
-        "/home/me/.codex/sessions/rollout-one.jsonl": [
-          JSON.stringify({
+    const fs = await createFs({
+      "/home/me/.codex/sessions/rollout-one.jsonl": [
+        JSON.stringify({
+          type: "session_meta",
+          payload: {
             type: "session_meta",
-            payload: {
-              type: "session_meta",
-              base_instructions: { text: "You are Codex." }
-            }
-          }),
-          JSON.stringify({
-            type: "response_item",
-            payload: { type: "reasoning", text: "private reasoning" }
-          }),
-          JSON.stringify({
-            type: "response_item",
-            payload: {
-              type: "function_call",
-              name: "exec_command",
-              arguments: '{"cmd":"pwd"}',
-              call_id: "call_exec"
-            }
-          }),
-          JSON.stringify({
-            type: "response_item",
-            payload: {
-              type: "function_call_output",
-              call_id: "call_exec",
-              output: "/repo"
-            }
-          }),
-          JSON.stringify({
-            type: "event_msg",
-            payload: { type: "user_message", message: "Genuine Codex prompt" }
-          })
-        ].join("\n")
-      })
-    ).promises;
+            base_instructions: { text: "You are Codex." }
+          }
+        }),
+        JSON.stringify({
+          type: "response_item",
+          payload: { type: "reasoning", text: "private reasoning" }
+        }),
+        JSON.stringify({
+          type: "response_item",
+          payload: {
+            type: "function_call",
+            name: "exec_command",
+            arguments: '{"cmd":"pwd"}',
+            call_id: "call_exec"
+          }
+        }),
+        JSON.stringify({
+          type: "response_item",
+          payload: {
+            type: "function_call_output",
+            call_id: "call_exec",
+            output: "/repo"
+          }
+        }),
+        JSON.stringify({
+          type: "event_msg",
+          payload: { type: "user_message", message: "Genuine Codex prompt" }
+        })
+      ].join("\n")
+    });
 
     const records = await collectHumanPrompts({
       sources: ["codex"],
@@ -363,44 +357,42 @@ describe("codexTraceReader", () => {
       ]),
       close: vi.fn()
     };
-    const fs = createFsFromVolume(
-      Volume.fromJSON({
-        "/home/me/.codex/sessions/rollout-one.jsonl": [
-          JSON.stringify({
-            type: "event_msg",
-            payload: {
-              type: "token_count",
-              info: {
-                last_token_usage: {
-                  input_tokens: 10,
-                  cached_input_tokens: 2,
-                  output_tokens: 3,
-                  total_tokens: 13
-                },
-                model_context_window: 1000
-              }
+    const fs = await createFs({
+      "/home/me/.codex/sessions/rollout-one.jsonl": [
+        JSON.stringify({
+          type: "event_msg",
+          payload: {
+            type: "token_count",
+            info: {
+              last_token_usage: {
+                input_tokens: 10,
+                cached_input_tokens: 2,
+                output_tokens: 3,
+                total_tokens: 13
+              },
+              model_context_window: 1000
             }
-          }),
-          JSON.stringify({
-            type: "event_msg",
-            payload: {
-              type: "token_count",
-              info: {
-                total_token_usage: {},
-                last_token_usage: {
-                  input_tokens: 33693,
-                  cached_input_tokens: 4992,
-                  output_tokens: 390,
-                  reasoning_output_tokens: 170,
-                  total_tokens: 34083
-                },
-                model_context_window: 258400
-              }
+          }
+        }),
+        JSON.stringify({
+          type: "event_msg",
+          payload: {
+            type: "token_count",
+            info: {
+              total_token_usage: {},
+              last_token_usage: {
+                input_tokens: 33693,
+                cached_input_tokens: 4992,
+                output_tokens: 390,
+                reasoning_output_tokens: 170,
+                total_tokens: 34083
+              },
+              model_context_window: 258400
             }
-          })
-        ].join("\n")
-      })
-    ).promises;
+          }
+        })
+      ].join("\n")
+    });
 
     const references = await codexTraceReader.discover({
       cwd: "/repo",
@@ -428,14 +420,12 @@ describe("codexTraceReader", () => {
       path: "/home/me/.codex/sessions/rollout-one.jsonl",
       metadata: { model: "gpt-5.5" }
     };
-    const fs = createFsFromVolume(
-      Volume.fromJSON({
-        "/home/me/.codex/sessions/rollout-one.jsonl": JSON.stringify({
-          type: "event_msg",
-          payload: { type: "user_message", message: "No token count here." }
-        })
+    const fs = await createFs({
+      "/home/me/.codex/sessions/rollout-one.jsonl": JSON.stringify({
+        type: "event_msg",
+        payload: { type: "user_message", message: "No token count here." }
       })
-    ).promises;
+    });
 
     const trace = await codexTraceReader.read(reference, { fs });
 
@@ -450,42 +440,40 @@ describe("codexTraceReader", () => {
       id: "thread-one",
       path: "/home/me/.codex/sessions/rollout-one.jsonl"
     };
-    const fs = createFsFromVolume(
-      Volume.fromJSON({
-        "/home/me/.codex/sessions/rollout-one.jsonl": [
-          JSON.stringify({
-            type: "event_msg",
-            payload: {
-              type: "token_count",
-              info: {
-                last_token_usage: {
-                  input_tokens: 10,
-                  cached_input_tokens: 2,
-                  output_tokens: 3,
-                  total_tokens: 13
-                },
-                model_context_window: 1000
-              }
+    const fs = await createFs({
+      "/home/me/.codex/sessions/rollout-one.jsonl": [
+        JSON.stringify({
+          type: "event_msg",
+          payload: {
+            type: "token_count",
+            info: {
+              last_token_usage: {
+                input_tokens: 10,
+                cached_input_tokens: 2,
+                output_tokens: 3,
+                total_tokens: 13
+              },
+              model_context_window: 1000
             }
-          }),
-          JSON.stringify({
-            type: "event_msg",
-            payload: {
-              type: "token_count",
-              info: {
-                last_token_usage: {
-                  input_tokens: "33693",
-                  cached_input_tokens: null,
-                  output_tokens: 390,
-                  total_tokens: "34083"
-                },
-                model_context_window: "258400"
-              }
+          }
+        }),
+        JSON.stringify({
+          type: "event_msg",
+          payload: {
+            type: "token_count",
+            info: {
+              last_token_usage: {
+                input_tokens: "33693",
+                cached_input_tokens: null,
+                output_tokens: 390,
+                total_tokens: "34083"
+              },
+              model_context_window: "258400"
             }
-          })
-        ].join("\n")
-      })
-    ).promises;
+          }
+        })
+      ].join("\n")
+    });
 
     const trace = await codexTraceReader.read(reference, { fs });
 
@@ -509,7 +497,7 @@ describe("codexTraceReader", () => {
       homeDir: "/home/me",
       allWorkspaces: true,
       since: new Date("2026-06-13T12:00:00.000Z"),
-      fs: createFsFromVolume(new Volume()).promises,
+      fs: await createFs(),
       sqlite: async () => db
     });
 
@@ -527,7 +515,7 @@ describe("codexTraceReader", () => {
       codexTraceReader.discover({
         cwd: "/repo",
         homeDir: "/home/me",
-        fs: createFsFromVolume(new Volume()).promises,
+        fs: await createFs(),
         sqlite: async () => {
           throw inheritedMissing;
         }

@@ -1,9 +1,10 @@
+import { readFuseDirectory, statFusePath, readFuseFile } from "@poe-code/safe-fs/runtime-core";
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
 import path from "node:path";
 import { mapConcurrent } from "../index-store/concurrency.js";
 import { readHead } from "../index-store/head.js";
 import { asRecord, newestDate, parseDate, parseJsonLines } from "../line-json.js";
 import type {
-  AgentTraceFileSystem,
   NormalizedTrace,
   NormalizedTraceTurn,
   TraceHeadMetadata as TraceHeadReference,
@@ -42,10 +43,12 @@ function encodeClaudeProjectPath(cwd: string): string {
   return cwd.split(path.sep).join("-");
 }
 
-async function listJsonlFiles(fs: AgentTraceFileSystem, directory: string): Promise<string[]> {
+async function listJsonlFiles(fs: FuseFileSystem, directory: string): Promise<string[]> {
   let names: string[];
   try {
-    names = await fs.readdir(directory);
+    names = await readFuseDirectory(fs, directory).then((entries) =>
+      entries.map((entry) => new TextDecoder().decode(entry.name))
+    );
   } catch (error) {
     if (isMissingFile(error)) {
       return [];
@@ -58,9 +61,11 @@ async function listJsonlFiles(fs: AgentTraceFileSystem, directory: string): Prom
     .map((name) => path.join(directory, name));
 }
 
-async function listDirectory(fs: AgentTraceFileSystem, directory: string): Promise<string[]> {
+async function listDirectory(fs: FuseFileSystem, directory: string): Promise<string[]> {
   try {
-    return await fs.readdir(directory);
+    return await readFuseDirectory(fs, directory).then((entries) =>
+      entries.map((entry) => new TextDecoder().decode(entry.name))
+    );
   } catch (error) {
     if (isMissingFile(error)) {
       return [];
@@ -69,13 +74,12 @@ async function listDirectory(fs: AgentTraceFileSystem, directory: string): Promi
   }
 }
 
-async function listProjectDirectories(
-  fs: AgentTraceFileSystem,
-  projectsRoot: string
-): Promise<string[]> {
+async function listProjectDirectories(fs: FuseFileSystem, projectsRoot: string): Promise<string[]> {
   let names: string[];
   try {
-    names = await fs.readdir(projectsRoot);
+    names = await readFuseDirectory(fs, projectsRoot).then((entries) =>
+      entries.map((entry) => new TextDecoder().decode(entry.name))
+    );
   } catch (error) {
     if (isMissingFile(error)) {
       return [];
@@ -87,7 +91,7 @@ async function listProjectDirectories(
   for (const name of names.sort()) {
     const candidate = path.join(projectsRoot, name);
     try {
-      if ((await fs.stat(candidate)).isDirectory()) {
+      if ((await statFusePath(fs, candidate)).type === "directory") {
         directories.push(candidate);
       }
     } catch (error) {
@@ -475,11 +479,17 @@ function turnsFromRecord(
 }
 
 async function readSubagentMeta(
-  fs: AgentTraceFileSystem,
+  fs: FuseFileSystem,
   metaPath: string
 ): Promise<Record<string, unknown> | undefined> {
   try {
-    return asRecord(JSON.parse(await fs.readFile(metaPath, "utf8")));
+    return asRecord(
+      JSON.parse(
+        await readFuseFile(fs, metaPath).then((bytes) =>
+          new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes)
+        )
+      )
+    );
   } catch (error) {
     if (isMissingFile(error) || error instanceof SyntaxError) {
       return undefined;
@@ -488,13 +498,10 @@ async function readSubagentMeta(
   }
 }
 
-async function fileUpdatedAt(
-  fs: AgentTraceFileSystem,
-  filePath: string
-): Promise<Date | undefined> {
+async function fileUpdatedAt(fs: FuseFileSystem, filePath: string): Promise<Date | undefined> {
   try {
-    const mtime = (await fs.stat(filePath)).mtime;
-    return mtime instanceof Date && !Number.isNaN(mtime.getTime()) ? mtime : undefined;
+    const mtimeNs = (await statFusePath(fs, filePath)).mtimeNs;
+    return mtimeNs === undefined ? undefined : new Date(Number(mtimeNs / 1_000_000n));
   } catch (error) {
     if (isMissingFile(error)) {
       return undefined;
@@ -505,7 +512,7 @@ async function fileUpdatedAt(
 
 async function childReferencesFromSubagents(
   filePath: string,
-  fs: AgentTraceFileSystem,
+  fs: FuseFileSystem,
   toolUseIds: string[],
   cwd: string | undefined
 ): Promise<TraceReference[] | undefined> {
@@ -558,8 +565,12 @@ async function childReferencesFromSubagents(
   return orderedReferences.length > 0 ? orderedReferences : undefined;
 }
 
-async function readTrace(filePath: string, fs: AgentTraceFileSystem): Promise<NormalizedTrace> {
-  const records = parseJsonLines(await fs.readFile(filePath, "utf8"))
+async function readTrace(filePath: string, fs: FuseFileSystem): Promise<NormalizedTrace> {
+  const records = parseJsonLines(
+    await readFuseFile(fs, filePath).then((bytes) =>
+      new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes)
+    )
+  )
     .map(asRecord)
     .filter((record): record is Record<string, unknown> => record !== undefined);
   const turns: NormalizedTraceTurn[] = [];

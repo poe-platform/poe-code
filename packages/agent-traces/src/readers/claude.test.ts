@@ -1,44 +1,43 @@
-import { createFsFromVolume, Volume } from "memfs";
+import { statFusePath } from "@poe-code/safe-fs/runtime-core";
+import { createFs } from "../../../config-mutations/testing/native.js";
 import { describe, expect, it, vi } from "vitest";
 import { collectHumanPrompts } from "../collect.js";
 import { claudeTraceReader } from "./claude.js";
 
 describe("claudeTraceReader", () => {
   it("discovers workspace JSONL sessions and extracts human text turns", async () => {
-    const fs = createFsFromVolume(
-      Volume.fromJSON({
-        "/home/me/.claude/projects/-repo/trace-one.jsonl": [
-          JSON.stringify({
-            type: "user",
-            sessionId: "session-one",
-            uuid: "turn-one",
-            cwd: "/repo",
-            timestamp: "2026-06-13T12:00:00.000Z",
-            message: {
-              role: "user",
-              content: [
-                { type: "text", text: "Please implement the parser." },
-                { type: "tool_result", content: "ignore tool output" },
-                { text: "Did you test it?" }
-              ]
-            }
-          }),
-          "not json",
-          JSON.stringify({
-            type: "assistant",
-            sessionId: "session-one",
-            message: { role: "assistant", content: "done" }
-          })
-        ].join("\n"),
-        "/home/me/.claude/projects/-other/trace-two.jsonl": JSON.stringify({
+    const fs = await createFs({
+      "/home/me/.claude/projects/-repo/trace-one.jsonl": [
+        JSON.stringify({
           type: "user",
-          sessionId: "session-two",
-          cwd: "/other",
-          timestamp: "2026-06-13T13:00:00.000Z",
-          message: { role: "user", content: "Ignore other workspace" }
+          sessionId: "session-one",
+          uuid: "turn-one",
+          cwd: "/repo",
+          timestamp: "2026-06-13T12:00:00.000Z",
+          message: {
+            role: "user",
+            content: [
+              { type: "text", text: "Please implement the parser." },
+              { type: "tool_result", content: "ignore tool output" },
+              { text: "Did you test it?" }
+            ]
+          }
+        }),
+        "not json",
+        JSON.stringify({
+          type: "assistant",
+          sessionId: "session-one",
+          message: { role: "assistant", content: "done" }
         })
+      ].join("\n"),
+      "/home/me/.claude/projects/-other/trace-two.jsonl": JSON.stringify({
+        type: "user",
+        sessionId: "session-two",
+        cwd: "/other",
+        timestamp: "2026-06-13T13:00:00.000Z",
+        message: { role: "user", content: "Ignore other workspace" }
       })
-    ).promises;
+    });
 
     const references = await claudeTraceReader.discover({
       cwd: "/repo",
@@ -86,22 +85,20 @@ describe("claudeTraceReader", () => {
   });
 
   it("scans every Claude project when allWorkspaces is true", async () => {
-    const fs = createFsFromVolume(
-      Volume.fromJSON({
-        "/home/me/.claude/projects/-repo/one.jsonl": JSON.stringify({
-          type: "user",
-          sessionId: "one",
-          cwd: "/repo",
-          message: { role: "user", content: "one" }
-        }),
-        "/home/me/.claude/projects/-other/two.jsonl": JSON.stringify({
-          type: "user",
-          sessionId: "two",
-          cwd: "/other",
-          message: { role: "user", content: "two" }
-        })
+    const fs = await createFs({
+      "/home/me/.claude/projects/-repo/one.jsonl": JSON.stringify({
+        type: "user",
+        sessionId: "one",
+        cwd: "/repo",
+        message: { role: "user", content: "one" }
+      }),
+      "/home/me/.claude/projects/-other/two.jsonl": JSON.stringify({
+        type: "user",
+        sessionId: "two",
+        cwd: "/other",
+        message: { role: "user", content: "two" }
       })
-    ).promises;
+    });
 
     const references = await claudeTraceReader.discover({
       cwd: "/repo",
@@ -114,19 +111,17 @@ describe("claudeTraceReader", () => {
   });
 
   it("discovers session titles from ai-title records", async () => {
-    const fs = createFsFromVolume(
-      Volume.fromJSON({
-        "/home/me/.claude/projects/-repo/one.jsonl": [
-          JSON.stringify({
-            type: "user",
-            sessionId: "one",
-            cwd: "/repo",
-            message: { role: "user", content: "first prompt" }
-          }),
-          JSON.stringify({ type: "ai-title", sessionId: "one", aiTitle: "Fix the parser" })
-        ].join("\n")
-      })
-    ).promises;
+    const fs = await createFs({
+      "/home/me/.claude/projects/-repo/one.jsonl": [
+        JSON.stringify({
+          type: "user",
+          sessionId: "one",
+          cwd: "/repo",
+          message: { role: "user", content: "first prompt" }
+        }),
+        JSON.stringify({ type: "ai-title", sessionId: "one", aiTitle: "Fix the parser" })
+      ].join("\n")
+    });
 
     const references = await claudeTraceReader.discover({
       cwd: "/repo",
@@ -138,27 +133,25 @@ describe("claudeTraceReader", () => {
   });
 
   it("falls back to the first human message as the session title", async () => {
-    const fs = createFsFromVolume(
-      Volume.fromJSON({
-        "/home/me/.claude/projects/-repo/one.jsonl": [
-          JSON.stringify({
-            type: "user",
-            sessionId: "one",
-            cwd: "/repo",
-            message: {
-              role: "user",
-              content: "<system-reminder>ignore this reminder</system-reminder>"
-            }
-          }),
-          JSON.stringify({
-            type: "user",
-            sessionId: "one",
-            cwd: "/repo",
-            message: { role: "user", content: "Please fix the flaky test" }
-          })
-        ].join("\n")
-      })
-    ).promises;
+    const fs = await createFs({
+      "/home/me/.claude/projects/-repo/one.jsonl": [
+        JSON.stringify({
+          type: "user",
+          sessionId: "one",
+          cwd: "/repo",
+          message: {
+            role: "user",
+            content: "<system-reminder>ignore this reminder</system-reminder>"
+          }
+        }),
+        JSON.stringify({
+          type: "user",
+          sessionId: "one",
+          cwd: "/repo",
+          message: { role: "user", content: "Please fix the flaky test" }
+        })
+      ].join("\n")
+    });
 
     const references = await claudeTraceReader.discover({
       cwd: "/repo",
@@ -184,9 +177,7 @@ describe("claudeTraceReader", () => {
         })
       )
     ];
-    const fs = createFsFromVolume(
-      Volume.fromJSON({ "/home/me/.claude/projects/-repo/one.jsonl": lines.join("\n") })
-    ).promises;
+    const fs = await createFs({ "/home/me/.claude/projects/-repo/one.jsonl": lines.join("\n") });
     const parse = vi.spyOn(JSON, "parse");
 
     try {
@@ -198,16 +189,14 @@ describe("claudeTraceReader", () => {
   });
 
   it("skips reading trace files older than the since filter", async () => {
-    const fs = createFsFromVolume(
-      Volume.fromJSON({
-        "/home/me/.claude/projects/-repo/old.jsonl": JSON.stringify({
-          type: "user",
-          sessionId: "old",
-          cwd: "/repo",
-          message: { role: "user", content: "old prompt" }
-        })
+    const fs = await createFs({
+      "/home/me/.claude/projects/-repo/old.jsonl": JSON.stringify({
+        type: "user",
+        sessionId: "old",
+        cwd: "/repo",
+        message: { role: "user", content: "old prompt" }
       })
-    ).promises;
+    });
 
     const references = await claudeTraceReader.discover({
       cwd: "/repo",
@@ -220,25 +209,22 @@ describe("claudeTraceReader", () => {
   });
 
   it("does not discover subagent transcripts as top-level Claude sessions", async () => {
-    const fs = createFsFromVolume(
-      Volume.fromJSON({
-        "/home/me/.claude/projects/-repo/parent-session.jsonl": JSON.stringify({
-          type: "user",
-          sessionId: "parent-session",
-          cwd: "/repo",
-          message: { role: "user", content: "parent prompt" }
-        }),
-        "/home/me/.claude/projects/-repo/parent-session/subagents/agent-child.jsonl":
-          JSON.stringify({
-            type: "user",
-            sessionId: "parent-session",
-            cwd: "/repo",
-            isSidechain: true,
-            agentId: "child",
-            message: { role: "user", content: "child prompt" }
-          })
+    const fs = await createFs({
+      "/home/me/.claude/projects/-repo/parent-session.jsonl": JSON.stringify({
+        type: "user",
+        sessionId: "parent-session",
+        cwd: "/repo",
+        message: { role: "user", content: "parent prompt" }
+      }),
+      "/home/me/.claude/projects/-repo/parent-session/subagents/agent-child.jsonl": JSON.stringify({
+        type: "user",
+        sessionId: "parent-session",
+        cwd: "/repo",
+        isSidechain: true,
+        agentId: "child",
+        message: { role: "user", content: "child prompt" }
       })
-    ).promises;
+    });
 
     const references = await claudeTraceReader.discover({
       cwd: "/repo",
@@ -250,150 +236,165 @@ describe("claudeTraceReader", () => {
   });
 
   it("surfaces matching Claude subagent transcripts as ordered child trace references", async () => {
-    const fs = createFsFromVolume(
-      Volume.fromJSON({
-        "/home/me/.claude/projects/-repo/parent-session.jsonl": [
-          JSON.stringify({
-            type: "assistant",
-            sessionId: "parent-session",
-            cwd: "/repo",
-            timestamp: "2026-06-13T12:00:00.000Z",
-            message: {
-              role: "assistant",
-              content: [
-                {
-                  type: "tool_use",
-                  id: "toolu_second",
-                  name: "Task",
-                  input: { description: "Second child first in transcript" }
-                },
-                {
-                  type: "tool_use",
-                  id: "toolu_first",
-                  name: "Agent",
-                  input: { description: "First child second in transcript" }
-                },
-                {
-                  type: "tool_use",
-                  id: "toolu_ignored",
-                  name: "Bash",
-                  input: { command: "pwd" }
-                }
-              ]
-            }
-          })
-        ].join("\n"),
-        "/home/me/.claude/projects/-repo/parent-session/subagents/agent-first.jsonl": [
-          JSON.stringify({
-            type: "assistant",
-            sessionId: "parent-session",
-            cwd: "/repo",
-            isSidechain: true,
-            agentId: "first",
-            timestamp: "2026-06-13T12:01:00.000Z",
-            message: {
-              role: "assistant",
-              model: "claude-fable-5",
-              usage: {
-                input_tokens: 50,
-                output_tokens: 7
+    const fs = await createFs({
+      "/home/me/.claude/projects/-repo/parent-session.jsonl": [
+        JSON.stringify({
+          type: "assistant",
+          sessionId: "parent-session",
+          cwd: "/repo",
+          timestamp: "2026-06-13T12:00:00.000Z",
+          message: {
+            role: "assistant",
+            content: [
+              {
+                type: "tool_use",
+                id: "toolu_second",
+                name: "Task",
+                input: { description: "Second child first in transcript" }
               },
-              content: [
-                {
-                  type: "tool_use",
-                  id: "toolu_nested",
-                  name: "Agent",
-                  input: { description: "Nested child" }
-                }
-              ]
-            }
-          })
-        ].join("\n"),
-        "/home/me/.claude/projects/-repo/parent-session/subagents/agent-first.meta.json":
-          JSON.stringify({
-            agentType: "Explore",
-            description: "Research trace formats",
-            toolUseId: "toolu_first",
-            spawnDepth: 1
-          }),
-        "/home/me/.claude/projects/-repo/parent-session/subagents/agent-second.jsonl":
-          JSON.stringify({
-            type: "assistant",
-            sessionId: "parent-session",
-            cwd: "/repo",
-            isSidechain: true,
-            agentId: "second",
-            timestamp: "2026-06-13T12:02:00.000Z",
-            message: {
-              role: "assistant",
-              content: "Second child transcript"
-            }
-          }),
-        "/home/me/.claude/projects/-repo/parent-session/subagents/agent-second.meta.json":
-          JSON.stringify({
-            agentType: "Explore",
-            description: "Inspect codebase",
-            toolUseId: "toolu_second",
-            spawnDepth: 1
-          }),
-        "/home/me/.claude/projects/-repo/parent-session/subagents/agent-nested.jsonl":
-          JSON.stringify({
-            type: "assistant",
-            sessionId: "parent-session",
-            cwd: "/repo",
-            isSidechain: true,
-            agentId: "nested",
-            timestamp: "2026-06-13T12:03:00.000Z",
-            message: {
-              role: "assistant",
-              content: "Nested child transcript"
-            }
-          }),
-        "/home/me/.claude/projects/-repo/parent-session/subagents/agent-nested.meta.json":
-          JSON.stringify({
-            agentType: "Explore",
-            description: "Follow nested clue",
-            toolUseId: "toolu_nested",
-            spawnDepth: 2
-          }),
-        "/home/me/.claude/projects/-repo/parent-session/subagents/agent-orphan.jsonl":
-          JSON.stringify({
-            type: "assistant",
-            sessionId: "parent-session",
-            cwd: "/repo",
-            isSidechain: true,
-            agentId: "orphan",
-            message: { role: "assistant", content: "orphan" }
-          }),
-        "/home/me/.claude/projects/-repo/parent-session/subagents/agent-orphan.meta.json":
-          JSON.stringify({
-            agentType: "Explore",
-            description: "Should not attach",
-            toolUseId: "toolu_orphan",
-            spawnDepth: 1
-          }),
-        "/home/me/.claude/projects/-repo/parent-session/subagents/agent-broken.jsonl":
-          JSON.stringify({
-            type: "assistant",
-            sessionId: "parent-session",
-            cwd: "/repo",
-            isSidechain: true,
-            agentId: "broken",
-            message: { role: "assistant", content: "broken" }
-          }),
-        "/home/me/.claude/projects/-repo/parent-session/subagents/agent-broken.meta.json": "{"
-      })
-    ).promises;
+              {
+                type: "tool_use",
+                id: "toolu_first",
+                name: "Agent",
+                input: { description: "First child second in transcript" }
+              },
+              {
+                type: "tool_use",
+                id: "toolu_ignored",
+                name: "Bash",
+                input: { command: "pwd" }
+              }
+            ]
+          }
+        })
+      ].join("\n"),
+      "/home/me/.claude/projects/-repo/parent-session/subagents/agent-first.jsonl": [
+        JSON.stringify({
+          type: "assistant",
+          sessionId: "parent-session",
+          cwd: "/repo",
+          isSidechain: true,
+          agentId: "first",
+          timestamp: "2026-06-13T12:01:00.000Z",
+          message: {
+            role: "assistant",
+            model: "claude-fable-5",
+            usage: {
+              input_tokens: 50,
+              output_tokens: 7
+            },
+            content: [
+              {
+                type: "tool_use",
+                id: "toolu_nested",
+                name: "Agent",
+                input: { description: "Nested child" }
+              }
+            ]
+          }
+        })
+      ].join("\n"),
+      "/home/me/.claude/projects/-repo/parent-session/subagents/agent-first.meta.json":
+        JSON.stringify({
+          agentType: "Explore",
+          description: "Research trace formats",
+          toolUseId: "toolu_first",
+          spawnDepth: 1
+        }),
+      "/home/me/.claude/projects/-repo/parent-session/subagents/agent-second.jsonl": JSON.stringify(
+        {
+          type: "assistant",
+          sessionId: "parent-session",
+          cwd: "/repo",
+          isSidechain: true,
+          agentId: "second",
+          timestamp: "2026-06-13T12:02:00.000Z",
+          message: {
+            role: "assistant",
+            content: "Second child transcript"
+          }
+        }
+      ),
+      "/home/me/.claude/projects/-repo/parent-session/subagents/agent-second.meta.json":
+        JSON.stringify({
+          agentType: "Explore",
+          description: "Inspect codebase",
+          toolUseId: "toolu_second",
+          spawnDepth: 1
+        }),
+      "/home/me/.claude/projects/-repo/parent-session/subagents/agent-nested.jsonl": JSON.stringify(
+        {
+          type: "assistant",
+          sessionId: "parent-session",
+          cwd: "/repo",
+          isSidechain: true,
+          agentId: "nested",
+          timestamp: "2026-06-13T12:03:00.000Z",
+          message: {
+            role: "assistant",
+            content: "Nested child transcript"
+          }
+        }
+      ),
+      "/home/me/.claude/projects/-repo/parent-session/subagents/agent-nested.meta.json":
+        JSON.stringify({
+          agentType: "Explore",
+          description: "Follow nested clue",
+          toolUseId: "toolu_nested",
+          spawnDepth: 2
+        }),
+      "/home/me/.claude/projects/-repo/parent-session/subagents/agent-orphan.jsonl": JSON.stringify(
+        {
+          type: "assistant",
+          sessionId: "parent-session",
+          cwd: "/repo",
+          isSidechain: true,
+          agentId: "orphan",
+          message: { role: "assistant", content: "orphan" }
+        }
+      ),
+      "/home/me/.claude/projects/-repo/parent-session/subagents/agent-orphan.meta.json":
+        JSON.stringify({
+          agentType: "Explore",
+          description: "Should not attach",
+          toolUseId: "toolu_orphan",
+          spawnDepth: 1
+        }),
+      "/home/me/.claude/projects/-repo/parent-session/subagents/agent-broken.jsonl": JSON.stringify(
+        {
+          type: "assistant",
+          sessionId: "parent-session",
+          cwd: "/repo",
+          isSidechain: true,
+          agentId: "broken",
+          message: { role: "assistant", content: "broken" }
+        }
+      ),
+      "/home/me/.claude/projects/-repo/parent-session/subagents/agent-broken.meta.json": "{"
+    });
 
-    const secondUpdatedAt = (
-      await fs.stat("/home/me/.claude/projects/-repo/parent-session/subagents/agent-second.jsonl")
-    ).mtime;
-    const firstUpdatedAt = (
-      await fs.stat("/home/me/.claude/projects/-repo/parent-session/subagents/agent-first.jsonl")
-    ).mtime;
-    const nestedUpdatedAt = (
-      await fs.stat("/home/me/.claude/projects/-repo/parent-session/subagents/agent-nested.jsonl")
-    ).mtime;
+    const secondUpdatedAtNs = (
+      await statFusePath(
+        fs,
+        "/home/me/.claude/projects/-repo/parent-session/subagents/agent-second.jsonl"
+      )
+    ).mtimeNs!;
+    const firstUpdatedAtNs = (
+      await statFusePath(
+        fs,
+        "/home/me/.claude/projects/-repo/parent-session/subagents/agent-first.jsonl"
+      )
+    ).mtimeNs!;
+    const nestedUpdatedAtNs = (
+      await statFusePath(
+        fs,
+        "/home/me/.claude/projects/-repo/parent-session/subagents/agent-nested.jsonl"
+      )
+    ).mtimeNs!;
+
+    const secondUpdatedAt = new Date(Number(secondUpdatedAtNs / 1_000_000n));
+    const firstUpdatedAt = new Date(Number(firstUpdatedAtNs / 1_000_000n));
+    const nestedUpdatedAt = new Date(Number(nestedUpdatedAtNs / 1_000_000n));
 
     const parent = await claudeTraceReader.read(
       {
@@ -450,17 +451,15 @@ describe("claudeTraceReader", () => {
   });
 
   it("omits invalid numeric timestamps instead of creating invalid dates", async () => {
-    const fs = createFsFromVolume(
-      Volume.fromJSON({
-        "/home/me/.claude/projects/-repo/trace-one.jsonl": JSON.stringify({
-          type: "user",
-          sessionId: "session-one",
-          cwd: "/repo",
-          timestamp: 100_000_000_000_000_000_000,
-          message: { role: "user", content: "collect this prompt" }
-        })
+    const fs = await createFs({
+      "/home/me/.claude/projects/-repo/trace-one.jsonl": JSON.stringify({
+        type: "user",
+        sessionId: "session-one",
+        cwd: "/repo",
+        timestamp: 100_000_000_000_000_000_000,
+        message: { role: "user", content: "collect this prompt" }
       })
-    ).promises;
+    });
 
     const references = await claudeTraceReader.discover({
       cwd: "/repo",
@@ -480,69 +479,67 @@ describe("claudeTraceReader", () => {
   });
 
   it("normalizes Claude content blocks with tool, MCP, skill, and system attribution", async () => {
-    const fs = createFsFromVolume(
-      Volume.fromJSON({
-        "/home/me/.claude/projects/-repo/trace-one.jsonl": [
-          JSON.stringify({
-            type: "assistant",
-            sessionId: "session-one",
-            timestamp: "2026-06-13T12:00:00.000Z",
-            message: {
-              role: "assistant",
-              content: [
-                { type: "text", text: "I will inspect the project." },
-                { type: "thinking", thinking: "Need repository context." },
-                {
-                  type: "tool_use",
-                  id: "toolu_bash",
-                  name: "Bash",
-                  input: { command: "pwd" }
-                },
-                {
-                  type: "tool_use",
-                  id: "toolu_mcp",
-                  name: "mcp__pdf__read_pdf",
-                  input: { path: "brief.pdf" }
-                },
-                {
-                  type: "tool_use",
-                  id: "toolu_skill",
-                  name: "Skill",
-                  input: { skill: "write-spec" }
-                }
-              ]
-            }
-          }),
-          JSON.stringify({
-            type: "user",
-            sessionId: "session-one",
-            timestamp: "2026-06-13T12:00:01.000Z",
-            message: {
-              role: "user",
-              content: [
-                { type: "tool_result", tool_use_id: "toolu_bash", content: "repo" },
-                {
-                  type: "tool_result",
-                  tool_use_id: "toolu_mcp",
-                  content: [{ type: "text", text: "PDF text" }]
-                },
-                {
-                  type: "tool_result",
-                  tool_use_id: "toolu_skill",
-                  content: "Launching skill: write-spec"
-                },
-                {
-                  type: "text",
-                  text: "Base directory for this skill: /home/me/.codex/skills/write-spec"
-                },
-                { type: "text", text: "<system-reminder>Keep going</system-reminder>" },
-                { type: "text", text: "Please implement it." }
-              ]
-            }
-          })
-        ].join("\n")
-      })
-    ).promises;
+    const fs = await createFs({
+      "/home/me/.claude/projects/-repo/trace-one.jsonl": [
+        JSON.stringify({
+          type: "assistant",
+          sessionId: "session-one",
+          timestamp: "2026-06-13T12:00:00.000Z",
+          message: {
+            role: "assistant",
+            content: [
+              { type: "text", text: "I will inspect the project." },
+              { type: "thinking", thinking: "Need repository context." },
+              {
+                type: "tool_use",
+                id: "toolu_bash",
+                name: "Bash",
+                input: { command: "pwd" }
+              },
+              {
+                type: "tool_use",
+                id: "toolu_mcp",
+                name: "mcp__pdf__read_pdf",
+                input: { path: "brief.pdf" }
+              },
+              {
+                type: "tool_use",
+                id: "toolu_skill",
+                name: "Skill",
+                input: { skill: "write-spec" }
+              }
+            ]
+          }
+        }),
+        JSON.stringify({
+          type: "user",
+          sessionId: "session-one",
+          timestamp: "2026-06-13T12:00:01.000Z",
+          message: {
+            role: "user",
+            content: [
+              { type: "tool_result", tool_use_id: "toolu_bash", content: "repo" },
+              {
+                type: "tool_result",
+                tool_use_id: "toolu_mcp",
+                content: [{ type: "text", text: "PDF text" }]
+              },
+              {
+                type: "tool_result",
+                tool_use_id: "toolu_skill",
+                content: "Launching skill: write-spec"
+              },
+              {
+                type: "text",
+                text: "Base directory for this skill: /home/me/.codex/skills/write-spec"
+              },
+              { type: "text", text: "<system-reminder>Keep going</system-reminder>" },
+              { type: "text", text: "Please implement it." }
+            ]
+          }
+        })
+      ].join("\n")
+    });
 
     const trace = await claudeTraceReader.read(
       {
@@ -655,50 +652,48 @@ describe("claudeTraceReader", () => {
   });
 
   it("keeps Claude skill instructions, system reminders, and tool blocks out of collected human prompts", async () => {
-    const fs = createFsFromVolume(
-      Volume.fromJSON({
-        "/home/me/.claude/projects/-repo/trace-one.jsonl": [
-          JSON.stringify({
-            type: "assistant",
-            sessionId: "session-one",
-            cwd: "/repo",
-            message: {
-              role: "assistant",
-              content: [
-                { type: "thinking", thinking: "private reasoning" },
-                {
-                  type: "tool_use",
-                  id: "toolu_skill",
-                  name: "Skill",
-                  input: { skill: "write-spec" }
-                }
-              ]
-            }
-          }),
-          JSON.stringify({
-            type: "user",
-            sessionId: "session-one",
-            cwd: "/repo",
-            message: {
-              role: "user",
-              content: [
-                {
-                  type: "tool_result",
-                  tool_use_id: "toolu_skill",
-                  content: "Launching skill: write-spec"
-                },
-                {
-                  type: "text",
-                  text: "Base directory for this skill: /home/me/.codex/skills/write-spec"
-                },
-                { type: "text", text: "<system-reminder>Keep working</system-reminder>" },
-                { type: "text", text: "Genuine human prompt" }
-              ]
-            }
-          })
-        ].join("\n")
-      })
-    ).promises;
+    const fs = await createFs({
+      "/home/me/.claude/projects/-repo/trace-one.jsonl": [
+        JSON.stringify({
+          type: "assistant",
+          sessionId: "session-one",
+          cwd: "/repo",
+          message: {
+            role: "assistant",
+            content: [
+              { type: "thinking", thinking: "private reasoning" },
+              {
+                type: "tool_use",
+                id: "toolu_skill",
+                name: "Skill",
+                input: { skill: "write-spec" }
+              }
+            ]
+          }
+        }),
+        JSON.stringify({
+          type: "user",
+          sessionId: "session-one",
+          cwd: "/repo",
+          message: {
+            role: "user",
+            content: [
+              {
+                type: "tool_result",
+                tool_use_id: "toolu_skill",
+                content: "Launching skill: write-spec"
+              },
+              {
+                type: "text",
+                text: "Base directory for this skill: /home/me/.codex/skills/write-spec"
+              },
+              { type: "text", text: "<system-reminder>Keep working</system-reminder>" },
+              { type: "text", text: "Genuine human prompt" }
+            ]
+          }
+        })
+      ].join("\n")
+    });
 
     const records = await collectHumanPrompts({
       sources: ["claude"],
@@ -711,23 +706,21 @@ describe("claudeTraceReader", () => {
   });
 
   it("parses Claude skill names from skill instruction paths when no Skill tool call is pending", async () => {
-    const fs = createFsFromVolume(
-      Volume.fromJSON({
-        "/home/me/.claude/projects/-repo/trace-one.jsonl": JSON.stringify({
-          type: "user",
-          sessionId: "session-one",
-          message: {
-            role: "user",
-            content: [
-              {
-                type: "text",
-                text: "Base directory for this skill: /home/me/.codex/skills/openai-docs\nUse official docs."
-              }
-            ]
-          }
-        })
+    const fs = await createFs({
+      "/home/me/.claude/projects/-repo/trace-one.jsonl": JSON.stringify({
+        type: "user",
+        sessionId: "session-one",
+        message: {
+          role: "user",
+          content: [
+            {
+              type: "text",
+              text: "Base directory for this skill: /home/me/.codex/skills/openai-docs\nUse official docs."
+            }
+          ]
+        }
       })
-    ).promises;
+    });
 
     const trace = await claudeTraceReader.read(
       {
@@ -749,25 +742,23 @@ describe("claudeTraceReader", () => {
   });
 
   it("normalizes Claude skill listing attachments as skill context", async () => {
-    const fs = createFsFromVolume(
-      Volume.fromJSON({
-        "/home/me/.claude/projects/-repo/trace-one.jsonl": JSON.stringify({
-          type: "attachment",
-          sessionId: "session-one",
-          uuid: "skill-listing",
-          timestamp: "2026-06-13T12:00:00.000Z",
-          attachment: {
-            type: "skill_listing",
-            names: ["write-spec", "openai-docs"],
-            content: [
-              "- write-spec: Create authoritative project specifications.",
-              "  Continue the description.",
-              "- openai-docs: Use official OpenAI docs."
-            ].join("\n")
-          }
-        })
+    const fs = await createFs({
+      "/home/me/.claude/projects/-repo/trace-one.jsonl": JSON.stringify({
+        type: "attachment",
+        sessionId: "session-one",
+        uuid: "skill-listing",
+        timestamp: "2026-06-13T12:00:00.000Z",
+        attachment: {
+          type: "skill_listing",
+          names: ["write-spec", "openai-docs"],
+          content: [
+            "- write-spec: Create authoritative project specifications.",
+            "  Continue the description.",
+            "- openai-docs: Use official OpenAI docs."
+          ].join("\n")
+        }
       })
-    ).promises;
+    });
 
     const trace = await claudeTraceReader.read(
       {
@@ -799,44 +790,42 @@ describe("claudeTraceReader", () => {
   });
 
   it("uses a pending Claude skill name once before falling back to the instruction path", async () => {
-    const fs = createFsFromVolume(
-      Volume.fromJSON({
-        "/home/me/.claude/projects/-repo/trace-one.jsonl": [
-          JSON.stringify({
-            type: "assistant",
-            sessionId: "session-one",
-            message: {
-              role: "assistant",
-              content: [
-                {
-                  type: "tool_use",
-                  id: "toolu_skill",
-                  name: "Skill",
-                  input: { skill: "write-spec" }
-                }
-              ]
-            }
-          }),
-          JSON.stringify({
-            type: "user",
-            sessionId: "session-one",
-            message: {
-              role: "user",
-              content: [
-                {
-                  type: "text",
-                  text: "Base directory for this skill: /home/me/.codex/skills/path-would-be-wrong"
-                },
-                {
-                  type: "text",
-                  text: "Base directory for this skill: /home/me/.codex/skills/openai-docs"
-                }
-              ]
-            }
-          })
-        ].join("\n")
-      })
-    ).promises;
+    const fs = await createFs({
+      "/home/me/.claude/projects/-repo/trace-one.jsonl": [
+        JSON.stringify({
+          type: "assistant",
+          sessionId: "session-one",
+          message: {
+            role: "assistant",
+            content: [
+              {
+                type: "tool_use",
+                id: "toolu_skill",
+                name: "Skill",
+                input: { skill: "write-spec" }
+              }
+            ]
+          }
+        }),
+        JSON.stringify({
+          type: "user",
+          sessionId: "session-one",
+          message: {
+            role: "user",
+            content: [
+              {
+                type: "text",
+                text: "Base directory for this skill: /home/me/.codex/skills/path-would-be-wrong"
+              },
+              {
+                type: "text",
+                text: "Base directory for this skill: /home/me/.codex/skills/openai-docs"
+              }
+            ]
+          }
+        })
+      ].join("\n")
+    });
 
     const trace = await claudeTraceReader.read(
       {
@@ -855,42 +844,40 @@ describe("claudeTraceReader", () => {
   });
 
   it("normalizes reported usage and model from the latest Claude assistant usage record", async () => {
-    const fs = createFsFromVolume(
-      Volume.fromJSON({
-        "/home/me/.claude/projects/-repo/trace-one.jsonl": [
-          JSON.stringify({
-            type: "assistant",
-            sessionId: "session-one",
-            message: {
-              role: "assistant",
-              model: "claude-fable-4",
-              content: "first",
-              usage: {
-                input_tokens: 100,
-                cache_creation_input_tokens: 20,
-                cache_read_input_tokens: 30,
-                output_tokens: 10
-              }
+    const fs = await createFs({
+      "/home/me/.claude/projects/-repo/trace-one.jsonl": [
+        JSON.stringify({
+          type: "assistant",
+          sessionId: "session-one",
+          message: {
+            role: "assistant",
+            model: "claude-fable-4",
+            content: "first",
+            usage: {
+              input_tokens: 100,
+              cache_creation_input_tokens: 20,
+              cache_read_input_tokens: 30,
+              output_tokens: 10
             }
-          }),
-          JSON.stringify({
-            type: "assistant",
-            sessionId: "session-one",
-            message: {
-              role: "assistant",
-              model: "claude-fable-5",
-              content: "second",
-              usage: {
-                input_tokens: 4223,
-                cache_creation_input_tokens: 7564,
-                cache_read_input_tokens: 15103,
-                output_tokens: 247
-              }
+          }
+        }),
+        JSON.stringify({
+          type: "assistant",
+          sessionId: "session-one",
+          message: {
+            role: "assistant",
+            model: "claude-fable-5",
+            content: "second",
+            usage: {
+              input_tokens: 4223,
+              cache_creation_input_tokens: 7564,
+              cache_read_input_tokens: 15103,
+              output_tokens: 247
             }
-          })
-        ].join("\n")
-      })
-    ).promises;
+          }
+        })
+      ].join("\n")
+    });
 
     const trace = await claudeTraceReader.read(
       {
@@ -913,15 +900,13 @@ describe("claudeTraceReader", () => {
   });
 
   it("omits usage when Claude assistant records do not report usage", async () => {
-    const fs = createFsFromVolume(
-      Volume.fromJSON({
-        "/home/me/.claude/projects/-repo/trace-one.jsonl": JSON.stringify({
-          type: "assistant",
-          sessionId: "session-one",
-          message: { role: "assistant", model: "claude-fable-5", content: "done" }
-        })
+    const fs = await createFs({
+      "/home/me/.claude/projects/-repo/trace-one.jsonl": JSON.stringify({
+        type: "assistant",
+        sessionId: "session-one",
+        message: { role: "assistant", model: "claude-fable-5", content: "done" }
       })
-    ).promises;
+    });
 
     const trace = await claudeTraceReader.read(
       {
@@ -937,42 +922,40 @@ describe("claudeTraceReader", () => {
   });
 
   it("ignores malformed Claude usage values from the latest usage record", async () => {
-    const fs = createFsFromVolume(
-      Volume.fromJSON({
-        "/home/me/.claude/projects/-repo/trace-one.jsonl": [
-          JSON.stringify({
-            type: "assistant",
-            sessionId: "session-one",
-            message: {
-              role: "assistant",
-              model: "claude-fable-4",
-              content: "first",
-              usage: {
-                input_tokens: 100,
-                cache_creation_input_tokens: 20,
-                cache_read_input_tokens: 30,
-                output_tokens: 10
-              }
+    const fs = await createFs({
+      "/home/me/.claude/projects/-repo/trace-one.jsonl": [
+        JSON.stringify({
+          type: "assistant",
+          sessionId: "session-one",
+          message: {
+            role: "assistant",
+            model: "claude-fable-4",
+            content: "first",
+            usage: {
+              input_tokens: 100,
+              cache_creation_input_tokens: 20,
+              cache_read_input_tokens: 30,
+              output_tokens: 10
             }
-          }),
-          JSON.stringify({
-            type: "assistant",
-            sessionId: "session-one",
-            message: {
-              role: "assistant",
-              model: "claude-fable-5",
-              content: "second",
-              usage: {
-                input_tokens: "4223",
-                cache_creation_input_tokens: 7564,
-                cache_read_input_tokens: null,
-                output_tokens: 247
-              }
+          }
+        }),
+        JSON.stringify({
+          type: "assistant",
+          sessionId: "session-one",
+          message: {
+            role: "assistant",
+            model: "claude-fable-5",
+            content: "second",
+            usage: {
+              input_tokens: "4223",
+              cache_creation_input_tokens: 7564,
+              cache_read_input_tokens: null,
+              output_tokens: 247
             }
-          })
-        ].join("\n")
-      })
-    ).promises;
+          }
+        })
+      ].join("\n")
+    });
 
     const trace = await claudeTraceReader.read(
       {
@@ -996,17 +979,11 @@ describe("claudeTraceReader", () => {
   it("throws readdir errors that inherit ENOENT without owning it", async () => {
     const inheritedMissing = Object.create({ code: "ENOENT" }) as Error;
     Object.assign(inheritedMissing, { message: "permission denied" });
+    const storage = await createFs({ "/home/me/.claude/projects/-repo/trace.jsonl": "" });
     const fs = {
-      async readdir(): Promise<string[]> {
+      ...storage,
+      readdir: async () => {
         throw inheritedMissing;
-      },
-      async readFile(): Promise<string> {
-        throw new Error("unexpected read");
-      },
-      async mkdir(): Promise<void> {},
-      async writeFile(): Promise<void> {},
-      async stat(): Promise<{ isFile(): boolean; isDirectory(): boolean }> {
-        return { isFile: () => false, isDirectory: () => false };
       }
     };
 

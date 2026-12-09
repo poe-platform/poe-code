@@ -1,11 +1,16 @@
+import {
+  renameFusePath,
+  removeFusePath,
+  writeFuseFile,
+  readFuseFile,
+  mkdirFusePath,
+  statFusePath,
+  readFuseDirectory
+} from "@poe-code/safe-fs/runtime-core";
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
 import { createHash } from "node:crypto";
 import path from "node:path";
-import type {
-  AgentTraceFileSystem,
-  AgentTraceSource,
-  TraceReader,
-  TraceReference
-} from "../types.js";
+import type { AgentTraceSource, TraceReader, TraceReference } from "../types.js";
 import { mapConcurrent } from "./concurrency.js";
 import { readHead } from "./head.js";
 
@@ -67,14 +72,6 @@ export interface TraceIndex {
   rebuild(options: TraceIndexSyncOptions): Promise<TraceIndexSyncStats>;
 }
 
-interface RenameCapableFileSystem {
-  rename(from: string, to: string): Promise<void>;
-}
-
-interface UnlinkCapableFileSystem {
-  unlink(path: string): Promise<void>;
-}
-
 function isMissingFile(error: unknown): boolean {
   return (
     typeof error === "object" &&
@@ -125,26 +122,25 @@ function referenceFromRecord(record: TraceIndexRecord): TraceReference {
 
 export async function openTraceIndex(options: {
   dir: string;
-  fs: AgentTraceFileSystem;
+  fs: FuseFileSystem;
 }): Promise<TraceIndex> {
   const { dir, fs } = options;
   const manifestPath = path.join(dir, "manifest.json");
   const shardsDir = path.join(dir, "shards");
 
   const writeAtomic = async (filePath: string, data: string): Promise<void> => {
-    const rename = (fs as Partial<RenameCapableFileSystem>).rename;
-    if (typeof rename === "function") {
-      const tempPath = `${filePath}.tmp`;
-      await fs.writeFile(tempPath, data);
-      await rename.call(fs, tempPath, filePath);
-      return;
-    }
-    await fs.writeFile(filePath, data);
+    const tempPath = `${filePath}.tmp`;
+    await writeFuseFile(fs, tempPath, new TextEncoder().encode(data));
+    await renameFusePath(fs, tempPath, filePath);
   };
 
   const loadManifest = async (): Promise<Manifest> => {
     try {
-      const parsed = JSON.parse(await fs.readFile(manifestPath, "utf8")) as Manifest;
+      const parsed = JSON.parse(
+        await readFuseFile(fs, manifestPath).then((bytes) =>
+          new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes)
+        )
+      ) as Manifest;
       if (parsed.version === MANIFEST_VERSION && typeof parsed.shards === "object") {
         return parsed;
       }
@@ -156,7 +152,11 @@ export async function openTraceIndex(options: {
 
   const loadShard = async (shard: ManifestShard): Promise<TraceIndexRecord[]> => {
     try {
-      return parseShardLines(await fs.readFile(path.join(shardsDir, shard.file), "utf8"));
+      return parseShardLines(
+        await readFuseFile(fs, path.join(shardsDir, shard.file)).then((bytes) =>
+          new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes)
+        )
+      );
     } catch (error) {
       if (isMissingFile(error)) {
         return [];
@@ -175,7 +175,7 @@ export async function openTraceIndex(options: {
       updated: 0,
       removed: 0
     };
-    await fs.mkdir(shardsDir, { recursive: true });
+    await mkdirFusePath(fs, shardsDir, { recursive: true });
     const manifest = await loadManifest();
     let manifestDirty = false;
     const scannedSources = new Set<AgentTraceSource>();
@@ -205,16 +205,16 @@ export async function openTraceIndex(options: {
         stats.statted += toStat.length;
         const statResults = await mapConcurrent(toStat, IO_CONCURRENCY, async (filePath) => ({
           filePath,
-          stat: await fs.stat(filePath).catch(() => undefined)
+          stat: await statFusePath(fs, filePath).catch(() => undefined)
         }));
 
         const changed = statResults.filter(({ filePath, stat }) => {
-          if (stat === undefined || !stat.isFile()) {
+          if (stat === undefined || stat.type !== "file") {
             return false;
           }
           const record = byPath.get(filePath);
-          const mtimeMs = stat.mtime?.getTime() ?? 0;
-          const size = stat.size ?? -1;
+          const mtimeMs = Number((stat.mtimeNs ?? 0n) / 1_000_000n);
+          const size = Number(stat.size);
           return record === undefined || record.mtimeMs !== mtimeMs || record.size !== size;
         });
 
@@ -231,7 +231,7 @@ export async function openTraceIndex(options: {
             if (metadata === undefined) {
               return undefined;
             }
-            const mtimeMs = stat?.mtime?.getTime() ?? 0;
+            const mtimeMs = Number((stat?.mtimeNs ?? 0n) / 1_000_000n);
             return {
               path: filePath,
               source: reader.id,
@@ -241,7 +241,7 @@ export async function openTraceIndex(options: {
               ...(metadata.metadata !== undefined ? { metadata: metadata.metadata } : {}),
               updatedAtMs: mtimeMs > 0 ? mtimeMs : (metadata.updatedAt?.getTime() ?? 0),
               mtimeMs,
-              size: stat?.size ?? -1
+              size: stat === undefined ? -1 : Number(stat.size)
             };
           }
         );
@@ -296,10 +296,7 @@ export async function openTraceIndex(options: {
         stats.removed += shard.count;
         delete manifest.shards[directory];
         manifestDirty = true;
-        const unlink = (fs as Partial<UnlinkCapableFileSystem>).unlink;
-        if (typeof unlink === "function") {
-          await unlink.call(fs, path.join(shardsDir, shard.file)).catch(() => undefined);
-        }
+        await removeFusePath(fs, path.join(shardsDir, shard.file)).catch(() => undefined);
       }
     }
 
@@ -352,16 +349,13 @@ export async function openTraceIndex(options: {
   };
 
   const rebuild = async (syncOptions: TraceIndexSyncOptions): Promise<TraceIndexSyncStats> => {
-    const unlink = (fs as Partial<UnlinkCapableFileSystem>).unlink;
-    if (typeof unlink === "function") {
-      const names = await fs.readdir(shardsDir).catch(() => [] as string[]);
-      for (const name of names) {
-        await unlink.call(fs, path.join(shardsDir, name)).catch(() => undefined);
-      }
-      await unlink.call(fs, manifestPath).catch(() => undefined);
-    } else {
-      await writeAtomic(manifestPath, JSON.stringify({ version: MANIFEST_VERSION, shards: {} }));
+    const names = await readFuseDirectory(fs, shardsDir).catch(() => []);
+    for (const entry of names) {
+      await removeFusePath(fs, path.join(shardsDir, new TextDecoder().decode(entry.name))).catch(
+        () => undefined
+      );
     }
+    await removeFusePath(fs, manifestPath).catch(() => undefined);
     return sync(syncOptions);
   };
 

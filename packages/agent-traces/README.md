@@ -38,7 +38,8 @@ const records = await collectHumanPrompts({
 - `since`: Earliest trace update or prompt timestamp to include.
 - `limit`: Maximum prompt records after sorting newest first.
 - `allWorkspaces`: Disable `cwd` filtering.
-- `fs`: Injectable filesystem for tests and custom hosts.
+- `fs`: Borrowed native `FuseFileSystem` for tests and custom hosts. When omitted,
+  collection and JSONL writing open host storage for the operation and close it afterward.
 - `sqlite`: Injectable SQLite factory for tests and custom hosts.
 - `indexDir`: Trace index directory. When set, prompt collection discovers references through the
   index (with `since` pushed down) instead of scanning every trace file.

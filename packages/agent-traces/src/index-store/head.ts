@@ -1,41 +1,17 @@
-import type { AgentTraceFileSystem } from "../types.js";
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
+import { readFuseFileStream } from "@poe-code/safe-fs/runtime-core";
 
 export const DEFAULT_HEAD_BYTES = 65_536;
 
-interface OpenCapableFileSystem {
-  open(
-    path: string,
-    flags: string
-  ): Promise<{
-    read(
-      buffer: Buffer,
-      offset: number,
-      length: number,
-      position: number
-    ): Promise<{ bytesRead: number }>;
-    close(): Promise<void>;
-  }>;
-}
-
-function supportsOpen(fs: AgentTraceFileSystem): fs is AgentTraceFileSystem & OpenCapableFileSystem {
-  return typeof (fs as Partial<OpenCapableFileSystem>).open === "function";
-}
-
 export async function readHead(
-  fs: AgentTraceFileSystem,
+  fs: FuseFileSystem,
   filePath: string,
   maxBytes = DEFAULT_HEAD_BYTES
 ): Promise<string> {
-  if (supportsOpen(fs)) {
-    const handle = await fs.open(filePath, "r");
-    try {
-      const buffer = Buffer.alloc(maxBytes);
-      const { bytesRead } = await handle.read(buffer, 0, maxBytes, 0);
-      return buffer.toString("utf8", 0, bytesRead);
-    } finally {
-      await handle.close();
-    }
+  const decoder = new TextDecoder("utf-8", { ignoreBOM: true });
+  let head = "";
+  for await (const bytes of readFuseFileStream(fs, filePath, { endExclusive: maxBytes })) {
+    head += decoder.decode(bytes, { stream: true });
   }
-  const contents = await fs.readFile(filePath, "utf8");
-  return contents.length > maxBytes ? contents.slice(0, maxBytes) : contents;
+  return head + decoder.decode();
 }

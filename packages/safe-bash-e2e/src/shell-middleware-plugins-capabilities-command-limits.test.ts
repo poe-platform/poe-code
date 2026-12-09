@@ -1,3 +1,4 @@
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs";
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { mediaCommands } from "@poe-platform/safe-bash/commands/media";
@@ -134,22 +135,22 @@ delegate_runner
   it("4. Shell.registerFileSystem and createFileSystem register custom URI schemes and reject invalid/duplicate schemes", async () => {
     await withE2EHarness(async (h) => {
       h.shell.registerFileSystem("mem+snapshot", async (options) => {
-        const fs = new sb.MemoryFileSystem();
+        const fs = createMemoryFuseFileSystem();
         const seed = String(options.seed ?? "default");
-        await fs.writeFile("/seed.txt", encoder.encode(seed));
-        return fs.fuse!;
+        await writeFuseFile(fs, "/seed.txt", encoder.encode(seed));
+        return fs;
       });
 
       assert.throws(
-        () => h.shell.registerFileSystem("123invalid", () => new sb.MemoryFileSystem().fuse!),
+        () => h.shell.registerFileSystem("123invalid", () => createMemoryFuseFileSystem()),
         /Invalid filesystem scheme/,
       );
       assert.throws(
-        () => h.shell.registerFileSystem("UPPER", () => new sb.MemoryFileSystem().fuse!),
+        () => h.shell.registerFileSystem("UPPER", () => createMemoryFuseFileSystem()),
         /Invalid filesystem scheme/,
       );
       assert.throws(
-        () => h.shell.registerFileSystem("mem+snapshot", () => new sb.MemoryFileSystem().fuse!),
+        () => h.shell.registerFileSystem("mem+snapshot", () => createMemoryFuseFileSystem()),
         /Filesystem already registered: mem\+snapshot/,
       );
       await assert.rejects(
@@ -501,9 +502,8 @@ more -s /workspace/readme.txt
 
   it("13. Shell.dispose() runs plugin dispose hooks and rejects subsequent operations", async () => {
     let pluginDisposed = 0;
-    const h = await sb.MemoryFileSystem;
-    const fs = new h();
-    const shell = new sb.Shell({ fs: fs.fuse! });
+    const fs = createMemoryFuseFileSystem();
+    const shell = new sb.Shell({ fs });
 
     shell.use({
       name: "disposable-test-plugin",
@@ -532,7 +532,7 @@ more -s /workspace/readme.txt
       /Shell is disposed/,
     );
     assert.throws(
-      () => shell.registerFileSystem("custom", () => fs.fuse!),
+      () => shell.registerFileSystem("custom", () => fs),
       /Shell is disposed/,
     );
     await assert.rejects(

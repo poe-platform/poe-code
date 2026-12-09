@@ -1,3 +1,4 @@
+import { readFuseDirectory, readFuseFile, removeFusePath, symlinkFusePath, writeFuseFile } from "@poe-code/safe-fs";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdir, mkdtemp, readFile, readdir, rm } from "node:fs/promises";
@@ -81,22 +82,22 @@ test("Linux file commands preserve the same bytes, links and permissions in Type
     }
     const names = (await readdir(cwd + "/data")).sort();
     for (const view of [ts.fs, rust.fs]) {
-      assert.deepEqual((await view.readdir("/workspace/data")).map(entry => entry.name).sort(), names);
+      assert.deepEqual((await readFuseDirectory(view, "/workspace/data")).map(entry => new TextDecoder().decode(entry.name)).sort(), names);
       for (const name of names) {
-        assert.deepEqual(Buffer.from(await view.readFile("/workspace/data/" + name)), await readFile(cwd + "/data/" + name), name);
+        assert.deepEqual(Buffer.from(await readFuseFile(view, "/workspace/data/" + name)), await readFile(cwd + "/data/" + name), name);
       }
     }
     // Two routes to one entry must never displace a pre-existing backup.
     for (const [shell, view] of [[ts.shell, ts.fs], [rust, rust.fs]] as const) {
-      await view.symlink!("data", "/workspace/via");
-      const before = await view.readFile("/workspace/data/input");
-      await view.unlink!("/workspace/data/input~");
-      await view.writeFile("/workspace/data/input~", Buffer.from("previous backup"));
+      await symlinkFusePath(view, "data", "/workspace/via");
+      const before = await readFuseFile(view, "/workspace/data/input");
+      await removeFusePath(view, "/workspace/data/input~");
+      await writeFuseFile(view, "/workspace/data/input~", Buffer.from("previous backup"));
       const result = await shell.exec("mv -b via/input data/input");
       assert.equal(result.exitCode, 1);
       assert.equal(result.stderr, "mv: 'via/input' and 'data/input' are the same file\n");
-      assert.deepEqual(await view.readFile("/workspace/data/input"), before);
-      assert.deepEqual(Buffer.from(await view.readFile("/workspace/data/input~")), Buffer.from("previous backup"));
+      assert.deepEqual(await readFuseFile(view, "/workspace/data/input"), before);
+      assert.deepEqual(Buffer.from(await readFuseFile(view, "/workspace/data/input~")), Buffer.from("previous backup"));
     }
   } finally {
     await ts.dispose();

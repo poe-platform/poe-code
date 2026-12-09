@@ -1,21 +1,21 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  createMemoryFileSystem,
-  createMountFileSystem,
-  createOverlayFileSystem,
-  createReadOnlyFileSystem,
+  createMemoryFuseFileSystem,
+  createMountFuseFileSystem,
+  createOverlayFuseFileSystem,
+  createReadOnlyFuseFileSystem,
 } from "@poe-code/safe-fs";
 import { createMonorepoFixture } from "./fixtures.js";
 import { seedFilesOnFs, snapshotFsTree, withE2EHarness } from "./harness.js";
 
 test("OverlayFileSystem copy-on-write keeps lower layer untouched across edits, creations, and deletions", async () => {
-  const lower = createMemoryFileSystem();
+  const lower = createMemoryFuseFileSystem();
   await seedFilesOnFs(lower, createMonorepoFixture());
   const lowerBefore = await snapshotFsTree(lower, "/workspace");
 
-  const upper = createMemoryFileSystem();
-  const overlay = createOverlayFileSystem({ lower, upper });
+  const upper = createMemoryFuseFileSystem();
+  const overlay = createOverlayFuseFileSystem({ lower, upper });
 
   await withE2EHarness({ fs: overlay, cwd: "/workspace" }, async (h) => {
     const script = [
@@ -43,21 +43,20 @@ test("OverlayFileSystem copy-on-write keeps lower layer untouched across edits, 
 });
 
 test("MountFileSystem routes reads/writes across multiple mounted filesystems and supports cross-mount cp and mv", async () => {
-  const rootFs = createMemoryFileSystem();
-  const dataFs = createMemoryFileSystem();
-  const archiveFs = createMemoryFileSystem();
+  const rootFs = createMemoryFuseFileSystem();
+  const dataFs = createMemoryFuseFileSystem();
+  const archiveFs = createMemoryFuseFileSystem();
 
   await seedFilesOnFs(dataFs, {
     "/records/users.txt": "alice\nbob\ncharlie\n",
   });
 
-  const mounted = createMountFileSystem({
-    root: rootFs,
-    mounts: {
-      "/mnt/data": dataFs,
-      "/mnt/archive": archiveFs,
-    },
-  });
+  const mounted = createMountFuseFileSystem([
+    { path: "/", core: rootFs, readOnly: false },
+    { path: "/mnt", core: createMemoryFuseFileSystem(), readOnly: false },
+    { path: "/mnt/data", core: dataFs, readOnly: false },
+    { path: "/mnt/archive", core: archiveFs, readOnly: false },
+  ]);
 
   await withE2EHarness({ fs: mounted, cwd: "/" }, async (h) => {
     const script = [
@@ -76,11 +75,11 @@ test("MountFileSystem routes reads/writes across multiple mounted filesystems an
 });
 
 test("ReadOnlyFileSystem rejects write, rm, mkdir, mv, and redirection mutations while allowing full read pipelines", async () => {
-  const mem = createMemoryFileSystem();
+  const mem = createMemoryFuseFileSystem();
   await seedFilesOnFs(mem, createMonorepoFixture());
   const before = await snapshotFsTree(mem, "/workspace");
 
-  const ro = createReadOnlyFileSystem(mem);
+  const ro = createReadOnlyFuseFileSystem(mem);
   await withE2EHarness({ fs: ro, cwd: "/workspace" }, async (h) => {
     await h.expectFail("echo 'hack' > /workspace/package.json");
     await h.expectFail("rm /workspace/package.json");
@@ -412,13 +411,13 @@ test("pwd -L and pwd -P distinguish logical symlinked working directory from phy
 });
 
 test("overlay upper layer inspection: only modified and newly created files materialize in upper fs", async () => {
-  const lower = createMemoryFileSystem();
+  const lower = createMemoryFuseFileSystem();
   await seedFilesOnFs(lower, {
     "/workspace/untouched.txt": "stay_in_lower\n",
     "/workspace/modified.txt": "v1\n",
   });
-  const upper = createMemoryFileSystem();
-  const overlay = createOverlayFileSystem({ lower, upper });
+  const upper = createMemoryFuseFileSystem();
+  const overlay = createOverlayFuseFileSystem({ lower, upper });
 
   await withE2EHarness({ fs: overlay, cwd: "/workspace" }, async (h) => {
     await h.expectOk(

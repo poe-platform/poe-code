@@ -1,3 +1,4 @@
+import { mkdirFusePath, removeFusePath, symlinkFusePath } from "@poe-code/safe-fs";
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { withE2EHarness } from "./harness.js";
@@ -16,7 +17,7 @@ describe("tar, gzip, xz, zstd, bzip2, zip, and unzip archive/compression pipelin
       assert.match(listRes.stdout, /app\/index\.js/);
       assert.match(listRes.stdout, /app\/README\.md/);
 
-      await h.fs.mkdir("/workspace/dest", { recursive: true });
+      await mkdirFusePath(h.fs, "/workspace/dest", { recursive: true });
       const extractRes = await h.exec("tar -xf /workspace/bundle.tar -C /workspace/dest");
       assert.equal(extractRes.exitCode, 0);
       assert.equal(await h.readText("/workspace/dest/app/index.js"), "console.log('ok');\n");
@@ -59,7 +60,7 @@ describe("tar, gzip, xz, zstd, bzip2, zip, and unzip archive/compression pipelin
       const listRes = await h.exec("tar -tf /workspace/pkg.tar");
       assert.doesNotMatch(listRes.stdout, /core\.test\.ts/);
 
-      await h.fs.mkdir("/workspace/stripped", { recursive: true });
+      await mkdirFusePath(h.fs, "/workspace/stripped", { recursive: true });
       const xRes = await h.exec(
         "tar -xf /workspace/pkg.tar -C /workspace/stripped --strip-components=2 --wildcards 'pkg/v1/lib/*'",
       );
@@ -114,7 +115,7 @@ describe("tar, gzip, xz, zstd, bzip2, zip, and unzip archive/compression pipelin
   it("6. tar preserves and dereferences (-h) symbolic links and rejects unsafe .. path traversal", async () => {
     await withE2EHarness(async (h) => {
       await h.writeText("/workspace/real/target.txt", "symlinked-content\n");
-      await h.fs.symlink!("target.txt", "/workspace/real/link.txt");
+      await symlinkFusePath(h.fs, "target.txt", "/workspace/real/link.txt");
 
       await h.exec("tar -chf /workspace/deref.tar -C /workspace/real link.txt");
       const derefOut = await h.exec("tar -xOf /workspace/deref.tar link.txt");
@@ -167,7 +168,7 @@ describe("tar, gzip, xz, zstd, bzip2, zip, and unzip archive/compression pipelin
       assert.equal(catRes.exitCode, 0);
       assert.equal(catRes.stdout, "xz-stream-data-".repeat(30) + "\n");
 
-      await h.fs.unlink!("/workspace/payload.txt");
+      await removeFusePath(h.fs, "/workspace/payload.txt");
       const unxzRes = await h.exec("unxz /workspace/payload.txt.xz");
       assert.equal(unxzRes.exitCode, 0);
       assert.equal(await h.readText("/workspace/payload.txt"), "xz-stream-data-".repeat(30) + "\n");
@@ -189,7 +190,7 @@ describe("tar, gzip, xz, zstd, bzip2, zip, and unzip archive/compression pipelin
       assert.equal(catRes.exitCode, 0);
       assert.equal(catRes.stdout, "zstd-block-".repeat(40) + "\n");
 
-      await h.fs.unlink!("/workspace/fast.log");
+      await removeFusePath(h.fs, "/workspace/fast.log");
       const unzstdRes = await h.exec("unzstd /workspace/fast.log.zst");
       assert.equal(unzstdRes.exitCode, 0);
       assert.equal(await h.readText("/workspace/fast.log"), "zstd-block-".repeat(40) + "\n");
@@ -211,7 +212,7 @@ describe("tar, gzip, xz, zstd, bzip2, zip, and unzip archive/compression pipelin
       assert.equal(catRes.exitCode, 0);
       assert.equal(catRes.stdout, "bwt-huffman-".repeat(40) + "\n");
 
-      await h.fs.unlink!("/workspace/doc.txt");
+      await removeFusePath(h.fs, "/workspace/doc.txt");
       const bunzipRes = await h.exec("bunzip2 /workspace/doc.txt.bz2");
       assert.equal(bunzipRes.exitCode, 0);
       assert.equal(await h.readText("/workspace/doc.txt"), "bwt-huffman-".repeat(40) + "\n");
@@ -316,7 +317,7 @@ describe("tar, gzip, xz, zstd, bzip2, zip, and unzip archive/compression pipelin
   it("16. tar streams archives over stdout/stdin pipes combined with zstd compression", async () => {
     await withE2EHarness(async (h) => {
       await h.writeText("/workspace/in/hello.txt", "streamed-via-zstd\n");
-      await h.fs.mkdir("/workspace/out", { recursive: true });
+      await mkdirFusePath(h.fs, "/workspace/out", { recursive: true });
 
       const res = await h.exec(
         "tar -cf - -C /workspace/in hello.txt | zstd -c | unzstd -c | tar -xf - -C /workspace/out",
@@ -372,7 +373,7 @@ describe("tar, gzip, xz, zstd, bzip2, zip, and unzip archive/compression pipelin
       await h.exec("diff -u /workspace/orig/config.ini /workspace/next/config.ini > /workspace/prod.patch");
       await h.exec("tar -cJf /workspace/orig.tar.xz -C /workspace/orig config.ini");
 
-      await h.fs.mkdir("/workspace/stage", { recursive: true });
+      await mkdirFusePath(h.fs, "/workspace/stage", { recursive: true });
       const pipeline = await h.exec(`
         tar -xJf /workspace/orig.tar.xz -C /workspace/stage &&
         patch /workspace/stage/config.ini /workspace/prod.patch >/dev/null &&

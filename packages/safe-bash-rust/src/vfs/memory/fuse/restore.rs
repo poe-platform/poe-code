@@ -3,8 +3,18 @@ use std::sync::Weak;
 
 pub(super) type RestoreRegistry = Mutex<BTreeMap<u64, Arc<MemoryModeRestore>>>;
 
+pub(super) enum RestoreParent {
+    Directory(Arc<Mutex<DirectoryReadState>>),
+    // Virtual device directories have fixed provider names rather than movable
+    // storage locations. Keep and revalidate their native identity explicitly.
+    Device {
+        path: String,
+        identity: EntryIdentity,
+    },
+}
+
 pub(super) struct RestoreBinding {
-    pub(super) parent: Arc<Mutex<DirectoryReadState>>,
+    pub(super) parent: RestoreParent,
     pub(super) name: String,
     pub(super) identity: EntryIdentity,
 }
@@ -75,14 +85,24 @@ impl MemoryModeRestore {
                 .write()
                 .map_err(|_| "EIO: storage lock poisoned")?;
             for binding in &authority.ancestors {
-                let parent = binding
-                    .parent
-                    .lock()
-                    .map_err(|_| "EIO: directory lock poisoned")?;
-                let parent_path = parent
-                    .path
-                    .as_ref()
-                    .ok_or("EAGAIN: restoration ancestor detached")?;
+                let parent_path = match &binding.parent {
+                    RestoreParent::Directory(parent) => parent
+                        .lock()
+                        .map_err(|_| "EIO: directory lock poisoned")?
+                        .path
+                        .clone()
+                        .ok_or("EAGAIN: restoration ancestor detached")?,
+                    RestoreParent::Device { path, identity } => {
+                        if !self
+                            .storage
+                            .resolved_metadata(&storage, path)
+                            .is_some_and(|stat| stat.identity.as_ref() == Some(identity))
+                        {
+                            return Err("EAGAIN: restoration device ancestor changed".into());
+                        }
+                        path.clone()
+                    }
+                };
                 let path = if parent_path == "/" {
                     format!("/{}", binding.name)
                 } else {
@@ -97,7 +117,7 @@ impl MemoryModeRestore {
                 }
                 let parent_stat = self
                     .storage
-                    .resolved_metadata(&storage, parent_path)
+                    .resolved_metadata(&storage, &parent_path)
                     .ok_or("EAGAIN: restoration parent removed")?;
                 if parent_stat.mode & 0o100 == 0 {
                     return Err("EACCES: restoration ancestor search denied".into());

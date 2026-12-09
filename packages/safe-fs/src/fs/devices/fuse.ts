@@ -529,6 +529,7 @@ export function createDeviceFuseFileSystem(backing?: FuseFileSystem,
     },
     async rmdir(parent, input, options = {}) {
       options.signal?.throwIfAborted();
+      if (inode(parent).kind === "directory" && input instanceof Uint8Array && deviceNames.some(name => named(input, name))) fail("ENOTDIR");
       const { node, name } = mutationParent(parent, input);
       if (!backing!.rmdir) fail("ENOTSUP");
       return dispatch(backing!.rmdir!, options, node.backing!, name, mutationOptions(options));
@@ -594,7 +595,7 @@ export function createDeviceFuseFileSystem(backing?: FuseFileSystem,
     async link(ino, parent, input, options = {}) {
       const source = inode(ino), { node, name } = mutationParent(parent, input);
       options.signal?.throwIfAborted();
-      if (source.backing === undefined) throw new FsError("EPERM");
+      if (source === root || source.backing === undefined) throw new FsError("EPERM");
       if (!backing!.link) fail("ENOTSUP");
       return invoke(async () => {
         const entry = await dispatch(backing!.link!, options, source.backing!, node.backing!, name, mutationOptions(options));
@@ -788,6 +789,9 @@ export function createDeviceFuseFileSystem(backing?: FuseFileSystem,
         return held.descriptor.write(offset, bytes, options);
       }
       if (held.node.kind === "urandom") throw new FsError("EPERM");
+      await held.yield(bytes.length, options.signal);
+      handle(ino, fh);
+      options.signal?.throwIfAborted();
       return bytes.length;
     },
     async append(ino, fh, bytes, options = {}) {
@@ -804,11 +808,15 @@ export function createDeviceFuseFileSystem(backing?: FuseFileSystem,
         return held.descriptor.append(bytes, options);
       }
       if (held.node.kind === "urandom") throw new FsError("EPERM");
+      await held.yield(bytes.length, options.signal);
+      handle(ino, fh);
+      options.signal?.throwIfAborted();
       return { count: bytes.length };
     },
     async setattr(ino, changes, fh, options = {}) {
       options.signal?.throwIfAborted();
       const held = fh === undefined ? undefined : handle(ino, fh), node = held?.node ?? inode(ino);
+      if (node === root) throw new FsError("EBUSY");
       if (held?.descriptor) {
         if (held.access === "read") fail("EBADF");
         if (!held.descriptor.setattr) fail("ENOTSUP");

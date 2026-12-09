@@ -3,15 +3,15 @@
 Browse remote MCP resources with ordinary file commands and invoke tools by path. Construct the filesystem and register commands without connecting to any server.
 
 ```ts
-import { Shell, agentCommands, createMemoryFileSystem, createMountFuseFileSystem } from "@poe-platform/safe-bash";
+import { Shell, agentCommands, createMemoryFuseFileSystem, createMountFuseFileSystem } from "@poe-platform/safe-bash";
 import { createMcpFileSystem, mcpfsCommands } from "@poe-platform/safe-bash/mcpfs";
 
-const memory = createMemoryFileSystem();
+const memory = createMemoryFuseFileSystem();
 const mcp = createMcpFileSystem({
   servers: [{ name: "docs", url: "https://developers.openai.com/mcp" }],
 });
 const fs = createMountFuseFileSystem([
-  { path: "/", core: memory.fuse!, readOnly: false },
+  { path: "/", core: memory, readOnly: false },
   { path: "/mcp", core: mcp, readOnly: true },
 ]);
 const shell = new Shell({ fs }).use(agentCommands()).use(mcpfsCommands());
@@ -22,7 +22,7 @@ try {
   await shell.dispose();
   await fs.destroy();
   await mcp.destroy();
-  await memory.fuse!.destroy();
+  await memory.destroy();
 }
 ```
 

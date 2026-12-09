@@ -457,6 +457,10 @@ pub enum FusePublicationMode {
     /// Reads pin an immutable version. Writes remain private until conditional
     /// publication on flush or release; append selects the private EOF.
     Conditional,
+    /// Reads pin a version and writes remain private until flush or release,
+    /// without an atomic comparison guarantee. Truncation stays private too;
+    /// release with discard retires all unpublished changes.
+    Staged,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -829,8 +833,8 @@ pub trait FuseFileSystem: Send + Sync {
     ) -> FuseFuture<'a, FuseStat> {
         Box::pin(async move { Err("ENOTSUP: metadata mutation unavailable".into()) })
     }
-    /// Settle buffered publication. Conditional handles must implement this;
-    /// providers without buffered state need no work.
+    /// Settle buffered publication. Handles declaring a publication mode must
+    /// implement this; providers without buffered state need no work.
     fn flush(
         &self,
         _ino: FuseInode,

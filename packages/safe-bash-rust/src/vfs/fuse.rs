@@ -662,7 +662,8 @@ pub trait FuseFileSystem: Send + Sync {
         Box::pin(async move { Err("ENOTSUP: symlink creation unavailable".into()) })
     }
     /// Consume privately with backpressure, then compare and publish atomically.
-    /// Source callbacks run without filesystem locks. Pending reads are cancelled
+    /// A successful EOF and successful source close must precede visible commit;
+    /// a close error aborts publication. Source callbacks run without filesystem locks. Pending reads are cancelled
     /// by the invocation signal or destruction; destruction drains source cleanup.
     fn publish<'a>(
         &'a self,

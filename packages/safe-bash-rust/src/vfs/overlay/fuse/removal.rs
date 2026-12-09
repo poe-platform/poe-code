@@ -1,5 +1,9 @@
 use super::*;
 
+// Whiteouts outlive inode references. Bound their retained path metadata even
+// when both borrowed layers allow an unlimited sequence of temporary names.
+const MAX_WHITEOUT_BYTES: usize = 16 * 1024 * 1024;
+
 struct Removing<'a>(&'a OverlayFuse);
 impl Drop for Removing<'_> {
     fn drop(&mut self) {
@@ -24,12 +28,27 @@ impl OverlayFuse {
     pub(super) fn lower_visible(&self, parent: u64, name: &[u8]) -> bool {
         let state = self.state.lock().unwrap();
         let path = Self::child_path(&state, parent, name);
-        !state.whiteouts.iter().any(|hidden| path.starts_with(hidden))
+        !(1..=path.len()).any(|length| state.whiteouts.contains(&path[..length]))
     }
-    fn hide_entry(&self, parent: FuseInode, name: &[u8], ino: FuseInode) {
-        let mut state = self.state.lock().unwrap();
+    fn prepare_whiteout(&self, parent: FuseInode, name: &[u8]) -> Result<Option<(Vec<Vec<u8>>, usize)>, String> {
+        let state = self.state.lock().unwrap();
+        if state.nodes[&parent.id].lower.is_none() { return Ok(None); }
         let path = Self::child_path(&state, parent.id, name);
-        state.whiteouts.insert(path);
+        if (1..=path.len()).any(|length| state.whiteouts.contains(&path[..length])) { return Ok(None); }
+        let bytes = path.iter().try_fold(std::mem::size_of::<Vec<Vec<u8>>>(), |total, component| {
+            total.checked_add(std::mem::size_of::<Vec<u8>>())?.checked_add(component.len())
+        }).ok_or("ENOSPC: overlay whiteout metadata limit")?;
+        if bytes > MAX_WHITEOUT_BYTES.saturating_sub(state.whiteout_bytes) {
+            return Err("ENOSPC: overlay whiteout metadata limit".into());
+        }
+        Ok(Some((path, bytes)))
+    }
+    fn hide_entry(&self, parent: FuseInode, name: &[u8], ino: FuseInode, whiteout: Option<(Vec<Vec<u8>>, usize)>) {
+        let mut state = self.state.lock().unwrap();
+        if let Some((path, bytes)) = whiteout {
+            state.whiteouts.insert(path);
+            state.whiteout_bytes += bytes;
+        }
         let owner = state.nodes.get_mut(&parent.id).unwrap();
         if owner.children.get(name) == Some(&ino.id) { owner.children.remove(name); }
     }
@@ -69,6 +88,7 @@ impl OverlayFuse {
             }
             let guards = FuseMutationOptions { observations: &observed, ..guards };
             self.observations(&guards)?;
+            let whiteout = self.prepare_whiteout(parent, name)?;
             {
                 let mut state = self.state.lock().unwrap();
                 state.removing = Some(Self::child_path(&state, parent.id, name));
@@ -82,7 +102,7 @@ impl OverlayFuse {
                     mutation: FuseMutationOptions { operation: controls, observations: &observations, ..Default::default() },
                     expected: options.expected.clone(), return_receipt: options.return_receipt,
                 }).await?;
-                self.hide_entry(parent, name, entry.ino);
+                self.hide_entry(parent, name, entry.ino, whiteout);
                 Ok(receipt.map(|receipt| FuseRemovalReceipt { entry: self.qualify(entry.ino.id, receipt.entry), parent: self.qualify(parent.id, receipt.parent) }))
             } else {
                 observations.push(self.layers[0].observe(FuseAtomicCondition::Entry(&FuseEntryBinding { parent: upper, name: name.to_vec(), expected: None }))?);
@@ -91,7 +111,7 @@ impl OverlayFuse {
                     observations.push(self.layers[0].observe(FuseAtomicCondition::Revision { ino: upper, expected: stat.revision.as_ref().ok_or("ENOTSUP: removal receipt requires parent revisions")? })?);
                     Some(stat)
                 } else { None };
-                FuseAtomicObservation::commit(&observations, &controls, || { self.hide_entry(parent, name, entry.ino); Ok(()) })?;
+                FuseAtomicObservation::commit(&observations, &controls, || { self.hide_entry(parent, name, entry.ino, whiteout); Ok(()) })?;
                 Ok(parent_stat.map(|parent_stat| {
                     let mut stat = entry.stat; stat.metadata.nlink = Some(0);
                     FuseRemovalReceipt { entry: stat, parent: self.qualify(parent.id, parent_stat) }
@@ -101,5 +121,38 @@ impl OverlayFuse {
         result.map_err(|reason: String| {
             if self.closing.load(Ordering::Acquire) && reason.starts_with("ECANCELED:") { "EBADF: overlay destroyed".into() } else { reason }
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::MemoryVfs;
+
+    #[test]
+    fn exhausted_whiteout_budget_refuses_unlink_before_effects_but_allows_reuse() {
+        use std::task::{Context, Poll, Waker};
+        let lower = Arc::new(MemoryVfs::new().fuse()); let upper = Arc::new(MemoryVfs::new().fuse());
+        let mut cx = Context::from_waker(Waker::noop());
+        let create = FuseCreateOptions::default(); let remove = FuseRemoveOptions::default();
+        for layer in [&lower, &upper] {
+            let Poll::Ready(Ok(file)) = layer.create(layer.root(), b"file", &create).as_mut().poll(&mut cx) else { panic!("memory creation must complete"); };
+            layer.release(file.entry.ino, file.fh).unwrap(); layer.forget(file.entry.ino, 1).unwrap();
+        }
+        let fs = OverlayFuse::new(lower.clone(), upper.clone()).unwrap();
+        fs.state.lock().unwrap().whiteout_bytes = MAX_WHITEOUT_BYTES;
+        let Poll::Ready(Err(reason)) = fs.unlink(fs.root(), b"file", &remove).as_mut().poll(&mut cx) else { panic!("full whiteout budget accepted unlink"); };
+        assert!(reason.starts_with("ENOSPC:"));
+        for layer in [&lower, &upper] {
+            let file = layer.lookup(layer.root(), b"file", &Default::default()).unwrap(); layer.forget(file.ino, 1).unwrap();
+        }
+        fs.state.lock().unwrap().whiteout_bytes = 0;
+        assert!(matches!(fs.unlink(fs.root(), b"file", &remove).as_mut().poll(&mut cx), Poll::Ready(Ok(None))));
+        fs.state.lock().unwrap().whiteout_bytes = MAX_WHITEOUT_BYTES;
+        let Poll::Ready(Ok(file)) = fs.create(fs.root(), b"file", &create).as_mut().poll(&mut cx) else { panic!("whiteouted name should be reusable"); };
+        fs.release(file.entry.ino, file.fh).unwrap(); fs.forget(file.entry.ino, 1).unwrap();
+        assert!(matches!(fs.unlink(fs.root(), b"file", &remove).as_mut().poll(&mut cx), Poll::Ready(Ok(None))));
+        assert!(fs.lookup(fs.root(), b"file", &Default::default()).unwrap_err().starts_with("ENOENT:"));
+        assert!(matches!(fs.destroy().as_mut().poll(&mut cx), Poll::Ready(Ok(()))));
     }
 }

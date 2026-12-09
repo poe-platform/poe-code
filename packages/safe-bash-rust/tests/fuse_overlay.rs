@@ -3391,3 +3391,122 @@ fn dropped_publication_during_another_rollback_cannot_replace_its_journal_entry(
     for name in [b"a".as_slice(), b"b"] { assert!(upper.lookup(upper.root(), name, &Default::default()).unwrap_err().starts_with("ENOENT:")); }
     fs.forget(a.ino, 1).unwrap(); fs.forget(b.ino, 1).unwrap(); block_on(fs.destroy()).unwrap();
 }
+
+#[test]
+fn overlay_backup_publication_atomically_replaces_each_layer_combination() {
+    for source_upper in [false, true] {
+        for backup_layer in ["absent", "lower", "upper"] {
+            let lower = Arc::new(MemoryVfs::new().fuse()); let upper = Arc::new(MemoryVfs::new().fuse());
+            seed(if source_upper { upper.as_ref() } else { lower.as_ref() }, b"/file", b"original");
+            if backup_layer != "absent" { seed(if backup_layer == "upper" { upper.as_ref() } else { lower.as_ref() }, b"/backup", b"old-backup"); }
+            let fs = OverlayFuse::new(lower.clone(), upper).unwrap();
+            let file = fs.lookup(fs.root(), b"file", &Default::default()).unwrap();
+            let backup = if backup_layer == "absent" { None } else { Some(fs.lookup(fs.root(), b"backup", &Default::default()).unwrap()) };
+            let closes = std::cell::Cell::new(0); let mut bytes = Some(b"replacement".to_vec());
+            let source = OverlaySource { closes: &closes, next: Box::new(|| Ok(bytes.take())) };
+            let result = block_on(fs.publish(fs.root(), b"file", Box::new(source), &FusePublicationOptions {
+                expected: file.stat.revision, backup: Some(FusePublicationBackup { mutation: Default::default(), parent: fs.root(), name: b"backup".to_vec(), expected: backup.as_ref().and_then(|entry| entry.stat.revision.clone()) }), ..Default::default()
+            })).unwrap();
+            assert_eq!(block_on(read_fuse_file(&fs, b"/file", &Default::default())).unwrap(), b"replacement");
+            assert_eq!(block_on(read_fuse_file(&fs, b"/backup", &Default::default())).unwrap(), b"original");
+            if !source_upper { assert_eq!(block_on(read_fuse_file(lower.as_ref(), b"/file", &Default::default())).unwrap(), b"original"); }
+            assert_eq!(closes.get(), 1); fs.forget(result.entry.ino, 1).unwrap(); fs.forget(file.ino, 1).unwrap();
+            if let Some(backup) = backup { fs.forget(backup.ino, 1).unwrap(); }
+            block_on(fs.destroy()).unwrap();
+        }
+    }
+}
+
+#[test]
+fn overlay_backup_publication_preserves_files_on_failure_and_conflict() {
+    for action in ["producer", "lower-backup", "upper-backup", "new-backup", "primary"] {
+        let lower = Arc::new(MemoryVfs::new().fuse()); let upper = Arc::new(MemoryVfs::new().fuse());
+        seed(lower.as_ref(), b"/file", b"original");
+        if action != "new-backup" { seed(if action == "upper-backup" { upper.as_ref() } else { lower.as_ref() }, b"/backup", b"old-backup"); }
+        let fs = OverlayFuse::new(lower.clone(), upper.clone()).unwrap();
+        let file = fs.lookup(fs.root(), b"file", &Default::default()).unwrap();
+        let backup = fs.lookup(fs.root(), b"backup", &Default::default()).ok();
+        let closes = std::cell::Cell::new(0); let mut first = true;
+        let source = OverlaySource { closes: &closes, next: Box::new(|| {
+            if !first { return Ok(None); } first = false;
+            match action {
+                "producer" => return Err("producer failed".into()),
+                "lower-backup" => seed(lower.as_ref(), b"/backup", b"foreign"),
+                "upper-backup" => seed(upper.as_ref(), b"/backup", b"foreign"),
+                "new-backup" => seed(&fs, b"/backup", b"foreign"),
+                "primary" => seed(&fs, b"/file", b"foreign"),
+                _ => unreachable!(),
+            }
+            Ok(Some(b"replacement".to_vec()))
+        }) };
+        let result = block_on(fs.publish(fs.root(), b"file", Box::new(source), &FusePublicationOptions {
+            expected: file.stat.revision, backup: Some(FusePublicationBackup { mutation: Default::default(), parent: fs.root(), name: b"backup".to_vec(), expected: backup.as_ref().and_then(|entry| entry.stat.revision.clone()) }), ..Default::default()
+        }));
+        let error = result.unwrap_err();
+        assert!(error.starts_with(if action == "producer" { "producer failed" } else if action == "new-backup" { "EEXIST:" } else { "EAGAIN:" }), "{action}: {error}");
+        assert_eq!(block_on(read_fuse_file(&fs, b"/file", &Default::default())).unwrap(), if action == "primary" { b"foreign".as_slice() } else { b"original" });
+        assert_eq!(block_on(read_fuse_file(&fs, b"/backup", &Default::default())).unwrap(), if matches!(action, "producer" | "primary") { b"old-backup".as_slice() } else { b"foreign" });
+        assert_eq!(closes.get(), 1);
+        if action != "primary" { assert!(upper.lookup(upper.root(), b"file", &Default::default()).unwrap_err().starts_with("ENOENT:")); }
+        fs.forget(file.ino, 1).unwrap(); if let Some(backup) = backup { fs.forget(backup.ino, 1).unwrap(); } block_on(fs.destroy()).unwrap();
+    }
+}
+
+#[test]
+fn overlay_backup_publication_cancellation_and_drop_remove_only_provisional_copies() {
+    use std::task::{Context, Poll, Waker};
+    struct Pending;
+    impl FuseByteSource for Pending {
+        fn poll_next(&mut self, _: &mut Context<'_>) -> Poll<Option<Result<Vec<u8>, String>>> { Poll::Pending }
+        fn poll_close(&mut self, _: &mut Context<'_>) -> Poll<Result<(), String>> { Poll::Ready(Ok(())) }
+    }
+    for action in ["cancel", "backup-cancel", "drop"] {
+        let lower = Arc::new(MemoryVfs::new().fuse()); let upper = Arc::new(MemoryVfs::new().fuse());
+        seed(lower.as_ref(), b"/file", b"original"); seed(upper.as_ref(), b"/backup", b"old-backup");
+        let fs = OverlayFuse::new(lower.clone(), upper.clone()).unwrap();
+        let file = fs.lookup(fs.root(), b"file", &Default::default()).unwrap(); let backup = fs.lookup(fs.root(), b"backup", &Default::default()).unwrap();
+        let cancel = safe_bash_rust::CancellationToken::new();
+        let mutation = || FuseMutationOptions { operation: FuseOptions { cancel: Some(&cancel), ..Default::default() }, ..Default::default() };
+        let options = FusePublicationOptions {
+            expected: file.stat.revision, mutation: if action == "backup-cancel" { Default::default() } else { mutation() },
+            backup: Some(FusePublicationBackup { mutation: if action == "backup-cancel" { mutation() } else { Default::default() }, parent: fs.root(), name: b"backup".to_vec(), expected: backup.stat.revision }), ..Default::default()
+        };
+        let mut pending = fs.publish(fs.root(), b"file", Box::new(Pending), &options); let mut cx = Context::from_waker(Waker::noop());
+        assert!(pending.as_mut().poll(&mut cx).is_pending());
+        seed(&fs, b"/scratch", b"scratch");
+        if action == "drop" { drop(pending); seed(&fs, b"/after", b"after"); } else {
+            cancel.cancel();
+            assert!(matches!(pending.as_mut().poll(&mut cx), Poll::Ready(Err(reason)) if reason.starts_with("ECANCELED:")), "{action}"); drop(pending);
+        }
+        assert!(upper.lookup(upper.root(), b"file", &Default::default()).unwrap_err().starts_with("ENOENT:"));
+        assert_eq!(block_on(read_fuse_file(&fs, b"/file", &Default::default())).unwrap(), b"original");
+        assert_eq!(block_on(read_fuse_file(&fs, b"/backup", &Default::default())).unwrap(), b"old-backup");
+        assert_eq!(block_on(read_fuse_file(&fs, b"/scratch", &Default::default())).unwrap(), b"scratch");
+        fs.forget(file.ino, 1).unwrap(); fs.forget(backup.ino, 1).unwrap(); block_on(fs.destroy()).unwrap();
+    }
+}
+
+#[test]
+fn overlay_backup_publication_refuses_invalid_targets_before_consumption() {
+    for action in ["same-name", "cross-parent", "identity", "missing-source", "stale-backup", "directory"] {
+        let lower = Arc::new(MemoryVfs::new().fuse()); let upper = Arc::new(MemoryVfs::new().fuse());
+        seed(lower.as_ref(), b"/file", b"original"); seed(lower.as_ref(), b"/backup", b"old-backup");
+        let fs = OverlayFuse::new(lower, upper.clone()).unwrap();
+        let file = fs.lookup(fs.root(), b"file", &Default::default()).unwrap(); let backup = fs.lookup(fs.root(), b"backup", &Default::default()).unwrap();
+        let dir = block_on(fs.mkdir(fs.root(), b"dir", 0o755, &Default::default())).unwrap();
+        let closes = std::cell::Cell::new(0);
+        let source = OverlaySource { closes: &closes, next: Box::new(|| panic!("input must not be consumed: {action}")) };
+        let error = block_on(fs.publish(fs.root(), b"file", Box::new(source), &FusePublicationOptions {
+            expected: if action == "missing-source" { None } else { file.stat.revision.clone() }, preserve_identity: action == "identity",
+            backup: Some(FusePublicationBackup {
+                mutation: Default::default(), parent: if action == "cross-parent" { dir.entry.ino } else { fs.root() },
+                name: match action { "same-name" => b"file".to_vec(), "directory" => b"dir".to_vec(), _ => b"backup".to_vec() },
+                expected: if action == "stale-backup" { file.stat.revision } else { backup.stat.revision },
+            }), ..Default::default()
+        })).unwrap_err();
+        let code = match action { "cross-parent" => "ENOTSUP:", "stale-backup" => "EAGAIN:", "directory" => "EISDIR:", _ => "EINVAL:" };
+        assert!(error.starts_with(code), "{action}: {error}");
+        assert!(upper.lookup(upper.root(), b"file", &Default::default()).unwrap_err().starts_with("ENOENT:"));
+        fs.forget(dir.entry.ino, 1).unwrap(); fs.forget(file.ino, 1).unwrap(); fs.forget(backup.ino, 1).unwrap(); block_on(fs.destroy()).unwrap();
+    }
+}

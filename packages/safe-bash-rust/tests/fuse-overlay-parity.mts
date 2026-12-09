@@ -1320,3 +1320,43 @@ test("failed identity publication preserves a concurrently opened writer", async
     assert.deepEqual(await readFuseFile(fs, "/file"), bytes("written!")); await fs.forget(file.ino, 1);
   } finally { await fs.destroy(); await lower.destroy(); await upper.destroy(); }
 });
+
+for (const layer of ["lower", "upper"]) for (const backupLayer of ["absent", "lower", "upper"]) test(`overlay backup publication source=${layer} backup=${backupLayer}`, async () => {
+  const lower = createMemoryFuseFileSystem(), upper = createMemoryFuseFileSystem();
+  await writeFuseFile(layer === "lower" ? lower : upper, "/file", bytes("original"));
+  if (backupLayer !== "absent") await writeFuseFile(backupLayer === "lower" ? lower : upper, "/backup", bytes("old-backup"));
+  const fs = createOverlayFuseFileSystem({ lower, upper });
+  try {
+    const file = await fs.lookup(fs.root, bytes("file"));
+    const backup = backupLayer === "absent" ? undefined : await fs.lookup(fs.root, bytes("backup"));
+    const entry = await fs.publish!(fs.root, bytes("file"), (async function* () { yield bytes("replacement"); })(), {
+      expected: file.attr.revision!, backup: { parent: fs.root, name: bytes("backup"), expected: backup?.attr.revision ?? null },
+    });
+    assert.deepEqual(await readFuseFile(fs, "/file"), bytes("replacement")); assert.deepEqual(await readFuseFile(fs, "/backup"), bytes("original"));
+    if (layer === "lower") assert.deepEqual(await readFuseFile(lower, "/file"), bytes("original"));
+    await fs.forget(entry.ino, 1); await fs.forget(file.ino, 1); if (backup) await fs.forget(backup.ino, 1);
+  } finally { await fs.destroy(); await lower.destroy(); await upper.destroy(); }
+});
+
+for (const action of ["producer", "lower-backup", "upper-backup", "new-backup", "primary"]) test(`overlay backup publication conflict ${action}`, async () => {
+  const lower = createMemoryFuseFileSystem(), upper = createMemoryFuseFileSystem();
+  await writeFuseFile(lower, "/file", bytes("original"));
+  if (action !== "new-backup") await writeFuseFile(action === "upper-backup" ? upper : lower, "/backup", bytes("old-backup"));
+  const fs = createOverlayFuseFileSystem({ lower, upper });
+  try {
+    const file = await fs.lookup(fs.root, bytes("file")), backup = action === "new-backup" ? undefined : await fs.lookup(fs.root, bytes("backup"));
+    async function* source() {
+      if (action === "producer") throw new Error("producer failed");
+      if (action === "lower-backup") await writeFuseFile(lower, "/backup", bytes("foreign"));
+      if (action === "upper-backup") await writeFuseFile(upper, "/backup", bytes("foreign"));
+      if (action === "new-backup") await writeFuseFile(fs, "/backup", bytes("foreign"));
+      if (action === "primary") await writeFuseFile(fs, "/file", bytes("foreign"));
+      yield bytes("replacement");
+    }
+    await assert.rejects(fs.publish!(fs.root, bytes("file"), source(), { expected: file.attr.revision!, backup: { parent: fs.root, name: bytes("backup"), expected: backup?.attr.revision ?? null } }), action === "producer" ? /producer failed/ : { code: action === "new-backup" ? "EEXIST" : "EAGAIN" });
+    assert.deepEqual(await readFuseFile(fs, "/file"), bytes(action === "primary" ? "foreign" : "original"));
+    assert.deepEqual(await readFuseFile(fs, "/backup"), bytes(["producer", "primary"].includes(action) ? "old-backup" : "foreign"));
+    if (action !== "primary") await assert.rejects(upper.lookup(upper.root, bytes("file")), { code: "ENOENT" });
+    await fs.forget(file.ino, 1); if (backup) await fs.forget(backup.ino, 1);
+  } finally { await fs.destroy(); await lower.destroy(); await upper.destroy(); }
+});

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { settings } from "./internal.js";
 import { createFactorCommand } from "./index.js";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 
 test("factor limits accept omitted, undefined and Infinity while validating finite opt-ins", () => {
@@ -25,7 +25,7 @@ test("factor admits arbitrary-precision inputs and retains explicit BigInt ceili
     let stdout = "", stderr = "";
     const result = await createFactorCommand({ limits: { maxValue } }).execute({
       command: "factor", args: values.args, argumentValues: values, cwd: "/", env: {},
-      fs: createMemoryFileSystem(), stdin: toByteSource(""), signal: new AbortController().signal,
+      fs: createMemoryFuseFileSystem(), stdin: toByteSource(""), signal: new AbortController().signal,
       stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
       stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
     });

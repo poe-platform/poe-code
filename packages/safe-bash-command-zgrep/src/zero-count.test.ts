@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource, type ByteSource } from "safe-bash-contracts";
 import { createGrepCommand } from "safe-bash-command-grep";
 import { createZgrepCommand } from "./index.js";
@@ -10,7 +10,7 @@ import invertedEmptyCases from "./inverted-empty-cases.json" with { type: "json"
 async function run(command: string, args: string[], stdin: ByteSource) {
   let stdout = "", stderr = "";
   const result = await (command === "grep" ? createGrepCommand() : createZgrepCommand()).execute({
-    command, ...createCommandArguments(args), cwd: "/", env: {}, fs: createMemoryFileSystem().fuse!,
+    command, ...createCommandArguments(args), cwd: "/", env: {}, fs: createMemoryFuseFileSystem(),
     stdin, signal: new AbortController().signal,
     stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },

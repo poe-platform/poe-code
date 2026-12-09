@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createFactorCommand } from "./index.js";
 
@@ -9,7 +9,7 @@ test("factor help works through the standalone portable factory", async () => {
  let output = "";
  const result = await createFactorCommand().execute({
   command: "factor", args: values.args, argumentValues: values, cwd: "/", env: {},
-  fs: createMemoryFileSystem(), stdin: toByteSource(""),
+  fs: createMemoryFuseFileSystem(), stdin: toByteSource(""),
   stdout: { async write(bytes) { output += new TextDecoder().decode(bytes); } },
   stderr: { async write(bytes) { output += new TextDecoder().decode(bytes); } },
   signal: new AbortController().signal,
@@ -35,7 +35,7 @@ for (const owned of [false, true]) {
   const values = createCommandArguments([]);
   const result = await createFactorCommand().execute({
    command: "factor", args: values.args, argumentValues: values, cwd: "/", env: {},
-   fs: createMemoryFileSystem(), stdin: toByteSource(numbers.join(" ")),
+   fs: createMemoryFuseFileSystem(), stdin: toByteSource(numbers.join(" ")),
    stdout: owned ? { async write() { assert.fail("expected owned output"); }, ownedOutput: { ...sink, consumerClosed: new AbortController().signal } } : sink,
    stderr: { async write() { assert.fail("unexpected diagnostic"); } },
    signal: new AbortController().signal,

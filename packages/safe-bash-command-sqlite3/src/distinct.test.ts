@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemoryFileSystem, type FileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem, type FileSystem } from "@poe-code/safe-fs";
 import { collectBytes, createBytePipe, createCommandArguments } from "safe-bash-contracts";
 import { createSqlite3Command } from "./index.js";
 
@@ -17,7 +17,7 @@ for (const { declaration, target, expected } of [
     const sql = `CREATE TABLE t(v TEXT ${declaration});
       INSERT INTO t VALUES('a'),('A'),('b'),('B'),('ä'),('Ä');
       SELECT DISTINCT ${target === "*" ? "*" : `${target} AS v`} FROM t;`;
-    const result = await runSqlite3(createMemoryFileSystem(), ["-json", ":memory:", sql]);
+    const result = await runSqlite3(createMemoryFuseFileSystem(), ["-json", ":memory:", sql]);
     assert.equal(result.code, 0, result.stderr);
     assert.deepEqual(JSON.parse(result.stdout), expected.map(v => ({ v })));
   });
@@ -29,7 +29,7 @@ test("SELECT DISTINCT applies each joined column's collation and keeps original 
     INSERT INTO a VALUES('a'),('A');
     INSERT INTO b VALUES('x '),('x'),('X'),('x'||char(9));
     SELECT DISTINCT l.v AS a, r.v AS b FROM a AS l CROSS JOIN b AS r;`;
-  const result = await runSqlite3(createMemoryFileSystem(), ["-json", ":memory:", sql]);
+  const result = await runSqlite3(createMemoryFuseFileSystem(), ["-json", ":memory:", sql]);
   assert.equal(result.code, 0, result.stderr);
   assert.deepEqual(JSON.parse(result.stdout), [{ a: "a", b: "x " }, { a: "a", b: "X" }, { a: "a", b: "x\t" }]);
 });
@@ -38,7 +38,7 @@ test("SELECT DISTINCT NOCASE precedes ORDER BY and LIMIT and collapses NULLs", a
   const sql = `CREATE TABLE t(v TEXT);
     INSERT INTO t VALUES('a'),('A'),('b'),('B'),(NULL),(NULL);
     SELECT DISTINCT v COLLATE NOCASE AS v FROM t ORDER BY v COLLATE NOCASE LIMIT 3;`;
-  const result = await runSqlite3(createMemoryFileSystem(), ["-json", ":memory:", sql]);
+  const result = await runSqlite3(createMemoryFuseFileSystem(), ["-json", ":memory:", sql]);
   assert.equal(result.code, 0, result.stderr);
   assert.deepEqual(JSON.parse(result.stdout), [{ v: null }, { v: "a" }, { v: "b" }]);
 });
@@ -48,7 +48,7 @@ test("SELECT DISTINCT collation preserves storage classes and numeric equality",
     INSERT INTO t VALUES('a'),('A'),(x'61'),(x'41'),(1),(1.0),('1'),(NULL),(NULL);
     SELECT typeof(v) AS type, hex(v) AS value FROM
       (SELECT DISTINCT v COLLATE NOCASE AS v FROM t);`;
-  const result = await runSqlite3(createMemoryFileSystem(), ["-json", ":memory:", sql]);
+  const result = await runSqlite3(createMemoryFuseFileSystem(), ["-json", ":memory:", sql]);
   assert.equal(result.code, 0, result.stderr);
   assert.deepEqual(JSON.parse(result.stdout), [
     { type: "text", value: "61" },
@@ -79,7 +79,7 @@ async function runSqlite3(
     stdin: stdin.readable,
     stdout: stdout.writable,
     stderr: stderr.writable,
-    fs: fs.fuse!,
+    fs: fs,
     cwd: "/",
     env: {},
     signal: new AbortController().signal

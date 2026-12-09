@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments, shellValueFromBytes, toByteSource } from "safe-bash-contracts";
 import { createNlCommand } from "./index.js";
 
@@ -9,7 +9,7 @@ test("nl help works through the standalone portable factory", async () => {
  let output = "";
  const result = await createNlCommand().execute({
   command: "nl", args: values.args, argumentValues: values, cwd: "/", env: {},
-  fs: createMemoryFileSystem(), stdin: toByteSource(""),
+  fs: createMemoryFuseFileSystem(), stdin: toByteSource(""),
   stdout: { async write(bytes) { output += new TextDecoder().decode(bytes); } },
   stderr: { async write(bytes) { output += new TextDecoder().decode(bytes); } },
   signal: new AbortController().signal,
@@ -37,7 +37,7 @@ for (const [section, option, delimiter] of [
         const stderr: number[] = [];
         const result = await createNlCommand().execute({
           command: "nl", args: values.args, argumentValues: values, cwd: "/", env: { LC_ALL: "C" },
-          fs: createMemoryFileSystem(), stdin: toByteSource(input),
+          fs: createMemoryFuseFileSystem(), stdin: toByteSource(input),
           stdout: { async write(bytes) { stdout.push(...bytes); } },
           stderr: { async write(bytes) { stderr.push(...bytes); } },
           signal: new AbortController().signal,

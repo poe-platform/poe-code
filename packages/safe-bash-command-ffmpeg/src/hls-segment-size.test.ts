@@ -1,4 +1,4 @@
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
@@ -58,7 +58,7 @@ for (const value of [undefined, "", "-1", "1.5", "NaN", "2147483648"]) {
     const result = await createFfmpegCommand().execute({
       args: ["-hls_segment_size", ...(value === undefined ? [] : [value])],
       cwd: "/", env: {}, signal: new AbortController().signal,
-      fs: createMemoryFileSystem().fuse!, stdin: (async function* () {})(), stdout: { async write() {} },
+      fs: createMemoryFuseFileSystem(), stdin: (async function* () {})(), stdout: { async write() {} },
       stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
     } as never);
     assert.equal(result.exitCode, 1);

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { collectBytes, createBytePipe, createCommandArguments } from "safe-bash-contracts";
 import { createSqlite3Command, evalSyncSqlite3 } from "./index.js";
 
@@ -50,7 +50,7 @@ for (const join of ["JOIN b ON a.v=b.v", "JOIN b USING(v)", "NATURAL JOIN b"]) {
         SELECT a.v AS a,b.v AS b FROM a ${join};
       `]).args,
       stdin: stdin.readable, stdout: stdout.writable, stderr: stderr.writable,
-      fs: createMemoryFileSystem().fuse!, cwd: "/", env: {}, signal: new AbortController().signal
+      fs: createMemoryFuseFileSystem(), cwd: "/", env: {}, signal: new AbortController().signal
     });
     await stdout.close();
     await stderr.close();

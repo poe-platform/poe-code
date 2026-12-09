@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs/fs/memory";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
 import { toByteSource } from "safe-bash-contracts/io";
 import { admitLimits, MdqBudget, type LimitOptions } from "./budget.js";
 import { inline, node } from "./document.js";
@@ -9,7 +9,7 @@ import { render } from "./render.js";
 
 function budget(limits: LimitOptions): MdqBudget {
   return new MdqBudget({ command: "mdq", args: [], cwd: "/", env: {},
-    fs: createMemoryFileSystem().fuse!, signal: new AbortController().signal,
+    fs: createMemoryFuseFileSystem(), signal: new AbortController().signal,
     stdin: toByteSource(new Uint8Array()), stdout: { async write() {} }, stderr: { async write() {} }
   }, admitLimits(limits));
 }

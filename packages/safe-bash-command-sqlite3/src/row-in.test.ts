@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments } from "safe-bash-contracts";
 import { SqliteDatabase } from "./engine.js";
 import { createSqlite3Command } from "./index.js";
@@ -21,7 +21,7 @@ test("row IN command produces both result sets", async () => {
   let stdout = "", stderr = "";
   const result = await createSqlite3Command().execute({
     command: "sqlite3", ...createCommandArguments([":memory:", setup + queries.join("")]),
-    fs: createMemoryFileSystem().fuse!, cwd: "/work", env: {}, signal: new AbortController().signal,
+    fs: createMemoryFuseFileSystem(), cwd: "/work", env: {}, signal: new AbortController().signal,
     stdin: { async *[Symbol.asyncIterator]() {} },
     stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }

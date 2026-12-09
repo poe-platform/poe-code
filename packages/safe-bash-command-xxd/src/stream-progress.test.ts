@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments } from "safe-bash-contracts";
 import { createXxdCommand } from "./index.js";
 
@@ -9,7 +9,7 @@ test("xxd flushes rows before requesting more input", async () => {
   const observed: string[] = [];
   const result = await createXxdCommand().execute({
     command: "xxd", args: createCommandArguments([]).args,
-    cwd: "/", env: {}, fs: createMemoryFileSystem().fuse!, signal: new AbortController().signal,
+    cwd: "/", env: {}, fs: createMemoryFuseFileSystem(), signal: new AbortController().signal,
     stdin: (async function* () {
       for (const chunk of ["abcdefghijklmnop", "qrstuvwxyz012345"]) {
         yield new TextEncoder().encode(chunk);
@@ -33,7 +33,7 @@ test("xxd flushes plain rows before requesting more input", async () => {
   const observed: string[] = [];
   const result = await createXxdCommand().execute({
     command: "xxd", args: createCommandArguments(["-p", "-c", "16"]).args,
-    cwd: "/", env: {}, fs: createMemoryFileSystem().fuse!, signal: new AbortController().signal,
+    cwd: "/", env: {}, fs: createMemoryFuseFileSystem(), signal: new AbortController().signal,
     stdin: (async function* () {
       for (const chunk of ["abcdefghijklmnop", "qrstuvwxyz012345"]) {
         yield new TextEncoder().encode(chunk);
@@ -57,7 +57,7 @@ test("xxd flushes reverse rows before requesting more input", async () => {
   const observed: string[] = [];
   const result = await createXxdCommand().execute({
     command: "xxd", args: createCommandArguments(["-r"]).args,
-    cwd: "/", env: {}, fs: createMemoryFileSystem().fuse!, signal: new AbortController().signal,
+    cwd: "/", env: {}, fs: createMemoryFuseFileSystem(), signal: new AbortController().signal,
     stdin: (async function* () {
       for (const chunk of ["00000000: 6162\n", "00000002: 6364\n"]) {
         yield new TextEncoder().encode(chunk);

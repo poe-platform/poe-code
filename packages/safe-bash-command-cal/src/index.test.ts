@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createBytePipe, createCommandArguments } from "safe-bash-contracts";
 import { createCalCommand, createNcalCommand } from "./index.js";
 
@@ -13,7 +13,7 @@ async function runCal(args: string[], env: Record<string, string> = {}, clock: (
     args: createCommandArguments(args).args,
     cwd: "/",
     env,
-    fs: createMemoryFileSystem(),
+    fs: createMemoryFuseFileSystem(),
     stdin: createBytePipe().readable,
     stdout: stdout.writable,
     stderr: stderr.writable,
@@ -51,7 +51,7 @@ async function runNcal(args: string[]) {
     args: createCommandArguments(args).args,
     cwd: "/",
     env: {},
-    fs: createMemoryFileSystem(),
+    fs: createMemoryFuseFileSystem(),
     stdin: createBytePipe().readable,
     stdout: stdout.writable,
     stderr: stderr.writable,

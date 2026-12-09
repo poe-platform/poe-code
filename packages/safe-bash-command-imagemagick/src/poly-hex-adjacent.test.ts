@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -19,15 +19,15 @@ for (const mode of ["sync", "map", "retained", "command"] as const) {
         ["0x1d+1,0,1", "1d3a57"],
         ["1e+1,1,0,1", "0a141e"],
     ])(`${mode}: separates signed terms after hexadecimal integers %s`, async (terms, expected) => {
-        const fs = createMemoryFileSystem(), stdout: Uint8Array[] = [];
+        const fs = createMemoryFuseFileSystem(), stdout: Uint8Array[] = [];
         const args = ["xc:#010203", "xc:#305010", "-poly", terms, "-depth", "8", "rgb:-"];
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
+            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs,
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { async write(bytes) { stdout.push(bytes.slice()); } },
             stderr: { async write() {} },
         }) : mode === "sync" ? runMagickCliSync(args, new Map())
-            : await runMagickCli(args, mode === "map" ? new Map() : { filesystem: fs.fuse!, cwd: "/" });
+            : await runMagickCli(args, mode === "map" ? new Map() : { filesystem: fs, cwd: "/" });
         expect(result.exitCode).toBe(0);
         const bytes = mode === "command" ? Buffer.concat(stdout)
             : "stdoutBytes" in result && result.stdoutBytes instanceof Uint8Array ? result.stdoutBytes : new Uint8Array();
@@ -47,15 +47,15 @@ for (const mode of ["sync", "map", "retained", "command"] as const) {
         ["0x1,1", "20406080"],
         ["oops,1", ""],
     ])(`${mode}: parses hexadecimal and decimal terms %s`, async (terms, expected) => {
-        const fs = createMemoryFileSystem(), stdout: Uint8Array[] = [];
+        const fs = createMemoryFuseFileSystem(), stdout: Uint8Array[] = [];
         const args = ["xc:#20406080", "-poly", terms, "-depth", "8", "rgba:-"];
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
+            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs,
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { async write(bytes) { stdout.push(bytes.slice()); } },
             stderr: { async write() {} },
         }) : mode === "sync" ? runMagickCliSync(args, new Map())
-            : await runMagickCli(args, mode === "map" ? new Map() : { filesystem: fs.fuse!, cwd: "/" });
+            : await runMagickCli(args, mode === "map" ? new Map() : { filesystem: fs, cwd: "/" });
         expect(result.exitCode).toBe(expected ? 0 : 1);
         const bytes = mode === "command" ? Buffer.concat(stdout)
             : "stdoutBytes" in result && result.stdoutBytes instanceof Uint8Array ? result.stdoutBytes : new Uint8Array();

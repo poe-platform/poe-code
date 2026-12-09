@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { test } from "node:test";
 import { evalSyncSplit } from "./split.js";
 import { files, run } from "./test-helpers.js";
@@ -21,7 +22,7 @@ test("chunk counts determine initial suffix width in each alphabet", async () =>
   for (const [option, count, suffix] of [["-d", 150, "000"], ["-x", 257, "000"], ["", 677, "aaa"], ["-d", 100, "00"]] as const) {
     const result = await run([...(option ? [option] : []), "-e", `-n${count}`], "ab");
     assert.equal(result.exitCode, 0, result.stderr);
-    assert.equal(await result.fs.readFile(`/x${suffix}`).then(bytes => Buffer.from(bytes).toString()), "a");
+    assert.equal(await readFuseFile(result.fs, `/x${suffix}`).then(bytes => Buffer.from(bytes).toString()), "a");
   }
 });
 

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments, shellValueFromBytes, toByteSource, type ShellValue } from "safe-bash-contracts";
 import { createExprCommand, type ExprCommandsOptions } from "./index.js";
 
@@ -9,7 +9,7 @@ async function run(values: readonly ShellValue[], options: ExprCommandsOptions =
   const stdout: number[] = [], stderr: number[] = [];
   const result = await createExprCommand(options).execute({
     command: "expr", args: carrier.args, argumentValues: carrier, cwd: "/", env: { LC_ALL: "C" },
-    fs: createMemoryFileSystem(), stdin: toByteSource(""), signal: new AbortController().signal,
+    fs: createMemoryFuseFileSystem(), stdin: toByteSource(""), signal: new AbortController().signal,
     stdout: { async write(chunk) { stdout.push(...chunk); } },
     stderr: { async write(chunk) { stderr.push(...chunk); } },
   });

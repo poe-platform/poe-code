@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { PdfDocument, cosArray, cosDict, dictSet } from "@poe-code/pdf-ast";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createPdfinfoCommand, inspectPdfBytes, runPdfinfoCli } from "./index.js";
 
 for (const emptyTree of [false, true]) {
@@ -24,7 +24,7 @@ for (const emptyTree of [false, true]) {
       let stdout = "", stderr = "";
       const result = await createPdfinfoCommand().execute({
         command: "pdfinfo", args: ["-dests", "-"], cwd: "/", env: {},
-        fs:createMemoryFileSystem().fuse!, signal: new AbortController().signal,
+        fs:createMemoryFuseFileSystem(), signal: new AbortController().signal,
         stdin: { async *[Symbol.asyncIterator]() { yield bytes; } },
         stdout: { async write(chunk) { stdout += new TextDecoder().decode(chunk); } },
         stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }

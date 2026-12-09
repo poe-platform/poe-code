@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments } from "safe-bash-contracts";
 import { createRevCommand } from "./index.js";
 
@@ -27,7 +27,7 @@ for (const fixture of cases) {
     }).execute({
       command: "rev", args: values.args, argumentValues: values, cwd: "/",
       env: { LC_ALL: fixture.locale ?? "C" },
-      fs: createMemoryFileSystem(),
+      fs: createMemoryFuseFileSystem(),
       stdin: { async *[Symbol.asyncIterator]() {
         for (const input of fixture.inputs) yield new TextEncoder().encode(input);
       } },

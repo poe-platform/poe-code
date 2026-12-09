@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -13,19 +13,19 @@ for (const width of [1, 513]) {
         { first: true, second: true, space: "CMYK", rgb: "336699" },
     ])(`${mode}, width=${width}: CMYK inputs $first/$second`, async ({ first, second, space, rgb }) => {
         for (const report of [true, false]) {
-            const fs = createMemoryFileSystem(), files = new Map<string, Uint8Array>();
+            const fs = createMemoryFuseFileSystem(), files = new Map<string, Uint8Array>();
             const stdout: Uint8Array[] = [];
             let stderr = "";
             const args = ["-size", `${width}x1`, "(", "xc:#336699", ...(first ? ["-colorspace", "CMYK"] : []), ")",
                 "(", "xc:#cc8040", ...(second ? ["-colorspace", "CMYK"] : []), ")", "-poly", "1,1",
                 ...(report ? ["-format", "%[colorspace]", "info:-"] : ["+channel", "-colorspace", "sRGB", "-depth", "8", "rgb:-"])];
             const result = mode === "command" ? await createMagickCommand().execute({
-                command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
+                command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs,
                 stdin: (async function* () {})(), signal: new AbortController().signal,
                 stdout: { async write(bytes) { stdout.push(bytes.slice()); } },
                 stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
             }) : mode === "sync" ? runMagickCliSync(args, files)
-                : await runMagickCli(args, mode === "map" ? files : { filesystem: fs.fuse!, cwd: "/" });
+                : await runMagickCli(args, mode === "map" ? files : { filesystem: fs, cwd: "/" });
             expect(result.exitCode).toBe(0);
             expect("stderr" in result ? result.stderr : stderr).toBe("");
             const output = mode === "command" ? Buffer.concat(stdout)

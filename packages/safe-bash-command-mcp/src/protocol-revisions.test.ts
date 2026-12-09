@@ -1,5 +1,5 @@
 import { expect, it, vi } from "vitest";
-import { Shell, createMemoryFileSystem } from "@poe-platform/safe-bash";
+import { Shell, createMemoryFuseFileSystem } from "@poe-platform/safe-bash";
 import { CommandRegistry } from "@poe-platform/safe-bash/contracts";
 import type { HttpTransportFetch } from "tiny-mcp-client";
 import { createRemoteMcpCommands, fetchRemoteMcpSchema, generateRemoteMcpArtifact, initRemoteMcpConfiguration, remoteMcpArtifactPlugin } from "./index.js";
@@ -32,8 +32,8 @@ it.each(["2025-06-18", "2025-11-25"] as const)("uses legacy %s across discovery,
   const supplied = { ...server, tools: [tool] };
   const generated = await generateRemoteMcpArtifact(initRemoteMcpConfiguration([supplied]).configuration);
   const module = await import(`data:text/javascript;base64,${Buffer.from(generated.module).toString("base64")}`);
-  const direct = new Shell({ fs: createMemoryFileSystem(), commands: new CommandRegistry(await createRemoteMcpCommands([supplied], { fetch })) });
-  const recreated = new Shell({ fs: createMemoryFileSystem() });
+  const direct = new Shell({ fs: createMemoryFuseFileSystem(), commands: new CommandRegistry(await createRemoteMcpCommands([supplied], { fetch })) });
+  const recreated = new Shell({ fs: createMemoryFuseFileSystem() });
   try {
     await recreated.use(await remoteMcpArtifactPlugin(module.default, { binding: { env: {} }, commands: { fetch } }));
     for (const shell of [direct, recreated]) {

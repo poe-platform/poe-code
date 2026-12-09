@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createBytePipe, createCommandArguments } from "safe-bash-contracts";
 import { createHostnameCommand } from "./index.js";
 
 async function runHostname(args: string[], env: Record<string, string> = {}) {
-  const fs = createMemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const stdoutPipe = createBytePipe();
   const stderrPipe = createBytePipe();
   const cmd = createHostnameCommand();
@@ -14,7 +14,7 @@ async function runHostname(args: string[], env: Record<string, string> = {}) {
     args: createCommandArguments(args).args,
     cwd: "/",
     env,
-    fs: fs.fuse!,
+    fs: fs,
     stdin: createBytePipe().readable,
     stdout: stdoutPipe.writable,
     stderr: stderrPipe.writable,

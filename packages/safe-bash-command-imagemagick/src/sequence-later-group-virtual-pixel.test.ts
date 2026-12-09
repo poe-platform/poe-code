@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -12,7 +12,7 @@ for (const mode of ["map", "sync", "retained", "command"] as const) {
     { operation: "mean", flags: ["-respect-parentheses"], grouped: true, expected: "1917274819172748" },
     { operation: "mean", flags: [], grouped: false, expected: "1917274819172748" },
   ])(`${mode}: $operation with a later group (scoping $flags, grouped=$grouped)`, async ({ operation, flags, grouped, expected }) => {
-    const files = new Map<string, Uint8Array>(), fs = createMemoryFileSystem();
+    const files = new Map<string, Uint8Array>(), fs = createMemoryFuseFileSystem();
     const argv = [...flags, "-size", "1x1", "xc:#11223344", ...(grouped ? ["("] : []),
       "-size", "1x2", "xc:#210b1b4b", ...(grouped ? ["-virtual-pixel", "transparent", ")"] : []),
       "-evaluate-sequence", operation, "+channel", "-depth", "8", "rgba:-"];
@@ -21,11 +21,11 @@ for (const mode of ["map", "sync", "retained", "command"] as const) {
     const args = createCommandArguments(argv);
     const result = mode === "command"
       ? await createMagickCommand().execute({ command: "magick", args: args.args, argumentValues: args,
-        cwd: "/", env: {}, fs:fs.fuse!, stdin: (async function* () {})(), signal: new AbortController().signal,
+        cwd: "/", env: {}, fs:fs, stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { async write(chunk) { chunks.push(chunk); } },
         stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } } })
       : mode === "sync" ? runMagickCliSync(argv, files)
-      : await runMagickCli(argv, mode === "map" ? files : { filesystem: fs.fuse!, cwd: "/" });
+      : await runMagickCli(argv, mode === "map" ? files : { filesystem: fs, cwd: "/" });
     expect(result.exitCode).toBe(0);
     expect("stderr" in result ? result.stderr : stderr).toBe("");
     const output = mode === "command" ? Buffer.concat(chunks)

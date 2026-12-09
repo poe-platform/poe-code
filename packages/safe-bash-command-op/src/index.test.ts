@@ -268,7 +268,7 @@ test("shell adapter preserves explicitly supplied file callbacks over VFS fallba
 });
 
 test("op factories and plugin share a working default backend within each instance", async () => {
-  const { createMemoryFileSystem } = await import("@poe-code/safe-fs");
+  const { createMemoryFuseFileSystem } = await import("@poe-code/safe-fs");
   const { CommandRegistry } = await import("safe-bash-contracts");
   for (const options of [undefined, {}, { version: "1.2.3" }]) {
     const commands = new CommandRegistry();
@@ -280,11 +280,11 @@ test("op factories and plugin share a working default backend within each instan
       ? [createOp(), createOpCommand(), ...createOpCommands(), registered]
       : [createOp(options), createOpCommand(options), ...createOpCommands(options), registered];
     for (const command of factories) {
-      const fs = createMemoryFileSystem();
+      const fs = createMemoryFuseFileSystem();
       const execute = async (args: string[]) => {
         const run = fixture(args);
         const { env, signal, stdin, stdout, stderr } = run.context;
-        assert.equal((await command.execute({ args, env, signal, stdin, stdout, stderr, command: "op", cwd: "/", fs: fs.fuse! })).exitCode, 0, Buffer.concat(run.errors).toString());
+        assert.equal((await command.execute({ args, env, signal, stdin, stdout, stderr, command: "op", cwd: "/", fs: fs })).exitCode, 0, Buffer.concat(run.errors).toString());
         assert.equal(run.errors.length, 0);
         return Buffer.concat(run.output).toString();
       };

@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 import { compositePixelsSteps } from "./composite-pixels.js";
@@ -28,11 +28,11 @@ for (const route of ["command", "buffered", "sync"] as const) {
   it.each(cases)(`${route}: $name matches native RGBA bytes`, async ({ args, hex }) => {
     const argv = [...args, "-depth", "8", "rgba:-"];
     const files = new Map<string, Uint8Array>();
-    const fs = createMemoryFileSystem();
+    const fs = createMemoryFuseFileSystem();
     const chunks: Uint8Array[] = [];
     const argumentValues = createCommandArguments(argv);
     const result = route === "command" ? await createMagickCommand().execute({
-      command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
+      command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs,
       stdin: (async function* () {})(), signal: new AbortController().signal,
       stdout: { async write(data) { chunks.push(typeof data === "string" ? new TextEncoder().encode(data) : data); } },
       stderr: { async write() {} },

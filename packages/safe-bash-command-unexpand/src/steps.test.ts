@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createUnexpandCommand } from "./index.js";
 
@@ -14,7 +14,7 @@ for (const ending of ["", "\n"]) {
       const maxSteps = 4098 + ending.length - Number(underBudget);
       const result = await createUnexpandCommand({ limits: { maxSteps } }).execute({
         command: "unexpand", args: values.args, argumentValues: values, cwd: "/", env: {},
-        fs: createMemoryFileSystem(), stdin: toByteSource(" ".repeat(3640) + ending),
+        fs: createMemoryFuseFileSystem(), stdin: toByteSource(" ".repeat(3640) + ending),
         stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
         signal: new AbortController().signal,
@@ -35,7 +35,7 @@ for (const tabWidth of [1, 100]) {
     let stdout = "", stderr = "";
     const result = await createUnexpandCommand({ limits: { maxChunkBytes: 8, maxSteps: 91 } }).execute({
       command: "unexpand", args: values.args, argumentValues: values, cwd: "/", env: {},
-      fs: createMemoryFileSystem(),
+      fs: createMemoryFuseFileSystem(),
       stdin: (async function* () {
         for (let i = 0; i < 5; i++) yield new TextEncoder().encode(" ".repeat(8));
       })(),

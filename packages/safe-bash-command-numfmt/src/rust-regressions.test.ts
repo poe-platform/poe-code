@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createNumfmtCommand } from "./index.js";
 
 async function runTrace(onError: (text: string) => void = () => {}, signal = new AbortController().signal) {
@@ -8,7 +8,7 @@ async function runTrace(onError: (text: string) => void = () => {}, signal = new
   let stderr = "";
   const result = await createNumfmtCommand().execute({
     command: "numfmt", args: ["---debug", "--to=si", "--format=%.127f", "1000"],
-    cwd: "/", env: { LC_ALL: "C" }, fs: createMemoryFileSystem(),
+    cwd: "/", env: { LC_ALL: "C" }, fs: createMemoryFuseFileSystem(),
     stdin: (async function* () {})(), signal,
     stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
     stderr: { async write(bytes) {

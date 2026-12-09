@@ -1,6 +1,7 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { evalSyncSplit } from "./index.js";
 import { files, run } from "./test-helpers.js";
 
@@ -15,9 +16,9 @@ test("conflicting separators fail without changing files", async () => {
     ["-t", "\n", "-t:"],
     ["-t", "\\0", "-t:"],
   ]) {
-    const fs = createMemoryFileSystem();
-    await fs.writeFile("/in", Buffer.from("a:b,c"));
-    await fs.writeFile("/xaa", Buffer.from("OLD"));
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/in", Buffer.from("a:b,c"));
+    await writeFuseFile(fs, "/xaa", Buffer.from("OLD"));
     const result = await run([...args, "-l1", "in"], "", {}, { fs });
     assert.equal(result.exitCode, 1, JSON.stringify(args));
     assert.equal(result.stderr, "split: multiple separator characters specified\n");
@@ -44,9 +45,9 @@ test("hexadecimal suffix starts use hexadecimal digits and radix", async () => {
 
 test("uppercase hexadecimal suffix starts fail before creating or overwriting files", async () => {
   for (const start of ["A", "B", "C", "D", "E", "F", "1A", "aF"]) {
-    const fs = createMemoryFileSystem();
-    await fs.writeFile("/in", Buffer.from("abc"));
-    await fs.writeFile("/x0a", Buffer.from("keep"));
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/in", Buffer.from("abc"));
+    await writeFuseFile(fs, "/x0a", Buffer.from("keep"));
     const result = await run([`--hex-suffixes=${start}`, "-b1", "in"], "", {}, { fs });
     assert.equal(result.exitCode, 1, start);
     assert.ok(result.stderr.includes("invalid start value"), result.stderr);

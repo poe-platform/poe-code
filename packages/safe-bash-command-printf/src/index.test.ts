@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { CommandRegistry, toByteSource, type CommandDefinition } from "safe-bash-contracts";
 import { createPrintfCommand, createPrintfCommands, printfCommands } from "./index.js";
 
 async function run(command: CommandDefinition, args: string[]) {
   const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
   const result = await command.execute({command: "printf", args, cwd: "/", env: {},
-    fs: createMemoryFileSystem(), stdin: toByteSource(new Uint8Array()),
+    fs: createMemoryFuseFileSystem(), stdin: toByteSource(new Uint8Array()),
     stdout: {async write(bytes) {stdout.push(bytes.slice());}},
     stderr: {async write(bytes) {stderr.push(bytes.slice());}},
     signal: new AbortController().signal});

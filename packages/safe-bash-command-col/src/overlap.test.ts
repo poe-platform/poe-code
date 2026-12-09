@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { toByteSource, type ByteSource } from "safe-bash-contracts";
 import { createColCommand, type ColCommandsOptions } from "./index.js";
 import cases from "./overlap-cases.json" with { type: "json" };
@@ -8,7 +8,7 @@ import cases from "./overlap-cases.json" with { type: "json" };
 async function run(args: string[], input: string | ByteSource, options: ColCommandsOptions = {}) {
   const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
   const result = await createColCommand(options).execute({
-    command: "col", args, cwd: "/", env: { LC_ALL: "C.UTF-8" }, fs: createMemoryFileSystem(),
+    command: "col", args, cwd: "/", env: { LC_ALL: "C.UTF-8" }, fs: createMemoryFuseFileSystem(),
     stdin: typeof input === "string" ? toByteSource(input) : input,
     stdout: { async write(bytes) { stdout.push(bytes.slice()); } },
     stderr: { async write(bytes) { stderr.push(bytes.slice()); } }, signal: new AbortController().signal,

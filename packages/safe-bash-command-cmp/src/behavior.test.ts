@@ -1,7 +1,8 @@
+import { mkdirFusePath, writeFuseFile, linkFusePath } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { FsError, toByteSource } from "safe-bash-contracts";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { run } from "./test-helpers.js";
 
 test("binary bytes, first difference, character display, and verbose alignment", async () => {
@@ -48,9 +49,9 @@ test("silent suppresses open errors, but not read errors or usage errors", async
   assert.deepEqual(await run(["-s", "missing", "right"]), { exitCode: 2, stdout: "", stderr: "" });
   assert.equal((await run(["-s", "-l", "left", "right"])).stderr,
     "cmp: options -l and -s are incompatible\ncmp: Try 'cmp --help' for more information.\n");
-  const fs = createMemoryFileSystem();
-  await fs.mkdir("/directory");
-  assert.deepEqual(await run(["-s", "directory", "-"], undefined, undefined, { fs: fs.fuse! }), {
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/directory");
+  assert.deepEqual(await run(["-s", "directory", "-"], undefined, undefined, { fs: fs }), {
     exitCode: 2, stdout: "", stderr: "cmp: directory: Is a directory\n",
   });
 });
@@ -62,10 +63,10 @@ test("zero limit still opens files; same missing path still fails", async () => 
 });
 
 test("reused Buffer chunks, unequal boundaries, and retained suffixes", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/left", Buffer.from("00abcdef"));
-  await fs.writeFile("/right", Buffer.from("xabcdef"));
-  const core=fs.fuse!, buffer=Buffer.alloc(4);
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/left", Buffer.from("00abcdef"));
+  await writeFuseFile(fs, "/right", Buffer.from("xabcdef"));
+  const core=fs, buffer=Buffer.alloc(4);
   const observed={...core,async read(...args:Parameters<typeof core.read>){
     const bytes=await core.read(args[0],args[1],args[2],Math.min(args[3],2),args[4]);
     buffer.fill(255);buffer.set(bytes);return buffer.subarray(0,bytes.length);
@@ -82,11 +83,11 @@ test("cancellation preserves falsey and errno-shaped reasons", async () => {
 });
 
 test("early difference bounds reads and closes both generators", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/left", Buffer.from("a"));
-  await fs.writeFile("/right", Buffer.from("b"));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/left", Buffer.from("a"));
+  await writeFuseFile(fs, "/right", Buffer.from("b"));
   let reads = 0, closes = 0;
-  const core=fs.fuse!;
+  const core=fs;
   const observed={...core,async read(...args:Parameters<typeof core.read>){
     if(++reads>2)throw new Error("read beyond first differing block");
     const first=await core.read(args[0],args[1],0n,1,args[4]);return Buffer.alloc(args[3],first[0]);
@@ -104,10 +105,10 @@ test("stream limits reject oversized chunks and bound readFile fallback", async 
 });
 
 test("regular files seek positional skips and huge skips do not read input", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/left", Buffer.from("00abc"));
-  await fs.writeFile("/right", Buffer.from("xabc"));
-  const core=fs.fuse!, starts:bigint[]=[];
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/left", Buffer.from("00abc"));
+  await writeFuseFile(fs, "/right", Buffer.from("xabc"));
+  const core=fs, starts:bigint[]=[];
   const observed={...core,async read(...args:Parameters<typeof core.read>){starts.push(args[2]);return core.read(...args);}};
   assert.equal((await run(["left", "right", "2", "1"], undefined, undefined, { fs:observed })).exitCode, 0);
   assert.deepEqual(starts.filter(offset=>offset===1n||offset===2n), [2n, 1n]);
@@ -116,16 +117,16 @@ test("regular files seek positional skips and huge skips do not read input", asy
 });
 
 test("retained inode reads avoid whole-file buffers and legacy buffer ceilings", async () => {
-  const memory = createMemoryFileSystem();
-  await memory.writeFile("/left", Buffer.from("abc"));
-  assert.equal((await run(["left", "-"], undefined, Buffer.from("abc"), { fs:memory.fuse! }, { limits: { maxFallbackBytes: 2 } })).exitCode, 0);
+  const memory = createMemoryFuseFileSystem();
+  await writeFuseFile(memory, "/left", Buffer.from("abc"));
+  assert.equal((await run(["left", "-"], undefined, Buffer.from("abc"), { fs:memory }, { limits: { maxFallbackBytes: 2 } })).exitCode, 0);
 });
 
 test("alias identity shortcuts occur after open checks", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/left", Buffer.from("a"));
-  await fs.link("/left", "/alias");
-  const observed={...fs.fuse!,async read(){throw new Error("same identity should not read");}};
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/left", Buffer.from("a"));
+  await linkFusePath(fs, "/left", "/alias");
+  const observed={...fs,async read(){throw new Error("same identity should not read");}};
   assert.equal((await run(["left", "alias"], undefined, undefined, { fs:observed })).exitCode, 0);
 });
 
@@ -158,10 +159,10 @@ test("registered cleanup closes admission and waits for cooperative iterator ret
 });
 
 test("producer finalizers cannot corrupt a retained peer chunk", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/left", Buffer.from("abc"));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/left", Buffer.from("abc"));
   const buffer = Buffer.from("abc");
-  const observed={...fs.fuse!,async read(_ino:unknown,_fh:unknown,offset:bigint){if(offset>0n){buffer.fill(0);return new Uint8Array();}return buffer;}};
+  const observed={...fs,async read(_ino:unknown,_fh:unknown,offset:bigint){if(offset>0n){buffer.fill(0);return new Uint8Array();}return buffer;}};
   const stdin = (async function* () { yield Buffer.from("a"); buffer.fill(0); yield Buffer.from("bc"); })();
   assert.equal((await run(["left", "-"], undefined, undefined, { fs:observed, stdin })).exitCode, 0);
 });
@@ -182,10 +183,10 @@ test("empty chunks and skipped input yield to timer cancellation", async () => {
 });
 
 test("abort interrupts cooperative inode admission without consuming input", async () => {
-  const fs = createMemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const controller = new AbortController();
   const reason = new Error("metadata cancellation");
-  const observed={...fs.fuse!,async lookup(){controller.abort(reason);throw reason;}};
+  const observed={...fs,async lookup(){controller.abort(reason);throw reason;}};
   await assert.rejects(run(["left", "-"], undefined, undefined, { fs:observed, signal: controller.signal }), error=>error===reason);
 });
 
@@ -214,10 +215,10 @@ test("large skipped chunks yield without scanning a gigabyte first", async () =>
 });
 
 test("typed VFS errors retain operand, exit status and native C diagnostic", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/left", Buffer.from("abc"));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/left", Buffer.from("abc"));
   for (const [code, message] of [["EIO", "Input/output error"], ["EBADF", "Bad file descriptor"], ["EACCES", "Permission denied"]] as const) {
-    const observed={...fs.fuse!,async read(){throw new FsError(code);}};
+    const observed={...fs,async read(){throw new FsError(code);}};
     assert.deepEqual(await run(["-s", "left", "-"], undefined, undefined, { fs:observed }), {
       exitCode: 2, stdout: "", stderr: `cmp: left: ${message}\n`,
     });
@@ -226,11 +227,11 @@ test("typed VFS errors retain operand, exit status and native C diagnostic", asy
 
 test("cleanup failures become trouble after success and never mask a primary failure", async () => {
   for (const failOutput of [false, true]) {
-    const fs = createMemoryFileSystem();
-    await fs.writeFile("/left", Buffer.from("a"));
-    await fs.writeFile("/right", Buffer.from("b"));
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/left", Buffer.from("a"));
+    await writeFuseFile(fs, "/right", Buffer.from("b"));
     let returns = 0;
-    const core=fs.fuse!;
+    const core=fs;
     const observed={...core,async read(...args:Parameters<typeof core.read>){
       const first=await core.read(args[0],args[1],0n,1,args[4]);return Buffer.alloc(args[3],first[0]);
     },async release(...args:Parameters<typeof core.release>){

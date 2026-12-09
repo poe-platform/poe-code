@@ -1,14 +1,15 @@
+import { writeFuseFile, mkdirFusePath, setattrFusePath } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 import { createCmpCommand } from "./index.js";
 import { toByteSource } from "safe-bash-contracts";
 
 for (const same of [false, true]) test(`cmp compares retained FUSE operands and releases both handles: equal=${same}`, async () => {
-  const backing = new MemoryFileSystem();
-  await backing.writeFile("/left", Uint8Array.of(1, 2));
-  await backing.writeFile("/right", Uint8Array.of(1, same ? 2 : 3));
-  const core = backing.fuse!;
+  const backing = createMemoryFuseFileSystem();
+  await writeFuseFile(backing, "/left", Uint8Array.of(1, 2));
+  await writeFuseFile(backing, "/right", Uint8Array.of(1, same ? 2 : 3));
+  const core = backing;
   let opens = 0, releases = 0;
   const fs = { ...core,
     async open(...args: Parameters<typeof core.open>) { opens++; return core.open(...args); },
@@ -26,10 +27,10 @@ for (const same of [false, true]) test(`cmp compares retained FUSE operands and 
 });
 
 for (const readable of [false, true]) test(`cmp directory identity retains lookup ownership and checks read permission: readable=${readable}`, async () => {
-  const memory = new MemoryFileSystem();
-  await memory.mkdir("/directory");
-  if (!readable) await memory.chmod("/directory", 0);
-  const core = memory.fuse!;
+  const memory = createMemoryFuseFileSystem();
+  await mkdirFusePath(memory, "/directory");
+  if (!readable) await setattrFusePath(memory, "/directory", { mode: 0 });
+  const core = memory;
   let references = 0;
   const fs = { ...core,
     async lookup(...args: Parameters<typeof core.lookup>) { const entry = await core.lookup(...args); references++; return entry; },

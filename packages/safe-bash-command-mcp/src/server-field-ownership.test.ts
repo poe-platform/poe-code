@@ -1,5 +1,5 @@
 import { expect, it, vi } from "vitest";
-import { Shell, createMemoryFileSystem } from "@poe-platform/safe-bash";
+import { Shell, createMemoryFuseFileSystem } from "@poe-platform/safe-bash";
 import { CommandRegistry } from "@poe-platform/safe-bash/contracts";
 import type { HttpTransportFetch } from "tiny-mcp-client";
 import { accessRemoteMcpResources, createRemoteMcpCommands, fetchRemoteMcpSchema, resolveRemoteMcpSchemas, type RemoteMcpServer } from "./index.js";
@@ -42,7 +42,7 @@ it.each(routes.flatMap(route => fields.filter(field => route !== "resource" || (
     } else if (route === "resource") expect(await accessRemoteMcpResources(server, { operation: "read", uri: "memo://005930" }, { fetch })).toEqual({ contents: [{ uri: "memo://005930", text: "complete" }] });
     else {
       const commands = await createRemoteMcpCommands([server], { fetch }); expect(commands[0].name).toBe("catalog");
-      const shell = new Shell({ fs: createMemoryFileSystem(), commands: new CommandRegistry(commands) });
+      const shell = new Shell({ fs: createMemoryFuseFileSystem(), commands: new CommandRegistry(commands) });
       try { const help = await shell.exec("catalog --help"); expect(help.stdout).toContain("original guidance 005930"); expect((await shell.exec("catalog echo")).exitCode).toBe(0); }
       finally { await shell.dispose(); }
     }

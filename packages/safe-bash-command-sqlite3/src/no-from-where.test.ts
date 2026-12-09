@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import {createMemoryFileSystem} from "@poe-code/safe-fs";
+import {createMemoryFuseFileSystem} from "@poe-code/safe-fs";
 import {createCommandArguments, toByteSource} from "safe-bash-contracts";
 import {createSqlite3Command} from "./index.js";
 import cases from "./no-from-where-cases.json" with {type: "json"};
@@ -10,7 +10,7 @@ for (const c of cases) {
     let stdout = "", stderr = "";
     const result = await createSqlite3Command().execute({
       command: "sqlite3", ...createCommandArguments([":memory:"]),
-      cwd: "/", env: {}, fs: createMemoryFileSystem().fuse!,
+      cwd: "/", env: {}, fs: createMemoryFuseFileSystem(),
       stdin: toByteSource(c.sql), signal: new AbortController().signal,
       stdout: {async write(bytes) {stdout += new TextDecoder().decode(bytes);}},
       stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}},

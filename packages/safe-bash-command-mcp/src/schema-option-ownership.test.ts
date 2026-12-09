@@ -1,5 +1,5 @@
 import { expect, it, vi } from "vitest";
-import { Shell, createMemoryFileSystem } from "@poe-platform/safe-bash";
+import { Shell, createMemoryFuseFileSystem } from "@poe-platform/safe-bash";
 import { CommandRegistry } from "@poe-platform/safe-bash/contracts";
 import { fetchRemoteMcpSchema, resolveRemoteMcpSchemas, createRemoteMcpCommands, accessRemoteMcpResources,
   initRemoteMcpConfiguration, authenticateRemoteMcpServer, generateRemoteMcpArtifact, remoteMcpArtifactPlugin,
@@ -26,7 +26,7 @@ it.each(routes.flatMap(route => (["signal", "fetch", "requestTimeoutMs", "maxRes
     Object.defineProperty(options, field, { enumerable: false });
     const expected = field === "fetch" ? undefined : field === "signal" ? reason.message : field === "maxResponseBytes" ? "1 bytes" : field;
     const execute = async (command: Awaited<ReturnType<typeof createRemoteMcpCommands>>[number], args: string) => {
-      const shell = new Shell({ fs: createMemoryFileSystem(), commands: new CommandRegistry([command]) });
+      const shell = new Shell({ fs: createMemoryFuseFileSystem(), commands: new CommandRegistry([command]) });
       try { const result = await shell.exec(args); if (result.exitCode !== 0) throw new Error(result.stderr); return result; }
       finally { await shell.dispose(); }
     };
@@ -40,7 +40,7 @@ it.each(routes.flatMap(route => (["signal", "fetch", "requestTimeoutMs", "maxRes
       if (route === "generation") return generateRemoteMcpArtifact(initRemoteMcpConfiguration([server]).configuration, { schema: options });
       if (route === "recreation") {
         const plugin = await remoteMcpArtifactPlugin((await generateRemoteMcpArtifact(configuration)).artifact, { binding: { env: {} }, commands: options });
-        const shell = new Shell({ fs: createMemoryFileSystem() });
+        const shell = new Shell({ fs: createMemoryFuseFileSystem() });
         try { shell.use(plugin); const result = await shell.exec("catalog echo"); if (result.exitCode !== 0) throw new Error(result.stderr); return result; }
         finally { await shell.dispose(); }
       }
@@ -77,7 +77,7 @@ it.each(["schema", "command", "resource"] as const)("retains a hidden discovery-
   if (route === "schema") await fetchRemoteMcpSchema({ ...entry, tools: undefined }, options);
   else if (route === "resource") await accessRemoteMcpResources(entry, { operation: "read", uri: "memo://005930" }, options);
   else {
-    const shell = new Shell({ fs: createMemoryFileSystem(), commands: new CommandRegistry(await createRemoteMcpCommands([entry], options)) });
+    const shell = new Shell({ fs: createMemoryFuseFileSystem(), commands: new CommandRegistry(await createRemoteMcpCommands([entry], options)) });
     try { expect((await shell.exec("catalog echo")).exitCode).toBe(0); } finally { await shell.dispose(); }
   }
   expect(set).toHaveBeenCalledOnce(); expect(set).toHaveBeenCalledWith(url, expect.objectContaining({ resource: url, authorizationServer: issuer }));

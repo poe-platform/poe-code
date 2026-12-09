@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments, getCommandArguments, toByteSource, type CommandContext } from "safe-bash-contracts";
 import { createStdbufCommand, type StdbufCommandsOptions } from "./index.js";
 import { shellValueFromBytes } from "safe-bash-contracts/value";
@@ -28,7 +28,7 @@ function fixture(args: readonly string[], overrides: Partial<CommandContext> = {
   const argumentValues = createCommandArguments(args);
   const context: CommandContext = {
     command: "stdbuf", args: argumentValues.args, argumentValues,
-    cwd: "/", env: {}, fs: createMemoryFileSystem(), stdin: toByteSource(""),
+    cwd: "/", env: {}, fs: createMemoryFuseFileSystem(), stdin: toByteSource(""),
     stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
     signal: new AbortController().signal,
@@ -128,7 +128,7 @@ test("argument limit is checked before invoking a command", async () => {
   let invoked = false;
   const context: CommandContext = {
     command: "stdbuf", args: ["-o0", "echo", "large"], cwd: "/", env: {},
-    fs: createMemoryFileSystem(), stdin: toByteSource(""),
+    fs: createMemoryFuseFileSystem(), stdin: toByteSource(""),
     stdout: { async write() {} }, stderr: { async write() {} },
     signal: new AbortController().signal,
     async invoke() { invoked = true; return { exitCode: 0 }; },

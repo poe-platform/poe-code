@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createBytePipe, createCommandArguments } from "safe-bash-contracts";
 import { createNumfmtCommand, createNumfmtCommands, numfmtCommands, settings, numfmtCommand } from "./index.js";
 
@@ -14,7 +14,7 @@ test("numfmt formats numbers to iec and si", async () => {
     args: createCommandArguments(["--to=iec", "1048576"]).args,
     cwd: "/",
     env: {},
-    fs: createMemoryFileSystem(),
+    fs: createMemoryFuseFileSystem(),
     stdin: createBytePipe().readable,
     stdout: out.writable,
     stderr: createBytePipe().writable,
@@ -40,7 +40,7 @@ test("numfmt scales zero with --to=iec, --to=si, and --to=iec-i without (error)"
       args: createCommandArguments([`--to=${scale}`, "0", "1024"]).args,
       cwd: "/",
       env: {},
-      fs: createMemoryFileSystem(),
+      fs: createMemoryFuseFileSystem(),
       stdin: createBytePipe().readable,
       stdout: out.writable,
       stderr: createBytePipe().writable,
@@ -66,7 +66,7 @@ for (const input of ["arguments", "stdin"] as const) {
     const result = await createNumfmtCommand().execute({
       command: "numfmt",
       args: ["--to=iec", ...(input === "arguments" ? values : [])],
-      cwd: "/", env: {}, fs: createMemoryFileSystem(),
+      cwd: "/", env: {}, fs: createMemoryFuseFileSystem(),
       stdin: { async *[Symbol.asyncIterator]() {
         if (input === "stdin") yield Buffer.from(values.join("\n") + "\n");
       } },
@@ -94,7 +94,7 @@ test("numfmt admits input chunks larger than the former 32 MiB ceiling", async (
   const errors: Uint8Array[] = [];
   await assert.rejects(async () => createNumfmtCommand().execute({
     command: "numfmt", args: createCommandArguments([]).args, cwd: "/", env: {},
-    fs: createMemoryFileSystem(),
+    fs: createMemoryFuseFileSystem(),
     stdin: { async *[Symbol.asyncIterator]() { yield input; } },
     stdout: { write: async chunk => {
       assert.equal(new TextDecoder().decode(chunk), "1\n");
@@ -110,7 +110,7 @@ async function runNumfmt(args: string[], options: Parameters<typeof createNumfmt
   const output: Uint8Array[] = [];
   const errors: Uint8Array[] = [];
   const result = await createNumfmtCommand(options).execute({
-    command: "numfmt", args, cwd: "/", env: {}, fs: createMemoryFileSystem(),
+    command: "numfmt", args, cwd: "/", env: {}, fs: createMemoryFuseFileSystem(),
     stdin: { async *[Symbol.asyncIterator]() { yield* chunks; } },
     stdout: { async write(chunk) { output.push(chunk.slice()); } },
     stderr: { async write(chunk) { errors.push(chunk.slice()); } },

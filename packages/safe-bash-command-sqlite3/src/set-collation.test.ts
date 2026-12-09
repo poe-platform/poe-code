@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemoryFileSystem, type FileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem, type FileSystem } from "@poe-code/safe-fs";
 import { collectBytes, createBytePipe, createCommandArguments, writeText } from "safe-bash-contracts";
 import { createSqlite3Command, type Sqlite3CommandsOptions } from "./index.js";
 
@@ -16,15 +16,15 @@ for (const op of ["INTERSECT", "EXCEPT"]) {
     { name: "storage classes", left: "1", right: "'1'", equal: false }
   ]) {
     test(`sqlite3 ${op}: ${name}`, async () => {
-      const result = await runSqlite3(createMemoryFileSystem(), ["-json", ":memory:",
+      const result = await runSqlite3(createMemoryFuseFileSystem(), ["-json", ":memory:",
         `SELECT ${left} AS v ${op} SELECT ${right};`]);
-      const original = await runSqlite3(createMemoryFileSystem(), ["-json", ":memory:", `SELECT ${left} AS v;`]);
+      const original = await runSqlite3(createMemoryFuseFileSystem(), ["-json", ":memory:", `SELECT ${left} AS v;`]);
       assert.equal(result.code, 0, result.stderr);
       assert.deepEqual(JSON.parse(result.stdout || "[]"), equal === (op === "INTERSECT") ? JSON.parse(original.stdout) : []);
     });
   }
   test(`sqlite3 ${op}: declared collation, duplicates and multiple columns`, async () => {
-    const result = await runSqlite3(createMemoryFileSystem(), ["-json", ":memory:",
+    const result = await runSqlite3(createMemoryFuseFileSystem(), ["-json", ":memory:",
       `CREATE TABLE t(v TEXT COLLATE NOCASE, n INTEGER);
        INSERT INTO t VALUES ('a',1),('A',1),('a',2),('b',1);
        SELECT v,n FROM t ${op} SELECT 'A',1;`]);
@@ -58,7 +58,7 @@ async function runSqlite3(
     stdin: stdin.readable,
     stdout: stdout.writable,
     stderr: stderr.writable,
-    fs: fs.fuse!,
+    fs: fs,
     cwd: "/",
     env: {},
     signal

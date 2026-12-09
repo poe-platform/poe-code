@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createYqCommand } from "./index.js";
 
@@ -12,7 +12,7 @@ for (const { args, input, stdout: expected } of cases) {
     let stdout = "", stderr = "";
     const result = await createYqCommand().execute({
       command: "yq", ...createCommandArguments(args), cwd: "/", env: {},
-      fs: createMemoryFileSystem().fuse!, signal: new AbortController().signal,
+      fs: createMemoryFuseFileSystem(), signal: new AbortController().signal,
       stdin: toByteSource(input),
       stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
       stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },

@@ -3,7 +3,7 @@ import {readFile} from "node:fs/promises";
 import {createRequire} from "node:module";
 import test from "node:test";
 import init from "@sqlite.org/sqlite-wasm";
-import {createMemoryFileSystem} from "@poe-code/safe-fs";
+import {createMemoryFuseFileSystem} from "@poe-code/safe-fs";
 import {createCommandArguments} from "safe-bash-contracts";
 import {SqliteDatabase} from "./engine.js";
 import {createSqlite3Command} from "./index.js";
@@ -31,12 +31,12 @@ for (const action of ["ABORT", "FAIL", "IGNORE", "ROLLBACK"]) for (const timing 
   });
 
   test(`command persists trigger ${action} ${timing} effects after reopen`, async () => {
-    const fs = createMemoryFileSystem();
+    const fs = createMemoryFuseFileSystem();
     async function run(sql: string) {
       let stdout = "", stderr = "";
       const result = await createSqlite3Command().execute({
         command: "sqlite3", ...createCommandArguments(["/db", sql]),
-        cwd: "/", env: {}, fs: fs.fuse!, signal: new AbortController().signal,
+        cwd: "/", env: {}, fs: fs, signal: new AbortController().signal,
         stdin: {async *[Symbol.asyncIterator]() {}},
         stdout: {async write(bytes) {stdout += new TextDecoder().decode(bytes);}},
         stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}}

@@ -1,4 +1,4 @@
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
@@ -66,7 +66,7 @@ for (const pred of ["invalid", "-1", "6", "1.5", ""]) {
     const result = await createFfmpegCommand().execute({
       args: ["-pred", pred, "-f", "lavfi", "-i", "color=s=8x4", "-frames:v", "1", "/out.png"],
       cwd: "/", env: {}, signal: new AbortController().signal,
-      fs: { ...createMemoryFileSystem().fuse!, async write() { assert.fail("must not write output"); } },
+      fs: { ...createMemoryFuseFileSystem(), async write() { assert.fail("must not write output"); } },
       stdin: (async function* () {})(), stdout: { async write() { assert.fail("must not write output"); } },
       stderr: { async write(bytes: Uint8Array) { stderr += Buffer.from(bytes).toString(); } }
     } as never);

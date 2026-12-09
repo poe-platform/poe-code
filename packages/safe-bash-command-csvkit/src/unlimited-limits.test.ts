@@ -10,7 +10,7 @@ import { compilePythonSearch } from "./python-regex.js";
 import { sqlOptions } from "./sql-options.js";
 import { parseDatabaseUrl } from "./database-url.js";
 import { createCsvkitCommands } from "./command.js";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 
 it("disables every default resource limit", () => {
@@ -24,7 +24,7 @@ it.each([undefined, Infinity])("accepts disabled command limits and retains fini
     let output = "", error = "";
     const result = await command.execute({
       command: "csvcut", args: values.args, argumentValues: values, cwd: "/", env: {},
-      fs: createMemoryFileSystem().fuse!, stdin: toByteSource("name\na\nb\n"),
+      fs: createMemoryFuseFileSystem(), stdin: toByteSource("name\na\nb\n"),
       stdout: { async write(bytes) { output += new TextDecoder().decode(bytes); } },
       stderr: { async write(bytes) { error += new TextDecoder().decode(bytes); } },
       signal: new AbortController().signal,

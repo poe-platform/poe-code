@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -11,17 +11,17 @@ for (const mode of ["sync", "map", "retained", "command"] as const) {
         { name: "explicitly cleared region", before: ["-region", "1x1+1+0"], after: ["+region"], expected: "9f9f6fff9f9f6fff9f9f6fff" },
         { name: "no region", before: [], after: [], expected: "9f9f6fff9f9f6fff9f9f6fff" },
     ])(`${mode}: negates the whole polynomial result with $name`, async ({ before, after, expected }) => {
-        const fs = createMemoryFileSystem(), stdout: Uint8Array[] = [];
+        const fs = createMemoryFuseFileSystem(), stdout: Uint8Array[] = [];
         let stderr = "";
         const args = ["-size", "3x1", "xc:#802040", "xc:#40a0e0", ...before,
             "-poly", ".5,1,.5,1", ...after, "-negate", "-depth", "8", "rgba:-"];
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
+            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs,
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { async write(bytes) { stdout.push(bytes.slice()); } },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
         }) : mode === "sync" ? runMagickCliSync(args, new Map())
-            : await runMagickCli(args, mode === "map" ? new Map() : { filesystem: fs.fuse!, cwd: "/" });
+            : await runMagickCli(args, mode === "map" ? new Map() : { filesystem: fs, cwd: "/" });
         expect(result.exitCode).toBe(0);
         expect("stderr" in result ? result.stderr : stderr).toBe("");
         const bytes = mode === "command" ? Buffer.concat(stdout)

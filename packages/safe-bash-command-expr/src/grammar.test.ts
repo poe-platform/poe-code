@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createExprCommand } from "./index.js";
 
 async function run(args: readonly string[]) {
   let stdout = "", stderr = "";
   const decoder = new TextDecoder();
   const result = await createExprCommand().execute({
-    command: "expr", args, cwd: "/", env: { LC_ALL: "C" }, fs: createMemoryFileSystem(),
+    command: "expr", args, cwd: "/", env: { LC_ALL: "C" }, fs: createMemoryFuseFileSystem(),
     signal: new AbortController().signal,
     stdin: { [Symbol.asyncIterator]() { throw new Error("argv-only expr acquired stdin"); } },
     stdout: { async write(chunk) { stdout += decoder.decode(chunk); } },

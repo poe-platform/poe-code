@@ -3,7 +3,7 @@ import {readFile} from "node:fs/promises";
 import {createRequire} from "node:module";
 import test from "node:test";
 import init from "@sqlite.org/sqlite-wasm";
-import {createMemoryFileSystem} from "@poe-code/safe-fs/core";
+import {createMemoryFuseFileSystem} from "@poe-code/safe-fs/core";
 import {createCommandArguments, toByteSource} from "safe-bash-contracts";
 import {createSqlite3Command} from "./index.js";
 import cases from "./schema-cases.json" with {type: "json"};
@@ -23,7 +23,7 @@ test("sqlite schema reads view metadata from an injected native engine without e
     }}});
     const result = await command.execute({
       command: "sqlite3", ...createCommandArguments([":memory:"]), cwd: "/", env: {},
-      fs: createMemoryFileSystem().fuse!, signal: new AbortController().signal,
+      fs: createMemoryFuseFileSystem(), signal: new AbortController().signal,
       stdin: toByteSource("CREATE VIEW explicit(a,b) AS SELECT 1; CREATE VIEW overflow AS SELECT abs(-9223372036854775808) AS n; CREATE TEMP VIEW local AS SELECT 2 AS n;\n.schema\n"),
       stdout: {async write(bytes) {stdout += new TextDecoder().decode(bytes);}},
       stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}},
@@ -48,7 +48,7 @@ test("injected SQLite schema preserves temp objects and replays their ownership"
       }},
     }).execute({
       command: "sqlite3", ...createCommandArguments([":memory:"]),
-      fs: createMemoryFileSystem().fuse!, cwd: "/", env: {}, signal: new AbortController().signal,
+      fs: createMemoryFuseFileSystem(), cwd: "/", env: {}, signal: new AbortController().signal,
       stdin: toByteSource(".schema\n"),
       stdout: {async write(bytes) {stdout += new TextDecoder().decode(bytes);}},
       stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}},
@@ -75,7 +75,7 @@ test("injected SQLite lists qualified temporary tables using bare-name patterns"
       return [{rows, columns}];
     }}}).execute({
       command: "sqlite3", ...createCommandArguments([":memory:"]), cwd: "/", env: {},
-      fs: createMemoryFileSystem().fuse!, stdin: toByteSource("CREATE TABLE scratch(v); CREATE TEMP TABLE scratch(v);\n.tables scr%\n"),
+      fs: createMemoryFuseFileSystem(), stdin: toByteSource("CREATE TABLE scratch(v); CREATE TEMP TABLE scratch(v);\n.tables scr%\n"),
       signal: new AbortController().signal,
       stdout: {async write(bytes) {stdout += new TextDecoder().decode(bytes);}},
       stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}},
@@ -96,7 +96,7 @@ for (const c of cases.filter(c => c.name.startsWith("temporary view annotation")
     }}});
     const result = await command.execute({
       command: "sqlite3", ...createCommandArguments([":memory:"]), cwd: "/", env: {},
-      fs: createMemoryFileSystem().fuse!, signal: new AbortController().signal,
+      fs: createMemoryFuseFileSystem(), signal: new AbortController().signal,
       stdin: toByteSource(c.input),
       stdout: {async write(bytes) {stdout += new TextDecoder().decode(bytes);}},
       stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}},

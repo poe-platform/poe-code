@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createColumnCommand } from "./index.js";
 
@@ -13,7 +13,7 @@ for (const args of [[], ["-t"], ["-t", "-N", "first,second"], ["-J", "-N", "firs
       let writes = 0;
       const result = await createColumnCommand().execute({
         command: "column", args: values.args, argumentValues: values, cwd: "/", env: {},
-        fs: createMemoryFileSystem().fuse!, stdin: toByteSource("one two\n"),
+        fs: createMemoryFuseFileSystem(), stdin: toByteSource("one two\n"),
         stdout: { async write() {
           writes++;
           if (fail && writes === finalWrite) throw new Error("final sink failure");

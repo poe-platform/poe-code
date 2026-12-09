@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import {createMemoryFileSystem} from "@poe-code/safe-fs";
+import {createMemoryFuseFileSystem} from "@poe-code/safe-fs";
 import {createCommandArguments, toByteSource} from "safe-bash-contracts";
 import {createSqlite3Command, evalSyncSqlite3} from "./index.js";
 import cases from "./printf-text-cases.json" with {type: "json"};
@@ -11,7 +11,7 @@ for (const c of cases) test(`sqlite3 ${c.name}`, async () => {
   let stdout = "", stderr = "";
   const result = await createSqlite3Command().execute({
     command: "sqlite3", ...createCommandArguments([":memory:"]), cwd: "/", env: {},
-    fs: createMemoryFileSystem().fuse!, stdin: toByteSource(c.input), signal: new AbortController().signal,
+    fs: createMemoryFuseFileSystem(), stdin: toByteSource(c.input), signal: new AbortController().signal,
     stdout: {async write(bytes) {stdout += new TextDecoder().decode(bytes);}},
     stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}},
   });
@@ -24,7 +24,7 @@ for (const format of ["%1000000000q", "%.1000000000c", "%Q%Q", "%q"]) {
     const value = "'".repeat(80).replaceAll("'", "''");
     const result = await createSqlite3Command({limits: {maxOutputBytes: 128}}).execute({
       command: "sqlite3", ...createCommandArguments([":memory:", `SELECT printf('${format}','${value}','${value}');`]),
-      cwd: "/", env: {}, fs: createMemoryFileSystem().fuse!, stdin: toByteSource(""), signal: new AbortController().signal,
+      cwd: "/", env: {}, fs: createMemoryFuseFileSystem(), stdin: toByteSource(""), signal: new AbortController().signal,
       stdout: {async write() {assert.fail("over-budget formatting must not emit output");}},
       stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}},
     });

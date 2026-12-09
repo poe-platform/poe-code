@@ -1,7 +1,8 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { FsError, type ByteSource } from "safe-bash-contracts";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { run } from "./test-helpers.js";
 import { createCmpCommand } from "./index.js";
 
@@ -10,10 +11,10 @@ test("GNU comparison blocks are independent of retained producer fragments", asy
     for (const [differentAt, count, exitCode] of [[0, 9, 0], [3, 9, 0], [4, 9, 0], [8, 9, 1], [0, 8, 0], [7, 8, 0], [4, 7, 1], [0, 3, 1]]) {
       const left = Buffer.alloc(9, 97), right = Buffer.from(left);
       right[differentAt!] = 98;
-      const fs = createMemoryFileSystem();
-      await fs.writeFile("/left", left);
-      await fs.writeFile("/right", right);
-      const core=fs.fuse!, reusable=Buffer.alloc(chunkSize);
+      const fs = createMemoryFuseFileSystem();
+      await writeFuseFile(fs, "/left", left);
+      await writeFuseFile(fs, "/right", right);
+      const core=fs, reusable=Buffer.alloc(chunkSize);
       const observed={...core,async read(...args:Parameters<typeof core.read>){
         const bytes=await core.read(args[0],args[1],args[2],Math.min(args[3],chunkSize),args[4]);
         reusable.fill(255);reusable.set(bytes);return reusable.subarray(0,bytes.length);
@@ -41,9 +42,9 @@ test("a full final block performs a zero-byte count iteration; a partial block d
 
 test("full-block read errors precede an already visible leading difference", async () => {
   for (const args of [["left", "-"], ["-s", "left", "-"], ["-l", "left", "-"]]) {
-    const fs = createMemoryFileSystem();
-    await fs.writeFile("/left", Buffer.from("aa"));
-    const core=fs.fuse!;
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/left", Buffer.from("aa"));
+    const core=fs;
     const observed={...core,async read(...args:Parameters<typeof core.read>){
       if(args[2]>0n)throw new FsError("EIO");return core.read(args[0],args[1],args[2],1,args[4]);
     }};
@@ -57,10 +58,10 @@ test("full-block read errors precede an already visible leading difference", asy
 });
 
 test("previous verbose output survives a read failure in a later block", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/left", Buffer.from("aaaaaa"));
-  await fs.writeFile("/right", Buffer.from("baaaaa"));
-  const core=fs.fuse!;
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/left", Buffer.from("aaaaaa"));
+  await writeFuseFile(fs, "/right", Buffer.from("baaaaa"));
+  const core=fs;
   const observed={...core,async read(...args:Parameters<typeof core.read>){
     if(args[2]>=4n)throw new FsError("EIO");return core.read(args[0],args[1],args[2],Math.min(args[3],4),args[4]);
   }};
@@ -73,10 +74,10 @@ test("comparison profile size is validated independently of producer chunk limit
   for (const value of [0, -1, 0.5, Infinity, NaN, Number.MAX_SAFE_INTEGER + 1]) {
     assert.throws(() => createCmpCommand({ comparisonBlockBytes: value }), /comparisonBlockBytes/);
   }
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/left", Buffer.from("aaaaa"));
-  await fs.writeFile("/right", Buffer.from("baaaa"));
-  const result = await run(["-l", "left", "right"], undefined, undefined, { fs:fs.fuse! }, {
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/left", Buffer.from("aaaaa"));
+  await writeFuseFile(fs, "/right", Buffer.from("baaaa"));
+  const result = await run(["-l", "left", "right"], undefined, undefined, { fs:fs }, {
     comparisonBlockBytes: 4, limits: { maxChunkBytes: 1 },
   });
   assert.equal(result.exitCode, 0);

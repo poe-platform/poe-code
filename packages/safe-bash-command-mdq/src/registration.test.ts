@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs/fs/memory";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
 import { toByteSource } from "safe-bash-contracts/io";
 import * as mdqApi from "./index.js";
 
@@ -12,7 +12,7 @@ test("the plural mdq factory returns one executable definition with the configur
     assert.deepEqual(commands.map(command => command.name), ["mdq"]);
     const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
     const result = await commands[0]!.execute({
-      command: "mdq", args: ["# Title"], cwd: "/", env: {}, fs: createMemoryFileSystem().fuse!,
+      command: "mdq", args: ["# Title"], cwd: "/", env: {}, fs: createMemoryFuseFileSystem(),
       signal: new AbortController().signal, stdin: toByteSource(input),
       stdout: { async write(bytes) { stdout.push(Uint8Array.from(bytes)); } },
       stderr: { async write(bytes) { stderr.push(Uint8Array.from(bytes)); } },

@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createBytePipe, createCommandArguments } from "safe-bash-contracts";
 import { createNprocCommand } from "./index.js";
 
 async function runNproc(args: string[], env: Record<string, string> = {}) {
-  const fs = createMemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const stdoutPipe = createBytePipe();
   const stderrPipe = createBytePipe();
   const cmd = createNprocCommand();

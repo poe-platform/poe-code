@@ -1,5 +1,5 @@
 import { expect, it, vi } from "vitest";
-import { Shell, createMemoryFileSystem } from "@poe-platform/safe-bash";
+import { Shell, createMemoryFuseFileSystem } from "@poe-platform/safe-bash";
 import { CommandRegistry } from "@poe-platform/safe-bash/contracts";
 import type { DefaultOAuthClientProviderOptions, StoredOAuthSession } from "mcp-oauth";
 import { accessRemoteMcpResources, createRemoteMcpCommands, fetchRemoteMcpSchema } from "./index.js";
@@ -44,7 +44,7 @@ it.each((["schema", "command", "resource"] as const).flatMap(route => fields.map
       expect(fetch).not.toHaveBeenCalled();
       Object.defineProperty(browser, field, { value: undefined });
       if (field === "signal") controller.abort(canceled);
-      const shell = new Shell({ fs: createMemoryFileSystem(), commands: new CommandRegistry(commands) });
+      const shell = new Shell({ fs: createMemoryFuseFileSystem(), commands: new CommandRegistry(commands) });
       try { expect((await shell.exec("catalog echo")).exitCode).toBe(field === "signal" ? 1 : 0); }
       finally { await shell.dispose(); }
     } else {

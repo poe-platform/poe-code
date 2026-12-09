@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { collectBytes, createBytePipe, createCommandArguments } from "safe-bash-contracts";
 import { createSqlite3Command } from "./index.js";
 import { SqliteDatabase } from "./engine.js";
@@ -59,7 +59,7 @@ test("sqlite3 command emits newly discovered deeper dependencies before pending 
         UNION ALL SELECT edge.dst,walk.depth+1 FROM walk JOIN edge ON edge.src=walk.name
         WHERE depth<3 ORDER BY 2 DESC,1 DESC) SELECT name,depth FROM walk;`]).args,
       stdin: stdin.readable, stdout: stdout.writable, stderr: stderr.writable,
-      fs: createMemoryFileSystem().fuse!, cwd: "/", env: {}, signal: new AbortController().signal
+      fs: createMemoryFuseFileSystem(), cwd: "/", env: {}, signal: new AbortController().signal
     });
     assert.equal(result.exitCode, 0);
   } finally {

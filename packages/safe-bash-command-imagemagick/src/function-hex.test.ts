@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand } from "./index.js";
 
@@ -20,7 +20,7 @@ it.each([
         command: "magick",
         args: createCommandArguments(["xc:#20406080", "-function", "Polynomial", coefficients,
             "-depth", "8", "rgba:-"]).args,
-        cwd: "/", env: {}, fs: createMemoryFileSystem().fuse!,
+        cwd: "/", env: {}, fs: createMemoryFuseFileSystem(),
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { write: async bytes => { stdout.push(...bytes); } }, stderr: { write: async () => {} },
     });

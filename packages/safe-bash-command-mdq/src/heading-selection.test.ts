@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs/fs/memory";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
 import { toByteSource } from "safe-bash-contracts/io";
 import type { CommandContext } from "safe-bash-contracts/command";
 import { createMdqCommand, mdq } from "./index.js";
@@ -25,7 +25,7 @@ for (const kind of ["link", "image"] as const) {
       let stdout = "", stderr = "";
       const argv = ["-o", format, "--link-format", "inline", fixture.query];
       const context: CommandContext = {
-        command: "mdq", args: argv, cwd: "/", env: {}, fs: createMemoryFileSystem().fuse!,
+        command: "mdq", args: argv, cwd: "/", env: {}, fs: createMemoryFuseFileSystem(),
         signal: new AbortController().signal,
         stdin: toByteSource(new TextEncoder().encode(fixture.stdin)),
         stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },

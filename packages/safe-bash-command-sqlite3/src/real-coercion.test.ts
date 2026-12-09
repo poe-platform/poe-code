@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSqlite3Command, evalSyncSqlite3 } from "./index.js";
 const fixture: { cases: { name: string; input: string; stdout: string }[] } = JSON.parse(readFileSync(new URL("../../safe-bash-rust/tests/fixtures/sqlite-real-coercion.json", import.meta.url), "utf8"));
@@ -16,7 +16,7 @@ for (const item of fixture.cases)
       ...createCommandArguments([":memory:"]),
       cwd: "/",
       env: {},
-      fs: createMemoryFileSystem().fuse!,
+      fs: createMemoryFuseFileSystem(),
       stdin: toByteSource(item.input),
       signal: new AbortController().signal,
       stdout: {

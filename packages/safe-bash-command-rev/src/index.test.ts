@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createRevCommand } from "./index.js";
 
@@ -9,7 +9,7 @@ test("rev behavior works through the standalone portable factory", async () => {
  let output = "";
  const result = await createRevCommand().execute({
   command: "rev", args: values.args, argumentValues: values, cwd: "/", env: {},
-  fs: createMemoryFileSystem(), stdin: toByteSource("hello\n"),
+  fs: createMemoryFuseFileSystem(), stdin: toByteSource("hello\n"),
   stdout: { async write(bytes) { output += new TextDecoder().decode(bytes); } },
   stderr: { async write(bytes) { output += new TextDecoder().decode(bytes); } },
   signal: new AbortController().signal,
@@ -32,7 +32,7 @@ for (const fixture of [
   let stderr = "";
   const result = await createRevCommand().execute({
    command: "rev", args: values.args, argumentValues: values, cwd: "/", env: fixture.env,
-   fs: createMemoryFileSystem(), stdin: toByteSource(fixture.input),
+   fs: createMemoryFuseFileSystem(), stdin: toByteSource(fixture.input),
    stdout: { async write(bytes) { output.push(...bytes); } },
    stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
    signal: new AbortController().signal,

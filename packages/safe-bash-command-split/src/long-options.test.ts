@@ -1,13 +1,14 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { evalSyncSplit } from "./index.js";
 import { files, run } from "./test-helpers.js";
 
 for (const args of [["--by=2"], ["--by", "2"]]) {
   test(`split accepts ${args.join(" ")} with a file operand`, async () => {
-    const fs = createMemoryFileSystem();
-    await fs.writeFile("/in", Buffer.from("abc"));
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/in", Buffer.from("abc"));
     const result = await run([...args, "in"], "", {}, { fs });
     assert.equal(result.exitCode, 0, result.stderr);
     assert.deepEqual(await files(fs), { in: "616263", xaa: "6162", xab: "63" });

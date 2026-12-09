@@ -1,7 +1,7 @@
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
 import { deflateRawSync, gzipSync } from "node:zlib";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createGzipCommand } from "./index.js";
 import { chunks, run } from "./test-helpers.js";
 
@@ -53,7 +53,7 @@ test("ZIP decoding obeys the decoded byte budget, including test mode", async ()
     let error = "";
     const result = await createGzipCommand({ maxDecodedBytes: payload.length - 1 }).execute({
       command: "gzip", args, stdin: chunks(zip()), cwd: "/", env: {},
-      fs: createMemoryFileSystem().fuse!, signal: new AbortController().signal,
+      fs: createMemoryFuseFileSystem(), signal: new AbortController().signal,
       stdout: { async write(bytes) { written += bytes.length; } },
       stderr: { async write(bytes) { error += new TextDecoder().decode(bytes); } },
     });

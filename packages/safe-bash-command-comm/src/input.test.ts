@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { toByteSource, type CommandInput } from "safe-bash-contracts";
 import { createCommCommand } from "./index.js";
 
@@ -24,7 +24,7 @@ for (const separator of [10, 0]) {
       let stdout = "", stderr = "";
       const result = await createCommCommand().execute({
         command: "comm", args: [...(separator === 0 ? ["-z"] : []), "-", "missing"],
-        cwd: "/", env: {}, fs: createMemoryFileSystem(), stdin: toByteSource(bytes), stdinInput: input,
+        cwd: "/", env: {}, fs: createMemoryFuseFileSystem(), stdin: toByteSource(bytes), stdinInput: input,
         stdout: { async write(chunk) { stdout += new TextDecoder().decode(chunk); } },
         stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } },
         signal: new AbortController().signal,

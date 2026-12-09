@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createIconvCommand } from "./index.js";
 
@@ -15,7 +15,7 @@ for (const [env, expected] of [
  let stdout = "", stderr = "";
  const result = await createIconvCommand().execute({
   command: "iconv", args: values.args, argumentValues: values, cwd: "/work", env,
-  fs: createMemoryFileSystem().fuse!, stdin: toByteSource("café ü\n"),
+  fs: createMemoryFuseFileSystem(), stdin: toByteSource("café ü\n"),
   stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
   stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
   signal: new AbortController().signal,
@@ -30,7 +30,7 @@ test("iconv help works through the standalone portable factory", async () => {
  let output = "";
  const result = await createIconvCommand().execute({
   command: "iconv", args: values.args, argumentValues: values, cwd: "/", env: {},
-  fs: createMemoryFileSystem().fuse!, stdin: toByteSource(""),
+  fs: createMemoryFuseFileSystem(), stdin: toByteSource(""),
   stdout: { async write(bytes) { output += new TextDecoder().decode(bytes); } },
   stderr: { async write(bytes) { output += new TextDecoder().decode(bytes); } },
   signal: new AbortController().signal,
@@ -44,7 +44,7 @@ for (const length of [1, 8160, 40000]) {
   const values = createCommandArguments(["-f", "UTF-8", "-t", "ASCII", "-c"]);
   let output = "";
   const result = await createIconvCommand().execute({
-   command: "iconv", args: values.args, argumentValues: values, cwd: "/", env: {}, fs: createMemoryFileSystem().fuse!,
+   command: "iconv", args: values.args, argumentValues: values, cwd: "/", env: {}, fs: createMemoryFuseFileSystem(),
    stdin: toByteSource("é" + "a".repeat(length)),
    stdout: { async write(bytes) { output += new TextDecoder().decode(bytes); } },
    stderr: { async write() {} }, signal: new AbortController().signal,

@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -12,18 +12,18 @@ it.each([
 ])(`${mode}, ${depth}-bit: ranks Median using output channels ($name)`, async ({ inputs }) => {
     // ImageMagick 7.1.2-35 Q16-HDRI counts gray in each output RGB channel.
     const argv = [...inputs, "-evaluate-sequence", "Median", "-depth", String(depth), "-endian", "MSB", "rgba:-"];
-    const files = new Map<string, Uint8Array>(), fs = createMemoryFileSystem();
+    const files = new Map<string, Uint8Array>(), fs = createMemoryFuseFileSystem();
     const args = createCommandArguments(argv);
     const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
     const result = mode === "command"
         ? await createMagickCommand().execute({
-            command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
+            command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs,
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { async write(chunk) { stdout.push(chunk); } },
             stderr: { async write(chunk) { stderr.push(chunk); } },
         })
         : mode === "sync" ? runMagickCliSync(argv, files)
-            : await runMagickCli(argv, mode === "map" ? files : { filesystem: fs.fuse!, cwd: "/" });
+            : await runMagickCli(argv, mode === "map" ? files : { filesystem: fs, cwd: "/" });
     expect(result.exitCode).toBe(0);
     const output = mode === "command" ? Buffer.concat(stdout) : Buffer.from("stdoutBytes" in result && result.stdoutBytes instanceof Uint8Array ? result.stdoutBytes : []);
     expect("stderr" in result ? result.stderr : Buffer.concat(stderr).toString()).toBe("");

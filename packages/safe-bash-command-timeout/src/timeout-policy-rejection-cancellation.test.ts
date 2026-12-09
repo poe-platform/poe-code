@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { CommandContext } from "safe-bash-contracts";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createTimeoutCommand } from "./index.js";
 
 test("kill-after policy rejection preserves parent cancellation precedence", async () => {
@@ -13,7 +13,7 @@ test("kill-after policy rejection preserves parent cancellation precedence", asy
     const context: CommandContext = {
       command: "timeout", args: ["-k0.03", "2", "child"],
       stdin: { async *[Symbol.asyncIterator]() {} }, stdout: sink, stderr: sink,
-      cwd: "/", env: {}, fs: createMemoryFileSystem(), signal: controller.signal,
+      cwd: "/", env: {}, fs: createMemoryFuseFileSystem(), signal: controller.signal,
     };
     const command = createTimeoutCommand({
       killAfterPolicy: async () => {

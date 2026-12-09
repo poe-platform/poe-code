@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -25,7 +25,7 @@ for (const { label, inputs, expected } of cases) {
       "-depth", "16", "-endian", "MSB", "rgba:-"];
     let stdout = "";
     const result = route === "command" ? await createMagickCommand().execute({
-      command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: createMemoryFileSystem().fuse!,
+      command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: createMemoryFuseFileSystem(),
       stdin: (async function* () {})(), signal: new AbortController().signal,
       stdout: { async write(bytes) { stdout += Buffer.from(bytes).toString("hex"); } },
       stderr: { async write() {} },

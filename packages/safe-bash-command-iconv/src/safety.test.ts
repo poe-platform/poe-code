@@ -1,6 +1,7 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { MemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { FsError, type ByteSource, type CommandContext } from "safe-bash-contracts";
 import { run } from "./helpers.js";
 
@@ -27,10 +28,10 @@ for (const reason of [false, 0, "", null]) {
   });
   for (const property of ["cwd", "type", "open", "read"] as const) test(`abort before VFS admission from ${property}: ${JSON.stringify(reason)}`, async () => {
     const controller = new AbortController();
-    const memory = new MemoryFileSystem();
-    await memory.writeFile("/input", Uint8Array.of(65));
+    const memory = createMemoryFuseFileSystem();
+    await writeFuseFile(memory, "/input", Uint8Array.of(65));
     let forbidden = 0, returns = 0, advances = 0;
-    const core = memory.fuse!;
+    const core = memory;
     const fs = new Proxy(core, { get(target, key) {
       if (key === "lookup") return async (...params: Parameters<typeof core.lookup>) => {
         const entry = await core.lookup(...params);

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { FsError, toByteSource, type CommandContext, type PluginHost } from "safe-bash-contracts";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createColumnCommand, type ColumnCommandsOptions } from "./index.js";
 import { ColumnBudget } from "./internal.js";
 import { settings } from "./options.js";
@@ -9,7 +9,7 @@ import { tableOutput } from "./table.js";
 async function run(args: readonly string[] = [], input: string | Uint8Array = "", options: ColumnCommandsOptions = {}, overrides: Partial<CommandContext> = {}) {
   const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
   const context: CommandContext = {
-    command: "column", args, cwd: "/", env: {}, fs: createMemoryFileSystem().fuse!,
+    command: "column", args, cwd: "/", env: {}, fs: createMemoryFuseFileSystem(),
     signal: new AbortController().signal, stdin: toByteSource(input),
     stdout: { async write(bytes) { stdout.push(Uint8Array.from(bytes)); } },
     stderr: { async write(bytes) { stderr.push(Uint8Array.from(bytes)); } }, ...overrides,
@@ -38,7 +38,7 @@ test("shell pipeline preserves the column success status for legacy-encoded inpu
   const pluginsSource: string = "../../safe-bash/src/plugins/index.js";
   const { Shell } = await import(shellSource);
   const { agentCommands } = await import(pluginsSource);
-  const shell = new Shell({ fs: createMemoryFileSystem().fuse!, cwd: "/work" }).use(agentCommands());
+  const shell = new Shell({ fs: createMemoryFuseFileSystem(), cwd: "/work" }).use(agentCommands());
   shell.use({ name: "source-column", setup(host: PluginHost) {
     host.commands.register(createColumnCommand(), { replace: true });
   } });

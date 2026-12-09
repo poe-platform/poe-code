@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { RegexExecutor } from "safe-bash-regex-engine/execution/portable";
 import { createBoundedRegexProvider } from "safe-bash-regex-engine/execution/bounded-provider";
@@ -26,7 +26,7 @@ for (const [args, input, expected] of [
     let stdout = "", stderr = "";
     const result = await createGrepCommands(executor, { ergonomicRegex: true })[0]!.execute({
       command: "grep", args: values.args, argumentValues: values, cwd: "/work", env: { LC_ALL: "C.UTF-8" },
-      fs: createMemoryFileSystem().fuse!, stdin: toByteSource(input),
+      fs: createMemoryFuseFileSystem(), stdin: toByteSource(input),
       stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
       stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
       signal: new AbortController().signal,

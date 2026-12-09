@@ -1,7 +1,7 @@
+import { mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { createDuCommand, type DuCommandsOptions } from "./index.js";
 import type { CommandContext } from "safe-bash-contracts";
-import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
-import { createMemoryFileSystem, type FuseFileSystem, type FuseInode, type FuseStat } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem, type FuseFileSystem, type FuseInode, type FuseStat } from "@poe-code/safe-fs";
 
 export function wrapped(fs: FuseFileSystem, overrides: Partial<FuseFileSystem>): FuseFileSystem {
   return new Proxy(fs, { get(target, property) {
@@ -10,14 +10,13 @@ export function wrapped(fs: FuseFileSystem, overrides: Partial<FuseFileSystem>):
   } });
 }
 
-export async function seed(fs: FileSystem): Promise<void> {
-  await fs.mkdir("/tree/sub", { recursive: true });
-  await fs.writeFile("/tree/a", new TextEncoder().encode("abc"));
-  await fs.writeFile("/tree/sub/b", new TextEncoder().encode("12345"));
+export async function seed(fs: FuseFileSystem): Promise<void> {
+  await mkdirFusePath(fs, "/tree/sub", { recursive: true });
+  await writeFuseFile(fs, "/tree/a", new TextEncoder().encode("abc"));
+  await writeFuseFile(fs, "/tree/sub/b", new TextEncoder().encode("12345"));
 }
 
-export function metadata(base: FileSystem, transform: (stat: FuseStat, path: string) => FuseStat): FuseFileSystem {
-  const fs = base.fuse!;
+export function metadata(fs: FuseFileSystem, transform: (stat: FuseStat, path: string) => FuseStat): FuseFileSystem {
   const paths = new Map<FuseInode, string>([[fs.root, ""]]);
   return wrapped(fs, { async lookup(parent, name, options) {
     const entry = await fs.lookup(parent, name, options);
@@ -29,8 +28,7 @@ export function metadata(base: FileSystem, transform: (stat: FuseStat, path: str
   } });
 }
 
-export function trace(base: FileSystem | FuseFileSystem): { fs: FuseFileSystem; calls: { method: string; path: string; signal?: AbortSignal }[] } {
-  const fs = "lookup" in base ? base : base.fuse!;
+export function trace(fs: FuseFileSystem): { fs: FuseFileSystem; calls: { method: string; path: string; signal?: AbortSignal }[] } {
   const calls: { method: string; path: string; signal?: AbortSignal }[] = [];
   const paths = new Map<FuseInode, string>([[fs.root, ""]]);
   return { calls, fs: wrapped(fs, {
@@ -50,7 +48,7 @@ export function trace(base: FileSystem | FuseFileSystem): { fs: FuseFileSystem; 
 
 export async function run(args: readonly string[], options: DuCommandsOptions = {}, overrides: Partial<CommandContext> = {}) {
   const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
-  const context: CommandContext = { command: "du", args, cwd: "/", env: {}, fs: createMemoryFileSystem().fuse!,
+  const context: CommandContext = { command: "du", args, cwd: "/", env: {}, fs: createMemoryFuseFileSystem(),
     signal: new AbortController().signal, stdin: { [Symbol.asyncIterator]() { return { async next(): Promise<IteratorResult<Uint8Array>> { throw new Error("stdin must remain unread"); } }; } },
     stdout: { async write(bytes) { stdout.push(new Uint8Array(bytes)); } }, stderr: { async write(bytes) { stderr.push(new Uint8Array(bytes)); } }, ...overrides };
   const result = await createDuCommand(options).execute(context);

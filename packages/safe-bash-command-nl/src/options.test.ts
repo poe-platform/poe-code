@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments, shellValueFromBytes, toByteSource, type ShellValue } from "safe-bash-contracts";
 import { createNlCommand } from "./index.js";
 
@@ -10,7 +10,7 @@ async function run(args: ShellValue[], input = "A\n") {
   let stderr = "";
   const result = await createNlCommand().execute({
     command: "nl", args: values.args, argumentValues: values, cwd: "/", env: {},
-    fs: createMemoryFileSystem(), stdin: toByteSource(input),
+    fs: createMemoryFuseFileSystem(), stdin: toByteSource(input),
     stdout: { async write(bytes) { stdout.push(Buffer.from(bytes)); } },
     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
     signal: new AbortController().signal,

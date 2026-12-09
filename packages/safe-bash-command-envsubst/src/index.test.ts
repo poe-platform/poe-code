@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createBytePipe, createCommandArguments, setEnvironmentValue, shellValueFromBytes, writeText } from "safe-bash-contracts";
 import { createEnvsubstCommand, type EnvsubstCommandsOptions } from "./index.js";
 
@@ -16,7 +16,7 @@ async function runEnvsubst(args: string[], input: string, env: Record<string, st
     args: createCommandArguments(args).args,
     cwd: "/",
     env,
-    fs: createMemoryFileSystem(),
+    fs: createMemoryFuseFileSystem(),
     stdin: stdinPipe.readable,
     stdout: stdoutPipe.writable,
     stderr: stderrPipe.writable,

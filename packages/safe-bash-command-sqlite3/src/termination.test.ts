@@ -1,18 +1,18 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import {createMemoryFileSystem} from "@poe-code/safe-fs/core";
+import {createMemoryFuseFileSystem} from "@poe-code/safe-fs/core";
 import {createCommandArguments, toByteSource} from "safe-bash-contracts";
 import {createSqlite3Command, evalSyncSqlite3} from "./index.js";
 
 for (const command of [".q", ".qu", ".qui", ".quit", ".ex", ".exi", ".exit"]) {
   for (const [argument, code] of [["", 0], ["7", 7], ["-1", 255], ["256", 0], ["abc", 0], ["0x10", 16], ["7junk", 7], ["1constructor", 1], ['"7"', 7], ['" 7"', 0], ["1K", 232], ["1KiB", 0], ["9223372036854775808", 255], ["-9223372036854775809", 0], ["0x10000000000000000", 255]] as const) {
     test(`sqlite ${command} ${argument} stops the script and preserves prior writes`, async () => {
-      const fs = createMemoryFileSystem();
+      const fs = createMemoryFuseFileSystem();
       const expected = command.startsWith(".q") ? 0 : code;
       const input = `CREATE TABLE t(x); INSERT INTO t VALUES(1); BEGIN; INSERT INTO t VALUES(9);\n${command} ${argument}\nINSERT INTO t VALUES(2);\n.print after\n`;
       let stdout = "", stderr = "";
       const context = {
-        command: "sqlite3", ...createCommandArguments(["/db"]), cwd: "/", env: {}, fs: fs.fuse!,
+        command: "sqlite3", ...createCommandArguments(["/db"]), cwd: "/", env: {}, fs: fs,
         stdin: toByteSource(input), signal: new AbortController().signal,
         stdout: {async write(bytes: Uint8Array) {stdout += new TextDecoder().decode(bytes);}},
         stderr: {async write(bytes: Uint8Array) {stderr += new TextDecoder().decode(bytes);}},
@@ -33,7 +33,7 @@ for (const [command, code] of [[".quit 7", 1], [".quit 0", 1], [".exit", 1], [".
   test(`sqlite ${command} handles earlier errors`, async () => {
     let stdout = "", stderr = "";
     const result = await createSqlite3Command().execute({
-      command: "sqlite3", ...createCommandArguments([":memory:"]), cwd: "/", env: {}, fs: createMemoryFileSystem().fuse!,
+      command: "sqlite3", ...createCommandArguments([":memory:"]), cwd: "/", env: {}, fs: createMemoryFuseFileSystem(),
       stdin: toByteSource(`SELECT * FROM absent;\n${command}\n.print after\n`), signal: new AbortController().signal,
       stdout: {async write(bytes) {stdout += new TextDecoder().decode(bytes);}},
       stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}},

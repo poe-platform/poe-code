@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {createHash, createHmac} from "node:crypto";
 import test from "node:test";
-import {createMemoryFileSystem, toByteSource} from "@poe-code/safe-fs/core";
+import {createMemoryFuseFileSystem, toByteSource} from "@poe-code/safe-fs/core";
 import {createSafeJsNodeCommand} from "./commands/node/safejs.js";
 import {createDefaultSafeJsRuntime} from "./safejs-runtime.js";
 
@@ -34,7 +34,7 @@ test("SafeJS crypto preserves digest and HMAC bytes, aliases and encodings acros
         }
       }
     }
-  `], fs: createMemoryFileSystem().fuse!, cwd: "/", env: {}, signal: new AbortController().signal,
+  `], fs: createMemoryFuseFileSystem(), cwd: "/", env: {}, signal: new AbortController().signal,
     stdin: toByteSource(""), stdout: {async write(bytes) { stdout += new TextDecoder().decode(bytes); }},
     stderr: {async write(bytes) { stderr += new TextDecoder().decode(bytes); }}});
   assert.equal(result.exitCode, 0, stderr);

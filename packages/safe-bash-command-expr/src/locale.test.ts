@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createExprCommand } from "./index.js";
 
@@ -27,7 +27,7 @@ for (const locale of ["en_US.UTF-8", "en_US.utf8", "fr_FR.UTF-8", "UTF-8", "de_D
         let stdout = "", stderr = "";
         const result = await createExprCommand().execute({
           command: "expr", args: values.args, argumentValues: values, cwd: "/", env: { [category]: locale },
-          fs: createMemoryFileSystem(), stdin: toByteSource(""),
+          fs: createMemoryFuseFileSystem(), stdin: toByteSource(""),
           stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
           stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
           signal: new AbortController().signal,

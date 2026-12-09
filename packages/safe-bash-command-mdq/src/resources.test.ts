@@ -2,7 +2,7 @@ import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { setImmediate } from "node:timers/promises";
-import { createMemoryFileSystem } from "@poe-code/safe-fs/fs/memory";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
 import type { CommandContext, InvocationCleanup } from "safe-bash-contracts/command";
 import { toByteSource, type ByteSource } from "safe-bash-contracts/io";
 import { createMdqCommand, mdq, parseMdqArguments, type MdqLimits, type MdqOptions } from "./index.js";
@@ -21,7 +21,7 @@ function fixture(args: readonly string[] = [], input: string | ByteSource = "# T
   const output: Uint8Array[] = [], errors: Uint8Array[] = [], cleanups: InvocationCleanup[] = [];
   const caller = new AbortController();
   const context: CommandContext = {
-    command: "mdq", args, cwd: "/", env: {}, fs: createMemoryFileSystem().fuse!, signal: caller.signal,
+    command: "mdq", args, cwd: "/", env: {}, fs: createMemoryFuseFileSystem(), signal: caller.signal,
     stdin: typeof input === "string" ? toByteSource(encoder.encode(input)) : input,
     stdout: { async write(bytes) { output.push(Uint8Array.from(bytes)); } },
     stderr: { async write(bytes) { errors.push(Uint8Array.from(bytes)); } },

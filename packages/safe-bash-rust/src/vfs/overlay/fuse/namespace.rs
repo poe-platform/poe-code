@@ -194,7 +194,7 @@ impl OverlayFuse {
             };
             let _mutation = self.mutation(&controls).await?;
             self.observations(&guards)?;
-            match self.lookup(parent, name, &controls) {
+            match self.lookup_pinned(parent, name, &controls) {
                 Ok(entry) => {
                     if options.materialize
                         && entry.stat.metadata.kind == VfsEntryKind::Directory

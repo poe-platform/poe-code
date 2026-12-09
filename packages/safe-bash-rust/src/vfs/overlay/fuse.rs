@@ -551,83 +551,14 @@ impl OverlayFuse {
         Ok(())
     }
 }
-impl FuseFileSystem for OverlayFuse {
-    fn root(&self) -> FuseInode {
-        self.inode(1)
-    }
-    fn destroy(&self) -> FuseFuture<'_, ()> {
-        self.closing.store(true, Ordering::Release);
-        self.abort.cancel();
-        Box::pin(async move {
-            let pending: Vec<_> = self
-                .state
-                .lock()
-                .unwrap()
-                .operations
-                .values()
-                .cloned()
-                .collect();
-            for done in pending {
-                done.cancelled().await;
-            }
-            let work = {
-                let mut state = self.state.lock().unwrap();
-                if let Some(result) = &state.destroyed {
-                    return result.clone();
-                }
-                if state.destroying {
-                    None
-                } else {
-                    state.destroying = true;
-                    Some((
-                        std::mem::take(&mut state.files),
-                        std::mem::take(&mut state.directories),
-                        std::mem::take(&mut state.nodes),
-                        state.failure.take(),
-                    ))
-                }
-            };
-            let Some((files, directories, mut nodes, failure)) = work else {
-                self.destroyed.cancelled().await;
-                return self
-                    .state
-                    .lock()
-                    .unwrap()
-                    .destroyed
-                    .as_ref()
-                    .unwrap()
-                    .clone();
-            };
-            let mut completion = Destruction {
-                fs: self,
-                result: Err("EIO: overlay destruction interrupted".into()),
-            };
-            let mut result = failure.map_or(Ok(()), Err);
-            for file in files.into_values() {
-                let next = self.close_backing(&Held::File(file));
-                result = result.and(next);
-            }
-            for dir in directories.into_values() {
-                let next = self.close_backing(&Held::Directory(dir));
-                result = result.and(next);
-            }
-            nodes.remove(&1);
-            let cleanup = self.forget_backing(nodes.into_values().collect());
-            result = result.and(cleanup);
-            completion.result = result.clone();
-            result
-        })
-    }
-    fn lookup(
+impl OverlayFuse {
+    // The caller has already admitted and pinned the parent for this lookup.
+    fn lookup_pinned(
         &self,
         parent: FuseInode,
         name: &[u8],
         options: &FuseOptions<'_>,
     ) -> Result<FuseEntry, String> {
-        validate_name(name)?;
-        std::str::from_utf8(name).map_err(|_| "ENOTSUP: overlay names require UTF-8")?;
-        options.check()?;
-        let (_, _operation) = self.admit(parent)?;
         loop {
             options.check()?;
             let (node, generation) = {
@@ -797,6 +728,86 @@ impl FuseFileSystem for OverlayFuse {
                 boundary: boundary.map(|id| self.inode(id)),
             });
         }
+    }
+}
+impl FuseFileSystem for OverlayFuse {
+    fn root(&self) -> FuseInode {
+        self.inode(1)
+    }
+    fn destroy(&self) -> FuseFuture<'_, ()> {
+        self.closing.store(true, Ordering::Release);
+        self.abort.cancel();
+        Box::pin(async move {
+            let pending: Vec<_> = self
+                .state
+                .lock()
+                .unwrap()
+                .operations
+                .values()
+                .cloned()
+                .collect();
+            for done in pending {
+                done.cancelled().await;
+            }
+            let work = {
+                let mut state = self.state.lock().unwrap();
+                if let Some(result) = &state.destroyed {
+                    return result.clone();
+                }
+                if state.destroying {
+                    None
+                } else {
+                    state.destroying = true;
+                    Some((
+                        std::mem::take(&mut state.files),
+                        std::mem::take(&mut state.directories),
+                        std::mem::take(&mut state.nodes),
+                        state.failure.take(),
+                    ))
+                }
+            };
+            let Some((files, directories, mut nodes, failure)) = work else {
+                self.destroyed.cancelled().await;
+                return self
+                    .state
+                    .lock()
+                    .unwrap()
+                    .destroyed
+                    .as_ref()
+                    .unwrap()
+                    .clone();
+            };
+            let mut completion = Destruction {
+                fs: self,
+                result: Err("EIO: overlay destruction interrupted".into()),
+            };
+            let mut result = failure.map_or(Ok(()), Err);
+            for file in files.into_values() {
+                let next = self.close_backing(&Held::File(file));
+                result = result.and(next);
+            }
+            for dir in directories.into_values() {
+                let next = self.close_backing(&Held::Directory(dir));
+                result = result.and(next);
+            }
+            nodes.remove(&1);
+            let cleanup = self.forget_backing(nodes.into_values().collect());
+            result = result.and(cleanup);
+            completion.result = result.clone();
+            result
+        })
+    }
+    fn lookup(
+        &self,
+        parent: FuseInode,
+        name: &[u8],
+        options: &FuseOptions<'_>,
+    ) -> Result<FuseEntry, String> {
+        validate_name(name)?;
+        std::str::from_utf8(name).map_err(|_| "ENOTSUP: overlay names require UTF-8")?;
+        options.check()?;
+        let (_, _operation) = self.admit(parent)?;
+        self.lookup_pinned(parent, name, options)
     }
     fn forget(&self, ino: FuseInode, count: u64) -> Result<(), String> {
         let (retired, _operation) = {

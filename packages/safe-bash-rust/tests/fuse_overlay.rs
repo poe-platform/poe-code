@@ -1187,3 +1187,26 @@ fn overlay_mkdir_retires_its_lookup_when_the_backing_callback_destroys_the_view(
     assert!(block_on(fs.mkdir(fs.root(), b"exists", 0o755, &Default::default())).is_err());
     block_on(fs.destroy()).unwrap();
 }
+
+#[test]
+fn queued_overlay_mkdir_keeps_admitted_parent_after_forget() {
+    let lower = Arc::new(MemoryVfs::new().fuse());
+    let original = block_on(lower.mkdir(lower.root(), b"parent", 0o755, &Default::default())).unwrap();
+    lower.forget(original.entry.ino, 1).unwrap();
+    let upper = Arc::new(GatedFs { inner: MemoryVfs::new().fuse(), gate: safe_bash_rust::CancellationToken::new() });
+    let fs = OverlayFuse::new(lower, upper.clone()).unwrap();
+    let parent = fs.lookup(fs.root(), b"parent", &Default::default()).unwrap();
+    let options = FuseMkdirOptions::default();
+    let mut first = fs.mkdir(fs.root(), b"block", 0o755, &options);
+    let mut second = fs.mkdir(parent.ino, b"child", 0o755, &options);
+    let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
+    assert!(first.as_mut().poll(&mut cx).is_pending());
+    assert!(second.as_mut().poll(&mut cx).is_pending());
+    fs.forget(parent.ino, 1).unwrap();
+    drop(first);
+    upper.gate.cancel();
+    let child = block_on(second).unwrap();
+    fs.forget(child.entry.ino, 1).unwrap();
+    assert!(fs.getattr(parent.ino, None, &Default::default()).unwrap_err().starts_with("EBADF:"));
+    block_on(fs.destroy()).unwrap();
+}

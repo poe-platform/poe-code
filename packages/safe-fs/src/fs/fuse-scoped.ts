@@ -264,7 +264,8 @@ export function scopeFuseFileSystem(fuse: FuseFileSystem, charge: () => void, si
     mkdir: (parent, name, mode, settings) => invoke(settings, controls => onInode(parent, async () => {
       assertInode(parent);
       if (!fuse.mkdir) throw new FsError("ENOTSUP");
-      const entry = retainEntry(await dispatch(fuse.mkdir!, controls, parent, name, creationOptions({ ...controls, mode }, true).mode, writeOptions(parent, { ...controls, ...creationOptions({ ...controls, mode }, true) })));
+      const selected = creationOptions({ ...controls, ...(mode === undefined ? {} : { mode }) }, true);
+      const entry = retainEntry(await dispatch(fuse.mkdir!, controls, parent, name, selected.mode, writeOptions(parent, selected)));
       inheritWriteAuthority(entry, parent, name);
       if (!entry.modeRestore) return entry;
       const backing = entry.modeRestore;

@@ -536,7 +536,7 @@ export function createS3FuseFileSystem(options: S3FuseOptions): FuseFileSystem {
       try { if (!held.failure && !options?.discard) await flush(held, {}); } finally { try { held.closeRead?.(); await held.iterator?.return?.(); } finally { held.node.opens--; } }
     }); retire(held.node); },
     async readlink(ino, controls = {}) { inode(ino); controls.signal?.throwIfAborted(); throw new FsError('EINVAL'); },
-    async mkdir(parent, input, mode, controls = {}) { writable(); const node = inode(parent), key = childKey(node, name(input));
+    async mkdir(parent, input, mode = 0o777, controls = {}) { writable(); const node = inode(parent), key = childKey(node, name(input));
       if (controls.restoreMode !== undefined || controls.ancestors?.length || controls.ownCleanup || controls.expected !== undefined && controls.expected !== null) throw new FsError('ENOTSUP');
       if (controls.materialize && (!client.capabilities?.conditionalPut || controls.expected !== undefined)) throw new FsError('ENOTSUP');
       if (!Number.isInteger(mode) || mode < 0 || mode > 0o7777) throw new FsError('EINVAL');

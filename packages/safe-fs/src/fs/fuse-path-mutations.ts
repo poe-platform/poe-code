@@ -1,5 +1,6 @@
 import { finishCleanup } from "../contracts/cleanup.js";
 import { FsError, isFsError } from "../contracts/errors.js";
+import type { MkdirOptions } from "../contracts/filesystem.js";
 import type { FuseAttributes, FuseDirectoryHandle, FuseFileSystem, FusePath, FuseRemoveOptions, FuseStat, ResolveFusePathOptions, ResolvedFusePath } from "../contracts/fuse.js";
 import { BytePath } from "../contracts/object.js";
 import { resolveFusePath, walkFusePath } from "./fuse-runtime.js";
@@ -48,7 +49,7 @@ export async function resolveFuseParent(fs: FuseFileSystem, path: FusePath, opti
   return { ...entry, name, trailingSlash };
 }
 
-export async function mkdirFusePath(fs: FuseFileSystem, path: FusePath, options: ResolveFusePathOptions & { readonly recursive?: boolean; readonly mode?: number } = {}): Promise<BytePath | undefined> {
+export async function mkdirFusePath(fs: FuseFileSystem, path: FusePath, options: ResolveFusePathOptions & MkdirOptions = {}): Promise<BytePath | undefined> {
   options.signal?.throwIfAborted();
   if (!fs.mkdir) throw new FsError("ENOTSUP");
   let firstCreated: BytePath | undefined;
@@ -91,7 +92,8 @@ export async function mkdirFusePath(fs: FuseFileSystem, path: FusePath, options:
   try {
     let entry;
     try {
-      entry = await fs.mkdir(parent.ino, parent.name, options.mode ?? 0o777, options);
+      entry = await fs.mkdir(parent.ino, parent.name, options.mode,
+        options.exactMode ? { ...options, restoreMode: options.mode ?? 0o777 } : options);
       if (options.recursive && firstCreated === undefined) {
         // This is a result spelling, never authority for a later mutation.
         const spelling = typeof path === "string" ? new TextEncoder().encode(path) : path.bytes();
@@ -109,7 +111,10 @@ export async function mkdirFusePath(fs: FuseFileSystem, path: FusePath, options:
         throw error;
       }
     }
-    await fs.forget(entry.ino, 1);
+    let restorationFailed = false;
+    try { await entry.modeRestore?.restore(); }
+    catch (error) { restorationFailed = true; throw error; }
+    finally { await finishCleanup(() => fs.forget(entry.ino, 1), restorationFailed); }
     return firstCreated;
   } catch (error) { failed = true; throw error; }
   finally { await finishCleanup(parent.forget, failed); }

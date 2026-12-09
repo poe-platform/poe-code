@@ -375,7 +375,7 @@ export async function openRealFuseFileSystem(rootPath: string, options: FsOption
         }
       }, undefined, undefined, true);
     },
-    async mkdir(parent, input, mode, controls = {}) {
+    async mkdir(parent, input, mode = 0o777, controls = {}) {
       check();
       const directory = inode(parent), name = component(input);
       if (controls.ownCleanup) throw new FsError("ENOTSUP");

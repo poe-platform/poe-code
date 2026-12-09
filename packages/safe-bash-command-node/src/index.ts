@@ -4,6 +4,7 @@ import { collectBytes, resolvePath, dirname, posixPath } from '@poe-code/safe-fs
 import type { CommandDefinition } from 'safe-bash-contracts/command';
 import type { VirtualShellPlugin } from 'safe-bash-contracts/plugin';
 import { bootstrap } from './runtime.js';
+import { executePendingJob } from './async-jobs.js';
 
 export interface NodeLimits {
   memoryBytes: number;
@@ -136,10 +137,23 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
       const setup = await vm.evalCodeAsync(`${bootstrap}(${configuration});`, 'safe-bash-node');
       vm.unwrapResult(setup).dispose();
       const result = await vm.evalCodeAsync(print ? `console.log((${source}\n))` : source, filename);
-      vm.unwrapResult(result).dispose();
-      check();
-      // This synchronous CommonJS profile does not silently report pending jobs as completed.
-      if (vm.runtime.hasPendingJob()) throw new Error('Asynchronous jobs are unsupported by this Node profile');
+      const entry = vm.unwrapResult(result);
+      try {
+        let jobs = 0;
+        while (vm.runtime.hasPendingJob()) {
+          check();
+          await executePendingJob(vm);
+          // Let the host deliver cancellation even when guest microtasks keep
+          // replenishing the queue without doing any asynchronous I/O.
+          if (++jobs % 64 === 0) await new Promise<void>(resolve => setTimeout(resolve, 0));
+        }
+        check();
+        const state = vm.getPromiseState(entry);
+        if (state.type === 'rejected') {
+          try { throw vm.dump(state.error); } finally { state.error.dispose(); }
+        }
+        if (state.type === 'fulfilled' && !state.notAPromise) state.value.dispose();
+      } finally { entry.dispose(); }
       const exit = vm.unwrapResult(await vm.evalCodeAsync('process.exitCode', 'exitCode'));
       const exitCode = vm.getNumber(exit); exit.dispose();
       if (!Number.isInteger(exitCode) || exitCode < 0 || exitCode > 255) throw new Error('Invalid process.exitCode');

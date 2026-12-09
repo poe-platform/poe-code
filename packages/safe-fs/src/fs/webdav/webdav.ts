@@ -540,7 +540,7 @@ class WebDavTransport {
         }, new Uint8Array(), options.maxBytes);
         const node = retain(path, responseStat(response.size, response.headers), true); return { ino: node.ino, attr: describe(node) };
       },
-      async mkdir(parent, input, mode, options = {}) {
+      async mkdir(parent, input, mode = 0o777, options = {}) {
         mutation(options); if (options.restoreMode !== undefined || options.ownCleanup || options.expected !== undefined || mode !== 0o777 && mode !== 0o755) return error("ENOTSUP");
         const path = child(inode(parent), component(input)); await host.mutation("MKCOL", path, options, {}, true);
         const node = retain(path, await inspect(path, options)); return { ino: node.ino, attr: describe(node) };

@@ -1,6 +1,6 @@
 import { AsyncLocalStorage, AsyncResource } from "node:async_hooks";
 import { EventEmitter } from "node:events";
-import { vol } from "memfs";
+import { createFs, readText } from "./native-files.js";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import {
   Budget,
@@ -27,17 +27,11 @@ import {
   receiptsProvider
 } from "./fixtures/ppr2-integration-workflows.js";
 
-vi.mock("node:fs/promises", async () => {
-  const { fs } = await import("memfs");
-  return fs.promises;
-});
-
 const expectedFresh =
   process.env.SAFEJS_PPR2_ADJUDICATION_PHASE === "ordered" ? "jobs-v6" : "jobs-v9";
 
 afterEach(() => {
   vi.restoreAllMocks();
-  vol.reset();
 });
 
 describe("independent ordered PPR2 fresh writer continuations", () => {
@@ -224,11 +218,12 @@ describe("independent ordered PPR2 fresh writer continuations", () => {
 
   it("SIGINT emits a replayable fresh checkpoint without releasing the pending call", async () => {
     const source = 'import { checkpoint } from "api"; return await checkpoint("hold");';
-    vol.fromJSON({ "/validation/source.ajs": source });
+    const adapter = await createFs({ "/validation/source.ajs": source });
     const host = makeFixture("reduction");
     const signals = new EventEmitter();
     const errors: string[] = [];
     const cli = runCli(["source.ajs", "--snapshot", "interrupted.json"], {
+      adapter,
       cwd: "/validation",
       process: signals as unknown as Pick<NodeJS.Process, "on" | "off">,
       modulesFor: () => ({ api: { checkpoint: host.bindings.checkpoint } }),
@@ -251,7 +246,7 @@ describe("independent ordered PPR2 fresh writer continuations", () => {
       expect(host.isHeld()).toBe(true);
       expect(errors.join("")).toContain("Interrupted by SIGINT");
       const snapshot = restore(
-        JSON.parse(vol.readFileSync("/validation/interrupted.json", "utf8") as string),
+        JSON.parse(await readText(adapter, "/validation/interrupted.json")),
         { source }
       );
       expect(snapshot.executionSemantics).toBe(expectedFresh);

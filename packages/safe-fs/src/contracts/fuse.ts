@@ -342,7 +342,9 @@ export interface FuseFileSystem {
    * never emulate with named creation followed by unlink. Final release/forget
    * reclaims an unpublished file. Linking a previously removed file is refused. */
   createAnonymous?(parent: FuseInode, mode: number, options?: FsOptions): Promise<FuseCreatedEntry>;
-  mkdir?(parent: FuseInode, name: Uint8Array, mode: number, options?: FuseMkdirOptions): Promise<FuseDirectoryCreation>;
+  /** Undefined selects the provider's default directory mode through any scoped
+   * creation mask. An explicit mode retains the caller's requested permissions. */
+  mkdir?(parent: FuseInode, name: Uint8Array, mode: number | undefined, options?: FuseMkdirOptions): Promise<FuseDirectoryCreation>;
   unlink?(parent: FuseInode, name: Uint8Array, options?: FuseRemoveOptions): Promise<FuseRemovalReceipt | void>;
   rmdir?(parent: FuseInode, name: Uint8Array, options?: FuseRemoveOptions): Promise<FuseRemovalReceipt | void>;
   /** Ordinary non-atomic snapshot removal. Reserve configured aggregate limits

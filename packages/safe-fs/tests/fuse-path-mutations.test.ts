@@ -39,6 +39,22 @@ test("recursive mkdir returns the first created byte path and reports existing t
     assert.equal(await mkdirFusePath(fs, "/plain"), undefined);
     await fs.destroy();
 });
+test("mkdir preserves omitted modes through a scope and masks each recursive directory", async () => {
+    const memory = createMemoryFuseFileSystem();
+    const scoped = scopeFuseFileSystem(memory, () => {}, new AbortController().signal, { creationMask: 0o077 });
+    try {
+        await mkdirFusePath(scoped, "/default/nested", { recursive: true });
+        for (const path of ["/default", "/default/nested"])
+            assert.equal((await statFusePath(memory, path)).mode! & 0o777, 0o700);
+        for (const mode of [0o755, 0o777]) {
+            await mkdirFusePath(scoped, `/explicit-${mode}/nested`, { mode, recursive: true });
+            for (const path of [`/explicit-${mode}`, `/explicit-${mode}/nested`])
+                assert.equal((await statFusePath(memory, path)).mode! & 0o777, mode);
+        }
+        await mkdirFusePath(memory, "/unscoped");
+        assert.equal((await statFusePath(memory, "/unscoped")).mode! & 0o777, 0o777);
+    } finally { await scoped.destroy(); await memory.destroy(); }
+});
 test("recursive removal restarts directory pages after mutations and never calls trash", async () => {
     const memory = createMemoryFuseFileSystem(), fs = memory;
     await mkdirFusePath(fs, "/tree/sub", { recursive: true });

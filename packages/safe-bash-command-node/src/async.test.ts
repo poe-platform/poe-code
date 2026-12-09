@@ -1,0 +1,64 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { createMemoryFileSystem, toByteSource } from '@poe-code/safe-fs/core';
+import { createNodeCommand } from './index.js';
+
+test('Promise continuations finish filesystem writes before the command returns', async () => {
+  const fs = createMemoryFileSystem();
+  let stdout = '', stderr = '';
+  const result = await createNodeCommand().execute({
+    command: 'node', args: ['-e', `
+      (async () => {
+        const fs = require('fs');
+        const value = await Promise.resolve('document bytes');
+        fs.writeFileSync('/result', value);
+        await Promise.resolve();
+        console.log(fs.readFileSync('/result', 'utf8'));
+      })()
+    `],
+    fs: fs.fuse!, cwd: '/', env: {}, signal: new AbortController().signal,
+    stdin: toByteSource(''),
+    stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
+    stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
+  });
+  assert.equal(result.exitCode, 0, stderr);
+  assert.equal(stdout, 'document bytes\n');
+  assert.equal(new TextDecoder().decode(await fs.readFile('/result')), 'document bytes');
+});
+
+test('a rejected asynchronous entry reports its actual error', async () => {
+  let stderr = '';
+  const result = await createNodeCommand().execute({
+    command: 'node', args: ['-e', `(async () => { await Promise.resolve(); throw new Error('generation failed'); })()`],
+    fs: createMemoryFileSystem().fuse!, cwd: '/', env: {}, signal: new AbortController().signal,
+    stdin: toByteSource(''), stdout: { async write() {} },
+    stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
+  });
+  assert.equal(result.exitCode, 1);
+  assert.match(stderr, /generation failed/);
+});
+
+test('caller cancellation interrupts a self-scheduling Promise chain', async () => {
+  const controller = new AbortController();
+  const reason = new Error('stop document generation');
+  const timer = setTimeout(() => controller.abort(reason), 20);
+  try {
+    await assert.rejects(async () => createNodeCommand({ limits: { timeoutMs: 250 } }).execute({
+      command: 'node', args: ['-e', `function again() { Promise.resolve().then(again); } again();`],
+      fs: createMemoryFileSystem().fuse!, cwd: '/', env: {}, signal: controller.signal,
+      stdin: toByteSource(''), stdout: { async write() {} }, stderr: { async write() {} },
+    }), error => error === reason);
+  } finally { clearTimeout(timer); }
+});
+
+test('a caught output limit in a Promise continuation still fails the command', async () => {
+  let stderr = '';
+  const result = await createNodeCommand({ limits: { outputBytes: 64 } }).execute({
+    command: 'node', args: ['-e', `Promise.resolve().then(() => { try { console.log('x'.repeat(65)); } catch {} })`],
+    fs: createMemoryFileSystem().fuse!, cwd: '/', env: {}, signal: new AbortController().signal,
+    stdin: toByteSource(''), stdout: { async write() {} },
+    stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
+  });
+  assert.equal(result.exitCode, 1);
+  assert.match(stderr, /output limit exceeded/);
+});

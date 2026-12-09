@@ -30,7 +30,7 @@ test("recursive mkdir materializes implicit ancestors using observed modes", asy
   await setattrFusePath(raw, "/parent", { mode: 0o750 });
   await setattrFusePath(raw, "/parent/child", { mode: 0o700 });
   await symlinkFusePath(raw, "/parent/child", "/alias");
-  const materialized: [string, number][] = [];
+  const materialized: [string, number | undefined][] = [];
   const mark = (attr: FuseStat): FuseStat => ({ ...attr, implicitDirectory: attr.type === "directory" });
   const fs = { ...raw,
     async getattr(...args: Parameters<typeof raw.getattr>) { return mark(await raw.getattr(...args)); },

@@ -1,3 +1,4 @@
+import { writeFuseFile } from "../src/fs/fuse-runtime.js";
 import assert from "node:assert/strict";
 import { test } from "vitest";
 import { MemoryFileSystem } from "../src/fs/memory/index.js";
@@ -228,4 +229,24 @@ test("finite nonseekable files collect to EOF while preserving read caps and pos
     await assert.rejects(readFuseFile(fs, "/file", { maxBytes: 5 }), { code: "EFBIG" });
     await assert.rejects(readFuseFileStream(fs, "/file", { start: 1 }).next(), { code: "ESPIPE" });
   } finally { await raw.destroy(); }
+});
+
+test("inherited root options cannot replace the filesystem traversal root", async () => {
+    const fs = new MemoryFileSystem().fuse!;
+    await writeFuseFile(fs, "/file", Uint8Array.of(42));
+    const original = Object.getOwnPropertyDescriptor(Object.prototype, "root");
+    try {
+        Object.defineProperty(Object.prototype, "root", { value: "/foreign", configurable: true });
+        assert.equal((await statFusePath(fs, "/file")).size, 1n);
+        assert.deepEqual(await readFuseFile(fs, "/file"), Uint8Array.of(42));
+        const chunks = [];
+        for await (const chunk of readFuseFileStream(fs, "/file")) chunks.push(chunk);
+        assert.deepEqual(chunks, [Uint8Array.of(42)]);
+        await writeFuseFile(fs, "/updated", Uint8Array.of(43));
+        assert.deepEqual(await readFuseFile(fs, "/updated"), Uint8Array.of(43));
+    } finally {
+        if (original) Object.defineProperty(Object.prototype, "root", original);
+        else Reflect.deleteProperty(Object.prototype, "root");
+        await fs.destroy();
+    }
 });

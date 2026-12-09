@@ -127,7 +127,8 @@ export async function walkFusePath(fs: FuseFileSystem, path: FusePath | Uint8Arr
   missing?: (parent: FuseInode, name: Uint8Array) => Promise<FuseEntry>): Promise<ResolvedFusePath>;
 export async function walkFusePath(fs: FuseFileSystem, path: FusePath | Uint8Array, options: ResolveFusePathOptions,
   missing?: "target" | "optional" | ((parent: FuseInode, name: Uint8Array) => Promise<FuseEntry>)): Promise<ResolvedFusePath | FusePublicationTarget | FsError> {
-  const { signal, followFinal, root: retainedRoot } = options;
+  const { signal, followFinal } = options;
+  const retainedRoot = Object.prototype.hasOwnProperty.call(options, "root") ? options.root : undefined;
   signal?.throwIfAborted();
   const bytes = path instanceof Uint8Array ? path : pathBytes(path);
   if (!bytes.length) {
@@ -274,7 +275,8 @@ export interface OpenFuseFileOptions extends Omit<WriteFileOptions, "flag"> {
 
 export async function openFuseFile(fs: FuseFileSystem, path: FusePath,
   options: OpenFuseFileOptions): Promise<FuseCreatedEntry & Pick<ResolvedFusePath, "canonicalPath" | "ancestors"> & { release(): Promise<void> }> {
-  const { signal, root, mode, flag, writeOperation, access = flag === "r" ? "read" : "write", noFollow, ownCleanup, cleanupFailures } = options;
+  const { signal, mode, flag, writeOperation, access = flag === "r" ? "read" : "write", noFollow, ownCleanup, cleanupFailures } = options;
+  const root = Object.prototype.hasOwnProperty.call(options, "root") ? options.root : undefined;
   signal?.throwIfAborted();
   if (!["r", "w", "wx", "a", "ax"].includes(flag) || !["read", "write", "readwrite"].includes(access)
     || flag === "w" && access === "read") throw new FsError("EINVAL");
@@ -413,7 +415,7 @@ async function* readChunks(fs: FuseFileSystem, path: FusePath, options: ReadStre
   const end = options.endExclusive ?? Number.MAX_SAFE_INTEGER;
   const chunkSize = options.chunkSize ?? 65536;
   if (!nonnegative(start) || !nonnegative(end) || end < start || !nonnegative(chunkSize) || chunkSize === 0) fail("EINVAL", "readStream");
-  const root = options.root;
+  const root = Object.prototype.hasOwnProperty.call(options, "root") ? options.root : undefined;
   const resolved = await resolveFusePath(fs, path, { ...controls, ...(root === undefined ? {} : { root }), followFinal: !options.noFollow });
   let fh: FuseFileHandle | undefined;
   let failed = false;
@@ -484,7 +486,8 @@ export function readFuseFileStream(fs: FuseFileSystem, path: FusePath, options: 
 export async function readFuseFile(fs: FuseFileSystem, path: FusePath, options: ReadFileOptions & Pick<OpenFuseFileOptions, "access" | "root" | "noFollow"> = {}): Promise<Uint8Array> {
   const signal = options.signal;
   signal?.throwIfAborted();
-  const { root, noFollow } = options;
+  const { noFollow } = options;
+  const root = Object.prototype.hasOwnProperty.call(options, "root") ? options.root : undefined;
   const controls = { ...(signal === undefined ? {} : { signal }), ...(options.access === undefined ? {} : { access: options.access }), ...(root === undefined ? {} : { root }), ...(noFollow === undefined ? {} : { noFollow }) };
   const maximum = options.maxBytes ?? Infinity;
   if (maximum !== Infinity && !nonnegative(maximum)) fail("EINVAL", "readFile");

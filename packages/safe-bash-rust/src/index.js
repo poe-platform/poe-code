@@ -752,7 +752,7 @@ function bindExternalFs(shell,fs,options) {
 
 // Each executing fork leases its own slots: concurrent handlers can resume in any order.
 const freeCommandSlots = new WeakMap();
-function bindHostCommands(shell, definitions, commandContract, validatePath, diagnostics, bindFileOutputBudget, fs, supportsOpen, options, middleware, composeMiddleware, ownedDeviceFs) {
+function bindHostCommands(shell, definitions, commandContract, diagnostics, scopeFuseFileSystem, bindFileOutputBudget, fs, options, middleware, composeMiddleware, creationUmask) {
   const x = shell.exports, table = x.__indirect_function_table;
   const free = freeCommandSlots.get(x) ?? [];
   freeCommandSlots.set(x, free);
@@ -760,20 +760,12 @@ function bindHostCommands(shell, definitions, commandContract, validatePath, dia
   const executionSignal = options.signal ?? new AbortController().signal, childSignals = [];
   const {onInternalError} = options;
   const terminals = middleware.length ? new Map(definitions.map(d=>[d.name,d])) : undefined;
-  const backing = fs.capabilities;
-  const capabilities = Object.freeze({open:supportsOpen, ...Object.fromEntries(
-    ["read", "write", "append", "stat", "access", "realpath", "exclusiveCreate", "retainedRead", "streamingRead", "atomicFileMutation", "atomicDirectoryMetadata", "atomicFileStaging", "atomicStagingAncestry", "retainedStagingWrite", "retainedStagingCleanup"].map(key => [key, backing[key]]))});
-
-  let deviceShell;
   const release = () => {
-    const disposing = deviceShell instanceof Promise
-      ? deviceShell.then(shell => shell.dispose(), () => {}) : deviceShell?.dispose();
     for (const slot of slots) { table.set(slot, null); free.push(slot); }
     if (!executionSignal.aborted && cleanupFailures.length) {
       if (cleanupFailures.length === 1) throw cleanupFailures[0];
       throw new AggregateError(cleanupFailures, "Invocation cleanup failed");
     }
-    return disposing;
   };
   try {
     for (const definition of middleware.length ? [...definitions,null] : definitions) {
@@ -801,12 +793,11 @@ function bindHostCommands(shell, definitions, commandContract, validatePath, dia
         const sharedOutput = header.getUint32(reply + 24, true) !== 0;
         let remainingFsOps = header.getUint32(reply + 28, true);
         const maxComponents = header.getUint32(reply + 32, true), maxInput = header.getUint32(reply+84,true);
-        const creationMode = header.getUint32(reply + 40, true);
         const stdinIsDefault = header.getUint32(reply + 52, true) !== 0;
         const access = header.getUint32(reply + 56, true);
         const directoryMode = header.getUint32(reply + 60, true);
         const badDescriptor = () => Object.assign(new diagnostics.PublicDiagnostic("Bad file descriptor"), {code:"EBADF"});
-        let active = true, outputOpen = true, cleanups, handles, stages, fsOps = 0, consumed = 0, code = 1;
+        let active = true, outputOpen = true, cleanups, destroyCommandFs, fsOps = 0, consumed = 0, code = 1;
         let fileOutput = 0;
         const streams = [[], []], credits = [0,0], unpaid = [0,0];
         let tail = Promise.resolve(), busy, children, stopped, nativeFlow;
@@ -823,275 +814,26 @@ function bindHostCommands(shell, definitions, commandContract, validatePath, dia
           const initialEnv = definition ? undefined : {...env};
           const check = (open = active) => { signal.throwIfAborted(); if (stopped) throw stopped; if (!open) throw new Error("Command has finished"); };
           const chargeFs = () => {
+            check();
+            if (code === -3) throw new ShellLimitError("maxOutputBytes");
             if (fsOps >= remainingFsOps) { code = -5; throw new ShellLimitError("maxFileSystemOperations"); }
             fsOps++;
           };
-          const admitPath = (path, settings) => {
-            check();
-            settings?.signal?.throwIfAborted();
-            if (code === -3) throw new ShellLimitError("maxOutputBytes");
-            chargeFs();
-            validatePath(path, maxComponents);
-          };
-          const external = ownedDeviceFs !== undefined;
-          const deviceKind = (p,follow) => {
-            const call=tail.then(()=>exchange([Uint8Array.of(follow?133:134,0,0,0),encoder.encode(p)],signal));
-            tail=call.catch(()=>{});
-            return call.then(({status,bytes})=>{
-              if(status===4){const text=decoder.decode(bytes);throw fsErr(text.split(":",1)[0],text);}
-              return status;
-            });
-          };
-          const mutable = async p => {
-            if(external && await deviceKind(p,false))throw fsOperationError("EBUSY",undefined,p);
-          };
-          const route = async (operation,p,args,follow=true) => {
-            if(!external)return fs[operation](p,...args);
-            const kind=await deviceKind(p,follow);
-            if(kind===0)return fs[operation](p,...args);
-            const canonical=[null,"/dev/null","/dev","/"][kind];
-            if(operation==="readdir" && kind!==1){
-              const limit=args[0]?.maxEntries;
-              if(limit!==undefined && limit!==Infinity && (!Number.isSafeInteger(limit) || limit<0))throw fsOperationError("EINVAL","readdir",p);
-              let entries;
-              try{entries=await fs.readdir(canonical,...args);}catch(e){
-                if(e?.code!=="ENOENT" && e?.code!=="ENOTDIR")throw e;
-                entries=[];
-              }
-              const names=new Map();
-              for(const e of entries){
-                const name=typeof e==="string"?e:e.name;
-                if(name==="." || name==="..")continue;
-                if(!name || name.includes("/") || name.includes("\0"))throw fsOperationError("EIO","readdir",p);
-                names.set(name,e);
-              }
-              const name=kind===2?"null":"dev";
-              names.set(name,{name,type:kind===2?"character":"directory"});
-              if(limit!==undefined && names.size>limit)throw fsOperationError("EFBIG","readdir",p);
-              return [...names.values()];
-            }
-            if(["rm","unlink","chmod","writeFileConditional","removeFileConditional","prepareDirectory"].includes(operation))throw fsOperationError("EBUSY",undefined,p);
-            if(kind===3 && ["stat","lstat","access","openReadFile","readFile","readStream","open","realpath","readlink"].includes(operation))
-              return fs[operation](canonical,...args);
-            const virtual=ownedDeviceFs ?? (await (deviceShell ??= createRustWasmBash({cwd:"/"}))).fs;
-            return virtual[operation](canonical,...args);
-          };
-          const write = async (operation, path, data, settings) => {
-            admitPath(path, settings);
-            const options = {...settings};
-            if (options.mode === undefined) options.mode = creationMode;
-            check();
-            return route(operation,path,[data,options]);
-          };
-          const openHandle = async (operation, path, settings) => {
-            admitPath(path, settings);
-            if (operation === "open" && settings?.mode === undefined && ["ifMissing","exclusive"].includes(settings?.creation)) {
-              settings = {...settings, mode:creationMode};
-            }
-            const opening = route(operation,path,[settings],operation!=="open" || settings?.creation!=="exclusive");
-            let closing;
-            const close = () => closing ??= opening.then(handle => handle.close(), () => {}).finally(() => handles.delete(close));
-            (handles ??= new Set()).add(close);
-            try {
-              const handle = await opening;
-              check();
-              const scoped = {close, ...(handle.capabilities && {capabilities:handle.capabilities})};
-              // The last argument is the operation signal; close is always available for cleanup.
-              for (const [name, index] of [["read",2],["write",2],["stat",0],["seekEnd",0],["getPosition",0],["probeRead",0],["truncate",1],["sync",1]]) {
-                if (typeof handle[name] !== "function") continue;
-                scoped[name] = async (...args) => {
-                  if (busy) await busy;
-                  check();
-                  const opts = args[index];
-                  opts?.signal?.throwIfAborted();
-                  if (closing) throw fsOperationError("EBADF");
-                  admitPath(path, opts);
-                  args[index] = {...opts,signal:opts?.signal && opts.signal !== signal ? AbortSignal.any([signal,opts.signal]) : signal};
-                  const result = await handle[name](...args);
-                  check();
-                  return result;
-                };
-              }
-              return scoped;
-            } catch (error) { await close(); throw error; }
-          };
-          const pathProfile = (path, settings) => {
-            const intent = settings?.create === true ? 2 : settings?.create === false ? 3
-                : (settings?.stagingResolution ? !settings.followFinalSymlink : settings?.creation === "exclusive") ? 1 : 0;
-            // Use the owning session: the executing fork is suspended in its handler.
-            const bash = fs.bash, p = bash._allocBytes(encoder.encode(path));
-            try {
-              const kind = x.safe_bash_command_fs_profile(bash.sessionId,p.ptr,p.len,intent);
-              if (kind === -1) throw new Error("Wasm session unavailable");
-              if (kind < 0) throw readOperationError(decoder.decode(new Uint8Array(x.memory.buffer,x.safe_bash_output_ptr(bash.sessionId),-kind)));
-              return kind;
-            } finally { bash._freeBytes(p); }
-          };
-          const stageControls = settings => {
-            const opts = {...settings};
-            opts.signal = opts.signal && opts.signal !== signal ? AbortSignal.any([signal,opts.signal]) : signal;
-            return opts;
-          };
-          const stageEntry = ({path,stat}) => {
-            validatePath(path,maxComponents);
-            return {path,stat:{...stat}};
-          };
-          const stageReceipt = receipt => ({parent:stageEntry(receipt.parent),directory:stageEntry(receipt.directory),file:stageEntry(receipt.file)});
-          const commandFs = {
-            capabilities,
-            async capabilitiesFor(path, settings) {
-              admitPath(path, settings);
-              const follow = settings?.stagingResolution ? settings.followFinalSymlink===true : settings?.create!==undefined || settings?.creation!=="exclusive";
-              const kind = external ? await deviceKind(path,follow) : pathProfile(path, settings);
-              if(external && (kind===2 || kind===3) && settings?.create!==undefined)throw fsOperationError("EISDIR","capabilitiesFor",path);
-              if(external && (kind===0 || kind===3)){
-                const actual=await fs.capabilitiesFor?.(path,settings) ?? backing;
-                return Object.freeze(Object.fromEntries(Object.keys(capabilities).map(key=>[key,actual[key]])));
-              }
-              const directory = kind === 2, regular = kind === 0;
-              return Object.freeze({...capabilities, write:!directory, append:!directory, exclusiveCreate:!directory,
-                retainedStagingWrite:regular && capabilities.retainedStagingWrite, retainedStagingCleanup:regular && capabilities.retainedStagingCleanup,
-                atomicFileStaging:regular && capabilities.atomicFileStaging, atomicStagingAncestry:regular && capabilities.atomicStagingAncestry,
-                atomicFileMutation:regular && capabilities.atomicFileMutation, atomicDirectoryMetadata:regular && capabilities.atomicDirectoryMetadata, open:(external && kind===1 || supportsOpen) && !directory, retainedRead:!directory, streamingRead:!directory, permissions:regular, readdir:kind !== 1, readlink:regular,
-                mkdir:regular, recursiveMkdir:regular, remove:regular, removeDirectory:regular, recursiveRemove:regular,
-                rename:regular, atomicRename:regular, atomicRenameNoReplace:regular, symlinks:regular});
-            },
-            async copyFile(source, destination, settings) {
-              admitPath(source, settings);
-              validatePath(destination, maxComponents);
-              // A backing copy cannot atomically resolve both paths through the shell's device overlay.
-              if (external && await deviceKind("/", false)) throw fsOperationError("ENOTSUP", "copyFile", source, destination);
-              const controls = stageControls(settings);
-              controls.signal.throwIfAborted();
-              return fs.copyFile(source, destination, controls);
-            },
-            async rename(source, destination, settings) {
-              admitPath(source, settings);
-              validatePath(destination, maxComponents);
-              if(external){await mutable(source);await mutable(destination);}
-              if (!external && settings?.noReplace && pathProfile(destination, settings) !== 0) throw fsOperationError("ENOTSUP","rename",source,destination);
-              return fs.rename(source, destination, settings);
-            },
-            async symlink(target, path, settings) {
-              admitPath(path, settings);
-              if(external)await mutable(path);
-              return fs.symlink(target, path, settings);
-            },
-            openReadFile(path, settings) { return openHandle("openReadFile", path, settings); },
-            open(path, settings) { return openHandle("open", path, settings); },
-            async access(path, mode, settings) {
-              admitPath(path, settings);
-              return route("access",path,[mode,settings]);
-            },
-            async chmod(path, mode, settings) {
-              admitPath(path, settings);
-              return route("chmod",path,[mode,settings]);
-            },
-            async mkdir(path, settings) {
-              admitPath(path, settings);
-              const options = {...settings};
-              if (options.mode === undefined) options.mode = directoryMode;
-              check();
-              return route("mkdir",path,[options]);
-            },
-            async createStagedFile(directory, name, content, settings) {
-              admitPath(directory, settings);
-              validatePath(directory + "/" + name, maxComponents);
-              const controls = stageControls(settings);
-              if(external)await mutable(directory);
-              const receipt = await fs.createStagedFile(directory, name, content, controls);
-              (stages ??= new Set()).add(receipt);
-              if (!receipt.cleanup) return receipt;
-              let removal;
-              const cleanup = Object.freeze({
-                remove: settings => removal ??= (async () => {
-                  try {
-                    settings?.signal?.throwIfAborted();
-                    if (!stages.has(receipt)) throw fsOperationError("EBADF","removeStagedFile",directory);
-                    chargeFs();
-                    await receipt.cleanup.remove(settings);
-                  } finally {
-                    stages.delete(receipt);
-                    await receipt.cleanup.close();
-                  }
-                })(),
-                close: async () => { stages.delete(receipt); await receipt.cleanup.close(); },
-              });
-              const writer = receipt.writer && Object.freeze({
-                write: async (data,settings) => {
-                  if (busy) await busy;
-                  admitPath(receipt.file.path,settings);
-                  await receipt.writer.write(data,stageControls(settings));
-                },
-                finish: async settings => {
-                  if (busy) await busy;
-                  admitPath(receipt.file.path,settings);
-                  return receipt.writer.finish(stageControls(settings));
-                },
-              });
-              return Object.freeze({...receipt,cleanup,...(writer && {writer})});
-            },
-            async publishStagedFile(receipt, path, settings) {
-              admitPath(path, settings);
-              const controls = stageControls(settings);
-              if (controls.ancestors !== undefined) controls.ancestors = Array.from(controls.ancestors,stageEntry);
-              const snapshot=stageReceipt(receipt);
-              if(external){
-                for(const entry of [snapshot.directory.path,snapshot.file.path,path])await mutable(entry);
-                if(controls.ancestors?.some(e=>e.path==="/dev" || e.path.startsWith("/dev/")) && await deviceKind("/dev",false))throw fsOperationError("ENOTSUP",undefined,path);
-              }
-              return fs.publishStagedFile(snapshot, path, controls);
-            },
-            async removeStagedFile(receipt, settings) {
-              check();
-              const snapshot = stageReceipt(receipt), controls = stageControls(settings);
-              admitPath(snapshot.directory.path,controls);
-              if(external){await mutable(snapshot.directory.path);await mutable(snapshot.file.path);}
-              await fs.removeStagedFile(snapshot, controls);
-              stages?.delete(receipt);
-            },
-            async writeFileConditional(path, data, settings) {
-              admitPath(path,settings);
-              if (settings?.expected === null && settings.mode === undefined) {
-                settings = {...settings, mode:creationMode};
-              }
-              return route("writeFileConditional",path,[data,settings],false);
-            },
-            writeFile(path, data, settings) { return write("writeFile", path, data, settings); },
-            appendFile(path, data, settings) { return write("appendFile", path, data, settings); },
-          };
-          for (const operation of ["readFile", "stat", "lstat", "readdir", "rm", "unlink", "readlink", "realpath", "removeFileConditional", "prepareDirectory"]) {
-            commandFs[operation] = async (path, settings) => {
-              admitPath(path, settings);
-              return route(operation,path,[settings],!["lstat","rm","unlink","readlink","removeFileConditional","prepareDirectory"].includes(operation));
+          const creationMask = 0o777 & ~directoryMode;
+          const commandFs = scopeFuseFileSystem(fs, chargeFs, signal, {
+            creationMask,
+            maxPathComponents: maxComponents,
+          });
+          destroyCommandFs = commandFs.destroy.bind(commandFs);
+          Object.defineProperty(commandFs, creationUmask, {value:creationMask, enumerable:true});
+          // A child command owns the shared quota counters until its Wasm continuation returns.
+          for (const [name, method] of Object.entries(commandFs)) {
+            if (typeof method !== "function" || name === "destroy") continue;
+            commandFs[name] = async (...args) => {
+              if (busy) await busy;
+              return method.apply(commandFs, args);
             };
           }
-          for (const [key,method] of Object.entries(commandFs)) {
-            if (typeof method === "function") commandFs[key] = async (...args) => { if (busy) await busy; return method(...args); };
-          }
-          commandFs.readStream = (path, settings) => {
-            const admission = busy?.then(() => admitPath(path,settings));
-            if (admission) admission.catch(()=>{}); else admitPath(path,settings);
-            const options = {...settings,signal:settings?.signal && settings.signal !== signal ? AbortSignal.any([signal,settings.signal]) : signal};
-            const iterator = external ? (async function*(){yield* await route("readStream",path,[options]);})() : fs.readStream(path,options)[Symbol.asyncIterator]();
-            const close = () => iterator.return().finally(()=>handles.delete(close));
-            (handles ??= new Set()).add(close);
-            return {
-              [Symbol.asyncIterator]() { return this; },
-              async next() {
-                if (admission) await admission;
-                if (busy) await busy;
-                try {
-                  check(); options.signal.throwIfAborted();
-                  const chunk = await iterator.next();
-                  check();
-                  if (chunk.done) handles.delete(close);
-                  return chunk;
-                } catch (error) { await close(); throw error; }
-              },
-              return:close,
-            };
-          };
           const stdin = {async *[Symbol.asyncIterator]() {
             check();
             if (!(access & 1)) throw badDescriptor();
@@ -1287,24 +1029,15 @@ function bindHostCommands(shell, definitions, commandContract, validatePath, dia
           active = false;
           children?.abort(new Error("Command has finished"));
           await tail;
-          if (handles) for (const close of handles) (cleanups ??= []).push(close);
           if (cleanups) {
             await Promise.all(cleanups.map(async cleanup => {
               try { await cleanup(); } catch (error) { cleanupFailures.push(error); }
             }));
-            // Stop the evaluator after routing accepted writes. The caller receives the original cleanup error.
-            if (cleanupFailures.length && (code >= 0 || code === -4 || code === -6)) code = -2;
-            else if (code === -3 || code === -5) cleanupFailures.length = 0;
           }
-          if (stages) for (const stage of Array.from(stages).reverse()) {
-            try {
-              if (signal.aborted || code < 0) {
-                if (stage.cleanup) await stage.cleanup.remove();
-                else await fs.removeStagedFile(stage);
-              } else await stage.cleanup?.close();
-            }
-            catch (e) { if (!["EAGAIN","ENOTEMPTY","ENOENT"].includes(e.code)) cleanupFailures.push(e); }
-          }
+          try { await destroyCommandFs?.(); } catch (error) { cleanupFailures.push(error); }
+          // Report a cleanup error after routing accepted writes, while preserving hard limits.
+          if (cleanupFailures.length && (code >= 0 || code === -4 || code === -6)) code = -2;
+          else if (code === -3 || code === -5) cleanupFailures.length = 0;
           outputOpen = false;
         }
         job.finish = {streams,credits,consumed,fsOps,code};

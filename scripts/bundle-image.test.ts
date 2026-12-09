@@ -10,14 +10,14 @@ const codecManifests = Object.fromEntries(await Promise.all(
     [`/repo/packages/${name}/package.json`, await readFile(new URL(`../packages/${name}/package.json`, import.meta.url), "utf8")])
 ));
 
-it("ships built image and PDF entrypoints without private codec package imports", async () => {
+it("ships built image and PDF entrypoints without private codec or filesystem imports", async () => {
   const data: Record<string, string> = {...codecManifests};
   for (const name of ["image-ast", "pdf-ast"]) data[`/repo/packages/${name}/dist/index.js`] = await readFile(new URL(`../packages/${name}/dist/index.js`, import.meta.url), "utf8");
   const volume = Volume.fromJSON(data);
   await publishRootImagePackage("/repo", createFsFromVolume(volume).promises);
   for (const name of ["image-ast", "pdf-ast"]) {
     const source = volume.readFileSync(`/repo/dist/${name}.js`, "utf8").toString();
-    expect(ts.preProcessFile(source).importedFiles.map(entry => entry.fileName).filter(name => name.startsWith("safe-bash-checksum-engine") || name.startsWith("safe-bash-byte-codec-engine") || name.startsWith("safe-bash-compression-engine"))).toEqual([]);
+    expect(ts.preProcessFile(source).importedFiles.map(entry => entry.fileName).filter(name => name.startsWith("safe-bash-checksum-engine") || name.startsWith("safe-bash-byte-codec-engine") || name.startsWith("safe-bash-compression-engine") || name.startsWith("@poe-code/safe-fs"))).toEqual([]);
   }
 });
 
@@ -62,7 +62,7 @@ it("ships image aliases with the public PDF identity without changing workspace 
 });
 
 it("routes image storage and error contracts to the canonical public filesystem", async () => {
-  const source = 'import { PagedStorage } from "@poe-code/safe-fs/storage"; import { FsError, compareIdentity } from "@poe-code/safe-fs/contracts"; export { PagedStorage, FsError, compareIdentity };';
+  const source = 'import { PagedStorage } from "@poe-code/safe-fs/storage"; import { FsError, compareIdentity } from "@poe-code/safe-fs/contracts"; import { scopeFuseFileSystem } from "@poe-code/safe-fs/runtime-core"; export { PagedStorage, FsError, compareIdentity, scopeFuseFileSystem };';
   const volume = Volume.fromJSON({...codecManifests,"/repo/packages/image-ast/dist/index.js": source, "/repo/packages/pdf-ast/dist/index.js": "export {};"});
   await publishRootImagePackage("/repo", createFsFromVolume(volume).promises);
   const output = volume.readFileSync("/repo/dist/image-ast.js", "utf8");

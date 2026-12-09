@@ -21,7 +21,7 @@ export async function publishRootImagePackage(rootDir, files = fileSystem) {
     const source = await files.readFile(filename, "utf8");
     const output = rewriteModuleSpecifiers(filename, source, specifier =>
       ["@poe-code/pdf-ast", "@poe-code/pdf-ast/image"].includes(specifier) ? "poe-code/safe-bash/pdf-ast"
-        : ["@poe-code/safe-fs/contracts", "@poe-code/safe-fs/storage"].includes(specifier) ? "poe-code/safe-fs/core"
+        : ["@poe-code/safe-fs/contracts", "@poe-code/safe-fs/storage", "@poe-code/safe-fs/runtime-core"].includes(specifier) ? "poe-code/safe-fs/core"
         : codecs.get(specifier) ?? specifier
     );
     await files.writeFile(path.join(rootDir, "dist", `${name}.js`), output);

@@ -219,6 +219,29 @@ pub struct FuseSetattrOptions<'a> {
     pub expected: Option<FuseRevision>,
 }
 
+pub struct FusePublicationBackup<'a> {
+    pub mutation: FuseMutationOptions<'a>,
+    pub parent: FuseInode,
+    pub name: Vec<u8>,
+    pub expected: Option<FuseRevision>,
+}
+
+#[derive(Default)]
+pub struct FusePublicationOptions<'a> {
+    pub mutation: FuseMutationOptions<'a>,
+    /// None requires absence; a receipt requires the same current revision.
+    pub expected: Option<FuseRevision>,
+    pub max_bytes: Option<usize>,
+    pub mode: Option<u32>,
+    pub atime_ns: Option<i128>,
+    pub mtime_ns: Option<i128>,
+    pub own_cleanup: bool,
+    pub backup: Option<FusePublicationBackup<'a>>,
+    pub remove: &'a [FuseEntryBinding],
+    /// Applies only to regular-file publication.
+    pub preserve_identity: bool,
+}
+
 #[derive(Default)]
 pub struct FuseRenameOptions<'a> {
     pub mutation: FuseMutationOptions<'a>,
@@ -483,6 +506,16 @@ pub trait FuseFileSystem: Send + Sync {
         _options: &FuseMutationOptions<'_>,
     ) -> Result<FuseEntry, String> {
         Err("ENOTSUP: symlink creation unavailable".into())
+    }
+    /// Atomically replace the observed entry with a symlink without following it.
+    fn publish_symlink(
+        &self,
+        _parent: FuseInode,
+        _name: &[u8],
+        _target: &[u8],
+        _options: &FusePublicationOptions<'_>,
+    ) -> Result<FuseEntry, String> {
+        Err("ENOTSUP: symlink publication unavailable".into())
     }
     fn rename(
         &self,

@@ -1262,6 +1262,82 @@ impl FuseFileSystem for MemoryFuse {
         self.retain(&mut session, &mut storage, &path)
     }
 
+    fn publish_symlink(
+        &self,
+        parent: FuseInode,
+        name: &[u8],
+        target: &[u8],
+        options: &FusePublicationOptions<'_>,
+    ) -> Result<FuseEntry, String> {
+        if options.own_cleanup
+            || options.backup.is_some()
+            || !options.remove.is_empty()
+            || options.preserve_identity
+        {
+            return Err("ENOTSUP: symlink publication option unavailable".into());
+        }
+        let mut session = self.admit()?;
+        let mut storage = self
+            .storage
+            .state
+            .write()
+            .map_err(|_| "EIO: storage lock poisoned")?;
+        let (path, current) =
+            self.mutation_location(&session, &storage, parent, name, &options.mutation, false)?;
+        if target.is_empty() || target.contains(&0) {
+            return Err("EINVAL: invalid symlink target".into());
+        }
+        let target =
+            std::str::from_utf8(target).map_err(|_| "ENOTSUP: memory symlinks must be UTF-8")?;
+        storage.admit_namespace_path(target)?;
+        if target.split('/').any(|part| part.len() > 255) {
+            return Err("ENAMETOOLONG: symlink target component too long".into());
+        }
+        let mode = options.mode.unwrap_or(0o777);
+        if mode > 0o7777 {
+            return Err("EINVAL: invalid symlink mode".into());
+        }
+        let atime = options.atime_ns.map(timestamp_ms).transpose()?;
+        let mtime = options.mtime_ns.map(timestamp_ms).transpose()?;
+        if options.max_bytes.is_some_and(|limit| target.len() > limit) {
+            return Err("EFBIG: symlink target exceeds publication limit".into());
+        }
+        match options.expected.as_ref() {
+            None if current.is_some() => return Err("EEXIST: publication entry exists".into()),
+            Some(receipt)
+                if !current
+                    .as_ref()
+                    .is_some_and(|stat| receipt.matches(self.scope, stat)) =>
+            {
+                return Err("EAGAIN: publication entry changed".into());
+            }
+            _ => (),
+        }
+        if current
+            .as_ref()
+            .is_some_and(|stat| stat.kind == VfsEntryKind::Directory)
+        {
+            return Err("EINVAL: cannot publish over a directory".into());
+        }
+        if storage.entry_count() - usize::from(current.is_some()) >= storage.limits.max_entries {
+            return Err("ENOSPC: inode limit exceeded".into());
+        }
+        MemoryVfs::unlink_locked(&mut storage, &path);
+        storage.insert_symlink(path.clone(), target);
+        let MemoryNode::Symlink { status, .. } = &storage.nodes[&path] else {
+            unreachable!()
+        };
+        status.mode.store(0o120000 | mode, Ordering::Relaxed);
+        if let Some(value) = atime {
+            status.atime_bits.store(value.to_bits(), Ordering::Relaxed);
+        }
+        if let Some(value) = mtime {
+            status.mtime_bits.store(value.to_bits(), Ordering::Relaxed);
+        }
+        self.storage.bump_generation();
+        self.retain(&mut session, &mut storage, &path)
+    }
+
     fn rename(
         &self,
         parent: FuseInode,

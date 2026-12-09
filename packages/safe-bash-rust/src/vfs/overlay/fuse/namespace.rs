@@ -265,13 +265,13 @@ impl OverlayFuse {
         &self,
         parent: FuseInode,
         name: &[u8],
-        mode: u32,
+        mode: Option<u32>,
         options: &FuseMkdirOptions<'_>,
     ) -> Result<FuseDirectoryCreation, String> {
         let result = async {
             validate_name(name)?;
             std::str::from_utf8(name).map_err(|_| "ENOTSUP: overlay names require UTF-8")?;
-            if mode > 0o7777 || options.restore_mode.is_some_and(|mode| mode > 0o7777) {
+            if mode.is_some_and(|bits| bits > 0o7777) || options.restore_mode.is_some_and(|mode| mode > 0o7777) {
                 return Err("EINVAL: invalid directory mode".into());
             }
             if matches!(options.expected, FuseExpected::Revision(_)) {
@@ -331,7 +331,7 @@ impl OverlayFuse {
                             let observations = self.observations(&guards)?;
                             let ancestors = [FuseAncestorBinding { parent: upper_parent, name: name.to_vec(), ino: upper }];
                             let entries = [FuseEntryBinding { parent: upper_parent, name: name.to_vec(), expected: Some(upper_stat.revision.ok_or("ENOTSUP: implicit directory revisions unavailable")?) }];
-                            let materialized = self.shared.layers[0].mkdir(upper_parent, name, entry.stat.metadata.mode & 0o7777, &FuseMkdirOptions {
+                            let materialized = self.shared.layers[0].mkdir(upper_parent, name, Some(entry.stat.metadata.mode & 0o7777), &FuseMkdirOptions {
                                 mutation: FuseMutationOptions { operation: controls.clone(), observations: &observations, ancestors: &ancestors, entries: &entries },
                                 materialize: true, ..Default::default()
                             }).await?;

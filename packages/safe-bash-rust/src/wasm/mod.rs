@@ -1094,9 +1094,7 @@ fn memory_receipt(row: &[u8]) -> Result<FileStat, String> {
             _ => return Err("EAGAIN: different type".into()),
         },
         revision: count(3),
-        size: count(4)
-            .and_then(|n| usize::try_from(n).ok())
-            .unwrap_or(usize::MAX),
+        size: count(4).unwrap_or(u64::MAX),
         mode: count(5)
             .and_then(|n| u32::try_from(n).ok())
             .unwrap_or(u32::MAX),
@@ -1185,7 +1183,10 @@ pub unsafe extern "C" fn safe_bash_mutate_file_conditional(
     })();
     match result {
         Ok(Some(stat)) => {
-            sess.last_output_buf = stat_bytes(stat);
+            sess.last_output_buf = match stat_bytes(stat) {
+                Ok(bytes) => bytes,
+                Err(e) => return sess.read_error(&e, "stat", path, None, None),
+            };
             sess.last_output_buf.len() as i32
         }
         Ok(None) => 0,
@@ -1411,7 +1412,7 @@ pub unsafe extern "C" fn safe_bash_set_times(
     }
 }
 
-fn stat_bytes(st: FileStat) -> Vec<u8> {
+fn stat_bytes(st: FileStat) -> Result<Vec<u8>, String> {
     let kind_code: u32 = match st.kind {
         VfsEntryKind::File => 0,
         VfsEntryKind::Directory => 1,
@@ -1422,7 +1423,7 @@ fn stat_bytes(st: FileStat) -> Vec<u8> {
     };
     let mut buf = Vec::with_capacity(108);
     buf.extend_from_slice(&kind_code.to_le_bytes());
-    buf.extend_from_slice(&(st.size as u32).to_le_bytes());
+    buf.extend_from_slice(&u32::try_from(st.size).map_err(|_| "EOVERFLOW: file size")?.to_le_bytes());
     buf.extend_from_slice(&st.mode.to_le_bytes());
     buf.extend_from_slice(&st.mtime_ms.to_le_bytes());
     buf.extend_from_slice(&st.atime_ms.to_le_bytes());
@@ -1465,7 +1466,7 @@ fn stat_bytes(st: FileStat) -> Vec<u8> {
     if let Some(size) = st.preferred_io_block_size {
         buf.extend_from_slice(&size.to_le_bytes());
     }
-    buf
+    Ok(buf)
 }
 
 #[unsafe(no_mangle)]
@@ -1570,7 +1571,10 @@ pub unsafe extern "C" fn safe_bash_stat(
     };
     match res {
         Ok((st, receipt)) => {
-            sess.last_output_buf = stat_bytes(st);
+            sess.last_output_buf = match stat_bytes(st) {
+                Ok(bytes) => bytes,
+                Err(e) => return sess.read_error(&e, syscall, path, None, None),
+            };
             if let Some(r) = receipt {
                 let buf = &mut sess.last_output_buf;
                 buf[44] |= 32;

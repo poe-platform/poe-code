@@ -36,7 +36,7 @@ fn memory_mutation_rechecks_an_observed_lower_revision_before_effects() {
     let reason = block_on(upper.mkdir(
         upper.root(),
         b"output",
-        0o755,
+        Some(0o755),
         &FuseMkdirOptions {
             mutation: FuseMutationOptions {
                 observations: &observations,
@@ -62,7 +62,7 @@ fn memory_mutation_rechecks_an_observed_lower_revision_before_effects() {
 fn observations_retain_directory_authority_across_forget_and_rename() {
     let lower = MemoryVfs::new().fuse();
     let upper = MemoryVfs::new().fuse();
-    let dir = block_on(lower.mkdir(lower.root(), b"dir", 0o755, &Default::default())).unwrap();
+    let dir = block_on(lower.mkdir(lower.root(), b"dir", Some(0o755), &Default::default())).unwrap();
     let observation = lower
         .observe(FuseAtomicCondition::Entry(&FuseEntryBinding {
             parent: dir.entry.ino,
@@ -80,7 +80,7 @@ fn observations_retain_directory_authority_across_forget_and_rename() {
     ))
     .unwrap();
     let replacement =
-        block_on(lower.mkdir(lower.root(), b"dir", 0o755, &Default::default())).unwrap();
+        block_on(lower.mkdir(lower.root(), b"dir", Some(0o755), &Default::default())).unwrap();
     lower.forget(replacement.entry.ino, 1).unwrap();
     block_on(write_fuse_file(
         &lower,
@@ -97,7 +97,7 @@ fn observations_retain_directory_authority_across_forget_and_rename() {
         },
         ..Default::default()
     };
-    let output = block_on(upper.mkdir(upper.root(), b"first", 0o755, &options)).unwrap();
+    let output = block_on(upper.mkdir(upper.root(), b"first", Some(0o755), &options)).unwrap();
     upper.forget(output.entry.ino, 1).unwrap();
     block_on(write_fuse_file(
         &lower,
@@ -107,7 +107,7 @@ fn observations_retain_directory_authority_across_forget_and_rename() {
     ))
     .unwrap();
     assert!(
-        block_on(upper.mkdir(upper.root(), b"second", 0o755, &options))
+        block_on(upper.mkdir(upper.root(), b"second", Some(0o755), &options))
             .unwrap_err()
             .starts_with("EAGAIN:")
     );
@@ -148,7 +148,7 @@ fn opposing_cross_storage_mutations_have_one_atomic_winner() {
                 };
                 barrier.wait();
                 let result =
-                    block_on(destination.mkdir(destination.root(), b"winner", 0o755, &options))
+                    block_on(destination.mkdir(destination.root(), b"winner", Some(0o755), &options))
                         .map(|created| {
                             destination.forget(created.entry.ino, 1).unwrap();
                         });
@@ -181,7 +181,7 @@ fn opposing_cross_storage_mutations_have_one_atomic_winner() {
 #[test]
 fn same_storage_observations_do_not_relock_and_ancestor_checks_use_identity() {
     let fs = MemoryVfs::new().fuse();
-    let dir = block_on(fs.mkdir(fs.root(), b"dir", 0o755, &Default::default())).unwrap();
+    let dir = block_on(fs.mkdir(fs.root(), b"dir", Some(0o755), &Default::default())).unwrap();
     let observation = fs
         .observe(FuseAtomicCondition::Ancestor(&FuseAncestorBinding {
             parent: fs.root(),
@@ -207,11 +207,11 @@ fn same_storage_observations_do_not_relock_and_ancestor_checks_use_identity() {
         },
         ..Default::default()
     };
-    let created = block_on(fs.mkdir(fs.root(), b"first", 0o755, &options)).unwrap();
+    let created = block_on(fs.mkdir(fs.root(), b"first", Some(0o755), &options)).unwrap();
     fs.forget(created.entry.ino, 1).unwrap();
     block_on(fs.rename(fs.root(), b"dir", fs.root(), b"moved", &Default::default())).unwrap();
     assert!(
-        block_on(fs.mkdir(fs.root(), b"second", 0o755, &options))
+        block_on(fs.mkdir(fs.root(), b"second", Some(0o755), &options))
             .unwrap_err()
             .starts_with("EAGAIN:")
     );
@@ -243,7 +243,7 @@ fn destruction_of_an_observed_mount_revokes_its_retained_checks() {
     let reason = block_on(destination.mkdir(
         destination.root(),
         b"output",
-        0o755,
+        Some(0o755),
         &FuseMkdirOptions {
             mutation: FuseMutationOptions {
                 observations: &observations,
@@ -342,14 +342,14 @@ fn caller_cancellation_precedes_a_changed_cross_storage_observation() {
         }))
         .unwrap()];
     let created =
-        block_on(lower.mkdir(lower.root(), b"conflict", 0o755, &Default::default())).unwrap();
+        block_on(lower.mkdir(lower.root(), b"conflict", Some(0o755), &Default::default())).unwrap();
     lower.forget(created.entry.ino, 1).unwrap();
     let cancel = safe_bash_rust::CancellationToken::new();
     cancel.cancel();
     let reason = block_on(upper.mkdir(
         upper.root(),
         b"output",
-        0o755,
+        Some(0o755),
         &FuseMkdirOptions {
             mutation: FuseMutationOptions {
                 operation: FuseOptions {

@@ -113,7 +113,7 @@ pub(super) fn read(fs: &dyn SafeBashFs, cwd: &str, dir: &str) -> Result<Config, 
             Err(e) if e.starts_with("ENOENT") || e.ends_with("(os error 2)") => continue,
             Err(e) => return Err(io_error(e)),
         };
-        if stat.size > remaining {
+        if stat.size > remaining as u64 {
             return Err("gh input byte limit exceeded".into());
         }
         let bytes = fs.read_file(&path).map_err(io_error)?;

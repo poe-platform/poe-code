@@ -1098,8 +1098,8 @@ fn cmd_cat(
                 // Named regular files end at the size seen on open, even if stdout appends to them.
                 let mut left = st.size;
                 fs.read_chunks(&path, &mut |chunk| {
-                    let n = left.min(chunk.len());
-                    left -= n;
+                    let n = left.min(chunk.len() as u64) as usize;
+                    left -= n as u64;
                     Ok(read(&chunk[..n])? && left != 0)
                 })
             })()
@@ -18217,7 +18217,7 @@ fn shuf_file<'a>(
     name: &str,
     cwd: &str,
     fs: &'a dyn SafeBashFs,
-) -> Result<(usize, crate::vfs::ChunkReader<'a>), String> {
+) -> Result<(u64, crate::vfs::ChunkReader<'a>), String> {
     let path = absolute_operand(cwd, name);
     if path.is_empty() {
         return Err("ENOENT: empty path".into());
@@ -19281,8 +19281,9 @@ fn cmd_split(
                     return Err("input is not a regular file".into());
                 }
                 let mut bytes = Vec::new();
-                while bytes.len() < st.size {
-                    let chunk = handle.read_at(bytes.len(), (st.size - bytes.len()).min(65536))?;
+                let size = usize::try_from(st.size).map_err(|_| "EFBIG: file exceeds addressable memory")?;
+                while bytes.len() < size {
+                    let chunk = handle.read_at(bytes.len(), (size - bytes.len()).min(65536))?;
                     if chunk.is_empty() {
                         break;
                     }
@@ -19613,7 +19614,7 @@ fn dd_input<'a>(
     cwd: &str,
     name: &str,
     nofollow: bool,
-) -> Result<(Option<usize>, DdFileReader<'a>), String> {
+) -> Result<(Option<u64>, DdFileReader<'a>), String> {
     use crate::vfs::{RedirectAccess, VfsEntryKind};
     let path = absolute_operand(cwd, name);
     if path.is_empty() {
@@ -20517,7 +20518,7 @@ fn cmd_dd(
         result.exit_code = 1;
     }
     if status_level != "none" {
-        if input_size.is_some_and(|n| n < skip_offset) {
+        if input_size.is_some_and(|n| n < skip_offset as u64) {
             stderr.push_str(&format!(
                 "dd: '{}': cannot skip to specified offset\n",
                 in_file.as_deref().unwrap()
@@ -23882,7 +23883,7 @@ fn cmd_truncate(
                     }
                 }
             }
-            Ok((_, st)) => Some(st.size as u64),
+            Ok((_, st)) => Some(st.size),
             Err(e) => {
                 return err_out(
                     &format!(

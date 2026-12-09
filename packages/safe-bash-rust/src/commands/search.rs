@@ -6269,7 +6269,7 @@ impl RgFiles {
                             return report(e, "stat");
                         }
                         match fs.inspect_command_entry(&path, true, "stat") {
-                            Ok((_, st)) if st.size > max => continue,
+                            Ok((_, st)) if st.size > max as u64 => continue,
                             Err(e) => return report(e, "stat"),
                             _ => {}
                         }
@@ -8734,12 +8734,12 @@ where
             } else if st.size == 0 {
                 0
             } else {
-                st.size.div_ceil(*unit)
+                st.size.div_ceil(*unit as u64)
             };
             match op {
-                1 => actual > *count,
-                -1 => actual < *count,
-                _ => actual == *count,
+                1 => actual > *count as u64,
+                -1 => actual < *count as u64,
+                _ => actual == *count as u64,
             }
         }
         FindPred::Perm { mode_kind, mask } => {

@@ -257,7 +257,7 @@ impl RealVfs {
             allocated_bytes,
             kind,
             mode,
-            size: meta.len().try_into().map_err(|_| "EOVERFLOW: file size")?,
+            size: meta.len(),
             #[cfg(unix)]
             ctime_ms: {
                 use std::os::unix::fs::MetadataExt;

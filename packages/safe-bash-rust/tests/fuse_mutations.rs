@@ -8,7 +8,7 @@ use safe_bash_rust::vfs::{MemoryVfs, SafeBashFs};
 fn namespace_mutations_use_retained_parents_and_keep_unlinked_handles() {
     let storage = MemoryVfs::new();
     let fs = storage.fuse();
-    let dir = fuse_async::block_on(fs.mkdir(fs.root(), b"dir", 0o755, &Default::default()))
+    let dir = fuse_async::block_on(fs.mkdir(fs.root(), b"dir", Some(0o755), &Default::default()))
         .unwrap()
         .entry;
     storage.rename("/dir", "/moved", false).unwrap();
@@ -290,7 +290,7 @@ fn mutation_admission_checks_permissions_cancellation_and_limits_without_effects
     let directory = fuse_async::block_on(fs.mkdir(
         fs.root(),
         b"owned-dir",
-        0o700,
+        Some(0o700),
         &FuseMkdirOptions {
             own_cleanup: true,
             ..Default::default()
@@ -301,7 +301,7 @@ fn mutation_admission_checks_permissions_cancellation_and_limits_without_effects
     assert!(fuse_async::block_on(fs.mkdir(
         fs.root(),
         b"invalid-mode",
-        0o10000,
+        Some(0o10000),
         &Default::default()
     ))
     .unwrap_err()
@@ -316,7 +316,7 @@ fn mutation_admission_checks_permissions_cancellation_and_limits_without_effects
             .starts_with("ENOSPC:")
     );
     assert!(
-        fuse_async::block_on(fs.mkdir(fs.root(), b"full", 0o700, &Default::default()))
+        fuse_async::block_on(fs.mkdir(fs.root(), b"full", Some(0o700), &Default::default()))
             .unwrap_err()
             .starts_with("ENOSPC:")
     );
@@ -360,7 +360,7 @@ fn entry_guards_and_retained_directory_generations_cover_all_namespace_operation
         ..Default::default()
     };
     assert!(
-        fuse_async::block_on(fs.mkdir(fs.root(), b"denied", 0o700, &options))
+        fuse_async::block_on(fs.mkdir(fs.root(), b"denied", Some(0o700), &options))
             .unwrap_err()
             .starts_with("EAGAIN:")
     );
@@ -376,7 +376,7 @@ fn entry_guards_and_retained_directory_generations_cover_all_namespace_operation
     .unwrap()
     .unwrap();
     assert_eq!(receipt.entry.metadata.nlink, Some(0));
-    let dir = fuse_async::block_on(fs.mkdir(fs.root(), b"empty", 0o700, &Default::default()))
+    let dir = fuse_async::block_on(fs.mkdir(fs.root(), b"empty", Some(0o700), &Default::default()))
         .unwrap()
         .entry;
     let receipt = fuse_async::block_on(fs.rmdir(
@@ -411,14 +411,14 @@ fn inode_relative_creators_enforce_configured_namespace_path_limits() {
     ] {
         let storage = MemoryVfs::with_limits(limits).unwrap();
         let fs = storage.fuse();
-        let a = fuse_async::block_on(fs.mkdir(fs.root(), b"a", 0o700, &Default::default()))
+        let a = fuse_async::block_on(fs.mkdir(fs.root(), b"a", Some(0o700), &Default::default()))
             .unwrap()
             .entry;
-        let b = fuse_async::block_on(fs.mkdir(a.ino, b"b", 0o700, &Default::default()))
+        let b = fuse_async::block_on(fs.mkdir(a.ino, b"b", Some(0o700), &Default::default()))
             .unwrap()
             .entry;
         assert!(
-            fuse_async::block_on(fs.mkdir(b.ino, b"c", 0o700, &Default::default()))
+            fuse_async::block_on(fs.mkdir(b.ino, b"c", Some(0o700), &Default::default()))
                 .unwrap_err()
                 .starts_with("ENAMETOOLONG:")
         );
@@ -446,7 +446,7 @@ fn raw_memory_depth_support_is_preserved_until_a_caller_supplies_limits() {
     for _ in 0..257 {
         path.push_str("/d");
         legacy.mkdir_one(&path, 0o700).unwrap();
-        let next = fuse_async::block_on(fs.mkdir(parent, b"d", 0o700, &Default::default()))
+        let next = fuse_async::block_on(fs.mkdir(parent, b"d", Some(0o700), &Default::default()))
             .unwrap()
             .entry;
         if parent != fs.root() {

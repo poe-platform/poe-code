@@ -1,5 +1,5 @@
 import { registerFuseIdentity, resolveFuseIdentity } from "../fuse-identity.js";
-import type { FuseDirectoryEntry, FuseDirectoryHandle, FuseEntry, FuseFileHandle, FuseFileSystem, FuseInode, FuseMutationOptions, FusePublicationOptions, FusePublishedEntry, FuseRemovalReceipt, FuseRevision, FuseStat, FuseTreeCleanup } from "../../contracts/fuse.js";
+import type { FuseDirectoryEntry, FuseDirectoryHandle, FuseEntry, FuseFileHandle, FuseFileSystem, FuseInode, FuseMutationOptions, FuseOpenOptions, FusePublicationOptions, FusePublishedEntry, FuseRemovalReceipt, FuseRevision, FuseStat, FuseTreeCleanup } from "../../contracts/fuse.js";
 import type { ByteSource } from "../../contracts/io.js";
 import type { FsOptions } from "../../contracts/filesystem.js";
 import { FsError, isFsError } from "../../contracts/errors.js";
@@ -73,6 +73,17 @@ export function createOverlayFuseFileSystem(options: OverlayFuseFileSystemOption
   const fail = (code: ConstructorParameters<typeof FsError>[0]): never => { throw new FsError(code); };
   const node = (ino: FuseInode): Node => nodes.get(ino) ?? fail("EBADF");
   const selected = (entry: Node): Side => entry.upper ?? entry.lower ?? fail("EBADF");
+  const admitSynchronization = async (entry: Node, writable: boolean, options: FsOptions & Pick<FuseOpenOptions, "synchronization">): Promise<void> => {
+    if (options.synchronization === undefined) return;
+    if (options.synchronization !== "data" && options.synchronization !== "all") fail("EINVAL");
+    // Missing upper entries inherit the destination of their nearest retained
+    // upper directory. Check it before ensureUpper creates any ancestor or file.
+    let destination = entry;
+    if (writable) while (!destination.upper && destination.parent) destination = destination.parent;
+    const side = writable ? destination.upper! : selected(entry);
+    if (!side.core.fsync) fail("ENOTSUP");
+    await side.core.access(side.ino, writable ? 2 : 0, options);
+  };
   const component = (input: Uint8Array): { bytes: Uint8Array; name: string } => {
     if (!(input instanceof Uint8Array) || !input.length || input.includes(0) || input.includes(47)) fail("EINVAL");
     const bytes = new Uint8Array(input);
@@ -143,8 +154,9 @@ export function createOverlayFuseFileSystem(options: OverlayFuseFileSystemOption
   const access = async (entry: Node, mask: number, options: FsOptions): Promise<void> => {
     if (!Number.isInteger(mask) || mask < 0 || mask > 7) fail("EINVAL");
     const side = selected(entry);
-    if (entry.upper || !(mask & 2)) return side.core.access(side.ino, mask, options);
-    await side.core.access(side.ino, mask & ~2, options);
+    const { synchronization: ignoredSynchronization, ...controls } = options as FuseOpenOptions;
+    if (entry.upper || !(mask & 2)) return side.core.access(side.ino, mask, controls);
+    await side.core.access(side.ino, mask & ~2, controls);
     const stat = await side.core.getattr(side.ino, undefined, options);
     if (stat.permissions && ((stat.mode! >> 6) & mask) !== mask) fail("EACCES");
   };
@@ -168,7 +180,7 @@ export function createOverlayFuseFileSystem(options: OverlayFuseFileSystemOption
     const { bytes, name } = component(input), path = childPath(parent, name);
     const authority = selected(parent);
     if ((await authority.core.getattr(authority.ino, undefined, options)).type !== "directory") fail("ENOTDIR");
-    await authority.core.access(authority.ino, 1, options);
+    await access(parent, 1, options);
     let high: FuseEntry | undefined, low: FuseEntry | undefined;
     try {
       high = await maybe(parent.upper, bytes, options);
@@ -461,7 +473,11 @@ export function createOverlayFuseFileSystem(options: OverlayFuseFileSystemOption
       catch (error) { await cleanupAfterFailure(() => forget(entry, 1)); throw error; }
     },
     forget(ino, count) { return forget(node(ino), count); },
-    async access(ino, mask, options = {}) { await access(node(ino), mask, options); },
+    async access(ino, mask, options = {}) {
+      const entry = node(ino);
+      await admitSynchronization(entry, (mask & 2) !== 0, options);
+      await access(entry, mask, options);
+    },
     async getattr(ino, fh, options = {}) {
       if (fh !== undefined) { const held = file(ino, fh); return qualify(held.node, held.side, await held.side.core.getattr(held.side.ino, held.fh, options)); }
       return attr(node(ino), options);
@@ -479,10 +495,13 @@ export function createOverlayFuseFileSystem(options: OverlayFuseFileSystemOption
     },
     async open(ino, options = {}) {
       if (options.writeOperation !== undefined && options.writeOperation !== "write" && options.writeOperation !== "append") fail("EINVAL");
+      if (options.synchronization !== undefined && options.synchronization !== "data" && options.synchronization !== "all") fail("EINVAL");
       const entry = node(ino), requested = options.access ?? "read";
+      if (options.synchronization !== undefined && !(requested === "read" ? selected(entry).core : upper).fsync) fail("ENOTSUP");
       if (options.writeOperation !== undefined && !(requested === "read" ? selected(entry).core : upper)[options.writeOperation]) fail("ENOTSUP");
       const operation = async () => {
         const current = selected(entry);
+        await admitSynchronization(entry, requested !== "read", options);
         await access(entry, requested === "read" ? 4 : requested === "write" ? 2 : 6, options);
         const side = requested === "read" ? current : await ensureUpper(entry, options);
         return keepFile(entry, side, await side.core.open(side.ino, options));
@@ -553,13 +572,16 @@ export function createOverlayFuseFileSystem(options: OverlayFuseFileSystemOption
     },
     create(parent, input, options) {
       if (options.writeOperation !== undefined && options.writeOperation !== "write" && options.writeOperation !== "append") fail("EINVAL");
+      if (options.synchronization !== undefined && options.synchronization !== "data" && options.synchronization !== "all") fail("EINVAL");
       options = guarded(options);
+      if (options.synchronization !== undefined && !upper.fsync) fail("ENOTSUP");
       if (options.writeOperation !== undefined && !upper[options.writeOperation]) fail("ENOTSUP");
       const { bytes, name } = component(input), entry = node(parent);
       return mutate(options, async () => {
         let existing: Node | undefined;
         try { existing = await acquire(entry, bytes, options); } catch (error) { if (!isFsError(error, "ENOENT")) throw error; }
         try {
+          await admitSynchronization(existing ?? entry, true, options);
           const observed = existing && await attr(existing, options);
           const originallyUpper = existing?.upper;
           if (options.expected === null) { if (existing) fail("EEXIST"); }

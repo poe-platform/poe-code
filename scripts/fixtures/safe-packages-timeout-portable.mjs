@@ -1,4 +1,5 @@
-import { Shell, createMemoryFileSystem, baseAgentCommands, createTimeoutCommand, FsError } from "@poe-platform/safe-bash";
+import { writeFuseFile } from '@poe-platform/safe-fs/core';
+import { Shell, createMemoryFuseFileSystem, baseAgentCommands, createTimeoutCommand, FsError } from "@poe-platform/safe-bash";
 import { createTimeoutCommand as subpathFactory } from "@poe-platform/safe-bash/commands/timeout";
 import { getCommandArguments } from "@poe-platform/safe-bash/contracts";
 import { FsError as contractError } from "@poe-platform/safe-bash/contracts/errors";
@@ -6,10 +7,10 @@ import { FsError as contractError } from "@poe-platform/safe-bash/contracts/erro
 function check(value, message) { if (!value) throw new Error(message); }
 export const verification = (async () => {
   check(createTimeoutCommand === subpathFactory && FsError === contractError, "timeout portable canonical exports");
-  const fs = createMemoryFileSystem();
-  const shell = new Shell({ fs: fs.fuse }).use(baseAgentCommands());
+  const fs = createMemoryFuseFileSystem();
+  const shell = new Shell({ fs: fs }).use(baseAgentCommands());
   try {
-    await fs.writeFile("/timeout.sh", new TextEncoder().encode("timeout 0 inspect-bytes $'\\xff' $'\\xfe' | cat"));
+    await writeFuseFile(fs, "/timeout.sh", new TextEncoder().encode("timeout 0 inspect-bytes $'\\xff' $'\\xfe' | cat"));
     let inspected = false;
     shell.commands.register({ name: "inspect-bytes", async execute(context) {
       const values = getCommandArguments(context);

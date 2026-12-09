@@ -230,7 +230,7 @@ for (const entry of ["@poe-platform/safe-bash", "@poe-platform/safe-bash/node"])
       await writeFuseFile(memory, "/note", new TextEncoder().encode("hello\n"));
       const read = memory.read.bind(memory);
       memory.read = (ino, fh, offset, size, options) => read(ino, fh, offset, Math.min(size, chunkSize), options);
-      const fs = createMountFuseFileSystem([{path: '/', core: createReadOnlyFileSystem(createMemoryFuseFileSystem()), readOnly: false}, {path: "/data", core: boxed ? createReadOnlyFileSystem(memory) : memory, readOnly: false}, {path: "/scratch", core: createMemoryFuseFileSystem(), readOnly: false}]);
+      const fs = createMountFuseFileSystem([{path: '/', core: createReadOnlyFuseFileSystem(createMemoryFuseFileSystem()), readOnly: false}, {path: "/data", core: boxed ? createReadOnlyFuseFileSystem(memory) : memory, readOnly: false}, {path: "/scratch", core: createMemoryFuseFileSystem(), readOnly: false}]);
       const shell = new EntryShell({ fs: fs }).use(commands());
       try {
         for (const [script, expected] of [

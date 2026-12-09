@@ -18,6 +18,7 @@ fn fuse_retained_file_survives_rename_unlink_and_forget() {
         .open(
             entry.ino,
             &FuseOpenOptions {
+                synchronization: None,
                 access: FuseAccess::ReadWrite,
                 write_operation: None,
                 special: None,
@@ -73,6 +74,7 @@ fn fuse_qualifies_references_handles_and_lookup_counts() {
         .open(
             entry.ino,
             &FuseOpenOptions {
+                synchronization: None,
                 access: FuseAccess::Read,
                 write_operation: None,
                 special: None,
@@ -154,6 +156,7 @@ fn fuse_device_reads_are_bounded_and_report_acquired_semantics() {
         .open(
             zero.ino,
             &FuseOpenOptions {
+                synchronization: None,
                 access: FuseAccess::Read,
                 write_operation: None,
                 special: Some(FuseSpecialType::Character),
@@ -210,6 +213,7 @@ fn fuse_cancelled_admission_and_destroy_do_not_leak_pins() {
         .open(
             entry.ino,
             &FuseOpenOptions {
+                synchronization: None,
                 access: FuseAccess::Read,
                 write_operation: None,
                 special: None,
@@ -254,6 +258,7 @@ fn fuse_names_do_not_traverse_and_symlinks_are_not_followed() {
         fs.open(
             entry.ino,
             &FuseOpenOptions {
+                synchronization: None,
                 access: FuseAccess::Read,
                 write_operation: None,
                 special: None
@@ -284,6 +289,7 @@ fn fuse_append_positions_belong_to_each_concurrent_writer() {
                 .open(
                     entry.ino,
                     &FuseOpenOptions {
+                        synchronization: None,
                         access: FuseAccess::Write,
                         write_operation: None,
                         special: None,
@@ -324,6 +330,7 @@ fn fuse_zero_writes_and_large_offsets_do_not_extend_files() {
         .open(
             entry.ino,
             &FuseOpenOptions {
+                synchronization: None,
                 access: FuseAccess::ReadWrite,
                 write_operation: None,
                 special: None,
@@ -453,6 +460,7 @@ fn fuse_shared_retained_inode_fixtures() {
             .open(
                 entry.ino,
                 &FuseOpenOptions {
+                    synchronization: None,
                     access: FuseAccess::ReadWrite,
                     write_operation: None,
                     special: None,
@@ -509,6 +517,7 @@ fn fuse_device_admission_and_memory_byte_names_match_the_shared_contract() {
         fs.open(
             zero.ino,
             &FuseOpenOptions {
+                synchronization: None,
                 access: FuseAccess::Read,
                 write_operation: None,
                 special: None
@@ -522,6 +531,7 @@ fn fuse_device_admission_and_memory_byte_names_match_the_shared_contract() {
         .open(
             fs.root(),
             &FuseOpenOptions {
+                synchronization: None,
                 access: FuseAccess::Read,
                 write_operation: None,
                 special: None,
@@ -633,6 +643,7 @@ fn fuse_failure_precedence_matches_handle_and_directory_lifetime() {
         .open(
             file.ino,
             &FuseOpenOptions {
+                synchronization: None,
                 access: FuseAccess::Write,
                 write_operation: None,
                 special: None,
@@ -738,6 +749,7 @@ fn fuse_shared_payload_sizes_preserve_atomic_append_and_requested_reads() {
             .open(
                 file.ino,
                 &FuseOpenOptions {
+                    synchronization: None,
                     access: FuseAccess::ReadWrite,
                     write_operation: None,
                     special: None,
@@ -831,6 +843,7 @@ fn whole_file_collection_capability_is_independent_of_seekability() {
         .open(
             file.ino,
             &FuseOpenOptions {
+                synchronization: None,
                 access: FuseAccess::Read,
                 write_operation: None,
                 special: None,
@@ -849,6 +862,7 @@ fn whole_file_collection_capability_is_independent_of_seekability() {
         .open(
             zero.ino,
             &FuseOpenOptions {
+                synchronization: None,
                 access: FuseAccess::Read,
                 write_operation: None,
                 special: Some(FuseSpecialType::Character),

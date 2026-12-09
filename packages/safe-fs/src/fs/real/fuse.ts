@@ -307,6 +307,7 @@ export async function openRealFuseFileSystem(rootPath: string, options: FsOption
       }, entry => forget(inode(entry.ino), 1, false));
     },
     async create(parent, input, options) {
+        if (options.synchronization !== undefined && options.synchronization !== "data" && options.synchronization !== "all") throw new FsError("EINVAL");
       check();
       if (options.ownCleanup || options.expected !== undefined) throw new FsError("ENOTSUP");
       const controls = { ...options }, name = component(input), directory = inode(parent);
@@ -462,12 +463,14 @@ export async function openRealFuseFileSystem(rootPath: string, options: FsOption
       return run(node, controls, async () => snapshot(success(await binding.realGetattr(held?.fd ?? node.fd)).stat), undefined, held);
     },
     async access(ino, mask, controls = {}) {
+      if (controls.synchronization !== undefined && controls.synchronization !== "data" && controls.synchronization !== "all") throw new FsError("EINVAL");
       check();
       if (!Number.isInteger(mask) || mask < 0 || mask > 7) throw new FsError("EINVAL");
       const node = inode(ino);
       await run(node, controls, async () => { success(await binding.realAccess(node.fd, mask)); });
     },
     async open(ino, controls = {}) {
+        if (controls.synchronization !== undefined && controls.synchronization !== "data" && controls.synchronization !== "all") throw new FsError("EINVAL");
       check();
       if (controls.access !== undefined && !["read", "write", "readwrite"].includes(controls.access)) throw new FsError("EINVAL");
       const access = controls.access ?? "read";

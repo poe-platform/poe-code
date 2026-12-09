@@ -1,16 +1,17 @@
+import { statFusePath } from '@poe-platform/safe-fs/core';
 import {
   agentCommands, createAgentCommands, portableSearchCommands, EreLedger, compileEre, matchEre, createBoundedRegexProvider,
   type AgentCommandsOptions, type BoundedRegexProvider, type PortableSearchOptions, type BoundedRegexProviderOptions,
   type SafeJsModule, type SafeJsRuntime,
 } from "@poe-platform/safe-bash";
-import { createDeviceFileSystem, createMemoryFileSystem, type DeviceFileSystem, type FileSystem, type FuseFileSystem, type FileType, type FsBridgeOptions } from "@poe-platform/safe-fs/core";
+import { createDeviceFuseFileSystem, createMemoryFuseFileSystem, type FuseFileSystem, type FileType, type FsBridgeOptions } from "@poe-platform/safe-fs/core";
 import { posixPath as contractPath } from "@poe-platform/safe-bash/contracts";
 import { posixPath as indexedPath } from "@poe-platform/safe-bash/contracts/index";
 import { posixPath as directPath } from "@poe-platform/safe-bash/contracts/path";
 
-const devices: DeviceFileSystem & FileSystem = createDeviceFileSystem(createMemoryFileSystem());
+const devices: FuseFileSystem = createDeviceFuseFileSystem(createMemoryFuseFileSystem());
 const characterType: FileType = "character";
-const nullStat = await devices.stat("/dev/null");
+const nullStat = await statFusePath(devices, "/dev/null");
 if (nullStat.type !== characterType) throw new Error("Public device type contract failed");
 
 for (const paths of [contractPath, indexedPath, directPath]) {

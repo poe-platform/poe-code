@@ -35,6 +35,7 @@ function admittedSource(handles: AdmittedHandles, fd: number, maxInputBytes: num
       return stat!;
     },
     async access(mask, options) {
+      if (options?.synchronization !== undefined) throw new FsError("ENOTSUP");
       if (mask & 1) throw new FsError("EACCES");
       const rights: DescriptorRight[] = [];
       if (mask & 4) rights.push("read");
@@ -43,6 +44,7 @@ function admittedSource(handles: AdmittedHandles, fd: number, maxInputBytes: num
       await lease.close();
     },
     async open(options = {}) {
+      if (options.synchronization !== undefined) throw new FsError("ENOTSUP");
       const controller = new AbortController();
       const signal = options.signal ? AbortSignal.any([options.signal, controller.signal]) : controller.signal;
       const inspection = await handles.acquire(fd, ["stat"], signal);
@@ -214,10 +216,12 @@ export function descriptorFileSystem(fs: FuseFileSystem, io: Pick<IO, "stdin" | 
       },
       async access(mask, options) {
         check(options);
+        if (options?.synchronization !== undefined) throw new FsError("ENOTSUP");
         if (mask & 1 || mask & 4 && !entry.input || mask & 2 && !entry.output) throw new FsError("EACCES");
       },
       async open(options = {}) {
         check(options);
+        if (options.synchronization !== undefined) throw new FsError("ENOTSUP");
         const access = options.access ?? "read";
         await source.access(access === "read" ? 4 : access === "write" ? 2 : 6, options);
         if (!entry.file && options.special !== "character") throw new FsError("ENOTSUP");

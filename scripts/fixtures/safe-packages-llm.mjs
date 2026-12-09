@@ -1,3 +1,4 @@
+import { writeFuseFile } from '@poe-platform/safe-fs/core';
 const assert = {
   equal(actual, expected, message) { if (actual !== expected) throw new Error(message || `Expected ${String(actual)} === ${String(expected)}`); },
   match(actual, pattern) { if (!pattern.test(String(actual))) throw new Error(`Expected ${String(actual)} to match ${pattern}`); },
@@ -14,7 +15,7 @@ const assert = {
 };
 import { CommandRegistry, commandRuntimeIdentity, getCommandArguments } from "@poe-platform/safe-bash/contracts/command";
 import { FsError } from "@poe-platform/safe-bash/contracts/errors";
-import { Shell, FsError as rootFsError, MemoryFileSystem, agentCommands, createLlmService as rootService, llmCommands as rootPlugin, createOpenAiProvider as rootOpenAi, createElevenLabsProvider as rootElevenLabs } from "@poe-platform/safe-bash";
+import { Shell, FsError as rootFsError, createMemoryFuseFileSystem, agentCommands, createLlmService as rootService, llmCommands as rootPlugin, createOpenAiProvider as rootOpenAi, createElevenLabsProvider as rootElevenLabs } from "@poe-platform/safe-bash";
 import { llmCommands, createLlmService, createLlmCommand, createLlmUrlSource, getLlmAttachmentUrlId } from "@poe-platform/safe-bash/commands/llm";
 import { createOpenAiProvider, createElevenLabsProvider } from "@poe-platform/safe-bash/commands/llm/providers";
 
@@ -45,8 +46,8 @@ export async function verifyLlmCommands() {
   const embedding = await rich.embed({ inputs: ["one"], options: {}, signal: new AbortController().signal });
   if (embedding.model !== "chat" || embedding.vectors[0][1] !== 2) throw new Error("LLM embeddings unavailable to independent consumers");
   if (rootService !== createLlmService || rootPlugin !== llmCommands || rootOpenAi !== createOpenAiProvider || rootElevenLabs !== createElevenLabsProvider) throw new Error("LLM root/subpath identity mismatch");
-  const fs = new MemoryFileSystem();
-  const shell = new Shell({ fs: fs.fuse }).use(agentCommands()).use(llmCommands({
+  const fs = createMemoryFuseFileSystem();
+  const shell = new Shell({ fs: fs }).use(agentCommands()).use(llmCommands({
     defaultModel: "text", providers: [
       { name: "first", models: [{ id: "text" }], async *complete(request) { yield request.prompt; } },
       { name: "second", models: [{ id: "audio", aliases: ["sound"], outputType: "audio/mpeg" }], async *complete() { yield new Uint8Array([0, 255, 13, 10]); } },
@@ -57,14 +58,14 @@ export async function verifyLlmCommands() {
     if (text.exitCode !== 0 || text.stdout !== "hello\n") throw new Error(`LLM text pipeline: ${text.stderr}`);
     const binary = await shell.exec("llm -m sound generate | cat");
     if (binary.exitCode !== 0 || binary.stdoutBytes.length !== 4 || binary.stdoutBytes.some((byte, index) => byte !== [0, 255, 13, 10][index])) throw new Error("LLM binary pipeline corrupted bytes");
-    await fs.writeFile("/llm.sh", new TextEncoder().encode("printf script | llm | cat"));
+    await writeFuseFile(fs, "/llm.sh", new TextEncoder().encode("printf script | llm | cat"));
     const script = await shell.exec("sh /llm.sh");
     assert.equal(script.exitCode, 0, script.stderr);
     assert.equal(script.stdout, "script\n");
   } finally { await shell.dispose(); }
 
   let witnessed = false;
-  const boundary = new Shell({ fs: new MemoryFileSystem().fuse });
+  const boundary = new Shell({ fs: createMemoryFuseFileSystem() });
   boundary.use({ name: "llm-boundary", setup(host) {
     host.commands.register({ name: "raw", async execute(context) {
       await context.stdout.write(new Uint8Array([255]));
@@ -89,7 +90,7 @@ export async function verifyLlmCommands() {
 
   const abort = new AbortController();
   let closed = false;
-  const cancelled = new Shell({ fs: new MemoryFileSystem().fuse }).use(llmCommands({
+  const cancelled = new Shell({ fs: createMemoryFuseFileSystem() }).use(llmCommands({
     defaultModel: "cancel", providers: [{ name: "test", models: [{ id: "cancel" }], async *complete() {
       try { abort.abort(); yield "late"; } finally { closed = true; }
     } }],
@@ -100,7 +101,7 @@ export async function verifyLlmCommands() {
   } finally { await cancelled.dispose(); }
 
   const failure = new FsError("EACCES", "/denied");
-  const failing = new Shell({ fs: new MemoryFileSystem().fuse }).use(llmCommands({
+  const failing = new Shell({ fs: createMemoryFuseFileSystem() }).use(llmCommands({
     defaultModel: "failure", providers: [{ name: "test", models: [{ id: "failure" }], complete() { throw failure; } }],
   }));
   try {
@@ -203,7 +204,7 @@ export async function verifyLlmPluginDiagnostics() {
       defaultModel: 'fixture', providers: [{ name: 'fixture', models: [{ id: 'fixture' }], complete() { throw new Error('Unexpected provider execution'); } }],
     });
     const result = await command.execute({
-      command: 'llm', args: [flag, 'native:value', 'question'], fs: new MemoryFileSystem().fuse, cwd: '/', env: {},
+      command: 'llm', args: [flag, 'native:value', 'question'], fs: createMemoryFuseFileSystem(), cwd: '/', env: {},
       signal: new AbortController().signal, stdin: (async function* () {})(),
       stdout: { async write() { throw new Error('Unexpected stdout'); } },
       stderr: { async write(bytes) {

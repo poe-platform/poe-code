@@ -7,6 +7,8 @@ export interface FuseOpenOptions extends FsOptions {
   /** Require this payload operation before acquisition. Does not change positioned
    * write semantics; omitted for metadata-only or truncate-only handles. */
   readonly writeOperation?: "write" | "append";
+  /** Require synchronization support before acquisition effects; does not perform fsync. */
+  readonly synchronization?: "data" | "all";
   readonly access?: "read" | "write" | "readwrite";
   readonly special?: SpecialFileType;
 }
@@ -63,6 +65,8 @@ export interface FuseDirectoryCreation extends FuseEntry {
 export interface FuseCreateOptions extends FuseEntryMutationOptions {
   /** Require this payload operation before creating or truncating the entry. */
   readonly writeOperation?: "write" | "append";
+  /** Require synchronization support before acquisition effects; does not perform fsync. */
+  readonly synchronization?: "data" | "all";
   /** Acquire revision-bound cleanup. Only mutations through the returned handle
    * advance its revision; foreign mutations invalidate further writes/removal. */
   readonly ownCleanup?: boolean;
@@ -263,8 +267,10 @@ export interface FuseFileSystem {
    * callers must not restore counts or blindly replay cleanup after an error.
    * The backend owns settlement, including ambiguous remote acknowledgements. */
   forget(ino: FuseInode, count: number): Promise<void>;
-  /** POSIX F_OK=0, R_OK=4, W_OK=2, X_OK=1, checked against current authority. */
-  access(ino: FuseInode, mask: number, options?: FsOptions): Promise<void>;
+  /** POSIX F_OK=0, R_OK=4, W_OK=2, X_OK=1, checked against current authority.
+   * Synchronization admission also applies to prospective children of a directory,
+   * so copying providers can reject unsupported destinations before publication. */
+  access(ino: FuseInode, mask: number, options?: FsOptions & Pick<FuseOpenOptions, "synchronization">): Promise<void>;
   getattr(ino: FuseInode, fh?: FuseFileHandle, options?: FsOptions): Promise<FuseStat>;
   /** Observe a retained directory's current absolute spelling in this view.
    * Rename may immediately stale it; it conveys no authority. Unlinked or

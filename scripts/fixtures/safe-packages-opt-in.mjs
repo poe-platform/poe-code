@@ -6,7 +6,7 @@ export { createShufCommand, createShufCommands, shufCommands } from "@poe-platfo
 export { createTruncateCommand, createTruncateCommands, truncateCommands } from "@poe-platform/safe-bash/truncate";
 export { createInstallCommand, createInstallCommands, installCommands } from "@poe-platform/safe-bash/install";
 export { createYqCommand, createYqCommands, yqCommands } from "@poe-platform/safe-bash/yq";
-export { createDeviceFileSystem } from "@poe-platform/safe-bash/devices";
+export { createDeviceFuseFileSystem } from "@poe-platform/safe-bash/devices";
 export { arraysExtension } from "@poe-platform/safe-bash/arrays";
 export { jobsExtension } from "@poe-platform/safe-bash/jobs";
 export { mapfileExtension } from "@poe-platform/safe-bash/mapfile";

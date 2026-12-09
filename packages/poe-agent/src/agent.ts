@@ -215,7 +215,7 @@ class ImmutableAgentBuilder implements AgentBuilder {
         throw toError(error);
       });
       const { events, runContext } = startedRun;
-  
+
       let completed: RunResult | undefined;
       let failed: Error | undefined;
       let usage: UsageInfo | undefined;
@@ -251,22 +251,22 @@ class ImmutableAgentBuilder implements AgentBuilder {
             }
           })
         : undefined;
-  
+
       try {
         for await (const event of events) {
           await transcript?.write(event);
-  
+
           if (event.type === "message.delta") {
             options.onStdout?.(event.content);
             streamedOutput += event.content;
             continue;
           }
-  
+
           if (event.type === "usage") {
             usage = event.usage;
             continue;
           }
-  
+
           if (event.type === "tool.intent") {
             streamedToolCalls.set(event.intentId, {
               intentId: event.intentId,
@@ -275,7 +275,7 @@ class ImmutableAgentBuilder implements AgentBuilder {
             });
             continue;
           }
-  
+
           if (event.type === "tool.result") {
             const toolCall = streamedToolCalls.get(event.intentId);
             if (toolCall) {
@@ -285,7 +285,7 @@ class ImmutableAgentBuilder implements AgentBuilder {
             }
             continue;
           }
-  
+
           if (event.type === "tool.error") {
             const toolCall = streamedToolCalls.get(event.intentId);
             if (toolCall) {
@@ -295,12 +295,12 @@ class ImmutableAgentBuilder implements AgentBuilder {
             }
             continue;
           }
-  
+
           if (event.type === "session.complete") {
             completed = event.result;
             continue;
           }
-  
+
           if (event.type === "session.error") {
             failed = event.error;
           }
@@ -308,7 +308,7 @@ class ImmutableAgentBuilder implements AgentBuilder {
       } finally {
         await transcript?.close();
       }
-  
+
       const logFile = transcript?.filePath ?? completed?.logFile;
       const resultUsage = usage ?? completed?.usage;
       const resultMessages =
@@ -328,7 +328,7 @@ class ImmutableAgentBuilder implements AgentBuilder {
               result: toolCall.result
             };
           }
-  
+
           return {
             intentId: toolCall.intentId,
             tool: toolCall.tool,
@@ -337,7 +337,7 @@ class ImmutableAgentBuilder implements AgentBuilder {
             error: toolCall.error ?? failed?.message ?? "Run ended before the tool completed."
           };
         });
-  
+
       if (failed) {
         const fallback = completed ?? {
           output: streamedOutput,
@@ -347,7 +347,7 @@ class ImmutableAgentBuilder implements AgentBuilder {
           exitCode: 1,
           stderr: failed.message
         };
-  
+
         return {
           ...fallback,
           ...(resultUsage === undefined ? {} : { usage: resultUsage }),
@@ -357,11 +357,11 @@ class ImmutableAgentBuilder implements AgentBuilder {
           stderr: failed.message
         };
       }
-  
+
       if (!completed) {
         throw new Error("Run ended without a terminal event.");
       }
-  
+
       return {
         ...completed,
         ...(resultUsage === undefined ? {} : { usage: resultUsage }),

@@ -1,14 +1,15 @@
-import { Shell, standardCommands, createMemoryFileSystem, FsError } from '@poe-platform/safe-bash';
+import { writeFuseFile } from '@poe-platform/safe-fs/core';
+import { Shell, standardCommands, createMemoryFuseFileSystem, FsError } from '@poe-platform/safe-bash';
 import { FsError as CanonicalFsError } from '@poe-platform/safe-fs/core';
 import { xmlCommands } from '@poe-platform/safe-bash/commands/xml';
 
 export const verification = (async () => {
   if (FsError !== CanonicalFsError) throw new Error('XML filesystem identity diverged');
-  const fs = createMemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const encoder = new TextEncoder();
-  await fs.writeFile('/input', encoder.encode('<root><item/><item/></root>'));
-  await fs.writeFile('/run.sh', encoder.encode("cat /input | xmllint --xpath 'count(/root/item)'\n"));
-  const shell = new Shell({ fs: fs.fuse }).use(standardCommands()).use(xmlCommands());
+  await writeFuseFile(fs, '/input', encoder.encode('<root><item/><item/></root>'));
+  await writeFuseFile(fs, '/run.sh', encoder.encode("cat /input | xmllint --xpath 'count(/root/item)'\n"));
+  const shell = new Shell({ fs: fs }).use(standardCommands()).use(xmlCommands());
   try {
     const script = await shell.exec('sh /run.sh');
     if (script.exitCode !== 0 || script.stdout !== '2\n') throw new Error('Portable XML pipe/script failed');

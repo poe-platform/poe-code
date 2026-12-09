@@ -1,3 +1,4 @@
+import { writeFuseFile, readFuseFile, statFusePath, readFuseDirectory, setattrFusePath } from '@poe-platform/safe-fs/core';
 import assert from "node:assert/strict";
 import { lstat, readFile, realpath } from "node:fs/promises";
 import { createRequire } from "node:module";
@@ -5,7 +6,7 @@ import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import * as core from "@poe-platform/safe-bash";
 import { expectedAgentCommandNames } from "./safe-packages-mixed-entry-runtime.mjs";
-import { createMemoryFileSystem, FsError } from "@poe-platform/safe-fs";
+import { createMemoryFuseFileSystem, FsError } from "@poe-platform/safe-fs";
 import { createMountFuseFileSystem, scopeFuseFileSystem, resolveFusePath } from "@poe-platform/safe-fs/core";
 import * as optional from "./safe-packages-opt-in.mjs";
 
@@ -96,7 +97,7 @@ for (const name of ["mapfileExtension", "readExtension"]) {
   assert.equal(typeof core[name], "function", name);
   assert.equal(core[name], optional[name], name);
 }
-for (const name of ["arraysExtension", "jobsExtension", "trapExtension", "createDeviceFileSystem"]) {
+for (const name of ["arraysExtension", "jobsExtension", "trapExtension", "createDeviceFuseFileSystem"]) {
   assert.equal(Object.hasOwn(core, name), false, name);
 }
 // Public factories and default registration are separate contracts. The promoted
@@ -146,10 +147,10 @@ for (const [name, create, createMany, plugin] of [
   assert.notEqual(commands.get(name), registered);
   assert.equal(commands.get(name).execute, many[0].execute);
   const optionalPlugin = factories.find(([optionalName]) => optionalName === name)[3];
-  const duplicate = new core.Shell({ fs: createMemoryFileSystem().fuse }).use(plugin()).use(optionalPlugin());
+  const duplicate = new core.Shell({ fs: createMemoryFuseFileSystem() }).use(plugin()).use(optionalPlugin());
   try { await assert.rejects(duplicate.exec("true"), /already registered/i); }
   finally { await duplicate.dispose(); }
-  const shell = new core.Shell({ fs: createMemoryFileSystem().fuse }).use(core.agentCommands())
+  const shell = new core.Shell({ fs: createMemoryFuseFileSystem() }).use(core.agentCommands())
     .use(plugin({ replace: overlappingDefaults.has(name) }));
   try {
     const source = { yes: "yes public | head -c 7", dd: "printf public | dd bs=2 count=3 status=none", shuf: "shuf -e public" }[name];
@@ -167,7 +168,7 @@ for (const [name, create, createMany, plugin] of [
 
 for (const [name, , , plugin] of factories) {
   if (!overlappingDefaults.has(name)) continue;
-  const duplicate = new core.Shell({ fs: createMemoryFileSystem().fuse }).use(core.agentCommands()).use(plugin());
+  const duplicate = new core.Shell({ fs: createMemoryFuseFileSystem() }).use(core.agentCommands()).use(plugin());
   try { await assert.rejects(duplicate.exec("true"), /already registered/i); }
   finally { await duplicate.dispose(); }
 }
@@ -194,14 +195,14 @@ assert.equal(foreignCore.FsError, foreignFs.FsError);
 assert.notEqual(foreignFs.FsError, FsError);
 assert.equal(foreignOptional.Shell, foreignCore.Shell);
 assert.equal(foreignOptional.createYesCommand().runtimeIdentity, foreignCore.commandRuntimeIdentity);
-for (const [device, ErrorClass] of [[optional.createDeviceFileSystem(), FsError], [foreignOptional.createDeviceFileSystem(), foreignFs.FsError]]) {
+for (const [device, ErrorClass] of [[optional.createDeviceFuseFileSystem(), FsError], [foreignOptional.createDeviceFuseFileSystem(), foreignFs.FsError]]) {
   await assert.rejects(device.lookup(device.root, new TextEncoder().encode("absent")), error => error instanceof ErrorClass && error.code === "ENOENT");
 }
 const previousYes = registry.get("yes");
 assert.throws(() => registry.register(foreignOptional.createYesCommand(), { replace: true }), /matching shell runtime/);
 assert.equal(registry.get("yes"), previousYes);
 for (const commands of [new foreignCore.CommandRegistry(), new foreignCore.CommandRegistry([foreignOptional.createYesCommand()])]) {
-  assert.throws(() => new core.Shell({ fs: createMemoryFileSystem().fuse, commands }), /matching shell runtime/);
+  assert.throws(() => new core.Shell({ fs: createMemoryFuseFileSystem(), commands }), /matching shell runtime/);
 }
 for (const name of extensionNames) {
   const owner = {};
@@ -209,7 +210,7 @@ for (const name of extensionNames) {
   let written = 0;
   const extension = foreignOptional[name]();
   try {
-    owner.shell = new core.Shell({ fs: createMemoryFileSystem().fuse, extensions: [{
+    owner.shell = new core.Shell({ fs: createMemoryFuseFileSystem(), extensions: [{
       ...extension, create() { created++; return extension.create(); },
     }] }).use(core.agentCommands());
     await assert.rejects(owner.shell.exec(String.raw`printf forbidden; action=$'printf "\377"'; trap "$action" EXIT`, {
@@ -223,7 +224,7 @@ for (const name of extensionNames) {
 for (const commands of [registry, laterRegistry]) {
   const owner = {};
   try {
-    owner.shell = new core.Shell({ fs: createMemoryFileSystem().fuse, commands });
+    owner.shell = new core.Shell({ fs: createMemoryFuseFileSystem(), commands });
     const result = await owner.shell.exec("shuf -e same-core");
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(result.stderr, "");
@@ -233,9 +234,9 @@ for (const commands of [registry, laterRegistry]) {
 
 {
   const owner = {};
-  const fs = createMemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const descriptors = [];
-  const native = fs.fuse;
+  const native = fs;
   const handles = new Map();
   Object.defineProperty(fs, "fuse", { value: {
     ...native,
@@ -254,7 +255,7 @@ for (const commands of [registry, laterRegistry]) {
     async release(ino, handle) { handles.get(handle).closes++; await native.release(ino, handle); },
   } });
   try {
-    owner.shell = new core.Shell({ fs: fs.fuse, limits: { maxWallClockMs: 2000 } }).use(core.agentCommands());
+    owner.shell = new core.Shell({ fs: fs, limits: { maxWallClockMs: 2000 } }).use(core.agentCommands());
     for (const [name, , , plugin] of factories) {
       owner.shell.use(plugin({ replace: overlappingDefaults.has(name) }));
     }
@@ -272,60 +273,60 @@ for (const commands of [registry, laterRegistry]) {
       assert.deepEqual(result.stdoutBytes, expected);
     }
     const binary = Uint8Array.of(255, 0, 128, 65, 66, 67, 68, 69);
-    await fs.writeFile("/input", binary);
-    await fs.writeFile("/copy", binary);
+    await writeFuseFile(fs, "/input", binary);
+    await writeFuseFile(fs, "/copy", binary);
     assert.equal((await owner.shell.exec("cmp -s /input /copy")).exitCode, 0);
-    await fs.writeFile("/copy", Uint8Array.of(1, 0, 128, 65, 66, 67, 68, 69));
+    await writeFuseFile(fs, "/copy", Uint8Array.of(1, 0, 128, 65, 66, 67, 68, 69));
     const different = await owner.shell.exec("cmp -s /input /copy");
     assert.equal(different.exitCode, 1);
     assert.equal(different.stdout, "");
     assert.equal(different.stderr, "");
-    await fs.writeFile("/output", Buffer.from("abcdefgh"));
+    await writeFuseFile(fs, "/output", Buffer.from("abcdefgh"));
     const copied = await owner.shell.exec("dd if=/input of=/output bs=2 count=3 conv=notrunc status=none");
     assert.equal(copied.exitCode, 0, copied.stderr);
     assert.equal(copied.stdout, "");
     assert.equal(copied.stderr, "");
-    assert.deepEqual(await fs.readFile("/output"), Uint8Array.of(255, 0, 128, 65, 66, 67, 103, 104));
-    assert.deepEqual(await fs.readFile("/input"), binary);
+    assert.deepEqual(await readFuseFile(fs, "/output"), Uint8Array.of(255, 0, 128, 65, 66, 67, 103, 104));
+    assert.deepEqual(await readFuseFile(fs, "/input"), binary);
     const truncated = await owner.shell.exec("truncate -o -s 1 /blocks");
     assert.equal(truncated.exitCode, 0, truncated.stderr);
-    const blocks = await fs.stat("/blocks");
-    assert.equal(blocks.ioBlockSize, 65536);
-    assert.equal(blocks.size, blocks.ioBlockSize);
-    await fs.writeFile("/�", Uint8Array.of(1, 2, 3));
+    const blocks = await statFusePath(fs, "/blocks");
+    assert.equal(blocks.preferredIoBlockSize, 65536n);
+    assert.equal(blocks.size, blocks.preferredIoBlockSize);
+    await writeFuseFile(fs, "/�", Uint8Array.of(1, 2, 3));
     const diagnostic = await owner.shell.exec(String.raw`truncate -s $'\377' /out`);
     assert.equal(diagnostic.exitCode, 1);
     assert.deepEqual(Buffer.from(diagnostic.stderrBytes), Buffer.from("truncate: Invalid number: '\\377'\n"));
     const invalid = await owner.shell.exec(String.raw`truncate -s 0 $'\377'`);
     assert.equal(invalid.exitCode, 1);
-    assert.deepEqual(await fs.readFile("/�"), Uint8Array.of(1, 2, 3));
-    await fs.utimes("/input", 1000.75, 2000.5);
+    assert.deepEqual(await readFuseFile(fs, "/�"), Uint8Array.of(1, 2, 3));
+    await setattrFusePath(fs, "/input", { atimeNs: 1000750000n, mtimeNs: 2000500000n });
     const installed = await owner.shell.exec("install -p -D -m 640 /input /nested/target && cmp /input /nested/target");
     assert.equal(installed.exitCode, 0, installed.stderr);
     assert.equal(installed.stdout, "");
     assert.equal(installed.stderr, "");
-    assert.deepEqual(await fs.readFile("/nested/target"), binary);
-    const target = await fs.stat("/nested/target");
+    assert.deepEqual(await readFuseFile(fs, "/nested/target"), binary);
+    const target = await statFusePath(fs, "/nested/target");
     assert.equal(target.mode & 0o7777, 0o640);
-    assert.equal(target.mtimeMs, 2000.5);
-    await fs.writeFile("/install.sh", Buffer.from("install -D -m 600 /input /script/target | cat\n"));
+    assert.equal(target.mtimeNs, 2000500000n);
+    await writeFuseFile(fs, "/install.sh", Buffer.from("install -D -m 600 /input /script/target | cat\n"));
     const scriptedInstall = await owner.shell.exec("sh /install.sh");
     assert.equal(scriptedInstall.exitCode, 0, scriptedInstall.stderr);
     assert.equal(scriptedInstall.stdout, "");
-    assert.deepEqual(await fs.readFile("/script/target"), binary);
-    assert.equal((await fs.stat("/script/target")).mode & 0o7777, 0o600);
+    assert.deepEqual(await readFuseFile(fs, "/script/target"), binary);
+    assert.equal((await statFusePath(fs, "/script/target")).mode & 0o7777, 0o600);
     for (const octal of ["377", "376"]) {
       const invalidMode = await owner.shell.exec(`install -m $'\\${octal}' /input /invalid-mode`);
       assert.equal(invalidMode.exitCode, 1);
       assert.ok(invalidMode.stderr.includes(`\\${octal}`), invalidMode.stderr);
     }
 
-    await fs.writeFile("/settings.yaml", Buffer.from("# config\nbuild:\n  enabled: false\n"));
+    await writeFuseFile(fs, "/settings.yaml", Buffer.from("# config\nbuild:\n  enabled: false\n"));
     const updated = await owner.shell.exec("yq -i '.build.enabled = true' /settings.yaml");
     assert.equal(updated.exitCode, 0, updated.stderr);
     assert.equal(updated.stdout, "");
     assert.equal(updated.stderr, "");
-    assert.equal(Buffer.from(await fs.readFile("/settings.yaml")).toString(), "# config\nbuild:\n  enabled: true\n");
+    assert.equal(Buffer.from(await readFuseFile(fs, "/settings.yaml")).toString(), "# config\nbuild:\n  enabled: true\n");
     const queried = await owner.shell.exec("yq -o=json -I=0 '.build' /settings.yaml");
     assert.equal(queried.exitCode, 0, queried.stderr);
     assert.equal(queried.stdout, '{"enabled":true}\n');
@@ -341,12 +342,12 @@ for (const [source, bytes, limit] of [
   ["shuf -e abc -o /out", new Uint8Array(), 1],
 ]) {
   const owner = {};
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/input", bytes);
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input", bytes);
   try {
-    owner.shell = new core.Shell({ fs: fs.fuse, limits: { maxOutputBytes: limit } }).use(optional.ddCommands()).use(optional.installCommands()).use(optional.shufCommands());
+    owner.shell = new core.Shell({ fs: fs, limits: { maxOutputBytes: limit } }).use(optional.ddCommands()).use(optional.installCommands()).use(optional.shufCommands());
     await assert.rejects(owner.shell.exec(source), error => error instanceof core.ShellLimitError && error.limit === "maxOutputBytes");
-    const output = await fs.readFile("/out").catch(error => {
+    const output = await readFuseFile(fs, "/out").catch(error => {
       if (error instanceof FsError && error.code === "ENOENT") return new Uint8Array();
       throw error;
     });
@@ -357,20 +358,20 @@ for (const [source, bytes, limit] of [
 
 {
   const owner = {};
-  const fs = createMemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const original = Buffer.from("a: 1\n");
-  await fs.writeFile("/settings.yaml", original);
+  await writeFuseFile(fs, "/settings.yaml", original);
   try {
-    owner.shell = new core.Shell({ fs: fs.fuse, limits: { maxOutputBytes: 2 } }).use(optional.yqCommands());
+    owner.shell = new core.Shell({ fs: fs, limits: { maxOutputBytes: 2 } }).use(optional.yqCommands());
     await assert.rejects(owner.shell.exec("yq -i '.a = 2' /settings.yaml"), error => error instanceof core.ShellLimitError && error.limit === "maxOutputBytes");
-    assert.deepEqual(await fs.readFile("/settings.yaml"), new Uint8Array(original));
-    assert.deepEqual(await fs.readdir("/"), [{ name: "settings.yaml", type: "file" }]);
+    assert.deepEqual(await readFuseFile(fs, "/settings.yaml"), new Uint8Array(original));
+    assert.deepEqual((await readFuseDirectory(fs, "/")).map(({name,type})=>({name:new TextDecoder().decode(name),type})), [{ name: "settings.yaml", type: "file" }]);
   } finally { await owner.shell?.dispose(); }
 }
 
 for (const pipefail of [false, true]) {
   const owner = {};
-  const devices = optional.createDeviceFileSystem();
+  const devices = optional.createDeviceFuseFileSystem();
   const descriptors = [];
   const open = devices.open.bind(devices), release = devices.release.bind(devices);
   const handles = new Map();
@@ -381,11 +382,11 @@ for (const pipefail of [false, true]) {
     return handle;
   };
   devices.release = async (ino, handle) => { handles.get(handle).closes++; await release(ino, handle); };
-  const root = createMemoryFileSystem();
-  const fs = createMountFuseFileSystem([{ path: "/", core: root.fuse, readOnly: false }, { path: "/dev", core: devices, readOnly: false }]);
+  const root = createMemoryFuseFileSystem();
+  const fs = createMountFuseFileSystem([{ path: "/", core: root, readOnly: false }, { path: "/dev", core: devices, readOnly: false }]);
   try {
     owner.shell = new core.Shell({ fs, deviceView: "provided", limits: { maxWallClockMs: 2000 } }).use(core.agentCommands());
-    await root.writeFile("/device.sh", Buffer.from(`${pipefail ? "set -o pipefail; " : ""}cat </dev/zero | head -c32`));
+    await writeFuseFile(root, "/device.sh", Buffer.from(`${pipefail ? "set -o pipefail; " : ""}cat </dev/zero | head -c32`));
     const result = await owner.shell.exec("bash /device.sh");
     assert.equal(result.exitCode, pipefail ? 141 : 0, result.stderr);
     assert.equal(result.stderr, "");
@@ -397,9 +398,9 @@ for (const pipefail of [false, true]) {
 
 {
   const owner = {};
-  const fs = createMemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   try {
-    owner.shell = new core.Shell({ fs: fs.fuse, extensions: extensionNames.map(name => name === "mapfileExtension" ? optional.mapfileExtension({ replace: true }) : optional[name]()) }).use(core.agentCommands());
+    owner.shell = new core.Shell({ fs: fs, extensions: extensionNames.map(name => name === "mapfileExtension" ? optional.mapfileExtension({ replace: true }) : optional[name]()) }).use(core.agentCommands());
     const source = [
       "values=(left ''); printf '<%s><%s>;' \"${values[1]-fallback}\" \"${values[1]+present}\"",
       "read -r -d '' -a raw; printf '%s' \"${raw[@]}\"",
@@ -407,7 +408,7 @@ for (const pipefail of [false, true]) {
       String.raw`action=$'printf "\375"'; trap "$action" EXIT`,
       '{ exit 7; } & child=$!; wait "$child"; printf ":%s" "$?"',
     ].join("\n");
-    await fs.writeFile("/optional.sh", Buffer.from(source));
+    await writeFuseFile(fs, "/optional.sh", Buffer.from(source));
     const result = await owner.shell.exec("bash /optional.sh", { stdin: Uint8Array.of(255, 32, 254, 0, 195, 169, 0) });
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(result.stderr, "");
@@ -434,9 +435,9 @@ for (const wait of ['wait "$child"', 'wait -n -p chosen "$child"']) {
   let observed;
   let timedRelease = false;
   try {
-    const memory = createMemoryFileSystem();
-    await memory.writeFile("/gate", Buffer.from("release\n"));
-    const native = memory.fuse;
+    const memory = createMemoryFuseFileSystem();
+    await writeFuseFile(memory, "/gate", Buffer.from("release\n"));
+    const native = memory;
     const gateFile = await resolveFusePath(native, "/gate");
     const handles = new Map();
     const fs = {
@@ -547,9 +548,9 @@ for (const wait of ['wait "$child"', 'wait -n -p chosen "$child"']) {
   let active = 0;
   let settled = false;
   try {
-    const memory = createMemoryFileSystem();
-    await memory.writeFile("/source", Uint8Array.of(255, 0, 195, 169));
-    const native = memory.fuse;
+    const memory = createMemoryFuseFileSystem();
+    await writeFuseFile(memory, "/source", Uint8Array.of(255, 0, 195, 169));
+    const native = memory;
     const fs = { ...native, async create(...args) {
       active++;
       entered.resolve();
@@ -586,7 +587,7 @@ for (const scenario of [{ reason: undefined }, { reason: null }, { reason: false
   const subscriptions = [];
   let output = "";
   try {
-    owner.shell = new core.Shell({ fs: createMemoryFileSystem().fuse, extensions: [optional.trapExtension({ signalNames: { SIGUSR1: 30 }, signalHost: {
+    owner.shell = new core.Shell({ fs: createMemoryFuseFileSystem(), extensions: [optional.trapExtension({ signalNames: { SIGUSR1: 30 }, signalHost: {
       subscribe(deliver) { const entry = { deliver, closes: 0 }; subscriptions.push(entry); return () => { entry.closes++; throw new Error("secondary subscription cleanup"); }; },
     } }), { name: "installed-host-failure", create: () => ({ builtins: [], checkpoint(point) {
       if (point === "loop-body-complete") {
@@ -614,10 +615,9 @@ for (const scenario of [
 ]) {
   const owner = {};
   try {
-    const fs = createMemoryFileSystem();
-    await fs.writeFile("/input.yaml", Buffer.from("a: 1\n"), { mode: 0o640 });
-    const before = await fs.stat("/input.yaml");
-    const native = fs.fuse;
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/input.yaml", Buffer.from("a: 1\n"), { mode: 0o640 });
+    const native = fs;
     const original = await resolveFusePath(native, "/input.yaml");
     owner.forgetOriginal = original.forget;
     const publications = [];
@@ -661,10 +661,12 @@ for (const scenario of [
       assert.equal(result.stdout, "");
       assert.equal(result.stderr, "");
     }
-    const after = await fs.stat("/input.yaml");
+    const current = await resolveFusePath(fs, "/input.yaml");
+    owner.forgetCurrent = current.forget;
+    const after = current.attr;
     assert.deepEqual({
-      bytes: await fs.readFile("/input.yaml"), mode: after.mode & 0o7777,
-      retainedIdentity: after.ino === before.ino, entries: await fs.readdir("/"),
+      bytes: await readFuseFile(fs, "/input.yaml"), mode: after.mode & 0o7777,
+      retainedIdentity: await fs.sameInode(current.ino, original.ino), entries: (await readFuseDirectory(fs, "/")).map(({name,type})=>({name:new TextDecoder().decode(name),type})),
     }, {
       bytes: new Uint8Array(Buffer.from(scenario.published ? "a: 2\n" : "a: 1\n")), mode: 0o640,
       retainedIdentity: !scenario.published, entries: [{ name: "input.yaml", type: "file" }],
@@ -683,7 +685,7 @@ for (const scenario of [
       assert.deepEqual(events, ["publish", "close"]);
     }
     await shell.dispose();
-  } finally { await owner.shell?.dispose(); await owner.forgetOriginal?.(); }
+  } finally { await owner.shell?.dispose(); await owner.forgetOriginal?.(); await owner.forgetCurrent?.(); }
 
 }
 
@@ -696,14 +698,15 @@ for (const scenario of [
   const owner = {};
   const cleanups = [];
   try {
-    const base = createMemoryFileSystem();
+    const base = createMemoryFuseFileSystem();
     const bytes = Uint8Array.of(0, 255, 128, 65, 10);
-    await base.writeFile("/source", bytes, { mode: 0o640 });
-    const before = await base.stat("/source");
+    await writeFuseFile(base, "/source", bytes, { mode: 0o640 });
+    const before = await resolveFusePath(base, "/source");
+    owner.forgetBefore = before.forget;
     const writes = [];
     const completedWrites = [];
     const removals = [];
-    const native = base.fuse;
+    const native = base;
     const outputHandles = new Set();
     const fs = { ...native,
       async create(parent, name, options) {
@@ -734,7 +737,7 @@ for (const scenario of [
         stripSignal = commandContext.signal;
         assert.equal(path, "/target");
         assert.equal(program, "strip");
-        assert.deepEqual(await base.readFile(path), bytes);
+        assert.deepEqual(await readFuseFile(base, path), bytes);
         assert.deepEqual(completedWrites, ["native"]);
         if (scenario.action === "abort") {
           controller.abort(false);
@@ -774,26 +777,27 @@ for (const scenario of [
     assert.equal(stripCalls, 1);
     assert.deepEqual(writes, ["native"]);
     assert.deepEqual(completedWrites, ["native"]);
-    const after = await base.stat("/source");
-    assert.deepEqual({ bytes: await base.readFile("/source"), mode: after.mode & 0o7777, retainedIdentity: after.ino === before.ino }, {
+    const after = await resolveFusePath(base, "/source");
+    owner.forgetAfter = after.forget;
+    assert.deepEqual({ bytes: await readFuseFile(base, "/source"), mode: after.attr.mode & 0o7777, retainedIdentity: await base.sameInode(after.ino, before.ino) }, {
       bytes, mode: 0o640, retainedIdentity: true,
     });
     if (scenario.action === "success") {
-      assert.deepEqual(await base.readFile("/target"), bytes);
-      assert.equal((await base.stat("/target")).mode & 0o7777, 0o755);
+      assert.deepEqual(await readFuseFile(base, "/target"), bytes);
+      assert.equal((await statFusePath(base, "/target")).mode & 0o7777, 0o755);
       assert.deepEqual(removals, []);
-      assert.deepEqual((await base.readdir("/")).map(entry => entry.name), ["source", "target"]);
+      assert.deepEqual((await readFuseDirectory(base, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["source", "target"]);
     } else {
-      await assert.rejects(base.stat("/target"), error => error instanceof FsError && error.code === "ENOENT");
+      await assert.rejects(statFusePath(base, "/target"), error => error instanceof FsError && error.code === "ENOENT");
       assert.deepEqual(removals, ["/target"]);
-      assert.deepEqual((await base.readdir("/")).map(entry => entry.name), ["source"]);
+      assert.deepEqual((await readFuseDirectory(base, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["source"]);
     }
     await shell?.dispose();
     await Promise.allSettled(cleanups.map(cleanup => Promise.resolve().then(cleanup)));
     assert.deepEqual(removals, scenario.action === "success" ? [] : ["/target"]);
   } finally {
     try { await owner.shell?.dispose(); }
-    finally { await Promise.allSettled(cleanups.map(cleanup => Promise.resolve().then(cleanup))); }
+    finally { await Promise.allSettled([...cleanups.map(cleanup => Promise.resolve().then(cleanup)), owner.forgetBefore?.(), owner.forgetAfter?.()]); }
   }
 }
 

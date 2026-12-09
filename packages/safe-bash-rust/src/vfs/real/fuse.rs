@@ -25,18 +25,21 @@ const O_NOFOLLOW: c_int = 0o400000;
 #[cfg(target_arch = "aarch64")]
 const O_NOFOLLOW: c_int = 0o100000;
 
+// These kernel entry points are not exported by every Linux libc.
+#[cfg(target_arch = "x86_64")]
+const SYS_RENAMEAT2: c_long = 316;
+#[cfg(target_arch = "aarch64")]
+const SYS_RENAMEAT2: c_long = 276;
+#[cfg(target_arch = "x86_64")]
+const SYS_GETDENTS64: c_long = 217;
+#[cfg(target_arch = "aarch64")]
+const SYS_GETDENTS64: c_long = 61;
+
 unsafe extern "C" {
     fn openat(fd: c_int, name: *const c_char, flags: c_int, ...) -> c_int;
     fn close(fd: c_int) -> c_int;
     fn mkdirat(fd: c_int, name: *const c_char, mode: u32) -> c_int;
     fn unlinkat(fd: c_int, name: *const c_char, flags: c_int) -> c_int;
-    fn renameat2(
-        from: c_int,
-        name: *const c_char,
-        to: c_int,
-        new_name: *const c_char,
-        flags: u32,
-    ) -> c_int;
     fn linkat(
         from: c_int,
         name: *const c_char,
@@ -49,7 +52,6 @@ unsafe extern "C" {
     fn fchownat(fd: c_int, path: *const c_char, uid: u32, gid: u32, flags: c_int) -> c_int;
     fn utimensat(fd: c_int, path: *const c_char, times: *const Timespec, flags: c_int) -> c_int;
     fn readlinkat(fd: c_int, name: *const c_char, buf: *mut c_char, size: usize) -> isize;
-    fn getdents64(fd: c_int, buf: *mut c_void, size: usize) -> isize;
     fn syscall(number: c_long, ...) -> c_long;
     fn pwritev2(fd: c_int, vector: *const IoVec, count: c_int, offset: i64, flags: c_int) -> isize;
 }
@@ -854,13 +856,14 @@ impl FuseFileSystem for RealFuse {
         mutation(&options.mutation)?;
         status(
             unsafe {
-                renameat2(
+                syscall(
+                    SYS_RENAMEAT2,
                     from.file.as_raw_fd(),
                     name.as_ptr(),
                     to.file.as_raw_fd(),
                     new_name.as_ptr(),
                     u32::from(options.no_replace),
-                )
+                ) as c_int
             },
             &options.mutation.operation,
         )
@@ -1266,9 +1269,10 @@ impl FuseFileSystem for RealFuse {
             options.check()?;
             // SAFETY: getdents64 fills this writable buffer with Linux dirent64 records.
             let count = unsafe {
-                getdents64(
+                syscall(
+                    SYS_GETDENTS64,
                     held.file.as_raw_fd(),
-                    buffer.as_mut_ptr().cast(),
+                    buffer.as_mut_ptr().cast::<c_void>(),
                     buffer.len(),
                 )
             };

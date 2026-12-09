@@ -1,13 +1,14 @@
+import { writeFuseFile } from '@poe-platform/safe-fs/core';
 import assert from 'node:assert/strict';
 import { Shell, agentCommands, createTextProgramCommands, textProgramCommands } from '@poe-platform/safe-bash';
-import { MemoryFileSystem } from '@poe-platform/safe-fs/core';
+import { createMemoryFuseFileSystem } from '@poe-platform/safe-fs/core';
 import { verification } from './safe-packages-sed.mjs';
 await verification;
 assert.deepEqual(createTextProgramCommands().map(command => command.name), ['sed', 'awk']);
-const fs = new MemoryFileSystem();
-await fs.writeFile('/input', new TextEncoder().encode('one\ntwo\n'));
-await fs.writeFile('/script.sh', new TextEncoder().encode("sed 's/one/ONE/' /input | sed -n 1p"));
-const shell = new Shell({ fs: fs.fuse }).use(agentCommands());
+const fs = createMemoryFuseFileSystem();
+await writeFuseFile(fs, '/input', new TextEncoder().encode('one\ntwo\n'));
+await writeFuseFile(fs, '/script.sh', new TextEncoder().encode("sed 's/one/ONE/' /input | sed -n 1p"));
+const shell = new Shell({ fs: fs }).use(agentCommands());
 try {
   const result = await shell.exec('sh /script.sh');
   assert.equal(result.exitCode, 0, result.stderr);

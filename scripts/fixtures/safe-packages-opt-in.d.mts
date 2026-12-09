@@ -14,8 +14,7 @@ export type { InstallCommandsOptions, InstallModeRequest, InstallContextRequest 
 export { createYqCommand, createYqCommands, yqCommands } from "@poe-platform/safe-bash/yq";
 export type { YqCommandsOptions } from "@poe-platform/safe-bash/yq";
 export type { YqLimits } from "@poe-platform/safe-bash/yq";
-export { createDeviceFileSystem } from "@poe-platform/safe-bash/devices";
-export type { DeviceFileSystem } from "@poe-platform/safe-bash/devices";
+export { createDeviceFuseFileSystem } from "@poe-platform/safe-bash/devices";
 export { arraysExtension } from "@poe-platform/safe-bash/arrays";
 export { jobsExtension } from "@poe-platform/safe-bash/jobs";
 export { mapfileExtension } from "@poe-platform/safe-bash/mapfile";

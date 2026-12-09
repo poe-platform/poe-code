@@ -717,6 +717,7 @@ class MemoryStore {createFuseFileSystem(): FuseFileSystem {
         return retain(node);
       },
       create: async (parent, bytes, options) => {
+        if (options.synchronization !== undefined && options.synchronization !== "data" && options.synchronization !== "all") return fail("EINVAL", "create");
         const target = location(parent, bytes, "create", options);
         checkExpected(target.node, options.expected, "create");
         if (options.ownCleanup !== undefined && typeof options.ownCleanup !== "boolean") return fail("EINVAL", "create");
@@ -1131,6 +1132,7 @@ class MemoryStore {createFuseFileSystem(): FuseFileSystem {
         retire(ino, retained);
       },
       access: async (ino, mask, options = {}) => {
+      if (options.synchronization !== undefined && options.synchronization !== "data" && options.synchronization !== "all") return fail("EINVAL", "access");
         const node = inode(ino, "access").node;
         options.signal?.throwIfAborted();
         if (!Number.isInteger(mask) || mask < 0 || mask > 7) return fail("EINVAL", "access");
@@ -1171,6 +1173,7 @@ class MemoryStore {createFuseFileSystem(): FuseFileSystem {
         return BigInt(node.byteLength);
       },
       open: async (ino, options = {}) => {
+        if (options.synchronization !== undefined && options.synchronization !== "data" && options.synchronization !== "all") return fail("EINVAL", "open");
         const retained = inode(ino, "open");
         options.signal?.throwIfAborted();
         const access = options.access ?? "read";

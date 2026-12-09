@@ -11,7 +11,7 @@ test("defaultPythonCommands executes CPython 3.12 WASI scripts, stdin piping, an
   await shell.use(agentCommands({ replace: true }));
   await shell.use(pythonCommands());
 
-  await writeFuseFile(fs, 
+  await writeFuseFile(fs,
     "/work/src/analyzer.py",
     new TextEncoder().encode(`import sys, csv
 reader = csv.DictReader(sys.stdin)

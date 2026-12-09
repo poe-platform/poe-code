@@ -36,6 +36,9 @@ pub fn open_fuse_output<'a>(
     path: &[u8],
     options: &OpenFuseOutputOptions<'_>,
 ) -> Result<OpenedFuseFile<'a>, String> {
+    if options.sync && !fs.supports_fsync() {
+        return Err("ENOTSUP: synchronization unavailable".into());
+    }
     let controls = &options.resolution.operation;
     controls.check()?;
     let exclusive = matches!(
@@ -67,6 +70,7 @@ pub fn open_fuse_output<'a>(
                 fs,
                 path,
                 &FuseOpenOptions {
+                    synchronization: options.sync.then_some(FuseSynchronization::All),
                     access: options.access,
                     write_operation: options.write_operation,
                     special: None,
@@ -101,6 +105,7 @@ pub fn open_fuse_output<'a>(
             fs,
             path,
             &FuseOpenOptions {
+                synchronization: options.sync.then_some(FuseSynchronization::All),
                 access: options.access,
                 write_operation: options.write_operation,
                 special: None,
@@ -146,6 +151,7 @@ pub fn open_fuse_output<'a>(
         parent,
         &name,
         &FuseCreateOptions {
+            synchronization: options.sync.then_some(FuseSynchronization::All),
             write_operation: options.write_operation,
             mutation: FuseMutationOptions {
                 operation: controls.clone(),
@@ -196,9 +202,6 @@ pub fn write_fuse_file(
 ) -> Result<(), String> {
     if options.access == FuseAccess::Read {
         return Err("EINVAL: output requires write access".into());
-    }
-    if options.sync && !fs.supports_fsync() {
-        return Err("ENOTSUP: synchronization unavailable".into());
     }
     let acquisition = OpenFuseOutputOptions {
         write_operation: Some(match options.flag {
@@ -308,9 +311,6 @@ pub fn write_fuse_file_stream<'a>(
     Box::pin(async move {
         if options.access == FuseAccess::Read {
             return Err("EINVAL: output requires write access".into());
-        }
-        if options.sync && !fs.supports_fsync() {
-            return Err("ENOTSUP: synchronization unavailable".into());
         }
         let acquisition = OpenFuseOutputOptions {
             write_operation: Some(match options.flag {

@@ -1,9 +1,10 @@
+import { readFuseFile } from '@poe-platform/safe-fs/core';
 import assert from "node:assert/strict";
 import { FsError, toFsError } from "@poe-platform/safe-fs/core";
-import { createMemoryFileSystem, FsError as LegacyFsError } from "poe-code/safe-fs";
+import { createMemoryFuseFileSystem, FsError as LegacyFsError } from "poe-code/safe-fs";
 
-const filesystem = createMemoryFileSystem();
-await assert.rejects(filesystem.readFile("/missing").catch(error => {
+const filesystem = createMemoryFuseFileSystem();
+await assert.rejects(readFuseFile(filesystem, "/missing").catch(error => {
   assert.ok(error instanceof LegacyFsError);
   const canonical = toFsError(error);
   assert.ok(canonical instanceof FsError);

@@ -14,7 +14,7 @@ const validatedSessionName: string = storedSessionName;
 const receipt: PlaywrightOperationOutcome = parsePlaywrightOperationOutcome({ operationId: validatedSessionName, status: "unknown" });
 void receipt;
 import type { CommandDefinition, VirtualShellPlugin, ShellOptions } from "@poe-platform/safe-bash";
-import { createMemoryFileSystem, createMountFuseFileSystem, openFuseFile } from "@poe-platform/safe-fs";
+import { createMemoryFuseFileSystem, createMountFuseFileSystem, openFuseFile } from "@poe-platform/safe-fs";
 import type { FuseFileSystem, FuseFileHandle } from "@poe-platform/safe-fs";
 import type { FileOutputOpenOptions } from "@poe-platform/safe-bash/contracts/filesystem-output";
 import {
@@ -26,14 +26,14 @@ import {
   createTruncateCommand, createTruncateCommands, truncateCommands,
   createInstallCommand, createInstallCommands, installCommands,
   createYqCommand, createYqCommands, yqCommands,
-  createDeviceFileSystem, arraysExtension, jobsExtension, mapfileExtension, readExtension, trapExtension,
+  createDeviceFuseFileSystem, arraysExtension, jobsExtension, mapfileExtension, readExtension, trapExtension,
 } from "./safe-packages-opt-in.mjs";
 import type {
   YesCommandOptions, YesCommandsOptions, CmpCommandsOptions, CmpLimits,
   DdCommandsOptions, DdFileHandle, DdFileOpener, DdFileRequest,
   ShufCommandsOptions, TruncateCommandsOptions,
   InstallCommandsOptions, InstallModeRequest, InstallContextRequest,
-  YqCommandsOptions, YqLimits, DeviceFileSystem, ReadExtensionOptions,
+  YqCommandsOptions, YqLimits, ReadExtensionOptions,
   TrapExtensionOptions, TrapSignalHost, ShellExtension,
   ShellBindingReference, ShellBindingResult, ShellExtensionContext, ShellExecutionCheckpoint,
   PreparedShellChild, ShellChildPreparation, ShellListTerminatorContext,
@@ -64,7 +64,7 @@ export type InstalledOptions = [
   DdCommandsOptions, DdFileHandle, DdFileOpener, DdFileRequest,
   ShufCommandsOptions, TruncateCommandsOptions, InstallCommandsOptions,
   InstallModeRequest, InstallContextRequest, YqCommandsOptions, YqLimits,
-  DeviceFileSystem, ReadExtensionOptions, TrapExtensionOptions, TrapSignalHost,
+  ReadExtensionOptions, TrapExtensionOptions, TrapSignalHost,
   ShellBindingResult<void>, PreparedShellChild, ShellChildPreparation,
   ShellListTerminatorContext, ShellIndexedWriter, ShellInputBorrow, ShellInputObserver,
   RawRecord, ReadLine,
@@ -86,8 +86,8 @@ export async function installedOptionalConsumer(signalHost: TrapSignalHost): Pro
     yesCommands(), cmpCommands(), ddCommands(), shufCommands(), truncateCommands(),
     installCommands(), yqCommands(),
   ];
-  const devices: DeviceFileSystem = createDeviceFileSystem();
-  const fs: FuseFileSystem = createMountFuseFileSystem([{ path: "/", core: createMemoryFileSystem().fuse!, readOnly: false }, { path: "/dev", core: devices, readOnly: false }]);
+  const devices: FuseFileSystem = createDeviceFuseFileSystem();
+  const fs: FuseFileSystem = createMountFuseFileSystem([{ path: "/", core: createMemoryFuseFileSystem(), readOnly: false }, { path: "/dev", core: devices, readOnly: false }]);
   const readOptions: ReadExtensionOptions = { nonTerminalInput: true };
   const trapOptions: TrapExtensionOptions = { signalNames: { SIGUSR1: 30 }, signalHost };
   const extensions: readonly ShellExtension[] = [arraysExtension(), jobsExtension(), mapfileExtension({ replace: true }), readExtension(readOptions), trapExtension(trapOptions)];

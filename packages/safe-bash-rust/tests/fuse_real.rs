@@ -51,6 +51,7 @@ fn real_root_and_files_retain_authority_across_namespace_replacement() {
         .open(
             entry.ino,
             &FuseOpenOptions {
+                synchronization: None,
                 access: FuseAccess::ReadWrite,
                 write_operation: None,
                 special: None,
@@ -132,6 +133,7 @@ fn real_symlink_targets_and_byte_names_are_retained_and_confined() {
         fs.open(
             link.ino,
             &FuseOpenOptions {
+                synchronization: None,
                 access: FuseAccess::Read,
                 write_operation: None,
                 special: None
@@ -217,6 +219,7 @@ fn real_handles_reject_foreign_authority_access_and_cancellation() {
         .open(
             entry.ino,
             &FuseOpenOptions {
+                synchronization: None,
                 access: FuseAccess::Read,
                 write_operation: None,
                 special: None,
@@ -655,6 +658,8 @@ fn real_destroy_settles_all_mode_restores_and_caches_failure() {
     assert_eq!(bad.mode_restore.unwrap().restore().unwrap_err(), error);
 }
 
+// This fault injection requires a dynamic loader; static binaries ignore LD_PRELOAD.
+#[cfg(not(target_feature = "crt-static"))]
 #[test]
 fn real_missing_procfs_never_reports_existing_entries_as_absent() {
     if std::env::var_os("FUSE_NO_PROC_CHILD").is_none() {
@@ -704,6 +709,7 @@ fn real_missing_procfs_never_reports_existing_entries_as_absent() {
         fs.open(
             file.ino,
             &FuseOpenOptions {
+                synchronization: None,
                 access: FuseAccess::Read,
                 write_operation: None,
                 special: None
@@ -812,6 +818,7 @@ fn real_special_metadata_and_directory_entries_do_not_open_devices() {
             fs.open(
                 entry.ino,
                 &FuseOpenOptions {
+                    synchronization: None,
                     access: FuseAccess::Read,
                     write_operation: None,
                     special: None
@@ -853,6 +860,7 @@ fn real_special_metadata_and_directory_entries_do_not_open_devices() {
             .open(
                 null.ino,
                 &FuseOpenOptions {
+                    synchronization: None,
                     access: FuseAccess::Read,
                     write_operation: None,
                     special: None

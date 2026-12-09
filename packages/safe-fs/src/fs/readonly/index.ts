@@ -36,7 +36,7 @@ export function createReadOnlyFuseFileSystem(backing: FuseFileSystem): FuseFileS
         if (closed) throw new FsError("EBADF");
         if (!options || typeof options !== "object") throw new FsError("EINVAL", { syscall: "open" });
         const { access = "read" } = options;
-        if (access !== "read" || Reflect.ownKeys(options).some(key => key !== "access" && key !== "special" && key !== "signal" && key !== "pathLimits" && key !== budgetKey)) {
+        if (access !== "read" || Reflect.ownKeys(options).some(key => key !== "access" && key !== "special" && key !== "synchronization" && key !== "signal" && key !== "pathLimits" && key !== budgetKey)) {
           throw new FsError("EROFS", { syscall: "open" });
         }
         return owned.open(ino, { ...options, access });

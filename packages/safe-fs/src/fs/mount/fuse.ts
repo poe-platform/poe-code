@@ -558,11 +558,13 @@ export function createMountFuseFileSystem(inputs: readonly Mount[]): FuseFileSys
     },
     create(parent, input, options) {
       if (options.writeOperation !== undefined && options.writeOperation !== "write" && options.writeOperation !== "append") fail("EINVAL");
+      if (options.synchronization !== undefined && options.synchronization !== "data" && options.synchronization !== "all") fail("EINVAL");
       options = { ...options };
       return invoke(async () => {
         options.signal?.throwIfAborted();
         const { node, name } = mutationParent(parent, input);
         return invoke(async () => {
+          if (options.synchronization !== undefined && !node.mount.core.fsync) fail("ENOTSUP");
           if (!node.mount.core.create || options.writeOperation !== undefined && !node.mount.core[options.writeOperation]) fail("ENOTSUP");
           const acquired = await dispatch(node.mount.core, node.mount.core.create!, options, node.backing!, name, mutationOptions(options, node.mount));
           try {
@@ -757,6 +759,7 @@ export function createMountFuseFileSystem(inputs: readonly Mount[]): FuseFileSys
       });
     },
     access(ino, mask, options = {}) {
+      if (options.synchronization !== undefined && options.synchronization !== "data" && options.synchronization !== "all") fail("EINVAL");
       options = { ...options };
       return invoke(async () => {
         const node = inode(ino);
@@ -764,6 +767,7 @@ export function createMountFuseFileSystem(inputs: readonly Mount[]): FuseFileSys
           options.signal?.throwIfAborted();
           if (!Number.isInteger(mask) || mask < 0 || mask > 7) fail("EINVAL");
           if (mask & 2 && (node.mount.readOnly || node.backing === undefined)) fail("EROFS");
+          if (options.synchronization !== undefined && (!node.mount.core.fsync || node.backing === undefined)) fail("ENOTSUP");
           if (node.backing !== undefined) await dispatch(node.mount.core, node.mount.core.access!, options, node.backing, mask, options);
           options.signal?.throwIfAborted();
         }, node);
@@ -771,6 +775,7 @@ export function createMountFuseFileSystem(inputs: readonly Mount[]): FuseFileSys
     },
     open(ino, options = {}) {
       if (options.writeOperation !== undefined && options.writeOperation !== "write" && options.writeOperation !== "append") fail("EINVAL");
+      if (options.synchronization !== undefined && options.synchronization !== "data" && options.synchronization !== "all") fail("EINVAL");
       options = { ...options };
       return invoke(async () => {
         const node = inode(ino);
@@ -779,6 +784,7 @@ export function createMountFuseFileSystem(inputs: readonly Mount[]): FuseFileSys
           if (options.access !== undefined && !["read", "write", "readwrite"].includes(options.access)) fail("EINVAL");
           if (options.access !== undefined && options.access !== "read" && node.mount.readOnly) fail("EROFS");
           if (node.backing === undefined) fail("EISDIR");
+          if (options.synchronization !== undefined && !node.mount.core.fsync) fail("ENOTSUP");
           if (options.writeOperation !== undefined && !node.mount.core[options.writeOperation]) fail("ENOTSUP");
           const acquired = await dispatch(node.mount.core, node.mount.core.open!, options, node.backing, options);
           try {

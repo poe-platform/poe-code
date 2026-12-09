@@ -226,6 +226,8 @@ export function scopeFuseFileSystem(fuse: FuseFileSystem, charge: () => void, si
     }), entry => forget(entry.ino, 1)),
     create: async (parent, name, settings) => invoke(settings, controls => onInode(parent, async () => {
       assertInode(parent);
+      if (settings.synchronization !== undefined && settings.synchronization !== "data" && settings.synchronization !== "all") throw new FsError("EINVAL");
+      if (settings.synchronization !== undefined && !fuse.fsync) throw new FsError("ENOTSUP");
       if (settings.writeOperation !== undefined) {
         if (settings.writeOperation !== "write" && settings.writeOperation !== "append") throw new FsError("EINVAL");
         if (!fuse[settings.writeOperation]) throw new FsError("ENOTSUP");
@@ -393,11 +395,19 @@ export function scopeFuseFileSystem(fuse: FuseFileSystem, charge: () => void, si
     }),
     access: (ino, mask, settings) => invoke(settings, controls => {
       assertInode(ino);
+      if (settings?.synchronization !== undefined) {
+        if (settings.synchronization !== "data" && settings.synchronization !== "all") throw new FsError("EINVAL");
+        if (!fuse.fsync) throw new FsError("ENOTSUP");
+      }
       return onInode(ino, () => dispatch(fuse.access!, controls, ino, mask, controls));
     }),
     open: (ino, settings) => invoke(settings, controls => onInode(ino, async () => {
       assertInode(ino);
-      const { access, writeOperation } = controls as FuseOpenOptions;
+      const { access, writeOperation, synchronization } = controls as FuseOpenOptions;
+      if (synchronization !== undefined) {
+        if (synchronization !== "data" && synchronization !== "all") throw new FsError("EINVAL");
+        if (!fuse.fsync) throw new FsError("ENOTSUP");
+      }
       if (writeOperation !== undefined) {
         if (writeOperation !== "write" && writeOperation !== "append") throw new FsError("EINVAL");
         if (!fuse[writeOperation]) throw new FsError("ENOTSUP");

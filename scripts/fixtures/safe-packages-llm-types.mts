@@ -1,10 +1,11 @@
-import { Shell, MemoryFileSystem, llmCommands, createLlmCommands, createOpenAiProvider, createElevenLabsProvider, type LlmCommandsOptions, type LlmProvider, type LlmRequest } from "@poe-platform/safe-bash";
+import { iterateFuseDirectory } from '@poe-platform/safe-fs/core';
+import { Shell, createMemoryFuseFileSystem, llmCommands, createLlmCommands, createOpenAiProvider, createElevenLabsProvider, type LlmCommandsOptions, type LlmProvider, type LlmRequest } from "@poe-platform/safe-bash";
 import { llmCommands as subpathPlugin, createLlmCommands as subpathCommands, createLlmService, type LlmService, type LlmStreamEvent, type LlmEmbeddingResponse, type LlmServiceRequest } from "@poe-platform/safe-bash/commands/llm";
 import { createOpenAiProvider as openAi, createElevenLabsProvider as elevenLabs, type OpenAiProviderOptions, type ElevenLabsProviderOptions, type LlmProviderLimits } from "@poe-platform/safe-bash/commands/llm/providers";
 import { createLlmUrlSource, getLlmAttachmentUrlId, type LlmInputSource, type LlmSourceAttachment } from "@poe-platform/safe-bash/commands/llm";
 import { prepareSqliteAttachments, withSqlEmbeddingEntries, withLlmCollections, type LlmCollectionCatalog, type LlmCollection } from "@poe-platform/safe-bash/commands/llm/collections";
 
-const catalogReceipt = withLlmCollections({ fs: new MemoryFileSystem().fuse!, path: "/embeddings.db",
+const catalogReceipt = withLlmCollections({ fs: createMemoryFuseFileSystem(), path: "/embeddings.db",
   signal: new AbortController().signal, maxFileBytes: 1048576, maxIndexBytes: 1048576,
   maxOpenFiles: 8, now: () => new Date() }, async (catalog: LlmCollectionCatalog): Promise<LlmCollection> => {
   return catalog.collection("documents", { model: "embed" });
@@ -42,16 +43,16 @@ const transport: OpenAiProviderOptions["transport"] = async () => { throw new Er
 const openAiOptions: OpenAiProviderOptions = { transport, apiKey: "injected", models: [{ id: "chat", endpoint: "chat" }], limits };
 const elevenLabsOptions: ElevenLabsProviderOptions = { transport, apiKey: "injected", models: [{ id: "voice", endpoint: "tts", defaultVoiceId: "voice-id", outputType: "audio/mpeg" }], limits };
 const providers: readonly LlmProvider[] = [openAiFactory(openAiOptions), elevenLabsFactory(elevenLabsOptions)];
-const shell = new Shell({ fs: new MemoryFileSystem().fuse! }).use(plugin(options));
+const shell = new Shell({ fs: createMemoryFuseFileSystem() }).use(plugin(options));
 void [shell, commands(options), providers];
 
-import type { S3FileSystem } from "@poe-platform/safe-fs/fs/s3";
-declare const remoteFiles: S3FileSystem;
-const remoteDirectory: AsyncIterable<{readonly name:string;readonly type:string}> = remoteFiles.iterateDirectory("/", {signal:new AbortController().signal});
+import type { createS3FuseFileSystem } from "@poe-platform/safe-fs/fs/s3";
+declare const remoteFiles: ReturnType<typeof createS3FuseFileSystem>;
+const remoteDirectory: AsyncIterable<{readonly name:Uint8Array;readonly type:string;readonly nextOffset:bigint}> = iterateFuseDirectory(remoteFiles, "/", {signal:new AbortController().signal});
 void remoteDirectory;
 
-void withSqlEmbeddingEntries({fs:new MemoryFileSystem().fuse!,path:'/embeddings.db',directory:'/',signal:new AbortController().signal,
+void withSqlEmbeddingEntries({fs:createMemoryFuseFileSystem(),path:'/embeddings.db',directory:'/',signal:new AbortController().signal,
  sql:'SELECT id,content FROM source.posts',attachments:[{alias:'source',path:'/posts.db'}],maxFileBytes:1048576,maxIndexBytes:1048576,maxOpenFiles:16,
  prefix:'post:',prepend:'Document: ',admit(bytes:number){void bytes;}},async entries=>{for await(const entry of entries){const id:string=entry.id;void id;await entry.input.dispose();}});
 
-void prepareSqliteAttachments({fs:new MemoryFileSystem().fuse!,path:"/embeddings.db",directory:"/",signal:new AbortController().signal,maxFileBytes:8388608,maxIndexBytes:1048576,maxOpenFiles:16,attachments:[{alias:"source",path:"/source.db"}]});
+void prepareSqliteAttachments({fs:createMemoryFuseFileSystem(),path:"/embeddings.db",directory:"/",signal:new AbortController().signal,maxFileBytes:8388608,maxIndexBytes:1048576,maxOpenFiles:16,attachments:[{alias:"source",path:"/source.db"}]});

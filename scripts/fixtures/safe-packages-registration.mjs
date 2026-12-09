@@ -1,12 +1,13 @@
+import { writeFuseFile } from '@poe-platform/safe-fs/core';
 import assert from "node:assert/strict";
-import { Shell, baseAgentCommands, createMemoryFileSystem } from "@poe-platform/safe-bash";
+import { Shell, baseAgentCommands, createMemoryFuseFileSystem } from "@poe-platform/safe-bash";
 import { exiftoolCommands } from "@poe-platform/safe-bash/commands/exiftool";
 import { wkhtmltopdfCommands, wkhtmltopdfLimits } from "@poe-platform/safe-bash/commands/wkhtmltopdf";
 import { verification } from "./safe-packages-private-command.mjs";
 
 await verification;
-const fs = createMemoryFileSystem();
-const shell = new Shell({ fs: fs.fuse }).use(baseAgentCommands());
+const fs = createMemoryFuseFileSystem();
+const shell = new Shell({ fs: fs }).use(baseAgentCommands());
 const seen = [];
 shell.use(async (context, next) => { seen.push(context.command); return next(); });
 try {
@@ -26,7 +27,7 @@ try {
     assert.notEqual(shell.commands.get(name), before.find(command => command.name === name));
     for (const command of before.filter(command => command.name !== name)) assert.equal(shell.commands.get(command.name), command);
   }
-  await fs.writeFile("/registered.sh", new TextEncoder().encode("wkhtmltopdf --help | cat\n"));
+  await writeFuseFile(fs, "/registered.sh", new TextEncoder().encode("wkhtmltopdf --help | cat\n"));
   seen.length = 0;
   const result = await shell.exec("sh /registered.sh");
   const expected = "Usage: wkhtmltopdf [options] [page|cover input|toc]... output\nBuilt-in PDF AST static renderer; trusted overrides are optional. Input/output '-' use stdin/stdout.\n";
